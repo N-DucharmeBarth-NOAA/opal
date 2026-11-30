@@ -1,6 +1,6 @@
 # Ubuntu policy: use ubuntu-22.04 (jammy) in workflows and the devcontainer.
 name: Set up opal environment
-description: Restore the R environment defined by renv.lock, including native workarounds
+description: Restore the R environment defined by renv.lock, plus the R 4.6 Matrix fix
 inputs:
   r-version:
     description: R version, or renv to read R.Version from renv.lock
@@ -47,8 +47,8 @@ runs:
         {
           echo "RENV_PATHS_ROOT=$HOME/.local/share/renv"
           echo "RENV_CONFIG_CACHE_SYMLINKS=FALSE"
-          # Hand package installation to pak only when explicitly requested.
-          # With compResidual handled out of band, either installer can work.
+          # Hand package installation to pak only when explicitly requested;
+          # every locked package restores with either installer.
           echo "RENV_CONFIG_PAK_ENABLED=${RENV_CONFIG_PAK_ENABLED:-FALSE}"
           echo "R_KEEP_PKG_SOURCE=yes"
         } >> "$GITHUB_ENV"
@@ -66,8 +66,8 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.local/share/renv
-        key: renv-v2-${{ runner.os }}-${{ steps.config.outputs.image }}-${{ steps.setup-r.outputs.installed-r-version }}-${{ hashFiles('renv.lock') }}
-        restore-keys: renv-v2-${{ runner.os }}-${{ steps.config.outputs.image }}-${{ steps.setup-r.outputs.installed-r-version }}-
+        key: renv-v3-${{ runner.os }}-${{ steps.config.outputs.image }}-${{ steps.setup-r.outputs.installed-r-version }}-${{ hashFiles('renv.lock') }}
+        restore-keys: renv-v3-${{ runner.os }}-${{ steps.config.outputs.image }}-${{ steps.setup-r.outputs.installed-r-version }}-
 
     - name: Restore opal environment
       shell: bash

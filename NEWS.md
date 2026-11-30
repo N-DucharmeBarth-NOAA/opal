@@ -1,3 +1,12 @@
+# opal 0.1.4
+
+- 2026/11/30 ([#166](https://github.com/N-DucharmeBarth-NOAA/opal/issues/166)):
+  Remove the `compResidual` dependency from `Suggests` and `renv.lock`. The
+  BET development vignette now computes composition residuals with
+  `opal_osa()`. Development setup no longer grafts OSA headers into TMB or
+  installs packages outside renv. Package code and numerical results are
+  unchanged.
+
 # opal 0.1.3
 
 - 2026/11/03 ([#163](https://github.com/N-DucharmeBarth-NOAA/opal/issues/163)):
