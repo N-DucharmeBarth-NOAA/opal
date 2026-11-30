@@ -1557,38 +1557,6 @@
       "Maintainer": "Jeroen Ooms <jeroenooms@gmail.com>",
       "Repository": "https://packagemanager.posit.co/cran/latest"
     },
-    "compResidual": {
-      "Package": "compResidual",
-      "Version": "0.0.1",
-      "Source": "GitHub",
-      "Title": "Residual calculation for compositional observations",
-      "Date": "2022-01-13",
-      "Authors@R": "c(person(\"Vanessa\",\"Trijoulet\",role=c(\"aut\",\"cre\"), email=\"vtri@aqua.dtu.dk\"), person(\"Anders\",\"Nielsen\",role=\"aut\"))",
-      "Description": "Residual calculation for compositional observations ...",
-      "License": "GPL-2",
-      "Imports": [
-        "TMB",
-        "MASS",
-        "stats"
-      ],
-      "LinkingTo": [
-        "TMB",
-        "RcppEigen"
-      ],
-      "BugReports": "https://github.com/fishfollower/compResidual/issues",
-      "RoxygenNote": "7.2.3",
-      "Encoding": "UTF-8",
-      "RemoteType": "github",
-      "RemoteHost": "api.github.com",
-      "RemoteRepo": "compResidual",
-      "RemoteUsername": "fishfollower",
-      "RemoteRef": "HEAD",
-      "RemoteSha": "d4c74845089074d8016454f235044c5d13ded3a5",
-      "RemoteSubdir": "compResidual",
-      "NeedsCompilation": "yes",
-      "Author": "Vanessa Trijoulet [aut, cre], Anders Nielsen [aut]",
-      "Maintainer": "Vanessa Trijoulet <vtri@aqua.dtu.dk>"
-    },
     "conflicted": {
       "Package": "conflicted",
       "Version": "1.2.0",
