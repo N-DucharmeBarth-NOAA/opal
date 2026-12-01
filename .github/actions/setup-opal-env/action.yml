@@ -20,8 +20,10 @@ runs:
   steps:
     # renv reports these as missing SystemRequirements (fs, curl, gert).
     # The font/image libraries are not in that warning but are needed
-    # whenever systemfonts/textshaping/ragg fall back to a source build,
-    # which is what happens on R 4.6 until P3M has jammy binaries.
+    # whenever systemfonts/textshaping/ragg fall back to a source build.
+    # With the R 4.6.2 lockfile they restore as P3M binaries (only the GitHub
+    # packages build from source); keep the libraries for when P3M lags a
+    # release.
     # Deliberately NOT installed here:
     #   pandoc          - provided by setup-pandoc and quarto; apt would
     #                     install jammy's 2.9 and shadow it
