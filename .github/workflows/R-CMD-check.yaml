@@ -25,6 +25,7 @@ jobs:
         config:
           - {os: ubuntu-22.04,   r: 'renv'}
           - {os: ubuntu-22.04,   r: 'release'}
+          - {os: ubuntu-22.04,   r: 'oldrel'}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}

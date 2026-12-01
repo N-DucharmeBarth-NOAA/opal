@@ -1,6 +1,6 @@
 # Ubuntu policy: use ubuntu-22.04 (jammy) in workflows and the devcontainer.
 name: Set up opal environment
-description: Restore the R environment defined by renv.lock, plus the R 4.6 Matrix fix
+description: Restore the R environment defined by renv.lock
 inputs:
   r-version:
     description: R version, or renv to read R.Version from renv.lock

@@ -43,7 +43,7 @@ Create a feature branch from `dev` and open pull requests against `dev`. Keep ea
 
 Open a GitHub Codespace from **Code → Codespaces** to build the development environment automatically. CI, Codespaces, and the Copilot coding agent use `renv.lock` as the single source of truth for the R version and package records.
 
-All environments run `.github/scripts/setup-r-env.R`, which restores the packages from `renv.lock` and, on R >= 4.6, installs a compatible Matrix. To restore locally, first install the R version recorded in `renv.lock` and the required system libraries, then run from the repository root:
+All environments run `.github/scripts/setup-r-env.R`, which restores the packages from `renv.lock`. To restore locally, first install the R version recorded in `renv.lock` and the required system libraries, then run from the repository root:
 
 ``` sh
 Rscript .github/scripts/setup-r-env.R

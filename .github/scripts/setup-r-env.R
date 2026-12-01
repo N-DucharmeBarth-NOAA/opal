@@ -75,7 +75,7 @@ setup_r_env <- function() {
     }
   })
 
-  phases <- c("restore", "matrix", "verify")
+  phases <- c("restore", "verify")
   phase <- commandArgs(trailingOnly = TRUE)
   if (!length(phase)) {
     # The old workflow used separate R sessions. Preserve that isolation:
@@ -104,19 +104,8 @@ setup_r_env <- function() {
     renv::restore(lockfile = "renv.lock", prompt = FALSE)
   })
 
-  if (phase == "matrix") timed("Align native matrix dependencies with R 4.6", {
-    # Matrix 1.7-1 in the R 4.5 lockfile predates the R 4.6 C-API changes.
-    # Its sparse Cholesky path can segfault on R 4.6. Keep the locked R 4.5
-    # job, but use an explicit compatible Matrix on newer R, and rebuild
-    # its native consumers against the installed headers.
-    if (getRversion() >= "4.6.0") {
-      renv::install("Matrix@1.7-6", prompt = FALSE)
-      renv::rebuild(c("TMB", "RTMB"), recursive = FALSE,
-                    type = "source", prompt = FALSE)
-    }
-  })
-
   if (phase == "verify") timed("Verify environment", {
+    # Sparse-Cholesky smoke test: Matrix 1.7-1 could segfault here on R 4.6.
     a <- Matrix::sparseMatrix(i = c(1L, 2L), j = c(1L, 2L),
                              x = c(2, 3), symmetric = TRUE)
     factor <- Matrix::Cholesky(a, LDL = FALSE, super = FALSE)
