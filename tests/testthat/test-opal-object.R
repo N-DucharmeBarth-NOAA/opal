@@ -123,6 +123,50 @@ test_that("object hashes are portable across R versions", {
   }
 })
 
+test_that("legacy identifiers migrate when updated or re-saved", {
+  # Simulates hashes that differ between R versions: opal < 0.1.5 wrote
+  # legacy hashes; R <= 4.5 can recompute them but R >= 4.6 cannot.
+  hash <- opal:::.opal_obj_hash
+  old_hash <- function(x, legacy = FALSE) paste0("old", hash(x))
+  r45_hash <- function(x, legacy = FALSE) if (legacy) old_hash(x) else hash(x)
+  sampled <- local({
+    local_mocked_bindings(.opal_obj_hash = old_hash, .package = "opal")
+    x <- opal_fit(small_opal_object(), check = FALSE)
+    x <- opal_mcmc(x, sampler = mock_opal_sampler, chains = 2, seed = 123,
+                   check_args = list(max_rhat = 1.1, min_ess = 10))
+    opal_mcmc(x, sampler = mock_opal_sampler, chains = 2, seed = 2, check = FALSE)
+  })
+  expect_match(sampled$identity$target, "^old")
+  expect_length(sampled$mcmc_history, 1L)
+  saved <- tempfile(fileext = ".rds")
+  updated_file <- tempfile(fileext = ".rds")
+  on.exit(unlink(c(saved, updated_file)), add = TRUE)
+  updated <- local({
+    local_mocked_bindings(.opal_obj_hash = r45_hash, .package = "opal")
+    opal_save(sampled, saved)
+    updated <- opal_update(sampled, metadata = list(stock = "test"),
+                           control = list(iter.max = 50))
+    expect_identical(updated$mcmc$samples, sampled$mcmc$samples)
+    expect_identical(updated$mcmc$target_id, updated$identity$target)
+    expect_true(opal:::.opal_validation_current(updated, "mcmc"))
+    validate_opal_obj(updated, results = TRUE)
+    opal_save(updated, updated_file)
+    updated
+  })
+  expect_false(grepl("^old", updated$identity$target))
+  for (file in c(saved, updated_file)) {
+    x <- opal_read(file)
+    validate_opal_obj(x, results = TRUE)
+    expect_identical(x$identity, updated$identity)
+    expect_identical(x$mcmc$target_id, x$identity$target)
+    expect_identical(x$mcmc$fit_id, x$identity$fit)
+    expect_true(opal:::.opal_validation_current(x, "mcmc"))
+    expect_identical(x$mcmc_history[[1]]$mcmc$target_id, x$identity$target)
+    expect_identical(x$mcmc$samples, sampled$mcmc$samples)
+  }
+  expect_error(validate_opal_obj(sampled), "modified directly")
+})
+
 test_that("MCMC uses an isolated runtime and preserves attempts and provenance", {
   x <- opal_fit(small_opal_object(), check = FALSE)
   cached <- opal_rtmb(x)

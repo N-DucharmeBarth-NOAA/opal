@@ -25,7 +25,9 @@
   recompute them. An object saved under R 4.5 or earlier that carries the
   flag (for example, one holding a data frame from package data) cannot be
   verified under R 4.6 and later; read it and save it again with
-  `opal_save()` under the R version that wrote it.
+  `opal_save()` under the R version that wrote it. Reading, saving, and
+  updating migrate the object's identity, the references to it, and the
+  stored payload checksums to portable hashes after verifying them.
 - The package itself still supports `R (>= 3.5)`; CI now also checks R 4.5
   (`oldrel`).
 

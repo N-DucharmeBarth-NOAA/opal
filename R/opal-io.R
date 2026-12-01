@@ -84,7 +84,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' @export
 opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
   .opal_obj_flag(overwrite, "overwrite")
-  x <- opal_from_fit(x)
+  x <- .opal_obj_migrate(opal_from_fit(x), payloads = TRUE)
   validate_opal_obj(x, results = TRUE)
   envelope <- list(format = "opal_obj", version = 1L, object = x,
                     checksum = .opal_obj_hash(x))
@@ -126,6 +126,8 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   }
   x <- saved$object
   validate_opal_obj(x, results = TRUE)
+  migrated <- .opal_obj_migrate(x, payloads = TRUE)
+  if (!identical(migrated, x)) x <- validate_opal_obj(migrated, results = TRUE)
   compatible <- tryCatch({ .opal_obj_compatible(x); TRUE }, error = identity)
   if (inherits(compatible, "error")) {
     if (strict || rebuild) stop(conditionMessage(compatible), call. = FALSE)
