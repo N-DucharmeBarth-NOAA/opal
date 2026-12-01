@@ -70,7 +70,7 @@ ref <- list(
     platform = R.version$platform,
     scientific_version = .opal_model_scientific_version,
     opal_model_signature = .opal_model_metadata()$signature,
-    reason = "Correct fractional multinomial composition reports; Opakapaka objective, gradient, and estimates are unchanged"
+    reason = "R 4.6.2 and dependency refresh"
   ),
   par_names = names(obj$par),
   start = snap_point(obj$par),
