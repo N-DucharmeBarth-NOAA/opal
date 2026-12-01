@@ -126,7 +126,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       path <- if (!is.null(directory)) file.path(directory, paste0(key, ".rds")) else NULL
       if (resume && !is.null(path) && file.exists(path)) {
         saved <- readRDS(path)
-        if (!identical(saved$key, key) || !identical(saved$payload_id, .opal_obj_hash(saved$model))) stop("Invalid grid checkpoint.")
+        if (!identical(saved$key, key) || !.opal_obj_hash_matches(saved$payload_id, saved$model)) stop("Invalid grid checkpoint.")
         validate_opal_obj(saved$model, results = TRUE)
         candidate <- saved$model
         reused <- TRUE

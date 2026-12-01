@@ -65,7 +65,8 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     x["bounds"] <- list(NULL)
     x$configuration$origins$bounds <- "unresolved"
   }
-  if (!identical(.opal_obj_identity(x)$target, old$identity$target)) {
+  if (!identical(.opal_obj_identity(x)$target, old$identity$target) &&
+      !identical(.opal_obj_identity(x, legacy = TRUE)$target, old$identity$target)) {
     x["build"] <- list(NULL)
     x$fit <- list(opt = NULL, parameters = NULL, last_par_best = NULL,
                   diagnostics = list(), estimability = NULL)

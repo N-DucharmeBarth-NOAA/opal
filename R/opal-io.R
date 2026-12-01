@@ -121,7 +121,7 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   if (inherits(saved, "opal_fit")) return(opal_from_fit(saved, integrity))
   if (!is.list(saved) || !identical(saved$format, "opal_obj") ||
       !identical(saved$version, 1L) ||
-      !identical(saved$checksum, .opal_obj_hash(saved$object))) {
+      !.opal_obj_hash_matches(saved$checksum, saved$object)) {
     stop("Invalid or modified Opal file payload.", call. = FALSE)
   }
   x <- saved$object

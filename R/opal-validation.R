@@ -5,7 +5,7 @@
   record <- x$validation[[scope]]
   !is.null(record) && identical(record$version, .opal_validation_version) &&
     identical(record$identity, .opal_check_identity(x, scope)) &&
-    identical(record$payload_id, .opal_obj_hash(record[setdiff(names(record), "payload_id")]))
+    .opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])
 }
 
 #' Diagnose biological feasibility of an Opal model
