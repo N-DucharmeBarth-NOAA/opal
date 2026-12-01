@@ -1,8 +1,6 @@
 name: benchmarks
 
 on:
-  push:  # TEMP r462
-    branches: [r-4.6.2, claude/beautiful-carson-tbeo5r]  # TEMP r462
   pull_request:
     branches: [dev, main]
     types: [opened, synchronize, reopened, labeled, unlabeled, edited]
@@ -31,7 +29,7 @@ on:
         default: ""
 
 permissions:
-  contents: write  # TEMP r462 (read)
+  contents: read
   pull-requests: read
 
 # Superseded PR runs are cancelled; each scheduled or manual run is independent
@@ -47,7 +45,7 @@ env:
   OPAL_BENCHMARK: "true"
   OPAL_BENCHMARK_ROOT: ${{ github.workspace }}
   OPAL_BENCHMARK_OUT: ${{ github.workspace }}/benchmark-out
-  OPAL_BENCHMARK_UPDATE: ${{ (inputs.update_baseline || github.event_name == 'push') && 'true' || 'false' }}  # TEMP r462
+  OPAL_BENCHMARK_UPDATE: ${{ inputs.update_baseline && 'true' || 'false' }}
   OPAL_BENCHMARK_FULL_FITS: ${{ github.event_name == 'pull_request' && 'false' || 'true' }}
   OPAL_BENCHMARK_TOL: ${{ inputs.tolerance || '0.10' }}
 
@@ -86,32 +84,9 @@ jobs:
           name: benchmark-memory${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: benchmark-out/
           if-no-files-found: warn
-      - name: Deliver outputs to the sandbox branch  # TEMP r462
-        if: always() && github.event_name == 'push' && github.repository == 'N-DucharmeBarth/opal-sandbox'  # TEMP r462
-        shell: bash  # TEMP r462
-        env:  # TEMP r462
-          TOKEN: ${{ github.token }}  # TEMP r462
-          JOB: memory  # TEMP r462
-        run: |  # TEMP r462
-          set -euo pipefail  # TEMP r462
-          remote="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}"  # TEMP r462
-          git config --global user.name "github-actions[bot]"  # TEMP r462
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"  # TEMP r462
-          dest="ci-out/benchmark-${JOB}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"  # TEMP r462
-          for i in 1 2 3 4 5; do  # TEMP r462
-            rm -rf /tmp/deliver; git init -q /tmp/deliver  # TEMP r462
-            git -C /tmp/deliver fetch -q --depth=1 "$remote" "$GITHUB_REF_NAME"  # TEMP r462
-            git -C /tmp/deliver checkout -q FETCH_HEAD  # TEMP r462
-            mkdir -p "/tmp/deliver/$dest"; cp -r benchmark-out/. "/tmp/deliver/$dest/"  # TEMP r462
-            git -C /tmp/deliver add -f "$dest"  # TEMP r462
-            git -C /tmp/deliver commit -q -m "CI output: $dest ($GITHUB_SHA)"  # TEMP r462
-            if git -C /tmp/deliver push -q "$remote" "HEAD:$GITHUB_REF_NAME"; then exit 0; fi  # TEMP r462
-            sleep $((i * 10))  # TEMP r462
-          done  # TEMP r462
-          exit 1  # TEMP r462
 
   timing-ab:
-    if: github.event_name != 'push' && (github.event_name != 'schedule' || github.event.schedule == '0 9 * * 1')  # TEMP r462
+    if: github.event_name != 'schedule' || github.event.schedule == '0 9 * * 1'
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     env:
@@ -233,7 +208,7 @@ jobs:
           if-no-files-found: warn
 
   instructions:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'  # TEMP r462
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     env:
@@ -269,26 +244,3 @@ jobs:
           name: benchmark-instructions${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: benchmark-out/
           if-no-files-found: warn
-      - name: Deliver outputs to the sandbox branch  # TEMP r462
-        if: always() && github.event_name == 'push' && github.repository == 'N-DucharmeBarth/opal-sandbox'  # TEMP r462
-        shell: bash  # TEMP r462
-        env:  # TEMP r462
-          TOKEN: ${{ github.token }}  # TEMP r462
-          JOB: instructions  # TEMP r462
-        run: |  # TEMP r462
-          set -euo pipefail  # TEMP r462
-          remote="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}"  # TEMP r462
-          git config --global user.name "github-actions[bot]"  # TEMP r462
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"  # TEMP r462
-          dest="ci-out/benchmark-${JOB}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"  # TEMP r462
-          for i in 1 2 3 4 5; do  # TEMP r462
-            rm -rf /tmp/deliver; git init -q /tmp/deliver  # TEMP r462
-            git -C /tmp/deliver fetch -q --depth=1 "$remote" "$GITHUB_REF_NAME"  # TEMP r462
-            git -C /tmp/deliver checkout -q FETCH_HEAD  # TEMP r462
-            mkdir -p "/tmp/deliver/$dest"; cp -r benchmark-out/. "/tmp/deliver/$dest/"  # TEMP r462
-            git -C /tmp/deliver add -f "$dest"  # TEMP r462
-            git -C /tmp/deliver commit -q -m "CI output: $dest ($GITHUB_SHA)"  # TEMP r462
-            if git -C /tmp/deliver push -q "$remote" "HEAD:$GITHUB_REF_NAME"; then exit 0; fi  # TEMP r462
-            sleep $((i * 10))  # TEMP r462
-          done  # TEMP r462
-          exit 1  # TEMP r462
