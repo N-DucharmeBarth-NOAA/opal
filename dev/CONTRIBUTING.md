@@ -63,8 +63,8 @@ coding agent use `renv.lock` as the single source of truth for the R
 version and package records.
 
 All environments run `.github/scripts/setup-r-env.R`, which restores the
-packages and applies the TMB OSA-header and `compResidual` installation
-workarounds. To restore locally, first install the R version recorded in
+packages from `renv.lock` and, on R \>= 4.6, installs a compatible
+Matrix. To restore locally, first install the R version recorded in
 `renv.lock` and the required system libraries, then run from the
 repository root:
 

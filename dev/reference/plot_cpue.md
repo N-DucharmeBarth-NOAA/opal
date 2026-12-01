@@ -27,6 +27,7 @@ A `ggplot2` object.
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
+#> Warning: The saved fit used opal 0.1.3; the current version is 0.1.4.
 plot_cpue(assessment)
 #> Warning: Unknown or uninitialised column: `season`.
 ```

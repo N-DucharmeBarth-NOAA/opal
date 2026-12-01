@@ -235,10 +235,10 @@ model expects.
 
 ## Environment & development
 
-- **Environment**: R, the restored `renv` library, and TMB with the OSA
-  headers are already set up by the shared environment bootstrap. The
-  project `.Rprofile` activates `renv` when R starts. `renv.lock`
-  controls R and package versions; see [Development
+- **Environment**: R, the restored `renv` library, and TMB are already
+  set up by the shared environment bootstrap. The project `.Rprofile`
+  activates `renv` when R starts. `renv.lock` controls R and package
+  versions; see [Development
   environments](https://n-ducharmebarth-noaa.github.io/opal/dev/CONTRIBUTING.html#development-environments)
   for local setup and updates.
 - **Key dependencies**: `RTMB`, `RTMBdist`, `SparseNUTS`, `ggplot2`,

@@ -43,6 +43,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
+#> Warning: The saved fit used opal 0.1.3; the current version is 0.1.4.
 head(opal_report(assessment)$spawning_biomass_y)
 #> [1] 4029.267 3939.677 3803.894 3690.690 3623.467 3581.016
 ```
