@@ -1,5 +1,6 @@
 # TEMPORARY (PR 2, R 4.6.2): regenerate every stored fit under the new
 # toolchain and compare it with the committed one. Delete after review.
+# Pass 2: AGE-SF from its stored optimum, BET trajectory from its stored fit.
 # (The second branch is the opal-sandbox mirror used to run it.)
 name: tmp-r462-regenerate
 
@@ -22,7 +23,11 @@ jobs:
       MKL_NUM_THREADS: 1
       # Space-separated generator names to rebuild from the committed (old)
       # optimum with OPAL_REBUILD_FROM instead of refitting. Empty: refit all.
-      REBUILD_FROM_OLD: ""
+      REBUILD_FROM_OLD: "io-yft-fits"
+      # Space-separated generator names to run. Empty: run all.
+      ONLY: "io-yft-fits io-yft-cache trajectories"
+      # Arguments to dev/update-benchmark-trajectories.R.
+      TRAJECTORY_ARGS: "bet --reuse-fits"
     steps:
       - uses: actions/checkout@v4
 
@@ -49,6 +54,7 @@ jobs:
           set -o pipefail
           run() {  # run <name> <old file or -> <command...>
             local name=$1 old=$2; shift 2
+            if [ -n "$ONLY" ] && [[ " $ONLY " != *" $name "* ]]; then echo "== $name: skipped"; return 0; fi
             local from=""
             if [ "$old" != "-" ] && [[ " $REBUILD_FROM_OLD " == *" $name "* ]]; then
               from="old/$old"; echo "== $name: OPAL_REBUILD_FROM=$from"
@@ -65,7 +71,7 @@ jobs:
           run io-yft-fits inst/extdata/io_yft_age_sf_fit.rds Rscript data-raw/generate-io-yft-fits.R
           run io-yft-cache - Rscript data-raw/generate-io-yft-vignette-cache.R
           OPAL_REFRESH_OBJECT_FIXTURE=true run object-fixture tests/testthat/_fixtures/opal-obj-v1.rds Rscript dev/generate-object-portability.R
-          run trajectories - Rscript dev/update-benchmark-trajectories.R opaka bet io_yft
+          run trajectories - Rscript dev/update-benchmark-trajectories.R $TRAJECTORY_ARGS
 
       - name: Compare with the committed files
         if: always()
