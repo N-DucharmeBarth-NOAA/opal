@@ -1,6 +1,6 @@
 # TEMPORARY (PR 2, R 4.6.2): builds the R 4.6.2 lockfile on a hosted runner.
 # (The second branch is the opal-sandbox mirror used to run it.)
-# Re-run: 2 (outputs delivered to the sandbox branch).
+# Re-run: 3 (snapshot type all; outputs delivered to the sandbox branch).
 # Delete after renv.lock and renv/activate.R are committed.
 name: tmp-r462-lockfile
 
@@ -49,7 +49,9 @@ jobs:
           renv::update(prompt = FALSE)                  # all CRAN + GitHub records (SparseNUTS main)
           renv::install(c("Matrix", "TMB", "RTMB", "RTMBdist"), prompt = FALSE)
           renv::rebuild(c("TMB", "RTMB"), recursive = FALSE, type = "source", prompt = FALSE)
-          renv::snapshot(prompt = FALSE)
+          # Keep every record (dev tools and Suggests too), not only what the
+          # implicit snapshot finds the code using.
+          renv::snapshot(type = "all", prompt = FALSE)
           new <- renv::lockfile_read("renv.lock")
           # Keep the repository record of the existing lockfile.
           if (!identical(new$R$Repositories, old$R$Repositories)) {
@@ -72,7 +74,8 @@ jobs:
           stopifnot(
             "lockfile R version is not 4.6.2" = identical(new$R$Version, "4.6.2"),
             "Matrix older than 1.7-6" = package_version(new$Packages$Matrix$Version) >= "1.7-6",
-            "DESCRIPTION Imports missing from lockfile" = length(missing) == 0L
+            "DESCRIPTION Imports missing from lockfile" = length(missing) == 0L,
+            "records removed from the lockfile" = !any(d$change == "removed")
           )
           sink("r462-lockfile/sessionInfo.txt")
           print(sessionInfo())
