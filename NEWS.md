@@ -1,6 +1,7 @@
 # opal 0.1.5
 
-- 2026/12/01: The development and CI environment (`renv.lock`) now uses
+- 2026/12/01 ([#170](https://github.com/N-DucharmeBarth-NOAA/opal/issues/170)):
+  The development and CI environment (`renv.lock`) now uses
   R 4.6.2, with every package updated: RTMB 2.0, TMB 1.9.25, RTMBdist 1.2.1,
   Matrix 1.7-6 and renv 1.3.1; SparseNUTS stays at its current `main`
   (2f3f162). xfun (0.57) and DBI (1.3.0) keep their previous versions until
