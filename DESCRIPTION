@@ -21,7 +21,7 @@ Imports:
     ggridges,
     reshape2,
     rlang,
-    RTMB,
+    RTMB (>= 2.0),
     RTMBdist,
     scales,
     SparseNUTS

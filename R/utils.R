@@ -1,3 +1,13 @@
+# Tape this product atomically without changing how other products are taped.
+# Set opal.atomic_matmul = FALSE to use the caller's existing configuration.
+.opal_matmul <- function(a, b) {
+  if (!isTRUE(getOption("opal.atomic_matmul", TRUE))) return(a %*% b)
+  prev <- RTMB::TapeConfig(list(matmul = "NA"))$matmul
+  RTMB::TapeConfig(list(matmul = "atomic"))
+  on.exit(RTMB::TapeConfig(list(matmul = prev)), add = TRUE)
+  a %*% b
+}
+
 #' Resolve a biology vector to age-basis
 #'
 #' If the vector length matches \code{n_age}, it is returned unchanged
