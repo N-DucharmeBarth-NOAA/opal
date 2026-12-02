@@ -1,7 +1,6 @@
 # Tape this product atomically without changing how other products are taped.
 # Set opal.atomic_matmul = FALSE to use the caller's existing configuration.
 .opal_matmul <- function(a, b) {
-  "[<-" <- ADoverload("[<-")
   if (!isTRUE(getOption("opal.atomic_matmul", TRUE))) return(a %*% b)
   prev <- RTMB::TapeConfig(list(matmul = "NA"))$matmul
   RTMB::TapeConfig(list(matmul = "atomic"))

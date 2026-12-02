@@ -1,9 +1,9 @@
 # opal 0.1.5
 
-- [#172](https://github.com/N-DucharmeBarth-NOAA/opal/issues/172): Length and
-  weight composition likelihoods now tape the catch-at-age × PLA products
-  as atomic RTMB matrix operations, reducing tape size and speeding up
-  derivatives without changing the model. This requires RTMB 2.0 or later.
+- 2026/12/02 ([#172](https://github.com/N-DucharmeBarth-NOAA/opal/issues/172)):
+  Length and weight composition likelihoods now tape the catch-at-age × PLA
+  products as atomic RTMB matrix operations, reducing tape size and speeding
+  up derivatives without changing the model. This requires RTMB 2.0 or later.
 
 - 2026/12/01 ([#170](https://github.com/N-DucharmeBarth-NOAA/opal/issues/170)):
   The development and CI environment (`renv.lock`) now uses
