@@ -2,6 +2,13 @@
 
 ## opal 0.1.5
 
+- 2026/12/02
+  ([\#172](https://github.com/N-DucharmeBarth-NOAA/opal/issues/172)):
+  Length and weight composition likelihoods now tape the catch-at-age ×
+  PLA products as atomic RTMB matrix operations, reducing tape size and
+  speeding up derivatives without changing the model. This requires RTMB
+  2.0 or later.
+
 - 2026/12/01
   ([\#170](https://github.com/N-DucharmeBarth-NOAA/opal/issues/170)):
   The development and CI environment (`renv.lock`) now uses R 4.6.2,
@@ -12,6 +19,7 @@
   4.6.2 fixes [`nlminb()`](https://rdrr.io/r/stats/nlminb.html), and
   Matrix 1.7-6 removes the need for the Matrix 1.7-1 workaround that R
   4.6 required in the environment setup (now removed).
+
 - Fits made under R \< 4.6.2 can take a different optimizer path and,
   for multimodal models, reach a different end point. Refitted from
   scratch under R 4.6.2, the Opakapaka quickstart, its golden reference
@@ -21,6 +29,7 @@
   optimum and the bridge table its values. The pull request lists every
   stored file with its old and new objective. Benchmark baselines and
   trajectories were recalibrated on hosted runners.
+
 - Object checksums are now portable between R versions.
   [`opal_read()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md)
   and the stored-result checks hash a canonical copy of the object: R
@@ -35,6 +44,7 @@
   under the R version that wrote it. Reading, saving, and updating
   migrate the object’s identity, the references to it, and the stored
   payload checksums to portable hashes after verifying them.
+
 - The package itself still supports `R (>= 3.5)`; CI now also checks R
   4.5 (`oldrel`).
 

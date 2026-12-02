@@ -178,7 +178,7 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.004014311
+#> [1] 0.005092769
 #> 
 #> $metrics$positive_hessian
 #> [1] TRUE
@@ -216,10 +216,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746113
+#> [1] 0.09746117
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704802e-10
+#> [1] 6.704807e-10
 #> 
 #> 
 #> 
@@ -232,7 +232,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "35a170fe243fab4aad9ba7b8191cfb84"
+#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
 #> 
 #> 
 #> $version
@@ -256,10 +256,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-02 01:30:55 UTC"
+#> [1] "2026-12-02 22:42:00 UTC"
 #> 
 #> $payload_id
-#> [1] "2876ce6b265d5c44ae31b2a83eab3d63"
+#> [1] "437ae50e2fb6f47ec25593f22f1322d1"
 #> 
 # }
 ```
