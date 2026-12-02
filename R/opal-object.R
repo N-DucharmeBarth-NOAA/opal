@@ -3,7 +3,35 @@
 .opal_obj_schema <- 1L
 .opal_obj_cache <- new.env(parent = emptyenv())
 
-.opal_obj_hash <- function(x) {
+# A copy of x with every list and atomic vector freshly allocated. R <= 4.5
+# serializes internal object flags (such as the growable bit that R sets on
+# vectors extended by assignment, e.g. the names of a data frame built column
+# by column) and R >= 4.6 does not, so the stored object alone does not hash
+# equally across R versions. Compact row names keep their stored form.
+.opal_obj_canonical <- function(x) {
+  if (isS4(x)) return(x)
+  if (typeof(x) == "list") {
+    y <- vector("list", length(x))
+    for (i in seq_along(x)) if (!is.null(x[[i]])) y[[i]] <- .opal_obj_canonical(x[[i]])
+  } else if (is.atomic(x) && !is.null(x)) {
+    y <- vector(typeof(x), length(x))
+    y[] <- x
+    attributes(y) <- NULL
+  } else {
+    return(x)
+  }
+  a <- attributes(x)
+  if (!is.null(a)) attributes(y) <- lapply(a, .opal_obj_canonical)
+  if ("row.names" %in% names(a)) {
+    attr(y, "row.names") <- .opal_obj_canonical(.row_names_info(x, 0L))
+  }
+  y
+}
+
+# `legacy = TRUE` hashes the object as stored, as opal < 0.1.5 did; use it
+# only to accept identifiers written by those versions.
+.opal_obj_hash <- function(x, legacy = FALSE) {
+  if (!legacy) x <- .opal_obj_canonical(x)
   # Version 2 avoids ALTREP encodings. The writer-version header is not part
   # of the payload identity: the same data must hash equally across R versions.
   bytes <- serialize(x, NULL, version = 2L)
@@ -14,15 +42,84 @@
   unname(tools::md5sum(path))
 }
 
-.opal_obj_identity <- function(x) {
+# TRUE when `id` is the hash of `x`, or its legacy hash (opal < 0.1.5).
+.opal_obj_hash_matches <- function(id, x) {
+  identical(id, .opal_obj_hash(x)) || identical(id, .opal_obj_hash(x, legacy = TRUE))
+}
+
+.opal_obj_identity <- function(x, legacy = FALSE) {
   target <- list(
     model = x$model[c("name", "schema_version", "scientific_version", "signature")],
     data = x$data, parameters = x$parameters, map = x$map,
     random = x$random, makeadfun_args = x$makeadfun_args, bounds = x$bounds
   )
-  list(target = .opal_obj_hash(target), fit = .opal_obj_hash(x$fit[c(
+  list(target = .opal_obj_hash(target, legacy), fit = .opal_obj_hash(x$fit[c(
     "opt", "parameters", "last_par_best"
-  )]))
+  )], legacy))
+}
+
+.opal_obj_identity_matches <- function(x) {
+  identical(x$identity, .opal_obj_identity(x)) ||
+    identical(x$identity, .opal_obj_identity(x, legacy = TRUE))
+}
+
+# Replaces identifiers written by opal < 0.1.5 with portable hashes, so that an
+# object re-saved under R <= 4.5 also verifies under R >= 4.6. Only identities
+# and payloads that verify against their current content are migrated, together
+# with every reference to them. Without `payloads`, objects whose identity is
+# already portable are returned unchanged.
+.opal_obj_migrate <- function(x, payloads = FALSE) {
+  if (!is.list(x$identity)) return(x)
+  current <- .opal_obj_identity(x)
+  stale <- names(current)[!vapply(names(current), function(k) {
+    identical(x$identity[[k]], current[[k]])
+  }, logical(1L))]
+  if (!payloads && !length(stale)) return(x)
+  ids <- character()
+  if (length(stale)) {
+    legacy <- .opal_obj_identity(x, legacy = TRUE)
+    for (k in stale) {
+      old <- x$identity[[k]]
+      if (is.character(old) && length(old) == 1L && identical(old, legacy[[k]])) {
+        ids[[old]] <- current[[k]]
+        x$identity[[k]] <- current[[k]]
+      }
+    }
+  }
+  remap <- function(id) {
+    if (is.character(id) && length(id) == 1L && !is.na(id) && id %in% names(ids)) ids[[id]] else id
+  }
+  rehash <- function(record, update) {
+    if (!is.list(record) || is.null(record$payload_id)) return(record)
+    old <- record$payload_id
+    body <- function(r) r[setdiff(names(r), "payload_id")]
+    if (!.opal_obj_hash_matches(old, body(record))) return(record)
+    record <- update(record)
+    record$payload_id <- .opal_obj_hash(body(record))
+    if (!identical(record$payload_id, old)) ids[[old]] <<- record$payload_id
+    record
+  }
+  posterior <- function(m) {
+    m$target_id <- remap(m$target_id)
+    m$fit_id <- remap(m$fit_id)
+    m
+  }
+  check <- function(r) {
+    if (is.list(r$identity)) r$identity <- lapply(r$identity, remap)
+    r
+  }
+  x["mcmc"] <- list(rehash(x$mcmc, posterior))
+  x$mcmc_history <- lapply(x$mcmc_history, function(h) {
+    if (!is.list(h)) return(h)
+    h["mcmc"] <- list(rehash(h$mcmc, posterior))
+    if (!is.null(h$target_id)) h$target_id <- remap(h$target_id)
+    if (!is.null(h$fit_id)) h$fit_id <- remap(h$fit_id)
+    if (!is.null(h$validation)) h$validation <- rehash(h$validation, check)
+    h
+  })
+  if (is.list(x$validation)) x$validation[] <- lapply(x$validation, rehash, check)
+  if (is.list(x$derived)) x$derived[] <- lapply(x$derived, rehash, check)
+  x
 }
 
 .opal_obj_runtime_id <- function(x) .opal_obj_hash(x$identity)
@@ -148,7 +245,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     }
     if (!is.null(x$bounds)) .opal_normalize_bounds(x$bounds, opt$par)
   }
-  if (!identical(x$identity, .opal_obj_identity(x))) {
+  if (!.opal_obj_identity_matches(x)) {
     stop("Model state was modified directly; use opal_update().", call. = FALSE)
   }
   if (!is.list(x$mcmc_history)) stop("Invalid MCMC history.", call. = FALSE)
@@ -163,7 +260,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     for (m in payloads) {
       if (is.null(m)) next
       .opal_portable_mcmc(m, m$settings)
-      if (!identical(m$payload_id, .opal_obj_hash(m[setdiff(names(m), "payload_id")]))) {
+      if (!.opal_obj_hash_matches(m$payload_id, m[setdiff(names(m), "payload_id")])) {
         stop("Stored posterior payload was modified.", call. = FALSE)
       }
     }
@@ -172,6 +269,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 }
 
 .opal_obj_seal <- function(x) {
+  x <- .opal_obj_migrate(x)
   x$identity <- .opal_obj_identity(x)
   x$provenance$updated_at <- format(Sys.time(), tz = "UTC", usetz = TRUE)
   validate_opal_obj(x)

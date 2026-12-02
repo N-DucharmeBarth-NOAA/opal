@@ -1,3 +1,36 @@
+# opal 0.1.5
+
+- 2026/12/01 ([#170](https://github.com/N-DucharmeBarth-NOAA/opal/issues/170)):
+  The development and CI environment (`renv.lock`) now uses
+  R 4.6.2, with every package updated: RTMB 2.0, TMB 1.9.25, RTMBdist 1.2.1,
+  Matrix 1.7-6 and renv 1.3.1; SparseNUTS stays at its current `main`
+  (2f3f162). xfun (0.57) and DBI (1.3.0) keep their previous versions until
+  the package mirror used by CI serves the current releases. R 4.6.2 fixes
+  `nlminb()`, and Matrix 1.7-6 removes the need for the Matrix 1.7-1
+  workaround that R 4.6 required in the environment setup (now removed).
+- Fits made under R < 4.6.2 can take a different optimizer path and, for
+  multimodal models, reach a different end point. Refitted from scratch
+  under R 4.6.2, the Opakapaka quickstart, its golden reference and the
+  assessment example reproduce their objectives (within 2e-9); the IO
+  yellowfin AGE fit reaches a different optimum (B0 12% higher) and AGE-SF a
+  worse one, so `io_yft_age_sf_fit.rds` keeps its stored optimum and the
+  bridge table its values. The pull request lists every stored file with
+  its old and new objective. Benchmark baselines and trajectories were
+  recalibrated on hosted runners.
+- Object checksums are now portable between R versions. `opal_read()` and
+  the stored-result checks hash a canonical copy of the object: R 4.5 and
+  earlier serialize an internal flag that R 4.6 drops, so R 4.6 rejected
+  some objects saved under R 4.5 ("Invalid or modified Opal file payload").
+  Checksums written by earlier opal versions are still accepted where R can
+  recompute them. An object saved under R 4.5 or earlier that carries the
+  flag (for example, one holding a data frame from package data) cannot be
+  verified under R 4.6 and later; read it and save it again with
+  `opal_save()` under the R version that wrote it. Reading, saving, and
+  updating migrate the object's identity, the references to it, and the
+  stored payload checksums to portable hashes after verifying them.
+- The package itself still supports `R (>= 3.5)`; CI now also checks R 4.5
+  (`oldrel`).
+
 # opal 0.1.4
 
 - 2026/11/30 ([#166](https://github.com/N-DucharmeBarth-NOAA/opal/issues/166)):

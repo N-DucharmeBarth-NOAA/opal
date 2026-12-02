@@ -84,7 +84,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' @export
 opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
   .opal_obj_flag(overwrite, "overwrite")
-  x <- opal_from_fit(x)
+  x <- .opal_obj_migrate(opal_from_fit(x), payloads = TRUE)
   validate_opal_obj(x, results = TRUE)
   envelope <- list(format = "opal_obj", version = 1L, object = x,
                     checksum = .opal_obj_hash(x))
@@ -121,11 +121,13 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   if (inherits(saved, "opal_fit")) return(opal_from_fit(saved, integrity))
   if (!is.list(saved) || !identical(saved$format, "opal_obj") ||
       !identical(saved$version, 1L) ||
-      !identical(saved$checksum, .opal_obj_hash(saved$object))) {
+      !.opal_obj_hash_matches(saved$checksum, saved$object)) {
     stop("Invalid or modified Opal file payload.", call. = FALSE)
   }
   x <- saved$object
   validate_opal_obj(x, results = TRUE)
+  migrated <- .opal_obj_migrate(x, payloads = TRUE)
+  if (!identical(migrated, x)) x <- validate_opal_obj(migrated, results = TRUE)
   compatible <- tryCatch({ .opal_obj_compatible(x); TRUE }, error = identity)
   if (inherits(compatible, "error")) {
     if (strict || rebuild) stop(conditionMessage(compatible), call. = FALSE)

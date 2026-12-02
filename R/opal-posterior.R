@@ -18,7 +18,7 @@ opal_derived <- function(x, name) {
   record <- x$derived[[name]]
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
   if (is.null(record$scope) || !identical(record$identity, .opal_check_identity(x, record$scope)) ||
-      !identical(record$payload_id, .opal_obj_hash(record[setdiff(names(record), "payload_id")]))) {
+      !.opal_obj_hash_matches(record$payload_id, record[setdiff(names(record), "payload_id")])) {
     stop("Stored analysis is stale or has been modified; recompute it.", call. = FALSE)
   }
   record$result

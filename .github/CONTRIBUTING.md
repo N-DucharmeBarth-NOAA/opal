@@ -43,7 +43,7 @@ Create a feature branch from `dev` and open pull requests against `dev`. Keep ea
 
 Open a GitHub Codespace from **Code → Codespaces** to build the development environment automatically. CI, Codespaces, and the Copilot coding agent use `renv.lock` as the single source of truth for the R version and package records.
 
-All environments run `.github/scripts/setup-r-env.R`, which restores the packages from `renv.lock` and, on R >= 4.6, installs a compatible Matrix. To restore locally, first install the R version recorded in `renv.lock` and the required system libraries, then run from the repository root:
+All environments run `.github/scripts/setup-r-env.R`, which restores the packages from `renv.lock`. To restore locally, first install the R version recorded in `renv.lock` and the required system libraries, then run from the repository root:
 
 ``` sh
 Rscript .github/scripts/setup-r-env.R
@@ -299,6 +299,28 @@ Unit tests (`test-performance-gates.R`, `test-benchmark-models.R`) cover
 the comparison logic: the 10% threshold, the 5 MiB RSS floor, same-runner fit
 counts, paired-bootstrap intervals, baseline merging and A/B provenance. The
 hosted runs above show the same gates working end to end on GitHub runners.
+
+#### R 4.6.2 recalibration (2026-12-01)
+
+The move to R 4.6.2 with RTMB 2.0 and TMB 1.9.25 replaced the committed
+baseline and the benchmark trajectories. Since only opal's own repository
+can dispatch `benchmark.yaml`, the `memory` and `instructions` jobs ran in
+update mode through a temporary push trigger on a mirror of the PR branch
+(opal-sandbox run
+[46556002290](https://github.com/N-DucharmeBarth/opal-sandbox/actions/runs/46556002290),
+AMD EPYC 9V74 for both jobs). Against the 2026-11-04 baseline:
+
+- instruction counts are unchanged (ratios 0.997–1.000), so per-call work is
+  the same;
+- nlminb under R 4.6.2 needs fewer evaluations: Opakapaka 259 → 128
+  iterations, IO YFT 576 → 298, BET 1519 → 596;
+- allocations are unchanged; peak RSS rose by about 13 MiB on the
+  Opakapaka cases;
+- committed wall times differ by CPU (Intel Xeon 8370C before) and remain
+  reference values only.
+
+The `benchmark` run on the PR itself is the A/B check of `dev` against the
+branch on R 4.6.2.
 
 #### Known limitations
 
