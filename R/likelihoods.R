@@ -186,7 +186,7 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
   
     # ONE matmul: [n_obs_f x n_age] %*% [n_age x n_len] -> [n_obs_f x n_len]
     catch_ya <- catch_pred_fya[f, ys, ]    # [n_obs_f x n_age]
-    pred_yl  <- catch_ya %*% t(pla)        # [n_obs_f x n_len], replaces the inner loop matvecs
+    pred_yl  <- .opal_matmul(catch_ya, t(pla)) # [n_obs_f x n_len]
 
     if (use_schemes) {
       rows <- idx + seq_len(lf_n_f[j])
@@ -340,9 +340,9 @@ get_weight_like <- function(wf_obs_flat, wf_obs_ints, wf_obs_prop,
     ys <- wf_year_fi[[j]]
     catch_ya <- catch_pred_fya[f, ys, ] # [n_obs_f x n_age]
     if (use_schemes) {
-      pred_yl <- catch_ya %*% t(pla)
+      pred_yl <- .opal_matmul(catch_ya, t(pla))
     } else {
-      pred_yw <- catch_ya %*% t(rebin_pla) # [n_obs_f x n_wt]
+      pred_yw <- .opal_matmul(catch_ya, t(rebin_pla)) # [n_obs_f x n_wt]
     }
     for (i in seq_len(wf_n_f[j])) {
       idx <- idx + 1L
