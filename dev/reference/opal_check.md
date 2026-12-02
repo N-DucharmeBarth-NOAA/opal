@@ -99,7 +99,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.3; the current version is 0.1.4.
+#> Warning: The saved fit used opal 0.1.4; the current version is 0.1.5.
 assessment <- opal_check(assessment, scope = "fit")
 #> All parameters are estimable
 #> Warning: The fit check failed; results are retained.
@@ -108,7 +108,7 @@ assessment$validation$fit$metrics
 #> [1] 0
 #> 
 #> $max_gradient
-#> [1] 0.003773483
+#> [1] 0.002286261
 #> 
 #> $positive_hessian
 #> [1] TRUE
@@ -146,7 +146,7 @@ assessment$validation$fit$metrics
 #> [1] 0
 #> 
 #> $biology$metrics$max_harvest
-#> [1] 0.09746102
+#> [1] 0.09746104
 #> 
 #> $biology$metrics$max_relative_catch_error
 #> [1] 6.704798e-10

@@ -79,7 +79,7 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001041864
+#> [1] 0.004014311
 #> 
 #> $metrics$positive_hessian
 #> [1] TRUE
@@ -117,10 +117,10 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746108
+#> [1] 0.09746113
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704801e-10
+#> [1] 6.704802e-10
 #> 
 #> 
 #> 
@@ -133,7 +133,7 @@ fit$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "7459c22d1102869eeae932f6f18cec4b"
+#> [1] "35a170fe243fab4aad9ba7b8191cfb84"
 #> 
 #> 
 #> $version
@@ -157,10 +157,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-01 00:06:29 UTC"
+#> [1] "2026-12-02 01:33:41 UTC"
 #> 
 #> $payload_id
-#> [1] "18a6357799efffc39ed0b4c33f9a095f"
+#> [1] "24e7530feba15470c53269ccc71decde"
 ```
 
 The optimiser can return convergence code zero while the maximum

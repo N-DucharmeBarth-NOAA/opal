@@ -879,6 +879,6 @@ bundled data were exported by
 code/rtmb/scripts/04-export-io-yft-for-opal.r at commit 047af02, and
 SS3’s size compositions and lambdas by
 code/rtmb/scripts/06-export-io-yft-sizefreq-for-opal.r. The opal outputs
-shown were computed with opal 0.1.3 (commit baddf9a) by
+shown were computed with opal 0.1.4 (commit b1546fb) by
 `data-raw/generate-io-yft-fits.R` and
 `data-raw/generate-io-yft-vignette-cache.R`.

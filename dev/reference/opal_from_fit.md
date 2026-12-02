@@ -48,9 +48,9 @@ Other assessment workflow:
 ``` r
 legacy <- read_opal_fit(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"), integrity = "portable")
-#> Warning: The saved fit used opal 0.1.3; the current version is 0.1.4.
+#> Warning: The saved fit used opal 0.1.4; the current version is 0.1.5.
 assessment <- opal_from_fit(legacy)
-#> Warning: The saved fit used opal 0.1.3; the current version is 0.1.4.
+#> Warning: The saved fit used opal 0.1.4; the current version is 0.1.5.
 summary(assessment)
 #> <opal_obj> fitted
 #> Active parameters: 127 

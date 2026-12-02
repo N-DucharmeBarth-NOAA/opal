@@ -176,10 +176,10 @@ opal_diagnose(assessment)
     [1] 0
 
     $metrics$max_harvest
-    [1] 0.007761073
+    [1] 0.007761013
 
     $metrics$max_relative_catch_error
-    [1] 5.636512e-11
+    [1] 5.636472e-11
 
 A passing fit requires convergence, the gradient and Hessian checks,
 parameter bounds, and biological feasibility. The latter includes
@@ -400,9 +400,9 @@ knitr::kable(sampled$validation$mcmc$metrics$parameters, digits = 3)
 
 | variable        |  rhat | ess_bulk | ess_tail |
 |:----------------|------:|---------:|---------:|
-| log_B0          | 1.000 | 4087.463 | 3059.671 |
-| log_cpue_q\[1\] | 1.000 | 3882.720 | 2788.743 |
-| log_cpue_q\[2\] | 1.001 | 5052.341 | 3327.968 |
+| log_B0          | 1.001 | 3129.214 | 2585.671 |
+| log_cpue_q\[1\] | 1.001 | 3942.172 | 2831.586 |
+| log_cpue_q\[2\] | 1.001 | 3838.756 | 3207.407 |
 
 ``` r
 
@@ -433,9 +433,9 @@ knitr::kable(posterior$parameters, digits = 3)
 
 | quantity  | element |   mean |    sd | q0.025 | q0.500 | q0.975 | parameter       |
 |:----------|--------:|-------:|------:|-------:|-------:|-------:|:----------------|
-| parameter |       1 | 11.476 | 0.280 | 10.953 | 11.467 | 12.041 | log_B0          |
-| parameter |       2 | -0.234 | 0.026 | -0.285 | -0.234 | -0.183 | log_cpue_q\[1\] |
-| parameter |       3 |  0.176 | 0.026 |  0.125 |  0.176 |  0.228 | log_cpue_q\[2\] |
+| parameter |       1 | 11.474 | 0.288 | 10.926 | 11.471 | 12.046 | log_B0          |
+| parameter |       2 | -0.235 | 0.026 | -0.286 | -0.235 | -0.185 | log_cpue_q\[1\] |
+| parameter |       3 |  0.176 | 0.026 |  0.125 |  0.176 |  0.227 | log_cpue_q\[2\] |
 
 ``` r
 
@@ -554,7 +554,7 @@ knitr::kable(opal_derived(assessment, "msy")$draws, digits = 3)
 
 | iteration | chain | draw | msy | b_msy | r_msy | u_msy | depletion_msy | terminal_b_bmsy | at_upper_bound | resolved |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|:---|
-| NA | NA | 1 | 2123.869 | 27020.71 | 3509.737 | 0.16 | 0.285 | 3.329 | FALSE | TRUE |
+| NA | NA | 1 | 2123.885 | 27020.91 | 3509.763 | 0.16 | 0.285 | 3.329 | FALSE | TRUE |
 
 `u_msy` is a scalar **seasonal harvest intensity**, not an instantaneous
 annual fishing mortality. Fleet/age harvest fractions are
@@ -576,12 +576,12 @@ knitr::kable(head(msy$draws), digits = 3)
 
 |  | iteration | chain | draw | msy | b_msy | r_msy | u_msy | depletion_msy | terminal_b_bmsy | at_upper_bound | resolved |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|:---|
-| 1 | 1001 | 1 | 1 | 2288.590 | 29116.36 | 3781.941 | 0.16 | 0.285 | 3.342 | FALSE | TRUE |
-| 101 | 1101 | 1 | 101 | 1866.202 | 23742.57 | 3083.936 | 0.16 | 0.285 | 3.303 | FALSE | TRUE |
-| 201 | 1201 | 1 | 201 | 2429.690 | 30911.48 | 4015.111 | 0.16 | 0.285 | 3.352 | FALSE | TRUE |
-| 301 | 1301 | 1 | 301 | 2227.596 | 28340.37 | 3681.148 | 0.16 | 0.285 | 3.337 | FALSE | TRUE |
-| 401 | 1401 | 1 | 401 | 1780.616 | 22653.70 | 2942.503 | 0.16 | 0.285 | 3.293 | FALSE | TRUE |
-| 501 | 1501 | 1 | 501 | 1491.058 | 18969.84 | 2464.004 | 0.16 | 0.285 | 3.251 | FALSE | TRUE |
+| 1 | 1001 | 1 | 1 | 2024.527 | 25756.85 | 3345.572 | 0.16 | 0.285 | 3.320 | FALSE | TRUE |
+| 101 | 1101 | 1 | 101 | 2019.004 | 25686.58 | 3336.445 | 0.16 | 0.285 | 3.319 | FALSE | TRUE |
+| 201 | 1201 | 1 | 201 | 2545.514 | 32385.04 | 4206.512 | 0.16 | 0.285 | 3.359 | FALSE | TRUE |
+| 301 | 1301 | 1 | 301 | 2303.533 | 29306.47 | 3806.635 | 0.16 | 0.285 | 3.343 | FALSE | TRUE |
+| 401 | 1401 | 1 | 401 | 1980.655 | 25198.68 | 3273.071 | 0.16 | 0.285 | 3.316 | FALSE | TRUE |
+| 501 | 1501 | 1 | 501 | 4072.951 | 51817.71 | 6730.634 | 0.16 | 0.285 | 3.416 | FALSE | TRUE |
 
 ``` r
 

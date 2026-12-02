@@ -5,7 +5,7 @@
       fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
     }
   };
-</script><script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/Roboto-0.4.10/font.css" rel="stylesheet"><link href="deps/Fira_Code-0.4.10/font.css" rel="stylesheet"><link href="deps/Montserrat-0.4.10/font.css" rel="stylesheet"><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Contributing to opal"><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
+</script><script src="deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/Roboto-0.5.0/font.css" rel="stylesheet"><link href="deps/Fira_Code-0.5.0/font.css" rel="stylesheet"><link href="deps/Montserrat-0.5.0/font.css" rel="stylesheet"><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Contributing to opal"><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.1.4</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.1.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -90,7 +90,7 @@
 <div class="section level2">
 <h2 id="development-environments">Development environments<a class="anchor" aria-label="anchor" href="#development-environments"></a></h2>
 <p>Open a GitHub Codespace from <strong>Code → Codespaces</strong> to build the development environment automatically. CI, Codespaces, and the Copilot coding agent use <code>renv.lock</code> as the single source of truth for the R version and package records.</p>
-<p>All environments run <code>.github/scripts/setup-r-env.R</code>, which restores the packages from <code>renv.lock</code> and, on R &gt;= 4.6, installs a compatible Matrix. To restore locally, first install the R version recorded in <code>renv.lock</code> and the required system libraries, then run from the repository root:</p>
+<p>All environments run <code>.github/scripts/setup-r-env.R</code>, which restores the packages from <code>renv.lock</code>. To restore locally, first install the R version recorded in <code>renv.lock</code> and the required system libraries, then run from the repository root:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">Rscript</span> .github/scripts/setup-r-env.R</span></code></pre></div>
 <p>In Codespaces, locked GitHub packages are downloaded from public commit archives first, avoiding API rate limits and repository-scoped token restrictions. If that fails, setup tries the original API URL. Package versions and commit SHAs still come from <code>renv.lock</code>; do not install newer GitHub versions to work around a download failure.</p>
 <p>The Ubuntu policy and Quarto CLI version default are documented in <code>.github/actions/setup-opal-env/action.yml</code>; Codespaces must match them. Workflow-specific tools not recorded in the lockfile remain explicit installs after the shared setup.</p>
@@ -281,6 +281,15 @@
 <p>Unit tests (<code>test-performance-gates.R</code>, <code>test-benchmark-models.R</code>) cover the comparison logic: the 10% threshold, the 5 MiB RSS floor, same-runner fit counts, paired-bootstrap intervals, baseline merging and A/B provenance. The hosted runs above show the same gates working end to end on GitHub runners.</p>
 </div>
 <div class="section level4">
+<h4 id="r-462-recalibration-2026-12-01">R 4.6.2 recalibration (2026-12-01)<a class="anchor" aria-label="anchor" href="#r-462-recalibration-2026-12-01"></a></h4>
+<p>The move to R 4.6.2 with RTMB 2.0 and TMB 1.9.25 replaced the committed baseline and the benchmark trajectories. Since only opal’s own repository can dispatch <code>benchmark.yaml</code>, the <code>memory</code> and <code>instructions</code> jobs ran in update mode through a temporary push trigger on a mirror of the PR branch (opal-sandbox run <a href="https://github.com/N-DucharmeBarth/opal-sandbox/actions/runs/46556002290" class="external-link">46556002290</a>, AMD EPYC 9V74 for both jobs). Against the 2026-11-04 baseline:</p>
+<ul><li>instruction counts are unchanged (ratios 0.997–1.000), so per-call work is the same;</li>
+<li>nlminb under R 4.6.2 needs fewer evaluations: Opakapaka 259 → 128 iterations, IO YFT 576 → 298, BET 1519 → 596;</li>
+<li>allocations are unchanged; peak RSS rose by about 13 MiB on the Opakapaka cases;</li>
+<li>committed wall times differ by CPU (Intel Xeon 8370C before) and remain reference values only.</li>
+</ul><p>The <code>benchmark</code> run on the PR itself is the A/B check of <code>dev</code> against the branch on R 4.6.2.</p>
+</div>
+<div class="section level4">
 <h4 id="known-limitations">Known limitations<a class="anchor" aria-label="anchor" href="#known-limitations"></a></h4>
 <ul><li>
 <strong>PR timing sensitivity.</strong> Timing fails only when the lower interval bound exceeds 1.10. Five rounds reliably catch about 15% on the Opakapaka cases, but on the noisier IO YFT cases only slowdowns of roughly 20–25% or more. Doubling the rounds would narrow intervals by about 30%: still short of reliable 15% detection for IO YFT, and over the 20-minute PR step limit. Smaller slowdowns are caught by the instruction counts, which run daily (below).</li>
@@ -353,7 +362,7 @@
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.1.</p>
 </div>
 
     </footer></div>

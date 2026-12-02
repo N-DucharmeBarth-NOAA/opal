@@ -72,7 +72,7 @@ list(
 #> 
 #> 
 #> $maximum_gradient
-#> [1] 0.003773483
+#> [1] 0.002286261
 ```
 
 Refresh the reusable fit checks with
@@ -88,7 +88,7 @@ fit$validation$fit$metrics
 #> [1] 0
 #> 
 #> $max_gradient
-#> [1] 0.003773483
+#> [1] 0.002286261
 #> 
 #> $positive_hessian
 #> [1] TRUE
@@ -126,7 +126,7 @@ fit$validation$fit$metrics
 #> [1] 0
 #> 
 #> $biology$metrics$max_harvest
-#> [1] 0.09746102
+#> [1] 0.09746104
 #> 
 #> $biology$metrics$max_relative_catch_error
 #> [1] 6.704798e-10
