@@ -1,9 +1,10 @@
-# Baseline calibration: 2026-12-01, hosted Ubuntu 22.04, R 4.6.2, RTMB 2.0,
-# TMB 1.9.25, one OMP/OpenBLAS/MKL thread, opal commit 3caa21a (PR 2, the
-# R 4.6.2 refresh), run on the opal-sandbox mirror at 32692e5: run
-# 46556002290 attempt 1. Memory/timing/count rows: artifact 15444102703
-# (AMD EPYC 9V74). Instruction rows: artifact 15443948028 (AMD EPYC 9V74,
-# Valgrind 3.18.1). Combined with dev/combine-benchmark-baseline.R.
+# Baseline calibration: 2026-12-02, hosted Ubuntu 22.04, R 4.6.2, RTMB 2.0,
+# TMB 1.9.25, one OMP/OpenBLAS/MKL thread, opal commit 56df161 (#172, atomic
+# catch-at-age x PLA products; tape sizes fall to 28-39% and instruction
+# counts to 41-46% of the previous baseline): run 46862279595 attempt 1.
+# Memory/timing/count rows: artifact 15592754914 (AMD EPYC 9V45). Instruction
+# rows: artifact 15593822563 (AMD EPYC 9V45, Valgrind 3.18.1). Combined with
+# dev/combine-benchmark-baseline.R.
 test_that("benchmark comparison gates memory and structure, not single-run time", {
   old <- Sys.getenv("OPAL_BENCHMARK_TOL", unset = NA_character_)
   on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_TOL") else
