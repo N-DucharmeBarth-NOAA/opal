@@ -60,10 +60,8 @@ benchmark_timing_cases <- function(profile = Sys.getenv("OPAL_BENCHMARK_TIMING_P
 
 benchmark_count_metrics <- function() c("fn_evals", "gr_evals", "iterations")
 
-# Fit counts are deterministic on one runner but shift across hosted CPU models
-# (BET by about 35%), so A/B compares them BASE versus HEAD on the same runner.
-# Only the well-conditioned Opakapaka fit gates; BET and IO YFT counts are so
-# sensitive to rounding that they only warn, in the full profile.
+# Fit counts depend on the optimizer path and hosted CPU model. Opakapaka
+# gates paired multi-start counts; BET and IO YFT counts only warn.
 benchmark_count_cases <- function(profile = Sys.getenv("OPAL_BENCHMARK_TIMING_PROFILE", "full")) {
   if (!is.character(profile) || length(profile) != 1L || is.na(profile) ||
       !profile %in% c("smoke", "full")) {
@@ -108,7 +106,8 @@ benchmark_objective <- function(inputs) {
   ))
 }
 
-benchmark_fit <- function(obj, parameters, record = FALSE) {
+benchmark_fit <- function(obj, parameters, record = FALSE, start = obj$par,
+                          allow_nonconvergence = FALSE) {
   bounds <- opal::get_bounds(obj, parameters)
   counts <- c(fn_evals = 0L, gr_evals = 0L, iterations = 0L)
   events <- list()
@@ -127,13 +126,17 @@ benchmark_fit <- function(obj, parameters, record = FALSE) {
   }
   fn <- wrap("fn")
   gr <- wrap("gr")
-  start <- obj$par
   passes <- vector("list", 2L)
   for (pass in seq_len(2L)) {
     opt <- stats::nlminb(start, fn, gr, lower = bounds$lower, upper = bounds$upper,
                          control = list(eval.max = 10000L, iter.max = 10000L))
     if (opt$convergence != 0L) {
-      stop("Benchmark fit pass ", pass, " did not converge: ", opt$message)
+      if (!allow_nonconvergence) {
+        stop("Benchmark fit pass ", pass, " did not converge: ", opt$message)
+      }
+      counts["iterations"] <- counts["iterations"] + opt$iterations
+      passes[[pass]] <- opt
+      return(list(opt = opt, counts = counts, passes = passes, events = events))
     }
     counts["iterations"] <- counts["iterations"] + opt$iterations
     passes[[pass]] <- opt
@@ -143,6 +146,73 @@ benchmark_fit <- function(obj, parameters, record = FALSE) {
     stop("Non-finite objective or gradient at the benchmark solution.")
   }
   list(opt = opt, counts = counts, passes = passes, events = events)
+}
+
+benchmark_fit_starts <- function(obj, parameters, first = NULL) {
+  bounds <- opal::get_bounds(obj, parameters)
+  old_seed <- if (exists(".Random.seed", .GlobalEnv)) .GlobalEnv$.Random.seed else NULL
+  on.exit({
+    if (is.null(old_seed)) {
+      if (exists(".Random.seed", .GlobalEnv)) rm(".Random.seed", envir = .GlobalEnv)
+    } else {
+      assign(".Random.seed", old_seed, .GlobalEnv)
+    }
+  })
+  set.seed(174L)
+  starts <- c(list(obj$par), lapply(seq_len(7L), function(i) {
+    pmin(pmax(obj$par + stats::runif(length(obj$par), -0.1, 0.1),
+              bounds$lower), bounds$upper)
+  }))
+  fits <- lapply(seq_along(starts), function(i) {
+    if (i == 1L && !is.null(first)) return(first)
+    benchmark_fit(obj, parameters, start = starts[[i]], allow_nonconvergence = TRUE)
+  })
+  result <- data.frame(start = seq_along(fits) - 1L,
+                       do.call(rbind, lapply(fits, `[[`, "counts")),
+                       objective = vapply(fits, function(x) x$opt$objective, numeric(1)),
+                       convergence = vapply(fits, function(x) x$opt$convergence, integer(1)),
+                       row.names = NULL)
+  attr(result, "parameters") <- starts
+  result
+}
+
+benchmark_compare_fit_starts <- function(base, head, tolerance = benchmark_tolerance(),
+                                         objective_tolerance = 1e-6) {
+  required <- c("start", benchmark_count_metrics(), "objective", "convergence")
+  valid <- function(x) {
+    is.data.frame(x) && all(required %in% names(x)) && nrow(x) > 0L &&
+      !anyDuplicated(x$start) && all(is.finite(as.matrix(x[required]))) &&
+      all(as.matrix(x[benchmark_count_metrics()]) > 0)
+  }
+  if (!valid(base) || !valid(head) || !setequal(base$start, head$start) ||
+      length(tolerance) != 1L || !is.finite(tolerance) || tolerance < 0 ||
+      length(objective_tolerance) != 1L || !is.finite(objective_tolerance) ||
+      objective_tolerance < 0) stop("Invalid paired fit results or tolerance.")
+  if (!identical(attr(base, "parameters"), attr(head, "parameters"))) {
+    stop("Paired fit starts differ between BASE and HEAD.")
+  }
+  head <- head[match(base$start, head$start), ]
+  ratios <- as.matrix(head[benchmark_count_metrics()]) /
+    as.matrix(base[benchmark_count_metrics()])
+  relative <- (head$objective - base$objective) / pmax(1, abs(base$objective))
+  worse <- sum(relative > objective_tolerance)
+  better <- sum(relative < -objective_tolerance)
+  failed <- sum(base$convergence == 0L & head$convergence != 0L)
+  results <- data.frame(
+    case = "opaka_fit", metric = c(benchmark_count_metrics(), "objective_outcome", "convergence"),
+    baseline = c(vapply(base[benchmark_count_metrics()], median, numeric(1)), better, 0),
+    observed = c(vapply(head[benchmark_count_metrics()], median, numeric(1)), worse, failed),
+    ratio = c(apply(ratios, 2L, median), NA_real_, NA_real_),
+    pass = c(apply(ratios, 2L, median) <= 1 + tolerance, worse <= better, failed == 0L),
+    lower = NA_real_, upper = NA_real_, enforced = TRUE
+  )
+  details <- data.frame(start = base$start, base[setdiff(required, "start")],
+                        head[setdiff(required, "start")], ratios, relative,
+                        check.names = FALSE)
+  names(details) <- c("start", paste0("base_", required[-1L]),
+                      paste0("head_", required[-1L]),
+                      paste0("ratio_", benchmark_count_metrics()), "relative_objective")
+  list(results = results, details = details)
 }
 
 benchmark_read_trajectory <- function(model, trajectory_dir, inputs) {
@@ -198,7 +268,8 @@ benchmark_validate_trajectory <- function(trajectory) {
 }
 
 benchmark_operation <- function(case, trajectory_dir =
-                                  file.path(benchmark_root(), "tests/testthat/_benchmark/trajectories")) {
+                                  file.path(benchmark_root(), "tests/testthat/_benchmark/trajectories"),
+                                allow_nonconvergence = FALSE) {
   plain <- identical(case, "opal_model_plain")
   model <- if (plain) "opaka" else sub("_(makeadfun|fn|gr|trajectory|fit|report|sdreport|fit_evals)$", "", case)
   operation <- if (plain) "plain" else substring(case, nchar(model) + 2L)
@@ -226,7 +297,8 @@ benchmark_operation <- function(case, trajectory_dir =
     fn = function() obj$fn(next_par()),
     gr = function() obj$gr(next_par()),
     fit = function() {
-      fit <<- benchmark_fit(obj, inputs$parameters)
+      fit <<- benchmark_fit(obj, inputs$parameters,
+                            allow_nonconvergence = allow_nonconvergence)
       fit$opt
     },
     fit_evals = function() {
@@ -268,7 +340,8 @@ benchmark_load <- function(library = NULL) {
   invisible("pkgload")
 }
 
-benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle = FALSE) {
+benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle = FALSE,
+                            count_starts = TRUE) {
   mode <- benchmark_load(library)
   if (!requireNamespace("bench", quietly = TRUE)) stop("Install the suggested bench package.")
   gc()
@@ -276,7 +349,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     hwm <- benchmark_hwm()
     return(list(hwm = hwm, metadata = benchmark_metadata(), load_mode = mode))
   }
-  run <- benchmark_operation(case)
+  run <- benchmark_operation(case, allow_nonconvergence = case == "opaka_fit" && count_starts)
   result <- NULL
   measured_run <- function() {
     result <<- run()
@@ -316,15 +389,29 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     values <- c(values, tape_opstack_size = info$opstack_size,
                 tape_values_size = info$values_size, tape_inputs_size = info$inputs_size)
   }
-  if (!is.null(state$fit)) values <- c(values, state$fit$counts)
+  starts <- NULL
+  extra_elapsed <- 0
+  if (!is.null(state$fit)) {
+    counts <- state$fit$counts
+    if (case == "opaka_fit" && count_starts) {
+      elapsed <- system.time(starts <- benchmark_fit_starts(
+        obj, state$inputs$parameters, first = state$fit))
+      extra_elapsed <- elapsed[["elapsed"]]
+      counts <- vapply(starts[benchmark_count_metrics()], median, numeric(1))
+    }
+    values <- c(values, counts)
+  }
   units <- ifelse(grepl("_bytes$", names(values)), "bytes",
                   ifelse(names(values) == "median_seconds", "seconds", "count"))
-  data.frame(case = case, metric = names(values), value = unname(values),
-             units = units, stringsAsFactors = FALSE)
+  result <- data.frame(case = case, metric = names(values), value = unname(values),
+                       units = units, stringsAsFactors = FALSE)
+  attr(result, "fit_starts") <- starts
+  attr(result, "fit_starts_extra_seconds") <- extra_elapsed
+  result
 }
 
 run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations = 20L,
-                           idle = NULL) {
+                           idle = NULL, count_starts = TRUE) {
   if (length(iterations) != 1L || !is.finite(iterations) || iterations < 1 ||
       iterations != as.integer(iterations)) stop("iterations must be a positive integer.")
   if (!length(cases) || anyDuplicated(cases)) stop("Supply unique benchmark cases.")
@@ -332,10 +419,10 @@ run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations
   root <- benchmark_root()
   scratch <- tempdir()
   child <- function(case, idle) {
-    callr::r(function(root, case, library, iterations, idle) {
+    callr::r(function(root, case, library, iterations, idle, count_starts) {
       source(file.path(root, "tests/testthat/helper-benchmark.R"), local = globalenv())
-      benchmark_child(case, library, iterations, idle)
-    }, args = list(root, case, library, as.integer(iterations), idle),
+      benchmark_child(case, library, iterations, idle, count_starts)
+    }, args = list(root, case, library, as.integer(iterations), idle, count_starts),
     libpath = .libPaths(),
     env = c(OPAL_BENCHMARK_ROOT = root, TMPDIR = scratch, OMP_NUM_THREADS = "1",
             OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1"),
@@ -349,10 +436,17 @@ run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations
     result$value[peak] <- pmax(0, result$value[peak] - idle$hwm)
     result
   })
+  starts <- lapply(rows, attr, which = "fit_starts")
+  extra_elapsed <- vapply(rows, function(x) {
+    value <- attr(x, "fit_starts_extra_seconds")
+    if (is.null(value)) 0 else value
+  }, numeric(1))
   result <- do.call(rbind, rows)
   rownames(result) <- NULL
   attr(result, "idle_hwm_bytes") <- idle$hwm
   attr(result, "benchmark_idle") <- idle
+  attr(result, "fit_starts") <- stats::setNames(starts, cases)
+  attr(result, "fit_starts_extra_seconds") <- stats::setNames(extra_elapsed, cases)
   attr(result, "benchmark_metadata") <- c(idle$metadata,
                                          list(load_mode = idle$load_mode,
                                               iterations = iterations, cases = cases))
@@ -434,7 +528,7 @@ benchmark_metadata <- function() {
        threads = Sys.getenv(c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")),
        cpu = if (file.exists("/proc/cpuinfo")) unique(grep("^model name", readLines("/proc/cpuinfo"), value = TRUE)) else NA_character_,
        peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor",
-       fit_evals_method = "One two-pass nlminb fit; fn/gr wrappers count actual calls; iterations summed across passes",
+       fit_evals_method = "Two-pass nlminb fits; Opakapaka count rows are medians over eight fixed starts; other fits use one start. Wrappers count actual calls; iterations summed across passes",
        source_md5 = tools::md5sum(c(file.path(root, "tests/testthat/helper-benchmark.R"),
                                   list.files(file.path(root, "data"), pattern = "\\.rda$",
                                              full.names = TRUE))))

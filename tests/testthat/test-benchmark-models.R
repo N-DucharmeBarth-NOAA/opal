@@ -136,6 +136,51 @@ test_that("two-pass benchmark fitting counts both optimizer passes", {
   }
 })
 
+test_that("paired fit counts gate median ratios and outcomes", {
+  base <- data.frame(start = 0:7, fn_evals = c(100, 200, rep(100, 6)),
+                     gr_evals = 100, iterations = 100,
+                     objective = 1831, convergence = 0L)
+  head <- base[8:1, ]
+  head$fn_evals <- head$fn_evals * c(rep(1.05, 7), 1.5)
+  comparison <- benchmark_compare_fit_starts(base, head, 0.1)
+  expect_equal(comparison$results$ratio[1], 1.05)
+  expect_true(all(comparison$results$pass))
+  expect_equal(comparison$details$ratio_fn_evals[1], 1.5)
+  head$gr_evals <- head$gr_evals * 1.11
+  expect_false(benchmark_compare_fit_starts(base, head, 0.1)$results$pass[2])
+  head <- base
+  head$objective[1:3] <- base$objective[1:3] + c(0.01, 0.0001, 0.0001)
+  head$objective[4] <- base$objective[4] - 0.01
+  expect_true(benchmark_compare_fit_starts(base, head)$results$pass[4])
+  head$objective[5] <- base$objective[5] + 0.01
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[4])
+  head <- base
+  head$convergence[1] <- 1L
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  base$convergence[1] <- 1L
+  expect_true(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  expect_error(benchmark_compare_fit_starts(base, head[-1, ]), "Invalid paired")
+  head$fn_evals[1] <- 0
+  expect_error(benchmark_compare_fit_starts(base, head), "Invalid paired")
+})
+
+test_that("fit starts are deterministic and preserve the caller's random state", {
+  obj <- list(par = c(log_B0 = 2))
+  obj$fn <- function(x) sum((x - 1)^2)
+  obj$gr <- function(x) 2 * (x - 1)
+  set.seed(42)
+  seed <- .Random.seed
+  first <- benchmark_fit_starts(obj, list(log_B0 = 2))
+  expect_identical(.Random.seed, seed)
+  expect_identical(first, benchmark_fit_starts(obj, list(log_B0 = 2)))
+  expect_identical(first$start, 0:7)
+  expect_true(all(first$convergence == 0L))
+  expect_equal(first$objective, rep(0, 8), tolerance = 1e-8)
+  single <- benchmark_fit(obj, list(log_B0 = 2))
+  expect_equal(unname(unlist(first[1, benchmark_count_metrics()])),
+               unname(single$counts))
+})
+
 test_that("trajectory sampling preserves exact ordered reference evaluations", {
   events <- lapply(seq_len(20L), function(i) {
     list(kind = if (i %% 2L) "fn" else "gr", par = i, value = i)
