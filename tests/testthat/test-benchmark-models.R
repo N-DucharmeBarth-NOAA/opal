@@ -5,6 +5,10 @@
 # Memory/timing/count rows: artifact 15592754914 (AMD EPYC 9V45). Instruction
 # rows: artifact 15593822563 (AMD EPYC 9V45, Valgrind 3.18.1). Combined with
 # dev/combine-benchmark-baseline.R.
+# Opakapaka count rows only: eight-start medians measured 2026-12-03 on an
+# AMD EPYC 7763, R 4.6.2, RTMB 2.0, TMB 1.9.25, one thread, commit 82a2062.
+# Per-start measurements and local provenance are stored in the baseline metadata;
+# these counts are recorded, not gated against this cross-runner baseline.
 test_that("benchmark comparison gates memory and structure, not single-run time", {
   old <- Sys.getenv("OPAL_BENCHMARK_TOL", unset = NA_character_)
   on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_TOL") else
@@ -149,6 +153,9 @@ test_that("paired fit counts gate median ratios and outcomes", {
   head$gr_evals <- head$gr_evals * 1.11
   expect_false(benchmark_compare_fit_starts(base, head, 0.1)$results$pass[2])
   head <- base
+  head$fn_evals <- head$fn_evals + head$iterations
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[1])
+  head <- base
   head$objective[1:3] <- base$objective[1:3] + c(0.01, 0.0001, 0.0001)
   head$objective[4] <- base$objective[4] - 0.01
   expect_true(benchmark_compare_fit_starts(base, head)$results$pass[4])
@@ -160,8 +167,21 @@ test_that("paired fit counts gate median ratios and outcomes", {
   base$convergence[1] <- 1L
   expect_true(benchmark_compare_fit_starts(base, head)$results$pass[5])
   expect_error(benchmark_compare_fit_starts(base, head[-1, ]), "Invalid paired")
-  head$fn_evals[1] <- 0
+  head$fn_evals[1] <- -1
   expect_error(benchmark_compare_fit_starts(base, head), "Invalid paired")
+  head <- base
+  base$iterations[1] <- head$iterations[1] <- 0
+  expect_equal(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1], 1)
+  head$iterations[1] <- 1
+  expect_true(is.infinite(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1]))
+  head <- base
+  attr(base, "parameters") <- list(c(x = 1))
+  attr(head, "parameters") <- list(c(x = 2))
+  expect_error(benchmark_compare_fit_starts(base, head), "starts differ")
+  expect_true(benchmark_waivable_failures(data.frame(metric = "median_seconds")))
+  for (metric in c(benchmark_count_metrics(), "objective_outcome", "convergence", "instructions")) {
+    expect_false(benchmark_waivable_failures(data.frame(metric = c("median_seconds", metric))))
+  }
 })
 
 test_that("fit starts are deterministic and preserve the caller's random state", {
@@ -214,6 +234,13 @@ test_that("the committed baseline covers every workload and regression metric", 
   # test_path() also resolves inside an R CMD check tarball tree.
   baseline <- readRDS(test_path("_benchmark", "baseline.rds"))
   results <- baseline$results
+  recorded <- baseline$metadata$opaka_count_measurement$measured
+  expect_identical(recorded$start, 0:7)
+  expect_true(all(recorded$convergence == 0L))
+  count_rows <- results[results$case == "opaka_fit" &
+                          results$metric %in% benchmark_count_metrics(), ]
+  expect_equal(count_rows$value,
+               unname(vapply(recorded[count_rows$metric], median, numeric(1))))
   cases <- c(
     paste0("opaka_", c("makeadfun", "fn", "gr", "fit", "report", "sdreport")),
     paste0("bet_", c("makeadfun", "fn", "gr", "trajectory", "fit", "sdreport")),

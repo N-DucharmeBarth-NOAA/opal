@@ -21,6 +21,11 @@ benchmark_ratio_ci <- function(base, head, replicates = 2000L, seed = 163L) {
     upper = unname(quantile(ratios, 0.975)))
 }
 
+benchmark_waivable_failures <- function(failures) {
+  !any(failures$metric %in% c(benchmark_count_metrics(), "instructions",
+                               "objective_outcome", "convergence"))
+}
+
 benchmark_instruction_count <- function(path) {
   lines <- readLines(path, warn = FALSE)
   events <- grep("^events:", lines, value = TRUE)

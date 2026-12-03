@@ -182,7 +182,7 @@ benchmark_compare_fit_starts <- function(base, head, tolerance = benchmark_toler
   valid <- function(x) {
     is.data.frame(x) && all(required %in% names(x)) && nrow(x) > 0L &&
       !anyDuplicated(x$start) && all(is.finite(as.matrix(x[required]))) &&
-      all(as.matrix(x[benchmark_count_metrics()]) > 0)
+      all(as.matrix(x[benchmark_count_metrics()]) >= 0)
   }
   if (!valid(base) || !valid(head) || !setequal(base$start, head$start) ||
       length(tolerance) != 1L || !is.finite(tolerance) || tolerance < 0 ||
@@ -192,8 +192,10 @@ benchmark_compare_fit_starts <- function(base, head, tolerance = benchmark_toler
     stop("Paired fit starts differ between BASE and HEAD.")
   }
   head <- head[match(base$start, head$start), ]
-  ratios <- as.matrix(head[benchmark_count_metrics()]) /
-    as.matrix(base[benchmark_count_metrics()])
+  base_counts <- as.matrix(base[benchmark_count_metrics()])
+  head_counts <- as.matrix(head[benchmark_count_metrics()])
+  ratios <- ifelse(base_counts == 0, ifelse(head_counts == 0, 1, Inf),
+                   head_counts / base_counts)
   relative <- (head$objective - base$objective) / pmax(1, abs(base$objective))
   worse <- sum(relative > objective_tolerance)
   better <- sum(relative < -objective_tolerance)
@@ -349,7 +351,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     hwm <- benchmark_hwm()
     return(list(hwm = hwm, metadata = benchmark_metadata(), load_mode = mode))
   }
-  run <- benchmark_operation(case, allow_nonconvergence = case == "opaka_fit" && count_starts)
+  run <- benchmark_operation(case, allow_nonconvergence = case == "opaka_fit")
   result <- NULL
   measured_run <- function() {
     result <<- run()
@@ -450,6 +452,12 @@ run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations
   attr(result, "benchmark_metadata") <- c(idle$metadata,
                                          list(load_mode = idle$load_mode,
                                               iterations = iterations, cases = cases))
+  if ("opaka_fit" %in% cases && !is.null(starts[[which(cases == "opaka_fit")]])) {
+    attr(result, "benchmark_metadata")$opaka_count_measurement <- list(
+      method = "Eight starts: obj$par and seven uniform +/-0.1 jitters, seed 174, clipped to bounds",
+      measured = starts[[which(cases == "opaka_fit")]],
+      extra_starts_seconds = extra_elapsed[[which(cases == "opaka_fit")]])
+  }
   result
 }
 

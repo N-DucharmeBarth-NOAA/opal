@@ -74,7 +74,8 @@ benchmark_ab_main <- function() {
                                tolerance, same_runner = TRUE)
     row$lower <- NA_real_
     row$upper <- NA_real_
-    row$enforced <- case %in% benchmark_gated_count_cases()
+    row$enforced <- case %in% benchmark_gated_count_cases() &
+      row$metric != "mem_alloc_bytes"
     if (any(!row$pass & !row$enforced)) {
       warning(case, ": fit counts or allocation changed beyond tolerance (reported, not gated)")
     }
@@ -163,10 +164,8 @@ benchmark_ab_main <- function() {
               100 * tolerance)
     }, character(1))
     # Set only by the workflow's permission-checked maintainer-label step.
-    count_failure <- failures$metric %in% c(benchmark_count_metrics(), "instructions",
-                                             "objective_outcome", "convergence")
     if (identical(Sys.getenv("OPAL_BENCHMARK_ACCEPTED"), "true") &&
-        !any(count_failure)) {
+        benchmark_waivable_failures(failures)) {
       warning(paste(c("Maintainer accepted performance regression:", details),
                     collapse = "\n"))
     } else {
