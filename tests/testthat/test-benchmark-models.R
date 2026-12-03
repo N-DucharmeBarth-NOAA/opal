@@ -174,14 +174,76 @@ test_that("paired fit counts gate median ratios and outcomes", {
   expect_equal(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1], 1)
   head$iterations[1] <- 1
   expect_true(is.infinite(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1]))
+  # Failed fits (NaN objective or non-zero convergence) count as ending at +Inf.
   head <- base
+  head$objective[2] <- NaN
+  head$convergence[2] <- 1L
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_identical(comparison$results$observed[4:5], c(1, 1))
+  expect_false(any(comparison$results$pass[4:5]))
+  head$convergence[2] <- 0L
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  failed_base <- base
+  failed_base$objective[2] <- Inf
+  failed_base$convergence[2] <- 1L
+  comparison <- benchmark_compare_fit_starts(failed_base, base)
+  expect_identical(comparison$results$baseline[4], 1)
+  expect_true(all(comparison$results$pass))
+  # Different starting values: unpaired fallback, not an error.
+  head <- base
+  head$fn_evals <- c(100, 300, rep(105, 6))
   attr(base, "parameters") <- list(c(x = 1))
   attr(head, "parameters") <- list(c(x = 2))
-  expect_error(benchmark_compare_fit_starts(base, head), "starts differ")
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_false(comparison$paired)
+  expect_equal(comparison$results$ratio[1], 1.05)
+  expect_false(comparison$results$enforced[4])
+  head$convergence[1:2] <- 1L
+  base$convergence[1] <- 1L
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_identical(comparison$results$observed[5], 2)
+  expect_identical(comparison$results$baseline[5], 1)
+  expect_false(comparison$results$pass[5])
   expect_true(benchmark_waivable_failures(data.frame(metric = "median_seconds")))
   for (metric in c(benchmark_count_metrics(), "objective_outcome", "convergence", "instructions")) {
     expect_false(benchmark_waivable_failures(data.frame(metric = c("median_seconds", metric))))
   }
+})
+
+test_that("count failure messages name the statistic they gate", {
+  failures <- data.frame(
+    case = c("opaka_fit", "opaka_fit", "opaka_fit", "bet_fit"),
+    metric = c("fn_evals", "objective_outcome", "convergence", "fn_evals"),
+    baseline = c(215, 1, 0, 100), observed = c(230, 3, 2, 120),
+    ratio = c(1.12, NA, NA, 1.2))
+  details <- benchmark_failure_details(failures, 0.1, TRUE)
+  expect_match(details[1], "median per-start HEAD/BASE ratio 1.120 (limit 1.100); median counts 230 vs base 215",
+               fixed = TRUE)
+  expect_match(details[2], "worse than BASE from 3 starts and better from 1", fixed = TRUE)
+  expect_match(details[3], "2 HEAD fits failed", fixed = TRUE)
+  expect_match(details[4], "120 vs base 100 (+20.0%", fixed = TRUE)
+  expect_match(benchmark_failure_details(failures[1, ], 0.1, FALSE),
+               "ratio of median counts (starts not paired", fixed = TRUE)
+})
+
+test_that("only the jittered starts may fail without stopping the fit", {
+  obj <- list(par = c(log_B0 = 2))
+  obj$fn <- function(x) sum((x - 1)^2)
+  obj$gr <- function(x) 2 * (x - 1)
+  # nlminb reports convergence 0 with objective Inf when every value is NaN.
+  obj_nan <- obj
+  obj_nan$fn <- function(x) NaN
+  expect_error(suppressWarnings(benchmark_fit(obj_nan, list(log_B0 = 2))), "Non-finite")
+  failed <- suppressWarnings(
+    benchmark_fit(obj_nan, list(log_B0 = 2), allow_nonconvergence = TRUE))
+  expect_identical(failed$opt$convergence, 1L)
+  expect_true(is.nan(failed$opt$objective))
+  expect_gt(failed$counts[["fn_evals"]], 0)
+  obj$fn <- function(x) stop("tape failure")
+  failed <- benchmark_fit(obj, list(log_B0 = 2), allow_nonconvergence = TRUE)
+  expect_identical(failed$opt$convergence, 1L)
+  expect_match(failed$opt$message, "tape failure")
+  expect_error(benchmark_fit(obj, list(log_B0 = 2)), "tape failure")
 })
 
 test_that("fit starts are deterministic and preserve the caller's random state", {

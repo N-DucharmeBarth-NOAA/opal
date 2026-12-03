@@ -127,22 +127,38 @@ benchmark_fit <- function(obj, parameters, record = FALSE, start = obj$par,
   fn <- wrap("fn")
   gr <- wrap("gr")
   passes <- vector("list", 2L)
+  # With allow_nonconvergence (the jittered Opakapaka starts only), a fit that
+  # errors, does not converge or ends non-finite is returned as failed
+  # (convergence 1) with the calls counted so far, so the comparison can gate
+  # it. A pass that fails ends the fit: counts then cover the passes run.
+  failed <- function(pass, message, opt = NULL) {
+    if (!allow_nonconvergence) stop("Benchmark fit pass ", pass, " failed: ", message)
+    if (is.null(opt)) opt <- list(par = start, objective = NaN, iterations = 0L)
+    opt$convergence <- 1L
+    opt$message <- message
+    if (!is.finite(opt$objective)) opt$objective <- NaN
+    counts["iterations"] <<- counts["iterations"] + opt$iterations
+    passes[[pass]] <<- opt
+    list(opt = opt, counts = counts, passes = passes, events = events)
+  }
   for (pass in seq_len(2L)) {
-    opt <- stats::nlminb(start, fn, gr, lower = bounds$lower, upper = bounds$upper,
-                         control = list(eval.max = 10000L, iter.max = 10000L))
+    opt <- tryCatch(
+      stats::nlminb(start, fn, gr, lower = bounds$lower, upper = bounds$upper,
+                    control = list(eval.max = 10000L, iter.max = 10000L)),
+      error = function(e) if (allow_nonconvergence) e else stop(e))
+    if (inherits(opt, "error")) return(failed(pass, conditionMessage(opt)))
     if (opt$convergence != 0L) {
-      if (!allow_nonconvergence) {
-        stop("Benchmark fit pass ", pass, " did not converge: ", opt$message)
-      }
-      counts["iterations"] <- counts["iterations"] + opt$iterations
-      passes[[pass]] <- opt
-      return(list(opt = opt, counts = counts, passes = passes, events = events))
+      return(failed(pass, paste("did not converge:", opt$message), opt))
     }
     counts["iterations"] <- counts["iterations"] + opt$iterations
     passes[[pass]] <- opt
     start <- opt$par
   }
   if (!is.finite(opt$objective) || any(!is.finite(gr(opt$par)))) {
+    if (allow_nonconvergence) {
+      counts["iterations"] <- counts["iterations"] - opt$iterations
+      return(failed(2L, "non-finite objective or gradient at the solution", opt))
+    }
     stop("Non-finite objective or gradient at the benchmark solution.")
   }
   list(opt = opt, counts = counts, passes = passes, events = events)
@@ -176,45 +192,75 @@ benchmark_fit_starts <- function(obj, parameters, first = NULL) {
   result
 }
 
+# Compares the Opakapaka multi-start fits of BASE and HEAD (issue #174).
+# Counts gate on the median over starts of the per-start HEAD/BASE ratios; the
+# outcome gate fails if HEAD ends worse than BASE (beyond objective_tolerance,
+# relative) from more starts than it ends better; the convergence gate fails if
+# a HEAD fit fails where BASE converged. A fit fails if nlminb does not
+# converge or the objective is not finite; a failed fit's objective counts as
+# +Inf. If the starting values differ (HEAD changed the Opakapaka parameters),
+# starts cannot be paired: counts gate on the ratio of the medians, the
+# convergence gate on the number of failed fits, and the outcome is reported
+# but not gated.
 benchmark_compare_fit_starts <- function(base, head, tolerance = benchmark_tolerance(),
                                          objective_tolerance = 1e-6) {
-  required <- c("start", benchmark_count_metrics(), "objective", "convergence")
+  metrics <- benchmark_count_metrics()
+  required <- c("start", metrics, "objective", "convergence")
+  # Objectives may be NaN or Inf (failed fits); everything else must be finite.
   valid <- function(x) {
     is.data.frame(x) && all(required %in% names(x)) && nrow(x) > 0L &&
-      !anyDuplicated(x$start) && all(is.finite(as.matrix(x[required]))) &&
-      all(as.matrix(x[benchmark_count_metrics()]) >= 0)
+      !anyDuplicated(x$start) && is.numeric(x$objective) &&
+      all(is.finite(as.matrix(x[c("start", metrics, "convergence")]))) &&
+      all(as.matrix(x[metrics]) >= 0)
   }
   if (!valid(base) || !valid(head) || !setequal(base$start, head$start) ||
       length(tolerance) != 1L || !is.finite(tolerance) || tolerance < 0 ||
       length(objective_tolerance) != 1L || !is.finite(objective_tolerance) ||
       objective_tolerance < 0) stop("Invalid paired fit results or tolerance.")
-  if (!identical(attr(base, "parameters"), attr(head, "parameters"))) {
-    stop("Paired fit starts differ between BASE and HEAD.")
-  }
+  paired <- identical(attr(base, "parameters"), attr(head, "parameters"))
   head <- head[match(base$start, head$start), ]
-  base_counts <- as.matrix(base[benchmark_count_metrics()])
-  head_counts <- as.matrix(head[benchmark_count_metrics()])
+  ok <- function(x) x$convergence == 0L & is.finite(x$objective)
+  final <- function(x) ifelse(ok(x), x$objective, Inf)
+  base_counts <- as.matrix(base[metrics])
+  head_counts <- as.matrix(head[metrics])
   ratios <- ifelse(base_counts == 0, ifelse(head_counts == 0, 1, Inf),
                    head_counts / base_counts)
-  relative <- (head$objective - base$objective) / pmax(1, abs(base$objective))
+  base_final <- final(base)
+  head_final <- final(head)
+  scale <- pmax(1, abs(ifelse(is.finite(base_final), base_final, head_final)))
+  relative <- ifelse(is.infinite(base_final) & is.infinite(head_final), 0,
+                     (head_final - base_final) / scale)
   worse <- sum(relative > objective_tolerance)
   better <- sum(relative < -objective_tolerance)
-  failed <- sum(base$convergence == 0L & head$convergence != 0L)
+  base_median <- vapply(base[metrics], stats::median, numeric(1))
+  head_median <- vapply(head[metrics], stats::median, numeric(1))
+  if (paired) {
+    count_ratio <- apply(ratios, 2L, stats::median)
+    failed <- sum(ok(base) & !ok(head))
+    failed_baseline <- 0
+  } else {
+    count_ratio <- ifelse(base_median == 0, ifelse(head_median == 0, 1, Inf),
+                          head_median / base_median)
+    failed <- sum(!ok(head))
+    failed_baseline <- sum(!ok(base))
+  }
   results <- data.frame(
-    case = "opaka_fit", metric = c(benchmark_count_metrics(), "objective_outcome", "convergence"),
-    baseline = c(vapply(base[benchmark_count_metrics()], median, numeric(1)), better, 0),
-    observed = c(vapply(head[benchmark_count_metrics()], median, numeric(1)), worse, failed),
-    ratio = c(apply(ratios, 2L, median), NA_real_, NA_real_),
-    pass = c(apply(ratios, 2L, median) <= 1 + tolerance, worse <= better, failed == 0L),
-    lower = NA_real_, upper = NA_real_, enforced = TRUE
+    case = "opaka_fit", metric = c(metrics, "objective_outcome", "convergence"),
+    baseline = c(base_median, better, failed_baseline),
+    observed = c(head_median, worse, failed),
+    ratio = c(count_ratio, NA_real_, NA_real_),
+    pass = c(count_ratio <= 1 + tolerance, worse <= better, failed <= failed_baseline),
+    lower = NA_real_, upper = NA_real_,
+    enforced = c(rep(TRUE, length(metrics)), paired, TRUE),
+    row.names = NULL
   )
   details <- data.frame(start = base$start, base[setdiff(required, "start")],
                         head[setdiff(required, "start")], ratios, relative,
                         check.names = FALSE)
   names(details) <- c("start", paste0("base_", required[-1L]),
                       paste0("head_", required[-1L]),
-                      paste0("ratio_", benchmark_count_metrics()), "relative_objective")
-  list(results = results, details = details)
+                      paste0("ratio_", metrics), "relative_objective")
+  list(results = results, details = details, paired = paired)
 }
 
 benchmark_read_trajectory <- function(model, trajectory_dir, inputs) {
@@ -270,8 +316,7 @@ benchmark_validate_trajectory <- function(trajectory) {
 }
 
 benchmark_operation <- function(case, trajectory_dir =
-                                  file.path(benchmark_root(), "tests/testthat/_benchmark/trajectories"),
-                                allow_nonconvergence = FALSE) {
+                                  file.path(benchmark_root(), "tests/testthat/_benchmark/trajectories")) {
   plain <- identical(case, "opal_model_plain")
   model <- if (plain) "opaka" else sub("_(makeadfun|fn|gr|trajectory|fit|report|sdreport|fit_evals)$", "", case)
   operation <- if (plain) "plain" else substring(case, nchar(model) + 2L)
@@ -299,8 +344,7 @@ benchmark_operation <- function(case, trajectory_dir =
     fn = function() obj$fn(next_par()),
     gr = function() obj$gr(next_par()),
     fit = function() {
-      fit <<- benchmark_fit(obj, inputs$parameters,
-                            allow_nonconvergence = allow_nonconvergence)
+      fit <<- benchmark_fit(obj, inputs$parameters)
       fit$opt
     },
     fit_evals = function() {
@@ -351,7 +395,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     hwm <- benchmark_hwm()
     return(list(hwm = hwm, metadata = benchmark_metadata(), load_mode = mode))
   }
-  run <- benchmark_operation(case, allow_nonconvergence = case == "opaka_fit")
+  run <- benchmark_operation(case)
   result <- NULL
   measured_run <- function() {
     result <<- run()

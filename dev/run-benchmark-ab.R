@@ -59,6 +59,7 @@ benchmark_ab_main <- function() {
   raw <- raw[raw$round > 0L & !benchmark_path_metric(raw$case, raw$metric), ]
   tolerance <- benchmark_tolerance()
   results <- list()
+  paired <- NULL
   if ("opaka_fit" %in% count_cases) {
     paired <- benchmark_compare_fit_starts(fit_starts$base, fit_starts$head, tolerance)
     results[[length(results) + 1L]] <- paired$results
@@ -74,6 +75,9 @@ benchmark_ab_main <- function() {
                                tolerance, same_runner = TRUE)
     row$lower <- NA_real_
     row$upper <- NA_real_
+    # A fit's allocation scales with its fn/gr calls, so it follows the
+    # optimizer path like the counts: reported, not gated. Allocation per
+    # evaluation is gated by the opaka_fn and opaka_gr timing cases.
     row$enforced <- case %in% benchmark_gated_count_cases() &
       row$metric != "mem_alloc_bytes"
     if (any(!row$pass & !row$enforced)) {
@@ -132,9 +136,17 @@ benchmark_ab_main <- function() {
   metadata$round_order <- "BASE first in odd rounds, HEAD first in even rounds"
   attr(results, "benchmark_metadata") <- metadata
   write_benchmark_results(results, out)
-  if (exists("paired")) {
+  if (!is.null(paired)) {
     formatted <- format(paired$details, digits = 9, trim = TRUE)
     summary <- c("", "## Opakapaka paired starts", "",
+                 if (paired$paired) {
+                   paste("Count rows gate the median over starts of the per-start",
+                         "HEAD/BASE ratios; baseline and observed are median counts.")
+                 } else {
+                   paste("BASE and HEAD starting values differ, so starts are not paired:",
+                         "counts gate on the ratio of the median counts, failed fits on",
+                         "their number, and the objective outcome is reported, not gated.")
+                 }, "",
                  sprintf("Count measurements (both revisions, including process setup): %.2f seconds.",
                          count_elapsed),
                  sprintf("Additional seven starts per revision: %.2f seconds.", extra_count_elapsed), "",
@@ -150,19 +162,8 @@ benchmark_ab_main <- function() {
           file.path(out, "provenance.rds"))
   failures <- results[!results$pass & results$enforced, ]
   if (nrow(failures)) {
-    details <- vapply(seq_len(nrow(failures)), function(i) {
-      x <- failures[i, ]
-      if (x$metric == "objective_outcome") {
-        return(sprintf("%s: %d worse starts vs %d better starts (relative tolerance 1e-6)",
-                       x$case, x$observed, x$baseline))
-      }
-      if (x$metric == "convergence") {
-        return(sprintf("%s: %d HEAD fits failed where BASE converged", x$case, x$observed))
-      }
-      sprintf("%s %s: %.6g vs base %.6g (%+.1f%%; limit +%.1f%%)",
-              x$case, x$metric, x$observed, x$baseline, 100 * (x$ratio - 1),
-              100 * tolerance)
-    }, character(1))
+    details <- benchmark_failure_details(
+      failures, tolerance, if (is.null(paired)) NA else paired$paired)
     # Set only by the workflow's permission-checked maintainer-label step.
     if (identical(Sys.getenv("OPAL_BENCHMARK_ACCEPTED"), "true") &&
         benchmark_waivable_failures(failures)) {
