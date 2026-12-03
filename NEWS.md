@@ -1,5 +1,9 @@
 # opal 0.1.5
 
+- 2026/12/03 ([#169](https://github.com/N-DucharmeBarth-NOAA/opal/issues/169)):
+  `.github/scripts/setup-r-env.R` now runs all phases on Windows when called
+  without arguments; it previously exited with status 5 after "Bootstrap
+  locked renv".
 - 2026/12/01 ([#170](https://github.com/N-DucharmeBarth-NOAA/opal/issues/170)):
   The development and CI environment (`renv.lock`) now uses
   R 4.6.2, with every package updated: RTMB 2.0, TMB 1.9.25, RTMBdist 1.2.1,
