@@ -12,11 +12,21 @@ benchmark_ab_main <- function() {
   out <- Sys.getenv("OPAL_BENCHMARK_OUT", file.path(root, "benchmark-out"))
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
   measurements <- list()
+  fit_starts <- list()
+  count_elapsed <- 0
+  extra_count_elapsed <- 0
   # Each library needs one fresh idle reference, as in the multi-case runner.
   idle <- setNames(vector("list", length(libraries)), names(libraries))
   measure <- function(case, version, iterations, round, position) {
-    value <- run_benchmarks(cases = case, library = libraries[[version]],
-                            iterations = iterations, idle = idle[[version]])
+    elapsed <- system.time(value <- run_benchmarks(
+      cases = case, library = libraries[[version]], iterations = iterations,
+      idle = idle[[version]], count_starts = round == 0L))
+    if (round == 0L && case == "opaka_fit") {
+      count_elapsed <<- count_elapsed + elapsed[["elapsed"]]
+      extra_count_elapsed <<- extra_count_elapsed +
+        attr(value, "fit_starts_extra_seconds")[[case]]
+      fit_starts[[version]] <<- attr(value, "fit_starts")[[case]]
+    }
     idle[[version]] <<- attr(value, "benchmark_idle")
     value$round <- round
     value$version <- version
@@ -36,7 +46,7 @@ benchmark_ab_main <- function() {
       }
     }
   }
-  # Counts are deterministic on one runner: one fit per revision suffices.
+  # Count measurements use paired starts on the same runner.
   count_cases <- benchmark_count_cases()
   for (case in count_cases) {
     for (position in seq_along(libraries)) {
@@ -44,11 +54,20 @@ benchmark_ab_main <- function() {
     }
   }
   raw <- do.call(rbind, measurements)
-  # Optimizer-path metrics come from the one-fit-per-revision comparison only.
+  # Optimizer-path metrics come from the dedicated count comparison only.
   counts <- raw[raw$round == 0L & benchmark_path_metric(raw$case, raw$metric), ]
   raw <- raw[raw$round > 0L & !benchmark_path_metric(raw$case, raw$metric), ]
   tolerance <- benchmark_tolerance()
   results <- list()
+  paired <- NULL
+  if ("opaka_fit" %in% count_cases) {
+    paired <- benchmark_compare_fit_starts(fit_starts$base, fit_starts$head, tolerance)
+    results[[length(results) + 1L]] <- paired$results
+    utils::write.csv(paired$details, file.path(out, "fit-starts.csv"), row.names = FALSE)
+    saveRDS(fit_starts, file.path(out, "fit-starts.rds"))
+    counts <- counts[!(counts$case == "opaka_fit" &
+                         counts$metric %in% benchmark_count_metrics()), ]
+  }
   for (case in unique(counts$case)) {
     x <- counts[counts$case == case, ]
     observed <- x[x$version == "head", c("case", "metric", "value", "units")]
@@ -56,7 +75,11 @@ benchmark_ab_main <- function() {
                                tolerance, same_runner = TRUE)
     row$lower <- NA_real_
     row$upper <- NA_real_
-    row$enforced <- case %in% benchmark_gated_count_cases()
+    # A fit's allocation scales with its fn/gr calls, so it follows the
+    # optimizer path like the counts: reported, not gated. Allocation per
+    # evaluation is gated by the opaka_fn and opaka_gr timing cases.
+    row$enforced <- case %in% benchmark_gated_count_cases() &
+      row$metric != "mem_alloc_bytes"
     if (any(!row$pass & !row$enforced)) {
       warning(case, ": fit counts or allocation changed beyond tolerance (reported, not gated)")
     }
@@ -108,23 +131,42 @@ benchmark_ab_main <- function() {
   metadata$count_cases <- count_cases
   metadata$gated_count_cases <- intersect(count_cases, benchmark_gated_count_cases())
   metadata$rounds <- rounds
+  metadata$opaka_count_elapsed_seconds <- count_elapsed
+  metadata$opaka_extra_starts_seconds <- extra_count_elapsed
   metadata$round_order <- "BASE first in odd rounds, HEAD first in even rounds"
   attr(results, "benchmark_metadata") <- metadata
   write_benchmark_results(results, out)
+  if (!is.null(paired)) {
+    formatted <- format(paired$details, digits = 9, trim = TRUE)
+    summary <- c("", "## Opakapaka paired starts", "",
+                 if (paired$paired) {
+                   paste("Count rows gate the median over starts of the per-start",
+                         "HEAD/BASE ratios; baseline and observed are median counts.")
+                 } else {
+                   paste("BASE and HEAD starting values differ, so starts are not paired:",
+                         "counts gate on the ratio of the median counts, failed fits on",
+                         "their number, and the objective outcome is reported, not gated.")
+                 }, "",
+                 sprintf("Count measurements (both revisions, including process setup): %.2f seconds.",
+                         count_elapsed),
+                 sprintf("Additional seven starts per revision: %.2f seconds.", extra_count_elapsed), "",
+                 paste0("| ", paste(names(formatted), collapse = " | "), " |"),
+                 paste0("| ", paste(rep("---", ncol(formatted)), collapse = " | "), " |"),
+                 paste0("| ", apply(formatted, 1L, paste, collapse = " | "), " |"))
+    cat(paste(summary, collapse = "\n"), "\n",
+        file = file.path(out, "summary.md"), append = TRUE)
+  }
   saveRDS(list(metadata = metadata, libraries = libraries,
                commits = Sys.getenv(c("OPAL_BENCHMARK_BASE_SHA",
                                       "OPAL_BENCHMARK_HEAD_SHA"))),
           file.path(out, "provenance.rds"))
   failures <- results[!results$pass & results$enforced, ]
   if (nrow(failures)) {
-    details <- sprintf("%s %s: %.6g vs base %.6g (%+.1f%%; limit +%.1f%%)",
-                       failures$case, failures$metric, failures$observed,
-                       failures$baseline, 100 * (failures$ratio - 1),
-                       100 * tolerance)
+    details <- benchmark_failure_details(
+      failures, tolerance, if (is.null(paired)) NA else paired$paired)
     # Set only by the workflow's permission-checked maintainer-label step.
-    count_failure <- failures$metric %in% c(benchmark_count_metrics(), "instructions")
     if (identical(Sys.getenv("OPAL_BENCHMARK_ACCEPTED"), "true") &&
-        !any(count_failure)) {
+        benchmark_waivable_failures(failures)) {
       warning(paste(c("Maintainer accepted performance regression:", details),
                     collapse = "\n"))
     } else {

@@ -1,10 +1,15 @@
-# Baseline calibration: 2026-12-02, hosted Ubuntu 22.04, R 4.6.2, RTMB 2.0,
-# TMB 1.9.25, one OMP/OpenBLAS/MKL thread, opal commit 56df161 (#172, atomic
-# catch-at-age x PLA products; tape sizes fall to 28-39% and instruction
-# counts to 41-46% of the previous baseline): run 46862279595 attempt 1.
-# Memory/timing/count rows: artifact 15592754914 (AMD EPYC 9V45). Instruction
-# rows: artifact 15593822563 (AMD EPYC 9V45, Valgrind 3.18.1). Combined with
-# dev/combine-benchmark-baseline.R.
+# Baseline calibration: 2026-12-03, hosted Ubuntu 22.04, R 4.6.2, RTMB 2.0,
+# TMB 1.9.25, one OMP/OpenBLAS/MKL thread, opal commit eee199a (#174,
+# Opakapaka fit counts as medians over eight fixed starts): run 47075265259
+# attempt 1 (update_baseline, smoke timing profile). Memory/timing/count rows:
+# artifact 15704765874 (AMD EPYC 9V74). Instruction rows: artifact
+# 15703763299 (AMD EPYC 9V74, Valgrind 3.18.1). Combined with
+# dev/combine-benchmark-baseline.R. Against the #172 baseline (run
+# 46862279595, EPYC 9V45): instructions, tape and structural sizes unchanged;
+# allocations 0.99-1.07; peak RSS 0.90-1.08 (io_yft_gr 1.08); Opakapaka count
+# medians unchanged, other fit counts 0.95-1.00; timing 1.2-2.5x slower on
+# this runner (recorded, not gated against the baseline). The per-start
+# Opakapaka counts are in the baseline metadata (opaka_count_measurement).
 test_that("benchmark comparison gates memory and structure, not single-run time", {
   old <- Sys.getenv("OPAL_BENCHMARK_TOL", unset = NA_character_)
   on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_TOL") else
@@ -136,6 +141,129 @@ test_that("two-pass benchmark fitting counts both optimizer passes", {
   }
 })
 
+test_that("paired fit counts gate median ratios and outcomes", {
+  base <- data.frame(start = 0:7, fn_evals = c(100, 200, rep(100, 6)),
+                     gr_evals = 100, iterations = 100,
+                     objective = 1831, convergence = 0L)
+  head <- base[8:1, ]
+  head$fn_evals <- head$fn_evals * c(rep(1.05, 7), 1.5)
+  comparison <- benchmark_compare_fit_starts(base, head, 0.1)
+  expect_equal(comparison$results$ratio[1], 1.05)
+  expect_true(all(comparison$results$pass))
+  expect_equal(comparison$details$ratio_fn_evals[1], 1.5)
+  head$gr_evals <- head$gr_evals * 1.11
+  expect_false(benchmark_compare_fit_starts(base, head, 0.1)$results$pass[2])
+  head <- base
+  head$fn_evals <- head$fn_evals + head$iterations
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[1])
+  head <- base
+  head$objective[1:3] <- base$objective[1:3] + c(0.01, 0.0001, 0.0001)
+  head$objective[4] <- base$objective[4] - 0.01
+  expect_true(benchmark_compare_fit_starts(base, head)$results$pass[4])
+  head$objective[5] <- base$objective[5] + 0.01
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[4])
+  head <- base
+  head$convergence[1] <- 1L
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  base$convergence[1] <- 1L
+  expect_true(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  expect_error(benchmark_compare_fit_starts(base, head[-1, ]), "Invalid paired")
+  head$fn_evals[1] <- -1
+  expect_error(benchmark_compare_fit_starts(base, head), "Invalid paired")
+  head <- base
+  base$iterations[1] <- head$iterations[1] <- 0
+  expect_equal(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1], 1)
+  head$iterations[1] <- 1
+  expect_true(is.infinite(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1]))
+  # Failed fits (NaN objective or non-zero convergence) count as ending at +Inf.
+  head <- base
+  head$objective[2] <- NaN
+  head$convergence[2] <- 1L
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_identical(comparison$results$observed[4:5], c(1, 1))
+  expect_false(any(comparison$results$pass[4:5]))
+  head$convergence[2] <- 0L
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  failed_base <- base
+  failed_base$objective[2] <- Inf
+  failed_base$convergence[2] <- 1L
+  comparison <- benchmark_compare_fit_starts(failed_base, base)
+  expect_identical(comparison$results$baseline[4], 1)
+  expect_true(all(comparison$results$pass))
+  # Different starting values: unpaired fallback, not an error.
+  head <- base
+  head$fn_evals <- c(100, 300, rep(105, 6))
+  attr(base, "parameters") <- list(c(x = 1))
+  attr(head, "parameters") <- list(c(x = 2))
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_false(comparison$paired)
+  expect_equal(comparison$results$ratio[1], 1.05)
+  expect_false(comparison$results$enforced[4])
+  head$convergence[1:2] <- 1L
+  base$convergence[1] <- 1L
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_identical(comparison$results$observed[5], 2)
+  expect_identical(comparison$results$baseline[5], 1)
+  expect_false(comparison$results$pass[5])
+  expect_true(benchmark_waivable_failures(data.frame(metric = "median_seconds")))
+  for (metric in c(benchmark_count_metrics(), "objective_outcome", "convergence", "instructions")) {
+    expect_false(benchmark_waivable_failures(data.frame(metric = c("median_seconds", metric))))
+  }
+})
+
+test_that("count failure messages name the statistic they gate", {
+  failures <- data.frame(
+    case = c("opaka_fit", "opaka_fit", "opaka_fit", "bet_fit"),
+    metric = c("fn_evals", "objective_outcome", "convergence", "fn_evals"),
+    baseline = c(215, 1, 0, 100), observed = c(230, 3, 2, 120),
+    ratio = c(1.12, NA, NA, 1.2))
+  details <- benchmark_failure_details(failures, 0.1, TRUE)
+  expect_match(details[1], "median per-start HEAD/BASE ratio 1.120 (limit 1.100); median counts 230 vs base 215",
+               fixed = TRUE)
+  expect_match(details[2], "worse than BASE from 3 starts and better from 1", fixed = TRUE)
+  expect_match(details[3], "2 HEAD fits failed", fixed = TRUE)
+  expect_match(details[4], "120 vs base 100 (+20.0%", fixed = TRUE)
+  expect_match(benchmark_failure_details(failures[1, ], 0.1, FALSE),
+               "ratio of median counts (starts not paired", fixed = TRUE)
+})
+
+test_that("only the jittered starts may fail without stopping the fit", {
+  obj <- list(par = c(log_B0 = 2))
+  obj$fn <- function(x) sum((x - 1)^2)
+  obj$gr <- function(x) 2 * (x - 1)
+  # nlminb reports convergence 0 with objective Inf when every value is NaN.
+  obj_nan <- obj
+  obj_nan$fn <- function(x) NaN
+  expect_error(suppressWarnings(benchmark_fit(obj_nan, list(log_B0 = 2))), "Non-finite")
+  failed <- suppressWarnings(
+    benchmark_fit(obj_nan, list(log_B0 = 2), allow_nonconvergence = TRUE))
+  expect_identical(failed$opt$convergence, 1L)
+  expect_true(is.nan(failed$opt$objective))
+  expect_gt(failed$counts[["fn_evals"]], 0)
+  obj$fn <- function(x) stop("tape failure")
+  failed <- benchmark_fit(obj, list(log_B0 = 2), allow_nonconvergence = TRUE)
+  expect_identical(failed$opt$convergence, 1L)
+  expect_match(failed$opt$message, "tape failure")
+  expect_error(benchmark_fit(obj, list(log_B0 = 2)), "tape failure")
+})
+
+test_that("fit starts are deterministic and preserve the caller's random state", {
+  obj <- list(par = c(log_B0 = 2))
+  obj$fn <- function(x) sum((x - 1)^2)
+  obj$gr <- function(x) 2 * (x - 1)
+  set.seed(42)
+  seed <- .Random.seed
+  first <- benchmark_fit_starts(obj, list(log_B0 = 2))
+  expect_identical(.Random.seed, seed)
+  expect_identical(first, benchmark_fit_starts(obj, list(log_B0 = 2)))
+  expect_identical(first$start, 0:7)
+  expect_true(all(first$convergence == 0L))
+  expect_equal(first$objective, rep(0, 8), tolerance = 1e-8)
+  single <- benchmark_fit(obj, list(log_B0 = 2))
+  expect_equal(unname(unlist(first[1, benchmark_count_metrics()])),
+               unname(single$counts))
+})
+
 test_that("trajectory sampling preserves exact ordered reference evaluations", {
   events <- lapply(seq_len(20L), function(i) {
     list(kind = if (i %% 2L) "fn" else "gr", par = i, value = i)
@@ -169,6 +297,13 @@ test_that("the committed baseline covers every workload and regression metric", 
   # test_path() also resolves inside an R CMD check tarball tree.
   baseline <- readRDS(test_path("_benchmark", "baseline.rds"))
   results <- baseline$results
+  recorded <- baseline$metadata$opaka_count_measurement$measured
+  expect_identical(recorded$start, 0:7)
+  expect_true(all(recorded$convergence == 0L))
+  count_rows <- results[results$case == "opaka_fit" &
+                          results$metric %in% benchmark_count_metrics(), ]
+  expect_equal(count_rows$value,
+               unname(vapply(recorded[count_rows$metric], median, numeric(1))))
   cases <- c(
     paste0("opaka_", c("makeadfun", "fn", "gr", "fit", "report", "sdreport")),
     paste0("bet_", c("makeadfun", "fn", "gr", "trajectory", "fit", "sdreport")),

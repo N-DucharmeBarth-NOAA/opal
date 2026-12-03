@@ -21,6 +21,44 @@ benchmark_ratio_ci <- function(base, head, replicates = 2000L, seed = 163L) {
     upper = unname(quantile(ratios, 0.975)))
 }
 
+benchmark_waivable_failures <- function(failures) {
+  !any(failures$metric %in% c(benchmark_count_metrics(), "instructions",
+                               "objective_outcome", "convergence"))
+}
+
+# One line per enforced failure. Opakapaka count rows (paired_counts TRUE)
+# gate the median of the per-start HEAD/BASE ratios, which need not equal the
+# ratio of the median counts also shown; unpaired starts gate the latter.
+benchmark_failure_details <- function(failures, tolerance, paired_counts = NA,
+                                      objective_tolerance = 1e-6) {
+  vapply(seq_len(nrow(failures)), function(i) {
+    x <- failures[i, ]
+    if (x$metric == "objective_outcome") {
+      return(sprintf("%s: HEAD ended worse than BASE from %d starts and better from %d (relative tolerance %g)",
+                     x$case, as.integer(x$observed), as.integer(x$baseline),
+                     objective_tolerance))
+    }
+    if (x$metric == "convergence") {
+      return(sprintf("%s: %d HEAD fits failed (did not converge or non-finite) vs %d allowed",
+                     x$case, as.integer(x$observed), as.integer(x$baseline)))
+    }
+    if (x$case == "opaka_fit" && x$metric %in% benchmark_count_metrics() &&
+        !is.na(paired_counts)) {
+      statistic <- if (paired_counts) {
+        "median per-start HEAD/BASE ratio"
+      } else {
+        "HEAD/BASE ratio of median counts (starts not paired: starting values differ)"
+      }
+      return(sprintf("%s %s: %s %.3f (limit %.3f); median counts %.6g vs base %.6g",
+                     x$case, x$metric, statistic, x$ratio, 1 + tolerance,
+                     x$observed, x$baseline))
+    }
+    sprintf("%s %s: %.6g vs base %.6g (%+.1f%%; limit +%.1f%%)",
+            x$case, x$metric, x$observed, x$baseline, 100 * (x$ratio - 1),
+            100 * tolerance)
+  }, character(1))
+}
+
 benchmark_instruction_count <- function(path) {
   lines <- readLines(path, warn = FALSE)
   events <- grep("^events:", lines, value = TRUE)
