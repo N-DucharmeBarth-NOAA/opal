@@ -218,17 +218,37 @@ attributed to the PR. Rounds alternate whether BASE or HEAD runs first.
 
 Optimizer-path metrics, meaning fit counts (`fn_evals`, `gr_evals`,
 `iterations`) and the fit cases’ `mem_alloc_bytes`, are compared BASE
-versus HEAD within `timing-ab`, one fit per revision on the same runner,
-not against the committed baseline. They are deterministic on one
-machine but differ between hosted CPU models: identical code gave 1225
-BET fn evaluations on an AMD EPYC 9V45 and 1651 on an Intel Xeon 8370C,
-and allocated 30% more on the latter. PRs gate the well-conditioned
-`opaka_fit` (+10% fails; `performance-accepted` does not waive count
-failures). The full profile also compares `bet_fit` and
-`io_yft_fit_evals`, but only warns, because their paths change with
-harmless floating-point rounding. The committed baseline records these
-metrics as trends; it still gates the fit cases’ peak RSS and structural
-size, which do not depend on the path.
+versus HEAD within `timing-ab`, on the same runner, not against the
+committed baseline. They are deterministic on one machine but differ
+between hosted CPU models: identical code gave 1225 BET fn evaluations
+on an AMD EPYC 9V45 and 1651 on an Intel Xeon 8370C, and allocated 30%
+more on the latter. They also move with harmless floating-point
+rounding: the atomic composition products (#172), which change the
+Opakapaka objective by about 1e-16 relative, took one Opakapaka fit from
+205 to 241 objective calls on one runner and from 228 to 213 on another.
+
+PRs therefore gate `opaka_fit` on eight fits per revision rather than
+one (#174): from `obj$par` and seven fixed jitters (uniform ±0.1, seed
+174, clipped to the bounds), the same for BASE and HEAD. Each count
+fails if the median over starts of the per-start HEAD/BASE ratios
+exceeds 1.10. The outcome gate fails if HEAD ends worse than BASE
+(beyond 1e-6 relative) from more starts than it ends better (the model
+has two optima, 1831.67 and 1832.41, so either side may land on either),
+and the convergence gate fails if a HEAD fit fails where BASE converged
+(a fit that does not converge, ends non-finite or errors). If HEAD
+changes the Opakapaka starting values the starts cannot be paired:
+counts then gate on the ratio of the median counts, convergence on the
+number of failed fits, and the outcome is only reported. The per-start
+table is in the artifact (`fit-starts.csv`) and the job summary.
+`performance-accepted` does not waive count, outcome or convergence
+failures. `opaka_fit`‘s `mem_alloc_bytes` comes from the start-0 fit, so
+it scales with that fit’s calls: it is reported, not gated. Allocation
+per evaluation is gated through `opaka_fn` and `opaka_gr`. The full
+profile also compares `bet_fit` and `io_yft_fit_evals` (one fit each),
+but only warns. The committed baseline records these metrics as trends
+(Opakapaka counts as medians over the eight starts); it still gates the
+fit cases’ peak RSS and structural size, which do not depend on the
+path.
 
 Weekly `timing-ab` retains the full 17-case, ten-round suite, comparing
 two separately installed copies of the same exact `dev` SHA. This checks
@@ -335,9 +355,10 @@ label, rationale, latest label actor, and that actor’s current
 repository permission through the read-only GitHub API. Missing evidence
 or API failure keeps the gate enabled. This exception covers the
 same-runner A/B comparison only; it does not suppress measurements or
-waive the committed-baseline memory gate, fit-count regressions, or
-instruction regressions. Fork PRs use `pull_request`, not
-`pull_request_target`, and receive no elevated token.
+waive the committed-baseline memory gate, fit-count, fit-outcome or
+convergence regressions, or instruction regressions. Fork PRs use
+`pull_request`, not `pull_request_target`, and receive no elevated
+token.
 
 #### Hosted calibration and validation (2026-11-04)
 
@@ -465,8 +486,8 @@ workflow.
   a PR expected to affect speed, a maintainer can dispatch the workflow
   on the PR branch to get instruction counts before merging.
 - `performance-accepted` waives only A/B timing and memory failures. It
-  never waives fit-count or instruction regressions; those need a
-  reviewed baseline refresh or a fix.
+  never waives fit-count, fit-outcome, convergence or instruction
+  regressions; those need a reviewed baseline refresh or a fix.
 - When a daily instruction run fails, the regression is already on
   `dev`. Bisect the merges since the last passing run.
 

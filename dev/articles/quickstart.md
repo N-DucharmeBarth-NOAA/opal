@@ -157,10 +157,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-03 04:03:15 UTC"
+#> [1] "2026-12-03 21:56:43 UTC"
 #> 
 #> $payload_id
-#> [1] "7d3b2065b239991f2a5c66ea9317fdfa"
+#> [1] "422c546600ddd5455227ea30031b3f5a"
 ```
 
 The optimiser can return convergence code zero while the maximum

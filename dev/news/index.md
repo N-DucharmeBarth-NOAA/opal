@@ -3,6 +3,15 @@
 ## opal 0.1.5
 
 - 2026/12/03
+  ([\#174](https://github.com/N-DucharmeBarth-NOAA/opal/issues/174)):
+  The `timing-ab` benchmark gates Opakapaka fit counts on eight paired
+  starts per revision (median of the per-start HEAD/BASE ratios), plus
+  where the fits end and whether they converge, instead of on one fit,
+  whose counts change by more than 10% with rounding-level changes such
+  as \#172. The fit’s allocation is reported, not gated. Benchmark
+  harness only; the package is unchanged.
+
+- 2026/12/03
   ([\#169](https://github.com/N-DucharmeBarth-NOAA/opal/issues/169)):
   `.github/scripts/setup-r-env.R` now runs all phases on Windows when
   called without arguments; it previously exited with status 5 after
