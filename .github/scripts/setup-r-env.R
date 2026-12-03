@@ -42,6 +42,16 @@ locked_github_downloader <- function(records, download = utils::download.file,
   }
 }
 
+# Windows system2() appends `env` to the command line instead of setting it.
+# Set R_LIBS in this process so the child inherits it on every platform.
+run_child <- function(args) {
+  old <- Sys.getenv("R_LIBS", unset = NA)
+  Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  on.exit(if (is.na(old)) Sys.unsetenv("R_LIBS") else Sys.setenv(R_LIBS = old))
+  system2(file.path(R.home("bin"), "Rscript"),
+          c("--vanilla", ".github/scripts/setup-r-env.R", args))
+}
+
 setup_r_env <- function() {
   timed <- function(label, code) {
     message("\n== ", label, " ==")
@@ -61,11 +71,7 @@ setup_r_env <- function() {
       renv::install(paste0("renv@", version), prompt = FALSE)
       # A loaded namespace cannot be replaced safely. Restart with the newly
       # installed renv, without re-running the older activate.R bootstrap.
-      status <- system2(file.path(R.home("bin"), "Rscript"),
-                        c("--vanilla", ".github/scripts/setup-r-env.R",
-                          commandArgs(trailingOnly = TRUE)),
-                        env = paste0("R_LIBS=", shQuote(paste(.libPaths(),
-                                                           collapse = .Platform$path.sep))))
+      status <- run_child(commandArgs(trailingOnly = TRUE))
       quit(status = status)
     }
     renv::load(project = getwd())
@@ -81,10 +87,7 @@ setup_r_env <- function() {
     # The old workflow used separate R sessions. Preserve that isolation:
     # restoring/rebuilding a package cannot replace an already loaded DLL.
     for (phase in phases) {
-      status <- system2(file.path(R.home("bin"), "Rscript"),
-                        c("--vanilla", ".github/scripts/setup-r-env.R", phase),
-                        env = paste0("R_LIBS=", shQuote(paste(.libPaths(),
-                                                           collapse = .Platform$path.sep))))
+      status <- run_child(phase)
       if (status != 0L)
         quit(status = status)
     }

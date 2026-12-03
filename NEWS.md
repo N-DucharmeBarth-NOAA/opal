@@ -1,5 +1,10 @@
 # opal 0.1.5
 
+- 2026/12/03 ([#169](https://github.com/N-DucharmeBarth-NOAA/opal/issues/169)):
+  `.github/scripts/setup-r-env.R` now runs all phases on Windows when called
+  without arguments; it previously exited with status 5 after "Bootstrap
+  locked renv".
+
 - 2026/12/02 ([#172](https://github.com/N-DucharmeBarth-NOAA/opal/issues/172)):
   Length and weight composition likelihoods now tape the catch-at-age × PLA
   products as atomic RTMB matrix operations, reducing tape size and speeding

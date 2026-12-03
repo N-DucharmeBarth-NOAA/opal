@@ -60,3 +60,28 @@ test_that("API fallback uses normal renv headers without recursively invoking th
                                        tempfile(), TRUE, "wb", NULL), "Download failed")
   expect_identical(getOption("renv.download.override"), override)
 })
+
+test_that("child sessions inherit R_LIBS from the parent instead of system2(env=)", {
+  script <- testthat::test_path("..", "..", ".github", "scripts", "setup-r-env.R")
+  skip_if_not(file.exists(script), "Development setup is not included in package builds")
+  setup <- new.env(parent = globalenv())
+  sys.source(script, envir = setup)
+  expected <- paste(.libPaths(), collapse = .Platform$path.sep)
+  call <- NULL
+  setup$system2 <- function(command, args, ...) {
+    call <<- list(args = args, extra = names(list(...)), libs = Sys.getenv("R_LIBS"))
+    0L
+  }
+
+  withr::local_envvar(R_LIBS = "sentinel")
+  expect_identical(setup$run_child("verify"), 0L)
+  expect_identical(call$args, c("--vanilla", ".github/scripts/setup-r-env.R", "verify"))
+  expect_null(call$extra)
+  expect_identical(call$libs, expected)
+  expect_identical(Sys.getenv("R_LIBS"), "sentinel")
+
+  withr::local_envvar(R_LIBS = NA)
+  setup$run_child("restore")
+  expect_identical(call$libs, expected)
+  expect_identical(Sys.getenv("R_LIBS", unset = NA), NA_character_)
+})
