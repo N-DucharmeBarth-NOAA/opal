@@ -516,8 +516,11 @@ benchmark_tolerance <- function() {
 # Single-run wall time is recorded, never gated. Optimizer-path metrics are
 # gated only when both sides ran on the same runner (`same_runner`), because
 # they depend on the hosted CPU model when compared to a committed baseline.
+# Peak RSS of the same tree varies by about +/-10% between hosted runners
+# (#177), so against a committed baseline it is a creep check at
+# `rss_tolerance` (or `tolerance` if larger); same-runner A/B uses `tolerance`.
 compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolerance(),
-                                same_runner = FALSE) {
+                                same_runner = FALSE, rss_tolerance = 0.20) {
   if (is.list(baseline) && !is.data.frame(baseline)) baseline <- baseline$results
   required <- c("case", "metric", "value", "units")
   for (x in list(observed, baseline)) {
@@ -525,6 +528,9 @@ compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolera
     if (anyDuplicated(x[c("case", "metric")])) stop("Duplicate benchmark case/metric.")
   }
   if (length(tolerance) != 1L || !is.finite(tolerance) || tolerance < 0) stop("Invalid tolerance.")
+  if (length(rss_tolerance) != 1L || !is.finite(rss_tolerance) || rss_tolerance < 0) {
+    stop("Invalid rss_tolerance.")
+  }
   names(observed)[names(observed) == "value"] <- "observed"
   names(baseline)[names(baseline) == "value"] <- "baseline"
   # Compare every observed row. Missing stored metrics cannot silently pass.
@@ -536,21 +542,23 @@ compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolera
   valid <- is.finite(result$baseline) & is.finite(result$observed) &
     result$baseline >= 0 & result$observed >= 0 &
     result$units.observed == result$units.baseline
-  peak_noise <- result$metric == "peak_rss_bytes" &
-    result$observed - result$baseline < 5 * 1024^2
+  peak <- result$metric == "peak_rss_bytes"
+  result$limit <- if (same_runner) rep(tolerance, nrow(result)) else
+    ifelse(peak, max(tolerance, rss_tolerance), tolerance)
+  peak_noise <- peak & result$observed - result$baseline < 5 * 1024^2
   recorded <- result$metric == "median_seconds" |
     (!same_runner & benchmark_path_metric(result$case, result$metric))
   result$pass <- valid & (recorded |
                            peak_noise |
-                           result$observed <= result$baseline * (1 + tolerance))
+                           result$observed <= result$baseline * (1 + result$limit))
   result$pass[is.na(result$pass)] <- FALSE
-  improved <- valid & result$ratio < 1 - tolerance
+  improved <- valid & result$ratio < 1 - result$limit
   if (any(improved, na.rm = TRUE)) {
     message("Performance improved beyond tolerance; refresh the benchmark baseline: ",
             paste(paste(result$case[which(improved)], result$metric[which(improved)]),
                   collapse = ", "))
   }
-  result[c("case", "metric", "baseline", "observed", "ratio", "pass")]
+  result[c("case", "metric", "baseline", "observed", "ratio", "limit", "pass")]
 }
 
 benchmark_metadata <- function() {
@@ -579,7 +587,7 @@ benchmark_metadata <- function() {
          rounds = Sys.getenv("OPAL_BENCHMARK_ROUNDS")),
        threads = Sys.getenv(c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")),
        cpu = if (file.exists("/proc/cpuinfo")) unique(grep("^model name", readLines("/proc/cpuinfo"), value = TRUE)) else NA_character_,
-       peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor",
+       peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor; limit +20% (or tolerance if larger) against the committed baseline, tolerance same-runner",
        fit_evals_method = "Two-pass nlminb fits; Opakapaka count rows are medians over eight fixed starts; other fits use one start. Wrappers count actual calls; iterations summed across passes",
        source_md5 = tools::md5sum(c(file.path(root, "tests/testthat/helper-benchmark.R"),
                                   list.files(file.path(root, "data"), pattern = "\\.rda$",

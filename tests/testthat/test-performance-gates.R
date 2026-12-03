@@ -71,6 +71,8 @@ test_that("paired timing confidence intervals gate confident regressions", {
 })
 
 test_that("15 percent memory and fit-count regressions fail without waiving the RSS floor", {
+  # Committed-baseline counts are recorded and committed-baseline peak RSS
+  # allows +20% (#177); the same-runner A/B gates all of them at 10%.
   baseline <- data.frame(case = "example",
                          metric = c("mem_alloc_bytes", "fn_evals", "gr_evals",
                                     "iterations", "peak_rss_bytes"),
@@ -82,12 +84,25 @@ test_that("15 percent memory and fit-count regressions fail without waiving the 
   expect_false(any(compare_to_baseline(observed, baseline, tolerance = 0.10,
                                        same_runner = TRUE)$pass))
   committed <- compare_to_baseline(observed, baseline, tolerance = 0.10)
-  expect_identical(committed$pass, committed$metric %in% c("fn_evals", "gr_evals", "iterations"))
+  expect_identical(committed$pass, committed$metric %in%
+                     c("fn_evals", "gr_evals", "iterations", "peak_rss_bytes"))
   peak <- baseline[baseline$metric == "peak_rss_bytes", ]
   observed <- peak
+  # The 5 MiB floor binds below 50 MiB same-runner and 25 MiB committed.
   observed$value <- peak$value + 5 * 1024^2 - 1
-  expect_true(compare_to_baseline(observed, peak, tolerance = 0.10)$pass)
+  expect_true(compare_to_baseline(observed, peak, tolerance = 0.10, same_runner = TRUE)$pass)
   observed$value <- peak$value + 5 * 1024^2
+  expect_false(compare_to_baseline(observed, peak, tolerance = 0.10, same_runner = TRUE)$pass)
+  small <- peak
+  small$value <- 20 * 1024^2
+  observed$value <- small$value + 5 * 1024^2 - 1
+  expect_true(compare_to_baseline(observed, small, tolerance = 0.10)$pass)
+  observed$value <- small$value + 5 * 1024^2
+  expect_false(compare_to_baseline(observed, small, tolerance = 0.10)$pass)
+  # Above the floor, committed peak RSS fails beyond +20%.
+  observed$value <- peak$value * 1.20
+  expect_true(compare_to_baseline(observed, peak, tolerance = 0.10)$pass)
+  observed$value <- peak$value * 1.201
   expect_false(compare_to_baseline(observed, peak, tolerance = 0.10)$pass)
 })
 

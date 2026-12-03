@@ -155,8 +155,8 @@ that fit's calls: it is reported, not gated. Allocation per evaluation is
 gated through `opaka_fn` and `opaka_gr`. The full profile also compares
 `bet_fit` and `io_yft_fit_evals` (one fit each), but only warns. The committed
 baseline records these metrics as trends (Opakapaka counts as medians over
-the eight starts); it still gates the fit cases' peak RSS and structural size,
-which do not depend on the path.
+the eight starts); it still gates the fit cases' peak RSS (at +20%, below)
+and structural size, which do not depend on the path.
 
 Weekly `timing-ab` retains the full 17-case, ten-round suite, comparing two
 separately installed copies of the same exact `dev` SHA. This checks
@@ -206,7 +206,10 @@ the job summaries report results even when a regression fails. Re-running a
 workflow deletes the previous attempt's artifacts (its job summary remains), so
 download them before re-running.
 
-The default regression tolerance is `0.10` (10%). Manual dispatch accepts a
+The default regression tolerance is `0.10` (10%). The exception is peak RSS
+against the committed baseline in the `memory` job, which fails above +20%, or
+above `tolerance` if that is larger (Known limitations, below); same-runner A/B
+peak RSS uses `tolerance`. Manual dispatch accepts a
 `tolerance` fraction and an `update_baseline` boolean. Set `update_baseline` to generate candidate
 baselines, or set `OPAL_BENCHMARK_UPDATE=true` locally. Download the artifacts,
 review the measured changes and metadata, and explicitly merge the memory
@@ -315,7 +318,8 @@ injected cases. Peak RSS failed for `opaka_fn` (2.12×), `opaka_gr`
 368 MB baseline.
 
 Unit tests (`test-performance-gates.R`, `test-benchmark-models.R`) cover
-the comparison logic: the 10% threshold, the 5 MiB RSS floor, same-runner fit
+the comparison logic: the 10% threshold, the 20% committed-baseline peak-RSS
+limit, the 5 MiB RSS floor, same-runner fit
 counts, paired-bootstrap intervals, baseline merging and A/B provenance. The
 hosted runs above show the same gates working end to end on GitHub runners.
 
@@ -350,9 +354,29 @@ branch on R 4.6.2.
   reliable 15% detection for IO YFT, and over the 20-minute PR step limit.
   Smaller slowdowns are caught by the instruction counts, which run daily
   (below).
-- **Peak RSS on large models.** Peak RSS must exceed both 5 MiB and 10%, so on
-  the 368 MB IO YFT cases it misses increases below about 37 MB. Allocation and
-  structural size still gate those cases.
+- **Peak RSS against the committed baseline.** Peak RSS of the same tree
+  differs by about ±10% between hosted runners (the IO YFT cases, about
+  180–200 MiB since #172, read 1.00–1.12 × one baseline in #177), so the
+  `memory` job fails peak RSS only when it exceeds the committed baseline by
+  both 5 MiB and 20%: a creep check, not a 10% gate. The four smoke cases
+  (`opaka_fn`, `opaka_gr`, `io_yft_fn`, `io_yft_gr`) are still gated at 10%
+  by the same-runner A/B (median of five rounds). Other cases (BET, tape
+  construction, reports, `sdreport`, trajectories) can rise 10–20% unnoticed,
+  and a baseline refresh resets the reference. Structural size, and allocation
+  outside the fit cases, still gate them at 10%. For a PR likely to change
+  memory, dispatch `benchmark.yaml` on its branch with `base_ref` and
+  `timing_profile: full`, which compares every case's peak RSS BASE versus
+  HEAD on one runner.
+  A same-runner gate on every case's peak RSS (#177's option 3) is not
+  implemented. It would either install BASE in the `memory` job (about
+  doubling its ~6 minutes of measurement and repeating `timing-ab`'s BASE
+  selection) or add an RSS-only pass over the non-smoke cases to the smoke
+  profile of `timing-ab` (reusing its libraries and waiver, but within the
+  20-minute PR step limit; the step now takes 7–11 minutes). Before choosing
+  its limit, measure each case's single-run HEAD/BASE spread in BASE=HEAD
+  hosted runs: one run per side may be too noisy for 10% on the smaller cases
+  (Opakapaka medians of five rounds reached 1.07). Revisit it if an RSS
+  regression outside the smoke cases slips through.
 - **Runner hardware varies.** Fit counts and fit allocations depend on the CPU,
   so they are compared BASE versus HEAD on one runner, never against the
   committed baseline. Committed timing rows are reference values, not gates.

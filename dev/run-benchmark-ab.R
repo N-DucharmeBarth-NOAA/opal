@@ -73,6 +73,8 @@ benchmark_ab_main <- function() {
     observed <- x[x$version == "head", c("case", "metric", "value", "units")]
     row <- compare_to_baseline(observed, x[x$version == "base", names(observed)],
                                tolerance, same_runner = TRUE)
+    # Same-runner limits are all `tolerance`; keep the A/B columns uniform.
+    row <- row[, c("case", "metric", "baseline", "observed", "ratio", "pass")]
     row$lower <- NA_real_
     row$upper <- NA_real_
     # A fit's allocation scales with its fn/gr calls, so it follows the
