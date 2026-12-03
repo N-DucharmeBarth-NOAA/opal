@@ -1,14 +1,15 @@
-# Baseline calibration: 2026-12-02, hosted Ubuntu 22.04, R 4.6.2, RTMB 2.0,
-# TMB 1.9.25, one OMP/OpenBLAS/MKL thread, opal commit 56df161 (#172, atomic
-# catch-at-age x PLA products; tape sizes fall to 28-39% and instruction
-# counts to 41-46% of the previous baseline): run 46862279595 attempt 1.
-# Memory/timing/count rows: artifact 15592754914 (AMD EPYC 9V45). Instruction
-# rows: artifact 15593822563 (AMD EPYC 9V45, Valgrind 3.18.1). Combined with
-# dev/combine-benchmark-baseline.R.
-# Opakapaka count rows only: eight-start medians measured 2026-12-03 on an
-# AMD EPYC 7763, R 4.6.2, RTMB 2.0, TMB 1.9.25, one thread, commit 82a2062.
-# Per-start measurements and local provenance are stored in the baseline metadata;
-# these counts are recorded, not gated against this cross-runner baseline.
+# Baseline calibration: 2026-12-03, hosted Ubuntu 22.04, R 4.6.2, RTMB 2.0,
+# TMB 1.9.25, one OMP/OpenBLAS/MKL thread, opal commit eee199a (#174,
+# Opakapaka fit counts as medians over eight fixed starts): run 47075265259
+# attempt 1 (update_baseline, smoke timing profile). Memory/timing/count rows:
+# artifact 15704765874 (AMD EPYC 9V74). Instruction rows: artifact
+# 15703763299 (AMD EPYC 9V74, Valgrind 3.18.1). Combined with
+# dev/combine-benchmark-baseline.R. Against the #172 baseline (run
+# 46862279595, EPYC 9V45): instructions, tape and structural sizes unchanged;
+# allocations 0.99-1.07; peak RSS 0.90-1.08 (io_yft_gr 1.08); Opakapaka count
+# medians unchanged, other fit counts 0.95-1.00; timing 1.2-2.5x slower on
+# this runner (recorded, not gated against the baseline). The per-start
+# Opakapaka counts are in the baseline metadata (opaka_count_measurement).
 test_that("benchmark comparison gates memory and structure, not single-run time", {
   old <- Sys.getenv("OPAL_BENCHMARK_TOL", unset = NA_character_)
   on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_TOL") else
