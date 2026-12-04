@@ -95,6 +95,18 @@ test_that("opal_fit() takes Newton steps only when asked", {
   expect_error(opal_fit(x, newton_steps = 1.5), "non-negative integer")
 })
 
+test_that("opal_fit() leaves random-effect fits unchanged with newton_steps", {
+  x <- small_opal_object(random = TRUE)
+  plain <- suppressWarnings(opal_fit(x, check = FALSE))
+  asked <- suppressWarnings(opal_fit(x, newton_steps = 3L, check = FALSE))
+  newton <- asked$fit$diagnostics$optimisation$newton
+  expect_identical(newton$stopped, "random_effects")
+  expect_identical(newton$steps, 0L)
+  expect_identical(asked$fit$opt$par, plain$fit$opt$par)
+  expect_identical(asked$fit$opt$objective, plain$fit$opt$objective)
+  expect_identical(asked$fit$opt$message, plain$fit$opt$message)
+})
+
 test_that("the bundled Opakapaka fit passes the fit check with margin", {
   skip_on_cran()
   fit <- suppressWarnings(opal_read(
