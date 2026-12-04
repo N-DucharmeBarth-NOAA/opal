@@ -62,8 +62,13 @@ data.frame(
 ## Fit the model
 
 Create the assessment, then optimise twice using the existing Opal defaults.
-The wrapper resolves bounds, stores both optimiser passes, and checks the
-final fit. It retains results and warns if the checks fail.
+The optimiser can return convergence code zero while the maximum gradient
+still exceeds the default tolerance of `0.001`, and where it stops depends on
+rounding, so it can differ between computers. `newton_steps` continues from
+the second pass with up to five Newton steps, which use the model's exact
+Hessian, stay inside the bounds and never raise the objective. The wrapper
+resolves bounds, stores both optimiser passes and the Newton steps, and
+checks the final fit. It retains results and warns if the checks fail.
 
 ```{r}
 #| label: fit
@@ -73,17 +78,21 @@ fit <- opal_obj(
   map = inputs$map,
   metadata = list(stock = "Opakapaka", model = "Fixed-effects quickstart")
 )
-fit <- opal_fit(fit)
+fit <- opal_fit(fit, newton_steps = 5L)
 fit
 fit$validation$fit
+fit$fit$diagnostics$optimisation$newton[
+  c("steps", "stopped", "max_gradient_before", "max_gradient_after")
+]
 ```
 
-The optimiser can return convergence code zero while the maximum gradient
-still exceeds the default tolerance of `0.001`. Inspect the recorded metrics.
-If needed, continue from the stored optimum with a tighter relative objective
-tolerance for the optimiser, keeping the same model and diagnostic threshold.
-This example checks after each pass, allows up to three further passes, and
-stops if the checks still fail; the `fitted` stage alone is not acceptance.
+Inspect the recorded metrics. The Newton steps should leave a maximum
+gradient far below the tolerance. If the check still fails, for example after
+changing the model, continue from the stored optimum with a tighter relative
+objective tolerance for the optimiser, keeping the same model and diagnostic
+threshold. This example checks after each pass, allows up to three further
+passes, and stops if the checks still fail; the `fitted` stage alone is not
+acceptance.
 
 ```{r}
 #| label: refine-fit

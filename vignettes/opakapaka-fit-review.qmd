@@ -73,12 +73,13 @@ fit$validation$fit$metrics
 summary(fit)
 ```
 
-The bundled legacy fit's maximum gradient can exceed the default `0.001`
-tolerance even with optimiser convergence code zero. That is a failed
-diagnostic check, not a read or migration failure. This review preserves the
-saved point; the [Quickstart](quickstart.html) and
-[projection guide](projections.html) demonstrate bounded continuation from
-that point before using a fit that passes the checks.
+The bundled fit was polished with Newton steps after two optimiser passes,
+so its maximum gradient is far below the default `0.001` tolerance. A fit's
+maximum gradient can exceed the tolerance even with optimiser convergence code
+zero. That is a failed diagnostic check, not a read or migration failure; the
+[Quickstart](quickstart.html) and [projection guide](projections.html)
+demonstrate Newton steps and bounded continuation before using a fit that
+passes the checks.
 
 ## Continue and save the assessment
 
