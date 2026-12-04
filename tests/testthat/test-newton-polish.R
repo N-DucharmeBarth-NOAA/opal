@@ -94,3 +94,13 @@ test_that("opal_fit() takes Newton steps only when asked", {
   expect_error(opal_fit(x, newton_steps = -1), "non-negative integer")
   expect_error(opal_fit(x, newton_steps = 1.5), "non-negative integer")
 })
+
+test_that("the bundled Opakapaka fit passes the fit check with margin", {
+  skip_on_cran()
+  fit <- suppressWarnings(opal_read(
+    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal")
+  ))
+  checked <- opal_check(fit, scope = "fit")
+  expect_true(checked$validation$fit$passes)
+  expect_lt(checked$validation$fit$metrics$max_gradient, 1e-5)
+})

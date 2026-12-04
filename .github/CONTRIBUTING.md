@@ -418,7 +418,7 @@ Any change that alters model numerics follows the regeneration protocol:
 2. Document the change in `NEWS.md`.
 3. Bump `.opal_model_scientific_version`.
 4. Regenerate `tests/testthat/_reference/opaka-quickstart.rds` with `data-raw/make-test-references.R`.
-5. Regenerate `inst/extdata/opaka_quickstart_fit.rds` with `data-raw/generate-opaka-quickstart-fit.R`.
+5. Regenerate `inst/extdata/opaka_quickstart_fit.rds` with `data-raw/generate-opaka-quickstart-fit.R`. The script polishes the fit with Newton steps and stops unless it passes `opal_check()` with a maximum gradient below 1e-5.
 
 All five steps belong in the same pull request. The pull request description should include the golden test failure from step 1 and explain why the new values are correct, for example through comparison with a reference model, an analytical result, or a targeted test of the changed component.
 
