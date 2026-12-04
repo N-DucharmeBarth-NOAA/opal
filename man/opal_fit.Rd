@@ -20,7 +20,8 @@ opal_fit(
   optimizer = "nlminb",
   n_passes = 2L,
   check = TRUE,
-  check_args = list()
+  check_args = list(),
+  newton_steps = 0L
 )
 }
 \arguments{
@@ -62,6 +63,10 @@ rebuild \code{RTMB::MakeADFun()}. Core arguments are reserved.}
 \item{check}{Run fitting diagnostics for an \code{opal_obj}.}
 
 \item{check_args}{Named arguments passed to \code{\link[=opal_check]{opal_check()}}.}
+
+\item{newton_steps}{Maximum number of Newton steps after the last pass, for
+an \code{opal_obj} with fixed effects only. The default \code{0} takes none. See
+Details.}
 }
 \value{
 With an \code{opal_obj}, an updated \code{opal_obj}. Legacy constructor calls
@@ -74,9 +79,9 @@ passes. A completed optimisation does not guarantee convergence: inspect
 \code{summary(assessment)} and \code{assessment$validation$fit} before using results.
 }
 \details{
-For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list())}. Configuration comes
-from the object; change bounds, maps, or metadata with \code{\link[=opal_update]{opal_update()}}.
-Omitting \code{control} uses the stored controls, or the Opal defaults.
+For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L)}.
+Configuration comes from the object; change bounds, maps, or metadata with
+\code{\link[=opal_update]{opal_update()}}. Omitting \code{control} uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
 of the fit that originally supplied it. Failed checks warn and retain results.
 
@@ -84,6 +89,19 @@ The legacy call \code{opal_fit(data, obj, opt, ...)} remains available to captur
 an already fitted RTMB model. Arguments marked legacy below apply only to
 that interface. New custom-optimiser workflows should use \code{\link[=opal_attach_fit]{opal_attach_fit()}}.
 Convert an existing legacy fit with \code{\link[=opal_from_fit]{opal_from_fit()}}.
+
+\code{nlminb()} stops when the relative change in the objective is small, which
+can leave a maximum gradient above the \code{\link[=opal_check]{opal_check()}} tolerance, and where
+it stops can depend on rounding and so on the computer. With
+\code{newton_steps > 0}, Newton steps using RTMB's exact Hessian continue from the
+last pass until the maximum absolute gradient is below \code{1e-8}, for at most
+\code{newton_steps} steps. Parameters at a bound with the gradient pointing
+outward are held there, steps stay inside the bounds, and a step is halved
+until the objective does not rise, so the result is never worse than the
+last pass. The steps stop early, keeping the last accepted point, if the
+Hessian is not positive definite. They need a fixed-effect model: with
+random effects the last pass is kept unchanged, with a warning. The record
+is stored in \code{assessment$fit$diagnostics$optimisation$newton}.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

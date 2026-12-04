@@ -121,12 +121,21 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 }
 
 .opal_optimise <- function(x, n_passes = 2L, control = NULL,
-                           check = TRUE, check_args = list()) {
+                           check = TRUE, check_args = list(), newton_steps = 0L) {
   validate_opal_obj(x)
   .opal_obj_flag(check, "check")
   if (length(n_passes) != 1L || !is.numeric(n_passes) ||
       !is.finite(n_passes) || n_passes < 1 || n_passes != as.integer(n_passes)) {
     stop("`n_passes` must be a positive integer.", call. = FALSE)
+  }
+  if (length(newton_steps) != 1L || !is.numeric(newton_steps) ||
+      !is.finite(newton_steps) || newton_steps < 0 ||
+      newton_steps != as.integer(newton_steps)) {
+    stop("`newton_steps` must be a non-negative integer.", call. = FALSE)
+  }
+  if (newton_steps > 0L && length(x$random)) {
+    warning("`newton_steps` is ignored for models with random effects; ",
+            "the last nlminb() pass is kept.", call. = FALSE)
   }
   if (!is.null(control)) x <- opal_update(x, control = control)
   x <- opal_build(x)
@@ -141,11 +150,95 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
     passes[[pass]] <- opt
     start <- opt$par
   }
+  newton <- NULL
+  if (newton_steps > 0L) {
+    newton <- .opal_newton_polish(object, opt$par, x$bounds$lower,
+                                  x$bounds$upper, max_steps = newton_steps)
+    if (newton$steps > 0L) {
+      opt$par <- newton$par
+      opt$objective <- newton$objective
+      opt$message <- paste0(opt$message, " + Newton polish (",
+                            newton$steps, if (newton$steps == 1L) " step)" else " steps)")
+    }
+    newton$par <- NULL
+  }
   x$control <- effective_control
   x <- opal_attach_fit(x, opt, check = FALSE)
   x$fit$diagnostics$optimisation <- list(n_passes = n_passes, passes = passes)
+  if (!is.null(newton)) x$fit$diagnostics$optimisation$newton <- newton
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)
+}
+
+# Bounded Newton steps from an optimiser's stopping point (issue #178).
+#
+# nlminb stops on relative objective change, which on a flat surface can leave
+# a gradient of several times 1e-3, and where it stops depends on rounding (and
+# so on the CPU). Newton steps with the exact Hessian of a fixed-effect RTMB
+# objective take such a point to a gradient near machine precision in one or
+# two steps. Each step solves on the parameters not held at a bound, is scaled
+# to stay inside the bounds and halved until the objective does not rise
+# (beyond rounding). Stops at `target`, after `max_steps`, or when the Hessian
+# on the free parameters is not positive definite or no halving helps; the
+# point returned is then the last accepted one. Random-effect objectives are
+# returned unchanged: RTMB's he() is unsupported for Laplace models.
+.opal_newton_polish <- function(obj, par, lower = NULL, upper = NULL,
+                                max_steps = 5L, target = 1e-8,
+                                max_halvings = 30L, bound_tolerance = 1e-8) {
+  n <- length(par)
+  lower <- if (is.null(lower)) rep(-Inf, n) else rep_len(as.numeric(lower), n)
+  upper <- if (is.null(upper)) rep(Inf, n) else rep_len(as.numeric(upper), n)
+  value <- obj$fn(par)
+  gradient <- as.vector(obj$gr(par))
+  start <- list(objective = value, max_gradient = max(abs(gradient)))
+  result <- function(stopped, steps = 0L) {
+    list(par = par, objective = value, steps = as.integer(steps),
+         stopped = stopped, max_steps = as.integer(max_steps), target = target,
+         objective_before = start$objective, objective_after = value,
+         max_gradient_before = start$max_gradient,
+         max_gradient_after = max(abs(gradient)))
+  }
+  if (length(obj$env$random)) return(result("random_effects"))
+  if (!is.function(obj$he)) return(result("no_hessian"))
+  steps <- 0L
+  repeat {
+    if (!is.finite(value) || any(!is.finite(gradient))) return(result("non_finite", steps))
+    if (max(abs(gradient)) < target) return(result("target", steps))
+    if (steps >= max_steps) return(result("max_steps", steps))
+    held <- (par - lower <= bound_tolerance & gradient > 0) |
+      (upper - par <= bound_tolerance & gradient < 0)
+    free <- !held
+    if (!any(free)) return(result("bounds", steps))
+    if (max(abs(gradient[free])) < target) return(result("target", steps))
+    hessian <- obj$he(par)[free, free, drop = FALSE]
+    factor <- if (all(is.finite(hessian))) {
+      tryCatch(chol(hessian), error = function(e) NULL)
+    }
+    if (is.null(factor)) return(result("not_pd", steps))
+    direction <- numeric(n)
+    direction[free] <- -backsolve(factor, forwardsolve(t(factor), gradient[free]))
+    # Largest fraction of the step that stays inside the bounds.
+    room <- ifelse(direction < 0, (lower - par) / direction,
+                   ifelse(direction > 0, (upper - par) / direction, Inf))
+    scale <- min(1, room[free])
+    tolerance <- 64 * .Machine$double.eps * max(1, abs(value))
+    accepted <- FALSE
+    for (halving in seq_len(max_halvings + 1L)) {
+      candidate <- pmin(pmax(par + scale * direction, lower), upper)
+      candidate_value <- obj$fn(candidate)
+      if (is.finite(candidate_value) && candidate_value <= value + tolerance) {
+        accepted <- TRUE
+        break
+      }
+      scale <- scale / 2
+    }
+    if (!accepted) return(result("no_decrease", steps))
+    names(candidate) <- names(par)
+    par <- candidate
+    value <- candidate_value
+    gradient <- as.vector(obj$gr(par))
+    steps <- steps + 1L
+  }
 }
 
 .opal_check_identity <- function(x, scope) {
