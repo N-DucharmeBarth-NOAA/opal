@@ -3,6 +3,14 @@
 ## opal 0.1.5
 
 - 2026/12/03
+  ([\#177](https://github.com/N-DucharmeBarth-NOAA/opal/issues/177)):
+  The `memory` benchmark fails peak RSS against the committed baseline
+  only above +20% (and 5 MiB), instead of +10%: hosted runners differ by
+  about ±10% for the same tree, so unchanged code failed at random on
+  the IO yellowfin cases. Same-runner A/B peak RSS is still gated at
+  10%. Benchmark harness only; the package is unchanged.
+
+- 2026/12/03
   ([\#174](https://github.com/N-DucharmeBarth-NOAA/opal/issues/174)):
   The `timing-ab` benchmark gates Opakapaka fit counts on eight paired
   starts per revision (median of the per-start HEAD/BASE ratios), plus
