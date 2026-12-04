@@ -35,6 +35,25 @@ test_that("benchmark comparison gates memory and structure, not single-run time"
   peak$value <- 0
   raised$value <- 5.1 * 1024^2
   expect_false(compare_to_baseline(raised, peak)$pass)
+  # Committed-baseline peak RSS allows +20% (#177); same-runner A/B keeps 10%.
+  peak$value <- 100 * 1024^2
+  raised$value <- 115 * 1024^2
+  committed <- compare_to_baseline(raised, peak)
+  expect_true(committed$pass)
+  expect_equal(committed$limit, 0.20)
+  same <- compare_to_baseline(raised, peak, same_runner = TRUE)
+  expect_false(same$pass)
+  expect_equal(same$limit, 0.10)
+  raised$value <- 121 * 1024^2
+  expect_false(compare_to_baseline(raised, peak)$pass)
+  # A larger dispatched tolerance also widens the RSS limit.
+  expect_true(compare_to_baseline(raised, peak, tolerance = 0.25)$pass)
+  expect_equal(compare_to_baseline(raised, peak, tolerance = 0.25)$limit, 0.25)
+  expect_false(compare_to_baseline(raised, peak, rss_tolerance = 0.10)$pass)
+  # Low RSS readings within the committed limit do not ask for a refresh.
+  raised$value <- 85 * 1024^2
+  expect_no_message(compare_to_baseline(raised, peak))
+  expect_message(compare_to_baseline(raised, peak, same_runner = TRUE), "refresh.*baseline")
   boundary <- x[x$metric == "mem_alloc_bytes", ]
   raised <- boundary
   raised$value <- 110
@@ -61,6 +80,8 @@ test_that("benchmark comparison gates memory and structure, not single-run time"
   expect_true(is.na(missing$baseline[missing$metric == "mem_alloc_bytes"]))
   expect_error(compare_to_baseline(rbind(x, x), x), "Duplicate")
   expect_error(compare_to_baseline(x, x, tolerance = -1), "Invalid tolerance")
+  expect_error(compare_to_baseline(x, x, rss_tolerance = -1), "Invalid rss_tolerance")
+  expect_error(compare_to_baseline(x, x, rss_tolerance = NA_real_), "Invalid rss_tolerance")
   invalid <- x
   invalid$value[2] <- NA_real_
   expect_false(compare_to_baseline(invalid, x)$pass[2])
@@ -415,6 +436,6 @@ test_that("model performance stays within the explicit measured baseline", {
   details <- sprintf("%s %s: %.6g vs baseline %.6g (%+.1f%%; limit +%.1f%%)",
                      failures$case, failures$metric, failures$observed,
                      failures$baseline, 100 * (failures$ratio - 1),
-                     100 * benchmark_tolerance())
+                     100 * failures$limit)
   expect_true(all(comparison$pass), info = paste(details, collapse = "\n"))
 })
