@@ -97,8 +97,21 @@ test_that("opal_fit() takes Newton steps only when asked", {
 
 test_that("opal_fit() leaves random-effect fits unchanged with newton_steps", {
   x <- small_opal_object(random = TRUE)
-  plain <- suppressWarnings(opal_fit(x, check = FALSE))
-  asked <- suppressWarnings(opal_fit(x, newton_steps = 3L, check = FALSE))
+  fit_warnings <- function(...) {
+    messages <- character()
+    fit <- withCallingHandlers(opal_fit(x, check = FALSE, ...), warning = function(w) {
+      messages <<- c(messages, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+    list(fit = fit, warnings = messages)
+  }
+  plain <- fit_warnings()
+  expect_false(any(grepl("newton_steps", plain$warnings)))
+  plain <- plain$fit
+  asked <- fit_warnings(newton_steps = 3L)
+  expect_true(any(grepl("`newton_steps` is ignored for models with random effects",
+                        asked$warnings, fixed = TRUE)))
+  asked <- asked$fit
   newton <- asked$fit$diagnostics$optimisation$newton
   expect_identical(newton$stopped, "random_effects")
   expect_identical(newton$steps, 0L)

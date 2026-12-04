@@ -4,7 +4,8 @@
   `opal_fit()` gains `newton_steps` (default `0`, no change): after the
   `nlminb()` passes, up to that many Newton steps with RTMB's exact Hessian,
   holding parameters at active bounds, staying inside the bounds and never
-  raising the objective; fixed-effect models only. The bundled
+  raising the objective; fixed-effect models only (with random effects it
+  warns and keeps the last pass). The bundled
   `opaka_quickstart_fit.rds` is regenerated with a tight pass and Newton
   steps, so it passes `opal_check()` with a maximum gradient below 1e-5
   (previously 0.00229, above the 0.001 tolerance) and the projections

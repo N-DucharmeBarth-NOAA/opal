@@ -133,6 +133,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
       newton_steps != as.integer(newton_steps)) {
     stop("`newton_steps` must be a non-negative integer.", call. = FALSE)
   }
+  if (newton_steps > 0L && length(x$random)) {
+    warning("`newton_steps` is ignored for models with random effects; ",
+            "the last nlminb() pass is kept.", call. = FALSE)
+  }
   if (!is.null(control)) x <- opal_update(x, control = control)
   x <- opal_build(x)
   object <- opal_rtmb(x, fresh = TRUE)

@@ -454,8 +454,8 @@
 #' until the objective does not rise, so the result is never worse than the
 #' last pass. The steps stop early, keeping the last accepted point, if the
 #' Hessian is not positive definite. They need a fixed-effect model: with
-#' random effects the last pass is kept unchanged. The record is stored in
-#' `assessment$fit$diagnostics$optimisation$newton`.
+#' random effects the last pass is kept unchanged, with a warning. The record
+#' is stored in `assessment$fit$diagnostics$optimisation$newton`.
 #'
 #' @param data An `opal_obj` to optimise, or the legacy named model data list
 #'   used to construct `obj`. With an `opal_obj`, returns an updated object.

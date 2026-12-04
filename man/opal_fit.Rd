@@ -100,8 +100,8 @@ outward are held there, steps stay inside the bounds, and a step is halved
 until the objective does not rise, so the result is never worse than the
 last pass. The steps stop early, keeping the last accepted point, if the
 Hessian is not positive definite. They need a fixed-effect model: with
-random effects the last pass is kept unchanged. The record is stored in
-\code{assessment$fit$diagnostics$optimisation$newton}.
+random effects the last pass is kept unchanged, with a warning. The record
+is stored in \code{assessment$fit$diagnostics$optimisation$newton}.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
