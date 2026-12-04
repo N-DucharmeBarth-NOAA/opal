@@ -433,9 +433,9 @@
 #'
 #' @details
 #' For the object workflow, use `opal_fit(assessment, n_passes = 2L,
-#' control = NULL, check = TRUE, check_args = list())`. Configuration comes
-#' from the object; change bounds, maps, or metadata with [opal_update()].
-#' Omitting `control` uses the stored controls, or the Opal defaults.
+#' control = NULL, check = TRUE, check_args = list(), newton_steps = 0L)`.
+#' Configuration comes from the object; change bounds, maps, or metadata with
+#' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
 #' Refitting an unchanged target preserves its posterior with the provenance
 #' of the fit that originally supplied it. Failed checks warn and retain results.
 #'
@@ -443,6 +443,19 @@
 #' an already fitted RTMB model. Arguments marked legacy below apply only to
 #' that interface. New custom-optimiser workflows should use [opal_attach_fit()].
 #' Convert an existing legacy fit with [opal_from_fit()].
+#'
+#' `nlminb()` stops when the relative change in the objective is small, which
+#' can leave a maximum gradient above the [opal_check()] tolerance, and where
+#' it stops can depend on rounding and so on the computer. With
+#' `newton_steps > 0`, Newton steps using RTMB's exact Hessian continue from the
+#' last pass until the maximum absolute gradient is below `1e-8`, for at most
+#' `newton_steps` steps. Parameters at a bound with the gradient pointing
+#' outward are held there, steps stay inside the bounds, and a step is halved
+#' until the objective does not rise, so the result is never worse than the
+#' last pass. The steps stop early, keeping the last accepted point, if the
+#' Hessian is not positive definite. They need a fixed-effect model: with
+#' random effects the last pass is kept unchanged. The record is stored in
+#' `assessment$fit$diagnostics$optimisation$newton`.
 #'
 #' @param data An `opal_obj` to optimise, or the legacy named model data list
 #'   used to construct `obj`. With an `opal_obj`, returns an updated object.
@@ -465,6 +478,9 @@
 #'   rebuild `RTMB::MakeADFun()`. Core arguments are reserved.
 #' @param optimizer Legacy only: non-empty character name of the optimiser used.
 #' @param n_passes Number of sequential optimisation passes for an `opal_obj`.
+#' @param newton_steps Maximum number of Newton steps after the last pass, for
+#'   an `opal_obj` with fixed effects only. The default `0` takes none. See
+#'   Details.
 #' @param check Run fitting diagnostics for an `opal_obj`.
 #' @param check_args Named arguments passed to [opal_check()].
 #'
@@ -486,7 +502,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      metadata = list(), mcmc = NULL, mcmc_settings = list(),
                      derived = list(), makeadfun_args = list(),
                      optimizer = "nlminb", n_passes = 2L,
-                     check = TRUE, check_args = list()) {
+                     check = TRUE, check_args = list(), newton_steps = 0L) {
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
       stop("Do not supply legacy obj or opt with an opal_obj.", call. = FALSE)
@@ -496,7 +512,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     if (length(intersect(names(as.list(match.call())[-1L]), legacy_args))) {
       stop("Use opal_update() to configure an opal_obj, or an explicit attachment helper.", call. = FALSE)
     }
-    return(.opal_optimise(data, n_passes, control, check, check_args))
+    return(.opal_optimise(data, n_passes, control, check, check_args,
+                          newton_steps = newton_steps))
   }
   if (!is.list(data)) stop("`data` must be a list.", call. = FALSE)
   data <- .opal_sanitize_tables(data)
