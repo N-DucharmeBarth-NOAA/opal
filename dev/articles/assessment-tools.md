@@ -15,11 +15,10 @@ its OSA residual dispersion with a reference value of one.
 ## The dataset-level OSA figure
 
 Start with the bundled Opakapaka optimum. Reading it does not optimise
-or sample. This legacy optimum is retained for comparison with the
-numerical reference; the [fit-review
+or sample. The [fit-review
 article](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/opakapaka-fit-review.md)
-explains its remaining gradient. An observation diagnostic can be
-inspected even when a fit check fails.
+reviews its fit checks. An observation diagnostic can be inspected even
+when a fit check fails.
 
 ``` r
 

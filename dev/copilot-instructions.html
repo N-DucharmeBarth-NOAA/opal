@@ -323,7 +323,7 @@
 <li>Document the change in <code>NEWS.md</code>.</li>
 <li>Bump <code>.opal_model_scientific_version</code>.</li>
 <li>Regenerate <code>tests/testthat/_reference/opaka-quickstart.rds</code> with <code>data-raw/make-test-references.R</code>.</li>
-<li>Regenerate <code>inst/extdata/opaka_quickstart_fit.rds</code> with <code>data-raw/generate-opaka-quickstart-fit.R</code>.</li>
+<li>Regenerate <code>inst/extdata/opaka_quickstart_fit.rds</code> with <code>data-raw/generate-opaka-quickstart-fit.R</code>. The script polishes the fit with Newton steps and stops unless it passes <code><a href="reference/opal_check.html">opal_check()</a></code> with a maximum gradient below 1e-5.</li>
 </ol><p>The PR description must include the step 1 failure and explain why the new values are correct (comparison with a reference model, an analytical result, or a targeted test of the changed component). Adding a new <code>REPORT()</code> element does not require regeneration; removing or renaming one does. See <code>.github/CONTRIBUTING.md</code> for the full contribution guide.</p>
 </div>
 <div class="section level2">

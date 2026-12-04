@@ -52,6 +52,5 @@ A `ggplot2` object.
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.4; the current version is 0.1.5.
 plot_biomass_spawning(assessment, relative = FALSE, labels = "Baseline")
 ```

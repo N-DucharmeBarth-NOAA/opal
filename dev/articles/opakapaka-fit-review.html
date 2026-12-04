@@ -147,7 +147,7 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $maximum_gradient</span></span>
-<span><span class="co">#&gt; [1] 0.002286261</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 1.220261e-11</span></span></code></pre></div>
 </div>
 <p>Refresh the reusable fit checks with <code><a href="../reference/opal_check.html">opal_check()</a></code>. The stage remains <code>fitted</code> whether checks pass or fail; inspect the validation record before interpreting the assessment.</p>
 <div class="cell">
@@ -158,7 +158,7 @@
 <span><span class="co">#&gt; [1] 0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $max_gradient</span></span>
-<span><span class="co">#&gt; [1] 0.002286261</span></span>
+<span><span class="co">#&gt; [1] 1.220261e-11</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $positive_hessian</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span>
@@ -196,17 +196,17 @@
 <span><span class="co">#&gt; [1] 0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $biology$metrics$max_harvest</span></span>
-<span><span class="co">#&gt; [1] 0.09746104</span></span>
+<span><span class="co">#&gt; [1] 0.09746108</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $biology$metrics$max_relative_catch_error</span></span>
-<span><span class="co">#&gt; [1] 6.704798e-10</span></span>
+<span><span class="co">#&gt; [1] 6.704801e-10</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="co">#&gt; &lt;opal_obj&gt; fitted</span></span>
 <span><span class="co">#&gt; Active parameters: 127 </span></span>
 <span><span class="co">#&gt; Objective: 1832.412 </span></span>
-<span><span class="co">#&gt; Fit check: failed  | MCMC check: not run</span></span></code></pre></div>
+<span><span class="co">#&gt; Fit check: passed  | MCMC check: not run</span></span></code></pre></div>
 </div>
-<p>The bundled legacy fit’s maximum gradient can exceed the default <code>0.001</code> tolerance even with optimiser convergence code zero. That is a failed diagnostic check, not a read or migration failure. This review preserves the saved point; the <a href="quickstart.html">Quickstart</a> and <a href="projections.html">projection guide</a> demonstrate bounded continuation from that point before using a fit that passes the checks.</p>
+<p>The bundled fit was polished with Newton steps after two optimiser passes, so its maximum gradient is far below the default <code>0.001</code> tolerance. A fit’s maximum gradient can exceed the tolerance even with optimiser convergence code zero. That is a failed diagnostic check, not a read or migration failure; the <a href="quickstart.html">Quickstart</a> and <a href="projections.html">projection guide</a> demonstrate Newton steps and bounded continuation before using a fit that passes the checks.</p>
 </section><section class="level2"><h3 id="continue-and-save-the-assessment">Continue and save the assessment<a class="anchor" aria-label="anchor" href="#continue-and-save-the-assessment"></a>
 </h3>
 <p>Metadata changes preserve the fitted result. Configuration changes through <code><a href="../reference/opal_update.html">opal_update()</a></code> clear dependent results so that another fit or sampler run cannot accidentally use stale outputs.</p>

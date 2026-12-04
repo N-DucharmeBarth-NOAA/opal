@@ -72,7 +72,7 @@ list(
 #> 
 #> 
 #> $maximum_gradient
-#> [1] 0.002286261
+#> [1] 1.220261e-11
 ```
 
 Refresh the reusable fit checks with
@@ -88,7 +88,7 @@ fit$validation$fit$metrics
 #> [1] 0
 #> 
 #> $max_gradient
-#> [1] 0.002286261
+#> [1] 1.220261e-11
 #> 
 #> $positive_hessian
 #> [1] TRUE
@@ -126,26 +126,27 @@ fit$validation$fit$metrics
 #> [1] 0
 #> 
 #> $biology$metrics$max_harvest
-#> [1] 0.09746104
+#> [1] 0.09746108
 #> 
 #> $biology$metrics$max_relative_catch_error
-#> [1] 6.704798e-10
+#> [1] 6.704801e-10
 summary(fit)
 #> <opal_obj> fitted
 #> Active parameters: 127 
 #> Objective: 1832.412 
-#> Fit check: failed  | MCMC check: not run
+#> Fit check: passed  | MCMC check: not run
 ```
 
-The bundled legacy fit’s maximum gradient can exceed the default `0.001`
-tolerance even with optimiser convergence code zero. That is a failed
-diagnostic check, not a read or migration failure. This review preserves
-the saved point; the
+The bundled fit was polished with Newton steps after two optimiser
+passes, so its maximum gradient is far below the default `0.001`
+tolerance. A fit’s maximum gradient can exceed the tolerance even with
+optimiser convergence code zero. That is a failed diagnostic check, not
+a read or migration failure; the
 [Quickstart](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/quickstart.md)
 and [projection
 guide](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/projections.md)
-demonstrate bounded continuation from that point before using a fit that
-passes the checks.
+demonstrate Newton steps and bounded continuation before using a fit
+that passes the checks.
 
 ### Continue and save the assessment
 

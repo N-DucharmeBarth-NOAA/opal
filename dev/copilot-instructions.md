@@ -298,7 +298,10 @@ one PR:
 4.  Regenerate `tests/testthat/_reference/opaka-quickstart.rds` with
     `data-raw/make-test-references.R`.
 5.  Regenerate `inst/extdata/opaka_quickstart_fit.rds` with
-    `data-raw/generate-opaka-quickstart-fit.R`.
+    `data-raw/generate-opaka-quickstart-fit.R`. The script polishes the
+    fit with Newton steps and stops unless it passes
+    [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+    with a maximum gradient below 1e-5.
 
 The PR description must include the step 1 failure and explain why the
 new values are correct (comparison with a reference model, an analytical

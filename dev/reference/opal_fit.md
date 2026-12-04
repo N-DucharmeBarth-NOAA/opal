@@ -29,7 +29,8 @@ opal_fit(
   optimizer = "nlminb",
   n_passes = 2L,
   check = TRUE,
-  check_args = list()
+  check_args = list(),
+  newton_steps = 0L
 )
 ```
 
@@ -110,6 +111,11 @@ opal_fit(
   Named arguments passed to
   [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md).
 
+- newton_steps:
+
+  Maximum number of Newton steps after the last pass, for an `opal_obj`
+  with fixed effects only. The default `0` takes none. See Details.
+
 ## Value
 
 With an `opal_obj`, an updated `opal_obj`. Legacy constructor calls
@@ -120,7 +126,7 @@ to migrate them.
 ## Details
 
 For the object workflow, use
-`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list())`.
+`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L)`.
 Configuration comes from the object; change bounds, maps, or metadata
 with
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md).
@@ -135,6 +141,22 @@ apply only to that interface. New custom-optimiser workflows should use
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md).
 Convert an existing legacy fit with
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_fit.md).
+
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) stops when the
+relative change in the objective is small, which can leave a maximum
+gradient above the
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+tolerance, and where it stops can depend on rounding and so on the
+computer. With `newton_steps > 0`, Newton steps using RTMB's exact
+Hessian continue from the last pass until the maximum absolute gradient
+is below `1e-8`, for at most `newton_steps` steps. Parameters at a bound
+with the gradient pointing outward are held there, steps stay inside the
+bounds, and a step is halved until the objective does not rise, so the
+result is never worse than the last pass. The steps stop early, keeping
+the last accepted point, if the Hessian is not positive definite. They
+need a fixed-effect model: with random effects the last pass is kept
+unchanged, with a warning. The record is stored in
+`assessment$fit$diagnostics$optimisation$newton`.
 
 ## See also
 
@@ -178,7 +200,7 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$positive_hessian
 #> [1] TRUE
@@ -216,10 +238,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746117
+#> [1] 0.09746106
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704807e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -232,7 +254,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
+#> [1] "2285177b8c676f79af109ab2140b069c"
 #> 
 #> 
 #> $version
@@ -256,10 +278,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-04 05:23:06 UTC"
+#> [1] "2026-12-04 22:06:58 UTC"
 #> 
 #> $payload_id
-#> [1] "71c98ca516ec064ff1e0dab5a36e3ffa"
+#> [1] "168fb8509b485529c8dbec70a0975882"
 #> 
 # }
 ```

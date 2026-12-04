@@ -323,7 +323,7 @@
 <li>Document the change in <code>NEWS.md</code>.</li>
 <li>Bump <code>.opal_model_scientific_version</code>.</li>
 <li>Regenerate <code>tests/testthat/_reference/opaka-quickstart.rds</code> with <code>data-raw/make-test-references.R</code>.</li>
-<li>Regenerate <code>inst/extdata/opaka_quickstart_fit.rds</code> with <code>data-raw/generate-opaka-quickstart-fit.R</code>.</li>
+<li>Regenerate <code>inst/extdata/opaka_quickstart_fit.rds</code> with <code>data-raw/generate-opaka-quickstart-fit.R</code>. The script polishes the fit with Newton steps and stops unless it passes <code><a href="reference/opal_check.html">opal_check()</a></code> with a maximum gradient below 1e-5.</li>
 </ol><p>All five steps belong in the same pull request. The pull request description should include the golden test failure from step 1 and explain why the new values are correct, for example through comparison with a reference model, an analytical result, or a targeted test of the changed component.</p>
 <p>Additional rules:</p>
 <ul><li>Do not resolve a golden test failure by loosening tolerances.</li>

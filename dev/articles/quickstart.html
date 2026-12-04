@@ -115,7 +115,7 @@
 </div>
 </section><section class="level2"><h2 id="fit-the-model">Fit the model<a class="anchor" aria-label="anchor" href="#fit-the-model"></a>
 </h2>
-<p>Create the assessment, then optimise twice using the existing Opal defaults. The wrapper resolves bounds, stores both optimiser passes, and checks the final fit. It retains results and warns if the checks fail.</p>
+<p>Create the assessment, then optimise twice using the existing Opal defaults. The optimiser can return convergence code zero while the maximum gradient still exceeds the default tolerance of <code>0.001</code>, and where it stops depends on rounding, so it can differ between computers. <code>newton_steps</code> continues from the second pass with up to five Newton steps, which use the model’s exact Hessian, stay inside the bounds and never raise the objective. The wrapper resolves bounds, stores both optimiser passes and the Newton steps, and checks the final fit. It retains results and warns if the checks fail.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span></span>
@@ -124,22 +124,22 @@
 <span>  map <span class="op">=</span> <span class="va">inputs</span><span class="op">$</span><span class="va">map</span>,</span>
 <span>  metadata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>stock <span class="op">=</span> <span class="st">"Opakapaka"</span>, model <span class="op">=</span> <span class="st">"Fixed-effects quickstart"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">fit</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span><span class="op">)</span></span>
 <span><span class="va">fit</span></span>
 <span><span class="co">#&gt; &lt;opal_obj&gt; fitted</span></span>
 <span><span class="co">#&gt; Active parameters: 127 </span></span>
 <span><span class="co">#&gt; Objective: 1832.412 </span></span>
-<span><span class="co">#&gt; Fit check: failed  | MCMC check: not run</span></span>
+<span><span class="co">#&gt; Fit check: passed  | MCMC check: not run</span></span>
 <span><span class="va">fit</span><span class="op">$</span><span class="va">validation</span><span class="op">$</span><span class="va">fit</span></span>
 <span><span class="co">#&gt; $passes</span></span>
-<span><span class="co">#&gt; [1] FALSE</span></span>
+<span><span class="co">#&gt; [1] TRUE</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics</span></span>
 <span><span class="co">#&gt; $metrics$convergence</span></span>
 <span><span class="co">#&gt; [1] 0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$max_gradient</span></span>
-<span><span class="co">#&gt; [1] 0.005092769</span></span>
+<span><span class="co">#&gt; [1] 2.612799e-12</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$positive_hessian</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span>
@@ -177,10 +177,10 @@
 <span><span class="co">#&gt; [1] 0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$biology$metrics$max_harvest</span></span>
-<span><span class="co">#&gt; [1] 0.09746117</span></span>
+<span><span class="co">#&gt; [1] 0.09746108</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$biology$metrics$max_relative_catch_error</span></span>
-<span><span class="co">#&gt; [1] 6.704807e-10</span></span>
+<span><span class="co">#&gt; [1] 6.704801e-10</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
@@ -193,7 +193,7 @@
 <span><span class="co">#&gt; [1] "d6522bc5e1f25dd96827f4b97f46aabe"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $identity$fit</span></span>
-<span><span class="co">#&gt; [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"</span></span>
+<span><span class="co">#&gt; [1] "b27cb86adf1d7ced43584eb963989392"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $version</span></span>
@@ -217,12 +217,26 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $checked_at</span></span>
-<span><span class="co">#&gt; [1] "2026-12-04 05:25:31 UTC"</span></span>
+<span><span class="co">#&gt; [1] "2026-12-04 22:09:36 UTC"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $payload_id</span></span>
-<span><span class="co">#&gt; [1] "86b166ef084ccb405bad7512bf4cc8cb"</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] "76c9c35e9a0a6515743c5394759b65d6"</span></span>
+<span><span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">optimisation</span><span class="op">$</span><span class="va">newton</span><span class="op">[</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"steps"</span>, <span class="st">"stopped"</span>, <span class="st">"max_gradient_before"</span>, <span class="st">"max_gradient_after"</span><span class="op">)</span></span>
+<span><span class="op">]</span></span>
+<span><span class="co">#&gt; $steps</span></span>
+<span><span class="co">#&gt; [1] 2</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $stopped</span></span>
+<span><span class="co">#&gt; [1] "target"</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $max_gradient_before</span></span>
+<span><span class="co">#&gt; [1] 0.001700365</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $max_gradient_after</span></span>
+<span><span class="co">#&gt; [1] 2.612799e-12</span></span></code></pre></div>
 </div>
-<p>The optimiser can return convergence code zero while the maximum gradient still exceeds the default tolerance of <code>0.001</code>. Inspect the recorded metrics. If needed, continue from the stored optimum with a tighter relative objective tolerance for the optimiser, keeping the same model and diagnostic threshold. This example checks after each pass, allows up to three further passes, and stops if the checks still fail; the <code>fitted</code> stage alone is not acceptance.</p>
+<p>Inspect the recorded metrics. The Newton steps should leave a maximum gradient far below the tolerance. If the check still fails, for example after changing the model, continue from the stored optimum with a tighter relative objective tolerance for the optimiser, keeping the same model and diagnostic threshold. This example checks after each pass, allows up to three further passes, and stops if the checks still fail; the <code>fitted</code> stage alone is not acceptance.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw">for</span> <span class="op">(</span><span class="va">attempt</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="fl">3L</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
