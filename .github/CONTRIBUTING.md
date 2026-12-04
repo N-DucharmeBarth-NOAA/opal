@@ -365,8 +365,9 @@ branch on R 4.6.2.
   and a baseline refresh resets the reference. Structural size, and allocation
   outside the fit cases, still gate them at 10%. For a PR likely to change
   memory, dispatch `benchmark.yaml` on its branch with `base_ref` and
-  `timing_profile: full`, which compares every case's peak RSS BASE versus
-  HEAD on one runner.
+  `timing_profile: full`, which compares peak RSS BASE versus HEAD on one
+  runner for every case except `io_yft_fit_evals`: that fit runs only once per
+  revision, for its counts, and the A/B keeps only its counts.
   A same-runner gate on every case's peak RSS (#177's option 3) is not
   implemented. It would either install BASE in the `memory` job (about
   doubling its ~6 minutes of measurement and repeating `timing-ab`'s BASE
