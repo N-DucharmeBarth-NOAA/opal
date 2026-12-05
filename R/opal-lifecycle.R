@@ -120,9 +120,26 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
   x
 }
 
+# Fit an opal_obj: opal_fit()'s object path. Kept as named steps (arguments,
+# start, passes, Newton polish, attach and check) so that changes to one step
+# (start values, progress output, per-pass records, phases) touch one place.
 .opal_optimise <- function(x, n_passes = 2L, control = NULL,
                            check = TRUE, check_args = list(), newton_steps = 0L) {
   validate_opal_obj(x)
+  .opal_optimise_check_args(x, n_passes, check, newton_steps)
+  if (!is.null(control)) x <- opal_update(x, control = control)
+  x <- opal_build(x)
+  object <- opal_rtmb(x, fresh = TRUE)
+  start <- .opal_optimise_start(x, object)
+  effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
+  run <- .opal_optimise_passes(object, start, x$bounds, effective_control, n_passes)
+  polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps)
+  .opal_optimise_attach(x, polished$opt, effective_control, n_passes,
+                        run$passes, polished$newton, check, check_args)
+}
+
+# Validates opal_fit()'s object-path arguments.
+.opal_optimise_check_args <- function(x, n_passes, check, newton_steps) {
   .opal_obj_flag(check, "check")
   if (length(n_passes) != 1L || !is.numeric(n_passes) ||
       !is.finite(n_passes) || n_passes < 1 || n_passes != as.integer(n_passes)) {
@@ -137,32 +154,48 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
     warning("`newton_steps` is ignored for models with random effects; ",
             "the last nlminb() pass is kept.", call. = FALSE)
   }
-  if (!is.null(control)) x <- opal_update(x, control = control)
-  x <- opal_build(x)
-  object <- opal_rtmb(x, fresh = TRUE)
-  start <- object$par
-  effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
+  invisible(NULL)
+}
+
+# The point the first nlminb() pass starts from.
+.opal_optimise_start <- function(x, object) {
+  object$par
+}
+
+# Sequential nlminb() passes, each starting where the previous one stopped.
+# Returns the last pass's result and the list of all passes.
+.opal_optimise_passes <- function(object, start, bounds, control, n_passes) {
   passes <- vector("list", n_passes)
   for (pass in seq_len(n_passes)) {
     opt <- stats::nlminb(start, object$fn, object$gr,
-                         lower = x$bounds$lower, upper = x$bounds$upper,
-                         control = effective_control)
+                         lower = bounds$lower, upper = bounds$upper,
+                         control = control)
     passes[[pass]] <- opt
     start <- opt$par
   }
-  newton <- NULL
-  if (newton_steps > 0L) {
-    newton <- .opal_newton_polish(object, opt$par, x$bounds$lower,
-                                  x$bounds$upper, max_steps = newton_steps)
-    if (newton$steps > 0L) {
-      opt$par <- newton$par
-      opt$objective <- newton$objective
-      opt$message <- paste0(opt$message, " + Newton polish (",
-                            newton$steps, if (newton$steps == 1L) " step)" else " steps)")
-    }
-    newton$par <- NULL
+  list(opt = opt, passes = passes)
+}
+
+# Optional Newton polish of the last pass (issue #178). Returns the possibly
+# updated optimum and the polish record (NULL when no steps were requested).
+.opal_optimise_polish <- function(object, opt, bounds, newton_steps) {
+  if (newton_steps <= 0L) return(list(opt = opt, newton = NULL))
+  newton <- .opal_newton_polish(object, opt$par, bounds$lower,
+                                bounds$upper, max_steps = newton_steps)
+  if (newton$steps > 0L) {
+    opt$par <- newton$par
+    opt$objective <- newton$objective
+    opt$message <- paste0(opt$message, " + Newton polish (",
+                          newton$steps, if (newton$steps == 1L) " step)" else " steps)")
   }
-  x$control <- effective_control
+  newton$par <- NULL
+  list(opt = opt, newton = newton)
+}
+
+# Attaches the optimum with its optimisation record, then runs opal_check().
+.opal_optimise_attach <- function(x, opt, control, n_passes, passes, newton,
+                                  check, check_args) {
+  x$control <- control
   x <- opal_attach_fit(x, opt, check = FALSE)
   x$fit$diagnostics$optimisation <- list(n_passes = n_passes, passes = passes)
   if (!is.null(newton)) x$fit$diagnostics$optimisation$newton <- newton
