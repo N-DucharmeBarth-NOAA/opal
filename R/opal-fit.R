@@ -491,6 +491,16 @@
 #' held parameters (`kkt_masked`), as in [opal_check()]'s metrics. Objects
 #' fitted with older versions of opal lack the last four.
 #'
+#' Elapsed times in seconds are stored in
+#' `assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything
+#' before the first pass (applying `control`, [opal_build()] and building the
+#' RTMB objective); `passes`, one per `nlminb()` pass; and `total`, from the
+#' start of the call to the end of the Newton polish, so including `build`,
+#' the passes and the polish. The Newton record has its own `elapsed`.
+#' Attaching the fit and [opal_check()] run after the record is written and
+#' are not timed. Times depend on the computer and are not part of the fit's
+#' identity; objects fitted with older versions of opal lack them.
+#'
 #' @param data An `opal_obj` to optimise, or the legacy named model data list
 #'   used to construct `obj`. With an `opal_obj`, returns an updated object.
 #' @param obj Legacy only: fitted RTMB objective. Omit for an `opal_obj`.

@@ -145,6 +145,16 @@ the final point, the gradient named like \code{assessment$fit$opt$par}
 parameters not held at a bound (\code{max_gradient_kkt}) and the names of the
 held parameters (\code{kkt_masked}), as in \code{\link[=opal_check]{opal_check()}}'s metrics. Objects
 fitted with older versions of opal lack the last four.
+
+Elapsed times in seconds are stored in
+\code{assessment$fit$diagnostics$optimisation$elapsed}: \code{build}, everything
+before the first pass (applying \code{control}, \code{\link[=opal_build]{opal_build()}} and building the
+RTMB objective); \code{passes}, one per \code{nlminb()} pass; and \code{total}, from the
+start of the call to the end of the Newton polish, so including \code{build},
+the passes and the polish. The Newton record has its own \code{elapsed}.
+Attaching the fit and \code{\link[=opal_check]{opal_check()}} run after the record is written and
+are not timed. Times depend on the computer and are not part of the fit's
+identity; objects fitted with older versions of opal lack them.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
