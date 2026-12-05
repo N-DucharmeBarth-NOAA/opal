@@ -333,13 +333,78 @@ test_that("phases combine with start, a middle phase that holds again, and verbo
   expect_equal(three$fit$opt$objective, fit$fit$opt$objective, tolerance = 1e-6)
 })
 
-test_that("phased fits of random-effect models are refused for now", {
+test_that("random effects are estimated in the last phase only (#187)", {
   x <- small_opal_object(random = TRUE)
-  phased <- opal_update(x, phases = list(rdev_y = rep(2, length(x$parameters$rdev_y))))
-  expect_error(fit_quiet(phased, check = FALSE), "random effects is not yet supported")
-  one <- fit_quiet(opal_update(x, phases = list()), check = FALSE)
-  expect_identical(one$fit$opt, fit_quiet(x, check = FALSE)$fit$opt)
+  n <- length(x$parameters$rdev_y)
+  phased <- opal_update(x, phases = list(rdev_y = rep(2, n)))
+  one <- fit_quiet(x)
+  messages <- testthat::capture_messages(two <- fit_quiet(phased, verbose = 1L))
+  expect_true(any(grepl("phase 1/2: 1 of 1 parameters free (log_B0)", messages,
+                        fixed = TRUE)))
+  expect_true(any(grepl("phase 2/2: all 1 parameters free (random effects rdev_y integrated out)",
+                        messages, fixed = TRUE)))
+  # The one-phase random-effects optimum, and the same check result.
+  expect_equal(two$fit$opt$objective, one$fit$opt$objective, tolerance = 1e-6)
+  expect_equal(two$fit$opt$par, one$fit$opt$par, tolerance = 1e-4)
+  expect_equal(two$fit$parameters$rdev_y, one$fit$parameters$rdev_y, tolerance = 1e-4)
+  expect_identical(two$validation$fit$passes, one$validation$fit$passes)
+  expect_identical(two$identity$target, one$identity$target)
+  opt <- two$fit$diagnostics$optimisation
+  expect_length(opt$phases, 2L)
+  expect_identical(opt$phases[[1L]]$free, "log_B0")
+  expect_identical(opt$phases[[2L]]$free, c("log_B0", "rdev_y"))
+  # par and active cover the fixed effects, as opt$par does.
+  expect_phase_points(two, opal_rtmb(opal_build(phased), fresh = TRUE)$par)
+  # The last phase's gradient is the final point's (the polish never moves a
+  # random-effect fit), not a second Laplace gradient.
+  expect_identical(opt$phases[[2L]]$par, two$fit$opt$par)
+  expect_identical(opt$phases[[2L]][c("max_gradient", "max_gradient_kkt", "kkt_masked")],
+                   opt[c("max_gradient", "max_gradient_kkt", "kkt_masked")])
+
+  # Phase 1 is the fixed-effect fit with the random effects held at their
+  # starting values: the same as fitting that model with rdev_y fixed by its
+  # map.
+  map <- x$map
+  map$rdev_y <- factor(rep(NA, n))
+  manual <- fit_quiet(opal_obj(x$data, x$parameters, map, bounds = x$bounds), check = FALSE)
+  p1 <- opt$phases[[1L]]
+  expect_identical(lapply(p1$passes, `[[`, "par"),
+                   lapply(manual$fit$diagnostics$optimisation$passes, `[[`, "par"))
+  expect_identical(p1$objective, manual$fit$opt$objective)
+  # A random effect free before the last phase is still refused.
+  expect_error(opal_update(x, phases = list(log_B0 = 2)),
+               "`rdev_y` can be free only in the last phase")
 })
+
+test_that("random-effect phases combine with start, newton_steps and one phase", {
+  x <- small_opal_object(random = TRUE)
+  n <- length(x$parameters$rdev_y)
+  phased <- opal_update(x, phases = list(rdev_y = rep(2, n)))
+  # One phase (list(), all ones not possible with log_B0 alone) is the
+  # unphased random-effects fit, record included.
+  base <- fit_quiet(x, check = FALSE)
+  flat <- fit_quiet(opal_update(x, phases = list()), check = FALSE)
+  expect_identical(flat$fit$opt, base$fit$opt)
+  expect_identical(strip_elapsed(flat$fit$diagnostics$optimisation),
+                   strip_elapsed(base$fit$diagnostics$optimisation))
+  # newton_steps: the #178 warning, no steps, and the last phase recorded.
+  expect_warning(
+    polished <- opal_fit(phased, check = FALSE, newton_steps = 3L),
+    "`newton_steps` is ignored for models with random effects")
+  opt <- polished$fit$diagnostics$optimisation
+  expect_identical(opt$newton$stopped, "random_effects")
+  expect_identical(opt$newton$steps, 0L)
+  expect_identical(opt$phases[[2L]]$par, polished$fit$opt$par)
+  expect_false(is.null(opt$phases[[2L]]$max_gradient))
+  # start: phase 1 starts there; the fit reaches the same optimum.
+  start <- list(moved = c(log_B0 = 16))
+  started <- fit_quiet(phased, check = FALSE, start = start)
+  so <- started$fit$diagnostics$optimisation
+  expect_identical(so$start$label, "moved")
+  expect_phase_points(started, start[[1L]])
+  expect_equal(started$fit$opt$objective, base$fit$opt$objective, tolerance = 1e-6)
+})
+
 
 # Review of #206: map level order and names in the phase records ------------
 

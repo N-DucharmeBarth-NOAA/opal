@@ -81,8 +81,8 @@ parameters are free only in the last phase, and then in all their estimated
 elements. \code{phases} is an optimisation setting, like \code{control}: it is not part
 of the model's identity, and changing it with \code{\link[=opal_update]{opal_update()}} keeps a fit.
 It is checked against the parameters and map once both are resolved.
-\code{\link[=opal_fit]{opal_fit()}} fits the phases in turn; see its Details. Phased fits of models
-with random effects are not yet supported.
+\code{\link[=opal_fit]{opal_fit()}} fits the phases in turn, with random effects in the last
+phase only; see its Details.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

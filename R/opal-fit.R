@@ -513,8 +513,19 @@
 #' (`build`, building the phase's objective; `passes`; `total`). At
 #' `verbose >= 1` a line names each phase's free parameters. With one phase
 #' (`phases` `NULL`, `list()` or all ones) the fit and its record are as
-#' without `phases`. Phased fits of models with random effects are not yet
-#' supported.
+#' without `phases`.
+#'
+#' Random-effect parameters are estimated only in the last phase, where the
+#' fit uses the Laplace approximation as a one-phase fit does. In earlier
+#' phases they are held at the object's values (the starting values, e.g.
+#' zero deviations, or a fitted object's), so those phases are fixed-effect
+#' fits and their `objective` is the joint objective at the held random
+#' effects, not the Laplace marginal of the last phase. Put parameters that
+#' the random effects' distribution depends on (such as `log_sigma_r` for
+#' `rdev_y`) in the last phase with the random effects: estimated against
+#' held zero deviations they are pulled towards their bounds. With random effects, `par` and
+#' `active` cover the fixed effects only, like `assessment$fit$opt$par`, and
+#' the last phase's gradient fields are those of the final point.
 #'
 #' Elapsed times in seconds are stored in
 #' `assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything

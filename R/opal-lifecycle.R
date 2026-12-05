@@ -163,7 +163,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     last_par <- phased$par
     if (verbose >= 1L) {
       .opal_progress("phase ", length(sets), "/", length(sets), ": all ",
-                     length(last_par), " parameters free")
+                     length(last_par), " parameters free",
+                     if (length(x$random)) paste0(" (random effects ",
+                       paste(x$random, collapse = ", "), " integrated out)"))
     }
   }
   last_started <- proc.time()[["elapsed"]]
@@ -199,10 +201,6 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       !is.finite(newton_steps) || newton_steps < 0 ||
       newton_steps != as.integer(newton_steps)) {
     stop("`newton_steps` must be a non-negative integer.", call. = FALSE)
-  }
-  if (length(x$random) && .opal_phases_count(x$phases) > 1L) {
-    stop("Phased estimation of models with random effects is not yet supported; ",
-         "set `phases` to NULL with opal_update() to fit in one phase.", call. = FALSE)
   }
   if (newton_steps > 0L && length(x$random)) {
     warning("`newton_steps` is ignored for models with random effects; ",
@@ -364,6 +362,15 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   optimisation$gradient <- gradient
   optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")] <-
     .opal_kkt_gradient(opt$par, gradient, x$bounds$lower, x$bounds$upper)
+  # A random-effect fit's last phase ends at the final point (#187).
+  last <- length(optimisation$phases)
+  if (last && is.null(optimisation$phases[[last]]$max_gradient)) {
+    if (!identical(unname(optimisation$phases[[last]]$par), unname(opt$par))) {
+      stop("The last phase did not end at the final point.", call. = FALSE)
+    }
+    optimisation$phases[[last]][c("max_gradient", "max_gradient_kkt", "kkt_masked")] <-
+      optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")]
+  }
   if (!is.null(elapsed)) optimisation$elapsed <- elapsed
   x <- opal_attach_fit(x, opt, check = FALSE,
                        diagnostics = list(optimisation = optimisation))
