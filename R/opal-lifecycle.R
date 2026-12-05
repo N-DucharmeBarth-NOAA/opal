@@ -87,6 +87,13 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @param opt Optimiser result with named `par`, `objective`, and `convergence`.
 #' @param check Run fitting diagnostics after attachment.
 #' @param check_args Named arguments passed to [opal_check()].
+#' @param diagnostics Named list of portable optimisation diagnostics stored as
+#'   `x$fit$diagnostics`, replacing any held by `x`. The default `list()`
+#'   stores none. [opal_fit()] stores its record here under `optimisation`
+#'   (`n_passes`, `passes` and, when they apply, `start` and `newton`);
+#'   custom-optimiser workflows can record timings, gradients or multi-start
+#'   results the same way instead of in provenance metadata. Diagnostics are
+#'   not part of the fit identity.
 #' @return A fitted `opal_obj`.
 #' @description
 #' Attach a result from an external optimiser to the configuration that produced
@@ -99,7 +106,10 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' # Reattach the already verified optimum; no optimisation is performed.
 #' assessment <- opal_attach_fit(assessment, assessment$fit$opt, check = FALSE)
 #' @export
-opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
+opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
+                            diagnostics = list()) {
+  .opal_validate_named_list(diagnostics, "diagnostics")
+  .opal_obj_portable(diagnostics, "diagnostics")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
   object <- opal_rtmb(x, fresh = TRUE)
@@ -112,7 +122,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
                        makeadfun_args = x$makeadfun_args)
   x$fit <- list(opt = captured$fit$opt, parameters = captured$parameters,
                 last_par_best = object$env$last.par.best,
-                diagnostics = list(), estimability = NULL)
+                diagnostics = diagnostics, estimability = NULL)
   object$par <- captured$fit$opt$par
   object$opt <- captured$fit$opt
   x$derived <- list()
@@ -311,12 +321,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 .opal_optimise_attach <- function(x, opt, control, n_passes, passes, newton,
                                   check, check_args, start = NULL) {
   x$control <- control
-  x <- opal_attach_fit(x, opt, check = FALSE)
-  x$fit$diagnostics$optimisation <- list(n_passes = n_passes, passes = passes)
-  if (isTRUE(start$supplied)) {
-    x$fit$diagnostics$optimisation$start <- start[c("label", "par")]
-  }
-  if (!is.null(newton)) x$fit$diagnostics$optimisation$newton <- newton
+  optimisation <- list(n_passes = n_passes, passes = passes)
+  if (isTRUE(start$supplied)) optimisation$start <- start[c("label", "par")]
+  if (!is.null(newton)) optimisation$newton <- newton
+  x <- opal_attach_fit(x, opt, check = FALSE,
+                       diagnostics = list(optimisation = optimisation))
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)
 }

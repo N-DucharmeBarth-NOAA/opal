@@ -1,5 +1,13 @@
 # opal 0.1.5
 
+- 2026/12/05 ([#181](https://github.com/N-DucharmeBarth-NOAA/opal/issues/181)):
+  `opal_attach_fit()` gains `diagnostics` (a named, portable list, default
+  `list()`), stored as `x$fit$diagnostics`, so externally optimised fits can
+  record timings, gradients or multi-start results there instead of in
+  provenance metadata. `opal_fit()` now passes its optimisation record
+  (`n_passes`, `passes`, `start`, `newton`) through it rather than writing it after
+  attaching; the stored object is unchanged. No numerical change.
+
 - 2026/12/05 ([#193](https://github.com/N-DucharmeBarth-NOAA/opal/issues/193)):
   `opal_fit()` gains `start` (default `NULL`, no change): the first pass
   starts from that point (a named vector matching `opal_rtmb(x)$par`, inside
