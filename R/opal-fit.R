@@ -482,6 +482,15 @@
 #' Without `start`, the first pass starts from the object's starting values
 #' (or, for a fitted object, its stored optimum), as before.
 #'
+#' The optimisation record `assessment$fit$diagnostics$optimisation` holds
+#' `n_passes`, the `nlminb()` result of each pass (`passes`), the supplied
+#' start (`start`) and the Newton record (`newton`) when they apply, and, at
+#' the final point, the gradient named like `assessment$fit$opt$par`
+#' (`gradient`), its maximum absolute value (`max_gradient`), the maximum over
+#' parameters not held at a bound (`max_gradient_kkt`) and the names of the
+#' held parameters (`kkt_masked`), as in [opal_check()]'s metrics. Objects
+#' fitted with older versions of opal lack the last four.
+#'
 #' @param data An `opal_obj` to optimise, or the legacy named model data list
 #'   used to construct `obj`. With an `opal_obj`, returns an updated object.
 #' @param obj Legacy only: fitted RTMB objective. Omit for an `opal_obj`.

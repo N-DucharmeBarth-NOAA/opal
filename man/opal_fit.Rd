@@ -136,6 +136,15 @@ label. The start is recorded in
 \code{assessment$fit$diagnostics$optimisation$start} (\code{label} and \code{par}).
 Without \code{start}, the first pass starts from the object's starting values
 (or, for a fitted object, its stored optimum), as before.
+
+The optimisation record \code{assessment$fit$diagnostics$optimisation} holds
+\code{n_passes}, the \code{nlminb()} result of each pass (\code{passes}), the supplied
+start (\code{start}) and the Newton record (\code{newton}) when they apply, and, at
+the final point, the gradient named like \code{assessment$fit$opt$par}
+(\code{gradient}), its maximum absolute value (\code{max_gradient}), the maximum over
+parameters not held at a bound (\code{max_gradient_kkt}) and the names of the
+held parameters (\code{kkt_masked}), as in \code{\link[=opal_check]{opal_check()}}'s metrics. Objects
+fitted with older versions of opal lack the last four.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

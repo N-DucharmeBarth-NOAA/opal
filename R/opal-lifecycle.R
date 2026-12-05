@@ -154,7 +154,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   run <- .opal_optimise_passes(object, start$par, x$bounds, effective_control, n_passes,
                                verbose)
   polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
-  x <- .opal_optimise_attach(x, polished$opt, effective_control, n_passes,
+  x <- .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
                              run$passes, polished$newton, check, check_args,
                              start = start)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
@@ -317,13 +317,20 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (stopped %in% names(reasons)) reasons[[stopped]] else stopped
 }
 
-# Attaches the optimum with its optimisation record, then runs opal_check().
-.opal_optimise_attach <- function(x, opt, control, n_passes, passes, newton,
-                                  check, check_args, start = NULL) {
+# Attaches the optimum with its optimisation record (including the gradient
+# at the final point, from `object`), then runs opal_check().
+.opal_optimise_attach <- function(x, object, opt, control, n_passes, passes,
+                                  newton, check, check_args, start = NULL) {
   x$control <- control
   optimisation <- list(n_passes = n_passes, passes = passes)
   if (isTRUE(start$supplied)) optimisation$start <- start[c("label", "par")]
   if (!is.null(newton)) optimisation$newton <- newton
+  # The gradient at the final point (after any Newton steps), one gr() call.
+  gradient <- as.vector(object$gr(opt$par))
+  names(gradient) <- names(opt$par)
+  optimisation$gradient <- gradient
+  optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")] <-
+    .opal_kkt_gradient(opt$par, gradient, x$bounds$lower, x$bounds$upper)
   x <- opal_attach_fit(x, opt, check = FALSE,
                        diagnostics = list(optimisation = optimisation))
   if (check) x <- .opal_run_check(x, "fit", check_args)
@@ -344,6 +351,36 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
            .opal_format_gradient(record$metrics$max_gradient), "); see the warning")
   }
   .opal_progress("done in ", .opal_format_seconds(elapsed), "; ", result)
+}
+
+# Parameters held at a bound by the Karush-Kuhn-Tucker conditions: within
+# `tolerance` of a bound with the gradient of the minimised objective pointing
+# out of the feasible region (at the lower bound g > 0, at the upper g < 0).
+# Shared by the Newton polish and the masked gradient (issue #183).
+.opal_kkt_held <- function(par, gradient, lower = NULL, upper = NULL,
+                           tolerance = 1e-8) {
+  n <- length(par)
+  lower <- if (is.null(lower)) rep(-Inf, n) else rep_len(as.numeric(lower), n)
+  upper <- if (is.null(upper)) rep(Inf, n) else rep_len(as.numeric(upper), n)
+  gradient <- as.vector(gradient)
+  held <- (par - lower <= tolerance & gradient > 0) |
+    (upper - par <= tolerance & gradient < 0)
+  held & !is.na(held)
+}
+
+# Raw and KKT-masked maximum absolute gradient, and the expanded names
+# (`name[i]` for vector parameters) of the masked components (issue #183).
+# The masked maximum is 0 when every component is masked.
+.opal_kkt_gradient <- function(par, gradient, lower = NULL, upper = NULL,
+                               tolerance = 1e-8) {
+  gradient <- as.vector(gradient)
+  held <- .opal_kkt_held(par, gradient, lower, upper, tolerance)
+  free <- abs(gradient[!held])
+  labels <- if (is.null(names(par))) as.character(seq_along(par)) else
+    .opal_expand_parameter_names(names(par))
+  list(max_gradient = max(abs(gradient)),
+       max_gradient_kkt = if (length(free)) max(free) else 0,
+       kkt_masked = labels[held])
 }
 
 # chol(), wrapped so tests can make it fail (base::chol cannot be mocked).
@@ -424,8 +461,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     if (!is.finite(value) || any(!is.finite(gradient))) return(result("non_finite", steps))
     if (max(abs(gradient)) < target) return(result("target", steps))
     if (steps >= max_steps) return(result("max_steps", steps))
-    held <- (par - lower <= bound_tolerance & gradient > 0) |
-      (upper - par <= bound_tolerance & gradient < 0)
+    held <- .opal_kkt_held(par, gradient, lower, upper, bound_tolerance)
     free <- !held
     if (!any(free)) return(result("bounds", steps))
     if (max(abs(gradient[free])) < target) return(result("target", steps))
@@ -498,6 +534,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' sample sizes within the thresholds, known sampler diagnostics, no
 #' divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 #' prevent a passing MCMC check, even if imported parameter draws are usable.
+#' Fit metrics also report `max_gradient_kkt`, the maximum absolute gradient
+#' over the parameters not held at a bound, and `kkt_masked`, the names of the
+#' held parameters: those within `1e-8` of a bound with the gradient pointing
+#' out of the feasible region (positive at a lower bound, negative at an upper
+#' bound), where the optimum satisfies the Karush-Kuhn-Tucker conditions
+#' although the gradient is not zero. These are reported only: the check
+#' still passes or fails on `max_gradient`.
 #' Fit checks also warn when a zero likelihood lambda leaves an estimated
 #' parameter unidentified (for example `log_cpue_q` for an index with
 #' `lambdas$cpue = 0`), and list those cases in `metrics$lambda_identifiability`;
@@ -545,8 +588,10 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       estimability <- tryCatch(check_estimability(object, hessian), error = identity)
       x$fit$estimability <- .opal_compact_estimability(estimability,
         .opal_expand_parameter_names(names(par)), names(par))
+      kkt <- .opal_kkt_gradient(par, gradient, x$bounds$lower, x$bounds$upper)
       metrics <- list(convergence = x$fit$opt$convergence,
-        max_gradient = max(abs(gradient)), positive_hessian = positive,
+        max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
+        kkt_masked = kkt$kkt_masked, positive_hessian = positive,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
         valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
       metrics$lambda_identifiability <- lambda_issues
