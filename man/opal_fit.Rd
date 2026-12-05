@@ -177,8 +177,12 @@ zero deviations, or a fitted object's), so those phases are fixed-effect
 fits and their \code{objective} is the joint objective at the held random
 effects, not the Laplace marginal of the last phase. Put parameters that
 the random effects' distribution depends on (such as \code{log_sigma_r} for
-\code{rdev_y}) in the last phase with the random effects: estimated against
-held zero deviations they are pulled towards their bounds. With random effects, \code{par} and
+\code{rdev_y}) in the last phase with the random effects. In an earlier phase
+they would be estimated from the held deviations and whatever else uses
+them (in opal, the recruitment bias correction and fixed-effect
+deviations such as \code{init_rdev_a}), not from the variability of the
+random effects; with nothing else informing them they go to their lower
+bound. With random effects, \code{par} and
 \code{active} cover the fixed effects only, like \code{assessment$fit$opt$par}, and
 the last phase's gradient fields are those of the final point.
 
