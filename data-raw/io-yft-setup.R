@@ -157,35 +157,6 @@ io_yft_age_bounds <- function(parameters, map, lim = 20) {
   b
 }
 
-# Two nlminb passes, Newton steps to take the gradient below 1e-8, and
-# opal_check() with a gradient tolerance of 1e-4. With `guarded = TRUE` a
-# Newton step is kept only if it lowers both the objective and the largest
-# gradient: without priors the Hessian need not be positive definite, and an
-# unguarded step can leave the optimum.
-io_yft_fit_polished <- function(x, guarded = FALSE) {
-  x <- opal_fit(x, n_passes = 2L, check = FALSE)
-  object <- opal_rtmb(x, fresh = TRUE)
-  opt <- x$fit$opt
-  g <- as.numeric(object$gr(opt$par))
-  f <- object$fn(opt$par)
-  for (i in seq_len(5L)) {
-    if (max(abs(g)) < 1e-8) break
-    step <- tryCatch(as.numeric(solve(object$he(opt$par), g)),
-                     error = function(e) if (guarded) NULL else stop(e))
-    if (is.null(step)) break
-    par <- stats::setNames(opt$par - step, names(opt$par))
-    f_new <- object$fn(par)
-    g_new <- as.numeric(object$gr(par))
-    if (guarded && (!is.finite(f_new) || f_new > f || max(abs(g_new)) >= max(abs(g)))) break
-    opt$par <- par
-    f <- f_new
-    g <- g_new
-  }
-  opt$objective <- f
-  opal_attach_fit(x, opt, check = TRUE,
-                  check_args = list(gradient_tolerance = 1e-4))
-}
-
 # One row of the article's bridge table, from a fitted model
 io_yft_bridge_row <- function(x, model, change) {
   object <- opal_rtmb(x, fresh = TRUE)
