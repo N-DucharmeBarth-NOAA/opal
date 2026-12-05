@@ -30,7 +30,8 @@ opal_fit(
   n_passes = 2L,
   check = TRUE,
   check_args = list(),
-  newton_steps = 0L
+  newton_steps = 0L,
+  verbose = getOption("opal.verbose", 0L)
 )
 ```
 
@@ -116,6 +117,12 @@ opal_fit(
   Maximum number of Newton steps after the last pass, for an `opal_obj`
   with fixed effects only. The default `0` takes none. See Details.
 
+- verbose:
+
+  Progress output for an `opal_obj`: `0` (silent), `1` (one line per
+  step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are `1`
+  and `0`. Defaults to `getOption("opal.verbose", 0L)`. See Details.
+
 ## Value
 
 With an `opal_obj`, an updated `opal_obj`. Legacy constructor calls
@@ -126,7 +133,7 @@ to migrate them.
 ## Details
 
 For the object workflow, use
-`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L)`.
+`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L))`.
 Configuration comes from the object; change bounds, maps, or metadata
 with
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md).
@@ -157,6 +164,22 @@ the last accepted point, if the Hessian is not positive definite. They
 need a fixed-effect model: with random effects the last pass is kept
 unchanged, with a warning. The record is stored in
 `assessment$fit$diagnostics$optimisation$newton`.
+
+`verbose` reports progress through
+[`message()`](https://rdrr.io/r/base/message.html), so
+[`suppressMessages()`](https://rdrr.io/r/base/message.html) silences it.
+At `1`, one line per [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
+pass (objective, convergence code, maximum absolute gradient,
+iterations, elapsed time), one for the Newton polish when
+`newton_steps > 0` (steps, maximum gradient before and after, why it
+stopped), and a final line with the total time and the
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+result. At `2`, also [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)'s
+iteration trace (`trace = 1`, unless `control` sets `trace`) and, for
+models with random effects, RTMB's inner-optimisation output. The level
+is a display setting only: it is not stored on the object and does not
+change the optimiser's path, so the result is the same at every level.
+Set a session default with `options(opal.verbose = 1)`.
 
 ## See also
 
@@ -200,7 +223,7 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$positive_hessian
 #> [1] TRUE
@@ -238,10 +261,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746106
+#> [1] 0.09746117
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704807e-10
 #> 
 #> 
 #> 
@@ -254,7 +277,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "2285177b8c676f79af109ab2140b069c"
+#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
 #> 
 #> 
 #> $version
@@ -278,10 +301,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-04 22:06:58 UTC"
+#> [1] "2026-12-05 03:24:12 UTC"
 #> 
 #> $payload_id
-#> [1] "168fb8509b485529c8dbec70a0975882"
+#> [1] "af84dd77388794df0fe61b3a3a6a8546"
 #> 
 # }
 ```

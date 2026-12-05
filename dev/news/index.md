@@ -2,6 +2,24 @@
 
 ## opal 0.1.5
 
+- 2026/12/05
+  ([\#195](https://github.com/N-DucharmeBarth-NOAA/opal/issues/195)):
+  [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+  gains `verbose` (default `getOption("opal.verbose", 0L)`, silent as
+  before). At `1` it reports, through
+  [`message()`](https://rdrr.io/r/base/message.html), one line per
+  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) pass (objective,
+  convergence code, maximum gradient, iterations, elapsed time), one for
+  the Newton polish and a final line with the total time and the
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  result; at `2` also
+  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)’s iteration trace
+  and, for random-effect models, RTMB’s inner-optimisation output. The
+  level is not stored on the object and does not change the fit: the
+  same `opt` and evaluation counts at every level. Internally,
+  `.opal_optimise()` is split into named steps (start, passes, Newton
+  polish, attach and check), with no change in behaviour.
+
 - 2026/12/04
   ([\#178](https://github.com/N-DucharmeBarth-NOAA/opal/issues/178)):
   [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
