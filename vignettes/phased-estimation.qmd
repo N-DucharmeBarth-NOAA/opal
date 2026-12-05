@@ -215,6 +215,13 @@ ms_one$minima[, c("minimum", "objective", "n_starts", "delta")]
 ms_phased$minima[, c("minimum", "objective", "n_starts", "delta")]
 ```
 
+A larger model tells a similar story. On the Indian Ocean yellowfin AGE
+model (see [the IO yellowfin case study](io-yft-ss3-comparison.html)), fitted from SS3's solution and 12
+jittered starts with `newton_steps = 5` and a check gradient tolerance of
+`1e-4`, phasing selectivity showed no clear benefit. It reached the better
+minimum from 12 of 13 starts against 11 of 13 in one phase, found a third
+minimum once, and took about 20% longer per fit.
+
 ## Random effects
 
 Random-effect parameters can be free only in the last phase. Earlier phases
