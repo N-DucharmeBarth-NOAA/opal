@@ -153,15 +153,35 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
   # Everything before the first pass: control update, opal_build(), the tape.
   build <- proc.time()[["elapsed"]] - started
-  run <- .opal_optimise_passes(object, start$par, x$bounds, effective_control, n_passes,
+  # Phases before the last (#186); with one phase, nothing changes.
+  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  phased <- NULL
+  last_par <- start$par
+  if (length(sets) > 1L) {
+    phased <- .opal_optimise_phases(x, object, sets, start$par, effective_control,
+                                    n_passes, verbose)
+    last_par <- phased$par
+    if (verbose >= 1L) {
+      .opal_progress("phase ", length(sets), "/", length(sets), ": all ",
+                     length(last_par), " parameters free")
+    }
+  }
+  last_started <- proc.time()[["elapsed"]]
+  run <- .opal_optimise_passes(object, last_par, x$bounds, effective_control, n_passes,
                                verbose)
+  if (!is.null(phased)) {
+    phased$records[[length(sets)]] <- .opal_phase_last_record(
+      x, object, sets[[length(sets)]], length(sets), run,
+      proc.time()[["elapsed"]] - last_started)
+  }
   polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
   # Up to here: building, the passes and the polish; not attaching or checking.
   elapsed <- list(build = build, passes = run$elapsed,
                   total = proc.time()[["elapsed"]] - started)
   x <- .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
                              run$passes, polished$newton, check, check_args,
-                             start = start, elapsed = elapsed)
+                             start = start, elapsed = elapsed,
+                             phases = phased$records)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
 }
@@ -179,6 +199,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       !is.finite(newton_steps) || newton_steps < 0 ||
       newton_steps != as.integer(newton_steps)) {
     stop("`newton_steps` must be a non-negative integer.", call. = FALSE)
+  }
+  if (length(x$random) && .opal_phases_count(x$phases) > 1L) {
+    stop("Phased estimation of models with random effects is not yet supported; ",
+         "set `phases` to NULL with opal_update() to fit in one phase.", call. = FALSE)
   }
   if (newton_steps > 0L && length(x$random)) {
     warning("`newton_steps` is ignored for models with random effects; ",
@@ -328,11 +352,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # at the final point, from `object`), then runs opal_check().
 .opal_optimise_attach <- function(x, object, opt, control, n_passes, passes,
                                   newton, check, check_args, start = NULL,
-                                  elapsed = NULL) {
+                                  elapsed = NULL, phases = NULL) {
   x$control <- control
   optimisation <- list(n_passes = n_passes, passes = passes)
   if (isTRUE(start$supplied)) optimisation$start <- start[c("label", "par")]
   if (!is.null(newton)) optimisation$newton <- newton
+  if (!is.null(phases)) optimisation$phases <- phases
   # The gradient at the final point (after any Newton steps), one gr() call.
   gradient <- as.vector(object$gr(opt$par))
   names(gradient) <- names(opt$par)

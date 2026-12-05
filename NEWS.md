@@ -1,5 +1,20 @@
 # opal 0.1.5
 
+- 2026/12/05 ([#186](https://github.com/N-DucharmeBarth-NOAA/opal/issues/186)):
+  `opal_fit()` fits an `opal_obj` with more than one phase in `phases`
+  (#185) phase by phase: each phase before the last runs `n_passes`
+  `nlminb()` passes on its free elements on its own fixed-effect tape,
+  holding the others at their current values; the last phase estimates the
+  full model from where the previous one ended, followed by the Newton
+  polish, attachment and `opal_check()` as before. Each phase is recorded in
+  `fit$diagnostics$optimisation$phases` (free parameters, the full parameter
+  vector at the end of the phase and which elements were free, passes,
+  objective, maximum and KKT-masked gradient, elapsed times), and `verbose`
+  reports each phase. Combines with `start` and `newton_steps`. Phased fits of
+  models with random effects stop with an error for now (#187). With one
+  phase (the default) the fit, its evaluation counts and its record are
+  unchanged.
+
 - 2026/12/05 ([#194](https://github.com/N-DucharmeBarth-NOAA/opal/issues/194)):
   New `opal_multistart()` fits an assessment from several starts (e.g. from
   `opal_jitter()`) with `opal_fit(start = )`, recording errors and

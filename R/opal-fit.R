@@ -491,12 +491,37 @@
 #' held parameters (`kkt_masked`), as in [opal_check()]'s metrics. Objects
 #' fitted with older versions of opal lack the last four.
 #'
+#' With `phases` set on the object (see [opal_obj()]) and more than one
+#' phase, the phases are fitted in turn. Each phase before the last runs
+#' `n_passes` `nlminb()` passes, with the same `control`, on the elements free
+#' in that phase, holding the others at their current values (the starting
+#' values, or `start`, then the previous phase's estimates); its objective is
+#' the full objective with the held elements fixed. The last phase estimates
+#' every element the map estimates, starting where the previous phase ended,
+#' and is followed by the Newton polish, attachment and [opal_check()] as in a
+#' one-phase fit, so `passes`, `newton` and the gradient fields are those of
+#' the last phase and the final point. The record then also holds `phases`,
+#' one entry per phase: `phase`, the parameters with any element free
+#' (`free`), the number of free active parameters (`n_free`), the full
+#' parameter vector at the end of the phase's passes, named like
+#' `assessment$fit$opt$par`, with the held elements at their held values
+#' (`par`, before any Newton polish), a logical vector of the same length and
+#' names that is `TRUE` where the element was free in the phase (`active`),
+#' its `passes` (whose `par` holds the free elements only, in order),
+#' its `objective`, `max_gradient`, `max_gradient_kkt` and `kkt_masked` at the
+#' end of its passes (before any Newton polish), and its `elapsed` times
+#' (`build`, building the phase's objective; `passes`; `total`). At
+#' `verbose >= 1` a line names each phase's free parameters. With one phase
+#' (`phases` `NULL`, `list()` or all ones) the fit and its record are as
+#' without `phases`. Phased fits of models with random effects are not yet
+#' supported.
+#'
 #' Elapsed times in seconds are stored in
 #' `assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything
 #' before the first pass (applying `control`, [opal_build()] and building the
 #' RTMB objective); `passes`, one per `nlminb()` pass; and `total`, from the
 #' start of the call to the end of the Newton polish, so including `build`,
-#' the passes and the polish. The Newton record has its own `elapsed`.
+#' any earlier phases, the passes and the polish. The Newton record has its own `elapsed`.
 #' Attaching the fit and [opal_check()] run after the record is written and
 #' are not timed. Times depend on the computer and are not part of the fit's
 #' identity; objects fitted with older versions of opal lack them.

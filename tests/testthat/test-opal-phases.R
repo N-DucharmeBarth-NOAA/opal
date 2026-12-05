@@ -182,3 +182,161 @@ test_that("summary() reports the phases and what each frees", {
   expect_true(any(grepl("^  2: \\+ par_sel; - log_B0$", out)))
   expect_false(any(grepl("Phases", capture.output(print(phases_obj(f, NULL))))))
 })
+
+# Fitting in phases (#186) ----------------------------------------------------
+
+opaka_phases_obj <- function(phases = NULL) {
+  inputs <- opaka_quickstart_inputs()
+  opal_obj(inputs$data, inputs$parameters, inputs$map, phases = phases)
+}
+
+# Cumulative phases with the named parameters in phase `k`.
+opaka_phase <- function(x, k, names) {
+  lapply(stats::setNames(nm = names), function(p) {
+    v <- rep(k, length(x$parameters[[p]]))
+    if (!is.null(x$map[[p]])) v[is.na(x$map[[p]])] <- NA
+    v
+  })
+}
+
+# Opakapaka fits warn "NA/NaN function evaluation" from nlminb(), phased or not.
+fit_quiet <- function(...) suppressWarnings(opal_fit(...))
+
+# Each phase's `par` and `active`: free elements are the last pass's `par`,
+# held ones the previous phase's (phase 1: the start), and the last phase's
+# `par` is its last pass's.
+expect_phase_points <- function(fit, start) {
+  opt <- fit$fit$diagnostics$optimisation
+  previous <- start
+  for (p in opt$phases) {
+    last <- p$passes[[length(p$passes)]]$par
+    expect_identical(names(p$par), names(fit$fit$opt$par))
+    expect_identical(names(p$active), names(fit$fit$opt$par))
+    expect_type(p$active, "logical")
+    expect_identical(sum(p$active), p$n_free)
+    expect_identical(unname(p$par[p$active]), unname(last))
+    expect_identical(unname(p$par[!p$active]), unname(previous[!p$active]))
+    previous <- p$par
+  }
+  final <- opt$phases[[length(opt$phases)]]
+  expect_true(all(final$active))
+  expect_identical(unname(final$par), unname(opt$passes[[length(opt$passes)]]$par))
+}
+
+strip_elapsed <- function(record) {
+  record$elapsed <- NULL
+  record$newton$elapsed <- NULL
+  record
+}
+
+test_that("one phase takes the unphased path exactly", {
+  base <- fit_quiet(opaka_phases_obj(), check = FALSE)
+  x <- opaka_phases_obj()
+  ones <- opal_update(x, phases = opaka_phase(x, 1, c("par_sel", "rdev_y")))
+  for (y in list(ones, opal_update(x, phases = list()))) {
+    fit <- fit_quiet(y, check = FALSE)
+    expect_identical(fit$fit$opt, base$fit$opt)
+    expect_identical(strip_elapsed(fit$fit$diagnostics$optimisation),
+                     strip_elapsed(base$fit$diagnostics$optimisation))
+    expect_null(fit$fit$diagnostics$optimisation$phases)
+  }
+})
+
+test_that("a phased Opakapaka fit reaches the one-phase optimum and passes the check", {
+  x <- opaka_phases_obj()
+  one <- fit_quiet(x, newton_steps = 5L)
+  phased <- opal_update(x, phases = opaka_phase(x, 2, c("par_sel", "rdev_y")))
+  messages <- testthat::capture_messages(
+    two <- fit_quiet(phased, newton_steps = 5L, verbose = 1L))
+  expect_true(any(grepl(
+    "phase 1/2: 47 of 127 parameters free (log_B0, log_cpue_q, init_rdev_a)",
+    messages, fixed = TRUE)))
+  expect_true(any(grepl("phase 2/2: all 127 parameters free", messages, fixed = TRUE)))
+  expect_equal(two$fit$opt$objective, one$fit$opt$objective, tolerance = 1e-8)
+  expect_true(two$validation$fit$passes)
+  expect_identical(two$identity$target, one$identity$target)
+  opt <- two$fit$diagnostics$optimisation
+  expect_length(opt$phases, 2L)
+  expect_identical(vapply(opt$phases, `[[`, 0L, "phase"), 1:2)
+  expect_identical(opt$phases[[1L]]$free, c("log_B0", "log_cpue_q", "init_rdev_a"))
+  expect_identical(opt$phases[[1L]]$n_free, 47L)
+  expect_identical(opt$phases[[2L]]$n_free, length(two$fit$opt$par))
+  expect_length(opt$phases[[1L]]$passes, 2L)
+  # The last phase's passes are the fit's own; the polish follows them.
+  expect_identical(opt$phases[[2L]]$passes, opt$passes)
+  expect_identical(opt$phases[[2L]]$objective, opt$passes[[2L]]$objective)
+  expect_false(is.null(opt$newton))
+  expect_lt(opt$max_gradient, 1e-8)
+  # Phase 1 fits fewer parameters to the same objective, so it ends higher.
+  expect_gt(opt$phases[[1L]]$objective, opt$phases[[2L]]$objective)
+  for (p in opt$phases) {
+    expect_true(is.finite(p$max_gradient) && p$max_gradient_kkt <= p$max_gradient)
+    expect_named(p$elapsed, c("build", "passes", "total"))
+    expect_length(p$elapsed$passes, 2L)
+  }
+  expect_gte(opt$elapsed$total, sum(vapply(opt$phases, function(p) p$elapsed$total, 0)))
+  expect_phase_points(two, opal_rtmb(opal_build(phased), fresh = TRUE)$par)
+  expect_identical(sum(!opt$phases[[1L]]$active), 80L)
+
+  # The equivalent explicit form gives the same fit.
+  held <- lapply(opaka_phase(x, 1, c("par_sel", "rdev_y")), function(v) v != 1)
+  explicit <- list(held, list())
+  again <- fit_quiet(opal_update(x, phases = explicit), newton_steps = 5L, check = FALSE)
+  expect_identical(again$fit$opt, two$fit$opt)
+})
+
+test_that("held elements keep their values through a phase", {
+  x <- opal_build(opaka_phases_obj())
+  x <- opal_update(x, phases = opaka_phase(x, 2, "rdev_y"))
+  object <- opal_rtmb(x, fresh = TRUE)
+  sets <- opal:::.opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  active <- opal:::.opal_phase_active(sets[[1L]], x$parameters, x$map)
+  expect_identical(sum(!active), sum(names(object$par) == "rdev_y"))
+  control <- list(eval.max = 10000L, iter.max = 10000L)
+  out <- suppressWarnings(opal:::.opal_optimise_phases(x, object, sets, object$par, control, 1L))
+  expect_identical(out$par[!active], object$par[!active])
+  expect_false(isTRUE(all.equal(out$par[active], object$par[active])))
+  # A phase's objective is the full objective with the held elements fixed.
+  expect_equal(object$fn(out$par), out$records[[1L]]$objective, tolerance = 1e-10)
+})
+
+test_that("phases combine with start, a middle phase that holds again, and verbose", {
+  x <- opaka_phases_obj()
+  x <- opal_update(x, phases = opaka_phase(x, 2, "rdev_y"))
+  starts <- opal_jitter(opal_build(x), n = 1L, seed = 1L, include_start = FALSE)
+  fit <- fit_quiet(x, start = starts[1L], check = FALSE, newton_steps = 5L)
+  opt <- fit$fit$diagnostics$optimisation
+  expect_identical(opt$start$label, names(starts)[1L])
+  expect_length(opt$phases, 2L)
+  expect_phase_points(fit, starts[[1L]])
+  expect_false(identical(unname(opt$phases[[1L]]$par[!opt$phases[[1L]]$active]),
+                         unname(opal_rtmb(opal_build(x), fresh = TRUE)$par[
+                           !opt$phases[[1L]]$active])))
+  expect_equal(fit$fit$opt$objective, fit_quiet(opaka_phases_obj(), newton_steps = 5L,
+                                               check = FALSE)$fit$opt$objective,
+               tolerance = 1e-6)
+
+  # Three explicit phases: log_B0 held again in the middle one.
+  y <- opaka_phases_obj()
+  held <- lapply(opaka_phase(y, 1, c("par_sel", "rdev_y")), function(v) v != 1)
+  y <- opal_update(y, phases = list(held, list(log_B0 = FALSE), list()))
+  messages <- testthat::capture_messages(
+    three <- fit_quiet(y, check = FALSE, newton_steps = 5L, verbose = TRUE))
+  expect_identical(sum(grepl("^opal_fit: phase [123]/3", messages)), 3L)
+  expect_identical(sum(grepl("^opal_fit: pass ", messages)), 6L)
+  rec <- three$fit$diagnostics$optimisation$phases
+  expect_phase_points(three, opal_rtmb(opal_build(y), fresh = TRUE)$par)
+  expect_false(rec[[2L]]$active[["log_B0"]])
+  expect_identical(rec[[2L]]$par[["log_B0"]], rec[[1L]]$par[["log_B0"]])
+  expect_false("log_B0" %in% rec[[2L]]$free)
+  expect_true("log_B0" %in% rec[[3L]]$free)
+  expect_equal(three$fit$opt$objective, fit$fit$opt$objective, tolerance = 1e-6)
+})
+
+test_that("phased fits of random-effect models are refused for now", {
+  x <- small_opal_object(random = TRUE)
+  phased <- opal_update(x, phases = list(rdev_y = rep(2, length(x$parameters$rdev_y))))
+  expect_error(fit_quiet(phased, check = FALSE), "random effects is not yet supported")
+  one <- fit_quiet(opal_update(x, phases = list()), check = FALSE)
+  expect_identical(one$fit$opt, fit_quiet(x, check = FALSE)$fit$opt)
+})
