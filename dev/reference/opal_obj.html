@@ -121,7 +121,7 @@ Use <code>NULL</code> to derive bounds with <code><a href="get_bounds.html">get_
 
 <dt id="arg-phases">phases<a class="anchor" aria-label="anchor" href="#arg-phases"></a></dt>
 <dd><p>Optional phased-estimation setting, stored like <code>map</code>:
-<code>NULL</code> (the default) estimates everything in one phase. Not yet used by
+<code>NULL</code> (the default) estimates everything in one phase. Used by
 <code><a href="opal_fit.html">opal_fit()</a></code>. See Details.</p></dd>
 
 </dl></div>
@@ -154,7 +154,9 @@ for the full model; fix elements meant to stay fixed in <code>map</code>. Random
 parameters are free only in the last phase, and then in all their estimated
 elements. <code>phases</code> is an optimisation setting, like <code>control</code>: it is not part
 of the model's identity, and changing it with <code><a href="opal_update.html">opal_update()</a></code> keeps a fit.
-It is checked against the parameters and map once both are resolved.</p>
+It is checked against the parameters and map once both are resolved.
+<code><a href="opal_fit.html">opal_fit()</a></code> fits the phases in turn; see its Details. Phased fits of models
+with random effects are not yet supported.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

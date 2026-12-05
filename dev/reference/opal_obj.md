@@ -70,7 +70,7 @@ opal_obj(
 - phases:
 
   Optional phased-estimation setting, stored like `map`: `NULL` (the
-  default) estimates everything in one phase. Not yet used by
+  default) estimates everything in one phase. Used by
   [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md).
   See Details.
 
@@ -116,6 +116,9 @@ all their estimated elements. `phases` is an optimisation setting, like
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
 keeps a fit. It is checked against the parameters and map once both are
 resolved.
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+fits the phases in turn; see its Details. Phased fits of models with
+random effects are not yet supported.
 
 ## See also
 

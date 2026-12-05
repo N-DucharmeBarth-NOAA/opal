@@ -214,6 +214,36 @@ value (`max_gradient`), the maximum over parameters not held at a bound
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)'s
 metrics. Objects fitted with older versions of opal lack the last four.
 
+With `phases` set on the object (see
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md))
+and more than one phase, the phases are fitted in turn. Each phase
+before the last runs `n_passes`
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) passes, with the same
+`control`, on the elements free in that phase, holding the others at
+their current values (the starting values, or `start`, then the previous
+phase's estimates); its objective is the full objective with the held
+elements fixed. The last phase estimates every element the map
+estimates, starting where the previous phase ended, and is followed by
+the Newton polish, attachment and
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+as in a one-phase fit, so `passes`, `newton` and the gradient fields are
+those of the last phase and the final point. The record then also holds
+`phases`, one entry per phase: `phase`, the parameters with any element
+free (`free`), the number of free active parameters (`n_free`), the full
+parameter vector at the end of the phase's passes, named like
+`assessment$fit$opt$par`, with the held elements at their held values
+(`par`, before any Newton polish), a logical vector of the same length
+and names that is `TRUE` where the element was free in the phase
+(`active`), its `passes` (whose `par` holds the free elements only, in
+order), its `objective`, `max_gradient`, `max_gradient_kkt` and
+`kkt_masked` at the end of its passes (before any Newton polish), and
+its `elapsed` times (`build`, building the phase's objective; `passes`;
+`total`). At `verbose >= 1` a line names each phase's free parameters.
+With one phase (`phases` `NULL`,
+[`list()`](https://rdrr.io/r/base/list.html) or all ones) the fit and
+its record are as without `phases`. Phased fits of models with random
+effects are not yet supported.
+
 Elapsed times in seconds are stored in
 `assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything
 before the first pass (applying `control`,
@@ -221,8 +251,8 @@ before the first pass (applying `control`,
 and building the RTMB objective); `passes`, one per
 [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) pass; and `total`,
 from the start of the call to the end of the Newton polish, so including
-`build`, the passes and the polish. The Newton record has its own
-`elapsed`. Attaching the fit and
+`build`, any earlier phases, the passes and the polish. The Newton
+record has its own `elapsed`. Attaching the fit and
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
 run after the record is written and are not timed. Times depend on the
 computer and are not part of the fit's identity; objects fitted with
@@ -272,10 +302,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -316,10 +346,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746117
+#> [1] 0.09746106
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704807e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -332,7 +362,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
+#> [1] "2285177b8c676f79af109ab2140b069c"
 #> 
 #> 
 #> $version
@@ -356,10 +386,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-05 06:46:45 UTC"
+#> [1] "2026-12-05 08:48:52 UTC"
 #> 
 #> $payload_id
-#> [1] "5f0af045cc2921771161d832ad000f2e"
+#> [1] "75b067d9ee849ea57ee36d9b38879033"
 #> 
 # }
 ```

@@ -237,12 +237,36 @@ the final point, the gradient named like <code>assessment$fit$opt$par</code>
 parameters not held at a bound (<code>max_gradient_kkt</code>) and the names of the
 held parameters (<code>kkt_masked</code>), as in <code><a href="opal_check.html">opal_check()</a></code>'s metrics. Objects
 fitted with older versions of opal lack the last four.</p>
+<p>With <code>phases</code> set on the object (see <code><a href="opal_obj.html">opal_obj()</a></code>) and more than one
+phase, the phases are fitted in turn. Each phase before the last runs
+<code>n_passes</code> <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> passes, with the same <code>control</code>, on the elements free
+in that phase, holding the others at their current values (the starting
+values, or <code>start</code>, then the previous phase's estimates); its objective is
+the full objective with the held elements fixed. The last phase estimates
+every element the map estimates, starting where the previous phase ended,
+and is followed by the Newton polish, attachment and <code><a href="opal_check.html">opal_check()</a></code> as in a
+one-phase fit, so <code>passes</code>, <code>newton</code> and the gradient fields are those of
+the last phase and the final point. The record then also holds <code>phases</code>,
+one entry per phase: <code>phase</code>, the parameters with any element free
+(<code>free</code>), the number of free active parameters (<code>n_free</code>), the full
+parameter vector at the end of the phase's passes, named like
+<code>assessment$fit$opt$par</code>, with the held elements at their held values
+(<code>par</code>, before any Newton polish), a logical vector of the same length and
+names that is <code>TRUE</code> where the element was free in the phase (<code>active</code>),
+its <code>passes</code> (whose <code>par</code> holds the free elements only, in order),
+its <code>objective</code>, <code>max_gradient</code>, <code>max_gradient_kkt</code> and <code>kkt_masked</code> at the
+end of its passes (before any Newton polish), and its <code>elapsed</code> times
+(<code>build</code>, building the phase's objective; <code>passes</code>; <code>total</code>). At
+<code>verbose &gt;= 1</code> a line names each phase's free parameters. With one phase
+(<code>phases</code> <code>NULL</code>, <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code> or all ones) the fit and its record are as
+without <code>phases</code>. Phased fits of models with random effects are not yet
+supported.</p>
 <p>Elapsed times in seconds are stored in
 <code>assessment$fit$diagnostics$optimisation$elapsed</code>: <code>build</code>, everything
 before the first pass (applying <code>control</code>, <code><a href="opal_build.html">opal_build()</a></code> and building the
 RTMB objective); <code>passes</code>, one per <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> pass; and <code>total</code>, from the
 start of the call to the end of the Newton polish, so including <code>build</code>,
-the passes and the polish. The Newton record has its own <code>elapsed</code>.
+any earlier phases, the passes and the polish. The Newton record has its own <code>elapsed</code>.
 Attaching the fit and <code><a href="opal_check.html">opal_check()</a></code> run after the record is written and
 are not timed. Times depend on the computer and are not part of the fit's
 identity; objects fitted with older versions of opal lack them.</p>
@@ -291,10 +315,10 @@ identity; objects fitted with older versions of opal lack them.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$max_gradient</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.005092769</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.001700365</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$max_gradient_kkt</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.005092769</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.001700365</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$kkt_masked</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> character(0)</span>
@@ -335,10 +359,10 @@ identity; objects fitted with older versions of opal lack them.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$biology$metrics$max_harvest</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.09746117</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.09746106</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$biology$metrics$max_relative_catch_error</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6.704807e-10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6.704799e-10</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -351,7 +375,7 @@ identity; objects fitted with older versions of opal lack them.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "d6522bc5e1f25dd96827f4b97f46aabe"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $identity$fit</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2285177b8c676f79af109ab2140b069c"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $version</span>
@@ -375,10 +399,10 @@ identity; objects fitted with older versions of opal lack them.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $checked_at</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-05 06:46:45 UTC"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-05 08:48:52 UTC"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $payload_id</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "5f0af045cc2921771161d832ad000f2e"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "75b067d9ee849ea57ee36d9b38879033"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
