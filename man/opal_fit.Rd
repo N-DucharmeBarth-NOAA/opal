@@ -21,7 +21,8 @@ opal_fit(
   n_passes = 2L,
   check = TRUE,
   check_args = list(),
-  newton_steps = 0L
+  newton_steps = 0L,
+  verbose = getOption("opal.verbose", 0L)
 )
 }
 \arguments{
@@ -67,6 +68,10 @@ rebuild \code{RTMB::MakeADFun()}. Core arguments are reserved.}
 \item{newton_steps}{Maximum number of Newton steps after the last pass, for
 an \code{opal_obj} with fixed effects only. The default \code{0} takes none. See
 Details.}
+
+\item{verbose}{Progress output for an \code{opal_obj}: \code{0} (silent), \code{1} (one
+line per step) or \code{2} (also the optimiser traces); \code{TRUE} and \code{FALSE} are
+\code{1} and \code{0}. Defaults to \code{getOption("opal.verbose", 0L)}. See Details.}
 }
 \value{
 With an \code{opal_obj}, an updated \code{opal_obj}. Legacy constructor calls
@@ -79,7 +84,7 @@ passes. A completed optimisation does not guarantee convergence: inspect
 \code{summary(assessment)} and \code{assessment$validation$fit} before using results.
 }
 \details{
-For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L)}.
+For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L))}.
 Configuration comes from the object; change bounds, maps, or metadata with
 \code{\link[=opal_update]{opal_update()}}. Omitting \code{control} uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
@@ -102,6 +107,18 @@ last pass. The steps stop early, keeping the last accepted point, if the
 Hessian is not positive definite. They need a fixed-effect model: with
 random effects the last pass is kept unchanged, with a warning. The record
 is stored in \code{assessment$fit$diagnostics$optimisation$newton}.
+
+\code{verbose} reports progress through \code{\link[=message]{message()}}, so \code{\link[=suppressMessages]{suppressMessages()}}
+silences it. At \code{1}, one line per \code{nlminb()} pass (objective, convergence
+code, maximum absolute gradient, iterations, elapsed time), one for the
+Newton polish when \code{newton_steps > 0} (steps, maximum gradient before and
+after, why it stopped), and a final line with the total time and the
+\code{\link[=opal_check]{opal_check()}} result. At \code{2}, also \code{nlminb()}'s iteration trace
+(\code{trace = 1}, unless \code{control} sets \code{trace}) and, for models with random
+effects, RTMB's inner-optimisation output. The level is a display setting
+only: it is not stored on the object and does not change the optimiser's
+path, so the result is the same at every level. Set a session default with
+\code{options(opal.verbose = 1)}.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

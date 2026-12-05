@@ -124,22 +124,30 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 # start, passes, Newton polish, attach and check) so that changes to one step
 # (start values, progress output, per-pass records, phases) touch one place.
 .opal_optimise <- function(x, n_passes = 2L, control = NULL,
-                           check = TRUE, check_args = list(), newton_steps = 0L) {
+                           check = TRUE, check_args = list(), newton_steps = 0L,
+                           verbose = 0L) {
   validate_opal_obj(x)
-  .opal_optimise_check_args(x, n_passes, check, newton_steps)
+  verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
+  started <- proc.time()[["elapsed"]]
   if (!is.null(control)) x <- opal_update(x, control = control)
   x <- opal_build(x)
   object <- opal_rtmb(x, fresh = TRUE)
+  if (verbose >= 2L) .opal_optimise_trace_inner(object)
   start <- .opal_optimise_start(x, object)
   effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
-  run <- .opal_optimise_passes(object, start, x$bounds, effective_control, n_passes)
-  polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps)
-  .opal_optimise_attach(x, polished$opt, effective_control, n_passes,
-                        run$passes, polished$newton, check, check_args)
+  run <- .opal_optimise_passes(object, start, x$bounds, effective_control, n_passes,
+                               verbose)
+  polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
+  x <- .opal_optimise_attach(x, polished$opt, effective_control, n_passes,
+                             run$passes, polished$newton, check, check_args)
+  .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
+  x
 }
 
-# Validates opal_fit()'s object-path arguments.
-.opal_optimise_check_args <- function(x, n_passes, check, newton_steps) {
+# Validates opal_fit()'s object-path arguments; returns the verbosity level.
+.opal_optimise_check_args <- function(x, n_passes, check, newton_steps,
+                                      verbose = 0L) {
+  verbose <- .opal_verbose_level(verbose)
   .opal_obj_flag(check, "check")
   if (length(n_passes) != 1L || !is.numeric(n_passes) ||
       !is.finite(n_passes) || n_passes < 1 || n_passes != as.integer(n_passes)) {
@@ -154,6 +162,39 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
     warning("`newton_steps` is ignored for models with random effects; ",
             "the last nlminb() pass is kept.", call. = FALSE)
   }
+  verbose
+}
+
+# opal_fit(verbose = ) as an integer level 0, 1 or 2 (TRUE and FALSE are 1
+# and 0). A display setting only: never stored on the object.
+.opal_verbose_level <- function(verbose) {
+  if (is.logical(verbose) && length(verbose) == 1L && !is.na(verbose)) {
+    return(as.integer(verbose))
+  }
+  if (length(verbose) != 1L || !is.numeric(verbose) || !is.finite(verbose) ||
+      !verbose %in% 0:2) {
+    stop("`verbose` must be 0, 1 or 2 (or TRUE or FALSE).", call. = FALSE)
+  }
+  as.integer(verbose)
+}
+
+.opal_progress <- function(...) message("opal_fit: ", ...)
+
+.opal_format_gradient <- function(x) {
+  if (length(x) != 1L || !is.finite(x)) return("n/a")
+  formatC(x, format = "e", digits = 2)
+}
+
+.opal_format_seconds <- function(x) sprintf("%.1f s", x)
+
+# Level 2: RTMB's inner-optimisation output for random-effect models, on this
+# transient object only (opal builds runtimes with silent = TRUE).
+.opal_optimise_trace_inner <- function(object) {
+  if (!length(object$env$random)) return(invisible(NULL))
+  env <- object$env
+  env$silent <- FALSE
+  env$tracemgc <- TRUE
+  env$inner.control$trace <- TRUE
   invisible(NULL)
 }
 
@@ -163,22 +204,66 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 }
 
 # Sequential nlminb() passes, each starting where the previous one stopped.
-# Returns the last pass's result and the list of all passes.
-.opal_optimise_passes <- function(object, start, bounds, control, n_passes) {
+# Returns the last pass's result, the list of all passes and each pass's
+# elapsed time in seconds. With verbose >= 1, reports one line per pass; its
+# max gradient is the last one nlminb() asked for when that was at the
+# returned point, so the line costs no evaluation of a random-effect model.
+# With verbose = 2, nlminb()'s own trace is on for these calls only (a
+# `trace` already in `control` is kept).
+.opal_optimise_passes <- function(object, start, bounds, control, n_passes,
+                                  verbose = 0L) {
   passes <- vector("list", n_passes)
+  elapsed <- numeric(n_passes)
+  fn <- object$fn
+  gr <- object$gr
+  last_gradient <- NULL
+  if (verbose >= 1L) {
+    gr <- function(par) {
+      value <- object$gr(par)
+      last_gradient <<- list(par = par, max = max(abs(value)))
+      value
+    }
+  }
+  if (verbose >= 2L && is.null(control$trace)) control$trace <- 1L
   for (pass in seq_len(n_passes)) {
-    opt <- stats::nlminb(start, object$fn, object$gr,
+    if (verbose >= 2L) .opal_progress("pass ", pass, "/", n_passes, " (nlminb trace)")
+    pass_started <- proc.time()[["elapsed"]]
+    opt <- stats::nlminb(start, fn, gr,
                          lower = bounds$lower, upper = bounds$upper,
                          control = control)
+    elapsed[[pass]] <- proc.time()[["elapsed"]] - pass_started
     passes[[pass]] <- opt
     start <- opt$par
+    if (verbose >= 1L) {
+      max_gradient <- .opal_optimise_max_gradient(object, opt$par, last_gradient)
+      .opal_progress("pass ", pass, "/", n_passes, ": objective ",
+                     formatC(opt$objective, format = "f", digits = 6),
+                     ", convergence ", opt$convergence,
+                     ", max gradient ", .opal_format_gradient(max_gradient),
+                     ", ", opt$iterations, " iterations, ",
+                     .opal_format_seconds(elapsed[[pass]]))
+    }
   }
-  list(opt = opt, passes = passes)
+  list(opt = opt, passes = passes, elapsed = elapsed)
+}
+
+# Max gradient at the end of a pass for the progress line. Uses the gradient
+# nlminb() last evaluated if it was at `par`. Otherwise evaluates it, for
+# fixed-effect models only: there the extra evaluation leaves the optimiser's
+# path unchanged, whereas for a Laplace model it would move the starting
+# point of the next inner optimisation.
+.opal_optimise_max_gradient <- function(object, par, last_gradient) {
+  if (!is.null(last_gradient) && identical(unname(last_gradient$par), unname(par))) {
+    return(last_gradient$max)
+  }
+  if (length(object$env$random)) return(NA_real_)
+  max(abs(object$gr(par)))
 }
 
 # Optional Newton polish of the last pass (issue #178). Returns the possibly
 # updated optimum and the polish record (NULL when no steps were requested).
-.opal_optimise_polish <- function(object, opt, bounds, newton_steps) {
+.opal_optimise_polish <- function(object, opt, bounds, newton_steps,
+                                  verbose = 0L) {
   if (newton_steps <= 0L) return(list(opt = opt, newton = NULL))
   newton <- .opal_newton_polish(object, opt$par, bounds$lower,
                                 bounds$upper, max_steps = newton_steps)
@@ -189,7 +274,26 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
                           newton$steps, if (newton$steps == 1L) " step)" else " steps)")
   }
   newton$par <- NULL
+  if (verbose >= 1L) {
+    .opal_progress("Newton polish: ", newton$steps,
+                   if (newton$steps == 1L) " step" else " steps",
+                   ", max gradient ", .opal_format_gradient(newton$max_gradient_before),
+                   " -> ", .opal_format_gradient(newton$max_gradient_after),
+                   ", stopped: ", .opal_newton_stop_reason(newton$stopped))
+  }
   list(opt = opt, newton = newton)
+}
+
+.opal_newton_stop_reason <- function(stopped) {
+  reasons <- c(target = "gradient below target",
+               max_steps = "step limit reached",
+               not_pd = "Hessian not positive definite",
+               no_decrease = "no step decreased the objective",
+               bounds = "all parameters held at bounds",
+               non_finite = "non-finite objective or gradient",
+               random_effects = "random effects (no steps taken)",
+               no_hessian = "no Hessian available")
+  if (stopped %in% names(reasons)) reasons[[stopped]] else stopped
 }
 
 # Attaches the optimum with its optimisation record, then runs opal_check().
@@ -201,6 +305,22 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
   if (!is.null(newton)) x$fit$diagnostics$optimisation$newton <- newton
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)
+}
+
+# Final progress line: total elapsed time and the opal_check() result.
+.opal_optimise_report_end <- function(x, check, elapsed, verbose) {
+  if (verbose < 1L) return(invisible(NULL))
+  record <- x$validation$fit
+  result <- if (!check) {
+    "check not run (check = FALSE)"
+  } else if (isTRUE(record$passes)) {
+    paste0("check passed (max gradient ",
+           .opal_format_gradient(record$metrics$max_gradient), ")")
+  } else {
+    paste0("check failed (max gradient ",
+           .opal_format_gradient(record$metrics$max_gradient), "); see the warning")
+  }
+  .opal_progress("done in ", .opal_format_seconds(elapsed), "; ", result)
 }
 
 # Bounded Newton steps from an optimiser's stopping point (issue #178).
