@@ -508,9 +508,9 @@ b <- setNames(seq_len(nrow(br)), br$model)
   `r br$sel_free[b[["AGE"]]] - br$sel_free[b[["AGE-SF-NP"]]]` selectivity
   parameters with a flat likelihood (plateau widths at a single age,
   knife-edge limbs, and the plateau and descending limb of asymptotic
-  fisheries). AGE-SF-NP holds them fixed, and its Hessian is still not
-  positive definite, so its standard errors cannot be used; SS3, run without
-  a Hessian, does not report on this. Its stock status differs little from
+  fisheries). AGE-SF-NP holds them fixed, and its Hessian is still nearly
+  singular and its fit fails `opal_check()`, so its standard errors cannot
+  be used; SS3, run without a Hessian, does not report on this. Its stock status differs little from
   AGE-SF's. Without priors the likelihood also has more than one optimum:
   started from SS3's solution rather than AGE's estimates, AGE-SF-NP stops
   at a worse optimum with a larger stock. AGE-SF keeps opal's priors, which
