@@ -323,6 +323,49 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
   .opal_progress("done in ", .opal_format_seconds(elapsed), "; ", result)
 }
 
+# chol(), wrapped so tests can make it fail (base::chol cannot be mocked).
+.opal_chol <- function(x) chol(x)
+
+# Positive definiteness of a Hessian, with a factorisation to solve with.
+#
+# chol() decides first; when it succeeds the result is used as before. Some
+# BLAS builds make chol() fail on positive-definite matrices (Ubuntu 22.04's
+# OpenBLAS 0.3.20 with its Cooperlake kernels), so a failure is confirmed with
+# eigen() on the symmetrised matrix ((H + t(H)) / 2: optimHess() need not be
+# symmetric, and chol() reads only the upper triangle). The matrix is then
+# positive definite when its smallest eigenvalue exceeds
+# n * .Machine$double.eps * max|eigenvalue|: a symmetric eigensolver is
+# backward stable, with eigenvalue errors of order n * eps * ||H||_2, so a
+# smaller eigenvalue cannot be told apart from zero (the same threshold as
+# LAPACK-style rank decisions). Non-finite and empty matrices are not
+# positive definite. Returns `positive`, `method` ("chol", "eigen" or
+# "none") and `factor` (the upper Cholesky factor) or `eigen` (values and
+# vectors).
+.opal_hessian_pd <- function(hessian) {
+  hessian <- as.matrix(hessian)
+  n <- nrow(hessian)
+  if (!n || ncol(hessian) != n || !all(is.finite(hessian))) {
+    return(list(positive = FALSE, method = "none"))
+  }
+  factor <- tryCatch(.opal_chol(hessian), error = function(e) NULL)
+  if (!is.null(factor)) return(list(positive = TRUE, method = "chol", factor = factor))
+  decomposition <- eigen((hessian + t(hessian)) / 2, symmetric = TRUE)
+  values <- decomposition$values
+  threshold <- n * .Machine$double.eps * max(abs(values))
+  list(positive = min(values) > threshold, method = "eigen",
+       eigen = decomposition[c("values", "vectors")])
+}
+
+# Solves H d = b with the factorisation from .opal_hessian_pd() (positive
+# definite only).
+.opal_hessian_solve <- function(pd, b) {
+  if (identical(pd$method, "chol")) {
+    return(backsolve(pd$factor, forwardsolve(t(pd$factor), b)))
+  }
+  vectors <- pd$eigen$vectors
+  as.vector(vectors %*% (crossprod(vectors, b) / pd$eigen$values))
+}
+
 # Bounded Newton steps from an optimiser's stopping point (issue #178).
 #
 # nlminb stops on relative objective change, which on a flat surface can leave
@@ -363,13 +406,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
     free <- !held
     if (!any(free)) return(result("bounds", steps))
     if (max(abs(gradient[free])) < target) return(result("target", steps))
-    hessian <- obj$he(par)[free, free, drop = FALSE]
-    factor <- if (all(is.finite(hessian))) {
-      tryCatch(chol(hessian), error = function(e) NULL)
-    }
-    if (is.null(factor)) return(result("not_pd", steps))
+    pd <- .opal_hessian_pd(obj$he(par)[free, free, drop = FALSE])
+    if (!pd$positive) return(result("not_pd", steps))
     direction <- numeric(n)
-    direction[free] <- -backsolve(factor, forwardsolve(t(factor), gradient[free]))
+    direction[free] <- -.opal_hessian_solve(pd, gradient[free])
     # Largest fraction of the step that stays inside the bounds.
     room <- ifelse(direction < 0, (lower - par) / direction,
                    ifelse(direction > 0, (upper - par) / direction, Inf))
@@ -425,7 +465,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 #' positive-definite Hessian, parameter bounds, and finite non-negative numbers
 #' at age, plus the biological checks in [opal_diagnose()]. Random-effect fits
 #' use a numerical Hessian of the marginal objective via `stats::optimHess()`;
-#' RTMB's exact Hessian is used for fixed-effect fits when available. Every retained
+#' RTMB's exact Hessian is used for fixed-effect fits when available. The
+#' Hessian is positive definite when `chol()` succeeds or, if `chol()` fails,
+#' when the smallest eigenvalue of its symmetric part exceeds
+#' `n * .Machine$double.eps` times the largest absolute eigenvalue (some BLAS
+#' builds make `chol()` fail on positive-definite matrices). Every retained
 #' joint posterior draw is checked for bounds and biology. MCMC checks also
 #' require at least two chains, finite R-hat and effective
 #' sample sizes within the thresholds, known sampler diagnostics, no
@@ -472,7 +516,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       hessian <- if (!length(object$env$random) && is.function(object$he)) {
         object$he(par)
       } else stats::optimHess(par, object$fn, object$gr)
-      positive <- !inherits(try(chol(hessian), silent = TRUE), "try-error")
+      positive <- .opal_hessian_pd(hessian)$positive
       report <- object$report(x$fit$last_par_best)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- tryCatch(check_estimability(object, hessian), error = identity)
