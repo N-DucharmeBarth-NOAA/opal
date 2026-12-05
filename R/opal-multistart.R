@@ -16,7 +16,12 @@
 #' `x$bounds`.
 #'
 #' With `seed`, the draws use that seed and the caller's random number state
-#' is restored afterwards. `opal_jitter(x, n = 7L, scale = 0.1, method =
+#' is restored afterwards. With R's `"Box-Muller"` normal generator
+#' (`RNGkind(normal.kind = "Box-Muller")`), restoring `.Random.seed` does not
+#' restore the generator's cached second normal deviate, which `set.seed()`
+#' clears. The caller's next `rnorm()` may then differ from what it would have
+#' been without the call, so `opal_jitter()` warns. Use R's default
+#' `normal.kind = "Inversion"`, or `seed = NULL`, to avoid this. `opal_jitter(x, n = 7L, scale = 0.1, method =
 #' "uniform", seed = 174L)` gives the eight Opakapaka starts of opal's
 #' timing benchmark.
 #'
@@ -109,7 +114,16 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
     }
     stats::setNames(pmin(pmax(centre + jitter, lower), upper), par_names)
   }
-  if (!is.null(seed)) set.seed(as.integer(seed))
+  if (!is.null(seed)) {
+    if (identical(RNGkind()[[2L]], "Box-Muller")) {
+      warning("`seed` is used and the caller's `.Random.seed` is restored, but ",
+              "the Box-Muller generator's cached normal deviate is not part of ",
+              "`.Random.seed`: your next rnorm() may differ. Use ",
+              "RNGkind(normal.kind = \"Inversion\") (R's default) or `seed = NULL`.",
+              call. = FALSE)
+    }
+    set.seed(as.integer(seed))
+  }
   jitters <- lapply(seq_len(n), function(i) draw())
   names(jitters) <- if (n) paste0("jitter_", seq_len(n)) else character()
   if (include_start) c(list(start = centre), jitters) else jitters

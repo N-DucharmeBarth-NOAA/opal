@@ -59,7 +59,12 @@ made together, one start after another, and every start is then clipped to
 \code{x$bounds}.
 
 With \code{seed}, the draws use that seed and the caller's random number state
-is restored afterwards. \code{opal_jitter(x, n = 7L, scale = 0.1, method = "uniform", seed = 174L)} gives the eight Opakapaka starts of opal's
+is restored afterwards. With R's \code{"Box-Muller"} normal generator
+(\code{RNGkind(normal.kind = "Box-Muller")}), restoring \code{.Random.seed} does not
+restore the generator's cached second normal deviate, which \code{set.seed()}
+clears. The caller's next \code{rnorm()} may then differ from what it would have
+been without the call, so \code{opal_jitter()} warns. Use R's default
+\code{normal.kind = "Inversion"}, or \code{seed = NULL}, to avoid this. \code{opal_jitter(x, n = 7L, scale = 0.1, method = "uniform", seed = 174L)} gives the eight Opakapaka starts of opal's
 timing benchmark.
 }
 \examples{
