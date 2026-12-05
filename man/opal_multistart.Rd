@@ -25,7 +25,11 @@ opal_multistart(
 
 \item{summarise}{Optional function of a fitted \code{opal_obj} returning a
 named numeric vector of quantities to tabulate (e.g. B0 and terminal
-depletion). It is not called for fits that error.}
+depletion). It is not called for fits that error. Its names must be
+unique and must not be a column name of \code{table} or \code{minima} (\code{start},
+\code{objective}, \code{convergence}, \code{max_gradient}, \code{positive_hessian},
+\code{check_passed}, \code{elapsed}, \code{minimum}, \code{error}, \code{warning}, \code{n_starts},
+\code{delta}); a clash is an error.}
 
 \item{tolerance}{Absolute objective difference within which converged
 end points are the same minimum.}

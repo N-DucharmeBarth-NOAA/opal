@@ -152,3 +152,35 @@ test_that("Opakapaka jittered starts are grouped and the lowest passing fit is c
   expect_identical(result$fits$start$fit$diagnostics$optimisation$start$label, "start")
   expect_true("log_B0" %in% names(result$minima))
 })
+
+test_that("summarise() names may not clash with the output columns", {
+  local_mocked_bindings(opal_fit = synthetic_opal_fit(), .package = "opal")
+  x <- small_opal_object()
+  starts <- list(a = c(p = -2), b = c(p = 2))
+  # A summary named `objective` would otherwise replace the optimiser's
+  # objective and could select the higher minimum.
+  expect_error(opal_multistart(x, starts, summarise = function(fit) c(objective = 0)),
+               "clash with opal_multistart\\(\\) columns: objective")
+  expect_error(opal_multistart(x, starts, summarise = function(fit) c(delta = 1, b0 = 2)),
+               "clash with opal_multistart\\(\\) columns: delta")
+  expect_error(opal_multistart(x, starts, summarise = function(fit) c(n_starts = 1)),
+               "n_starts")
+  expect_error(opal_multistart(x, starts, summarise = function(fit) c(a = 1, a = 2)),
+               "unique names")
+  expect_error(opal_multistart(x, starts, summarise = function(fit) 1), "named numeric")
+})
+
+test_that("an empty minima table keeps the summarise() columns", {
+  local_mocked_bindings(opal_fit = synthetic_opal_fit(), .package = "opal")
+  x <- small_opal_object()
+  summarise <- function(fit) c(p_end = fit$fit$opt$par[[1L]], tag = 1)
+  some <- suppressWarnings(opal_multistart(x, list(a = c(p = -2), b = c(p = 2)),
+                                           summarise = summarise))
+  expect_warning(none <- opal_multistart(x, list(slow = c(p = -2)),
+                                         summarise = summarise), "No start converged")
+  expect_identical(nrow(none$minima), 0L)
+  expect_identical(names(none$minima), names(some$minima))
+  expect_identical(vapply(none$minima, typeof, ""), vapply(some$minima, typeof, ""))
+  expect_identical(none$minima[, c("objective", "p_end")], some$minima[0L, c("objective", "p_end")])
+  expect_true("p_end" %in% names(none$table))
+})

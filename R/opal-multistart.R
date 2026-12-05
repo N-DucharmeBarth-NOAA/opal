@@ -229,7 +229,11 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
 #' @param ... Arguments passed to [opal_fit()] (not `start` or `verbose`).
 #' @param summarise Optional function of a fitted `opal_obj` returning a
 #'   named numeric vector of quantities to tabulate (e.g. B0 and terminal
-#'   depletion). It is not called for fits that error.
+#'   depletion). It is not called for fits that error. Its names must be
+#'   unique and must not be a column name of `table` or `minima` (`start`,
+#'   `objective`, `convergence`, `max_gradient`, `positive_hessian`,
+#'   `check_passed`, `elapsed`, `minimum`, `error`, `warning`, `n_starts`,
+#'   `delta`); a clash is an error.
 #' @param tolerance Absolute objective difference within which converged
 #'   end points are the same minimum.
 #' @param summarise_tolerance Optional relative tolerance on the `summarise`
@@ -351,10 +355,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
       warnings <<- c(warnings, paste("summarise():", conditionMessage(e)))
       NULL
     })
-    if (!is.null(summary) && (!is.numeric(summary) || is.null(names(summary)) ||
-                              any(!nzchar(names(summary))))) {
-      stop("`summarise` must return a named numeric vector.", call. = FALSE)
-    }
+    if (!is.null(summary)) .opal_multistart_check_summary(summary)
   }
   list(fit = result, error = NA_character_, warnings = warnings,
        elapsed = elapsed, summary = summary)
@@ -374,6 +375,30 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
 .opal_multistart_core_columns <- c("start", "objective", "convergence",
   "max_gradient", "positive_hessian", "check_passed", "elapsed", "minimum",
   "error", "warning")
+
+# Every column name of `table` and `minima`; summarise() may not use them,
+# or a summary value would replace (say) the objective used to group and
+# select fits.
+.opal_multistart_reserved_names <- c(.opal_multistart_core_columns,
+                                     "n_starts", "delta")
+
+# Validates one summarise() result. Called on each result as soon as it is
+# returned, so a bad result stops the run before any grouping or selection.
+.opal_multistart_check_summary <- function(summary) {
+  if (!is.numeric(summary) || is.null(names(summary)) ||
+      anyNA(names(summary)) || any(!nzchar(names(summary)))) {
+    stop("`summarise` must return a named numeric vector.", call. = FALSE)
+  }
+  if (anyDuplicated(names(summary))) {
+    stop("`summarise` must return unique names.", call. = FALSE)
+  }
+  clash <- intersect(names(summary), .opal_multistart_reserved_names)
+  if (length(clash)) {
+    stop("`summarise` names clash with opal_multistart() columns: ",
+         paste(clash, collapse = ", "), ". Rename them.", call. = FALSE)
+  }
+  invisible(summary)
+}
 
 .opal_multistart_summary_names <- function(table) {
   setdiff(names(table), .opal_multistart_core_columns)
@@ -464,9 +489,11 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
                check.names = FALSE, stringsAsFactors = FALSE)
   })
   if (!length(rows)) {
-    return(data.frame(minimum = integer(), objective = numeric(),
-                      n_starts = integer(), start = character(), delta = numeric(),
-                      check_passed = logical()))
+    empty <- data.frame(minimum = integer(), objective = numeric(),
+                        n_starts = integer(), start = character(), delta = numeric(),
+                        check_passed = logical(), stringsAsFactors = FALSE)
+    for (name in summary_names) empty[[name]] <- numeric()
+    return(empty)
   }
   minima <- do.call(rbind, rows)
   minima$delta <- minima$objective - min(minima$objective)
