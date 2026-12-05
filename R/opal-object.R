@@ -338,8 +338,8 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' elements. `phases` is an optimisation setting, like `control`: it is not part
 #' of the model's identity, and changing it with [opal_update()] keeps a fit.
 #' It is checked against the parameters and map once both are resolved.
-#' [opal_fit()] fits the phases in turn; see its Details. Phased fits of models
-#' with random effects are not yet supported.
+#' [opal_fit()] fits the phases in turn, with random effects in the last
+#' phase only; see its Details.
 #' @family assessment workflow
 #' @export
 #' @examples
