@@ -434,7 +434,7 @@
 #' @details
 #' For the object workflow, use `opal_fit(assessment, n_passes = 2L,
 #' control = NULL, check = TRUE, check_args = list(), newton_steps = 0L,
-#' verbose = getOption("opal.verbose", 0L))`.
+#' verbose = getOption("opal.verbose", 0L), start = NULL)`.
 #' Configuration comes from the object; change bounds, maps, or metadata with
 #' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
 #' Refitting an unchanged target preserves its posterior with the provenance
@@ -470,6 +470,18 @@
 #' path, so the result is the same at every level. Set a session default with
 #' `options(opal.verbose = 1)`.
 #'
+#' `start` starts the first pass from another point, such as one from
+#' [opal_jitter()], without changing the assessment: the fit is attached to
+#' `assessment` itself, so its `parameters`, target identity and RTMB tape
+#' are those of the canonical object and fits from different starts can be
+#' compared directly. Give a named vector matching `opal_rtmb(assessment)$par`
+#' (names and length), finite and inside `assessment$bounds`, or a list of one
+#' such vector, e.g. `starts["jitter_1"]`, whose name is kept as the start's
+#' label. The start is recorded in
+#' `assessment$fit$diagnostics$optimisation$start` (`label` and `par`).
+#' Without `start`, the first pass starts from the object's starting values
+#' (or, for a fitted object, its stored optimum), as before.
+#'
 #' @param data An `opal_obj` to optimise, or the legacy named model data list
 #'   used to construct `obj`. With an `opal_obj`, returns an updated object.
 #' @param obj Legacy only: fitted RTMB objective. Omit for an `opal_obj`.
@@ -498,6 +510,9 @@
 #' @param verbose Progress output for an `opal_obj`: `0` (silent), `1` (one
 #'   line per step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are
 #'   `1` and `0`. Defaults to `getOption("opal.verbose", 0L)`. See Details.
+#' @param start Optional starting point for an `opal_obj`: a named numeric
+#'   vector matching `opal_rtmb(data)$par`, or a named list of one such vector
+#'   (e.g. from [opal_jitter()]). See Details.
 #' @param check_args Named arguments passed to [opal_check()].
 #'
 #' @return With an `opal_obj`, an updated `opal_obj`. Legacy constructor calls
@@ -519,7 +534,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      derived = list(), makeadfun_args = list(),
                      optimizer = "nlminb", n_passes = 2L,
                      check = TRUE, check_args = list(), newton_steps = 0L,
-                     verbose = getOption("opal.verbose", 0L)) {
+                     verbose = getOption("opal.verbose", 0L), start = NULL) {
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
       stop("Do not supply legacy obj or opt with an opal_obj.", call. = FALSE)
@@ -530,7 +545,11 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
       stop("Use opal_update() to configure an opal_obj, or an explicit attachment helper.", call. = FALSE)
     }
     return(.opal_optimise(data, n_passes, control, check, check_args,
-                          newton_steps = newton_steps, verbose = verbose))
+                          newton_steps = newton_steps, verbose = verbose, start = start))
+  }
+  if (!is.null(start)) {
+    stop("`start` applies only to an opal_obj; use opal_attach_fit() ",
+         "for an externally optimised fit.", call. = FALSE)
   }
   if (!is.list(data)) stop("`data` must be a list.", call. = FALSE)
   data <- .opal_sanitize_tables(data)

@@ -22,7 +22,8 @@ opal_fit(
   check = TRUE,
   check_args = list(),
   newton_steps = 0L,
-  verbose = getOption("opal.verbose", 0L)
+  verbose = getOption("opal.verbose", 0L),
+  start = NULL
 )
 }
 \arguments{
@@ -72,6 +73,10 @@ Details.}
 \item{verbose}{Progress output for an \code{opal_obj}: \code{0} (silent), \code{1} (one
 line per step) or \code{2} (also the optimiser traces); \code{TRUE} and \code{FALSE} are
 \code{1} and \code{0}. Defaults to \code{getOption("opal.verbose", 0L)}. See Details.}
+
+\item{start}{Optional starting point for an \code{opal_obj}: a named numeric
+vector matching \code{opal_rtmb(data)$par}, or a named list of one such vector
+(e.g. from \code{\link[=opal_jitter]{opal_jitter()}}). See Details.}
 }
 \value{
 With an \code{opal_obj}, an updated \code{opal_obj}. Legacy constructor calls
@@ -84,7 +89,7 @@ passes. A completed optimisation does not guarantee convergence: inspect
 \code{summary(assessment)} and \code{assessment$validation$fit} before using results.
 }
 \details{
-For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L))}.
+For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)}.
 Configuration comes from the object; change bounds, maps, or metadata with
 \code{\link[=opal_update]{opal_update()}}. Omitting \code{control} uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
@@ -119,6 +124,18 @@ effects, RTMB's inner-optimisation output. The level is a display setting
 only: it is not stored on the object and does not change the optimiser's
 path, so the result is the same at every level. Set a session default with
 \code{options(opal.verbose = 1)}.
+
+\code{start} starts the first pass from another point, such as one from
+\code{\link[=opal_jitter]{opal_jitter()}}, without changing the assessment: the fit is attached to
+\code{assessment} itself, so its \code{parameters}, target identity and RTMB tape
+are those of the canonical object and fits from different starts can be
+compared directly. Give a named vector matching \code{opal_rtmb(assessment)$par}
+(names and length), finite and inside \code{assessment$bounds}, or a list of one
+such vector, e.g. \code{starts["jitter_1"]}, whose name is kept as the start's
+label. The start is recorded in
+\code{assessment$fit$diagnostics$optimisation$start} (\code{label} and \code{par}).
+Without \code{start}, the first pass starts from the object's starting values
+(or, for a fitted object, its stored optimum), as before.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
@@ -139,6 +156,7 @@ Other assessment workflow:
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
+\code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_mcmc]{opal_mcmc()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
