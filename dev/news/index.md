@@ -3,6 +3,25 @@
 ## opal 0.1.5
 
 - 2026/12/05
+  ([\#194](https://github.com/N-DucharmeBarth-NOAA/opal/issues/194)):
+  New
+  [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+  fits an assessment from several starts (e.g. from
+  [`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md))
+  with `opal_fit(start = )`, recording errors and non-convergence rather
+  than throwing them. It returns a table with one row per start
+  (objective, convergence, maximum gradient, Hessian and
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  results, elapsed time, minimum reached and optional `summarise()`
+  columns), a table of the distinct minima (grouped by objective within
+  `tolerance`, optionally also by the `summarise()` columns), the best
+  fit (lowest objective passing
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md))
+  and, with `keep`, the fit of each minimum or of each start. With
+  `verbose >= 1` it reports one line per start. Completes
+  [\#190](https://github.com/N-DucharmeBarth-NOAA/opal/issues/190).
+
+- 2026/12/05
   ([\#182](https://github.com/N-DucharmeBarth-NOAA/opal/issues/182)):
   [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
   stores elapsed times in seconds in
