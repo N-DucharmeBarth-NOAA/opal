@@ -18,7 +18,8 @@ opal_obj(
   control = NULL,
   model = NULL,
   makeadfun_args = list(),
-  metadata = list()
+  metadata = list(),
+  phases = NULL
 )
 ```
 
@@ -66,6 +67,13 @@ opal_obj(
 
   Named user metadata.
 
+- phases:
+
+  Optional phased-estimation setting, stored like `map`: `NULL` (the
+  default) estimates everything in one phase. Not yet used by
+  [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md).
+  See Details.
+
 ## Value
 
 An `opal_obj`. Construction never optimises or samples.
@@ -81,6 +89,33 @@ stage separately from fit and MCMC checks. Results live in `$fit`,
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
 to change configuration rather than assigning directly to scientific
 fields.
+
+`phases` says in which estimation phases each element the map estimates
+is free, in one of two forms:
+
+- Cumulative (ADMB-style): a named list shaped like `map`, holding for
+  each estimated element a positive whole number `k` (held at its
+  current value in phases `1, ..., k - 1`, estimated from phase `k` on)
+  and `NA` where the map fixes the element. Parameters left out are in
+  phase 1, so `list(rdev_y = 2)` estimates the recruitment deviations in
+  phase 2 only.
+
+- Explicit phase sets: an unnamed list with one entry per phase, each a
+  named list shaped like `map` holding `TRUE` where the element is free
+  in that phase, `FALSE` where it is held and `NA` where the map fixes
+  it. Parameters left out of a phase are free in it. This form can hold
+  a parameter fixed in a middle phase.
+
+Phase numbers run from 1 without gaps and every phase frees at least one
+element. Elements sharing a map level are in the same phases. The last
+phase estimates every element the map estimates, so the reported optimum
+is for the full model; fix elements meant to stay fixed in `map`.
+Random-effect parameters are free only in the last phase, and then in
+all their estimated elements. `phases` is an optimisation setting, like
+`control`: it is not part of the model's identity, and changing it with
+[`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
+keeps a fit. It is checked against the parameters and map once both are
+resolved.
 
 ## See also
 

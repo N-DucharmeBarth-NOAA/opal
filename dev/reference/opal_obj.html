@@ -72,7 +72,8 @@ stocks; <code>model</code> identifies a bundled parameter configuration when nee
 <span>  control <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  model <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  makeadfun_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
-<span>  metadata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  metadata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  phases <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -117,6 +118,12 @@ Use <code>NULL</code> to derive bounds with <code><a href="get_bounds.html">get_
 <dt id="arg-metadata">metadata<a class="anchor" aria-label="anchor" href="#arg-metadata"></a></dt>
 <dd><p>Named user metadata.</p></dd>
 
+
+<dt id="arg-phases">phases<a class="anchor" aria-label="anchor" href="#arg-phases"></a></dt>
+<dd><p>Optional phased-estimation setting, stored like <code>map</code>:
+<code>NULL</code> (the default) estimates everything in one phase. Not yet used by
+<code><a href="opal_fit.html">opal_fit()</a></code>. See Details.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -129,6 +136,25 @@ sample, report, and save. <code><a href="https://rdrr.io/r/base/summary.html" cl
 from fit and MCMC checks. Results live in <code>$fit</code>, <code>$mcmc</code>, <code>$validation</code>, and
 <code>$derived</code>; labels live in <code>$provenance$metadata</code>. Use <code><a href="opal_update.html">opal_update()</a></code> to
 change configuration rather than assigning directly to scientific fields.</p>
+<p><code>phases</code> says in which estimation phases each element the map estimates is
+free, in one of two forms:</p><ul><li><p>Cumulative (ADMB-style): a named list shaped like <code>map</code>, holding for each
+estimated element a positive whole number <code>k</code> (held at its current value
+in phases <code>1, ..., k - 1</code>, estimated from phase <code>k</code> on) and <code>NA</code> where the
+map fixes the element. Parameters left out are in phase 1, so
+<code>list(rdev_y = 2)</code> estimates the recruitment deviations in phase 2 only.</p></li>
+<li><p>Explicit phase sets: an unnamed list with one entry per phase, each a
+named list shaped like <code>map</code> holding <code>TRUE</code> where the element is free in
+that phase, <code>FALSE</code> where it is held and <code>NA</code> where the map fixes it.
+Parameters left out of a phase are free in it. This form can hold a
+parameter fixed in a middle phase.</p></li>
+</ul><p>Phase numbers run from 1 without gaps and every phase frees at least one
+element. Elements sharing a map level are in the same phases. The last
+phase estimates every element the map estimates, so the reported optimum is
+for the full model; fix elements meant to stay fixed in <code>map</code>. Random-effect
+parameters are free only in the last phase, and then in all their estimated
+elements. <code>phases</code> is an optimisation setting, like <code>control</code>: it is not part
+of the model's identity, and changing it with <code><a href="opal_update.html">opal_update()</a></code> keeps a fit.
+It is checked against the parameters and map once both are resolved.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

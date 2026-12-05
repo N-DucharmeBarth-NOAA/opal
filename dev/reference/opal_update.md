@@ -19,7 +19,8 @@ opal_update(
   makeadfun_args,
   priors,
   metadata,
-  lambdas
+  lambdas,
+  phases
 )
 ```
 
@@ -46,6 +47,12 @@ opal_update(
 
   Optional replacement for `data$lambdas`.
 
+- phases:
+
+  Optional replacement for the phased-estimation setting, as in
+  [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md);
+  `NULL` removes it.
+
 ## Value
 
 An updated `opal_obj`; the input object is not modified.
@@ -55,9 +62,9 @@ An updated `opal_obj`; the input object is not modified.
 Changes to data, priors, lambdas, parameters, maps, random effects,
 bounds, or RTMB construction settings clear dependent fits, posteriors,
 diagnostics, and projections. Metadata is merged, and optimiser controls
-can change without invalidating results. A supplied map is retained
-unless explicitly replaced; check its dimensions when changing parameter
-structure.
+and `phases` can change without invalidating results. A supplied map is
+retained unless explicitly replaced; check its dimensions when changing
+parameter structure.
 
 ## See also
 
