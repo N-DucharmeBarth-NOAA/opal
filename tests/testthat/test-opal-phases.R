@@ -376,6 +376,62 @@ test_that("random effects are estimated in the last phase only (#187)", {
                "`rdev_y` can be free only in the last phase")
 })
 
+test_that("tied random effects are held at their level's mean in earlier phases", {
+  # Review of #208: RTMB starts a map level shared by random-effect entries
+  # at the mean of their starting values, so the earlier phases hold them
+  # there too, not at the entries' own values.
+  x <- small_opal_object(random = TRUE)
+  n <- length(x$parameters$rdev_y)
+  parameters <- x$parameters
+  parameters$rdev_y[1:2] <- c(0.2, 0.6)
+  map <- x$map
+  map$rdev_y <- factor(c(1, 1, seq_len(n - 2L) + 1L))
+  tied <- opal_obj(x$data, parameters, map, random = "rdev_y", bounds = x$bounds,
+                   phases = list(rdev_y = rep(2, n)))
+  object <- opal_rtmb(opal_build(tied), fresh = TRUE)
+  held <- opal:::.opal_phase_parameters(tied, object, object$par)$rdev_y
+  expect_identical(held[1:2], c(0.4, 0.4))
+  # Phase 1 equals the fixed-effect fit with rdev_y fixed at those values.
+  fixed <- parameters
+  fixed$rdev_y[1:2] <- 0.4
+  map_fixed <- map
+  map_fixed$rdev_y <- factor(rep(NA, n))
+  manual <- fit_quiet(opal_obj(x$data, fixed, map_fixed, bounds = x$bounds), check = FALSE)
+  fit <- fit_quiet(tied, check = FALSE)
+  p1 <- fit$fit$diagnostics$optimisation$phases[[1L]]
+  expect_identical(lapply(p1$passes, `[[`, "par"),
+                   lapply(manual$fit$diagnostics$optimisation$passes, `[[`, "par"))
+  expect_identical(p1$objective, manual$fit$opt$objective)
+  # Entries the map fixes keep their own values.
+  map$rdev_y <- factor(c(1, NA, seq_len(n - 2L) + 1L))
+  part <- opal_obj(x$data, parameters, map, random = "rdev_y", bounds = x$bounds,
+                   phases = list(rdev_y = c(2, NA, rep(2, n - 2L))))
+  object <- opal_rtmb(opal_build(part), fresh = TRUE)
+  expect_identical(opal:::.opal_phase_parameters(part, object, object$par)$rdev_y[1:2],
+                   c(0.2, 0.6))
+})
+
+test_that("a phased random-effect fit attaches the optimiser's random effects", {
+  # Review of #208: attachment re-solves the random effects on a fresh tape
+  # (as for a one-phase fit); they match the optimiser tape's at opt$par.
+  x <- small_opal_object(random = TRUE)
+  n <- length(x$parameters$rdev_y)
+  y <- opal_build(opal_update(x, phases = list(rdev_y = rep(2, n))))
+  object <- opal_rtmb(y, fresh = TRUE)
+  sets <- opal:::.opal_phase_sets(y$phases, y$parameters, y$map, y$random)
+  control <- list(eval.max = 10000L, iter.max = 10000L)
+  start <- suppressWarnings(opal:::.opal_optimise_phases(y, object, sets, object$par,
+                                                         control, 1L))$par
+  opt <- suppressWarnings(stats::nlminb(start, object$fn, object$gr, lower = y$bounds$lower,
+                                        upper = y$bounds$upper, control = control))
+  invisible(object$fn(opt$par))
+  random <- object$env$random
+  attached <- opal_attach_fit(y, opt, check = FALSE)
+  expect_lt(max(abs(attached$fit$last_par_best[random] - object$env$last.par.best[random])),
+            1e-8)
+  expect_identical(attached$fit$opt$objective, opt$objective)
+})
+
 test_that("random-effect phases combine with start, newton_steps and one phase", {
   x <- small_opal_object(random = TRUE)
   n <- length(x$parameters$rdev_y)

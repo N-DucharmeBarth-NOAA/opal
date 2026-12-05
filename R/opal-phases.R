@@ -283,10 +283,21 @@
 # the starting values or, for a fitted object, the stored fit's. Not the
 # runtime's last.par: building the runtime runs a Laplace evaluation, which
 # moves the random effects to their inner optimum for the starting values.
+# Entries tied by a shared map level are held at the level's mean, the value
+# RTMB starts that level from (as parList() does for the fixed effects);
+# entries the map fixes keep their own values.
 .opal_phase_parameters <- function(x, object, par) {
   parameters <- object$env$parList(par)
   held <- .opal_fit_or(x$fit$parameters, x$parameters)
-  for (name in x$random) parameters[[name]] <- held[[name]]
+  for (name in x$random) {
+    value <- held[[name]]
+    level <- x$map[[name]]
+    if (!is.null(level)) {
+      tied <- !is.na(level)
+      value[tied] <- stats::ave(as.vector(value)[tied], as.vector(level)[tied])
+    }
+    parameters[[name]] <- value
+  }
   parameters
 }
 
