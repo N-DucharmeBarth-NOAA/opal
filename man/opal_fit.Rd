@@ -146,12 +146,37 @@ parameters not held at a bound (\code{max_gradient_kkt}) and the names of the
 held parameters (\code{kkt_masked}), as in \code{\link[=opal_check]{opal_check()}}'s metrics. Objects
 fitted with older versions of opal lack the last four.
 
+With \code{phases} set on the object (see \code{\link[=opal_obj]{opal_obj()}}) and more than one
+phase, the phases are fitted in turn. Each phase before the last runs
+\code{n_passes} \code{nlminb()} passes, with the same \code{control}, on the elements free
+in that phase, holding the others at their current values (the starting
+values, or \code{start}, then the previous phase's estimates); its objective is
+the full objective with the held elements fixed. The last phase estimates
+every element the map estimates, starting where the previous phase ended,
+and is followed by the Newton polish, attachment and \code{\link[=opal_check]{opal_check()}} as in a
+one-phase fit, so \code{passes}, \code{newton} and the gradient fields are those of
+the last phase and the final point. The record then also holds \code{phases},
+one entry per phase: \code{phase}, the parameters with any element free
+(\code{free}), the number of free active parameters (\code{n_free}), the full
+parameter vector at the end of the phase's passes, named like
+\code{assessment$fit$opt$par}, with the held elements at their held values
+(\code{par}, before any Newton polish), a logical vector of the same length and
+names that is \code{TRUE} where the element was free in the phase (\code{active}),
+its \code{passes} (whose \code{par} holds the free elements only, in order),
+its \code{objective}, \code{max_gradient}, \code{max_gradient_kkt} and \code{kkt_masked} at the
+end of its passes (before any Newton polish), and its \code{elapsed} times
+(\code{build}, building the phase's objective; \code{passes}; \code{total}). At
+\code{verbose >= 1} a line names each phase's free parameters. With one phase
+(\code{phases} \code{NULL}, \code{list()} or all ones) the fit and its record are as
+without \code{phases}. Phased fits of models with random effects are not yet
+supported.
+
 Elapsed times in seconds are stored in
 \code{assessment$fit$diagnostics$optimisation$elapsed}: \code{build}, everything
 before the first pass (applying \code{control}, \code{\link[=opal_build]{opal_build()}} and building the
 RTMB objective); \code{passes}, one per \code{nlminb()} pass; and \code{total}, from the
 start of the call to the end of the Newton polish, so including \code{build},
-the passes and the polish. The Newton record has its own \code{elapsed}.
+any earlier phases, the passes and the polish. The Newton record has its own \code{elapsed}.
 Attaching the fit and \code{\link[=opal_check]{opal_check()}} run after the record is written and
 are not timed. Times depend on the computer and are not part of the fit's
 identity; objects fitted with older versions of opal lack them.

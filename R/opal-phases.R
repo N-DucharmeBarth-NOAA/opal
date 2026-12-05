@@ -208,3 +208,141 @@
   }
   invisible(NULL)
 }
+
+# Fitting in phases (#186) ----------------------------------------------------
+#
+# Phases before the last are fitted on their own tapes: the object's map with
+# the elements held in the phase set to NA, the parameters at their current
+# values, the same data (priors resolved with the object's map, so a phase's
+# objective is the full objective with the held elements fixed) and no random
+# effects. The last phase estimates the object's full layout, so it is run by
+# .opal_optimise() on the object's own tape, starting where the earlier
+# phases ended; its passes, Newton polish, attachment and check are those of a
+# one-phase fit.
+
+# The map of one phase: held elements NA, the remaining map levels kept in
+# the map's own level order (RTMB orders a parameter's active elements by
+# level, not by position), so the phase's active elements are a subset, in
+# order, of the object's.
+.opal_phase_map <- function(set, parameters, map) {
+  out <- if (is.null(map)) list() else map
+  for (name in names(parameters)) {
+    free <- set[[name]]
+    level <- if (is.null(map[[name]])) factor(seq_along(parameters[[name]])) else map[[name]]
+    estimated <- !is.na(level)
+    if (all(free[estimated])) next
+    order <- levels(level)
+    level <- as.character(level)
+    level[!free] <- NA
+    out[[name]] <- factor(level, levels = intersect(order, level))
+  }
+  out
+}
+
+# Which of the object's active elements (in `object$par` order) are free in
+# a phase. Each active element is one map level of one parameter; a level is
+# free when its elements are (validation keeps a level's elements together).
+.opal_phase_active <- function(set, parameters, map) {
+  unlist(lapply(names(parameters), function(name) {
+    level <- if (is.null(map[[name]])) factor(seq_along(parameters[[name]])) else
+      factor(map[[name]])
+    keep <- !is.na(level)
+    if (!any(keep)) return(logical())
+    free <- tapply(set[[name]][keep], level[keep], all)
+    as.vector(free[!is.na(free)])
+  }), use.names = FALSE)
+}
+
+# TRUE when every element free in the phase maps to the same active element
+# on both tapes: element by element, the phase tape's active index i must be
+# the object's active index which(active)[i]. parList() of the index vectors
+# gives each element's index (held and map-fixed elements are not compared).
+.opal_phase_layout_matches <- function(object, phase_object, set, active) {
+  full <- object$env$parList(as.numeric(seq_along(object$par)))
+  phase <- phase_object$env$parList(as.numeric(seq_along(phase_object$par)))
+  positions <- which(active)
+  for (name in names(set)) {
+    free <- set[[name]]
+    if (!any(free)) next
+    i <- as.vector(phase[[name]])[free]
+    if (any(i != round(i)) || any(i < 1 | i > length(positions))) return(FALSE)
+    if (!identical(as.numeric(as.vector(full[[name]])[free]), as.numeric(positions[i]))) {
+      return(FALSE)
+    }
+  }
+  TRUE
+}
+
+# A fixed-effect tape for one phase, built as .opal_obj_make_runtime() builds
+# the object's but with the phase's map and without random effects.
+.opal_phase_runtime <- function(x, parameters, map) {
+  data <- .opal_runtime_data(x$data, x$map, parameters)
+  do.call(RTMB::MakeADFun, c(list(
+    func = cmb(opal_model, data), parameters = parameters, map = map,
+    random = character(), silent = TRUE), x$makeadfun_args))
+}
+
+# Phases 1, ..., K - 1, from `par` (a vector in `object$par`'s layout).
+# Returns the point in that layout where phase K - 1 ended and one record per
+# phase, with `par` (that layout, held elements at their held values) and
+# `active` (TRUE where free) at the end of the phase's passes.
+.opal_optimise_phases <- function(x, object, sets, par, control, n_passes,
+                                  verbose = 0L) {
+  n_phases <- length(sets)
+  records <- vector("list", n_phases - 1L)
+  for (k in seq_len(n_phases - 1L)) {
+    phase_started <- proc.time()[["elapsed"]]
+    active <- .opal_phase_active(sets[[k]], x$parameters, x$map)
+    if (length(active) != length(par)) {
+      stop("Phase ", k, ": the active layout could not be matched to the model's.",
+           call. = FALSE)
+    }
+    free <- .opal_phases_free_names(sets[[k]])
+    if (verbose >= 1L) {
+      .opal_progress("phase ", k, "/", n_phases, ": ", sum(active), " of ",
+                     length(active), " parameters free (", paste(free, collapse = ", "), ")")
+    }
+    phase_object <- .opal_phase_runtime(x, object$env$parList(par),
+                                        .opal_phase_map(sets[[k]], x$parameters, x$map))
+    if (!identical(names(phase_object$par), names(par)[active]) ||
+        !isTRUE(all.equal(as.numeric(phase_object$par), as.numeric(par[active]),
+                          tolerance = 0)) ||
+        !.opal_phase_layout_matches(object, phase_object, sets[[k]], active)) {
+      stop("Phase ", k, ": the phase's parameters do not match the model's layout.",
+           call. = FALSE)
+    }
+    bounds <- list(lower = x$bounds$lower[active], upper = x$bounds$upper[active])
+    tape <- proc.time()[["elapsed"]] - phase_started
+    run <- .opal_optimise_passes(phase_object, par[active], bounds, control, n_passes,
+                                 verbose)
+    par[active] <- run$opt$par
+    gradient <- as.vector(phase_object$gr(run$opt$par))
+    # Named as in the full layout (rdev_y[2], not the phase's own rdev_y[1]).
+    gradient_record <- .opal_kkt_gradient(
+      run$opt$par, gradient, bounds$lower, bounds$upper,
+      labels = .opal_expand_parameter_names(names(par))[active])
+    records[[k]] <- c(list(phase = k, free = free, n_free = sum(active),
+                           par = par, active = stats::setNames(active, names(par)),
+                           passes = run$passes,
+                           objective = run$opt$objective), gradient_record,
+                      list(elapsed = list(build = tape, passes = run$elapsed,
+                                          total = proc.time()[["elapsed"]] - phase_started)))
+  }
+  list(par = par, records = records)
+}
+
+# Parameters with any element free in a phase set.
+.opal_phases_free_names <- function(set) {
+  names(set)[vapply(set, any, logical(1L))]
+}
+
+# The record of the last phase, which is the object's own passes.
+.opal_phase_last_record <- function(x, object, set, k, run, elapsed) {
+  gradient <- as.vector(object$gr(run$opt$par))
+  par <- stats::setNames(run$opt$par, names(object$par))
+  c(list(phase = k, free = .opal_phases_free_names(set), n_free = length(par),
+         par = par, active = stats::setNames(rep(TRUE, length(par)), names(par)),
+         passes = run$passes, objective = run$opt$objective),
+    .opal_kkt_gradient(run$opt$par, gradient, x$bounds$lower, x$bounds$upper),
+    list(elapsed = list(build = 0, passes = run$elapsed, total = elapsed)))
+}
