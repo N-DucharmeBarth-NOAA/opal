@@ -215,10 +215,13 @@
 # the elements held in the phase set to NA, the parameters at their current
 # values, the same data (priors resolved with the object's map, so a phase's
 # objective is the full objective with the held elements fixed) and no random
-# effects. The last phase estimates the object's full layout, so it is run by
-# .opal_optimise() on the object's own tape, starting where the earlier
-# phases ended; its passes, Newton polish, attachment and check are those of a
-# one-phase fit.
+# effects: random-effect parameters, free only in the last phase, are held at
+# the object's values (the starting values, or a fitted object's), so an earlier
+# phase's objective is the joint objective at those values, not the Laplace
+# marginal (#187). The last phase estimates the object's full layout, so it
+# is run by .opal_optimise() on the object's own tape (with its random
+# effects), starting where the earlier phases ended; its passes, Newton
+# polish, attachment and check are those of a one-phase fit.
 
 # The map of one phase: held elements NA, the remaining map levels kept in
 # the map's own level order (RTMB orders a parameter's active elements by
@@ -242,8 +245,10 @@
 # Which of the object's active elements (in `object$par` order) are free in
 # a phase. Each active element is one map level of one parameter; a level is
 # free when its elements are (validation keeps a level's elements together).
-.opal_phase_active <- function(set, parameters, map) {
-  unlist(lapply(names(parameters), function(name) {
+# Random-effect parameters are not in `object$par` (RTMB integrates them out),
+# so they are left out; validation keeps them held before the last phase.
+.opal_phase_active <- function(set, parameters, map, random = character()) {
+  unlist(lapply(setdiff(names(parameters), random), function(name) {
     level <- if (is.null(map[[name]])) factor(seq_along(parameters[[name]])) else
       factor(map[[name]])
     keep <- !is.na(level)
@@ -273,6 +278,29 @@
   TRUE
 }
 
+# The parameter list a phase starts from: the fixed effects at `par` (in
+# `object$par`'s layout) and the random effects at the object's own values,
+# the starting values or, for a fitted object, the stored fit's. Not the
+# runtime's last.par: building the runtime runs a Laplace evaluation, which
+# moves the random effects to their inner optimum for the starting values.
+# Entries tied by a shared map level are held at the level's mean, the value
+# RTMB starts that level from (as parList() does for the fixed effects);
+# entries the map fixes keep their own values.
+.opal_phase_parameters <- function(x, object, par) {
+  parameters <- object$env$parList(par)
+  held <- .opal_fit_or(x$fit$parameters, x$parameters)
+  for (name in x$random) {
+    value <- held[[name]]
+    level <- x$map[[name]]
+    if (!is.null(level)) {
+      tied <- !is.na(level)
+      value[tied] <- stats::ave(as.vector(value)[tied], as.vector(level)[tied])
+    }
+    parameters[[name]] <- value
+  }
+  parameters
+}
+
 # A fixed-effect tape for one phase, built as .opal_obj_make_runtime() builds
 # the object's but with the phase's map and without random effects.
 .opal_phase_runtime <- function(x, parameters, map) {
@@ -292,7 +320,7 @@
   records <- vector("list", n_phases - 1L)
   for (k in seq_len(n_phases - 1L)) {
     phase_started <- proc.time()[["elapsed"]]
-    active <- .opal_phase_active(sets[[k]], x$parameters, x$map)
+    active <- .opal_phase_active(sets[[k]], x$parameters, x$map, x$random)
     if (length(active) != length(par)) {
       stop("Phase ", k, ": the active layout could not be matched to the model's.",
            call. = FALSE)
@@ -302,7 +330,7 @@
       .opal_progress("phase ", k, "/", n_phases, ": ", sum(active), " of ",
                      length(active), " parameters free (", paste(free, collapse = ", "), ")")
     }
-    phase_object <- .opal_phase_runtime(x, object$env$parList(par),
+    phase_object <- .opal_phase_runtime(x, .opal_phase_parameters(x, object, par),
                                         .opal_phase_map(sets[[k]], x$parameters, x$map))
     if (!identical(names(phase_object$par), names(par)[active]) ||
         !isTRUE(all.equal(as.numeric(phase_object$par), as.numeric(par[active]),
@@ -336,13 +364,23 @@
   names(set)[vapply(set, any, logical(1L))]
 }
 
-# The record of the last phase, which is the object's own passes.
+# The record of the last phase, which is the object's own passes. With random
+# effects its gradient fields are left NULL here and filled in by
+# .opal_optimise_attach() from the final-point gradient: the Newton polish
+# does not move a random-effect fit, so that is the same point, and a second
+# Laplace gradient would cost an inner optimisation and move the next one's
+# starting point.
 .opal_phase_last_record <- function(x, object, set, k, run, elapsed) {
-  gradient <- as.vector(object$gr(run$opt$par))
   par <- stats::setNames(run$opt$par, names(object$par))
+  gradient_record <- if (length(object$env$random)) {
+    list(max_gradient = NULL, max_gradient_kkt = NULL, kkt_masked = NULL)
+  } else {
+    .opal_kkt_gradient(run$opt$par, as.vector(object$gr(run$opt$par)),
+                       x$bounds$lower, x$bounds$upper)
+  }
   c(list(phase = k, free = .opal_phases_free_names(set), n_free = length(par),
          par = par, active = stats::setNames(rep(TRUE, length(par)), names(par)),
          passes = run$passes, objective = run$opt$objective),
-    .opal_kkt_gradient(run$opt$par, gradient, x$bounds$lower, x$bounds$upper),
+    gradient_record,
     list(elapsed = list(build = 0, passes = run$elapsed, total = elapsed)))
 }
