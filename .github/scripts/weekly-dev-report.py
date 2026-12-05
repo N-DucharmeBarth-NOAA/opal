@@ -594,6 +594,7 @@ def render_markdown(
         and not gh_data["issues_closed"]
         and not gh_data["prs_opened"]
         and not gh_data["prs_closed"]
+        and not gh_data["all_open_prs"]
     ):
         lines.append(f"No new commits, issues, or pull requests recorded since `{since_ts}`.")
         lines.append("")

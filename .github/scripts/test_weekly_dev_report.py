@@ -163,6 +163,49 @@ class WeeklyDevReportTests(unittest.TestCase):
         self.assertNotIn("No issue activity", md)
         self.assertNotIn("No new commits, issues, or pull requests recorded", md)
 
+    def test_quiet_week_still_lists_older_open_prs(self) -> None:
+        """Copilot review on #207: a quiet week must not drop the open PRs' titles."""
+        diff = {
+            "categories": {}, "r_files": [], "binary_files": [], "total_files": 0,
+            "total_text_files": 0, "total_add": 0, "total_del": 0,
+            "excl_renv_add": 0, "excl_renv_del": 0, "news_added_lines": [],
+        }
+        git_stub = {
+            "primary_branch": "dev",
+            "primary": {
+                "name": "dev", "head_short": "abcdef1", "base_short": "abcdef1",
+                "commits_in_period": 0, "non_merge_in_period": 0,
+                "first_parent_commits": 0, "diff": diff,
+            },
+            "active_branches": [], "excluded_branches": ["gh-pages"],
+            "total_unique_commits": 0, "total_unique_non_merge": 0,
+        }
+        empty = {
+            "issues_opened": [], "issues_closed": [], "issues_open_from_period": [],
+            "prs_opened": [], "prs_closed": [], "prs_merged": [],
+        }
+        open_pr = {
+            "number": 42, "title": "Older in-flight work by @alice",
+            "url": "https://github.com/owner/repo/pull/42",
+            "created_date": "2026-10-01", "base": "dev",
+        }
+        md = wdr.render_markdown(
+            "owner/repo", "2026-11-28", "2026-11-28T10:00:00Z", "2026-12-05",
+            git_stub, {**empty, "all_open_prs": [open_pr]},
+        )
+        self.assertIn("**Currently Open (1)**", md)
+        self.assertIn("[#42](https://github.com/owner/repo/pull/42)", md)
+        self.assertIn("Older in-flight work by @\u200balice", md)
+        self.assertNotIn("No new commits, issues, or pull requests recorded", md)
+
+        # With no open PRs either, the quiet-week shortcut still applies.
+        md_quiet = wdr.render_markdown(
+            "owner/repo", "2026-11-28", "2026-11-28T10:00:00Z", "2026-12-05",
+            git_stub, {**empty, "all_open_prs": []},
+        )
+        self.assertIn("No new commits, issues, or pull requests recorded", md_quiet)
+        self.assertNotIn("Currently Open", md_quiet)
+
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
