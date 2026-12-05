@@ -384,3 +384,69 @@
     gradient_record,
     list(elapsed = list(build = 0, passes = run$elapsed, total = elapsed)))
 }
+
+# opal_phases() (#188) ---------------------------------------------------------
+
+#' Build a phased-estimation setting from parameter names
+#'
+#' Puts whole parameters into estimation phases, for [opal_update()]'s
+#' `phases`. Each named parameter's estimated elements are all in the given
+#' phase; elements the map fixes are `NA`; parameters not named are in
+#' phase 1.
+#' @param x An `opal_obj` whose parameters and map are resolved (run
+#'   [opal_build()] first if they are not).
+#' @param ... Named phase numbers, one whole number of at least 1 per
+#'   parameter, e.g. `par_sel = 2, rdev_y = 3`.
+#' @return The cumulative `phases` list (see [opal_obj()]), checked against
+#'   `x`. Pass it to `opal_update(x, phases = )`; `x` is not changed.
+#' @details
+#' Phases must run from 1 without gaps, counting phase 1 for the parameters
+#' not named, and random-effect parameters must be in the last phase. Put a
+#' random effect's hyperparameters (such as `log_sigma_r` for `rdev_y`) in
+#' the last phase with it: in an earlier phase they would be estimated from
+#' the deviations held at their starting values and whatever else uses them,
+#' not from the variability of the random effects (see [opal_fit()]).
+#' For phases that hold part of a parameter, or hold a parameter again in a
+#' later phase, give `phases` in its explicit form (see [opal_obj()]).
+#' @seealso [opal_fit()] for how phases are fitted and recorded.
+#' @family assessment workflow
+#' @examples
+#' inputs <- opaka_quickstart_inputs()
+#' assessment <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
+#' phases <- opal_phases(assessment, par_sel = 2, rdev_y = 2)
+#' assessment <- opal_update(assessment, phases = phases)
+#' summary(assessment)
+#' @export
+opal_phases <- function(x, ...) {
+  validate_opal_obj(x)
+  if (is.null(x$parameters) || is.null(x$map)) {
+    stop("Resolve the parameters and map with opal_build() first.", call. = FALSE)
+  }
+  phases <- list(...)
+  if (!length(phases)) return(list())
+  .opal_validate_named_list(phases, "...")
+  unknown <- setdiff(names(phases), names(x$parameters))
+  if (length(unknown)) {
+    stop("Unknown parameters: ", paste(unknown, collapse = ", "), ".", call. = FALSE)
+  }
+  bad <- !vapply(phases, function(k) {
+    is.numeric(k) && !is.factor(k) && length(k) == 1L && is.finite(k) && k >= 1 &&
+      k == round(k)
+  }, logical(1L))
+  if (any(bad)) {
+    stop("Phases must be single whole numbers of at least 1: ",
+         paste(names(phases)[bad], collapse = ", "), ".", call. = FALSE)
+  }
+  out <- lapply(stats::setNames(nm = names(phases)), function(name) {
+    level <- x$map[[name]]
+    value <- rep(as.integer(phases[[name]]), length(x$parameters[[name]]))
+    if (!is.null(level)) value[is.na(level)] <- NA_integer_
+    if (all(is.na(value))) {
+      stop("`", name, "` is fixed by the map; it has no phase.", call. = FALSE)
+    }
+    if (!is.null(dim(x$parameters[[name]]))) dim(value) <- dim(x$parameters[[name]])
+    value
+  })
+  .opal_phase_sets(out, x$parameters, x$map, x$random)
+  out
+}
