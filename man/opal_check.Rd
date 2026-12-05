@@ -53,6 +53,13 @@ require at least two chains, finite R-hat and effective
 sample sizes within the thresholds, known sampler diagnostics, no
 divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 prevent a passing MCMC check, even if imported parameter draws are usable.
+Fit metrics also report \code{max_gradient_kkt}, the maximum absolute gradient
+over the parameters not held at a bound, and \code{kkt_masked}, the names of the
+held parameters: those within \code{1e-8} of a bound with the gradient pointing
+out of the feasible region (positive at a lower bound, negative at an upper
+bound), where the optimum satisfies the Karush-Kuhn-Tucker conditions
+although the gradient is not zero. These are reported only: the check
+still passes or fails on \code{max_gradient}.
 Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example \code{log_cpue_q} for an index with
 \code{lambdas$cpue = 0}), and list those cases in \code{metrics$lambda_identifiability};
