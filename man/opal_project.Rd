@@ -48,6 +48,7 @@ Other assessment workflow:
 \code{\link{opal_io}},
 \code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_report]{opal_report()}},

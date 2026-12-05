@@ -74,6 +74,7 @@ reference:
       - opal_build
       - opal_fit
       - opal_jitter
+      - opal_multistart
       - opal_update
       - opal_attach_fit
       - opal_mcmc
