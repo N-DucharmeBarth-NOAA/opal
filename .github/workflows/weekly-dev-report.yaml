@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       since:
-        description: 'Start date (YYYY-MM-DD or ISO-8601 UTC). Leave blank for exact previous 7 days.'
+        description: 'Start date (YYYY-MM-DD or ISO-8601 UTC). Leave blank for previous 7 days.'
         required: false
         default: ''
         type: string
@@ -29,9 +29,9 @@ on:
         default: 'Announcements'
         type: string
       post_discussion:
-        description: 'Post the report as a comment on the rolling GitHub Discussion'
+        description: 'Post the report as a comment on the rolling GitHub Discussion (scheduled runs always post)'
         required: false
-        default: true
+        default: false
         type: boolean
 
 permissions:
@@ -54,8 +54,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch all remote branches
-        run: git fetch origin --prune "+refs/heads/*:refs/remotes/origin/*"
+      - name: Run report script self-tests
+        run: python3 -B -m unittest discover -s .github/scripts -p "test_*.py"
 
       - name: Generate and post report
         env:
@@ -64,6 +64,7 @@ jobs:
           INPUT_PRIMARY_BRANCH: ${{ inputs.primary_branch }}
           INPUT_EXCLUDE_BRANCHES: ${{ inputs.exclude_branches }}
           INPUT_DISCUSSION_CATEGORY: ${{ inputs.discussion_category }}
+          IS_SCHEDULE: ${{ github.event_name == 'schedule' }}
           POST_DISCUSSION: ${{ github.event_name == 'schedule' || inputs.post_discussion == true }}
         run: |
           args=(
@@ -75,14 +76,19 @@ jobs:
           if [ -n "${INPUT_SINCE}" ]; then
             args+=(--since "${INPUT_SINCE}")
           fi
+          if [ "${IS_SCHEDULE}" = "true" ]; then
+            args+=(--scheduled)
+          fi
           if [ "${POST_DISCUSSION}" = "true" ]; then
             args+=(--post-discussion)
           fi
           python3 .github/scripts/weekly-dev-report.py "${args[@]}"
 
       - name: Upload report artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: weekly-dev-report
           path: weekly-dev-report.md
           retention-days: 30
+          if-no-files-found: warn

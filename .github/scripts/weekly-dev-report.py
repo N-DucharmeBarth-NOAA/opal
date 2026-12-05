@@ -45,15 +45,32 @@ def detect_repo() -> str:
     return m.group(1)
 
 
+def no_mention(text: str) -> str:
+    """Insert a zero-width space after '@' before handles to prevent notifications."""
+    return re.sub(r"(?<![A-Za-z0-9])@(?=[A-Za-z0-9])", "@\u200b", text)
+
+
+def most_recent_sunday_10utc(now_utc: dt.datetime) -> dt.datetime:
+    """Return the most recent Sunday 10:00:00 UTC at or before `now_utc`."""
+    days_since_sunday = (now_utc.weekday() + 1) % 7
+    anchor = (now_utc - dt.timedelta(days=days_since_sunday)).replace(
+        hour=10, minute=0, second=0, microsecond=0
+    )
+    if anchor > now_utc:
+        anchor -= dt.timedelta(days=7)
+    return anchor
+
+
 def parse_since_window(
-    since_arg: str | None, now_utc: dt.datetime
+    since_arg: str | None, now_utc: dt.datetime, scheduled: bool = False
 ) -> tuple[str, str, dt.datetime]:
     """Return (display_date, git_iso_timestamp, utc_datetime).
 
     - Explicit YYYY-MM-DD starts at 00:00:00Z on that date.
     - Explicit ISO-8601 timestamp uses that exact UTC instant.
-    - Omitted/blank defaults to exact `now_utc - 7 days` so consecutive weekly
-      scheduled runs never double-count the hours before the cron trigger.
+    - Omitted/blank with `scheduled=True` anchors to `most_recent_sunday_10utc - 7 days`
+      so GitHub Actions cron queue delays do not drift consecutive weekly windows.
+    - Omitted/blank on manual runs defaults to `now_utc - 7 days`.
     """
     if since_arg and since_arg.strip():
         s = since_arg.strip()
@@ -76,7 +93,10 @@ def parse_since_window(
             parsed = parsed.astimezone(dt.timezone.utc)
         return parsed.date().isoformat(), parsed.strftime("%Y-%m-%dT%H:%M:%SZ"), parsed
 
-    since_dt = (now_utc - dt.timedelta(days=7)).replace(microsecond=0)
+    if scheduled:
+        since_dt = most_recent_sunday_10utc(now_utc) - dt.timedelta(days=7)
+    else:
+        since_dt = (now_utc - dt.timedelta(days=7)).replace(microsecond=0)
     return since_dt.date().isoformat(), since_dt.strftime("%Y-%m-%dT%H:%M:%SZ"), since_dt
 
 
@@ -199,7 +219,10 @@ def collect_branch_metrics(
 
     branch_map = dict(all_branches)
     if primary_branch not in branch_map:
-        primary_branch = all_branches[0][0]
+        raise SystemExit(
+            f"Primary branch {primary_branch!r} not found among remote branches: "
+            + ", ".join(sorted(branch_map))
+        )
     primary_ref = branch_map[primary_branch]
 
     # Deduplicated commit counts across all non-excluded remote branches.
@@ -235,7 +258,10 @@ def collect_branch_metrics(
 
         if name == primary_branch:
             base_sha = (
-                run_git(["rev-list", "-n", "1", f"--before={since_ts}", ref, "--"], check=False)
+                run_git(
+                    ["rev-list", "--first-parent", "-n", "1", f"--before={since_ts}", ref, "--"],
+                    check=False,
+                )
                 or None
             )
             first_parent_range = f"{base_sha}..{head_sha}" if base_sha else head_sha
@@ -263,7 +289,16 @@ def collect_branch_metrics(
                 mb = run_git(["merge-base", primary_ref, ref], check=False) or None
                 before_base = (
                     run_git(
-                        ["rev-list", "-n", "1", f"--before={since_ts}", ref, "--"], check=False
+                        [
+                            "rev-list",
+                            "--first-parent",
+                            "-n",
+                            "1",
+                            f"--before={since_ts}",
+                            ref,
+                            "--",
+                        ],
+                        check=False,
                     )
                     or None
                 )
@@ -319,6 +354,9 @@ def collect_branch_metrics(
 
 
 def github_get_json(url: str, token: str | None) -> Any:
+    api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    if url.startswith("https://api.github.com"):
+        url = api_base + url[len("https://api.github.com") :]
     headers = {
         "User-Agent": "opal-weekly-dev-report",
         "Accept": "application/vnd.github+json",
@@ -331,9 +369,10 @@ def github_get_json(url: str, token: str | None) -> Any:
 
 
 def github_graphql(query: str, variables: dict[str, Any], token: str) -> dict[str, Any]:
+    graphql_url = os.environ.get("GITHUB_GRAPHQL_URL", "https://api.github.com/graphql")
     payload = json.dumps({"query": query, "variables": variables}).encode("utf-8")
     req = urllib.request.Request(
-        "https://api.github.com/graphql",
+        graphql_url,
         data=payload,
         headers={
             "User-Agent": "opal-weekly-dev-report",
@@ -446,6 +485,7 @@ def collect_github_activity(repo: str, since_dt: dt.datetime, token: str | None)
         pr_page += 1
 
     return {
+        "error": None,
         "issues_opened": issues_opened,
         "issues_closed": issues_closed,
         "issues_open_from_period": issues_open_from_period,
@@ -479,6 +519,7 @@ def render_markdown(
     primary_name = git_data["primary_branch"]
     primary = git_data["primary"]
     pdiff = primary["diff"]
+    gh_error = gh_data.get("error")
     compare_url = (
         f"https://github.com/{repo}/compare/{primary['base_short']}...{primary['head_short']}"
         if primary["base_short"]
@@ -489,13 +530,13 @@ def render_markdown(
     lines.append(f"## Development Report ({since_label} to {report_date})")
     lines.append("")
     excluded_note = (
-        f" (excluding `{', '.join(git_data['excluded_branches'])}`)"
+        f"excluding `{', '.join(git_data['excluded_branches'])}`; "
         if git_data["excluded_branches"]
         else ""
     )
     lines.append(
-        f"**Scope:** All remote branches{excluded_note} since `{since_ts}` · "
-        f"Primary branch `{primary_name}` "
+        f"**Scope:** Remote branches on `origin` ({excluded_note}fork-only branches appear under "
+        f"Pull Requests) since `{since_ts}` · Primary branch `{primary_name}` "
         f"([`{primary['base_short'] or 'start'}..{primary['head_short']}`]({compare_url}))"
     )
     lines.append("")
@@ -527,24 +568,36 @@ def render_markdown(
         f"| **Lines added / deleted (`{primary_name}`, excl. `renv`)** | **+{pdiff['excl_renv_add']:,} / -{pdiff['excl_renv_del']:,}** "
         f"| Net {net_ex:+,} |"
     )
-    lines.append(
-        f"| **Issues opened / closed** | **{len(gh_data['issues_opened'])} / {len(gh_data['issues_closed'])}** "
-        f"| {len(gh_data['issues_open_from_period'])} opened in period still open |"
-    )
-    lines.append(
-        f"| **PRs opened / merged (closed)** | **{len(gh_data['prs_opened'])} / {len(gh_data['prs_merged'])} ({len(gh_data['prs_closed'])})** "
-        f"| {len(gh_data['all_open_prs'])} total currently open in repo |"
-    )
+    if gh_error:
+        lines.append("| **Issues opened / closed** | **—** | GitHub API unavailable |")
+        lines.append("| **PRs opened / merged (closed)** | **—** | GitHub API unavailable |")
+    else:
+        lines.append(
+            f"| **Issues opened / closed** | **{len(gh_data['issues_opened'])} / {len(gh_data['issues_closed'])}** "
+            f"| {len(gh_data['issues_open_from_period'])} opened in period still open |"
+        )
+        lines.append(
+            f"| **PRs opened / merged (closed)** | **{len(gh_data['prs_opened'])} / {len(gh_data['prs_merged'])} ({len(gh_data['prs_closed'])})** "
+            f"| {len(gh_data['all_open_prs'])} total currently open in repo |"
+        )
     lines.append("")
 
+    footnote = (
+        "_Note: Commit counts and branch windows use Git committer timestamps (UTC), "
+        "so rebased or amended commits appear in the period they were rewritten._"
+    )
+
     if (
-        git_data["total_unique_commits"] == 0
+        not gh_error
+        and git_data["total_unique_commits"] == 0
         and not gh_data["issues_opened"]
         and not gh_data["issues_closed"]
         and not gh_data["prs_opened"]
         and not gh_data["prs_closed"]
     ):
         lines.append(f"No new commits, issues, or pull requests recorded since `{since_ts}`.")
+        lines.append("")
+        lines.append(footnote)
         return "\n".join(lines) + "\n"
 
     # Active branches table
@@ -561,7 +614,7 @@ def render_markdown(
                 if bd["total_files"] > 0
                 else "—"
             )
-            subj = b["latest_subject"].replace("|", "\\|")
+            subj = no_mention(b["latest_subject"]).replace("|", "\\|")
             if len(subj) > 70:
                 subj = subj[:67] + "..."
             lines.append(
@@ -628,48 +681,65 @@ def render_markdown(
                 lines.append(f"  - `{rf['path']}`: +{rf['add']:,} / -{rf['del']:,}")
             lines.append("")
 
-    # Pull Requests
-    lines.append("### Pull Requests (All Branches)")
-    lines.append("")
-    if gh_data["prs_merged"]:
-        lines.append(f"**Merged ({len(gh_data['prs_merged'])})**")
-        for pr in gh_data["prs_merged"]:
-            lines.append(f"- [#{pr['number']}]({pr['url']}) ({pr['closed_date']}): {pr['title']}")
+    # Pull Requests & Issues
+    if gh_error:
+        lines.append("### Pull Requests & Issues")
         lines.append("")
-    closed_unmerged = [pr for pr in gh_data["prs_closed"] if not pr["merged"]]
-    if closed_unmerged:
-        lines.append(f"**Closed Without Merging ({len(closed_unmerged)})**")
-        for pr in closed_unmerged:
-            lines.append(f"- [#{pr['number']}]({pr['url']}) ({pr['closed_date']}): {pr['title']}")
+        lines.append(
+            f"_GitHub API unavailable ({no_mention(gh_error)}); pull requests and issues not reported._"
+        )
         lines.append("")
-    if gh_data["all_open_prs"]:
-        lines.append(f"**Currently Open ({len(gh_data['all_open_prs'])})**")
-        for pr in gh_data["all_open_prs"]:
-            base_note = f" → `{pr['base']}`" if pr.get("base") else ""
-            lines.append(
-                f"- [#{pr['number']}]({pr['url']}) (opened {pr['created_date']}{base_note}): {pr['title']}"
-            )
+    else:
+        lines.append("### Pull Requests (All Branches)")
         lines.append("")
-    if not (gh_data["prs_merged"] or closed_unmerged or gh_data["all_open_prs"]):
-        lines.append("_No pull request activity in this period._")
-        lines.append("")
+        if gh_data["prs_merged"]:
+            lines.append(f"**Merged ({len(gh_data['prs_merged'])})**")
+            for pr in gh_data["prs_merged"]:
+                lines.append(
+                    f"- [#{pr['number']}]({pr['url']}) ({pr['closed_date']}): {no_mention(pr['title'])}"
+                )
+            lines.append("")
+        closed_unmerged = [pr for pr in gh_data["prs_closed"] if not pr["merged"]]
+        if closed_unmerged:
+            lines.append(f"**Closed Without Merging ({len(closed_unmerged)})**")
+            for pr in closed_unmerged:
+                lines.append(
+                    f"- [#{pr['number']}]({pr['url']}) ({pr['closed_date']}): {no_mention(pr['title'])}"
+                )
+            lines.append("")
+        if gh_data["all_open_prs"]:
+            lines.append(f"**Currently Open ({len(gh_data['all_open_prs'])})**")
+            for pr in gh_data["all_open_prs"]:
+                base_note = f" → `{pr['base']}`" if pr.get("base") else ""
+                lines.append(
+                    f"- [#{pr['number']}]({pr['url']}) (opened {pr['created_date']}{base_note}): {no_mention(pr['title'])}"
+                )
+            lines.append("")
+        if not (gh_data["prs_merged"] or closed_unmerged or gh_data["all_open_prs"]):
+            lines.append("_No pull request activity in this period._")
+            lines.append("")
 
-    # Issues
-    lines.append("### Issues")
-    lines.append("")
-    if gh_data["issues_closed"]:
-        lines.append(f"**Closed ({len(gh_data['issues_closed'])})**")
-        for iss in gh_data["issues_closed"]:
-            lines.append(f"- [#{iss['number']}]({iss['url']}) ({iss['closed_date']}): {iss['title']}")
+        lines.append("### Issues")
         lines.append("")
-    if gh_data["issues_open_from_period"]:
-        lines.append(f"**Opened in Period & Still Open ({len(gh_data['issues_open_from_period'])})**")
-        for iss in gh_data["issues_open_from_period"]:
-            lines.append(f"- [#{iss['number']}]({iss['url']}) (opened {iss['created_date']}): {iss['title']}")
-        lines.append("")
-    if not (gh_data["issues_closed"] or gh_data["issues_open_from_period"]):
-        lines.append("_No issue activity in this period._")
-        lines.append("")
+        if gh_data["issues_closed"]:
+            lines.append(f"**Closed ({len(gh_data['issues_closed'])})**")
+            for iss in gh_data["issues_closed"]:
+                lines.append(
+                    f"- [#{iss['number']}]({iss['url']}) ({iss['closed_date']}): {no_mention(iss['title'])}"
+                )
+            lines.append("")
+        if gh_data["issues_open_from_period"]:
+            lines.append(
+                f"**Opened in Period & Still Open ({len(gh_data['issues_open_from_period'])})**"
+            )
+            for iss in gh_data["issues_open_from_period"]:
+                lines.append(
+                    f"- [#{iss['number']}]({iss['url']}) (opened {iss['created_date']}): {no_mention(iss['title'])}"
+                )
+            lines.append("")
+        if not (gh_data["issues_closed"] or gh_data["issues_open_from_period"]):
+            lines.append("_No issue activity in this period._")
+            lines.append("")
 
     # NEWS.md additions (collapsible so Discussion comments stay scannable)
     news_lines = [ln for ln in pdiff["news_added_lines"] if ln.strip()]
@@ -679,15 +749,44 @@ def render_markdown(
             f"<summary><strong>NEWS.md additions on <code>{primary_name}</code></strong></summary>"
         )
         lines.append("")
-        lines.extend(pdiff["news_added_lines"])
+        lines.extend(no_mention(ln) for ln in pdiff["news_added_lines"])
         lines.append("")
         lines.append("</details>")
         lines.append("")
 
+    lines.append(footnote)
+    lines.append("")
+
     return "\n".join(lines).rstrip() + "\n"
 
 
-def find_open_discussion_by_title(owner: str, name: str, title: str, token: str) -> dict[str, Any] | None:
+def truncate_comment_markdown(body_md: str, max_len: int = 64000) -> str:
+    """Safely fit `body_md` within GitHub's Discussion comment limit without breaking Markdown."""
+    if len(body_md) <= max_len:
+        return body_md
+
+    news_omitted_note = (
+        "\n\n---\n_NEWS.md additions omitted to fit GitHub's comment size limit; "
+        "see the workflow run artifact for the full Markdown file._\n"
+    )
+    trunc_note = (
+        "\n\n---\n_Report truncated to fit GitHub's comment size limit; "
+        "see the workflow run artifact for the full Markdown file._\n"
+    )
+
+    stripped = re.sub(r"\n<details>.*?</details>\n?", "\n", body_md, flags=re.S)
+    if len(stripped) + len(news_omitted_note) <= max_len:
+        return stripped.rstrip() + news_omitted_note
+
+    budget = max_len - len(trunc_note)
+    cut = stripped.rfind("\n", 0, budget)
+    prefix = stripped[:cut] if cut > 0 else stripped[:budget]
+    return prefix.rstrip() + trunc_note
+
+
+def find_open_discussion_by_title(
+    owner: str, name: str, title: str, token: str
+) -> dict[str, Any] | None:
     """Paginate open discussions ordered by UPDATED_AT DESC to find an exact title match."""
     query = """
     query($owner: String!, $name: String!, $cursor: String) {
@@ -757,6 +856,8 @@ def post_to_rolling_discussion(
         target = github_graphql(
             q_num, {"owner": owner, "name": name, "num": discussion_number}, token
         )["repository"]["discussion"]
+        if target is None:
+            raise RuntimeError(f"Discussion #{discussion_number} not found in {repo}.")
     else:
         target = find_open_discussion_by_title(owner, name, title, token)
 
@@ -806,14 +907,7 @@ def post_to_rolling_discussion(
         )["createDiscussion"]["discussion"]
         print(f"Created rolling Discussion #{target['number']}: {target['url']}")
 
-    # GitHub Discussion comments have a 65,536-character limit.
-    max_len = 64000
-    if len(body_md) > max_len:
-        body_md = (
-            body_md[:max_len]
-            + "\n\n---\n_Report truncated to fit GitHub's comment size limit; "
-            "see the workflow run artifact for the full Markdown file._\n"
-        )
+    body_md = truncate_comment_markdown(body_md, max_len=64000)
 
     comment_mut = """
     mutation($discussionId: ID!, $body: String!) {
@@ -844,7 +938,12 @@ def main() -> int:
     parser.add_argument(
         "--since",
         default="",
-        help="Start date YYYY-MM-DD or ISO-8601 UTC timestamp (default: exact 7 days ago)",
+        help="Start date YYYY-MM-DD or ISO-8601 UTC timestamp (default: 7 days ago)",
+    )
+    parser.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="Anchor default 7-day window to most recent Sunday 10:00 UTC",
     )
     parser.add_argument("--out-md", default="weekly-dev-report.md", help="Markdown output path")
     parser.add_argument(
@@ -872,7 +971,7 @@ def main() -> int:
 
     repo = args.repo or detect_repo()
     now_utc = dt.datetime.now(dt.timezone.utc)
-    since_label, since_ts, since_dt = parse_since_window(args.since, now_utc)
+    since_label, since_ts, since_dt = parse_since_window(args.since, now_utc, args.scheduled)
     report_date = now_utc.date().isoformat()
     exclude = {b.strip() for b in args.exclude_branches.split(",") if b.strip()}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -880,12 +979,14 @@ def main() -> int:
     git_data = collect_branch_metrics(args.primary_branch, since_ts, exclude)
     try:
         gh_data = collect_github_activity(repo, since_dt, token)
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as exc:
+        err_msg = " ".join(str(exc).split())
         print(
-            f"::warning::GitHub API request failed ({exc}); issue/PR tables will be empty.",
+            f"::warning::GitHub API request failed ({err_msg}); issue/PR tables will be omitted.",
             file=sys.stderr,
         )
         gh_data = {
+            "error": err_msg,
             "issues_opened": [],
             "issues_closed": [],
             "issues_open_from_period": [],
