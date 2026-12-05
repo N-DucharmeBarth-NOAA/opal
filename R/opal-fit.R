@@ -433,7 +433,8 @@
 #'
 #' @details
 #' For the object workflow, use `opal_fit(assessment, n_passes = 2L,
-#' control = NULL, check = TRUE, check_args = list(), newton_steps = 0L)`.
+#' control = NULL, check = TRUE, check_args = list(), newton_steps = 0L,
+#' verbose = getOption("opal.verbose", 0L))`.
 #' Configuration comes from the object; change bounds, maps, or metadata with
 #' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
 #' Refitting an unchanged target preserves its posterior with the provenance
@@ -456,6 +457,18 @@
 #' Hessian is not positive definite. They need a fixed-effect model: with
 #' random effects the last pass is kept unchanged, with a warning. The record
 #' is stored in `assessment$fit$diagnostics$optimisation$newton`.
+#'
+#' `verbose` reports progress through [message()], so [suppressMessages()]
+#' silences it. At `1`, one line per `nlminb()` pass (objective, convergence
+#' code, maximum absolute gradient, iterations, elapsed time), one for the
+#' Newton polish when `newton_steps > 0` (steps, maximum gradient before and
+#' after, why it stopped), and a final line with the total time and the
+#' [opal_check()] result. At `2`, also `nlminb()`'s iteration trace
+#' (`trace = 1`, unless `control` sets `trace`) and, for models with random
+#' effects, RTMB's inner-optimisation output. The level is a display setting
+#' only: it is not stored on the object and does not change the optimiser's
+#' path, so the result is the same at every level. Set a session default with
+#' `options(opal.verbose = 1)`.
 #'
 #' @param data An `opal_obj` to optimise, or the legacy named model data list
 #'   used to construct `obj`. With an `opal_obj`, returns an updated object.
@@ -482,6 +495,9 @@
 #'   an `opal_obj` with fixed effects only. The default `0` takes none. See
 #'   Details.
 #' @param check Run fitting diagnostics for an `opal_obj`.
+#' @param verbose Progress output for an `opal_obj`: `0` (silent), `1` (one
+#'   line per step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are
+#'   `1` and `0`. Defaults to `getOption("opal.verbose", 0L)`. See Details.
 #' @param check_args Named arguments passed to [opal_check()].
 #'
 #' @return With an `opal_obj`, an updated `opal_obj`. Legacy constructor calls
@@ -502,7 +518,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      metadata = list(), mcmc = NULL, mcmc_settings = list(),
                      derived = list(), makeadfun_args = list(),
                      optimizer = "nlminb", n_passes = 2L,
-                     check = TRUE, check_args = list(), newton_steps = 0L) {
+                     check = TRUE, check_args = list(), newton_steps = 0L,
+                     verbose = getOption("opal.verbose", 0L)) {
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
       stop("Do not supply legacy obj or opt with an opal_obj.", call. = FALSE)
@@ -513,7 +530,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
       stop("Use opal_update() to configure an opal_obj, or an explicit attachment helper.", call. = FALSE)
     }
     return(.opal_optimise(data, n_passes, control, check, check_args,
-                          newton_steps = newton_steps))
+                          newton_steps = newton_steps, verbose = verbose))
   }
   if (!is.list(data)) stop("`data` must be a list.", call. = FALSE)
   data <- .opal_sanitize_tables(data)
