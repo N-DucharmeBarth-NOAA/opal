@@ -488,7 +488,7 @@ knitr::kable(data.frame(
 | Index size compositions (× 0.51) | 965.7     |
 | Recruitment                      | 136.1     |
 | Priors                           | 679.4     |
-| Max \|gradient\|                 | 7.0e-12   |
+| Max \|gradient\|                 | 8.2e-12   |
 | opal_check()                     | passed    |
 
 ## How we got here
@@ -529,7 +529,7 @@ knitr::kable(bridge, digits = c(0, 0, 0, 2, 3, 0), row.names = FALSE,
 | LEN | Estimate opal’s length-based selectivity | 49 | 0.88 | 0.307 | passed |
 | AGE | SS3’s age-based curves and mirrors; every parameter SS3 estimated | 58 | 0.84 | 0.298 | passed |
 | **AGE-SF** | Add SS3’s index size compositions (lambda 0.51) | 58 | 0.88 | 0.364 | passed |
-| AGE-SF-NP | Switch off the priors (SS3’s lambda of 0) | 38 | 0.91 | 0.374 | failed (Hessian) |
+| AGE-SF-NP | Switch off the priors (SS3’s lambda of 0) | 38 | 0.91 | 0.374 | failed |
 | SS3 | — | — | 1.00 | 0.399 | — |
 | Simulated truth | — | — | 0.84 | 0.468 | — |
 
@@ -550,11 +550,13 @@ b <- setNames(seq_len(nrow(br)), br$model)
 - Switching off the priors, as SS3 does, leaves 20 selectivity
   parameters with a flat likelihood (plateau widths at a single age,
   knife-edge limbs, and the plateau and descending limb of asymptotic
-  fisheries). AGE-SF-NP holds them fixed, and its Hessian is still not
-  positive definite, so its standard errors cannot be used; SS3, run
-  without a Hessian, does not report on this. Its stock status differs
-  little from AGE-SF’s. Without priors the likelihood also has more than
-  one optimum: started from SS3’s solution rather than AGE’s estimates,
+  fisheries). AGE-SF-NP holds them fixed, and its Hessian is still
+  nearly singular and its fit fails
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
+  so its standard errors cannot be used; SS3, run without a Hessian,
+  does not report on this. Its stock status differs little from
+  AGE-SF’s. Without priors the likelihood also has more than one
+  optimum: started from SS3’s solution rather than AGE’s estimates,
   AGE-SF-NP stops at a worse optimum with a larger stock. AGE-SF keeps
   opal’s priors, which identify every parameter SS3 estimated.
 
@@ -879,6 +881,6 @@ bundled data were exported by
 code/rtmb/scripts/04-export-io-yft-for-opal.r at commit 047af02, and
 SS3’s size compositions and lambdas by
 code/rtmb/scripts/06-export-io-yft-sizefreq-for-opal.r. The opal outputs
-shown were computed with opal 0.1.4 (commit b1546fb) by
+shown were computed with opal 0.1.5 (commit a415d09) by
 `data-raw/generate-io-yft-fits.R` and
 `data-raw/generate-io-yft-vignette-cache.R`.

@@ -3,6 +3,34 @@
 ## opal 0.1.5
 
 - 2026/12/05
+  ([\#191](https://github.com/N-DucharmeBarth-NOAA/opal/issues/191)):
+  `data-raw/generate-io-yft-fits.R` fits the IO yellowfin models with
+  [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md):
+  each from SS3’s solution, AGE’s estimates (and AGE’s other minima),
+  the stored AGE-SF optimum and eight
+  [`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md)
+  starts on `log_B0` and the free selectivity parameters, keeping the
+  lowest-objective fit that passes
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md).
+  Run from scratch under R 4.6.2 on hosted runners (one thread), it
+  reproduces the stored AGE-SF fit (objective 15601.987153, same
+  parameters to 1e-11), so `io_yft_age_sf_fit.rds`, the bridge table and
+  the article cache are regenerated with unchanged values, except
+  AGE-SF-NP’s bridge row (B0 4.2325 Mt, max gradient 0.02; it still
+  fails
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)).
+  AGE has a second minimum (objective +24.8, B0 +12%), and AGE-SF
+  started from it reaches a second minimum (+23.4, B0 4.62 Mt): the
+  optimum the R 4.6.2 refit of \#170 found. The new
+  `inst/extdata/io_yft_multistart.rds` holds every start’s end point,
+  the minima, each minimum’s optimum, and a comparison with the chain
+  fitted once per model. Each fit’s polish is
+  `opal_fit(newton_steps = 5L)` (`io_yft_fit_polished()` removed);
+  AGE-SF-NP’s final fit takes none (its Hessian is nearly singular). The
+  package data (`data/io_yft_*.rda`) and benchmark baselines are
+  unchanged.
+
+- 2026/12/05
   ([\#187](https://github.com/N-DucharmeBarth-NOAA/opal/issues/187)):
   Phased fits (#186) of models with random effects: the random effects
   are estimated in the last phase only, with the Laplace approximation

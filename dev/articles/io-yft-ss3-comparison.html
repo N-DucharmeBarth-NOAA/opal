@@ -568,7 +568,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </tr>
 <tr class="even">
 <td style="text-align: left;">Max |gradient|</td>
-<td style="text-align: left;">7.0e-12</td>
+<td style="text-align: left;">8.2e-12</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">opal_check()</td>
@@ -605,11 +605,11 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 <table class="table caption-top">
 <colgroup>
 <col style="width: 10%">
-<col style="width: 43%">
+<col style="width: 44%">
 <col style="width: 15%">
-<col style="width: 7%">
-<col style="width: 11%">
-<col style="width: 11%">
+<col style="width: 8%">
+<col style="width: 12%">
+<col style="width: 8%">
 </colgroup>
 <thead><tr class="header">
 <th style="text-align: left;">Fit</th>
@@ -658,7 +658,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 <td style="text-align: right;">38</td>
 <td style="text-align: right;">0.91</td>
 <td style="text-align: right;">0.374</td>
-<td style="text-align: left;">failed (Hessian)</td>
+<td style="text-align: left;">failed</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">SS3</td>
@@ -686,7 +686,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 <ul>
 <li>Held at SS3’s selectivity, opal reproduces SS3’s stock size closely. Estimating selectivity lowers it, whether the curves are opal’s length-based ones (LEN) or SS3’s own age-based ones (AGE), so the selectivity basis is not what separates opal from SS3.</li>
 <li>The index size compositions inform the index’s selectivity, which otherwise only the CPUE trend informs. They move opal’s depletion from 0.298 to 0.364, towards SS3’s.</li>
-<li>Switching off the priors, as SS3 does, leaves 20 selectivity parameters with a flat likelihood (plateau widths at a single age, knife-edge limbs, and the plateau and descending limb of asymptotic fisheries). AGE-SF-NP holds them fixed, and its Hessian is still not positive definite, so its standard errors cannot be used; SS3, run without a Hessian, does not report on this. Its stock status differs little from AGE-SF’s. Without priors the likelihood also has more than one optimum: started from SS3’s solution rather than AGE’s estimates, AGE-SF-NP stops at a worse optimum with a larger stock. AGE-SF keeps opal’s priors, which identify every parameter SS3 estimated.</li>
+<li>Switching off the priors, as SS3 does, leaves 20 selectivity parameters with a flat likelihood (plateau widths at a single age, knife-edge limbs, and the plateau and descending limb of asymptotic fisheries). AGE-SF-NP holds them fixed, and its Hessian is still nearly singular and its fit fails <code><a href="../reference/opal_check.html">opal_check()</a></code>, so its standard errors cannot be used; SS3, run without a Hessian, does not report on this. Its stock status differs little from AGE-SF’s. Without priors the likelihood also has more than one optimum: started from SS3’s solution rather than AGE’s estimates, AGE-SF-NP stops at a worse optimum with a larger stock. AGE-SF keeps opal’s priors, which identify every parameter SS3 estimated.</li>
 </ul></section><section class="section level2"><h2 id="stock-status">Stock status<a class="anchor" aria-label="anchor" href="#stock-status"></a>
 </h2>
 <div class="cell">
@@ -1012,7 +1012,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </li>
 <li>Fonteneau, A. and Gascuel, D. (2008). Growth rates and apparent growth curves, for yellowfin, skipjack and bigeye tagged and recovered in the Indian Ocean during the IOTTP. IOTC-2008-WPTDA-08.</li>
 </ul>
-<p>The SS3-to-opal converter is in <a href="https://github.com/N-DucharmeBarth/opal-sandbox" class="external-link uri">https://github.com/N-DucharmeBarth/opal-sandbox</a> (<code>code/rtmb</code>); the bundled data were exported by code/rtmb/scripts/04-export-io-yft-for-opal.r at commit 047af02, and SS3’s size compositions and lambdas by code/rtmb/scripts/06-export-io-yft-sizefreq-for-opal.r. The opal outputs shown were computed with opal 0.1.4 (commit b1546fb) by <code>data-raw/generate-io-yft-fits.R</code> and <code>data-raw/generate-io-yft-vignette-cache.R</code>.</p>
+<p>The SS3-to-opal converter is in <a href="https://github.com/N-DucharmeBarth/opal-sandbox" class="external-link uri">https://github.com/N-DucharmeBarth/opal-sandbox</a> (<code>code/rtmb</code>); the bundled data were exported by code/rtmb/scripts/04-export-io-yft-for-opal.r at commit 047af02, and SS3’s size compositions and lambdas by code/rtmb/scripts/06-export-io-yft-sizefreq-for-opal.r. The opal outputs shown were computed with opal 0.1.5 (commit a415d09) by <code>data-raw/generate-io-yft-fits.R</code> and <code>data-raw/generate-io-yft-vignette-cache.R</code>.</p>
 </section><script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
