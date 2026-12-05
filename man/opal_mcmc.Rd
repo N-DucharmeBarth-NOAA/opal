@@ -70,6 +70,7 @@ Other assessment workflow:
 \code{\link[=opal_fit]{opal_fit()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
+\code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_obj]{opal_obj()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},

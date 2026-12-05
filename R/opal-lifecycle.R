@@ -128,7 +128,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 # (start values, progress output, per-pass records, phases) touch one place.
 .opal_optimise <- function(x, n_passes = 2L, control = NULL,
                            check = TRUE, check_args = list(), newton_steps = 0L,
-                           verbose = 0L) {
+                           verbose = 0L, start = NULL) {
   validate_opal_obj(x)
   verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
   started <- proc.time()[["elapsed"]]
@@ -136,13 +136,17 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
   x <- opal_build(x)
   object <- opal_rtmb(x, fresh = TRUE)
   if (verbose >= 2L) .opal_optimise_trace_inner(object)
-  start <- .opal_optimise_start(x, object)
+  start <- .opal_optimise_start(x, object, start)
+  if (verbose >= 1L && start$supplied) {
+    .opal_progress("start ", if (is.null(start$label)) "supplied" else start$label)
+  }
   effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
-  run <- .opal_optimise_passes(object, start, x$bounds, effective_control, n_passes,
+  run <- .opal_optimise_passes(object, start$par, x$bounds, effective_control, n_passes,
                                verbose)
   polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
   x <- .opal_optimise_attach(x, polished$opt, effective_control, n_passes,
-                             run$passes, polished$newton, check, check_args)
+                             run$passes, polished$newton, check, check_args,
+                             start = start)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
 }
@@ -201,9 +205,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
   invisible(NULL)
 }
 
-# The point the first nlminb() pass starts from.
-.opal_optimise_start <- function(x, object) {
-  object$par
+# The point the first nlminb() pass starts from: opal_fit(start = ),
+# validated, or the runtime's own start. Returns list(label, par), with
+# `supplied` FALSE for the default start (which is not recorded).
+.opal_optimise_start <- function(x, object, start = NULL) {
+  supplied <- .opal_fit_start(start, object, x$bounds)
+  if (is.null(supplied)) return(list(label = NULL, par = object$par, supplied = FALSE))
+  c(supplied, list(supplied = TRUE))
 }
 
 # Sequential nlminb() passes, each starting where the previous one stopped.
@@ -301,10 +309,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 
 # Attaches the optimum with its optimisation record, then runs opal_check().
 .opal_optimise_attach <- function(x, opt, control, n_passes, passes, newton,
-                                  check, check_args) {
+                                  check, check_args, start = NULL) {
   x$control <- control
   x <- opal_attach_fit(x, opt, check = FALSE)
   x$fit$diagnostics$optimisation <- list(n_passes = n_passes, passes = passes)
+  if (isTRUE(start$supplied)) {
+    x$fit$diagnostics$optimisation$start <- start[c("label", "par")]
+  }
   if (!is.null(newton)) x$fit$diagnostics$optimisation$newton <- newton
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)

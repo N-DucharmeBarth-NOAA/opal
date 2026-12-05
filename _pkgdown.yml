@@ -73,6 +73,7 @@ reference:
       - opal_obj
       - opal_build
       - opal_fit
+      - opal_jitter
       - opal_update
       - opal_attach_fit
       - opal_mcmc
