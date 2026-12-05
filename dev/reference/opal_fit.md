@@ -31,7 +31,8 @@ opal_fit(
   check = TRUE,
   check_args = list(),
   newton_steps = 0L,
-  verbose = getOption("opal.verbose", 0L)
+  verbose = getOption("opal.verbose", 0L),
+  start = NULL
 )
 ```
 
@@ -123,6 +124,14 @@ opal_fit(
   step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are `1`
   and `0`. Defaults to `getOption("opal.verbose", 0L)`. See Details.
 
+- start:
+
+  Optional starting point for an `opal_obj`: a named numeric vector
+  matching `opal_rtmb(data)$par`, or a named list of one such vector
+  (e.g. from
+  [`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md)).
+  See Details.
+
 ## Value
 
 With an `opal_obj`, an updated `opal_obj`. Legacy constructor calls
@@ -133,7 +142,7 @@ to migrate them.
 ## Details
 
 For the object workflow, use
-`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L))`.
+`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)`.
 Configuration comes from the object; change bounds, maps, or metadata
 with
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md).
@@ -181,6 +190,19 @@ is a display setting only: it is not stored on the object and does not
 change the optimiser's path, so the result is the same at every level.
 Set a session default with `options(opal.verbose = 1)`.
 
+`start` starts the first pass from another point, such as one from
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md),
+without changing the assessment: the fit is attached to `assessment`
+itself, so its `parameters`, target identity and RTMB tape are those of
+the canonical object and fits from different starts can be compared
+directly. Give a named vector matching `opal_rtmb(assessment)$par`
+(names and length), finite and inside `assessment$bounds`, or a list of
+one such vector, e.g. `starts["jitter_1"]`, whose name is kept as the
+start's label. The start is recorded in
+`assessment$fit$diagnostics$optimisation$start` (`label` and `par`).
+Without `start`, the first pass starts from the object's starting values
+(or, for a fitted object, its stored optimum), as before.
+
 ## See also
 
 Other assessment workflow:
@@ -192,6 +214,7 @@ Other assessment workflow:
 [`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_example_inputs.md),
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_fit.md),
 [`opal_io`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md),
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),
@@ -223,7 +246,7 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$positive_hessian
 #> [1] TRUE
@@ -261,10 +284,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746117
+#> [1] 0.09746106
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704807e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -277,7 +300,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
+#> [1] "2285177b8c676f79af109ab2140b069c"
 #> 
 #> 
 #> $version
@@ -301,10 +324,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-05 04:05:13 UTC"
+#> [1] "2026-12-05 05:12:19 UTC"
 #> 
 #> $payload_id
-#> [1] "bd4ecea64013076d2d42ebc824d6b895"
+#> [1] "df44bdbbd2e0d4f9eb3ae30608923b14"
 #> 
 # }
 ```

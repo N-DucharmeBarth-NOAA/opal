@@ -1,0 +1,133 @@
+# Jittered starting values for an Opal fit
+
+Draws starting points around an assessment's starting values (or its
+fitted optimum) for
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)'s
+`start` argument, to check a fit for other minima or to start from poor
+values.
+
+## Usage
+
+``` r
+opal_jitter(
+  x,
+  n,
+  scale = 0.1,
+  parameters = NULL,
+  method = c("uniform", "normal"),
+  seed = NULL,
+  include_start = TRUE,
+  around = c("start", "fit")
+)
+```
+
+## Arguments
+
+- x:
+
+  An `opal_obj`. Unresolved defaults are resolved as in
+  [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md)
+  (on a copy: `x` is not returned).
+
+- n:
+
+  Number of jittered starts.
+
+- scale:
+
+  Jitter scale: a positive number, or a vector named by parameter (e.g.
+  `c(log_B0 = 0.5, par_sel = 0.2)`). With a named vector, parameters not
+  named are not jittered.
+
+- parameters:
+
+  Optional names of the parameters to jitter (names of
+  `opal_rtmb(x)$par`); the others keep their values.
+
+- method:
+
+  `"uniform"` or `"normal"`.
+
+- seed:
+
+  Optional integer seed for the draws.
+
+- include_start:
+
+  Include the unjittered centre as the first start.
+
+- around:
+
+  Centre on the object's starting values (`"start"`, from
+  `x$parameters`) or on its fitted optimum (`"fit"`).
+
+## Value
+
+A named list of named numeric vectors: `start` (the centre, if
+`include_start`), then `jitter_1` to `jitter_<n>`. Pass one with
+`opal_fit(x, start = starts["jitter_1"])` to record its label.
+
+## Details
+
+Starts are vectors in the space of the fixed effects that the optimiser
+sees, `opal_rtmb(x)$par`: elements tied by `map` are one element there
+and move together, parameters fixed by `map` are not in it, and random
+effects are not jittered (the inner optimisation finds them). `scale` is
+absolute, on the model's (mostly log and logit) scale. `"uniform"` adds
+a draw from `[-scale, scale]` to each element and `"normal"` one from a
+normal distribution with standard deviation `scale`. The draws for each
+start are made together, one start after another, and every start is
+then clipped to `x$bounds`.
+
+With `seed`, the draws use that seed and the caller's random number
+state is restored afterwards. With R's `"Box-Muller"` normal generator
+(`RNGkind(normal.kind = "Box-Muller")`), restoring `.Random.seed` does
+not restore the generator's cached second normal deviate, which
+[`set.seed()`](https://rdrr.io/r/base/Random.html) clears. The caller's
+next [`rnorm()`](https://rdrr.io/r/stats/Normal.html) may then differ
+from what it would have been without the call, so `opal_jitter()` warns.
+Use R's default `normal.kind = "Inversion"`, or `seed = NULL`, to avoid
+this.
+`opal_jitter(x, n = 7L, scale = 0.1, method = "uniform", seed = 174L)`
+gives the eight Opakapaka starts of opal's timing benchmark.
+
+## See also
+
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+
+Other assessment workflow:
+[`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md),
+[`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_mcmc.md),
+[`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md),
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
+[`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md),
+[`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_example_inputs.md),
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md),
+[`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_fit.md),
+[`opal_io`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md),
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md),
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md),
+[`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),
+[`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_project.md),
+[`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md),
+[`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
+
+## Examples
+
+``` r
+inputs <- opaka_quickstart_inputs()
+assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+starts <- opal_jitter(assessment, n = 3L, seed = 1L)
+names(starts)
+#> [1] "start"    "jitter_1" "jitter_2" "jitter_3"
+starts <- opal_jitter(assessment, n = 2L, scale = c(log_B0 = 0.5), seed = 1L)
+starts$jitter_1[["log_B0"]] - starts$start[["log_B0"]]
+#> [1] -0.2344913
+# \donttest{
+fit <- opal_fit(assessment, start = starts["jitter_1"])
+#> Warning: NA/NaN function evaluation
+#> Warning: The fit check failed; results are retained.
+fit$fit$diagnostics$optimisation$start$label
+#> [1] "jitter_1"
+# }
+```

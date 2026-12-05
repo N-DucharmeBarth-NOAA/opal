@@ -3,6 +3,22 @@
 ## opal 0.1.5
 
 - 2026/12/05
+  ([\#193](https://github.com/N-DucharmeBarth-NOAA/opal/issues/193)):
+  [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+  gains `start` (default `NULL`, no change): the first pass starts from
+  that point (a named vector matching `opal_rtmb(x)$par`, inside the
+  bounds) and the fit is attached to the object itself, with its
+  `parameters` and target identity unchanged; the start is recorded in
+  `x$fit$diagnostics$optimisation$start`. New
+  [`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md)
+  draws jittered starts (uniform or normal, scale scalar or per
+  parameter, optionally only some parameters, clipped to the bounds,
+  seed with the caller’s RNG state restored).
+  `opal_jitter(x, n = 7L, scale = 0.1, method = "uniform", seed = 174L)`
+  gives the timing benchmark’s Opakapaka starts. Part of
+  [\#190](https://github.com/N-DucharmeBarth-NOAA/opal/issues/190).
+
+- 2026/12/05
   ([\#185](https://github.com/N-DucharmeBarth-NOAA/opal/issues/185)):
   [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
   and

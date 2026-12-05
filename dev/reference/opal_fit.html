@@ -81,7 +81,8 @@ passes. A completed optimisation does not guarantee convergence: inspect
 <span>  check <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  check_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  newton_steps <span class="op">=</span> <span class="fl">0L</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"opal.verbose"</span>, <span class="fl">0L</span><span class="op">)</span></span>
+<span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"opal.verbose"</span>, <span class="fl">0L</span><span class="op">)</span>,</span>
+<span>  start <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -171,6 +172,12 @@ Details.</p></dd>
 line per step) or <code>2</code> (also the optimiser traces); <code>TRUE</code> and <code>FALSE</code> are
 <code>1</code> and <code>0</code>. Defaults to <code>getOption("opal.verbose", 0L)</code>. See Details.</p></dd>
 
+
+<dt id="arg-start">start<a class="anchor" aria-label="anchor" href="#arg-start"></a></dt>
+<dd><p>Optional starting point for an <code>opal_obj</code>: a named numeric
+vector matching <code>opal_rtmb(data)$par</code>, or a named list of one such vector
+(e.g. from <code><a href="opal_jitter.html">opal_jitter()</a></code>). See Details.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -179,7 +186,7 @@ return <code>opal_fit</code>; use <code><a href="opal_from_fit.html">opal_from_f
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>For the object workflow, use <code>opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L))</code>.
+    <p>For the object workflow, use <code>opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)</code>.
 Configuration comes from the object; change bounds, maps, or metadata with
 <code><a href="opal_update.html">opal_update()</a></code>. Omitting <code>control</code> uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
@@ -211,6 +218,17 @@ effects, RTMB's inner-optimisation output. The level is a display setting
 only: it is not stored on the object and does not change the optimiser's
 path, so the result is the same at every level. Set a session default with
 <code>options(opal.verbose = 1)</code>.</p>
+<p><code>start</code> starts the first pass from another point, such as one from
+<code><a href="opal_jitter.html">opal_jitter()</a></code>, without changing the assessment: the fit is attached to
+<code>assessment</code> itself, so its <code>parameters</code>, target identity and RTMB tape
+are those of the canonical object and fits from different starts can be
+compared directly. Give a named vector matching <code>opal_rtmb(assessment)$par</code>
+(names and length), finite and inside <code>assessment$bounds</code>, or a list of one
+such vector, e.g. <code>starts["jitter_1"]</code>, whose name is kept as the start's
+label. The start is recorded in
+<code>assessment$fit$diagnostics$optimisation$start</code> (<code>label</code> and <code>par</code>).
+Without <code>start</code>, the first pass starts from the object's starting values
+(or, for a fitted object, its stored optimum), as before.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -223,6 +241,7 @@ path, so the result is the same at every level. Set a session default with
 <code><a href="opal_example_inputs.html">opal_example_inputs()</a></code>,
 <code><a href="opal_from_fit.html">opal_from_fit()</a></code>,
 <code><a href="opal_io.html">opal_io</a></code>,
+<code><a href="opal_jitter.html">opal_jitter()</a></code>,
 <code><a href="opal_mcmc.html">opal_mcmc()</a></code>,
 <code><a href="opal_obj.html">opal_obj()</a></code>,
 <code><a href="opal_posterior.html">opal_posterior()</a></code>,
@@ -254,7 +273,7 @@ path, so the result is the same at every level. Set a session default with
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$max_gradient</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.005092769</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.001700365</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$positive_hessian</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
@@ -292,10 +311,10 @@ path, so the result is the same at every level. Set a session default with
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$biology$metrics$max_harvest</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.09746117</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.09746106</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$biology$metrics$max_relative_catch_error</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6.704807e-10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6.704799e-10</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -308,7 +327,7 @@ path, so the result is the same at every level. Set a session default with
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "d6522bc5e1f25dd96827f4b97f46aabe"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $identity$fit</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2285177b8c676f79af109ab2140b069c"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $version</span>
@@ -332,10 +351,10 @@ path, so the result is the same at every level. Set a session default with
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $checked_at</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-05 04:05:13 UTC"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-05 05:12:19 UTC"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $payload_id</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "bd4ecea64013076d2d42ebc824d6b895"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "df44bdbbd2e0d4f9eb3ae30608923b14"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
