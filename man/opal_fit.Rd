@@ -147,11 +147,13 @@ held parameters (\code{kkt_masked}), as in \code{\link[=opal_check]{opal_check()
 fitted with older versions of opal lack the last four.
 
 Elapsed times in seconds are stored in
-\code{assessment$fit$diagnostics$optimisation$elapsed}: \code{passes}, one per
-\code{nlminb()} pass, and \code{total}, from the start of the call to the end of the
-Newton polish (so including building the objective, but not attaching the
-fit or \code{\link[=opal_check]{opal_check()}}). The Newton record has its own \code{elapsed}, which the
-total includes. Times depend on the computer and are not part of the fit's
+\code{assessment$fit$diagnostics$optimisation$elapsed}: \code{build}, everything
+before the first pass (applying \code{control}, \code{\link[=opal_build]{opal_build()}} and building the
+RTMB objective); \code{passes}, one per \code{nlminb()} pass; and \code{total}, from the
+start of the call to the end of the Newton polish, so including \code{build},
+the passes and the polish. The Newton record has its own \code{elapsed}.
+Attaching the fit and \code{\link[=opal_check]{opal_check()}} run after the record is written and
+are not timed. Times depend on the computer and are not part of the fit's
 identity; objects fitted with older versions of opal lack them.
 }
 \examples{

@@ -151,11 +151,14 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     .opal_progress("start ", if (is.null(start$label)) "supplied" else start$label)
   }
   effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
+  # Everything before the first pass: control update, opal_build(), the tape.
+  build <- proc.time()[["elapsed"]] - started
   run <- .opal_optimise_passes(object, start$par, x$bounds, effective_control, n_passes,
                                verbose)
   polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
   # Up to here: building, the passes and the polish; not attaching or checking.
-  elapsed <- list(passes = run$elapsed, total = proc.time()[["elapsed"]] - started)
+  elapsed <- list(build = build, passes = run$elapsed,
+                  total = proc.time()[["elapsed"]] - started)
   x <- .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
                              run$passes, polished$newton, check, check_args,
                              start = start, elapsed = elapsed)
