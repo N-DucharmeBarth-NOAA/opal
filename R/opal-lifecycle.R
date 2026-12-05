@@ -8,12 +8,14 @@
 #' @param priors Optional replacement for `data$priors`.
 #' @param lambdas Optional replacement for `data$lambdas`.
 #' @param metadata Named metadata to merge.
+#' @param phases Optional replacement for the phased-estimation setting, as
+#'   in [opal_obj()]; `NULL` removes it.
 #' @return An updated `opal_obj`; the input object is not modified.
 #' @details
 #' Changes to data, priors, lambdas, parameters, maps, random effects, bounds, or RTMB
 #' construction settings clear dependent fits, posteriors, diagnostics, and
-#' projections. Metadata is merged, and optimiser controls can change without
-#' invalidating results. A supplied map is retained unless explicitly replaced;
+#' projections. Metadata is merged, and optimiser controls and `phases` can
+#' change without invalidating results. A supplied map is retained unless explicitly replaced;
 #' check its dimensions when changing parameter structure.
 #' @family assessment workflow
 #' @examples
@@ -23,7 +25,7 @@
 #' summary(labelled)
 #' @export
 opal_update <- function(x, data, parameters, map, random, bounds, control,
-                        makeadfun_args, priors, metadata, lambdas) {
+                        makeadfun_args, priors, metadata, lambdas, phases) {
   validate_opal_obj(x)
   old <- x
   supplied <- as.list(match.call())[-1L]
@@ -40,6 +42,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   if (!missing(priors)) x$data["priors"] <- list(priors)
   if (!missing(lambdas)) x$data["lambdas"] <- list(lambdas)
   if (!missing(control)) x["control"] <- list(control)
+  if (!missing(phases)) x["phases"] <- list(phases)
   if (!missing(metadata)) {
     .opal_validate_named_list(metadata, "metadata")
     x$provenance$metadata <- utils::modifyList(x$provenance$metadata, metadata)
