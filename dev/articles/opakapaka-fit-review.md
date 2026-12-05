@@ -90,6 +90,12 @@ fit$validation$fit$metrics
 #> $max_gradient
 #> [1] 1.220261e-11
 #> 
+#> $max_gradient_kkt
+#> [1] 1.220261e-11
+#> 
+#> $kkt_masked
+#> character(0)
+#> 
 #> $positive_hessian
 #> [1] TRUE
 #> 

@@ -3,6 +3,21 @@
 ## opal 0.1.5
 
 - 2026/12/05
+  ([\#183](https://github.com/N-DucharmeBarth-NOAA/opal/issues/183)):
+  [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+  stores the gradient at the final point (after any Newton steps), named
+  like `fit$opt$par`, in `x$fit$diagnostics$optimisation`, with its
+  maximum absolute value, a maximum that leaves out parameters held at a
+  bound by the Karush-Kuhn-Tucker conditions (within `1e-8` of a bound
+  with the gradient pointing outward) and the names of those parameters
+  (`gradient`, `max_gradient`, `max_gradient_kkt`, `kkt_masked`; one
+  extra gradient evaluation).
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  reports the same two values in its fit metrics (`max_gradient_kkt`,
+  `kkt_masked`) but still passes or fails on `max_gradient`, so no check
+  result changes. The optimiser’s path is unchanged.
+
+- 2026/12/05
   ([\#181](https://github.com/N-DucharmeBarth-NOAA/opal/issues/181)):
   [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md)
   gains `diagnostics` (a named, portable list, default

@@ -229,6 +229,14 @@ label. The start is recorded in
 <code>assessment$fit$diagnostics$optimisation$start</code> (<code>label</code> and <code>par</code>).
 Without <code>start</code>, the first pass starts from the object's starting values
 (or, for a fitted object, its stored optimum), as before.</p>
+<p>The optimisation record <code>assessment$fit$diagnostics$optimisation</code> holds
+<code>n_passes</code>, the <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> result of each pass (<code>passes</code>), the supplied
+start (<code>start</code>) and the Newton record (<code>newton</code>) when they apply, and, at
+the final point, the gradient named like <code>assessment$fit$opt$par</code>
+(<code>gradient</code>), its maximum absolute value (<code>max_gradient</code>), the maximum over
+parameters not held at a bound (<code>max_gradient_kkt</code>) and the names of the
+held parameters (<code>kkt_masked</code>), as in <code><a href="opal_check.html">opal_check()</a></code>'s metrics. Objects
+fitted with older versions of opal lack the last four.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -274,6 +282,12 @@ Without <code>start</code>, the first pass starts from the object's starting val
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$max_gradient</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.005092769</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$max_gradient_kkt</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.005092769</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$kkt_masked</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> character(0)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $metrics$positive_hessian</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
@@ -351,10 +365,10 @@ Without <code>start</code>, the first pass starts from the object's starting val
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $checked_at</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-05 05:29:40 UTC"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-05 05:58:43 UTC"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $payload_id</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "4b52f3aae2da75b9318d276fa0d25e91"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "bcf4c9a4294a5a4729a7697926c651e3"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

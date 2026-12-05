@@ -87,6 +87,12 @@ fit$validation$fit
 #> $metrics$max_gradient
 #> [1] 7.327638e-12
 #> 
+#> $metrics$max_gradient_kkt
+#> [1] 7.327638e-12
+#> 
+#> $metrics$kkt_masked
+#> character(0)
+#> 
 #> $metrics$positive_hessian
 #> [1] TRUE
 #> 
@@ -163,10 +169,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-05 05:32:04 UTC"
+#> [1] "2026-12-05 06:01:05 UTC"
 #> 
 #> $payload_id
-#> [1] "e1fe076f87bc4c3d2289afaab8344ef4"
+#> [1] "527bf14a9c9bdf82714ef220e584bbfa"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]

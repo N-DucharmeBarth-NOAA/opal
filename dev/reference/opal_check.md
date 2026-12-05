@@ -73,7 +73,14 @@ checked for bounds and biology. MCMC checks also require at least two
 chains, finite R-hat and effective sample sizes within the thresholds,
 known sampler diagnostics, no divergences, and no maximum-tree-depth
 hits. Missing sampler diagnostics prevent a passing MCMC check, even if
-imported parameter draws are usable. Fit checks also warn when a zero
+imported parameter draws are usable. Fit metrics also report
+`max_gradient_kkt`, the maximum absolute gradient over the parameters
+not held at a bound, and `kkt_masked`, the names of the held parameters:
+those within `1e-8` of a bound with the gradient pointing out of the
+feasible region (positive at a lower bound, negative at an upper bound),
+where the optimum satisfies the Karush-Kuhn-Tucker conditions although
+the gradient is not zero. These are reported only: the check still
+passes or fails on `max_gradient`. Fit checks also warn when a zero
 likelihood lambda leaves an estimated parameter unidentified (for
 example `log_cpue_q` for an index with `lambdas$cpue = 0`), and list
 those cases in `metrics$lambda_identifiability`; this does not fail the
@@ -113,6 +120,12 @@ assessment$validation$fit$metrics
 #> 
 #> $max_gradient
 #> [1] 1.220261e-11
+#> 
+#> $max_gradient_kkt
+#> [1] 1.220261e-11
+#> 
+#> $kkt_masked
+#> character(0)
 #> 
 #> $positive_hessian
 #> [1] TRUE
