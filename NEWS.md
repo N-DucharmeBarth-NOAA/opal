@@ -1,5 +1,17 @@
 # opal 0.1.5
 
+- 2026/12/05 ([#185](https://github.com/N-DucharmeBarth-NOAA/opal/issues/185)):
+  `opal_obj()` and `opal_update()` gain `phases` (default `NULL`), a
+  phased-estimation setting stored on the object like `map`: either
+  cumulative phase numbers per element (ADMB-style; parameters left out are
+  in phase 1) or explicit per-phase sets of free elements. It is validated
+  against the parameters, map and random effects (shape, map pattern, shared
+  map levels, contiguous phases, a last phase that estimates everything,
+  random effects only in the last phase), printed by `summary()`, saved with
+  the object, and, like `control`, not part of the model identity, so
+  changing it keeps a fit. Not yet used by `opal_fit()`, which still
+  estimates everything at once (#184).
+
 - 2026/12/05 ([#195](https://github.com/N-DucharmeBarth-NOAA/opal/issues/195)):
   `opal_fit()` gains `verbose` (default `getOption("opal.verbose", 0L)`,
   silent as before). At `1` it reports, through `message()`, one line per

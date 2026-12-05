@@ -15,7 +15,8 @@ opal_update(
   makeadfun_args,
   priors,
   metadata,
-  lambdas
+  lambdas,
+  phases
 )
 }
 \arguments{
@@ -28,6 +29,9 @@ opal_update(
 \item{metadata}{Named metadata to merge.}
 
 \item{lambdas}{Optional replacement for \code{data$lambdas}.}
+
+\item{phases}{Optional replacement for the phased-estimation setting, as
+in \code{\link[=opal_obj]{opal_obj()}}; \code{NULL} removes it.}
 }
 \value{
 An updated \code{opal_obj}; the input object is not modified.
@@ -40,8 +44,8 @@ Defaults are resolved again when their upstream configuration changes.
 \details{
 Changes to data, priors, lambdas, parameters, maps, random effects, bounds, or RTMB
 construction settings clear dependent fits, posteriors, diagnostics, and
-projections. Metadata is merged, and optimiser controls can change without
-invalidating results. A supplied map is retained unless explicitly replaced;
+projections. Metadata is merged, and optimiser controls and \code{phases} can
+change without invalidating results. A supplied map is retained unless explicitly replaced;
 check its dimensions when changing parameter structure.
 }
 \examples{

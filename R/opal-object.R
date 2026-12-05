@@ -210,6 +210,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     .opal_validate_named_list(x[[name]], name)
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   .validate_growth_options(
     x$data$n_age, x$data$A1,
     log_k_mult = x$parameters$log_k_mult,
@@ -305,6 +306,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param model Optional bundled configuration name for [get_parameters()].
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #' @param metadata Named user metadata.
+#' @param phases Optional phased-estimation setting, stored like `map`:
+#'   `NULL` (the default) estimates everything in one phase. Not yet used by
+#'   [opal_fit()]. See Details.
 #' @return An `opal_obj`. Construction never optimises or samples.
 #' @details
 #' Use one object throughout the workflow: construct, optionally build, fit,
@@ -312,6 +316,28 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' from fit and MCMC checks. Results live in `$fit`, `$mcmc`, `$validation`, and
 #' `$derived`; labels live in `$provenance$metadata`. Use [opal_update()] to
 #' change configuration rather than assigning directly to scientific fields.
+#'
+#' `phases` says in which estimation phases each element the map estimates is
+#' free, in one of two forms:
+#' * Cumulative (ADMB-style): a named list shaped like `map`, holding for each
+#'   estimated element a positive whole number `k` (held at its current value
+#'   in phases `1, ..., k - 1`, estimated from phase `k` on) and `NA` where the
+#'   map fixes the element. Parameters left out are in phase 1, so
+#'   `list(rdev_y = 2)` estimates the recruitment deviations in phase 2 only.
+#' * Explicit phase sets: an unnamed list with one entry per phase, each a
+#'   named list shaped like `map` holding `TRUE` where the element is free in
+#'   that phase, `FALSE` where it is held and `NA` where the map fixes it.
+#'   Parameters left out of a phase are free in it. This form can hold a
+#'   parameter fixed in a middle phase.
+#'
+#' Phase numbers run from 1 without gaps and every phase frees at least one
+#' element. Elements sharing a map level are in the same phases. The last
+#' phase estimates every element the map estimates, so the reported optimum is
+#' for the full model; fix elements meant to stay fixed in `map`. Random-effect
+#' parameters are free only in the last phase, and then in all their estimated
+#' elements. `phases` is an optimisation setting, like `control`: it is not part
+#' of the model's identity, and changing it with [opal_update()] keeps a fit.
+#' It is checked against the parameters and map once both are resolved.
 #' @family assessment workflow
 #' @export
 #' @examples
@@ -320,7 +346,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' summary(x)
 opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                      bounds = NULL, control = NULL, model = NULL,
-                     makeadfun_args = list(), metadata = list()) {
+                     makeadfun_args = list(), metadata = list(), phases = NULL) {
   data <- .opal_sanitize_tables(data)
   if (get_lambdas(data)$penalty < 1) {
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
@@ -330,7 +356,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
     data = data, parameters = parameters, map = map, random = random,
-    bounds = bounds, control = control, makeadfun_args = makeadfun_args,
+    bounds = bounds, control = control, phases = phases, makeadfun_args = makeadfun_args,
     configuration = list(model = model, origins = list(
       parameters = if (is.null(parameters)) "unresolved" else "supplied",
       map = if (is.null(map)) "unresolved" else "supplied",
@@ -434,6 +460,7 @@ opal_build <- function(x, silent = TRUE) {
     x$configuration$origins$map <- "default"
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
   if (is.null(x$bounds)) {
     x$bounds <- get_bounds(object, x$parameters)
@@ -504,7 +531,8 @@ summary.opal_obj <- function(object, ...) {
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
-    attempts = length(object$mcmc_history), metadata = object$provenance$metadata),
+    attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
+    phases = .opal_phases_summary(object)),
     class = c("summary.opal_obj", "list"))
 }
 
@@ -515,6 +543,7 @@ print.summary.opal_obj <- function(x, ...) {
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   cat("Fit check:", x$checks$fit, " | MCMC check:", x$checks$mcmc, "\n")
+  .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
     cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")
     if (x$mcmc$predates_fit) cat("MCMC predates the current optimisation.\n")
