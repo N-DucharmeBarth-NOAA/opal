@@ -12,6 +12,18 @@
   `.opal_optimise()` is split into named steps (start, passes, Newton
   polish, attach and check), with no change in behaviour.
 
+- 2026/12/05 ([#200](https://github.com/N-DucharmeBarth-NOAA/opal/issues/200)):
+  When `chol()` fails on a Hessian, `opal_check()` and the Newton steps of
+  `opal_fit(newton_steps = )` confirm with `eigen()` on its symmetric part
+  before treating it as not positive definite: it is positive definite if
+  the smallest eigenvalue exceeds `n * .Machine$double.eps` times the largest
+  absolute eigenvalue, and the Newton step is then taken from the
+  eigendecomposition. Ubuntu 22.04's OpenBLAS 0.3.20 makes `chol()` fail on
+  positive-definite matrices when it runs its "Cooperlake" kernels (e.g. on
+  Intel Xeon 6973P-C CI runners), which failed `opal_check()` on the bundled
+  Opakapaka fit and stopped its Newton steps. Where `chol()` works, results
+  are unchanged (`eigen()` is not called).
+
 - 2026/12/04 ([#178](https://github.com/N-DucharmeBarth-NOAA/opal/issues/178)):
   `opal_fit()` gains `newton_steps` (default `0`, no change): after the
   `nlminb()` passes, up to that many Newton steps with RTMB's exact Hessian,
