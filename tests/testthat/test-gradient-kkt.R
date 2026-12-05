@@ -31,7 +31,7 @@ test_that("opal_fit() stores the gradient at the final point", {
   fitted <- opal_fit(small_opal_object(), check = FALSE)
   record <- fitted$fit$diagnostics$optimisation
   expect_identical(names(record), c("n_passes", "passes", "gradient", "max_gradient",
-                                    "max_gradient_kkt", "kkt_masked"))
+                                    "max_gradient_kkt", "kkt_masked", "elapsed"))
   par <- fitted$fit$opt$par
   expect_identical(names(record$gradient), names(par))
   expect_equal(record$gradient,

@@ -154,9 +154,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   run <- .opal_optimise_passes(object, start$par, x$bounds, effective_control, n_passes,
                                verbose)
   polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
+  # Up to here: building, the passes and the polish; not attaching or checking.
+  elapsed <- list(passes = run$elapsed, total = proc.time()[["elapsed"]] - started)
   x <- .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
                              run$passes, polished$newton, check, check_args,
-                             start = start)
+                             start = start, elapsed = elapsed)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
 }
@@ -286,8 +288,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 .opal_optimise_polish <- function(object, opt, bounds, newton_steps,
                                   verbose = 0L) {
   if (newton_steps <= 0L) return(list(opt = opt, newton = NULL))
+  polish_started <- proc.time()[["elapsed"]]
   newton <- .opal_newton_polish(object, opt$par, bounds$lower,
                                 bounds$upper, max_steps = newton_steps)
+  newton$elapsed <- proc.time()[["elapsed"]] - polish_started
   if (newton$steps > 0L) {
     opt$par <- newton$par
     opt$objective <- newton$objective
@@ -320,7 +324,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # Attaches the optimum with its optimisation record (including the gradient
 # at the final point, from `object`), then runs opal_check().
 .opal_optimise_attach <- function(x, object, opt, control, n_passes, passes,
-                                  newton, check, check_args, start = NULL) {
+                                  newton, check, check_args, start = NULL,
+                                  elapsed = NULL) {
   x$control <- control
   optimisation <- list(n_passes = n_passes, passes = passes)
   if (isTRUE(start$supplied)) optimisation$start <- start[c("label", "par")]
@@ -331,6 +336,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   optimisation$gradient <- gradient
   optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")] <-
     .opal_kkt_gradient(opt$par, gradient, x$bounds$lower, x$bounds$upper)
+  if (!is.null(elapsed)) optimisation$elapsed <- elapsed
   x <- opal_attach_fit(x, opt, check = FALSE,
                        diagnostics = list(optimisation = optimisation))
   if (check) x <- .opal_run_check(x, "fit", check_args)

@@ -12,7 +12,11 @@ fit_messages <- function(expr) {
 }
 
 fit_result <- function(x) {
-  list(opt = x$fit$opt, optimisation = x$fit$diagnostics$optimisation,
+  # Elapsed times (#182) are measurements, not results: left out.
+  optimisation <- x$fit$diagnostics$optimisation
+  optimisation$elapsed <- NULL
+  if (!is.null(optimisation$newton)) optimisation$newton$elapsed <- NULL
+  list(opt = x$fit$opt, optimisation = optimisation,
        control = x$control, last_par_best = x$fit$last_par_best)
 }
 

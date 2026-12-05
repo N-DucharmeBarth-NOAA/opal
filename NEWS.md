@@ -1,5 +1,14 @@
 # opal 0.1.5
 
+- 2026/12/05 ([#182](https://github.com/N-DucharmeBarth-NOAA/opal/issues/182)):
+  `opal_fit()` stores elapsed times in seconds in
+  `x$fit$diagnostics$optimisation$elapsed`: one per `nlminb()` pass
+  (`passes`, the timing `verbose` already measures, #195) and a `total` from
+  the start of the call to the end of the Newton polish (building the
+  objective included; attaching and `opal_check()` not). The Newton record
+  gains its own `elapsed`. Times are machine-dependent and not part of the
+  fit identity; the optimiser's path is unchanged.
+
 - 2026/12/05 ([#183](https://github.com/N-DucharmeBarth-NOAA/opal/issues/183)):
   `opal_fit()` stores the gradient at the final point (after any Newton
   steps), named like `fit$opt$par`, in `x$fit$diagnostics$optimisation`,
