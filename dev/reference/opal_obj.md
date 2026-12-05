@@ -117,8 +117,8 @@ all their estimated elements. `phases` is an optimisation setting, like
 keeps a fit. It is checked against the parameters and map once both are
 resolved.
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
-fits the phases in turn; see its Details. Phased fits of models with
-random effects are not yet supported.
+fits the phases in turn, with random effects in the last phase only; see
+its Details.
 
 ## See also
 

@@ -241,8 +241,23 @@ its `elapsed` times (`build`, building the phase's objective; `passes`;
 `total`). At `verbose >= 1` a line names each phase's free parameters.
 With one phase (`phases` `NULL`,
 [`list()`](https://rdrr.io/r/base/list.html) or all ones) the fit and
-its record are as without `phases`. Phased fits of models with random
-effects are not yet supported.
+its record are as without `phases`.
+
+Random-effect parameters are estimated only in the last phase, where the
+fit uses the Laplace approximation as a one-phase fit does. In earlier
+phases they are held at the object's values (the starting values, e.g.
+zero deviations, or a fitted object's), so those phases are fixed-effect
+fits and their `objective` is the joint objective at the held random
+effects, not the Laplace marginal of the last phase. Put parameters that
+the random effects' distribution depends on (such as `log_sigma_r` for
+`rdev_y`) in the last phase with the random effects. In an earlier phase
+they would be estimated from the held deviations and whatever else uses
+them (in opal, the recruitment bias correction and fixed-effect
+deviations such as `init_rdev_a`), not from the variability of the
+random effects; with nothing else informing them they go to their lower
+bound. With random effects, `par` and `active` cover the fixed effects
+only, like `assessment$fit$opt$par`, and the last phase's gradient
+fields are those of the final point.
 
 Elapsed times in seconds are stored in
 `assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything
@@ -302,10 +317,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -346,10 +361,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746106
+#> [1] 0.09746117
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704807e-10
 #> 
 #> 
 #> 
@@ -362,7 +377,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "2285177b8c676f79af109ab2140b069c"
+#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
 #> 
 #> 
 #> $version
@@ -386,10 +401,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-05 21:44:13 UTC"
+#> [1] "2026-12-05 21:48:59 UTC"
 #> 
 #> $payload_id
-#> [1] "6ca429950f13175fdaa2439170bf7057"
+#> [1] "da6ffab5151494a34483dc8e32c2b2cf"
 #> 
 # }
 ```

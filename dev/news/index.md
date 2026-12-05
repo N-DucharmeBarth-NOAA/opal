@@ -3,6 +3,18 @@
 ## opal 0.1.5
 
 - 2026/12/05
+  ([\#187](https://github.com/N-DucharmeBarth-NOAA/opal/issues/187)):
+  Phased fits (#186) of models with random effects: the random effects
+  are estimated in the last phase only, with the Laplace approximation
+  as in a one-phase fit; in earlier phases they are held at the object’s
+  values (the starting values, or a fitted object’s) on fixed-effect
+  tapes, so those phases’ objectives are joint objectives at the held
+  random effects. The error for phased random-effect models is removed.
+  The last phase’s gradient fields are taken from the final point rather
+  than from a second Laplace gradient. One-phase fits and fixed-effect
+  phasing are unchanged.
+
+- 2026/12/05
   ([\#186](https://github.com/N-DucharmeBarth-NOAA/opal/issues/186)):
   [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
   fits an `opal_obj` with more than one phase in `phases` (#185) phase
