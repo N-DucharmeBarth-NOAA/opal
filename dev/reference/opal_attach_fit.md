@@ -8,7 +8,13 @@ before retaining the point. For ordinary optimisation, use
 ## Usage
 
 ``` r
-opal_attach_fit(x, opt, check = TRUE, check_args = list())
+opal_attach_fit(
+  x,
+  opt,
+  check = TRUE,
+  check_args = list(),
+  diagnostics = list()
+)
 ```
 
 ## Arguments
@@ -29,6 +35,18 @@ opal_attach_fit(x, opt, check = TRUE, check_args = list())
 
   Named arguments passed to
   [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md).
+
+- diagnostics:
+
+  Named list of portable optimisation diagnostics stored as
+  `x$fit$diagnostics`, replacing any held by `x`. The default
+  [`list()`](https://rdrr.io/r/base/list.html) stores none.
+  [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+  stores its record here under `optimisation` (`n_passes`, `passes` and,
+  when they apply, `start` and `newton`); custom-optimiser workflows can
+  record timings, gradients or multi-start results the same way instead
+  of in provenance metadata. Diagnostics are not part of the fit
+  identity.
 
 ## Value
 

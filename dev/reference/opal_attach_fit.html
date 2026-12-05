@@ -60,7 +60,13 @@ the point. For ordinary optimisation, use <code><a href="opal_fit.html">opal_fit
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_attach_fit</span><span class="op">(</span><span class="va">x</span>, <span class="va">opt</span>, check <span class="op">=</span> <span class="cn">TRUE</span>, check_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_attach_fit</span><span class="op">(</span></span>
+<span>  <span class="va">x</span>,</span>
+<span>  <span class="va">opt</span>,</span>
+<span>  check <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  check_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  diagnostics <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -81,6 +87,16 @@ the point. For ordinary optimisation, use <code><a href="opal_fit.html">opal_fit
 
 <dt id="arg-check-args">check_args<a class="anchor" aria-label="anchor" href="#arg-check-args"></a></dt>
 <dd><p>Named arguments passed to <code><a href="opal_check.html">opal_check()</a></code>.</p></dd>
+
+
+<dt id="arg-diagnostics">diagnostics<a class="anchor" aria-label="anchor" href="#arg-diagnostics"></a></dt>
+<dd><p>Named list of portable optimisation diagnostics stored as
+<code>x$fit$diagnostics</code>, replacing any held by <code>x</code>. The default <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>
+stores none. <code><a href="opal_fit.html">opal_fit()</a></code> stores its record here under <code>optimisation</code>
+(<code>n_passes</code>, <code>passes</code> and, when they apply, <code>start</code> and <code>newton</code>);
+custom-optimiser workflows can record timings, gradients or multi-start
+results the same way instead of in provenance metadata. Diagnostics are
+not part of the fit identity.</p></dd>
 
 </dl></div>
     <div class="section level2">
