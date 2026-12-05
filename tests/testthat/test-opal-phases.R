@@ -340,3 +340,163 @@ test_that("phased fits of random-effect models are refused for now", {
   one <- fit_quiet(opal_update(x, phases = list()), check = FALSE)
   expect_identical(one$fit$opt, fit_quiet(x, check = FALSE)$fit$opt)
 })
+
+# Review of #206: map level order and names in the phase records ------------
+
+# small_opal_object() with par_sel (2 x 6, column-major) mapped by `levels`
+# (one per element, NA fixed) and optionally rdev_y by `rdev`. Its
+# selectivity is external, so par_sel does not change the objective: these
+# cases check the phase map, the layout and the records; the Opakapaka cases
+# below check that estimates land on the right elements.
+reordered_obj <- function(levels, lower, upper, phases = NULL, par_sel = NULL,
+                          rdev = NULL) {
+  x <- small_opal_object()
+  map <- x$map
+  map$par_sel <- factor(c(levels, rep(NA, 12L - length(levels))))
+  if (!is.null(rdev)) map$rdev_y <- factor(c(rdev, rep(NA, length(x$parameters$rdev_y) -
+                                                         length(rdev))))
+  parameters <- x$parameters
+  if (!is.null(par_sel)) parameters$par_sel[seq_along(par_sel)] <- par_sel
+  opal_obj(x$data, parameters, map, bounds = list(lower = lower, upper = upper),
+           phases = phases)
+}
+
+# Phase 1 of `phased` against a one-phase fit of the same model with the
+# held elements fixed by its map (`manual`, its own bounds): the same passes,
+# and the record's par/active/bounds on the right elements.
+expect_phase_one_matches <- function(phased, manual, n_held) {
+  fit <- fit_quiet(phased, check = FALSE, n_passes = 1L)
+  ref <- fit_quiet(manual, check = FALSE, n_passes = 1L)
+  p1 <- fit$fit$diagnostics$optimisation$phases[[1L]]
+  expect_identical(sum(!p1$active), n_held)
+  expect_identical(unname(p1$passes[[1L]]$par), unname(ref$fit$opt$par))
+  expect_identical(p1$passes[[1L]]$objective, ref$fit$opt$objective)
+  expect_identical(unname(p1$par[p1$active]), unname(ref$fit$opt$par))
+  start <- opal_rtmb(opal_build(phased), fresh = TRUE)$par
+  expect_identical(unname(p1$par[!p1$active]), unname(start[!p1$active]))
+  expect_phase_points(fit, start)
+  # Bounds subset on the right elements: the phase point is inside them.
+  b <- opal_build(phased)$bounds
+  expect_true(all(p1$par >= b$lower & p1$par <= b$upper))
+  fit
+}
+
+test_that("phase maps keep the map's level order (reordered levels)", {
+  # par_sel elements 1-3 have levels 2, 1, 3; elements 1 and 2 free first.
+  # Active order: log_B0, level 1 (element 2), level 2 (element 1), level 3.
+  lower <- c(13, 30, 20, 0.1)
+  upper <- c(22, 60, 55, 50)
+  phases <- list(par_sel = c(1, 1, 2, rep(NA, 9)))
+  for (par_sel in list(NULL, c(42, 42))) {
+    phased <- reordered_obj(c(2, 1, 3), lower, upper, phases, par_sel)
+    expect_identical(
+      opal:::.opal_phase_map(opal:::.opal_phase_sets(phased$phases, phased$parameters,
+                                                     phased$map)[[1L]],
+                             phased$parameters, phased$map)$par_sel,
+      factor(c(2, 1, NA, rep(NA, 9)), levels = c("1", "2")))
+    manual <- reordered_obj(c(2, 1, NA), lower[1:3], upper[1:3], NULL, par_sel)
+    fit <- expect_phase_one_matches(phased, manual, 1L)
+    p1 <- fit$fit$diagnostics$optimisation$phases[[1L]]
+    expect_identical(unname(p1$active), c(TRUE, TRUE, TRUE, FALSE))
+    # The explicit equivalent gives the same fit.
+    explicit <- list(list(par_sel = c(TRUE, TRUE, FALSE, rep(NA, 9))), list())
+    again <- fit_quiet(opal_update(phased, phases = explicit), check = FALSE, n_passes = 1L)
+    expect_identical(again$fit$opt, fit$fit$opt)
+    expect_identical(again$fit$diagnostics$optimisation$phases[[1L]]$par, p1$par)
+  }
+})
+
+test_that("phase maps keep the map's level order (shared levels)", {
+  # Levels 3, 3, 1, 1, 2, 2 on par_sel elements 1-6; levels 3 and 1 free
+  # first. Active order: log_B0, level 1, level 2, level 3.
+  lower <- c(13, 1, 0.1, 1)
+  upper <- c(22, 20, 10, 60)
+  phases <- list(par_sel = c(1, 1, 1, 1, 2, 2, rep(NA, 6)))
+  for (par_sel in list(c(40, 40, 5, 5, 1, 1), c(4, 4, 4, 4, 4, 4))) {
+    phased <- reordered_obj(c(3, 3, 1, 1, 2, 2), lower, upper, phases, par_sel)
+    manual <- reordered_obj(c(3, 3, 1, 1, NA, NA), lower[c(1, 2, 4)], upper[c(1, 2, 4)],
+                            NULL, par_sel)
+    fit <- expect_phase_one_matches(phased, manual, 1L)
+    p1 <- fit$fit$diagnostics$optimisation$phases[[1L]]
+    expect_identical(unname(p1$active), c(TRUE, TRUE, FALSE, TRUE))
+    explicit <- list(list(par_sel = c(rep(TRUE, 4), FALSE, FALSE, rep(NA, 6))), list())
+    again <- fit_quiet(opal_update(phased, phases = explicit), check = FALSE, n_passes = 1L)
+    expect_identical(again$fit$opt, fit$fit$opt)
+  }
+})
+
+# Opakapaka with par_sel's estimated elements (1, 3, 4, 12, 18) mapped to
+# `levels`, `values` as their starting values, the levels `first` free in
+# phase 1 (with init_rdev_a, log_B0, log_cpue_q) and the other par_sel levels
+# and rdev_y in phase 2; and the phase 1 model fitted on its own (`manual`:
+# par_sel's other levels and rdev_y fixed by its map, the phase's bounds).
+opaka_reordered_case <- function(levels, first, values = NULL) {
+  x <- opal_build(opaka_phases_obj())
+  estimated <- which(!is.na(x$map$par_sel))
+  level <- rep(NA_character_, length(x$map$par_sel))
+  level[estimated] <- as.character(levels)
+  map <- x$map
+  map$par_sel <- factor(level)
+  parameters <- x$parameters
+  if (!is.null(values)) parameters$par_sel[estimated] <- values
+  base <- opal_build(opal_obj(x$data, parameters, map))
+  phases <- list(par_sel = ifelse(is.na(level), NA, ifelse(level %in% first, 1, 2)),
+                 rdev_y = rep(2, length(parameters$rdev_y)))
+  phased <- opal_update(base, phases = phases)
+  sets <- opal:::.opal_phase_sets(phased$phases, phased$parameters, phased$map)
+  active <- opal:::.opal_phase_active(sets[[1L]], phased$parameters, phased$map)
+  manual_map <- map
+  manual_map$par_sel <- factor(ifelse(level %in% first, level, NA),
+                               levels = intersect(levels(map$par_sel), first))
+  manual_map$rdev_y <- factor(rep(NA, length(parameters$rdev_y)))
+  manual <- opal_obj(x$data, parameters, manual_map,
+                     bounds = list(lower = unname(base$bounds$lower[active]),
+                                   upper = unname(base$bounds$upper[active])))
+  list(phased = phased, manual = manual, n_held = sum(!active))
+}
+
+test_that("Opakapaka par_sel maps out of element order phase correctly", {
+  # Opakapaka's own map: elements 1, 3, 4, 12, 18 have levels 1, 3, 2, 4, 5,
+  # so freeing levels 3 and 2 (elements 3 and 4) first lists them in the
+  # opposite order to their positions. Unequal starts, then equal ones (a
+  # swap of the two would then pass any check on starting values).
+  start <- c(-0.4523274, -1.0670909, -1.8515694, -2.3168230, -1.5227950)
+  for (values in list(NULL, replace(start, 2:3, -1.5))) {
+    case <- opaka_reordered_case(c(1, 3, 2, 4, 5), c("3", "2"), values)
+    expect_phase_one_matches(case$phased, case$manual, 78L)
+  }
+  # Shared levels: elements 1 and 3 share level 3, elements 12 and 18 level 2;
+  # levels 3 and 1 free first. Starts unequal across the free levels, then
+  # equal.
+  for (values in list(c(-0.8, -0.8, -1.8, -2, -2), c(-1.2, -1.2, -1.2, -2, -2))) {
+    case <- opaka_reordered_case(c(3, 3, 1, 2, 2), c("3", "1"), values)
+    expect_phase_one_matches(case$phased, case$manual, 76L)
+  }
+})
+
+test_that("a phase's KKT record names elements as in the full layout", {
+  expect_identical(
+    opal:::.opal_kkt_gradient(c(a = 0, b = 1), c(1, 0), lower = c(0, 0),
+                              labels = c("rdev_y[2]", "log_B0"))$kkt_masked,
+    "rdev_y[2]")
+  # rdev_y[1] and rdev_y[2] estimated; only rdev_y[2] free in phase 1, started
+  # at 0.3 (where the recruitment penalty's gradient is about 0.8) inside a
+  # bound interval narrower than the KKT tolerance, so it is held there.
+  lower <- c(13, -1, 0.3 - 1e-10)
+  upper <- c(22, 1, 0.3 + 1e-10)
+  x <- small_opal_object()
+  parameters <- x$parameters
+  parameters$rdev_y[2] <- 0.3
+  map <- x$map
+  map$rdev_y <- factor(c(1, 2, rep(NA, length(x$parameters$rdev_y) - 2L)))
+  phases <- list(list(rdev_y = c(FALSE, TRUE, rep(NA, length(x$parameters$rdev_y) - 2L))),
+                 list())
+  phased <- opal_obj(x$data, parameters, map, bounds = list(lower = lower, upper = upper),
+                     phases = phases)
+  fit <- fit_quiet(phased, check = FALSE, n_passes = 1L)
+  p1 <- fit$fit$diagnostics$optimisation$phases[[1L]]
+  expect_identical(names(p1$active)[p1$active], c("log_B0", "rdev_y"))
+  expect_identical(p1$kkt_masked, "rdev_y[2]")
+  expect_gt(p1$max_gradient, 0.1)
+  expect_lt(p1$max_gradient_kkt, p1$max_gradient)
+})

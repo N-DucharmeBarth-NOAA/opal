@@ -404,14 +404,18 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # Raw and KKT-masked maximum absolute gradient, and the expanded names
 # (`name[i]` for vector parameters) of the masked components (issue #183).
-# The masked maximum is 0 when every component is masked.
+# The masked maximum is 0 when every component is masked. `labels` overrides
+# the names derived from `par` (a phase's free elements, named as in the full
+# layout).
 .opal_kkt_gradient <- function(par, gradient, lower = NULL, upper = NULL,
-                               tolerance = 1e-8) {
+                               tolerance = 1e-8, labels = NULL) {
   gradient <- as.vector(gradient)
   held <- .opal_kkt_held(par, gradient, lower, upper, tolerance)
   free <- abs(gradient[!held])
-  labels <- if (is.null(names(par))) as.character(seq_along(par)) else
-    .opal_expand_parameter_names(names(par))
+  if (is.null(labels)) {
+    labels <- if (is.null(names(par))) as.character(seq_along(par)) else
+      .opal_expand_parameter_names(names(par))
+  }
   list(max_gradient = max(abs(gradient)),
        max_gradient_kkt = if (length(free)) max(free) else 0,
        kkt_masked = labels[held])

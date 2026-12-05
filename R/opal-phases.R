@@ -220,8 +220,10 @@
 # phases ended; its passes, Newton polish, attachment and check are those of a
 # one-phase fit.
 
-# The map of one phase: held elements NA, map levels kept, so the phase's
-# active elements are a subset, in order, of the object's.
+# The map of one phase: held elements NA, the remaining map levels kept in
+# the map's own level order (RTMB orders a parameter's active elements by
+# level, not by position), so the phase's active elements are a subset, in
+# order, of the object's.
 .opal_phase_map <- function(set, parameters, map) {
   out <- if (is.null(map)) list() else map
   for (name in names(parameters)) {
@@ -229,9 +231,10 @@
     level <- if (is.null(map[[name]])) factor(seq_along(parameters[[name]])) else map[[name]]
     estimated <- !is.na(level)
     if (all(free[estimated])) next
-    level <- as.vector(level)
+    order <- levels(level)
+    level <- as.character(level)
     level[!free] <- NA
-    out[[name]] <- factor(level, levels = unique(stats::na.omit(level)))
+    out[[name]] <- factor(level, levels = intersect(order, level))
   }
   out
 }
@@ -248,6 +251,26 @@
     free <- tapply(set[[name]][keep], level[keep], all)
     as.vector(free[!is.na(free)])
   }), use.names = FALSE)
+}
+
+# TRUE when every element free in the phase maps to the same active element
+# on both tapes: element by element, the phase tape's active index i must be
+# the object's active index which(active)[i]. parList() of the index vectors
+# gives each element's index (held and map-fixed elements are not compared).
+.opal_phase_layout_matches <- function(object, phase_object, set, active) {
+  full <- object$env$parList(as.numeric(seq_along(object$par)))
+  phase <- phase_object$env$parList(as.numeric(seq_along(phase_object$par)))
+  positions <- which(active)
+  for (name in names(set)) {
+    free <- set[[name]]
+    if (!any(free)) next
+    i <- as.vector(phase[[name]])[free]
+    if (any(i != round(i)) || any(i < 1 | i > length(positions))) return(FALSE)
+    if (!identical(as.numeric(as.vector(full[[name]])[free]), as.numeric(positions[i]))) {
+      return(FALSE)
+    }
+  }
+  TRUE
 }
 
 # A fixed-effect tape for one phase, built as .opal_obj_make_runtime() builds
@@ -283,7 +306,8 @@
                                         .opal_phase_map(sets[[k]], x$parameters, x$map))
     if (!identical(names(phase_object$par), names(par)[active]) ||
         !isTRUE(all.equal(as.numeric(phase_object$par), as.numeric(par[active]),
-                          tolerance = 0))) {
+                          tolerance = 0)) ||
+        !.opal_phase_layout_matches(object, phase_object, sets[[k]], active)) {
       stop("Phase ", k, ": the phase's parameters do not match the model's layout.",
            call. = FALSE)
     }
@@ -293,7 +317,10 @@
                                  verbose)
     par[active] <- run$opt$par
     gradient <- as.vector(phase_object$gr(run$opt$par))
-    gradient_record <- .opal_kkt_gradient(run$opt$par, gradient, bounds$lower, bounds$upper)
+    # Named as in the full layout (rdev_y[2], not the phase's own rdev_y[1]).
+    gradient_record <- .opal_kkt_gradient(
+      run$opt$par, gradient, bounds$lower, bounds$upper,
+      labels = .opal_expand_parameter_names(names(par))[active])
     records[[k]] <- c(list(phase = k, free = free, n_free = sum(active),
                            par = par, active = stats::setNames(active, names(par)),
                            passes = run$passes,
