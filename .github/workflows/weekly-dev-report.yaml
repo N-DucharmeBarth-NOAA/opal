@@ -1,0 +1,88 @@
+name: Weekly development report
+
+on:
+  # GitHub Actions cron uses UTC:
+  # 10:00 UTC Sunday = 11:00 PM Sunday NZDT (UTC+13) / 10:00 PM Sunday NZST (UTC+12).
+  # Note: GitHub Actions only runs scheduled workflows from the default branch (main).
+  schedule:
+    - cron: '0 10 * * 0'
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'Start date (YYYY-MM-DD or ISO-8601 UTC). Leave blank for exact previous 7 days.'
+        required: false
+        default: ''
+        type: string
+      primary_branch:
+        description: 'Primary integration branch for detailed category/NEWS breakdown'
+        required: false
+        default: 'dev'
+        type: string
+      exclude_branches:
+        description: 'Comma-separated branches to exclude from branch summaries'
+        required: false
+        default: 'gh-pages'
+        type: string
+      discussion_category:
+        description: 'Discussion category if creating the rolling thread (falls back to first available)'
+        required: false
+        default: 'Announcements'
+        type: string
+      post_discussion:
+        description: 'Post the report as a comment on the rolling GitHub Discussion'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  discussions: write
+
+concurrency:
+  group: weekly-dev-report
+  cancel-in-progress: false
+
+jobs:
+  weekly-report:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout workflow ref with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch all remote branches
+        run: git fetch origin --prune "+refs/heads/*:refs/remotes/origin/*"
+
+      - name: Generate and post report
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_SINCE: ${{ inputs.since }}
+          INPUT_PRIMARY_BRANCH: ${{ inputs.primary_branch }}
+          INPUT_EXCLUDE_BRANCHES: ${{ inputs.exclude_branches }}
+          INPUT_DISCUSSION_CATEGORY: ${{ inputs.discussion_category }}
+          POST_DISCUSSION: ${{ github.event_name == 'schedule' || inputs.post_discussion == true }}
+        run: |
+          args=(
+            --primary-branch "${INPUT_PRIMARY_BRANCH:-dev}"
+            --exclude-branches "${INPUT_EXCLUDE_BRANCHES:-gh-pages}"
+            --discussion-category "${INPUT_DISCUSSION_CATEGORY:-Announcements}"
+            --out-md weekly-dev-report.md
+          )
+          if [ -n "${INPUT_SINCE}" ]; then
+            args+=(--since "${INPUT_SINCE}")
+          fi
+          if [ "${POST_DISCUSSION}" = "true" ]; then
+            args+=(--post-discussion)
+          fi
+          python3 .github/scripts/weekly-dev-report.py "${args[@]}"
+
+      - name: Upload report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-dev-report
+          path: weekly-dev-report.md
+          retention-days: 30
