@@ -20,6 +20,25 @@
   `.opal_optimise()` is split into named steps (start, passes, Newton
   polish, attach and check), with no change in behaviour.
 
+- 2026/12/05
+  ([\#200](https://github.com/N-DucharmeBarth-NOAA/opal/issues/200)):
+  When [`chol()`](https://rdrr.io/r/base/chol.html) fails on a Hessian,
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  and the Newton steps of `opal_fit(newton_steps = )` confirm with
+  [`eigen()`](https://rdrr.io/r/base/eigen.html) on its symmetric part
+  before treating it as not positive definite: it is positive definite
+  if the smallest eigenvalue exceeds `n * .Machine$double.eps` times the
+  largest absolute eigenvalue, and the Newton step is then taken from
+  the eigendecomposition. Ubuntu 22.04’s OpenBLAS 0.3.20 makes
+  [`chol()`](https://rdrr.io/r/base/chol.html) fail on positive-definite
+  matrices when it runs its “Cooperlake” kernels (e.g. on Intel Xeon
+  6973P-C CI runners), which failed
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  on the bundled Opakapaka fit and stopped its Newton steps. Where
+  [`chol()`](https://rdrr.io/r/base/chol.html) works, results are
+  unchanged ([`eigen()`](https://rdrr.io/r/base/eigen.html) is not
+  called).
+
 - 2026/12/04
   ([\#178](https://github.com/N-DucharmeBarth-NOAA/opal/issues/178)):
   [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)

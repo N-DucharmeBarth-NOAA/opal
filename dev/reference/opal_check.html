@@ -114,7 +114,11 @@ stage. Short MCMC smoke tests are not evidence of convergence.</p>
 positive-definite Hessian, parameter bounds, and finite non-negative numbers
 at age, plus the biological checks in <code><a href="opal_diagnose.html">opal_diagnose()</a></code>. Random-effect fits
 use a numerical Hessian of the marginal objective via <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">stats::optimHess()</a></code>;
-RTMB's exact Hessian is used for fixed-effect fits when available. Every retained
+RTMB's exact Hessian is used for fixed-effect fits when available. The
+Hessian is positive definite when <code><a href="https://rdrr.io/r/base/chol.html" class="external-link">chol()</a></code> succeeds or, if <code><a href="https://rdrr.io/r/base/chol.html" class="external-link">chol()</a></code> fails,
+when the smallest eigenvalue of its symmetric part exceeds
+<code>n * .Machine$double.eps</code> times the largest absolute eigenvalue (some BLAS
+builds make <code><a href="https://rdrr.io/r/base/chol.html" class="external-link">chol()</a></code> fail on positive-definite matrices). Every retained
 joint posterior draw is checked for bounds and biology. MCMC checks also
 require at least two chains, finite R-hat and effective
 sample sizes within the thresholds, known sampler diagnostics, no

@@ -62,19 +62,24 @@ numbers at age, plus the biological checks in
 [`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md).
 Random-effect fits use a numerical Hessian of the marginal objective via
 [`stats::optimHess()`](https://rdrr.io/r/stats/optim.html); RTMB's exact
-Hessian is used for fixed-effect fits when available. Every retained
-joint posterior draw is checked for bounds and biology. MCMC checks also
-require at least two chains, finite R-hat and effective sample sizes
-within the thresholds, known sampler diagnostics, no divergences, and no
-maximum-tree-depth hits. Missing sampler diagnostics prevent a passing
-MCMC check, even if imported parameter draws are usable. Fit checks also
-warn when a zero likelihood lambda leaves an estimated parameter
-unidentified (for example `log_cpue_q` for an index with
-`lambdas$cpue = 0`), and list those cases in
-`metrics$lambda_identifiability`; this does not fail the check. The
-record is stored in `x$validation[[scope]]`, including metrics,
-settings, and the identity of the checked result. These checks do not
-establish scientific adequacy of a model or projection scenario.
+Hessian is used for fixed-effect fits when available. The Hessian is
+positive definite when [`chol()`](https://rdrr.io/r/base/chol.html)
+succeeds or, if [`chol()`](https://rdrr.io/r/base/chol.html) fails, when
+the smallest eigenvalue of its symmetric part exceeds
+`n * .Machine$double.eps` times the largest absolute eigenvalue (some
+BLAS builds make [`chol()`](https://rdrr.io/r/base/chol.html) fail on
+positive-definite matrices). Every retained joint posterior draw is
+checked for bounds and biology. MCMC checks also require at least two
+chains, finite R-hat and effective sample sizes within the thresholds,
+known sampler diagnostics, no divergences, and no maximum-tree-depth
+hits. Missing sampler diagnostics prevent a passing MCMC check, even if
+imported parameter draws are usable. Fit checks also warn when a zero
+likelihood lambda leaves an estimated parameter unidentified (for
+example `log_cpue_q` for an index with `lambdas$cpue = 0`), and list
+those cases in `metrics$lambda_identifiability`; this does not fail the
+check. The record is stored in `x$validation[[scope]]`, including
+metrics, settings, and the identity of the checked result. These checks
+do not establish scientific adequacy of a model or projection scenario.
 
 ## See also
 
