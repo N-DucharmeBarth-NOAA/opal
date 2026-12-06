@@ -621,3 +621,41 @@ test_that("a phase's KKT record names elements as in the full layout", {
   expect_gt(p1$max_gradient, 0.1)
   expect_lt(p1$max_gradient_kkt, p1$max_gradient)
 })
+
+# opal_phases() (#188) ---------------------------------------------------------
+
+test_that("opal_phases() builds a cumulative phases list from parameter names", {
+  x <- opal_build(opaka_phases_obj())
+  phases <- opal_phases(x, par_sel = 2, rdev_y = 3)
+  expect_named(phases, c("par_sel", "rdev_y"))
+  expect_identical(dim(phases$par_sel), dim(x$parameters$par_sel))
+  expect_identical(is.na(as.vector(phases$par_sel)), as.vector(is.na(x$map$par_sel)))
+  expect_true(all(phases$par_sel[!is.na(phases$par_sel)] == 2L))
+  expect_identical(phases$rdev_y, rep(3L, 75L))
+  # Same phase sets as the hand-written list; opal_update() accepts it.
+  sets <- opal:::.opal_phase_sets(phases, x$parameters, x$map)
+  expect_length(sets, 3L)
+  expect_identical(sets, opal:::.opal_phase_sets(
+    c(opaka_phase(x, 2, "par_sel"), opaka_phase(x, 3, "rdev_y")), x$parameters, x$map))
+  y <- opal_update(x, phases = phases)
+  expect_identical(y$phases, phases)
+  expect_identical(y$identity, x$identity)
+  expect_identical(opal_phases(x), list())
+  expect_identical(opal_phases(x, log_B0 = 1)$log_B0, 1L)
+})
+
+test_that("opal_phases() rejects invalid input", {
+  x <- opal_build(opaka_phases_obj())
+  expect_error(opal_phases(opal_obj(opaka_quickstart_inputs()$data), log_B0 = 2),
+               "opal_build\\(\\) first")
+  expect_error(opal_phases(x, 2), "non-empty, unique names")
+  expect_error(opal_phases(x, absent = 2), "Unknown parameters: absent")
+  expect_error(opal_phases(x, par_sel = 0), "whole numbers of at least 1: par_sel")
+  expect_error(opal_phases(x, par_sel = 1.5), "whole numbers")
+  expect_error(opal_phases(x, par_sel = c(1, 2)), "whole numbers")
+  expect_error(opal_phases(x, log_h = 2), "`log_h` is fixed by the map")
+  expect_error(opal_phases(x, par_sel = 3), "contiguous from 1")
+  r <- small_opal_object(random = TRUE)
+  expect_error(opal_phases(r, log_B0 = 2), "`rdev_y` can be free only in the last phase")
+  expect_identical(opal_phases(r, rdev_y = 2)$rdev_y, rep(2L, length(r$parameters$rdev_y)))
+})

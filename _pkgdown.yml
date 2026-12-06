@@ -59,6 +59,7 @@ articles:
       - quickstart
       - opakapaka-fit-review
       - assessment-tools
+      - phased-estimation
       - seasonal-cpue-impact
       - projections
   - title: Case studies
@@ -75,6 +76,7 @@ reference:
       - opal_fit
       - opal_jitter
       - opal_multistart
+      - opal_phases
       - opal_update
       - opal_attach_fit
       - opal_mcmc
