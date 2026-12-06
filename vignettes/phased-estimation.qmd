@@ -239,14 +239,18 @@ approximation, as a one-phase fit does. Two consequences:
   would not be estimated from the variability of the deviations.
 
 The Opakapaka recruitment deviations as random effects, with `log_sigma_r`
-estimated (it is fixed in the quickstart map). This fit takes about a
-minute:
+estimated (it is fixed in the quickstart map). The quickstart's starting
+deviations are not zero (they come from the SS3 reference model), so they
+are set to zero here, the usual start for random effects. This fit takes
+about a minute:
 
 ```{r}
 #| label: random
 map <- inputs$map
 map$log_sigma_r <- NULL
-random <- opal_build(opal_obj(inputs$data, inputs$parameters, map, random = "rdev_y"))
+parameters <- inputs$parameters
+parameters$rdev_y[] <- 0
+random <- opal_build(opal_obj(inputs$data, parameters, map, random = "rdev_y"))
 random <- opal_update(random, phases = opal_phases(random, log_sigma_r = 2, rdev_y = 2))
 fit_random <- opal_fit(random, check = FALSE)
 records <- fit_random$fit$diagnostics$optimisation$phases
