@@ -48,3 +48,28 @@ test_that("stored IO yellowfin fits are the multi-start's selected minima", {
   expect_identical(ms$arm_b$bridge$model, models)
   expect_named(ms$hours, c("multistart", "arm_b"))
 })
+
+test_that("the article cache reports the saved IO yellowfin optima", {
+  extdata <- function(file) system.file("extdata", file, package = "opal")
+  ms <- readRDS(extdata("io_yft_multistart.rds"))
+  cache <- readRDS(extdata("io_yft_vignette_cache.rds"))$multistart
+
+  for (nm in names(ms$models)) {
+    expect_identical(cache$tables[[nm]]$table, ms$models[[nm]]$table, info = nm)
+    expect_identical(cache$tables[[nm]]$minima, ms$models[[nm]]$minima, info = nm)
+  }
+  expect_identical(cache$np_free, ms$np_free)
+  expect_identical(cache$arm_b$bridge, ms$arm_b$bridge)
+  # Every minimum of LEN, AGE and AGE-SF, and AGE-SF-NP's refitted free fit
+  for (nm in c("LEN", "AGE", "AGE-SF")) {
+    for (k in ms$models[[nm]]$minima$minimum) {
+      o <- cache$optima[[paste(nm, "minimum", k)]]
+      expect_false(is.null(o), info = paste(nm, k))
+      expect_equal(o$objective, ms$models[[nm]]$optima[[paste0("minimum_", k)]]$objective)
+      # The report at the optimum: B0 as in the multi-start table
+      expect_equal(o$B0, ms$models[[nm]]$minima$B0[k], tolerance = 1e-8)
+    }
+  }
+  np <- cache$optima[[paste("AGE-SF-NP", ms$np_free)]]
+  expect_equal(np$objective, ms$models$`AGE-SF-NP`$optima[[ms$np_free]]$objective)
+})

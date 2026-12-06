@@ -5,7 +5,7 @@
 #
 # Read by vignettes/io-yft-ss3-comparison.qmd. Run from the package root
 # after generate-io-yft-fits.R, or after any change to opal's model code
-# (about a minute: one model build per entry).
+# (a few minutes: one model build per entry and per saved optimum).
 pkgload::load_all()
 source("data-raw/io-yft-setup.R")
 
@@ -75,7 +75,40 @@ extract <- function(x, par = NULL) {
     fit = fit)
 }
 
-age_sf <- io_yft_inputs()$`AGE-SF`
+# The optima saved by generate-io-yft-fits.R's multi-starts, each reported
+# once at its saved parameters (no optimisation): spawning biomass and
+# static depletion, recruitment deviations, selectivity at age by fishery,
+# and the weighted likelihood components. Every minimum of LEN, AGE and
+# AGE-SF; for AGE-SF-NP, whose free fits mostly stop with nlminb() code 1
+# and so form no minimum, the free fit that was refitted and the lowest
+# end point of each other region (from AGE's second minimum and from SS3's
+# solution).
+inputs <- io_yft_inputs()
+multistart <- readRDS(file.path("inst", "extdata", "io_yft_multistart.rds"))
+report_optimum <- function(nm, optimum) {
+  i <- inputs[[nm]]
+  bounds <- if (nm == "LEN") NULL else io_yft_age_bounds(optimum$parameters, i$map)
+  x <- opal_obj(i$data, optimum$parameters, i$map, bounds = bounds)
+  object <- opal_rtmb(x, fresh = TRUE)
+  stopifnot(identical(names(object$par), names(optimum$par)),
+            abs(object$fn(optimum$par) - optimum$objective) < 1e-6)
+  m <- extract(x, optimum$par)
+  list(model = nm, start = optimum$start, objective = optimum$objective,
+       B0 = m$B0, nll_w = m$nll_w, trajectory = m$trajectory, rdev = m$rdev,
+       sel_age = m$sel_age, log_B0 = optimum$par[["log_B0"]])
+}
+np <- multistart$models$`AGE-SF-NP`
+np_starts <- unique(c(multistart$np_free, "age_minimum_2", "ss3"))
+optima <- c(
+  unlist(lapply(c("LEN", "AGE", "AGE-SF"), function(nm) {
+    o <- multistart$models[[nm]]$optima
+    stats::setNames(lapply(o, function(opt) report_optimum(nm, opt)),
+                    paste(nm, sub("minimum_", "minimum ", names(o))))
+  }), recursive = FALSE),
+  stats::setNames(lapply(np_starts, function(st) report_optimum("AGE-SF-NP", np$optima[[st]])),
+                  paste("AGE-SF-NP", np_starts)))
+
+age_sf <- inputs$`AGE-SF`
 models <- list(
   # The article's model
   age_sf = read_fit("io_yft_age_sf_fit.rds"),
@@ -93,11 +126,27 @@ cache <- list(
   models = lapply(models, extract),
   # The article's bridge table (generate-io-yft-fits.R)
   bridge = readRDS(file.path("inst", "extdata", "io_yft_bridge.rds")),
+  # The multi-starts (generate-io-yft-fits.R): one row per start and per
+  # minimum for each model and for the comparison arm, the fitting hours of
+  # each arm, and the reports of the saved optima
+  multistart = list(
+    tables = lapply(multistart$models, function(m) list(table = m$table, minima = m$minima)),
+    arm_b = list(bridge = multistart$arm_b$bridge,
+                 tables = lapply(multistart$arm_b$models, function(m)
+                   list(table = m$table, minima = m$minima))),
+    np_free = multistart$np_free, hours = multistart$hours,
+    settings = multistart$settings, machine = lapply(multistart$models, `[[`, "machine"),
+    optima = optima),
   # What the article checks its inline AGE-SF inputs against
   inputs_fingerprint = io_yft_fingerprint(age_sf$data, age_sf$parameters, age_sf$map))
 
 saveRDS(cache, file.path("inst", "extdata", "io_yft_vignette_cache.rds"),
         compress = "xz", version = 3L)
+for (nm in names(optima)) {
+  o <- optima[[nm]]
+  cat(sprintf("%-26s objective %.4f, B0 %.4g, terminal depletion %.3f\n", nm,
+              o$objective, o$B0, o$trajectory$static_dep[n_ts]))
+}
 for (nm in names(cache$models)) {
   m <- cache$models[[nm]]
   cat(sprintf("%-8s objective %.4f, B0 %.4g, terminal depletion %.3f\n", nm,
