@@ -521,8 +521,11 @@ b <- setNames(seq_len(nrow(br)), br$model)
 
 # Multiple minima {#sec-minima}
 
-The likelihood of the age-based fits has more than one minimum, so where an
-optimisation ends can depend on where it starts, and even on the R version
+Here a fit's *objective* is the value `nlminb()` minimises: the negative
+log-likelihood, priors and penalties included. A smaller objective is a
+better fit, and a model's *best minimum* is the one with the smallest
+objective. The objective of the age-based fits has more than one minimum,
+so where an optimisation ends can depend on where it starts, and even on the R version
 or the CPU (`nlminb()` takes a slightly different path). AGE-SF was first
 fitted under R 4.5.2. Refitted under R 4.6.2 from AGE's estimates, it
 stopped at a different, worse optimum, because AGE itself had landed in a
@@ -535,13 +538,13 @@ that perturb `log_B0` (by up to ±`r ms$settings$jitter_scale[["log_B0"]]`)
 and every free selectivity parameter (by up to
 ±`r ms$settings$jitter_scale[["par_sel"]]`). Each start is fitted with two
 `nlminb()` passes and up to five Newton steps, and each model keeps its
-lowest-objective fit that passes `opal_check()`; the next model starts from
-it. Nothing below is refitted: every figure reports the optima the
+best fit (smallest objective) that passes `opal_check()`; the next model
+starts from it. Nothing below is refitted: every figure reports the optima the
 generator saved.
 
 ```{r}
 #| label: minima-table
-#| tbl-cap: "Where the starts end. Minima are the distinct end points of the fits that converged (`nlminb()` code 0), grouped by objective (within 1e-4), with the number of starts reaching each and its objective above the model's lowest. AGE-SF-NP's other end points are described below."
+#| tbl-cap: "Where the starts end. Minima are the distinct end points of the fits that converged (`nlminb()` code 0), grouped by objective (within 1e-4), with the number of starts reaching each and how much worse its objective is than the model's best minimum. AGE-SF-NP's other end points are described below."
 mt <- do.call(rbind, lapply(c("LEN", "AGE", "AGE-SF"), function(nm) {
   m <- ms$tables[[nm]]$minima
   data.frame(model = nm, starts = nrow(ms$tables[[nm]]$table), minimum = m$minimum,
@@ -551,7 +554,7 @@ mt <- do.call(rbind, lapply(c("LEN", "AGE", "AGE-SF"), function(nm) {
 }))
 knitr::kable(mt, digits = c(0, 0, 0, 0, 2, 2, 2, 3, 0), row.names = FALSE,
              col.names = c("Fit", "Starts", "Minimum", "Starts reaching it", "Objective",
-                           "Above lowest", "B0 / SS3 B0", "Terminal SSB / B0", "opal_check()"))
+                           "Objective worse than best by", "B0 / SS3 B0", "Terminal SSB / B0", "opal_check()"))
 ```
 
 ```{r}
@@ -576,22 +579,22 @@ np_tab <- ms$tables[["AGE-SF-NP"]]$table
 * **LEN** has one minimum: every start reaches it.
 * **AGE** has two. `r age_min$n_starts[1]` of
   `r nrow(ms$tables$AGE$table)` starts, SS3's solution among them, reach the
-  lower one; one jittered start reaches a second minimum
-  `r fmt(age_min$delta[2], 1)` higher, with a B0
+  best one; one jittered start reaches a second minimum whose objective is
+  worse by `r fmt(age_min$delta[2], 1)`, with a B0
   `r fmt(100 * (age_min$B0[2] / age_min$B0[1] - 1), 0)`% larger. This is
   where AGE ended when refitted under R 4.6.2.
 * **AGE-SF** has two, and which one a fit reaches depends on where AGE
-  ended. Every start near AGE's lower minimum, the jittered ones included,
-  reaches AGE-SF's lower minimum, the stored fit. Started from AGE's second
-  minimum (`r sf_second`), AGE-SF reaches a second minimum
-  `r fmt(sf_min$delta[2], 1)` higher, with a B0
+  ended. Every start near AGE's best minimum, the jittered ones included,
+  reaches AGE-SF's best minimum, the stored fit. Started from AGE's second
+  minimum (`r sf_second`), AGE-SF reaches a second minimum whose objective
+  is worse by `r fmt(sf_min$delta[2], 1)`, with a B0
   `r fmt(100 * (sf_min$B0[2] / sf_min$B0[1] - 1), 0)`% larger: the optimum
   of the R 4.6.2 refit.
 
 ```{r}
 #| label: minima-objective-b0
 #| fig-height: 4
-#| fig-cap: "End point of every start: objective above the model's lowest against B0, coloured by the minimum reached. Starts that did not converge (`nlminb()` code 1, AGE-SF-NP only) have no minimum. Points that reach the same minimum overlap."
+#| fig-cap: "End point of every start: how much worse its objective is than the model's best end point (0 = best; lower is better), against B0, coloured by the minimum reached. Starts that did not converge (`nlminb()` code 1, AGE-SF-NP only) have no minimum. Points that reach the same minimum overlap."
 st <- do.call(rbind, lapply(names(ms$tables), function(nm) {
   t <- ms$tables[[nm]]$table
   data.frame(model = factor(nm, names(ms$tables)), start = t$start, B0 = t$B0 / 1e6,
@@ -605,11 +608,11 @@ ggplot(st, aes(B0, delta, colour = minimum)) +
   expand_limits(y = c(0, 1)) +
   scale_colour_manual(values = c("minimum 1" = "#C2185B", "minimum 2" = "#1976D2",
                                  "none (code 1)" = "grey55"), name = NULL) +
-  labs(x = "B0 (million t)", y = "Objective above lowest")
+  labs(x = "B0 (million t)", y = "Objective minus best (lower is better)")
 ```
 
 **What separates AGE-SF's two minima.** Mostly the stock's scale.
-The second minimum's likelihood is worse by
+At the second minimum the weighted objective components are worse by
 `r fmt(d_sf[["length"]], 1)` in the length compositions and by
 `r fmt(d_sf[["prior"]], 1)` in the priors, and slightly better in the index
 (`r fmt(d_sf[["index"]], 1)`), the index size compositions
@@ -622,12 +625,12 @@ differs mainly for fisheries 8, 11, 12 and 13. The second minimum's spawning
 biomass is within `r fmt(ssb_vs(mn("AGE-SF", 2), ss3), 1)`% of SS3's on
 average, against `r fmt(ssb_vs(mn("AGE-SF", 1), ss3), 1)`% for the stored
 fit: SS3's estimate is close to opal's second minimum, which opal's
-likelihood, priors included, ranks lower.
+objective (priors included) rates worse.
 
 ```{r}
 #| label: minima-components
 #| fig-height: 3.5
-#| fig-cap: "Weighted likelihood components at the second minimum minus those at the first, for AGE and AGE-SF. Positive values are worse."
+#| fig-cap: "Weighted objective components at the second minimum minus those at the best minimum, for AGE and AGE-SF. Positive values are worse at the second minimum."
 comp <- rbind(data.frame(model = "AGE", component = names(d_age), diff = unname(d_age)),
               data.frame(model = "AGE-SF", component = names(d_sf), diff = unname(d_sf)))
 comp <- comp[comp$component != "penalty", ]
@@ -701,7 +704,7 @@ free fits (`r sum(np_tab$convergence != 0)` of `r nrow(np_tab)`) stop with
 along the flat directions, so `opal_multistart()` does not count them as a
 minimum: only fits with code 0 are grouped, and which fits return code 0
 depends on the CPU. The generator therefore refits the free fit with the
-lowest objective, whatever its code, holding the unidentified parameters
+best (smallest) objective, whatever its code, holding the unidentified parameters
 fixed (the bridge's AGE-SF-NP row). The end points fall into three regions:
 
 ```{r}
@@ -719,13 +722,14 @@ nt$delta <- nt$objective - min(nt$objective)
 nt$start[nt$start == ms$np_free] <- paste(nt$start[nt$start == ms$np_free], "(refitted)")
 knitr::kable(nt[, c("start", "n", "objective", "delta", "B0", "dep")],
              digits = c(0, 0, 2, 2, 2, 3), row.names = FALSE,
-             col.names = c("Lowest start", "Starts within 0.01", "Objective",
-                           "Above lowest", "B0 / SS3 B0", "Terminal SSB / B0"))
+             col.names = c("Best start in region", "Starts within 0.01", "Objective",
+                           "Objective worse than best by", "B0 / SS3 B0",
+                           "Terminal SSB / B0"))
 ```
 
-Started from SS3's solution, AGE-SF-NP stops at the worse optimum with the
-larger stock described above; started from AGE's second minimum, between
-the two.
+Started from SS3's solution, AGE-SF-NP stops at the optimum with the worst
+objective and the larger stock described above; started from AGE's second
+minimum, at an objective between the two.
 
 **Fitting the chain once.** For comparison, the generator also fits the
 chain as it was fitted before: LEN, AGE and AGE-SF-NP once each, from the
@@ -748,7 +752,7 @@ It stores the same fits for LEN, AGE and AGE-SF (AGE-SF-NP differs only
 along its flat directions) in
 `r fmt(ms$hours[["arm_b"]], 2)` hours of fitting rather than
 `r fmt(ms$hours[["multistart"]], 2)`, because AGE's start from SS3's
-solution happens to reach AGE's lower minimum. Only the full multi-start
+solution happens to reach AGE's best minimum. Only the full multi-start
 shows that AGE has a second minimum, and so that AGE-SF's result depends on
 which minimum AGE reaches.
 
@@ -960,8 +964,8 @@ dep_o <- last(opal_tr, "static_dep")
   than through it (up to 10% of spawning biomass at SS3's own parameters),
   four quarterly catchabilities rather than one, and unconstrained
   recruitment deviations. It also depends on which optimum each model is
-  in: opal's second AGE-SF minimum, which its likelihood ranks lower, is
-  close to SS3's estimate (see @sec-minima). Removing opal's priors as well
+  in: opal's second AGE-SF minimum, which opal's objective (priors
+  included) rates worse, is close to SS3's estimate (see @sec-minima). Removing opal's priors as well
   (AGE-SF-NP, SS3's configuration) changes the stock status little, but
   leaves some selectivity parameters unidentified.
 

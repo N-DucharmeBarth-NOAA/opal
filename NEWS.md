@@ -3,8 +3,8 @@
 - 2026/12/06 ([#192](https://github.com/N-DucharmeBarth-NOAA/opal/issues/192)):
   The IO yellowfin article (`io-yft-ss3-comparison`) gains a "Multiple
   minima" section: where the multi-start fits of #191 end for each model,
-  AGE's and AGE-SF's two minima (the second AGE-SF minimum, 23.4 worse in
-  objective, nearly matches SS3's stock size), what
+  AGE's and AGE-SF's two minima (AGE-SF's second minimum, whose objective
+  is worse by 23.4 than the best, nearly matches SS3's stock size), what
   separates them (likelihood components, spawning biomass and depletion,
   recruitment deviations, selectivity), AGE-SF-NP's end points along its
   unidentified directions, and the comparison with fitting the chain once.
