@@ -68,6 +68,11 @@ test_that("the article cache reports the saved IO yellowfin optima", {
       expect_equal(o$objective, ms$models[[nm]]$optima[[paste0("minimum_", k)]]$objective)
       # The report at the optimum: B0 as in the multi-start table
       expect_equal(o$B0, ms$models[[nm]]$minima$B0[k], tolerance = 1e-8)
+      # Weighted components as in the table (initial recruitment included)
+      # and adding up to the objective
+      expect_equal(o$nll_w[["recruitment"]], ms$models[[nm]]$minima$nll_recruitment[k],
+                   tolerance = 1e-8)
+      expect_equal(sum(o$nll_w), o$objective, tolerance = 1e-10)
     }
   }
   np <- cache$optima[[paste("AGE-SF-NP", ms$np_free)]]

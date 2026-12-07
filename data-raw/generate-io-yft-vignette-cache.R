@@ -93,6 +93,12 @@ report_optimum <- function(nm, optimum) {
   stopifnot(identical(names(object$par), names(optimum$par)),
             abs(object$fn(optimum$par) - optimum$objective) < 1e-6)
   m <- extract(x, optimum$par)
+  # extract()'s recruitment term leaves out the initial recruitment
+  # deviations; these reports include them, as the multi-start tables do, so
+  # that the weighted components add up to the objective
+  r <- object$report(optimum$par)
+  m$nll_w[["recruitment"]] <- m$nll_w[["recruitment"]] + sum(r$lp_init_rec_w)
+  stopifnot(abs(sum(m$nll_w) - optimum$objective) < 1e-6)
   list(model = nm, start = optimum$start, objective = optimum$objective,
        B0 = m$B0, nll_w = m$nll_w, trajectory = m$trajectory, rdev = m$rdev,
        sel_age = m$sel_age, log_B0 = optimum$par[["log_B0"]])
