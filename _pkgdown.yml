@@ -77,6 +77,8 @@ reference:
       - opal_jitter
       - opal_multistart
       - opal_phases
+      - opal_compare
+      - opal_phase_records
       - opal_update
       - opal_attach_fit
       - opal_mcmc

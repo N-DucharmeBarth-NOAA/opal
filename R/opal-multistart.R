@@ -406,27 +406,11 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
 
 .opal_multistart_table <- function(runs, labels) {
   summary_names <- unique(unlist(lapply(runs, function(r) names(r$summary))))
-  fits <- lapply(runs, `[[`, "fit")
-  records <- lapply(fits, function(fit) fit$validation$fit)
-  opt_value <- function(name, type) {
-    vapply(fits, function(fit) if (is.null(fit)) type[NA_integer_] else
-      as.vector(fit$fit$opt[[name]], typeof(type)), type)
-  }
-  metric <- function(name, type) {
-    vapply(records, function(record) {
-      value <- record$metrics[[name]]
-      if (length(value) == 1L) as.vector(value, typeof(type)) else type[NA_integer_]
-    }, type)
-  }
+  # The same columns as opal_compare(what = "fit") (#213).
+  columns <- .opal_fit_columns(lapply(runs, `[[`, "fit"))
   table <- data.frame(
     start = labels,
-    objective = opt_value("objective", numeric(1)),
-    convergence = opt_value("convergence", integer(1)),
-    max_gradient = metric("max_gradient", numeric(1)),
-    positive_hessian = metric("positive_hessian", logical(1)),
-    check_passed = vapply(records, function(record) {
-      if (is.null(record)) NA else isTRUE(record$passes)
-    }, logical(1)),
+    columns,
     elapsed = vapply(runs, `[[`, numeric(1), "elapsed"),
     minimum = NA_integer_,
     error = vapply(runs, `[[`, character(1), "error"),

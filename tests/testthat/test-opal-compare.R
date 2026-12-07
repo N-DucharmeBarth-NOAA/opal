@@ -1,0 +1,149 @@
+# opal_compare() and opal_phase_records() (#213).
+
+compare_fits <- local({
+  cached <- NULL
+  function() {
+    if (is.null(cached)) {
+      inputs <- opaka_quickstart_inputs()
+      x <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
+      # The default start ends at the higher Opakapaka minimum, the first
+      # benchmark jitter at the lower one (#199).
+      start <- opal_jitter(x, n = 1L, seed = 174L, include_start = FALSE)
+      phased <- opal_update(x, phases = opal_phases(x, par_sel = 2, rdev_y = 2))
+      cached <<- list(
+        x = x,
+        high = suppressWarnings(opal_fit(x, newton_steps = 5L)),
+        low = suppressWarnings(opal_fit(x, start = start, newton_steps = 5L)),
+        plain = suppressWarnings(opal_fit(x, check = FALSE)),
+        phased = suppressWarnings(opal_fit(phased, newton_steps = 5L)))
+    }
+    cached
+  }
+})
+
+test_that("opal_compare() tabulates fits and their checks", {
+  f <- compare_fits()
+  cmp <- opal_compare(high = f$high, low = f$low)
+  expect_s3_class(cmp, c("opal_comparison", "data.frame"))
+  expect_identical(cmp$fit, c("high", "low"))
+  expect_identical(cmp$objective, c(f$high$fit$opt$objective, f$low$fit$opt$objective))
+  expect_identical(cmp$delta[[2L]], 0)
+  expect_equal(cmp$delta[[1L]], 0.743, tolerance = 1e-3)
+  expect_identical(cmp$n_par, c(127L, 127L))
+  expect_identical(cmp$convergence, c(0L, 0L))
+  expect_identical(cmp$check_passed, c(TRUE, TRUE))
+  expect_identical(cmp$max_gradient,
+                   c(f$high$validation$fit$metrics$max_gradient,
+                     f$low$validation$fit$metrics$max_gradient))
+  expect_output(print(cmp), "<opal_comparison> 2 fits; reference: high")
+  # Unnamed fits and a list of fits.
+  expect_identical(opal_compare(f$high, f$low)$fit, c("fit_1", "fit_2"))
+  listed <- opal_compare(list(high = f$high, low = f$low))
+  expect_identical(listed, cmp)
+  # Only the fit columns; an unchecked fit has NA check columns.
+  fit_only <- opal_compare(a = f$plain, what = "fit")
+  expect_named(fit_only, c("fit", "objective", "delta", "n_par", "convergence",
+                           "max_gradient", "positive_hessian", "check_passed"))
+  expect_true(is.na(fit_only$check_passed) && is.na(fit_only$max_gradient))
+})
+
+test_that("opal_compare() diagnostics are NA where a fit lacks them", {
+  f <- compare_fits()
+  attached <- opal_attach_fit(f$x, f$high$fit$opt, check = FALSE)
+  d <- opal_compare(newton = f$high, plain = f$plain, phased = f$phased,
+                    attached = attached, what = "diagnostics")
+  expect_named(d, c("fit", "n_passes", "n_phases", "newton_steps", "newton_stopped",
+                    "max_gradient_opt", "max_gradient_kkt", "n_kkt_masked",
+                    "elapsed_build", "elapsed_total", "fn_evals", "gr_evals"))
+  expect_identical(d$n_passes, c(2L, 2L, 2L, NA))
+  expect_identical(d$n_phases, c(1L, 1L, 2L, NA))
+  expect_identical(d$newton_steps[c(2L, 4L)], c(NA_integer_, NA_integer_))
+  expect_identical(d$newton_stopped[[1L]], f$high$fit$diagnostics$optimisation$newton$stopped)
+  o <- f$high$fit$diagnostics$optimisation
+  expect_identical(d$max_gradient_opt[[1L]], o$max_gradient)
+  expect_identical(d$n_kkt_masked[[1L]], length(o$kkt_masked))
+  counts <- function(passes) colSums(do.call(rbind, lapply(passes, `[[`, "evaluations")))
+  expect_identical(c(d$fn_evals[[1L]], d$gr_evals[[1L]]), unname(counts(o$passes)))
+  # A phased fit's counts cover every phase's passes.
+  p <- f$phased$fit$diagnostics$optimisation
+  all <- unlist(lapply(p$phases, `[[`, "passes"), recursive = FALSE)
+  expect_identical(c(d$fn_evals[[3L]], d$gr_evals[[3L]]), unname(counts(all)))
+  expect_true(all(is.na(unlist(d[4L, -1L]))))
+})
+
+test_that("opal_compare(parameters = TRUE) names the largest difference", {
+  f <- compare_fits()
+  cmp <- opal_compare(high = f$high, low = f$low, again = f$high, parameters = TRUE)
+  expect_identical(cmp$max_abs_par_diff[c(1L, 3L)], c(0, 0))
+  expect_identical(cmp$largest_diff[c(1L, 3L)], c(NA_character_, NA_character_))
+  # The two minima differ most in opt$par's second selectivity parameter.
+  expect_identical(cmp$largest_diff[[2L]], "par_sel[2]")
+  expect_equal(cmp$max_abs_par_diff[[2L]], 0.58, tolerance = 0.01)
+  expect_identical(opal_compare(high = f$high, low = f$low, parameters = TRUE,
+                                reference = "low")$largest_diff[[1L]], "par_sel[2]")
+  # Different layouts error.
+  other <- small_opal_object()
+  other <- suppressWarnings(opal_fit(other, check = FALSE))
+  expect_error(opal_compare(high = f$high, other = other, parameters = TRUE),
+               "`other` and the reference `high` have different parameter layouts")
+})
+
+test_that("opal_compare() rejects bad input", {
+  f <- compare_fits()
+  expect_error(opal_compare(), "at least one")
+  expect_error(opal_compare(a = f$x), "`a` is not fitted")
+  expect_error(opal_compare(a = 1), "`a` is not an opal_obj")
+  expect_error(opal_compare(list(a = f$high, b = NULL)), "`b` is NULL")
+  expect_error(opal_compare(a = f$high, a = f$low), "unique")
+  expect_error(opal_compare(f$high, what = "other"), "`what`")
+  expect_error(opal_compare(f$high, what = c("fit", "phases")), "on its own")
+  expect_error(opal_compare(f$high, what = "phases", parameters = TRUE), "not used")
+  expect_error(opal_compare(f$high, reference = 2L), "`reference`")
+  expect_error(opal_compare(a = f$high, reference = "b"), "`reference`")
+})
+
+test_that("opal_phase_records() returns the stored phase records", {
+  f <- compare_fits()
+  stored <- f$phased$fit$diagnostics$optimisation$phases
+  r <- opal_phase_records(f$phased)
+  expect_s3_class(r, c("opal_phase_records", "data.frame"))
+  expect_identical(r$phase, 1:2)
+  expect_identical(r$objective, vapply(stored, `[[`, numeric(1), "objective"))
+  expect_identical(r$par, lapply(stored, `[[`, "par"))
+  expect_identical(r$active, lapply(stored, `[[`, "active"))
+  expect_identical(r$n_free, c(47L, 127L))
+  expect_identical(r$free[[1L]], "log_B0, log_cpue_q, init_rdev_a")
+  expect_identical(r$n_passes, c(2L, 2L))
+  held <- r$par[[1L]][!r$active[[1L]]]
+  start <- opal_rtmb(f$x, fresh = TRUE)$par
+  expect_identical(unname(held), unname(start[!r$active[[1L]]]))
+  expect_output(print(r), "<opal_phase_records> 2 phases")
+  expect_output(print(r), "list columns not shown: par, active")
+  # An unphased fit is one row describing the whole fit.
+  one <- opal_phase_records(f$high)
+  expect_identical(nrow(one), 1L)
+  expect_identical(one$objective, f$high$fit$opt$objective)
+  expect_identical(one$par[[1L]], f$high$fit$opt$par)
+  expect_true(all(one$active[[1L]]))
+  expect_identical(one$max_gradient, f$high$fit$diagnostics$optimisation$max_gradient)
+  expect_error(opal_phase_records(f$x), "not fitted")
+  # opal_compare(what = "phases") stacks the records.
+  stacked <- opal_compare(high = f$high, phased = f$phased, what = "phases")
+  expect_identical(stacked$fit, c("high", "phased", "phased"))
+  both <- rbind(one, r)
+  for (name in setdiff(names(stacked), "fit")) {
+    expect_identical(stacked[[name]], unclass(both)[[name]], info = name)
+  }
+  expect_output(print(stacked), "<opal_comparison> 2 fits")
+})
+
+test_that("opal_multistart()'s table uses the same columns as opal_compare()", {
+  f <- compare_fits()
+  starts <- opal_jitter(f$x, n = 1L, seed = 174L)
+  ms <- suppressWarnings(opal_multistart(f$x, starts, newton_steps = 5L, keep = "all"))
+  cmp <- opal_compare(ms$fits, what = "fit")
+  for (name in c("objective", "convergence", "max_gradient", "positive_hessian",
+                 "check_passed")) {
+    expect_identical(ms$table[[name]], cmp[[name]], info = name)
+  }
+})
