@@ -31,6 +31,7 @@ points into distinct minima, and returns the best fit."><meta property="og:image
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/quickstart.html">Quickstart Guide</a></li>
     <li><a class="dropdown-item" href="../articles/opakapaka-fit-review.html">Review an Opakapaka Fit</a></li>
     <li><a class="dropdown-item" href="../articles/assessment-tools.html">Assessment diagnostics and sensitivity analyses</a></li>
+    <li><a class="dropdown-item" href="../articles/phased-estimation.html">Phased Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/seasonal-cpue-impact.html">Seasonal CPUE correction: impact and rebuilding saved fits</a></li>
     <li><a class="dropdown-item" href="../articles/projections.html">Project a saved assessment</a></li>
     <li><a class="dropdown-item" href="../articles/io-yft-ss3-comparison.html">Indian Ocean yellowfin tuna: Cross model comparison with simulated truth and Stock Synthesis estimation model</a></li>
@@ -170,6 +171,7 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <code><a href="opal_jitter.html">opal_jitter()</a></code>,
 <code><a href="opal_mcmc.html">opal_mcmc()</a></code>,
 <code><a href="opal_obj.html">opal_obj()</a></code>,
+<code><a href="opal_phases.html">opal_phases()</a></code>,
 <code><a href="opal_posterior.html">opal_posterior()</a></code>,
 <code><a href="opal_project.html">opal_project()</a></code>,
 <code><a href="opal_report.html">opal_report()</a></code>,
@@ -200,9 +202,9 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_1   1832.41           0  2.46127e-12             TRUE         TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_2   1832.41           0  7.48535e-12             TRUE         TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  elapsed minimum  log_B0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.891       1 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.924       1 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.926       1 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.440       1 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.449       1 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.450       1 8.41163</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Selected fit: start jitter_2 (passes opal_check()) </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">result</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span></span></span>

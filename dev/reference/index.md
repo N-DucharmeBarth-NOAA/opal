@@ -15,6 +15,8 @@ Create, fit, sample, inspect, and save one portable assessment.
   : Jittered starting values for an Opal fit
 - [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
   : Fit an Opal assessment from several starting points
+- [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.md)
+  : Build a phased-estimation setting from parameter names
 - [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
   : Update an Opal model configuration
 - [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md)
