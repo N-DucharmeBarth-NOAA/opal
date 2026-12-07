@@ -85,7 +85,9 @@ fit_one <- opal_fit(assessment, newton_steps = 5L)
 opal_compare(`one phase` = fit_one, `two phases` = fit_phased, what = "fit")
 ```
 
-Both fits reach the same minimum here and pass the checks. Opakapaka does
+The objective is the negative log-likelihood, priors and penalties
+included, so a smaller objective is a better fit. Both fits reach the same
+minimum here and pass the checks. Opakapaka does
 not need phasing from its default starting values.
 
 ## What the fit records
@@ -102,7 +104,7 @@ records <- opal_phase_records(fit_phased)
 records
 ```
 
-Phase 1 fits fewer parameters, so it ends at a higher objective. Its
+Phase 1 fits fewer parameters, so it ends at a worse objective. Its
 objective is the full objective with the held parameters fixed, so it can
 be compared with the final one.
 
@@ -155,8 +157,8 @@ fixes them.
 
 ## The phase plan, like the start, picks the minimum
 
-The Opakapaka likelihood has two local minima, which differ mainly in one
-selectivity parameter. Which one a fit reaches depends on where it starts,
+The Opakapaka objective has two local minima, a better and a worse one,
+which differ mainly in one selectivity parameter. Which one a fit reaches depends on where it starts,
 and on the phase plan. `opal_multistart()` fits the model from several
 starts and groups the end points into minima. Here it runs the same
 jittered starts (the timing benchmark's) with and without phases:
@@ -179,17 +181,17 @@ data.frame(
 #| label: minima-counts
 #| include: false
 objectives <- c(ms_one$table$objective, ms_phased$table$objective)
-lowest <- min(objectives)
-gap <- max(objectives) - lowest
-at_lowest <- function(ms) sum(abs(ms$table$objective - lowest) < 1e-4)
+best <- min(objectives)
+gap <- max(objectives) - best
+at_best <- function(ms) sum(abs(ms$table$objective - best) < 1e-4)
 ```
 
-The two minima are `r round(gap, 3)` apart in negative log-likelihood. Of
-the `r length(starts)` starts, `r at_lowest(ms_one)` reach the lower minimum
-in one phase and `r at_lowest(ms_phased)` with selectivity held in phase 1.
+The worse minimum's objective is `r round(gap, 3)` above the better one's. Of the
+`r length(starts)` starts, `r at_best(ms_one)` reach the better minimum in
+one phase and `r at_best(ms_phased)` with selectivity held in phase 1.
 In this run, holding selectivity at its starting values while the scale,
 catchability and initial deviations adjust settles the fits in the basin of
-the higher minimum before selectivity is freed. Every fit passes its checks:
+the worse minimum before selectivity is freed. Every fit passes its checks:
 both minima are proper local minima. Phasing changes where a fit goes; it is
 not a remedy for local minima. A phase plan is one more way to start a fit,
 so compare plans and starts with `opal_multistart()` rather than trusting
@@ -202,12 +204,12 @@ ms_phased$minima[, c("minimum", "objective", "n_starts", "delta")]
 ```
 
 `opal_compare()` with `parameters = TRUE` shows where the two minima
-differ: the best multi-start fit is at the lower minimum, and the one-phase
-fit from the default start at the higher one.
+differ: the best multi-start fit is at the better minimum, and the
+one-phase fit from the default start at the worse one.
 
 ```{r}
 #| label: minima-parameters
-minima <- opal_compare(lower = ms_one$fit, higher = fit_one, parameters = TRUE)
+minima <- opal_compare(better = ms_one$fit, worse = fit_one, parameters = TRUE)
 minima[, c("fit", "objective", "delta", "max_abs_par_diff", "largest_diff")]
 ```
 
@@ -279,7 +281,7 @@ fit.
   the parameter vector at its end; `opal_compare()` puts fits side by side
   (with `what = "phases"`, their phases).
 * Phasing changes where a fit goes; it does not guarantee a better minimum,
-  and for Opakapaka it made the lower one harder to reach. Use it with
+  and for Opakapaka it made the better one harder to reach. Use it with
   `opal_multistart()` to compare where different plans and starts end.
 * Random effects are estimated in the last phase only, together with their
   hyperparameters.
