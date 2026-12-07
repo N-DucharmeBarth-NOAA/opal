@@ -1,5 +1,17 @@
 # opal 0.1.5
 
+- 2026/12/05 ([#188](https://github.com/N-DucharmeBarth-NOAA/opal/issues/188)):
+  New `opal_phases(x, ...)` builds a cumulative `phases` setting from
+  parameter names (`opal_phases(x, par_sel = 2, rdev_y = 3)`): each named
+  parameter's estimated elements in that phase, map-fixed elements `NA`,
+  other parameters in phase 1, checked against `x`. Pass it to
+  `opal_update(x, phases = )`. New article "Phased Estimation" fits
+  Opakapaka in phases: setting phases (`opal_phases()` and the explicit
+  form), the per-phase records, comparing phase plans with
+  `opal_multistart()` (on Opakapaka, holding selectivity in phase 1 sends
+  every start to the higher of its two minima), and random effects in the
+  last phase with their hyperparameters.
+
 - 2026/12/05 ([#191](https://github.com/N-DucharmeBarth-NOAA/opal/issues/191)):
   `data-raw/generate-io-yft-fits.R` fits the IO yellowfin models with
   `opal_multistart()`: each from SS3's solution, AGE's estimates (and AGE's
