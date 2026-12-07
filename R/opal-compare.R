@@ -2,8 +2,10 @@
 
 # Per-fit columns from the fit and its stored opal_check() result, shared by
 # opal_compare() and opal_multistart(). `fits` may contain NULL (a failed
-# multi-start run), which gives NA.
-.opal_fit_columns <- function(fits) {
+# multi-start run), which gives NA. With `gradient_fallback`, a fit without a
+# stored check takes max_gradient from its optimisation record (opal_compare);
+# opal_multistart() keeps NA there.
+.opal_fit_columns <- function(fits, gradient_fallback = FALSE) {
   records <- lapply(fits, function(fit) fit$validation$fit)
   opt_value <- function(name, type) {
     vapply(fits, function(fit) if (is.null(fit)) type[NA_integer_] else
@@ -15,10 +17,17 @@
       if (length(value) == 1L) as.vector(value, typeof(type)) else type[NA_integer_]
     }, type)
   }
+  max_gradient <- metric("max_gradient", numeric(1))
+  if (gradient_fallback) {
+    unchecked <- vapply(records, is.null, logical(1))
+    max_gradient[unchecked] <- vapply(fits[unchecked], function(fit) {
+      .opal_scalar(fit$fit$diagnostics$optimisation$max_gradient, NA_real_)
+    }, numeric(1))
+  }
   data.frame(
     objective = opt_value("objective", numeric(1)),
     convergence = opt_value("convergence", integer(1)),
-    max_gradient = metric("max_gradient", numeric(1)),
+    max_gradient = max_gradient,
     positive_hessian = metric("positive_hessian", logical(1)),
     check_passed = vapply(records, function(record) {
       if (is.null(record)) NA else isTRUE(record$passes)
@@ -116,9 +125,12 @@
 #' @details
 #' `"fit"` gives `objective`; `delta`, the objective above the lowest among
 #' the fits; `n_par`, the number of estimated fixed effects; `convergence`,
-#' the `nlminb()` code; and `max_gradient`, `positive_hessian` and
-#' `check_passed` from the stored [opal_check()] result (`NA` if the fit was
-#' not checked), as in [opal_multistart()]'s table.
+#' the `nlminb()` code; `max_gradient`, the maximum absolute gradient from
+#' the stored [opal_check()] result or, for a fit not checked, from its
+#' optimisation record (`NA` without either); and `positive_hessian` and
+#' `check_passed` from the stored check (`NA` if the fit was not checked).
+#' These are the columns of [opal_multistart()]'s table, except that its
+#' `max_gradient` is `NA` for unchecked fits.
 #'
 #' `"diagnostics"` reads `fit$diagnostics$optimisation` (see [opal_fit()]):
 #' `n_passes`; `n_phases`; `newton_steps` (steps taken) and
@@ -133,7 +145,8 @@
 #' `parameters = TRUE` adds `max_abs_par_diff` and `largest_diff`, the
 #' expanded name of the parameter that differs most, in the order of
 #' `fit$fit$opt$par` (e.g. `par_sel[2]` is its second estimated selectivity
-#' parameter; `NA` when nothing differs).
+#' parameter; `NA` when nothing differs). [opal_par_index()] converts it to
+#' array notation (e.g. `par_sel[1, 2]`).
 #'
 #' `"phases"` stacks [opal_phase_records()] of each fit, with a `fit` column.
 #' @family assessment workflow
@@ -188,7 +201,7 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
 
   out <- data.frame(fit = labels, stringsAsFactors = FALSE)
   if ("fit" %in% what) {
-    columns <- .opal_fit_columns(fits)
+    columns <- .opal_fit_columns(fits, gradient_fallback = TRUE)
     out$objective <- columns$objective
     out$delta <- columns$objective - min(columns$objective)
     out$n_par <- vapply(fits, function(f) length(f$fit$opt$par), integer(1))
@@ -233,9 +246,12 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
 #' @export
 print.opal_comparison <- function(x, ...) {
   n <- length(unique(x$fit))
+  # Subsetting with `[` drops the attributes; the header then omits them.
+  reference <- attr(x, "reference")
   cat("<opal_comparison> ", n, if (n == 1L) " fit" else " fits",
-      if (!identical(attr(x, "what"), "phases")) paste0("; reference: ", attr(x, "reference")),
-      "\n", sep = "")
+      if (length(reference) == 1L && !identical(attr(x, "what"), "phases")) {
+        paste0("; reference: ", reference)
+      }, "\n", sep = "")
   .opal_print_table(x, ...)
   invisible(x)
 }

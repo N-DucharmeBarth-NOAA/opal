@@ -12,9 +12,14 @@
   `reference` fit and its name; `what = "phases"` stacks the fits' phase
   records. New `opal_phase_records(x)` returns a fit's phase records as a
   data frame (one row per phase, `par` and `active` as list columns; one row
-  for an unphased fit). `opal_multistart()` builds its table with the same
-  extractors; its output is unchanged. The Phased Estimation article uses
-  both.
+  for an unphased fit). New `opal_par_index(x, names, to = )` converts
+  between names in `opt$par` order (`par_sel[2]`, the second estimated
+  selectivity parameter) and array notation (`par_sel[1, 2]`), both ways,
+  listing every element a shared map level stands for. `opal_multistart()`
+  builds its table with the same extractors; its output is unchanged
+  (`opal_compare()` alone takes `max_gradient` from the optimisation record
+  for a fit without a stored check). The Phased Estimation article uses
+  all three.
 
 - 2026/12/06 ([#192](https://github.com/N-DucharmeBarth-NOAA/opal/issues/192)):
   The IO yellowfin article (`io-yft-ss3-comparison`) gains a "Multiple

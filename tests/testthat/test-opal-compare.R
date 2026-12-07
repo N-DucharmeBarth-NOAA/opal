@@ -36,15 +36,22 @@ test_that("opal_compare() tabulates fits and their checks", {
                    c(f$high$validation$fit$metrics$max_gradient,
                      f$low$validation$fit$metrics$max_gradient))
   expect_output(print(cmp), "<opal_comparison> 2 fits; reference: high")
+  expect_output(print(cmp[, c("fit", "objective")]), "<opal_comparison> 2 fits\n")
   # Unnamed fits and a list of fits.
   expect_identical(opal_compare(f$high, f$low)$fit, c("fit_1", "fit_2"))
   listed <- opal_compare(list(high = f$high, low = f$low))
   expect_identical(listed, cmp)
-  # Only the fit columns; an unchecked fit has NA check columns.
+  # Only the fit columns; an unchecked fit has NA check columns and its
+  # max_gradient from the optimisation record.
   fit_only <- opal_compare(a = f$plain, what = "fit")
   expect_named(fit_only, c("fit", "objective", "delta", "n_par", "convergence",
                            "max_gradient", "positive_hessian", "check_passed"))
-  expect_true(is.na(fit_only$check_passed) && is.na(fit_only$max_gradient))
+  expect_true(is.na(fit_only$check_passed) && is.na(fit_only$positive_hessian))
+  expect_identical(fit_only$max_gradient,
+                   f$plain$fit$diagnostics$optimisation$max_gradient)
+  # Without a check or an optimisation record it is NA.
+  attached <- opal_attach_fit(f$x, f$plain$fit$opt, check = FALSE)
+  expect_true(is.na(opal_compare(a = attached, what = "fit")$max_gradient))
 })
 
 test_that("opal_compare() diagnostics are NA where a fit lacks them", {
@@ -146,4 +153,54 @@ test_that("opal_multistart()'s table uses the same columns as opal_compare()", {
                  "check_passed")) {
     expect_identical(ms$table[[name]], cmp[[name]], info = name)
   }
+  # Unchecked fits: opal_multistart() keeps max_gradient NA, opal_compare()
+  # falls back to the optimisation record.
+  unchecked <- suppressWarnings(opal_multistart(f$x, starts, check = FALSE, keep = "all"))
+  expect_true(all(is.na(unchecked$table$max_gradient)))
+  expect_false(anyNA(opal_compare(unchecked$fits, what = "fit")$max_gradient))
+  expect_identical(names(unchecked$table)[1:7],
+                   c("start", "objective", "convergence", "max_gradient",
+                     "positive_hessian", "check_passed", "elapsed"))
+})
+
+test_that("opal_par_index() converts opt$par names and array notation", {
+  f <- compare_fits()
+  x <- f$x
+  # Opakapaka's par_sel map numbers elements 1, 3, 4, 12, 18 of the 3 x 6
+  # matrix as levels 1, 3, 2, 4, 5 (#199's index confusion).
+  expect_identical(
+    opal_par_index(x, c("par_sel[1]", "par_sel[2]", "par_sel[3]", "log_B0",
+                        "log_cpue_q[2]")),
+    list(`par_sel[1]` = "par_sel[1, 1]", `par_sel[2]` = "par_sel[1, 2]",
+         `par_sel[3]` = "par_sel[3, 1]", log_B0 = "log_B0",
+         `log_cpue_q[2]` = "log_cpue_q[2]"))
+  expect_identical(
+    opal_par_index(x, c("par_sel[1, 2]", "par_sel[3,1]", "par_sel[2, 1]", "rdev_y[5]"),
+                   to = "par"),
+    c(`par_sel[1, 2]` = "par_sel[2]", `par_sel[3,1]` = "par_sel[3]",
+      `par_sel[2, 1]` = NA, `rdev_y[5]` = "rdev_y[5]"))
+  # Round trip over every estimated parameter, in opt$par order.
+  active <- opal:::.opal_expand_parameter_names(names(opal_rtmb(x)$par))
+  back <- opal_par_index(x, unlist(opal_par_index(x, active)), to = "par")
+  expect_identical(unname(back), active)
+  # The largest difference between the two minima, in array notation.
+  cmp <- opal_compare(high = f$high, low = f$low, parameters = TRUE)
+  expect_identical(opal_par_index(x, cmp$largest_diff[[2L]])[[1L]], "par_sel[1, 2]")
+  # A shared map level stands for several elements.
+  s <- small_opal_object()
+  map <- s$map
+  map$par_sel <- factor(c(1, 1, 2, 2, rep(NA, 8)))
+  shared <- opal_obj(s$data, s$parameters, map)
+  expect_identical(opal_par_index(shared, "par_sel[1]")[[1L]],
+                   c("par_sel[1, 1]", "par_sel[2, 1]"))
+  expect_identical(unname(opal_par_index(shared, c("par_sel[2, 1]", "par_sel[1, 2]"),
+                                         to = "par")), c("par_sel[1]", "par_sel[2]"))
+  # Errors.
+  expect_error(opal_par_index(x, "par_sel[6]"), "Not names in opt\\$par order: par_sel\\[6\\]")
+  expect_error(opal_par_index(x, "par_sel[4, 1]", to = "par"), "Not array elements")
+  expect_error(opal_par_index(x, "nothing", to = "par"), "Not array elements")
+  expect_error(opal_par_index(x, NA_character_), "without NA")
+  expect_error(opal_par_index(opal_obj(x$data), "log_B0"), "opal_build\\(\\) first")
+  r <- small_opal_object(random = TRUE)
+  expect_error(opal_par_index(r, "rdev_y[1]"), "Random-effect parameters are not in opt\\$par")
 })

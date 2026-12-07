@@ -44,9 +44,12 @@ or settings, with one row per fit (or per fit and phase).
 \details{
 \code{"fit"} gives \code{objective}; \code{delta}, the objective above the lowest among
 the fits; \code{n_par}, the number of estimated fixed effects; \code{convergence},
-the \code{nlminb()} code; and \code{max_gradient}, \code{positive_hessian} and
-\code{check_passed} from the stored \code{\link[=opal_check]{opal_check()}} result (\code{NA} if the fit was
-not checked), as in \code{\link[=opal_multistart]{opal_multistart()}}'s table.
+the \code{nlminb()} code; \code{max_gradient}, the maximum absolute gradient from
+the stored \code{\link[=opal_check]{opal_check()}} result or, for a fit not checked, from its
+optimisation record (\code{NA} without either); and \code{positive_hessian} and
+\code{check_passed} from the stored check (\code{NA} if the fit was not checked).
+These are the columns of \code{\link[=opal_multistart]{opal_multistart()}}'s table, except that its
+\code{max_gradient} is \code{NA} for unchecked fits.
 
 \code{"diagnostics"} reads \code{fit$diagnostics$optimisation} (see \code{\link[=opal_fit]{opal_fit()}}):
 \code{n_passes}; \code{n_phases}; \code{newton_steps} (steps taken) and
@@ -61,7 +64,8 @@ without Newton steps or attached with \code{\link[=opal_attach_fit]{opal_attach_
 \code{parameters = TRUE} adds \code{max_abs_par_diff} and \code{largest_diff}, the
 expanded name of the parameter that differs most, in the order of
 \code{fit$fit$opt$par} (e.g. \code{par_sel[2]} is its second estimated selectivity
-parameter; \code{NA} when nothing differs).
+parameter; \code{NA} when nothing differs). \code{\link[=opal_par_index]{opal_par_index()}} converts it to
+array notation (e.g. \code{par_sel[1, 2]}).
 
 \code{"phases"} stacks \code{\link[=opal_phase_records]{opal_phase_records()}} of each fit, with a \code{fit} column.
 }
@@ -92,6 +96,7 @@ Other assessment workflow:
 \code{\link[=opal_mcmc]{opal_mcmc()}},
 \code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
+\code{\link[=opal_par_index]{opal_par_index()}},
 \code{\link[=opal_phase_records]{opal_phase_records()}},
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
