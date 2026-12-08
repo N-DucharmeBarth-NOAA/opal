@@ -62,6 +62,18 @@
 </ul></li>
 <li><p>2026/12/08 (<a href="https://github.com/N-DucharmeBarth-NOAA/opal/issues/199" class="external-link">#199</a>): The <code>opakapaka-fit-review</code> article shows that the Opakapaka quickstart model has a second minimum (objective worse by 0.743 at the bundled fit’s) and uses <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> to find it (#199).</p></li>
 <li><p>The detailed entries follow under 0.1.5, 0.1.4, 0.1.3 and 0.1.2 (and 0.1.1 and earlier, as before).</p></li>
+<li>
+<p>Bug fixes, found in the review of #218:</p>
+<ul><li>
+<code><a href="../reference/opal_io.html">opal_save()</a></code> now also migrates the identifiers of assessments nested in stored analyses, such as the conditional fits of <code><a href="../reference/opal_profile.html">opal_profile()</a></code>, so a profile computed by opal &lt; 0.1.5 and re-saved under R &lt;= 4.5 verifies under R &gt;= 4.6.</li>
+<li>
+<code><a href="../reference/opal_globals.html">opal_globals()</a></code> includes <code>.opal_matmul()</code>, which the composition likelihoods call, so <code><a href="../reference/opal_mcmc.html">opal_mcmc()</a></code> workers can resolve it.</li>
+<li>
+<code><a href="../reference/opal_par_index.html">opal_par_index()</a></code> and <code>opal_compare(parameters = TRUE)</code> accept zero-length parameter blocks (e.g. <code>numeric(0)</code>).</li>
+<li>
+<code><a href="../reference/opal_grid.html">opal_grid()</a></code> checkpoints include the phase plan, so scenarios that differ only in <code>phases</code> no longer reuse each other’s fit.</li>
+<li>The timing A/B benchmark skips, and lists in its summary, cases whose data sets the BASE library lacks (e.g. <code>io_yft_*</code> in opal 0.1.1).</li>
+</ul></li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.5" id="opal-015">opal 0.1.5<a class="anchor" aria-label="anchor" href="#opal-015"></a></h2>
