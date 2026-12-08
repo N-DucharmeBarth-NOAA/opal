@@ -1,3 +1,42 @@
+# opal 0.2.0
+
+- 2026/12/08: Release summary for users coming from 0.1.1, the last release
+  on `main`. The detailed entries for 0.1.2-0.1.5 follow below.
+
+  **Breaking:** the scientific model contract is now
+  `opal_model_contract_v6` (it was v5 in 0.1.1), changed in 0.1.3 (#155)
+  because reported quantities changed. Fits saved under v5 must be refitted
+  or rebuilt before reading with the new contract; their estimates will not
+  change. See the 0.1.3 entry below.
+
+  Main additions since 0.1.1:
+
+  - Fitting API: `opal_fit(verbose = , start = , newton_steps = )` (#195,
+    #193, #178); `opal_jitter()` for jittered starts (#193);
+    `opal_multistart()` to fit from several starts and find the distinct
+    minima (#194).
+  - Phased estimation: `opal_obj(phases = )` and `opal_update(phases = )`
+    (#185), phase-by-phase fitting in `opal_fit()` (#186, #187) and
+    `opal_phases()` to build phase settings (#188).
+  - Fit comparison and diagnostics: `opal_compare()`, `opal_phase_records()`
+    and `opal_par_index()` (#213); optimisation diagnostics stored on the
+    fit (elapsed times, final-point gradients, phase records; #181, #182,
+    #183); the `chol()` to `eigen()` fallback in `opal_check()` and the
+    Newton steps (#200).
+  - New articles: "Phased Estimation" (#188), the "Multiple minima" section
+    of the IO yellowfin article (#192) and the Opakapaka second minimum
+    (#199).
+  - The development and CI environment uses R 4.6.2 (#170); object
+    checksums are portable between R versions.
+
+- 2026/12/08 ([#199](https://github.com/N-DucharmeBarth-NOAA/opal/issues/199)):
+  The `opakapaka-fit-review` article shows that the Opakapaka quickstart
+  model has a second minimum (objective worse by 0.743 at the bundled
+  fit's) and uses `opal_multistart()` to find it (#199).
+
+- The detailed entries follow under 0.1.5, 0.1.4, 0.1.3 and 0.1.2 (and 0.1.1
+  and earlier, as before).
+
 # opal 0.1.5
 
 - 2026/12/07 ([#213](https://github.com/N-DucharmeBarth-NOAA/opal/issues/213)):
