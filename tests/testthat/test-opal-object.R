@@ -167,6 +167,41 @@ test_that("legacy identifiers migrate when updated or re-saved", {
   expect_error(validate_opal_obj(sampled), "modified directly")
 })
 
+test_that("re-saving migrates the conditional fits of a legacy profile", {
+  # As above: a profile computed by opal < 0.1.5 and re-saved under R <= 4.5
+  # must also verify its conditional fits under R >= 4.6 (found in the review
+  # of #218).
+  hash <- opal:::.opal_obj_hash
+  old_hash <- function(x, legacy = FALSE) paste0("old", hash(x))
+  r45_hash <- function(x, legacy = FALSE) if (legacy) old_hash(x) else hash(x)
+  profiled <- local({
+    local_mocked_bindings(.opal_obj_hash = old_hash, .package = "opal")
+    x <- opal_fit(small_opal_object(), check = FALSE)
+    opal_profile(x, "log_B0", x$fit$parameters$log_B0 + c(-0.05, 0.05))
+  })
+  fits <- profiled$derived$profile$result$fits
+  expect_length(fits, 2L)
+  expect_match(fits[[1]]$identity$target, "^old")
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  local({
+    local_mocked_bindings(.opal_obj_hash = r45_hash, .package = "opal")
+    opal_save(profiled, file)
+  })
+  x <- opal_read(file)
+  result <- opal_derived(x, "profile")
+  expect_identical(result$table, profiled$derived$profile$result$table)
+  for (i in seq_along(fits)) {
+    fit <- result$fits[[i]]
+    expect_false(grepl("^old", fit$identity$target))
+    validate_opal_obj(fit, results = TRUE)
+    expect_identical(fit$fit$opt, fits[[i]]$fit$opt)
+    object <- opal_rtmb(fit, fresh = TRUE)
+    expect_equal(as.numeric(object$fn(object$par)), fit$fit$opt$objective, tolerance = 1e-6)
+  }
+  expect_error(validate_opal_obj(fits[[1]]), "modified directly")
+})
+
 test_that("MCMC uses an isolated runtime and preserves attempts and provenance", {
   x <- opal_fit(small_opal_object(), check = FALSE)
   cached <- opal_rtmb(x)

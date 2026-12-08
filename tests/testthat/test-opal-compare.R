@@ -163,6 +163,24 @@ test_that("opal_multistart()'s table uses the same columns as opal_compare()", {
                      "positive_hessian", "check_passed", "elapsed"))
 })
 
+test_that("opal_par_index() and opal_compare() accept zero-length blocks", {
+  # A zero-length parameter block made data.frame() fail (found in the review
+  # of #218).
+  s <- small_opal_object()
+  parameters <- s$parameters
+  map <- s$map
+  parameters$log_wf_tau <- numeric(0)
+  map$log_wf_tau <- factor(numeric(0))
+  x <- opal_build(opal_obj(s$data, parameters, map, bounds = s$bounds))
+  elements <- opal:::.opal_par_elements(x)
+  expect_false("log_wf_tau" %in% elements$parameter)
+  expect_identical(opal_par_index(x, "log_B0"), list(log_B0 = "log_B0"))
+  expect_identical(opal_par_index(x, "log_B0", to = "par"), c(log_B0 = "log_B0"))
+  fit <- opal_fit(x, check = FALSE)
+  cmp <- opal_compare(a = fit, b = fit, parameters = TRUE)
+  expect_identical(cmp$max_abs_par_diff, c(0, 0))
+})
+
 test_that("opal_par_index() converts opt$par names and array notation", {
   f <- compare_fits()
   x <- f$x

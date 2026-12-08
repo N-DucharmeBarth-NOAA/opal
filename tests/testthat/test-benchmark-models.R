@@ -439,3 +439,29 @@ test_that("model performance stays within the explicit measured baseline", {
                      100 * failures$limit)
   expect_true(all(comparison$pass), info = paste(details, collapse = "\n"))
 })
+
+test_that("A/B runs skip cases whose data sets a library lacks", {
+  # On #218 BASE was opal 0.1.1, which has no io_yft_* data sets.
+  fake_library <- function(items) {
+    library <- tempfile()
+    dir.create(file.path(library, "opal", "Meta"), recursive = TRUE)
+    dir.create(file.path(library, "opal", "data"))
+    writeLines(c("Package: opal", "Version: 0.1.1", "Built: R 4.6.2; ; 2026-12-08; unix"),
+               file.path(library, "opal", "DESCRIPTION"))
+    saveRDS(cbind(items, items), file.path(library, "opal", "Meta", "data.rds"))
+    library
+  }
+  all_data <- c(benchmark_model_datasets("io_yft"), benchmark_model_datasets("bet"))
+  libraries <- c(base = fake_library(benchmark_model_datasets("bet")),
+                 head = fake_library(all_data))
+  on.exit(unlink(libraries, recursive = TRUE), add = TRUE)
+  cases <- c("opaka_fn", "opal_model_plain", "bet_gr", "io_yft_fn", "io_yft_fit_evals")
+  skipped <- benchmark_missing_datasets(cases, libraries)
+  expect_identical(skipped$case, c("io_yft_fn", "io_yft_fit_evals"))
+  expect_identical(skipped$version, c("base", "base"))
+  expect_identical(skipped$missing[[1L]], "io_yft_data, io_yft_parameters, io_yft_map")
+  libraries[["base"]] <- libraries[["head"]]
+  expect_identical(nrow(benchmark_missing_datasets(cases, libraries)), 0L)
+  expect_identical(vapply(cases, benchmark_case_model, character(1), USE.NAMES = FALSE),
+                   c("opaka", "opaka", "bet", "io_yft", "io_yft"))
+})

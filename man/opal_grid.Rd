@@ -21,7 +21,7 @@ opal_grid(x, scenarios, directory = NULL, resume = TRUE, fit_args = list())
 An \code{opal_grid} list with \code{models}, \code{summary}, and \code{settings}.
 Every scenario is retained, including failures. \code{passes} uses the full
 fit check, not just the optimiser code. Checkpoint identities include the
-scientific configuration and fitting controls.
+scientific configuration and fitting controls, including the phase plan.
 }
 \description{
 Fit a reproducible grid of assessment scenarios

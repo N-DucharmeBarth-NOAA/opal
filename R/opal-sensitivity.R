@@ -99,7 +99,7 @@ plot_opal_profile <- function(x, name = "profile") {
 #' @return An `opal_grid` list with `models`, `summary`, and `settings`.
 #'   Every scenario is retained, including failures. `passes` uses the full
 #'   fit check, not just the optimiser code. Checkpoint identities include the
-#'   scientific configuration and fitting controls.
+#'   scientific configuration and fitting controls, including the phase plan.
 #' @family assessment sensitivity
 #' @export
 opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = list()) {
@@ -121,8 +121,12 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       if ("x" %in% names(args)) stop("A scenario cannot replace x.")
       candidate <- do.call(opal_update, c(list(x), args))
       candidate <- opal_build(candidate)
-      key <- .opal_obj_hash(list(identity = candidate$identity, control = candidate$control,
-        fit_args = fit_args, validation = .opal_validation_version))
+      # The phase plan is a fitting setting outside the identity. It enters the
+      # key only when set, so checkpoints of unphased scenarios keep their keys.
+      key <- list(identity = candidate$identity, control = candidate$control,
+        fit_args = fit_args, validation = .opal_validation_version)
+      if (!is.null(candidate$phases)) key$phases <- candidate$phases
+      key <- .opal_obj_hash(key)
       path <- if (!is.null(directory)) file.path(directory, paste0(key, ".rds")) else NULL
       if (resume && !is.null(path) && file.exists(path)) {
         saved <- readRDS(path)

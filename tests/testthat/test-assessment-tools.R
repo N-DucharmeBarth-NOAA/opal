@@ -60,6 +60,28 @@ test_that("grid checkpoints match configurations and balanced draws retain model
   expect_true(all(table(ids$model,ids$chain)==5))
 })
 
+test_that("grid checkpoints distinguish scenarios that differ only in phases", {
+  # The checkpoint key omitted the phase plan, so a phased scenario reused the
+  # unphased fit (found in the review of #218).
+  s <- small_opal_object()
+  map <- s$map
+  map$par_sel <- factor(c(1, 1, 2, 2, rep(NA, 8)))
+  x <- opal_obj(s$data, s$parameters, map,
+                bounds = list(lower = c(13, 1, 0.1), upper = c(22, 100, 50)))
+  phases <- opal_phases(opal_build(x), par_sel = 2)
+  scenarios <- list(plain = list(), phased = list(phases = phases))
+  directory <- tempfile(); dir.create(directory)
+  on.exit(unlink(directory, recursive = TRUE), add = TRUE)
+  grid <- suppressWarnings(opal_grid(x, scenarios, directory))
+  expect_false(any(grid$summary$reused))
+  expect_length(list.files(directory), 2L)
+  expect_null(grid$models$plain$fit$diagnostics$optimisation$phases)
+  expect_false(is.null(grid$models$phased$fit$diagnostics$optimisation$phases))
+  again <- suppressWarnings(opal_grid(x, scenarios, directory))
+  expect_true(all(again$summary$reused))
+  expect_identical(again$models$phased$fit, grid$models$phased$fit)
+})
+
 test_that("equilibrium MSY agrees with unfished quantities and a dense harvest grid", {
   x <- opal_fit(small_opal_object())
   r <- opal_report(x)
