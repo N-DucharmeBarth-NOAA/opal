@@ -211,16 +211,22 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   if ("diagnostics" %in% what) out <- cbind(out, .opal_diagnostic_columns(fits))
   if (parameters) {
     ref <- fits[[reference]]$fit$opt$par
+    # Equal opt$par names are not enough: two maps can estimate as many
+    # levels of a parameter on different array elements. Compare which array
+    # elements each estimated parameter stands for (#214 review).
+    layout <- function(fit) .opal_par_elements(fit)[c("array", "opt")]
+    ref_layout <- layout(fits[[reference]])
     differences <- lapply(seq_along(fits), function(i) {
       par <- fits[[i]]$fit$opt$par
-      if (!identical(names(par), names(ref))) {
+      if (!identical(names(par), names(ref)) || !identical(layout(fits[[i]]), ref_layout)) {
         stop("`", labels[[i]], "` and the reference `", labels[[reference]],
              "` have different parameter layouts.", call. = FALSE)
       }
       d <- abs(as.numeric(par) - as.numeric(ref))
       worst <- if (any(d > 0)) .opal_expand_parameter_names(names(par))[which.max(d)] else
         NA_character_
-      list(max = max(d), name = worst)
+      # A fit with no estimated fixed effects (e.g. from opal_profile()).
+      list(max = if (length(d)) max(d) else 0, name = worst)
     })
     out$max_abs_par_diff <- vapply(differences, `[[`, numeric(1), "max")
     out$largest_diff <- vapply(differences, `[[`, character(1), "name")
@@ -230,12 +236,15 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
             reference = labels[[reference]])
 }
 
-# The list columns (par, active) left out of printed tables.
+# The list columns (par, active) left out of printed tables. `digits = 6` and
+# `row.names = FALSE` are defaults the caller's print options override.
 .opal_print_table <- function(x, ...) {
   dropped <- names(x)[vapply(x, is.list, logical(1))]
   table <- data.frame(lapply(unclass(x)[setdiff(names(x), dropped)], identity),
                       stringsAsFactors = FALSE, check.names = FALSE)
-  print(table, digits = 6, row.names = FALSE, ...)
+  dots <- list(...)
+  defaults <- list(digits = 6, row.names = FALSE)
+  do.call(print, c(list(table), defaults[setdiff(names(defaults), names(dots))], dots))
   if (length(dropped)) {
     cat("(list columns not shown: ", paste(dropped, collapse = ", "), ")\n", sep = "")
   }

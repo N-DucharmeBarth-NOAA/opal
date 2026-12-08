@@ -204,3 +204,47 @@ test_that("opal_par_index() converts opt$par names and array notation", {
   r <- small_opal_object(random = TRUE)
   expect_error(opal_par_index(r, "rdev_y[1]"), "Random-effect parameters are not in opt\\$par")
 })
+
+# Review of #214 ---------------------------------------------------------------
+
+test_that("parameters = TRUE errors when maps put the estimates on different elements", {
+  s <- small_opal_object()
+  fit_with <- function(levels) {
+    map <- s$map
+    map$par_sel <- factor(c(levels, rep(NA, 12L - length(levels))))
+    suppressWarnings(opal_fit(opal_obj(s$data, s$parameters, map,
+      bounds = list(lower = c(13, 1, 0.1), upper = c(22, 100, 50))), check = FALSE))
+  }
+  first <- fit_with(c(1, 2))           # par_sel[1, 1] and [2, 1]
+  second <- fit_with(c(NA, NA, 1, 2))  # par_sel[1, 2] and [2, 2]
+  reversed <- fit_with(c(2, 1))        # the same elements, levels swapped
+  expect_identical(names(first$fit$opt$par), names(second$fit$opt$par))
+  expect_error(opal_compare(a = first, b = second, parameters = TRUE),
+               "`b` and the reference `a` have different parameter layouts")
+  expect_error(opal_compare(a = first, b = reversed, parameters = TRUE),
+               "different parameter layouts")
+  expect_identical(opal_compare(a = first, b = first, parameters = TRUE)$max_abs_par_diff,
+                   c(0, 0))
+})
+
+test_that("parameters = TRUE gives 0 for fits with no estimated fixed effects", {
+  s <- suppressWarnings(opal_fit(small_opal_object(), check = FALSE))
+  # Profiling the only free parameter attaches fits with nothing estimated.
+  fits <- opal_profile(s, "log_B0", c(14.5, 15))$derived$profile$result$fits
+  expect_length(fits[[1L]]$fit$opt$par, 0L)
+  expect_no_warning(cmp <- opal_compare(a = fits[[1L]], b = fits[[2L]], parameters = TRUE))
+  expect_identical(cmp$max_abs_par_diff, c(0, 0))
+  expect_identical(cmp$largest_diff, c(NA_character_, NA_character_))
+  expect_identical(cmp$n_par, c(0L, 0L))
+})
+
+test_that("print methods accept ordinary print options", {
+  f <- compare_fits()
+  cmp <- opal_compare(high = f$high, low = f$low)
+  expect_output(print(cmp, digits = 3), "1832")
+  expect_output(print(cmp, row.names = TRUE), "1 +high")
+  expect_output(print(cmp, 3), "<opal_comparison>")
+  r <- opal_phase_records(f$phased)
+  expect_output(print(r, row.names = TRUE), "1 +1 ")
+  expect_output(print(r, digits = 2), "<opal_phase_records> 2 phases")
+})
