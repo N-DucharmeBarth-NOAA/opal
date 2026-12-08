@@ -154,6 +154,62 @@ guide](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/projections.md)
 demonstrate Newton steps and bounded continuation before using a fit
 that passes the checks.
 
+### Is this the best minimum?
+
+A fit that passes its checks is a proper local minimum, not necessarily
+the best one.
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+fits the model from several starts and groups the end points into
+minima. Here it runs the quickstart model from the default start and
+seven jittered starts (the seeds and scale of opal’s timing benchmark).
+The objective is the negative log-likelihood (with priors and
+penalties), so smaller is better.
+
+``` r
+
+inputs <- opaka_quickstart_inputs()
+assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+starts <- opal_jitter(assessment, n = 7L, seed = 174L)
+ms <- opal_multistart(assessment, starts, newton_steps = 5L, keep = "minima",
+                      summarise = function(f) {
+                        c(log_B0 = f$fit$opt$par[["log_B0"]],
+                          final_depletion = tail(opal_report(f)$static_depletion_y, 1))
+                      })
+ms$minima[, c("minimum", "objective", "n_starts", "delta", "check_passed",
+              "log_B0", "final_depletion")]
+#>   minimum objective n_starts     delta check_passed   log_B0 final_depletion
+#> 1       1  1831.669        2 0.0000000         TRUE 8.419435       0.6837257
+#> 2       2  1832.412        6 0.7431127         TRUE 8.411625       0.6815881
+```
+
+The 8 starts (the default and seven jitters) end in 2 minima. The better
+one, with objective 1831.669, is reached from 2 of them (jitter_1 and
+jitter_2); the other 6, including the default start, end at 1832.412.
+Both pass
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md).
+The bundled fit is at the second: its objective is 1832.412, worse by
+0.743 than the best one found.
+
+The two minima differ mainly in one selectivity parameter, par_sel\[1,
+2\] (-2.759 at the better minimum, -2.178 at the other). `opt$par` lists
+it as par_sel\[2\], and
+[`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_par_index.md)
+maps that name to element par_sel\[1, 2\] of the `par_sel` matrix. The
+minima barely differ in derived quantities: final depletion is 0.6837 at
+the better minimum and 0.6816 at the other.
+
+opal keeps the bundled fit, and the reference values that the tests
+compare against, at the default start’s minimum on purpose: the
+quickstart, the guides and the stored results then agree with what
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+gives from the default start. Treat this as an example of what
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+is for. For your own model, run it from several jittered starts before
+settling on a fit, and compare the minima it finds (see
+[`?opal_multistart`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+and
+[`?opal_jitter`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md)).
+
 ### Continue and save the assessment
 
 Metadata changes preserve the fitted result. Configuration changes
