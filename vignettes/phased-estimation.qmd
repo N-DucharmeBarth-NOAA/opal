@@ -76,68 +76,56 @@ With `verbose = 1` each phase is announced before its optimiser passes:
 fit_phased <- opal_fit(phased, newton_steps = 5L, verbose = 1)
 ```
 
-The same model fitted in one phase, from the same starting values:
+The same model fitted in one phase, from the same starting values, and the
+two fits side by side with `opal_compare()`:
 
 ```{r}
 #| label: fit-one
 fit_one <- opal_fit(assessment, newton_steps = 5L)
-compare <- function(...) {
-  fits <- list(...)
-  data.frame(
-    fit = names(fits),
-    objective = vapply(fits, function(f) f$fit$opt$objective, numeric(1)),
-    max_gradient = vapply(fits, function(f) f$validation$fit$metrics$max_gradient, numeric(1)),
-    check = vapply(fits, function(f) isTRUE(f$validation$fit$passes), logical(1)),
-    row.names = NULL
-  )
-}
-compare(`one phase` = fit_one, `two phases` = fit_phased)
+opal_compare(`one phase` = fit_one, `two phases` = fit_phased, what = "fit")
 ```
 
-Both fits reach the same minimum here and pass the checks. Opakapaka does
+The objective is the negative log-likelihood, priors and penalties
+included, so a smaller objective is a better fit. Both fits reach the same
+minimum here and pass the checks. Opakapaka does
 not need phasing from its default starting values.
 
 ## What the fit records
 
-Each phase is recorded in `fit$diagnostics$optimisation$phases`. An entry
-holds the parameters with any element free (`free`), the number of free
-estimated parameters (`n_free`), the `nlminb()` passes, and the objective
-and maximum gradient at the end of the phase:
+Each phase is recorded in `fit$diagnostics$optimisation$phases`, and
+`opal_phase_records()` returns the records as a table: the parameters with
+any element free (`free`), the number of free estimated parameters
+(`n_free`), the objective and maximum gradient at the end of the phase, the
+number of `nlminb()` passes and the elapsed time:
 
 ```{r}
 #| label: records
-records <- fit_phased$fit$diagnostics$optimisation$phases
-data.frame(
-  phase = vapply(records, `[[`, integer(1), "phase"),
-  free = vapply(records, function(r) paste(r$free, collapse = ", "), character(1)),
-  n_free = vapply(records, `[[`, integer(1), "n_free"),
-  objective = vapply(records, `[[`, numeric(1), "objective"),
-  max_gradient = vapply(records, `[[`, numeric(1), "max_gradient")
-)
+records <- opal_phase_records(fit_phased)
+records
 ```
 
-Phase 1 fits fewer parameters, so it ends at a higher objective. Its
+Phase 1 fits fewer parameters, so it ends at a worse objective. Its
 objective is the full objective with the held parameters fixed, so it can
 be compared with the final one.
 
-Each entry also holds `par`, the full parameter vector at the end of the
-phase, named like `fit$fit$opt$par`, and `active`, which is `TRUE` where an
-element was free in that phase. The selectivity parameters were held at
-their starting values through phase 1:
+The table also has two list columns: `par`, the full parameter vector at
+the end of each phase, named like `fit$fit$opt$par`, and `active`, which is
+`TRUE` where an element was free in that phase. The selectivity parameters
+were held at their starting values through phase 1:
 
 ```{r}
 #| label: par-active
-phase_1 <- records[[1]]
 start <- opal_rtmb(phased, fresh = TRUE)$par
-held <- names(phase_1$par) == "par_sel"
-rbind(start = start[held], end_of_phase_1 = phase_1$par[held],
+held <- names(start) == "par_sel"
+rbind(start = start[held], end_of_phase_1 = records$par[[1]][held],
       final = fit_phased$fit$opt$par[held])
-all(!phase_1$active[held])
+all(!records$active[[1]][held])
 ```
 
-The per-phase `passes` hold the `nlminb()` results as returned, whose `par`
-covers only that phase's free elements. `par` and `active` place them in the
-full vector.
+The stored records also keep each phase's `nlminb()` results as returned
+(`fit$diagnostics$optimisation$phases[[k]]$passes`), whose `par` covers
+only that phase's free elements. `par` and `active` place them in the full
+vector.
 
 ## Explicit phase sets
 
@@ -160,7 +148,7 @@ explicit <- opal_update(assessment, phases = list(
 ))
 summary(explicit)
 fit_explicit <- opal_fit(explicit, newton_steps = 5L)
-compare(`one phase` = fit_one, `three explicit phases` = fit_explicit)
+opal_compare(`one phase` = fit_one, `three explicit phases` = fit_explicit, what = "fit")
 ```
 
 `held_first` turns the cumulative numbers into the first phase's set:
@@ -169,8 +157,8 @@ fixes them.
 
 ## The phase plan, like the start, picks the minimum
 
-The Opakapaka likelihood has two local minima, which differ mainly in one
-selectivity parameter. Which one a fit reaches depends on where it starts,
+The Opakapaka objective has two local minima, a better and a worse one,
+which differ mainly in one selectivity parameter. Which one a fit reaches depends on where it starts,
 and on the phase plan. `opal_multistart()` fits the model from several
 starts and groups the end points into minima. Here it runs the same
 jittered starts (the timing benchmark's) with and without phases:
@@ -182,9 +170,9 @@ ms_one <- opal_multistart(assessment, starts, newton_steps = 5L)
 ms_phased <- opal_multistart(phased, starts, newton_steps = 5L)
 data.frame(
   start = ms_one$table$start,
-  one_phase = round(ms_one$table$objective, 4),
+  one_phase = ms_one$table$objective,
   one_phase_check = ms_one$table$check_passed,
-  two_phases = round(ms_phased$table$objective, 4),
+  two_phases = ms_phased$table$objective,
   two_phases_check = ms_phased$table$check_passed
 )
 ```
@@ -193,17 +181,17 @@ data.frame(
 #| label: minima-counts
 #| include: false
 objectives <- c(ms_one$table$objective, ms_phased$table$objective)
-lowest <- min(objectives)
-gap <- max(objectives) - lowest
-at_lowest <- function(ms) sum(abs(ms$table$objective - lowest) < 1e-4)
+best <- min(objectives)
+gap <- max(objectives) - best
+at_best <- function(ms) sum(abs(ms$table$objective - best) < 1e-4)
 ```
 
-The two minima are `r round(gap, 3)` apart in negative log-likelihood. Of
-the `r length(starts)` starts, `r at_lowest(ms_one)` reach the lower minimum
-in one phase and `r at_lowest(ms_phased)` with selectivity held in phase 1.
+The worse minimum's objective is `r round(gap, 3)` above the better one's. Of the
+`r length(starts)` starts, `r at_best(ms_one)` reach the better minimum in
+one phase and `r at_best(ms_phased)` with selectivity held in phase 1.
 In this run, holding selectivity at its starting values while the scale,
 catchability and initial deviations adjust settles the fits in the basin of
-the higher minimum before selectivity is freed. Every fit passes its checks:
+the worse minimum before selectivity is freed. Every fit passes its checks:
 both minima are proper local minima. Phasing changes where a fit goes; it is
 not a remedy for local minima. A phase plan is one more way to start a fit,
 so compare plans and starts with `opal_multistart()` rather than trusting
@@ -213,6 +201,26 @@ any single fit:
 #| label: minima
 ms_one$minima[, c("minimum", "objective", "n_starts", "delta")]
 ms_phased$minima[, c("minimum", "objective", "n_starts", "delta")]
+```
+
+`opal_compare()` with `parameters = TRUE` shows where the two minima
+differ: the best multi-start fit is at the better minimum, and the
+one-phase fit from the default start at the worse one.
+
+```{r}
+#| label: minima-parameters
+minima <- opal_compare(better = ms_one$fit, worse = fit_one, parameters = TRUE)
+minima[, c("fit", "objective", "delta", "max_abs_par_diff", "largest_diff")]
+```
+
+`largest_diff` names parameters in the order of `fit$fit$opt$par`, where
+`par_sel[2]` is the second *estimated* selectivity parameter, not element 2
+of the `par_sel` matrix. `opal_par_index()` converts between the two:
+
+```{r}
+#| label: par-index
+opal_par_index(assessment, minima$largest_diff[[2]])
+opal_par_index(assessment, "par_sel[1, 2]", to = "par")
 ```
 
 A larger model tells a similar story. On the Indian Ocean yellowfin AGE
@@ -253,12 +261,7 @@ parameters$rdev_y[] <- 0
 random <- opal_build(opal_obj(inputs$data, parameters, map, random = "rdev_y"))
 random <- opal_update(random, phases = opal_phases(random, log_sigma_r = 2, rdev_y = 2))
 fit_random <- opal_fit(random, check = FALSE)
-records <- fit_random$fit$diagnostics$optimisation$phases
-data.frame(
-  phase = vapply(records, `[[`, integer(1), "phase"),
-  free = vapply(records, function(r) paste(r$free, collapse = ", "), character(1)),
-  objective = vapply(records, `[[`, numeric(1), "objective")
-)
+opal_phase_records(fit_random)[, c("phase", "free", "objective")]
 exp(fit_random$fit$opt$par[["log_sigma_r"]])
 ```
 
@@ -274,10 +277,11 @@ fit.
   (any elements, including holding a parameter again), then
   `opal_update(x, phases = )`.
 * `opal_fit()` fits the phases in turn and checks the full model at the
-  end. `fit$diagnostics$optimisation$phases` records each phase, including
-  the parameter vector at its end.
+  end. `opal_phase_records()` returns its record of each phase, including
+  the parameter vector at its end; `opal_compare()` puts fits side by side
+  (with `what = "phases"`, their phases).
 * Phasing changes where a fit goes; it does not guarantee a better minimum,
-  and for Opakapaka it made the lower one harder to reach. Use it with
+  and for Opakapaka it made the better one harder to reach. Use it with
   `opal_multistart()` to compare where different plans and starts end.
 * Random effects are estimated in the last phase only, together with their
   hyperparameters.
