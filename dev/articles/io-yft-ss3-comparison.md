@@ -23,6 +23,7 @@ sf    <- ref$ss3$sizefreq
 # the article renders without rebuilding the RTMB model
 cache <- readRDS(system.file("extdata", "io_yft_vignette_cache.rds", package = "opal"))
 opal_m <- cache$models$age_sf
+ms <- cache$multistart
 
 fmt <- function(x, digits = 2) formatC(x, format = "f", digits = digits, big.mark = ",")
 options(knitr.kable.NA = "—")
@@ -441,8 +442,10 @@ log(e / o); opal’s multinomial differs by a constant.)
 AGE-SF is fitted in two steps: first without the size compositions
 (AGE), from SS3’s solution, then with them, from AGE’s estimates.
 Fitting takes several minutes, so the article uses the stored fit, made
-from exactly these inputs. `data-raw/generate-io-yft-fits.R` also
-polishes the optimum with Newton steps and runs
+from exactly these inputs. `data-raw/generate-io-yft-fits.R` fits it
+from several starts, because the likelihood has more than one minimum
+(see the section on multiple minima, [Section 5](#sec-minima)), polishes
+the optimum with Newton steps and runs
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
 with a gradient tolerance of 1e-4.
 
@@ -560,6 +563,283 @@ b <- setNames(seq_len(nrow(br)), br$model)
   AGE-SF-NP stops at a worse optimum with a larger stock. AGE-SF keeps
   opal’s priors, which identify every parameter SS3 estimated.
 
+## Multiple minima
+
+Here a fit’s *objective* is the value
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) minimises: the
+negative log-likelihood, priors and penalties included. A smaller
+objective is a better fit, and a model’s *best minimum* is the one with
+the smallest objective. The objective of the age-based fits has more
+than one minimum, so where an optimisation ends can depend on where it
+starts, and even on the R version or the CPU
+([`nlminb()`](https://rdrr.io/r/stats/nlminb.html) takes a slightly
+different path). AGE-SF was first fitted under R 4.5.2. Refitted under R
+4.6.2 from AGE’s estimates, it stopped at a different, worse optimum,
+because AGE itself had landed in a different minimum.
+`data-raw/generate-io-yft-fits.R` therefore fits every model in the
+bridge with
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md),
+from 12 starts for AGE-SF: SS3’s solution, AGE’s estimates and AGE’s
+other minima, the previously stored optimum, and 8 starts from
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md)
+that perturb `log_B0` (by up to ±0.25) and every free selectivity
+parameter (by up to ±0.5). Each start is fitted with two
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) passes and up to five
+Newton steps, and each model keeps its best fit (smallest objective)
+that passes
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md);
+the next model starts from it. Nothing below is refitted: every figure
+reports the optima the generator saved.
+
+Show code
+
+``` r
+
+mt <- do.call(rbind, lapply(c("LEN", "AGE", "AGE-SF"), function(nm) {
+  m <- ms$tables[[nm]]$minima
+  data.frame(model = nm, starts = nrow(ms$tables[[nm]]$table), minimum = m$minimum,
+             n = m$n_starts, objective = m$objective, delta = m$delta,
+             B0 = m$B0 / ref$ss3$ssb0, dep = m$terminal_depletion,
+             check = ifelse(m$check_passed, "passed", "failed"))
+}))
+knitr::kable(mt, digits = c(0, 0, 0, 0, 2, 2, 2, 3, 0), row.names = FALSE,
+             col.names = c("Fit", "Starts", "Minimum", "Starts reaching it", "Objective",
+                           "Objective worse than best by", "B0 / SS3 B0", "Terminal SSB / B0", "opal_check()"))
+```
+
+| Fit | Starts | Minimum | Starts reaching it | Objective | Objective worse than best by | B0 / SS3 B0 | Terminal SSB / B0 | opal_check() |
+|:---|---:|---:|---:|---:|---:|---:|---:|:---|
+| LEN | 9 | 1 | 9 | 14406.58 | 0.00 | 0.88 | 0.307 | passed |
+| AGE | 10 | 1 | 9 | 14625.29 | 0.00 | 0.84 | 0.298 | passed |
+| AGE | 10 | 2 | 1 | 14650.05 | 24.76 | 0.94 | 0.343 | passed |
+| AGE-SF | 12 | 1 | 11 | 15601.99 | 0.00 | 0.88 | 0.364 | passed |
+| AGE-SF | 12 | 2 | 1 | 15625.36 | 23.37 | 0.99 | 0.398 | passed |
+
+Where the starts end. Minima are the distinct end points of the fits
+that converged ([`nlminb()`](https://rdrr.io/r/stats/nlminb.html) code
+0), grouped by objective (within 1e-4), with the number of starts
+reaching each and how much worse its objective is than the model’s best
+minimum. AGE-SF-NP’s other end points are described below. {.table
+.caption-top}
+
+- **LEN** has one minimum: every start reaches it.
+- **AGE** has two. 9 of 10 starts, SS3’s solution among them, reach the
+  best one; one jittered start reaches a second minimum whose objective
+  is worse by 24.8, with a B0 12% larger. This is where AGE ended when
+  refitted under R 4.6.2.
+- **AGE-SF** has two, and which one a fit reaches depends on where AGE
+  ended. Every start near AGE’s best minimum, the jittered ones
+  included, reaches AGE-SF’s best minimum, the stored fit. Started from
+  AGE’s second minimum (age_minimum_2), AGE-SF reaches a second minimum
+  whose objective is worse by 23.4, with a B0 13% larger: the optimum of
+  the R 4.6.2 refit.
+
+Show code
+
+``` r
+
+st <- do.call(rbind, lapply(names(ms$tables), function(nm) {
+  t <- ms$tables[[nm]]$table
+  data.frame(model = factor(nm, names(ms$tables)), start = t$start, B0 = t$B0 / 1e6,
+             delta = t$objective - min(t$objective, na.rm = TRUE),
+             minimum = ifelse(is.na(t$minimum), "none (code 1)",
+                              paste("minimum", t$minimum)))
+}))
+ggplot(st, aes(B0, delta, colour = minimum)) +
+  geom_point(size = 2, alpha = 0.7) +
+  facet_wrap(~ model, nrow = 1, scales = "free") +
+  expand_limits(y = c(0, 1)) +
+  scale_colour_manual(values = c("minimum 1" = "#C2185B", "minimum 2" = "#1976D2",
+                                 "none (code 1)" = "grey55"), name = NULL) +
+  labs(x = "B0 (million t)", y = "Objective minus best (lower is better)")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/minima-objective-b0-1.png)
+
+End point of every start: how much worse its objective is than the
+model’s best end point (0 = best; lower is better), against B0, coloured
+by the minimum reached. Starts that did not converge
+([`nlminb()`](https://rdrr.io/r/stats/nlminb.html) code 1, AGE-SF-NP
+only) have no minimum. Points that reach the same minimum overlap.
+
+**What separates AGE-SF’s two minima.** Mostly the stock’s scale. At the
+second minimum the weighted objective components are worse by 10.7 in
+the length compositions and by 14.1 in the priors, and slightly better
+in the index (-0.3), the index size compositions (-0.8) and recruitment
+(-0.3). AGE’s two minima differ in the same way (length 10.2, priors
+14.8). Recruitment deviations are nearly the same at both minima
+(correlation 0.988), and selectivity differs mainly for fisheries 8, 11,
+12 and 13. The second minimum’s spawning biomass is within 1.2% of SS3’s
+on average, against 14.6% for the stored fit: SS3’s estimate is close to
+opal’s second minimum, which opal’s objective (priors included) rates
+worse.
+
+Show code
+
+``` r
+
+comp <- rbind(data.frame(model = "AGE", component = names(d_age), diff = unname(d_age)),
+              data.frame(model = "AGE-SF", component = names(d_sf), diff = unname(d_sf)))
+comp <- comp[comp$component != "penalty", ]
+comp$component <- factor(comp$component, c("index", "length", "sizefreq", "recruitment", "prior"),
+                         c("Index", "Length compositions", "Index size compositions",
+                           "Recruitment", "Priors"))
+ggplot(comp, aes(component, diff, fill = model)) +
+  geom_col(position = "dodge", width = 0.7) +
+  geom_hline(yintercept = 0, colour = "grey40") +
+  scale_fill_manual(values = c(AGE = "grey55", `AGE-SF` = "#C2185B"), name = NULL) +
+  labs(x = NULL, y = "Second minimum minus first")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/minima-components-1.png)
+
+Weighted objective components at the second minimum minus those at the
+best minimum, for AGE and AGE-SF. Positive values are worse at the
+second minimum.
+
+Show code
+
+``` r
+
+min_col <- c("Simulated truth" = "#D4AC0D", "SS3" = "grey20",
+             "AGE-SF minimum 1 (stored)" = "#C2185B", "AGE-SF minimum 2" = "#1976D2")
+tr <- rbind(data.frame(truth[, c("ts", "ssb", "static_dep")], series = "Simulated truth"),
+            data.frame(ss3[, c("ts", "ssb", "static_dep")], series = "SS3"),
+            data.frame(mn("AGE-SF", 1)$trajectory, series = "AGE-SF minimum 1 (stored)"),
+            data.frame(mn("AGE-SF", 2)$trajectory, series = "AGE-SF minimum 2"))
+tr$series <- factor(tr$series, names(min_col))
+ggplot(rbind(data.frame(tr[, c("ts", "series")], value = tr$ssb / 1e6,
+                        panel = "Spawning biomass (million t)"),
+             data.frame(tr[, c("ts", "series")], value = tr$static_dep, panel = "SSB / B0")),
+       aes(ts, value, colour = series)) +
+  geom_line(linewidth = 0.7) +
+  facet_wrap(~ panel, ncol = 1, scales = "free_y") +
+  expand_limits(y = 0) +
+  scale_colour_manual(values = min_col, name = NULL) +
+  guides(colour = guide_legend(nrow = 2)) +
+  labs(x = "Time step (quarter)", y = NULL)
+```
+
+![](io-yft-ss3-comparison_files/figure-html/minima-trajectories-1.png)
+
+Spawning biomass (top) and static depletion SSB / B0 (bottom) at
+AGE-SF’s two minima, against SS3 and the simulated truth.
+
+Show code
+
+``` r
+
+rdv <- rbind(data.frame(ts = seq_along(mn("AGE-SF", 1)$rdev), rdev = mn("AGE-SF", 1)$rdev,
+                        series = "AGE-SF minimum 1 (stored)"),
+             data.frame(ts = seq_along(mn("AGE-SF", 2)$rdev), rdev = mn("AGE-SF", 2)$rdev,
+                        series = "AGE-SF minimum 2"))
+ggplot(rdv, aes(ts, rdev, colour = series)) +
+  geom_hline(yintercept = 0, colour = "grey60") +
+  geom_line(linewidth = 0.5) +
+  scale_colour_manual(values = min_col, name = NULL) +
+  labs(x = "Time step (quarter)", y = "Recruitment deviation")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/minima-recruitment-1.png)
+
+Recruitment deviations at AGE-SF’s two minima.
+
+Show code
+
+``` r
+
+sm <- rbind(data.frame(ref$ss3$sel_age, series = "SS3"),
+            data.frame(mn("AGE-SF", 1)$sel_age, series = "AGE-SF minimum 1 (stored)"),
+            data.frame(mn("AGE-SF", 2)$sel_age, series = "AGE-SF minimum 2"))
+sm$series <- factor(sm$series, names(min_col))
+ggplot(sm[sm$fishery <= 17, ], aes(age, sel, colour = series)) +
+  geom_line(linewidth = 0.6) +
+  facet_wrap(~ fishery, ncol = 4, labeller = as_labeller(fleet_name)) +
+  scale_colour_manual(values = min_col, name = NULL) +
+  labs(x = "Age (quarters)", y = "Selectivity")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/minima-selectivity-1.png)
+
+Selectivity-at-age at AGE-SF’s two minima, with SS3’s. Fisheries 15 and
+16 mirror 14, and panel 17 stands for all four quarterly index series.
+
+**AGE-SF-NP.** Without priors, some selectivity parameters are not
+identified, and the likelihood is flat along them. Most of AGE-SF-NP’s
+free fits (11 of 12) stop with
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) code 1, at almost the
+same objective but at different points along the flat directions, so
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+does not count them as a minimum: only fits with code 0 are grouped, and
+which fits return code 0 depends on the CPU. The generator therefore
+refits the free fit with the best (smallest) objective, whatever its
+code, holding the unidentified parameters fixed (the bridge’s AGE-SF-NP
+row). The end points fall into three regions:
+
+Show code
+
+``` r
+
+np <- ms$optima[grepl("^AGE-SF-NP ", names(ms$optima))]
+nt <- data.frame(
+  start = vapply(np, `[[`, "", "start"),
+  n = vapply(np, function(o) {
+    sum(abs(np_tab$objective - o$objective) < 0.01, na.rm = TRUE)
+  }, numeric(1)),
+  objective = vapply(np, `[[`, 0, "objective"),
+  B0 = vapply(np, function(o) o$B0 / ref$ss3$ssb0, 0),
+  dep = vapply(np, function(o) o$trajectory$static_dep[n_ts], 0))
+nt$delta <- nt$objective - min(nt$objective)
+nt$start[nt$start == ms$np_free] <- paste(nt$start[nt$start == ms$np_free], "(refitted)")
+knitr::kable(nt[, c("start", "n", "objective", "delta", "B0", "dep")],
+             digits = c(0, 0, 2, 2, 2, 3), row.names = FALSE,
+             col.names = c("Best start in region", "Starts within 0.01", "Objective",
+                           "Objective worse than best by", "B0 / SS3 B0",
+                           "Terminal SSB / B0"))
+```
+
+| Best start in region | Starts within 0.01 | Objective | Objective worse than best by | B0 / SS3 B0 | Terminal SSB / B0 |
+|:---|---:|---:|---:|---:|---:|
+| jitter_7 (refitted) | 10 | 14912.41 | 0.00 | 0.91 | 0.374 |
+| age_minimum_2 | 1 | 14917.07 | 4.66 | 0.97 | 0.392 |
+| ss3 | 1 | 14933.35 | 20.94 | 1.02 | 0.405 |
+
+Started from SS3’s solution, AGE-SF-NP stops at the optimum with the
+worst objective and the larger stock described above; started from AGE’s
+second minimum, at an objective between the two.
+
+**Fitting the chain once.** For comparison, the generator also fits the
+chain as it was fitted before: LEN, AGE and AGE-SF-NP once each, from
+the model before, and only AGE-SF from all its starts.
+
+Show code
+
+``` r
+
+ab <- ms$arm_b$bridge
+arm <- data.frame(
+  model = br$model,
+  B0_a = br$B0 / ref$ss3$ssb0, B0_b = ab$B0 / ref$ss3$ssb0,
+  dep_a = br$terminal_depletion, dep_b = ab$terminal_depletion)
+knitr::kable(arm, digits = c(0, 3, 3, 4, 4), row.names = FALSE,
+             col.names = c("Fit", "B0 / SS3 B0, all multi-started",
+                           "B0 / SS3 B0, AGE-SF only", "Terminal SSB / B0, all multi-started",
+                           "Terminal SSB / B0, AGE-SF only"))
+```
+
+| Fit | B0 / SS3 B0, all multi-started | B0 / SS3 B0, AGE-SF only | Terminal SSB / B0, all multi-started | Terminal SSB / B0, AGE-SF only |
+|:---|---:|---:|---:|---:|
+| LEN | 0.879 | 0.879 | 0.3072 | 0.3072 |
+| AGE | 0.836 | 0.836 | 0.2984 | 0.2984 |
+| AGE-SF | 0.880 | 0.880 | 0.3643 | 0.3643 |
+| AGE-SF-NP | 0.908 | 0.908 | 0.3743 | 0.3743 |
+
+It stores the same fits for LEN, AGE and AGE-SF (AGE-SF-NP differs only
+along its flat directions) in 0.32 hours of fitting rather than 0.68,
+because AGE’s start from SS3’s solution happens to reach AGE’s best
+minimum. Only the full multi-start shows that AGE has a second minimum,
+and so that AGE-SF’s result depends on which minimum AGE reaches.
+
 ## Stock status
 
 Show code
@@ -592,11 +872,6 @@ Show code
 
 ``` r
 
-compare <- function(x, y) {
-  m <- merge(x, y, by = "ts")
-  c(mean_pct = mean(abs(100 * (m$ssb.x / m$ssb.y - 1))),
-    max_dep = max(abs(m$static_dep.x - m$static_dep.y)))
-}
 opal_tr <- opal_m$trajectory
 B0 <- c(ref$truth$b0, ref$ss3$ssb0, opal_m$B0)
 tab <- data.frame(
@@ -829,8 +1104,10 @@ dep_o <- last(opal_tr, "static_dep")
   rather than through it (up to 10% of spawning biomass at SS3’s own
   parameters), four quarterly catchabilities rather than one, and
   unconstrained recruitment deviations. It also depends on which optimum
-  each model is in. Removing opal’s priors as well (AGE-SF-NP, SS3’s
-  configuration) changes the stock status little, but leaves some
+  each model is in: opal’s second AGE-SF minimum, which opal’s objective
+  (priors included) rates worse, is close to SS3’s estimate (see
+  [Section 5](#sec-minima)). Removing opal’s priors as well (AGE-SF-NP,
+  SS3’s configuration) changes the stock status little, but leaves some
   selectivity parameters unidentified.
 
 ## Credit and references
@@ -881,6 +1158,6 @@ bundled data were exported by
 code/rtmb/scripts/04-export-io-yft-for-opal.r at commit 047af02, and
 SS3’s size compositions and lambdas by
 code/rtmb/scripts/06-export-io-yft-sizefreq-for-opal.r. The opal outputs
-shown were computed with opal 0.1.5 (commit a415d09) by
+shown were computed with opal 0.1.5 (commit 7c31f3d) by
 `data-raw/generate-io-yft-fits.R` and
 `data-raw/generate-io-yft-vignette-cache.R`.

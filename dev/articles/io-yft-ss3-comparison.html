@@ -106,6 +106,7 @@
 <span><span class="co"># the article renders without rebuilding the RTMB model</span></span>
 <span><span class="va">cache</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"io_yft_vignette_cache.rds"</span>, package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">opal_m</span> <span class="op">&lt;-</span> <span class="va">cache</span><span class="op">$</span><span class="va">models</span><span class="op">$</span><span class="va">age_sf</span></span>
+<span><span class="va">ms</span> <span class="op">&lt;-</span> <span class="va">cache</span><span class="op">$</span><span class="va">multistart</span></span>
 <span></span>
 <span><span class="va">fmt</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">digits</span> <span class="op">=</span> <span class="fl">2</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/formatc.html" class="external-link">formatC</a></span><span class="op">(</span><span class="va">x</span>, format <span class="op">=</span> <span class="st">"f"</span>, digits <span class="op">=</span> <span class="va">digits</span>, big.mark <span class="op">=</span> <span class="st">","</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>knitr.kable.NA <span class="op">=</span> <span class="st">"—"</span><span class="op">)</span></span>
@@ -504,7 +505,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 <p>The remaining difference is the timing: SS3 takes the survey at mid-quarter, opal at the start. (The SS3-style likelihood is −Σ N o log(e / o); opal’s multinomial differs by a constant.)</p>
 </section></section><section class="section level2"><h2 id="fit">Fit<a class="anchor" aria-label="anchor" href="#fit"></a>
 </h2>
-<p>AGE-SF is fitted in two steps: first without the size compositions (AGE), from SS3’s solution, then with them, from AGE’s estimates. Fitting takes several minutes, so the article uses the stored fit, made from exactly these inputs. <code>data-raw/generate-io-yft-fits.R</code> also polishes the optimum with Newton steps and runs <code><a href="../reference/opal_check.html">opal_check()</a></code> with a gradient tolerance of 1e-4.</p>
+<p>AGE-SF is fitted in two steps: first without the size compositions (AGE), from SS3’s solution, then with them, from AGE’s estimates. Fitting takes several minutes, so the article uses the stored fit, made from exactly these inputs. <code>data-raw/generate-io-yft-fits.R</code> fits it from several starts, because the likelihood has more than one minimum (see the section on multiple minima, <a href="#sec-minima" class="quarto-xref">Section 5</a>), polishes the optimum with Newton steps and runs <code><a href="../reference/opal_check.html">opal_check()</a></code> with a gradient tolerance of 1e-4.</p>
 <div class="cell">
 <details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">control</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>eval.max <span class="op">=</span> <span class="fl">10000</span>, iter.max <span class="op">=</span> <span class="fl">10000</span><span class="op">)</span></span>
@@ -688,10 +689,353 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 <li>Held at SS3’s selectivity, opal reproduces SS3’s stock size closely. Estimating selectivity lowers it, whether the curves are opal’s length-based ones (LEN) or SS3’s own age-based ones (AGE), so the selectivity basis is not what separates opal from SS3.</li>
 <li>The index size compositions inform the index’s selectivity, which otherwise only the CPUE trend informs. They move opal’s depletion from 0.298 to 0.364, towards SS3’s.</li>
 <li>Switching off the priors, as SS3 does, leaves 20 selectivity parameters with a flat likelihood (plateau widths at a single age, knife-edge limbs, and the plateau and descending limb of asymptotic fisheries). AGE-SF-NP holds them fixed, and its Hessian is still nearly singular and its fit fails <code><a href="../reference/opal_check.html">opal_check()</a></code>, so its standard errors cannot be used; SS3, run without a Hessian, does not report on this. Its stock status differs little from AGE-SF’s. Without priors the likelihood also has more than one optimum: started from SS3’s solution rather than AGE’s estimates, AGE-SF-NP stops at a worse optimum with a larger stock. AGE-SF keeps opal’s priors, which identify every parameter SS3 estimated.</li>
-</ul></section><section class="section level2"><h2 id="stock-status">Stock status<a class="anchor" aria-label="anchor" href="#stock-status"></a>
+</ul></section><section class="section level2"><h2 id="sec-minima">Multiple minima<a class="anchor" aria-label="anchor" href="#sec-minima"></a>
+</h2>
+<p>Here a fit’s <em>objective</em> is the value <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> minimises: the negative log-likelihood, priors and penalties included. A smaller objective is a better fit, and a model’s <em>best minimum</em> is the one with the smallest objective. The objective of the age-based fits has more than one minimum, so where an optimisation ends can depend on where it starts, and even on the R version or the CPU (<code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> takes a slightly different path). AGE-SF was first fitted under R 4.5.2. Refitted under R 4.6.2 from AGE’s estimates, it stopped at a different, worse optimum, because AGE itself had landed in a different minimum. <code>data-raw/generate-io-yft-fits.R</code> therefore fits every model in the bridge with <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code>, from 12 starts for AGE-SF: SS3’s solution, AGE’s estimates and AGE’s other minima, the previously stored optimum, and 8 starts from <code><a href="../reference/opal_jitter.html">opal_jitter()</a></code> that perturb <code>log_B0</code> (by up to ±0.25) and every free selectivity parameter (by up to ±0.5). Each start is fitted with two <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> passes and up to five Newton steps, and each model keeps its best fit (smallest objective) that passes <code><a href="../reference/opal_check.html">opal_check()</a></code>; the next model starts from it. Nothing below is refitted: every figure reports the optima the generator saved.</p>
+<div class="cell" data-tbl-cap="Where the starts end. Minima are the distinct end points of the fits that converged (`nlminb()` code 0), grouped by objective (within 1e-4), with the number of starts reaching each and how much worse its objective is than the model's best minimum. AGE-SF-NP's other end points are described below.">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">mt</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"LEN"</span>, <span class="st">"AGE"</span>, <span class="st">"AGE-SF"</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">nm</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">m</span> <span class="op">&lt;-</span> <span class="va">ms</span><span class="op">$</span><span class="va">tables</span><span class="op">[[</span><span class="va">nm</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">minima</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>model <span class="op">=</span> <span class="va">nm</span>, starts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">ms</span><span class="op">$</span><span class="va">tables</span><span class="op">[[</span><span class="va">nm</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">table</span><span class="op">)</span>, minimum <span class="op">=</span> <span class="va">m</span><span class="op">$</span><span class="va">minimum</span>,</span>
+<span>             n <span class="op">=</span> <span class="va">m</span><span class="op">$</span><span class="va">n_starts</span>, objective <span class="op">=</span> <span class="va">m</span><span class="op">$</span><span class="va">objective</span>, delta <span class="op">=</span> <span class="va">m</span><span class="op">$</span><span class="va">delta</span>,</span>
+<span>             B0 <span class="op">=</span> <span class="va">m</span><span class="op">$</span><span class="va">B0</span> <span class="op">/</span> <span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">ssb0</span>, dep <span class="op">=</span> <span class="va">m</span><span class="op">$</span><span class="va">terminal_depletion</span>,</span>
+<span>             check <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">check_passed</span>, <span class="st">"passed"</span>, <span class="st">"failed"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">mt</span>, digits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">2</span>, <span class="fl">2</span>, <span class="fl">2</span>, <span class="fl">3</span>, <span class="fl">0</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>             col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Fit"</span>, <span class="st">"Starts"</span>, <span class="st">"Minimum"</span>, <span class="st">"Starts reaching it"</span>, <span class="st">"Objective"</span>,</span>
+<span>                           <span class="st">"Objective worse than best by"</span>, <span class="st">"B0 / SS3 B0"</span>, <span class="st">"Terminal SSB / B0"</span>, <span class="st">"opal_check()"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<table class="table caption-top">
+<caption>Where the starts end. Minima are the distinct end points of the fits that converged (<code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> code 0), grouped by objective (within 1e-4), with the number of starts reaching each and how much worse its objective is than the model’s best minimum. AGE-SF-NP’s other end points are described below.</caption>
+<colgroup>
+<col style="width: 5%">
+<col style="width: 5%">
+<col style="width: 6%">
+<col style="width: 15%">
+<col style="width: 8%">
+<col style="width: 23%">
+<col style="width: 9%">
+<col style="width: 14%">
+<col style="width: 10%">
+</colgroup>
+<thead><tr class="header">
+<th style="text-align: left;">Fit</th>
+<th style="text-align: right;">Starts</th>
+<th style="text-align: right;">Minimum</th>
+<th style="text-align: right;">Starts reaching it</th>
+<th style="text-align: right;">Objective</th>
+<th style="text-align: right;">Objective worse than best by</th>
+<th style="text-align: right;">B0 / SS3 B0</th>
+<th style="text-align: right;">Terminal SSB / B0</th>
+<th style="text-align: left;">opal_check()</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">LEN</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">14406.58</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0.88</td>
+<td style="text-align: right;">0.307</td>
+<td style="text-align: left;">passed</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">AGE</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">9</td>
+<td style="text-align: right;">14625.29</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0.84</td>
+<td style="text-align: right;">0.298</td>
+<td style="text-align: left;">passed</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">AGE</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">14650.05</td>
+<td style="text-align: right;">24.76</td>
+<td style="text-align: right;">0.94</td>
+<td style="text-align: right;">0.343</td>
+<td style="text-align: left;">passed</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">AGE-SF</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">15601.99</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0.88</td>
+<td style="text-align: right;">0.364</td>
+<td style="text-align: left;">passed</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">AGE-SF</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">15625.36</td>
+<td style="text-align: right;">23.37</td>
+<td style="text-align: right;">0.99</td>
+<td style="text-align: right;">0.398</td>
+<td style="text-align: left;">passed</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<ul>
+<li>
+<strong>LEN</strong> has one minimum: every start reaches it.</li>
+<li>
+<strong>AGE</strong> has two. 9 of 10 starts, SS3’s solution among them, reach the best one; one jittered start reaches a second minimum whose objective is worse by 24.8, with a B0 12% larger. This is where AGE ended when refitted under R 4.6.2.</li>
+<li>
+<strong>AGE-SF</strong> has two, and which one a fit reaches depends on where AGE ended. Every start near AGE’s best minimum, the jittered ones included, reaches AGE-SF’s best minimum, the stored fit. Started from AGE’s second minimum (age_minimum_2), AGE-SF reaches a second minimum whose objective is worse by 23.4, with a B0 13% larger: the optimum of the R 4.6.2 refit.</li>
+</ul>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">st</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">ms</span><span class="op">$</span><span class="va">tables</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">nm</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">t</span> <span class="op">&lt;-</span> <span class="va">ms</span><span class="op">$</span><span class="va">tables</span><span class="op">[[</span><span class="va">nm</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">table</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>model <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">nm</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">ms</span><span class="op">$</span><span class="va">tables</span><span class="op">)</span><span class="op">)</span>, start <span class="op">=</span> <span class="va">t</span><span class="op">$</span><span class="va">start</span>, B0 <span class="op">=</span> <span class="va">t</span><span class="op">$</span><span class="va">B0</span> <span class="op">/</span> <span class="fl">1e6</span>,</span>
+<span>             delta <span class="op">=</span> <span class="va">t</span><span class="op">$</span><span class="va">objective</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">min</a></span><span class="op">(</span><span class="va">t</span><span class="op">$</span><span class="va">objective</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span>
+<span>             minimum <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">t</span><span class="op">$</span><span class="va">minimum</span><span class="op">)</span>, <span class="st">"none (code 1)"</span>,</span>
+<span>                              <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="st">"minimum"</span>, <span class="va">t</span><span class="op">$</span><span class="va">minimum</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">st</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">B0</span>, <span class="va">delta</span>, colour <span class="op">=</span> <span class="va">minimum</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">2</span>, alpha <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">model</span>, nrow <span class="op">=</span> <span class="fl">1</span>, scales <span class="op">=</span> <span class="st">"free"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/expand_limits.html" class="external-link">expand_limits</a></span><span class="op">(</span>y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_colour_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"minimum 1"</span> <span class="op">=</span> <span class="st">"#C2185B"</span>, <span class="st">"minimum 2"</span> <span class="op">=</span> <span class="st">"#1976D2"</span>,</span>
+<span>                                 <span class="st">"none (code 1)"</span> <span class="op">=</span> <span class="st">"grey55"</span><span class="op">)</span>, name <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"B0 (million t)"</span>, y <span class="op">=</span> <span class="st">"Objective minus best (lower is better)"</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure><p><img src="io-yft-ss3-comparison_files/figure-html/minima-objective-b0-1.png" width="768"></p>
+<figcaption>End point of every start: how much worse its objective is than the model’s best end point (0 = best; lower is better), against B0, coloured by the minimum reached. Starts that did not converge (<code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> code 1, AGE-SF-NP only) have no minimum. Points that reach the same minimum overlap.</figcaption></figure>
+</div>
+</div>
+</div>
+<p><strong>What separates AGE-SF’s two minima.</strong> Mostly the stock’s scale. At the second minimum the weighted objective components are worse by 10.7 in the length compositions and by 14.1 in the priors, and slightly better in the index (-0.3), the index size compositions (-0.8) and recruitment (-0.3). AGE’s two minima differ in the same way (length 10.2, priors 14.8). Recruitment deviations are nearly the same at both minima (correlation 0.988), and selectivity differs mainly for fisheries 8, 11, 12 and 13. The second minimum’s spawning biomass is within 1.2% of SS3’s on average, against 14.6% for the stored fit: SS3’s estimate is close to opal’s second minimum, which opal’s objective (priors included) rates worse.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">comp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>model <span class="op">=</span> <span class="st">"AGE"</span>, component <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">d_age</span><span class="op">)</span>, diff <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">d_age</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>              <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>model <span class="op">=</span> <span class="st">"AGE-SF"</span>, component <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">d_sf</span><span class="op">)</span>, diff <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unname.html" class="external-link">unname</a></span><span class="op">(</span><span class="va">d_sf</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">comp</span> <span class="op">&lt;-</span> <span class="va">comp</span><span class="op">[</span><span class="va">comp</span><span class="op">$</span><span class="va">component</span> <span class="op">!=</span> <span class="st">"penalty"</span>, <span class="op">]</span></span>
+<span><span class="va">comp</span><span class="op">$</span><span class="va">component</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">comp</span><span class="op">$</span><span class="va">component</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"index"</span>, <span class="st">"length"</span>, <span class="st">"sizefreq"</span>, <span class="st">"recruitment"</span>, <span class="st">"prior"</span><span class="op">)</span>,</span>
+<span>                         <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Index"</span>, <span class="st">"Length compositions"</span>, <span class="st">"Index size compositions"</span>,</span>
+<span>                           <span class="st">"Recruitment"</span>, <span class="st">"Priors"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">comp</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">component</span>, <span class="va">diff</span>, fill <span class="op">=</span> <span class="va">model</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col</a></span><span class="op">(</span>position <span class="op">=</span> <span class="st">"dodge"</span>, width <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_hline</a></span><span class="op">(</span>yintercept <span class="op">=</span> <span class="fl">0</span>, colour <span class="op">=</span> <span class="st">"grey40"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_fill_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>AGE <span class="op">=</span> <span class="st">"grey55"</span>, `AGE-SF` <span class="op">=</span> <span class="st">"#C2185B"</span><span class="op">)</span>, name <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="cn">NULL</span>, y <span class="op">=</span> <span class="st">"Second minimum minus first"</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure><p><img src="io-yft-ss3-comparison_files/figure-html/minima-components-1.png" width="768"></p>
+<figcaption>Weighted objective components at the second minimum minus those at the best minimum, for AGE and AGE-SF. Positive values are worse at the second minimum.</figcaption></figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">min_col</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Simulated truth"</span> <span class="op">=</span> <span class="st">"#D4AC0D"</span>, <span class="st">"SS3"</span> <span class="op">=</span> <span class="st">"grey20"</span>,</span>
+<span>             <span class="st">"AGE-SF minimum 1 (stored)"</span> <span class="op">=</span> <span class="st">"#C2185B"</span>, <span class="st">"AGE-SF minimum 2"</span> <span class="op">=</span> <span class="st">"#1976D2"</span><span class="op">)</span></span>
+<span><span class="va">tr</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">truth</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ts"</span>, <span class="st">"ssb"</span>, <span class="st">"static_dep"</span><span class="op">)</span><span class="op">]</span>, series <span class="op">=</span> <span class="st">"Simulated truth"</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">ss3</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ts"</span>, <span class="st">"ssb"</span>, <span class="st">"static_dep"</span><span class="op">)</span><span class="op">]</span>, series <span class="op">=</span> <span class="st">"SS3"</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">1</span><span class="op">)</span><span class="op">$</span><span class="va">trajectory</span>, series <span class="op">=</span> <span class="st">"AGE-SF minimum 1 (stored)"</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">2</span><span class="op">)</span><span class="op">$</span><span class="va">trajectory</span>, series <span class="op">=</span> <span class="st">"AGE-SF minimum 2"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">tr</span><span class="op">$</span><span class="va">series</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">tr</span><span class="op">$</span><span class="va">series</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">min_col</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">tr</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ts"</span>, <span class="st">"series"</span><span class="op">)</span><span class="op">]</span>, value <span class="op">=</span> <span class="va">tr</span><span class="op">$</span><span class="va">ssb</span> <span class="op">/</span> <span class="fl">1e6</span>,</span>
+<span>                        panel <span class="op">=</span> <span class="st">"Spawning biomass (million t)"</span><span class="op">)</span>,</span>
+<span>             <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">tr</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"ts"</span>, <span class="st">"series"</span><span class="op">)</span><span class="op">]</span>, value <span class="op">=</span> <span class="va">tr</span><span class="op">$</span><span class="va">static_dep</span>, panel <span class="op">=</span> <span class="st">"SSB / B0"</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>       <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">ts</span>, <span class="va">value</span>, colour <span class="op">=</span> <span class="va">series</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>linewidth <span class="op">=</span> <span class="fl">0.7</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">panel</span>, ncol <span class="op">=</span> <span class="fl">1</span>, scales <span class="op">=</span> <span class="st">"free_y"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/expand_limits.html" class="external-link">expand_limits</a></span><span class="op">(</span>y <span class="op">=</span> <span class="fl">0</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_colour_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="va">min_col</span>, name <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/guides.html" class="external-link">guides</a></span><span class="op">(</span>colour <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/guide_legend.html" class="external-link">guide_legend</a></span><span class="op">(</span>nrow <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Time step (quarter)"</span>, y <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure><p><img src="io-yft-ss3-comparison_files/figure-html/minima-trajectories-1.png" width="768"></p>
+<figcaption>Spawning biomass (top) and static depletion SSB / B0 (bottom) at AGE-SF’s two minima, against SS3 and the simulated truth.</figcaption></figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">rdv</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>ts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">1</span><span class="op">)</span><span class="op">$</span><span class="va">rdev</span><span class="op">)</span>, rdev <span class="op">=</span> <span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">1</span><span class="op">)</span><span class="op">$</span><span class="va">rdev</span>,</span>
+<span>                        series <span class="op">=</span> <span class="st">"AGE-SF minimum 1 (stored)"</span><span class="op">)</span>,</span>
+<span>             <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>ts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">2</span><span class="op">)</span><span class="op">$</span><span class="va">rdev</span><span class="op">)</span>, rdev <span class="op">=</span> <span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">2</span><span class="op">)</span><span class="op">$</span><span class="va">rdev</span>,</span>
+<span>                        series <span class="op">=</span> <span class="st">"AGE-SF minimum 2"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">rdv</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">ts</span>, <span class="va">rdev</span>, colour <span class="op">=</span> <span class="va">series</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html" class="external-link">geom_hline</a></span><span class="op">(</span>yintercept <span class="op">=</span> <span class="fl">0</span>, colour <span class="op">=</span> <span class="st">"grey60"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>linewidth <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_colour_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="va">min_col</span>, name <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Time step (quarter)"</span>, y <span class="op">=</span> <span class="st">"Recruitment deviation"</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure><p><img src="io-yft-ss3-comparison_files/figure-html/minima-recruitment-1.png" width="768"></p>
+<figcaption>Recruitment deviations at AGE-SF’s two minima.</figcaption></figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">sel_age</span>, series <span class="op">=</span> <span class="st">"SS3"</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">1</span><span class="op">)</span><span class="op">$</span><span class="va">sel_age</span>, series <span class="op">=</span> <span class="st">"AGE-SF minimum 1 (stored)"</span><span class="op">)</span>,</span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="fu">mn</span><span class="op">(</span><span class="st">"AGE-SF"</span>, <span class="fl">2</span><span class="op">)</span><span class="op">$</span><span class="va">sel_age</span>, series <span class="op">=</span> <span class="st">"AGE-SF minimum 2"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">sm</span><span class="op">$</span><span class="va">series</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">sm</span><span class="op">$</span><span class="va">series</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">min_col</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">sm</span><span class="op">[</span><span class="va">sm</span><span class="op">$</span><span class="va">fishery</span> <span class="op">&lt;=</span> <span class="fl">17</span>, <span class="op">]</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">age</span>, <span class="va">sel</span>, colour <span class="op">=</span> <span class="va">series</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span>linewidth <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">fishery</span>, ncol <span class="op">=</span> <span class="fl">4</span>, labeller <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/as_labeller.html" class="external-link">as_labeller</a></span><span class="op">(</span><span class="va">fleet_name</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_manual.html" class="external-link">scale_colour_manual</a></span><span class="op">(</span>values <span class="op">=</span> <span class="va">min_col</span>, name <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
+<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="st">"Age (quarters)"</span>, y <span class="op">=</span> <span class="st">"Selectivity"</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<div class="quarto-figure quarto-figure-center">
+<figure><p><img src="io-yft-ss3-comparison_files/figure-html/minima-selectivity-1.png" width="768"></p>
+<figcaption>Selectivity-at-age at AGE-SF’s two minima, with SS3’s. Fisheries 15 and 16 mirror 14, and panel 17 stands for all four quarterly index series.</figcaption></figure>
+</div>
+</div>
+</div>
+<p><strong>AGE-SF-NP.</strong> Without priors, some selectivity parameters are not identified, and the likelihood is flat along them. Most of AGE-SF-NP’s free fits (11 of 12) stop with <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> code 1, at almost the same objective but at different points along the flat directions, so <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> does not count them as a minimum: only fits with code 0 are grouped, and which fits return code 0 depends on the CPU. The generator therefore refits the free fit with the best (smallest) objective, whatever its code, holding the unidentified parameters fixed (the bridge’s AGE-SF-NP row). The end points fall into three regions:</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">np</span> <span class="op">&lt;-</span> <span class="va">ms</span><span class="op">$</span><span class="va">optima</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^AGE-SF-NP "</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">ms</span><span class="op">$</span><span class="va">optima</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">nt</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>  start <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">np</span>, <span class="va">`[[`</span>, <span class="st">""</span>, <span class="st">"start"</span><span class="op">)</span>,</span>
+<span>  n <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">np</span>, <span class="kw">function</span><span class="op">(</span><span class="va">o</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">np_tab</span><span class="op">$</span><span class="va">objective</span> <span class="op">-</span> <span class="va">o</span><span class="op">$</span><span class="va">objective</span><span class="op">)</span> <span class="op">&lt;</span> <span class="fl">0.01</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span>  <span class="op">}</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  objective <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">np</span>, <span class="va">`[[`</span>, <span class="fl">0</span>, <span class="st">"objective"</span><span class="op">)</span>,</span>
+<span>  B0 <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">np</span>, <span class="kw">function</span><span class="op">(</span><span class="va">o</span><span class="op">)</span> <span class="va">o</span><span class="op">$</span><span class="va">B0</span> <span class="op">/</span> <span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">ssb0</span>, <span class="fl">0</span><span class="op">)</span>,</span>
+<span>  dep <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">np</span>, <span class="kw">function</span><span class="op">(</span><span class="va">o</span><span class="op">)</span> <span class="va">o</span><span class="op">$</span><span class="va">trajectory</span><span class="op">$</span><span class="va">static_dep</span><span class="op">[</span><span class="va">n_ts</span><span class="op">]</span>, <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">nt</span><span class="op">$</span><span class="va">delta</span> <span class="op">&lt;-</span> <span class="va">nt</span><span class="op">$</span><span class="va">objective</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">min</a></span><span class="op">(</span><span class="va">nt</span><span class="op">$</span><span class="va">objective</span><span class="op">)</span></span>
+<span><span class="va">nt</span><span class="op">$</span><span class="va">start</span><span class="op">[</span><span class="va">nt</span><span class="op">$</span><span class="va">start</span> <span class="op">==</span> <span class="va">ms</span><span class="op">$</span><span class="va">np_free</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">nt</span><span class="op">$</span><span class="va">start</span><span class="op">[</span><span class="va">nt</span><span class="op">$</span><span class="va">start</span> <span class="op">==</span> <span class="va">ms</span><span class="op">$</span><span class="va">np_free</span><span class="op">]</span>, <span class="st">"(refitted)"</span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">nt</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"start"</span>, <span class="st">"n"</span>, <span class="st">"objective"</span>, <span class="st">"delta"</span>, <span class="st">"B0"</span>, <span class="st">"dep"</span><span class="op">)</span><span class="op">]</span>,</span>
+<span>             digits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span>, <span class="fl">2</span>, <span class="fl">2</span>, <span class="fl">2</span>, <span class="fl">3</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>             col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Best start in region"</span>, <span class="st">"Starts within 0.01"</span>, <span class="st">"Objective"</span>,</span>
+<span>                           <span class="st">"Objective worse than best by"</span>, <span class="st">"B0 / SS3 B0"</span>,</span>
+<span>                           <span class="st">"Terminal SSB / B0"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<table class="table caption-top">
+<colgroup>
+<col style="width: 19%">
+<col style="width: 17%">
+<col style="width: 9%">
+<col style="width: 26%">
+<col style="width: 11%">
+<col style="width: 16%">
+</colgroup>
+<thead><tr class="header">
+<th style="text-align: left;">Best start in region</th>
+<th style="text-align: right;">Starts within 0.01</th>
+<th style="text-align: right;">Objective</th>
+<th style="text-align: right;">Objective worse than best by</th>
+<th style="text-align: right;">B0 / SS3 B0</th>
+<th style="text-align: right;">Terminal SSB / B0</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">jitter_7 (refitted)</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">14912.41</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0.91</td>
+<td style="text-align: right;">0.374</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">age_minimum_2</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">14917.07</td>
+<td style="text-align: right;">4.66</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0.392</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">ss3</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">14933.35</td>
+<td style="text-align: right;">20.94</td>
+<td style="text-align: right;">1.02</td>
+<td style="text-align: right;">0.405</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>Started from SS3’s solution, AGE-SF-NP stops at the optimum with the worst objective and the larger stock described above; started from AGE’s second minimum, at an objective between the two.</p>
+<p><strong>Fitting the chain once.</strong> For comparison, the generator also fits the chain as it was fitted before: LEN, AGE and AGE-SF-NP once each, from the model before, and only AGE-SF from all its starts.</p>
+<div class="cell">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb22"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">ab</span> <span class="op">&lt;-</span> <span class="va">ms</span><span class="op">$</span><span class="va">arm_b</span><span class="op">$</span><span class="va">bridge</span></span>
+<span><span class="va">arm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
+<span>  model <span class="op">=</span> <span class="va">br</span><span class="op">$</span><span class="va">model</span>,</span>
+<span>  B0_a <span class="op">=</span> <span class="va">br</span><span class="op">$</span><span class="va">B0</span> <span class="op">/</span> <span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">ssb0</span>, B0_b <span class="op">=</span> <span class="va">ab</span><span class="op">$</span><span class="va">B0</span> <span class="op">/</span> <span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">ssb0</span>,</span>
+<span>  dep_a <span class="op">=</span> <span class="va">br</span><span class="op">$</span><span class="va">terminal_depletion</span>, dep_b <span class="op">=</span> <span class="va">ab</span><span class="op">$</span><span class="va">terminal_depletion</span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="va">arm</span>, digits <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">3</span>, <span class="fl">3</span>, <span class="fl">4</span>, <span class="fl">4</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>             col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Fit"</span>, <span class="st">"B0 / SS3 B0, all multi-started"</span>,</span>
+<span>                           <span class="st">"B0 / SS3 B0, AGE-SF only"</span>, <span class="st">"Terminal SSB / B0, all multi-started"</span>,</span>
+<span>                           <span class="st">"Terminal SSB / B0, AGE-SF only"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+</details><div class="cell-output-display">
+<table class="table caption-top">
+<colgroup>
+<col style="width: 7%">
+<col style="width: 23%">
+<col style="width: 18%">
+<col style="width: 27%">
+<col style="width: 23%">
+</colgroup>
+<thead><tr class="header">
+<th style="text-align: left;">Fit</th>
+<th style="text-align: right;">B0 / SS3 B0, all multi-started</th>
+<th style="text-align: right;">B0 / SS3 B0, AGE-SF only</th>
+<th style="text-align: right;">Terminal SSB / B0, all multi-started</th>
+<th style="text-align: right;">Terminal SSB / B0, AGE-SF only</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">LEN</td>
+<td style="text-align: right;">0.879</td>
+<td style="text-align: right;">0.879</td>
+<td style="text-align: right;">0.3072</td>
+<td style="text-align: right;">0.3072</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">AGE</td>
+<td style="text-align: right;">0.836</td>
+<td style="text-align: right;">0.836</td>
+<td style="text-align: right;">0.2984</td>
+<td style="text-align: right;">0.2984</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">AGE-SF</td>
+<td style="text-align: right;">0.880</td>
+<td style="text-align: right;">0.880</td>
+<td style="text-align: right;">0.3643</td>
+<td style="text-align: right;">0.3643</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">AGE-SF-NP</td>
+<td style="text-align: right;">0.908</td>
+<td style="text-align: right;">0.908</td>
+<td style="text-align: right;">0.3743</td>
+<td style="text-align: right;">0.3743</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<p>It stores the same fits for LEN, AGE and AGE-SF (AGE-SF-NP differs only along its flat directions) in 0.32 hours of fitting rather than 0.68, because AGE’s start from SS3’s solution happens to reach AGE’s best minimum. Only the full multi-start shows that AGE has a second minimum, and so that AGE-SF’s result depends on which minimum AGE reaches.</p>
+</section><section class="section level2"><h2 id="stock-status">Stock status<a class="anchor" aria-label="anchor" href="#stock-status"></a>
 </h2>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">traj</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">truth</span>, series <span class="op">=</span> <span class="st">"Simulated truth"</span><span class="op">)</span>,</span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">ss3</span>, series <span class="op">=</span> <span class="st">"SS3"</span><span class="op">)</span>,</span>
@@ -715,13 +1059,8 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </div>
 </div>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">compare</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">m</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/merge.html" class="external-link">merge</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">y</span>, by <span class="op">=</span> <span class="st">"ts"</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>mean_pct <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="fl">100</span> <span class="op">*</span> <span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">ssb.x</span> <span class="op">/</span> <span class="va">m</span><span class="op">$</span><span class="va">ssb.y</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>    max_dep <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">m</span><span class="op">$</span><span class="va">static_dep.x</span> <span class="op">-</span> <span class="va">m</span><span class="op">$</span><span class="va">static_dep.y</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="op">}</span></span>
-<span><span class="va">opal_tr</span> <span class="op">&lt;-</span> <span class="va">opal_m</span><span class="op">$</span><span class="va">trajectory</span></span>
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb24"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">opal_tr</span> <span class="op">&lt;-</span> <span class="va">opal_m</span><span class="op">$</span><span class="va">trajectory</span></span>
 <span><span class="va">B0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">ref</span><span class="op">$</span><span class="va">truth</span><span class="op">$</span><span class="va">b0</span>, <span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">ssb0</span>, <span class="va">opal_m</span><span class="op">$</span><span class="va">B0</span><span class="op">)</span></span>
 <span><span class="va">tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  model <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">series_col</span><span class="op">)</span>,</span>
@@ -795,7 +1134,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </div>
 </div>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rd</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/merge.html" class="external-link">merge</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>ts <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">opal_m</span><span class="op">$</span><span class="va">rdev</span><span class="op">)</span>, opal <span class="op">=</span> <span class="va">opal_m</span><span class="op">$</span><span class="va">rdev</span><span class="op">)</span>,</span>
 <span>            <span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">recdevs</span>, by <span class="op">=</span> <span class="st">"ts"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">rd</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span><span class="va">recdev</span>, <span class="va">opal</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
@@ -815,7 +1154,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 <section class="level2"><h3 id="index">Index<a class="anchor" aria-label="anchor" href="#index"></a>
 </h3>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cp</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">$</span><span class="va">cpue_data</span></span>
 <span><span class="va">idx</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>ts <span class="op">=</span> <span class="va">cp</span><span class="op">$</span><span class="va">ts</span>, fishery <span class="op">=</span> <span class="va">cp</span><span class="op">$</span><span class="va">fishery</span>, obs <span class="op">=</span> <span class="va">cp</span><span class="op">$</span><span class="va">value</span>, se <span class="op">=</span> <span class="va">cp</span><span class="op">$</span><span class="va">se</span>,</span>
 <span>                  pred <span class="op">=</span> <span class="va">opal_m</span><span class="op">$</span><span class="va">cpue</span><span class="op">$</span><span class="va">pred</span><span class="op">)</span></span>
@@ -840,7 +1179,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </div>
 </div>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rmse</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">o</span>, <span class="va">p</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">o</span><span class="op">)</span> <span class="op">-</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">p</span><span class="op">)</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>model <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"SS3"</span>, <span class="st">"opal AGE-SF"</span><span class="op">)</span>,</span>
 <span>                        rmse <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu">rmse</span><span class="op">(</span><span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">cpue</span><span class="op">$</span><span class="va">obs</span>, <span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">cpue</span><span class="op">$</span><span class="va">expected</span><span class="op">)</span>,</span>
@@ -868,7 +1207,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </section><section class="level2"><h3 id="length-compositions">Length compositions<a class="anchor" aria-label="anchor" href="#length-compositions"></a>
 </h3>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">agg</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">lf_fishery_f</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">j</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">obs</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">$</span><span class="va">lf_obs_data</span><span class="op">$</span><span class="va">obs</span><span class="op">[[</span><span class="va">j</span><span class="op">]</span><span class="op">]</span></span>
 <span>  <span class="va">obs</span> <span class="op">&lt;-</span> <span class="va">obs</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/colSums.html" class="external-link">rowSums</a></span><span class="op">(</span><span class="va">obs</span><span class="op">)</span></span>
@@ -899,7 +1238,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </section><section class="level2"><h3 id="index-size-compositions-1">Index size compositions<a class="anchor" aria-label="anchor" href="#index-size-compositions-1"></a>
 </h3>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">agg_sf</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">p</span>, <span class="va">v</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">p</span><span class="op">[[</span><span class="va">v</span><span class="op">]</span><span class="op">]</span> <span class="op">*</span> <span class="va">p</span><span class="op">$</span><span class="va">nsamp</span>, <span class="va">p</span><span class="op">$</span><span class="va">bin</span>, <span class="va">sum</span><span class="op">)</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>bin <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">a</span><span class="op">)</span><span class="op">)</span>, value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="va">a</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">a</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
@@ -921,7 +1260,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </div>
 </div>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb22"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb30"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  model <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"SS3"</span>, <span class="st">"opal AGE-SF"</span><span class="op">)</span>,</span>
 <span>  like <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu">ss3_like</span><span class="op">(</span><span class="va">p_sf</span><span class="op">$</span><span class="va">obs</span>, <span class="va">p_sf</span><span class="op">$</span><span class="va">expected</span>, <span class="va">p_sf</span><span class="op">$</span><span class="va">nsamp</span><span class="op">)</span>,</span>
@@ -949,7 +1288,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </section><section class="level2"><h3 id="selectivity">Selectivity<a class="anchor" aria-label="anchor" href="#selectivity"></a>
 </h3>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb23"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb31"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sa</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">ref</span><span class="op">$</span><span class="va">ss3</span><span class="op">$</span><span class="va">sel_age</span>, series <span class="op">=</span> <span class="st">"SS3"</span><span class="op">)</span>,</span>
 <span>            <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">opal_m</span><span class="op">$</span><span class="va">sel_age</span>, series <span class="op">=</span> <span class="st">"opal AGE-SF"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">sa</span><span class="op">$</span><span class="va">series</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">sa</span><span class="op">$</span><span class="va">series</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">series_col</span><span class="op">)</span><span class="op">)</span></span>
@@ -966,7 +1305,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </div>
 </div>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb24"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">a50</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">sa</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">s</span> <span class="op">&lt;-</span> <span class="va">sa</span><span class="op">[</span><span class="va">sa</span><span class="op">$</span><span class="va">fishery</span> <span class="op">==</span> <span class="fl">17</span>, <span class="op">]</span></span>
 <span>  <span class="fu">stats</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/stats/approxfun.html" class="external-link">approx</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">sel</span>, <span class="va">s</span><span class="op">$</span><span class="va">age</span>, <span class="fl">0.5</span>, ties <span class="op">=</span> <span class="st">"ordered"</span><span class="op">)</span><span class="op">$</span><span class="va">y</span></span>
@@ -979,7 +1318,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </section></section><section class="section level2"><h2 id="summary">Summary<a class="anchor" aria-label="anchor" href="#summary"></a>
 </h2>
 <div class="cell">
-<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb25"><pre class="downlit sourceCode r">
+<details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">dep_t</span> <span class="op">&lt;-</span> <span class="fu">last</span><span class="op">(</span><span class="va">truth</span>, <span class="st">"static_dep"</span><span class="op">)</span></span>
 <span><span class="va">dep_s</span> <span class="op">&lt;-</span> <span class="fu">last</span><span class="op">(</span><span class="va">ss3</span>, <span class="st">"static_dep"</span><span class="op">)</span></span>
 <span><span class="va">dep_o</span> <span class="op">&lt;-</span> <span class="fu">last</span><span class="op">(</span><span class="va">opal_tr</span>, <span class="st">"static_dep"</span><span class="op">)</span></span></code></pre></div>
@@ -991,7 +1330,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 <li>
 <strong>Against SS3.</strong> With SS3’s growth, selectivity curves and mirrors, index size compositions and lambda, opal AGE-SF’s B0 is 0.88 × SS3’s, and its spawning biomass differs from SS3’s by 14.6% on average. The fit converges and passes <code><a href="../reference/opal_check.html">opal_check()</a></code>.</li>
 <li>
-<strong>What remains.</strong> The rest of the gap to SS3 lies in the structural differences that stay: catch removed at the start of the quarter rather than through it (up to 10% of spawning biomass at SS3’s own parameters), four quarterly catchabilities rather than one, and unconstrained recruitment deviations. It also depends on which optimum each model is in. Removing opal’s priors as well (AGE-SF-NP, SS3’s configuration) changes the stock status little, but leaves some selectivity parameters unidentified.</li>
+<strong>What remains.</strong> The rest of the gap to SS3 lies in the structural differences that stay: catch removed at the start of the quarter rather than through it (up to 10% of spawning biomass at SS3’s own parameters), four quarterly catchabilities rather than one, and unconstrained recruitment deviations. It also depends on which optimum each model is in: opal’s second AGE-SF minimum, which opal’s objective (priors included) rates worse, is close to SS3’s estimate (see <a href="#sec-minima" class="quarto-xref">Section 5</a>). Removing opal’s priors as well (AGE-SF-NP, SS3’s configuration) changes the stock status little, but leaves some selectivity parameters unidentified.</li>
 </ul></section><section class="section level2"><h2 id="credit-and-references">Credit and references<a class="anchor" aria-label="anchor" href="#credit-and-references"></a>
 </h2>
 <p>The simulated example and the SS3 estimation model both come from the Spatial Stock Assessment Simulation Experiment. The SS3 model was developed by the IATTC analyst team (Mark N. Maunder, Haikun Xu and Carolina Minte-Vera, Inter-American Tropical Tuna Commission) as their submission to it. The experiment’s design, its operating models and the evaluation of the submitted assessments, including theirs, are described in:</p>
@@ -1013,7 +1352,7 @@ Table 2: Differences in estimation choices between SS3 and opal AGE-SF.
 </li>
 <li>Fonteneau, A. and Gascuel, D. (2008). Growth rates and apparent growth curves, for yellowfin, skipjack and bigeye tagged and recovered in the Indian Ocean during the IOTTP. IOTC-2008-WPTDA-08.</li>
 </ul>
-<p>The SS3-to-opal converter is in <a href="https://github.com/N-DucharmeBarth/opal-sandbox" class="external-link uri">https://github.com/N-DucharmeBarth/opal-sandbox</a> (<code>code/rtmb</code>); the bundled data were exported by code/rtmb/scripts/04-export-io-yft-for-opal.r at commit 047af02, and SS3’s size compositions and lambdas by code/rtmb/scripts/06-export-io-yft-sizefreq-for-opal.r. The opal outputs shown were computed with opal 0.1.5 (commit a415d09) by <code>data-raw/generate-io-yft-fits.R</code> and <code>data-raw/generate-io-yft-vignette-cache.R</code>.</p>
+<p>The SS3-to-opal converter is in <a href="https://github.com/N-DucharmeBarth/opal-sandbox" class="external-link uri">https://github.com/N-DucharmeBarth/opal-sandbox</a> (<code>code/rtmb</code>); the bundled data were exported by code/rtmb/scripts/04-export-io-yft-for-opal.r at commit 047af02, and SS3’s size compositions and lambdas by code/rtmb/scripts/06-export-io-yft-sizefreq-for-opal.r. The opal outputs shown were computed with opal 0.1.5 (commit 7c31f3d) by <code>data-raw/generate-io-yft-fits.R</code> and <code>data-raw/generate-io-yft-vignette-cache.R</code>.</p>
 </section><script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);

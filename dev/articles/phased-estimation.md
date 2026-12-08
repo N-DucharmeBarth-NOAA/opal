@@ -76,13 +76,13 @@ each phase is announced before its optimiser passes:
 fit_phased <- opal_fit(phased, newton_steps = 5L, verbose = 1)
 #> opal_fit: phase 1/2: 47 of 127 parameters free (log_B0, log_cpue_q, init_rdev_a)
 #> opal_fit: pass 1/2: objective 2062.069009, convergence 0, max gradient 1.49e-02, 36 iterations, 0.0 s
-#> opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.48e-03, 13 iterations, 0.0 s
+#> opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.53e-03, 13 iterations, 0.0 s
 #> opal_fit: phase 2/2: all 127 parameters free
-#> opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 9.01e-03, 115 iterations, 0.1 s
-#> opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.11e-03, 24 iterations, 0.0 s
-#> opal_fit: Newton polish: 2 steps, max gradient 1.11e-03 -> 6.24e-12, stopped: gradient below target
+#> opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 5.08e-03, 114 iterations, 0.1 s
+#> opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 5.90e-03, 24 iterations, 0.0 s
+#> opal_fit: Newton polish: 2 steps, max gradient 5.90e-03 -> 8.14e-12, stopped: gradient below target
 #> All parameters are estimable
-#> opal_fit: done in 3.2 s; check passed (max gradient 6.24e-12)
+#> opal_fit: done in 2.7 s; check passed (max gradient 8.14e-12)
 ```
 
 The same model fitted in one phase, from the same starting values:
@@ -102,8 +102,8 @@ compare <- function(...) {
 }
 compare(`one phase` = fit_one, `two phases` = fit_phased)
 #>          fit objective max_gradient check
-#> 1  one phase  1832.412 2.612799e-12  TRUE
-#> 2 two phases  1832.412 6.241924e-12  TRUE
+#> 1  one phase  1832.412 7.327638e-12  TRUE
+#> 2 two phases  1832.412 8.135492e-12  TRUE
 ```
 
 Both fits reach the same minimum here and pass the checks. Opakapaka
@@ -131,8 +131,8 @@ data.frame(
 #> 1     1                  log_B0, log_cpue_q, init_rdev_a     47  2062.069
 #> 2     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127  1832.412
 #>   max_gradient
-#> 1  0.001478686
-#> 2  0.001111059
+#> 1  0.001528432
+#> 2  0.005897932
 ```
 
 Phase 1 fits fewer parameters, so it ends at a higher objective. Its
@@ -195,8 +195,8 @@ summary(explicit)
 fit_explicit <- opal_fit(explicit, newton_steps = 5L)
 compare(`one phase` = fit_one, `three explicit phases` = fit_explicit)
 #>                     fit objective max_gradient check
-#> 1             one phase  1832.412 2.612799e-12  TRUE
-#> 2 three explicit phases  1832.412 9.469758e-12  TRUE
+#> 1             one phase  1832.412 7.327638e-12  TRUE
+#> 2 three explicit phases  1832.412 8.901315e-09  TRUE
 ```
 
 `held_first` turns the cumulative numbers into the first phase’s set:
@@ -228,7 +228,7 @@ data.frame(
 #>      start one_phase one_phase_check two_phases two_phases_check
 #> 1    start  1832.412            TRUE   1832.412             TRUE
 #> 2 jitter_1  1831.669            TRUE   1832.412             TRUE
-#> 3 jitter_2  1831.669            TRUE   1832.412             TRUE
+#> 3 jitter_2  1832.412            TRUE   1832.412             TRUE
 #> 4 jitter_3  1832.412            TRUE   1832.412             TRUE
 #> 5 jitter_4  1832.412            TRUE   1832.412             TRUE
 #> 6 jitter_5  1832.412            TRUE   1832.412             TRUE
@@ -237,7 +237,7 @@ data.frame(
 ```
 
 The two minima are 0.743 apart in negative log-likelihood. Of the 8
-starts, 2 reach the lower minimum in one phase and 0 with selectivity
+starts, 1 reach the lower minimum in one phase and 0 with selectivity
 held in phase 1. In this run, holding selectivity at its starting values
 while the scale, catchability and initial deviations adjust settles the
 fits in the basin of the higher minimum before selectivity is freed.
@@ -252,8 +252,8 @@ rather than trusting any single fit:
 
 ms_one$minima[, c("minimum", "objective", "n_starts", "delta")]
 #>   minimum objective n_starts     delta
-#> 1       1  1831.669        2 0.0000000
-#> 2       2  1832.412        6 0.7431127
+#> 1       1  1831.669        1 0.0000000
+#> 2       2  1832.412        7 0.7431127
 ms_phased$minima[, c("minimum", "objective", "n_starts", "delta")]
 #>   minimum objective n_starts delta
 #> 1       1  1832.412        8     0
@@ -310,7 +310,7 @@ data.frame(
 #> 1     1                      log_B0, log_cpue_q, par_sel, init_rdev_a  2168.929
 #> 2     2 log_B0, log_sigma_r, log_cpue_q, par_sel, rdev_y, init_rdev_a  1863.910
 exp(fit_random$fit$opt$par[["log_sigma_r"]])
-#> [1] 0.3037859
+#> [1] 0.3037869
 ```
 
 The phase 1 objective is the joint objective with zero deviations; the

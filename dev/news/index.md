@@ -2,6 +2,21 @@
 
 ## opal 0.1.5
 
+- 2026/12/06
+  ([\#192](https://github.com/N-DucharmeBarth-NOAA/opal/issues/192)):
+  The IO yellowfin article (`io-yft-ss3-comparison`) gains a “Multiple
+  minima” section: where the multi-start fits of \#191 end for each
+  model, AGE’s and AGE-SF’s two minima (AGE-SF’s second minimum, whose
+  objective is worse by 23.4 than the best, nearly matches SS3’s stock
+  size), what separates them (likelihood components, spawning biomass
+  and depletion, recruitment deviations, selectivity), AGE-SF-NP’s end
+  points along its unidentified directions, and the comparison with
+  fitting the chain once. Every figure reports the optima saved in
+  `io_yft_multistart.rds`; nothing is refitted.
+  `generate-io-yft-vignette-cache.R` adds them to
+  `io_yft_vignette_cache.rds`. Completes
+  [\#171](https://github.com/N-DucharmeBarth-NOAA/opal/issues/171).
+
 - 2026/12/05
   ([\#188](https://github.com/N-DucharmeBarth-NOAA/opal/issues/188)):
   New `opal_phases(x, ...)` builds a cumulative `phases` setting from
