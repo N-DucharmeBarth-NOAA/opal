@@ -9,6 +9,17 @@ benchmark_ab_main <- function() {
   rounds <- as.integer(Sys.getenv("OPAL_BENCHMARK_ROUNDS", "10"))
   if (!is.finite(rounds) || rounds < 5L) stop("At least five A/B rounds are required")
   timing_cases <- benchmark_timing_cases()
+  count_cases <- benchmark_count_cases()
+  # A case is compared only when both libraries have its data sets; BASE can
+  # predate them. Skipped cases are listed in the summary.
+  skipped <- benchmark_missing_datasets(union(timing_cases, count_cases), libraries)
+  if (nrow(skipped)) {
+    message("Skipping benchmark cases without their data sets in both libraries: ",
+            paste(unique(skipped$case), collapse = ", "))
+  }
+  timing_cases <- setdiff(timing_cases, skipped$case)
+  count_cases <- setdiff(count_cases, skipped$case)
+  if (!length(timing_cases)) stop("No timing case has its data sets in both libraries")
   out <- Sys.getenv("OPAL_BENCHMARK_OUT", file.path(root, "benchmark-out"))
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
   measurements <- list()
@@ -47,7 +58,6 @@ benchmark_ab_main <- function() {
     }
   }
   # Count measurements use paired starts on the same runner.
-  count_cases <- benchmark_count_cases()
   for (case in count_cases) {
     for (position in seq_along(libraries)) {
       measure(case, names(libraries)[[position]], 1L, 0L, position)
@@ -131,6 +141,7 @@ benchmark_ab_main <- function() {
   metadata$pr_head_sha <- Sys.getenv("OPAL_BENCHMARK_PR_HEAD_SHA", unset = NA_character_)
   metadata$timing_cases <- timing_cases
   metadata$count_cases <- count_cases
+  metadata$skipped_cases <- skipped
   metadata$gated_count_cases <- intersect(count_cases, benchmark_gated_count_cases())
   metadata$rounds <- rounds
   metadata$opaka_count_elapsed_seconds <- count_elapsed
@@ -138,6 +149,16 @@ benchmark_ab_main <- function() {
   metadata$round_order <- "BASE first in odd rounds, HEAD first in even rounds"
   attr(results, "benchmark_metadata") <- metadata
   write_benchmark_results(results, out)
+  if (nrow(skipped)) {
+    note <- c("", "## Skipped cases", "",
+              paste("Not compared: a library lacks the data sets these cases load",
+                    "(e.g. a BASE release that predates them)."), "",
+              "| case | library | missing data sets |", "| --- | --- | --- |",
+              paste0("| ", skipped$case, " | ", toupper(skipped$version), " | ",
+                     skipped$missing, " |"))
+    cat(paste(note, collapse = "\n"), "\n",
+        file = file.path(out, "summary.md"), append = TRUE)
+  }
   if (!is.null(paired)) {
     formatted <- format(paired$details, digits = 9, trim = TRUE)
     summary <- c("", "## Opakapaka paired starts", "",

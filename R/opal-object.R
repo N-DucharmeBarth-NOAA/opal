@@ -118,8 +118,26 @@
     h
   })
   if (is.list(x$validation)) x$validation[] <- lapply(x$validation, rehash, check)
-  if (is.list(x$derived)) x$derived[] <- lapply(x$derived, rehash, check)
+  # Derived results can hold complete objects, such as the conditional fits of
+  # opal_profile(); their identifiers are migrated too.
+  derived <- function(r) {
+    r <- check(r)
+    r["result"] <- list(.opal_obj_migrate_nested(r$result))
+    r
+  }
+  if (is.list(x$derived)) x$derived[] <- lapply(x$derived, rehash, derived)
   x
+}
+
+# Migrates every opal_obj nested in plain lists within `value`, as opal_save()
+# migrates the object itself. Other values are returned unchanged.
+.opal_obj_migrate_nested <- function(value) {
+  if (inherits(value, "opal_obj")) return(.opal_obj_migrate(value, payloads = TRUE))
+  if (!is.list(value) || is.data.frame(value) || isS4(value) || !length(value)) return(value)
+  migrated <- lapply(value, .opal_obj_migrate_nested)
+  changed <- !mapply(identical, migrated, as.list(value))
+  if (any(changed)) value[changed] <- migrated[changed]
+  value
 }
 
 .opal_obj_runtime_id <- function(x) .opal_obj_hash(x$identity)

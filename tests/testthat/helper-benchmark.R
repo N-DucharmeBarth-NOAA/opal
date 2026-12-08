@@ -80,11 +80,51 @@ benchmark_path_metric <- function(case, metric) {
     (metric == "mem_alloc_bytes" & case %in% benchmark_fit_count_cases())
 }
 
+# The data sets a benchmark model loads with utils::data(); Opakapaka's inputs
+# come from a function.
+benchmark_model_datasets <- function(model) {
+  switch(model,
+         opaka = character(),
+         io_yft = c("io_yft_data", "io_yft_parameters", "io_yft_map"),
+         bet = c("opal_baseline_data", "opal_baseline_parameters", "opal_baseline_map"),
+         stop("Unknown benchmark model: ", model))
+}
+
+benchmark_case_model <- function(case) {
+  if (identical(case, "opal_model_plain")) return("opaka")
+  sub("_(makeadfun|fn|gr|trajectory|fit|report|sdreport|fit_evals)$", "", case)
+}
+
+# Cases whose data sets an installed library lacks, one row per case and
+# library. The A/B harness runs from the HEAD checkout for both libraries, and
+# BASE can predate a model's data (opal 0.1.1 has no io_yft_* data sets).
+benchmark_missing_datasets <- function(cases, libraries) {
+  installed <- lapply(libraries, function(library) {
+    items <- utils::data(package = "opal", lib.loc = library)$results[, "Item"]
+    sub(" .*", "", items)
+  })
+  rows <- list()
+  for (case in cases) {
+    needed <- benchmark_model_datasets(benchmark_case_model(case))
+    for (version in names(libraries)) {
+      missing <- setdiff(needed, installed[[version]])
+      if (length(missing)) {
+        rows[[length(rows) + 1L]] <- data.frame(
+          case = case, version = version, missing = paste(missing, collapse = ", "),
+          stringsAsFactors = FALSE)
+      }
+    }
+  }
+  if (length(rows)) do.call(rbind, rows) else
+    data.frame(case = character(), version = character(), missing = character(),
+               stringsAsFactors = FALSE)
+}
+
 benchmark_inputs <- function(model) {
   if (identical(model, "opaka")) return(opal::opaka_quickstart_inputs())
   if (identical(model, "io_yft")) {
     env <- new.env()
-    for (name in c("io_yft_data", "io_yft_parameters", "io_yft_map")) {
+    for (name in benchmark_model_datasets(model)) {
       utils::data(list = name, package = "opal", envir = env)
     }
     return(list(data = env$io_yft_data, parameters = env$io_yft_parameters,
@@ -92,7 +132,7 @@ benchmark_inputs <- function(model) {
   }
   if (!identical(model, "bet")) stop("Unknown benchmark model: ", model)
   env <- new.env()
-  for (name in c("opal_baseline_data", "opal_baseline_parameters", "opal_baseline_map")) {
+  for (name in benchmark_model_datasets(model)) {
     utils::data(list = name, package = "opal", envir = env)
   }
   list(data = env$opal_baseline_data, parameters = env$opal_baseline_parameters,

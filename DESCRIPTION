@@ -32,6 +32,7 @@ Suggests:
     tidyverse,
     bench,
     callr,
+    codetools,
     here,
     htmlwidgets,
     posterior,

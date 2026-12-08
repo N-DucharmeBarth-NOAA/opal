@@ -37,6 +37,20 @@
 - The detailed entries follow under 0.1.5, 0.1.4, 0.1.3 and 0.1.2 (and 0.1.1
   and earlier, as before).
 
+- Bug fixes, found in the review of #218:
+  - `opal_save()` now also migrates the identifiers of assessments nested in
+    stored analyses, such as the conditional fits of `opal_profile()`, so
+    a profile computed by opal < 0.1.5 and re-saved under R <= 4.5 verifies
+    under R >= 4.6.
+  - `opal_globals()` includes `.opal_matmul()`, which the composition
+    likelihoods call, so `opal_mcmc()` workers can resolve it.
+  - `opal_par_index()` and `opal_compare(parameters = TRUE)` accept
+    zero-length parameter blocks (e.g. `numeric(0)`).
+  - `opal_grid()` checkpoints include the phase plan, so scenarios that
+    differ only in `phases` no longer reuse each other's fit.
+  - The timing A/B benchmark skips, and lists in its summary, cases whose
+    data sets the BASE library lacks (e.g. `io_yft_*` in opal 0.1.1).
+
 # opal 0.1.5
 
 - 2026/12/07 ([#213](https://github.com/N-DucharmeBarth-NOAA/opal/issues/213)):

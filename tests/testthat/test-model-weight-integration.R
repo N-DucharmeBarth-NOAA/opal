@@ -10,6 +10,27 @@ test_that("opal_globals includes get_weight_like, rebin_counts, rebin_matrix", {
   expect_true("rebin_matrix"    %in% names(g))
 })
 
+test_that("opal_globals covers every package function the model calls", {
+  skip_if_not_installed("codetools")
+  # .opal_matmul() was missing, so opal_mcmc() workers could not resolve it
+  # (found in the review of #218).
+  g <- opal_globals()
+  expect_identical(g$.opal_matmul, opal:::.opal_matmul)
+  ns <- asNamespace("opal")
+  internal <- ls(ns, all.names = TRUE)
+  seen <- character()
+  queue <- "opal_model"
+  while (length(queue)) {
+    name <- queue[[1L]]
+    queue <- queue[-1L]
+    if (name %in% seen) next
+    seen <- c(seen, name)
+    calls <- codetools::findGlobals(get(name, ns), merge = FALSE)$functions
+    queue <- c(queue, setdiff(intersect(calls, internal), seen))
+  }
+  expect_identical(setdiff(seen, c("opal_model", names(g))), character())
+})
+
 test_that("opal_model uses external selectivity-at-age when supplied", {
   d <- synth_data()
   external_sel <- matrix(

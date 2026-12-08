@@ -36,6 +36,9 @@ utils::globalVariables(c(
 opal_globals <- function() {
   list(
     posfun = posfun, 
+    do_dynamics = do_dynamics,
+    log1pexp = log1pexp,
+    log_2pow_m1 = log_2pow_m1,
     get_growth = get_growth,
     .growth_vb = .growth_vb,
     .growth_richards = .growth_richards,
@@ -61,6 +64,7 @@ opal_globals <- function() {
     get_weight_like = get_weight_like,
     rebin_counts = rebin_counts,
     rebin_matrix = rebin_matrix,
+    .opal_matmul = .opal_matmul,
     get_cpue_like = get_cpue_like, 
     get_lambdas = get_lambdas,
     .opal_validate_lambdas = .opal_validate_lambdas,

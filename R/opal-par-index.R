@@ -9,6 +9,12 @@
   rows <- lapply(setdiff(names(x$parameters), x$random), function(name) {
     value <- x$parameters[[name]]
     n <- length(value)
+    # A zero-length block (e.g. numeric(0)) has no elements.
+    if (!n) {
+      return(list(elements = data.frame(parameter = character(), array = character(),
+                                        opt = character(), stringsAsFactors = FALSE),
+                  active = character()))
+    }
     level <- if (is.null(x$map[[name]])) factor(seq_len(n)) else factor(x$map[[name]])
     position <- as.integer(level)
     n_active <- nlevels(level)
