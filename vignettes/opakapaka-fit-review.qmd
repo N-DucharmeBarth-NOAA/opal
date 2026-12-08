@@ -81,6 +81,70 @@ zero. That is a failed diagnostic check, not a read or migration failure; the
 demonstrate Newton steps and bounded continuation before using a fit that
 passes the checks.
 
+## Is this the best minimum?
+
+A fit that passes its checks is a proper local minimum, not necessarily the
+best one. `opal_multistart()` fits the model from several starts and groups
+the end points into minima. Here it runs the quickstart model from the
+default start and seven jittered starts (the seeds and scale of opal's timing
+benchmark). The objective is the negative log-likelihood (with priors and
+penalties), so smaller is better.
+
+```{r}
+#| label: multistart
+inputs <- opaka_quickstart_inputs()
+assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+starts <- opal_jitter(assessment, n = 7L, seed = 174L)
+ms <- opal_multistart(assessment, starts, newton_steps = 5L, keep = "minima",
+                      summarise = function(f) {
+                        c(log_B0 = f$fit$opt$par[["log_B0"]],
+                          final_depletion = tail(opal_report(f)$static_depletion_y, 1))
+                      })
+ms$minima[, c("minimum", "objective", "n_starts", "delta", "check_passed",
+              "log_B0", "final_depletion")]
+```
+
+```{r}
+#| label: multistart-numbers
+#| include: false
+m1 <- ms$fits$minimum_1
+m2 <- ms$fits$minimum_2
+best_obj <- ms$minima$objective[1]
+bundled_obj <- fit$fit$opt$objective
+bundled_gap <- bundled_obj - best_obj
+best_starts <- ms$table$start[ms$table$minimum %in% 1L]
+p1 <- m1$fit$opt$par
+p2 <- m2$fit$opt$par
+k <- which.max(abs(p1 - p2))
+cmp <- opal_compare(better = m1, other = m2, parameters = TRUE)
+moved <- cmp$largest_diff[[2]]
+moved_array <- opal_par_index(assessment, moved, to = "array")[[1]]
+```
+
+The `r length(starts)` starts (the default and seven jitters) end in `r nrow(ms$minima)` minima. The better
+one, with objective `r round(best_obj, 3)`, is reached from
+`r ms$minima$n_starts[1]` of them (`r paste(best_starts, collapse = " and ")`);
+the other `r ms$minima$n_starts[2]`, including the default start, end at
+`r round(ms$minima$objective[2], 3)`. Both pass `opal_check()`. The bundled
+fit is at the second: its objective is `r round(bundled_obj, 3)`, worse by
+`r round(bundled_gap, 3)` than the best one found.
+
+The two minima differ mainly in one selectivity parameter,
+`r moved_array` (`r round(p1[[k]], 3)` at the better minimum,
+`r round(p2[[k]], 3)` at the other). `opt$par` lists it as `r moved`, and
+`opal_par_index()` maps that name to element `r moved_array` of the `par_sel`
+matrix. The minima barely differ in derived quantities: final depletion is
+`r round(ms$minima$final_depletion[1], 4)` at the better minimum and
+`r round(ms$minima$final_depletion[2], 4)` at the other.
+
+opal keeps the bundled fit, and the reference values that the tests compare
+against, at the default start's minimum on purpose: the quickstart, the
+guides and the stored results then agree with what `opal_fit()` gives from
+the default start. Treat this as an example of what `opal_multistart()` is
+for. For your own model, run it from several jittered starts before settling
+on a fit, and compare the minima it finds (see `?opal_multistart` and
+`?opal_jitter`).
+
 ## Continue and save the assessment
 
 Metadata changes preserve the fitted result. Configuration changes through
