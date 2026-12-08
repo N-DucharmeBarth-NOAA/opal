@@ -125,71 +125,60 @@
 <code class="sourceCode R"><span><span class="va">fit_phased</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">phased</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span>, verbose <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="co">#&gt; opal_fit: phase 1/2: 47 of 127 parameters free (log_B0, log_cpue_q, init_rdev_a)</span></span>
 <span><span class="co">#&gt; opal_fit: pass 1/2: objective 2062.069009, convergence 0, max gradient 1.49e-02, 36 iterations, 0.0 s</span></span>
-<span><span class="co">#&gt; opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.53e-03, 13 iterations, 0.0 s</span></span>
+<span><span class="co">#&gt; opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.48e-03, 13 iterations, 0.0 s</span></span>
 <span><span class="co">#&gt; opal_fit: phase 2/2: all 127 parameters free</span></span>
-<span><span class="co">#&gt; opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 5.08e-03, 114 iterations, 0.1 s</span></span>
-<span><span class="co">#&gt; opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 5.90e-03, 24 iterations, 0.0 s</span></span>
-<span><span class="co">#&gt; opal_fit: Newton polish: 2 steps, max gradient 5.90e-03 -&gt; 8.14e-12, stopped: gradient below target</span></span>
+<span><span class="co">#&gt; opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 9.01e-03, 115 iterations, 0.1 s</span></span>
+<span><span class="co">#&gt; opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.11e-03, 24 iterations, 0.0 s</span></span>
+<span><span class="co">#&gt; opal_fit: Newton polish: 2 steps, max gradient 1.11e-03 -&gt; 6.24e-12, stopped: gradient below target</span></span>
 <span><span class="co">#&gt; All parameters are estimable</span></span>
-<span><span class="co">#&gt; opal_fit: done in 2.7 s; check passed (max gradient 8.14e-12)</span></span></code></pre></div>
+<span><span class="co">#&gt; opal_fit: done in 3.5 s; check passed (max gradient 6.24e-12)</span></span></code></pre></div>
 </div>
-<p>The same model fitted in one phase, from the same starting values:</p>
+<p>The same model fitted in one phase, from the same starting values, and the two fits side by side with <code><a href="../reference/opal_compare.html">opal_compare()</a></code>:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_one</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">assessment</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span><span class="op">)</span></span>
-<span><span class="va">compare</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">...</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">fits</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>    fit <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">fits</span><span class="op">)</span>,</span>
-<span>    objective <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">fits</span>, <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="va">f</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">opt</span><span class="op">$</span><span class="va">objective</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>    max_gradient <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">fits</span>, <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="va">f</span><span class="op">$</span><span class="va">validation</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">metrics</span><span class="op">$</span><span class="va">max_gradient</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>    check <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">fits</span>, <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/Logic.html" class="external-link">isTRUE</a></span><span class="op">(</span><span class="va">f</span><span class="op">$</span><span class="va">validation</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">passes</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/logical.html" class="external-link">logical</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>    row.names <span class="op">=</span> <span class="cn">NULL</span></span>
-<span>  <span class="op">)</span></span>
-<span><span class="op">}</span></span>
-<span><span class="fu">compare</span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">fit_one</span>, `two phases` <span class="op">=</span> <span class="va">fit_phased</span><span class="op">)</span></span>
-<span><span class="co">#&gt;          fit objective max_gradient check</span></span>
-<span><span class="co">#&gt; 1  one phase  1832.412 7.327638e-12  TRUE</span></span>
-<span><span class="co">#&gt; 2 two phases  1832.412 8.135492e-12  TRUE</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/opal_compare.html">opal_compare</a></span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">fit_one</span>, `two phases` <span class="op">=</span> <span class="va">fit_phased</span>, what <span class="op">=</span> <span class="st">"fit"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; &lt;opal_comparison&gt; 2 fits; reference: one phase</span></span>
+<span><span class="co">#&gt;         fit objective       delta n_par convergence max_gradient</span></span>
+<span><span class="co">#&gt;   one phase   1832.41 4.54747e-13   127           0  2.61280e-12</span></span>
+<span><span class="co">#&gt;  two phases   1832.41 0.00000e+00   127           0  6.24192e-12</span></span>
+<span><span class="co">#&gt;  positive_hessian check_passed</span></span>
+<span><span class="co">#&gt;              TRUE         TRUE</span></span>
+<span><span class="co">#&gt;              TRUE         TRUE</span></span></code></pre></div>
 </div>
-<p>Both fits reach the same minimum here and pass the checks. Opakapaka does not need phasing from its default starting values.</p>
+<p>The objective is the negative log-likelihood, priors and penalties included, so a smaller objective is a better fit. Both fits reach the same minimum here and pass the checks. Opakapaka does not need phasing from its default starting values.</p>
 </section><section class="level2"><h2 id="what-the-fit-records">What the fit records<a class="anchor" aria-label="anchor" href="#what-the-fit-records"></a>
 </h2>
-<p>Each phase is recorded in <code>fit$diagnostics$optimisation$phases</code>. An entry holds the parameters with any element free (<code>free</code>), the number of free estimated parameters (<code>n_free</code>), the <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> passes, and the objective and maximum gradient at the end of the phase:</p>
+<p>Each phase is recorded in <code>fit$diagnostics$optimisation$phases</code>, and <code><a href="../reference/opal_phase_records.html">opal_phase_records()</a></code> returns the records as a table: the parameters with any element free (<code>free</code>), the number of free estimated parameters (<code>n_free</code>), the objective and maximum gradient at the end of the phase, the number of <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> passes and the elapsed time:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">records</span> <span class="op">&lt;-</span> <span class="va">fit_phased</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">optimisation</span><span class="op">$</span><span class="va">phases</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  phase <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="va">`[[`</span>, <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">integer</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span>, <span class="st">"phase"</span><span class="op">)</span>,</span>
-<span>  free <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="kw">function</span><span class="op">(</span><span class="va">r</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">free</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  n_free <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="va">`[[`</span>, <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">integer</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span>, <span class="st">"n_free"</span><span class="op">)</span>,</span>
-<span>  objective <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="va">`[[`</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span>, <span class="st">"objective"</span><span class="op">)</span>,</span>
-<span>  max_gradient <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="va">`[[`</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span>, <span class="st">"max_gradient"</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt;   phase                                             free n_free objective</span></span>
-<span><span class="co">#&gt; 1     1                  log_B0, log_cpue_q, init_rdev_a     47  2062.069</span></span>
-<span><span class="co">#&gt; 2     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127  1832.412</span></span>
-<span><span class="co">#&gt;   max_gradient</span></span>
-<span><span class="co">#&gt; 1  0.001528432</span></span>
-<span><span class="co">#&gt; 2  0.005897932</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">records</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_phase_records.html">opal_phase_records</a></span><span class="op">(</span><span class="va">fit_phased</span><span class="op">)</span></span>
+<span><span class="va">records</span></span>
+<span><span class="co">#&gt; &lt;opal_phase_records&gt; 2 phases</span></span>
+<span><span class="co">#&gt;  phase                                             free n_free objective</span></span>
+<span><span class="co">#&gt;      1                  log_B0, log_cpue_q, init_rdev_a     47   2062.07</span></span>
+<span><span class="co">#&gt;      2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127   1832.41</span></span>
+<span><span class="co">#&gt;  max_gradient max_gradient_kkt n_passes elapsed</span></span>
+<span><span class="co">#&gt;    0.00147869       0.00147869        2   0.616</span></span>
+<span><span class="co">#&gt;    0.00111106       0.00111106        2   0.137</span></span>
+<span><span class="co">#&gt; (list columns not shown: par, active)</span></span></code></pre></div>
 </div>
-<p>Phase 1 fits fewer parameters, so it ends at a higher objective. Its objective is the full objective with the held parameters fixed, so it can be compared with the final one.</p>
-<p>Each entry also holds <code>par</code>, the full parameter vector at the end of the phase, named like <code>fit$fit$opt$par</code>, and <code>active</code>, which is <code>TRUE</code> where an element was free in that phase. The selectivity parameters were held at their starting values through phase 1:</p>
+<p>Phase 1 fits fewer parameters, so it ends at a worse objective. Its objective is the full objective with the held parameters fixed, so it can be compared with the final one.</p>
+<p>The table also has two list columns: <code>par</code>, the full parameter vector at the end of each phase, named like <code>fit$fit$opt$par</code>, and <code>active</code>, which is <code>TRUE</code> where an element was free in that phase. The selectivity parameters were held at their starting values through phase 1:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">phase_1</span> <span class="op">&lt;-</span> <span class="va">records</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="va">start</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_build.html">opal_rtmb</a></span><span class="op">(</span><span class="va">phased</span>, fresh <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">par</span></span>
-<span><span class="va">held</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">phase_1</span><span class="op">$</span><span class="va">par</span><span class="op">)</span> <span class="op">==</span> <span class="st">"par_sel"</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>start <span class="op">=</span> <span class="va">start</span><span class="op">[</span><span class="va">held</span><span class="op">]</span>, end_of_phase_1 <span class="op">=</span> <span class="va">phase_1</span><span class="op">$</span><span class="va">par</span><span class="op">[</span><span class="va">held</span><span class="op">]</span>,</span>
+<code class="sourceCode R"><span><span class="va">start</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_build.html">opal_rtmb</a></span><span class="op">(</span><span class="va">phased</span>, fresh <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">$</span><span class="va">par</span></span>
+<span><span class="va">held</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">start</span><span class="op">)</span> <span class="op">==</span> <span class="st">"par_sel"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>start <span class="op">=</span> <span class="va">start</span><span class="op">[</span><span class="va">held</span><span class="op">]</span>, end_of_phase_1 <span class="op">=</span> <span class="va">records</span><span class="op">$</span><span class="va">par</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span><span class="va">held</span><span class="op">]</span>,</span>
 <span>      final <span class="op">=</span> <span class="va">fit_phased</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">opt</span><span class="op">$</span><span class="va">par</span><span class="op">[</span><span class="va">held</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                   par_sel   par_sel   par_sel   par_sel   par_sel</span></span>
 <span><span class="co">#&gt; start          -0.4523274 -1.851569 -1.067091 -2.316823 -1.522795</span></span>
 <span><span class="co">#&gt; end_of_phase_1 -0.4523274 -1.851569 -1.067091 -2.316823 -1.522795</span></span>
 <span><span class="co">#&gt; final          -0.4042317 -2.178240 -1.127443 -2.212273 -1.823976</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="op">!</span><span class="va">phase_1</span><span class="op">$</span><span class="va">active</span><span class="op">[</span><span class="va">held</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="op">!</span><span class="va">records</span><span class="op">$</span><span class="va">active</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span><span class="va">held</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
 </div>
-<p>The per-phase <code>passes</code> hold the <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> results as returned, whose <code>par</code> covers only that phase’s free elements. <code>par</code> and <code>active</code> place them in the full vector.</p>
+<p>The stored records also keep each phase’s <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> results as returned (<code>fit$diagnostics$optimisation$phases[[k]]$passes</code>), whose <code>par</code> covers only that phase’s free elements. <code>par</code> and <code>active</code> place them in the full vector.</p>
 </section><section class="level2"><h2 id="explicit-phase-sets">Explicit phase sets<a class="anchor" aria-label="anchor" href="#explicit-phase-sets"></a>
 </h2>
 <p><code><a href="../reference/opal_phases.html">opal_phases()</a></code> writes the <em>cumulative</em> form: an element enters at its phase and stays free afterwards. The <em>explicit</em> form lists, for each phase, which elements are free (<code>TRUE</code>), held (<code>FALSE</code>) or fixed by the map (<code>NA</code>). Parameters left out of a phase are free in it. This form can hold a parameter again in a middle phase, or free only part of a parameter. Here <code>log_B0</code> is held in phase 2 while selectivity and the recruitment deviations adjust, then freed again in phase 3:</p>
@@ -211,15 +200,19 @@
 <span><span class="co">#&gt;   2: + par_sel, rdev_y; - log_B0</span></span>
 <span><span class="co">#&gt;   3: + log_B0</span></span>
 <span><span class="va">fit_explicit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">explicit</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span><span class="op">)</span></span>
-<span><span class="fu">compare</span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">fit_one</span>, `three explicit phases` <span class="op">=</span> <span class="va">fit_explicit</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                     fit objective max_gradient check</span></span>
-<span><span class="co">#&gt; 1             one phase  1832.412 7.327638e-12  TRUE</span></span>
-<span><span class="co">#&gt; 2 three explicit phases  1832.412 8.901315e-09  TRUE</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/opal_compare.html">opal_compare</a></span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">fit_one</span>, `three explicit phases` <span class="op">=</span> <span class="va">fit_explicit</span>, what <span class="op">=</span> <span class="st">"fit"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; &lt;opal_comparison&gt; 2 fits; reference: one phase</span></span>
+<span><span class="co">#&gt;                    fit objective       delta n_par convergence max_gradient</span></span>
+<span><span class="co">#&gt;              one phase   1832.41 4.54747e-13   127           0  2.61280e-12</span></span>
+<span><span class="co">#&gt;  three explicit phases   1832.41 0.00000e+00   127           0  9.46976e-12</span></span>
+<span><span class="co">#&gt;  positive_hessian check_passed</span></span>
+<span><span class="co">#&gt;              TRUE         TRUE</span></span>
+<span><span class="co">#&gt;              TRUE         TRUE</span></span></code></pre></div>
 </div>
 <p><code>held_first</code> turns the cumulative numbers into the first phase’s set: <code>FALSE</code> for the selectivity and recruitment elements, <code>NA</code> where the map fixes them.</p>
 </section><section class="level2"><h2 id="the-phase-plan-like-the-start-picks-the-minimum">The phase plan, like the start, picks the minimum<a class="anchor" aria-label="anchor" href="#the-phase-plan-like-the-start-picks-the-minimum"></a>
 </h2>
-<p>The Opakapaka likelihood has two local minima, which differ mainly in one selectivity parameter. Which one a fit reaches depends on where it starts, and on the phase plan. <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> fits the model from several starts and groups the end points into minima. Here it runs the same jittered starts (the timing benchmark’s) with and without phases:</p>
+<p>The Opakapaka objective has two local minima, a better and a worse one, which differ mainly in one selectivity parameter. Which one a fit reaches depends on where it starts, and on the phase plan. <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> fits the model from several starts and groups the end points into minima. Here it runs the same jittered starts (the timing benchmark’s) with and without phases:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">starts</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_jitter.html">opal_jitter</a></span><span class="op">(</span><span class="va">assessment</span>, n <span class="op">=</span> <span class="fl">7L</span>, seed <span class="op">=</span> <span class="fl">174L</span><span class="op">)</span></span>
@@ -227,31 +220,51 @@
 <span><span class="va">ms_phased</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_multistart.html">opal_multistart</a></span><span class="op">(</span><span class="va">phased</span>, <span class="va">starts</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  start <span class="op">=</span> <span class="va">ms_one</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">start</span>,</span>
-<span>  one_phase <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">ms_one</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">objective</span>, <span class="fl">4</span><span class="op">)</span>,</span>
+<span>  one_phase <span class="op">=</span> <span class="va">ms_one</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">objective</span>,</span>
 <span>  one_phase_check <span class="op">=</span> <span class="va">ms_one</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">check_passed</span>,</span>
-<span>  two_phases <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">ms_phased</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">objective</span>, <span class="fl">4</span><span class="op">)</span>,</span>
+<span>  two_phases <span class="op">=</span> <span class="va">ms_phased</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">objective</span>,</span>
 <span>  two_phases_check <span class="op">=</span> <span class="va">ms_phased</span><span class="op">$</span><span class="va">table</span><span class="op">$</span><span class="va">check_passed</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;      start one_phase one_phase_check two_phases two_phases_check</span></span>
 <span><span class="co">#&gt; 1    start  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 2 jitter_1  1831.669            TRUE   1832.412             TRUE</span></span>
-<span><span class="co">#&gt; 3 jitter_2  1832.412            TRUE   1832.412             TRUE</span></span>
+<span><span class="co">#&gt; 3 jitter_2  1831.669            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 4 jitter_3  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 5 jitter_4  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 6 jitter_5  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 7 jitter_6  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 8 jitter_7  1832.412            TRUE   1832.412             TRUE</span></span></code></pre></div>
 </div>
-<p>The two minima are 0.743 apart in negative log-likelihood. Of the 8 starts, 1 reach the lower minimum in one phase and 0 with selectivity held in phase 1. In this run, holding selectivity at its starting values while the scale, catchability and initial deviations adjust settles the fits in the basin of the higher minimum before selectivity is freed. Every fit passes its checks: both minima are proper local minima. Phasing changes where a fit goes; it is not a remedy for local minima. A phase plan is one more way to start a fit, so compare plans and starts with <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> rather than trusting any single fit:</p>
+<p>The worse minimum’s objective is 0.743 above the better one’s. Of the 8 starts, 2 reach the better minimum in one phase and 0 with selectivity held in phase 1. In this run, holding selectivity at its starting values while the scale, catchability and initial deviations adjust settles the fits in the basin of the worse minimum before selectivity is freed. Every fit passes its checks: both minima are proper local minima. Phasing changes where a fit goes; it is not a remedy for local minima. A phase plan is one more way to start a fit, so compare plans and starts with <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> rather than trusting any single fit:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ms_one</span><span class="op">$</span><span class="va">minima</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"minimum"</span>, <span class="st">"objective"</span>, <span class="st">"n_starts"</span>, <span class="st">"delta"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   minimum objective n_starts     delta</span></span>
-<span><span class="co">#&gt; 1       1  1831.669        1 0.0000000</span></span>
-<span><span class="co">#&gt; 2       2  1832.412        7 0.7431127</span></span>
+<span><span class="co">#&gt; 1       1  1831.669        2 0.0000000</span></span>
+<span><span class="co">#&gt; 2       2  1832.412        6 0.7431127</span></span>
 <span><span class="va">ms_phased</span><span class="op">$</span><span class="va">minima</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"minimum"</span>, <span class="st">"objective"</span>, <span class="st">"n_starts"</span>, <span class="st">"delta"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   minimum objective n_starts delta</span></span>
 <span><span class="co">#&gt; 1       1  1832.412        8     0</span></span></code></pre></div>
+</div>
+<p><code><a href="../reference/opal_compare.html">opal_compare()</a></code> with <code>parameters = TRUE</code> shows where the two minima differ: the best multi-start fit is at the better minimum, and the one-phase fit from the default start at the worse one.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">minima</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_compare.html">opal_compare</a></span><span class="op">(</span>better <span class="op">=</span> <span class="va">ms_one</span><span class="op">$</span><span class="va">fit</span>, worse <span class="op">=</span> <span class="va">fit_one</span>, parameters <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="va">minima</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fit"</span>, <span class="st">"objective"</span>, <span class="st">"delta"</span>, <span class="st">"max_abs_par_diff"</span>, <span class="st">"largest_diff"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt; &lt;opal_comparison&gt; 2 fits</span></span>
+<span><span class="co">#&gt;     fit objective    delta max_abs_par_diff largest_diff</span></span>
+<span><span class="co">#&gt;  better   1831.67 0.000000          0.00000         &lt;NA&gt;</span></span>
+<span><span class="co">#&gt;   worse   1832.41 0.743113          0.58068   par_sel[2]</span></span></code></pre></div>
+</div>
+<p><code>largest_diff</code> names parameters in the order of <code>fit$fit$opt$par</code>, where <code>par_sel[2]</code> is the second <em>estimated</em> selectivity parameter, not element 2 of the <code>par_sel</code> matrix. <code><a href="../reference/opal_par_index.html">opal_par_index()</a></code> converts between the two:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/opal_par_index.html">opal_par_index</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="va">minima</span><span class="op">$</span><span class="va">largest_diff</span><span class="op">[[</span><span class="fl">2</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="co">#&gt; $`par_sel[2]`</span></span>
+<span><span class="co">#&gt; [1] "par_sel[1, 2]"</span></span>
+<span><span class="fu"><a href="../reference/opal_par_index.html">opal_par_index</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="st">"par_sel[1, 2]"</span>, to <span class="op">=</span> <span class="st">"par"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; par_sel[1, 2] </span></span>
+<span><span class="co">#&gt;  "par_sel[2]"</span></span></code></pre></div>
 </div>
 <p>A larger model tells a similar story. On the Indian Ocean yellowfin AGE model (see <a href="io-yft-ss3-comparison.html">the IO yellowfin case study</a>), fitted from SS3’s solution and 12 jittered starts with <code>newton_steps = 5</code> and a check gradient tolerance of <code>1e-4</code>, phasing selectivity showed no clear benefit. It reached the better minimum from 12 of 13 starts against 11 of 13 in one phase, found a third minimum once, and took about 20% longer per fit.</p>
 </section><section class="level2"><h2 id="random-effects">Random effects<a class="anchor" aria-label="anchor" href="#random-effects"></a>
@@ -263,7 +276,7 @@
 </ul>
 <p>The Opakapaka recruitment deviations as random effects, with <code>log_sigma_r</code> estimated (it is fixed in the quickstart map). The quickstart’s starting deviations are not zero (they come from the SS3 reference model), so they are set to zero here, the usual start for random effects. This fit takes about a minute:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">map</span> <span class="op">&lt;-</span> <span class="va">inputs</span><span class="op">$</span><span class="va">map</span></span>
 <span><span class="va">map</span><span class="op">$</span><span class="va">log_sigma_r</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
 <span><span class="va">parameters</span> <span class="op">&lt;-</span> <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span></span>
@@ -271,17 +284,13 @@
 <span><span class="va">random</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_build.html">opal_build</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">inputs</span><span class="op">$</span><span class="va">data</span>, <span class="va">parameters</span>, <span class="va">map</span>, random <span class="op">=</span> <span class="st">"rdev_y"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">random</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_update.html">opal_update</a></span><span class="op">(</span><span class="va">random</span>, phases <span class="op">=</span> <span class="fu"><a href="../reference/opal_phases.html">opal_phases</a></span><span class="op">(</span><span class="va">random</span>, log_sigma_r <span class="op">=</span> <span class="fl">2</span>, rdev_y <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit_random</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">random</span>, check <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="va">records</span> <span class="op">&lt;-</span> <span class="va">fit_random</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">optimisation</span><span class="op">$</span><span class="va">phases</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  phase <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="va">`[[`</span>, <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">integer</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span>, <span class="st">"phase"</span><span class="op">)</span>,</span>
-<span>  free <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="kw">function</span><span class="op">(</span><span class="va">r</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">r</span><span class="op">$</span><span class="va">free</span>, collapse <span class="op">=</span> <span class="st">", "</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  objective <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">records</span>, <span class="va">`[[`</span>, <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">numeric</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span>, <span class="st">"objective"</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt;   phase                                                          free objective</span></span>
-<span><span class="co">#&gt; 1     1                      log_B0, log_cpue_q, par_sel, init_rdev_a  2168.929</span></span>
-<span><span class="co">#&gt; 2     2 log_B0, log_sigma_r, log_cpue_q, par_sel, rdev_y, init_rdev_a  1863.910</span></span>
+<span><span class="fu"><a href="../reference/opal_phase_records.html">opal_phase_records</a></span><span class="op">(</span><span class="va">fit_random</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"phase"</span>, <span class="st">"free"</span>, <span class="st">"objective"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt; &lt;opal_phase_records&gt; 2 phases</span></span>
+<span><span class="co">#&gt;  phase                                                          free objective</span></span>
+<span><span class="co">#&gt;      1                      log_B0, log_cpue_q, par_sel, init_rdev_a   2168.93</span></span>
+<span><span class="co">#&gt;      2 log_B0, log_sigma_r, log_cpue_q, par_sel, rdev_y, init_rdev_a   1863.91</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">fit_random</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">opt</span><span class="op">$</span><span class="va">par</span><span class="op">[[</span><span class="st">"log_sigma_r"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.3037869</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.3037859</span></span></code></pre></div>
 </div>
 <p>The phase 1 objective is the joint objective with zero deviations; the phase 2 objective is the Laplace approximation. The records’ <code>par</code> and <code>active</code> cover the fixed effects, like <code>fit$fit$opt$par</code>. The estimated random effects are in <code>fit$fit$parameters$rdev_y</code>, as for any random-effect fit.</p>
 </section><section class="level2"><h2 id="summary">Summary<a class="anchor" aria-label="anchor" href="#summary"></a>
@@ -289,8 +298,8 @@
 <ul>
 <li>Set phases with <code><a href="../reference/opal_phases.html">opal_phases()</a></code> (whole parameters) or the explicit form (any elements, including holding a parameter again), then <code>opal_update(x, phases = )</code>.</li>
 <li>
-<code><a href="../reference/opal_fit.html">opal_fit()</a></code> fits the phases in turn and checks the full model at the end. <code>fit$diagnostics$optimisation$phases</code> records each phase, including the parameter vector at its end.</li>
-<li>Phasing changes where a fit goes; it does not guarantee a better minimum, and for Opakapaka it made the lower one harder to reach. Use it with <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> to compare where different plans and starts end.</li>
+<code><a href="../reference/opal_fit.html">opal_fit()</a></code> fits the phases in turn and checks the full model at the end. <code><a href="../reference/opal_phase_records.html">opal_phase_records()</a></code> returns its record of each phase, including the parameter vector at its end; <code><a href="../reference/opal_compare.html">opal_compare()</a></code> puts fits side by side (with <code>what = "phases"</code>, their phases).</li>
+<li>Phasing changes where a fit goes; it does not guarantee a better minimum, and for Opakapaka it made the better one harder to reach. Use it with <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> to compare where different plans and starts end.</li>
 <li>Random effects are estimated in the last phase only, together with their hyperparameters.</li>
 </ul></section><script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {

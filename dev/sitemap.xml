@@ -66,6 +66,7 @@
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_parameters.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.html</loc></url>
+<url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_example_inputs.html</loc></url>
@@ -87,6 +88,8 @@
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_osa.html</loc></url>
+<url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_par_index.html</loc></url>
+<url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.html</loc></url>

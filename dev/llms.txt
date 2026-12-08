@@ -283,6 +283,14 @@ Create, fit, sample, inspect, and save one portable assessment.
   : Fit an Opal assessment from several starting points
 - [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.md)
   : Build a phased-estimation setting from parameter names
+- [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
+  [`print(`*`<opal_comparison>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
+  : Compare fitted assessments side by side
+- [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.md)
+  [`print(`*`<opal_phase_records>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.md)
+  : Phase records of a fit
+- [`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_par_index.md)
+  : Convert between estimated-parameter names and array elements
 - [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
   : Update an Opal model configuration
 - [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md)

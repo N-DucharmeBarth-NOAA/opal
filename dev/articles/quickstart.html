@@ -140,10 +140,10 @@
 <span><span class="co">#&gt; [1] 0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$max_gradient</span></span>
-<span><span class="co">#&gt; [1] 7.327638e-12</span></span>
+<span><span class="co">#&gt; [1] 2.612799e-12</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$max_gradient_kkt</span></span>
-<span><span class="co">#&gt; [1] 7.327638e-12</span></span>
+<span><span class="co">#&gt; [1] 2.612799e-12</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$kkt_masked</span></span>
 <span><span class="co">#&gt; character(0)</span></span>
@@ -187,7 +187,7 @@
 <span><span class="co">#&gt; [1] 0.09746108</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $metrics$biology$metrics$max_relative_catch_error</span></span>
-<span><span class="co">#&gt; [1] 6.704799e-10</span></span>
+<span><span class="co">#&gt; [1] 6.704801e-10</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
@@ -200,7 +200,7 @@
 <span><span class="co">#&gt; [1] "d6522bc5e1f25dd96827f4b97f46aabe"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $identity$fit</span></span>
-<span><span class="co">#&gt; [1] "b77459af55613d533bb83e3e6b1a97d6"</span></span>
+<span><span class="co">#&gt; [1] "b27cb86adf1d7ced43584eb963989392"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $version</span></span>
@@ -224,10 +224,10 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $checked_at</span></span>
-<span><span class="co">#&gt; [1] "2026-12-08 18:13:50 UTC"</span></span>
+<span><span class="co">#&gt; [1] "2026-12-08 18:40:19 UTC"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $payload_id</span></span>
-<span><span class="co">#&gt; [1] "60b2eaea7d8e956335080c468988eb2a"</span></span>
+<span><span class="co">#&gt; [1] "511bf7f0d888cc4a5845ad8988a7ebf1"</span></span>
 <span><span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">optimisation</span><span class="op">$</span><span class="va">newton</span><span class="op">[</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"steps"</span>, <span class="st">"stopped"</span>, <span class="st">"max_gradient_before"</span>, <span class="st">"max_gradient_after"</span><span class="op">)</span></span>
 <span><span class="op">]</span></span>
@@ -238,10 +238,10 @@
 <span><span class="co">#&gt; [1] "target"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $max_gradient_before</span></span>
-<span><span class="co">#&gt; [1] 0.005092769</span></span>
+<span><span class="co">#&gt; [1] 0.001700365</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $max_gradient_after</span></span>
-<span><span class="co">#&gt; [1] 7.327638e-12</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 2.612799e-12</span></span></code></pre></div>
 </div>
 <p>Inspect the recorded metrics. The Newton steps should leave a maximum gradient far below the tolerance. If the check still fails, for example after changing the model, continue from the stored optimum with a tighter relative objective tolerance for the optimiser, keeping the same model and diagnostic threshold. This example checks after each pass, allows up to three further passes, and stops if the checks still fail; the <code>fitted</code> stage alone is not acceptance.</p>
 <div class="cell">

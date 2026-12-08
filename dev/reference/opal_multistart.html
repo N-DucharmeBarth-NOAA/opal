@@ -163,6 +163,7 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
 <code><a href="opal_build.html">opal_build()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,
+<code><a href="opal_compare.html">opal_compare()</a></code>,
 <code><a href="opal_derived.html">opal_derived()</a></code>,
 <code><a href="opal_example_inputs.html">opal_example_inputs()</a></code>,
 <code><a href="opal_fit.html">opal_fit()</a></code>,
@@ -171,6 +172,8 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <code><a href="opal_jitter.html">opal_jitter()</a></code>,
 <code><a href="opal_mcmc.html">opal_mcmc()</a></code>,
 <code><a href="opal_obj.html">opal_obj()</a></code>,
+<code><a href="opal_par_index.html">opal_par_index()</a></code>,
+<code><a href="opal_phase_records.html">opal_phase_records()</a></code>,
 <code><a href="opal_phases.html">opal_phases()</a></code>,
 <code><a href="opal_posterior.html">opal_posterior()</a></code>,
 <code><a href="opal_project.html">opal_project()</a></code>,
@@ -198,13 +201,13 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Starts:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     start objective convergence max_gradient positive_hessian check_passed</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     start   1832.41           0  7.32764e-12             TRUE         TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     start   1832.41           0  2.61280e-12             TRUE         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_1   1832.41           0  2.46127e-12             TRUE         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_2   1832.41           0  7.48535e-12             TRUE         TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  elapsed minimum  log_B0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.816       1 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.902       1 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.871       1 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.428       1 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.717       1 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.396       1 8.41163</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Selected fit: start jitter_2 (passes opal_check()) </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">result</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span></span></span>
