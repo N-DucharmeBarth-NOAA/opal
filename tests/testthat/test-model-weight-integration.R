@@ -11,6 +11,7 @@ test_that("opal_globals includes get_weight_like, rebin_counts, rebin_matrix", {
 })
 
 test_that("opal_globals covers every package function the model calls", {
+  skip_if_not_installed("codetools")
   # .opal_matmul() was missing, so opal_mcmc() workers could not resolve it
   # (found in the review of #218).
   g <- opal_globals()
