@@ -117,6 +117,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.0.
 assessment <- opal_check(assessment, scope = "fit")
 #> All parameters are estimable
 assessment$validation$fit$metrics

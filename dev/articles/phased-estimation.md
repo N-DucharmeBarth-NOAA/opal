@@ -76,13 +76,13 @@ each phase is announced before its optimiser passes:
 fit_phased <- opal_fit(phased, newton_steps = 5L, verbose = 1)
 #> opal_fit: phase 1/2: 47 of 127 parameters free (log_B0, log_cpue_q, init_rdev_a)
 #> opal_fit: pass 1/2: objective 2062.069009, convergence 0, max gradient 1.49e-02, 36 iterations, 0.0 s
-#> opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.49e-03, 13 iterations, 0.0 s
+#> opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.48e-03, 13 iterations, 0.0 s
 #> opal_fit: phase 2/2: all 127 parameters free
-#> opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 6.36e-03, 117 iterations, 0.1 s
-#> opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.73e-03, 24 iterations, 0.0 s
-#> opal_fit: Newton polish: 2 steps, max gradient 1.73e-03 -> 4.86e-12, stopped: gradient below target
+#> opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 9.01e-03, 115 iterations, 0.1 s
+#> opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.11e-03, 24 iterations, 0.0 s
+#> opal_fit: Newton polish: 2 steps, max gradient 1.11e-03 -> 6.24e-12, stopped: gradient below target
 #> All parameters are estimable
-#> opal_fit: done in 3.3 s; check passed (max gradient 4.86e-12)
+#> opal_fit: done in 2.8 s; check passed (max gradient 6.24e-12)
 ```
 
 The same model fitted in one phase, from the same starting values, and
@@ -95,8 +95,8 @@ fit_one <- opal_fit(assessment, newton_steps = 5L)
 opal_compare(`one phase` = fit_one, `two phases` = fit_phased, what = "fit")
 #> <opal_comparison> 2 fits; reference: one phase
 #>         fit objective       delta n_par convergence max_gradient
-#>   one phase   1832.41 0.00000e+00   127           0  4.39981e-12
-#>  two phases   1832.41 9.09495e-13   127           0  4.86412e-12
+#>   one phase   1832.41 4.54747e-13   127           0  2.61280e-12
+#>  two phases   1832.41 0.00000e+00   127           0  6.24192e-12
 #>  positive_hessian check_passed
 #>              TRUE         TRUE
 #>              TRUE         TRUE
@@ -126,8 +126,8 @@ records
 #>      1                  log_B0, log_cpue_q, init_rdev_a     47   2062.07
 #>      2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127   1832.41
 #>  max_gradient max_gradient_kkt n_passes elapsed
-#>    0.00149260       0.00149260        2   0.615
-#>    0.00172703       0.00172703        2   0.117
+#>    0.00147869       0.00147869        2   0.483
+#>    0.00111106       0.00111106        2   0.129
 #> (list columns not shown: par, active)
 ```
 
@@ -191,9 +191,9 @@ summary(explicit)
 fit_explicit <- opal_fit(explicit, newton_steps = 5L)
 opal_compare(`one phase` = fit_one, `three explicit phases` = fit_explicit, what = "fit")
 #> <opal_comparison> 2 fits; reference: one phase
-#>                    fit objective delta n_par convergence max_gradient
-#>              one phase   1832.41     0   127           0  4.39981e-12
-#>  three explicit phases   1832.41     0   127           0  7.46117e-12
+#>                    fit objective       delta n_par convergence max_gradient
+#>              one phase   1832.41 4.54747e-13   127           0  2.61280e-12
+#>  three explicit phases   1832.41 0.00000e+00   127           0  9.46976e-12
 #>  positive_hessian check_passed
 #>              TRUE         TRUE
 #>              TRUE         TRUE
@@ -337,7 +337,7 @@ opal_phase_records(fit_random)[, c("phase", "free", "objective")]
 #>      1                      log_B0, log_cpue_q, par_sel, init_rdev_a   2168.93
 #>      2 log_B0, log_sigma_r, log_cpue_q, par_sel, rdev_y, init_rdev_a   1863.91
 exp(fit_random$fit$opt$par[["log_sigma_r"]])
-#> [1] 0.3037874
+#> [1] 0.3037859
 ```
 
 The phase 1 objective is the joint objective with zero deviations; the
