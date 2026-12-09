@@ -2,7 +2,7 @@
 
 .opal_fit_schema_version <- 1L
 .opal_model_schema_version <- 1L
-.opal_model_scientific_version <- "opal_model_contract_v5"
+.opal_model_scientific_version <- "opal_model_contract_v6"
 .opal_fit_runtime_cache <- new.env(parent = emptyenv())
 
 .opal_fit_or <- function(x, y) {
@@ -433,9 +433,10 @@
 #'
 #' @details
 #' For the object workflow, use `opal_fit(assessment, n_passes = 2L,
-#' control = NULL, check = TRUE, check_args = list())`. Configuration comes
-#' from the object; change bounds, maps, or metadata with [opal_update()].
-#' Omitting `control` uses the stored controls, or the Opal defaults.
+#' control = NULL, check = TRUE, check_args = list(), newton_steps = 0L,
+#' verbose = getOption("opal.verbose", 0L), start = NULL)`.
+#' Configuration comes from the object; change bounds, maps, or metadata with
+#' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
 #' Refitting an unchanged target preserves its posterior with the provenance
 #' of the fit that originally supplied it. Failed checks warn and retain results.
 #'
@@ -443,6 +444,102 @@
 #' an already fitted RTMB model. Arguments marked legacy below apply only to
 #' that interface. New custom-optimiser workflows should use [opal_attach_fit()].
 #' Convert an existing legacy fit with [opal_from_fit()].
+#'
+#' `nlminb()` stops when the relative change in the objective is small, which
+#' can leave a maximum gradient above the [opal_check()] tolerance, and where
+#' it stops can depend on rounding and so on the computer. With
+#' `newton_steps > 0`, Newton steps using RTMB's exact Hessian continue from the
+#' last pass until the maximum absolute gradient is below `1e-8`, for at most
+#' `newton_steps` steps. Parameters at a bound with the gradient pointing
+#' outward are held there, steps stay inside the bounds, and a step is halved
+#' until the objective does not rise, so the result is never worse than the
+#' last pass. The steps stop early, keeping the last accepted point, if the
+#' Hessian is not positive definite. They need a fixed-effect model: with
+#' random effects the last pass is kept unchanged, with a warning. The record
+#' is stored in `assessment$fit$diagnostics$optimisation$newton`.
+#'
+#' `verbose` reports progress through [message()], so [suppressMessages()]
+#' silences it. At `1`, one line per `nlminb()` pass (objective, convergence
+#' code, maximum absolute gradient, iterations, elapsed time), one for the
+#' Newton polish when `newton_steps > 0` (steps, maximum gradient before and
+#' after, why it stopped), and a final line with the total time and the
+#' [opal_check()] result. At `2`, also `nlminb()`'s iteration trace
+#' (`trace = 1`, unless `control` sets `trace`) and, for models with random
+#' effects, RTMB's inner-optimisation output. The level is a display setting
+#' only: it is not stored on the object and does not change the optimiser's
+#' path, so the result is the same at every level. Set a session default with
+#' `options(opal.verbose = 1)`.
+#'
+#' `start` starts the first pass from another point, such as one from
+#' [opal_jitter()], without changing the assessment: the fit is attached to
+#' `assessment` itself, so its `parameters`, target identity and RTMB tape
+#' are those of the canonical object and fits from different starts can be
+#' compared directly. Give a named vector matching `opal_rtmb(assessment)$par`
+#' (names and length), finite and inside `assessment$bounds`, or a list of one
+#' such vector, e.g. `starts["jitter_1"]`, whose name is kept as the start's
+#' label. The start is recorded in
+#' `assessment$fit$diagnostics$optimisation$start` (`label` and `par`).
+#' Without `start`, the first pass starts from the object's starting values
+#' (or, for a fitted object, its stored optimum), as before.
+#'
+#' The optimisation record `assessment$fit$diagnostics$optimisation` holds
+#' `n_passes`, the `nlminb()` result of each pass (`passes`), the supplied
+#' start (`start`) and the Newton record (`newton`) when they apply, and, at
+#' the final point, the gradient named like `assessment$fit$opt$par`
+#' (`gradient`), its maximum absolute value (`max_gradient`), the maximum over
+#' parameters not held at a bound (`max_gradient_kkt`) and the names of the
+#' held parameters (`kkt_masked`), as in [opal_check()]'s metrics. Objects
+#' fitted with older versions of opal lack the last four.
+#'
+#' With `phases` set on the object (see [opal_obj()]) and more than one
+#' phase, the phases are fitted in turn. Each phase before the last runs
+#' `n_passes` `nlminb()` passes, with the same `control`, on the elements free
+#' in that phase, holding the others at their current values (the starting
+#' values, or `start`, then the previous phase's estimates); its objective is
+#' the full objective with the held elements fixed. The last phase estimates
+#' every element the map estimates, starting where the previous phase ended,
+#' and is followed by the Newton polish, attachment and [opal_check()] as in a
+#' one-phase fit, so `passes`, `newton` and the gradient fields are those of
+#' the last phase and the final point. The record then also holds `phases`,
+#' one entry per phase: `phase`, the parameters with any element free
+#' (`free`), the number of free active parameters (`n_free`), the full
+#' parameter vector at the end of the phase's passes, named like
+#' `assessment$fit$opt$par`, with the held elements at their held values
+#' (`par`, before any Newton polish), a logical vector of the same length and
+#' names that is `TRUE` where the element was free in the phase (`active`),
+#' its `passes` (whose `par` holds the free elements only, in order),
+#' its `objective`, `max_gradient`, `max_gradient_kkt` and `kkt_masked` at the
+#' end of its passes (before any Newton polish), and its `elapsed` times
+#' (`build`, building the phase's objective; `passes`; `total`). At
+#' `verbose >= 1` a line names each phase's free parameters. With one phase
+#' (`phases` `NULL`, `list()` or all ones) the fit and its record are as
+#' without `phases`.
+#'
+#' Random-effect parameters are estimated only in the last phase, where the
+#' fit uses the Laplace approximation as a one-phase fit does. In earlier
+#' phases they are held at the object's values (the starting values, e.g.
+#' zero deviations, or a fitted object's), so those phases are fixed-effect
+#' fits and their `objective` is the joint objective at the held random
+#' effects, not the Laplace marginal of the last phase. Put parameters that
+#' the random effects' distribution depends on (such as `log_sigma_r` for
+#' `rdev_y`) in the last phase with the random effects. In an earlier phase
+#' they would be estimated from the held deviations and whatever else uses
+#' them (in opal, the recruitment bias correction and fixed-effect
+#' deviations such as `init_rdev_a`), not from the variability of the
+#' random effects; with nothing else informing them they go to their lower
+#' bound. With random effects, `par` and
+#' `active` cover the fixed effects only, like `assessment$fit$opt$par`, and
+#' the last phase's gradient fields are those of the final point.
+#'
+#' Elapsed times in seconds are stored in
+#' `assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything
+#' before the first pass (applying `control`, [opal_build()] and building the
+#' RTMB objective); `passes`, one per `nlminb()` pass; and `total`, from the
+#' start of the call to the end of the Newton polish, so including `build`,
+#' any earlier phases, the passes and the polish. The Newton record has its own `elapsed`.
+#' Attaching the fit and [opal_check()] run after the record is written and
+#' are not timed. Times depend on the computer and are not part of the fit's
+#' identity; objects fitted with older versions of opal lack them.
 #'
 #' @param data An `opal_obj` to optimise, or the legacy named model data list
 #'   used to construct `obj`. With an `opal_obj`, returns an updated object.
@@ -465,7 +562,16 @@
 #'   rebuild `RTMB::MakeADFun()`. Core arguments are reserved.
 #' @param optimizer Legacy only: non-empty character name of the optimiser used.
 #' @param n_passes Number of sequential optimisation passes for an `opal_obj`.
+#' @param newton_steps Maximum number of Newton steps after the last pass, for
+#'   an `opal_obj` with fixed effects only. The default `0` takes none. See
+#'   Details.
 #' @param check Run fitting diagnostics for an `opal_obj`.
+#' @param verbose Progress output for an `opal_obj`: `0` (silent), `1` (one
+#'   line per step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are
+#'   `1` and `0`. Defaults to `getOption("opal.verbose", 0L)`. See Details.
+#' @param start Optional starting point for an `opal_obj`: a named numeric
+#'   vector matching `opal_rtmb(data)$par`, or a named list of one such vector
+#'   (e.g. from [opal_jitter()]). See Details.
 #' @param check_args Named arguments passed to [opal_check()].
 #'
 #' @return With an `opal_obj`, an updated `opal_obj`. Legacy constructor calls
@@ -486,7 +592,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      metadata = list(), mcmc = NULL, mcmc_settings = list(),
                      derived = list(), makeadfun_args = list(),
                      optimizer = "nlminb", n_passes = 2L,
-                     check = TRUE, check_args = list()) {
+                     check = TRUE, check_args = list(), newton_steps = 0L,
+                     verbose = getOption("opal.verbose", 0L), start = NULL) {
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
       stop("Do not supply legacy obj or opt with an opal_obj.", call. = FALSE)
@@ -496,7 +603,12 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     if (length(intersect(names(as.list(match.call())[-1L]), legacy_args))) {
       stop("Use opal_update() to configure an opal_obj, or an explicit attachment helper.", call. = FALSE)
     }
-    return(.opal_optimise(data, n_passes, control, check, check_args))
+    return(.opal_optimise(data, n_passes, control, check, check_args,
+                          newton_steps = newton_steps, verbose = verbose, start = start))
+  }
+  if (!is.null(start)) {
+    stop("`start` applies only to an opal_obj; use opal_attach_fit() ",
+         "for an externally optimised fit.", call. = FALSE)
   }
   if (!is.list(data)) stop("`data` must be a list.", call. = FALSE)
   data <- .opal_sanitize_tables(data)
@@ -856,6 +968,8 @@ opal_fit_compatibility <- function(x) {
 #'
 #' Recreates the objective from stored data, fitted parameters, map, and random
 #' effects, then verifies the active parameter layout and saved objective.
+#' Legacy fits do not apply `lambdas$prior_mapped_only`; the model warns when
+#' it is set. Use [opal_obj()] for that option.
 #'
 #' @param x An `opal_fit` object.
 #' @param strict Stop on compatibility or parameter-order differences.

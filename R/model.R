@@ -6,6 +6,9 @@ utils::globalVariables(c(
   "par_sel",
   "log_L1", "log_L2", "log_k", "log_k_mult", "k_mult_ages",
   "growth_plus_group_adjust", "log_CV1", "log_CV2",
+  "growth_sd_model", "log_SD1", "log_SD2",
+  "growth_model", "growth_age_offset", "richards_b",
+  "log_L0", "log_rmax", "log_k_gc", "t50_gc",
   "n_age", "min_age", "max_age", 
   "first_yr", "last_yr", "first_yr_catch", "n_year", "n_season", "n_fishery",
   "M",
@@ -15,12 +18,14 @@ utils::globalVariables(c(
   "cpue_switch", "cpue_data", "n_index",
   "lf_switch", "lf_year", "lf_season", "lf_fishery", "lf_minbin", "lf_maxbin", "lf_obs", "lf_n",
   "lf_var_adj", "lf_addtocomp", "lf_n_int", "lf_n_int_fi",
+  "lf_scheme_edges", "lf_rebin_s", "lf_scheme", "lf_nbins_i",
   "wf_switch", "wf_obs_flat", "wf_obs_ints", "wf_obs_prop",
   "wf_n_f", "wf_fishery_f", "wf_fishery", "wf_year", "wf_n",
   "wf_minbin", "wf_maxbin", "wf_rebin_matrix", "n_wf", "n_wt",
   "wt_bin_start", "wt_bin_width",
   "log_wf_tau", "wf_addtocomp", "wf_n_int", "wf_n_int_fi",
-  "priors", "sel_fa_external"
+  "wf_scheme_edges", "wf_rebin_s", "wf_scheme", "wf_nbins_i",
+  "priors", "lambdas", "sel_fa_external", "sel_basis_f"
 ))
 
 #' The opal globals
@@ -31,13 +36,22 @@ utils::globalVariables(c(
 opal_globals <- function() {
   list(
     posfun = posfun, 
+    do_dynamics = do_dynamics,
+    log1pexp = log1pexp,
+    log_2pow_m1 = log_2pow_m1,
     get_growth = get_growth,
+    .growth_vb = .growth_vb,
+    .growth_richards = .growth_richards,
+    .growth_cessation = .growth_cessation,
+    .is_growth_model = .is_growth_model,
     .validate_growth_options = .validate_growth_options,
     get_sd_at_age = get_sd_at_age,
+    .is_growth_sd_model = .is_growth_sd_model,
     get_weight_at_length = get_weight_at_length,
     get_maturity_at_age = get_maturity_at_age,
     resolve_bio_vector = resolve_bio_vector,
     get_selectivity = get_selectivity,
+    .validate_sel_basis = .validate_sel_basis,
     sel_logistic = sel_logistic,
     sel_double_normal = sel_double_normal,
     sel_double_richards = sel_double_richards,
@@ -50,11 +64,16 @@ opal_globals <- function() {
     get_weight_like = get_weight_like,
     rebin_counts = rebin_counts,
     rebin_matrix = rebin_matrix,
+    .opal_matmul = .opal_matmul,
     get_cpue_like = get_cpue_like, 
+    get_lambdas = get_lambdas,
+    .opal_validate_lambdas = .opal_validate_lambdas,
+    .opal_weight_likelihood = .opal_weight_likelihood,
     get_recruitment_prior = get_recruitment_prior, 
     evaluate_priors = evaluate_priors,
     .opal_validate_priors = .opal_validate_priors,
-    .opal_ddirmult = .opal_ddirmult)
+    .opal_ddirmult = .opal_ddirmult,
+    .opal_dmultinom = .opal_dmultinom)
 }
 
 #' The opal model
@@ -72,6 +91,7 @@ opal_model <- function(parameters, data) {
   "c" <- ADoverload("c")
   "diag<-" <- ADoverload("diag<-")
   getAll(data, parameters, warn = FALSE)
+  lam <- get_lambdas(data)
   has_init_rdev_a <- exists("init_rdev_a", inherits = FALSE) && !is.null(init_rdev_a)
   has_init_bias_adj_a <- exists("init_bias_adj_a", inherits = FALSE) && !is.null(init_bias_adj_a)
   if (!exists("cpue_switch", inherits = FALSE)) cpue_switch <- 0L
@@ -89,20 +109,46 @@ opal_model <- function(parameters, data) {
   
   # Growth module ----
 
-  # Back-transform growth/variability parameters
-  L1 <- exp(log_L1)
-  L2 <- exp(log_L2)
+  # Module 1: Mean length-at-age ("vonB" = Schnute VB, "richards",
+  # "cessation"). Growth ages are 1, ..., n_age (the get_growth() default
+  # min_age) for all three.
+  growth_model <- if (exists("growth_model", inherits = FALSE)) growth_model else "vonB"
 
-  # Module 1: Mean length-at-age (Schnute VB)
-  mu_a <- get_growth(
-    n_age, A1, A2, L1, L2, log_k,
-    log_k_mult = if (exists("log_k_mult", inherits = FALSE)) log_k_mult else NULL,
-    k_mult_ages = if (exists("k_mult_ages", inherits = FALSE)) k_mult_ages else NULL,
-    plus_group_adjust = if (exists("growth_plus_group_adjust", inherits = FALSE)) growth_plus_group_adjust else FALSE
-  )
+  if (identical(growth_model, "cessation")) {
+    mu_a <- get_growth(
+      n_age, A1, A2, growth_model = "cessation",
+      L0 = exp(log_L0), log_rmax = log_rmax, log_k_gc = log_k_gc, t50 = t50_gc,
+      age_offset = if (exists("growth_age_offset", inherits = FALSE)) growth_age_offset else 0
+    )
+    # No L1/L2 parameters: CVs refer to the predicted lengths at A1 and A2.
+    L_ref1 <- mu_a[A1]
+    L_ref2 <- mu_a[A2]
+  } else {
+    # Back-transform growth/variability parameters
+    L1 <- exp(log_L1)
+    L2 <- exp(log_L2)
+    mu_a <- get_growth(
+      n_age, A1, A2, L1, L2, log_k,
+      log_k_mult = if (exists("log_k_mult", inherits = FALSE)) log_k_mult else NULL,
+      k_mult_ages = if (exists("k_mult_ages", inherits = FALSE)) k_mult_ages else NULL,
+      plus_group_adjust = if (exists("growth_plus_group_adjust", inherits = FALSE)) growth_plus_group_adjust else FALSE,
+      growth_model = growth_model,
+      b = if (identical(growth_model, "richards")) richards_b else NULL
+    )
+    L_ref1 <- L1
+    L_ref2 <- L2
+  }
 
-  # Module 2: SD of length-at-age (linear CV interpolation)
-  sd_a <- get_sd_at_age(mu_a, L1, L2, log_CV1, log_CV2)
+  # Module 2: SD of length-at-age. "cv" (default): CV linear in mean length
+  # (SS3 CV_Growth_Pattern 0). "sd": SD linear in mean length, held constant
+  # below A1 and from A2 (SS3 CV_Growth_Pattern 2).
+  growth_sd_model <- if (exists("growth_sd_model", inherits = FALSE)) growth_sd_model else "cv"
+  if (identical(growth_sd_model, "sd")) {
+    sd_a <- get_sd_at_age(mu_a, L_ref1, L_ref2, sd_model = "sd",
+                          log_SD1 = log_SD1, log_SD2 = log_SD2, A1 = A1, A2 = A2)
+  } else {
+    sd_a <- get_sd_at_age(mu_a, L_ref1, L_ref2, log_CV1, log_CV2)
+  }
 
   # Shared PLA — computed once and reused for weight, maturity, selectivity
   pla <- get_pla(len_lower, len_upper, mu_a, sd_a)
@@ -175,8 +221,11 @@ opal_model <- function(parameters, data) {
       stop("'sel_fa_external' must be a matrix or 3-D array.")
     }
   } else {
-    # mu_a and sd_a from growth module so AD gradients propagate if growth is estimated
-    sel_fya <- get_selectivity(data, par_sel, pla, len_mid)
+    # mu_a and sd_a from growth module so AD gradients propagate if growth is estimated.
+    # Age-based fisheries (sel_basis_f == 2) evaluate their curve on age_a instead.
+    sel_min_age <- if (exists("min_age", inherits = FALSE)) min_age else 1L
+    sel_age_a <- seq(sel_min_age, by = 1, length.out = n_age)
+    sel_fya <- get_selectivity(data, par_sel, pla, len_mid, age_a = sel_age_a)
   }
   
   # Main population loop ----
@@ -227,6 +276,13 @@ opal_model <- function(parameters, data) {
     lp_init_rec <- 0
   }
   if (exists("priors", inherits = FALSE) && !is.null(priors) && length(priors) > 0) {
+    if (isTRUE(lam$prior_mapped_only) &&
+        !isTRUE(attr(priors, "opal_mapped_only_resolved"))) {
+      warning("`lambdas$prior_mapped_only` is TRUE, but the priors were not ",
+              "resolved against the parameter map, so priors on mapped elements ",
+              "still count. Build the model with opal_obj() and opal_build().",
+              call. = FALSE)
+    }
     lp_prior <- evaluate_priors(parameters, priors)
   } else {
     lp_prior <- 0
@@ -263,7 +319,10 @@ opal_model <- function(parameters, data) {
       n_len = n_len,
       n_lf = n_lf, log_lf_tau = log_lf_tau,
       lf_addtocomp = lf_addtocomp,
-      lf_n_int_fi = lf_n_int_fi
+      lf_n_int_fi = lf_n_int_fi,
+      lf_rebin_s = if (exists("lf_rebin_s", inherits = FALSE)) lf_rebin_s else NULL,
+      lf_scheme = if (exists("lf_scheme", inherits = FALSE)) lf_scheme else NULL,
+      lf_nbins_i = if (exists("lf_nbins_i", inherits = FALSE)) lf_nbins_i else NULL
     )
   } else {
     lp_lf <- 0
@@ -292,12 +351,37 @@ opal_model <- function(parameters, data) {
       n_wf = n_wf,
       log_wf_tau = log_wf_tau,
       wf_addtocomp = wf_addtocomp,
-      wf_n_int_fi = wf_n_int_fi
+      wf_n_int_fi = wf_n_int_fi,
+      wf_rebin_s = if (exists("wf_rebin_s", inherits = FALSE)) wf_rebin_s else NULL,
+      wf_scheme = if (exists("wf_scheme", inherits = FALSE)) wf_scheme else NULL,
+      wf_nbins_i = if (exists("wf_nbins_i", inherits = FALSE)) wf_nbins_i else NULL
     )
   } else {
     lp_wf <- 0
   }
-  nll <- lp_prior + lp_penalty + lp_rec + lp_init_rec + sum(lp_cpue) + sum(lp_lf) + sum(lp_wf)
+  # Per-observation lambdas follow the order of each likelihood vector: CPUE
+  # rows, then composition rows grouped by fishery. Switched-off components
+  # are a scalar 0 and need no weighting.
+  lp_cpue_w <- lp_cpue
+  if (cpue_switch > 0) {
+    cpue_index <- if ("index" %in% names(cpue_data)) cpue_data$index else
+      rep(1L, nrow(cpue_data))
+    lp_cpue_w <- .opal_weight_likelihood(lp_cpue, lam$cpue[cpue_index])
+  }
+  lp_lf_w <- lp_lf
+  if (lf_switch > 0 && n_lf > 0) {
+    lp_lf_w <- .opal_weight_likelihood(lp_lf, lam$lf[rep(lf_fishery_f, lf_n_f)])
+  }
+  lp_wf_w <- lp_wf
+  if (wf_switch > 0 && n_wf > 0) {
+    lp_wf_w <- .opal_weight_likelihood(lp_wf, lam$wf[rep(wf_fishery_f, wf_n_f)])
+  }
+  lp_rec_w <- .opal_weight_likelihood(lp_rec, lam$rec)
+  lp_init_rec_w <- .opal_weight_likelihood(lp_init_rec, lam$init_rec)
+  lp_prior_w <- .opal_weight_likelihood(lp_prior, lam$prior)
+  lp_penalty_w <- .opal_weight_likelihood(lp_penalty, lam$penalty)
+  nll <- lp_prior_w + lp_penalty_w + lp_rec_w + lp_init_rec_w +
+    sum(lp_cpue_w) + sum(lp_lf_w) + sum(lp_wf_w)
   
   # Reporting ----
   
@@ -312,6 +396,15 @@ opal_model <- function(parameters, data) {
   REPORT(lp_cpue)
   REPORT(lp_lf)
   REPORT(lp_wf)
+  lambdas <- lam
+  REPORT(lambdas)
+  REPORT(lp_prior_w)
+  REPORT(lp_penalty_w)
+  REPORT(lp_rec_w)
+  REPORT(lp_init_rec_w)
+  REPORT(lp_cpue_w)
+  REPORT(lp_lf_w)
+  REPORT(lp_wf_w)
   
   REPORT(B0)
   REPORT(R0)

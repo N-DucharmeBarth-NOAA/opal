@@ -3,6 +3,12 @@
 # gave 99% convergence. Limits are max(abs(median) + 3 * bootstrap MC-SE,
 # floor), rounded upward: B0 0.02, terminal biomass 0.03, terminal depletion
 # 0.03, and maximum biomass error 0.11. The quickstart B0 prior is N(9, 1).
+# Rechecked 2026-12-01 on R 4.6.2 (RTMB 2.0, TMB 1.9.25), 100 simulations,
+# same seeds, opal-sandbox mirror run 46558000701. Truth starts: 94/100
+# converged; medians B0 -0.004, terminal biomass -0.005, terminal depletion
+# -0.010, maximum biomass error 0.088. Default starts: 95/100, similar
+# medians. Limits unchanged; convergence is below the calibration's 99% but
+# above the 90% gate.
 
 test_that("fitted opaka simulation plumbing provides active observations", {
   skip_if_not_selftest()

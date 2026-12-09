@@ -1,5 +1,450 @@
+# opal 0.2.0
+
+- 2026/12/08: Release summary for users coming from 0.1.1, the last release
+  on `main`. The detailed entries for 0.1.2-0.1.5 follow below.
+
+  **Breaking:** the scientific model contract is now
+  `opal_model_contract_v6` (it was v5 in 0.1.1), changed in 0.1.3 (#155)
+  because reported quantities changed. Fits saved under v5 must be refitted
+  or rebuilt before reading with the new contract; their estimates will not
+  change. See the 0.1.3 entry below.
+
+  Main additions since 0.1.1:
+
+  - Fitting API: `opal_fit(verbose = , start = , newton_steps = )` (#195,
+    #193, #178); `opal_jitter()` for jittered starts (#193);
+    `opal_multistart()` to fit from several starts and find the distinct
+    minima (#194).
+  - Phased estimation: `opal_obj(phases = )` and `opal_update(phases = )`
+    (#185), phase-by-phase fitting in `opal_fit()` (#186, #187) and
+    `opal_phases()` to build phase settings (#188).
+  - Fit comparison and diagnostics: `opal_compare()`, `opal_phase_records()`
+    and `opal_par_index()` (#213); optimisation diagnostics stored on the
+    fit (elapsed times, final-point gradients, phase records; #181, #182,
+    #183); the `chol()` to `eigen()` fallback in `opal_check()` and the
+    Newton steps (#200).
+  - New articles: "Phased Estimation" (#188), the "Multiple minima" section
+    of the IO yellowfin article (#192) and the Opakapaka second minimum
+    (#199).
+  - The development and CI environment uses R 4.6.2 (#170); object
+    checksums are portable between R versions.
+
+- 2026/12/08 ([#199](https://github.com/N-DucharmeBarth-NOAA/opal/issues/199)):
+  The `opakapaka-fit-review` article shows that the Opakapaka quickstart
+  model has a second minimum (objective worse by 0.743 at the bundled
+  fit's) and uses `opal_multistart()` to find it (#199).
+
+- The detailed entries follow under 0.1.5, 0.1.4, 0.1.3 and 0.1.2 (and 0.1.1
+  and earlier, as before).
+
+- Bug fixes, found in the review of #218:
+  - `opal_save()` now also migrates the identifiers of assessments nested in
+    stored analyses, such as the conditional fits of `opal_profile()`, so
+    a profile computed by opal < 0.1.5 and re-saved under R <= 4.5 verifies
+    under R >= 4.6.
+  - `opal_globals()` includes `.opal_matmul()`, which the composition
+    likelihoods call, so `opal_mcmc()` workers can resolve it.
+  - `opal_par_index()` and `opal_compare(parameters = TRUE)` accept
+    zero-length parameter blocks (e.g. `numeric(0)`).
+  - `opal_grid()` checkpoints include the phase plan, so scenarios that
+    differ only in `phases` no longer reuse each other's fit.
+  - The timing A/B benchmark skips, and lists in its summary, cases whose
+    data sets the BASE library lacks (e.g. `io_yft_*` in opal 0.1.1).
+  - `opal_profile()` with `lambdas$prior_mapped_only = TRUE` resolves the
+    prior weights once against the fitted model's map, so the profiled
+    element keeps its prior and the objective difference is 0 at the
+    fitted value (the conditional fits used to drop that prior).
+  - `opal_profile()` fits each profile point in a single phase, so profiling
+    a phased fit whose plan names the profiled parameter no longer fails.
+  - The `opal_from_fit()` error for legacy fits with unresolved
+    `prior_mapped_only` priors now gives a route that works: set the flag
+    to FALSE, re-save with `save_opal_fit()` and read with `opal_read()`
+    (editing the fit alone breaks its runtime identity).
+
+# opal 0.1.5
+
+- 2026/12/07 ([#213](https://github.com/N-DucharmeBarth-NOAA/opal/issues/213)):
+  New `opal_compare(...)` tabulates fitted `opal_obj`s side by side (named
+  arguments or one list, e.g. `opal_multistart(keep = "all")$fits`): with
+  `what = "fit"` the objective, its difference to the lowest (`delta`), the
+  number of estimated parameters, the `nlminb()` code and the stored
+  `opal_check()` results; with `what = "diagnostics"` the passes, phases,
+  Newton steps, final-point and KKT-masked gradients, elapsed times and
+  evaluation counts from the optimisation record (`NA` where a fit lacks
+  them); `parameters = TRUE` adds the largest parameter difference from a
+  `reference` fit and its name; `what = "phases"` stacks the fits' phase
+  records. New `opal_phase_records(x)` returns a fit's phase records as a
+  data frame (one row per phase, `par` and `active` as list columns; one row
+  for an unphased fit). New `opal_par_index(x, names, to = )` converts
+  between names in `opt$par` order (`par_sel[2]`, the second estimated
+  selectivity parameter) and array notation (`par_sel[1, 2]`), both ways,
+  listing every element a shared map level stands for. `opal_multistart()`
+  builds its table with the same extractors; its output is unchanged
+  (`opal_compare()` alone takes `max_gradient` from the optimisation record
+  for a fit without a stored check). The Phased Estimation article uses
+  all three.
+
+- 2026/12/06 ([#192](https://github.com/N-DucharmeBarth-NOAA/opal/issues/192)):
+  The IO yellowfin article (`io-yft-ss3-comparison`) gains a "Multiple
+  minima" section: where the multi-start fits of #191 end for each model,
+  AGE's and AGE-SF's two minima (AGE-SF's second minimum, whose objective
+  is worse by 23.4 than the best, nearly matches SS3's stock size), what
+  separates them (likelihood components, spawning biomass and depletion,
+  recruitment deviations, selectivity), AGE-SF-NP's end points along its
+  unidentified directions, and the comparison with fitting the chain once.
+  Every figure reports the optima saved in `io_yft_multistart.rds`; nothing
+  is refitted. `generate-io-yft-vignette-cache.R` adds them to
+  `io_yft_vignette_cache.rds`. Completes
+  [#171](https://github.com/N-DucharmeBarth-NOAA/opal/issues/171).
+
+- 2026/12/05 ([#188](https://github.com/N-DucharmeBarth-NOAA/opal/issues/188)):
+  New `opal_phases(x, ...)` builds a cumulative `phases` setting from
+  parameter names (`opal_phases(x, par_sel = 2, rdev_y = 3)`): each named
+  parameter's estimated elements in that phase, map-fixed elements `NA`,
+  other parameters in phase 1, checked against `x`. Pass it to
+  `opal_update(x, phases = )`. New article "Phased Estimation" fits
+  Opakapaka in phases: setting phases (`opal_phases()` and the explicit
+  form), the per-phase records, comparing phase plans with
+  `opal_multistart()` (on Opakapaka, holding selectivity in phase 1 sends
+  every start to the higher of its two minima), and random effects in the
+  last phase with their hyperparameters.
+
+- 2026/12/05 ([#191](https://github.com/N-DucharmeBarth-NOAA/opal/issues/191)):
+  `data-raw/generate-io-yft-fits.R` fits the IO yellowfin models with
+  `opal_multistart()`: each from SS3's solution, AGE's estimates (and AGE's
+  other minima), the stored AGE-SF optimum and eight `opal_jitter()` starts
+  on `log_B0` and the free selectivity parameters, keeping the
+  lowest-objective fit that passes `opal_check()`. Run from scratch under
+  R 4.6.2 on hosted runners (one thread), it reproduces the stored AGE-SF
+  fit (objective 15601.987153, same parameters to 1e-11), so
+  `io_yft_age_sf_fit.rds`, the bridge table and the article cache are
+  regenerated with unchanged values, except AGE-SF-NP's bridge row (B0
+  4.2325 Mt, max gradient 0.02; it still fails `opal_check()`). AGE has a
+  second minimum (objective +24.8, B0 +12%), and AGE-SF started from it
+  reaches a second minimum (+23.4, B0 4.62 Mt): the optimum the R 4.6.2
+  refit of #170 found. The new `inst/extdata/io_yft_multistart.rds` holds
+  every start's end point, the minima, each minimum's optimum, and a
+  comparison with the chain fitted once per model. Each fit's polish is
+  `opal_fit(newton_steps = 5L)` (`io_yft_fit_polished()` removed); AGE-SF-NP's
+  final fit takes none (its Hessian is nearly singular). The package data
+  (`data/io_yft_*.rda`) and benchmark baselines are unchanged.
+
+- 2026/12/05 ([#187](https://github.com/N-DucharmeBarth-NOAA/opal/issues/187)):
+  Phased fits (#186) of models with random effects: the random effects are
+  estimated in the last phase only, with the Laplace approximation as in a
+  one-phase fit; in earlier phases they are held at the object's values
+  (the starting values, or a fitted object's) on fixed-effect tapes, so
+  those phases' objectives are joint objectives at the held random effects.
+  The error for phased random-effect models is removed. The last phase's
+  gradient fields are taken from the final point rather than from a second
+  Laplace gradient. One-phase fits and fixed-effect phasing are unchanged.
+
+- 2026/12/05 ([#186](https://github.com/N-DucharmeBarth-NOAA/opal/issues/186)):
+  `opal_fit()` fits an `opal_obj` with more than one phase in `phases`
+  (#185) phase by phase: each phase before the last runs `n_passes`
+  `nlminb()` passes on its free elements on its own fixed-effect tape,
+  holding the others at their current values; the last phase estimates the
+  full model from where the previous one ended, followed by the Newton
+  polish, attachment and `opal_check()` as before. Each phase is recorded in
+  `fit$diagnostics$optimisation$phases` (free parameters, the full parameter
+  vector at the end of the phase and which elements were free, passes,
+  objective, maximum and KKT-masked gradient, elapsed times), and `verbose`
+  reports each phase. Combines with `start` and `newton_steps`. Phased fits of
+  models with random effects stop with an error for now (#187). With one
+  phase (the default) the fit, its evaluation counts and its record are
+  unchanged.
+
+- 2026/12/05 ([#194](https://github.com/N-DucharmeBarth-NOAA/opal/issues/194)):
+  New `opal_multistart()` fits an assessment from several starts (e.g. from
+  `opal_jitter()`) with `opal_fit(start = )`, recording errors and
+  non-convergence rather than throwing them. It returns a table with one
+  row per start (objective, convergence, maximum gradient, Hessian and
+  `opal_check()` results, elapsed time, minimum reached and optional
+  `summarise()` columns), a table of the distinct minima (grouped by
+  objective within `tolerance`, optionally also by the `summarise()`
+  columns), the best fit (lowest objective passing `opal_check()`) and,
+  with `keep`, the fit of each minimum or of each start. With
+  `verbose >= 1` it reports one line per start. Completes
+  [#190](https://github.com/N-DucharmeBarth-NOAA/opal/issues/190).
+
+- 2026/12/05 ([#182](https://github.com/N-DucharmeBarth-NOAA/opal/issues/182)):
+  `opal_fit()` stores elapsed times in seconds in
+  `x$fit$diagnostics$optimisation$elapsed`: `build` (everything before the
+  first pass, including building the RTMB objective), one per `nlminb()`
+  pass (`passes`, the timing `verbose` already measures, #195) and a `total`
+  from the start of the call to the end of the Newton polish (build included;
+  attaching and `opal_check()` not timed). The Newton record gains its own
+  `elapsed`. Times are machine-dependent and not part of the
+  fit identity; the optimiser's path is unchanged.
+
+- 2026/12/05 ([#183](https://github.com/N-DucharmeBarth-NOAA/opal/issues/183)):
+  `opal_fit()` stores the gradient at the final point (after any Newton
+  steps), named like `fit$opt$par`, in `x$fit$diagnostics$optimisation`,
+  with its maximum absolute value, a maximum that leaves out parameters held
+  at a bound by the Karush-Kuhn-Tucker conditions (within `1e-8` of a bound
+  with the gradient pointing outward) and the names of those parameters
+  (`gradient`, `max_gradient`, `max_gradient_kkt`, `kkt_masked`; one extra
+  gradient evaluation). `opal_check()` reports the same two values in its fit
+  metrics (`max_gradient_kkt`, `kkt_masked`) but still passes or fails on
+  `max_gradient`, so no check result changes. The optimiser's path is
+  unchanged.
+
+- 2026/12/05 ([#181](https://github.com/N-DucharmeBarth-NOAA/opal/issues/181)):
+  `opal_attach_fit()` gains `diagnostics` (a named, portable list, default
+  `list()`), stored as `x$fit$diagnostics`, so externally optimised fits can
+  record timings, gradients or multi-start results there instead of in
+  provenance metadata. `opal_fit()` now passes its optimisation record
+  (`n_passes`, `passes`, `start`, `newton`) through it rather than writing it after
+  attaching; the stored object is unchanged. No numerical change.
+
+- 2026/12/05 ([#193](https://github.com/N-DucharmeBarth-NOAA/opal/issues/193)):
+  `opal_fit()` gains `start` (default `NULL`, no change): the first pass
+  starts from that point (a named vector matching `opal_rtmb(x)$par`, inside
+  the bounds) and the fit is attached to the object itself, with its
+  `parameters` and target identity unchanged; the start is recorded in
+  `x$fit$diagnostics$optimisation$start`. New `opal_jitter()` draws jittered
+  starts (uniform or normal, scale scalar or per parameter, optionally only
+  some parameters, clipped to the bounds, seed with the caller's RNG state
+  restored). `opal_jitter(x, n = 7L, scale = 0.1, method = "uniform",
+  seed = 174L)` gives the timing benchmark's Opakapaka starts. Part of
+  [#190](https://github.com/N-DucharmeBarth-NOAA/opal/issues/190).
+
+- 2026/12/05 ([#185](https://github.com/N-DucharmeBarth-NOAA/opal/issues/185)):
+  `opal_obj()` and `opal_update()` gain `phases` (default `NULL`), a
+  phased-estimation setting stored on the object like `map`: either
+  cumulative phase numbers per element (ADMB-style; parameters left out are
+  in phase 1) or explicit per-phase sets of free elements. It is validated
+  against the parameters, map and random effects (shape, map pattern, shared
+  map levels, contiguous phases, a last phase that estimates everything,
+  random effects only in the last phase), printed by `summary()`, saved with
+  the object, and, like `control`, not part of the model identity, so
+  changing it keeps a fit. Not yet used by `opal_fit()`, which still
+  estimates everything at once (#184).
+
+- 2026/12/05 ([#195](https://github.com/N-DucharmeBarth-NOAA/opal/issues/195)):
+  `opal_fit()` gains `verbose` (default `getOption("opal.verbose", 0L)`,
+  silent as before). At `1` it reports, through `message()`, one line per
+  `nlminb()` pass (objective, convergence code, maximum gradient,
+  iterations, elapsed time), one for the Newton polish and a final line with
+  the total time and the `opal_check()` result; at `2` also `nlminb()`'s
+  iteration trace and, for random-effect models, RTMB's inner-optimisation
+  output. The level is not stored on the object and does not change the
+  fit: the same `opt` and evaluation counts at every level. Internally,
+  `.opal_optimise()` is split into named steps (start, passes, Newton
+  polish, attach and check), with no change in behaviour.
+
+- 2026/12/05 ([#200](https://github.com/N-DucharmeBarth-NOAA/opal/issues/200)):
+  When `chol()` fails on a Hessian, `opal_check()` and the Newton steps of
+  `opal_fit(newton_steps = )` confirm with `eigen()` on its symmetric part
+  before treating it as not positive definite: it is positive definite if
+  the smallest eigenvalue exceeds `n * .Machine$double.eps` times the largest
+  absolute eigenvalue, and the Newton step is then taken from the
+  eigendecomposition. Ubuntu 22.04's OpenBLAS 0.3.20 makes `chol()` fail on
+  positive-definite matrices when it runs its "Cooperlake" kernels (e.g. on
+  Intel Xeon 6973P-C CI runners), which failed `opal_check()` on the bundled
+  Opakapaka fit and stopped its Newton steps. Where `chol()` works, results
+  are unchanged (`eigen()` is not called).
+
+- 2026/12/04 ([#178](https://github.com/N-DucharmeBarth-NOAA/opal/issues/178)):
+  `opal_fit()` gains `newton_steps` (default `0`, no change): after the
+  `nlminb()` passes, up to that many Newton steps with RTMB's exact Hessian,
+  holding parameters at active bounds, staying inside the bounds and never
+  raising the objective; fixed-effect models only (with random effects it
+  warns and keeps the last pass). The bundled
+  `opaka_quickstart_fit.rds` is regenerated with a tight pass and Newton
+  steps, so it passes `opal_check()` with a maximum gradient below 1e-5
+  (previously 0.00229, above the 0.001 tolerance) and the projections
+  article no longer refits it; the quickstart uses `newton_steps = 5L`. Both
+  articles previously failed pkgdown on some hosted CPUs. Same model
+  contract; the golden reference is unchanged.
+
+- 2026/12/03 ([#177](https://github.com/N-DucharmeBarth-NOAA/opal/issues/177)):
+  The `memory` benchmark fails peak RSS against the committed baseline only
+  above +20% (and 5 MiB), instead of +10%: hosted runners differ by about
+  ±10% for the same tree, so unchanged code failed at random on the IO
+  yellowfin cases. Same-runner A/B peak RSS is still gated at 10%. Benchmark
+  harness only; the package is unchanged.
+
+- 2026/12/03 ([#174](https://github.com/N-DucharmeBarth-NOAA/opal/issues/174)):
+  The `timing-ab` benchmark gates Opakapaka fit counts on eight paired starts
+  per revision (median of the per-start HEAD/BASE ratios), plus where the fits
+  end and whether they converge, instead of on one fit, whose counts change
+  by more than 10% with rounding-level changes such as #172. The fit's
+  allocation is reported, not gated. Benchmark harness only; the package is
+  unchanged.
+
+- 2026/12/03 ([#169](https://github.com/N-DucharmeBarth-NOAA/opal/issues/169)):
+  `.github/scripts/setup-r-env.R` now runs all phases on Windows when called
+  without arguments; it previously exited with status 5 after "Bootstrap
+  locked renv".
+
+- 2026/12/02 ([#172](https://github.com/N-DucharmeBarth-NOAA/opal/issues/172)):
+  Length and weight composition likelihoods now tape the catch-at-age × PLA
+  products as atomic RTMB matrix operations, reducing tape size and speeding
+  up derivatives without changing the model. This requires RTMB 2.0 or later.
+
+- 2026/12/01 ([#170](https://github.com/N-DucharmeBarth-NOAA/opal/issues/170)):
+  The development and CI environment (`renv.lock`) now uses
+  R 4.6.2, with every package updated: RTMB 2.0, TMB 1.9.25, RTMBdist 1.2.1,
+  Matrix 1.7-6 and renv 1.3.1; SparseNUTS stays at its current `main`
+  (2f3f162). xfun (0.57) and DBI (1.3.0) keep their previous versions until
+  the package mirror used by CI serves the current releases. R 4.6.2 fixes
+  `nlminb()`, and Matrix 1.7-6 removes the need for the Matrix 1.7-1
+  workaround that R 4.6 required in the environment setup (now removed).
+- Fits made under R < 4.6.2 can take a different optimizer path and, for
+  multimodal models, reach a different end point. Refitted from scratch
+  under R 4.6.2, the Opakapaka quickstart, its golden reference and the
+  assessment example reproduce their objectives (within 2e-9); the IO
+  yellowfin AGE fit reaches a different optimum (B0 12% higher) and AGE-SF a
+  worse one, so `io_yft_age_sf_fit.rds` keeps its stored optimum and the
+  bridge table its values. The pull request lists every stored file with
+  its old and new objective. Benchmark baselines and trajectories were
+  recalibrated on hosted runners.
+- Object checksums are now portable between R versions. `opal_read()` and
+  the stored-result checks hash a canonical copy of the object: R 4.5 and
+  earlier serialize an internal flag that R 4.6 drops, so R 4.6 rejected
+  some objects saved under R 4.5 ("Invalid or modified Opal file payload").
+  Checksums written by earlier opal versions are still accepted where R can
+  recompute them. An object saved under R 4.5 or earlier that carries the
+  flag (for example, one holding a data frame from package data) cannot be
+  verified under R 4.6 and later; read it and save it again with
+  `opal_save()` under the R version that wrote it. Reading, saving, and
+  updating migrate the object's identity, the references to it, and the
+  stored payload checksums to portable hashes after verifying them.
+- The package itself still supports `R (>= 3.5)`; CI now also checks R 4.5
+  (`oldrel`).
+
+# opal 0.1.4
+
+- 2026/11/30 ([#166](https://github.com/N-DucharmeBarth-NOAA/opal/issues/166)):
+  Remove the `compResidual` dependency from `Suggests` and `renv.lock`. The
+  BET development vignette now computes composition residuals with
+  `opal_osa()`. Development setup no longer grafts OSA headers into TMB or
+  installs packages outside renv. Package code and numerical results are
+  unchanged.
+
+# opal 0.1.3
+
+- 2026/11/03 ([#163](https://github.com/N-DucharmeBarth-NOAA/opal/issues/163)):
+  Add opt-in performance measurements and separate memory, PR timing A/B,
+  and scheduled instruction-count regression checks. Model numerics are
+  unchanged. Benchmark baselines are regenerated explicitly, never by tests.
+
+- 2026/11/02 ([#155](https://github.com/N-DucharmeBarth-NOAA/opal/issues/155)):
+  Reported multinomial `lp_lf` / `lp_wf` and their weighted components now
+  use fractional counts unrounded, matching the fitted objective. Objectives,
+  gradients and estimates are unchanged when composition probabilities are
+  AD-valued, including the bundled fits. If probabilities are entirely fixed
+  during taping, the previously rounded objective constant is now unrounded
+  too; this does not change gradients or estimates. Fixed-effect multinomial
+  OSA residuals still round counts for discrete binomial calculations, with
+  one notice per diagnostic call; RTMB's latent OSA and simulation methods
+  are retained. The scientific model contract is now
+  `opal_model_contract_v6` because reported quantities changed. Fits saved
+  under v5 must be refitted or rebuilt before reading with the new contract;
+  their estimates will not change.
+
+# opal 0.1.2
+
+- 2026/10/29: SD of length-at-age can be linear in mean length (SS3
+  `CV_Growth_Pattern = 2`). `get_sd_at_age()` gains `sd_model`: `"cv"`
+  (default) is the existing CV-linear form, which is SS3 pattern 0 (the
+  documentation previously called it pattern 2), and `"sd"` makes SD linear
+  in mean length between `log_SD1` and `log_SD2`, the log SDs at the
+  reference lengths. Optional `A1` and `A2` hold the SD at its end values
+  below `A1` and from `A2` on, as SS3 does (`SS_ALK.tpl`). `opal_model()`
+  reads the optional `data$growth_sd_model`; under `"sd"` it holds the end
+  values, and `"cv"` objectives are unchanged. `get_parameters()` adds
+  `log_SD1` and `log_SD2` (initialized at the SDs implied by the CVs),
+  `get_map()` fixes them, and `get_priors()` covers them. For the EPO bigeye
+  SS3 model (GrowthModel 8, pattern 2), `"sd"` reproduces SS3's `SD_Beg`
+  within 0.3%; the CV form was off by up to 72%.
+- 2026/10/28 ([9f1260c](https://github.com/N-DucharmeBarth-NOAA/opal/commit/9f1260c)):
+  The pkgdown site renders math with MathJax
+  (`template: math-rendering: mathjax`), so `\deqn{}` and `\eqn{}` equations
+  in the reference pages display as equations instead of raw LaTeX.
+  `get_growth()` gains examples that set up each growth configuration (VB,
+  SS3 GrowthModel 3, Richards and growth cessation) from the IO yellowfin
+  inputs.
+- 2026/10/28 ([PR #158](https://github.com/N-DucharmeBarth-NOAA/opal/pull/158)):
+  Alternative growth curves. `get_growth()` gains a
+  `growth_model` argument: `"vonB"` (default) is the existing Schnute VB
+  curve, `"richards"` is the Richards curve (`L1`, `L2`, `log_k`, `b`) and
+  `"cessation"` is the growth cessation model (`L0`, `log_rmax`, `log_k_gc`,
+  `t50`, `age_offset`). SS3 GrowthModel 3 (age-specific K) remains `"vonB"`
+  with `log_k_mult`. The Richards parameterization and usage guidance follow the
+  Stock Synthesis user manual (section 8.5.2.2.2); the growth cessation model
+  is Eq. 2 of Maunder et al. (2018, Mar Biol 165:76). `opal_model()` reads
+  `data$growth_model` and `data$growth_age_offset`, both optional, so
+  existing objectives are unchanged. `get_parameters()` adds `richards_b`
+  (fixed by `get_map()`) or `log_L0`, `log_rmax`, `log_k_gc` and `t50_gc`
+  (estimated) for the selected curve, and `get_priors()` and `get_bounds()`
+  cover the new parameters. Under growth cessation, `log_CV1` and `log_CV2`
+  are the CVs at the predicted lengths at `A1` and `A2`.
+
+
 # opal 0.1.1
 
+- 2026/10/27 ([PR #152](https://github.com/N-DucharmeBarth-NOAA/opal/pull/152)):
+  The three Indian Ocean yellowfin articles are now one,
+  "Indian Ocean yellowfin tuna: Cross model comparison with simulated truth
+  and Stock Synthesis estimation model" (`io-yft-ss3-comparison`). It
+  compares the operating model's truth, the
+  IATTC team's SS3 model and opal fit AGE-SF: SS3's age-based selectivity
+  curves and mirrors, plus SS3's generalised size compositions for the index
+  on their own bins with SS3's lambda of 0.51 (row-specific composition bin
+  schemes and `lf` lambdas). AGE-SF is built inline from the bundled data.
+  The earlier fits appear in one bridge table under consistent names:
+  SS3-SEL, LEN (formerly C2), AGE (formerly A-SS3), AGE-SF and AGE-SF-NP
+  (AGE-SF with SS3's lambda of 0 on parameter priors). `io_yft_reference$ss3`
+  gains `sizefreq` and `lambdas`. `inst/extdata/` now holds only
+  `io_yft_age_sf_fit.rds`, the bridge summaries and the article cache; the
+  stored fits C2, A, A-SS3, S1, S2 and the start-sensitivity runs were
+  removed. `data-raw/generate-io-yft-fits.R` refits every model in the
+  bridge table. The likelihood-lambdas how-to moved to the "Assessment
+  tools" article.
+- 2026/10/26 ([#150](https://github.com/N-DucharmeBarth-NOAA/opal/issues/150), [PR #151](https://github.com/N-DucharmeBarth-NOAA/opal/pull/151)):
+  SS3-style likelihood lambdas. The optional `data$lambdas` list weights CPUE
+  by index, length and weight compositions by fleet, and the recruitment,
+  initial recruitment, prior and penalty terms; 0 switches a term off, and
+  omitted values default to 1, so existing objectives are unchanged. Reports
+  keep the raw `lp_*` terms and add weighted `lp_*_w` terms and `lambdas`. A
+  prior can carry its own `lambda`, per block or per element (see
+  `opal_set_prior_lambda()`), and `lambdas$prior_mapped_only` drops priors on
+  elements fixed by the map when the model is built from an `opal_obj`.
+  `opal_update()` gains a `lambdas` argument. `opal_osa()`, `opal_mcmc()` and
+  fit checks warn about tempered objectives and about parameters a zero
+  lambda leaves without data. With CPUE switched on, non-integer or
+  non-positive CPUE indices are now an error; previously those rows were
+  silently left out of the likelihood.
+- 2026/10/26 ([#147](https://github.com/N-DucharmeBarth-NOAA/opal/issues/147), [PR #149](https://github.com/N-DucharmeBarth-NOAA/opal/pull/149)):
+  Length and weight composition observations can use row-specific, uneven bin
+  schemes, supplied in long format or as a list of wide tables. Only model
+  predictions are rebinned. Tail accumulation remains the default; truncation
+  is optional. Misaligned length edges require an explicit override because
+  proportional-overlap rebinning assumes uniform density within model bins.
+  Composition residuals retain input ordering, and plots now show bin extents
+  in length or weight units with an optional density scale. Existing grids,
+  tail aggregation, objectives, and fitted-model reports remain compatible;
+  this feature does not change the scientific model version.
+- 2026/10/26 ([PR #148](https://github.com/N-DucharmeBarth-NOAA/opal/pull/148)): Add optional age-based selectivity. The new data element `sel_basis_f`
+  (1 = length, 2 = age, one per fishery) evaluates the logistic,
+  double-normal or double Richards curve directly on age, using the same
+  `par_sel` parameters and map, so age-based selectivity can be estimated
+  and mirrored. `get_selectivity()` gains an `age_a` argument.
+  `convert_ss3_selex_to_rtmb()` and `convert_rtmb_selex_to_ss3()` gain
+  `basis` and `sel_ages` arguments to convert SS3 `age_selex` patterns 12
+  and 20. Without `sel_basis_f`, every fishery stays length-based and
+  existing models give identical results. `sel_fa_external` still takes
+  precedence.
+- 2026/10/16 ([89d97c0](https://github.com/N-DucharmeBarth-NOAA/opal/commit/89d97c0), [PR #148](https://github.com/N-DucharmeBarth-NOAA/opal/pull/148)): New Indian Ocean yellowfin case study (simulated data, converted from the
+  IATTC team's Stock Synthesis model): bundled data `io_yft_data`,
+  `io_yft_parameters`, `io_yft_map` and `io_yft_reference`, stored fits in
+  `inst/extdata/`, and two articles: "Comparing opal with Stock Synthesis"
+  and "Length- or age-based selectivity", which fits the example with
+  age-based selectivity started from SS3's `age_selex` parameters. Both
+  articles read outputs precomputed by
+  `data-raw/generate-io-yft-vignette-cache.R`, so they render in seconds.
 - 2026/10/15 ([PR #143](https://github.com/N-DucharmeBarth-NOAA/opal/pull/143)):
   Fix fit validation for random-effect models by calculating the marginal
   Hessian with `optimHess()` instead of calling RTMB's unsupported exact
@@ -7,7 +452,8 @@
   validation and proceed to grid sampling. Diagnostic version v3 invalidates
   old checks and grid checkpoints; rerun `opal_check()` on existing v5 objects.
   This diagnostic fix does not change model objectives or fitted estimates.
-- Quantify the existing seasonal CPUE correction in reproducible paired
+- 2026/10/15 ([d65126f](https://github.com/N-DucharmeBarth-NOAA/opal/commit/d65126f), [PR #143](https://github.com/N-DucharmeBarth-NOAA/opal/pull/143)):
+  Quantify the existing seasonal CPUE correction in reproducible paired
   simulations: maximum prediction changes at fixed parameters are 8.24% and
   12.28%, and refitted B0 changes are +4.99% and +11.71%, for the specified
   two- and four-season examples. These are illustrative, not real-stock impact
@@ -16,8 +462,7 @@
   unchanged, and all bundled stock inputs use one season. See the seasonal
   CPUE impact article for observation coverage, diagnostics, and instructions
   for rebuilding and refitting saved contract-v4-or-earlier assessments.
-
-- 2026/10/13 ([e1fbdbd](https://github.com/N-DucharmeBarth-NOAA/opal/commit/e1fbdbd78eeebff20b0a13e55cb3c8e8148408cc)): Add optional SS3 GrowthModel 3 cumulative age-specific K
+- 2026/10/13 ([e1fbdbd](https://github.com/N-DucharmeBarth-NOAA/opal/commit/e1fbdbd78eeebff20b0a13e55cb3c8e8148408cc), [PR #141](https://github.com/N-DucharmeBarth-NOAA/opal/pull/141)): Add optional SS3 GrowthModel 3 cumulative age-specific K
   multipliers and plus-group length adjustment, credited to Stock Synthesis
   (Methot and Wetzel 2013). Existing model configurations retain their exact
   growth calculation and numerical contract.

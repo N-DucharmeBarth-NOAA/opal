@@ -1591,9 +1591,14 @@ if (data$cpue_switch == 0) {
 # Composition OSA residuals
 
 The BET diagnostic data used here contain length- and weight-composition
-observations rather than age-composition observations. The residual plot below
-follows the same structure as the SBT composition residual plots, using
-`compResidual` row-by-row for the active multinomial composition likelihoods.
+observations rather than age-composition observations. Residuals come from
+`opal_osa()`. For a fixed-effects fit like this one, they are exact
+one-step-ahead residuals: randomised quantiles of the sequential binomial
+conditional distributions of each composition row, at the fitted parameters.
+For models with random effects, `opal_osa()` uses RTMB's `oneStepPredict()`
+instead. Multinomial counts are rounded to whole numbers for these residuals
+(with a message), and the last bin of each row is constrained and so has no
+residual.
 
 ```{r}
 #| label: fig-comp-residuals
@@ -1603,220 +1608,95 @@ follows the same structure as the SBT composition residual plots, using
 #| fig-width: 11
 #| fig-cap: Composition OSA residual bubble plots by fishery and Q-Q diagnostics for active length and weight composition likelihoods.
 #| eval: true
-if (!requireNamespace("compResidual", quietly = TRUE)) {
-  cat("Package 'compResidual' is required for composition residual plots.\n")
-} else if (data$lf_switch != 1 || data$wf_switch != 1) {
-  cat("This diagnostic chunk currently supports multinomial LF/WF likelihoods (switch = 1).\n")
-} else {
-  normalise_composition <- function(x) {
-    total <- sum(x, na.rm = TRUE)
-    if (!is.finite(total) || total <= 0) {
-      return(rep(NA_real_, length(x)))
-    }
-    x / total
-  }
+fit <- opal_osa(fit, seed = 123)
+osa <- opal_derived(fit, "osa")
 
-  quiet_comp_residual_warnings <- function(expr) {
-    withCallingHandlers(
-      expr,
-      warning = function(w) {
-        if (grepl("NA/NaN function evaluation", conditionMessage(w), fixed = TRUE)) {
-          invokeRestart("muffleWarning")
-        }
-      }
-    )
-  }
-
-  ts_to_decimal_year <- function(ts, first_yr = data$first_yr,
-                                 n_season = data$n_season) {
-    first_yr + (as.integer(ts) - 1L) %/% n_season +
-      ((as.integer(ts) - 1L) %% n_season) / n_season
-  }
-
-  flat_to_count_list <- function(v, n_f, fishery_f, minbin, maxbin) {
-    out <- vector("list", length(n_f))
-    offset <- 0L
-    for (k in seq_along(n_f)) {
-      f <- fishery_f[k]
-      nbins <- maxbin[f] - minbin[f] + 1L
-      n_values <- n_f[k] * nbins
-      out[[k]] <- matrix(
-        v[seq.int(offset + 1L, length.out = n_values)],
-        nrow = n_f[k],
-        ncol = nbins,
-        byrow = TRUE
-      )
-      offset <- offset + n_values
-    }
-    out
-  }
-
-  composition_residual_rows <- function(type_label, y_label, obs_flat,
-                                        pred_list, n_by_row, n_f, fishery_f,
-                                        year_fi, minbin, maxbin, bins) {
-    obs_list <- flat_to_count_list(obs_flat, n_f, fishery_f, minbin, maxbin)
-    row_offset <- 0L
-
-    map_dfr(seq_along(pred_list), function(i) {
-      f <- fishery_f[i]
-      n_rows <- n_f[i]
-      row_ids <- seq.int(row_offset + 1L, length.out = n_rows)
-      row_offset <<- row_offset + n_rows
-      active_bins <- bins[minbin[f]:maxbin[f]]
-      pred <- pred_list[[i]]
-      obs <- obs_list[[i]]
-      years <- year_fi[[as.character(f)]]
-
-      map_dfr(seq_len(n_rows), function(j) {
-        obs_prop <- normalise_composition(obs[j, ])
-        pred_prop <- normalise_composition(pred[j, ])
-        n_eff <- n_by_row[row_ids[j]]
-
-        if (anyNA(obs_prop) || anyNA(pred_prop) ||
-            !is.finite(n_eff) || n_eff <= 0) {
-          return(tibble())
-        }
-
-        pred_prop <- pred_prop + 1e-6
-        pred_prop <- pred_prop / sum(pred_prop)
-        residual <- as.numeric(quiet_comp_residual_warnings(
-          compResidual::resMulti(
-            obs = matrix(obs_prop * n_eff, ncol = 1L),
-            pred = matrix(pred_prop, ncol = 1L)
-          )
-        ))
-        keep <- seq_along(residual)
-
-        plot_year <- years[j]
-        if (!is.finite(plot_year) || plot_year < 1000) {
-          plot_year <- ts_to_decimal_year(years[j])
-        }
-
-        tibble(
-          composition = type_label,
-          y_label = y_label,
-          fishery_num = f,
-          fishery = fleet_names[f],
-          row = row_ids[j],
-          year = plot_year,
-          bin = active_bins[keep],
-          observed = obs_prop[keep],
-          predicted = pred_prop[keep],
-          n_eff = n_eff,
-          residual = residual,
-          Sign = if_else(residual >= 0, "Positive", "Negative")
-        )
-      })
-    })
-  }
-
-  lf_residuals <- composition_residual_rows(
-    type_label = "Length",
-    y_label = "Length (cm)",
-    obs_flat = data$lf_obs_flat,
-    pred_list = fit_rep$lf_pred,
-    n_by_row = data$lf_n,
-    n_f = data$lf_n_f,
-    fishery_f = data$lf_fishery_f,
-    year_fi = if (!is.null(data$lf_calendar_year_fi)) data$lf_calendar_year_fi else data$lf_year_fi,
-    minbin = data$lf_minbin,
-    maxbin = data$lf_maxbin,
-    bins = data$len_mid
-  )
-
-  wf_residuals <- composition_residual_rows(
-    type_label = "Weight",
-    y_label = "Weight (kg)",
-    obs_flat = data$wf_obs_flat,
-    pred_list = fit_rep$wf_pred,
-    n_by_row = data$wf_n,
-    n_f = data$wf_n_f,
-    fishery_f = data$wf_fishery_f,
-    year_fi = if (!is.null(data$wf_calendar_year_fi)) data$wf_calendar_year_fi else data$wf_year_fi,
-    minbin = data$wf_minbin,
-    maxbin = data$wf_maxbin,
-    bins = data$wt_mid
-  )
-
-  comp_residuals <- bind_rows(lf_residuals, wf_residuals) %>%
-    filter(is.finite(residual)) %>%
-    mutate(
-      fishery = factor(fishery, levels = fleet_names[sort(unique(fishery_num))]),
-      composition = factor(composition, levels = c("Length", "Weight"))
-    )
-
-  residual_summary <- comp_residuals %>%
-    summarise(
-      n = n(),
-      mean = mean(residual),
-      SDNR = sd(residual),
-      MAR = median(abs(residual)),
-      max_abs = max(abs(residual)),
-      .by = c(composition, fishery)
-    ) %>%
-    mutate(across(where(is.numeric), ~ signif(.x, 4)))
-
-  plot_comp_bubbles <- function(plot_data, title, y_label) {
-    ggplot(
-      plot_data,
-      aes(x = year, y = bin, size = abs(residual), fill = Sign)
-    ) +
-      geom_point(shape = 21, alpha = 0.65, colour = "grey30", stroke = 0.08) +
-      facet_wrap(~ fishery, ncol = 2, scales = "free_y") +
-      scale_fill_manual(values = c(Positive = "white", Negative = "black")) +
-      scale_size_area(
-        max_size = 4,
-        limits = c(0, 4),
-        oob = scales::squish,
-        name = "|OSA residual|"
-      ) +
-      scale_x_continuous(breaks = scales::breaks_pretty(n = 6)) +
-      labs(
-        title = title,
-        x = "Year",
-        y = y_label,
-        fill = "Residual sign",
-        caption = "White = observed greater than predicted; black = observed less than predicted"
-      ) +
-      theme_bw() +
-      theme(
-        legend.position = "bottom",
-        panel.grid.minor = element_blank(),
-        strip.text = element_text(size = 9)
-      )
-  }
-
-  lf_plot_data <- filter(comp_residuals, composition == "Length")
-  wf_plot_data <- filter(comp_residuals, composition == "Weight")
-
-  if (nrow(lf_plot_data) > 0L) {
-    print(plot_comp_bubbles(lf_plot_data, "Length Composition OSA Residuals", "Length (cm)"))
-  }
-
-  if (nrow(wf_plot_data) > 0L) {
-    print(plot_comp_bubbles(wf_plot_data, "Weight Composition OSA Residuals", "Weight (kg)"))
-  }
-
-  ggplot(comp_residuals, aes(sample = residual)) +
-    stat_qq(size = 0.45, alpha = 0.45) +
-    stat_qq_line(colour = "red3", linetype = "dashed") +
-    facet_wrap(~ composition, ncol = 2, scales = "free") +
-    labs(
-      title = "Composition OSA Q-Q Normal Check",
-      x = "Theoretical quantiles",
-      y = "Sample quantiles"
-    ) +
-    theme_bw()
+calendar_year <- function(type, row) {
+  # Residual rows index the retained input rows; use their calendar years.
+  years <- data[[paste0(type, "_calendar_year")]]
+  if (is.null(years)) rep(NA_real_, length(row)) else years[row]
 }
+
+comp_residuals <- osa$residuals %>%
+  filter(type %in% c("lf", "wf"), is.finite(residual)) %>%
+  mutate(
+    composition = factor(if_else(type == "lf", "Length", "Weight"),
+                         levels = c("Length", "Weight")),
+    year = coalesce(if_else(type == "lf", calendar_year("lf", row),
+                            calendar_year("wf", row)), as.numeric(year)),
+    bin = (bin_lower + bin_upper) / 2,
+    fishery = factor(fleet_names[fishery],
+                     levels = fleet_names[sort(unique(fishery))]),
+    Sign = if_else(residual >= 0, "Positive", "Negative")
+  )
+
+residual_summary <- osa$summary %>%
+  filter(grepl("^(LF|WF) ", dataset)) %>%
+  transmute(dataset, n, SDNR = sdnr, lower, upper, mean, MAR = mar,
+            excluded, failures) %>%
+  mutate(across(where(is.double), ~ signif(.x, 4)))
+
+plot_comp_bubbles <- function(plot_data, title, y_label) {
+  ggplot(
+    plot_data,
+    aes(x = year, y = bin, size = abs(residual), fill = Sign)
+  ) +
+    geom_point(shape = 21, alpha = 0.65, colour = "grey30", stroke = 0.08) +
+    facet_wrap(~ fishery, ncol = 2, scales = "free_y") +
+    scale_fill_manual(values = c(Positive = "white", Negative = "black")) +
+    scale_size_area(
+      max_size = 4,
+      limits = c(0, 4),
+      oob = scales::squish,
+      name = "|OSA residual|"
+    ) +
+    scale_x_continuous(breaks = scales::breaks_pretty(n = 6)) +
+    labs(
+      title = title,
+      x = "Year",
+      y = y_label,
+      fill = "Residual sign",
+      caption = "White = observed greater than predicted; black = observed less than predicted"
+    ) +
+    theme_bw() +
+    theme(
+      legend.position = "bottom",
+      panel.grid.minor = element_blank(),
+      strip.text = element_text(size = 9)
+    )
+}
+
+lf_plot_data <- filter(comp_residuals, composition == "Length")
+wf_plot_data <- filter(comp_residuals, composition == "Weight")
+
+if (nrow(lf_plot_data) > 0L) {
+  print(plot_comp_bubbles(lf_plot_data, "Length Composition OSA Residuals", "Length (cm)"))
+}
+
+if (nrow(wf_plot_data) > 0L) {
+  print(plot_comp_bubbles(wf_plot_data, "Weight Composition OSA Residuals", "Weight (kg)"))
+}
+
+ggplot(comp_residuals, aes(sample = residual)) +
+  stat_qq(size = 0.45, alpha = 0.45) +
+  stat_qq_line(colour = "red3", linetype = "dashed") +
+  facet_wrap(~ composition, ncol = 2, scales = "free") +
+  labs(
+    title = "Composition OSA Q-Q Normal Check",
+    x = "Theoretical quantiles",
+    y = "Sample quantiles"
+  ) +
+  theme_bw()
 ```
 
 ```{r}
 #| label: tbl-comp-residual-summary
 #| echo: false
-#| tbl-cap: Composition OSA residual diagnostics by composition type and fishery.
-if (exists("residual_summary") && nrow(residual_summary) > 0L) {
+#| tbl-cap: Composition OSA residual diagnostics by dataset (fishery), with approximate 95% SDNR intervals.
+if (nrow(residual_summary) > 0L) {
   knitr::kable(residual_summary)
 } else {
-  cat("No finite composition residuals were available to summarise.\n")
+  cat("No finite composition residuals were available to summarise.
+")
 }
 ```

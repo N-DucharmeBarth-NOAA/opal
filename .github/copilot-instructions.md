@@ -162,7 +162,7 @@ Composition data is prepared via `prep_lf_data()` and `prep_wf_data()`, which co
 
 ## Environment & development
 
-- **Environment**: R, the restored `renv` library, and TMB with the OSA headers are already set up by the shared environment bootstrap. The project `.Rprofile` activates `renv` when R starts. `renv.lock` controls R and package versions; see [Development environments](CONTRIBUTING.md#development-environments) for local setup and updates.
+- **Environment**: R, the restored `renv` library, and TMB are already set up by the shared environment bootstrap. The project `.Rprofile` activates `renv` when R starts. `renv.lock` controls R and package versions; see [Development environments](CONTRIBUTING.md#development-environments) for local setup and updates.
 - **Key dependencies**: `RTMB`, `RTMBdist`, `SparseNUTS`, `ggplot2`, `dplyr`, `forecast`
 - **Documentation**: roxygen2-based. After editing `R/*.R` files, regenerate with `devtools::document()`. The `document.yaml` workflow also regenerates and commits `man/` and `NAMESPACE` on pushes touching `R/`, so pull before continuing on a branch.
 - **Before a PR**: run `devtools::document()` when documentation changes, `devtools::test()` for affected behavior, and `devtools::check()` where relevant (exports, dependencies, or documentation). Follow [CONTRIBUTING.md's numerical-change protocol](CONTRIBUTING.md#numerical-changes) for changes to model numerics.
@@ -182,7 +182,7 @@ If the change is intended, follow the regeneration protocol, all within one PR:
 2. Document the change in `NEWS.md`.
 3. Bump `.opal_model_scientific_version`.
 4. Regenerate `tests/testthat/_reference/opaka-quickstart.rds` with `data-raw/make-test-references.R`.
-5. Regenerate `inst/extdata/opaka_quickstart_fit.rds` with `data-raw/generate-opaka-quickstart-fit.R`.
+5. Regenerate `inst/extdata/opaka_quickstart_fit.rds` with `data-raw/generate-opaka-quickstart-fit.R`. The script polishes the fit with Newton steps and stops unless it passes `opal_check()` with a maximum gradient below 1e-5.
 
 The PR description must include the step 1 failure and explain why the new values are correct (comparison with a reference model, an analytical result, or a targeted test of the changed component). Adding a new `REPORT()` element does not require regeneration; removing or renaming one does. See `.github/CONTRIBUTING.md` for the full contribution guide.
 

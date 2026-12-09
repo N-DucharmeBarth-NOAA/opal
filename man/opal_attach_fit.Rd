@@ -4,7 +4,13 @@
 \alias{opal_attach_fit}
 \title{Attach an externally optimised Opal fit}
 \usage{
-opal_attach_fit(x, opt, check = TRUE, check_args = list())
+opal_attach_fit(
+  x,
+  opt,
+  check = TRUE,
+  check_args = list(),
+  diagnostics = list()
+)
 }
 \arguments{
 \item{x}{A configured \code{opal_obj}.}
@@ -14,6 +20,14 @@ opal_attach_fit(x, opt, check = TRUE, check_args = list())
 \item{check}{Run fitting diagnostics after attachment.}
 
 \item{check_args}{Named arguments passed to \code{\link[=opal_check]{opal_check()}}.}
+
+\item{diagnostics}{Named list of portable optimisation diagnostics stored as
+\code{x$fit$diagnostics}, replacing any held by \code{x}. The default \code{list()}
+stores none. \code{\link[=opal_fit]{opal_fit()}} stores its record here under \code{optimisation}
+(\code{n_passes}, \code{passes} and, when they apply, \code{start} and \code{newton});
+custom-optimiser workflows can record timings, gradients or multi-start
+results the same way instead of in provenance metadata. Diagnostics are
+not part of the fit identity.}
 }
 \value{
 A fitted \code{opal_obj}.
@@ -34,13 +48,19 @@ Other assessment workflow:
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
+\code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_fit]{opal_fit()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
+\code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
+\code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_phase_records]{opal_phase_records()}},
+\code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}},

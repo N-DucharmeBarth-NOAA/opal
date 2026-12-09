@@ -60,7 +60,7 @@ test_that("default and empty multipliers preserve the original growth exactly", 
 # https://github.com/aaronmberger-nwfsc/Spatial-Assessment-Modeling-Workshop/blob/2174509/vignettes/OM_description_YFT.Rmd
 # https://aaronmberger-nwfsc.github.io/Spatial-Assessment-Modeling-Workshop/articles/OM_description_YFT.html
 # Identical to SS3 v3.24AB endgrowth Len_Beg, replicate 4:
-# N-DucharmeBarth/wcpfc-bet-single-region, commit e7d8c8e,
+# N-DucharmeBarth/opal-sandbox, commit e7d8c8e,
 # model-files/ss3/xx-io-yft-sim-iattc-sample-tree-4/Report.sso.
 # Growth: Fu et al. (2018), after Fonteneau and Gascuel (2008).
 test_that("age-specific K reproduces SS3 GrowthModel 3 for IO yellowfin", {
@@ -211,6 +211,292 @@ test_that("opal_model forwards optional growth inputs and preserves the default"
   expect_error(opal_obj(data, parameters, map), "integer ages.*range")
 })
 
+# Test alternative growth models ----
+
+test_that("growth_model = \"vonB\" is identical to the default call", {
+  expect_identical(get_growth(n_age, A1, A2, L1, L2, k, growth_model = "vonB"),
+                   get_growth(n_age, A1, A2, L1, L2, k))
+  expect_identical(
+    get_growth(n_age, A1, A2, L1, L2, k, plus_group_adjust = TRUE, growth_model = "vonB"),
+    get_growth(n_age, A1, A2, L1, L2, k, plus_group_adjust = TRUE))
+  args <- list(n_age = 28L, A1 = 1L, A2 = 28L, L1 = 22, L2 = 145,
+               log_k = log(0.455 / 4), log_k_mult = log(c(0.5, 0.75, 1.8)),
+               k_mult_ages = c(2L, 3L, 7L), plus_group_adjust = TRUE)
+  expect_identical(do.call(get_growth, c(args, list(growth_model = "vonB"))),
+                   do.call(get_growth, args))
+})
+
+test_that("Richards with b = 1 matches VB and passes through L1 and L2", {
+  vb <- get_growth(n_age, A1, A2, L1, L2, k)
+  expect_equal(get_growth(n_age, A1, A2, L1, L2, k, growth_model = "richards", b = 1),
+               vb, tolerance = 1e-12)
+  vb0 <- get_growth(12L, 2L, 10L, L1, L2, k, min_age = 0L)
+  expect_equal(get_growth(12L, 2L, 10L, L1, L2, k, min_age = 0L,
+                          growth_model = "richards", b = 1), vb0, tolerance = 1e-12)
+  for (b in c(-0.5, 0.5, 2)) {
+    mu <- get_growth(n_age, A1, A2, L1, L2, k, growth_model = "richards", b = b)
+    expect_equal(mu[A1], L1, tolerance = 1e-10)
+    expect_equal(mu[A2], L2, tolerance = 1e-10)
+  }
+})
+
+test_that("Richards with small b approximates Gompertz growth", {
+  ages <- seq_len(n_age)
+  frac <- (1 - exp(-exp(k) * (ages - A1))) / (1 - exp(-exp(k) * (A2 - A1)))
+  gompertz <- L1 * exp(log(L2 / L1) * frac)
+  expect_equal(get_growth(n_age, A1, A2, L1, L2, k, growth_model = "richards", b = 1e-4),
+               gompertz, tolerance = 1e-3)
+})
+
+test_that("Richards returns NaN below A1 for some b > 0 without erroring", {
+  # Below A1 the fraction is negative; with b = 3 the bracket is negative.
+  growth <- function() get_growth(10L, 5L, 10L, 10, 12, log(1), growth_model = "richards", b = 3)
+  expect_no_error(growth())
+  mu <- growth()
+  expect_true(is.nan(mu[1]))
+  expect_true(all(is.finite(mu[5:10])))
+})
+
+# Golden values: Maunder et al. (2018), Mar Biol 165:76, bigeye tuna.
+# Parameters from Table 1 (L0, rmax, k, t50); length at age 10 from Table 2.
+test_that("growth cessation reproduces Maunder et al. (2018)", {
+  mu <- get_growth(41L, 1L, 10L, min_age = 0L, growth_model = "cessation",
+                   L0 = 18.85, log_rmax = log(37.24), log_k_gc = log(0.89),
+                   t50 = 4.57)
+  expect_lt(abs(mu[11] - 189.4), 0.1)
+  expect_equal(mu[1], 18.85, tolerance = 1e-12)
+  Linf <- 18.85 + 37.24 * (log(exp(-0.89 * 4.57) + 1) / 0.89 + 4.57)
+  expect_equal(Linf, 189.75, tolerance = 1e-4)
+  expect_lt(abs(mu[41] - Linf), 1e-6)
+})
+
+test_that("growth cessation uses absolute age through age_offset", {
+  cess <- function(min_age, age_offset = 0, n = 20L) {
+    get_growth(n, 2L, 10L, min_age = min_age, growth_model = "cessation",
+               L0 = 20, log_rmax = log(15), log_k_gc = log(0.5), t50 = 6,
+               age_offset = age_offset)
+  }
+  expect_equal(cess(1L, -1), cess(0L, 0), tolerance = 1e-12)
+  expect_equal(cess(0L)[1], 20, tolerance = 1e-12)
+  expect_true(all(diff(cess(0L)) >= 0))
+})
+
+test_that("growth cessation is stable for extreme and small k", {
+  mu <- get_growth(101L, 1L, 2L, min_age = 0L, growth_model = "cessation",
+                   L0 = 10, log_rmax = log(20), log_k_gc = log(10), t50 = 5)
+  expect_true(all(is.finite(mu)))
+  expect_true(all(diff(mu) >= -1e-10))
+  t <- 0:30
+  mu_small <- get_growth(31L, 1L, 2L, min_age = 0L, growth_model = "cessation",
+                         L0 = 10, log_rmax = log(20), log_k_gc = log(1e-6), t50 = 5)
+  expect_equal(mu_small, 10 + 20 * t / 2, tolerance = 1e-4)
+})
+
+test_that("growth cessation is monotone for positive parameter values", {
+  for (pars in list(c(5, 1, 0.1, 2), c(18.85, 37.24, 0.89, 4.57),
+                    c(1, 100, 3, 20), c(50, 0.5, 0.01, 0.5))) {
+    mu <- get_growth(60L, 1L, 2L, min_age = 0L, growth_model = "cessation",
+                     L0 = pars[1], log_rmax = log(pars[2]),
+                     log_k_gc = log(pars[3]), t50 = pars[4])
+    expect_true(all(is.finite(mu)))
+    expect_true(all(diff(mu) >= -1e-10))
+  }
+})
+
+test_that("Richards and growth cessation derivatives match central finite differences", {
+  check_tape <- function(f, par) {
+    tape <- MakeTape(f, par)
+    expect_equal(as.numeric(tape(par)), f(par), tolerance = 1e-12)
+    fd <- vapply(seq_along(par), function(i) {
+      step <- rep(0, length(par))
+      step[i] <- 1e-5
+      (f(par + step) - f(par - step)) / (2e-5)
+    }, numeric(1))
+    expect_lt(max(abs(as.numeric(tape$jacobian(par)) - fd) / pmax(1, abs(fd))), 1e-6)
+  }
+  check_tape(function(p) sum(get_growth(
+    20L, 1L, 20L, p[1], p[2], p[3], growth_model = "richards", b = p[4]
+  )^2), c(30, 180, log(0.2), 0.5))
+  check_tape(function(p) sum(get_growth(
+    15L, 1L, 10L, min_age = 0L, growth_model = "cessation",
+    L0 = p[1], log_rmax = p[2], log_k_gc = p[3], t50 = p[4]
+  )^2), c(18.85, log(37.24), log(0.89), 4.57))
+})
+
+test_that("invalid growth model inputs fail clearly", {
+  for (bad in list("gompertz", "VonB", NA_character_, NA, 1L, 2L, c("vonB", "richards"))) {
+    expect_error(get_growth(n_age, A1, A2, L1, L2, k, growth_model = bad),
+                 "must be one of \"vonB\", \"richards\" or \"cessation\"")
+  }
+  expect_error(get_growth(n_age, A1, A2, L1, L2), "requires `log_k`")
+  expect_error(get_growth(n_age, A1, A2, L1, L2, k, growth_model = "richards"), "requires `b`")
+  expect_error(get_growth(n_age, A1, A2, growth_model = "cessation", L0 = 10, t50 = 5),
+               "requires `log_rmax`, `log_k_gc`")
+  expect_error(get_growth(n_age, A1, A2, L1, L2, k, growth_model = "richards", b = 1,
+                          log_k_mult = 0, k_mult_ages = 2L),
+               "only with `growth_model = \"vonB\"`")
+  expect_error(get_growth(n_age, A1, A2, L1, L2, k, growth_model = "richards", b = 1,
+                          plus_group_adjust = TRUE), "only with `growth_model = \"vonB\"`")
+  cess <- function(A1, A2, ...) get_growth(10L, A1, A2, growth_model = "cessation",
+                                           L0 = 10, log_rmax = 0, log_k_gc = 0,
+                                           t50 = 5, ...)
+  expect_error(cess(0L, 5L), "`A1` must be a modeled age")
+  expect_error(cess(1L, 11L), "`A2` must be a modeled age")
+  expect_error(cess(1L, 5L, age_offset = NA_real_), "age_offset")
+})
+
+test_that("alternative growth parameters have defaults, maps, priors and bounds", {
+  data <- opaka_inputs()$data
+  base <- get_parameters(model = "opakapaka")
+  expect_false(any(c("richards_b", "log_L0", "log_rmax", "log_k_gc", "t50_gc") %in%
+                     names(base)))
+  data$growth_model <- "richards"
+  rich <- get_parameters(data, model = "opakapaka")
+  expect_identical(rich$richards_b, 1)
+  expect_true(is.na(get_map(rich)$richards_b))
+  expect_identical(get_priors(rich, data)$richards_b$par1, 1)
+  data$growth_model <- "cessation"
+  data$growth_age_offset <- -1
+  cess <- get_parameters(data, model = "opakapaka")
+  expect_false("richards_b" %in% names(cess))
+  expect_identical(cess$log_L0, cess$log_L1)
+  expect_equal(cess$log_rmax, log((exp(cess$log_L2) - exp(cess$log_L1)) /
+                                    (data$A2 - data$A1)))
+  expect_identical(cess$log_k_gc, 0)
+  expect_equal(cess$t50_gc, (1 + data$n_age) / 2 - 1)
+  map <- get_map(cess)
+  expect_true(all(is.na(unlist(map[c("log_L1", "log_L2", "log_k")]))))
+  expect_false(any(c("log_L0", "log_rmax", "log_k_gc", "t50_gc") %in% names(map)))
+  priors <- get_priors(cess, data)
+  expect_true(all(c("log_L0", "log_rmax", "log_k_gc", "t50_gc") %in% names(priors)))
+  obj <- list(par = c(log_L0 = 3, log_rmax = 2, log_k_gc = 0, t50_gc = 5))
+  bounds <- get_bounds(obj, cess)
+  expect_identical(bounds$lower, c(-Inf, -Inf, -Inf, 0))
+  expect_identical(bounds$upper, rep(Inf, 4))
+})
+
+test_that("opal_model supports Richards and growth cessation", {
+  inputs <- opaka_inputs()
+  baseline <- opaka_obj()
+  data <- inputs$data
+  data$growth_model <- "vonB"
+  vb <- opaka_obj(data = data)
+  expect_identical(vb$fn(vb$par), baseline$fn(baseline$par))
+  expect_identical(vb$gr(vb$par), baseline$gr(baseline$par))
+
+  data$growth_model <- "richards"
+  parameters <- inputs$parameters
+  parameters$richards_b <- 1
+  map <- c(inputs$map, list(richards_b = factor(NA)))
+  rich <- opaka_obj(data = data, parameters = parameters, map = map)
+  expect_equal(rich$fn(rich$par), baseline$fn(baseline$par), tolerance = 1e-10)
+
+  data$growth_model <- "cessation"
+  data$A1 <- 1L
+  data$growth_age_offset <- -1
+  parameters <- inputs$parameters
+  parameters$log_L0 <- parameters$log_L1
+  parameters$log_rmax <- log((exp(parameters$log_L2) - exp(parameters$log_L1)) /
+                               (data$A2 - data$A1))
+  parameters$log_k_gc <- 0
+  parameters$t50_gc <- (1 + data$n_age) / 2 - 1
+  expect_true(all(is.na(unlist(get_map(parameters)[c("log_L1", "log_L2", "log_k")]))))
+  cess <- opaka_obj(data = data, parameters = parameters, map = inputs$map)
+  expect_true(all(c("log_L0", "log_rmax", "log_k_gc", "t50_gc") %in% names(cess$par)))
+  expect_true(is.finite(cess$fn(cess$par)))
+  expect_true(all(is.finite(cess$gr(cess$par))))
+})
+
+test_that("opal_obj checks alternative growth values", {
+  inputs <- opaka_inputs()
+  data <- inputs$data
+  data$growth_model <- "richards"
+  parameters <- inputs$parameters
+  parameters$richards_b <- 0
+  map <- c(inputs$map, list(richards_b = factor(NA)))
+  expect_error(opal_obj(data, parameters, map), "non-zero")
+  expect_error(opal_obj(data, inputs$parameters, inputs$map), "requires parameter.*richards_b")
+  parameters$richards_b <- 0.5
+  data$A1 <- 2L
+  expect_warning(opal_obj(data, parameters, map), "NaN predicted lengths")
+  data$growth_model <- "cessation"
+  data$A1 <- 1L
+  parameters <- inputs$parameters
+  parameters[c("log_L0", "log_rmax", "log_k_gc", "t50_gc")] <-
+    list(parameters$log_L1, 1, 0, 10)
+  expect_message(opal_obj(data, parameters, inputs$map), "growth_age_offset")
+  data$growth_age_offset <- -1
+  expect_no_message(opal_obj(data, parameters, inputs$map))
+  expect_error(opal_obj(data, inputs$parameters, inputs$map),
+               "requires parameter.*log_L0")
+  data$A1 <- 0L
+  expect_error(opal_obj(data, parameters, inputs$map), "`A1` must be a modeled age")
+  data$growth_model <- "gompertz"
+  expect_error(opal_obj(data, inputs$parameters, inputs$map), "growth_model")
+})
+
+test_that("growth_sd_model = \"sd\" adds SD parameters, maps and priors", {
+  data <- opaka_inputs()$data
+  expect_false(any(c("log_SD1", "log_SD2") %in%
+                     names(get_parameters(data, model = "opakapaka"))))
+  data$growth_sd_model <- "sd"
+  p <- get_parameters(data, model = "opakapaka")
+  expect_equal(exp(p$log_SD1), exp(p$log_L1) * exp(p$log_CV1))
+  expect_equal(exp(p$log_SD2), exp(p$log_L2) * exp(p$log_CV2))
+  expect_true(all(is.na(unlist(get_map(p)[c("log_SD1", "log_SD2")]))))
+  priors <- get_priors(p, data)
+  expect_identical(priors$log_SD1$par1, p$log_SD1)
+  expect_identical(priors$log_SD2$par2, 0.3)
+})
+
+test_that("opal_model supports growth_sd_model with each growth curve", {
+  inputs <- opaka_inputs()
+  baseline <- opaka_obj()
+  data <- inputs$data
+  data$growth_sd_model <- "cv"
+  cv <- opaka_obj(data = data)
+  expect_identical(cv$fn(cv$par), baseline$fn(baseline$par))
+
+  data$growth_sd_model <- "sd"
+  expect_error(opal_obj(data, inputs$parameters, inputs$map),
+               "requires parameter.*log_SD1")
+  base_par <- inputs$parameters
+  base_par$log_SD1 <- base_par$log_CV1 + base_par$log_L1
+  base_par$log_SD2 <- base_par$log_CV2 + base_par$log_L2
+  configs <- list(
+    vonB = list(),
+    richards = list(richards_b = 1),
+    cessation = list(log_L0 = base_par$log_L1, log_rmax = 1, log_k_gc = 0,
+                     t50_gc = (1 + data$n_age) / 2 - 1)
+  )
+  for (gm in names(configs)) {
+    d <- data
+    d$growth_model <- gm
+    if (gm == "cessation") {
+      d$A1 <- 1L
+      d$growth_age_offset <- -1
+    }
+    p <- c(base_par, configs[[gm]])
+    map <- c(inputs$map, if (gm == "richards") list(richards_b = factor(NA)))
+    map[c("log_SD1", "log_SD2")] <- NULL
+    obj <- opaka_obj(data = d, parameters = p, map = map)
+    expect_true(all(c("log_SD1", "log_SD2") %in% names(obj$par)), info = gm)
+    expect_true(is.finite(obj$fn(obj$par)), info = gm)
+    gr <- obj$gr(obj$par)
+    expect_true(all(is.finite(gr)), info = gm)
+    expect_true(all(gr[names(obj$par) %in% c("log_SD1", "log_SD2")] != 0), info = gm)
+  }
+
+  data$growth_sd_model <- "logsd"
+  expect_error(opal_obj(data, inputs$parameters, inputs$map), "growth_sd_model")
+})
+
+test_that("opal_globals includes the growth model helpers", {
+  globals <- opal_globals()
+  expect_true(all(c(".growth_vb", ".growth_richards", ".growth_cessation") %in%
+                    names(globals)))
+})
+
 # Test get_sd_at_age ----
 
 test_that("get_sd_at_age returns correct SD at reference ages", {
@@ -232,6 +518,67 @@ test_that("get_sd_at_age returns positive values", {
   mu_a <- get_growth(n_age, A1, A2, L1, L2, k)
   sd_a <- get_sd_at_age(mu_a, L1, L2, CV1, CV2)
   expect_true(all(sd_a > 0))
+})
+
+test_that("sd_model = \"cv\" is the original CV-linear form", {
+  mu_a <- get_growth(n_age, A1, A2, L1, L2, k)
+  original <- mu_a * (exp(CV1) + (mu_a - L1) / (L2 - L1) * (exp(CV2) - exp(CV1)))
+  expect_identical(get_sd_at_age(mu_a, L1, L2, CV1, CV2), original)
+  expect_identical(get_sd_at_age(mu_a, L1, L2, CV1, CV2, sd_model = "cv"), original)
+})
+
+test_that("sd_model = \"sd\" is linear in mean length through SD1 and SD2", {
+  mu_a <- get_growth(n_age, 3L, 30L, L1, L2, k)
+  SD1 <- 4
+  SD2 <- 12
+  sd_a <- get_sd_at_age(mu_a, L1, L2, sd_model = "sd",
+                        log_SD1 = log(SD1), log_SD2 = log(SD2))
+  expect_equal(sd_a[3], SD1, tolerance = 1e-12)
+  expect_equal(sd_a[30], SD2, tolerance = 1e-12)
+  fit <- lm(sd_a ~ mu_a)
+  expect_lt(max(abs(residuals(fit))), 1e-10)
+  expect_equal(unname(coef(fit)[2]), (SD2 - SD1) / (L2 - L1), tolerance = 1e-10)
+})
+
+test_that("A1 and A2 hold the SD at its end values, as SS3 does", {
+  mu_a <- get_growth(n_age, 3L, 30L, L1, L2, k)
+  args <- list(mu_a, L1, L2, sd_model = "sd", log_SD1 = log(4), log_SD2 = log(12))
+  free <- do.call(get_sd_at_age, args)
+  held <- do.call(get_sd_at_age, c(args, list(A1 = 3L, A2 = 30L)))
+  expect_identical(held[1:2], c(4, 4))
+  expect_equal(held[30:n_age], rep(12, n_age - 29), tolerance = 1e-12)
+  expect_equal(held[3:29], free[3:29], tolerance = 1e-12)
+  cv_held <- get_sd_at_age(mu_a, L1, L2, CV1, CV2, A1 = 3L, A2 = 30L)
+  expect_equal(cv_held[1:2], rep(L1 * exp(CV1), 2), tolerance = 1e-12)
+  expect_equal(cv_held[30:n_age], rep(L2 * exp(CV2), n_age - 29), tolerance = 1e-12)
+})
+
+test_that("get_sd_at_age checks sd_model and its parameters", {
+  mu_a <- get_growth(n_age, A1, A2, L1, L2, k)
+  expect_error(get_sd_at_age(mu_a, L1, L2, CV1, CV2, sd_model = "logsd"), "sd_model")
+  expect_error(get_sd_at_age(mu_a, L1, L2, sd_model = "sd"), "log_SD1")
+  expect_error(get_sd_at_age(mu_a, L1, L2), "log_CV1")
+})
+
+# SS3 3.30 EPO bigeye (IATTC SAC-14), GrowthModel 8 with CV_Growth_Pattern 2:
+# SD_young = 3.5308 at L(age 0) = 22.79, SD_old = 9.47985 at Linf = 191.628
+# (Growth_Age_for_L2 = 999). SS3's SD_Beg (Report.sso, Biology_at_age) is
+# SD-linear with the slope over Linf - L1, and is held at SD_old at the
+# oldest age (40 quarters).
+test_that("sd_model = \"sd\" reproduces SS3 SD_Beg for EPO bigeye", {
+  mu_a <- get_growth(41L, 1L, 41L, growth_model = "cessation", L0 = 22.79,
+                     log_rmax = log(10.2127), log_k_gc = log(0.1811),
+                     t50 = 16.248, age_offset = -1)
+  sd_a <- get_sd_at_age(mu_a, mu_a[1], mu_a[41], sd_model = "sd",
+                        log_SD1 = log(3.5308), log_SD2 = log(9.47985),
+                        A1 = 1L, A2 = 41L)
+  ages <- c(0, 4, 8, 12, 16, 20, 28, 40)
+  ss3 <- c(3.53, 4.87, 6.11, 7.19, 8.06, 8.67, 9.26, 9.48)
+  expect_equal(mu_a[ages + 1],
+               c(22.8, 60.7, 96.0, 126.8, 151.3, 168.5, 185.3, 191.0),
+               tolerance = 1e-3)
+  # Within 0.3%: opal's slope uses mu_a[41] = 190.87 rather than Linf.
+  expect_lt(max(abs(sd_a[ages + 1] / ss3 - 1)), 0.005)
 })
 
 # Test get_weight_at_length ----

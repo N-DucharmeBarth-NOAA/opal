@@ -43,12 +43,27 @@ Fit checks cover optimiser convergence, maximum absolute gradient, a
 positive-definite Hessian, parameter bounds, and finite non-negative numbers
 at age, plus the biological checks in \code{\link[=opal_diagnose]{opal_diagnose()}}. Random-effect fits
 use a numerical Hessian of the marginal objective via \code{stats::optimHess()};
-RTMB's exact Hessian is used for fixed-effect fits when available. Every retained
+RTMB's exact Hessian is used for fixed-effect fits when available. The
+Hessian is positive definite when \code{chol()} succeeds or, if \code{chol()} fails,
+when the smallest eigenvalue of its symmetric part exceeds
+\code{n * .Machine$double.eps} times the largest absolute eigenvalue (some BLAS
+builds make \code{chol()} fail on positive-definite matrices). Every retained
 joint posterior draw is checked for bounds and biology. MCMC checks also
 require at least two chains, finite R-hat and effective
 sample sizes within the thresholds, known sampler diagnostics, no
 divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 prevent a passing MCMC check, even if imported parameter draws are usable.
+Fit metrics also report \code{max_gradient_kkt}, the maximum absolute gradient
+over the parameters not held at a bound, and \code{kkt_masked}, the names of the
+held parameters: those within \code{1e-8} of a bound with the gradient pointing
+out of the feasible region (positive at a lower bound, negative at an upper
+bound), where the optimum satisfies the Karush-Kuhn-Tucker conditions
+although the gradient is not zero. These are reported only: the check
+still passes or fails on \code{max_gradient}.
+Fit checks also warn when a zero likelihood lambda leaves an estimated
+parameter unidentified (for example \code{log_cpue_q} for an index with
+\code{lambdas$cpue = 0}), and list those cases in \code{metrics$lambda_identifiability};
+this does not fail the check.
 The record is stored in \code{x$validation[[scope]]}, including metrics, settings,
 and the identity of the checked result. These checks do not establish
 scientific adequacy of a model or projection scenario.
@@ -64,13 +79,19 @@ Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
 \code{\link[=opal_build]{opal_build()}},
+\code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_fit]{opal_fit()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
+\code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
+\code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_phase_records]{opal_phase_records()}},
+\code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}},

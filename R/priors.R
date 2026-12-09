@@ -52,6 +52,32 @@ get_priors <- function(parameters, data = NULL) {
     priors[["log_k_mult"]] <- list(type = "normal", par1 = log_k_mult_mean, par2 = 0.3,
                                  index = which("log_k_mult" == names(parameters)))
   }
+  # Alternative growth curves: richards_b and t50_gc are on the natural scale
+  if ("richards_b" %in% names(parameters)) {
+    richards_b_mean <- if (!is.null(data) && !is.null(data$prior_richards_b_mean)) data$prior_richards_b_mean else parameters$richards_b
+    priors[["richards_b"]] <- list(type = "normal", par1 = richards_b_mean, par2 = 0.5,
+                                   index = which("richards_b" == names(parameters)))
+  }
+  if ("log_L0" %in% names(parameters)) {
+    log_L0_mean <- if (!is.null(data) && !is.null(data$prior_log_L0_mean)) data$prior_log_L0_mean else parameters$log_L0
+    priors[["log_L0"]] <- list(type = "normal", par1 = log_L0_mean, par2 = 0.1,
+                               index = which("log_L0" == names(parameters)))
+  }
+  if ("log_rmax" %in% names(parameters)) {
+    log_rmax_mean <- if (!is.null(data) && !is.null(data$prior_log_rmax_mean)) data$prior_log_rmax_mean else parameters$log_rmax
+    priors[["log_rmax"]] <- list(type = "normal", par1 = log_rmax_mean, par2 = 0.3,
+                                 index = which("log_rmax" == names(parameters)))
+  }
+  if ("log_k_gc" %in% names(parameters)) {
+    log_k_gc_mean <- if (!is.null(data) && !is.null(data$prior_log_k_gc_mean)) data$prior_log_k_gc_mean else parameters$log_k_gc
+    priors[["log_k_gc"]] <- list(type = "normal", par1 = log_k_gc_mean, par2 = 0.5,
+                                 index = which("log_k_gc" == names(parameters)))
+  }
+  if ("t50_gc" %in% names(parameters)) {
+    t50_gc_mean <- if (!is.null(data) && !is.null(data$prior_t50_gc_mean)) data$prior_t50_gc_mean else parameters$t50_gc
+    priors[["t50_gc"]] <- list(type = "normal", par1 = t50_gc_mean, par2 = 2,
+                               index = which("t50_gc" == names(parameters)))
+  }
 
   # Variability priors
   if ("log_CV1" %in% names(parameters)) {
@@ -63,6 +89,16 @@ get_priors <- function(parameters, data = NULL) {
     log_CV2_mean <- if (!is.null(data) && !is.null(data$prior_log_CV2_mean)) data$prior_log_CV2_mean else parameters$log_CV2
     priors[["log_CV2"]] <- list(type = "normal", par1 = log_CV2_mean, par2 = 0.3,
                                  index = which("log_CV2" == names(parameters)))
+  }
+  if ("log_SD1" %in% names(parameters)) {
+    log_SD1_mean <- if (!is.null(data) && !is.null(data$prior_log_SD1_mean)) data$prior_log_SD1_mean else parameters$log_SD1
+    priors[["log_SD1"]] <- list(type = "normal", par1 = log_SD1_mean, par2 = 0.3,
+                                 index = which("log_SD1" == names(parameters)))
+  }
+  if ("log_SD2" %in% names(parameters)) {
+    log_SD2_mean <- if (!is.null(data) && !is.null(data$prior_log_SD2_mean)) data$prior_log_SD2_mean else parameters$log_SD2
+    priors[["log_SD2"]] <- list(type = "normal", par1 = log_SD2_mean, par2 = 0.3,
+                                 index = which("log_SD2" == names(parameters)))
   }
 
   evaluate_priors(parameters, priors)
@@ -78,7 +114,9 @@ get_priors <- function(parameters, data = NULL) {
 #'   freedom), `lognormal`, and `beta` (mean and precision). Priors act on the
 #'   stored parameter scale; for example, a normal prior on `log_B0` is a normal
 #'   density on log spawning output. Locations and scales must be scalars or
-#'   match the parameter block length. Indices identify blocks in `parameters`.
+#'   match the parameter block length. An optional `lambda` field applies a
+#'   non-negative scalar or per-element multiplier to the log density; it
+#'   defaults to 1. Indices identify blocks in `parameters`.
 #' @importFrom RTMB dnorm dlnorm
 #' @importFrom RTMBdist dbeta2 dt2
 #' @export
@@ -105,13 +143,19 @@ evaluate_priors <- function(parameters, priors) {
     type <- priors[[i]]$type
     par1 <- priors[[i]]$par1
     par2 <- priors[[i]]$par2
+    lambda <- priors[[i]]$lambda
     idx <- priors[[i]]$index
     x <- parameters[[idx]]
-    if (type == "normal") lp[i] <- sum(dnorm(x = x, mean = par1, sd = par2, log = TRUE))
-    if (type == "student") lp[i] <- sum(dt2(x = x, mu = par1, sigma = par2, df = 3, log = TRUE))
+    if (is.null(lambda)) lambda <- 1
+    if (type == "normal") lp[i] <- sum(.opal_weight_likelihood(
+      dnorm(x = x, mean = par1, sd = par2, log = TRUE), lambda))
+    if (type == "student") lp[i] <- sum(.opal_weight_likelihood(
+      dt2(x = x, mu = par1, sigma = par2, df = 3, log = TRUE), lambda))
     # if (type == "cauchy") lp[i] <- sum(dcauchy(x = x, location = par1, scale = par2, log = TRUE))
-    if (type == "lognormal") lp[i] <- sum(dlnorm(x = x, meanlog = par1, sdlog = par2, log = TRUE))
-    if (type == "beta") lp[i] <- sum(dbeta2(x = x, mu = par1, phi = par2, log = TRUE))
+    if (type == "lognormal") lp[i] <- sum(.opal_weight_likelihood(
+      dlnorm(x = x, meanlog = par1, sdlog = par2, log = TRUE), lambda))
+    if (type == "beta") lp[i] <- sum(.opal_weight_likelihood(
+      dbeta2(x = x, mu = par1, phi = par2, log = TRUE), lambda))
   }
   return(-sum(lp))
 }
@@ -132,11 +176,16 @@ evaluate_priors <- function(parameters, priors) {
     if (length(label) && label %in% names(parameters) && label != names(parameters)[idx]) {
       stop("Prior name and parameter index disagree in prior ", i, ".", call. = FALSE)
     }
-    for (field in c("par1", "par2")) {
+    for (field in c("par1", "par2", "lambda")) {
+      if (field == "lambda" && is.null(p$lambda)) next
       value <- p[[field]]
       if (!is.numeric(value) || !length(value) || any(!is.finite(value)) ||
           !length(value) %in% c(1L, length(parameters[[idx]]))) {
-        stop("Prior ", field, " must be finite with length one or the parameter length.", call. = FALSE)
+        stop("Prior ", field, " must be finite with length one or the parameter length.",
+             call. = FALSE)
+      }
+      if (field == "lambda" && any(value < 0)) {
+        stop("Prior lambda must be non-negative.", call. = FALSE)
       }
     }
     if (any(p$par2 <= 0)) stop("Prior scale or precision must be positive.", call. = FALSE)

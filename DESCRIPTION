@@ -1,6 +1,6 @@
 Package: opal
 Title: The open population assessment library
-Version: 0.1.1
+Version: 0.2.0
 Authors@R: c(
     person("Darcy", "Webber", role = "aut", email = "darcy@quantifish.co.nz"),
     person("Philipp", "Neubauer", role = "aut", email = "philipp@dragonfly.co.nz"),
@@ -21,24 +21,26 @@ Imports:
     ggridges,
     reshape2,
     rlang,
-    RTMB,
+    RTMB (>= 2.0),
     RTMBdist,
     scales,
     SparseNUTS
 Suggests:
-    compResidual,
     knitr,
     quarto,
     rmarkdown,
     tidyverse,
     bench,
+    callr,
+    codetools,
     here,
     htmlwidgets,
     posterior,
     profmem,
     profvis,
     testthat,
-    tidyr
+    tidyr,
+    withr
 Config/testthat/edition: 3
 VignetteBuilder: quarto
 URL: https://n-ducharmebarth-noaa.github.io/opal/

@@ -13,7 +13,8 @@ opal_obj(
   control = NULL,
   model = NULL,
   makeadfun_args = list(),
-  metadata = list()
+  metadata = list(),
+  phases = NULL
 )
 }
 \arguments{
@@ -36,6 +37,10 @@ Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}}.}
 \item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.}
 
 \item{metadata}{Named user metadata.}
+
+\item{phases}{Optional phased-estimation setting, stored like \code{map}:
+\code{NULL} (the default) estimates everything in one phase. Used by
+\code{\link[=opal_fit]{opal_fit()}}. See Details.}
 }
 \value{
 An \code{opal_obj}. Construction never optimises or samples.
@@ -52,6 +57,32 @@ sample, report, and save. \code{summary()} reports the lifecycle stage separatel
 from fit and MCMC checks. Results live in \verb{$fit}, \verb{$mcmc}, \verb{$validation}, and
 \verb{$derived}; labels live in \verb{$provenance$metadata}. Use \code{\link[=opal_update]{opal_update()}} to
 change configuration rather than assigning directly to scientific fields.
+
+\code{phases} says in which estimation phases each element the map estimates is
+free, in one of two forms:
+\itemize{
+\item Cumulative (ADMB-style): a named list shaped like \code{map}, holding for each
+estimated element a positive whole number \code{k} (held at its current value
+in phases \verb{1, ..., k - 1}, estimated from phase \code{k} on) and \code{NA} where the
+map fixes the element. Parameters left out are in phase 1, so
+\code{list(rdev_y = 2)} estimates the recruitment deviations in phase 2 only.
+\item Explicit phase sets: an unnamed list with one entry per phase, each a
+named list shaped like \code{map} holding \code{TRUE} where the element is free in
+that phase, \code{FALSE} where it is held and \code{NA} where the map fixes it.
+Parameters left out of a phase are free in it. This form can hold a
+parameter fixed in a middle phase.
+}
+
+Phase numbers run from 1 without gaps and every phase frees at least one
+element. Elements sharing a map level are in the same phases. The last
+phase estimates every element the map estimates, so the reported optimum is
+for the full model; fix elements meant to stay fixed in \code{map}. Random-effect
+parameters are free only in the last phase, and then in all their estimated
+elements. \code{phases} is an optimisation setting, like \code{control}: it is not part
+of the model's identity, and changing it with \code{\link[=opal_update]{opal_update()}} keeps a fit.
+It is checked against the parameters and map once both are resolved.
+\code{\link[=opal_fit]{opal_fit()}} fits the phases in turn, with random effects in the last
+phase only; see its Details.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
@@ -64,12 +95,18 @@ Other assessment workflow:
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
+\code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_fit]{opal_fit()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
+\code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_multistart]{opal_multistart()}},
+\code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_phase_records]{opal_phase_records()}},
+\code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}},

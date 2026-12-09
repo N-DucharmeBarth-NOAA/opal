@@ -14,7 +14,9 @@ opal_update(
   control,
   makeadfun_args,
   priors,
-  metadata
+  metadata,
+  lambdas,
+  phases
 )
 }
 \arguments{
@@ -25,6 +27,11 @@ opal_update(
 \item{priors}{Optional replacement for \code{data$priors}.}
 
 \item{metadata}{Named metadata to merge.}
+
+\item{lambdas}{Optional replacement for \code{data$lambdas}.}
+
+\item{phases}{Optional replacement for the phased-estimation setting, as
+in \code{\link[=opal_obj]{opal_obj()}}; \code{NULL} removes it.}
 }
 \value{
 An updated \code{opal_obj}; the input object is not modified.
@@ -35,10 +42,10 @@ reports. Metadata and optimiser controls do not alter the scientific target.
 Defaults are resolved again when their upstream configuration changes.
 }
 \details{
-Changes to data, priors, parameters, maps, random effects, bounds, or RTMB
+Changes to data, priors, lambdas, parameters, maps, random effects, bounds, or RTMB
 construction settings clear dependent fits, posteriors, diagnostics, and
-projections. Metadata is merged, and optimiser controls can change without
-invalidating results. A supplied map is retained unless explicitly replaced;
+projections. Metadata is merged, and optimiser controls and \code{phases} can
+change without invalidating results. A supplied map is retained unless explicitly replaced;
 check its dimensions when changing parameter structure.
 }
 \examples{
@@ -53,13 +60,19 @@ Other assessment workflow:
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
+\code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_fit]{opal_fit()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
+\code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
+\code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_phase_records]{opal_phase_records()}},
+\code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}}

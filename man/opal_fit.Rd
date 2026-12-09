@@ -20,7 +20,10 @@ opal_fit(
   optimizer = "nlminb",
   n_passes = 2L,
   check = TRUE,
-  check_args = list()
+  check_args = list(),
+  newton_steps = 0L,
+  verbose = getOption("opal.verbose", 0L),
+  start = NULL
 )
 }
 \arguments{
@@ -62,6 +65,18 @@ rebuild \code{RTMB::MakeADFun()}. Core arguments are reserved.}
 \item{check}{Run fitting diagnostics for an \code{opal_obj}.}
 
 \item{check_args}{Named arguments passed to \code{\link[=opal_check]{opal_check()}}.}
+
+\item{newton_steps}{Maximum number of Newton steps after the last pass, for
+an \code{opal_obj} with fixed effects only. The default \code{0} takes none. See
+Details.}
+
+\item{verbose}{Progress output for an \code{opal_obj}: \code{0} (silent), \code{1} (one
+line per step) or \code{2} (also the optimiser traces); \code{TRUE} and \code{FALSE} are
+\code{1} and \code{0}. Defaults to \code{getOption("opal.verbose", 0L)}. See Details.}
+
+\item{start}{Optional starting point for an \code{opal_obj}: a named numeric
+vector matching \code{opal_rtmb(data)$par}, or a named list of one such vector
+(e.g. from \code{\link[=opal_jitter]{opal_jitter()}}). See Details.}
 }
 \value{
 With an \code{opal_obj}, an updated \code{opal_obj}. Legacy constructor calls
@@ -74,9 +89,9 @@ passes. A completed optimisation does not guarantee convergence: inspect
 \code{summary(assessment)} and \code{assessment$validation$fit} before using results.
 }
 \details{
-For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list())}. Configuration comes
-from the object; change bounds, maps, or metadata with \code{\link[=opal_update]{opal_update()}}.
-Omitting \code{control} uses the stored controls, or the Opal defaults.
+For the object workflow, use \code{opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)}.
+Configuration comes from the object; change bounds, maps, or metadata with
+\code{\link[=opal_update]{opal_update()}}. Omitting \code{control} uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
 of the fit that originally supplied it. Failed checks warn and retain results.
 
@@ -84,6 +99,102 @@ The legacy call \code{opal_fit(data, obj, opt, ...)} remains available to captur
 an already fitted RTMB model. Arguments marked legacy below apply only to
 that interface. New custom-optimiser workflows should use \code{\link[=opal_attach_fit]{opal_attach_fit()}}.
 Convert an existing legacy fit with \code{\link[=opal_from_fit]{opal_from_fit()}}.
+
+\code{nlminb()} stops when the relative change in the objective is small, which
+can leave a maximum gradient above the \code{\link[=opal_check]{opal_check()}} tolerance, and where
+it stops can depend on rounding and so on the computer. With
+\code{newton_steps > 0}, Newton steps using RTMB's exact Hessian continue from the
+last pass until the maximum absolute gradient is below \code{1e-8}, for at most
+\code{newton_steps} steps. Parameters at a bound with the gradient pointing
+outward are held there, steps stay inside the bounds, and a step is halved
+until the objective does not rise, so the result is never worse than the
+last pass. The steps stop early, keeping the last accepted point, if the
+Hessian is not positive definite. They need a fixed-effect model: with
+random effects the last pass is kept unchanged, with a warning. The record
+is stored in \code{assessment$fit$diagnostics$optimisation$newton}.
+
+\code{verbose} reports progress through \code{\link[=message]{message()}}, so \code{\link[=suppressMessages]{suppressMessages()}}
+silences it. At \code{1}, one line per \code{nlminb()} pass (objective, convergence
+code, maximum absolute gradient, iterations, elapsed time), one for the
+Newton polish when \code{newton_steps > 0} (steps, maximum gradient before and
+after, why it stopped), and a final line with the total time and the
+\code{\link[=opal_check]{opal_check()}} result. At \code{2}, also \code{nlminb()}'s iteration trace
+(\code{trace = 1}, unless \code{control} sets \code{trace}) and, for models with random
+effects, RTMB's inner-optimisation output. The level is a display setting
+only: it is not stored on the object and does not change the optimiser's
+path, so the result is the same at every level. Set a session default with
+\code{options(opal.verbose = 1)}.
+
+\code{start} starts the first pass from another point, such as one from
+\code{\link[=opal_jitter]{opal_jitter()}}, without changing the assessment: the fit is attached to
+\code{assessment} itself, so its \code{parameters}, target identity and RTMB tape
+are those of the canonical object and fits from different starts can be
+compared directly. Give a named vector matching \code{opal_rtmb(assessment)$par}
+(names and length), finite and inside \code{assessment$bounds}, or a list of one
+such vector, e.g. \code{starts["jitter_1"]}, whose name is kept as the start's
+label. The start is recorded in
+\code{assessment$fit$diagnostics$optimisation$start} (\code{label} and \code{par}).
+Without \code{start}, the first pass starts from the object's starting values
+(or, for a fitted object, its stored optimum), as before.
+
+The optimisation record \code{assessment$fit$diagnostics$optimisation} holds
+\code{n_passes}, the \code{nlminb()} result of each pass (\code{passes}), the supplied
+start (\code{start}) and the Newton record (\code{newton}) when they apply, and, at
+the final point, the gradient named like \code{assessment$fit$opt$par}
+(\code{gradient}), its maximum absolute value (\code{max_gradient}), the maximum over
+parameters not held at a bound (\code{max_gradient_kkt}) and the names of the
+held parameters (\code{kkt_masked}), as in \code{\link[=opal_check]{opal_check()}}'s metrics. Objects
+fitted with older versions of opal lack the last four.
+
+With \code{phases} set on the object (see \code{\link[=opal_obj]{opal_obj()}}) and more than one
+phase, the phases are fitted in turn. Each phase before the last runs
+\code{n_passes} \code{nlminb()} passes, with the same \code{control}, on the elements free
+in that phase, holding the others at their current values (the starting
+values, or \code{start}, then the previous phase's estimates); its objective is
+the full objective with the held elements fixed. The last phase estimates
+every element the map estimates, starting where the previous phase ended,
+and is followed by the Newton polish, attachment and \code{\link[=opal_check]{opal_check()}} as in a
+one-phase fit, so \code{passes}, \code{newton} and the gradient fields are those of
+the last phase and the final point. The record then also holds \code{phases},
+one entry per phase: \code{phase}, the parameters with any element free
+(\code{free}), the number of free active parameters (\code{n_free}), the full
+parameter vector at the end of the phase's passes, named like
+\code{assessment$fit$opt$par}, with the held elements at their held values
+(\code{par}, before any Newton polish), a logical vector of the same length and
+names that is \code{TRUE} where the element was free in the phase (\code{active}),
+its \code{passes} (whose \code{par} holds the free elements only, in order),
+its \code{objective}, \code{max_gradient}, \code{max_gradient_kkt} and \code{kkt_masked} at the
+end of its passes (before any Newton polish), and its \code{elapsed} times
+(\code{build}, building the phase's objective; \code{passes}; \code{total}). At
+\code{verbose >= 1} a line names each phase's free parameters. With one phase
+(\code{phases} \code{NULL}, \code{list()} or all ones) the fit and its record are as
+without \code{phases}.
+
+Random-effect parameters are estimated only in the last phase, where the
+fit uses the Laplace approximation as a one-phase fit does. In earlier
+phases they are held at the object's values (the starting values, e.g.
+zero deviations, or a fitted object's), so those phases are fixed-effect
+fits and their \code{objective} is the joint objective at the held random
+effects, not the Laplace marginal of the last phase. Put parameters that
+the random effects' distribution depends on (such as \code{log_sigma_r} for
+\code{rdev_y}) in the last phase with the random effects. In an earlier phase
+they would be estimated from the held deviations and whatever else uses
+them (in opal, the recruitment bias correction and fixed-effect
+deviations such as \code{init_rdev_a}), not from the variability of the
+random effects; with nothing else informing them they go to their lower
+bound. With random effects, \code{par} and
+\code{active} cover the fixed effects only, like \code{assessment$fit$opt$par}, and
+the last phase's gradient fields are those of the final point.
+
+Elapsed times in seconds are stored in
+\code{assessment$fit$diagnostics$optimisation$elapsed}: \code{build}, everything
+before the first pass (applying \code{control}, \code{\link[=opal_build]{opal_build()}} and building the
+RTMB objective); \code{passes}, one per \code{nlminb()} pass; and \code{total}, from the
+start of the call to the end of the Newton polish, so including \code{build},
+any earlier phases, the passes and the polish. The Newton record has its own \code{elapsed}.
+Attaching the fit and \code{\link[=opal_check]{opal_check()}} run after the record is written and
+are not timed. Times depend on the computer and are not part of the fit's
+identity; objects fitted with older versions of opal lack them.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
@@ -100,12 +211,18 @@ Other assessment workflow:
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
+\code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},
 \code{\link{opal_io}},
+\code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_multistart]{opal_multistart()}},
 \code{\link[=opal_obj]{opal_obj()}},
+\code{\link[=opal_par_index]{opal_par_index()}},
+\code{\link[=opal_phase_records]{opal_phase_records()}},
+\code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}},

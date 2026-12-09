@@ -24,8 +24,7 @@ OSA residual dispersion with a reference value of one.
 ## The dataset-level OSA figure
 
 Start with the bundled Opakapaka optimum. Reading it does not optimise or sample.
-This legacy optimum is retained for comparison with the numerical reference; the
-[fit-review article](opakapaka-fit-review.html) explains its remaining gradient.
+The [fit-review article](opakapaka-fit-review.html) reviews its fit checks.
 An observation diagnostic can be inspected even when a fit check fails.
 
 ```{r}
@@ -148,6 +147,47 @@ Failures retain their chain, iteration, and reason. Marginal draws that omit
 random effects cannot pass the full biological posterior check. Old validation
 records become stale when the validation contract changes.
 
+### Observation-specific composition bins
+
+Each composition observation may have its own contiguous bins. Supply long
+data with `bin_lower`, `bin_upper`, and `count`, or a list of wide tables whose
+bin column names are lower edges (with `lf_upper_edge` or `wf_upper_edge` for
+their final upper edges). Counts stay in their observed bins; fixed matrices
+map model predictions to each distinct scheme.
+
+For example, these illustrative observations use coarse bins in the first
+year and the native length bins in the second year, for one fishery:
+
+```{r}
+#| label: mixed-composition-bins
+coarse_lf <- data.frame(
+  fishery = 1L,
+  year = c(2001L, 2001L, 2002L, 2002L, 2002L),
+  month = 1L,
+  ts = c(1L, 1L, 2L, 2L, 2L),
+  bin_lower = c(20, 60, 20, 40, 60),
+  bin_upper = c(60, 80, 40, 60, 80),
+  count = c(85, 35, 20, 60, 40)
+)
+coarse_data <- prep_lf_data(inputs$data, coarse_lf, lf_tails = "accumulate")
+coarse_fit <- opal_fit(opal_obj(coarse_data, inputs$parameters, inputs$map))
+plot_composition(coarse_fit, type = "lf", scale = "auto")
+```
+
+The default `"accumulate"` treats the first and last observed bins as minus
+and plus groups. Use `"truncate"` when sampling excluded fish outside the
+observed range; predictions are then conditional on that range. The plot uses
+density for unequal bin widths, dividing each proportion by its bin width.
+Choose `scale = "proportion"` to display bin probabilities instead.
+
+Length edges must coincide with model length edges within `lf_edge_tol`.
+Otherwise preparation stops: check lower-edge labels and units, or use a
+finer model grid. `lf_allow_misaligned = TRUE` permits proportional-overlap
+splits with a warning. Changing the model grid also changes the
+`mean(len_mid)`/`sd(len_mid)` selectivity scaling, so `par_sel` values are not
+transferable between grids. Weight edges generally do not align after the
+length–weight conversion, and overlap-based rebinning remains allowed.
+
 ### Other composition distributions
 
 These examples fit both composition streams for each likelihood, then collect the
@@ -175,6 +215,57 @@ knitr::kable(do.call(rbind, family_diagnostics)[,
 #| fig-height: 6
 plot_composition(assessment, type = "lf", fishery = 1)
 ```
+
+### Likelihood lambdas
+
+SS3 control files often weight likelihood components with lambdas, or switch
+a fleet's data off with a lambda of 0. opal does the same through
+`data$lambdas`, a list whose entries all default to 1:
+
+* `cpue`: one value, or one per index;
+* `lf` and `wf`: one value, or one per fleet (a fleet that mixes bin schemes
+  still has a single lambda);
+* `rec`, `init_rec`, `prior` and `penalty`: one value each.
+
+To drop the length compositions of fishery 2 from the simulated assessment:
+
+```{r}
+#| label: lambdas
+lf_lambda <- rep(1, inputs$data$n_fishery)
+lf_lambda[2] <- 0
+weighted <- opal_update(assessment, lambdas = list(lf = lf_lambda))
+report <- opal_report(opal_build(weighted))
+terms <- c("lp_prior", "lp_penalty", "lp_rec", "lp_init_rec",
+           "lp_cpue", "lp_lf", "lp_wf")
+data.frame(raw = vapply(report[terms], sum, numeric(1)),
+           weighted = vapply(report[paste0(terms, "_w")], sum, numeric(1)))
+```
+
+The report keeps the raw terms (`lp_lf` and the rest) and adds the weighted
+terms (`lp_lf_w` and the rest) and the resolved `lambdas`.
+`opal_update(lambdas = ...)` clears any fit, because the objective has changed.
+`removal_switch_f` is the broader switch: it removes a fleet's length and
+weight compositions together, whereas `lf` and `wf` lambdas act on one data
+type each.
+
+Priors can be switched off too. The `prior` lambda scales the whole prior
+term, and `opal_set_prior_lambda()` sets a lambda for one prior block or for a
+single element of it, such as one `par_sel` cell. SS3 only evaluates priors on
+estimated parameters; `data$lambdas$prior_mapped_only <- TRUE` does the same by
+dropping prior terms for elements the map fixes. It changes the reported prior
+and objective, not the estimates. The model function cannot see the map, so the
+flag only applies when the model is built from an `opal_obj`; `opal_model()`
+warns if it is set on a model built directly with `RTMB::MakeADFun()`.
+
+Lambdas other than 0 and 1 temper the objective. `opal_mcmc()` warns that the
+posterior is tempered, and `opal_osa()` warns that the residuals are affected.
+OSA rows from a fleet with a lambda of 0 are kept, with the reason
+`"lambda = 0"`. A fit check warns when a lambda of 0 leaves an estimated
+parameter without data, for example an index's catchability. Lambdas cannot
+change between estimation phases, and opal has no automatic data weighting.
+The Indian Ocean yellowfin article
+(`vignette("io-yft-ss3-comparison", package = "opal")`) uses lambdas to match
+an SS3 configuration.
 
 ## Posterior analysis
 

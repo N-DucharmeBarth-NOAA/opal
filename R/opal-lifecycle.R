@@ -6,13 +6,16 @@
 #' @param x An `opal_obj`.
 #' @param data,parameters,map,random,bounds,control,makeadfun_args As in [opal_obj()].
 #' @param priors Optional replacement for `data$priors`.
+#' @param lambdas Optional replacement for `data$lambdas`.
 #' @param metadata Named metadata to merge.
+#' @param phases Optional replacement for the phased-estimation setting, as
+#'   in [opal_obj()]; `NULL` removes it.
 #' @return An updated `opal_obj`; the input object is not modified.
 #' @details
-#' Changes to data, priors, parameters, maps, random effects, bounds, or RTMB
+#' Changes to data, priors, lambdas, parameters, maps, random effects, bounds, or RTMB
 #' construction settings clear dependent fits, posteriors, diagnostics, and
-#' projections. Metadata is merged, and optimiser controls can change without
-#' invalidating results. A supplied map is retained unless explicitly replaced;
+#' projections. Metadata is merged, and optimiser controls and `phases` can
+#' change without invalidating results. A supplied map is retained unless explicitly replaced;
 #' check its dimensions when changing parameter structure.
 #' @family assessment workflow
 #' @examples
@@ -22,7 +25,7 @@
 #' summary(labelled)
 #' @export
 opal_update <- function(x, data, parameters, map, random, bounds, control,
-                        makeadfun_args, priors, metadata) {
+                        makeadfun_args, priors, metadata, lambdas, phases) {
   validate_opal_obj(x)
   old <- x
   supplied <- as.list(match.call())[-1L]
@@ -37,7 +40,9 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     }
   }
   if (!missing(priors)) x$data["priors"] <- list(priors)
+  if (!missing(lambdas)) x$data["lambdas"] <- list(lambdas)
   if (!missing(control)) x["control"] <- list(control)
+  if (!missing(phases)) x["phases"] <- list(phases)
   if (!missing(metadata)) {
     .opal_validate_named_list(metadata, "metadata")
     x$provenance$metadata <- utils::modifyList(x$provenance$metadata, metadata)
@@ -52,12 +57,19 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     x["parameters"] <- list(NULL)
     x$configuration$origins$parameters <- "unresolved"
   }
+  if (!identical(old$data$lambdas, x$data$lambdas) || "data" %in% names(supplied)) {
+    resolved_lambdas <- get_lambdas(x$data)
+    if (resolved_lambdas$penalty < 1) {
+      warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
+    }
+  }
   if ((upstream || !identical(old$map, x$map) || !identical(old$random, x$random)) &&
       missing(bounds) && old$configuration$origins$bounds != "supplied") {
     x["bounds"] <- list(NULL)
     x$configuration$origins$bounds <- "unresolved"
   }
-  if (!identical(.opal_obj_identity(x)$target, old$identity$target)) {
+  if (!identical(.opal_obj_identity(x)$target, old$identity$target) &&
+      !identical(.opal_obj_identity(x, legacy = TRUE)$target, old$identity$target)) {
     x["build"] <- list(NULL)
     x$fit <- list(opt = NULL, parameters = NULL, last_par_best = NULL,
                   diagnostics = list(), estimability = NULL)
@@ -75,6 +87,13 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @param opt Optimiser result with named `par`, `objective`, and `convergence`.
 #' @param check Run fitting diagnostics after attachment.
 #' @param check_args Named arguments passed to [opal_check()].
+#' @param diagnostics Named list of portable optimisation diagnostics stored as
+#'   `x$fit$diagnostics`, replacing any held by `x`. The default `list()`
+#'   stores none. [opal_fit()] stores its record here under `optimisation`
+#'   (`n_passes`, `passes` and, when they apply, `start` and `newton`);
+#'   custom-optimiser workflows can record timings, gradients or multi-start
+#'   results the same way instead of in provenance metadata. Diagnostics are
+#'   not part of the fit identity.
 #' @return A fitted `opal_obj`.
 #' @description
 #' Attach a result from an external optimiser to the configuration that produced
@@ -87,7 +106,10 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' # Reattach the already verified optimum; no optimisation is performed.
 #' assessment <- opal_attach_fit(assessment, assessment$fit$opt, check = FALSE)
 #' @export
-opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
+opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
+                            diagnostics = list()) {
+  .opal_validate_named_list(diagnostics, "diagnostics")
+  .opal_obj_portable(diagnostics, "diagnostics")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
   object <- opal_rtmb(x, fresh = TRUE)
@@ -100,7 +122,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
                        makeadfun_args = x$makeadfun_args)
   x$fit <- list(opt = captured$fit$opt, parameters = captured$parameters,
                 last_par_best = object$env$last.par.best,
-                diagnostics = list(), estimability = NULL)
+                diagnostics = diagnostics, estimability = NULL)
   object$par <- captured$fit$opt$par
   object$opt <- captured$fit$opt
   x$derived <- list()
@@ -111,32 +133,409 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
   x
 }
 
+# Fit an opal_obj: opal_fit()'s object path. Kept as named steps (arguments,
+# start, passes, Newton polish, attach and check) so that changes to one step
+# (start values, progress output, per-pass records, phases) touch one place.
 .opal_optimise <- function(x, n_passes = 2L, control = NULL,
-                           check = TRUE, check_args = list()) {
+                           check = TRUE, check_args = list(), newton_steps = 0L,
+                           verbose = 0L, start = NULL) {
   validate_opal_obj(x)
+  verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
+  started <- proc.time()[["elapsed"]]
+  if (!is.null(control)) x <- opal_update(x, control = control)
+  x <- opal_build(x)
+  object <- opal_rtmb(x, fresh = TRUE)
+  if (verbose >= 2L) .opal_optimise_trace_inner(object)
+  start <- .opal_optimise_start(x, object, start)
+  if (verbose >= 1L && start$supplied) {
+    .opal_progress("start ", if (is.null(start$label)) "supplied" else start$label)
+  }
+  effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
+  # Everything before the first pass: control update, opal_build(), the tape.
+  build <- proc.time()[["elapsed"]] - started
+  # Phases before the last (#186); with one phase, nothing changes.
+  sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  phased <- NULL
+  last_par <- start$par
+  if (length(sets) > 1L) {
+    phased <- .opal_optimise_phases(x, object, sets, start$par, effective_control,
+                                    n_passes, verbose)
+    last_par <- phased$par
+    if (verbose >= 1L) {
+      .opal_progress("phase ", length(sets), "/", length(sets), ": all ",
+                     length(last_par), " parameters free",
+                     if (length(x$random)) paste0(" (random effects ",
+                       paste(x$random, collapse = ", "), " integrated out)"))
+    }
+  }
+  last_started <- proc.time()[["elapsed"]]
+  run <- .opal_optimise_passes(object, last_par, x$bounds, effective_control, n_passes,
+                               verbose)
+  if (!is.null(phased)) {
+    phased$records[[length(sets)]] <- .opal_phase_last_record(
+      x, object, sets[[length(sets)]], length(sets), run,
+      proc.time()[["elapsed"]] - last_started)
+  }
+  polished <- .opal_optimise_polish(object, run$opt, x$bounds, newton_steps, verbose)
+  # Up to here: building, the passes and the polish; not attaching or checking.
+  elapsed <- list(build = build, passes = run$elapsed,
+                  total = proc.time()[["elapsed"]] - started)
+  x <- .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
+                             run$passes, polished$newton, check, check_args,
+                             start = start, elapsed = elapsed,
+                             phases = phased$records)
+  .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
+  x
+}
+
+# Validates opal_fit()'s object-path arguments; returns the verbosity level.
+.opal_optimise_check_args <- function(x, n_passes, check, newton_steps,
+                                      verbose = 0L) {
+  verbose <- .opal_verbose_level(verbose)
   .opal_obj_flag(check, "check")
   if (length(n_passes) != 1L || !is.numeric(n_passes) ||
       !is.finite(n_passes) || n_passes < 1 || n_passes != as.integer(n_passes)) {
     stop("`n_passes` must be a positive integer.", call. = FALSE)
   }
-  if (!is.null(control)) x <- opal_update(x, control = control)
-  x <- opal_build(x)
-  object <- opal_rtmb(x, fresh = TRUE)
-  start <- object$par
-  effective_control <- .opal_fit_or(x$control, list(eval.max = 10000L, iter.max = 10000L))
+  if (length(newton_steps) != 1L || !is.numeric(newton_steps) ||
+      !is.finite(newton_steps) || newton_steps < 0 ||
+      newton_steps != as.integer(newton_steps)) {
+    stop("`newton_steps` must be a non-negative integer.", call. = FALSE)
+  }
+  if (newton_steps > 0L && length(x$random)) {
+    warning("`newton_steps` is ignored for models with random effects; ",
+            "the last nlminb() pass is kept.", call. = FALSE)
+  }
+  verbose
+}
+
+# opal_fit(verbose = ) as an integer level 0, 1 or 2 (TRUE and FALSE are 1
+# and 0). A display setting only: never stored on the object.
+.opal_verbose_level <- function(verbose) {
+  if (is.logical(verbose) && length(verbose) == 1L && !is.na(verbose)) {
+    return(as.integer(verbose))
+  }
+  if (length(verbose) != 1L || !is.numeric(verbose) || !is.finite(verbose) ||
+      !verbose %in% 0:2) {
+    stop("`verbose` must be 0, 1 or 2 (or TRUE or FALSE).", call. = FALSE)
+  }
+  as.integer(verbose)
+}
+
+.opal_progress <- function(...) message("opal_fit: ", ...)
+
+.opal_format_gradient <- function(x) {
+  if (length(x) != 1L || !is.finite(x)) return("n/a")
+  formatC(x, format = "e", digits = 2)
+}
+
+.opal_format_seconds <- function(x) sprintf("%.1f s", x)
+
+# Level 2: RTMB's inner-optimisation output for random-effect models, on this
+# transient object only (opal builds runtimes with silent = TRUE).
+.opal_optimise_trace_inner <- function(object) {
+  if (!length(object$env$random)) return(invisible(NULL))
+  env <- object$env
+  env$silent <- FALSE
+  env$tracemgc <- TRUE
+  env$inner.control$trace <- TRUE
+  invisible(NULL)
+}
+
+# The point the first nlminb() pass starts from: opal_fit(start = ),
+# validated, or the runtime's own start. Returns list(label, par), with
+# `supplied` FALSE for the default start (which is not recorded).
+.opal_optimise_start <- function(x, object, start = NULL) {
+  supplied <- .opal_fit_start(start, object, x$bounds)
+  if (is.null(supplied)) return(list(label = NULL, par = object$par, supplied = FALSE))
+  c(supplied, list(supplied = TRUE))
+}
+
+# Sequential nlminb() passes, each starting where the previous one stopped.
+# Returns the last pass's result, the list of all passes and each pass's
+# elapsed time in seconds. With verbose >= 1, reports one line per pass; its
+# max gradient is the last one nlminb() asked for when that was at the
+# returned point, so the line costs no evaluation of a random-effect model.
+# With verbose = 2, nlminb()'s own trace is on for these calls only (a
+# `trace` already in `control` is kept).
+.opal_optimise_passes <- function(object, start, bounds, control, n_passes,
+                                  verbose = 0L) {
   passes <- vector("list", n_passes)
+  elapsed <- numeric(n_passes)
+  fn <- object$fn
+  gr <- object$gr
+  last_gradient <- NULL
+  if (verbose >= 1L) {
+    gr <- function(par) {
+      value <- object$gr(par)
+      last_gradient <<- list(par = par, max = max(abs(value)))
+      value
+    }
+  }
+  if (verbose >= 2L && is.null(control$trace)) control$trace <- 1L
   for (pass in seq_len(n_passes)) {
-    opt <- stats::nlminb(start, object$fn, object$gr,
-                         lower = x$bounds$lower, upper = x$bounds$upper,
-                         control = effective_control)
+    if (verbose >= 2L) .opal_progress("pass ", pass, "/", n_passes, " (nlminb trace)")
+    pass_started <- proc.time()[["elapsed"]]
+    opt <- stats::nlminb(start, fn, gr,
+                         lower = bounds$lower, upper = bounds$upper,
+                         control = control)
+    elapsed[[pass]] <- proc.time()[["elapsed"]] - pass_started
     passes[[pass]] <- opt
     start <- opt$par
+    if (verbose >= 1L) {
+      max_gradient <- .opal_optimise_max_gradient(object, opt$par, last_gradient)
+      .opal_progress("pass ", pass, "/", n_passes, ": objective ",
+                     formatC(opt$objective, format = "f", digits = 6),
+                     ", convergence ", opt$convergence,
+                     ", max gradient ", .opal_format_gradient(max_gradient),
+                     ", ", opt$iterations, " iterations, ",
+                     .opal_format_seconds(elapsed[[pass]]))
+    }
   }
-  x$control <- effective_control
-  x <- opal_attach_fit(x, opt, check = FALSE)
-  x$fit$diagnostics$optimisation <- list(n_passes = n_passes, passes = passes)
+  list(opt = opt, passes = passes, elapsed = elapsed)
+}
+
+# Max gradient at the end of a pass for the progress line. Uses the gradient
+# nlminb() last evaluated if it was at `par`. Otherwise evaluates it, for
+# fixed-effect models only: there the extra evaluation leaves the optimiser's
+# path unchanged, whereas for a Laplace model it would move the starting
+# point of the next inner optimisation.
+.opal_optimise_max_gradient <- function(object, par, last_gradient) {
+  if (!is.null(last_gradient) && identical(unname(last_gradient$par), unname(par))) {
+    return(last_gradient$max)
+  }
+  if (length(object$env$random)) return(NA_real_)
+  max(abs(object$gr(par)))
+}
+
+# Optional Newton polish of the last pass (issue #178). Returns the possibly
+# updated optimum and the polish record (NULL when no steps were requested).
+.opal_optimise_polish <- function(object, opt, bounds, newton_steps,
+                                  verbose = 0L) {
+  if (newton_steps <= 0L) return(list(opt = opt, newton = NULL))
+  polish_started <- proc.time()[["elapsed"]]
+  newton <- .opal_newton_polish(object, opt$par, bounds$lower,
+                                bounds$upper, max_steps = newton_steps)
+  newton$elapsed <- proc.time()[["elapsed"]] - polish_started
+  if (newton$steps > 0L) {
+    opt$par <- newton$par
+    opt$objective <- newton$objective
+    opt$message <- paste0(opt$message, " + Newton polish (",
+                          newton$steps, if (newton$steps == 1L) " step)" else " steps)")
+  }
+  newton$par <- NULL
+  if (verbose >= 1L) {
+    .opal_progress("Newton polish: ", newton$steps,
+                   if (newton$steps == 1L) " step" else " steps",
+                   ", max gradient ", .opal_format_gradient(newton$max_gradient_before),
+                   " -> ", .opal_format_gradient(newton$max_gradient_after),
+                   ", stopped: ", .opal_newton_stop_reason(newton$stopped))
+  }
+  list(opt = opt, newton = newton)
+}
+
+.opal_newton_stop_reason <- function(stopped) {
+  reasons <- c(target = "gradient below target",
+               max_steps = "step limit reached",
+               not_pd = "Hessian not positive definite",
+               no_decrease = "no step decreased the objective",
+               bounds = "all parameters held at bounds",
+               non_finite = "non-finite objective or gradient",
+               random_effects = "random effects (no steps taken)",
+               no_hessian = "no Hessian available")
+  if (stopped %in% names(reasons)) reasons[[stopped]] else stopped
+}
+
+# Attaches the optimum with its optimisation record (including the gradient
+# at the final point, from `object`), then runs opal_check().
+.opal_optimise_attach <- function(x, object, opt, control, n_passes, passes,
+                                  newton, check, check_args, start = NULL,
+                                  elapsed = NULL, phases = NULL) {
+  x$control <- control
+  optimisation <- list(n_passes = n_passes, passes = passes)
+  if (isTRUE(start$supplied)) optimisation$start <- start[c("label", "par")]
+  if (!is.null(newton)) optimisation$newton <- newton
+  if (!is.null(phases)) optimisation$phases <- phases
+  # The gradient at the final point (after any Newton steps), one gr() call.
+  gradient <- as.vector(object$gr(opt$par))
+  names(gradient) <- names(opt$par)
+  optimisation$gradient <- gradient
+  optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")] <-
+    .opal_kkt_gradient(opt$par, gradient, x$bounds$lower, x$bounds$upper)
+  # A random-effect fit's last phase ends at the final point (#187).
+  last <- length(optimisation$phases)
+  if (last && is.null(optimisation$phases[[last]]$max_gradient)) {
+    if (!identical(unname(optimisation$phases[[last]]$par), unname(opt$par))) {
+      stop("The last phase did not end at the final point.", call. = FALSE)
+    }
+    optimisation$phases[[last]][c("max_gradient", "max_gradient_kkt", "kkt_masked")] <-
+      optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")]
+  }
+  if (!is.null(elapsed)) optimisation$elapsed <- elapsed
+  x <- opal_attach_fit(x, opt, check = FALSE,
+                       diagnostics = list(optimisation = optimisation))
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)
+}
+
+# Final progress line: total elapsed time and the opal_check() result.
+.opal_optimise_report_end <- function(x, check, elapsed, verbose) {
+  if (verbose < 1L) return(invisible(NULL))
+  record <- x$validation$fit
+  result <- if (!check) {
+    "check not run (check = FALSE)"
+  } else if (isTRUE(record$passes)) {
+    paste0("check passed (max gradient ",
+           .opal_format_gradient(record$metrics$max_gradient), ")")
+  } else {
+    paste0("check failed (max gradient ",
+           .opal_format_gradient(record$metrics$max_gradient), "); see the warning")
+  }
+  .opal_progress("done in ", .opal_format_seconds(elapsed), "; ", result)
+}
+
+# Parameters held at a bound by the Karush-Kuhn-Tucker conditions: within
+# `tolerance` of a bound with the gradient of the minimised objective pointing
+# out of the feasible region (at the lower bound g > 0, at the upper g < 0).
+# Shared by the Newton polish and the masked gradient (issue #183).
+.opal_kkt_held <- function(par, gradient, lower = NULL, upper = NULL,
+                           tolerance = 1e-8) {
+  n <- length(par)
+  lower <- if (is.null(lower)) rep(-Inf, n) else rep_len(as.numeric(lower), n)
+  upper <- if (is.null(upper)) rep(Inf, n) else rep_len(as.numeric(upper), n)
+  gradient <- as.vector(gradient)
+  held <- (par - lower <= tolerance & gradient > 0) |
+    (upper - par <= tolerance & gradient < 0)
+  held & !is.na(held)
+}
+
+# Raw and KKT-masked maximum absolute gradient, and the expanded names
+# (`name[i]` for vector parameters) of the masked components (issue #183).
+# The masked maximum is 0 when every component is masked. `labels` overrides
+# the names derived from `par` (a phase's free elements, named as in the full
+# layout).
+.opal_kkt_gradient <- function(par, gradient, lower = NULL, upper = NULL,
+                               tolerance = 1e-8, labels = NULL) {
+  gradient <- as.vector(gradient)
+  held <- .opal_kkt_held(par, gradient, lower, upper, tolerance)
+  free <- abs(gradient[!held])
+  if (is.null(labels)) {
+    labels <- if (is.null(names(par))) as.character(seq_along(par)) else
+      .opal_expand_parameter_names(names(par))
+  }
+  list(max_gradient = max(abs(gradient)),
+       max_gradient_kkt = if (length(free)) max(free) else 0,
+       kkt_masked = labels[held])
+}
+
+# chol(), wrapped so tests can make it fail (base::chol cannot be mocked).
+.opal_chol <- function(x) chol(x)
+
+# Positive definiteness of a Hessian, with a factorisation to solve with.
+#
+# chol() decides first; when it succeeds the result is used as before. Some
+# BLAS builds make chol() fail on positive-definite matrices (Ubuntu 22.04's
+# OpenBLAS 0.3.20 with its Cooperlake kernels), so a failure is confirmed with
+# eigen() on the symmetrised matrix ((H + t(H)) / 2: optimHess() need not be
+# symmetric, and chol() reads only the upper triangle). The matrix is then
+# positive definite when its smallest eigenvalue exceeds
+# n * .Machine$double.eps * max|eigenvalue|: a symmetric eigensolver is
+# backward stable, with eigenvalue errors of order n * eps * ||H||_2, so a
+# smaller eigenvalue cannot be told apart from zero (the same threshold as
+# LAPACK-style rank decisions). Non-finite and empty matrices are not
+# positive definite. Returns `positive`, `method` ("chol", "eigen" or
+# "none") and `factor` (the upper Cholesky factor) or `eigen` (values and
+# vectors).
+.opal_hessian_pd <- function(hessian) {
+  hessian <- as.matrix(hessian)
+  n <- nrow(hessian)
+  if (!n || ncol(hessian) != n || !all(is.finite(hessian))) {
+    return(list(positive = FALSE, method = "none"))
+  }
+  factor <- tryCatch(.opal_chol(hessian), error = function(e) NULL)
+  if (!is.null(factor)) return(list(positive = TRUE, method = "chol", factor = factor))
+  decomposition <- eigen((hessian + t(hessian)) / 2, symmetric = TRUE)
+  values <- decomposition$values
+  threshold <- n * .Machine$double.eps * max(abs(values))
+  list(positive = min(values) > threshold, method = "eigen",
+       eigen = decomposition[c("values", "vectors")])
+}
+
+# Solves H d = b with the factorisation from .opal_hessian_pd() (positive
+# definite only).
+.opal_hessian_solve <- function(pd, b) {
+  if (identical(pd$method, "chol")) {
+    return(backsolve(pd$factor, forwardsolve(t(pd$factor), b)))
+  }
+  vectors <- pd$eigen$vectors
+  as.vector(vectors %*% (crossprod(vectors, b) / pd$eigen$values))
+}
+
+# Bounded Newton steps from an optimiser's stopping point (issue #178).
+#
+# nlminb stops on relative objective change, which on a flat surface can leave
+# a gradient of several times 1e-3, and where it stops depends on rounding (and
+# so on the CPU). Newton steps with the exact Hessian of a fixed-effect RTMB
+# objective take such a point to a gradient near machine precision in one or
+# two steps. Each step solves on the parameters not held at a bound, is scaled
+# to stay inside the bounds and halved until the objective does not rise
+# (beyond rounding). Stops at `target`, after `max_steps`, or when the Hessian
+# on the free parameters is not positive definite or no halving helps; the
+# point returned is then the last accepted one. Random-effect objectives are
+# returned unchanged: RTMB's he() is unsupported for Laplace models.
+.opal_newton_polish <- function(obj, par, lower = NULL, upper = NULL,
+                                max_steps = 5L, target = 1e-8,
+                                max_halvings = 30L, bound_tolerance = 1e-8) {
+  n <- length(par)
+  lower <- if (is.null(lower)) rep(-Inf, n) else rep_len(as.numeric(lower), n)
+  upper <- if (is.null(upper)) rep(Inf, n) else rep_len(as.numeric(upper), n)
+  value <- obj$fn(par)
+  gradient <- as.vector(obj$gr(par))
+  start <- list(objective = value, max_gradient = max(abs(gradient)))
+  result <- function(stopped, steps = 0L) {
+    list(par = par, objective = value, steps = as.integer(steps),
+         stopped = stopped, max_steps = as.integer(max_steps), target = target,
+         objective_before = start$objective, objective_after = value,
+         max_gradient_before = start$max_gradient,
+         max_gradient_after = max(abs(gradient)))
+  }
+  if (length(obj$env$random)) return(result("random_effects"))
+  if (!is.function(obj$he)) return(result("no_hessian"))
+  steps <- 0L
+  repeat {
+    if (!is.finite(value) || any(!is.finite(gradient))) return(result("non_finite", steps))
+    if (max(abs(gradient)) < target) return(result("target", steps))
+    if (steps >= max_steps) return(result("max_steps", steps))
+    held <- .opal_kkt_held(par, gradient, lower, upper, bound_tolerance)
+    free <- !held
+    if (!any(free)) return(result("bounds", steps))
+    if (max(abs(gradient[free])) < target) return(result("target", steps))
+    pd <- .opal_hessian_pd(obj$he(par)[free, free, drop = FALSE])
+    if (!pd$positive) return(result("not_pd", steps))
+    direction <- numeric(n)
+    direction[free] <- -.opal_hessian_solve(pd, gradient[free])
+    # Largest fraction of the step that stays inside the bounds.
+    room <- ifelse(direction < 0, (lower - par) / direction,
+                   ifelse(direction > 0, (upper - par) / direction, Inf))
+    scale <- min(1, room[free])
+    tolerance <- 64 * .Machine$double.eps * max(1, abs(value))
+    accepted <- FALSE
+    for (halving in seq_len(max_halvings + 1L)) {
+      candidate <- pmin(pmax(par + scale * direction, lower), upper)
+      candidate_value <- obj$fn(candidate)
+      if (is.finite(candidate_value) && candidate_value <= value + tolerance) {
+        accepted <- TRUE
+        break
+      }
+      scale <- scale / 2
+    }
+    if (!accepted) return(result("no_decrease", steps))
+    names(candidate) <- names(par)
+    par <- candidate
+    value <- candidate_value
+    gradient <- as.vector(obj$gr(par))
+    steps <- steps + 1L
+  }
 }
 
 .opal_check_identity <- function(x, scope) {
@@ -170,12 +569,27 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list()) {
 #' positive-definite Hessian, parameter bounds, and finite non-negative numbers
 #' at age, plus the biological checks in [opal_diagnose()]. Random-effect fits
 #' use a numerical Hessian of the marginal objective via `stats::optimHess()`;
-#' RTMB's exact Hessian is used for fixed-effect fits when available. Every retained
+#' RTMB's exact Hessian is used for fixed-effect fits when available. The
+#' Hessian is positive definite when `chol()` succeeds or, if `chol()` fails,
+#' when the smallest eigenvalue of its symmetric part exceeds
+#' `n * .Machine$double.eps` times the largest absolute eigenvalue (some BLAS
+#' builds make `chol()` fail on positive-definite matrices). Every retained
 #' joint posterior draw is checked for bounds and biology. MCMC checks also
 #' require at least two chains, finite R-hat and effective
 #' sample sizes within the thresholds, known sampler diagnostics, no
 #' divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 #' prevent a passing MCMC check, even if imported parameter draws are usable.
+#' Fit metrics also report `max_gradient_kkt`, the maximum absolute gradient
+#' over the parameters not held at a bound, and `kkt_masked`, the names of the
+#' held parameters: those within `1e-8` of a bound with the gradient pointing
+#' out of the feasible region (positive at a lower bound, negative at an upper
+#' bound), where the optimum satisfies the Karush-Kuhn-Tucker conditions
+#' although the gradient is not zero. These are reported only: the check
+#' still passes or fails on `max_gradient`.
+#' Fit checks also warn when a zero likelihood lambda leaves an estimated
+#' parameter unidentified (for example `log_cpue_q` for an index with
+#' `lambdas$cpue = 0`), and list those cases in `metrics$lambda_identifiability`;
+#' this does not fail the check.
 #' The record is stored in `x$validation[[scope]]`, including metrics, settings,
 #' and the identity of the checked result. These checks do not establish
 #' scientific adequacy of a model or projection scenario.
@@ -198,6 +612,11 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   }
   if (scope == "fit" && is.null(x$fit$opt)) stop("No fitted optimum to check.", call. = FALSE)
   if (scope == "mcmc" && is.null(x$mcmc)) stop("No posterior to check.", call. = FALSE)
+  # Identifiability depends on the configuration, not the posterior, so it is
+  # checked (and warned about) only by fit checks.
+  lambda_issues <- if (scope == "fit") {
+    .opal_warn_lambda_identifiability(x$data, x$parameters, x$map)
+  } else character()
   result <- tryCatch({
     if (scope == "fit") {
       object <- opal_rtmb(x, fresh = TRUE)
@@ -208,16 +627,19 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       hessian <- if (!length(object$env$random) && is.function(object$he)) {
         object$he(par)
       } else stats::optimHess(par, object$fn, object$gr)
-      positive <- !inherits(try(chol(hessian), silent = TRUE), "try-error")
+      positive <- .opal_hessian_pd(hessian)$positive
       report <- object$report(x$fit$last_par_best)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- tryCatch(check_estimability(object, hessian), error = identity)
       x$fit$estimability <- .opal_compact_estimability(estimability,
         .opal_expand_parameter_names(names(par)), names(par))
+      kkt <- .opal_kkt_gradient(par, gradient, x$bounds$lower, x$bounds$upper)
       metrics <- list(convergence = x$fit$opt$convergence,
-        max_gradient = max(abs(gradient)), positive_hessian = positive,
+        max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
+        kkt_masked = kkt$kkt_masked, positive_hessian = positive,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
         valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
+      metrics$lambda_identifiability <- lambda_issues
       metrics$biology <- .opal_diagnose_report(x$data, x$fit$parameters, report,
         penalty_tolerance, catch_tolerance)
       passes <- identical(as.integer(metrics$convergence), 0L) &&

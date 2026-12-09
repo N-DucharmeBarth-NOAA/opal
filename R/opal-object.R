@@ -3,7 +3,35 @@
 .opal_obj_schema <- 1L
 .opal_obj_cache <- new.env(parent = emptyenv())
 
-.opal_obj_hash <- function(x) {
+# A copy of x with every list and atomic vector freshly allocated. R <= 4.5
+# serializes internal object flags (such as the growable bit that R sets on
+# vectors extended by assignment, e.g. the names of a data frame built column
+# by column) and R >= 4.6 does not, so the stored object alone does not hash
+# equally across R versions. Compact row names keep their stored form.
+.opal_obj_canonical <- function(x) {
+  if (isS4(x)) return(x)
+  if (typeof(x) == "list") {
+    y <- vector("list", length(x))
+    for (i in seq_along(x)) if (!is.null(x[[i]])) y[[i]] <- .opal_obj_canonical(x[[i]])
+  } else if (is.atomic(x) && !is.null(x)) {
+    y <- vector(typeof(x), length(x))
+    y[] <- x
+    attributes(y) <- NULL
+  } else {
+    return(x)
+  }
+  a <- attributes(x)
+  if (!is.null(a)) attributes(y) <- lapply(a, .opal_obj_canonical)
+  if ("row.names" %in% names(a)) {
+    attr(y, "row.names") <- .opal_obj_canonical(.row_names_info(x, 0L))
+  }
+  y
+}
+
+# `legacy = TRUE` hashes the object as stored, as opal < 0.1.5 did; use it
+# only to accept identifiers written by those versions.
+.opal_obj_hash <- function(x, legacy = FALSE) {
+  if (!legacy) x <- .opal_obj_canonical(x)
   # Version 2 avoids ALTREP encodings. The writer-version header is not part
   # of the payload identity: the same data must hash equally across R versions.
   bytes <- serialize(x, NULL, version = 2L)
@@ -14,15 +42,102 @@
   unname(tools::md5sum(path))
 }
 
-.opal_obj_identity <- function(x) {
+# TRUE when `id` is the hash of `x`, or its legacy hash (opal < 0.1.5).
+.opal_obj_hash_matches <- function(id, x) {
+  identical(id, .opal_obj_hash(x)) || identical(id, .opal_obj_hash(x, legacy = TRUE))
+}
+
+.opal_obj_identity <- function(x, legacy = FALSE) {
   target <- list(
     model = x$model[c("name", "schema_version", "scientific_version", "signature")],
     data = x$data, parameters = x$parameters, map = x$map,
     random = x$random, makeadfun_args = x$makeadfun_args, bounds = x$bounds
   )
-  list(target = .opal_obj_hash(target), fit = .opal_obj_hash(x$fit[c(
+  list(target = .opal_obj_hash(target, legacy), fit = .opal_obj_hash(x$fit[c(
     "opt", "parameters", "last_par_best"
-  )]))
+  )], legacy))
+}
+
+.opal_obj_identity_matches <- function(x) {
+  identical(x$identity, .opal_obj_identity(x)) ||
+    identical(x$identity, .opal_obj_identity(x, legacy = TRUE))
+}
+
+# Replaces identifiers written by opal < 0.1.5 with portable hashes, so that an
+# object re-saved under R <= 4.5 also verifies under R >= 4.6. Only identities
+# and payloads that verify against their current content are migrated, together
+# with every reference to them. Without `payloads`, objects whose identity is
+# already portable are returned unchanged.
+.opal_obj_migrate <- function(x, payloads = FALSE) {
+  if (!is.list(x$identity)) return(x)
+  current <- .opal_obj_identity(x)
+  stale <- names(current)[!vapply(names(current), function(k) {
+    identical(x$identity[[k]], current[[k]])
+  }, logical(1L))]
+  if (!payloads && !length(stale)) return(x)
+  ids <- character()
+  if (length(stale)) {
+    legacy <- .opal_obj_identity(x, legacy = TRUE)
+    for (k in stale) {
+      old <- x$identity[[k]]
+      if (is.character(old) && length(old) == 1L && identical(old, legacy[[k]])) {
+        ids[[old]] <- current[[k]]
+        x$identity[[k]] <- current[[k]]
+      }
+    }
+  }
+  remap <- function(id) {
+    if (is.character(id) && length(id) == 1L && !is.na(id) && id %in% names(ids)) ids[[id]] else id
+  }
+  rehash <- function(record, update) {
+    if (!is.list(record) || is.null(record$payload_id)) return(record)
+    old <- record$payload_id
+    body <- function(r) r[setdiff(names(r), "payload_id")]
+    if (!.opal_obj_hash_matches(old, body(record))) return(record)
+    record <- update(record)
+    record$payload_id <- .opal_obj_hash(body(record))
+    if (!identical(record$payload_id, old)) ids[[old]] <<- record$payload_id
+    record
+  }
+  posterior <- function(m) {
+    m$target_id <- remap(m$target_id)
+    m$fit_id <- remap(m$fit_id)
+    m
+  }
+  check <- function(r) {
+    if (is.list(r$identity)) r$identity <- lapply(r$identity, remap)
+    r
+  }
+  x["mcmc"] <- list(rehash(x$mcmc, posterior))
+  x$mcmc_history <- lapply(x$mcmc_history, function(h) {
+    if (!is.list(h)) return(h)
+    h["mcmc"] <- list(rehash(h$mcmc, posterior))
+    if (!is.null(h$target_id)) h$target_id <- remap(h$target_id)
+    if (!is.null(h$fit_id)) h$fit_id <- remap(h$fit_id)
+    if (!is.null(h$validation)) h$validation <- rehash(h$validation, check)
+    h
+  })
+  if (is.list(x$validation)) x$validation[] <- lapply(x$validation, rehash, check)
+  # Derived results can hold complete objects, such as the conditional fits of
+  # opal_profile(); their identifiers are migrated too.
+  derived <- function(r) {
+    r <- check(r)
+    r["result"] <- list(.opal_obj_migrate_nested(r$result))
+    r
+  }
+  if (is.list(x$derived)) x$derived[] <- lapply(x$derived, rehash, derived)
+  x
+}
+
+# Migrates every opal_obj nested in plain lists within `value`, as opal_save()
+# migrates the object itself. Other values are returned unchanged.
+.opal_obj_migrate_nested <- function(value) {
+  if (inherits(value, "opal_obj")) return(.opal_obj_migrate(value, payloads = TRUE))
+  if (!is.list(value) || is.data.frame(value) || isS4(value) || !length(value)) return(value)
+  migrated <- lapply(value, .opal_obj_migrate_nested)
+  changed <- !mapply(identical, migrated, as.list(value))
+  if (any(changed)) value[changed] <- migrated[changed]
+  value
 }
 
 .opal_obj_runtime_id <- function(x) .opal_obj_hash(x$identity)
@@ -113,12 +228,16 @@ validate_opal_obj <- function(x, results = FALSE) {
     .opal_validate_named_list(x[[name]], name)
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   .validate_growth_options(
     x$data$n_age, x$data$A1,
     log_k_mult = x$parameters$log_k_mult,
     k_mult_ages = x$data$k_mult_ages,
     plus_group_adjust = if (is.null(x$data$growth_plus_group_adjust)) FALSE else x$data$growth_plus_group_adjust,
-    check_length = !is.null(x$parameters)
+    check_length = !is.null(x$parameters),
+    growth_model = if (is.null(x$data$growth_model)) "vonB" else x$data$growth_model,
+    A2 = x$data$A2,
+    age_offset = if (is.null(x$data$growth_age_offset)) 0 else x$data$growth_age_offset
   )
   if (!is.null(x$control)) .opal_validate_named_list(x$control, "control")
   if (length(intersect(names(x$makeadfun_args),
@@ -145,7 +264,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     }
     if (!is.null(x$bounds)) .opal_normalize_bounds(x$bounds, opt$par)
   }
-  if (!identical(x$identity, .opal_obj_identity(x))) {
+  if (!.opal_obj_identity_matches(x)) {
     stop("Model state was modified directly; use opal_update().", call. = FALSE)
   }
   if (!is.list(x$mcmc_history)) stop("Invalid MCMC history.", call. = FALSE)
@@ -160,7 +279,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     for (m in payloads) {
       if (is.null(m)) next
       .opal_portable_mcmc(m, m$settings)
-      if (!identical(m$payload_id, .opal_obj_hash(m[setdiff(names(m), "payload_id")]))) {
+      if (!.opal_obj_hash_matches(m$payload_id, m[setdiff(names(m), "payload_id")])) {
         stop("Stored posterior payload was modified.", call. = FALSE)
       }
     }
@@ -169,6 +288,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 }
 
 .opal_obj_seal <- function(x) {
+  x <- .opal_obj_migrate(x)
   x$identity <- .opal_obj_identity(x)
   x$provenance$updated_at <- format(Sys.time(), tz = "UTC", usetz = TRUE)
   validate_opal_obj(x)
@@ -204,6 +324,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param model Optional bundled configuration name for [get_parameters()].
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #' @param metadata Named user metadata.
+#' @param phases Optional phased-estimation setting, stored like `map`:
+#'   `NULL` (the default) estimates everything in one phase. Used by
+#'   [opal_fit()]. See Details.
 #' @return An `opal_obj`. Construction never optimises or samples.
 #' @details
 #' Use one object throughout the workflow: construct, optionally build, fit,
@@ -211,6 +334,30 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' from fit and MCMC checks. Results live in `$fit`, `$mcmc`, `$validation`, and
 #' `$derived`; labels live in `$provenance$metadata`. Use [opal_update()] to
 #' change configuration rather than assigning directly to scientific fields.
+#'
+#' `phases` says in which estimation phases each element the map estimates is
+#' free, in one of two forms:
+#' * Cumulative (ADMB-style): a named list shaped like `map`, holding for each
+#'   estimated element a positive whole number `k` (held at its current value
+#'   in phases `1, ..., k - 1`, estimated from phase `k` on) and `NA` where the
+#'   map fixes the element. Parameters left out are in phase 1, so
+#'   `list(rdev_y = 2)` estimates the recruitment deviations in phase 2 only.
+#' * Explicit phase sets: an unnamed list with one entry per phase, each a
+#'   named list shaped like `map` holding `TRUE` where the element is free in
+#'   that phase, `FALSE` where it is held and `NA` where the map fixes it.
+#'   Parameters left out of a phase are free in it. This form can hold a
+#'   parameter fixed in a middle phase.
+#'
+#' Phase numbers run from 1 without gaps and every phase frees at least one
+#' element. Elements sharing a map level are in the same phases. The last
+#' phase estimates every element the map estimates, so the reported optimum is
+#' for the full model; fix elements meant to stay fixed in `map`. Random-effect
+#' parameters are free only in the last phase, and then in all their estimated
+#' elements. `phases` is an optimisation setting, like `control`: it is not part
+#' of the model's identity, and changing it with [opal_update()] keeps a fit.
+#' It is checked against the parameters and map once both are resolved.
+#' [opal_fit()] fits the phases in turn, with random effects in the last
+#' phase only; see its Details.
 #' @family assessment workflow
 #' @export
 #' @examples
@@ -219,13 +366,17 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' summary(x)
 opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                      bounds = NULL, control = NULL, model = NULL,
-                     makeadfun_args = list(), metadata = list()) {
+                     makeadfun_args = list(), metadata = list(), phases = NULL) {
   data <- .opal_sanitize_tables(data)
+  if (get_lambdas(data)$penalty < 1) {
+    warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
+  }
   .opal_validate_named_list(metadata, "metadata")
+  .validate_growth_values(data, parameters)
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
     data = data, parameters = parameters, map = map, random = random,
-    bounds = bounds, control = control, makeadfun_args = makeadfun_args,
+    bounds = bounds, control = control, phases = phases, makeadfun_args = makeadfun_args,
     configuration = list(model = model, origins = list(
       parameters = if (is.null(parameters)) "unresolved" else "supplied",
       map = if (is.null(map)) "unresolved" else "supplied",
@@ -246,9 +397,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     stop("Build the configuration with opal_build() first.", call. = FALSE)
   }
   parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
+  get_lambdas(x$data)
   if (length(x$data$priors)) .opal_validate_priors(parameters, x$data$priors)
+  data <- .opal_runtime_data(x$data, x$map, parameters)
   object <- do.call(RTMB::MakeADFun, c(list(
-    func = cmb(opal_model, x$data), parameters = parameters, map = x$map,
+    func = cmb(opal_model, data), parameters = parameters, map = x$map,
     random = x$random, silent = silent), x$makeadfun_args))
   if (!is.null(x$fit$opt)) {
     if (!identical(names(object$par), names(x$fit$opt$par))) {
@@ -327,6 +480,7 @@ opal_build <- function(x, silent = TRUE) {
     x$configuration$origins$map <- "default"
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
+  .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
   if (is.null(x$bounds)) {
     x$bounds <- get_bounds(object, x$parameters)
@@ -397,7 +551,8 @@ summary.opal_obj <- function(object, ...) {
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
-    attempts = length(object$mcmc_history), metadata = object$provenance$metadata),
+    attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
+    phases = .opal_phases_summary(object)),
     class = c("summary.opal_obj", "list"))
 }
 
@@ -408,6 +563,7 @@ print.summary.opal_obj <- function(x, ...) {
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   cat("Fit check:", x$checks$fit, " | MCMC check:", x$checks$mcmc, "\n")
+  .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
     cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")
     if (x$mcmc$predates_fit) cat("MCMC predates the current optimisation.\n")

@@ -1,0 +1,467 @@
+# Baseline calibration: 2026-12-03, hosted Ubuntu 22.04, R 4.6.2, RTMB 2.0,
+# TMB 1.9.25, one OMP/OpenBLAS/MKL thread, opal commit eee199a (#174,
+# Opakapaka fit counts as medians over eight fixed starts): run 47075265259
+# attempt 1 (update_baseline, smoke timing profile). Memory/timing/count rows:
+# artifact 15704765874 (AMD EPYC 9V74). Instruction rows: artifact
+# 15703763299 (AMD EPYC 9V74, Valgrind 3.18.1). Combined with
+# dev/combine-benchmark-baseline.R. Against the #172 baseline (run
+# 46862279595, EPYC 9V45): instructions, tape and structural sizes unchanged;
+# allocations 0.99-1.07; peak RSS 0.90-1.08 (io_yft_gr 1.08); Opakapaka count
+# medians unchanged, other fit counts 0.95-1.00; timing 1.2-2.5x slower on
+# this runner (recorded, not gated against the baseline). The per-start
+# Opakapaka counts are in the baseline metadata (opaka_count_measurement).
+test_that("benchmark comparison gates memory and structure, not single-run time", {
+  old <- Sys.getenv("OPAL_BENCHMARK_TOL", unset = NA_character_)
+  on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_TOL") else
+    Sys.setenv(OPAL_BENCHMARK_TOL = old))
+  Sys.setenv(OPAL_BENCHMARK_TOL = "0.10")
+  x <- data.frame(case = "example", metric = c("median_seconds", "mem_alloc_bytes",
+                                             "structural_bytes", "peak_rss_bytes"),
+                  value = c(1, 100, 100, 0), units = c("seconds", rep("bytes", 3)))
+  observed <- x
+  observed$value <- c(100, 109, 111, 4 * 1024^2)
+  comparison <- compare_to_baseline(observed, x)
+  expect_true(comparison$pass[comparison$metric == "median_seconds"])
+  expect_true(comparison$pass[comparison$metric == "mem_alloc_bytes"])
+  expect_false(comparison$pass[comparison$metric == "structural_bytes"])
+  expect_true(comparison$pass[comparison$metric == "peak_rss_bytes"])
+  peak <- x[x$metric == "peak_rss_bytes", ]
+  peak$value <- 20 * 1024^2
+  raised <- peak
+  raised$value <- 24 * 1024^2
+  expect_true(compare_to_baseline(raised, peak)$pass)
+  raised$value <- 26 * 1024^2
+  expect_false(compare_to_baseline(raised, peak)$pass)
+  peak$value <- 0
+  raised$value <- 5.1 * 1024^2
+  expect_false(compare_to_baseline(raised, peak)$pass)
+  # Committed-baseline peak RSS allows +20% (#177); same-runner A/B keeps 10%.
+  peak$value <- 100 * 1024^2
+  raised$value <- 115 * 1024^2
+  committed <- compare_to_baseline(raised, peak)
+  expect_true(committed$pass)
+  expect_equal(committed$limit, 0.20)
+  same <- compare_to_baseline(raised, peak, same_runner = TRUE)
+  expect_false(same$pass)
+  expect_equal(same$limit, 0.10)
+  raised$value <- 121 * 1024^2
+  expect_false(compare_to_baseline(raised, peak)$pass)
+  # A larger dispatched tolerance also widens the RSS limit.
+  expect_true(compare_to_baseline(raised, peak, tolerance = 0.25)$pass)
+  expect_equal(compare_to_baseline(raised, peak, tolerance = 0.25)$limit, 0.25)
+  expect_false(compare_to_baseline(raised, peak, rss_tolerance = 0.10)$pass)
+  # Low RSS readings within the committed limit do not ask for a refresh.
+  raised$value <- 85 * 1024^2
+  expect_no_message(compare_to_baseline(raised, peak))
+  expect_message(compare_to_baseline(raised, peak, same_runner = TRUE), "refresh.*baseline")
+  boundary <- x[x$metric == "mem_alloc_bytes", ]
+  raised <- boundary
+  raised$value <- 110
+  expect_true(compare_to_baseline(raised, boundary)$pass)
+  boundary$metric <- raised$metric <- "fn_evals"
+  raised$value <- 111
+  # Committed-baseline fit counts depend on the runner CPU, so they are recorded;
+  # same-runner A/B comparisons gate them.
+  expect_true(compare_to_baseline(raised, boundary)$pass)
+  expect_false(compare_to_baseline(raised, boundary, same_runner = TRUE)$pass)
+  fit_alloc <- data.frame(case = "bet_fit", metric = "mem_alloc_bytes", value = 100,
+                          units = "bytes")
+  raised_alloc <- fit_alloc
+  raised_alloc$value <- 130
+  expect_true(compare_to_baseline(raised_alloc, fit_alloc)$pass)
+  expect_false(compare_to_baseline(raised_alloc, fit_alloc, same_runner = TRUE)$pass)
+  fit_alloc$metric <- raised_alloc$metric <- "structural_bytes"
+  expect_false(compare_to_baseline(raised_alloc, fit_alloc)$pass)
+  improved <- x
+  improved$value[2] <- 80
+  expect_message(compare_to_baseline(improved, x), "refresh.*baseline")
+  missing <- compare_to_baseline(observed, x[-2, ])
+  expect_false(missing$pass[missing$metric == "mem_alloc_bytes"])
+  expect_true(is.na(missing$baseline[missing$metric == "mem_alloc_bytes"]))
+  expect_error(compare_to_baseline(rbind(x, x), x), "Duplicate")
+  expect_error(compare_to_baseline(x, x, tolerance = -1), "Invalid tolerance")
+  expect_error(compare_to_baseline(x, x, rss_tolerance = -1), "Invalid rss_tolerance")
+  expect_error(compare_to_baseline(x, x, rss_tolerance = NA_real_), "Invalid rss_tolerance")
+  invalid <- x
+  invalid$value[2] <- NA_real_
+  expect_false(compare_to_baseline(invalid, x)$pass[2])
+  invalid <- x
+  invalid$units[2] <- "seconds"
+  expect_false(compare_to_baseline(invalid, x)$pass[2])
+})
+
+test_that("benchmark operations cover the required assessment workloads", {
+  old <- Sys.getenv("OPAL_BENCHMARK_CASES", unset = NA_character_)
+  full <- Sys.getenv("OPAL_BENCHMARK_FULL_FITS", unset = NA_character_)
+  on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_CASES") else
+    Sys.setenv(OPAL_BENCHMARK_CASES = old))
+  on.exit(if (is.na(full)) Sys.unsetenv("OPAL_BENCHMARK_FULL_FITS") else
+    Sys.setenv(OPAL_BENCHMARK_FULL_FITS = full), add = TRUE)
+  Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "true")
+  Sys.unsetenv("OPAL_BENCHMARK_CASES")
+  expect_length(benchmark_cases(), 18L)
+  expect_true(all(c("bet_trajectory", "io_yft_fit_evals", "opal_model_plain") %in%
+                    benchmark_cases()))
+  Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "false")
+  expect_false("io_yft_fit_evals" %in% benchmark_cases())
+  expect_true(all(c("opaka_fit", "bet_fit") %in% benchmark_cases()))
+  Sys.setenv(OPAL_BENCHMARK_CASES = "opaka_fn,io_yft_gr")
+  expect_identical(benchmark_cases(), c("opaka_fn", "io_yft_gr"))
+  Sys.setenv(OPAL_BENCHMARK_CASES = "invalid")
+  expect_error(benchmark_cases(), "Unknown benchmark")
+})
+
+test_that("benchmark artifacts retain measured values and provenance", {
+  out <- tempfile("benchmark-artifacts-")
+  on.exit(unlink(out, recursive = TRUE))
+  x <- data.frame(case = "example", metric = "mem_alloc_bytes",
+                  value = 123, units = "bytes")
+  plain <- x
+  metadata <- list(timestamp_utc = "unit test", git_sha = "unit test",
+                   R = R.version.string, platform = R.version$platform,
+                   packages = character(), source_md5 = character(),
+                   scientific_version = "unit test")
+  attr(x, "benchmark_metadata") <- metadata
+  write_benchmark_results(x, out)
+  expect_equal(utils::read.csv(file.path(out, "results.csv")), plain)
+  stored <- readRDS(file.path(out, "results.rds"))
+  expect_identical(stored$results, x)
+  expect_true(all(c("git_sha", "R", "platform", "packages", "source_md5",
+                    "scientific_version") %in% names(stored$metadata)))
+  expect_true(file.exists(file.path(out, "summary.md")))
+  expect_false(file.exists(file.path(out, "baseline.rds")))
+  comparison <- compare_to_baseline(x, x)
+  attr(comparison, "benchmark_metadata") <- metadata
+  write_benchmark_results(comparison, out)
+  expect_match(paste(readLines(file.path(out, "summary.md")), collapse = "\n"),
+               "baseline.*observed.*ratio.*pass")
+  expect_error(run_benchmarks("opaka_fn", iterations = 0), "positive integer")
+  expect_error(run_benchmarks(c("opaka_fn", "opaka_fn")), "unique")
+})
+
+test_that("two-pass benchmark fitting counts both optimizer passes", {
+  calls <- c(fn = 0L, gr = 0L)
+  obj <- list(par = c(log_B0 = 2))
+  obj$fn <- function(x) {
+    calls["fn"] <<- calls["fn"] + 1L
+    sum((x - 1)^2)
+  }
+  obj$gr <- function(x) {
+    calls["gr"] <<- calls["gr"] + 1L
+    2 * (x - 1)
+  }
+  fit <- benchmark_fit(obj, list(log_B0 = 2), record = TRUE)
+  expect_length(fit$passes, 2L)
+  expect_equal(unname(fit$counts[c("fn_evals", "gr_evals")]), unname(calls))
+  expect_equal(fit$counts[["iterations"]], sum(vapply(fit$passes, `[[`, 0L, "iterations")))
+  expect_equal(length(fit$events), sum(calls))
+  expect_equal(fit$opt$par, c(log_B0 = 1), tolerance = 1e-8)
+  for (event in fit$events) {
+    expected <- if (event$kind == "fn") sum((event$par - 1)^2) else 2 * (event$par - 1)
+    expect_equal(event$value, expected)
+  }
+})
+
+test_that("paired fit counts gate median ratios and outcomes", {
+  base <- data.frame(start = 0:7, fn_evals = c(100, 200, rep(100, 6)),
+                     gr_evals = 100, iterations = 100,
+                     objective = 1831, convergence = 0L)
+  head <- base[8:1, ]
+  head$fn_evals <- head$fn_evals * c(rep(1.05, 7), 1.5)
+  comparison <- benchmark_compare_fit_starts(base, head, 0.1)
+  expect_equal(comparison$results$ratio[1], 1.05)
+  expect_true(all(comparison$results$pass))
+  expect_equal(comparison$details$ratio_fn_evals[1], 1.5)
+  head$gr_evals <- head$gr_evals * 1.11
+  expect_false(benchmark_compare_fit_starts(base, head, 0.1)$results$pass[2])
+  head <- base
+  head$fn_evals <- head$fn_evals + head$iterations
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[1])
+  head <- base
+  head$objective[1:3] <- base$objective[1:3] + c(0.01, 0.0001, 0.0001)
+  head$objective[4] <- base$objective[4] - 0.01
+  expect_true(benchmark_compare_fit_starts(base, head)$results$pass[4])
+  head$objective[5] <- base$objective[5] + 0.01
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[4])
+  head <- base
+  head$convergence[1] <- 1L
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  base$convergence[1] <- 1L
+  expect_true(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  expect_error(benchmark_compare_fit_starts(base, head[-1, ]), "Invalid paired")
+  head$fn_evals[1] <- -1
+  expect_error(benchmark_compare_fit_starts(base, head), "Invalid paired")
+  head <- base
+  base$iterations[1] <- head$iterations[1] <- 0
+  expect_equal(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1], 1)
+  head$iterations[1] <- 1
+  expect_true(is.infinite(benchmark_compare_fit_starts(base, head)$details$ratio_iterations[1]))
+  # Failed fits (NaN objective or non-zero convergence) count as ending at +Inf.
+  head <- base
+  head$objective[2] <- NaN
+  head$convergence[2] <- 1L
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_identical(comparison$results$observed[4:5], c(1, 1))
+  expect_false(any(comparison$results$pass[4:5]))
+  head$convergence[2] <- 0L
+  expect_false(benchmark_compare_fit_starts(base, head)$results$pass[5])
+  failed_base <- base
+  failed_base$objective[2] <- Inf
+  failed_base$convergence[2] <- 1L
+  comparison <- benchmark_compare_fit_starts(failed_base, base)
+  expect_identical(comparison$results$baseline[4], 1)
+  expect_true(all(comparison$results$pass))
+  # Different starting values: unpaired fallback, not an error.
+  head <- base
+  head$fn_evals <- c(100, 300, rep(105, 6))
+  attr(base, "parameters") <- list(c(x = 1))
+  attr(head, "parameters") <- list(c(x = 2))
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_false(comparison$paired)
+  expect_equal(comparison$results$ratio[1], 1.05)
+  expect_false(comparison$results$enforced[4])
+  head$convergence[1:2] <- 1L
+  base$convergence[1] <- 1L
+  comparison <- benchmark_compare_fit_starts(base, head)
+  expect_identical(comparison$results$observed[5], 2)
+  expect_identical(comparison$results$baseline[5], 1)
+  expect_false(comparison$results$pass[5])
+  expect_true(benchmark_waivable_failures(data.frame(metric = "median_seconds")))
+  for (metric in c(benchmark_count_metrics(), "objective_outcome", "convergence", "instructions")) {
+    expect_false(benchmark_waivable_failures(data.frame(metric = c("median_seconds", metric))))
+  }
+})
+
+test_that("count failure messages name the statistic they gate", {
+  failures <- data.frame(
+    case = c("opaka_fit", "opaka_fit", "opaka_fit", "bet_fit"),
+    metric = c("fn_evals", "objective_outcome", "convergence", "fn_evals"),
+    baseline = c(215, 1, 0, 100), observed = c(230, 3, 2, 120),
+    ratio = c(1.12, NA, NA, 1.2))
+  details <- benchmark_failure_details(failures, 0.1, TRUE)
+  expect_match(details[1], "median per-start HEAD/BASE ratio 1.120 (limit 1.100); median counts 230 vs base 215",
+               fixed = TRUE)
+  expect_match(details[2], "worse than BASE from 3 starts and better from 1", fixed = TRUE)
+  expect_match(details[3], "2 HEAD fits failed", fixed = TRUE)
+  expect_match(details[4], "120 vs base 100 (+20.0%", fixed = TRUE)
+  expect_match(benchmark_failure_details(failures[1, ], 0.1, FALSE),
+               "ratio of median counts (starts not paired", fixed = TRUE)
+})
+
+test_that("only the jittered starts may fail without stopping the fit", {
+  obj <- list(par = c(log_B0 = 2))
+  obj$fn <- function(x) sum((x - 1)^2)
+  obj$gr <- function(x) 2 * (x - 1)
+  # nlminb reports convergence 0 with objective Inf when every value is NaN.
+  obj_nan <- obj
+  obj_nan$fn <- function(x) NaN
+  expect_error(suppressWarnings(benchmark_fit(obj_nan, list(log_B0 = 2))), "Non-finite")
+  failed <- suppressWarnings(
+    benchmark_fit(obj_nan, list(log_B0 = 2), allow_nonconvergence = TRUE))
+  expect_identical(failed$opt$convergence, 1L)
+  expect_true(is.nan(failed$opt$objective))
+  expect_gt(failed$counts[["fn_evals"]], 0)
+  obj$fn <- function(x) stop("tape failure")
+  failed <- benchmark_fit(obj, list(log_B0 = 2), allow_nonconvergence = TRUE)
+  expect_identical(failed$opt$convergence, 1L)
+  expect_match(failed$opt$message, "tape failure")
+  expect_error(benchmark_fit(obj, list(log_B0 = 2)), "tape failure")
+})
+
+test_that("fit starts are deterministic and preserve the caller's random state", {
+  obj <- list(par = c(log_B0 = 2))
+  obj$fn <- function(x) sum((x - 1)^2)
+  obj$gr <- function(x) 2 * (x - 1)
+  set.seed(42)
+  seed <- .Random.seed
+  first <- benchmark_fit_starts(obj, list(log_B0 = 2))
+  expect_identical(.Random.seed, seed)
+  expect_identical(first, benchmark_fit_starts(obj, list(log_B0 = 2)))
+  expect_identical(first$start, 0:7)
+  expect_true(all(first$convergence == 0L))
+  expect_equal(first$objective, rep(0, 8), tolerance = 1e-8)
+  single <- benchmark_fit(obj, list(log_B0 = 2))
+  expect_equal(unname(unlist(first[1, benchmark_count_metrics()])),
+               unname(single$counts))
+})
+
+test_that("trajectory sampling preserves exact ordered reference evaluations", {
+  events <- lapply(seq_len(20L), function(i) {
+    list(kind = if (i %% 2L) "fn" else "gr", par = i, value = i)
+  })
+  trajectory <- list(events = events)
+  sampled <- benchmark_sample_trajectory(trajectory, per_kind = 3L)
+  expect_length(sampled$events, 6L)
+  expect_identical(sampled$reference_events, events)
+  expect_identical(sampled$events, events[sampled$replay_indices])
+  expect_identical(sampled$replay_indices, sort(sampled$replay_indices))
+  expect_identical(benchmark_sample_trajectory(sampled, 3L), sampled)
+  expect_error(benchmark_sample_trajectory(trajectory, 0), "positive integer")
+})
+
+test_that("trajectory inputs cannot silently change and references are never synthesized", {
+  path <- tempfile("benchmark-trajectories-")
+  dir.create(path, recursive = TRUE, showWarnings = FALSE)
+  on.exit(unlink(path, recursive = TRUE))
+  inputs <- list(data = list(), parameters = list(x = 0), map = list())
+  expect_error(benchmark_read_trajectory("example", path, inputs), "Missing benchmark trajectory")
+  trajectory <- list(inputs = inputs, events = list(list(kind = "fn", par = 0, value = 0)))
+  saveRDS(trajectory, file.path(path, "example.rds"))
+  expect_identical(benchmark_read_trajectory("example", path, inputs), trajectory)
+  expect_error(benchmark_read_trajectory("example", path, list()), "inputs changed")
+  trajectory$events[[1]]$par <- NA_real_
+  saveRDS(trajectory, file.path(path, "example.rds"))
+  expect_error(benchmark_read_trajectory("example", path, inputs), "Invalid benchmark trajectory")
+})
+
+test_that("the committed baseline covers every workload and regression metric", {
+  # test_path() also resolves inside an R CMD check tarball tree.
+  baseline <- readRDS(test_path("_benchmark", "baseline.rds"))
+  results <- baseline$results
+  recorded <- baseline$metadata$opaka_count_measurement$measured
+  expect_identical(recorded$start, 0:7)
+  expect_true(all(recorded$convergence == 0L))
+  count_rows <- results[results$case == "opaka_fit" &
+                          results$metric %in% benchmark_count_metrics(), ]
+  expect_equal(count_rows$value,
+               unname(vapply(recorded[count_rows$metric], median, numeric(1))))
+  cases <- c(
+    paste0("opaka_", c("makeadfun", "fn", "gr", "fit", "report", "sdreport")),
+    paste0("bet_", c("makeadfun", "fn", "gr", "trajectory", "fit", "sdreport")),
+    paste0("io_yft_", c("makeadfun", "fn", "gr", "trajectory", "fit_evals")),
+    "opal_model_plain"
+  )
+  expect_setequal(unique(results$case), cases)
+  expect_false(anyDuplicated(results[c("case", "metric")]) > 0L)
+  expect_true(all(is.finite(results$value) & results$value >= 0))
+  for (case in cases) {
+    expect_true(all(c("median_seconds", "mem_alloc_bytes", "structural_bytes",
+                      "peak_rss_bytes") %in% results$metric[results$case == case]),
+                info = case)
+  }
+  for (case in c("opaka_fit", "bet_fit", "io_yft_fit_evals")) {
+    expect_true(all(c("fn_evals", "gr_evals", "iterations") %in%
+                      results$metric[results$case == case]), info = case)
+  }
+  expect_setequal(results$case[results$metric == "instructions"],
+                  c("opaka_fn", "opaka_gr", "io_yft_fn", "io_yft_gr"))
+  expect_true(all(c("git_sha", "R", "platform", "packages", "source_md5",
+                    "instruction_measurement") %in% names(baseline$metadata)))
+  expect_no_error(benchmark_check_baseline(results))
+})
+
+test_that("baseline merges require complete instruction artifacts and coverage", {
+  baseline <- readRDS(test_path("_benchmark", "baseline.rds"))
+  instructions <- list(
+    results = baseline$results[baseline$results$metric == "instructions", ],
+    metadata = list(git_sha = "instructions"))
+  merged <- benchmark_merge_instructions(baseline$results, list(git_sha = "memory"),
+                                         instructions, list(md5 = "abc"))
+  expect_no_error(benchmark_check_baseline(merged$results))
+  expect_identical(merged$metadata$instruction_measurement,
+                   list(md5 = "abc", metadata = list(git_sha = "instructions")))
+  partial <- instructions
+  partial$results <- partial$results[partial$results$case != "io_yft_gr", ]
+  expect_error(benchmark_merge_instructions(baseline$results, list(), partial),
+               "exactly the cases")
+  invalid <- instructions
+  invalid$results$value[1] <- 0
+  expect_error(benchmark_merge_instructions(baseline$results, list(), invalid),
+               "Invalid measured instruction")
+  incomplete <- baseline$results[!(baseline$results$case == "io_yft_fit_evals" &
+                                     baseline$results$metric == "fn_evals"), ]
+  expect_error(benchmark_check_baseline(incomplete), "io_yft_fit_evals fn_evals")
+  expect_error(benchmark_check_baseline(
+    baseline$results[baseline$results$case != "bet_fit", ]), "bet_fit")
+  extra <- rbind(baseline$results, data.frame(case = "unknown", metric = "median_seconds",
+                                              value = 1, units = "seconds"))
+  expect_error(benchmark_check_baseline(extra), "Unknown baseline case")
+})
+
+test_that("A/B provenance records each library's revision, not the harness checkout", {
+  record <- function(sha) list(metadata = list(git_sha = sha, git_dirty = character(),
+                                               source_md5 = c(a = "1"),
+                                               packages = c(opal = "0.1.3")))
+  metadata <- benchmark_ab_library_metadata(
+    list(base = record("harness"), head = record("harness")),
+    c(base = "base-sha", head = "head-sha"))
+  expect_identical(names(metadata), c("base", "head"))
+  expect_identical(metadata$base$git_sha, "base-sha")
+  expect_identical(metadata$head$git_sha, "head-sha")
+  expect_identical(metadata$base$harness_checkout$git_sha, "harness")
+  expect_null(metadata$base$source_md5)
+  expect_identical(metadata$head$packages, c(opal = "0.1.3"))
+})
+
+test_that("memory-only baseline refreshes retain instruction provenance", {
+  instruction_measurement <- list(artifact = "instructions.rds", md5 = "abc",
+                                  metadata = list(git_sha = "instructions"))
+  refreshed <- benchmark_retain_instruction_metadata(
+    list(git_sha = "memory"), list(instruction_measurement = instruction_measurement), "")
+  expect_identical(refreshed$instruction_measurement, instruction_measurement)
+  replaced <- benchmark_retain_instruction_metadata(
+    list(git_sha = "memory"), list(instruction_measurement = instruction_measurement),
+    "new-instructions.rds")
+  expect_null(replaced$instruction_measurement)
+})
+
+test_that("model performance stays within the explicit measured baseline", {
+  skip_if_not_benchmark()
+  skip_if(Sys.getenv("OPAL_BENCHMARK_LAYER") %in% c("instructions", "timing-ab"),
+          "This layer is handled by its explicit development script.")
+  root <- benchmark_root()
+  library <- Sys.getenv("OPAL_BENCHMARK_LIBRARY", "")
+  if (!nzchar(library)) library <- NULL
+  iterations <- as.integer(Sys.getenv("OPAL_BENCHMARK_ITERATIONS", "20"))
+  results <- run_benchmarks(library = library, iterations = iterations)
+  out <- Sys.getenv("OPAL_BENCHMARK_OUT", file.path(root, "benchmark-out"))
+  write_benchmark_results(results, out)
+  # Update mode produces reviewable artifacts, never overwrites the baseline.
+  if (identical(Sys.getenv("OPAL_BENCHMARK_UPDATE"), "true")) {
+    saveRDS(list(results = results, metadata = attr(results, "benchmark_metadata")),
+            file.path(out, "baseline.rds"), version = 3)
+    expect_true(file.exists(file.path(out, "baseline.rds")))
+    return(invisible(NULL))
+  }
+  path <- file.path(root, "tests/testthat/_benchmark/baseline.rds")
+  expect_true(file.exists(path), info = "Explicitly run dev/update-benchmark-baseline.R first.")
+  if (!file.exists(path)) return(invisible(NULL))
+  comparison <- compare_to_baseline(results, readRDS(path))
+  utils::write.csv(results, file.path(out, "measurements.csv"), row.names = FALSE)
+  attr(comparison, "benchmark_metadata") <- attr(results, "benchmark_metadata")
+  attr(comparison, "idle_hwm_bytes") <- attr(results, "idle_hwm_bytes")
+  write_benchmark_results(comparison, out)
+  utils::write.csv(comparison, file.path(out, "comparison.csv"), row.names = FALSE)
+  failures <- comparison[!comparison$pass, ]
+  details <- sprintf("%s %s: %.6g vs baseline %.6g (%+.1f%%; limit +%.1f%%)",
+                     failures$case, failures$metric, failures$observed,
+                     failures$baseline, 100 * (failures$ratio - 1),
+                     100 * failures$limit)
+  expect_true(all(comparison$pass), info = paste(details, collapse = "\n"))
+})
+
+test_that("A/B runs skip cases whose data sets a library lacks", {
+  # On #218 BASE was opal 0.1.1, which has no io_yft_* data sets.
+  fake_library <- function(items) {
+    library <- tempfile()
+    dir.create(file.path(library, "opal", "Meta"), recursive = TRUE)
+    dir.create(file.path(library, "opal", "data"))
+    writeLines(c("Package: opal", "Version: 0.1.1", "Built: R 4.6.2; ; 2026-12-08; unix"),
+               file.path(library, "opal", "DESCRIPTION"))
+    saveRDS(cbind(items, items), file.path(library, "opal", "Meta", "data.rds"))
+    library
+  }
+  all_data <- c(benchmark_model_datasets("io_yft"), benchmark_model_datasets("bet"))
+  libraries <- c(base = fake_library(benchmark_model_datasets("bet")),
+                 head = fake_library(all_data))
+  on.exit(unlink(libraries, recursive = TRUE), add = TRUE)
+  cases <- c("opaka_fn", "opal_model_plain", "bet_gr", "io_yft_fn", "io_yft_fit_evals")
+  skipped <- benchmark_missing_datasets(cases, libraries)
+  expect_identical(skipped$case, c("io_yft_fn", "io_yft_fit_evals"))
+  expect_identical(skipped$version, c("base", "base"))
+  expect_identical(skipped$missing[[1L]], "io_yft_data, io_yft_parameters, io_yft_map")
+  libraries[["base"]] <- libraries[["head"]]
+  expect_identical(nrow(benchmark_missing_datasets(cases, libraries)), 0L)
+  expect_identical(vapply(cases, benchmark_case_model, character(1), USE.NAMES = FALSE),
+                   c("opaka", "opaka", "bet", "io_yft", "io_yft"))
+})

@@ -66,36 +66,79 @@
   n_comp <- data[[paste0("n_", type)]]
   if (is.null(family) || family == 0L || is.null(n_comp) || n_comp == 0L) return(list())
   predictions <- report[[paste0(type, "_pred")]]
-  if (!length(predictions)) return(list())
+  row_predictions <- report[[paste0(type, "_pred_row")]]
+  if (!length(predictions) && !length(row_predictions)) return(list())
   years <- field("year_fi")
   if (is.null(years)) years <- split(field("year"), field("fishery"))
   sizes <- field("n_fi")
   if (is.null(sizes)) sizes <- split(field("n"), field("fishery"))
   ints <- field("n_int_fi")
   observed <- field(c("obs_flat", "obs_prop", "obs_ints")[family])
+  lambdas <- get_lambdas(data)
+  schemes <- field("scheme")
+  nbins <- field("nbins_i")
+  input_rows <- field("row_fi")
   offset <- row_id <- 0L
   out <- list()
-  for (j in seq_along(predictions)) {
+  for (j in seq_along(years)) {
     f <- field("fishery_f")[j]
-    bins <- seq.int(field("minbin")[f], field("maxbin")[f])
-    for (i in seq_len(nrow(predictions[[j]]))) {
+    for (i in seq_along(years[[j]])) {
       row_id <- row_id + 1L
+      if (length(schemes)) {
+        edges <- field("scheme_edges")[[schemes[row_id]]]
+        bins <- seq_len(nbins[row_id])
+        # Native-grid preparations retain their historical bin indices.
+        if (length(field("minbin")) && length(field("maxbin")) &&
+            isTRUE(length(bins) == field("maxbin")[f] - field("minbin")[f] + 1L)) {
+          native <- if (type == "lf") "len" else "wt"
+          start <- data[[paste0(native, "_bin_start")]]
+          width <- data[[paste0(native, "_bin_width")]]
+          native_row <- field("native_i")
+          legacy_native <- length(start) && length(width) &&
+              isTRUE(all.equal(edges, start + (seq.int(field("minbin")[f],
+                field("maxbin")[f] + 1L) - 1L) * width))
+          if (if (is.null(native_row)) legacy_native else isTRUE(native_row[row_id])) {
+            bins <- seq.int(field("minbin")[f], field("maxbin")[f])
+          }
+        }
+      } else {
+        bins <- seq.int(field("minbin")[f], field("maxbin")[f])
+        native <- if (type == "lf") "len" else "wt"
+        lower <- data[[paste0(native, "_lower")]]
+        upper <- data[[paste0(native, "_upper")]]
+        if (length(lower) && length(upper)) {
+          edges <- c(lower[bins], upper[tail(bins, 1L)])
+        } else {
+          start <- data[[paste0(native, "_bin_start")]]
+          width <- data[[paste0(native, "_bin_width")]]
+          if (!length(start)) start <- 1
+          if (!length(width)) width <- 1
+          edges <- start + (c(bins, tail(bins, 1L) + 1L) - 1L) * width
+        }
+      }
       n <- sizes[[j]][i]
       n_int <- if (is.null(ints)) floor(n + 0.5) else ints[[j]][i]
-      include <- data$removal_switch_f[f] == 0 && if (family == 3L) n_int > 0 else n > 0
+      lambda_zero <- lambdas[[type]][f] == 0
+      include <- !lambda_zero && data$removal_switch_f[f] == 0 &&
+        if (family == 3L) n_int > 0 else n > 0
       obs <- observed[offset + seq_along(bins)]
       offset <- offset + length(bins)
       concentration <- exp(parameters[[paste0("log_", type, "_tau")]][f])
       if (family == 2L) concentration <- concentration * n
       year_index <- years[[j]][i]
       year <- if (length(data$years) >= year_index) data$years[year_index] else data$first_yr + year_index - 1L
-      out[[row_id]] <- list(type = type, family = family, row = row_id, fishery = f,
-        year = year, bin = bins, observed = obs, predicted = predictions[[j]][i, ],
+      input_row <- if (is.null(input_rows)) row_id else input_rows[[j]][i]
+      prediction <- if (length(row_predictions)) row_predictions[[row_id]] else predictions[[j]][i, ]
+      out[[row_id]] <- list(type = type, family = family, row = input_row, fishery = f,
+        year = year, bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
+        observed = obs, predicted = prediction,
         concentration = concentration, include = include,
+        reason = if (lambda_zero) "lambda = 0" else
+          if (include) "" else "excluded by likelihood",
         observation_index = offset - length(bins) + seq_along(bins))
     }
   }
-  out
+  out[order(vapply(out, function(z) z$row, numeric(1)))]
 }
 
 .opal_sdnr <- function(z, conf) {
@@ -128,10 +171,27 @@
 #'   no silent substitution of conditional residuals for marginal residuals.
 #'
 #'   Observation order is the stored input order, then ascending composition
-#'   bin. The final composition bin is constrained and omitted. Removed
-#'   fisheries, zero sample sizes, exhausted counts, and numerical failures
-#'   remain in the table with explicit exclusion reasons. Multinomial counts
-#'   are rounded as in the fitted likelihood; no new pseudocounts are added.
+#'   bin. Composition tables include each observed bin's lower and upper
+#'   boundaries, including row-specific schemes. The final composition bin
+#'   is constrained and omitted from residual calculations. Removed
+#'   fisheries, zero lambdas, zero sample sizes, exhausted counts, and numerical failures
+#'   remain in the table with explicit exclusion reasons. For fixed-effect
+#'   fits, multinomial counts are rounded to the nearest integer using
+#'   `floor(count + 0.5)` for the sequential binomial PIT. A message is emitted
+#'   once per call if fractional counts in an included LF or WF row are rounded.
+#'   This diagnostic approximation does not change the fitted likelihood.
+#'   The latent RTMB OSA path does not round observations. No new pseudocounts
+#'   are added.
+#'   Rows assigned a zero likelihood lambda are excluded with reason
+#'   `"lambda = 0"`. For fixed-effect fits, fractional CPUE, LF, or WF lambdas
+#'   temper the fitted estimates, but the residuals use the untempered
+#'   observation model at those estimates; prior, recruitment, and penalty
+#'   lambdas only affect the estimates. For random-effect models,
+#'   `oneStepPredict()` integrates the tape, which already includes every
+#'   lambda, so any non-unit lambda (other than a zero observation lambda,
+#'   whose rows are excluded) makes the residuals come from a tempered joint
+#'   density that is not a proper predictive distribution. A warning is given
+#'   in both cases.
 #'   SDNR should be near one, but its interval is approximate because fitted
 #'   parameters and finite samples affect calibration. Catch is conditioned on
 #'   and has no observation likelihood; process priors are not observations.
@@ -141,8 +201,34 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("OSA diagnostics require a fitted model.", call. = FALSE)
   if (length(conf) != 1 || !is.finite(conf) || conf <= 0 || conf >= 1) stop("`conf` must be between zero and one.")
+  .opal_osa_warn_lambdas(x)
   result <- .opal_with_seed(seed, .opal_residual_result(x, conf))
   .opal_store_derived(x, name, result, "fit", list(seed = seed, conf = conf))
+}
+
+.opal_osa_warn_lambdas <- function(x) {
+  lambdas <- get_lambdas(x$data)
+  # Zero observation lambdas exclude their rows, so only fractions matter.
+  fractional <- any(vapply(lambdas[c("cpue", "lf", "wf")],
+    function(z) any(z != 0 & z != 1), logical(1)))
+  if (!length(x$random)) {
+    if (fractional) {
+      warning("Fractional observation lambdas tempered the fitted estimates; ",
+              "OSA residuals use the untempered observation model at those estimates.",
+              call. = FALSE)
+    }
+    return(invisible(NULL))
+  }
+  scalars <- unlist(lambdas[c("rec", "init_rec", "prior", "penalty")])
+  priors <- any(vapply(x$data$priors %||% list(), function(p) {
+    !is.null(p$lambda) && any(p$lambda != 1)
+  }, logical(1)))
+  if (fractional || any(scalars != 1) || priors) {
+    warning("Non-unit lambdas temper the joint density that oneStepPredict() ",
+            "integrates, so these OSA residuals are not from a proper predictive ",
+            "distribution.", call. = FALSE)
+  }
+  invisible(NULL)
 }
 
 .opal_residual_result <- function(x, conf) {
@@ -153,25 +239,45 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   latent <- length(x$random) > 0L
   source <- if (latent) "RTMB marginal OSA" else "exact conditional CDF"
   pieces <- list()
+  rounding_noticed <- FALSE
   if (isTRUE(d$cpue_switch > 0L) && nrow(d$cpue_data)) {
     cpue <- d$cpue_data
     idx <- if (is.null(cpue$index)) rep(1L, nrow(cpue)) else cpue$index
+    include <- get_lambdas(d)$cpue[idx] != 0
     residual <- (log(cpue$value) - log(r$cpue_pred)) / r$cpue_sigma
-    if (latent) residual <- RTMB::oneStepPredict(obj, observation.name = "cpue_log_obs",
-      method = "oneStepGeneric", discrete = FALSE, seed = NULL, trace = FALSE)$residual
+    if (latent && any(include)) {
+      conditional <- RTMB::oneStepPredict(obj, observation.name = "cpue_log_obs",
+        method = "oneStepGeneric", discrete = FALSE, subset = which(include),
+        seed = NULL, trace = FALSE)$residual
+      if (length(conditional) == nrow(cpue)) conditional <- conditional[include]
+      residual <- rep(NA_real_, nrow(cpue))
+      residual[include] <- conditional
+    }
+    residual[!include] <- NA_real_
+    reason <- ifelse(!include, "lambda = 0",
+      ifelse(is.finite(residual), "", "non-finite residual"))
     pieces[[1L]] <- data.frame(dataset = paste("CPUE", idx), type = "cpue", family = "lognormal",
       fishery = cpue$fishery, row = seq_len(nrow(cpue)), bin = NA_integer_,
+      bin_lower = NA_real_, bin_upper = NA_real_,
       year = d$first_yr + (cpue$ts - 1L) %/% d$n_season,
       observation_index = seq_len(nrow(cpue)), observed = cpue$value, predicted = r$cpue_pred,
-      residual = residual, reason = ifelse(is.finite(residual), "", "non-finite residual"), source = source)
+      residual = residual, include = include, reason = reason, source = source)
   }
   for (type in c("lf", "wf")) {
     rows <- .opal_composition_rows(d, p, r, type)
     if (!length(rows)) next
+    if (!latent && !rounding_noticed && any(vapply(rows, function(row) {
+      row$include && row$family == 1L && length(row$predicted) > 1L &&
+        any(row$observed != floor(row$observed + 0.5))
+    }, logical(1)))) {
+      message("Fractional multinomial counts are rounded to the nearest integer ",
+              "for fixed-effect composition PIT residuals.")
+      rounding_noticed <- TRUE
+    }
     flat <- lapply(rows, function(row) {
       k <- length(row$bin)
       z <- rep(NA_real_, k)
-      reason <- rep(if (row$include) "" else "excluded by likelihood", k)
+      reason <- rep(row$reason, k)
       if (row$include) {
         reason[k] <- "constrained final bin"
         if (!latent) z <- .opal_composition_pit(row$observed, row$predicted, row$family, row$concentration)
@@ -183,9 +289,11 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
       }
       data.frame(dataset = paste(toupper(type), row$fishery), type = type,
         family = c("multinomial", "Dirichlet", "Dirichlet-multinomial")[row$family],
-        fishery = row$fishery, row = row$row, bin = row$bin, year = row$year,
+        fishery = row$fishery, row = row$row, bin = row$bin,
+        bin_lower = row$bin_lower, bin_upper = row$bin_upper, year = row$year,
         observation_index = row$observation_index, observed = row$observed,
-        predicted = row$predicted, residual = z, reason = reason, source = source)
+        predicted = row$predicted, residual = z, include = row$include,
+        reason = reason, source = source)
     })
     df <- do.call(rbind, flat)
     if (latent && any(df$reason == "")) {

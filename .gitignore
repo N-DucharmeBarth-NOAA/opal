@@ -30,6 +30,7 @@ opal.Rproj
 vignettes/*.html
 vignettes/*.pdf
 vignettes/*.R
+vignettes/*.rmarkdown
 README.html
 
 # OAuth2 token, see https://github.com/hadley/httr/releases/tag/v0.3
@@ -65,4 +66,7 @@ inst/doc
 
 # ignore benchmark results
 profile_*.html
+/benchmark-out/
+/.benchmark-scratch/
+/base/
 .positai

@@ -16,6 +16,17 @@
 #'   effect blocks cannot. Shared map elements are fixed together. The
 #'   original fit is the reference; a negative objective difference indicates
 #'   that a conditional fit improved on it. Failed points are never interpolated.
+#'
+#'   The conditional fits are comparable with the original fit:
+#'
+#'   * With `lambdas$prior_mapped_only = TRUE`, prior weights are resolved once
+#'     against the original map, so the profiled element keeps its prior and
+#'     the objective difference is 0 at the fitted value. Fixing the profiled
+#'     element does not remove its prior.
+#'   * Profile fits use a single phase: the phase plan of `x` (see
+#'     [opal_obj()]) is not used, since it would name an element that the
+#'     conditional map fixes. Each conditional fit starts from the fitted
+#'     values of `x`.
 #' @family assessment sensitivity
 #' @export
 opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile") {
@@ -37,13 +48,21 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   active <- which(names(x$fit$opt$par) == parameter)
   removed <- active[match(group, levels(mapping))]
   if (any(values < x$bounds$lower[removed] | values > x$bounds$upper[removed])) stop("Profile values lie outside the configured bounds.")
+  # Resolve mapped-only priors against the original map, not the conditional
+  # map, so the profiled element keeps its prior and objectives are comparable.
+  update <- list(phases = NULL)
+  if (isTRUE(get_lambdas(x$data)$prior_mapped_only) && length(x$data$priors)) {
+    update$data <- .opal_runtime_data(x$data, x$map, x$fit$parameters)
+  }
   fits <- vector("list", length(values)); table <- components <- vector("list", length(values))
   for (i in seq_along(values)) {
     attempt <- tryCatch({
       p <- x$fit$parameters; p[[parameter]][members] <- values[i]
       map <- x$map; mapping[members] <- NA; map[[parameter]] <- droplevels(mapping)
-      candidate <- opal_update(x, parameters = p, map = map,
-        bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed])))
+      # A phase plan would name the now fixed element; profile fits use one phase.
+      candidate <- do.call(opal_update, c(list(x, parameters = p, map = map,
+        bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed]))),
+        update))
       candidate <- opal_build(candidate)
       object <- opal_rtmb(candidate)
       if (!length(object$par)) {
@@ -54,7 +73,8 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       gradient <- if (length(object$par)) max(abs(object$gr(candidate$fit$opt$par))) else 0
       biology <- opal_diagnose(candidate)
       report <- opal_report(candidate)
-      terms <- intersect(c("lp_prior", "lp_penalty", "lp_rec", "lp_init_rec", "lp_cpue", "lp_lf", "lp_wf"), names(report))
+      terms <- intersect(c("lp_prior_w", "lp_penalty_w", "lp_rec_w",
+        "lp_init_rec_w", "lp_cpue_w", "lp_lf_w", "lp_wf_w"), names(report))
       components[[i]] <- data.frame(value = values[i], component = terms,
         objective = vapply(report[terms], sum, numeric(1)))
       fits[[i]] <- candidate
@@ -98,7 +118,7 @@ plot_opal_profile <- function(x, name = "profile") {
 #' @return An `opal_grid` list with `models`, `summary`, and `settings`.
 #'   Every scenario is retained, including failures. `passes` uses the full
 #'   fit check, not just the optimiser code. Checkpoint identities include the
-#'   scientific configuration and fitting controls.
+#'   scientific configuration and fitting controls, including the phase plan.
 #' @family assessment sensitivity
 #' @export
 opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = list()) {
@@ -120,12 +140,16 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       if ("x" %in% names(args)) stop("A scenario cannot replace x.")
       candidate <- do.call(opal_update, c(list(x), args))
       candidate <- opal_build(candidate)
-      key <- .opal_obj_hash(list(identity = candidate$identity, control = candidate$control,
-        fit_args = fit_args, validation = .opal_validation_version))
+      # The phase plan is a fitting setting outside the identity. It enters the
+      # key only when set, so checkpoints of unphased scenarios keep their keys.
+      key <- list(identity = candidate$identity, control = candidate$control,
+        fit_args = fit_args, validation = .opal_validation_version)
+      if (!is.null(candidate$phases)) key$phases <- candidate$phases
+      key <- .opal_obj_hash(key)
       path <- if (!is.null(directory)) file.path(directory, paste0(key, ".rds")) else NULL
       if (resume && !is.null(path) && file.exists(path)) {
         saved <- readRDS(path)
-        if (!identical(saved$key, key) || !identical(saved$payload_id, .opal_obj_hash(saved$model))) stop("Invalid grid checkpoint.")
+        if (!identical(saved$key, key) || !.opal_obj_hash_matches(saved$payload_id, saved$model)) stop("Invalid grid checkpoint.")
         validate_opal_obj(saved$model, results = TRUE)
         candidate <- saved$model
         reused <- TRUE

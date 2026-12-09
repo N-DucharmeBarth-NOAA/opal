@@ -25,7 +25,51 @@ test_that("profiles re-optimise a fixed parameter on its stored scale", {
   expect_true(all(result$table$delta >= -1e-7))
   expect_equal(result$table$objective, vapply(result$fits,function(z) opal_rtmb(z)$fn(numeric()),numeric(1)))
   expect_equal(as.numeric(rowsum(result$components$objective,result$components$value)),result$table$objective)
+  expect_true(all(grepl("_w$", result$components$component)))
   expect_s3_class(plot_opal_profile(x),"ggplot")
+})
+
+test_that("profiles keep mapped-only priors resolved against the original map", {
+  x <- small_opal_object()
+  data <- x$data
+  # A prior on the profiled element and one on an element the map fixes.
+  data$priors <- list(
+    log_B0 = list(type = "normal", par1 = 15, par2 = 1,
+      index = which(names(x$parameters) == "log_B0")),
+    log_cpue_q = list(type = "normal", par1 = 2, par2 = 1,
+      index = which(names(x$parameters) == "log_cpue_q")))
+  data$lambdas <- list(prior_mapped_only = TRUE)
+  x <- opal_fit(opal_update(x, data = data))
+  prior <- opal_report(x)$lp_prior
+  expect_gt(prior, 0)
+  x <- opal_profile(x, "log_B0", x$fit$parameters$log_B0 + c(0, 0.05))
+  result <- opal_derived(x, "profile")
+  expect_true(all(is.na(result$table$error)))
+  expect_equal(result$table$delta[1], 0, tolerance = 1e-7)
+  # The profiled element keeps its prior; the mapped element's stays removed.
+  expect_equal(opal_report(result$fits[[1]])$lp_prior, prior, tolerance = 1e-10)
+  expect_equal(result$table$objective,
+    vapply(result$fits, function(z) opal_rtmb(z, fresh = TRUE)$fn(numeric()), numeric(1)))
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path))
+  opal_save(x, path)
+  restored <- opal_derived(opal_read(path), "profile")$fits[[1]]
+  expect_equal(opal_rtmb(restored, fresh = TRUE)$fn(numeric()), result$table$objective[1])
+})
+
+test_that("profile components account for fractional length compositions", {
+  inputs <- opal_example_inputs("multinomial")
+  inputs$data$lf_obs_flat <- inputs$data$lf_obs_flat * 1.037
+  expect_true(any(inputs$data$lf_obs_flat != round(inputs$data$lf_obs_flat)))
+  x <- opal_fit(opal_obj(inputs$data, inputs$parameters, inputs$map))
+  x <- opal_profile(x, "log_B0", x$fit$parameters$log_B0)
+  result <- opal_derived(x, "profile")
+  expect_true(all(is.na(result$table$error)))
+  expect_equal(as.numeric(rowsum(result$components$objective, result$components$value)),
+    result$table$objective, tolerance = 1e-8)
+  expect_equal(result$table$objective,
+    result$fits[[1]]$fit$opt$objective, tolerance = 1e-8)
+  expect_true("lp_lf_w" %in% result$components$component)
 })
 
 test_that("grid checkpoints match configurations and balanced draws retain model weights", {
@@ -42,6 +86,28 @@ test_that("grid checkpoints match configurations and balanced draws retain model
   expect_equal(as.integer(table(ids$model)),c(10L,10L))
   expect_equal(sum(ids$weight),1)
   expect_true(all(table(ids$model,ids$chain)==5))
+})
+
+test_that("grid checkpoints distinguish scenarios that differ only in phases", {
+  # The checkpoint key omitted the phase plan, so a phased scenario reused the
+  # unphased fit (found in the review of #218).
+  s <- small_opal_object()
+  map <- s$map
+  map$par_sel <- factor(c(1, 1, 2, 2, rep(NA, 8)))
+  x <- opal_obj(s$data, s$parameters, map,
+                bounds = list(lower = c(13, 1, 0.1), upper = c(22, 100, 50)))
+  phases <- opal_phases(opal_build(x), par_sel = 2)
+  scenarios <- list(plain = list(), phased = list(phases = phases))
+  directory <- tempfile(); dir.create(directory)
+  on.exit(unlink(directory, recursive = TRUE), add = TRUE)
+  grid <- suppressWarnings(opal_grid(x, scenarios, directory))
+  expect_false(any(grid$summary$reused))
+  expect_length(list.files(directory), 2L)
+  expect_null(grid$models$plain$fit$diagnostics$optimisation$phases)
+  expect_false(is.null(grid$models$phased$fit$diagnostics$optimisation$phases))
+  again <- suppressWarnings(opal_grid(x, scenarios, directory))
+  expect_true(all(again$summary$reused))
+  expect_identical(again$models$phased$fit, grid$models$phased$fit)
 })
 
 test_that("equilibrium MSY agrees with unfished quantities and a dense harvest grid", {
