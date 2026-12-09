@@ -173,25 +173,25 @@ array notation (e.g. <code>par_sel[1, 2]</code>).</p>
 <span class="r-in"><span><span class="fu">opal_compare</span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">one</span>, `two phases` <span class="op">=</span> <span class="va">two</span>, parameters <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_comparison&gt; 2 fits; reference: one phase</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         fit objective       delta n_par convergence max_gradient</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   one phase   1832.41 4.54747e-13   127           0  2.61280e-12</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  two phases   1832.41 0.00000e+00   127           0  6.24192e-12</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   one phase   1832.41 4.54747e-13   127           0  7.32764e-12</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  two phases   1832.41 0.00000e+00   127           0  8.13549e-12</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  positive_hessian check_passed n_passes n_phases newton_steps newton_stopped</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              TRUE         TRUE        2        1            2         target</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              TRUE         TRUE        2        2            2         target</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  max_gradient_opt max_gradient_kkt n_kkt_masked elapsed_build elapsed_total</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       2.61280e-12      2.61280e-12            0         1.174         1.740</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       6.24192e-12      6.24192e-12            0         0.536         1.655</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       7.32764e-12      7.32764e-12            0         0.881         1.195</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       8.13549e-12      8.13549e-12            0         0.465         1.254</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  fn_evals gr_evals max_abs_par_diff largest_diff</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       239      145      0.00000e+00         &lt;NA&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       274      191      1.55431e-15   rdev_y[73]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       197      134      0.00000e+00         &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       273      189      1.55431e-15   par_sel[5]</span>
 <span class="r-in"><span><span class="fu">opal_compare</span><span class="op">(</span>`two phases` <span class="op">=</span> <span class="va">two</span>, what <span class="op">=</span> <span class="st">"phases"</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_comparison&gt; 1 fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         fit phase                                             free n_free</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  two phases     1                  log_B0, log_cpue_q, init_rdev_a     47</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  two phases     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  objective max_gradient max_gradient_kkt n_passes elapsed</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    2062.07   0.00147869       0.00147869        2   0.563</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1832.41   0.00111106       0.00111106        2   0.137</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2062.07   0.00152843       0.00152843        2   0.465</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1832.41   0.00589793       0.00589793        2   0.104</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (list columns not shown: par, active)</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
