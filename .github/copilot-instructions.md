@@ -14,7 +14,7 @@ Two case studies drive development:
 The design is general and is not specific to either case study.
 
 Where opal is going (goals, target architecture, invariants, planned
-extensions and roadmap) is in [`dev/DESIGN.md`](../dev/DESIGN.md). It lists
+extensions and roadmap) is in [`dev/DESIGN.md`](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/DESIGN.md). It lists
 further case studies, converted in the opal-sandbox repository, that set
 requirements for development.
 

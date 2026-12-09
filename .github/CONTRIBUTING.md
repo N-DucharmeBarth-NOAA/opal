@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to opal. This guide describes how to propose changes, set up a development environment, and the checks a pull request must pass. Contributions of all sizes are welcome, including bug reports, documentation fixes, tests, and new model features.
 
-opal is under active development and interfaces may change. The goals, target architecture and roadmap are in [`dev/DESIGN.md`](../dev/DESIGN.md). If you are unsure whether a change fits the project, open an issue first.
+opal is under active development and interfaces may change. The goals, target architecture and roadmap are in [`dev/DESIGN.md`](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/DESIGN.md). If you are unsure whether a change fits the project, open an issue first.
 
 ## Where to contribute
 
