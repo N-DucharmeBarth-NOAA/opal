@@ -131,8 +131,11 @@ get_lambdas <- function(data) {
 
 # Data passed to MakeADFun by the staged workflow, with prior_mapped_only
 # applied. The model function cannot see the map, so this is resolved here.
+# Priors already resolved (opal_profile() resolves them against the fitted
+# model's map) are kept, so a later map cannot drop further contributions.
 .opal_runtime_data <- function(data, map, parameters) {
-  if (isTRUE(get_lambdas(data)$prior_mapped_only) && length(data$priors)) {
+  if (isTRUE(get_lambdas(data)$prior_mapped_only) && length(data$priors) &&
+      !isTRUE(attr(data$priors, "opal_mapped_only_resolved"))) {
     data$priors <- .opal_resolve_prior_lambdas(data$priors, map, parameters)
   }
   data
