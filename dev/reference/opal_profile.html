@@ -109,7 +109,15 @@ are absent. Fixed effects can be profiled in a Laplace model, but random
 effect blocks cannot. Shared map elements are fixed together. The
 original fit is the reference; a negative objective difference indicates
 that a conditional fit improved on it. Failed points are never interpolated.</p>
-    </div>
+<p>The conditional fits are comparable with the original fit:</p><ul><li><p>With <code>lambdas$prior_mapped_only = TRUE</code>, prior weights are resolved once
+against the original map, so the profiled element keeps its prior and
+the objective difference is 0 at the fitted value. Fixing the profiled
+element does not remove its prior.</p></li>
+<li><p>Profile fits use a single phase: the phase plan of <code>x</code> (see
+<code><a href="opal_obj.html">opal_obj()</a></code>) is not used, since it would name an element that the
+conditional map fixes. Each conditional fit starts from the fitted
+values of <code>x</code>.</p></li>
+</ul></div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>Other assessment sensitivity:

@@ -73,6 +73,11 @@
 <li>
 <code><a href="../reference/opal_grid.html">opal_grid()</a></code> checkpoints include the phase plan, so scenarios that differ only in <code>phases</code> no longer reuse each other’s fit.</li>
 <li>The timing A/B benchmark skips, and lists in its summary, cases whose data sets the BASE library lacks (e.g. <code>io_yft_*</code> in opal 0.1.1).</li>
+<li>
+<code><a href="../reference/opal_profile.html">opal_profile()</a></code> with <code>lambdas$prior_mapped_only = TRUE</code> resolves the prior weights once against the fitted model’s map, so the profiled element keeps its prior and the objective difference is 0 at the fitted value (the conditional fits used to drop that prior).</li>
+<li>
+<code><a href="../reference/opal_profile.html">opal_profile()</a></code> fits each profile point in a single phase, so profiling a phased fit whose plan names the profiled parameter no longer fails.</li>
+<li>The <code><a href="../reference/opal_from_fit.html">opal_from_fit()</a></code> error for legacy fits with unresolved <code>prior_mapped_only</code> priors now gives a route that works: set the flag to FALSE, re-save with <code><a href="../reference/opal_fit_io.html">save_opal_fit()</a></code> and read with <code><a href="../reference/opal_io.html">opal_read()</a></code> (editing the fit alone breaks its runtime identity).</li>
 </ul></li>
 </ul></div>
     <div class="section level2">
