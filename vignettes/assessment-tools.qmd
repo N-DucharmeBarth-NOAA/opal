@@ -333,7 +333,7 @@ SparseNUTS diagnostics can use `opal_as_tmbfit(sampled)` for additional chain pl
 
 ## Comparing fits and parameter positions
 
-`opal_compare()` tabulates fits of the same model side by side, one row per fit (or per fit and phase), for example from different starts, phase plans or settings. `opal_par_index()` converts between opal's printed parameter names (`par_sel[2]`, the second *estimated* selectivity parameter) and array notation (`par_sel[1, 2]`), which helps when reading gradients, the Hessian or correlated-parameter pairs. See the function reference for their arguments.
+`opal_compare()` tabulates fits of the same model side by side, one row per fit (or per fit and phase), for example from different starts, phase plans or settings. `opal_par_index()` converts between opal's printed parameter names (e.g. `par_sel[2]`, the second *estimated* selectivity parameter) and array notation (e.g. `par_sel[1, 2]`); which array element(s) a printed name refers to depends on the map, and `opal_par_index()` returns them, which helps when reading gradients, the Hessian or correlated-parameter pairs. See the function reference for their arguments.
 
 ## Profiles and model grids
 

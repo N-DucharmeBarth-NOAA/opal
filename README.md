@@ -10,9 +10,9 @@
 [![pkgdown
 (main)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/pkgdown.yaml?branch=main&label=pkgdown%20main&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/pkgdown.yaml?query=branch%3Amain)
 [![R-CMD-check
-(dev)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/R-CMD-check.yaml?branch=dev&label=R-CMD-check&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/R-CMD-check.yaml?query=branch%3Adev)
+(dev)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/R-CMD-check.yaml?branch=dev&label=R-CMD-check%20dev&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/R-CMD-check.yaml?query=branch%3Adev)
 [![pkgdown
-(dev)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/pkgdown.yaml?branch=dev&label=pkgdown&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/pkgdown.yaml?query=branch%3Adev)
+(dev)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/pkgdown.yaml?branch=dev&label=pkgdown%20dev&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/pkgdown.yaml?query=branch%3Adev)
 [![codecov
 main](https://img.shields.io/codecov/c/github/N-DucharmeBarth-NOAA/opal/main?label=codecov%20main&logo=codecov)](https://app.codecov.io/gh/N-DucharmeBarth-NOAA/opal/tree/main)
 [![codecov
@@ -42,10 +42,10 @@ assessment software**.
 > **Development status:** opal is under active development. Case studies
 > are illustrative and are not intended to inform management advice.
 > Interfaces may change between versions. The current release is 0.2.0
-> (`main`, tag `v0.2.0`). Fits saved with 0.1.1 (scientific model
-> contract v5) must be refitted or rebuilt before they can be read:
-> 0.2.0 uses contract v6 (see `NEWS.md`, entries 0.1.3 and 0.2.0, and
-> the [rebuild
+> (`main`, tag `v0.2.0`). Fits saved with 0.1.1 or 0.1.2 (or any dev
+> build before 0.1.3; scientific model contract v5) must be refitted or
+> rebuilt before they can be read: 0.2.0 uses contract v6 (see
+> `NEWS.md`, entries 0.1.3 and 0.2.0, and the [rebuild
 > instructions](https://n-ducharmebarth-noaa.github.io/opal/articles/seasonal-cpue-impact.html)).
 
 ## Resources
@@ -86,15 +86,16 @@ assessment software**.
   by rebinning from length); and user-specified priors.
 - **Estimation and multiple minima**:
   `opal_fit(verbose = , start = , newton_steps = )` fits from the
-  supplied or a chosen start and polishes the optimum with Newton steps;
-  `opal_jitter()` and `opal_multistart()` refit from jittered starts to
-  look for multiple minima. Phased estimation (`opal_phases()`,
-  `opal_update(phases = )`) brings parameters in step by step;
-  `opal_compare()` tabulates fits of the same model side by side,
-  `opal_phase_records()` returns the per-phase records and
-  `opal_par_index()` converts between printed parameter names and array
-  notation. Optimisation diagnostics (elapsed times, final-point
-  gradients, Newton and phase records) are stored on the fit.
+  supplied or a chosen start and optionally (default `newton_steps = 0`)
+  polishes the optimum with Newton steps; `opal_jitter()` and
+  `opal_multistart()` refit from jittered starts to look for multiple
+  minima. Phased estimation (`opal_phases()`, `opal_update(phases = )`)
+  brings parameters in step by step; `opal_compare()` tabulates fits of
+  the same model side by side, `opal_phase_records()` returns the
+  per-phase records and `opal_par_index()` converts between printed
+  parameter names and array notation. Optimisation diagnostics (elapsed
+  times, final-point gradients, Newton and phase records) are stored on
+  the fit.
 - **Estimation and diagnostics**: Fit an `opal_obj` with `opal_fit()`
   and check it with `opal_check()`; estimability checks,
   correlated-parameter detection, and parameter tables
