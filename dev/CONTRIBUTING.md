@@ -6,8 +6,11 @@ the checks a pull request must pass. Contributions of all sizes are
 welcome, including bug reports, documentation fixes, tests, and new
 model features.
 
-opal is under active development and interfaces may change. If you are
-unsure whether a change fits the project, open an issue first.
+opal is under active development and interfaces may change. The goals,
+target architecture and roadmap are in
+[`dev/DESIGN.md`](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/DESIGN.md).
+If you are unsure whether a change fits the project, open an issue
+first.
 
 ## Where to contribute
 
@@ -597,10 +600,11 @@ run deliberately, separately from the three package vignettes.
 
 Repository conventions for coding agents are in
 `.github/copilot-instructions.md`, and apply to any agent used on the
-repository. When assigning an issue to GitHub Copilot, select `dev` as
-the base branch (the default is `main`). Agent-authored pull requests
-are reviewed to the same standard as any other, including the
-numerical-change protocol.
+repository. Agents planning or reviewing work also check the work
+against `dev/DESIGN.md`. When assigning an issue to GitHub Copilot,
+select `dev` as the base branch (the default is `main`). Agent-authored
+pull requests are reviewed to the same standard as any other, including
+the numerical-change protocol.
 
 ## License
 

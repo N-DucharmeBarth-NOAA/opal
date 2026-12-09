@@ -60,6 +60,7 @@
 <li>
 <strong>WCPO bigeye tuna (BET)</strong> — a high-dimensional quarterly model with length and weight compositions. Its workflows live in <code>dev/vignettes/</code> and are not built with the package.</li>
 </ul><p>The design is general and is not specific to either case study.</p>
+<p>Where opal is going (goals, target architecture, invariants, planned extensions and roadmap) is in <a href="https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/DESIGN.md" class="external-link"><code>dev/DESIGN.md</code></a>. It lists further case studies, converted in the opal-sandbox repository, that set requirements for development.</p>
 </div>
 <div class="section level2">
 <h2 id="repo-layout">Repo layout<a class="anchor" aria-label="anchor" href="#repo-layout"></a></h2>
@@ -103,7 +104,10 @@
 <ol style="list-style-type: decimal"><li>
 <strong>README.md</strong> — package overview and installation</li>
 <li>
-<strong><code>.github/CONTRIBUTING.md</code></strong> — what a pull request must satisfy, including the numerical-change protocol</li>
+<strong><code>.github/CONTRIBUTING.md</code></strong> — what a pull request must satisfy, including the numerical-change protocol
+<ul><li>
+<strong><code>dev/DESIGN.md</code></strong> — where opal is going; read sections 2, 6 and 7 before planning a feature and sections 5 to 7 before implementing one</li>
+</ul></li>
 <li>
 <strong><code>vignettes/quickstart.qmd</code></strong> — worked Opakapaka tutorial: inputs → model fitting → diagnostics → plots</li>
 <li>
@@ -350,6 +354,10 @@
 <strong>Composition data flow</strong>: When modifying likelihood functions, understand the full pipeline: raw data → <code><a href="reference/prep_lf_data.html">prep_lf_data()</a></code>/<code><a href="reference/prep_wf_data.html">prep_wf_data()</a></code> → flat vectors → likelihood function. The <code>lf_switch</code>/<code>wf_switch</code> controls which distribution is used.</li>
 <li>
 <strong>Selectivity changes</strong>: When modifying selectivity, update <code>par_sel</code> dimensions, <code><a href="reference/get_map.html">get_map()</a></code> (which elements are fixed), and <code><a href="reference/get_bounds.html">get_bounds()</a></code> simultaneously.</li>
+<li>
+<strong>Forward compatibility</strong>: Check changes against the invariants and the forward-compatibility checklist in <code>dev/DESIGN.md</code> (sections 6 and 7). Do not hard-code a single sex, area, season or time step, or a return shape that a planned partition would have to break. In review, report conflicts with the design document as design questions, not as blocking comments.</li>
+<li>
+<strong>Usability and readability</strong>: Check new user-facing options against the design principles in <code>dev/DESIGN.md</code> (section 2): a wrapper only writes configuration tables; a new option has a default, a name in fishery terms, a setup message for misuse, and a documentation example; an optimisation that makes code harder to read needs a benchmark showing a material gain and keeps the plain form in a comment or a reference test. Report these as non-blocking comments.</li>
 <li>
 <strong>Flag numerical impact</strong>: State in the PR description whether a change alters model numerics, and follow the protocol above if it does.</li>
 <li>
