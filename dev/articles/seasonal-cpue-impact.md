@@ -6,6 +6,11 @@ the effect depends on the data and model. The paired examples below
 quantify it for controlled simulations; they are **not estimates of the
 effect on a real stock assessment**.
 
+Opal 0.2.0 uses scientific model contract v6 (changed in 0.1.3 because
+reported quantities changed; see `NEWS.md`). The advice below to rebuild
+saved fits still applies: a fit saved under v4 or v5 must be rebuilt and
+refitted under the current contract before it can be read.
+
 ## What changed
 
 CPUE time steps use the flattened convention
@@ -154,19 +159,19 @@ Table 5: Dimensions and CPUE time-step ranges in the bundled input
 datasets.
 
 The packaged `opaka_quickstart_fit.rds` and `assessment_example.rds`
-already record scientific contract v5. The older `mcmc_fit.rds` and
-`opaka_mcmc_fit.rds` are raw `tmbfit` objects without an Opal
-scientific-contract record; they cannot be certified as current from
-their filenames alone.
+already record the current scientific contract (v6). The older
+`mcmc_fit.rds` and `opaka_mcmc_fit.rds` are raw `tmbfit` objects without
+an Opal scientific-contract record; they cannot be certified as current
+from their filenames alone.
 
-## Rebuilding fits from contract v4 or earlier
+## Rebuilding fits from contract v5 or earlier
 
 Opal deliberately rejects old scientific contracts for runtime use,
 including single-season fits whose numerical calculations may be
 unchanged. Changing a version string or disabling strict checks does not
 rebuild or refit a model. Start from its original data, map, parameters,
 random-effect specification, bounds, and construction settings, then fit
-a new object under v5.
+a new object under the current contract (v6).
 
 Before rebuilding, verify `cpue_data$ts` against the intended year and
 season. If historical inputs used year numbers instead of flattened
@@ -198,7 +203,7 @@ rebuilt <- opal_obj(
 )
 rebuilt <- opal_fit(rebuilt)
 rebuilt <- opal_check(rebuilt, "fit", stop_on_failure = TRUE)
-opal_save(rebuilt, "assessment-v5.rds")
+opal_save(rebuilt, "assessment-rebuilt.rds")
 ```
 
 If posterior inference is needed, rerun
@@ -213,8 +218,8 @@ Hessian is unavailable. It changes diagnostic handling, not the
 objective or estimates. Validation records now use `opal_validation_v3`;
 rerun
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
-when an existing v5 object’s checks show as stale. Old grid checkpoints
-are invalidated so the previous validation failure is not reused.
+when an existing object’s checks show as stale. Old grid checkpoints are
+invalidated so the previous validation failure is not reused.
 
 ## Reproduce the comparison
 

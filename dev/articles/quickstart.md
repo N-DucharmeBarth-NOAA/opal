@@ -85,10 +85,10 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -132,7 +132,7 @@ fit$validation$fit
 #> [1] 0.09746108
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704801e-10
 #> 
 #> 
 #> 
@@ -145,7 +145,7 @@ fit$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "b77459af55613d533bb83e3e6b1a97d6"
+#> [1] "b27cb86adf1d7ced43584eb963989392"
 #> 
 #> 
 #> $version
@@ -169,10 +169,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-09 08:11:43 UTC"
+#> [1] "2026-12-09 22:59:44 UTC"
 #> 
 #> $payload_id
-#> [1] "a515c2d4e1cc25fdbedfaee8ac23cca9"
+#> [1] "39d0c5d8a86f0713a8ce66214872a670"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -183,10 +183,10 @@ fit$fit$diagnostics$optimisation$newton[
 #> [1] "target"
 #> 
 #> $max_gradient_before
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $max_gradient_after
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 ```
 
 Inspect the recorded metrics. The Newton steps should leave a maximum
@@ -213,6 +213,20 @@ summary(fit)
 #> Objective: 1832.412 
 #> Fit check: passed  | MCMC check: not run
 ```
+
+Passing the checks shows convergence to a stationary point, not that it
+is the global minimum. If the fit does not pass, or you suspect it is
+not the global minimum, the next steps are
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+(refit from several jittered starts, see
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md))
+and the [Phased
+estimation](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/phased-estimation.md)
+article. The [saved-fit
+review](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/opakapaka-fit-review.md)
+shows
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+finding a second minimum for this model.
 
 ## Save a portable fitted model
 
@@ -317,7 +331,10 @@ review](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/opakapaka-fit-r
 demonstrates this migration. The [projection
 guide](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/projections.md)
 gives a complete runnable example with future catch, recruitment,
-selectivity, and saved projection provenance.
+selectivity, and saved projection provenance. These calls are unchanged
+in 0.2.0; saved fits from 0.1.1 (contract v5) must be rebuilt first, as
+described in the [seasonal CPUE
+article](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/seasonal-cpue-impact.md).
 
 ## Assessment diagnostics and sensitivities
 

@@ -55,6 +55,16 @@ summary(assessment)
     Objective: 1832.412
     Fit check: passed  | MCMC check: not run 
 
+This is the same refine loop as in the
+[Quickstart](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/quickstart.md).
+If a fit does not pass, or may not be the global minimum, use
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+and
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md)
+and see the [Phased
+estimation](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/phased-estimation.md)
+article.
+
 ## Choose future inputs
 
 This illustrative scenario repeats the final observed annual catch, uses
