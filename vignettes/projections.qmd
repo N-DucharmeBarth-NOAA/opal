@@ -52,6 +52,8 @@ stopifnot(isTRUE(assessment$validation$fit$passes))
 summary(assessment)
 ```
 
+This is the same refine loop as in the [Quickstart](quickstart.html). If a fit does not pass, or may not be the global minimum, use `opal_multistart()` and `opal_jitter()` and see the [Phased estimation](phased-estimation.html) article.
+
 ## Choose future inputs
 
 This illustrative scenario repeats the final observed annual catch, uses

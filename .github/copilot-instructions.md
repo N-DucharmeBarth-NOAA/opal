@@ -13,6 +13,11 @@ Two case studies drive development:
 
 The design is general and is not specific to either case study.
 
+Where opal is going (goals, target architecture, invariants, planned
+extensions and roadmap) is in [`dev/DESIGN.md`](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/DESIGN.md). It lists
+further case studies, converted in the opal-sandbox repository, that set
+requirements for development.
+
 ## Repo layout
 
 | Path | Contents |
@@ -35,6 +40,7 @@ The design is general and is not specific to either case study.
 
 1. **README.md** — package overview and installation
 2. **`.github/CONTRIBUTING.md`** — what a pull request must satisfy, including the numerical-change protocol
+   - **`dev/DESIGN.md`** — where opal is going; read sections 2, 6 and 7 before planning a feature and sections 5 to 7 before implementing one
 3. **`vignettes/quickstart.qmd`** — worked Opakapaka tutorial: inputs → model fitting → diagnostics → plots
 4. **`R/example-opaka.R`** (`opaka_quickstart_inputs()`) — the shared quickstart configuration
 5. **`R/model.R`** (`opal_model()`) — the central model function that orchestrates all components
@@ -202,6 +208,8 @@ The PR description must include the step 1 failure and explain why the new value
 - **Keep patches minimal**: Modify one `R/` file at a time, run `devtools::test()` and `devtools::check()` to validate.
 - **Composition data flow**: When modifying likelihood functions, understand the full pipeline: raw data → `prep_lf_data()`/`prep_wf_data()` → flat vectors → likelihood function. The `lf_switch`/`wf_switch` controls which distribution is used.
 - **Selectivity changes**: When modifying selectivity, update `par_sel` dimensions, `get_map()` (which elements are fixed), and `get_bounds()` simultaneously.
+- **Forward compatibility**: Check changes against the invariants and the forward-compatibility checklist in `dev/DESIGN.md` (sections 6 and 7). Do not hard-code a single sex, area, season or time step, or a return shape that a planned partition would have to break. In review, report conflicts with the design document as design questions, not as blocking comments.
+- **Usability and readability**: Check new user-facing options against the design principles in `dev/DESIGN.md` (section 2): a wrapper only writes configuration tables; a new option has a default, a name in fishery terms, a setup message for misuse, and a documentation example; an optimisation that makes code harder to read needs a benchmark showing a material gain and keeps the plain form in a comment or a reference test. Report these as non-blocking comments.
 - **Flag numerical impact**: State in the PR description whether a change alters model numerics, and follow the protocol above if it does.
 - **Documentation tone**: Keep documentation and vignettes factual and concise. No promotional language; state limitations and known differences from other platforms directly.
 - **Version control**: Commit changes with clear messages, referencing related issues or PRs. Ensure that `.opal_model_scientific_version` is updated appropriately to reflect the changes made.
