@@ -6,6 +6,10 @@
 <!-- badges: start -->
 
 [![R-CMD-check
+(main)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/R-CMD-check.yaml?branch=main&label=R-CMD-check%20main&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/R-CMD-check.yaml?query=branch%3Amain)
+[![pkgdown
+(main)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/pkgdown.yaml?branch=main&label=pkgdown%20main&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/pkgdown.yaml?query=branch%3Amain)
+[![R-CMD-check
 (dev)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/R-CMD-check.yaml?branch=dev&label=R-CMD-check&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/R-CMD-check.yaml?query=branch%3Adev)
 [![pkgdown
 (dev)](https://img.shields.io/github/actions/workflow/status/N-DucharmeBarth-NOAA/opal/pkgdown.yaml?branch=dev&label=pkgdown&logo=github)](https://github.com/N-DucharmeBarth-NOAA/opal/actions/workflows/pkgdown.yaml?query=branch%3Adev)
@@ -15,8 +19,8 @@ main](https://img.shields.io/codecov/c/github/N-DucharmeBarth-NOAA/opal/main?lab
 dev](https://img.shields.io/codecov/c/github/N-DucharmeBarth-NOAA/opal/dev?label=codecov%20dev&logo=codecov)](https://app.codecov.io/gh/N-DucharmeBarth-NOAA/opal/tree/dev)
 <!-- badges: end -->
 
-Build badges show `dev`; coverage is reported separately for `main` and
-`dev`.
+Build and coverage badges are shown for both `main` (the release,
+currently 0.2.0) and `dev`.
 
 ## Overview
 
@@ -37,15 +41,20 @@ assessment software**.
 
 > **Development status:** opal is under active development. Case studies
 > are illustrative and are not intended to inform management advice.
-> Interfaces may change between versions.
+> Interfaces may change between versions. The current release is 0.2.0
+> (`main`, tag `v0.2.0`). Fits saved with 0.1.1 (scientific model
+> contract v5) must be refitted or rebuilt before they can be read:
+> 0.2.0 uses contract v6 (see `NEWS.md`, entries 0.1.3 and 0.2.0, and
+> the [rebuild
+> instructions](https://n-ducharmebarth-noaa.github.io/opal/articles/seasonal-cpue-impact.html)).
 
 ## Resources
 
 | Resource | Contents |
 |----|----|
 | [Project website](https://connect.fisheries.noaa.gov/opal/) | Project background, development plan and governance, the WCPFC SC22 working paper and presentation, and the ’opakapaka case study |
+| [Release documentation](https://n-ducharmebarth-noaa.github.io/opal/) | Documentation for the current release (0.2.0), published from `main` |
 | [Development documentation](https://n-ducharmebarth-noaa.github.io/opal/dev/) | The `dev` object workflow, function reference, vignettes, and changelog |
-| [Release documentation](https://n-ducharmebarth-noaa.github.io/opal/) | Documentation published from `main` |
 | [opal-documentation](https://github.com/N-DucharmeBarth-NOAA/opal-documentation) | Quarto source for the project website and WCPFC documents |
 | [Issues](https://github.com/N-DucharmeBarth-NOAA/opal/issues) | Bug reports, feature requests, and development discussion |
 
@@ -60,11 +69,14 @@ assessment software**.
   depletion.
 - **Growth and biology**: von Bertalanffy growth (L1/L2/k), optionally
   with SS3 GrowthModel 3 cumulative age-specific K multipliers and its
-  plus-group length approximation (Methot and Wetzel 2013), with
-  variability in length at age represented as a
-  probability-of-length-at-age matrix. Maturity, weight, and fecundity
-  can be supplied at age or at length; length-based inputs are converted
-  on the AD tape so gradients propagate when growth is estimated.
+  plus-group length approximation (Methot and Wetzel 2013), or the
+  alternative Richards and growth-cessation curves (`growth_model`).
+  Variability in length at age is represented as a
+  probability-of-length-at-age matrix, with a coefficient of variation
+  or, with `growth_sd_model = "sd"`, a standard deviation that is linear
+  in the mean length. Maturity, weight, and fecundity can be supplied at
+  age or at length; length-based inputs are converted on the AD tape so
+  gradients propagate when growth is estimated.
 - **Selectivity**: Logistic, double-normal, double-Richards, and
   length-based forms, with helpers to convert between SS3 and opal
   selectivity parameterisations.
@@ -72,6 +84,17 @@ assessment software**.
   length and weight compositions with multinomial, Dirichlet, or
   Dirichlet-multinomial likelihoods (weight compositions are predicted
   by rebinning from length); and user-specified priors.
+- **Estimation and multiple minima**:
+  `opal_fit(verbose = , start = , newton_steps = )` fits from the
+  supplied or a chosen start and polishes the optimum with Newton steps;
+  `opal_jitter()` and `opal_multistart()` refit from jittered starts to
+  look for multiple minima. Phased estimation (`opal_phases()`,
+  `opal_update(phases = )`) brings parameters in step by step;
+  `opal_compare()` tabulates fits of the same model side by side,
+  `opal_phase_records()` returns the per-phase records and
+  `opal_par_index()` converts between printed parameter names and array
+  notation. Optimisation diagnostics (elapsed times, final-point
+  gradients, Newton and phase records) are stored on the fit.
 - **Estimation and diagnostics**: Fit an `opal_obj` with `opal_fit()`
   and check it with `opal_check()`; estimability checks,
   correlated-parameter detection, and parameter tables
@@ -95,21 +118,36 @@ assessment software**.
 - **’Opakapaka** (*Pristipomoides filamentosus*): a fixed-effects
   assessment benchmarked against its SS3 reference model. It is the
   basis for the Quickstart vignette, the bundled example fit, and the
-  package’s numerical regression and simulation self-tests.
+  package’s numerical regression and simulation self-tests. Its
+  quickstart model has a second minimum, found with `opal_multistart()`
+  in the [saved-fit
+  review](https://n-ducharmebarth-noaa.github.io/opal/articles/opakapaka-fit-review.html).
+- **Indian Ocean yellowfin tuna** (*Thunnus albacares*): an SS3 model
+  converted to opal and compared with the SS3 fit, including a section
+  on multiple minima. See the [IO yellowfin
+  article](https://n-ducharmebarth-noaa.github.io/opal/articles/io-yft-ss3-comparison.html).
 - **WCPO bigeye tuna** (*Thunnus obesus*): a high-dimensional quarterly
   assessment (15 fisheries, 40 age classes, length and weight
   compositions) compared against SS3 and MULTIFAN-CL. Development
   workflows are in `dev/vignettes/`.
 
-Both case studies are described in the SC22 working paper on the
-[project website](https://connect.fisheries.noaa.gov/opal/).
+The ’opakapaka and WCPO bigeye case studies are described in the SC22
+working paper on the [project
+website](https://connect.fisheries.noaa.gov/opal/).
 
 ## Installation
 
-Install the development version of opal from GitHub:
+Install the current release (0.2.0) from GitHub:
 
 ``` r
 # install.packages("remotes")
+remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.0")
+```
+
+`@main` installs the latest release branch. The development version,
+with changes not yet released, is on `@dev`:
+
+``` r
 remotes::install_github("N-DucharmeBarth-NOAA/opal@dev")
 ```
 
@@ -138,7 +176,7 @@ For development, the package environment is pinned with `renv`; run
 
 Fit the bundled ’opakapaka example using one portable `opal_obj`. The
 full walkthrough is in the [Quickstart
-guide](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/quickstart.html)
+guide](https://n-ducharmebarth-noaa.github.io/opal/articles/quickstart.html)
 (or `vignette("quickstart")` when installed with vignettes).
 
 ``` r
@@ -200,9 +238,9 @@ assessment <- opal_read(
 ```
 
 See the [saved-fit
-review](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/opakapaka-fit-review.html)
+review](https://n-ducharmebarth-noaa.github.io/opal/articles/opakapaka-fit-review.html)
 and [projection
-guide](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/projections.html)
+guide](https://n-ducharmebarth-noaa.github.io/opal/articles/projections.html)
 for complete object-based examples.
 
 ## Contributing
@@ -229,9 +267,12 @@ later. See [the GPL licence](https://www.gnu.org/licenses/gpl-3.0.html).
 
 ## Citation
 
-A formal package citation is not yet available. In the meantime, please
-cite the WCPFC SC22 working paper describing opal, available from the
-[project website](https://connect.fisheries.noaa.gov/opal/).
+Please cite the WCPFC SC22 working paper describing opal, available from
+the [project website](https://connect.fisheries.noaa.gov/opal/). The
+paper describes the model as it was at SC22, before 0.2.0. To cite the
+software version you used, run `citation("opal")`, which is generated
+from the package `DESCRIPTION`, and give the version (for example
+0.2.0).
 
 ## Disclaimer
 

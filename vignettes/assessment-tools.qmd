@@ -331,10 +331,14 @@ restrict the target. Shared-map parameters with multiple prior contributions are
 omitted with a warning rather than displayed as a misleading single prior.
 SparseNUTS diagnostics can use `opal_as_tmbfit(sampled)` for additional chain plots.
 
+## Comparing fits and parameter positions
+
+`opal_compare()` tabulates fits of the same model side by side, one row per fit (or per fit and phase), for example from different starts, phase plans or settings. `opal_par_index()` converts between opal's printed parameter names (`par_sel[2]`, the second *estimated* selectivity parameter) and array notation (`par_sel[1, 2]`), which helps when reading gradients, the Hessian or correlated-parameter pairs. See the function reference for their arguments.
+
 ## Profiles and model grids
 
 `opal_profile()` fixes a parameter value and re-optimises the remaining active
-parameters. It profiles the **penalised objective**, including priors, unless
+parameters in a single phase: the assessment's phase plan is not used, and each conditional fit starts from the fitted values. It profiles the **penalised objective**, including priors, unless
 those terms are absent. Do not interpret it automatically as a likelihood-ratio
 confidence interval. Inspect the saved convergence, gradient, biological checks,
 and component contributions for every point.

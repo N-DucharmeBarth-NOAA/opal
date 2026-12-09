@@ -107,6 +107,8 @@ stopifnot(isTRUE(fit$validation$fit$passes))
 summary(fit)
 ```
 
+Passing the checks shows convergence to a stationary point, not that it is the global minimum. If the fit does not pass, or you suspect it is not the global minimum, the next steps are `opal_multistart()` (refit from several jittered starts, see `opal_jitter()`) and the [Phased estimation](phased-estimation.html) article. The [saved-fit review](opakapaka-fit-review.html) shows `opal_multistart()` finding a second minimum for this model.
+
 ## Save a portable fitted model
 
 `opal_save()` stores ordinary R data with a payload checksum. `opal_read()`
@@ -184,6 +186,8 @@ saved fits after verifying the rebuilt objective, without refitting. The
 companion [saved-fit review](opakapaka-fit-review.html) demonstrates this migration.
 The [projection guide](projections.html) gives a complete runnable example
 with future catch, recruitment, selectivity, and saved projection provenance.
+These calls are unchanged in 0.2.0; saved fits from 0.1.1 (contract v5) must be
+rebuilt first, as described in the [seasonal CPUE article](seasonal-cpue-impact.html).
 
 ## Assessment diagnostics and sensitivities
 

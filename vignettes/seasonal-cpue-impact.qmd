@@ -16,6 +16,8 @@ abundance in models with more than one season. The size of the effect depends
 on the data and model. The paired examples below quantify it for controlled
 simulations; they are **not estimates of the effect on a real stock assessment**.
 
+Opal 0.2.0 uses scientific model contract v6 (changed in 0.1.3 because reported quantities changed; see `NEWS.md`). The advice below to rebuild saved fits still applies: a fit saved under v4 or v5 must be rebuilt and refitted under the current contract before it can be read.
+
 ## What changed
 
 CPUE time steps use the flattened convention
