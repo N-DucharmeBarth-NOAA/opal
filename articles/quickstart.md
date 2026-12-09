@@ -53,8 +53,14 @@ data.frame(
 ## Fit the model
 
 Create the assessment, then optimise twice using the existing Opal
-defaults. The wrapper resolves bounds, stores both optimiser passes, and
-checks the final fit. It retains results and warns if the checks fail.
+defaults. The optimiser can return convergence code zero while the
+maximum gradient still exceeds the default tolerance of `0.001`, and
+where it stops depends on rounding, so it can differ between computers.
+`newton_steps` continues from the second pass with up to five Newton
+steps, which use the model’s exact Hessian, stay inside the bounds and
+never raise the objective. The wrapper resolves bounds, stores both
+optimiser passes and the Newton steps, and checks the final fit. It
+retains results and warns if the checks fail.
 
 ``` r
 
@@ -64,22 +70,28 @@ fit <- opal_obj(
   map = inputs$map,
   metadata = list(stock = "Opakapaka", model = "Fixed-effects quickstart")
 )
-fit <- opal_fit(fit)
+fit <- opal_fit(fit, newton_steps = 5L)
 fit
 #> <opal_obj> fitted
 #> Active parameters: 127 
 #> Objective: 1832.412 
-#> Fit check: failed  | MCMC check: not run
+#> Fit check: passed  | MCMC check: not run
 fit$validation$fit
 #> $passes
-#> [1] FALSE
+#> [1] TRUE
 #> 
 #> $metrics
 #> $metrics$convergence
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001041864
+#> [1] 7.327638e-12
+#> 
+#> $metrics$max_gradient_kkt
+#> [1] 7.327638e-12
+#> 
+#> $metrics$kkt_masked
+#> character(0)
 #> 
 #> $metrics$positive_hessian
 #> [1] TRUE
@@ -89,6 +101,9 @@ fit$validation$fit
 #> 
 #> $metrics$valid_population
 #> [1] TRUE
+#> 
+#> $metrics$lambda_identifiability
+#> character(0)
 #> 
 #> $metrics$biology
 #> $metrics$biology$passes
@@ -117,7 +132,7 @@ fit$validation$fit
 #> [1] 0.09746108
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704801e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -127,10 +142,10 @@ fit$validation$fit
 #> 
 #> $identity
 #> $identity$target
-#> [1] "926611f6049fd88dbd16e4aa4bb5a24b"
+#> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "7459c22d1102869eeae932f6f18cec4b"
+#> [1] "b77459af55613d533bb83e3e6b1a97d6"
 #> 
 #> 
 #> $version
@@ -154,15 +169,29 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-10-16 03:22:01 UTC"
+#> [1] "2026-12-09 07:52:33 UTC"
 #> 
 #> $payload_id
-#> [1] "b4c8b3baace5b662631be554ac21a02c"
+#> [1] "312ea2580bf52db833f47e33c464d195"
+fit$fit$diagnostics$optimisation$newton[
+  c("steps", "stopped", "max_gradient_before", "max_gradient_after")
+]
+#> $steps
+#> [1] 2
+#> 
+#> $stopped
+#> [1] "target"
+#> 
+#> $max_gradient_before
+#> [1] 0.005092769
+#> 
+#> $max_gradient_after
+#> [1] 7.327638e-12
 ```
 
-The optimiser can return convergence code zero while the maximum
-gradient still exceeds the default tolerance of `0.001`. Inspect the
-recorded metrics. If needed, continue from the stored optimum with a
+Inspect the recorded metrics. The Newton steps should leave a maximum
+gradient far below the tolerance. If the check still fails, for example
+after changing the model, continue from the stored optimum with a
 tighter relative objective tolerance for the optimiser, keeping the same
 model and diagnostic threshold. This example checks after each pass,
 allows up to three further passes, and stops if the checks still fail;

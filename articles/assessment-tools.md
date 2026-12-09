@@ -15,11 +15,10 @@ its OSA residual dispersion with a reference value of one.
 ## The dataset-level OSA figure
 
 Start with the bundled Opakapaka optimum. Reading it does not optimise
-or sample. This legacy optimum is retained for comparison with the
-numerical reference; the [fit-review
+or sample. The [fit-review
 article](https://n-ducharmebarth-noaa.github.io/opal/articles/opakapaka-fit-review.md)
-explains its remaining gradient. An observation diagnostic can be
-inspected even when a fit check fails.
+reviews its fit checks. An observation diagnostic can be inspected even
+when a fit check fails.
 
 ``` r
 
@@ -176,10 +175,10 @@ opal_diagnose(assessment)
     [1] 0
 
     $metrics$max_harvest
-    [1] 0.007761073
+    [1] 0.007761013
 
     $metrics$max_relative_catch_error
-    [1] 5.636512e-11
+    [1] 5.636472e-11
 
 A passing fit requires convergence, the gradient and Hessian checks,
 parameter bounds, and biological feasibility. The latter includes
@@ -195,6 +194,53 @@ divergences, and tree depth. Failures retain their chain, iteration, and
 reason. Marginal draws that omit random effects cannot pass the full
 biological posterior check. Old validation records become stale when the
 validation contract changes.
+
+### Observation-specific composition bins
+
+Each composition observation may have its own contiguous bins. Supply
+long data with `bin_lower`, `bin_upper`, and `count`, or a list of wide
+tables whose bin column names are lower edges (with `lf_upper_edge` or
+`wf_upper_edge` for their final upper edges). Counts stay in their
+observed bins; fixed matrices map model predictions to each distinct
+scheme.
+
+For example, these illustrative observations use coarse bins in the
+first year and the native length bins in the second year, for one
+fishery:
+
+``` r
+
+coarse_lf <- data.frame(
+  fishery = 1L,
+  year = c(2001L, 2001L, 2002L, 2002L, 2002L),
+  month = 1L,
+  ts = c(1L, 1L, 2L, 2L, 2L),
+  bin_lower = c(20, 60, 20, 40, 60),
+  bin_upper = c(60, 80, 40, 60, 80),
+  count = c(85, 35, 20, 60, 40)
+)
+coarse_data <- prep_lf_data(inputs$data, coarse_lf, lf_tails = "accumulate")
+coarse_fit <- opal_fit(opal_obj(coarse_data, inputs$parameters, inputs$map))
+plot_composition(coarse_fit, type = "lf", scale = "auto")
+```
+
+![](assessment-tools_files/figure-html/mixed-composition-bins-1.png)
+
+The default `"accumulate"` treats the first and last observed bins as
+minus and plus groups. Use `"truncate"` when sampling excluded fish
+outside the observed range; predictions are then conditional on that
+range. The plot uses density for unequal bin widths, dividing each
+proportion by its bin width. Choose `scale = "proportion"` to display
+bin probabilities instead.
+
+Length edges must coincide with model length edges within `lf_edge_tol`.
+Otherwise preparation stops: check lower-edge labels and units, or use a
+finer model grid. `lf_allow_misaligned = TRUE` permits
+proportional-overlap splits with a warning. Changing the model grid also
+changes the `mean(len_mid)`/`sd(len_mid)` selectivity scaling, so
+`par_sel` values are not transferable between grids. Weight edges
+generally do not align after the length–weight conversion, and
+overlap-based rebinning remains allowed.
 
 ### Other composition distributions
 
@@ -248,6 +294,73 @@ plot_composition(assessment, type = "lf", fishery = 1)
 Figure 3: Observed length-composition proportions and fitted
 probabilities for the first fishery in the simulated example.
 
+### Likelihood lambdas
+
+SS3 control files often weight likelihood components with lambdas, or
+switch a fleet’s data off with a lambda of 0. opal does the same through
+`data$lambdas`, a list whose entries all default to 1:
+
+- `cpue`: one value, or one per index;
+- `lf` and `wf`: one value, or one per fleet (a fleet that mixes bin
+  schemes still has a single lambda);
+- `rec`, `init_rec`, `prior` and `penalty`: one value each.
+
+To drop the length compositions of fishery 2 from the simulated
+assessment:
+
+``` r
+
+lf_lambda <- rep(1, inputs$data$n_fishery)
+lf_lambda[2] <- 0
+weighted <- opal_update(assessment, lambdas = list(lf = lf_lambda))
+report <- opal_report(opal_build(weighted))
+terms <- c("lp_prior", "lp_penalty", "lp_rec", "lp_init_rec",
+           "lp_cpue", "lp_lf", "lp_wf")
+data.frame(raw = vapply(report[terms], sum, numeric(1)),
+           weighted = vapply(report[paste0(terms, "_w")], sum, numeric(1)))
+```
+
+                         raw     weighted
+    lp_prior     -0.28503427  -0.28503427
+    lp_penalty    0.00000000   0.00000000
+    lp_rec        0.03177362   0.03177362
+    lp_init_rec   0.00000000   0.00000000
+    lp_cpue     -32.14982164 -32.14982164
+    lp_lf       129.36440295  63.74266535
+    lp_wf       143.56411922 143.56411922
+
+The report keeps the raw terms (`lp_lf` and the rest) and adds the
+weighted terms (`lp_lf_w` and the rest) and the resolved `lambdas`.
+`opal_update(lambdas = ...)` clears any fit, because the objective has
+changed. `removal_switch_f` is the broader switch: it removes a fleet’s
+length and weight compositions together, whereas `lf` and `wf` lambdas
+act on one data type each.
+
+Priors can be switched off too. The `prior` lambda scales the whole
+prior term, and
+[`opal_set_prior_lambda()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_set_prior_lambda.md)
+sets a lambda for one prior block or for a single element of it, such as
+one `par_sel` cell. SS3 only evaluates priors on estimated parameters;
+`data$lambdas$prior_mapped_only <- TRUE` does the same by dropping prior
+terms for elements the map fixes. It changes the reported prior and
+objective, not the estimates. The model function cannot see the map, so
+the flag only applies when the model is built from an `opal_obj`;
+[`opal_model()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_model.md)
+warns if it is set on a model built directly with `RTMB::MakeADFun()`.
+
+Lambdas other than 0 and 1 temper the objective.
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md)
+warns that the posterior is tempered, and
+[`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+warns that the residuals are affected. OSA rows from a fleet with a
+lambda of 0 are kept, with the reason `"lambda = 0"`. A fit check warns
+when a lambda of 0 leaves an estimated parameter without data, for
+example an index’s catchability. Lambdas cannot change between
+estimation phases, and opal has no automatic data weighting. The Indian
+Ocean yellowfin article
+([`vignette("io-yft-ss3-comparison", package = "opal")`](https://n-ducharmebarth-noaa.github.io/opal/articles/io-yft-ss3-comparison.md))
+uses lambdas to match an SS3 configuration.
+
 ## Posterior analysis
 
 The bundled simulated posterior was generated with four chains, 1,000
@@ -286,9 +399,9 @@ knitr::kable(sampled$validation$mcmc$metrics$parameters, digits = 3)
 
 | variable        |  rhat | ess_bulk | ess_tail |
 |:----------------|------:|---------:|---------:|
-| log_B0          | 1.000 | 4087.463 | 3059.671 |
-| log_cpue_q\[1\] | 1.000 | 3882.720 | 2788.743 |
-| log_cpue_q\[2\] | 1.001 | 5052.341 | 3327.968 |
+| log_B0          | 1.001 | 3129.214 | 2585.671 |
+| log_cpue_q\[1\] | 1.001 | 3942.172 | 2831.586 |
+| log_cpue_q\[2\] | 1.001 | 3838.756 | 3207.407 |
 
 ``` r
 
@@ -319,9 +432,9 @@ knitr::kable(posterior$parameters, digits = 3)
 
 | quantity  | element |   mean |    sd | q0.025 | q0.500 | q0.975 | parameter       |
 |:----------|--------:|-------:|------:|-------:|-------:|-------:|:----------------|
-| parameter |       1 | 11.476 | 0.280 | 10.953 | 11.467 | 12.041 | log_B0          |
-| parameter |       2 | -0.234 | 0.026 | -0.285 | -0.234 | -0.183 | log_cpue_q\[1\] |
-| parameter |       3 |  0.176 | 0.026 |  0.125 |  0.176 |  0.228 | log_cpue_q\[2\] |
+| parameter |       1 | 11.474 | 0.288 | 10.926 | 11.471 | 12.046 | log_B0          |
+| parameter |       2 | -0.235 | 0.026 | -0.286 | -0.235 | -0.185 | log_cpue_q\[1\] |
+| parameter |       3 |  0.176 | 0.026 |  0.125 |  0.176 |  0.227 | log_cpue_q\[2\] |
 
 ``` r
 
@@ -440,7 +553,7 @@ knitr::kable(opal_derived(assessment, "msy")$draws, digits = 3)
 
 | iteration | chain | draw | msy | b_msy | r_msy | u_msy | depletion_msy | terminal_b_bmsy | at_upper_bound | resolved |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|:---|
-| NA | NA | 1 | 2123.869 | 27020.71 | 3509.737 | 0.16 | 0.285 | 3.329 | FALSE | TRUE |
+| NA | NA | 1 | 2123.885 | 27020.91 | 3509.763 | 0.16 | 0.285 | 3.329 | FALSE | TRUE |
 
 `u_msy` is a scalar **seasonal harvest intensity**, not an instantaneous
 annual fishing mortality. Fleet/age harvest fractions are
@@ -462,12 +575,12 @@ knitr::kable(head(msy$draws), digits = 3)
 
 |  | iteration | chain | draw | msy | b_msy | r_msy | u_msy | depletion_msy | terminal_b_bmsy | at_upper_bound | resolved |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|:---|
-| 1 | 1001 | 1 | 1 | 2288.590 | 29116.36 | 3781.941 | 0.16 | 0.285 | 3.342 | FALSE | TRUE |
-| 101 | 1101 | 1 | 101 | 1866.202 | 23742.57 | 3083.936 | 0.16 | 0.285 | 3.303 | FALSE | TRUE |
-| 201 | 1201 | 1 | 201 | 2429.690 | 30911.48 | 4015.111 | 0.16 | 0.285 | 3.352 | FALSE | TRUE |
-| 301 | 1301 | 1 | 301 | 2227.596 | 28340.37 | 3681.148 | 0.16 | 0.285 | 3.337 | FALSE | TRUE |
-| 401 | 1401 | 1 | 401 | 1780.616 | 22653.70 | 2942.503 | 0.16 | 0.285 | 3.293 | FALSE | TRUE |
-| 501 | 1501 | 1 | 501 | 1491.058 | 18969.84 | 2464.004 | 0.16 | 0.285 | 3.251 | FALSE | TRUE |
+| 1 | 1001 | 1 | 1 | 2024.527 | 25756.85 | 3345.572 | 0.16 | 0.285 | 3.320 | FALSE | TRUE |
+| 101 | 1101 | 1 | 101 | 2019.004 | 25686.58 | 3336.445 | 0.16 | 0.285 | 3.319 | FALSE | TRUE |
+| 201 | 1201 | 1 | 201 | 2545.514 | 32385.04 | 4206.512 | 0.16 | 0.285 | 3.359 | FALSE | TRUE |
+| 301 | 1301 | 1 | 301 | 2303.533 | 29306.47 | 3806.635 | 0.16 | 0.285 | 3.343 | FALSE | TRUE |
+| 401 | 1401 | 1 | 401 | 1980.655 | 25198.68 | 3273.071 | 0.16 | 0.285 | 3.316 | FALSE | TRUE |
+| 501 | 1501 | 1 | 501 | 4072.951 | 51817.71 | 6730.634 | 0.16 | 0.285 | 3.416 | FALSE | TRUE |
 
 ``` r
 

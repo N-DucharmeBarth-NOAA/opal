@@ -67,7 +67,8 @@ to the assessment. After sampling, inspect `x$validation$mcmc` and
 previously checked, passing posterior.
 [`opal_as_tmbfit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_as_tmbfit.md)
 exposes the selected samples to SparseNUTS plotting and diagnostic
-tools.
+tools. Non-unit likelihood or prior lambdas temper the posterior and are
+reported with a warning.
 
 ## See also
 
@@ -76,12 +77,18 @@ Other assessment workflow:
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
+[`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_derived.md),
 [`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_example_inputs.md),
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md),
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md),
 [`opal_io`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md),
+[`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_par_index.md),
+[`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phase_records.md),
+[`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phases.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_posterior.md),
 [`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_project.md),
 [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_report.md),

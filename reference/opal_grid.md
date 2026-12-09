@@ -37,7 +37,7 @@ opal_grid(x, scenarios, directory = NULL, resume = TRUE, fit_args = list())
 An `opal_grid` list with `models`, `summary`, and `settings`. Every
 scenario is retained, including failures. `passes` uses the full fit
 check, not just the optimiser code. Checkpoint identities include the
-scientific configuration and fitting controls.
+scientific configuration and fitting controls, including the phase plan.
 
 ## See also
 

@@ -18,7 +18,9 @@ opal_update(
   control,
   makeadfun_args,
   priors,
-  metadata
+  metadata,
+  lambdas,
+  phases
 )
 ```
 
@@ -41,18 +43,28 @@ opal_update(
 
   Named metadata to merge.
 
+- lambdas:
+
+  Optional replacement for `data$lambdas`.
+
+- phases:
+
+  Optional replacement for the phased-estimation setting, as in
+  [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md);
+  `NULL` removes it.
+
 ## Value
 
 An updated `opal_obj`; the input object is not modified.
 
 ## Details
 
-Changes to data, priors, parameters, maps, random effects, bounds, or
-RTMB construction settings clear dependent fits, posteriors,
+Changes to data, priors, lambdas, parameters, maps, random effects,
+bounds, or RTMB construction settings clear dependent fits, posteriors,
 diagnostics, and projections. Metadata is merged, and optimiser controls
-can change without invalidating results. A supplied map is retained
-unless explicitly replaced; check its dimensions when changing parameter
-structure.
+and `phases` can change without invalidating results. A supplied map is
+retained unless explicitly replaced; check its dimensions when changing
+parameter structure.
 
 ## See also
 
@@ -61,13 +73,19 @@ Other assessment workflow:
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
+[`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_derived.md),
 [`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_example_inputs.md),
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md),
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md),
 [`opal_io`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md),
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md),
+[`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_par_index.md),
+[`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phase_records.md),
+[`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phases.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_posterior.md),
 [`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_project.md),
 [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_report.md)

@@ -6,11 +6,17 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>Review an Opakapaka Fit • opal</title>
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
+  window.MathJax = {
+    chtml: {
+      fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
+    }
+  };
+</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
-<script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.4.10/font.css" rel="stylesheet">
-<link href="../deps/Fira_Code-0.4.10/font.css" rel="stylesheet">
-<link href="../deps/Montserrat-0.4.10/font.css" rel="stylesheet">
+<script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.5.0/font.css" rel="stylesheet">
+<link href="../deps/Fira_Code-0.5.0/font.css" rel="stylesheet">
+<link href="../deps/Montserrat-0.5.0/font.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><script src="opakapaka-fit-review_files/libs/quarto-html/popper.min.js"></script><script src="opakapaka-fit-review_files/libs/quarto-html/tippy.umd.min.js"></script><link href="opakapaka-fit-review_files/libs/quarto-html/tippy.css" rel="stylesheet">
@@ -26,7 +32,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -42,8 +48,10 @@
 <li><a class="dropdown-item" href="../articles/quickstart.html">Quickstart Guide</a></li>
     <li><a class="dropdown-item" href="../articles/opakapaka-fit-review.html">Review an Opakapaka Fit</a></li>
     <li><a class="dropdown-item" href="../articles/assessment-tools.html">Assessment diagnostics and sensitivity analyses</a></li>
+    <li><a class="dropdown-item" href="../articles/phased-estimation.html">Phased Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/seasonal-cpue-impact.html">Seasonal CPUE correction: impact and rebuilding saved fits</a></li>
     <li><a class="dropdown-item" href="../articles/projections.html">Project a saved assessment</a></li>
+    <li><a class="dropdown-item" href="../articles/io-yft-ss3-comparison.html">Indian Ocean yellowfin tuna: Cross model comparison with simulated truth and Stock Synthesis estimation model</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -139,7 +147,7 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $maximum_gradient</span></span>
-<span><span class="co">#&gt; [1] 0.003773483</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 1.220261e-11</span></span></code></pre></div>
 </div>
 <p>Refresh the reusable fit checks with <code><a href="../reference/opal_check.html">opal_check()</a></code>. The stage remains <code>fitted</code> whether checks pass or fail; inspect the validation record before interpreting the assessment.</p>
 <div class="cell">
@@ -150,7 +158,13 @@
 <span><span class="co">#&gt; [1] 0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $max_gradient</span></span>
-<span><span class="co">#&gt; [1] 0.003773483</span></span>
+<span><span class="co">#&gt; [1] 1.220261e-11</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $max_gradient_kkt</span></span>
+<span><span class="co">#&gt; [1] 1.220261e-11</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $kkt_masked</span></span>
+<span><span class="co">#&gt; character(0)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $positive_hessian</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span>
@@ -160,6 +174,9 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $valid_population</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $lambda_identifiability</span></span>
+<span><span class="co">#&gt; character(0)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $biology</span></span>
 <span><span class="co">#&gt; $biology$passes</span></span>
@@ -185,22 +202,44 @@
 <span><span class="co">#&gt; [1] 0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $biology$metrics$max_harvest</span></span>
-<span><span class="co">#&gt; [1] 0.09746102</span></span>
+<span><span class="co">#&gt; [1] 0.09746108</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $biology$metrics$max_relative_catch_error</span></span>
-<span><span class="co">#&gt; [1] 6.704798e-10</span></span>
+<span><span class="co">#&gt; [1] 6.704801e-10</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="co">#&gt; &lt;opal_obj&gt; fitted</span></span>
 <span><span class="co">#&gt; Active parameters: 127 </span></span>
 <span><span class="co">#&gt; Objective: 1832.412 </span></span>
-<span><span class="co">#&gt; Fit check: failed  | MCMC check: not run</span></span></code></pre></div>
+<span><span class="co">#&gt; Fit check: passed  | MCMC check: not run</span></span></code></pre></div>
 </div>
-<p>The bundled legacy fit’s maximum gradient can exceed the default <code>0.001</code> tolerance even with optimiser convergence code zero. That is a failed diagnostic check, not a read or migration failure. This review preserves the saved point; the <a href="quickstart.html">Quickstart</a> and <a href="projections.html">projection guide</a> demonstrate bounded continuation from that point before using a fit that passes the checks.</p>
+<p>The bundled fit was polished with Newton steps after two optimiser passes, so its maximum gradient is far below the default <code>0.001</code> tolerance. A fit’s maximum gradient can exceed the tolerance even with optimiser convergence code zero. That is a failed diagnostic check, not a read or migration failure; the <a href="quickstart.html">Quickstart</a> and <a href="projections.html">projection guide</a> demonstrate Newton steps and bounded continuation before using a fit that passes the checks.</p>
+</section><section class="level2"><h3 id="is-this-the-best-minimum">Is this the best minimum?<a class="anchor" aria-label="anchor" href="#is-this-the-best-minimum"></a>
+</h3>
+<p>A fit that passes its checks is a proper local minimum, not necessarily the best one. <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> fits the model from several starts and groups the end points into minima. Here it runs the quickstart model from the default start and seven jittered starts (the seeds and scale of opal’s timing benchmark). The objective is the negative log-likelihood (with priors and penalties), so smaller is better.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">inputs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opaka_quickstart_inputs.html">opaka_quickstart_inputs</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">inputs</span><span class="op">$</span><span class="va">data</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">map</span><span class="op">)</span></span>
+<span><span class="va">starts</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_jitter.html">opal_jitter</a></span><span class="op">(</span><span class="va">assessment</span>, n <span class="op">=</span> <span class="fl">7L</span>, seed <span class="op">=</span> <span class="fl">174L</span><span class="op">)</span></span>
+<span><span class="va">ms</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_multistart.html">opal_multistart</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="va">starts</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span>, keep <span class="op">=</span> <span class="st">"minima"</span>,</span>
+<span>                      summarise <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">f</span><span class="op">)</span> <span class="op">{</span></span>
+<span>                        <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>log_B0 <span class="op">=</span> <span class="va">f</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">opt</span><span class="op">$</span><span class="va">par</span><span class="op">[[</span><span class="st">"log_B0"</span><span class="op">]</span><span class="op">]</span>,</span>
+<span>                          final_depletion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_report.html">opal_report</a></span><span class="op">(</span><span class="va">f</span><span class="op">)</span><span class="op">$</span><span class="va">static_depletion_y</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span>                      <span class="op">}</span><span class="op">)</span></span>
+<span><span class="va">ms</span><span class="op">$</span><span class="va">minima</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"minimum"</span>, <span class="st">"objective"</span>, <span class="st">"n_starts"</span>, <span class="st">"delta"</span>, <span class="st">"check_passed"</span>,</span>
+<span>              <span class="st">"log_B0"</span>, <span class="st">"final_depletion"</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="co">#&gt;   minimum objective n_starts     delta check_passed   log_B0 final_depletion</span></span>
+<span><span class="co">#&gt; 1       1  1831.669        1 0.0000000         TRUE 8.419435       0.6837257</span></span>
+<span><span class="co">#&gt; 2       2  1832.412        7 0.7431127         TRUE 8.411625       0.6815881</span></span></code></pre></div>
+</div>
+<p>The 8 starts (the default and seven jitters) end in 2 minima. The better one, with objective 1831.669, is reached from 1 of them (jitter_1); the other 7, including the default start, end at 1832.412. Both pass <code><a href="../reference/opal_check.html">opal_check()</a></code>. The bundled fit is at the second: its objective is 1832.412, worse by 0.743 than the best one found.</p>
+<p>The two minima differ mainly in one selectivity parameter, par_sel[1, 2] (-2.759 at the better minimum, -2.178 at the other). <code>opt$par</code> lists it as par_sel[2], and <code><a href="../reference/opal_par_index.html">opal_par_index()</a></code> maps that name to element par_sel[1, 2] of the <code>par_sel</code> matrix. The minima barely differ in derived quantities: final depletion is 0.6837 at the better minimum and 0.6816 at the other.</p>
+<p>opal keeps the bundled fit, and the reference values that the tests compare against, at the default start’s minimum on purpose: the quickstart, the guides and the stored results then agree with what <code><a href="../reference/opal_fit.html">opal_fit()</a></code> gives from the default start. Treat this as an example of what <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> is for. For your own model, run it from several jittered starts before settling on a fit, and compare the minima it finds (see <code><a href="../reference/opal_multistart.html">?opal_multistart</a></code> and <code><a href="../reference/opal_jitter.html">?opal_jitter</a></code>).</p>
 </section><section class="level2"><h3 id="continue-and-save-the-assessment">Continue and save the assessment<a class="anchor" aria-label="anchor" href="#continue-and-save-the-assessment"></a>
 </h3>
 <p>Metadata changes preserve the fitted result. Configuration changes through <code><a href="../reference/opal_update.html">opal_update()</a></code> clear dependent results so that another fit or sampler run cannot accidentally use stale outputs.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_update.html">opal_update</a></span><span class="op">(</span><span class="va">fit</span>, metadata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>label <span class="op">=</span> <span class="st">"Reviewed baseline"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".rds"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/opal_io.html">opal_save</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">path</span><span class="op">)</span></span>
@@ -305,7 +344,7 @@
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.1.</p>
 </div>
 
     </footer>

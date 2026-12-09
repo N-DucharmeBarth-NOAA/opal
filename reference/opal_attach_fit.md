@@ -8,7 +8,13 @@ before retaining the point. For ordinary optimisation, use
 ## Usage
 
 ``` r
-opal_attach_fit(x, opt, check = TRUE, check_args = list())
+opal_attach_fit(
+  x,
+  opt,
+  check = TRUE,
+  check_args = list(),
+  diagnostics = list()
+)
 ```
 
 ## Arguments
@@ -30,6 +36,18 @@ opal_attach_fit(x, opt, check = TRUE, check_args = list())
   Named arguments passed to
   [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md).
 
+- diagnostics:
+
+  Named list of portable optimisation diagnostics stored as
+  `x$fit$diagnostics`, replacing any held by `x`. The default
+  [`list()`](https://rdrr.io/r/base/list.html) stores none.
+  [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md)
+  stores its record here under `optimisation` (`n_passes`, `passes` and,
+  when they apply, `start` and `newton`); custom-optimiser workflows can
+  record timings, gradients or multi-start results the same way instead
+  of in provenance metadata. Diagnostics are not part of the fit
+  identity.
+
 ## Value
 
 A fitted `opal_obj`.
@@ -40,13 +58,19 @@ Other assessment workflow:
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
+[`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_derived.md),
 [`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_example_inputs.md),
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md),
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md),
 [`opal_io`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md),
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md),
+[`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_par_index.md),
+[`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phase_records.md),
+[`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phases.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_posterior.md),
 [`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_project.md),
 [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_report.md),
@@ -57,12 +81,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit runtime identity differs because it was serialized under a different R version; verifying by rebuild.
-#> Warning: The saved fit runtime identity differs because it was serialized under a different R version; verifying by rebuild.
-#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.0.4; the current version is 0.1.1.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.0.
 # Reattach the already verified optimum; no optimisation is performed.
 assessment <- opal_attach_fit(assessment, assessment$fit$opt, check = FALSE)
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 ```

@@ -24,15 +24,18 @@ summary(assessment)
     <opal_obj> fitted
     Active parameters: 127
     Objective: 1832.412
-    Fit check: failed  | MCMC check: not run 
+    Fit check: passed  | MCMC check: not run 
 
-The saved fit may pass the optimiser’s stopping rule while missing
-Opal’s stricter gradient check. Continue optimisation from the saved
-point when needed, with the same model and diagnostic threshold. Tighten
-the optimiser’s relative objective tolerance so that it does not stop
-before the gradient check passes. Check after each pass, allowing at
-most three; this example stops if the checks still fail. Reading alone
-never refits a model.
+The saved fit was polished with Newton steps after the optimiser
+stopped, so it passes Opal’s gradient check with a wide margin and the
+loop below does not refit. A saved fit can pass the optimiser’s stopping
+rule while missing the stricter gradient check, for example one saved by
+an earlier version. Then continue optimisation from the saved point,
+with the same model and diagnostic threshold, and tighten the
+optimiser’s relative objective tolerance so that it does not stop before
+the gradient check passes. Check after each pass, allowing at most
+three; this example stops if the checks still fail. Reading alone never
+refits a model.
 
 ``` r
 

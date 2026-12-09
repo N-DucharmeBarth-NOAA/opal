@@ -52,11 +52,6 @@ A `ggplot2` object.
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit runtime identity differs because it was serialized under a different R version; verifying by rebuild.
-#> Warning: The saved fit runtime identity differs because it was serialized under a different R version; verifying by rebuild.
-#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.0.4; the current version is 0.1.1.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.0.
 plot_biomass_spawning(assessment, relative = FALSE, labels = "Baseline")
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 ```

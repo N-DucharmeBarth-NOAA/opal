@@ -60,6 +60,18 @@ original fit is the reference; a negative objective difference indicates
 that a conditional fit improved on it. Failed points are never
 interpolated.
 
+The conditional fits are comparable with the original fit:
+
+- With `lambdas$prior_mapped_only = TRUE`, prior weights are resolved
+  once against the original map, so the profiled element keeps its prior
+  and the objective difference is 0 at the fitted value. Fixing the
+  profiled element does not remove its prior.
+
+- Profile fits use a single phase: the phase plan of `x` (see
+  [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md))
+  is not used, since it would name an element that the conditional map
+  fixes. Each conditional fit starts from the fitted values of `x`.
+
 ## See also
 
 Other assessment sensitivity:

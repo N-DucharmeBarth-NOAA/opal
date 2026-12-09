@@ -29,7 +29,10 @@ opal_fit(
   optimizer = "nlminb",
   n_passes = 2L,
   check = TRUE,
-  check_args = list()
+  check_args = list(),
+  newton_steps = 0L,
+  verbose = getOption("opal.verbose", 0L),
+  start = NULL
 )
 ```
 
@@ -110,6 +113,25 @@ opal_fit(
   Named arguments passed to
   [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md).
 
+- newton_steps:
+
+  Maximum number of Newton steps after the last pass, for an `opal_obj`
+  with fixed effects only. The default `0` takes none. See Details.
+
+- verbose:
+
+  Progress output for an `opal_obj`: `0` (silent), `1` (one line per
+  step) or `2` (also the optimiser traces); `TRUE` and `FALSE` are `1`
+  and `0`. Defaults to `getOption("opal.verbose", 0L)`. See Details.
+
+- start:
+
+  Optional starting point for an `opal_obj`: a named numeric vector
+  matching `opal_rtmb(data)$par`, or a named list of one such vector
+  (e.g. from
+  [`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md)).
+  See Details.
+
 ## Value
 
 With an `opal_obj`, an updated `opal_obj`. Legacy constructor calls
@@ -120,7 +142,7 @@ to migrate them.
 ## Details
 
 For the object workflow, use
-`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list())`.
+`opal_fit(assessment, n_passes = 2L, control = NULL, check = TRUE, check_args = list(), newton_steps = 0L, verbose = getOption("opal.verbose", 0L), start = NULL)`.
 Configuration comes from the object; change bounds, maps, or metadata
 with
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_update.md).
@@ -136,6 +158,121 @@ apply only to that interface. New custom-optimiser workflows should use
 Convert an existing legacy fit with
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md).
 
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) stops when the
+relative change in the objective is small, which can leave a maximum
+gradient above the
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md)
+tolerance, and where it stops can depend on rounding and so on the
+computer. With `newton_steps > 0`, Newton steps using RTMB's exact
+Hessian continue from the last pass until the maximum absolute gradient
+is below `1e-8`, for at most `newton_steps` steps. Parameters at a bound
+with the gradient pointing outward are held there, steps stay inside the
+bounds, and a step is halved until the objective does not rise, so the
+result is never worse than the last pass. The steps stop early, keeping
+the last accepted point, if the Hessian is not positive definite. They
+need a fixed-effect model: with random effects the last pass is kept
+unchanged, with a warning. The record is stored in
+`assessment$fit$diagnostics$optimisation$newton`.
+
+`verbose` reports progress through
+[`message()`](https://rdrr.io/r/base/message.html), so
+[`suppressMessages()`](https://rdrr.io/r/base/message.html) silences it.
+At `1`, one line per [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
+pass (objective, convergence code, maximum absolute gradient,
+iterations, elapsed time), one for the Newton polish when
+`newton_steps > 0` (steps, maximum gradient before and after, why it
+stopped), and a final line with the total time and the
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md)
+result. At `2`, also [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)'s
+iteration trace (`trace = 1`, unless `control` sets `trace`) and, for
+models with random effects, RTMB's inner-optimisation output. The level
+is a display setting only: it is not stored on the object and does not
+change the optimiser's path, so the result is the same at every level.
+Set a session default with `options(opal.verbose = 1)`.
+
+`start` starts the first pass from another point, such as one from
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md),
+without changing the assessment: the fit is attached to `assessment`
+itself, so its `parameters`, target identity and RTMB tape are those of
+the canonical object and fits from different starts can be compared
+directly. Give a named vector matching `opal_rtmb(assessment)$par`
+(names and length), finite and inside `assessment$bounds`, or a list of
+one such vector, e.g. `starts["jitter_1"]`, whose name is kept as the
+start's label. The start is recorded in
+`assessment$fit$diagnostics$optimisation$start` (`label` and `par`).
+Without `start`, the first pass starts from the object's starting values
+(or, for a fitted object, its stored optimum), as before.
+
+The optimisation record `assessment$fit$diagnostics$optimisation` holds
+`n_passes`, the [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) result
+of each pass (`passes`), the supplied start (`start`) and the Newton
+record (`newton`) when they apply, and, at the final point, the gradient
+named like `assessment$fit$opt$par` (`gradient`), its maximum absolute
+value (`max_gradient`), the maximum over parameters not held at a bound
+(`max_gradient_kkt`) and the names of the held parameters
+(`kkt_masked`), as in
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md)'s
+metrics. Objects fitted with older versions of opal lack the last four.
+
+With `phases` set on the object (see
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md))
+and more than one phase, the phases are fitted in turn. Each phase
+before the last runs `n_passes`
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) passes, with the same
+`control`, on the elements free in that phase, holding the others at
+their current values (the starting values, or `start`, then the previous
+phase's estimates); its objective is the full objective with the held
+elements fixed. The last phase estimates every element the map
+estimates, starting where the previous phase ended, and is followed by
+the Newton polish, attachment and
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md)
+as in a one-phase fit, so `passes`, `newton` and the gradient fields are
+those of the last phase and the final point. The record then also holds
+`phases`, one entry per phase: `phase`, the parameters with any element
+free (`free`), the number of free active parameters (`n_free`), the full
+parameter vector at the end of the phase's passes, named like
+`assessment$fit$opt$par`, with the held elements at their held values
+(`par`, before any Newton polish), a logical vector of the same length
+and names that is `TRUE` where the element was free in the phase
+(`active`), its `passes` (whose `par` holds the free elements only, in
+order), its `objective`, `max_gradient`, `max_gradient_kkt` and
+`kkt_masked` at the end of its passes (before any Newton polish), and
+its `elapsed` times (`build`, building the phase's objective; `passes`;
+`total`). At `verbose >= 1` a line names each phase's free parameters.
+With one phase (`phases` `NULL`,
+[`list()`](https://rdrr.io/r/base/list.html) or all ones) the fit and
+its record are as without `phases`.
+
+Random-effect parameters are estimated only in the last phase, where the
+fit uses the Laplace approximation as a one-phase fit does. In earlier
+phases they are held at the object's values (the starting values, e.g.
+zero deviations, or a fitted object's), so those phases are fixed-effect
+fits and their `objective` is the joint objective at the held random
+effects, not the Laplace marginal of the last phase. Put parameters that
+the random effects' distribution depends on (such as `log_sigma_r` for
+`rdev_y`) in the last phase with the random effects. In an earlier phase
+they would be estimated from the held deviations and whatever else uses
+them (in opal, the recruitment bias correction and fixed-effect
+deviations such as `init_rdev_a`), not from the variability of the
+random effects; with nothing else informing them they go to their lower
+bound. With random effects, `par` and `active` cover the fixed effects
+only, like `assessment$fit$opt$par`, and the last phase's gradient
+fields are those of the final point.
+
+Elapsed times in seconds are stored in
+`assessment$fit$diagnostics$optimisation$elapsed`: `build`, everything
+before the first pass (applying `control`,
+[`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md)
+and building the RTMB objective); `passes`, one per
+[`nlminb()`](https://rdrr.io/r/stats/nlminb.html) pass; and `total`,
+from the start of the call to the end of the Newton polish, so including
+`build`, any earlier phases, the passes and the polish. The Newton
+record has its own `elapsed`. Attaching the fit and
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md)
+run after the record is written and are not timed. Times depend on the
+computer and are not part of the fit's identity; objects fitted with
+older versions of opal lack them.
+
 ## See also
 
 Other assessment workflow:
@@ -143,12 +280,18 @@ Other assessment workflow:
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
+[`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_derived.md),
 [`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_example_inputs.md),
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md),
 [`opal_io`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md),
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md),
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md),
+[`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_par_index.md),
+[`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phase_records.md),
+[`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phases.md),
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_posterior.md),
 [`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_project.md),
 [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_report.md),
@@ -178,7 +321,13 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001041864
+#> [1] 0.005092769
+#> 
+#> $metrics$max_gradient_kkt
+#> [1] 0.005092769
+#> 
+#> $metrics$kkt_masked
+#> character(0)
 #> 
 #> $metrics$positive_hessian
 #> [1] TRUE
@@ -188,6 +337,9 @@ assessment$validation$fit
 #> 
 #> $metrics$valid_population
 #> [1] TRUE
+#> 
+#> $metrics$lambda_identifiability
+#> character(0)
 #> 
 #> $metrics$biology
 #> $metrics$biology$passes
@@ -213,10 +365,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746108
+#> [1] 0.09746117
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704801e-10
+#> [1] 6.704807e-10
 #> 
 #> 
 #> 
@@ -226,10 +378,10 @@ assessment$validation$fit
 #> 
 #> $identity
 #> $identity$target
-#> [1] "926611f6049fd88dbd16e4aa4bb5a24b"
+#> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "7459c22d1102869eeae932f6f18cec4b"
+#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
 #> 
 #> 
 #> $version
@@ -253,10 +405,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-10-16 03:19:30 UTC"
+#> [1] "2026-12-09 07:47:46 UTC"
 #> 
 #> $payload_id
-#> [1] "5a685bea625ab4097bae94a173a43b8c"
+#> [1] "ad12c22c3b86a01b113cceae6307d2b5"
 #> 
 # }
 ```

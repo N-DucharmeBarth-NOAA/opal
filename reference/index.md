@@ -11,6 +11,20 @@ Create, fit, sample, inspect, and save one portable assessment.
   : Build or access an Opal runtime objective
 - [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md)
   : Fit an Opal assessment
+- [`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md)
+  : Jittered starting values for an Opal fit
+- [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md)
+  : Fit an Opal assessment from several starting points
+- [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phases.md)
+  : Build a phased-estimation setting from parameter names
+- [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md)
+  [`print(`*`<opal_comparison>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md)
+  : Compare fitted assessments side by side
+- [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phase_records.md)
+  [`print(`*`<opal_phase_records>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phase_records.md)
+  : Phase records of a fit
+- [`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_par_index.md)
+  : Convert between estimated-parameter names and array elements
 - [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_update.md)
   : Update an Opal model configuration
 - [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md)
@@ -121,6 +135,10 @@ model.
   : Get default parameter bounds
 - [`get_priors()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_priors.md)
   : Get priors
+- [`get_lambdas()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_lambdas.md)
+  : Resolve likelihood-component lambdas
+- [`opal_set_prior_lambda()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_set_prior_lambda.md)
+  : Set a prior lambda
 - [`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
   : Prepare length composition data for model input
 - [`prep_wf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_wf_data.md)
@@ -163,8 +181,7 @@ runtime.
 - [`get_cpue_like()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_cpue_like.md)
   : CPUE index likelihood (multi-index)
 - [`get_growth()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_growth.md)
-  : Compute mean length-at-age using the Schnute parameterization of VB
-  growth
+  : Compute mean length-at-age
 - [`get_harvest_rate()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_harvest_rate.md)
   : Harvest rate calculation
 - [`get_initial_numbers()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_initial_numbers.md)
@@ -180,9 +197,9 @@ runtime.
 - [`get_recruitment_prior()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_recruitment_prior.md)
   : Recruitment prior
 - [`get_sd_at_age()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_sd_at_age.md)
-  : Compute SD of length-at-age from CV1 and CV2
+  : Compute SD of length-at-age
 - [`get_selectivity()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_selectivity.md)
-  : Compute selectivity-at-age from length-based selectivity curves
+  : Compute selectivity-at-age from parametric selectivity curves
 - [`get_unfished_init()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_unfished_init.md)
   : Compute unfished equilibrium quantities from natural mortality only
 - [`get_weight_at_length()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_weight_at_length.md)
@@ -226,6 +243,19 @@ Example inputs and numerical baseline datasets.
 
 - [`opaka_truth`](https://n-ducharmebarth-noaa.github.io/opal/reference/opaka_truth.md)
   : Opakapaka SS3 OM/EM truth and EM output (extracted)
+
+- [`io_yft_data`](https://n-ducharmebarth-noaa.github.io/opal/reference/io_yft_data.md)
+  : Indian Ocean yellowfin tuna (simulated) assessment data
+
+- [`io_yft_map`](https://n-ducharmebarth-noaa.github.io/opal/reference/io_yft_map.md)
+  : Indian Ocean yellowfin tuna (simulated) parameter map
+
+- [`io_yft_parameters`](https://n-ducharmebarth-noaa.github.io/opal/reference/io_yft_parameters.md)
+  : Indian Ocean yellowfin tuna (simulated) starting parameters
+
+- [`io_yft_reference`](https://n-ducharmebarth-noaa.github.io/opal/reference/io_yft_reference.md)
+  : Indian Ocean yellowfin tuna (simulated) SS3 and truth reference
+  values
 
 - [`opal_baseline`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_baseline.md)
   :
