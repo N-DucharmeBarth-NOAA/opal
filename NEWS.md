@@ -50,6 +50,16 @@
     differ only in `phases` no longer reuse each other's fit.
   - The timing A/B benchmark skips, and lists in its summary, cases whose
     data sets the BASE library lacks (e.g. `io_yft_*` in opal 0.1.1).
+  - `opal_profile()` with `lambdas$prior_mapped_only = TRUE` resolves the
+    prior weights once against the fitted model's map, so the profiled
+    element keeps its prior and the objective difference is 0 at the
+    fitted value (the conditional fits used to drop that prior).
+  - `opal_profile()` fits each profile point in a single phase, so profiling
+    a phased fit whose plan names the profiled parameter no longer fails.
+  - The `opal_from_fit()` error for legacy fits with unresolved
+    `prior_mapped_only` priors now gives a route that works: set the flag
+    to FALSE, re-save with `save_opal_fit()` and read with `opal_read()`
+    (editing the fit alone breaks its runtime identity).
 
 # opal 0.1.5
 

@@ -16,6 +16,17 @@
 #'   effect blocks cannot. Shared map elements are fixed together. The
 #'   original fit is the reference; a negative objective difference indicates
 #'   that a conditional fit improved on it. Failed points are never interpolated.
+#'
+#'   The conditional fits are comparable with the original fit:
+#'
+#'   * With `lambdas$prior_mapped_only = TRUE`, prior weights are resolved once
+#'     against the original map, so the profiled element keeps its prior and
+#'     the objective difference is 0 at the fitted value. Fixing the profiled
+#'     element does not remove its prior.
+#'   * Profile fits use a single phase: the phase plan of `x` (see
+#'     [opal_obj()]) is not used, since it would name an element that the
+#'     conditional map fixes. Each conditional fit starts from the fitted
+#'     values of `x`.
 #' @family assessment sensitivity
 #' @export
 opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile") {
@@ -37,13 +48,21 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   active <- which(names(x$fit$opt$par) == parameter)
   removed <- active[match(group, levels(mapping))]
   if (any(values < x$bounds$lower[removed] | values > x$bounds$upper[removed])) stop("Profile values lie outside the configured bounds.")
+  # Resolve mapped-only priors against the original map, not the conditional
+  # map, so the profiled element keeps its prior and objectives are comparable.
+  update <- list(phases = NULL)
+  if (isTRUE(get_lambdas(x$data)$prior_mapped_only) && length(x$data$priors)) {
+    update$data <- .opal_runtime_data(x$data, x$map, x$fit$parameters)
+  }
   fits <- vector("list", length(values)); table <- components <- vector("list", length(values))
   for (i in seq_along(values)) {
     attempt <- tryCatch({
       p <- x$fit$parameters; p[[parameter]][members] <- values[i]
       map <- x$map; mapping[members] <- NA; map[[parameter]] <- droplevels(mapping)
-      candidate <- opal_update(x, parameters = p, map = map,
-        bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed])))
+      # A phase plan would name the now fixed element; profile fits use one phase.
+      candidate <- do.call(opal_update, c(list(x, parameters = p, map = map,
+        bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed]))),
+        update))
       candidate <- opal_build(candidate)
       object <- opal_rtmb(candidate)
       if (!length(object$par)) {

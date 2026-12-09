@@ -248,6 +248,33 @@ test_that("legacy conversion refuses unresolved mapped-only priors", {
   expect_error(opal_from_fit(legacy), "legacy fits do not resolve")
 })
 
+test_that("the advised route converts a legacy fit with unresolved mapped-only priors", {
+  data <- make_opal_fit_data()
+  parameters <- make_opal_fit_parameters(data)
+  map <- make_opal_fit_map(parameters)
+  data$priors <- list(log_cpue_q = list(type = "normal", par1 = 2,
+    par2 = 1, index = which(names(parameters) == "log_cpue_q")))
+  data$lambdas <- list(prior_mapped_only = TRUE)
+  obj <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, data), parameters,
+    map = map, silent = TRUE))
+  opt <- list(par = obj$par, objective = suppressWarnings(obj$fn(obj$par)),
+              convergence = 0L)
+  legacy <- suppressWarnings(opal_fit(data, obj, opt, check = FALSE))
+  expect_error(opal_from_fit(legacy), "save_opal_fit\\(\\).*opal_read\\(\\)")
+  legacy$data$lambdas$prior_mapped_only <- FALSE
+  # The edit alone breaks the fit's runtime identity ...
+  expect_error(opal_from_fit(legacy), "modified")
+  # ... which saving refreshes; the read converts with the legacy objective.
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path))
+  save_opal_fit(legacy, path)
+  expect_no_warning(converted <- opal_read(path))
+  expect_s3_class(converted, "opal_obj")
+  expect_equal(converted$fit$opt$objective, opt$objective)
+  expect_equal(converted$build$objective, opt$objective)
+  expect_gt(opal_report(converted)$lp_prior, 0)
+})
+
 test_that("MCMC joint sampling resolves mapped-only priors", {
   x <- small_opal_object(random = TRUE)
   data <- x$data

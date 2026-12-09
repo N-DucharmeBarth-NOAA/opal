@@ -659,3 +659,17 @@ test_that("opal_phases() rejects invalid input", {
   expect_error(opal_phases(r, log_B0 = 2), "`rdev_y` can be free only in the last phase")
   expect_identical(opal_phases(r, rdev_y = 2)$rdev_y, rep(2L, length(r$parameters$rdev_y)))
 })
+
+test_that("profiles of a phased fit use one phase when the plan names the parameter", {
+  f <- phases_fixture()
+  x <- suppressWarnings(opal_fit(phases_obj(f, list(par_sel = sel_phase(f, 2))),
+                                 check = FALSE))
+  value <- x$fit$parameters$par_sel[1]
+  x <- opal_profile(x, "par_sel", value + c(0, 0.05))
+  result <- opal_derived(x, "profile")
+  expect_true(all(is.na(result$table$error)))
+  expect_equal(result$table$delta[1], 0, tolerance = 1e-6)
+  expect_null(result$fits[[1]]$phases)
+  expect_null(result$fits[[1]]$fit$diagnostics$optimisation$phases)
+  expect_identical(x$phases, list(par_sel = sel_phase(f, 2)))
+})

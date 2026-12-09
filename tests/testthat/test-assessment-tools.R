@@ -29,6 +29,34 @@ test_that("profiles re-optimise a fixed parameter on its stored scale", {
   expect_s3_class(plot_opal_profile(x),"ggplot")
 })
 
+test_that("profiles keep mapped-only priors resolved against the original map", {
+  x <- small_opal_object()
+  data <- x$data
+  # A prior on the profiled element and one on an element the map fixes.
+  data$priors <- list(
+    log_B0 = list(type = "normal", par1 = 15, par2 = 1,
+      index = which(names(x$parameters) == "log_B0")),
+    log_cpue_q = list(type = "normal", par1 = 2, par2 = 1,
+      index = which(names(x$parameters) == "log_cpue_q")))
+  data$lambdas <- list(prior_mapped_only = TRUE)
+  x <- opal_fit(opal_update(x, data = data))
+  prior <- opal_report(x)$lp_prior
+  expect_gt(prior, 0)
+  x <- opal_profile(x, "log_B0", x$fit$parameters$log_B0 + c(0, 0.05))
+  result <- opal_derived(x, "profile")
+  expect_true(all(is.na(result$table$error)))
+  expect_equal(result$table$delta[1], 0, tolerance = 1e-7)
+  # The profiled element keeps its prior; the mapped element's stays removed.
+  expect_equal(opal_report(result$fits[[1]])$lp_prior, prior, tolerance = 1e-10)
+  expect_equal(result$table$objective,
+    vapply(result$fits, function(z) opal_rtmb(z, fresh = TRUE)$fn(numeric()), numeric(1)))
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path))
+  opal_save(x, path)
+  restored <- opal_derived(opal_read(path), "profile")$fits[[1]]
+  expect_equal(opal_rtmb(restored, fresh = TRUE)$fn(numeric()), result$table$objective[1])
+})
+
 test_that("profile components account for fractional length compositions", {
   inputs <- opal_example_inputs("multinomial")
   inputs$data$lf_obs_flat <- inputs$data$lf_obs_flat * 1.037
