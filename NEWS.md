@@ -29,6 +29,12 @@
   - The development and CI environment uses R 4.6.2 (#170); object
     checksums are portable between R versions.
 
+- 2026/12/11 ([362e25b](https://github.com/N-DucharmeBarth-NOAA/opal/commit/362e25b7c3804a836d2d62e2b720cb6933ad989d),
+  [#226](https://github.com/N-DucharmeBarth-NOAA/opal/issues/226)):
+  `opal_compare()` and `opal_phase_records()` now return `NA` elapsed values
+  for attached diagnostics with a numeric `elapsed` field instead of erroring.
+  Model numerics are unchanged.
+
 - 2026/12/08 ([#199](https://github.com/N-DucharmeBarth-NOAA/opal/issues/199)):
   The `opakapaka-fit-review` article shows that the Opakapaka quickstart
   model has a second minimum (objective worse by 0.743 at the bundled
