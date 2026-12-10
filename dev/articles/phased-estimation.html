@@ -125,13 +125,13 @@
 <code class="sourceCode R"><span><span class="va">fit_phased</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">phased</span>, newton_steps <span class="op">=</span> <span class="fl">5L</span>, verbose <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="co">#&gt; opal_fit: phase 1/2: 47 of 127 parameters free (log_B0, log_cpue_q, init_rdev_a)</span></span>
 <span><span class="co">#&gt; opal_fit: pass 1/2: objective 2062.069009, convergence 0, max gradient 1.49e-02, 36 iterations, 0.0 s</span></span>
-<span><span class="co">#&gt; opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.53e-03, 13 iterations, 0.0 s</span></span>
+<span><span class="co">#&gt; opal_fit: pass 2/2: objective 2062.069009, convergence 0, max gradient 1.48e-03, 13 iterations, 0.0 s</span></span>
 <span><span class="co">#&gt; opal_fit: phase 2/2: all 127 parameters free</span></span>
-<span><span class="co">#&gt; opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 5.08e-03, 114 iterations, 0.1 s</span></span>
-<span><span class="co">#&gt; opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 5.90e-03, 24 iterations, 0.0 s</span></span>
-<span><span class="co">#&gt; opal_fit: Newton polish: 2 steps, max gradient 5.90e-03 -&gt; 8.14e-12, stopped: gradient below target</span></span>
+<span><span class="co">#&gt; opal_fit: pass 1/2: objective 1832.412128, convergence 0, max gradient 9.01e-03, 115 iterations, 0.1 s</span></span>
+<span><span class="co">#&gt; opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.11e-03, 24 iterations, 0.0 s</span></span>
+<span><span class="co">#&gt; opal_fit: Newton polish: 2 steps, max gradient 1.11e-03 -&gt; 6.24e-12, stopped: gradient below target</span></span>
 <span><span class="co">#&gt; All parameters are estimable</span></span>
-<span><span class="co">#&gt; opal_fit: done in 2.9 s; check passed (max gradient 8.14e-12)</span></span></code></pre></div>
+<span><span class="co">#&gt; opal_fit: done in 2.8 s; check passed (max gradient 6.24e-12)</span></span></code></pre></div>
 </div>
 <p>The same model fitted in one phase, from the same starting values, and the two fits side by side with <code><a href="../reference/opal_compare.html">opal_compare()</a></code>:</p>
 <div class="cell">
@@ -140,8 +140,8 @@
 <span><span class="fu"><a href="../reference/opal_compare.html">opal_compare</a></span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">fit_one</span>, `two phases` <span class="op">=</span> <span class="va">fit_phased</span>, what <span class="op">=</span> <span class="st">"fit"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; &lt;opal_comparison&gt; 2 fits; reference: one phase</span></span>
 <span><span class="co">#&gt;         fit objective       delta n_par convergence max_gradient</span></span>
-<span><span class="co">#&gt;   one phase   1832.41 4.54747e-13   127           0  7.32764e-12</span></span>
-<span><span class="co">#&gt;  two phases   1832.41 0.00000e+00   127           0  8.13549e-12</span></span>
+<span><span class="co">#&gt;   one phase   1832.41 4.54747e-13   127           0  2.61280e-12</span></span>
+<span><span class="co">#&gt;  two phases   1832.41 0.00000e+00   127           0  6.24192e-12</span></span>
 <span><span class="co">#&gt;  positive_hessian check_passed</span></span>
 <span><span class="co">#&gt;              TRUE         TRUE</span></span>
 <span><span class="co">#&gt;              TRUE         TRUE</span></span></code></pre></div>
@@ -159,8 +159,8 @@
 <span><span class="co">#&gt;      1                  log_B0, log_cpue_q, init_rdev_a     47   2062.07</span></span>
 <span><span class="co">#&gt;      2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127   1832.41</span></span>
 <span><span class="co">#&gt;  max_gradient max_gradient_kkt n_passes elapsed</span></span>
-<span><span class="co">#&gt;    0.00152843       0.00152843        2   0.537</span></span>
-<span><span class="co">#&gt;    0.00589793       0.00589793        2   0.107</span></span>
+<span><span class="co">#&gt;    0.00147869       0.00147869        2    0.48</span></span>
+<span><span class="co">#&gt;    0.00111106       0.00111106        2    0.13</span></span>
 <span><span class="co">#&gt; (list columns not shown: par, active)</span></span></code></pre></div>
 </div>
 <p>Phase 1 fits fewer parameters, so it ends at a worse objective. Its objective is the full objective with the held parameters fixed, so it can be compared with the final one.</p>
@@ -203,8 +203,8 @@
 <span><span class="fu"><a href="../reference/opal_compare.html">opal_compare</a></span><span class="op">(</span>`one phase` <span class="op">=</span> <span class="va">fit_one</span>, `three explicit phases` <span class="op">=</span> <span class="va">fit_explicit</span>, what <span class="op">=</span> <span class="st">"fit"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; &lt;opal_comparison&gt; 2 fits; reference: one phase</span></span>
 <span><span class="co">#&gt;                    fit objective       delta n_par convergence max_gradient</span></span>
-<span><span class="co">#&gt;              one phase   1832.41 0.00000e+00   127           0  7.32764e-12</span></span>
-<span><span class="co">#&gt;  three explicit phases   1832.41 9.09495e-13   127           0  8.90132e-09</span></span>
+<span><span class="co">#&gt;              one phase   1832.41 4.54747e-13   127           0  2.61280e-12</span></span>
+<span><span class="co">#&gt;  three explicit phases   1832.41 0.00000e+00   127           0  9.46976e-12</span></span>
 <span><span class="co">#&gt;  positive_hessian check_passed</span></span>
 <span><span class="co">#&gt;              TRUE         TRUE</span></span>
 <span><span class="co">#&gt;              TRUE         TRUE</span></span></code></pre></div>
@@ -228,20 +228,20 @@
 <span><span class="co">#&gt;      start one_phase one_phase_check two_phases two_phases_check</span></span>
 <span><span class="co">#&gt; 1    start  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 2 jitter_1  1831.669            TRUE   1832.412             TRUE</span></span>
-<span><span class="co">#&gt; 3 jitter_2  1832.412            TRUE   1832.412             TRUE</span></span>
+<span><span class="co">#&gt; 3 jitter_2  1831.669            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 4 jitter_3  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 5 jitter_4  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 6 jitter_5  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 7 jitter_6  1832.412            TRUE   1832.412             TRUE</span></span>
 <span><span class="co">#&gt; 8 jitter_7  1832.412            TRUE   1832.412             TRUE</span></span></code></pre></div>
 </div>
-<p>The worse minimum’s objective is 0.743 above the better one’s. Of the 8 starts, 1 reach the better minimum in one phase and 0 with selectivity held in phase 1. In this run, holding selectivity at its starting values while the scale, catchability and initial deviations adjust settles the fits in the basin of the worse minimum before selectivity is freed. Every fit passes its checks: both minima are proper local minima. Phasing changes where a fit goes; it is not a remedy for local minima. A phase plan is one more way to start a fit, so compare plans and starts with <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> rather than trusting any single fit:</p>
+<p>The worse minimum’s objective is 0.743 above the better one’s. Of the 8 starts, 2 reach the better minimum in one phase and 0 with selectivity held in phase 1. In this run, holding selectivity at its starting values while the scale, catchability and initial deviations adjust settles the fits in the basin of the worse minimum before selectivity is freed. Every fit passes its checks: both minima are proper local minima. Phasing changes where a fit goes; it is not a remedy for local minima. A phase plan is one more way to start a fit, so compare plans and starts with <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> rather than trusting any single fit:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ms_one</span><span class="op">$</span><span class="va">minima</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"minimum"</span>, <span class="st">"objective"</span>, <span class="st">"n_starts"</span>, <span class="st">"delta"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   minimum objective n_starts     delta</span></span>
-<span><span class="co">#&gt; 1       1  1831.669        1 0.0000000</span></span>
-<span><span class="co">#&gt; 2       2  1832.412        7 0.7431127</span></span>
+<span><span class="co">#&gt; 1       1  1831.669        2 0.0000000</span></span>
+<span><span class="co">#&gt; 2       2  1832.412        6 0.7431127</span></span>
 <span><span class="va">ms_phased</span><span class="op">$</span><span class="va">minima</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"minimum"</span>, <span class="st">"objective"</span>, <span class="st">"n_starts"</span>, <span class="st">"delta"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;   minimum objective n_starts delta</span></span>
 <span><span class="co">#&gt; 1       1  1832.412        8     0</span></span></code></pre></div>
@@ -290,7 +290,7 @@
 <span><span class="co">#&gt;      1                      log_B0, log_cpue_q, par_sel, init_rdev_a   2168.93</span></span>
 <span><span class="co">#&gt;      2 log_B0, log_sigma_r, log_cpue_q, par_sel, rdev_y, init_rdev_a   1863.91</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">fit_random</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">opt</span><span class="op">$</span><span class="va">par</span><span class="op">[[</span><span class="st">"log_sigma_r"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.3037869</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.3037859</span></span></code></pre></div>
 </div>
 <p>The phase 1 objective is the joint objective with zero deviations; the phase 2 objective is the Laplace approximation. The records’ <code>par</code> and <code>active</code> cover the fixed effects, like <code>fit$fit$opt$par</code>. The estimated random effects are in <code>fit$fit$parameters$rdev_y</code>, as for any random-effect fit.</p>
 </section><section class="level2"><h2 id="summary">Summary<a class="anchor" aria-label="anchor" href="#summary"></a>
