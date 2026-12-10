@@ -25,3 +25,4 @@
 ^dev/vignettes$
 ^README\.html$
 ^dev/DESIGN\.md$
+^dev/CONFIG-SPEC\.md$
