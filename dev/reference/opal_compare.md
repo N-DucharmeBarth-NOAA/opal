@@ -129,25 +129,25 @@ two <- opal_fit(phased, newton_steps = 5L)
 opal_compare(`one phase` = one, `two phases` = two, parameters = TRUE)
 #> <opal_comparison> 2 fits; reference: one phase
 #>         fit objective       delta n_par convergence max_gradient
-#>   one phase   1832.41 4.54747e-13   127           0  7.32764e-12
-#>  two phases   1832.41 0.00000e+00   127           0  8.13549e-12
+#>   one phase   1832.41 4.54747e-13   127           0  2.61280e-12
+#>  two phases   1832.41 0.00000e+00   127           0  6.24192e-12
 #>  positive_hessian check_passed n_passes n_phases newton_steps newton_stopped
 #>              TRUE         TRUE        2        1            2         target
 #>              TRUE         TRUE        2        2            2         target
 #>  max_gradient_opt max_gradient_kkt n_kkt_masked elapsed_build elapsed_total
-#>       7.32764e-12      7.32764e-12            0         0.600         0.823
-#>       8.13549e-12      8.13549e-12            0         0.276         0.780
+#>       2.61280e-12      2.61280e-12            0         1.362         1.919
+#>       6.24192e-12      6.24192e-12            0         0.503         1.575
 #>  fn_evals gr_evals max_abs_par_diff largest_diff
-#>       197      134      0.00000e+00         <NA>
-#>       273      189      1.55431e-15   par_sel[5]
+#>       239      145      0.00000e+00         <NA>
+#>       274      191      1.55431e-15   rdev_y[73]
 opal_compare(`two phases` = two, what = "phases")
 #> <opal_comparison> 1 fit
 #>         fit phase                                             free n_free
 #>  two phases     1                  log_B0, log_cpue_q, init_rdev_a     47
 #>  two phases     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127
 #>  objective max_gradient max_gradient_kkt n_passes elapsed
-#>    2062.07   0.00152843       0.00152843        2   0.282
-#>    1832.41   0.00589793       0.00589793        2   0.076
+#>    2062.07   0.00147869       0.00147869        2   0.528
+#>    1832.41   0.00111106       0.00111106        2   0.135
 #> (list columns not shown: par, active)
 # }
 ```
