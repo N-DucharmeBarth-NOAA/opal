@@ -78,6 +78,18 @@ test_that("opal_compare() diagnostics are NA where a fit lacks them", {
   expect_true(all(is.na(unlist(d[4L, -1L]))))
 })
 
+test_that("summary helpers accept numeric elapsed diagnostics", {
+  f <- compare_fits()
+  attached <- opal_attach_fit(
+    f$x, f$high$fit$opt, check = FALSE,
+    diagnostics = list(optimisation = list(elapsed = 1.25)))
+
+  compared <- opal_compare(attached, what = "diagnostics")
+  expect_true(is.na(compared$elapsed_build))
+  expect_true(is.na(compared$elapsed_total))
+  expect_true(is.na(opal_phase_records(attached)$elapsed))
+})
+
 test_that("opal_compare(parameters = TRUE) names the largest difference", {
   f <- compare_fits()
   cmp <- opal_compare(high = f$high, low = f$low, again = f$high, parameters = TRUE)
