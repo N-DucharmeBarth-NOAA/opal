@@ -1,6 +1,6 @@
 # opal design: goals, architecture and roadmap
 
-Living document. Last revised 2026-12-09, against opal 0.2.0
+Living document. Last revised 2026-12-10, against opal 0.2.0
 (`opal_model_contract_v6`).
 
 `.github/copilot-instructions.md` and `.github/CONTRIBUTING.md` describe how
@@ -141,7 +141,7 @@ requirements only. Results and comparisons are in the case-study write-ups.
 
 | Case study | Reference | What it needs from opal | When |
 |---|---|---|---|
-| NPO blue shark (ISC) | SS3, annual, one area | Two sexes: sex-specific growth and M, female selectivity as an offset from the male curve, joint sex-by-length compositions, spawning output from females. Within-year timing: spawning and settlement in different months, indices observed mid-year, catch-weighted compositions with observation-time lengths, SS3 hybrid F. Selectivity mirrors, blocks and annual deviations. Floating catchability with extra index SD. An initial fished state tied to an initial catch. MSY reference points. | 2027 Task 4: frozen release before late April |
+| NPO blue shark (ISC) | SS3, annual, one area | Two sexes: sex-specific growth and M, female selectivity as an offset from the male curve, joint sex-by-length compositions, spawning output from females. Within-year timing: spawning and settlement in different months, indices observed mid-year, fishery compositions predicted at mid-year with observation-time lengths (SS3 predicts them from the year's continuous catch, which opal's catch-weighted form reproduces), SS3 hybrid F. Selectivity mirrors, blocks and annual deviations. Floating catchability with extra index SD. An initial fished state tied to an initial catch. MSY reference points. | 2027 Task 4: frozen release before late April |
 | SWPO swordfish MSE (P131) | SS3 grid, quarterly | opal as an operating-model engine: two sexes and two areas, with movement and recruitment split by area; quarterly catch events; weight compositions with sample-size multipliers and likelihood parity with SS3; extra index SD; conditional age-at-length; a projection step interface that returns and accepts the population state with parameter draws fixed across calls; observation quantities such as vulnerable biomass by fishery and index at the observation time. | 2027 onward, staged with the pathway |
 | South Pacific albacore (SPC) | MULTIFAN-CL, two regions | Regions with movement; the MULTIFAN-CL converter on the new configuration; within-year growth for compositions; seasonal selectivity; conditional age-at-length; an initial population scaled apart from the stock-recruit relationship; composition likelihood options; age-based selectivity. Later, a close-kin (CKMR) likelihood (P100d). | Task 5 (May to August 2027), then the next phase |
 | WCPO bigeye (SPC) | MULTIFAN-CL, quarterly, multi-region | Benchmark and regression case; quarterly steps and regions. | Task 5 |
@@ -190,10 +190,16 @@ compatible through a legacy preset; and not a copy of SS3.
 
 ### 5.1 State
 
-The population is an array N over partition dimensions. Age is always
-present. Sex, area, growth morph and natal origin are optional. Age classes
-are measured in model steps, so a quarterly model has four age classes per
-year of life.
+The population is an array N[age, p]. Age is always present. The second
+axis, p, is one flat partition axis over the rows of a partition table
+(sex, area, growth morph, natal origin; each optional). It has length one in
+current models. Age classes are measured in model steps, so a quarterly model
+has four age classes per year of life.
+
+The state has no time dimension. The numbers-at-age history is built on
+request after the fit, in plain R from the stored state (sandbox prototypes,
+December 2026: the tape and run time are identical for the flat, separate-axis
+and age-only layouts, and keeping time out of the state builds faster).
 
 ### 5.2 Time: steps and events
 
@@ -203,6 +209,17 @@ year of life.
   fractions f in [0, 1): settlement, catch removals, observations, spawning
   and end-of-step transitions. Natural mortality applies over each gap
   between events.
+- Event fractions are exact: a data row's default is the midpoint of its
+  month (annual data: mid-year; a season: the midpoint of its months), as a
+  fraction of dt. The timing table holds the fractions used, so any default
+  can be overridden. The calendar has `year_start_month` (default 1); a model
+  year is named by the year it ends in.
+- A fraction of 1 is allowed for spawning, settlement and movement only, and
+  means the step boundary after ageing (the legacy preset needs it: spawning
+  output for the next year before its recruits enter). All other fractions are
+  in [0, 1).
+- Events at the same fraction are simultaneous. The order across kinds is
+  settlement, records, catch, then end-of-step transitions.
 - Fractions carry all within-step timing. An annual shark model and a
   quarterly tuna model use the same machinery with a different dt and
   schedule. Annual dynamics with sub-annual events avoid the structurally
@@ -218,8 +235,11 @@ year of life.
 | Transition | moves fish between partitions | ageing every step, movement, any morph or sex transitions |
 
 A transition acts on one dimension and may vary by others. Each uses the
-cheapest correct implementation: an index shift for ageing, a small dense
-matrix for movement, products along one dimension of N.
+cheapest correct implementation: an index shift for ageing, products along
+one dimension of N. Movement is an atomic matrix product per group of
+partitions, or scalar sums where it varies by age (sandbox prototypes,
+December 2026: movement is 1-4% of the tape, and atomic products per age are
+the one slow form).
 
 ### 5.4 Mappings
 
@@ -275,26 +295,36 @@ are computed, from a list built once in R.
 deliberately open. Changing it changes nothing else in the configuration, so
 it can be used as a sensitivity. Methods:
 
-- `"harvest_rate"`: today's exploitation rate (harvest fraction) solved from
-  catch, used by the legacy preset;
-- `"pope"`: catch removed as pulses at each fishery's event fractions, at
-  mid-step unless stated otherwise (the planned default);
 - `"continuous"`: continuous F through the Baranov catch equation, solved to
-  the catch with a fixed number of Newton steps, as in SS3's hybrid method.
+  the catch with a fixed number of Newton steps (3), like SS3's hybrid
+  method (the planned default). A smooth cap on F and a catch penalty handle
+  infeasible catch. Where catch intervals within a step differ, F is
+  piecewise constant (Baranov per catch interval);
+- `"pope"`: catch removed as pulses. By default one pulse per fishery and
+  step, at the catch-weighted month of its catch. Monthly pulses are an
+  option, but a different within-step model, not a closer approximation of
+  continuous F (sandbox prototypes, December 2026: Pope does not converge to
+  Baranov as pulses are added);
+- `"harvest_rate"`: today's exploitation rate (harvest fraction) solved from
+  catch, used by the legacy preset.
 
 These match the catch exactly. Separately:
 
 - catch can be fitted with a likelihood (catch with error) rather than
   matched exactly;
 - longer term, F can be estimated directly, or from effort, catchability and
-  effort deviations, so the dynamics need not be catch-conditioned.
+  effort deviations, so the dynamics need not be catch-conditioned. This is a
+  separate model, not a catch method.
 
 **Observations.**
 
 - Each index and composition is a record event at its own fraction.
-- Fishery compositions come from the catch removed in the pulses they cover.
-- Under continuous F, observations are evaluated from start-of-step numbers
-  and Z.
+- By default a composition is a snapshot: selectivity times numbers at the
+  observation time, with the lengths at that time.
+- Where a composition covers several pulses, or under continuous F, the
+  default is catch-weighted. The choice is per fishery.
+- A catch-weighted composition uses the lengths at the observation time by
+  default. The option is each pulse's catch converted at its own time.
 - An index is one series by default. Seasonal catchability and seasonal
   series are options.
 - Catchability can be analytic (floating), with setup reporting
@@ -304,7 +334,8 @@ These match the catch exactly. Separately:
 
 - Length-at-age, its SD, the probability of length at age, weight, maturity
   and length-based selectivity are bundled into **biology versions**: one per
-  distinct event fraction, partition group and growth version.
+  distinct event fraction, partition group and growth version, up to the
+  interpolation switch, then one per grid point (section 5.8).
 - **Catch weight is derived** from each fishery's catch on the
   age-by-length grid at the time of removal.
 - The plus group's mean length is the numbers-weighted mean over the ages it
@@ -433,6 +464,12 @@ Editable tables, indexed by step:
   | Rates | annual equivalents |
   | Age curves | grouped to ages in years |
 
+Reported (ADREPORTed) quantities are a configuration entry. The default is
+opal 0.2.0's four series; per-partition recruitment and numbers are opt-in
+(sandbox prototypes, December 2026: `sdreport` time grows with the number of
+reported values, 0.02-0.06 s each). The full history and its uncertainty
+come from parameter draws, rebuilt in plain R (about 0.4 s per draw).
+
 Converters (SS3 and MULTIFAN-CL to opal) write `opal_data()` and the
 configuration tables directly. A saved model is its configuration tables.
 
@@ -445,6 +482,15 @@ by default, optimised where measured):
 - Precompute in R everything that does not depend on parameters.
 - Index versions; do not copy them.
 - Specialise transitions.
+- Use atomic products for the age-length key (batched per version and sex)
+  and for the Newton Jacobian; scalar Newton-Jacobian products cost
+  about 3.5 times the gradient time and 6 times the tape of the atomic form
+  (sandbox prototypes, December 2026).
+- Biology on a monthly grid, interpolated, is the switch for models whose
+  exact event fractions would give many biology versions: month midpoints plus
+  the step start and end, with events kept exact. Setup applies it, with a
+  message, above 12·dt + 2 versions (14 annual, 5 quarterly); the grid spacing
+  and the switch are settings.
 - Use fixed iteration counts for every solver.
 - No parameter-dependent branching.
 - Report large arrays only when asked.
@@ -493,9 +539,9 @@ report a conflict here as a design question.
 
 **Population structure**
 
-- No hard-coded single sex, area, season or growth morph. The proposed way
-  to guarantee this (section 11) is a state that carries a partition axis
-  from the start, of length one where a partition is not used.
+- No hard-coded single sex, area, season or growth morph. The state
+  carries a partition axis from the start (section 5.1), of length one where
+  a partition is not used.
 - Any number of areas, not two. Movement can vary by age, sex and season,
   and can be applied at the end of a step or at an event.
 - Recruitment can be distributed across areas with a split that varies over
@@ -532,6 +578,9 @@ report a conflict here as a design question.
 
 **Data types to leave room for**
 
+These are extendable: each is added later as a new `opal_data()` table, with
+a contract bump. v7 reserves only the partitions (section 8.2).
+
 - Conditional age-at-length data.
 - Tag releases and recaptures.
 - Genetic samples for close-kin likelihoods.
@@ -561,16 +610,16 @@ between them, so there is a working, regression-tested model at every stage.
 | Stage | Content | Key tests | Main drivers |
 |---|---|---|---|
 | 1a | Interface and configuration on today's engine: `opal_data()`, `opal_config()`, the calendar, the editable tables, the verbs, `opal_setup()` validation, `opal_from_legacy(data, calendar)`, and a temporary adapter to today's data list; current engine unchanged | Golden tests match exactly; the adapter's data list is identical to the original for every bundled model; every documented setup message is triggered by a test; verbs and direct edits give identical tables | All |
-| 1b | New engine: the event-walk loop in operator form, with the state carrying a partition axis (proposed; section 11); likelihoods indexed by observation event; adapter removed | Golden tests match under the legacy preset | All |
+| 1b | New engine: the event-walk loop in operator form, with the state carrying a partition axis (section 5.1); likelihoods indexed by observation event; adapter removed | Golden tests match under the legacy preset | All |
 | 2 | Projections on the new engine, with future catch, recruitment and selectivity in calendar terms | Projection comparisons against SS3 forecasts | Blue shark, swordfish MSE |
 | 3 | Inspection and outputs: `summary()`, `plot_mappings()`, the `get_*()` functions, with the plotting functions rebuilt on them | Annual outputs from a quarterly model match an equivalent annual model | All |
 | 4 | Contract and migration: bump to `opal_model_contract_v7`, with a rebuild path for saved fits; regenerated bundled data; converters writing `opal_data()` and configuration tables | Saved v6 fits are detected and rebuilt, with changes reported | All |
 | 5 | The versions-plus-map helper as a linear predictor, first for biology versions by event fraction and for selectivity (blocks, deviations, mirrors) | Selectivity blocks reproduce a fleet split exactly | All |
-| 6 | Catch pulses and observations at fractions | Default timing tracks Baranov catch with mid-season biology on the simulated IOTC yellowfin case and the IATTC EPO bigeye exploratory model | All |
+| 6 | Catch pulses and observations at fractions | The Pope pulse settings track Baranov catch (indices and compositions closely, SSB within the prototype tolerance) with biology at each pulse's time on the simulated IOTC yellowfin case and the IATTC EPO bigeye exploratory model | All |
 | 7 | L, the deviation map and `get_survivorship()` | An annual model with quarterly events agrees with a quarterly-step model when recruitment is annual | All |
 | 8 | Catchability, growth and M through the helper | | All |
 | 9 | Initial state over one cycle | The initial-catch solver reproduces the stated initial catch | Albacore, blue shark |
-| 10 | Continuous F (Baranov) as a fully supported catch method | Many short pulses converge to the continuous-F solution; switching method changes nothing else | Blue shark, albacore, IOTC yellowfin |
+| 10 | Continuous F (Baranov) as a fully supported catch method | Catch with continuous F matches the converged Baranov catch; compositions from many catch-weighted pulses approach it; switching method changes nothing else | Blue shark, albacore, IOTC yellowfin |
 | 11a | Sex partition | A sex-structured case study replicates SS3 | Blue shark, swordfish |
 | 11b | Areas and movement | Parameters recovered in simulation; one region reproduces single-region results | Swordfish, albacore, WCPO bigeye, IOTC yellowfin |
 
@@ -583,7 +632,7 @@ between them, so there is a working, regression-tested model at every stage.
 | Initial-equilibrium catch as data | Blue shark | Stage 9; fixed initial F as a workaround until then |
 | Weight-composition likelihood parity with SS3, with sample-size multipliers | Swordfish | Early, ahead of the swordfish fits |
 | Extra standard deviation on indices, alongside analytic catchability | Blue shark, swordfish | With stage 1a or 4 |
-| Conditional age-at-length data | Swordfish, albacore, IOTC yellowfin | After the April release; a data slot in the v7 contract (proposed; section 11) |
+| Conditional age-at-length data | Swordfish, albacore, IOTC yellowfin | After the April release; added later with a contract bump, not reserved in v7 |
 | Catch fitted with a likelihood (catch with error) as an alternative to matching it exactly | IOTC yellowfin; sensitivities | After April |
 | Estimated fishing mortality, directly or from effort, catchability and effort deviations, so dynamics need not be catch-conditioned | Longer term | Longer term |
 | Closed-loop projection step interface | Swordfish MSE | Designed into stage 2, built with the MSE project |
@@ -618,29 +667,34 @@ That compresses the window the work plan gives the time-step refactor.
 The work plan itself allows the regional partition to finish after April,
 because the blue shark model does not need it.
 
-**Proposed sequencing (not yet agreed).** The case-study requirements in
+**Sequencing (the December contract row is agreed; the rest is proposed).** The case-study requirements in
 section 3 suggest an order that puts what the blue shark comparison needs
 first and generalises after April:
 
 | Period | Work |
 |---|---|
-| December | Agree the configuration contract: partition axis, v7 reservations for sex, any number of areas and conditional age-at-length |
+| December | Configuration contract agreed: partition axis, v7 reservations (partitions only) |
 | December to February | Interface and configuration: stage 1a |
 | February to mid-March | Stage 1b, the new engine |
-| March to early April | Stages 5, 6 and 7 at the scope blue shark needs; sex (stages 8 and 11a) with selectivity offsets and sex-by-length compositions; minimal outputs (stage 3) and converter |
+| March to early April | Stages 5, 6 and 7 at the scope blue shark needs; continuous-F prototype; sex (stages 8 and 11a) with selectivity offsets and sex-by-length compositions; minimal outputs (stage 3) and converter |
 | Mid-to-late April | Blue shark configured to the SS3 inputs; release frozen |
 | May to July | Projections (stage 2, in time for the ISC plenary); areas and movement (stage 11b), general enough for IOTC yellowfin |
 | June to August | The rest of stages 3 and 4; MULTIFAN-CL converter port |
 | July to September | Conditional age-at-length |
-| September to November | Composition likelihood options and initial population scaling; continuous F (stage 10) if the pulse methods miss tolerance; stage 9; cubic-spline selectivity |
+| September to November | Composition likelihood options and initial population scaling; continuous F in full (stage 10); stage 9; cubic-spline selectivity |
 | 2028 | Tagging, EPO bigeye items, close-kin likelihood, environmental linkage and DSEM |
 
 With the interface first, the engine, timing stages and sex have about two
 months before the April freeze. That is the main schedule risk.
 
-If the work plan's "Baranov" deliverable means continuous F on the new
-engine before April, stage 10 moves into the April path and something else
-moves out. See section 11.
+A continuous-F prototype on the new engine is in the April path, with full
+support at stage 10. Continuous F is the planned default catch method
+(section 9). Until then the default follows what the engine runs: harvest rate
+(legacy) in stage 1a on today's engine, Pope from stage 6 (one pulse per
+fishery and step at its catch-weighted month, biology at the pulse's time),
+continuous F from stage 10. A setup message says so whenever the default is
+used. The blue shark comparison sets the continuous-F prototype explicitly,
+to match SS3's hybrid F.
 
 ## 9. Decisions
 
@@ -654,7 +708,17 @@ moves out. See section 11.
 | Data hold observations only, in calendar time | The same data work for any dt |
 | One configuration object, edited by verbs or directly | Short scripts for most users, full flexibility for converters, and no round trip between a specification and tables |
 | One versions-plus-map helper for all varying quantities, built generically from the start | One way to express time and partition variation, tested on more than one quantity at once |
-| The catch method is a setting; mid-step Pope pulses are the planned default, paired with observation-time biology | Fast, keeps exact catch; catch timing and biology timing largely cancel, so they change together. The harvest-rate method stays for the legacy preset, continuous F is fully supported, and catch with error and estimated F are planned |
+| The catch method is a setting; continuous F is the planned default | Matches SS3's hybrid method; Pope pulses do not converge to it (sandbox prototypes, December 2026). Three Newton steps match the converged catch to machine precision in the prototype. Harvest rate stays for the legacy preset and Pope stays a setting; catch with error and estimated F are separate models, later |
+| The state is N[age, p], one flat partition axis, with no time dimension (D1) | The representation does not change the tape or run time; time out of the state builds faster, and history is rebuilt on request |
+| The v7 contract reserves partitions only: sex, any number of areas, morph, natal origin (D2) | Data tables (conditional age-at-length, covariates, tagging, genetics) are added later, each a contract bump with a rebuild of saved fits |
+| Event fractions are exact, with data at month midpoints (D3) | The timing table holds the fractions used. Exact fractions are cheap when few are distinct; above 12·dt + 2 biology versions, biology is interpolated on a monthly grid with events kept exact |
+| `year_start_month` defaults to 1; season-only data use equal seasons from January, with a message (D3) | Supports October-September MULTIFAN-CL models; the default is visible and editable |
+| Coarser data are split equally across steps, with a message; finer catch is one pulse per fishery and step at the catch-weighted month (D3) | Editable in the timing table; monthly pulses are a different within-step model |
+| Compositions are snapshots at the observation time, catch-weighted where they cover several pulses or continuous F; simultaneous events, ordered settlement, records, catch, end-of-step (D3) | Per fishery; lengths at the observation time by default |
+| Continuous F: prototype by April, full support at stage 10 (D4) | Keeps the April path small; piecewise-constant F covers within-step changes |
+| ADREPORT defaults to opal 0.2.0's four series; per-partition series opt-in | Report time grows with the number of reported values; full history comes from draws |
+| Configuration tables use fishery-term units (annual rates, ages and lengths in years and cm) from stage 1a; the adapter converts to the engine's scales | Design principle 3; converters and defaults are written once |
+| Atomic age-length-key and Newton-Jacobian products | Tape 28-68% smaller, gradient time 7-72% lower (sandbox prototypes, December 2026) |
 | A legacy preset for today's opal | Exact backwards compatibility without making start-of-step catch the default |
 | Length and age selectivity can both be active, multiplicatively | Matches SS3; predicted catch on the age-by-length grid |
 | Catch weight-at-age derived from the removal fraction and the age-by-length grid | Consistent with selectivity, growth and catch timing |
@@ -673,7 +737,7 @@ moves out. See section 11.
   sex dimension.
 - Tagging data and conditional age-at-length in the April 2027 release.
   Both are designed for (sections 5.6 and 7), and conditional age-at-length
-  is proposed for later in 2027 (section 8.3).
+  is planned after the April release, with a contract bump (section 8.2).
 - Accepting FIMS's long-format data frame as input, for now.
 - For the 2027 work plan:
   - the external skipjack tagging analysis (P22X11);
@@ -686,9 +750,6 @@ moves out. See section 11.
 
 **Framework**
 
-- Default event resolution: quarters, months, or set per model?
-- When annual catch has several catch months: an equal split by default, or
-  must the user state it?
 - Which initial-state option is the default, and should initial depletion
   carry a default prior?
 - Which combinations of random recruitment, selectivity and survival
@@ -700,15 +761,15 @@ moves out. See section 11.
 
 **Sequencing and contract**
 
-- Does the state in stage 1b carry a partition axis from the start?
-- Does the v7 contract reserve sex, any number of areas, and data slots for
-  conditional age-at-length, tagging and genetic samples?
 - Does conditional age-at-length get a firm stage, and where?
-- Does the work plan's "Baranov" deliverable mean continuous F on the new
-  engine (stage 10) before April?
 - Should areas and movement be built general enough for IOTC yellowfin
   (age-dependent movement, a time-varying recruitment split, fleets as
   areas) from the start?
+
+**Catch**
+
+- How should estimated F, or catch with error, be parametrised for MCMC
+  (sandbox test in progress)?
 
 **Tagging**
 
