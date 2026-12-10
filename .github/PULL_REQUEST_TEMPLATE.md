@@ -1,6 +1,8 @@
 ## What this changes
 
-<!-- Brief description, and the issue this closes (e.g. "Closes #123"). -->
+<!-- Brief description, and the issue this closes (e.g. "Closes #123").
+     First-time contributors: link your post in the Introductions discussion
+     category (see .github/CONTRIBUTING.md). -->
 
 ## Numerical impact
 

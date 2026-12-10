@@ -11,6 +11,13 @@ opal is under active development and interfaces may change. The goals, target ar
 | Package code, tests, vignettes, and function documentation | [N-DucharmeBarth-NOAA/opal](https://github.com/N-DucharmeBarth-NOAA/opal) |
 | Project website, WCPFC documents, and case-study write-ups | [N-DucharmeBarth-NOAA/opal-documentation](https://github.com/N-DucharmeBarth-NOAA/opal-documentation) (published at <https://connect.fisheries.noaa.gov/opal/>) |
 | Bug reports, feature requests, and design discussion | [opal issues](https://github.com/N-DucharmeBarth-NOAA/opal/issues) |
+| Introductions and usage questions | [opal Discussions](https://github.com/N-DucharmeBarth-NOAA/opal/discussions) |
+
+## Before your first contribution
+
+If you have not contributed to opal before, introduce yourself in the [Introductions](https://github.com/N-DucharmeBarth-NOAA/opal/discussions/categories/introductions) discussion category before opening a pull request or pushing commits: say who you are and what you would like to work on. The maintainers will point you to a suitable issue or confirm the plan. Many open issues are already scheduled for a milestone or a planned maintenance batch (see the [milestones](https://github.com/N-DucharmeBarth-NOAA/opal/milestones)), so this avoids duplicate work.
+
+Unsolicited pull requests from first-time contributors who have not posted an introduction, including automated or AI-generated pull requests, may be closed without review. Bug reports as issues are welcome at any time.
 
 ## Issues
 
