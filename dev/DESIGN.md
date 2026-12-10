@@ -214,6 +214,10 @@ and age-only layouts, and keeping time out of the state builds faster).
   fraction of dt. The timing table holds the fractions used, so any default
   can be overridden. The calendar has `year_start_month` (default 1); a model
   year is named by the year it ends in.
+- A fraction of 1 is allowed for spawning, settlement and movement only, and
+  means the step boundary after ageing (the legacy preset needs it: spawning
+  output for the next year before its recruits enter). All other fractions are
+  in [0, 1).
 - Events at the same fraction are simultaneous. The order across kinds is
   settlement, records, catch, then end-of-step transitions.
 - Fractions carry all within-step timing. An annual shark model and a
@@ -611,7 +615,7 @@ between them, so there is a working, regression-tested model at every stage.
 | 3 | Inspection and outputs: `summary()`, `plot_mappings()`, the `get_*()` functions, with the plotting functions rebuilt on them | Annual outputs from a quarterly model match an equivalent annual model | All |
 | 4 | Contract and migration: bump to `opal_model_contract_v7`, with a rebuild path for saved fits; regenerated bundled data; converters writing `opal_data()` and configuration tables | Saved v6 fits are detected and rebuilt, with changes reported | All |
 | 5 | The versions-plus-map helper as a linear predictor, first for biology versions by event fraction and for selectivity (blocks, deviations, mirrors) | Selectivity blocks reproduce a fleet split exactly | All |
-| 6 | Catch pulses and observations at fractions | The Pope pulse settings track Baranov catch (indices and compositions closely, SSB within the prototype tolerance) with mid-season biology on the simulated IOTC yellowfin case and the IATTC EPO bigeye exploratory model | All |
+| 6 | Catch pulses and observations at fractions | The Pope pulse settings track Baranov catch (indices and compositions closely, SSB within the prototype tolerance) with biology at each pulse's time on the simulated IOTC yellowfin case and the IATTC EPO bigeye exploratory model | All |
 | 7 | L, the deviation map and `get_survivorship()` | An annual model with quarterly events agrees with a quarterly-step model when recruitment is annual | All |
 | 8 | Catchability, growth and M through the helper | | All |
 | 9 | Initial state over one cycle | The initial-catch solver reproduces the stated initial catch | Albacore, blue shark |
@@ -685,7 +689,12 @@ months before the April freeze. That is the main schedule risk.
 
 A continuous-F prototype on the new engine is in the April path, with full
 support at stage 10. Continuous F is the planned default catch method
-(section 9).
+(section 9). Until then the default follows what the engine runs: harvest rate
+(legacy) in stage 1a on today's engine, Pope from stage 6 (one pulse per
+fishery and step at its catch-weighted month, biology at the pulse's time),
+continuous F from stage 10. A setup message says so whenever the default is
+used. The blue shark comparison sets the continuous-F prototype explicitly,
+to match SS3's hybrid F.
 
 ## 9. Decisions
 
@@ -708,6 +717,7 @@ support at stage 10. Continuous F is the planned default catch method
 | Compositions are snapshots at the observation time, catch-weighted where they cover several pulses or continuous F; simultaneous events, ordered settlement, records, catch, end-of-step (D3) | Per fishery; lengths at the observation time by default |
 | Continuous F: prototype by April, full support at stage 10 (D4) | Keeps the April path small; piecewise-constant F covers within-step changes |
 | ADREPORT defaults to opal 0.2.0's four series; per-partition series opt-in | Report time grows with the number of reported values; full history comes from draws |
+| Configuration tables use fishery-term units (annual rates, ages and lengths in years and cm) from stage 1a; the adapter converts to the engine's scales | Design principle 3; converters and defaults are written once |
 | Atomic age-length-key and Newton-Jacobian products | Tape 28-68% smaller, gradient time 7-72% lower (sandbox prototypes, December 2026) |
 | A legacy preset for today's opal | Exact backwards compatibility without making start-of-step catch the default |
 | Length and age selectivity can both be active, multiplicatively | Matches SS3; predicted catch on the age-by-length grid |
