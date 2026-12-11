@@ -431,6 +431,18 @@ Pass an assessment object directly to the model plots.
 - [`plot_recruitment()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_recruitment.md)
   : Plot recruitment
 
+## Observation data
+
+Catch, indices, compositions and fleets in calendar time, for the
+configuration interface.
+
+- [`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)
+  : Observation data in calendar time
+- [`summary(`*`<opal_data>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_data.md)
+  [`print(`*`<summary.opal_data>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_data.md)
+  [`print(`*`<opal_data>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_data.md)
+  : Summarise observation data
+
 ## Model inputs and diagnostics
 
 Prepare data, configure parameters, and inspect the underlying RTMB
