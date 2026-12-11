@@ -97,11 +97,12 @@
 #' `count` (count or pseudo-count, `>= 0`). A sample is the set of rows
 #' sharing fleet, type, time and sex. Each sample has its own bins
 #' (generalised size compositions): within a sample the bins must be
-#' contiguous and increasing, but samples may use different bins. Samples
-#' with no fish are dropped, with a message.
+#' contiguous and increasing, but samples may use different bins. Bin edges
+#' are finite: a plus group gets a finite upper edge (pooling the tails is
+#' configuration). Samples with no fish are dropped, with a message.
 #'
-#' **`seasons`**: `season` and `month`, one row per month of a season; each
-#' month belongs to at most one season.
+#' **`seasons`**: `season` (1-12) and `month`, one row per month of a
+#' season; each month belongs to at most one season.
 #'
 #' Conditional age-at-length, covariates, tagging and genetic data are not
 #' `opal_data()` tables yet; passing one is an error naming it as planned.
@@ -194,6 +195,11 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       table, class(x)[1]))
   }
   n <- nrow(x)
+  repeated <- unique(names(x)[duplicated(names(x))])
+  if (length(repeated)) {
+    .opal_abort("data_extra_column", sprintf(
+      "`%s` has column(s) %s more than once.", table, .opal_enumerate(repeated, max = 10L)))
+  }
   x <- stats::setNames(lapply(names(x), function(name) x[[name]]), names(x))
   allowed <- c(names(columns), if (table == "indices") "cv")
   missing <- setdiff(schema$required, names(x))
@@ -268,7 +274,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 # reported by the time checks).
 .opal_data_integer <- function(value, table, column) {
   if (is.integer(value)) return(value)
-  whole <- is.na(value) | (is.finite(value) & value == round(value) & abs(value) <= .Machine$integer.max)
+  whole <- (is.na(value) & !is.nan(value)) | (is.finite(value) & value == round(value) & abs(value) <= .Machine$integer.max)
   if (all(whole)) return(as.integer(value))
   value
 }
@@ -306,17 +312,29 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       "`%s` rows %s give both a month and a season; give one, or neither for annual data.",
       table, .opal_rows(which(bad))))
   }
-  bad <- !is.na(x$month) & !(x$month %in% 1:12)
+  .opal_data_check_month(x$month, table)
+  .opal_data_check_season(x$season, table)
+  invisible()
+}
+
+# Months and seasons are whole numbers in 1-12 (a season holds at least one
+# month); NA means not given, NaN (e.g. a computed 0/0) is invalid.
+.opal_data_check_month <- function(month, table) {
+  bad <- (!is.na(month) | is.nan(month)) & !(month %in% 1:12)
   if (any(bad)) {
     .opal_abort("data_month_range", sprintf(
-      "`%s` rows %s have months outside 1-12.", table, .opal_rows(which(bad))))
+      "`%s` rows %s have months that are not whole numbers in 1-12.", table,
+      .opal_rows(which(bad))))
   }
-  bad <- !is.na(x$season) & !(is.finite(x$season) & x$season >= 1 & x$season == round(x$season))
+}
+
+.opal_data_check_season <- function(season, table) {
+  bad <- (!is.na(season) | is.nan(season)) & !(season %in% 1:12)
   if (any(bad)) {
-    .opal_abort("data_column_type", sprintf(
-      "`%s`$season must be whole numbers from 1 (rows %s).", table, .opal_rows(which(bad))))
+    .opal_abort("data_season_range", sprintf(
+      "`%s` rows %s have seasons that are not whole numbers in 1-12.", table,
+      .opal_rows(which(bad))))
   }
-  invisible()
 }
 
 # Seasons ---------------------------------------------------------------------
@@ -343,16 +361,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
     return(seasons)
   }
   .opal_data_missing_value(seasons, "seasons", c("season", "month"))
-  bad <- !(seasons$month %in% 1:12)
-  if (any(bad)) {
-    .opal_abort("data_month_range", sprintf(
-      "`seasons` rows %s have months outside 1-12.", .opal_rows(which(bad))))
-  }
-  bad <- !(is.finite(seasons$season) & seasons$season >= 1 & seasons$season == round(seasons$season))
-  if (any(bad)) {
-    .opal_abort("data_column_type", sprintf(
-      "`seasons`$season must be whole numbers from 1 (rows %s).", .opal_rows(which(bad))))
-  }
+  .opal_data_check_month(seasons$month, "seasons")
+  .opal_data_check_season(seasons$season, "seasons")
   .opal_data_check_duplicates(seasons, "seasons")
   twice <- unique(seasons$month[duplicated(seasons$month)])
   if (length(twice)) {
@@ -469,12 +479,19 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   defaulted <- character()
   for (f in unique(catch$fleet)) {
     rows <- catch$fleet == f
-    units <- unique(c(fleet_units[rows][1], catch$units[rows]))
-    units <- units[!is.na(units)]
-    if (length(units) > 1L) {
+    given <- unique(catch$units[rows][!is.na(catch$units[rows])])
+    if (length(given) > 1L) {
       .opal_abort("data_units_mixed", sprintf(
         "Fleet '%s' has catch in both weight and numbers; use one unit per fleet.", f))
     }
+    declared <- fleet_units[rows][1]
+    if (length(given) && !is.na(declared) && given != declared) {
+      .opal_abort("data_units_mixed", sprintf(
+        "Fleet '%s' has units \"%s\" in `fleets` but catch in \"%s\"; use one unit per fleet.",
+        f, declared, given))
+    }
+    units <- unique(c(declared, given))
+    units <- units[!is.na(units)]
     if (!length(units)) {
       units <- "weight"
       defaulted <- c(defaulted, f)
@@ -539,12 +556,12 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   for (s in unique(indices$index)) {
     rows <- indices$index == s
     if (length(unique(indices$units[rows])) > 1L) {
-      .opal_abort("data_index_mixed", sprintf(
+      .opal_abort("data_index_units_mixed", sprintf(
         "Index '%s' has rows in both weight and numbers; use one unit per series.", s))
     }
     fleets <- unique(indices$fleet[rows])
     if (length(fleets) > 1L) {
-      .opal_abort("data_index_mixed", sprintf(
+      .opal_abort("data_index_fleet_mixed", sprintf(
         "Index '%s' has rows from fleets %s; use one fleet per series.", s,
         .opal_enumerate(fleets, quote = TRUE)))
     }
@@ -614,7 +631,14 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   lower <- comps$bin_lower[o]
   upper <- comps$bin_upper[o]
   s <- sample[o]
-  bad <- !is.finite(lower) | !is.finite(upper) | upper <= lower
+  open <- !is.finite(lower) | !is.finite(upper)
+  if (any(open)) {
+    i <- o[which(open)[1]]
+    .opal_abort("data_comp_bins", sprintf(
+      "The %s composition for fleet '%s' in %s has bin edges that are not finite; give the plus group a finite upper edge.",
+      comps$type[i], comps$fleet[i], .opal_comp_time(comps, i)))
+  }
+  bad <- upper <= lower
   n <- length(o)
   if (n > 1L) {
     same <- s[-1] == s[-n]

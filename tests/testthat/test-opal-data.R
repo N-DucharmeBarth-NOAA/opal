@@ -160,6 +160,9 @@ test_that("data_extra_column", {
   catch <- transform(catch_table(), area = "north")
   expect_error(opal_data(catch = catch), "`catch` has unknown column\\(s\\) area",
                class = "opal_data_extra_column")
+  repeated <- cbind(catch_table(), year = 1999)
+  expect_error(opal_data(catch = repeated), "`catch` has column\\(s\\) year more than once.",
+               class = "opal_data_extra_column")
 })
 
 test_that("data_table_planned", {
@@ -218,13 +221,16 @@ test_that("data_time_both", {
 
 test_that("data_month_range", {
   expect_error(opal_data(indices = transform(index_table(), month = c(0, 6, 13))),
-               "`indices` rows 1 and 3 have months outside 1-12.",
+               "`indices` rows 1 and 3 have months that are not whole numbers in 1-12.",
                class = "opal_data_month_range")
   expect_error(opal_data(catch = transform(catch_table(), month = 2.5)),
                class = "opal_data_month_range")
   catch <- data.frame(fleet = "a", year = 2000, season = 1, value = 1)
   expect_error(opal_data(catch = catch, seasons = data.frame(season = 1, month = 14)),
-               "`seasons` rows 1 have months outside 1-12.", class = "opal_data_month_range")
+               "`seasons` rows 1 have months that are not whole numbers in 1-12.",
+               class = "opal_data_month_range")
+  expect_error(opal_data(catch = transform(catch_table(), month = c(NaN, 1, 1, 1, 1, 1))),
+               "`catch` rows 1 have months", class = "opal_data_month_range")
 })
 
 test_that("data_year", {
@@ -246,11 +252,20 @@ test_that("data_season_unknown", {
   expect_error(opal_data(catch = catch, seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10))),
                "`catch` uses season 5, which is not in the season table.",
                class = "opal_data_season_unknown")
-  catch$season <- c(1, 0)
-  expect_error(opal_data(catch = catch), "`catch`\\$season must be whole numbers from 1 \\(rows 2\\)",
-               class = "opal_data_column_type")
-  catch$season <- c(1, 1.5)
-  expect_error(opal_data(catch = catch), class = "opal_data_column_type")
+})
+
+test_that("data_season_range", {
+  catch <- data.frame(fleet = "a", year = 2000, season = c(1, 0), value = 1, units = "weight")
+  expect_error(opal_data(catch = catch),
+               "`catch` rows 2 have seasons that are not whole numbers in 1-12.",
+               class = "opal_data_season_range")
+  for (bad in c(1.5, 13, 3e9, NaN)) {
+    catch$season <- c(1, bad)
+    expect_error(opal_data(catch = catch), class = "opal_data_season_range")
+  }
+  catch$season <- 1
+  expect_error(opal_data(catch = catch, seasons = data.frame(season = c(1, 0), month = 1:2)),
+               "`seasons` rows 2 have seasons", class = "opal_data_season_range")
 })
 
 test_that("data_seasons_default", {
@@ -301,6 +316,7 @@ test_that("data_units_mixed", {
                class = "opal_data_units_mixed")
   fleets <- data.frame(fleet = c("longline", "handline"), units = "numbers")
   expect_error(opal_data(fleets = fleets, catch = transform(catch_table(), units = "weight")),
+               "Fleet 'longline' has units \"numbers\" in `fleets` but catch in \"weight\"",
                class = "opal_data_units_mixed")
 })
 
@@ -326,6 +342,12 @@ test_that("data_index_sd", {
   expect_error(opal_data(indices = indices), class = "opal_data_index_sd")
   expect_error(opal_data(indices = transform(index_table(), sd_log = NA)),
                class = "opal_data_index_sd")
+  expect_error(opal_data(indices = transform(index_table(), sd_log = Inf)),
+               class = "opal_data_index_sd")
+  indices <- index_table()
+  names(indices)[names(indices) == "sd_log"] <- "cv"
+  indices$cv <- Inf
+  expect_error(opal_data(indices = indices), class = "opal_data_index_sd")
   # A zero-row table needs neither column.
   empty <- index_table()[0, ]
   empty$sd_log <- NULL
@@ -362,6 +384,18 @@ test_that("data_comp_bins", {
   empty_bin <- comp_table()
   empty_bin$bin_upper[3] <- 40
   expect_error(opal_data(compositions = empty_bin), class = "opal_data_comp_bins")
+  small_gap <- comp_table()
+  small_gap$bin_lower[3] <- 40.01
+  expect_error(opal_data(compositions = small_gap), class = "opal_data_comp_bins")
+  open <- comp_table()
+  open$bin_upper[3] <- Inf
+  expect_error(opal_data(compositions = open),
+               "bin edges that are not finite; give the plus group a finite upper edge",
+               class = "opal_data_comp_bins")
+  # Rounding in computed edges is not a gap.
+  floats <- data.frame(fleet = "a", type = "weight", year = 2000, bin_lower = c(0, 0.1 + 0.2),
+                       bin_upper = c(0.3, 0.6), count = 1)
+  expect_no_error(opal_data(compositions = floats))
   # Row order within a sample does not matter.
   expect_no_error(opal_data(compositions = comp_table()[3:1, ]))
 })
@@ -373,6 +407,8 @@ test_that("data_comp_count", {
                "Composition counts must be zero or positive \\(fleet 'handline', year 2002, month 3\\).",
                class = "opal_data_comp_count")
   comps$count[2] <- NA
+  expect_error(opal_data(compositions = comps), class = "opal_data_comp_count")
+  comps$count[2] <- Inf
   expect_error(opal_data(compositions = comps), class = "opal_data_comp_count")
 })
 
@@ -398,13 +434,16 @@ test_that("data_column_type", {
   expect_error(opal_data(fleets = data.frame(fleet = 1)), class = "opal_data_column_type")
 })
 
-test_that("data_index_mixed", {
+test_that("data_index_units_mixed", {
   expect_error(opal_data(indices = transform(index_table(), units = c("weight", "numbers", "weight"))),
                "Index 'cpue' has rows in both weight and numbers; use one unit per series.",
-               class = "opal_data_index_mixed")
+               class = "opal_data_index_units_mixed")
+})
+
+test_that("data_index_fleet_mixed", {
   expect_error(opal_data(indices = transform(index_table(), fleet = c("longline", "handline", "longline"))),
                "Index 'cpue' has rows from fleets 'longline' and 'handline'; use one fleet per series.",
-               class = "opal_data_index_mixed")
+               class = "opal_data_index_fleet_mixed")
 })
 
 test_that("factor columns are converted", {
@@ -444,6 +483,31 @@ test_that("data_default_units", {
                  class = "opal_data_default_units")
   expect_identical(dat$catch$units, rep("weight", 6))
   expect_no_message(opal_data(catch = transform(catch_table(), units = "numbers")))
+  # Only the fleets without units are named.
+  fleets <- data.frame(fleet = c("longline", "handline"), units = c("numbers", NA))
+  expect_message(dat <- opal_data(fleets = fleets, catch = catch),
+                 "No catch units given for 'handline': using", class = "opal_data_default_units")
+  expect_identical(dat$fleets$units, c("numbers", "weight"))
+})
+
+test_that("an opal_data object rebuilds identically and silently", {
+  indices <- index_table()
+  names(indices)[names(indices) == "sd_log"] <- "cv"
+  comps <- transform(comp_table(), month = NA, season = 2)
+  comps <- rbind(comps, transform(comps, year = 2003, count = 0))
+  dat <- suppressMessages(opal_data(catch = catch_table(), indices = indices,
+                                    compositions = comps))
+  expect_no_message(again <- do.call(opal_data, unclass(dat)))
+  expect_identical(again, dat)
+})
+
+test_that("zero-row tables are accepted", {
+  dat <- opal_data(catch = catch_table()[0, ], compositions = comp_table()[0, ])
+  expect_identical(nrow(dat$catch), 0L)
+  expect_identical(nrow(dat$compositions), 0L)
+  expect_named(dat$compositions, c("fleet", "type", "year", "month", "season", "sex",
+                                   "bin_lower", "bin_upper", "count"))
+  expect_type(dat$catch$year, "integer")
 })
 
 test_that("conditions carry their id", {

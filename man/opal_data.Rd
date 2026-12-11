@@ -85,11 +85,12 @@ combined), \code{bin_lower}, \code{bin_upper} (bin edges, in cm or weight units)
 \code{count} (count or pseudo-count, \verb{>= 0}). A sample is the set of rows
 sharing fleet, type, time and sex. Each sample has its own bins
 (generalised size compositions): within a sample the bins must be
-contiguous and increasing, but samples may use different bins. Samples
-with no fish are dropped, with a message.
+contiguous and increasing, but samples may use different bins. Bin edges
+are finite: a plus group gets a finite upper edge (pooling the tails is
+configuration). Samples with no fish are dropped, with a message.
 
-\strong{\code{seasons}}: \code{season} and \code{month}, one row per month of a season; each
-month belongs to at most one season.
+\strong{\code{seasons}}: \code{season} (1-12) and \code{month}, one row per month of a
+season; each month belongs to at most one season.
 
 Conditional age-at-length, covariates, tagging and genetic data are not
 \code{opal_data()} tables yet; passing one is an error naming it as planned.
