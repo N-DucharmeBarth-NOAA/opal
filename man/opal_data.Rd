@@ -33,7 +33,8 @@ conditional age-at-length) is an error.}
 \value{
 An \code{opal_data} object: a list of the five tables (\code{fleets},
 \code{catch}, \code{indices}, \code{compositions}, \code{seasons}), each a \code{data.frame} with
-every column in the order above (empty tables have zero rows).
+every column in the order above (empty tables have zero rows);
+\code{compositions$bin_units} is stored, after \code{count}, only when given.
 }
 \description{
 \code{opal_data()} builds and checks the observation tables of an assessment:
@@ -63,35 +64,49 @@ months, is an error (keep one time resolution per year).
 \strong{\code{fleets}}: \code{fleet} (name used in every other table); \code{type}
 (\code{"fishery"}, which may remove catch, or \code{"survey"}, which does not;
 default \code{"fishery"} if the fleet has catch rows, else \code{"survey"}); \code{units}
-(catch units, \code{"weight"} or \code{"numbers"}; default from \code{catch}, \code{NA} for a
-fleet without catch); \code{label} (long description; default the fleet name);
+(catch units, see \strong{Units}; default from \code{catch}, \code{NA} allowed for a
+fleet without catch rows); \code{label} (long description; default the fleet name);
 \code{area} (reserved for spatial models; \code{NA}, the only area). With
 \code{fleets = NULL}, the fleets are those named in \code{catch}, then \code{indices},
 then \code{compositions}, in order of first appearance.
 
 \strong{\code{catch}}: \code{fleet}, \code{year}, \code{month}, \code{season}, \code{value} (catch, \verb{>= 0}; a
-zero row and a missing row both mean no catch) and \code{units} (\code{"weight"} or
-\code{"numbers"}, one per fleet; default the fleet's \code{units}, else
-\code{"weight"}, with a message). Weight is in the units of the length-weight relationship,
-numbers in the units of recruitment.
+zero row and a missing row both mean no catch) and \code{units} (a mass or count
+unit, one per fleet; default the fleet's \code{units}, else \code{"weight"}, with a
+message).
 
 \strong{\code{indices}}: \code{index} (series name), \code{fleet} (the fleet that collected the
 series, whose selectivity the index uses by default), \code{year}, \code{month},
 \code{season}, \code{value} (\verb{> 0}), \code{sd_log} (standard deviation of log(value),
 \verb{> 0}) or instead \code{cv} (converted to \code{sd_log = sqrt(log(1 + cv^2))}, with
-a message), and \code{units} (\code{"numbers"}, the default, or \code{"weight"} for a
-biomass index). A series has one fleet and one unit.
+a message), and \code{units} (a count unit, \code{"numbers"} by default, or a mass
+unit for a biomass index; only the kind matters to the fit, since
+catchability absorbs the scale). A series has one fleet and one unit.
 
 \strong{\code{compositions}}: length and weight compositions in long form, \code{fleet}
 (fishery or survey), \code{type} (\code{"length"} or \code{"weight"}), \code{year}, \code{month},
 \code{season}, \code{sex} (reserved: \code{"female"}, \code{"male"}, or \code{NA} for sexes
-combined), \code{bin_lower}, \code{bin_upper} (bin edges, in cm or weight units) and
-\code{count} (count or pseudo-count, \verb{>= 0}). A sample is the set of rows
+combined; the set is fixed until sex partitions arrive), \code{bin_lower},
+\code{bin_upper} (bin edges), \code{count} (count or pseudo-count, \verb{>= 0}) and
+optionally \code{bin_units} (the units of the bin edges, one per sample: a
+length unit for length compositions, a mass unit for weight compositions,
+\code{NA} for the model's units). A sample is the set of rows
 sharing fleet, type, time and sex. Each sample has its own bins
 (generalised size compositions): within a sample the bins must be
 contiguous and increasing, but samples may use different bins. Bin edges
 are finite: a plus group gets a finite upper edge (pooling the tails is
 configuration). Samples with no fish are dropped, with a message.
+
+\strong{Units.} Units are named (see \code{\link[=opal_units]{opal_units()}}): mass \code{"t"}, \code{"kg"},
+\code{"lb"}; count \code{"n"}, \code{"1000s"}; length \code{"cm"}, \code{"mm"}, \code{"in"}. Catch and
+fleet units are a mass or a count, index units likewise. \code{"weight"} and
+\code{"numbers"} mean the data are already in the model's units (weight in the
+units of the length-weight relationship times those of recruitment,
+numbers in the units of recruitment, as in opal 0.2.0) and are never
+converted; so do bin edges without \code{bin_units} (cm for lengths unless the
+model's length units are changed). Named units are stored as given;
+converting them to the model's units is the job of the configuration.
+Different fleets may use different units.
 
 \strong{\code{seasons}}: \code{season} (1-12) and \code{month}, one row per month of a
 season; each month belongs to at most one season.
@@ -109,19 +124,20 @@ and \code{opal_condition}, where \verb{<id>} is the message id, for example
 catch <- data.frame(
   fleet = rep(c("longline", "handline"), each = 3),
   year = rep(2001:2003, 2),
-  value = c(120, 135, 110, 40, 42, 39), units = "weight")
+  value = c(120, 135, 110, 40000, 42000, 39000),
+  units = rep(c("t", "kg"), each = 3))
 indices <- data.frame(
   index = "longline_cpue", fleet = "longline", year = 2001:2003,
   month = 6, value = c(1.2, 1.0, 0.9), cv = 0.2)
 compositions <- data.frame(
   fleet = "handline", type = "length", year = 2002, month = 3,
-  bin_lower = seq(20, 60, by = 10), bin_upper = seq(30, 70, by = 10),
-  count = c(5, 22, 31, 12, 2))
+  bin_lower = seq(200, 600, by = 100), bin_upper = seq(300, 700, by = 100),
+  count = c(5, 22, 31, 12, 2), bin_units = "mm")
 dat <- opal_data(catch = catch, indices = indices,
                  compositions = compositions)
 dat
 summary(dat)
 }
 \seealso{
-\code{\link[=summary.opal_data]{summary.opal_data()}}
+\code{\link[=summary.opal_data]{summary.opal_data()}}, \code{\link[=opal_units]{opal_units()}}
 }

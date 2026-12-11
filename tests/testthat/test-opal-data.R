@@ -314,7 +314,7 @@ test_that("data_catch_negative", {
 test_that("data_units", {
   expect_error(opal_data(catch = transform(catch_table(), units = "tonnes")),
                "Units 'tonnes' are not allowed", class = "opal_data_units")
-  expect_error(opal_data(fleets = data.frame(fleet = "a", units = "kg")),
+  expect_error(opal_data(fleets = data.frame(fleet = "a", units = "kilo")),
                class = "opal_data_units")
   expect_error(opal_data(indices = transform(index_table(), units = "biomass")),
                class = "opal_data_units")
@@ -654,7 +654,7 @@ test_that("zero-row tables are accepted", {
 })
 
 test_that("conditions carry their id", {
-  err <- tryCatch(opal_data(catch = transform(catch_table(), units = "kg")),
+  err <- tryCatch(opal_data(catch = transform(catch_table(), units = "kilo")),
                   error = identity)
   expect_s3_class(err, "opal_condition")
   expect_identical(err$id, "data_units")

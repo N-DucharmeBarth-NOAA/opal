@@ -75,6 +75,29 @@ is `year` plus either `month` or `season`, or neither (annual). `year` is the
 calendar year of the observation (the model year it belongs to depends on
 `year_start_month`, a configuration setting; section 4.2).
 
+**Units** (#255). Observations are stored in the units they were recorded
+in (invariant 8), named from a catalogue that `opal_units()` lists: a name,
+a dimension, and a factor to the dimension's base unit.
+
+| Dimension | Base | Names (factor to base) |
+|---|---|---|
+| mass | kg | `"t"` (1000), `"kg"` (1), `"lb"` (0.45359237) |
+| count | individuals (`"n"`) | `"n"` (1), `"1000s"` (1000) |
+| length | cm | `"cm"` (1), `"mm"` (0.1), `"in"` (2.54) |
+
+`"weight"` (a mass) and `"numbers"` (a count) mean "already in the model's
+units" and are never converted, as in 0.2.0: weight in the model's mass
+units times its count units (section 5.2: `mass_units` x `count_units`, the
+length-weight relationship's output times the units of recruitment),
+numbers in `count_units`. Bin edges without `bin_units` are in the model's
+units too (`length_units`, `mass_units`). Catch, fleet and index units are
+a mass or a count; composition bins a length (length compositions) or a
+mass (weight compositions); a name of the wrong dimension is
+`data_units_dimension`, an unknown name `data_units`. Names are exact (no
+aliases). One unit per catch fleet, index series and composition sample;
+different fleets, series and samples may differ. `opal_data()` checks and
+stores names only; setup converts (section 5.12).
+
 ### 3.1 `fleets`
 
 One row per fleet (a fishery that removes catch, or a survey that does not).
@@ -83,12 +106,20 @@ One row per fleet (a fishery that removes catch, or a survey that does not).
 |---|---|---|---|---|---|
 | `fleet` | chr | yes | no | | Name used in every other table |
 | `type` | chr | | no | `"fishery"` if the fleet has catch rows, else `"survey"` | `"fishery"` may remove catch (a fishery with no catch rows is allowed); `"survey"` has no catch rows |
-| `units` | chr | | survey: yes | from `catch` | Catch units, `"weight"` or `"numbers"` |
+| `units` | chr | | yes for a fleet without catch rows | from `catch`; for a fleet with catch rows and no units in either table, `"weight"` (message `data_default_units`) | Catch units: a mass or count unit, or `"weight"` / `"numbers"` |
 | `label` | chr | | yes | `fleet` | Long description for plots and tables |
 | `area` | chr | | yes | NA | Reserved (#234): area fished; NA = the only area |
 
 `opal_data(fleets = NULL)` lists the fleets named in `catch`, then
-`indices`, then `compositions`, in order of first appearance.
+`indices`, then `compositions`, in order of first appearance. A fleet
+without catch rows (any survey, and a fishery with no catch) may have NA
+units: configuration and setup must not assume units for every fleet. A
+survey's units, if given, are kept and not used.
+
+Catch units default to `"weight"` with a message when neither `catch` nor
+`fleets` gives them, so input that validated before named units still
+validates. The stored object holds the filled value, so `summary()` and the
+stored tables show it even when messages were suppressed.
 
 ### 3.2 `catch`
 
@@ -99,11 +130,10 @@ One row per fleet (a fishery that removes catch, or a survey that does not).
 | `month` | int | yes | yes | NA | 1-12; NA when `season` is given or the catch is annual |
 | `season` | int | yes | yes | NA | A season of the `seasons` table; NA when `month` is given or annual |
 | `value` | dbl | | no | | Catch, `>= 0` |
-| `units` | chr | | no | the fleet's `units` | `"weight"` or `"numbers"`; one value per fleet |
+| `units` | chr | | no | the fleet's `units`, else `"weight"` (`data_default_units`) | A mass or count unit, or `"weight"` / `"numbers"`; one value per fleet, equal to the fleet's `units` when both are given |
 
-Weight is in the units implied by the length-weight relationship (as in
-0.2.0); numbers in the units of recruitment. A zero row and a missing row
-both mean no catch.
+A zero row and a missing row both mean no catch. Catch values must be
+finite.
 
 ### 3.3 `indices`
 
@@ -116,7 +146,7 @@ both mean no catch.
 | `season` | int | yes | yes | NA | As in `catch` |
 | `value` | dbl | | no | | Index value, `> 0` |
 | `sd_log` | dbl | | no | from `cv` | Standard deviation of log(value), `> 0` |
-| `units` | chr | | no | `"numbers"` | `"weight"` (biomass index) or `"numbers"` |
+| `units` | chr | | no | `"numbers"` | A count unit or `"numbers"`, or a mass unit or `"weight"` (biomass index); one value per series. Only the dimension matters to the fit (catchability absorbs the scale); the name is kept for plots and reports |
 
 `opal_data()` also accepts `cv` instead of `sd_log` and stores
 `sd_log = sqrt(log(1 + cv^2))` (message `data_index_cv`). Giving both is an
@@ -135,9 +165,14 @@ A sample is the set of rows sharing (`fleet`, `type`, `year`, `month`,
 | `type` | chr | yes | no | | `"length"` or `"weight"` |
 | `year`, `month`, `season` | int | yes | as in `catch` | | Time |
 | `sex` | chr | yes | yes | NA | Reserved (#234): `"female"`, `"male"`; NA = sexes combined |
-| `bin_lower` | dbl | yes | no | | Lower edge (cm or weight units) |
-| `bin_upper` | dbl | | no | | Upper edge; within a sample, bins are contiguous and increasing |
+| `bin_lower` | dbl | yes | no | | Lower edge, in `bin_units`; `>= 0`, finite |
+| `bin_upper` | dbl | | no | | Upper edge; within a sample, bins are contiguous and increasing; a plus group has a finite upper edge |
 | `count` | dbl | | no | | Count or pseudo-count, `>= 0` |
+| `bin_units` | chr | | yes | NA (the model's units) | Optional (#255): units of the bin edges, a length unit for `"length"` samples, a mass unit for `"weight"` samples; one value per sample. Stored, after `count`, only when given, so an object built without it is unchanged |
+
+The sex values are a closed set, `"female"`, `"male"` or NA, until sex
+partitions arrive (stage 11a); they do not follow the names of the
+`partitions` table.
 
 The sample size is the sum of `count` over the sample. Effective sample
 sizes, tail pooling, robustification and the likelihood are configuration
@@ -308,9 +343,12 @@ One row per scalar setting. `target` is NA for a global setting.
 | `biology_grid_months` | int | 1 | divides `12 * dt` |
 | `n_age` | int | from biology inputs | `>= 2` |
 | `min_age` | dbl | `dt` (one step) | age of the first class, years |
-| `length_bin_start`, `length_bin_width` | dbl | from data | cm; width `> 0` |
+| `length_units` | chr | `"cm"` | a length unit (section 3); the units of model lengths (growth, length bins) |
+| `mass_units` | chr | `"kg"` | a mass unit; the units of the length-weight relationship's output (weight at age, weight bins) |
+| `count_units` | chr | `"1000s"` | a count unit; the units of recruitment and numbers at age |
+| `length_bin_start`, `length_bin_width` | dbl | from data | `length_units`; width `> 0` |
 | `length_bin_count` | int | from data | `>= 1` |
-| `weight_bin_start`, `weight_bin_width`, `weight_bin_count` | dbl, dbl, int | from data (weight compositions only) | weight unit of the length-weight relationship (kg) |
+| `weight_bin_start`, `weight_bin_width`, `weight_bin_count` | dbl, dbl, int | from data (weight compositions only) | `mass_units` |
 | `length_edge_tol`, `weight_edge_tol` | dbl | `1e-8 *` the bin width | `>= 0` |
 | `composition_allow_misaligned` | lgl | FALSE | |
 | `growth_plus_group` | chr | `"none"` | `"none"`, `"ss3_approximation"` |
@@ -318,8 +356,19 @@ One row per scalar setting. `target` is NA for a global setting.
 | `prior_mapped_only` | lgl | FALSE | |
 
 An unknown setting or a value of the wrong type is an error
-(`setup_setting`). The model length and weight grids are uniform in 0.2.0,
-hence settings rather than a bin table.
+(`setup_setting`), as is a unit name of the wrong dimension in
+`length_units`, `mass_units` or `count_units`. The model length and weight
+grids are uniform in 0.2.0, hence settings rather than a bin table.
+
+**The model's units** are declared once, by `length_units`, `mass_units`
+and `count_units` (#239 holds them, written by `opal_config()` with the
+defaults above; #240's parameter rows are in them: lengths in
+`length_units`, the length-weight relationship from `length_units` to
+`mass_units`). The model's biomass unit is `mass_units` x `count_units`;
+the defaults give t (kg x 1000s), the common convention of length-weight
+in kg, catch in tonnes and numbers in thousands, so under the defaults catch
+in `"t"` is not converted. Setup converts named observation units to these
+(section 5.12).
 
 ### 5.3 `partitions` and `partition_groups`
 
@@ -561,6 +610,24 @@ priors could not be converted. A fishery-term selectivity form is future
 work (with the stage 5 helper); `convert_rtmb_selex_to_ss3()` reads the
 slots in SS3 terms meanwhile.
 
+**Observation units** (#255; converted by #243). `opal_setup()` converts
+observations with named units to the model's units (section 5.2) and says
+so (`setup_units_converted`, one message listing every conversion);
+`"weight"`, `"numbers"` and bin edges without `bin_units` are used as
+stored.
+
+| Observation | Unit dimension | Converted to | Factor |
+|---|---|---|---|
+| catch | mass | `mass_units` x `count_units` | `factor(unit) / (factor(mass_units) * factor(count_units))` |
+| catch | count | `count_units` | `factor(unit) / factor(count_units)` |
+| length composition bins | length | `length_units` | `factor(unit) / factor(length_units)` |
+| weight composition bins | mass | `mass_units` | `factor(unit) / factor(mass_units)` |
+| index | mass or count | not converted | catchability absorbs the scale; the dimension sets weight or numbers |
+
+The data object is never changed: conversion happens in setup, and the
+configuration's tables keep the data as recorded (invariant 8). An index's
+units reach the engine as weight (mass) or numbers (count) only.
+
 Products with `dt` are exact for `dt` = 1, 1/2, 1/4; for the four bundled
 models every conversion above round-trips bit-for-bit (checked for this
 specification), but identity of the adapter does not rely on it (section
@@ -608,7 +675,8 @@ return an `opal_by` object and write nothing themselves.
 
 ```r
 opal_data(fleets = NULL, catch = NULL, indices = NULL, compositions = NULL,
-          seasons = NULL)
+          seasons = NULL, ...)
+opal_units(dimension = NULL)
 opal_config(data, dt = NULL, catch_method = NULL,
             preset = c("default", "legacy"), biology = NULL,
             year_start_month = 1L, first_year = NULL, last_year = NULL)
@@ -619,7 +687,15 @@ opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
                  bounds = NULL, random = character(), phases = NULL)
 ```
 
-* `opal_data()`: validates and stores the tables of section 3.
+* `opal_data()`: validates and stores the tables of section 3. `...`
+  catches tables it does not hold: a planned table (section 3.6) is
+  `data_table_planned`, any other name or an unnamed argument
+  `data_unknown_argument`. Given an `opal_data` as `fleets` (and no other
+  argument), it validates the tables again and returns an `identical()`
+  object, e.g. after a direct edit.
+* `opal_units()`: the unit catalogue of section 3 as a data frame (`unit`,
+  `dimension`, `factor`, `base`, `description`), optionally for some
+  dimensions.
 * `opal_config()`: `dt = NULL` uses 1 with a message; `catch_method = NULL`
   uses the default the engine runs (section 5.13). Writes every table of
   section 5 with defaults; the `parameters` defaults are #246's rules
@@ -764,7 +840,7 @@ between seasons.
 |---|---|
 | Names | fleets `"fleet_01"`, `"fleet_02"`, ... (zero-padded to the widest number); indices `"index_1"`, ...; pool `"stock"`; selectivity versions = fleet names; catchability versions = index names; other versions `"base"` |
 | Fleets | every 0.2.0 fishery is a `"fishery"` with `units` from `catch_units_f`, including fleets with no catch (0.2.0 treats them as surveys in the composition prediction, which `form = "auto"` reproduces) |
-| Catch rows | non-zero entries of `catch_obs_ysf` only |
+| Catch rows | positive entries of `catch_obs_ysf` only (0.2.0 removes catch only where `catch_obs_ysf > 0`; `wcpo_bet_data` and `opal_baseline_data` hold MFCL's missing-catch code -1 for fleet 12 in step 265, which is no catch and which `opal_data()` rejects; #242 restores it from the legacy record, section 8.4, so the round trip stays bit-exact) |
 | Index rows | at the step of `ts` and the month `cpue_data$month` when it lies in that step's months, else the step's first month (`legacy_month_outside_step`); in source order |
 | Composition rows | `count = obs_in * n * var_adjust` (the effective counts: 0.2.0 does not store the cap, so `n_cap` is NA on import), at the sample's step, month = the step's first month; two samples of one fleet and type in one step are an error (`legacy_sample_collision`; none in the bundled models) |
 | `lambdas$cpue` of 0 | `lambda = 0`, `use = TRUE` |
@@ -925,33 +1001,54 @@ rows, fleets and indices, never array positions.
 
 ### 9.1 `opal_data()`
 
+Texts as implemented (#238, #255). `{rows}` lists up to five row numbers
+("rows 2", "rows 2, 3 and 4", "rows 1, 2, 3, 4, 5 and 3 more"); one
+condition per call, at the first failing check. Ids marked * were added
+after the first draft of this section: by #238 and its reviews, and
+`data_units_dimension` and `data_comp_bin_units_mixed` by #255 (named
+units).
+
 | Id | Kind | Condition | Text |
 |---|---|---|---|
+| `data_unknown_argument` * | E | `...` holds an unknown or unnamed argument, or an `opal_data` is given with other tables | "opal_data(): unknown argument(s) {names}; tables are fleets, catch, indices, compositions and seasons." / "opal_data(): every table must be named (fleets, catch, indices, compositions, seasons)." / "opal_data(): give an opal_data object on its own, or the tables." |
+| `data_table_planned` | E | a table opal_data does not hold | "`{table}` is not an opal_data table. {kind} data are planned for a later version (dev/DESIGN.md §7)." ({kind}: Conditional age-at-length, Age composition, Environmental covariate, Tagging, Genetic (close-kin)) |
+| `data_column_type` * | E | a table is not a data frame, or a column has the wrong type | "`{table}` must be a data frame (or data.table or tibble), not {class}." / "`{table}`${column} must be {text, whole numbers, numbers}, not {class}." / "`{table}`${column} must be a plain vector, not a {class}." / "An opal_data object must be a list of the tables as data frames." |
 | `data_missing_column` | E | required column absent | "`{table}` needs column(s) {columns}." |
-| `data_extra_column` | E | unknown column | "`{table}` has unknown column(s) {columns}; allowed: {allowed}." |
-| `data_table_planned` | E | a table opal_data does not hold | "`{table}` is not an opal_data table. {kind} data are planned for a later version (dev/DESIGN.md §7)." |
-| `data_unknown_fleet` | E | fleet not in `fleets` | "`{table}` rows {rows} name fleet '{fleet}', which is not in `fleets`." |
-| `data_fleet_type` | E | `type` not allowed | "Fleet '{fleet}' has type '{type}'; use \"fishery\" or \"survey\"." |
-| `data_survey_catch` | E | catch rows for a survey | "Fleet '{fleet}' is a survey but has catch rows; make it a fishery or remove the catch." |
-| `data_duplicate` | E | duplicated key | "`{table}` has {n} rows with the same {key} (first: {example})." |
+| `data_extra_column` | E | unknown or repeated column | "`{table}` has unknown column(s) {columns}; allowed: {allowed}." / "`{table}` has column(s) {columns} more than once." |
+| `data_missing_value` * | E | NA or "" in a required text or key column (fleet, index, type, bin edges, season table), or "" in `fleets$area` | "`{table}` rows {rows} have no {column}." / "`fleets` rows {rows} have no area (use NA for the only area)." |
+| `data_year` | E | year missing, not whole, or outside 1-9999 | "`{table}` rows {rows} have years that are not whole numbers." / "`{table}` rows {rows} have years outside 1-9999." |
 | `data_time_both` | E | `month` and `season` both set | "`{table}` rows {rows} give both a month and a season; give one, or neither for annual data." |
-| `data_month_range` | E | month outside 1-12 | "`{table}` rows {rows} have months outside 1-12." |
-| `data_year` | E | year not whole | "`{table}` rows {rows} have years that are not whole numbers." |
+| `data_month_range` | E | month not a whole number in 1-12 (NaN included), in a data table or the season table | "`{table}` rows {rows} have months that are not whole numbers in 1-12." |
+| `data_season_range` * | E | season not a whole number from 1 (NaN included), in a data table or the season table | "`{table}` rows {rows} have seasons that are not whole numbers from 1." |
 | `data_season_unknown` | E | season not in `seasons` | "`{table}` uses season {season}, which is not in the season table." |
-| `data_seasons_default` | M | seasons used, no table | "No season table given: using {n} equal seasons from January ({months})." |
-| `data_seasons_uneven` | E | 12 not a multiple of n | "{n} seasons cannot be equal whole months; supply a season table." |
+| `data_seasons_default` | M | seasons used, no table | "No season table given: using {n} equal seasons from January (season 1 = Jan-Mar, ...)." ("1 equal season" for one) |
+| `data_seasons_uneven` | E | no table and 12 not a multiple of the largest season n (or n > 12) | "{n} seasons cannot be equal whole months; supply a season table." |
 | `data_seasons_overlap` | E | month in two seasons | "Month {month} is in seasons {seasons}; each month belongs to at most one season." |
-| `data_catch_negative` | E | value < 0 or NA | "Catch for fleet '{fleet}' is negative or missing in {years}." |
-| `data_units` | E | unknown units | "Units '{units}' are not allowed; use \"weight\" or \"numbers\"." |
-| `data_units_mixed` | E | more than one unit per fleet | "Fleet '{fleet}' has catch in both weight and numbers; use one unit per fleet." |
-| `data_index_value` | E | value <= 0 or NA | "Index '{index}' has values that are zero, negative or missing in {years}." |
-| `data_index_sd` | E | `sd_log` <= 0, or both or neither of `cv`/`sd_log` | "Index '{index}' needs one of `cv` or `sd_log`, positive." |
-| `data_index_cv` | M | `cv` given | "Index CVs converted to SDs of log(value): sd_log = sqrt(log(1 + cv^2))." |
+| `data_time_overlap` * | E | within one catch fleet, index series, or composition fleet, type and sex, and one year, distinct times cover a month twice (annual and monthly rows; a month inside a seasonal row) | "`{table}` rows {rows} for {key} in {year} cover the same months; give each month once per {key columns} and year." (only the overlapping rows; {key}: "fleet 'a'", "index 'cpue'", "fleet 'a', length, sexes combined") |
+| `data_duplicate` | E | duplicated key | "`{table}` has {n} rows with the same {key} (first: {example})." |
+| `data_fleet_type` | E | `type` not allowed | "Fleet '{fleet}' has type '{type}'; use \"fishery\" or \"survey\"." |
+| `data_unknown_fleet` | E | fleet not in `fleets` | "`{table}` rows {rows} name fleet '{fleet}', which is not in `fleets`." |
+| `data_survey_catch` | E | catch rows for a survey | "Fleet '{fleet}' is a survey but has catch rows; make it a fishery or remove the catch." |
+| `data_catch_negative` | E | value < 0, NA or not finite | "Catch for fleet '{fleet}' is negative or missing in {years}." (one line per fleet) |
+| `data_units` | E | a unit name not in the catalogue (section 3), or a model-unit name or unknown name as `bin_units` | "Units '{units}' are not allowed; use \"weight\" or \"numbers\" (the model's units) or a unit name: t, kg, lb (mass), n, 1000s (count)." / "Units '{units}' are not allowed as bin units; use cm, mm, in (lengths), t, kg, lb (weights), or NA for the model's units." |
+| `data_units_dimension` * | E | a catch, fleet or index unit that is a length; a bin unit of the wrong dimension for the composition type | "`{table}` rows {rows} have units '{unit}', a {dimension}; {catch, index} units are a mass or a count." / "The {type} composition for fleet '{fleet}' in {time} has bin units '{unit}', a {dimension}; {type} bins take {units}." |
+| `data_units_mixed` | E | more than one catch unit for a fleet, or `fleets` and `catch` disagree | "Fleet '{fleet}' has catch in {both a and b, or a, b and c}; use one unit per fleet." / "Fleet '{fleet}' has units \"{a}\" in `fleets` but catch in \"{b}\"; use one unit per fleet." |
+| `data_default_units` * | M | a fleet with catch rows has units in neither `catch` nor `fleets` | "No catch units given for {fleets}: using \"weight\". Set `units` in `catch` or `fleets` to change this." |
 | `data_index_fleet` | E | `indices.fleet` unknown | "Index '{index}' names fleet '{fleet}', which is not in `fleets`." |
+| `data_index_value` | E | value <= 0, NA or not finite | "Index '{index}' has values that are zero, negative or missing in {years}." (one line per index) |
+| `data_index_sd` | E | `sd_log` or `cv` not finite and positive, neither given in a row, both given (even in different rows), or a converted `sd_log` not finite and positive | "Index '{index}' needs one of `cv` or `sd_log`, positive." |
+| `data_index_cv` | M | `cv` given | "Index CVs converted to SDs of log(value): sd_log = sqrt(log(1 + cv^2))." |
+| `data_index_units_mixed` * | E | more than one unit in a series | "Index '{index}' has rows in {both a and b, or a, b and c}; use one unit per series." |
+| `data_index_fleet_mixed` * | E | more than one fleet in a series | "Index '{index}' has rows from fleets {fleets}; use one fleet per series." |
 | `data_comp_type` | E | `type` not length/weight | "Composition type '{type}' is not allowed; use \"length\" or \"weight\"." |
-| `data_comp_bins` | E | bins not contiguous/increasing in a sample | "The {type} composition for fleet '{fleet}' in {time} has bins that overlap or leave gaps." |
-| `data_comp_count` | E | count < 0 or NA | "Composition counts must be zero or positive (fleet '{fleet}', {time})." |
-| `data_comp_empty` | M | sample sums to zero | "{n} composition samples with no fish were dropped ({fleets})." |
+| `data_comp_sex` * | E | `sex` not female/male/NA | "Composition sex '{sex}' is not allowed; use \"female\", \"male\", or NA for sexes combined." |
+| `data_comp_count` | E | count < 0, NA or not finite | "Composition counts must be zero or positive (fleet '{fleet}', {time})." |
+| `data_comp_bin_units_mixed` * | E | more than one `bin_units` value in a sample (NA with a name included) | "The {type} composition for fleet '{fleet}' in {time} has bins in {both a and b}; use one bin unit per sample." (NA shown as "the model's units (NA)") |
+| `data_comp_bins` | E | bin edges not finite, negative, or bins not contiguous and increasing in a sample | "The {type} composition for fleet '{fleet}' in {time} has bins that overlap or leave gaps." / "... has bin edges that are not finite; give the plus group a finite upper edge." / "... has negative bin edges; bin edges must be non-negative." |
+| `data_comp_empty` | M | sample sums to zero | "{n} composition samples with no fish were dropped ({fleets})." ("1 composition sample with no fish was dropped" for one) |
+
+{time} is "year 2002", "year 2002, month 3" or "year 2002, season 1",
+followed by " (female)" or " (male)" for a sexed sample.
 
 ### 9.2 `opal_config()` and `biology()`
 
@@ -1007,6 +1104,7 @@ rows, fleets and indices, never array positions.
 | `setup_pool_share` | E | L or W shares do not sum to 1 | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." |
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
 | `setup_biology_interpolated` | M | switch of section 4.5 | "{n} event times need biology; computing biology on the {grid} grid and interpolating (biology_timing = \"exact\" to keep exact versions)." |
+| `setup_units_converted` | M | observations with named units differ from the model's units (section 5.12; reserved for #243) | "Observations converted to the model's units ({model units}): {list of 'catch of {fleets}: {from} to {to} (x {factor})', '{type} bins of {fleets}: {from} to {to} (x {factor})'}." |
 | `setup_legacy_recomputed` | M | parameter, composition or grid rows changed since `opal_from_legacy()` | "{what} changed since import: the engine's {what} inputs are recomputed from the tables." |
 
 ### 9.5 `opal_setup()`: not available on this engine
@@ -1061,11 +1159,12 @@ All E, text "{what} is not available on this engine until stage {n}
 | Issue | Implements |
 |---|---|
 | #238 | section 3, `opal_data()`, messages 9.1 |
-| #239 | `calendar`, `settings`, `opal_config()` skeleton and round trip, `catch_method` (5.1, 5.2, 5.13, 6.1) |
+| #255 | named units in section 3 (`opal_units()`), their 9.1 messages; the model's unit settings (5.2) and observation-unit conversion (5.12) as text for #239 and #243 |
+| #239 | `calendar`, `settings` (including the model's units), `opal_config()` skeleton and round trip, `catch_method` (5.1, 5.2, 5.13, 6.1) |
 | #240 | `parameters`, `likelihood`, `phases`, units (5.9, 5.10, 5.12, 5.14) |
 | #241 | `timing`, `versions`, `version_map`, `recruitment`, `spawning`, `partitions`, `outputs` (5.3-5.8, 5.11) |
 | #242 | `opal_from_legacy()`, legacy preset, adapter, messages 9.6 (section 8) |
-| #243 | `opal_setup()`, messages 9.4-9.5 |
+| #243 | `opal_setup()`, messages 9.4-9.5, observation-unit conversion (5.12) |
 | #244 | verbs (6.2), messages 9.3 |
 | #245 | section 7 |
 | #246 | `biology()`, data-driven defaults, `config_biology_missing`, `config_default_derived` |

@@ -1,0 +1,70 @@
+# Named units of the observation tables (#255) ----------------------------------
+#
+# The catalogue of unit names that opal_data() accepts. Each name has a
+# dimension (mass, count or length) and a factor to the base unit of its
+# dimension (kg, individuals, cm). "weight" and "numbers" mean "already in
+# the model's units" and are never converted (factor NA).
+
+.opal_unit_catalogue <- structure(list(
+  unit = c("weight", "numbers", "t", "kg", "lb", "n", "1000s", "cm", "mm", "in"),
+  dimension = c("mass", "count", "mass", "mass", "mass", "count", "count",
+                "length", "length", "length"),
+  factor = c(NA, NA, 1000, 1, 0.45359237, 1, 1000, 1, 0.1, 2.54),
+  base = c(NA, NA, "kg", "kg", "kg", "n", "n", "cm", "cm", "cm"),
+  description = c("the model's weight units (no conversion)",
+                  "the model's numbers units (no conversion)",
+                  "tonnes", "kilograms", "pounds", "individuals",
+                  "thousands of individuals", "centimetres", "millimetres", "inches")),
+  class = "data.frame", row.names = c(NA, -10L))
+
+# The model-unit keywords and the named units of each dimension.
+.opal_unit_keywords <- c("weight", "numbers")
+
+.opal_unit_names <- function(dimension) {
+  cat <- .opal_unit_catalogue
+  cat$unit[cat$dimension %in% dimension & !(cat$unit %in% .opal_unit_keywords)]
+}
+
+.opal_unit_dimension <- function(unit) {
+  .opal_unit_catalogue$dimension[match(unit, .opal_unit_catalogue$unit)]
+}
+
+#' Units accepted in the observation tables
+#'
+#' `opal_units()` lists the unit names that [opal_data()] accepts in
+#' `fleets$units`, `catch$units`, `indices$units` and `compositions$bin_units`:
+#'
+#' * mass: `"t"` (tonnes), `"kg"` (kilograms), `"lb"` (pounds);
+#' * count: `"n"` (individuals), `"1000s"` (thousands of individuals);
+#' * length: `"cm"` (centimetres), `"mm"` (millimetres), `"in"` (inches).
+#'
+#' Catch, fleet and index units are a mass or a count. Bin units are a
+#' length for length compositions and a mass for weight compositions.
+#' `"weight"` and `"numbers"` (catch, fleet and index units) mean the data
+#' are already in the model's units: weight in the units of the
+#' length-weight relationship times the units of recruitment, numbers in the
+#' units of recruitment. They are never converted, as in opal 0.2.0.
+#'
+#' @param dimension `NULL` for every unit, or one or more of `"mass"`,
+#'   `"count"` and `"length"`.
+#' @return A data frame with one row per unit: `unit` (the name used in the
+#'   tables), `dimension`, `factor` (multiply by it to convert to `base`;
+#'   `NA` for the model-unit names), `base` (`"kg"`, `"n"` or `"cm"`) and
+#'   `description`.
+#' @seealso [opal_data()]
+#' @examples
+#' opal_units()
+#' opal_units("length")
+#' @export
+opal_units <- function(dimension = NULL) {
+  cat <- .opal_unit_catalogue
+  if (is.null(dimension)) return(cat)
+  known <- c("mass", "count", "length")
+  if (!is.character(dimension) || anyNA(dimension) || !all(dimension %in% known)) {
+    stop("`dimension` must be NULL or one or more of \"mass\", \"count\" and \"length\".",
+         call. = FALSE)
+  }
+  out <- cat[cat$dimension %in% dimension, , drop = FALSE]
+  row.names(out) <- NULL
+  out
+}
