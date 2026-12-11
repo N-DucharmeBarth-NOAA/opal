@@ -119,7 +119,8 @@ conditional age-at-length) is an error.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An <code>opal_data</code> object: a list of the five tables (<code>fleets</code>,
 <code>catch</code>, <code>indices</code>, <code>compositions</code>, <code>seasons</code>), each a <code>data.frame</code> with
-every column in the order above (empty tables have zero rows).</p>
+every column in the order above (empty tables have zero rows);
+<code>compositions$bin_units</code> is stored, after <code>count</code>, only when given.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -139,35 +140,50 @@ months, is an error (keep one time resolution per year).</p>
 <p><strong><code>fleets</code></strong>: <code>fleet</code> (name used in every other table); <code>type</code>
 (<code>"fishery"</code>, which may remove catch, or <code>"survey"</code>, which does not;
 default <code>"fishery"</code> if the fleet has catch rows, else <code>"survey"</code>); <code>units</code>
-(catch units, <code>"weight"</code> or <code>"numbers"</code>; default from <code>catch</code>, <code>NA</code> for a
-fleet without catch); <code>label</code> (long description; default the fleet name);
+(catch units, see <strong>Units</strong>; default from <code>catch</code>, <code>NA</code> allowed for a
+fleet without catch rows); <code>label</code> (long description; default the fleet name);
 <code>area</code> (reserved for spatial models; <code>NA</code>, the only area). With
 <code>fleets = NULL</code>, the fleets are those named in <code>catch</code>, then <code>indices</code>,
 then <code>compositions</code>, in order of first appearance.</p>
 <p><strong><code>catch</code></strong>: <code>fleet</code>, <code>year</code>, <code>month</code>, <code>season</code>, <code>value</code> (catch, <code>&gt;= 0</code>; a
-zero row and a missing row both mean no catch) and <code>units</code> (<code>"weight"</code> or
-<code>"numbers"</code>, one per fleet; default the fleet's <code>units</code>, else
-<code>"weight"</code>, with a message). Weight is in the units of the length-weight relationship,
-numbers in the units of recruitment.</p>
+zero row and a missing row both mean no catch) and <code>units</code> (a mass or count
+unit, one per fleet; default the fleet's <code>units</code>; required, in <code>catch</code> or
+<code>fleets</code>, for every fleet with catch rows).</p>
 <p><strong><code>indices</code></strong>: <code>index</code> (series name), <code>fleet</code> (the fleet that collected the
 series, whose selectivity the index uses by default), <code>year</code>, <code>month</code>,
 <code>season</code>, <code>value</code> (<code>&gt; 0</code>), <code>sd_log</code> (standard deviation of log(value),
 <code>&gt; 0</code>) or instead <code>cv</code> (converted to <code>sd_log = sqrt(log(1 + cv^2))</code>, with
-a message), and <code>units</code> (<code>"numbers"</code>, the default, or <code>"weight"</code> for a
-biomass index). A series has one fleet and one unit.</p>
+a message), and <code>units</code> (a count unit, <code>"numbers"</code> by default, or a mass
+unit for a biomass index; only the kind matters to the fit, since
+catchability absorbs the scale). A series has one fleet and one unit.</p>
 <p><strong><code>compositions</code></strong>: length and weight compositions in long form, <code>fleet</code>
 (fishery or survey), <code>type</code> (<code>"length"</code> or <code>"weight"</code>), <code>year</code>, <code>month</code>,
 <code>season</code>, <code>sex</code> (reserved: <code>"female"</code>, <code>"male"</code>, or <code>NA</code> for sexes
-combined), <code>bin_lower</code>, <code>bin_upper</code> (bin edges, in cm or weight units) and
-<code>count</code> (count or pseudo-count, <code>&gt;= 0</code>). A sample is the set of rows
+combined; the set is fixed until sex partitions arrive), <code>bin_lower</code>,
+<code>bin_upper</code> (bin edges), <code>count</code> (count or pseudo-count, <code>&gt;= 0</code>) and
+optionally <code>bin_units</code> (the units of the bin edges, one per sample: a
+length unit for length compositions, a mass unit for weight compositions,
+<code>NA</code> for the model's units). A sample is the set of rows
 sharing fleet, type, time and sex. Each sample has its own bins
 (generalised size compositions): within a sample the bins must be
 contiguous and increasing, but samples may use different bins. Bin edges
 are finite: a plus group gets a finite upper edge (pooling the tails is
 configuration). Samples with no fish are dropped, with a message.</p>
+<p><strong>Units.</strong> Units are named (see <code><a href="opal_units.html">opal_units()</a></code>): mass <code>"t"</code>, <code>"kg"</code>,
+<code>"lb"</code>; count <code>"n"</code>, <code>"1000s"</code>; length <code>"cm"</code>, <code>"mm"</code>, <code>"in"</code>. Catch and
+fleet units are a mass or a count, index units likewise. <code>"weight"</code> and
+<code>"numbers"</code> mean the data are already in the model's units (weight in the
+units of the length-weight relationship times those of recruitment,
+numbers in the units of recruitment, as in opal 0.2.0) and are never
+converted. Bin edges without <code>bin_units</code> are likewise in the model's units
+(cm for lengths unless the model's length units are changed). Named units
+are stored as given; setup converts them to the model's units declared in
+the configuration.
+Different fleets may use different units.</p>
 <p><strong><code>seasons</code></strong>: <code>season</code> (1-12) and <code>month</code>, one row per month of a
 season; each month belongs to at most one season.</p>
-<p>Conditional age-at-length, covariates, tagging and genetic data are not
+<p>Conditional age-at-length, age compositions, covariates, tagging and
+genetic data are not
 <code>opal_data()</code> tables yet; passing one is an error naming it as planned.</p>
 <p>Problems are reported in the terms of the tables (table, rows, fleet,
 index). Every error and message is a condition with classes <code>opal_&lt;id&gt;</code>
@@ -177,7 +193,7 @@ and <code>opal_condition</code>, where <code>&lt;id&gt;</code> is the message id
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="summary.opal_data.html">summary.opal_data()</a></code></p></div>
+    <div class="dont-index"><p><code><a href="summary.opal_data.html">summary.opal_data()</a></code>, <code><a href="opal_units.html">opal_units()</a></code></p></div>
     </div>
 
     <div class="section level2">
@@ -185,14 +201,15 @@ and <code>opal_condition</code>, where <code>&lt;id&gt;</code> is the message id
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">catch</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>  fleet <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"longline"</span>, <span class="st">"handline"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">3</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  year <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>, <span class="fl">2</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">135</span>, <span class="fl">110</span>, <span class="fl">40</span>, <span class="fl">42</span>, <span class="fl">39</span><span class="op">)</span>, units <span class="op">=</span> <span class="st">"weight"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">135</span>, <span class="fl">110</span>, <span class="fl">40000</span>, <span class="fl">42000</span>, <span class="fl">39000</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  units <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"t"</span>, <span class="st">"kg"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">indices</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>  index <span class="op">=</span> <span class="st">"longline_cpue"</span>, fleet <span class="op">=</span> <span class="st">"longline"</span>, year <span class="op">=</span> <span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>,</span></span>
 <span class="r-in"><span>  month <span class="op">=</span> <span class="fl">6</span>, value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1.2</span>, <span class="fl">1.0</span>, <span class="fl">0.9</span><span class="op">)</span>, cv <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">compositions</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>  fleet <span class="op">=</span> <span class="st">"handline"</span>, type <span class="op">=</span> <span class="st">"length"</span>, year <span class="op">=</span> <span class="fl">2002</span>, month <span class="op">=</span> <span class="fl">3</span>,</span></span>
-<span class="r-in"><span>  bin_lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">20</span>, <span class="fl">60</span>, by <span class="op">=</span> <span class="fl">10</span><span class="op">)</span>, bin_upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">30</span>, <span class="fl">70</span>, by <span class="op">=</span> <span class="fl">10</span><span class="op">)</span>,</span></span>
-<span class="r-in"><span>  count <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>, <span class="fl">22</span>, <span class="fl">31</span>, <span class="fl">12</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  bin_lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">200</span>, <span class="fl">600</span>, by <span class="op">=</span> <span class="fl">100</span><span class="op">)</span>, bin_upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">300</span>, <span class="fl">700</span>, by <span class="op">=</span> <span class="fl">100</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  count <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>, <span class="fl">22</span>, <span class="fl">31</span>, <span class="fl">12</span>, <span class="fl">2</span><span class="op">)</span>, bin_units <span class="op">=</span> <span class="st">"mm"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">dat</span> <span class="op">&lt;-</span> <span class="fu">opal_data</span><span class="op">(</span>catch <span class="op">=</span> <span class="va">catch</span>, indices <span class="op">=</span> <span class="va">indices</span>,</span></span>
 <span class="r-in"><span>                 compositions <span class="op">=</span> <span class="va">compositions</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Index CVs converted to SDs of log(value): sd_log = sqrt(log(1 + cv^2)).</span>
@@ -204,12 +221,12 @@ and <code>opal_condition</code>, where <code>&lt;id&gt;</code> is the message id
 <span class="r-out co"><span class="r-pr">#&gt;</span> Compositions: 1 length and 0 weight samples, 5 rows, year 2002 (monthly)</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">dat</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_data&gt; fleets</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     fleet    type  units catch_rows catch_years catch_total index_rows</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  longline fishery weight          3   2001-2003         365          3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  handline fishery weight          3   2001-2003         121          0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  length_samples weight_samples</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>               0              0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>               1              0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     fleet    type units catch_rows catch_years catch_total index_rows</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  longline fishery     t          3   2001-2003         365          3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  handline fishery    kg          3   2001-2003      121000          0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  length_samples weight_samples bin_units</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               0              0      &lt;NA&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               1              0        mm</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Indices</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          index    fleet   units rows     years mean_sd_log</span>

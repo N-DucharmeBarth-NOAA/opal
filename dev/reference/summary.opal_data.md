@@ -3,7 +3,9 @@
 [`summary()`](https://rdrr.io/r/base/summary.html) of an
 [`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)
 object gives one row per fleet (type, units, catch, index and
-composition counts and years) and one row per index series;
+composition counts and years, and the bin units of its composition
+samples when `compositions$bin_units` is given, `"model"` for the
+model's units) and one row per index series;
 [`print()`](https://rdrr.io/r/base/print.html) shows an overview of each
 table.
 

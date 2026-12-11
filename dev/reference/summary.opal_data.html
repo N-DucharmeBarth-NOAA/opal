@@ -6,10 +6,14 @@
     }
   };
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.5.0/font.css" rel="stylesheet"><link href="../deps/Fira_Code-0.5.0/font.css" rel="stylesheet"><link href="../deps/Montserrat-0.5.0/font.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Summarise observation data — summary.opal_data"><meta name="description" content="summary() of an opal_data() object gives one row per fleet (type,
-units, catch, index and composition counts and years) and one row per
-index series; print() shows an overview of each table."><meta property="og:description" content="summary() of an opal_data() object gives one row per fleet (type,
-units, catch, index and composition counts and years) and one row per
-index series; print() shows an overview of each table."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
+units, catch, index and composition counts and years, and the bin units
+of its composition samples when compositions$bin_units is given,
+&quot;model&quot; for the model's units) and one row per index series; print()
+shows an overview of each table."><meta property="og:description" content="summary() of an opal_data() object gives one row per fleet (type,
+units, catch, index and composition counts and years, and the bin units
+of its composition samples when compositions$bin_units is given,
+&quot;model&quot; for the model's units) and one row per index series; print()
+shows an overview of each table."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -55,8 +59,10 @@ index series; print() shows an overview of each table."><meta property="og:image
 
     <div class="ref-description section level2">
     <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> of an <code><a href="opal_data.html">opal_data()</a></code> object gives one row per fleet (type,
-units, catch, index and composition counts and years) and one row per
-index series; <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows an overview of each table.</p>
+units, catch, index and composition counts and years, and the bin units
+of its composition samples when <code>compositions$bin_units</code> is given,
+<code>"model"</code> for the model's units) and one row per index series; <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>
+shows an overview of each table.</p>
     </div>
 
     <div class="section level2">

@@ -120,8 +120,10 @@ same row (so rows in different units are not compared, and every
 observation stays visible); index bubbles are all of one mid size. Rows
 with zero catch are left out, as zero catch and no row both mean no
 catch.</p></li>
-<li><p><code>"catch"</code>: catch per calendar year, stacked by fleet, one panel per unit
-(weight or numbers). Catch rows within a year (months, seasons) are
+<li><p><code>"catch"</code>: catch per calendar year, stacked by fleet, one panel per unit.
+Catch in a named mass unit (<code>"t"</code>, <code>"kg"</code>, <code>"lb"</code>; see <code><a href="opal_units.html">opal_units()</a></code>) is
+converted to tonnes, so those fleets stack in one "Catch (t)" panel;
+<code>"weight"</code>, <code>"numbers"</code> and the count units keep their own panels. Catch rows within a year (months, seasons) are
 summed to the year; zero catch is left out, as a zero row and no row
 both mean no catch.</p></li>
 <li><p><code>"indices"</code>: each index series over time, one panel per series, with an
@@ -132,10 +134,15 @@ over time (counts added over samples, each sample's counts spread evenly
 within its bins over the union of the samples' bin edges, so samples are
 weighted by their total count). Bars are drawn
 at the bins' own edges, and their height is the proportion per unit of
-size, so bins of different widths are not misread.</p></li>
+size, so bins of different widths are not misread. When
+<code>compositions$bin_units</code> is given, bin edges are converted before
+pooling to cm (lengths) or kg (weights) and panels name the unit;
+samples without a unit are in the model's units and are shown in panels
+of their own.</p></li>
 <li><p><code>"mean_size"</code>: the mean length or weight of each composition sample over
-time, by fleet, using bin midpoints. Panels are by type and, where the
-data have sexes, by sex.</p></li>
+time, by fleet, using bin midpoints (in cm or kg when <code>bin_units</code> is
+given, as for <code>"compositions"</code>). Panels are by type (and unit) and,
+where the data have sexes, by sex.</p></li>
 </ul><p>Colours are the opal brand colours for up to six categories and the turbo
 palette for more; panels use a white theme.</p>
 <p>A type with no data (an empty table, or none for the chosen fleets) gives a

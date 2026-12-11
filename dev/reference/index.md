@@ -131,6 +131,8 @@ configuration interface.
   : Summarise observation data
 - [`plot(`*`<opal_data>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot.opal_data.md)
   : Plot observation data
+- [`opal_units()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_units.md)
+  : Units accepted in the observation tables
 
 ## Model inputs and diagnostics
 

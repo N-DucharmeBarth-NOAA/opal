@@ -55,7 +55,8 @@ opal_data(
 
 An `opal_data` object: a list of the five tables (`fleets`, `catch`,
 `indices`, `compositions`, `seasons`), each a `data.frame` with every
-column in the order above (empty tables have zero rows).
+column in the order above (empty tables have zero rows);
+`compositions$bin_units` is stored, after `count`, only when given.
 
 ## Details
 
@@ -78,42 +79,59 @@ one time resolution per year).
 **`fleets`**: `fleet` (name used in every other table); `type`
 (`"fishery"`, which may remove catch, or `"survey"`, which does not;
 default `"fishery"` if the fleet has catch rows, else `"survey"`);
-`units` (catch units, `"weight"` or `"numbers"`; default from `catch`,
-`NA` for a fleet without catch); `label` (long description; default the
+`units` (catch units, see **Units**; default from `catch`, `NA` allowed
+for a fleet without catch rows); `label` (long description; default the
 fleet name); `area` (reserved for spatial models; `NA`, the only area).
 With `fleets = NULL`, the fleets are those named in `catch`, then
 `indices`, then `compositions`, in order of first appearance.
 
 **`catch`**: `fleet`, `year`, `month`, `season`, `value` (catch, `>= 0`;
-a zero row and a missing row both mean no catch) and `units` (`"weight"`
-or `"numbers"`, one per fleet; default the fleet's `units`, else
-`"weight"`, with a message). Weight is in the units of the length-weight
-relationship, numbers in the units of recruitment.
+a zero row and a missing row both mean no catch) and `units` (a mass or
+count unit, one per fleet; default the fleet's `units`; required, in
+`catch` or `fleets`, for every fleet with catch rows).
 
 **`indices`**: `index` (series name), `fleet` (the fleet that collected
 the series, whose selectivity the index uses by default), `year`,
 `month`, `season`, `value` (`> 0`), `sd_log` (standard deviation of
 log(value), `> 0`) or instead `cv` (converted to
-`sd_log = sqrt(log(1 + cv^2))`, with a message), and `units`
-(`"numbers"`, the default, or `"weight"` for a biomass index). A series
-has one fleet and one unit.
+`sd_log = sqrt(log(1 + cv^2))`, with a message), and `units` (a count
+unit, `"numbers"` by default, or a mass unit for a biomass index; only
+the kind matters to the fit, since catchability absorbs the scale). A
+series has one fleet and one unit.
 
 **`compositions`**: length and weight compositions in long form, `fleet`
 (fishery or survey), `type` (`"length"` or `"weight"`), `year`, `month`,
 `season`, `sex` (reserved: `"female"`, `"male"`, or `NA` for sexes
-combined), `bin_lower`, `bin_upper` (bin edges, in cm or weight units)
-and `count` (count or pseudo-count, `>= 0`). A sample is the set of rows
+combined; the set is fixed until sex partitions arrive), `bin_lower`,
+`bin_upper` (bin edges), `count` (count or pseudo-count, `>= 0`) and
+optionally `bin_units` (the units of the bin edges, one per sample: a
+length unit for length compositions, a mass unit for weight
+compositions, `NA` for the model's units). A sample is the set of rows
 sharing fleet, type, time and sex. Each sample has its own bins
 (generalised size compositions): within a sample the bins must be
 contiguous and increasing, but samples may use different bins. Bin edges
 are finite: a plus group gets a finite upper edge (pooling the tails is
 configuration). Samples with no fish are dropped, with a message.
 
+**Units.** Units are named (see
+[`opal_units()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_units.md)):
+mass `"t"`, `"kg"`, `"lb"`; count `"n"`, `"1000s"`; length `"cm"`,
+`"mm"`, `"in"`. Catch and fleet units are a mass or a count, index units
+likewise. `"weight"` and `"numbers"` mean the data are already in the
+model's units (weight in the units of the length-weight relationship
+times those of recruitment, numbers in the units of recruitment, as in
+opal 0.2.0) and are never converted. Bin edges without `bin_units` are
+likewise in the model's units (cm for lengths unless the model's length
+units are changed). Named units are stored as given; setup converts them
+to the model's units declared in the configuration. Different fleets may
+use different units.
+
 **`seasons`**: `season` (1-12) and `month`, one row per month of a
 season; each month belongs to at most one season.
 
-Conditional age-at-length, covariates, tagging and genetic data are not
-`opal_data()` tables yet; passing one is an error naming it as planned.
+Conditional age-at-length, age compositions, covariates, tagging and
+genetic data are not `opal_data()` tables yet; passing one is an error
+naming it as planned.
 
 Problems are reported in the terms of the tables (table, rows, fleet,
 index). Every error and message is a condition with classes `opal_<id>`
@@ -125,7 +143,8 @@ that class.
 
 ## See also
 
-[`summary.opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_data.md)
+[`summary.opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_data.md),
+[`opal_units()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_units.md)
 
 ## Examples
 
@@ -133,14 +152,15 @@ that class.
 catch <- data.frame(
   fleet = rep(c("longline", "handline"), each = 3),
   year = rep(2001:2003, 2),
-  value = c(120, 135, 110, 40, 42, 39), units = "weight")
+  value = c(120, 135, 110, 40000, 42000, 39000),
+  units = rep(c("t", "kg"), each = 3))
 indices <- data.frame(
   index = "longline_cpue", fleet = "longline", year = 2001:2003,
   month = 6, value = c(1.2, 1.0, 0.9), cv = 0.2)
 compositions <- data.frame(
   fleet = "handline", type = "length", year = 2002, month = 3,
-  bin_lower = seq(20, 60, by = 10), bin_upper = seq(30, 70, by = 10),
-  count = c(5, 22, 31, 12, 2))
+  bin_lower = seq(200, 600, by = 100), bin_upper = seq(300, 700, by = 100),
+  count = c(5, 22, 31, 12, 2), bin_units = "mm")
 dat <- opal_data(catch = catch, indices = indices,
                  compositions = compositions)
 #> Index CVs converted to SDs of log(value): sd_log = sqrt(log(1 + cv^2)).
@@ -152,12 +172,12 @@ dat
 #> Compositions: 1 length and 0 weight samples, 5 rows, year 2002 (monthly)
 summary(dat)
 #> <opal_data> fleets
-#>     fleet    type  units catch_rows catch_years catch_total index_rows
-#>  longline fishery weight          3   2001-2003         365          3
-#>  handline fishery weight          3   2001-2003         121          0
-#>  length_samples weight_samples
-#>               0              0
-#>               1              0
+#>     fleet    type units catch_rows catch_years catch_total index_rows
+#>  longline fishery     t          3   2001-2003         365          3
+#>  handline fishery    kg          3   2001-2003      121000          0
+#>  length_samples weight_samples bin_units
+#>               0              0      <NA>
+#>               1              0        mm
 #> 
 #> Indices
 #>          index    fleet   units rows     years mean_sd_log
