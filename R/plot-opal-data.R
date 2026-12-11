@@ -20,16 +20,15 @@
 #'
 #' * `"availability"` (default): one row per fleet and kind of data (catch,
 #'   each index series, length compositions, weight compositions), with a
-#'   tile over the period of each observation. The shade is the square root
-#'   of the catch, or of the total count of the composition sample, relative
-#'   to the largest in the same row (so rows in different units are not
-#'   compared, and small observations stay visible); index tiles are all
-#'   the same shade. Rows with zero catch are left out, as zero catch and no
-#'   row both mean no catch.
-#' * `"catch"`: catch by fleet over time, one panel per unit (weight or
-#'   numbers). Lines join consecutive periods of one time resolution only:
-#'   they break where a period has no row and between annual, seasonal and
-#'   monthly rows.
+#'   bubble at the time of each observation. Bubble area is the catch, or the
+#'   total count of the composition sample, relative to the largest in the
+#'   same row (so rows in different units are not compared, and every
+#'   observation stays visible); index bubbles are all the same size. Rows
+#'   with zero catch are left out, as zero catch and no row both mean no
+#'   catch.
+#' * `"catch"`: catch per calendar year, stacked by fleet, one panel per unit
+#'   (weight or numbers). Catch rows within a year (months, seasons) are
+#'   summed to the year.
 #' * `"indices"`: each index series over time, one panel per series, with an
 #'   interval of 1.96 standard deviations of the log value (`sd_log`) on
 #'   either side of the value.
@@ -42,6 +41,9 @@
 #' * `"mean_size"`: the mean length or weight of each composition sample over
 #'   time, by fleet, using bin midpoints. Panels are by type and, where the
 #'   data have sexes, by sex.
+#'
+#' Colours are the opal brand colours for up to six categories and the turbo
+#' palette for more; panels use a white theme.
 #'
 #' A type with no data (an empty table, or none for the chosen fleets) gives a
 #' message (`opal_plot_no_data`) and an empty plot with a note.
@@ -230,46 +232,38 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
                         "row"])
   d$row <- factor(d$row, levels = rev(order_row))
   top <- tapply(d$size, d$row, max)[as.character(d$row)]
-  relative <- ifelse(is.na(d$size), 1, d$size / top)
-  d$size <- relative
-  d$shade <- 0.2 + 0.8 * sqrt(relative)
-  d$width <- d$end - d$start
+  d$size <- ifelse(is.na(d$size), 1, d$size / top)
   d$kind <- factor(d$kind, levels = kinds)
-  ggplot(d, aes(x = (.data$start + .data$end) / 2, y = .data$row, fill = .data$kind,
-                alpha = .data$shade)) +
-    geom_tile(aes(width = .data$width), height = 0.8) +
-    scale_alpha_identity() +
+  d$kind <- droplevels(d$kind)
+  ggplot(d, aes(x = .data$time, y = .data$row, colour = .data$kind, size = .data$size)) +
+    geom_point(alpha = 0.6) +
+    scale_size(range = c(0.8, 4), limits = c(0, 1), guide = "none") +
+    .opal_scale_colour(nlevels(d$kind)) +
     scale_x_continuous(breaks = .opal_plot_year_breaks) +
-    labs(x = "Year", y = NULL, fill = NULL,
-         caption = "Shade is the square root of the size relative to the largest observation in the row.")
-}
-
-# Break each fleet's catch into runs of consecutive periods of one time
-# resolution: no line across a missing period or a change of resolution.
-.opal_plot_runs <- function(d) {
-  d$resolution <- factor(.opal_time_kind(d), c("monthly", "seasonal", "annual"))
-  d <- d[order(d$fleet_label, d$resolution, d$start), , drop = FALSE]
-  n <- nrow(d)
-  same <- d$fleet_label[-1] == d$fleet_label[-n] & d$resolution[-1] == d$resolution[-n] &
-    d$start[-1] - d$end[-n] < 1e-9
-  d$run <- cumsum(c(TRUE, !same))
-  d
+    .opal_theme() +
+    labs(x = "Year", y = NULL, colour = NULL,
+         caption = "Bubble area is relative to the largest observation in the row.")
 }
 
 .opal_plot_catch <- function(data) {
   d <- data$catch
   if (!nrow(d)) return(.opal_plot_empty("catch", .opal_plot_why(data)))
-  d <- .opal_plot_runs(d)
+  sub_year <- any(!is.na(d$month) | !is.na(d$season))
+  d$fleet_label <- droplevels(d$fleet_label)
   d$panel <- paste0("Catch (", d$units, ")")
-  p <- ggplot(d, aes(x = .data$time, y = .data$value, colour = .data$fleet_label,
-                     group = .data$run)) +
-    geom_line() +
+  key <- paste(d$fleet_label, d$year, d$panel, sep = "\r")
+  first <- !duplicated(key)
+  total <- tapply(d$value, factor(key, unique(key)), sum)
+  bars <- d[first, c("fleet_label", "year", "panel"), drop = FALSE]
+  bars$value <- as.vector(total)
+  ggplot(bars, aes(x = .data$year, y = .data$value, fill = .data$fleet_label)) +
+    geom_col() +
+    .opal_scale_fill(nlevels(bars$fleet_label)) +
     scale_x_continuous(breaks = .opal_plot_year_breaks) +
     facet_wrap(vars(.data$panel), scales = "free_y") +
-    labs(x = "Year", y = NULL, colour = NULL)
-  if (nlevels(droplevels(d$resolution)) > 1L) {
-    p + geom_point(aes(shape = .data$resolution)) + labs(shape = NULL)
-  } else p + geom_point()
+    .opal_theme() +
+    labs(x = "Year", y = NULL, fill = NULL,
+         caption = if (sub_year) "Catch within a year (months, seasons) is summed to the year.")
 }
 
 .opal_plot_indices <- function(data) {
@@ -282,6 +276,7 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
     geom_pointrange(aes(ymin = .data$lower, ymax = .data$upper)) +
     scale_x_continuous(breaks = .opal_plot_year_breaks) +
     facet_wrap(vars(.data$panel), scales = "free_y", labeller = .opal_plot_labeller()) +
+    .opal_theme() +
     labs(x = "Year", y = "Index value",
          caption = "Intervals are 1.96 standard deviations of the log value either side.")
 }
@@ -316,8 +311,10 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
   cells$panel <- factor(cells$panel, levels = unique(cells$panel))
   ggplot(cells, aes(xmin = .data$xmin, xmax = .data$xmax, ymin = 0, ymax = .data$density,
                     fill = .data$sex)) +
-    geom_rect(colour = "grey30", linewidth = 0.2) +
+    geom_rect(colour = "gray30", linewidth = 0.2) +
+    .opal_scale_fill(length(unique(cells$sex))) +
     facet_wrap(vars(.data$panel), scales = "free", labeller = .opal_plot_labeller()) +
+    .opal_theme() +
     labs(x = NULL, y = "Proportion per unit of size", fill = NULL) +
     theme(legend.position = if (length(unique(cells$sex)) > 1L) "right" else "none")
 }
@@ -329,7 +326,9 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
   s$panel <- paste0("Mean ", s$type, ifelse(is.na(s$sex), "", paste0(" (", s$sex, ")")))
   ggplot(s, aes(x = .data$time, y = .data$mean, colour = .data$fleet_label)) +
     geom_point() +
+    .opal_scale_colour(nlevels(droplevels(s$fleet_label))) +
     scale_x_continuous(breaks = .opal_plot_year_breaks) +
     facet_wrap(vars(.data$panel), scales = "free_y") +
+    .opal_theme() +
     labs(x = "Year", y = NULL, colour = NULL)
 }

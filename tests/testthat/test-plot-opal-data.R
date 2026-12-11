@@ -49,7 +49,7 @@ test_that("times are at month and season midpoints and annual rows at mid-year",
     compositions = data.frame(fleet = "f", type = "length", year = 2001L, bin_lower = 0,
                               bin_upper = 1, count = 1),
     seasons = data.frame(season = c(1L, 1L, 2L, 2L), month = c(1L, 2L, 7L, 8L))))
-  expect_equal(plot(dat, "catch")$data$time, c(2000 + 0.5 / 12, 2000 + 6.5 / 12))
+  expect_equal(plot(dat)$data$time[1:2], c(2000 + 0.5 / 12, 2000 + 6.5 / 12))
   expect_equal(plot(dat, "indices")$data$time, c(2000 + 1 / 12, 2000 + 7 / 12))
   expect_equal(plot(dat, "mean_size")$data$time, 2001.5)
 })
@@ -65,43 +65,67 @@ test_that("a season that wraps the year end is placed at its own midpoint", {
   dat <- suppressMessages(opal_data(
     catch = data.frame(fleet = "f", year = 2000L, season = 1L, value = 1, units = "weight"),
     seasons = data.frame(season = c(1L, 1L, 1L, 2L), month = c(12L, 1L, 2L, 6L))))
-  expect_equal(plot(dat, "catch")$data$time, 2000 + 0.5 / 12)
-  expect_equal(plot(dat, "catch")$data$start, 2000 - 1 / 12)
+  expect_equal(plot(dat)$data$time, 2000 + 0.5 / 12)
+  expect_equal(plot(dat)$data$start, 2000 - 1 / 12)
 })
 
-test_that("catch lines break at missing periods and changes of resolution", {
-  gap <- opal_data(catch = data.frame(fleet = "f", year = c(1990:1992, 1996:1997), value = 1,
-                                      units = "weight"))
-  built <- ggplot2::ggplot_build(plot(gap, "catch"))
-  line <- built$data[[1]]
-  expect_identical(length(unique(line$group)), 2L)
-  expect_identical(as.vector(table(line$group)), c(3L, 2L))
-  mixed <- opal_data(catch = data.frame(
-    fleet = "f", year = c(2000L, 2001L, 2001L), month = c(NA, 1L, 2L), value = c(1200, 100, 100),
-    units = "weight"))
-  line <- ggplot2::ggplot_build(plot(mixed, "catch"))$data[[1]]
-  expect_identical(length(unique(line$group)), 2L)
-  # Consecutive months chain; one fleet, one run.
-  month <- opal_data(catch = data.frame(fleet = "f", year = 2000L, month = 1:4, value = 1,
-                                        units = "weight"))
-  expect_identical(length(unique(ggplot2::ggplot_build(plot(month, "catch"))$data[[1]]$group)), 1L)
+test_that("catch is stacked bars per calendar year, sub-year rows summed", {
+  dat <- suppressMessages(opal_data(
+    catch = data.frame(fleet = c("a", "a", "a", "b", "b"), year = c(2000L, 2000L, 2001L, 2000L, 2002L),
+                       month = c(1L, 2L, NA, 5L, NA), value = c(10, 20, 5, 7, 3), units = "weight")))
+  p <- plot(dat, "catch")
+  d <- p$data
+  expect_equal(d$value[d$fleet == "a" & d$year == 2000], 30)
+  expect_equal(d$value[d$fleet == "a" & d$year == 2001], 5)
+  expect_equal(sum(d$value), 45)
+  expect_s3_class(p$layers[[1]]$geom, "GeomBar")
+  expect_match(p$labels$caption, "summed to the year")
+  expect_null(plot(small_data(), "catch")$labels$caption)
+  # Weight and numbers get their own panels.
+  two <- opal_data(catch = data.frame(fleet = c("a", "b"), year = 2000L, value = 1,
+                                      units = c("weight", "numbers")))
+  expect_length(unique(plot(two, "catch")$data$panel), 2L)
 })
 
-test_that("availability tiles span the period and keep small observations visible", {
+test_that("availability bubbles are relative within the row and never vanish", {
   dat <- suppressMessages(opal_data(
     catch = data.frame(fleet = "f", year = 2000L, month = c(1L, 2L, 3L, 4L, 5L),
                        value = c(0, 10, 1000, 1, 5), units = "weight"),
     indices = data.frame(index = "i", fleet = "f", year = c(2000L, 2001L), value = 1, sd_log = 0.1)))
-  d <- plot(dat)$data
+  p <- plot(dat)
+  d <- p$data
   catch <- d[d$kind == "Catch", ]
   expect_identical(nrow(catch), 4L)                       # zero catch left out
   expect_equal(max(catch$size), 1)
   expect_equal(sort(catch$size), sort(c(10, 1000, 1, 5) / 1000))
-  expect_equal(catch$shade, 0.2 + 0.8 * sqrt(catch$size))
-  expect_equal(catch$end - catch$start, rep(1 / 12, 4))
-  index <- d[d$kind == "Index", ]
-  expect_equal(index$end - index$start, c(1, 1))           # annual rows span the year
-  expect_true(all(index$shade == 1))
+  expect_true(all(d$size[d$kind == "Index"] == 1))
+  expect_s3_class(p$layers[[1]]$geom, "GeomPoint")
+  built <- ggplot2::ggplot_build(p)
+  expect_gte(min(built$data[[1]]$size), 0.8)
+})
+
+test_that("the clean theme and the palettes are applied", {
+  dat <- small_data()
+  for (type in plot_types) {
+    theme <- plot(dat, type)$theme
+    expect_identical(theme$panel.background$fill, "white")
+    expect_identical(theme$strip.background$fill, "white")
+    expect_identical(theme$panel.grid.major$linetype, "dotted")
+  }
+  expect_identical(.opal_palette(2), unname(.opal_colours[c("teal", "navy")]))
+  expect_true(all(.opal_palette(6) %in% .opal_colours))
+  expect_length(unique(.opal_palette(6)), 6L)
+  expect_s3_class(.opal_scale_fill(3), "ScaleDiscrete")
+  expect_s3_class(.opal_scale_fill(8), "ScaleDiscrete")
+  few <- plot(dat, "catch")
+  built <- ggplot2::ggplot_build(few)
+  expect_true(all(built$data[[1]]$fill %in% .opal_colours))
+  # Many fleets use turbo, not the brand colours.
+  many <- opal_data(catch = data.frame(fleet = paste0("f", 1:9), year = 2000L, value = 1,
+                                       units = "weight"))
+  fills <- unique(ggplot2::ggplot_build(plot(many, "catch"))$data[[1]]$fill)
+  expect_length(fills, 9L)
+  expect_false(any(fills %in% .opal_colours))
 })
 
 test_that("availability adds the sexes of one time", {
@@ -135,7 +159,7 @@ test_that("fleet labels are used and fleets select fleets", {
   p <- plot(dat, "catch")
   expect_identical(levels(p$data$fleet_label), c("Longline", "Handline"))
   p <- plot(dat, "catch", fleets = "hl")
-  expect_identical(unique(as.character(p$data$fleet)), "hl")
+  expect_identical(unique(as.character(p$data$fleet_label)), "Handline")
   expect_plot(p)
   av <- plot(dat, fleets = "ll")
   expect_true(all(grepl("^Longline", levels(av$data$row))))

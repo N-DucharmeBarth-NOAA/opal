@@ -36,16 +36,15 @@ The plot types are:
 \itemize{
 \item \code{"availability"} (default): one row per fleet and kind of data (catch,
 each index series, length compositions, weight compositions), with a
-tile over the period of each observation. The shade is the square root
-of the catch, or of the total count of the composition sample, relative
-to the largest in the same row (so rows in different units are not
-compared, and small observations stay visible); index tiles are all
-the same shade. Rows with zero catch are left out, as zero catch and no
-row both mean no catch.
-\item \code{"catch"}: catch by fleet over time, one panel per unit (weight or
-numbers). Lines join consecutive periods of one time resolution only:
-they break where a period has no row and between annual, seasonal and
-monthly rows.
+bubble at the time of each observation. Bubble area is the catch, or the
+total count of the composition sample, relative to the largest in the
+same row (so rows in different units are not compared, and every
+observation stays visible); index bubbles are all the same size. Rows
+with zero catch are left out, as zero catch and no row both mean no
+catch.
+\item \code{"catch"}: catch per calendar year, stacked by fleet, one panel per unit
+(weight or numbers). Catch rows within a year (months, seasons) are
+summed to the year.
 \item \code{"indices"}: each index series over time, one panel per series, with an
 interval of 1.96 standard deviations of the log value (\code{sd_log}) on
 either side of the value.
@@ -59,6 +58,9 @@ size, so bins of different widths are not misread.
 time, by fleet, using bin midpoints. Panels are by type and, where the
 data have sexes, by sex.
 }
+
+Colours are the opal brand colours for up to six categories and the turbo
+palette for more; panels use a white theme.
 
 A type with no data (an empty table, or none for the chosen fleets) gives a
 message (\code{opal_plot_no_data}) and an empty plot with a note.
