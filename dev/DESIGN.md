@@ -1,7 +1,7 @@
 # opal design: goals, architecture and roadmap
 
-Living document. Last revised 2026-12-10, against opal 0.2.0
-(`opal_model_contract_v6`).
+Living document. Last revised 2026-12-11, against opal 0.2.0
+(`opal_model_contract_v6`) plus the stage 1a work merged to `dev` since.
 
 `.github/copilot-instructions.md` and `.github/CONTRIBUTING.md` describe how
 opal is built today. This document describes where opal is going: the goals
@@ -629,6 +629,10 @@ between them, so there is a working, regression-tested model at every stage.
 | 11a | Sex partition | A sex-structured case study replicates SS3 | Blue shark, swordfish |
 | 11b | Areas and movement | Parameters recovered in simulation; one region reproduces single-region results | Swordfish, albacore, WCPO bigeye, IOTC yellowfin |
 
+Progress (2026-12-11): stage 1a has started. Merged to `dev`: `opal_data()`
+(#254), `plot.opal_data()` (#257) and named units with `opal_units()` (#258).
+Remaining: #239 to #248 (CONFIG-SPEC section 11).
+
 ### 8.2 Requirements outside the stages
 
 | Item | Needed by | Timing |
@@ -723,7 +727,11 @@ to match SS3's hybrid F.
 | Compositions are snapshots at the observation time, catch-weighted where they cover several pulses or continuous F; simultaneous events, ordered settlement, records, catch, end-of-step (D3) | Per fishery; lengths at the observation time by default |
 | Continuous F: prototype by April, full support at stage 10 (D4) | Keeps the April path small; piecewise-constant F covers within-step changes |
 | ADREPORT defaults to opal 0.2.0's four series; per-partition series opt-in | Report time grows with the number of reported values; full history comes from draws |
-| Configuration tables use fishery-term units (annual rates, ages and lengths in years and cm) from stage 1a; the adapter converts to the engine's scales | Design principle 3; converters and defaults are written once |
+| Configuration tables use fishery-term units (annual rates and ages in years) from stage 1a; the adapter converts to the engine's scales. Lengths, weights and numbers are in the model's units, declared once by `length_units`, `mass_units` and `count_units` (defaults cm, kg and thousands, so biomass is in tonnes; settings: #239) | Design principle 3; converters and defaults are written once. One set of model units keeps the tables unambiguous (`dev/CONFIG-SPEC.md` sections 5.2 and 5.12) |
+| Observations may give named units (`opal_units()`: t, kg, lb, n, 1000s, cm, mm, in), which setup converts to the model's units with a message; `"weight"`, `"numbers"` and bin edges without `bin_units` are in the model's units and are not converted (#255; conversion: #243) | A recorded unit is stated once, in the data, and converted, not assumed from the model's |
+| Catch units are required in `opal_data()`, with no default (#255) | A silent default would read tonnes as kilograms or numbers; the unit is part of the observation |
+| Rows of one table whose times overlap within a year are an error in catch, indices and compositions: annual with monthly or seasonal, or a month inside a season (#238) | A month covered by two rows has two values, and the data would not say which holds; give each month once per fleet, series or sample and year |
+| Validation messages are classed conditions, `opal_<id>` plus `opal_condition`, with ids from the CONFIG-SPEC section 9 catalogue (#238) | Callers and tests catch one message by id, without matching its text |
 | Atomic age-length-key and Newton-Jacobian products | Tape 28-68% smaller, gradient time 7-72% lower (sandbox prototypes, December 2026) |
 | A legacy preset for today's opal | Exact backwards compatibility without making start-of-step catch the default |
 | Length and age selectivity can both be active, multiplicatively | Matches SS3; predicted catch on the age-by-length grid |
@@ -758,6 +766,9 @@ to match SS3's hybrid F.
 
 - Which initial-state option is the default, and should initial depletion
   carry a default prior?
+- What is the new engine's default spawning fraction (the fraction of the
+  step at which spawning output is taken)? Both presets keep f = 1 in
+  stage 1a (CONFIG-SPEC section 10); the new engine needs its own default by stage 7.
 - Which combinations of random recruitment, selectivity and survival
   effects are practical for tRFMO-scale models?
 - With movement between sub-populations, how are B0 and depletion defined
@@ -774,6 +785,21 @@ to match SS3's hybrid F.
 - Should areas and movement be built general enough for IOTC yellowfin
   (age-dependent movement, a time-varying recruitment split, fleets as
   areas) from the start?
+- Should selectivity get a fishery-term form (stage 5)? Stage 1a keeps
+  selectivity in engine slots, because the conversion to SS3-style terms is
+  not injective.
+
+**Time**
+
+- Which calendar and model year does a season whose months cross the year
+  end (for example December to February) belong to, and where is its
+  midpoint, given `year_start_month`? (#239)
+
+**Data**
+
+- How does setup map composition samples that carry their own bins
+  (generalised size compositions) onto the model's length structure?
+  (#241, #243)
 
 **Catch**
 
