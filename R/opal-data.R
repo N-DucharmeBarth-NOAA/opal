@@ -88,7 +88,7 @@
 #' `season`, `value` (`> 0`), `sd_log` (standard deviation of log(value),
 #' `> 0`) or instead `cv` (converted to `sd_log = sqrt(log(1 + cv^2))`, with
 #' a message), and `units` (`"numbers"`, the default, or `"weight"` for a
-#' biomass index).
+#' biomass index). A series has one fleet and one unit.
 #'
 #' **`compositions`**: length and weight compositions in long form, `fleet`
 #' (fishery or survey), `type` (`"length"` or `"weight"`), `year`, `month`,
@@ -128,7 +128,7 @@
 #' catch <- data.frame(
 #'   fleet = rep(c("longline", "handline"), each = 3),
 #'   year = rep(2001:2003, 2),
-#'   value = c(120, 135, 110, 40, 42, 39))
+#'   value = c(120, 135, 110, 40, 42, 39), units = "weight")
 #' indices <- data.frame(
 #'   index = "longline_cpue", fleet = "longline", year = 2001:2003,
 #'   month = 6, value = c(1.2, 1.0, 0.9), cv = 0.2)
@@ -136,7 +136,6 @@
 #'   fleet = "handline", type = "length", year = 2002, month = 3,
 #'   bin_lower = seq(20, 60, by = 10), bin_upper = seq(30, 70, by = 10),
 #'   count = c(5, 22, 31, 12, 2))
-#' catch$units <- "weight"
 #' dat <- opal_data(catch = catch, indices = indices,
 #'                  compositions = compositions)
 #' dat
@@ -167,8 +166,9 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   if (!length(dots)) return(invisible())
   nms <- names(dots)
   if (is.null(nms) || any(!nzchar(nms))) {
-    stop("opal_data(): every table must be named (fleets, catch, indices, ",
-         "compositions, seasons).", call. = FALSE)
+    .opal_abort("data_unknown_argument", paste0(
+      "opal_data(): every table must be named (fleets, catch, indices, ",
+      "compositions, seasons)."))
   }
   planned <- nms[nms %in% names(.opal_data_planned)]
   if (length(planned)) {
@@ -176,8 +176,9 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       "`%s` is not an opal_data table. %s data are planned for a later version (dev/DESIGN.md \u00a77).",
       planned[1], .opal_data_planned[[planned[1]]]))
   }
-  stop("opal_data(): unknown argument(s) ", .opal_enumerate(nms, quote = TRUE),
-       "; tables are fleets, catch, indices, compositions and seasons.", call. = FALSE)
+  .opal_abort("data_unknown_argument", paste0(
+    "opal_data(): unknown argument(s) ", .opal_enumerate(nms, quote = TRUE),
+    "; tables are fleets, catch, indices, compositions and seasons."))
 }
 
 # Check a user table's class and columns, coerce the column types, add the
@@ -196,7 +197,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   x <- stats::setNames(lapply(names(x), function(name) x[[name]]), names(x))
   allowed <- c(names(columns), if (table == "indices") "cv")
   missing <- setdiff(schema$required, names(x))
-  if (table == "indices" && !any(c("sd_log", "cv") %in% names(x)) && !length(missing)) {
+  if (table == "indices" && n > 0L && !any(c("sd_log", "cv") %in% names(x)) && !length(missing)) {
     .opal_abort("data_index_sd", "Indices need one of `cv` or `sd_log`, positive.")
   }
   if (length(missing)) {
@@ -233,12 +234,20 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
          dbl = rep(NA_real_, n))
 }
 
-# Coerce one column to its schema type: factors to text, whole-number
-# doubles to integer. A column of the wrong kind (text in `year`) is an
+# Coerce one column to its schema type: factors to text (or to numbers when
+# the column is numeric and every level is a number, as from
+# read.csv(stringsAsFactors = TRUE)), whole-number doubles to integer. A column of the wrong kind (text in `year`) is an
 # error; values that are of the right kind but out of range are checked
 # later with their own messages.
 .opal_data_coerce <- function(value, type, table, column) {
-  if (is.factor(value)) value <- as.character(value)
+  original <- class(value)[1]
+  if (is.factor(value)) {
+    value <- as.character(value)
+    if (type != "chr") {
+      number <- suppressWarnings(as.numeric(value))
+      if (all(is.na(value) | !is.na(number))) value <- number
+    }
+  }
   if (is.list(value) || !is.null(dim(value))) {
     .opal_abort("data_column_type", sprintf(
       "`%s`$%s must be a plain vector, not a %s.", table, column, class(value)[1]))
@@ -249,7 +258,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
     .opal_abort("data_column_type", sprintf(
       "`%s`$%s must be %s, not %s.", table, column,
       switch(type, chr = "text", int = "whole numbers", dbl = "numbers"),
-      class(value)[1]))
+      original))
   }
   switch(type, chr = as.character(value), dbl = as.numeric(value),
          int = .opal_data_integer(value, table, column))
@@ -286,6 +295,11 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
     .opal_abort("data_year", sprintf(
       "`%s` rows %s have years that are not whole numbers.", table, .opal_rows(which(bad))))
   }
+  bad <- x$year < 1 | x$year > 9999
+  if (any(bad)) {
+    .opal_abort("data_year", sprintf(
+      "`%s` rows %s have years outside 1-9999.", table, .opal_rows(which(bad))))
+  }
   bad <- !is.na(x$month) & !is.na(x$season)
   if (any(bad)) {
     .opal_abort("data_time_both", sprintf(
@@ -299,9 +313,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   }
   bad <- !is.na(x$season) & !(is.finite(x$season) & x$season >= 1 & x$season == round(x$season))
   if (any(bad)) {
-    .opal_abort("data_season_unknown", sprintf(
-      "`%s` uses season %s, which is not in the season table.", table,
-      .opal_enumerate(x$season[bad])))
+    .opal_abort("data_column_type", sprintf(
+      "`%s`$season must be whole numbers from 1 (rows %s).", table, .opal_rows(which(bad))))
   }
   invisible()
 }
@@ -444,7 +457,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       "Fleet '%s' is a survey but has catch rows; make it a fishery or remove the catch.",
       catch$fleet[bad][1]))
   }
-  bad <- is.na(catch$value) | catch$value < 0
+  bad <- !is.finite(catch$value) | catch$value < 0
   if (any(bad)) {
     lines <- vapply(unique(catch$fleet[bad]), function(f) sprintf(
       "Catch for fleet '%s' is negative or missing in %s.", f,
@@ -492,7 +505,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
     .opal_abort("data_index_fleet", sprintf(
       "Index '%s' names fleet '%s', which is not in `fleets`.", indices$index[i], indices$fleet[i]))
   }
-  bad <- is.na(indices$value) | indices$value <= 0
+  bad <- !is.finite(indices$value) | indices$value <= 0
   if (any(bad)) {
     lines <- vapply(unique(indices$index[bad]), function(s) sprintf(
       "Index '%s' has values that are zero, negative or missing in %s.", s,
@@ -516,8 +529,26 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   indices$cv <- NULL
   indices$units[is.na(indices$units)] <- "numbers"
   .opal_data_check_units(indices$units)
+  .opal_data_check_series(indices)
   .opal_data_check_duplicates(indices, "indices")
   indices
+}
+
+# One series has one unit and one fleet (one catchability per series).
+.opal_data_check_series <- function(indices) {
+  for (s in unique(indices$index)) {
+    rows <- indices$index == s
+    if (length(unique(indices$units[rows])) > 1L) {
+      .opal_abort("data_index_mixed", sprintf(
+        "Index '%s' has rows in both weight and numbers; use one unit per series.", s))
+    }
+    fleets <- unique(indices$fleet[rows])
+    if (length(fleets) > 1L) {
+      .opal_abort("data_index_mixed", sprintf(
+        "Index '%s' has rows from fleets %s; use one fleet per series.", s,
+        .opal_enumerate(fleets, quote = TRUE)))
+    }
+  }
 }
 
 # Compositions ------------------------------------------------------------------
@@ -666,8 +697,7 @@ summary.opal_data <- function(object, ...) {
     mean_sd_log = vapply(series, function(s) mean(indices$sd_log[indices$index == s]),
                          numeric(1), USE.NAMES = FALSE)),
     length(series))
-  structure(list(fleets = per_fleet, indices = per_index,
-                 seasons = nrow(object$seasons) > 0L),
+  structure(list(fleets = per_fleet, indices = per_index),
             class = c("summary.opal_data", "list"))
 }
 
@@ -687,7 +717,9 @@ print.opal_data <- function(x, ...) {
   describe_time <- function(table) {
     if (!nrow(table)) return("")
     kinds <- unique(.opal_time_kind(table))
-    sprintf(", years %s (%s)", .opal_years(table$year), paste(kinds, collapse = ", "))
+    years <- .opal_years(table$year)
+    sprintf(", %s %s (%s)", if (grepl("-", years)) "years" else "year", years,
+            paste(kinds, collapse = ", "))
   }
   fleets <- x$fleets
   n_fishery <- sum(fleets$type == "fishery")

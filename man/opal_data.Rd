@@ -76,7 +76,7 @@ series, whose selectivity the index uses by default), \code{year}, \code{month},
 \code{season}, \code{value} (\verb{> 0}), \code{sd_log} (standard deviation of log(value),
 \verb{> 0}) or instead \code{cv} (converted to \code{sd_log = sqrt(log(1 + cv^2))}, with
 a message), and \code{units} (\code{"numbers"}, the default, or \code{"weight"} for a
-biomass index).
+biomass index). A series has one fleet and one unit.
 
 \strong{\code{compositions}}: length and weight compositions in long form, \code{fleet}
 (fishery or survey), \code{type} (\code{"length"} or \code{"weight"}), \code{year}, \code{month},
@@ -103,7 +103,7 @@ the specification (\code{dev/CONFIG-SPEC.md}, section 9.1), for example
 catch <- data.frame(
   fleet = rep(c("longline", "handline"), each = 3),
   year = rep(2001:2003, 2),
-  value = c(120, 135, 110, 40, 42, 39))
+  value = c(120, 135, 110, 40, 42, 39), units = "weight")
 indices <- data.frame(
   index = "longline_cpue", fleet = "longline", year = 2001:2003,
   month = 6, value = c(1.2, 1.0, 0.9), cv = 0.2)
@@ -111,7 +111,6 @@ compositions <- data.frame(
   fleet = "handline", type = "length", year = 2002, month = 3,
   bin_lower = seq(20, 60, by = 10), bin_upper = seq(30, 70, by = 10),
   count = c(5, 22, 31, 12, 2))
-catch$units <- "weight"
 dat <- opal_data(catch = catch, indices = indices,
                  compositions = compositions)
 dat
