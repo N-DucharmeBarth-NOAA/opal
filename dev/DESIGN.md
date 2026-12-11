@@ -298,13 +298,17 @@ it can be used as a sensitivity. Methods:
 - `"continuous"`: continuous F through the Baranov catch equation, solved to
   the catch with a fixed number of Newton steps (3), like SS3's hybrid
   method (the planned default). A smooth cap on F and a catch penalty handle
-  infeasible catch. Where catch intervals within a step differ, F is
-  piecewise constant (Baranov per catch interval);
+  infeasible catch; the cap is inactive where the catch can be taken. Under
+  NUTS the solved catch was exact at every draw (sandbox MCMC test, December
+  2026). Where catch intervals within a step differ, F is piecewise constant
+  (Baranov per catch interval);
 - `"pope"`: catch removed as pulses. By default one pulse per fishery and
   step, at the catch-weighted month of its catch. Monthly pulses are an
   option, but a different within-step model, not a closer approximation of
   continuous F (sandbox prototypes, December 2026: Pope does not converge to
-  Baranov as pulses are added);
+  Baranov as pulses are added). Its smooth harvest-rate cap keeps the
+  objective finite but misses infeasible catch silently, so unmet catch is
+  reported as a diagnostic;
 - `"harvest_rate"`: today's exploitation rate (harvest fraction) solved from
   catch, used by the legacy preset.
 
@@ -314,7 +318,9 @@ These match the catch exactly. Separately:
   matched exactly;
 - longer term, F can be estimated directly, or from effort, catchability and
   effort deviations, so the dynamics need not be catch-conditioned. This is a
-  separate model, not a catch method.
+  separate model, not a catch method. Its priors must leave stock size to
+  the data: a hierarchical prior on log F around a fleet mean moved
+  depletion by about 20% in the sandbox MCMC test.
 
 **Observations.**
 
@@ -634,7 +640,7 @@ between them, so there is a working, regression-tested model at every stage.
 | Extra standard deviation on indices, alongside analytic catchability | Blue shark, swordfish | With stage 1a or 4 |
 | Conditional age-at-length data | Swordfish, albacore, IOTC yellowfin | After the April release; added later with a contract bump, not reserved in v7 |
 | Catch fitted with a likelihood (catch with error) as an alternative to matching it exactly | IOTC yellowfin; sensitivities | After April |
-| Estimated fishing mortality, directly or from effort, catchability and effort deviations, so dynamics need not be catch-conditioned | Longer term | Longer term |
+| Estimated fishing mortality, directly or from effort, catchability and effort deviations, so dynamics need not be catch-conditioned, with priors on F that do not inform stock size | Longer term | Longer term |
 | Closed-loop projection step interface | Swordfish MSE | Designed into stage 2, built with the MSE project |
 | Export to an openMSE (MSEtool) operating model | Desirable, not required | Longer term; approach open |
 | Composition likelihood options (Dirichlet-multinomial, tail pooling, estimated SD of length-at-age) | Albacore | After April |
@@ -708,7 +714,7 @@ to match SS3's hybrid F.
 | Data hold observations only, in calendar time | The same data work for any dt |
 | One configuration object, edited by verbs or directly | Short scripts for most users, full flexibility for converters, and no round trip between a specification and tables |
 | One versions-plus-map helper for all varying quantities, built generically from the start | One way to express time and partition variation, tested on more than one quantity at once |
-| The catch method is a setting; continuous F is the planned default | Matches SS3's hybrid method; Pope pulses do not converge to it (sandbox prototypes, December 2026). Three Newton steps match the converged catch to machine precision in the prototype. Harvest rate stays for the legacy preset and Pope stays a setting; catch with error and estimated F are separate models, later |
+| The catch method is a setting; continuous F is the planned default | Matches SS3's hybrid method; Pope pulses do not converge to it (sandbox prototypes, December 2026). Three Newton steps match the converged catch to machine precision in the prototype, and under NUTS they kept the catch exact at every draw, with the lowest cost per effective sample of the methods tested. Harvest rate stays for the legacy preset and Pope stays a setting; catch with error and estimated F are separate models, later |
 | The state is N[age, p], one flat partition axis, with no time dimension (D1) | The representation does not change the tape or run time; time out of the state builds faster, and history is rebuilt on request |
 | The v7 contract reserves partitions only: sex, any number of areas, morph, natal origin (D2) | Data tables (conditional age-at-length, covariates, tagging, genetics) are added later, each a contract bump with a rebuild of saved fits |
 | Event fractions are exact, with data at month midpoints (D3) | The timing table holds the fractions used. Exact fractions are cheap when few are distinct; above 12·dt + 2 biology versions, biology is interpolated on a monthly grid with events kept exact |
@@ -758,6 +764,9 @@ to match SS3's hybrid F.
   for each spawning pool, and should dynamic B0 be the default reference?
 - Are `timing()`, `recruitment()` and `vary()` clear to users coming from
   SS3 and MULTIFAN-CL?
+- Should logistic selectivity slopes be bounded, or carry a default prior?
+  In the sandbox MCMC test an unbounded slope became knife-edged and caused
+  the divergences and poor mixing under every catch method.
 
 **Sequencing and contract**
 
@@ -768,8 +777,12 @@ to match SS3's hybrid F.
 
 **Catch**
 
-- How should estimated F, or catch with error, be parametrised for MCMC
-  (sandbox test in progress)?
+- How should estimated F, or catch with error, be parametrised for MCMC?
+  The sandbox MCMC test (December 2026) favours NUTS with a dense metric
+  from the Hessian at the mode, under which rescaling parameters has no
+  effect. Non-centred F has a degenerate joint mode, so it cannot use that
+  metric; F deviations as random effects under the Laplace approximation
+  are untested.
 
 **Tagging**
 
