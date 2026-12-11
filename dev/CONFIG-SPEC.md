@@ -196,8 +196,8 @@ multiple of `n`).
 
 ### 3.6 Not data tables
 
-Conditional age-at-length, covariates, tag releases and recaptures, and
-genetic samples are not `opal_data()` tables in v7 (#234). Passing one is an
+Conditional age-at-length, age compositions, covariates, tag releases and
+recaptures, and genetic samples are not `opal_data()` tables in v7 (#234). Passing one is an
 error naming it as planned (`data_table_planned`); each is added later with
 its own contract bump.
 
@@ -358,7 +358,9 @@ One row per scalar setting. `target` is NA for a global setting.
 
 An unknown setting or a value of the wrong type is an error
 (`setup_setting`), as is a unit name of the wrong dimension in
-`length_units`, `mass_units` or `count_units`. The model length and weight
+`length_units`, `mass_units` or `count_units`. These three are global
+settings (target NA; one set of model units for every fleet, area and
+partition) and take named units only, not `"weight"` or `"numbers"`. The model length and weight
 grids are uniform in 0.2.0, hence settings rather than a bin table.
 
 **The model's units** are declared once, by `length_units`, `mass_units`
@@ -564,7 +566,8 @@ ADREPORTed quantities.
 ### 5.12 Units: table values and engine scales
 
 Table values are in fishery terms (annual rates, ages in years, lengths in
-cm); setup converts `init`, bounds and prior parameters to the engine's
+`length_units`, weights in `mass_units`; section 5.2, cm and kg by default);
+setup converts `init`, bounds and prior parameters to the engine's
 per-step estimation scale. Ages: table age = engine age x `dt`, engine ages
 counted in steps from the engine `min_age`. An age-indexed element's `index`
 is its age class, `engine age - engine min_age + 1`; a length-indexed
@@ -572,7 +575,7 @@ element's `index` is the model length bin.
 
 | `quantity` | `parameter` | Table unit | Engine value (0.2.0 name) |
 |---|---|---|---|
-| `stock_recruit` | `B0` | unfished spawning output | `log(B0)` (`log_B0`) |
+| `stock_recruit` | `B0` | unfished spawning output (`mass_units` x `count_units` when spawning output is mature biomass) | `log(B0)` (`log_B0`) |
 | | `steepness` | proportion | `log` (`log_h`) |
 | | `sigma_r` | SD of log recruitment | `log` (`log_sigma_r`) |
 | `recruitment_deviation` | `recruitment_deviation` | log-scale deviation | unchanged (`rdev_y`) |
@@ -588,7 +591,7 @@ element's `index` is the model length bin.
 | `composition_dispersion` | `length_comp_theta`, `weight_comp_theta` | Dirichlet(-multinomial) dispersion | `log` (`log_lf_tau`, `log_wf_tau`) |
 | `selectivity_length`, `selectivity_age` | `selectivity` | engine slots 1-6 in stage 1a (real-line parameters of `sel_logistic()`, `sel_double_normal()`, `sel_double_richards()`); unused slots hold the source value | unchanged (`par_sel`) |
 | | `selectivity_at_age` | proportion | unchanged (`sel_fa_external`) |
-| `growth` | `growth_L1`, `growth_L2`, `growth_L0` | cm | `log` (`log_L1`, `log_L2`, `log_L0`) |
+| `growth` | `growth_L1`, `growth_L2`, `growth_L0` | `length_units` | `log` (`log_L1`, `log_L2`, `log_L0`) |
 | | `growth_k` | per year | `log(k * dt)` (`log_k`) |
 | | `growth_k_multiplier` | multiplier at an age | `log` (`log_k_mult`) |
 | | `growth_rmax`, `growth_k_cessation` | per year | `log(x * dt)` (`log_rmax`, `log_k_gc`) |
@@ -596,10 +599,10 @@ element's `index` is the model length bin.
 | | `growth_ref_age_1`, `growth_ref_age_2` | years | `/ dt` (`A1`, `A2`, engine ages) |
 | | `growth_richards_b` | shape | unchanged |
 | `growth_variability` | `growth_cv_1`, `growth_cv_2` | CV | `log` (`log_CV1`, `log_CV2`) |
-| | `growth_sd_1`, `growth_sd_2` | cm | `log` (`log_SD1`, `log_SD2`) |
+| | `growth_sd_1`, `growth_sd_2` | `length_units` | `log` (`log_SD1`, `log_SD2`) |
 | `natural_mortality` | `natural_mortality` | annual M | `M * dt` (`M`) |
-| `maturity`, `fecundity`, `weight`, `spawning_potential`, `sex_ratio` | same names | proportion, relative units, or kg (`weight`) | unchanged |
-| `length_weight` | `length_weight_a`, `length_weight_b` | W = a L^b, L in cm | unchanged (`lw_a`, `lw_b`) |
+| `maturity`, `fecundity`, `weight`, `spawning_potential`, `sex_ratio` | same names | proportion, relative units, or `mass_units` (`weight`) | unchanged |
+| `length_weight` | `length_weight_a`, `length_weight_b` | W = a L^b, L in `length_units`, W in `mass_units` | unchanged (`lw_a`, `lw_b`) |
 | any with deviations | `<quantity>_deviation` (index: step), `<quantity>_deviation_sd` | on the quantity's estimation scale; SD | unchanged; `log` (stage 5) |
 | `survival` | `survival_deviation`, `survival_deviation_sd` | log-scale deviation on numbers at age; SD | not scheduled |
 | `movement` | `movement` | annual rate | per step (stage 11b) |
@@ -625,12 +628,20 @@ stored.
 | weight composition bins | mass | `mass_units` | `factor(unit) / factor(mass_units)` |
 | index | mass or count | not converted | catchability absorbs the scale; the dimension sets weight or numbers |
 
-The ratio `r = factor(unit) / factor(model unit)` is applied by division
-when `1 / r` is a whole number (mm to cm: `x / 10`; kg to t: `x / 1000`)
-and by multiplication otherwise, so a decimal conversion gives the
-correctly rounded value a user would type (300 mm is exactly 30 cm;
-`300 * 0.1` is not). `.opal_unit_convert()` (#255) does this; setup uses
-it.
+Each conversion is one ratio `r` (the Factor column), computed from the
+catalogue factors and applied once: returned unchanged when `r` is 1, by
+division when `1 / r` is a whole number (mm to cm: `x / 10`; kg to t:
+`x / 1000`), and by multiplication otherwise, so a decimal conversion gives
+the correctly rounded value a user would type (300 mm is exactly 30 cm;
+`300 * 0.1` is not). For catch in a mass unit, the ratio is
+`factor(unit) / (factor(mass_units) * factor(count_units))`, not two
+conversions in turn, so catch in t under the defaults (kg x 1000s) is
+identical to the data. The internal helpers of #255 do this and setup uses
+them: `.opal_unit_convert()` (one dimension), `.opal_unit_to_biomass()`
+(catch to the biomass unit) and `.opal_biomass_unit_name()`, which names the
+biomass unit in `setup_units_converted`: "t" when `mass_units` x
+`count_units` is 1000 kg, "kg" when it is 1 kg, else "{mass_units} x
+{count_units}" (e.g. "lb x 1000s").
 
 The data object is never changed: conversion happens in setup, and the
 configuration's tables keep the data as recorded (invariant 8). An index's
@@ -1007,7 +1018,7 @@ Every message is triggered by a test (stage 1a key test). Kinds: E error,
 W warning, M message. Text uses `{...}` for values; messages name tables,
 rows, fleets and indices, never array positions.
 
-### 9.1 `opal_data()`
+### 9.1 `opal_data()` and `opal_units()`
 
 Texts as implemented (#238, #255). `rows {rows} have` reads "row 2 has"
 for one row, else "rows 2, 3 and 4 have" or "rows 1, 2, 3, 4, 5 and 3 more

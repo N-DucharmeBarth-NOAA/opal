@@ -9,13 +9,17 @@ opal_units(dimension = NULL)
 \arguments{
 \item{dimension}{\code{NULL} for every unit, or one or more of \code{"mass"},
 \code{"count"} and \code{"length"}; anything else is an error with class
-\code{opal_units_argument} (and \code{opal_condition}).}
+\code{opal_units_argument} (and \code{opal_condition}).
+\code{opal_units("mass")} includes \code{"weight"} and \code{opal_units("count")}
+includes \code{"numbers"}: they are valid catch, fleet and index units, but not
+bin units and not the model's unit settings, which take the named units
+only.}
 }
 \value{
 A data frame with one row per unit: \code{unit} (the name used in the
-tables), \code{dimension}, \code{factor} (multiply by it to convert to \code{base};
-\code{NA} for the model-unit names), \code{base} (\code{"kg"}, \code{"n"} or \code{"cm"}) and
-\code{description}.
+tables), \code{dimension}, \code{factor} (multiply by it to convert to \code{base}),
+\code{base} (\code{"kg"}, \code{"n"} or \code{"cm"}) and \code{description}. \code{factor} and \code{base}
+are \code{NA} for \code{"weight"} and \code{"numbers"}.
 }
 \description{
 \code{opal_units()} lists the unit names that \code{\link[=opal_data]{opal_data()}} accepts in

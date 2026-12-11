@@ -112,7 +112,8 @@ Different fleets may use different units.
 \strong{\code{seasons}}: \code{season} (1-12) and \code{month}, one row per month of a
 season; each month belongs to at most one season.
 
-Conditional age-at-length, covariates, tagging and genetic data are not
+Conditional age-at-length, age compositions, covariates, tagging and
+genetic data are not
 \code{opal_data()} tables yet; passing one is an error naming it as planned.
 
 Problems are reported in the terms of the tables (table, rows, fleet,

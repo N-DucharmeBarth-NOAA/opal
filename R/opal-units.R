@@ -48,10 +48,15 @@
 #' @param dimension `NULL` for every unit, or one or more of `"mass"`,
 #'   `"count"` and `"length"`; anything else is an error with class
 #'   `opal_units_argument` (and `opal_condition`).
+#' `opal_units("mass")` includes `"weight"` and `opal_units("count")`
+#' includes `"numbers"`: they are valid catch, fleet and index units, but not
+#' bin units and not the model's unit settings, which take the named units
+#' only.
+#'
 #' @return A data frame with one row per unit: `unit` (the name used in the
-#'   tables), `dimension`, `factor` (multiply by it to convert to `base`;
-#'   `NA` for the model-unit names), `base` (`"kg"`, `"n"` or `"cm"`) and
-#'   `description`.
+#'   tables), `dimension`, `factor` (multiply by it to convert to `base`),
+#'   `base` (`"kg"`, `"n"` or `"cm"`) and `description`. `factor` and `base`
+#'   are `NA` for `"weight"` and `"numbers"`.
 #' @seealso [opal_data()]
 #' @examples
 #' opal_units()
@@ -72,19 +77,58 @@ opal_units <- function(dimension = NULL) {
   out
 }
 
-# Convert values from one named unit to another of the same dimension. The
-# ratio r = factor(from) / factor(to) is applied by division when its
+# Unit conversion (#255; setup's conversion is #243) ------------------------------
+#
+# A ratio r between two named units is applied by division when its
 # reciprocal is a whole number (mm to cm: x / 10, kg to t: x / 1000), so the
 # result is the correctly rounded decimal a user would type (300 mm is
-# exactly 30 cm; x * 0.1 is not), and by multiplication otherwise (whole r,
-# or lb and in). Used by plots now and by setup's conversion (#243).
-.opal_unit_convert <- function(value, from, to) {
-  cat <- .opal_unit_catalogue
-  i <- match(c(from, to), cat$unit)
-  if (anyNA(i) || any(is.na(cat$factor[i])) || cat$dimension[i[1]] != cat$dimension[i[2]]) {
-    stop("internal: cannot convert '", from, "' to '", to, "'.", call. = FALSE)
-  }
-  r <- cat$factor[i[1]] / cat$factor[i[2]]
+# exactly 30 cm; x * 0.1 is not), by multiplication otherwise (whole r, or
+# lb and in), and not at all when r is 1 (values stay identical).
+.opal_unit_apply_ratio <- function(value, r) {
+  if (r == 1) return(value)
   inverse <- 1 / r
   if (r < 1 && inverse == round(inverse)) value / inverse else value * r
+}
+
+# The factor of one named unit (not "weight" or "numbers"), optionally of a
+# given dimension; an internal error otherwise.
+.opal_unit_factor <- function(unit, dimension = NULL) {
+  if (is.factor(unit)) unit <- as.character(unit)
+  cat <- .opal_unit_catalogue
+  i <- if (is.character(unit) && length(unit) == 1L && !is.na(unit)) match(unit, cat$unit) else NA
+  if (is.na(i) || is.na(cat$factor[i]) || (!is.null(dimension) && cat$dimension[i] != dimension)) {
+    stop("internal: '", paste(format(unit), collapse = "', '"), "' is not one named ",
+         if (is.null(dimension)) "unit" else paste(dimension, "unit"), ".", call. = FALSE)
+  }
+  cat$factor[i]
+}
+
+# Convert values from one named unit to another of the same dimension; `from`
+# and `to` are single names (callers loop over the units of a column).
+.opal_unit_convert <- function(value, from, to) {
+  if (is.factor(from)) from <- as.character(from)
+  if (is.factor(to)) to <- as.character(to)
+  f_from <- .opal_unit_factor(from)
+  f_to <- .opal_unit_factor(to)
+  if (.opal_unit_dimension(from) != .opal_unit_dimension(to)) {
+    stop("internal: cannot convert '", from, "' to '", to, "'.", call. = FALSE)
+  }
+  .opal_unit_apply_ratio(value, f_from / f_to)
+}
+
+# Catch in a named mass unit to the model's biomass unit, mass_units x
+# count_units (spec section 5.12): one ratio
+# factor(unit) / (factor(mass_units) * factor(count_units)), applied once, so
+# catch in t under the defaults (kg x 1000s) is returned unchanged.
+.opal_unit_to_biomass <- function(value, unit, mass_units, count_units) {
+  r <- .opal_unit_factor(unit, "mass") /
+    (.opal_unit_factor(mass_units, "mass") * .opal_unit_factor(count_units, "count"))
+  .opal_unit_apply_ratio(value, r)
+}
+
+# The name setup gives the model's biomass unit: "t" when mass x count is
+# 1000 kg, "kg" when it is 1 kg, else "<mass_units> x <count_units>".
+.opal_biomass_unit_name <- function(mass_units, count_units) {
+  f <- .opal_unit_factor(mass_units, "mass") * .opal_unit_factor(count_units, "count")
+  if (f == 1000) "t" else if (f == 1) "kg" else paste(mass_units, "x", count_units)
 }

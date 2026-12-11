@@ -182,6 +182,10 @@ test_that("summary() shows bin units when they are given", {
                  transform(units_comp("weight", "kg"), fleet = "longline"))
   s <- summary(opal_data(catch = units_catch("t"), compositions = comps))
   expect_identical(s$fleets$bin_units, c("kg", "mm and model"))
+  # A fleet without compositions has no bin units.
+  catch <- rbind(units_catch("t"), transform(units_catch("t")[1, ], fleet = "trap"))
+  s <- summary(opal_data(catch = catch, compositions = comps))
+  expect_identical(s$fleets$bin_units, c("kg", "mm and model", NA))
   comps$bin_units <- NULL
   s <- summary(opal_data(catch = units_catch("t"), compositions = comps))
   expect_null(s$fleets$bin_units)
@@ -207,5 +211,30 @@ test_that("unit conversion is exact for decimal factors", {
   expect_equal(.opal_unit_convert(1, "lb", "kg"), 0.45359237)
   expect_equal(.opal_unit_convert(10, "in", "mm"), 254)
   expect_error(.opal_unit_convert(1, "kg", "cm"), "cannot convert")
-  expect_error(.opal_unit_convert(1, "weight", "t"), "cannot convert")
+  expect_error(.opal_unit_convert(1, "weight", "t"), "is not one named unit")
+  # Single names only; a factor is read as its text.
+  expect_error(.opal_unit_convert(1, c("mm", "cm"), "cm"), "is not one named unit")
+  expect_error(.opal_unit_convert(1, character(), "cm"), "is not one named unit")
+  expect_error(.opal_unit_convert(1, NA_character_, "cm"), "is not one named unit")
+  expect_identical(.opal_unit_convert(300, factor("mm"), factor("cm")), 30)
+})
+
+test_that("catch converts to the model's biomass unit with one ratio", {
+  x <- c(0, 0.1, 1, 123.456, 1e6)
+  # t under the defaults (kg x 1000s = t) is returned unchanged.
+  expect_identical(.opal_unit_to_biomass(x, "t", "kg", "1000s"), x)
+  expect_identical(.opal_unit_to_biomass(x, "kg", "kg", "1000s"), x / 1000)
+  expect_identical(.opal_unit_to_biomass(x, "kg", "kg", "n"), x)
+  expect_identical(.opal_unit_to_biomass(x, "t", "kg", "n"), x * 1000)
+  expect_equal(.opal_unit_to_biomass(1000, "lb", "kg", "1000s"), 0.45359237)
+  expect_error(.opal_unit_to_biomass(1, "n", "kg", "1000s"), "is not one named mass unit")
+  expect_error(.opal_unit_to_biomass(1, "t", "weight", "1000s"), "is not one named mass unit")
+  expect_identical(.opal_biomass_unit_name("kg", "1000s"), "t")
+  expect_identical(.opal_biomass_unit_name("kg", "n"), "kg")
+  expect_identical(.opal_biomass_unit_name("lb", "1000s"), "lb x 1000s")
+})
+
+test_that("a wrong index unit is reported on its own row", {
+  expect_error(opal_data(indices = units_index(c("cm", NA, NA))),
+               "`indices` row 1 has units 'cm'", class = "opal_data_units_dimension")
 })

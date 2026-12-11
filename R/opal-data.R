@@ -128,7 +128,8 @@
 #' **`seasons`**: `season` (1-12) and `month`, one row per month of a
 #' season; each month belongs to at most one season.
 #'
-#' Conditional age-at-length, covariates, tagging and genetic data are not
+#' Conditional age-at-length, age compositions, covariates, tagging and
+#' genetic data are not
 #' `opal_data()` tables yet; passing one is an error naming it as planned.
 #'
 #' Problems are reported in the terms of the tables (table, rows, fleet,
@@ -680,8 +681,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
                  "Index CVs converted to SDs of log(value): sd_log = sqrt(log(1 + cv^2)).")
   }
   indices$cv <- NULL
-  indices$units <- .opal_data_index_units(indices)
   .opal_data_check_units(indices$units, "indices")
+  indices$units <- .opal_data_index_units(indices)
   .opal_data_check_series(indices)
   .opal_data_check_duplicates(indices, "indices")
   indices
