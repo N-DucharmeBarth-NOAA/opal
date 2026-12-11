@@ -26,8 +26,10 @@
 #'   observation stays visible); index bubbles are all of one mid size. Rows
 #'   with zero catch are left out, as zero catch and no row both mean no
 #'   catch.
-#' * `"catch"`: catch per calendar year, stacked by fleet, one panel per unit
-#'   (weight or numbers). Catch rows within a year (months, seasons) are
+#' * `"catch"`: catch per calendar year, stacked by fleet, one panel per unit.
+#'   Catch in a named mass unit (`"t"`, `"kg"`, `"lb"`; see [opal_units()]) is
+#'   converted to tonnes, so those fleets stack in one "Catch (t)" panel;
+#'   `"weight"`, `"numbers"` and the count units keep their own panels. Catch rows within a year (months, seasons) are
 #'   summed to the year; zero catch is left out, as a zero row and no row
 #'   both mean no catch.
 #' * `"indices"`: each index series over time, one panel per series, with an
@@ -38,10 +40,15 @@
 #'   within its bins over the union of the samples' bin edges, so samples are
 #'   weighted by their total count). Bars are drawn
 #'   at the bins' own edges, and their height is the proportion per unit of
-#'   size, so bins of different widths are not misread.
+#'   size, so bins of different widths are not misread. When
+#'   `compositions$bin_units` is given, bin edges are converted before
+#'   pooling to cm (lengths) or kg (weights) and panels name the unit;
+#'   samples without a unit are in the model's units and are shown in panels
+#'   of their own.
 #' * `"mean_size"`: the mean length or weight of each composition sample over
-#'   time, by fleet, using bin midpoints. Panels are by type and, where the
-#'   data have sexes, by sex.
+#'   time, by fleet, using bin midpoints (in cm or kg when `bin_units` is
+#'   given, as for `"compositions"`). Panels are by type (and unit) and,
+#'   where the data have sexes, by sex.
 #'
 #' Colours are the opal brand colours for up to six categories and the turbo
 #' palette for more; panels use a white theme.
@@ -216,12 +223,52 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
 
 .opal_plot_why <- function(data) if (data$filtered) " for the chosen fleets" else ""
 
+# Named units for plots (#255): catch in a mass unit (t, kg, lb) is shown in
+# tonnes, so those fleets stack in one panel; "weight", "numbers" and the
+# count names keep their own panels.
+.opal_plot_catch_units <- function(d) {
+  named_mass <- !is.na(d$units) & d$units %in% .opal_unit_names("mass")
+  for (u in setdiff(unique(d$units[named_mass]), "t")) {
+    rows <- named_mass & d$units == u
+    d$value[rows] <- .opal_unit_convert(d$value[rows], u, "t")
+  }
+  d$units[named_mass] <- "t"
+  d
+}
+
+# Composition bin edges in one unit per type before pooling (#255): when
+# `bin_units` is given, named lengths go to cm and named weights to kg;
+# samples without a unit stay in the model's units and are not pooled with
+# them. `size_units` is the label ("cm", "kg", "model units"), or NA when the
+# table has no `bin_units` column (plots as before named units).
+.opal_plot_bin_units <- function(d) {
+  if (is.null(d$bin_units)) {
+    d$size_units <- rep(NA_character_, nrow(d))
+    return(d)
+  }
+  target <- ifelse(d$type == "length", "cm", "kg")
+  named <- !is.na(d$bin_units)
+  for (key in unique(paste(d$bin_units, target)[named])) {
+    rows <- named & paste(d$bin_units, target) == key
+    from <- d$bin_units[rows][1]
+    to <- target[rows][1]
+    d$bin_lower[rows] <- .opal_unit_convert(d$bin_lower[rows], from, to)
+    d$bin_upper[rows] <- .opal_unit_convert(d$bin_upper[rows], from, to)
+  }
+  d$size_units <- ifelse(named, target, "model units")
+  d
+}
+
+# " (cm)" for a label, "" when the table has no bin units.
+.opal_plot_unit_suffix <- function(units) ifelse(is.na(units), "", paste0(" (", units, ")"))
+
 # One row per sample of a composition table, with its total count and mean size.
 .opal_plot_samples <- function(comps) {
   key <- c("fleet", "type", "year", "month", "season", "sex")
   sample <- .opal_comp_sample(comps)
   first <- !duplicated(sample)
-  out <- comps[first, c(key, "start", "end", "time", "fleet_label"), drop = FALSE]
+  out <- comps[first, intersect(c(key, "start", "end", "time", "fleet_label", "size_units"),
+                                names(comps)), drop = FALSE]
   out$total <- as.vector(tapply(comps$count, sample, sum))
   mid <- (comps$bin_lower + comps$bin_upper) / 2
   out$mean <- as.vector(tapply(mid * comps$count, sample, sum)) / out$total
@@ -280,6 +327,7 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
   if (!nrow(d)) return(.opal_plot_empty("catch", .opal_plot_why(data)))
   sub_year <- any(!is.na(d$month) | !is.na(d$season))
   d$fleet_label <- droplevels(d$fleet_label)
+  d <- .opal_plot_catch_units(d)
   d$panel <- paste0("Catch (", d$units, ")")
   key <- paste(d$fleet_label, d$year, d$panel, sep = "\r")
   first <- !duplicated(key)
@@ -319,8 +367,9 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
 .opal_plot_compositions <- function(data) {
   d <- data$compositions
   if (!nrow(d)) return(.opal_plot_empty("compositions", .opal_plot_why(data)))
+  d <- .opal_plot_bin_units(d)
   d$sex <- ifelse(is.na(d$sex), "combined", d$sex)
-  group <- paste(d$fleet, d$type, d$sex, sep = "\r")
+  group <- paste(d$fleet, d$type, d$sex, d$size_units, sep = "\r")
   sample <- .opal_comp_sample(d)
   cells <- lapply(split(seq_len(nrow(d)), match(group, unique(group))), function(i) {
     g <- d[i, , drop = FALSE]
@@ -339,19 +388,20 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
     data.frame(xmin = edges[-length(edges)], xmax = edges[-1],
                density = pooled / sum(pooled) / width,
                fleet_label = g$fleet_label[1], type = g$type[1], sex = g$sex[1],
-               samples = length(unique(sample[i])))
+               size_units = g$size_units[1], samples = length(unique(sample[i])))
   })
   n_bins <- max(vapply(cells, nrow, integer(1)))
   cells <- do.call(rbind, cells)
   # Panels by fleet, then length before weight, then sex.
   cells <- cells[order(as.integer(cells$fleet_label), match(cells$type, c("length", "weight")),
                        match(cells$sex, c("female", "male", "combined"))), , drop = FALSE]
-  cells$panel <- sprintf("%s\n%s%s, %d %s", cells$fleet_label, .opal_plot_capital(cells$type),
+  cells$panel <- sprintf("%s\n%s%s%s, %d %s", cells$fleet_label, .opal_plot_capital(cells$type),
+                         .opal_plot_unit_suffix(cells$size_units),
                          ifelse(cells$sex == "combined", "", paste0(" (", cells$sex, ")")),
                          cells$samples, ifelse(cells$samples == 1L, "sample", "samples"))
   cells$panel <- factor(cells$panel, levels = unique(cells$panel))
-  types <- unique(cells$type)
-  xlab <- if (length(types) == 1L) .opal_plot_capital(types) else "Length or weight (see panel)"
+  types <- unique(paste0(.opal_plot_capital(cells$type), .opal_plot_unit_suffix(cells$size_units)))
+  xlab <- if (length(types) == 1L) types else "Length or weight (see panel)"
   ggplot(cells, aes(xmin = .data$xmin, xmax = .data$xmax, ymin = 0, ymax = .data$density,
                     fill = .data$sex)) +
     # Fine bins keep their colour: borders only when the bins are few.
@@ -367,9 +417,10 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
 .opal_plot_mean_size <- function(data) {
   d <- data$compositions
   if (!nrow(d)) return(.opal_plot_empty("compositions", .opal_plot_why(data)))
-  s <- .opal_plot_samples(d)
+  s <- .opal_plot_samples(.opal_plot_bin_units(d))
   s$fleet_label <- droplevels(s$fleet_label)
-  s$panel <- paste0("Mean ", s$type, ifelse(is.na(s$sex), "", paste0(" (", s$sex, ")")))
+  s$panel <- paste0("Mean ", s$type, .opal_plot_unit_suffix(s$size_units),
+                    ifelse(is.na(s$sex), "", paste0(" (", s$sex, ")")))
   ggplot(s, aes(x = .data$time, y = .data$mean, colour = .data$fleet_label)) +
     geom_point(alpha = 0.7) +
     .opal_scale_colour(nlevels(s$fleet_label)) +
