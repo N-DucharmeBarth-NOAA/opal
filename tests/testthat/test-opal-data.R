@@ -171,6 +171,8 @@ test_that("data_table_planned", {
                "`caal` is not an opal_data table. Conditional age-at-length data are planned",
                class = "opal_data_table_planned")
   expect_error(opal_data(tags = caal), class = "opal_data_table_planned")
+  expect_error(opal_data(ages = caal), "Age composition data are planned",
+               class = "opal_data_table_planned")
   expect_error(opal_data(nonsense = caal), "unknown argument",
                class = "opal_data_unknown_argument")
   expect_error(opal_data(NULL, NULL, NULL, NULL, NULL, caal), "must be named",
@@ -499,6 +501,53 @@ test_that("an opal_data object rebuilds identically and silently", {
                                     compositions = comps))
   expect_no_message(again <- do.call(opal_data, unclass(dat)))
   expect_identical(again, dat)
+})
+
+test_that("opal_data(<opal_data>) re-validates and returns it unchanged", {
+  dat <- suppressMessages(opal_data(catch = catch_table(), indices = index_table(),
+                                    compositions = transform(comp_table(), month = NA, season = 2)))
+  expect_no_message(again <- opal_data(dat))
+  expect_identical(again, dat)
+  edited <- dat
+  edited$catch$value[1] <- -5
+  expect_error(opal_data(edited), class = "opal_data_catch_negative")
+  expect_error(opal_data(dat, catch = catch_table()), class = "opal_data_unknown_argument")
+})
+
+test_that("data_time_overlap", {
+  catch <- data.frame(fleet = "a", year = 2000, month = c(NA, 3), value = 1, units = "weight")
+  expect_error(opal_data(catch = catch),
+               "`catch` rows 1 and 2 for fleet 'a' in 2000 have times that overlap .*use one time resolution per fleet and year",
+               class = "opal_data_time_overlap")
+  catch <- data.frame(fleet = "a", year = 2000, month = c(NA, NA), season = c(NA, 1),
+                      value = 1, units = "weight")
+  expect_error(suppressMessages(opal_data(catch = catch)), class = "opal_data_time_overlap")
+  # A month inside a season's months, by the season table.
+  catch <- data.frame(fleet = "a", year = 2000, month = c(NA, 12), season = c(1, NA),
+                      value = 1, units = "weight")
+  seasons <- data.frame(season = c(1, 1, 1, 2), month = c(12, 1, 2, 3))
+  expect_error(opal_data(catch = catch, seasons = seasons), class = "opal_data_time_overlap")
+  catch$month[2] <- 3
+  expect_no_error(opal_data(catch = catch, seasons = seasons))
+  # Indices: within one series.
+  indices <- transform(index_table(), month = c(6, NA, 6), year = c(2001, 2001, 2002))
+  expect_error(opal_data(indices = indices), "`indices` rows 1 and 2 for index 'cpue' in 2001",
+               class = "opal_data_time_overlap")
+  # Compositions: within one fleet, type and sex.
+  comps <- rbind(comp_table(), transform(comp_table(), month = NA))
+  expect_error(opal_data(compositions = comps),
+               "`compositions` rows 1, 2, 3, 4, 5 and 1 more for fleet 'handline', length, sexes combined in 2002",
+               class = "opal_data_time_overlap")
+  # Not overlapping: other years, other series, other types or sexes.
+  catch <- data.frame(fleet = "a", year = c(2000, 2001, 2001), month = c(NA, 3, 4),
+                      value = 1, units = "weight")
+  expect_no_error(opal_data(catch = catch))
+  comps <- transform(comp_table(), sex = NA_character_)
+  comps <- rbind(comps, transform(comps, month = NA, type = "weight"),
+                 transform(comps, month = NA, sex = "female"))
+  expect_no_error(opal_data(compositions = comps))
+  indices <- rbind(index_table(), transform(index_table(), index = "survey", month = NA))
+  expect_no_error(opal_data(indices = indices))
 })
 
 test_that("zero-row tables are accepted", {

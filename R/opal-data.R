@@ -35,7 +35,8 @@
 # argument names a user might try, with the kind of data each is.
 .opal_data_planned <- c(
   caal = "Conditional age-at-length", conditional_age_length = "Conditional age-at-length",
-  age_length = "Conditional age-at-length", ages = "Conditional age-at-length",
+  age_length = "Conditional age-at-length", ages = "Age composition",
+  age_compositions = "Age composition",
   covariates = "Environmental covariate", tags = "Tagging",
   tag_releases = "Tagging", tag_recaptures = "Tagging", releases = "Tagging",
   recaptures = "Tagging", genetics = "Genetic (close-kin)",
@@ -66,7 +67,10 @@
 #' not both be set in one row. Seasons are defined by the `seasons` table;
 #' when a table uses seasons and none is given, `opal_data()` assumes `n`
 #' equal seasons of consecutive months from January, `n` the largest season
-#' number, and says so.
+#' number, and says so. Times may not overlap within one catch fleet, one
+#' index series, or one composition fleet, type and sex in a year: an annual
+#' row and a monthly row of the same year, or a month inside a seasonal row's
+#' months, is an error (keep one time resolution per year).
 #'
 #' **`fleets`**: `fleet` (name used in every other table); `type`
 #' (`"fishery"`, which may remove catch, or `"survey"`, which does not;
@@ -113,7 +117,8 @@
 #' `opal_data_unknown_fleet`.
 #'
 #' @param fleets Fleets table, or `NULL` to list the fleets named in the
-#'   other tables.
+#'   other tables. An `opal_data` object (with no other argument) is checked
+#'   again and returned unchanged, e.g. after editing one of its tables.
 #' @param catch Catch table, or `NULL` for no catch.
 #' @param indices Index table, or `NULL` for no indices.
 #' @param compositions Length and weight composition table, or `NULL`.
@@ -145,6 +150,13 @@
 opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
                       compositions = NULL, seasons = NULL, ...) {
   .opal_data_check_dots(list(...))
+  if (inherits(fleets, "opal_data")) {
+    if (!is.null(catch) || !is.null(indices) || !is.null(compositions) || !is.null(seasons)) {
+      .opal_abort("data_unknown_argument",
+                  "opal_data(): give an opal_data object on its own, or the tables.")
+    }
+    return(do.call(opal_data, unclass(fleets)))
+  }
   tables <- list(
     catch = .opal_data_table(catch, "catch"),
     indices = .opal_data_table(indices, "indices"),
@@ -157,6 +169,10 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   tables$fleets <- .opal_data_fleet_units(tables$fleets, tables$catch)
   tables$indices <- .opal_data_indices(tables$indices, tables$fleets)
   tables$compositions <- .opal_data_compositions(tables$compositions, tables$fleets)
+  .opal_data_check_overlap(tables$catch, "catch", "fleet", tables$seasons)
+  .opal_data_check_overlap(tables$indices, "indices", "index", tables$seasons)
+  .opal_data_check_overlap(tables$compositions, "compositions", c("fleet", "type", "sex"),
+                           tables$seasons)
   structure(tables[c("fleets", "catch", "indices", "compositions", "seasons")],
             class = c("opal_data", "list"))
 }
@@ -379,6 +395,43 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       .opal_enumerate(unknown)))
   }
   seasons
+}
+
+# Overlapping times ---------------------------------------------------------------
+
+# Within one key (catch fleet; index series; composition fleet, type and sex)
+# and year, the distinct times must not cover a month twice: an annual row
+# covers every month, a seasonal row its season's months, a monthly row its
+# month. Exact duplicates are data_duplicate.
+.opal_data_check_overlap <- function(x, table, key, seasons) {
+  if (!nrow(x)) return(invisible())
+  time_cols <- c(key, "year", "month", "season")
+  id <- do.call(paste, c(unname(as.list(x[time_cols])), sep = "\r"))
+  first <- !duplicated(id)
+  times <- x[first, time_cols, drop = FALSE]
+  covered <- lapply(seq_len(nrow(times)), function(i) {
+    if (!is.na(times$month[i])) times$month[i]
+    else if (!is.na(times$season[i])) seasons$month[seasons$season == times$season[i]]
+    else 1:12
+  })
+  group <- do.call(paste, c(unname(as.list(times[c(key, "year")])), sep = "\r"))
+  n <- lengths(covered)
+  months <- data.frame(group = rep(group, n), month = unlist(covered),
+                       time = rep(seq_len(nrow(times)), n))
+  twice <- duplicated(months[c("group", "month")])
+  if (!any(twice)) return(invisible())
+  g <- months$group[twice][1]
+  i <- which(group == g)[1]
+  describe <- vapply(key, function(k) {
+    v <- times[[k]][i]
+    if (k == "type") v else if (is.na(v)) "sexes combined" else if (k == "sex") v else
+      sprintf("%s '%s'", k, v)
+  }, character(1))
+  rows <- which(id %in% id[first][group == g])
+  .opal_abort("data_time_overlap", sprintf(
+    "`%s` rows %s for %s in %d have times that overlap (annual, seasonal or monthly rows covering the same months); use one time resolution per %s and year.",
+    table, .opal_rows(rows), paste(describe, collapse = ", "), times$year[i],
+    paste(key, collapse = ", ")))
 }
 
 # Duplicated keys -----------------------------------------------------------------

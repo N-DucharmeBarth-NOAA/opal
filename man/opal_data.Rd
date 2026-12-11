@@ -15,7 +15,8 @@ opal_data(
 }
 \arguments{
 \item{fleets}{Fleets table, or \code{NULL} to list the fleets named in the
-other tables.}
+other tables. An \code{opal_data} object (with no other argument) is checked
+again and returned unchanged, e.g. after editing one of its tables.}
 
 \item{catch}{Catch table, or \code{NULL} for no catch.}
 
@@ -54,7 +55,10 @@ error. Every reference between tables is by name.
 not both be set in one row. Seasons are defined by the \code{seasons} table;
 when a table uses seasons and none is given, \code{opal_data()} assumes \code{n}
 equal seasons of consecutive months from January, \code{n} the largest season
-number, and says so.
+number, and says so. Times may not overlap within one catch fleet, one
+index series, or one composition fleet, type and sex in a year: an annual
+row and a monthly row of the same year, or a month inside a seasonal row's
+months, is an error (keep one time resolution per year).
 
 \strong{\code{fleets}}: \code{fleet} (name used in every other table); \code{type}
 (\code{"fishery"}, which may remove catch, or \code{"survey"}, which does not;
