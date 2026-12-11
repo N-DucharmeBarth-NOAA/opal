@@ -727,9 +727,10 @@ to match SS3's hybrid F.
 | Compositions are snapshots at the observation time, catch-weighted where they cover several pulses or continuous F; simultaneous events, ordered settlement, records, catch, end-of-step (D3) | Per fishery; lengths at the observation time by default |
 | Continuous F: prototype by April, full support at stage 10 (D4) | Keeps the April path small; piecewise-constant F covers within-step changes |
 | ADREPORT defaults to opal 0.2.0's four series; per-partition series opt-in | Report time grows with the number of reported values; full history comes from draws |
-| Configuration tables use fishery-term units (annual rates and ages in years) from stage 1a; the adapter converts to the engine's scales. Lengths, weights and numbers are in the model's units, declared once by `length_units`, `mass_units` and `count_units` (defaults cm, kg and thousands, so biomass is in tonnes). Observations may give named units (`opal_units()`: t, kg, lb, n, 1000s, cm, mm, in), which setup converts with a message (#255, CONFIG-SPEC sections 5.2 and 5.12) | Design principle 3; converters and defaults are written once. One set of model units keeps the tables unambiguous, and a recorded unit is stated once, in the data, rather than assumed |
+| Configuration tables use fishery-term units (annual rates and ages in years) from stage 1a; the adapter converts to the engine's scales. Lengths, weights and numbers are in the model's units, declared once by `length_units`, `mass_units` and `count_units` (defaults cm, kg and thousands, so biomass is in tonnes; settings: #239) | Design principle 3; converters and defaults are written once. One set of model units keeps the tables unambiguous (`dev/CONFIG-SPEC.md` sections 5.2 and 5.12) |
+| Observations may give named units (`opal_units()`: t, kg, lb, n, 1000s, cm, mm, in), which setup converts to the model's units with a message; `"weight"`, `"numbers"` and bin edges without `bin_units` are in the model's units and are not converted (#255; conversion: #243) | A recorded unit is stated once, in the data, and converted, not assumed from the model's |
 | Catch units are required in `opal_data()`, with no default (#255) | A silent default would read tonnes as kilograms or numbers; the unit is part of the observation |
-| Rows of one table whose times overlap within a year are an error in catch, indices and compositions: annual with monthly or seasonal, or a month inside a season (#238) | A month covered twice would count the same observation twice; the data say which month each row is for |
+| Rows of one table whose times overlap within a year are an error in catch, indices and compositions: annual with monthly or seasonal, or a month inside a season (#238) | A month covered by two rows has two values, and the data would not say which holds; keep one time resolution per year |
 | Validation messages are classed conditions, `opal_<id>` plus `opal_condition`, with ids from the CONFIG-SPEC section 9 catalogue (#238) | Callers and tests catch one message by id, without matching its text |
 | Atomic age-length-key and Newton-Jacobian products | Tape 28-68% smaller, gradient time 7-72% lower (sandbox prototypes, December 2026) |
 | A legacy preset for today's opal | Exact backwards compatibility without making start-of-step catch the default |
@@ -766,8 +767,8 @@ to match SS3's hybrid F.
 - Which initial-state option is the default, and should initial depletion
   carry a default prior?
 - What is the new engine's default spawning fraction (the fraction of the
-  step at which spawning output is taken)? The legacy preset keeps f = 1
-  (CONFIG-SPEC section 10); the new engine needs its own default by stage 7.
+  step at which spawning output is taken)? Both presets keep f = 1 in
+  stage 1a (CONFIG-SPEC section 10); the new engine needs its own default by stage 7.
 - Which combinations of random recruitment, selectivity and survival
   effects are practical for tRFMO-scale models?
 - With movement between sub-populations, how are B0 and depletion defined
