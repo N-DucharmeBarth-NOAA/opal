@@ -10,12 +10,14 @@
 \item{x}{An \code{\link[=opal_data]{opal_data()}} object.}
 
 \item{type}{What to plot: \code{"availability"} (default), \code{"catch"},
-\code{"indices"}, \code{"compositions"} or \code{"mean_size"}.}
+\code{"indices"}, \code{"compositions"} or \code{"mean_size"}. The name must be given in
+full (no partial matching).}
 
 \item{fleets}{Names of the fleets to plot (the \code{fleet} column of
 \code{x$fleets}), or \code{NULL} for all. Plots are labelled with \code{x$fleets$label}.}
 
-\item{...}{Unused.}
+\item{...}{Unused; an argument given here is an error (for example a
+misspelt \code{fleets}).}
 }
 \value{
 A \code{ggplot} object.
@@ -23,27 +25,34 @@ A \code{ggplot} object.
 \description{
 Draws the observations of an \code{\link[=opal_data]{opal_data()}} object in calendar time, to see
 what data there are, when, and how they look before any model is set up.
-Observations are placed at the middle of their month; a season is placed at
-the mean of the midpoints of its months (from \code{x$seasons}) and an annual row
-at mid-year.
+An observation covers its period: a month, a season (its months, from
+\code{x$seasons}) or, for an annual row, the year. A season whose months run
+across the year end (December, January, February) starts in December of
+the previous calendar year; which year such rows belong to is settled
+with the configuration's year start (#239).
 }
 \details{
 The plot types are:
 \itemize{
 \item \code{"availability"} (default): one row per fleet and kind of data (catch,
 each index series, length compositions, weight compositions), with a
-point at the time of each observation. Point area is the catch, or the
-total count of the composition sample, relative to the largest in the
-same row, so rows in different units are not compared; index points are
-all the same size.
+tile over the period of each observation. The shade is the square root
+of the catch, or of the total count of the composition sample, relative
+to the largest in the same row (so rows in different units are not
+compared, and small observations stay visible); index tiles are all
+the same shade. Rows with zero catch are left out, as zero catch and no
+row both mean no catch.
 \item \code{"catch"}: catch by fleet over time, one panel per unit (weight or
-numbers).
+numbers). Lines join consecutive periods of one time resolution only:
+they break where a period has no row and between annual, seasonal and
+monthly rows.
 \item \code{"indices"}: each index series over time, one panel per series, with an
 interval of 1.96 standard deviations of the log value (\code{sd_log}) on
 either side of the value.
 \item \code{"compositions"}: the compositions of each fleet, type and sex, pooled
 over time (counts added over samples, each sample's counts spread evenly
-within its bins over the union of the samples' bin edges). Bars are drawn
+within its bins over the union of the samples' bin edges, so samples are
+weighted by their total count). Bars are drawn
 at the bins' own edges, and their height is the proportion per unit of
 size, so bins of different widths are not misread.
 \item \code{"mean_size"}: the mean length or weight of each composition sample over

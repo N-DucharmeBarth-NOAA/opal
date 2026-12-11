@@ -10,26 +10,33 @@
 #'
 #' Draws the observations of an [opal_data()] object in calendar time, to see
 #' what data there are, when, and how they look before any model is set up.
-#' Observations are placed at the middle of their month; a season is placed at
-#' the midpoint of its months (from `x$seasons`) and an annual row
-#' at mid-year.
+#' An observation covers its period: a month, a season (its months, from
+#' `x$seasons`) or, for an annual row, the year. A season whose months run
+#' across the year end (December, January, February) starts in December of
+#' the previous calendar year; which year such rows belong to is settled
+#' with the configuration's year start (#239).
 #'
 #' The plot types are:
 #'
 #' * `"availability"` (default): one row per fleet and kind of data (catch,
 #'   each index series, length compositions, weight compositions), with a
-#'   point at the time of each observation. Point area is the catch, or the
-#'   total count of the composition sample, relative to the largest in the
-#'   same row, so rows in different units are not compared; index points are
-#'   all the same size.
+#'   tile over the period of each observation. The shade is the square root
+#'   of the catch, or of the total count of the composition sample, relative
+#'   to the largest in the same row (so rows in different units are not
+#'   compared, and small observations stay visible); index tiles are all
+#'   the same shade. Rows with zero catch are left out, as zero catch and no
+#'   row both mean no catch.
 #' * `"catch"`: catch by fleet over time, one panel per unit (weight or
-#'   numbers).
+#'   numbers). Lines join consecutive periods of one time resolution only:
+#'   they break where a period has no row and between annual, seasonal and
+#'   monthly rows.
 #' * `"indices"`: each index series over time, one panel per series, with an
 #'   interval of 1.96 standard deviations of the log value (`sd_log`) on
 #'   either side of the value.
 #' * `"compositions"`: the compositions of each fleet, type and sex, pooled
 #'   over time (counts added over samples, each sample's counts spread evenly
-#'   within its bins over the union of the samples' bin edges). Bars are drawn
+#'   within its bins over the union of the samples' bin edges, so samples are
+#'   weighted by their total count). Bars are drawn
 #'   at the bins' own edges, and their height is the proportion per unit of
 #'   size, so bins of different widths are not misread.
 #' * `"mean_size"`: the mean length or weight of each composition sample over
@@ -41,10 +48,12 @@
 #'
 #' @param x An [opal_data()] object.
 #' @param type What to plot: `"availability"` (default), `"catch"`,
-#'   `"indices"`, `"compositions"` or `"mean_size"`.
+#'   `"indices"`, `"compositions"` or `"mean_size"`. The name must be given in
+#'   full (no partial matching).
 #' @param fleets Names of the fleets to plot (the `fleet` column of
 #'   `x$fleets`), or `NULL` for all. Plots are labelled with `x$fleets$label`.
-#' @param ... Unused.
+#' @param ... Unused; an argument given here is an error (for example a
+#'   misspelt `fleets`).
 #' @return A `ggplot` object.
 #' @seealso [opal_data()], [summary.opal_data()]
 #' @examples
@@ -67,10 +76,13 @@
 #' plot(dat, "mean_size")
 #' @export
 plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
+  rlang::check_dots_empty()
   if (identical(type, .opal_plot_types)) type <- type[1]
   if (!is.character(type) || length(type) != 1L || !(type %in% .opal_plot_types)) {
+    n <- length(.opal_plot_types)
     .opal_abort("plot_type", sprintf(
-      "plot(): type must be one of %s.", .opal_enumerate(.opal_plot_types, quote = TRUE)))
+      "plot(): type must be one of %s, or %s.",
+      paste0("'", .opal_plot_types[-n], "'", collapse = ", "), paste0("'", .opal_plot_types[n], "'")))
   }
   data <- .opal_plot_data(x, fleets)
   switch(type,
@@ -100,7 +112,7 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
   labels[twice] <- paste0(labels[twice], " (", table$fleet[twice], ")")
   prepare <- function(d) {
     d <- d[d$fleet %in% table$fleet, , drop = FALSE]
-    d$time <- .opal_plot_time(d, x$seasons)
+    d <- cbind(d, .opal_plot_period(d, x$seasons))
     d$fleet_label <- factor(labels[match(d$fleet, table$fleet)], levels = labels)
     d
   }
@@ -108,32 +120,59 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
        indices = prepare(x$indices), compositions = prepare(x$compositions))
 }
 
-# Calendar time of each row: the year plus the middle of its month, the mean
-# of the middles of its season's months, or one half for an annual row.
-.opal_plot_time <- function(d, seasons) {
-  fraction <- rep(0.5, nrow(d))
+# Start, end and middle (`time`) of each row's period in calendar years: a
+# month, a season (its months, from the season table) or the year.
+.opal_plot_period <- function(d, seasons) {
+  start <- rep(0, nrow(d))
+  end <- rep(1, nrow(d))
+  time <- rep(0.5, nrow(d))
   monthly <- !is.na(d$month)
-  fraction[monthly] <- (d$month[monthly] - 0.5) / 12
+  start[monthly] <- (d$month[monthly] - 1) / 12
+  end[monthly] <- d$month[monthly] / 12
+  time[monthly] <- (d$month[monthly] - 0.5) / 12
   seasonal <- !monthly & !is.na(d$season)
   if (any(seasonal)) {
-    middle <- tapply(seasons$month, seasons$season, .opal_season_midpoint)
-    fraction[seasonal] <- as.numeric(middle[as.character(d$season[seasonal])])
+    periods <- lapply(split(seasons$month, seasons$season), .opal_season_period)
+    p <- do.call(rbind, periods[as.character(d$season[seasonal])])
+    start[seasonal] <- p[, "start"]
+    end[seasonal] <- p[, "end"]
+    time[seasonal] <- p[, "mid"]
   }
-  d$year + fraction
+  data.frame(start = d$year + start, end = d$year + end, time = d$year + time)
 }
 
-# Midpoint of a season, as a fraction of its year, from its months. A season
-# that wraps the year end (12, 1, 2) puts its December in month 0 of the same
-# row's year, so its midpoint is mid-January. Which calendar year such rows
-# belong to is an open question for #239; this helper may change with it.
-.opal_season_midpoint <- function(months) {
+# Start, end and midpoint of a season, as fractions of its year, from its
+# months. A season whose months form one run across the year end (12, 1, 2)
+# puts its December in month 0, so its midpoint is mid-January; a season of
+# separate months keeps its year. Which calendar year a wrapping season
+# belongs to is an open question for #239; this helper may change with it.
+.opal_season_period <- function(months) {
   months <- sort(unique(months))
-  if (length(months) > 1L && diff(range(months)) + 1L > length(months)) {
-    start <- months[!((months - 2L) %% 12L + 1L) %in% months]
-    months[months >= start[1]] <- months[months >= start[1]] - 12L
+  starts <- months[!(((months - 2L) %% 12L) + 1L) %in% months]
+  if (length(starts) == 1L && starts > months[1]) {
+    months[months >= starts] <- months[months >= starts] - 12L
   }
-  mean(months - 0.5) / 12
+  c(start = (min(months) - 1) / 12, end = max(months) / 12, mid = mean(months - 0.5) / 12)
 }
+
+.opal_season_midpoint <- function(months) .opal_season_period(months)[["mid"]]
+
+# Whole-year breaks for spans over two years, pretty breaks otherwise.
+.opal_plot_year_breaks <- function(limits) {
+  b <- pretty(limits)
+  if (diff(limits) > 2) b[b == round(b)] else b
+}
+
+# Panel titles: the first line is wrapped, later lines are kept.
+.opal_plot_labeller <- function(width = 25) {
+  as_labeller(function(x) {
+    vapply(strsplit(x, "\n", fixed = TRUE), function(p) {
+      paste(c(strwrap(p[1], width), p[-1]), collapse = "\n")
+    }, character(1))
+  })
+}
+
+.opal_plot_capital <- function(x) paste0(toupper(substr(x, 1, 1)), substr(x, 2, nchar(x)))
 
 .opal_plot_empty <- function(type, why) {
   .opal_inform("plot_no_data", sprintf("plot(): no %s to plot%s.", type, why))
@@ -147,12 +186,12 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
   if (nrow(data$fleets)) "" else " for the chosen fleets"
 }
 
-# One row per time of a composition table's samples (sexes added together).
+# One row per sample of a composition table, with its total count and mean size.
 .opal_plot_samples <- function(comps) {
   key <- c("fleet", "type", "year", "month", "season", "sex")
   sample <- .opal_comp_sample(comps)
   first <- !duplicated(sample)
-  out <- comps[first, c(key, "time", "fleet_label"), drop = FALSE]
+  out <- comps[first, c(key, "start", "end", "time", "fleet_label"), drop = FALSE]
   out$total <- as.vector(tapply(comps$count, sample, sum))
   mid <- (comps$bin_lower + comps$bin_upper) / 2
   out$mean <- as.vector(tapply(mid * comps$count, sample, sum)) / out$total
@@ -165,21 +204,22 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
   add <- function(d, kind, label, size) {
     if (!nrow(d)) return()
     rows[[length(rows) + 1L]] <<- data.frame(
-      fleet_label = d$fleet_label, kind = kind, label = label, time = d$time,
-      size = size, stringsAsFactors = FALSE)
+      fleet_label = d$fleet_label, kind = kind, label = label, start = d$start, end = d$end,
+      time = d$time, size = size, stringsAsFactors = FALSE)
   }
-  add(data$catch, "Catch", "Catch", data$catch$value)
-  add(data$indices, "Index", paste("Index:", data$indices$index), 1)
+  catch <- data$catch[data$catch$value > 0, , drop = FALSE]
+  add(catch, "Catch", "Catch", catch$value)
+  add(data$indices, "Index", paste("Index:", data$indices$index), NA_real_)
   if (nrow(data$compositions)) {
     samples <- .opal_plot_samples(data$compositions)
     # Sexes of one time are one observation of the fleet.
-    key <- paste(samples$fleet, samples$type, samples$time, sep = "\r")
+    key <- paste(samples$fleet, samples$type, samples$start, samples$end, sep = "\r")
     total <- tapply(samples$total, key, sum)
     samples <- samples[!duplicated(key), ]
     samples$total <- as.vector(total[key[!duplicated(key)]])
     for (type in c("length", "weight")) {
       d <- samples[samples$type == type, , drop = FALSE]
-      kind <- paste(paste0(toupper(substr(type, 1, 1)), substr(type, 2, nchar(type))), "composition")
+      kind <- paste(.opal_plot_capital(type), "composition")
       add(d, kind, kind, d$total)
     }
   }
@@ -190,45 +230,60 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
                         "row"])
   d$row <- factor(d$row, levels = rev(order_row))
   top <- tapply(d$size, d$row, max)[as.character(d$row)]
-  d$size <- ifelse(top > 0, d$size / top, 1)
+  relative <- ifelse(is.na(d$size), 1, d$size / top)
+  d$size <- relative
+  d$shade <- 0.2 + 0.8 * sqrt(relative)
+  d$width <- d$end - d$start
   d$kind <- factor(d$kind, levels = kinds)
-  ggplot(d, aes(x = .data$time, y = .data$row, colour = .data$kind, size = .data$size)) +
-    geom_point(alpha = 0.7) +
-    scale_size_area(max_size = 4, limits = c(0, 1), guide = "none") +
-    scale_colour_discrete(drop = TRUE) +
-    scale_x_continuous(breaks = pretty_breaks()) +
-    labs(x = "Year", y = NULL, colour = NULL,
-         caption = "Point area is relative to the largest observation in the row.")
+  ggplot(d, aes(x = (.data$start + .data$end) / 2, y = .data$row, fill = .data$kind,
+                alpha = .data$shade)) +
+    geom_tile(aes(width = .data$width), height = 0.8) +
+    scale_alpha_identity() +
+    scale_x_continuous(breaks = .opal_plot_year_breaks) +
+    labs(x = "Year", y = NULL, fill = NULL,
+         caption = "Shade is the square root of the size relative to the largest observation in the row.")
+}
+
+# Break each fleet's catch into runs of consecutive periods of one time
+# resolution: no line across a missing period or a change of resolution.
+.opal_plot_runs <- function(d) {
+  d$resolution <- factor(.opal_time_kind(d), c("monthly", "seasonal", "annual"))
+  d <- d[order(d$fleet_label, d$resolution, d$start), , drop = FALSE]
+  n <- nrow(d)
+  same <- d$fleet_label[-1] == d$fleet_label[-n] & d$resolution[-1] == d$resolution[-n] &
+    d$start[-1] - d$end[-n] < 1e-9
+  d$run <- cumsum(c(TRUE, !same))
+  d
 }
 
 .opal_plot_catch <- function(data) {
   d <- data$catch
   if (!nrow(d)) return(.opal_plot_empty("catch", .opal_plot_why(data)))
+  d <- .opal_plot_runs(d)
   d$panel <- paste0("Catch (", d$units, ")")
-  ggplot(d, aes(x = .data$time, y = .data$value, colour = .data$fleet_label)) +
+  p <- ggplot(d, aes(x = .data$time, y = .data$value, colour = .data$fleet_label,
+                     group = .data$run)) +
     geom_line() +
-    geom_point() +
-    scale_x_continuous(breaks = pretty_breaks()) +
+    scale_x_continuous(breaks = .opal_plot_year_breaks) +
     facet_wrap(vars(.data$panel), scales = "free_y") +
-    labs(x = "Year", y = "Catch", colour = NULL)
+    labs(x = "Year", y = NULL, colour = NULL)
+  if (nlevels(droplevels(d$resolution)) > 1L) {
+    p + geom_point(aes(shape = .data$resolution)) + labs(shape = NULL)
+  } else p + geom_point()
 }
 
 .opal_plot_indices <- function(data) {
   d <- data$indices
   if (!nrow(d)) return(.opal_plot_empty("indices", .opal_plot_why(data)))
-  d$panel <- paste0(d$index, " (", d$fleet_label, ", ", d$units, ")")
+  d$panel <- paste0(d$index, "\n", d$fleet_label, ", ", d$units)
   d$lower <- exp(log(d$value) - 1.96 * d$sd_log)
   d$upper <- exp(log(d$value) + 1.96 * d$sd_log)
   ggplot(d, aes(x = .data$time, y = .data$value)) +
     geom_pointrange(aes(ymin = .data$lower, ymax = .data$upper)) +
-    scale_x_continuous(breaks = pretty_breaks()) +
-    facet_wrap(vars(.data$panel), scales = "free_y") +
-    labs(x = "Year", y = "Index value (with 1.96 sd of the log)")
-}
-
-# Panel titles: "fleet: type" or "fleet: type (sex)".
-.opal_plot_panel <- function(d) {
-  paste0(d$fleet_label, ": ", d$type, ifelse(is.na(d$sex), "", paste0(" (", d$sex, ")")))
+    scale_x_continuous(breaks = .opal_plot_year_breaks) +
+    facet_wrap(vars(.data$panel), scales = "free_y", labeller = .opal_plot_labeller()) +
+    labs(x = "Year", y = "Index value",
+         caption = "Intervals are 1.96 standard deviations of the log value either side.")
 }
 
 .opal_plot_compositions <- function(data) {
@@ -249,25 +304,21 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
     share <- rep(g$count / (upper - lower), n_cell) * width[cell]
     pooled <- as.vector(tapply(share, factor(cell, seq_along(width)), sum, default = 0))
     pooled[is.na(pooled)] <- 0
-    out <- data.frame(xmin = edges[-length(edges)], xmax = edges[-1],
-                      density = pooled / sum(pooled) / width,
-                      fleet_label = g$fleet_label[1], type = g$type[1], sex = g$sex[1],
-                      samples = length(unique(sample[i])))
-    out
+    data.frame(xmin = edges[-length(edges)], xmax = edges[-1],
+               density = pooled / sum(pooled) / width,
+               fleet_label = g$fleet_label[1], type = g$type[1], sex = g$sex[1],
+               samples = length(unique(sample[i])))
   })
   cells <- do.call(rbind, cells)
-  cells$sex <- ifelse(cells$sex == "combined", NA_character_, cells$sex)
-  cells$panel <- .opal_plot_panel(cells)
-  cells$panel <- sprintf("%s, %d %s", cells$panel, cells$samples,
-                         ifelse(cells$samples == 1L, "sample", "samples"))
+  cells$panel <- sprintf("%s\n%s%s, %d %s", cells$fleet_label, .opal_plot_capital(cells$type),
+                         ifelse(cells$sex == "combined", "", paste0(" (", cells$sex, ")")),
+                         cells$samples, ifelse(cells$samples == 1L, "sample", "samples"))
   cells$panel <- factor(cells$panel, levels = unique(cells$panel))
-  cells$sex <- ifelse(is.na(cells$sex), "combined", cells$sex)
   ggplot(cells, aes(xmin = .data$xmin, xmax = .data$xmax, ymin = 0, ymax = .data$density,
                     fill = .data$sex)) +
     geom_rect(colour = "grey30", linewidth = 0.2) +
-    facet_wrap(vars(.data$panel), scales = "free") +
-    labs(x = "Size (length or weight, as in the data)", y = "Proportion per unit of size",
-         fill = NULL) +
+    facet_wrap(vars(.data$panel), scales = "free", labeller = .opal_plot_labeller()) +
+    labs(x = NULL, y = "Proportion per unit of size", fill = NULL) +
     theme(legend.position = if (length(unique(cells$sex)) > 1L) "right" else "none")
 }
 
@@ -278,7 +329,7 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
   s$panel <- paste0("Mean ", s$type, ifelse(is.na(s$sex), "", paste0(" (", s$sex, ")")))
   ggplot(s, aes(x = .data$time, y = .data$mean, colour = .data$fleet_label)) +
     geom_point() +
-    scale_x_continuous(breaks = pretty_breaks()) +
+    scale_x_continuous(breaks = .opal_plot_year_breaks) +
     facet_wrap(vars(.data$panel), scales = "free_y") +
-    labs(x = "Year", y = "Mean size per sample", colour = NULL)
+    labs(x = "Year", y = NULL, colour = NULL)
 }
