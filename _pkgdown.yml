@@ -126,6 +126,11 @@ reference:
       - plot_hrate
       - plot_initial_numbers
       - plot_recruitment
+  - title: Observation data
+    desc: Catch, indices, compositions and fleets in calendar time, for the configuration interface.
+    contents:
+      - opal_data
+      - summary.opal_data
   - title: Model inputs and diagnostics
     desc: Prepare data, configure parameters, and inspect the underlying RTMB model.
     contents:
