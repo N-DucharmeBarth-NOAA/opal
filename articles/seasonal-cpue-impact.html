@@ -85,6 +85,7 @@
 
 
     <p>Scientific model contract v5 corrects how CPUE observations select population abundance in models with more than one season. The size of the effect depends on the data and model. The paired examples below quantify it for controlled simulations; they are <strong>not estimates of the effect on a real stock assessment</strong>.</p>
+<p>Opal 0.2.0 uses scientific model contract v6 (changed in 0.1.3 because reported quantities changed; see <code>NEWS.md</code>). The advice below to rebuild saved fits still applies: a fit saved under v4 or v5 must be rebuilt and refitted under the current contract before it can be read.</p>
 <section class="level2"><h2 id="what-changed">What changed<a class="anchor" aria-label="anchor" href="#what-changed"></a>
 </h2>
 <p>CPUE time steps use the flattened convention</p>
@@ -454,10 +455,10 @@ Table 5: Dimensions and CPUE time-step ranges in the bundled input datasets.
 </figure>
 </div>
 </div>
-<p>The packaged <code>opaka_quickstart_fit.rds</code> and <code>assessment_example.rds</code> already record scientific contract v5. The older <code>mcmc_fit.rds</code> and <code>opaka_mcmc_fit.rds</code> are raw <code>tmbfit</code> objects without an Opal scientific-contract record; they cannot be certified as current from their filenames alone.</p>
-</section><section class="level2"><h2 id="rebuilding-fits-from-contract-v4-or-earlier">Rebuilding fits from contract v4 or earlier<a class="anchor" aria-label="anchor" href="#rebuilding-fits-from-contract-v4-or-earlier"></a>
+<p>The packaged <code>opaka_quickstart_fit.rds</code> and <code>assessment_example.rds</code> already record the current scientific contract (v6). The older <code>mcmc_fit.rds</code> and <code>opaka_mcmc_fit.rds</code> are raw <code>tmbfit</code> objects without an Opal scientific-contract record; they cannot be certified as current from their filenames alone.</p>
+</section><section class="level2"><h2 id="rebuilding-fits-from-contract-v5-or-earlier">Rebuilding fits from contract v5 or earlier<a class="anchor" aria-label="anchor" href="#rebuilding-fits-from-contract-v5-or-earlier"></a>
 </h2>
-<p>Opal deliberately rejects old scientific contracts for runtime use, including single-season fits whose numerical calculations may be unchanged. Changing a version string or disabling strict checks does not rebuild or refit a model. Start from its original data, map, parameters, random-effect specification, bounds, and construction settings, then fit a new object under v5.</p>
+<p>Opal deliberately rejects old scientific contracts for runtime use, including single-season fits whose numerical calculations may be unchanged. Changing a version string or disabling strict checks does not rebuild or refit a model. Start from its original data, map, parameters, random-effect specification, bounds, and construction settings, then fit a new object under the current contract (v6).</p>
 <p>Before rebuilding, verify <code>cpue_data$ts</code> against the intended year and season. If historical inputs used year numbers instead of flattened seasonal steps, reconstruct <code>ts</code> from the original observation dates. Do not infer missing seasons automatically. This affects the interpretation of the data, not just the saved-file format.</p>
 <p>The following recipe reads a legacy <code>opal_fit</code> or a saved <code>opal_obj</code> envelope for its configuration, constructs a new object, refits it, and writes a new file. It leaves the original file intact and does not copy old posterior draws or derived results. Inspect the fit diagnostics before using it.</p>
 <div class="cell">
@@ -478,10 +479,10 @@ Table 5: Dimensions and CPUE time-step ranges in the bundled input datasets.
 <span><span class="op">)</span></span>
 <span><span class="va">rebuilt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">rebuilt</span><span class="op">)</span></span>
 <span><span class="va">rebuilt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_check.html">opal_check</a></span><span class="op">(</span><span class="va">rebuilt</span>, <span class="st">"fit"</span>, stop_on_failure <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/opal_io.html">opal_save</a></span><span class="op">(</span><span class="va">rebuilt</span>, <span class="st">"assessment-v5.rds"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/opal_io.html">opal_save</a></span><span class="op">(</span><span class="va">rebuilt</span>, <span class="st">"assessment-rebuilt.rds"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <p>If posterior inference is needed, rerun <code><a href="../reference/opal_mcmc.html">opal_mcmc()</a></code> against the new target, check the retained chains, and recompute residuals, summaries, and reference points. This note does not fit or certify any historical user assessment or its posterior.</p>
-<p>The random-effect validation correction in this release is separate: it uses a numerical Hessian of the marginal objective when RTMB’s exact Hessian is unavailable. It changes diagnostic handling, not the objective or estimates. Validation records now use <code>opal_validation_v3</code>; rerun <code><a href="../reference/opal_check.html">opal_check()</a></code> when an existing v5 object’s checks show as stale. Old grid checkpoints are invalidated so the previous validation failure is not reused.</p>
+<p>The random-effect validation correction in this release is separate: it uses a numerical Hessian of the marginal objective when RTMB’s exact Hessian is unavailable. It changes diagnostic handling, not the objective or estimates. Validation records now use <code>opal_validation_v3</code>; rerun <code><a href="../reference/opal_check.html">opal_check()</a></code> when an existing object’s checks show as stale. Old grid checkpoints are invalidated so the previous validation failure is not reused.</p>
 </section><section class="level2"><h2 id="reproduce-the-comparison">Reproduce the comparison<a class="anchor" aria-label="anchor" href="#reproduce-the-comparison"></a>
 </h2>
 <p>From the repository root, run:</p>

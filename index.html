@@ -76,14 +76,14 @@
 </div>
 <!-- badges: start -->
 
-<p>Build badges show <code>dev</code>; coverage is reported separately for <code>main</code> and <code>dev</code>.</p>
+<p>Build and coverage badges are shown for both <code>main</code> (the release, currently 0.2.0) and <code>dev</code>.</p>
 <div class="section level2">
 <h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
 </h2>
 <p><strong>opal</strong>, the <strong>o</strong>pen <strong>p</strong>opulation <strong>a</strong>ssessment <strong>l</strong>ibrary, is an open-source, modular R package for fisheries stock assessment. It is built on <a href="https://github.com/kaskr/RTMB" class="external-link">RTMB</a>, which provides automatic differentiation of the objective function, gradient-based optimisation, and the Laplace approximation for random effects. The full model is written in R, so it can be read, modified, and extended without working in C++.</p>
 <p>opal builds on the <code>sbt</code> package developed by <a href="https://www.quantifish.co.nz/" class="external-link">Quantifish</a> for the CCSBT southern bluefin tuna assessment, and draws on design elements from SS3, MULTIFAN-CL, WHAM, SPoRC, and CASAL2. It is being developed in support of <strong>WCPFC Project 123: Scoping the next generation of tuna stock assessment software</strong>.</p>
 <blockquote>
-<p><strong>Development status:</strong> opal is under active development. Case studies are illustrative and are not intended to inform management advice. Interfaces may change between versions.</p>
+<p><strong>Development status:</strong> opal is under active development. Case studies are illustrative and are not intended to inform management advice. Interfaces may change between versions. The current release is 0.2.0 (<code>main</code>, tag <code>v0.2.0</code>). Fits saved with 0.1.1 or 0.1.2 (or any dev build before 0.1.3; scientific model contract v5) must be refitted or rebuilt before they can be read: 0.2.0 uses contract v6 (see <code>NEWS.md</code>, entries 0.1.3 and 0.2.0, and the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/seasonal-cpue-impact.html">rebuild instructions</a>).</p>
 </blockquote>
 </div>
 <div class="section level2">
@@ -104,13 +104,13 @@
 <td>Project background, development plan and governance, the WCPFC SC22 working paper and presentation, and the ’opakapaka case study</td>
 </tr>
 <tr>
-<td><a href="https://n-ducharmebarth-noaa.github.io/opal/dev/">Development documentation</a></td>
-<td>The <code>dev</code> object workflow, function reference, vignettes, and changelog</td>
+<td><a href="https://n-ducharmebarth-noaa.github.io/opal/">Release documentation</a></td>
+<td>Documentation for the current release (0.2.0), published from <code>main</code>
+</td>
 </tr>
 <tr>
-<td><a href="https://n-ducharmebarth-noaa.github.io/opal/">Release documentation</a></td>
-<td>Documentation published from <code>main</code>
-</td>
+<td><a href="https://n-ducharmebarth-noaa.github.io/opal/dev/">Development documentation</a></td>
+<td>The <code>dev</code> object workflow, function reference, vignettes, and changelog</td>
 </tr>
 <tr>
 <td><a href="https://github.com/N-DucharmeBarth-NOAA/opal-documentation" class="external-link">opal-documentation</a></td>
@@ -130,11 +130,13 @@
 <li>
 <strong>Population dynamics</strong>: Age- and season-structured dynamics conditioned on observed catch (in weight or numbers). Seasonal harvest rates are solved from catch and vulnerable abundance, with a <code><a href="reference/posfun.html">posfun()</a></code> penalty that keeps total harvest below one. Beverton–Holt recruitment with log-normal deviates and SS3-style bias-adjustment ramps, fished or unfished initial equilibrium, and static and dynamic depletion.</li>
 <li>
-<strong>Growth and biology</strong>: von Bertalanffy growth (L1/L2/k), optionally with SS3 GrowthModel 3 cumulative age-specific K multipliers and its plus-group length approximation (Methot and Wetzel 2013), with variability in length at age represented as a probability-of-length-at-age matrix. Maturity, weight, and fecundity can be supplied at age or at length; length-based inputs are converted on the AD tape so gradients propagate when growth is estimated.</li>
+<strong>Growth and biology</strong>: von Bertalanffy growth (L1/L2/k), optionally with SS3 GrowthModel 3 cumulative age-specific K multipliers and its plus-group length approximation (Methot and Wetzel 2013), or the alternative Richards and growth-cessation curves (<code>growth_model</code>). Variability in length at age is represented as a probability-of-length-at-age matrix, with a coefficient of variation or, with <code>growth_sd_model = "sd"</code>, a standard deviation that is linear in the mean length. Maturity, weight, and fecundity can be supplied at age or at length; length-based inputs are converted on the AD tape so gradients propagate when growth is estimated.</li>
 <li>
 <strong>Selectivity</strong>: Logistic, double-normal, double-Richards, and length-based forms, with helpers to convert between SS3 and opal selectivity parameterisations.</li>
 <li>
 <strong>Data and likelihoods</strong>: Log-normal CPUE with multiple indices; length and weight compositions with multinomial, Dirichlet, or Dirichlet-multinomial likelihoods (weight compositions are predicted by rebinning from length); and user-specified priors.</li>
+<li>
+<strong>Estimation and multiple minima</strong>: <code>opal_fit(verbose = , start = , newton_steps = )</code> fits from the supplied or a chosen start and optionally (default <code>newton_steps = 0</code>) polishes the optimum with Newton steps; <code><a href="reference/opal_jitter.html">opal_jitter()</a></code> and <code><a href="reference/opal_multistart.html">opal_multistart()</a></code> refit from jittered starts to look for multiple minima. Phased estimation (<code><a href="reference/opal_phases.html">opal_phases()</a></code>, <code>opal_update(phases = )</code>) brings parameters in step by step; <code><a href="reference/opal_compare.html">opal_compare()</a></code> tabulates fits of the same model side by side, <code><a href="reference/opal_phase_records.html">opal_phase_records()</a></code> returns the per-phase records and <code><a href="reference/opal_par_index.html">opal_par_index()</a></code> converts between printed parameter names and array notation. Optimisation diagnostics (elapsed times, final-point gradients, Newton and phase records) are stored on the fit.</li>
 <li>
 <strong>Estimation and diagnostics</strong>: Fit an <code>opal_obj</code> with <code><a href="reference/opal_fit.html">opal_fit()</a></code> and check it with <code><a href="reference/opal_check.html">opal_check()</a></code>; estimability checks, correlated-parameter detection, and parameter tables (<code><a href="reference/check_estimability.html">check_estimability()</a></code>, <code><a href="reference/get_cor_pairs.html">get_cor_pairs()</a></code>, <code><a href="reference/get_par_table.html">get_par_table()</a></code>). Observations are marked with RTMB’s <code>OBS()</code>, which supports simulation with <code>obj$simulate()</code> and one-step-ahead residuals.</li>
 <li>
@@ -149,36 +151,41 @@
 </h3>
 <ul>
 <li>
-<strong>’Opakapaka</strong> (<em>Pristipomoides filamentosus</em>): a fixed-effects assessment benchmarked against its SS3 reference model. It is the basis for the Quickstart vignette, the bundled example fit, and the package’s numerical regression and simulation self-tests.</li>
+<strong>’Opakapaka</strong> (<em>Pristipomoides filamentosus</em>): a fixed-effects assessment benchmarked against its SS3 reference model. It is the basis for the Quickstart vignette, the bundled example fit, and the package’s numerical regression and simulation self-tests. Its quickstart model has a second minimum, found with <code><a href="reference/opal_multistart.html">opal_multistart()</a></code> in the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/opakapaka-fit-review.html">saved-fit review</a>.</li>
+<li>
+<strong>Indian Ocean yellowfin tuna</strong> (<em>Thunnus albacares</em>): an SS3 model converted to opal and compared with the SS3 fit, including a section on multiple minima. See the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/io-yft-ss3-comparison.html">IO yellowfin article</a>.</li>
 <li>
 <strong>WCPO bigeye tuna</strong> (<em>Thunnus obesus</em>): a high-dimensional quarterly assessment (15 fisheries, 40 age classes, length and weight compositions) compared against SS3 and MULTIFAN-CL. Development workflows are in <code>dev/vignettes/</code>.</li>
 </ul>
-<p>Both case studies are described in the SC22 working paper on the <a href="https://connect.fisheries.noaa.gov/opal/" class="external-link">project website</a>.</p>
+<p>The ’opakapaka and WCPO bigeye case studies are described in the SC22 working paper on the <a href="https://connect.fisheries.noaa.gov/opal/" class="external-link">project website</a>.</p>
 </div>
 </div>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>Install the development version of opal from GitHub:</p>
+<p>Install the current release (0.2.0) from GitHub:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("remotes")</span></span>
-<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"N-DucharmeBarth-NOAA/opal@dev"</span><span class="op">)</span></span></code></pre></div>
-<p>opal depends on <a href="https://github.com/noaa-afsc/SparseNUTS" class="external-link"><code>SparseNUTS</code></a>, which is not on CRAN. If installation fails because <code>SparseNUTS</code> is unavailable, install <code>StanEstimators</code> first (preferably in a fresh R session):</p>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"N-DucharmeBarth-NOAA/opal@v0.2.0"</span><span class="op">)</span></span></code></pre></div>
+<p><code>@main</code> installs the latest release branch. The development version, with changes not yet released, is on <code>@dev</code>:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"N-DucharmeBarth-NOAA/opal@dev"</span><span class="op">)</span></span></code></pre></div>
+<p>opal depends on <a href="https://github.com/noaa-afsc/SparseNUTS" class="external-link"><code>SparseNUTS</code></a>, which is not on CRAN. If installation fails because <code>SparseNUTS</code> is unavailable, install <code>StanEstimators</code> first (preferably in a fresh R session):</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span></span>
 <span>  <span class="st">"StanEstimators"</span>,</span>
 <span>  repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://andrjohns.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p>Then install <code>SparseNUTS</code> and retry the opal installation:</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"noaa-afsc/SparseNUTS"</span><span class="op">)</span></span></code></pre></div>
 <p>For development, the package environment is pinned with <code>renv</code>; run <code><a href="https://rstudio.github.io/renv/reference/restore.html" class="external-link">renv::restore()</a></code> from the repository root.</p>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
-<p>Fit the bundled ’opakapaka example using one portable <code>opal_obj</code>. The full walkthrough is in the <a href="https://n-ducharmebarth-noaa.github.io/opal/dev/articles/quickstart.html">Quickstart guide</a> (or <code><a href="articles/quickstart.html">vignette("quickstart")</a></code> when installed with vignettes).</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<p>Fit the bundled ’opakapaka example using one portable <code>opal_obj</code>. The full walkthrough is in the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/quickstart.html">Quickstart guide</a> (or <code><a href="articles/quickstart.html">vignette("quickstart")</a></code> when installed with vignettes).</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://n-ducharmebarth-noaa.github.io/opal/">opal</a></span><span class="op">)</span></span>
 <span><span class="va">inputs</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opaka_quickstart_inputs.html">opaka_quickstart_inputs</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">inputs</span><span class="op">$</span><span class="va">data</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">map</span>,</span>
@@ -191,7 +198,7 @@
 <div class="section level2">
 <h2 id="sampling-saving-and-updating">Sampling, saving, and updating<a class="anchor" aria-label="anchor" href="#sampling-saving-and-updating"></a>
 </h2>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_mcmc.html">opal_mcmc</a></span><span class="op">(</span><span class="va">assessment</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/opal_io.html">opal_save</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="st">"assessment.rds"</span><span class="op">)</span></span>
@@ -205,11 +212,11 @@
 <h2 id="existing-fits">Existing fits<a class="anchor" aria-label="anchor" href="#existing-fits"></a>
 </h2>
 <p>The legacy <code>opal_fit(data, obj, opt, ...)</code> constructor and two-input plotting calls remain supported. Use <code>opal_from_fit(old_fit)</code> to adopt the staged workflow. <code><a href="reference/opal_io.html">opal_read()</a></code> also upgrades saved legacy files, verifying the rebuilt objective across R versions without refitting:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_io.html">opal_read</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"opaka_quickstart_fit.rds"</span>, package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p>See the <a href="https://n-ducharmebarth-noaa.github.io/opal/dev/articles/opakapaka-fit-review.html">saved-fit review</a> and <a href="https://n-ducharmebarth-noaa.github.io/opal/dev/articles/projections.html">projection guide</a> for complete object-based examples.</p>
+<p>See the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/opakapaka-fit-review.html">saved-fit review</a> and <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/projections.html">projection guide</a> for complete object-based examples.</p>
 </div>
 <div class="section level2">
 <h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>
@@ -229,7 +236,7 @@
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
-<p>A formal package citation is not yet available. In the meantime, please cite the WCPFC SC22 working paper describing opal, available from the <a href="https://connect.fisheries.noaa.gov/opal/" class="external-link">project website</a>.</p>
+<p>Please cite the WCPFC SC22 working paper describing opal, available from the <a href="https://connect.fisheries.noaa.gov/opal/" class="external-link">project website</a>. The paper describes the model as it was at SC22, before 0.2.0. To cite the software version you used, run <code>citation("opal")</code>, which is generated from the package <code>DESCRIPTION</code>, and give the version (for example 0.2.0).</p>
 </div>
 <div class="section level2">
 <h2 id="disclaimer">Disclaimer<a class="anchor" aria-label="anchor" href="#disclaimer"></a>
