@@ -1,0 +1,469 @@
+# opal_data() (#238): tables, defaults and every message of
+# dev/CONFIG-SPEC.md section 9.1.
+
+catch_table <- function() {
+  data.frame(fleet = rep(c("longline", "handline"), each = 3),
+             year = rep(2001:2003, 2), value = c(120, 135, 110, 40, 42, 39),
+             units = "weight")
+}
+
+index_table <- function() {
+  data.frame(index = "cpue", fleet = "longline", year = 2001:2003,
+             month = 6, value = c(1.2, 1, 0.9), sd_log = 0.2)
+}
+
+comp_table <- function(fleet = "handline", year = 2002, month = 3) {
+  data.frame(fleet = fleet, type = "length", year = year, month = month,
+             bin_lower = c(20, 30, 40), bin_upper = c(30, 40, 50),
+             count = c(5, 22, 31))
+}
+
+test_that("opal_data() stores the tables with every column in spec order", {
+  dat <- opal_data(catch = catch_table(), indices = index_table(),
+                   compositions = comp_table())
+  expect_s3_class(dat, "opal_data")
+  expect_named(dat, c("fleets", "catch", "indices", "compositions", "seasons"))
+  expect_named(dat$fleets, c("fleet", "type", "units", "label", "area"))
+  expect_named(dat$catch, c("fleet", "year", "month", "season", "value", "units"))
+  expect_named(dat$indices, c("index", "fleet", "year", "month", "season", "value",
+                              "sd_log", "units"))
+  expect_named(dat$compositions, c("fleet", "type", "year", "month", "season", "sex",
+                                   "bin_lower", "bin_upper", "count"))
+  expect_named(dat$seasons, c("season", "month"))
+  expect_identical(nrow(dat$seasons), 0L)
+  expect_type(dat$catch$year, "integer")
+  expect_type(dat$catch$month, "integer")
+  expect_type(dat$indices$month, "integer")
+  expect_type(dat$compositions$count, "double")
+  for (table in dat) expect_identical(class(table), "data.frame")
+})
+
+test_that("opal_data() derives fleets in order of first appearance", {
+  dat <- opal_data(catch = catch_table(), indices = index_table(),
+                   compositions = comp_table(fleet = "survey"))
+  expect_identical(dat$fleets$fleet, c("longline", "handline", "survey"))
+  expect_identical(dat$fleets$type, c("fishery", "fishery", "survey"))
+  expect_identical(dat$fleets$units, c("weight", "weight", NA))
+  expect_identical(dat$fleets$label, dat$fleets$fleet)
+  expect_identical(dat$fleets$area, rep(NA_character_, 3))
+  expect_identical(dat$catch$units, rep("weight", 6))
+  expect_identical(dat$indices$units, rep("numbers", 3))
+})
+
+test_that("catch units come from the fleets table or the catch table", {
+  fleets <- data.frame(fleet = c("longline", "handline"), units = c("numbers", NA),
+                       label = c("Longline", NA))
+  catch <- catch_table()
+  catch$units <- ifelse(catch$fleet == "handline", "weight", NA)
+  dat <- opal_data(fleets = fleets, catch = catch)
+  expect_identical(dat$fleets$units, c("numbers", "weight"))
+  expect_identical(dat$catch$units, rep(c("numbers", "weight"), each = 3))
+  expect_identical(dat$fleets$label, c("Longline", "handline"))
+})
+
+test_that("a fishery may have no catch rows; given types are kept", {
+  fleets <- data.frame(fleet = c("longline", "handline", "trawl"),
+                       type = c("fishery", "fishery", "fishery"))
+  dat <- opal_data(fleets = fleets, catch = catch_table())
+  expect_identical(dat$fleets$type, rep("fishery", 3))
+  expect_identical(dat$fleets$units, c("weight", "weight", NA))
+})
+
+test_that("data.table and tibble inputs are stored as data.frames", {
+  skip_if_not_installed("data.table")
+  dat <- opal_data(catch = data.table::as.data.table(catch_table()))
+  expect_identical(class(dat$catch), "data.frame")
+  expect_null(attr(dat$catch, ".internal.selfref"))
+  skip_if_not_installed("tibble")
+  dat <- opal_data(catch = tibble::as_tibble(catch_table()))
+  expect_identical(class(dat$catch), "data.frame")
+})
+
+test_that("index CVs are converted to sd_log with a message", {
+  indices <- index_table()
+  indices$sd_log <- NULL
+  indices$cv <- 0.2
+  expect_message(dat <- opal_data(indices = indices), class = "opal_data_index_cv")
+  expect_equal(dat$indices$sd_log, rep(sqrt(log(1 + 0.2^2)), 3))
+  expect_false("cv" %in% names(dat$indices))
+})
+
+test_that("compositions keep each sample's own bins", {
+  first <- comp_table()
+  second <- data.frame(fleet = "handline", type = "length", year = 2003, month = 3,
+                       bin_lower = c(10, 25, 45), bin_upper = c(25, 45, 80),
+                       count = c(1, 2, 3))
+  weights <- data.frame(fleet = "handline", type = "weight", year = 2002, month = 3,
+                        bin_lower = 0:2, bin_upper = 1:3, count = 1)
+  dat <- opal_data(catch = catch_table(), compositions = rbind(first, second, weights))
+  expect_identical(nrow(dat$compositions), 9L)
+  expect_equal(dat$compositions$bin_upper[4:6], c(25, 45, 80))
+  s <- summary(dat)
+  expect_identical(s$fleets$length_samples, c(0L, 2L))
+  expect_identical(s$fleets$weight_samples, c(0L, 1L))
+})
+
+test_that("sexes are separate samples", {
+  comps <- rbind(transform(comp_table(), sex = "female"), transform(comp_table(), sex = "male"))
+  dat <- opal_data(compositions = comps)
+  expect_identical(dat$compositions$sex, rep(c("female", "male"), each = 3))
+  expect_identical(summary(dat)$fleets$length_samples, 2L)
+})
+
+test_that("seasons use the given table or a stated default", {
+  catch <- data.frame(fleet = "longline", year = 2001, season = 1:4, value = 10,
+                      units = "weight")
+  expect_message(dat <- opal_data(catch = catch), class = "opal_data_seasons_default")
+  expect_identical(dat$seasons$season, rep(1:4, each = 3))
+  expect_identical(dat$seasons$month, 1:12)
+  expect_message(opal_data(catch = catch), "season 1 = Jan-Mar")
+  seasons <- data.frame(season = c(1, 1, 2, 3, 4), month = c(12, 1, 4, 7, 10))
+  expect_no_message(dat <- opal_data(catch = catch, seasons = seasons))
+  expect_identical(dat$seasons$month, c(12L, 1L, 4L, 7L, 10L))
+})
+
+test_that("an empty call gives empty tables", {
+  dat <- opal_data()
+  expect_identical(vapply(dat, nrow, integer(1)),
+                   c(fleets = 0L, catch = 0L, indices = 0L, compositions = 0L, seasons = 0L))
+  expect_output(print(dat), "Fleets: 0")
+})
+
+test_that("print() and summary() describe the tables", {
+  dat <- opal_data(catch = catch_table(), indices = index_table(),
+                   compositions = comp_table())
+  expect_output(print(dat), "Fleets: 2 \\(2 fisheries, 0 surveys\\)")
+  expect_output(print(dat), "Catch: 6 rows, years 2001-2003 \\(annual\\)")
+  expect_output(print(dat), "Indices: 1 series, 3 rows, years 2001-2003 \\(monthly\\)")
+  expect_output(print(dat), "Compositions: 1 length and 0 weight samples")
+  expect_output(expect_invisible(print(dat)))
+  s <- summary(dat)
+  expect_s3_class(s, "summary.opal_data")
+  expect_identical(s$fleets$catch_rows, c(3L, 3L))
+  expect_equal(s$fleets$catch_total, c(365, 121))
+  expect_identical(s$fleets$catch_years, c("2001-2003", "2001-2003"))
+  expect_identical(s$indices$rows, 3L)
+  expect_output(print(s), "longline")
+  expect_output(print(s), "cpue")
+})
+
+# Messages of CONFIG-SPEC.md section 9.1 -----------------------------------------
+
+test_that("data_missing_column", {
+  expect_error(opal_data(catch = data.frame(fleet = "a", year = 2000)),
+               "`catch` needs column\\(s\\) value", class = "opal_data_missing_column")
+  expect_error(opal_data(compositions = comp_table()[c("fleet", "year")]),
+               class = "opal_data_missing_column")
+})
+
+test_that("data_extra_column", {
+  catch <- transform(catch_table(), area = "north")
+  expect_error(opal_data(catch = catch), "`catch` has unknown column\\(s\\) area",
+               class = "opal_data_extra_column")
+})
+
+test_that("data_table_planned", {
+  caal <- data.frame(fleet = "a", year = 2000, age = 1, length = 10, count = 1)
+  expect_error(opal_data(catch = catch_table(), caal = caal),
+               "`caal` is not an opal_data table. Conditional age-at-length data are planned",
+               class = "opal_data_table_planned")
+  expect_error(opal_data(tags = caal), class = "opal_data_table_planned")
+  expect_error(opal_data(nonsense = caal), "unknown argument")
+})
+
+test_that("data_unknown_fleet", {
+  fleets <- data.frame(fleet = "longline")
+  expect_error(opal_data(fleets = fleets, catch = catch_table()),
+               "`catch` rows 4, 5 and 6 name fleet 'handline', which is not in `fleets`.",
+               class = "opal_data_unknown_fleet")
+  expect_error(opal_data(fleets = fleets, compositions = comp_table()),
+               class = "opal_data_unknown_fleet")
+})
+
+test_that("data_fleet_type", {
+  fleets <- data.frame(fleet = c("longline", "handline"), type = c("fishery", "trawl"))
+  expect_error(opal_data(fleets = fleets),
+               "Fleet 'handline' has type 'trawl'", class = "opal_data_fleet_type")
+})
+
+test_that("data_survey_catch", {
+  fleets <- data.frame(fleet = c("longline", "handline"), type = c("fishery", "survey"))
+  expect_error(opal_data(fleets = fleets, catch = catch_table()),
+               "Fleet 'handline' is a survey but has catch rows", class = "opal_data_survey_catch")
+})
+
+test_that("data_duplicate", {
+  catch <- rbind(catch_table(), catch_table()[2, ])
+  expect_error(opal_data(catch = catch),
+               "`catch` has 2 rows with the same fleet, year, month and season \\(first: fleet 'longline', year 2002",
+               class = "opal_data_duplicate")
+  expect_error(opal_data(fleets = data.frame(fleet = c("a", "a"))), class = "opal_data_duplicate")
+  expect_error(opal_data(indices = rbind(index_table(), index_table()[1, ])),
+               class = "opal_data_duplicate")
+  expect_error(opal_data(compositions = rbind(comp_table(), comp_table()[1, ])),
+               class = "opal_data_duplicate")
+  catch <- data.frame(fleet = "a", year = 2000, season = 1, value = 1)
+  expect_error(opal_data(catch = catch, seasons = data.frame(season = c(1, 1), month = c(1, 1))),
+               class = "opal_data_duplicate")
+})
+
+test_that("data_time_both", {
+  catch <- transform(catch_table(), month = 1, season = c(1, NA, NA, NA, NA, 2))
+  expect_error(opal_data(catch = catch), "`catch` rows 1 and 6 give both a month and a season",
+               class = "opal_data_time_both")
+})
+
+test_that("data_month_range", {
+  expect_error(opal_data(indices = transform(index_table(), month = c(0, 6, 13))),
+               "`indices` rows 1 and 3 have months outside 1-12.",
+               class = "opal_data_month_range")
+  expect_error(opal_data(catch = transform(catch_table(), month = 2.5)),
+               class = "opal_data_month_range")
+  catch <- data.frame(fleet = "a", year = 2000, season = 1, value = 1)
+  expect_error(opal_data(catch = catch, seasons = data.frame(season = 1, month = 14)),
+               "`seasons` rows 1 have months outside 1-12.", class = "opal_data_month_range")
+})
+
+test_that("data_year", {
+  expect_error(opal_data(catch = transform(catch_table(), year = year + 0.25)),
+               "`catch` rows 1, 2, 3, 4, 5 and 1 more have years that are not whole numbers.",
+               class = "opal_data_year")
+  catch <- catch_table()
+  catch$year[2] <- NA
+  expect_error(opal_data(catch = catch), class = "opal_data_year")
+})
+
+test_that("data_season_unknown", {
+  catch <- data.frame(fleet = "a", year = 2000, season = c(1, 5), value = 1)
+  expect_error(opal_data(catch = catch, seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10))),
+               "`catch` uses season 5, which is not in the season table.",
+               class = "opal_data_season_unknown")
+  catch$season <- c(1, 0)
+  expect_error(opal_data(catch = catch), class = "opal_data_season_unknown")
+})
+
+test_that("data_seasons_default", {
+  indices <- transform(index_table(), month = NA, season = 2)
+  expect_message(opal_data(indices = indices),
+                 "No season table given: using 2 equal seasons from January \\(season 1 = Jan-Jun, season 2 = Jul-Dec\\).",
+                 class = "opal_data_seasons_default")
+})
+
+test_that("data_seasons_uneven", {
+  catch <- data.frame(fleet = "a", year = 2000, season = 5, value = 1)
+  expect_error(opal_data(catch = catch),
+               "5 seasons cannot be equal whole months; supply a season table.",
+               class = "opal_data_seasons_uneven")
+})
+
+test_that("data_seasons_overlap", {
+  catch <- data.frame(fleet = "a", year = 2000, season = 1, value = 1)
+  seasons <- data.frame(season = c(1, 1, 2), month = c(1, 2, 2))
+  expect_error(opal_data(catch = catch, seasons = seasons),
+               "Month 2 is in seasons 1 and 2", class = "opal_data_seasons_overlap")
+})
+
+test_that("data_catch_negative", {
+  catch <- catch_table()
+  catch$value[c(2, 3)] <- c(-1, NA)
+  expect_error(opal_data(catch = catch),
+               "Catch for fleet 'longline' is negative or missing in 2002 and 2003.",
+               class = "opal_data_catch_negative")
+})
+
+test_that("data_units", {
+  expect_error(opal_data(catch = transform(catch_table(), units = "tonnes")),
+               "Units 'tonnes' are not allowed", class = "opal_data_units")
+  expect_error(opal_data(fleets = data.frame(fleet = "a", units = "kg")),
+               class = "opal_data_units")
+  expect_error(opal_data(indices = transform(index_table(), units = "biomass")),
+               class = "opal_data_units")
+})
+
+test_that("data_units_mixed", {
+  catch <- transform(catch_table(), units = c("weight", "numbers", rep("weight", 4)))
+  expect_error(opal_data(catch = catch),
+               "Fleet 'longline' has catch in both weight and numbers",
+               class = "opal_data_units_mixed")
+  fleets <- data.frame(fleet = c("longline", "handline"), units = "numbers")
+  expect_error(opal_data(fleets = fleets, catch = transform(catch_table(), units = "weight")),
+               class = "opal_data_units_mixed")
+})
+
+test_that("data_index_value", {
+  indices <- index_table()
+  indices$value[c(1, 3)] <- c(0, NA)
+  expect_error(opal_data(indices = indices),
+               "Index 'cpue' has values that are zero, negative or missing in 2001 and 2003.",
+               class = "opal_data_index_value")
+})
+
+test_that("data_index_sd", {
+  expect_error(opal_data(indices = transform(index_table(), sd_log = c(0.2, 0, 0.2))),
+               "Index 'cpue' needs one of `cv` or `sd_log`, positive.",
+               class = "opal_data_index_sd")
+  expect_error(opal_data(indices = transform(index_table(), cv = 0.2)),
+               class = "opal_data_index_sd")
+  indices <- index_table()
+  indices$sd_log <- NULL
+  expect_error(opal_data(indices = indices), class = "opal_data_index_sd")
+  expect_error(opal_data(indices = transform(index_table(), sd_log = NA)),
+               class = "opal_data_index_sd")
+})
+
+test_that("data_index_cv", {
+  indices <- index_table()
+  names(indices)[names(indices) == "sd_log"] <- "cv"
+  expect_message(opal_data(indices = indices),
+                 "Index CVs converted to SDs of log\\(value\\)", class = "opal_data_index_cv")
+})
+
+test_that("data_index_fleet", {
+  expect_error(opal_data(fleets = data.frame(fleet = "handline"), indices = index_table()),
+               "Index 'cpue' names fleet 'longline', which is not in `fleets`.",
+               class = "opal_data_index_fleet")
+})
+
+test_that("data_comp_type", {
+  expect_error(opal_data(compositions = transform(comp_table(), type = "age")),
+               "Composition type 'age' is not allowed", class = "opal_data_comp_type")
+})
+
+test_that("data_comp_bins", {
+  gap <- comp_table()
+  gap$bin_lower[3] <- 41
+  expect_error(opal_data(compositions = gap),
+               "The length composition for fleet 'handline' in year 2002, month 3 has bins that overlap or leave gaps.",
+               class = "opal_data_comp_bins")
+  overlap <- comp_table()
+  overlap$bin_upper[1] <- 35
+  expect_error(opal_data(compositions = overlap), class = "opal_data_comp_bins")
+  empty_bin <- comp_table()
+  empty_bin$bin_upper[3] <- 40
+  expect_error(opal_data(compositions = empty_bin), class = "opal_data_comp_bins")
+  # Row order within a sample does not matter.
+  expect_no_error(opal_data(compositions = comp_table()[3:1, ]))
+})
+
+test_that("data_comp_count", {
+  comps <- comp_table()
+  comps$count[2] <- -1
+  expect_error(opal_data(compositions = comps),
+               "Composition counts must be zero or positive \\(fleet 'handline', year 2002, month 3\\).",
+               class = "opal_data_comp_count")
+  comps$count[2] <- NA
+  expect_error(opal_data(compositions = comps), class = "opal_data_comp_count")
+})
+
+test_that("data_comp_empty", {
+  comps <- rbind(comp_table(), transform(comp_table(year = 2003), count = 0))
+  expect_message(dat <- opal_data(compositions = comps),
+                 "1 composition samples with no fish were dropped \\('handline'\\).",
+                 class = "opal_data_comp_empty")
+  expect_identical(dat$compositions$year, rep(2002L, 3))
+  expect_identical(row.names(dat$compositions), as.character(1:3))
+})
+
+# Additions to the catalogue (notes for #238) --------------------------------------
+
+test_that("data_column_type", {
+  expect_error(opal_data(catch = list(fleet = "a", year = 2000, value = 1)),
+               "`catch` must be a data frame", class = "opal_data_column_type")
+  expect_error(opal_data(catch = transform(catch_table(), year = "2001")),
+               "`catch`\\$year must be whole numbers, not character",
+               class = "opal_data_column_type")
+  expect_error(opal_data(catch = transform(catch_table(), value = "1")),
+               class = "opal_data_column_type")
+  expect_error(opal_data(fleets = data.frame(fleet = 1)), class = "opal_data_column_type")
+})
+
+test_that("data_comp_sex", {
+  expect_error(opal_data(compositions = transform(comp_table(), sex = "both")),
+               "Composition sex 'both' is not allowed", class = "opal_data_comp_sex")
+})
+
+test_that("data_missing_value", {
+  catch <- catch_table()
+  catch$fleet[2] <- NA
+  expect_error(opal_data(fleets = data.frame(fleet = c("longline", "handline")), catch = catch),
+               "`catch` rows 2 have no fleet.", class = "opal_data_missing_value")
+  expect_error(opal_data(fleets = data.frame(fleet = c("a", ""))),
+               class = "opal_data_missing_value")
+  comps <- comp_table()
+  comps$bin_upper[1] <- NA
+  expect_error(opal_data(compositions = comps), class = "opal_data_missing_value")
+})
+
+test_that("data_default_units", {
+  catch <- catch_table()
+  catch$units <- NULL
+  expect_message(dat <- opal_data(catch = catch),
+                 "No catch units given for 'longline' and 'handline': using \"weight\"",
+                 class = "opal_data_default_units")
+  expect_identical(dat$catch$units, rep("weight", 6))
+  expect_no_message(opal_data(catch = transform(catch_table(), units = "numbers")))
+})
+
+test_that("conditions carry their id", {
+  err <- tryCatch(opal_data(catch = transform(catch_table(), units = "kg")),
+                  error = identity)
+  expect_s3_class(err, "opal_condition")
+  expect_identical(err$id, "data_units")
+  expect_null(conditionCall(err))
+})
+
+# Bundled models ------------------------------------------------------------------
+
+# Every bundled model's observations build a valid opal_data object, with the
+# same catch, index values and composition samples as the 0.2.0 data list.
+# The full round trip through the configuration is #242's.
+expect_bundled_observations <- function(data, first_year, steps_per_year, lf = NULL, wf = NULL) {
+  tables <- legacy_observation_tables(data, first_year, steps_per_year, lf = lf, wf = wf)
+  dat <- suppressMessages(do.call(opal_data, tables))
+  expect_s3_class(dat, "opal_data")
+  expect_identical(dat$fleets$fleet, tables$fleets$fleet)
+  removed <- pmax(data$catch_obs_ysf, 0)
+  expect_equal(sum(dat$catch$value), sum(removed))
+  expect_equal(as.vector(tapply(dat$catch$value, factor(dat$catch$fleet, dat$fleets$fleet), sum,
+                             default = 0)),
+               unname(apply(removed, 3, sum)))
+  expect_identical(nrow(dat$indices), nrow(data$cpue_data))
+  expect_equal(dat$indices$sd_log, data$cpue_data$se)
+  invisible(dat)
+}
+
+count_samples <- function(dat, type) {
+  comps <- dat$compositions[dat$compositions$type == type, ]
+  nrow(unique(comps[c("fleet", "year", "month", "season", "sex")]))
+}
+
+test_that("the observations of opal_baseline build an opal_data object", {
+  data(opal_baseline_data, package = "opal", envir = environment())
+  dat <- expect_bundled_observations(opal_baseline_data, 1952, 4)
+  expect_identical(count_samples(dat, "length"), sum(opal_baseline_data$lf_n > 0))
+  expect_identical(count_samples(dat, "weight"), sum(opal_baseline_data$wf_n > 0))
+})
+
+test_that("the observations of wcpo_bet build an opal_data object", {
+  data(wcpo_bet_data, package = "opal", envir = environment())
+  data(wcpo_bet_lf, package = "opal", envir = environment())
+  data(wcpo_bet_wf, package = "opal", envir = environment())
+  dat <- expect_bundled_observations(wcpo_bet_data, 1952, 4, lf = wcpo_bet_lf, wf = wcpo_bet_wf)
+  expect_gt(count_samples(dat, "length"), 0)
+  expect_gt(count_samples(dat, "weight"), 0)
+})
+
+test_that("the observations of io_yft build an opal_data object", {
+  data(io_yft_data, package = "opal", envir = environment())
+  dat <- expect_bundled_observations(io_yft_data, 1, 4)
+  expect_identical(count_samples(dat, "length"), sum(io_yft_data$lf_n > 0))
+})
+
+test_that("the observations of the Opakapaka quickstart build an opal_data object", {
+  skip_if_not_installed("tidyr")
+  inputs <- opaka_quickstart_inputs()
+  data <- inputs$data
+  dat <- expect_bundled_observations(data, 1949, 1)
+  expect_identical(count_samples(dat, "length"), sum(data$lf_n > 0))
+  expect_true(all(is.na(dat$catch$month)))
+})
