@@ -54,6 +54,16 @@ test_that("times are at month and season midpoints and annual rows at mid-year",
   expect_equal(plot(dat, "mean_size")$data$time, 2001.5)
 })
 
+test_that("a season that wraps the year end is placed at its own midpoint", {
+  expect_equal(.opal_season_midpoint(c(12, 1, 2)), 0.5 / 12)
+  expect_equal(.opal_season_midpoint(c(1, 2, 3)), 1.5 / 12)
+  expect_equal(.opal_season_midpoint(c(11, 12, 1)), -0.5 / 12)
+  dat <- suppressMessages(opal_data(
+    catch = data.frame(fleet = "f", year = 2000L, season = 1L, value = 1, units = "weight"),
+    seasons = data.frame(season = c(1L, 1L, 1L, 2L), month = c(12L, 1L, 2L, 6L))))
+  expect_equal(plot(dat, "catch")$data$time, 2000 + 0.5 / 12)
+})
+
 test_that("fleet labels are used and fleets select fleets", {
   dat <- small_data()
   p <- plot(dat, "catch")

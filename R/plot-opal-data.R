@@ -11,7 +11,7 @@
 #' Draws the observations of an [opal_data()] object in calendar time, to see
 #' what data there are, when, and how they look before any model is set up.
 #' Observations are placed at the middle of their month; a season is placed at
-#' the mean of the midpoints of its months (from `x$seasons`) and an annual row
+#' the midpoint of its months (from `x$seasons`) and an annual row
 #' at mid-year.
 #'
 #' The plot types are:
@@ -116,10 +116,23 @@ plot.opal_data <- function(x, type = .opal_plot_types, fleets = NULL, ...) {
   fraction[monthly] <- (d$month[monthly] - 0.5) / 12
   seasonal <- !monthly & !is.na(d$season)
   if (any(seasonal)) {
-    middle <- tapply((seasons$month - 0.5) / 12, seasons$season, mean)
+    middle <- tapply(seasons$month, seasons$season, .opal_season_midpoint)
     fraction[seasonal] <- as.numeric(middle[as.character(d$season[seasonal])])
   }
   d$year + fraction
+}
+
+# Midpoint of a season, as a fraction of its year, from its months. A season
+# that wraps the year end (12, 1, 2) puts its December in month 0 of the same
+# row's year, so its midpoint is mid-January. Which calendar year such rows
+# belong to is an open question for #239; this helper may change with it.
+.opal_season_midpoint <- function(months) {
+  months <- sort(unique(months))
+  if (length(months) > 1L && diff(range(months)) + 1L > length(months)) {
+    start <- months[!((months - 2L) %% 12L + 1L) %in% months]
+    months[months >= start[1]] <- months[months >= start[1]] - 12L
+  }
+  mean(months - 0.5) / 12
 }
 
 .opal_plot_empty <- function(type, why) {
