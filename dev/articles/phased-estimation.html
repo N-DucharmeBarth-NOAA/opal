@@ -131,7 +131,7 @@
 <span><span class="co">#&gt; opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.11e-03, 24 iterations, 0.0 s</span></span>
 <span><span class="co">#&gt; opal_fit: Newton polish: 2 steps, max gradient 1.11e-03 -&gt; 6.24e-12, stopped: gradient below target</span></span>
 <span><span class="co">#&gt; All parameters are estimable</span></span>
-<span><span class="co">#&gt; opal_fit: done in 3.3 s; check passed (max gradient 6.24e-12)</span></span></code></pre></div>
+<span><span class="co">#&gt; opal_fit: done in 3.2 s; check passed (max gradient 6.24e-12)</span></span></code></pre></div>
 </div>
 <p>The same model fitted in one phase, from the same starting values, and the two fits side by side with <code><a href="../reference/opal_compare.html">opal_compare()</a></code>:</p>
 <div class="cell">
@@ -159,8 +159,8 @@
 <span><span class="co">#&gt;      1                  log_B0, log_cpue_q, init_rdev_a     47   2062.07</span></span>
 <span><span class="co">#&gt;      2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127   1832.41</span></span>
 <span><span class="co">#&gt;  max_gradient max_gradient_kkt n_passes elapsed</span></span>
-<span><span class="co">#&gt;    0.00147869       0.00147869        2   0.537</span></span>
-<span><span class="co">#&gt;    0.00111106       0.00111106        2   0.138</span></span>
+<span><span class="co">#&gt;    0.00147869       0.00147869        2   0.483</span></span>
+<span><span class="co">#&gt;    0.00111106       0.00111106        2   0.131</span></span>
 <span><span class="co">#&gt; (list columns not shown: par, active)</span></span></code></pre></div>
 </div>
 <p>Phase 1 fits fewer parameters, so it ends at a worse objective. Its objective is the full objective with the held parameters fixed, so it can be compared with the final one.</p>

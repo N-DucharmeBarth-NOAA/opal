@@ -442,6 +442,8 @@ configuration interface.
   [`print(`*`<summary.opal_data>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_data.md)
   [`print(`*`<opal_data>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_data.md)
   : Summarise observation data
+- [`plot(`*`<opal_data>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot.opal_data.md)
+  : Plot observation data
 
 ## Model inputs and diagnostics
 
