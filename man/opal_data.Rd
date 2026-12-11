@@ -72,8 +72,8 @@ then \code{compositions}, in order of first appearance.
 
 \strong{\code{catch}}: \code{fleet}, \code{year}, \code{month}, \code{season}, \code{value} (catch, \verb{>= 0}; a
 zero row and a missing row both mean no catch) and \code{units} (a mass or count
-unit, one per fleet; default the fleet's \code{units}, else \code{"weight"}, with a
-message).
+unit, one per fleet; default the fleet's \code{units}; required, in \code{catch} or
+\code{fleets}, for every fleet with catch rows).
 
 \strong{\code{indices}}: \code{index} (series name), \code{fleet} (the fleet that collected the
 series, whose selectivity the index uses by default), \code{year}, \code{month},

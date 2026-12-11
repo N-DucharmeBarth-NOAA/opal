@@ -88,8 +88,8 @@
 #'
 #' **`catch`**: `fleet`, `year`, `month`, `season`, `value` (catch, `>= 0`; a
 #' zero row and a missing row both mean no catch) and `units` (a mass or count
-#' unit, one per fleet; default the fleet's `units`, else `"weight"`, with a
-#' message).
+#' unit, one per fleet; default the fleet's `units`; required, in `catch` or
+#' `fleets`, for every fleet with catch rows).
 #'
 #' **`indices`**: `index` (series name), `fleet` (the fleet that collected the
 #' series, whose selectivity the index uses by default), `year`, `month`,
@@ -524,13 +524,11 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 # Catch, fleet and index units: a name of the unit catalogue (opal_units())
 # of dimension mass or count, or "weight" / "numbers" (the model's units).
 .opal_data_check_units <- function(units, table) {
-  allowed <- sprintf("use \"weight\" or \"numbers\" (the model's units) or a unit name: %s (mass), %s (count)",
-                     paste(.opal_unit_names("mass"), collapse = ", "),
-                     paste(.opal_unit_names("count"), collapse = ", "))
   dimension <- .opal_unit_dimension(units)
   bad <- !is.na(units) & is.na(dimension)
   if (any(bad)) {
-    .opal_abort("data_units", sprintf("Units '%s' are not allowed; %s.", units[bad][1], allowed))
+    .opal_abort("data_units", sprintf("Units '%s' are not allowed; use %s.", units[bad][1],
+                                      .opal_units_allowed()))
   }
   bad <- !is.na(units) & !(dimension %in% c("mass", "count"))
   if (any(bad)) {
@@ -540,6 +538,13 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       .opal_rows(which(units == u)), u, dimension[bad][1],
       if (table == "indices") "index" else "catch"))
   }
+}
+
+# The catch and index units, for messages.
+.opal_units_allowed <- function() {
+  sprintf("\"weight\" or \"numbers\" (the model's units) or a unit name: %s (mass), %s (count)",
+          paste(.opal_unit_names("mass"), collapse = ", "),
+          paste(.opal_unit_names("count"), collapse = ", "))
 }
 
 # "a and b" for a units message: "both weight and numbers", "t, kg and lb".
@@ -558,9 +563,9 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   }
 }
 
-# Catch units: one per fleet, from `catch`, else the fleet's `units`, else
-# "weight" (0.2.0's default code). Fleets without catch keep their given
-# units (NA when none).
+# Catch units: one per fleet, from `catch`, else the fleet's `units` (one of
+# them is required for a fleet with catch). Fleets without catch keep their
+# given units (NA when none).
 .opal_data_fleet_units <- function(fleets, catch) {
   from_catch <- tapply(catch$units, factor(catch$fleet, levels = fleets$fleet),
                        function(u) u[1])
@@ -591,7 +596,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   }
   .opal_data_check_units(catch$units, "catch")
   fleet_units <- fleets$units[match(catch$fleet, fleets$fleet)]
-  defaulted <- character()
+  missing <- character()
   for (f in unique(catch$fleet)) {
     rows <- catch$fleet == f
     given <- unique(catch$units[rows][!is.na(catch$units[rows])])
@@ -608,15 +613,16 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
     units <- unique(c(declared, given))
     units <- units[!is.na(units)]
     if (!length(units)) {
-      units <- "weight"
-      defaulted <- c(defaulted, f)
+      missing <- c(missing, f)
+      next
     }
     catch$units[rows] <- units
   }
-  if (length(defaulted)) {
-    .opal_inform("data_default_units", sprintf(
-      "No catch units given for %s: using \"weight\". Set `units` in `catch` or `fleets` to change this.",
-      .opal_enumerate(defaulted, quote = TRUE)))
+  if (length(missing)) {
+    .opal_abort("data_units_missing", sprintf(
+      "No catch units given for %s %s; set `units` in `catch` or `fleets`: %s.",
+      if (length(missing) == 1L) "fleet" else "fleets",
+      .opal_enumerate(missing, quote = TRUE), .opal_units_allowed()))
   }
   .opal_data_check_duplicates(catch, "catch")
   catch

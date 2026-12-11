@@ -106,7 +106,7 @@ One row per fleet (a fishery that removes catch, or a survey that does not).
 |---|---|---|---|---|---|
 | `fleet` | chr | yes | no | | Name used in every other table |
 | `type` | chr | | no | `"fishery"` if the fleet has catch rows, else `"survey"` | `"fishery"` may remove catch (a fishery with no catch rows is allowed); `"survey"` has no catch rows |
-| `units` | chr | | yes for a fleet without catch rows | from `catch`; for a fleet with catch rows and no units in either table, `"weight"` (message `data_default_units`) | Catch units: a mass or count unit, or `"weight"` / `"numbers"` |
+| `units` | chr | | yes for a fleet without catch rows | from `catch` | Catch units: a mass or count unit, or `"weight"` / `"numbers"`. A fleet with catch rows needs units here or in `catch` (`data_units_missing`) |
 | `label` | chr | | yes | `fleet` | Long description for plots and tables |
 | `area` | chr | | yes | NA | Reserved (#234): area fished; NA = the only area |
 
@@ -116,10 +116,11 @@ without catch rows (any survey, and a fishery with no catch) may have NA
 units: configuration and setup must not assume units for every fleet. A
 survey's units, if given, are kept and not used.
 
-Catch units default to `"weight"` with a message when neither `catch` nor
-`fleets` gives them, so input that validated before named units still
-validates. The stored object holds the filled value, so `summary()` and the
-stored tables show it even when messages were suppressed.
+Catch units are required: a fleet with catch rows whose units are given
+in neither `catch` nor `fleets` is an error (`data_units_missing`), not a
+default, so a catch scale is never assumed silently (e.g. with messages
+suppressed). The stored object holds each fishery's units in both tables,
+so a stored `opal_data` always validates again.
 
 ### 3.2 `catch`
 
@@ -130,7 +131,7 @@ stored tables show it even when messages were suppressed.
 | `month` | int | yes | yes | NA | 1-12; NA when `season` is given or the catch is annual |
 | `season` | int | yes | yes | NA | A season of the `seasons` table; NA when `month` is given or annual |
 | `value` | dbl | | no | | Catch, `>= 0` |
-| `units` | chr | | no | the fleet's `units`, else `"weight"` (`data_default_units`) | A mass or count unit, or `"weight"` / `"numbers"`; one value per fleet, equal to the fleet's `units` when both are given |
+| `units` | chr | | no | the fleet's `units` (one of the two is required; `data_units_missing`) | A mass or count unit, or `"weight"` / `"numbers"`; one value per fleet, equal to the fleet's `units` when both are given; NA rows take the fleet's value |
 
 A zero row and a missing row both mean no catch. Catch values must be
 finite.
@@ -1005,8 +1006,10 @@ Texts as implemented (#238, #255). `{rows}` lists up to five row numbers
 ("rows 2", "rows 2, 3 and 4", "rows 1, 2, 3, 4, 5 and 3 more"); one
 condition per call, at the first failing check. Ids marked * were added
 after the first draft of this section: by #238 and its reviews, and
-`data_units_dimension` and `data_comp_bin_units_mixed` by #255 (named
-units).
+`data_units_dimension`, `data_comp_bin_units_mixed` and
+`data_units_missing` by #255 (named units; `data_units_missing` replaces
+#238's unreleased `data_default_units` message, which defaulted to
+`"weight"`).
 
 | Id | Kind | Condition | Text |
 |---|---|---|---|
@@ -1033,7 +1036,7 @@ units).
 | `data_units` | E | a unit name not in the catalogue (section 3), or a model-unit name or unknown name as `bin_units` | "Units '{units}' are not allowed; use \"weight\" or \"numbers\" (the model's units) or a unit name: t, kg, lb (mass), n, 1000s (count)." / "Units '{units}' are not allowed as bin units; use cm, mm, in (lengths), t, kg, lb (weights), or NA for the model's units." |
 | `data_units_dimension` * | E | a catch, fleet or index unit that is a length; a bin unit of the wrong dimension for the composition type | "`{table}` rows {rows} have units '{unit}', a {dimension}; {catch, index} units are a mass or a count." / "The {type} composition for fleet '{fleet}' in {time} has bin units '{unit}', a {dimension}; {type} bins take {units}." |
 | `data_units_mixed` | E | more than one catch unit for a fleet, or `fleets` and `catch` disagree | "Fleet '{fleet}' has catch in {both a and b, or a, b and c}; use one unit per fleet." / "Fleet '{fleet}' has units \"{a}\" in `fleets` but catch in \"{b}\"; use one unit per fleet." |
-| `data_default_units` * | M | a fleet with catch rows has units in neither `catch` nor `fleets` | "No catch units given for {fleets}: using \"weight\". Set `units` in `catch` or `fleets` to change this." |
+| `data_units_missing` * | E | a fleet with catch rows has units in neither `catch` nor `fleets` | "No catch units given for {fleet, fleets} {names}; set `units` in `catch` or `fleets`: \"weight\" or \"numbers\" (the model's units) or a unit name: t, kg, lb (mass), n, 1000s (count)." |
 | `data_index_fleet` | E | `indices.fleet` unknown | "Index '{index}' names fleet '{fleet}', which is not in `fleets`." |
 | `data_index_value` | E | value <= 0, NA or not finite | "Index '{index}' has values that are zero, negative or missing in {years}." (one line per index) |
 | `data_index_sd` | E | `sd_log` or `cv` not finite and positive, neither given in a row, both given (even in different rows), or a converted `sd_log` not finite and positive | "Index '{index}' needs one of `cv` or `sd_log`, positive." |

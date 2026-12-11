@@ -486,19 +486,23 @@ test_that("data_missing_value", {
   expect_error(opal_data(compositions = comps), class = "opal_data_missing_value")
 })
 
-test_that("data_default_units", {
+test_that("data_units_missing", {
   catch <- catch_table()
   catch$units <- NULL
-  expect_message(dat <- opal_data(catch = catch),
-                 "No catch units given for 'longline' and 'handline': using \"weight\"",
-                 class = "opal_data_default_units")
-  expect_identical(dat$catch$units, rep("weight", 6))
+  expect_error(opal_data(catch = catch),
+               "No catch units given for fleets 'longline' and 'handline'; set `units` in `catch` or `fleets`: \"weight\" or \"numbers\"",
+               class = "opal_data_units_missing")
   expect_no_message(opal_data(catch = transform(catch_table(), units = "numbers")))
-  # Only the fleets without units are named.
+  # Only the fleets without units are named; units from `fleets` are enough.
   fleets <- data.frame(fleet = c("longline", "handline"), units = c("numbers", NA))
-  expect_message(dat <- opal_data(fleets = fleets, catch = catch),
-                 "No catch units given for 'handline': using", class = "opal_data_default_units")
-  expect_identical(dat$fleets$units, c("numbers", "weight"))
+  expect_error(opal_data(fleets = fleets, catch = catch),
+               "No catch units given for fleet 'handline';", class = "opal_data_units_missing")
+  fleets$units[2] <- "weight"
+  dat <- expect_no_message(opal_data(fleets = fleets, catch = catch))
+  expect_identical(dat$catch$units, rep(c("numbers", "weight"), each = 3))
+  # NA rows in `catch` take the fleet's units from the other rows.
+  catch <- transform(catch_table(), units = c("t", NA, NA, NA, NA, "kg"))
+  expect_identical(opal_data(catch = catch)$catch$units, rep(c("t", "kg"), each = 3))
 })
 
 test_that("an opal_data object rebuilds identically and silently", {
