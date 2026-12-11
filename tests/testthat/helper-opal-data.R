@@ -14,14 +14,12 @@ legacy_observation_tables <- function(data, first_year, steps_per_year,
   }
   units <- c("weight", "numbers")
 
-  catch <- as.data.frame(as.table(data$catch_obs_ysf[, 1, , drop = TRUE]))
-  names(catch) <- c("y", "f", "value")
-  catch$y <- as.integer(catch$y)
-  catch$f <- as.integer(catch$f)
   # Positive entries only: wcpo_bet and opal_baseline hold -1 (MFCL's
   # missing-catch code) for fleet 12 in step 265, which the 0.2.0 engine
   # treats as no catch (it removes catch only where catch_obs_ysf > 0).
-  catch <- catch[catch$value > 0, ]
+  # which(arr.ind = TRUE) keeps the dimensions with one step or one fishery.
+  where <- which(data$catch_obs_ysf > 0, arr.ind = TRUE)
+  catch <- data.frame(y = where[, 1], f = where[, 3], value = data$catch_obs_ysf[where])
   catch <- data.frame(fleet = names[catch$f], year = year_of(catch$y),
                       month = month_of(catch$y), value = catch$value,
                       units = units[data$catch_units_f[catch$f]])
@@ -55,8 +53,8 @@ legacy_observation_tables <- function(data, first_year, steps_per_year,
 
 # Samples in rows, bins in columns (0.2.0's lf_obs_in, wf_obs_in).
 matrix_compositions <- function(counts, lower, upper, fleet, step, type, year_of, month_of) {
-  counts <- as.matrix(counts)
-  n_bin <- ncol(counts)
+  n_bin <- length(lower)
+  counts <- matrix(counts, ncol = n_bin)
   data.frame(fleet = rep(fleet, each = n_bin), type = type,
              year = rep(year_of(step), each = n_bin),
              month = rep(month_of(step), each = n_bin),

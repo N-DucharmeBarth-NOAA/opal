@@ -112,9 +112,10 @@
 #' `opal_data()` tables yet; passing one is an error naming it as planned.
 #'
 #' Problems are reported in the terms of the tables (table, rows, fleet,
-#' index) as errors with class `opal_<id>`, where `<id>` is the message id of
-#' the specification (`dev/CONFIG-SPEC.md`, section 9.1), for example
-#' `opal_data_unknown_fleet`.
+#' index). Every error and message is a condition with classes `opal_<id>`
+#' and `opal_condition`, where `<id>` is the message id, for example
+#' `opal_data_unknown_fleet` or `opal_data_index_cv`; catch one with
+#' `tryCatch()` or `withCallingHandlers()` and that class.
 #'
 #' @param fleets Fleets table, or `NULL` to list the fleets named in the
 #'   other tables. An `opal_data` object (with no other argument) is checked
@@ -155,7 +156,16 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       .opal_abort("data_unknown_argument",
                   "opal_data(): give an opal_data object on its own, or the tables.")
     }
-    return(do.call(opal_data, unclass(fleets)))
+    x <- unclass(fleets)
+    tables <- c("fleets", "catch", "indices", "compositions", "seasons")
+    if (!is.list(x) || !all(vapply(x[tables], function(t) is.null(t) || is.data.frame(t),
+                                   logical(1)))) {
+      .opal_abort("data_column_type",
+                  "An opal_data object must be a list of the tables as data frames.")
+    }
+    if (!is.null(x$seasons) && !nrow(x$seasons)) x$seasons <- NULL
+    return(opal_data(fleets = x$fleets, catch = x$catch, indices = x$indices,
+                     compositions = x$compositions, seasons = x$seasons))
   }
   tables <- list(
     catch = .opal_data_table(catch, "catch"),
@@ -219,9 +229,6 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   x <- stats::setNames(lapply(names(x), function(name) x[[name]]), names(x))
   allowed <- c(names(columns), if (table == "indices") "cv")
   missing <- setdiff(schema$required, names(x))
-  if (table == "indices" && n > 0L && !any(c("sd_log", "cv") %in% names(x)) && !length(missing)) {
-    .opal_abort("data_index_sd", "Indices need one of `cv` or `sd_log`, positive.")
-  }
   if (length(missing)) {
     .opal_abort("data_missing_column", sprintf(
       "`%s` needs column(s) %s.", table, .opal_enumerate(missing, max = 10L)))
@@ -289,7 +296,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 # Whole numbers to integer; other values are left as doubles here (and
 # reported by the time checks).
 .opal_data_integer <- function(value, table, column) {
-  if (is.integer(value)) return(value)
+  if (is.integer(value)) return(as.integer(value))
   whole <- (is.na(value) & !is.nan(value)) | (is.finite(value) & value == round(value) & abs(value) <= .Machine$integer.max)
   if (all(whole)) return(as.integer(value))
   value
@@ -345,10 +352,11 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 }
 
 .opal_data_check_season <- function(season, table) {
-  bad <- (!is.na(season) | is.nan(season)) & !(season %in% 1:12)
+  bad <- is.nan(season) | (!is.na(season) & !(is.finite(season) & season >= 1 &
+                                                 season == round(season)))
   if (any(bad)) {
     .opal_abort("data_season_range", sprintf(
-      "`%s` rows %s have seasons that are not whole numbers in 1-12.", table,
+      "`%s` rows %s have seasons that are not whole numbers from 1.", table,
       .opal_rows(which(bad))))
   }
 }
@@ -360,10 +368,11 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   if (is.null(seasons)) {
     if (!length(used)) return(.opal_data_empty("seasons"))
     n <- max(used)
-    if (12L %% n != 0L) {
+    if (n > 12 || 12L %% n != 0L) {
       .opal_abort("data_seasons_uneven", sprintf(
-        "%d seasons cannot be equal whole months; supply a season table.", n))
+        "%s seasons cannot be equal whole months; supply a season table.", format(n, scientific = FALSE)))
     }
+    n <- as.integer(n)
     seasons <- .opal_data_frame(list(season = rep(seq_len(n), each = 12L %/% n),
                                      month = 1:12), 12L)
     ranges <- vapply(seq_len(n), function(s) {
@@ -372,8 +381,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       sprintf("season %d = %s", s, label)
     }, character(1))
     .opal_inform("data_seasons_default", sprintf(
-      "No season table given: using %d equal seasons from January (%s).",
-      n, paste(ranges, collapse = ", ")))
+      "No season table given: using %d equal %s from January (%s).",
+      n, if (n == 1L) "season" else "seasons", paste(ranges, collapse = ", ")))
     return(seasons)
   }
   .opal_data_missing_value(seasons, "seasons", c("season", "month"))
@@ -421,15 +430,19 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   twice <- duplicated(months[c("group", "month")])
   if (!any(twice)) return(invisible())
   g <- months$group[twice][1]
-  i <- which(group == g)[1]
+  in_g <- months$group == g
+  shared <- in_g & (duplicated(months[c("group", "month")]) |
+                      duplicated(months[c("group", "month")], fromLast = TRUE))
+  clash <- unique(months$time[shared])
+  i <- clash[1]
   describe <- vapply(key, function(k) {
     v <- times[[k]][i]
     if (k == "type") v else if (is.na(v)) "sexes combined" else if (k == "sex") v else
       sprintf("%s '%s'", k, v)
   }, character(1))
-  rows <- which(id %in% id[first][group == g])
+  rows <- which(id %in% id[first][clash])
   .opal_abort("data_time_overlap", sprintf(
-    "`%s` rows %s for %s in %d have times that overlap (annual, seasonal or monthly rows covering the same months); use one time resolution per %s and year.",
+    "`%s` rows %s for %s in %d cover the same months; give each month once per %s and year.",
     table, .opal_rows(rows), paste(describe, collapse = ", "), times$year[i],
     paste(key, collapse = ", ")))
 }
@@ -464,6 +477,11 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
                           area = .opal_na("chr", length(named))), length(named))
   } else .opal_data_table(fleets, "fleets")
   .opal_data_missing_value(fleets, "fleets", "fleet")
+  bad <- !is.na(fleets$area) & !nzchar(fleets$area)
+  if (any(bad)) {
+    .opal_abort("data_missing_value", sprintf(
+      "`fleets` rows %s have no area (use NA for the only area).", .opal_rows(which(bad))))
+  }
   .opal_data_check_duplicates(fleets, "fleets")
   bad <- !is.na(fleets$type) & !(fleets$type %in% .opal_fleet_types)
   if (any(bad)) {
@@ -474,7 +492,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   .opal_data_check_units(fleets$units)
   with_catch <- fleets$fleet %in% tables$catch$fleet
   fleets$type[is.na(fleets$type)] <- ifelse(with_catch[is.na(fleets$type)], "fishery", "survey")
-  fleets$label[is.na(fleets$label)] <- fleets$fleet[is.na(fleets$label)]
+  no_label <- is.na(fleets$label) | !nzchar(fleets$label)
+  fleets$label[no_label] <- fleets$fleet[no_label]
   fleets
 }
 
@@ -587,12 +606,19 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   spread <- ifelse(given_sd, indices$sd_log, if (has_cv) indices$cv else NA_real_)
   bad <- given_sd == given_cv | !(spread > 0) | !is.finite(spread)
   bad[is.na(bad)] <- TRUE
+  # Both columns in use (even in different rows) is an error.
+  if (any(given_sd) && any(given_cv)) bad <- bad | given_cv
   if (any(bad)) {
     .opal_abort("data_index_sd", sprintf(
       "Index '%s' needs one of `cv` or `sd_log`, positive.", indices$index[bad][1]))
   }
   if (any(given_cv)) {
-    indices$sd_log[given_cv] <- sqrt(log(1 + indices$cv[given_cv]^2))
+    indices$sd_log[given_cv] <- sqrt(log1p(indices$cv[given_cv]^2))
+    bad <- given_cv & !(is.finite(indices$sd_log) & indices$sd_log > 0)
+    if (any(bad)) {
+      .opal_abort("data_index_sd", sprintf(
+        "Index '%s' needs one of `cv` or `sd_log`, positive.", indices$index[bad][1]))
+    }
     .opal_inform("data_index_cv",
                  "Index CVs converted to SDs of log(value): sd_log = sqrt(log(1 + cv^2)).")
   }
@@ -633,7 +659,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 .opal_comp_time <- function(x, i) {
   time <- sprintf("year %d", x$year[i])
   if (!is.na(x$month[i])) time <- sprintf("%s, month %d", time, x$month[i])
-  if (!is.na(x$season[i])) time <- sprintf("%s, season %d", time, x$season[i])
+  if (!is.na(x$season[i])) time <- sprintf("%s, season %s", time, format(x$season[i]))
   if (!is.na(x$sex[i])) time <- sprintf("%s (%s)", time, x$sex[i])
   time
 }
@@ -669,7 +695,9 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
     drop <- sample %in% empty
     first <- !duplicated(sample) & drop
     .opal_inform("data_comp_empty", sprintf(
-      "%d composition samples with no fish were dropped (%s).", length(empty),
+      "%d composition %s with no fish %s dropped (%s).", length(empty),
+      if (length(empty) == 1L) "sample" else "samples",
+      if (length(empty) == 1L) "was" else "were",
       .opal_enumerate(comps$fleet[first], quote = TRUE)))
     comps <- comps[!drop, , drop = FALSE]
     row.names(comps) <- NULL
@@ -691,11 +719,19 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       "The %s composition for fleet '%s' in %s has bin edges that are not finite; give the plus group a finite upper edge.",
       comps$type[i], comps$fleet[i], .opal_comp_time(comps, i)))
   }
+  negative <- lower < 0
+  if (any(negative)) {
+    i <- o[which(negative)[1]]
+    .opal_abort("data_comp_bins", sprintf(
+      "The %s composition for fleet '%s' in %s has negative bin edges; bin edges must be non-negative.",
+      comps$type[i], comps$fleet[i], .opal_comp_time(comps, i)))
+  }
   bad <- upper <= lower
   n <- length(o)
   if (n > 1L) {
     same <- s[-1] == s[-n]
-    tol <- 1e-8 * pmax(1, abs(upper[-n]))
+    width <- upper - lower
+    tol <- 1e-8 * pmax(abs(upper[-n]), pmin(width[-n], width[-1]))
     gap <- same & abs(lower[-1] - upper[-n]) > tol
     bad[-1] <- bad[-1] | gap
   }
@@ -715,7 +751,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 
 .opal_years <- function(year) {
   if (!length(year)) return(NA_character_)
-  r <- range(year)
+  if (all(is.na(year))) return(NA_character_)
+  r <- range(year, na.rm = TRUE)
   if (r[1] == r[2]) as.character(r[1]) else paste0(r[1], "-", r[2])
 }
 
@@ -799,7 +836,7 @@ print.opal_data <- function(x, ...) {
             paste(kinds, collapse = ", "))
   }
   fleets <- x$fleets
-  n_fishery <- sum(fleets$type == "fishery")
+  n_fishery <- sum(fleets$type == "fishery", na.rm = TRUE)
   cat("<opal_data>\n")
   cat(sprintf("Fleets: %d (%d %s, %d %s)\n", nrow(fleets),
               n_fishery, if (n_fishery == 1L) "fishery" else "fisheries",

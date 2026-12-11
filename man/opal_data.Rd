@@ -100,9 +100,10 @@ Conditional age-at-length, covariates, tagging and genetic data are not
 \code{opal_data()} tables yet; passing one is an error naming it as planned.
 
 Problems are reported in the terms of the tables (table, rows, fleet,
-index) as errors with class \verb{opal_<id>}, where \verb{<id>} is the message id of
-the specification (\code{dev/CONFIG-SPEC.md}, section 9.1), for example
-\code{opal_data_unknown_fleet}.
+index). Every error and message is a condition with classes \verb{opal_<id>}
+and \code{opal_condition}, where \verb{<id>} is the message id, for example
+\code{opal_data_unknown_fleet} or \code{opal_data_index_cv}; catch one with
+\code{tryCatch()} or \code{withCallingHandlers()} and that class.
 }
 \examples{
 catch <- data.frame(
