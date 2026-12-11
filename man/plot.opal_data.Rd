@@ -4,7 +4,12 @@
 \alias{plot.opal_data}
 \title{Plot observation data}
 \usage{
-\method{plot}{opal_data}(x, type = .opal_plot_types, fleets = NULL, ...)
+\method{plot}{opal_data}(
+  x,
+  type = c("availability", "catch", "indices", "compositions", "mean_size"),
+  fleets = NULL,
+  ...
+)
 }
 \arguments{
 \item{x}{An \code{\link[=opal_data]{opal_data()}} object.}
@@ -14,10 +19,10 @@
 full (no partial matching).}
 
 \item{fleets}{Names of the fleets to plot (the \code{fleet} column of
-\code{x$fleets}), or \code{NULL} for all. Plots are labelled with \code{x$fleets$label}.}
+\code{x$fleets}; text, no missing values), or \code{NULL} for all. Plots are labelled with \code{x$fleets$label}.}
 
-\item{...}{Unused; an argument given here is an error (for example a
-misspelt \code{fleets}).}
+\item{...}{Unused; an argument given here is an error
+(\code{opal_plot_unknown_argument}), for example a misspelt \code{fleets}.}
 }
 \value{
 A \code{ggplot} object.
@@ -39,12 +44,13 @@ each index series, length compositions, weight compositions), with a
 bubble at the time of each observation. Bubble area is the catch, or the
 total count of the composition sample, relative to the largest in the
 same row (so rows in different units are not compared, and every
-observation stays visible); index bubbles are all the same size. Rows
+observation stays visible); index bubbles are all of one mid size. Rows
 with zero catch are left out, as zero catch and no row both mean no
 catch.
 \item \code{"catch"}: catch per calendar year, stacked by fleet, one panel per unit
 (weight or numbers). Catch rows within a year (months, seasons) are
-summed to the year.
+summed to the year; zero catch is left out, as a zero row and no row
+both mean no catch.
 \item \code{"indices"}: each index series over time, one panel per series, with an
 interval of 1.96 standard deviations of the log value (\code{sd_log}) on
 either side of the value.

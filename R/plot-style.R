@@ -10,7 +10,7 @@
 
 # Brand colours for up to six categories, in an order that keeps neighbours
 # apart; more categories use turbo.
-.opal_discrete_colours <- unname(.opal_colours[c("teal", "navy", "gold", "coral", "midblue", "aqua")])
+.opal_discrete_colours <- unname(.opal_colours[c("teal", "navy", "coral", "midblue", "gold", "aqua")])
 
 # The brand colours for n categories (n up to six); more categories use
 # turbo, ggplot2's viridis option "H", in the scales below.

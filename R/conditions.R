@@ -23,9 +23,9 @@
 # values and how many more. `quote` puts single quotes around each value.
 .opal_enumerate <- function(x, max = 5L, quote = FALSE) {
   x <- unique(as.character(x))
-  if (quote) x <- paste0("'", x, "'")
   n <- length(x)
   if (n == 0L) return("")
+  if (quote) x <- paste0("'", x, "'")
   if (n == 1L) return(x)
   if (n > max) return(paste0(paste(x[seq_len(max)], collapse = ", "),
                              " and ", n - max, " more"))

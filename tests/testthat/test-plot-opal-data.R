@@ -75,8 +75,8 @@ test_that("catch is stacked bars per calendar year, sub-year rows summed", {
                        month = c(1L, 2L, NA, 5L, NA), value = c(10, 20, 5, 7, 3), units = "weight")))
   p <- plot(dat, "catch")
   d <- p$data
-  expect_equal(d$value[d$fleet == "a" & d$year == 2000], 30)
-  expect_equal(d$value[d$fleet == "a" & d$year == 2001], 5)
+  expect_equal(d$value[d$fleet_label == "a" & d$year == 2000], 30)
+  expect_equal(d$value[d$fleet_label == "a" & d$year == 2001], 5)
   expect_equal(sum(d$value), 45)
   expect_s3_class(p$layers[[1]]$geom, "GeomBar")
   expect_match(p$labels$caption, "summed to the year")
@@ -98,7 +98,7 @@ test_that("availability bubbles are relative within the row and never vanish", {
   expect_identical(nrow(catch), 4L)                       # zero catch left out
   expect_equal(max(catch$size), 1)
   expect_equal(sort(catch$size), sort(c(10, 1000, 1, 5) / 1000))
-  expect_true(all(d$size[d$kind == "Index"] == 1))
+  expect_true(all(d$size[d$kind == "Index"] == 0.4))
   expect_s3_class(p$layers[[1]]$geom, "GeomPoint")
   built <- ggplot2::ggplot_build(p)
   expect_gte(min(built$data[[1]]$size), 0.8)
@@ -193,7 +193,8 @@ test_that("composition bins are drawn at their own edges", {
 })
 
 test_that("misspelt arguments and types are errors", {
-  expect_error(plot(small_data(), "catch", fleet_name = "x"))
+  expect_error(plot(small_data(), "catch", fleet_name = "x"), class = "opal_plot_unknown_argument")
+  expect_error(plot(small_data(), plot_types), class = "opal_plot_type")
   expect_error(plot(small_data(), "comp"), class = "opal_plot_type")
 })
 
@@ -241,4 +242,127 @@ test_that("one fleet, annual-only and mixed resolutions plot", {
   two <- opal_data(catch = data.frame(fleet = c("a", "b"), year = 2000L, value = 1,
                                       units = c("weight", "numbers")))
   expect_length(unique(plot(two, "catch")$data$panel), 2L)
+})
+
+test_that("no-data messages say what is missing", {
+  dat <- small_data()
+  expect_message(plot(dat, "compositions", fleets = "ll"), "no compositions to plot for the chosen fleets",
+                 class = "opal_plot_no_data")
+  expect_message(plot(opal_data(), "catch"), "plot\\(\\): no catch to plot\\.",
+                 class = "opal_plot_no_data")
+  expect_message(plot(dat, "indices", fleets = "hl"), "no indices to plot for the chosen fleets")
+  expect_message(plot(dat, fleets = character(0)), "no observations to plot for the chosen fleets")
+  # Zero catch is no catch.
+  zero <- opal_data(catch = data.frame(fleet = "f", year = 2000:2001, value = 0, units = "weight"))
+  expect_message(plot(zero, "catch"), class = "opal_plot_no_data")
+})
+
+test_that("the fleets argument is checked", {
+  dat <- small_data()
+  expect_error(plot(dat, fleets = 1), class = "opal_plot_fleets")
+  expect_error(plot(dat, fleets = c("ll", NA)), class = "opal_plot_fleets")
+  err <- tryCatch(plot(dat, fleets = "zz"), error = identity)
+  expect_match(conditionMessage(err), "'zz'")
+  err <- tryCatch(plot(opal_data(), fleets = "zz"), error = identity)
+  expect_s3_class(err, "opal_plot_unknown_fleet")
+  expect_match(conditionMessage(err), "fleets table is empty")
+  expect_identical(.opal_enumerate(character(0), quote = TRUE), "")
+  expect_s3_class(plot(dat, "catch", fleets = factor("ll")), "ggplot")
+})
+
+test_that("fleet labels are unique and blank labels fall back to the fleet", {
+  fleets <- data.frame(fleet = c("a", "b", "c"), label = c("Longline", "Longline", "Longline (a)"))
+  dat <- opal_data(fleets = fleets, catch = data.frame(
+    fleet = c("a", "b", "c"), year = 2000L, value = 1, units = "weight"))
+  labels <- levels(plot(dat, "catch")$data$fleet_label)
+  expect_identical(anyDuplicated(labels), 0L)
+  expect_length(labels, 3L)
+  blank <- opal_data(fleets = data.frame(fleet = c("a", "b"), label = c("", NA)),
+                     catch = data.frame(fleet = c("a", "b"), year = 2000L, value = 1, units = "weight"))
+  expect_identical(levels(plot(blank, "catch")$data$fleet_label), c("a", "b"))
+})
+
+test_that("catch bars stay within one year and axes start at zero", {
+  dat <- opal_data(catch = data.frame(fleet = "f", year = c(2000L, 2005L), value = c(1, 2),
+                                      units = "weight"))
+  p <- plot(dat, "catch")
+  built <- ggplot2::ggplot_build(p)
+  expect_true(all(built$data[[1]]$xmax - built$data[[1]]$xmin <= 1))
+  expect_equal(built$layout$panel_params[[1]]$y.range[1], 0)
+  breaks <- built$layout$panel_params[[1]]$x$breaks
+  breaks <- breaks[!is.na(breaks)]
+  expect_true(all(breaks == round(breaks)))
+  whole <- .opal_plot_whole_breaks(c(1999.55, 2003.45))
+  expect_true(all(whole == round(whole)) && length(whole) >= 4L)
+  # One calendar year of monthly data: ticks at the year's ends.
+  one <- suppressMessages(opal_data(
+    indices = data.frame(index = "i", fleet = "f", year = 2000L, month = 1:6, value = 1, sd_log = 0.1)))
+  b <- ggplot2::ggplot_build(plot(one, "indices"))
+  breaks <- b$layout$panel_params[[1]]$x$breaks
+  expect_true(all(breaks[!is.na(breaks)] == round(breaks[!is.na(breaks)])))
+  expect_equal(b$layout$panel_params[[1]]$y.range[1] <= 0, TRUE)
+})
+
+test_that("panels are ordered by fleet, type and sex; series by appearance", {
+  comps <- rbind(
+    data.frame(fleet = "b", type = "weight", year = 2000L, sex = "male", bin_lower = 0, bin_upper = 1, count = 1),
+    data.frame(fleet = "b", type = "length", year = 2000L, sex = "female", bin_lower = 0, bin_upper = 1, count = 1),
+    data.frame(fleet = "a", type = "length", year = 2000L, sex = "female", bin_lower = 0, bin_upper = 1, count = 1))
+  dat <- opal_data(fleets = data.frame(fleet = c("b", "a"), label = c("Bee", "Ay")), compositions = comps)
+  panels <- levels(plot(dat, "compositions")$data$panel)
+  expect_true(all(mapply(grepl, c("^Bee\nLength", "^Bee\nWeight", "^Ay\nLength"), panels)))
+  indices <- data.frame(index = paste0("index_", c(2, 10)), fleet = "f", year = 2000L, value = 1,
+                        sd_log = 0.1)
+  panels <- levels(plot(opal_data(indices = indices), "indices")$data$panel)
+  expect_true(all(mapply(grepl, c("^index_2", "^index_10"), panels)))
+  mixed <- opal_data(compositions = comps)
+  expect_identical(plot(mixed, "compositions")$labels$x, "Length or weight (see panel)")
+  expect_identical(plot(opal_data(compositions = comps[3, ]), "compositions")$labels$x, "Length")
+})
+
+test_that("panel titles wrap above 25 characters", {
+  title <- paste(rep("Long fleet name", 4), collapse = " ")
+  lines <- strsplit(.opal_plot_wrap(title), "\n")[[1]]
+  expect_gt(length(lines), 1L)
+  expect_true(all(nchar(lines) <= 25))
+  expect_identical(.opal_plot_wrap("abc\n3 samples"), "abc\n3 samples")
+})
+
+test_that("narrow composition bins are kept", {
+  comps <- data.frame(fleet = "f", type = "length", year = 2000L, bin_lower = 1e6 + c(0, 1e-4),
+                      bin_upper = 1e6 + c(1e-4, 2e-4), count = c(1, 3))
+  cells <- plot(opal_data(compositions = comps), "compositions")$data
+  expect_identical(nrow(cells), 2L)
+  expect_equal(cells$density[2] / cells$density[1], 3)
+})
+
+test_that("many categories use turbo, few the brand colours", {
+  expect_true(all(.opal_palette(6) %in% .opal_colours))
+  expect_s3_class(.opal_scale_colour(9), "ScaleDiscrete")
+  expect_match(deparse(.opal_scale_colour(9)$palette)[1], "function", fixed = TRUE)
+  many <- opal_data(compositions = data.frame(
+    fleet = paste0("f", 1:9), type = "length", year = 2000L, month = 1L, bin_lower = 0, bin_upper = 1, count = 1))
+  cols <- unique(ggplot2::ggplot_build(plot(many, "mean_size"))$data[[1]]$colour)
+  expect_length(cols, 9L)
+  expect_false(any(cols %in% .opal_colours))
+  expect_identical(plot(many, "mean_size")$layers[[1]]$aes_params$alpha, 0.7)
+})
+
+test_that("only the tables a plot needs are read, and levels are dropped", {
+  dat <- small_data()
+  p <- plot(dat, "mean_size", fleets = "hl")
+  expect_identical(levels(p$data$fleet_label), "Handline")
+})
+
+test_that("availability rows are ordered by fleet and kind, sizes relative per row", {
+  dat <- small_data()
+  p <- plot(dat)
+  expect_identical(rev(levels(p$data$row)),
+                   c("Longline | Catch", "Longline | Index: ll_cpue", "Handline | Catch",
+                     "Handline | Length composition"))
+  # Two rows of different magnitude: each has a largest of 1.
+  catch <- p$data[p$data$kind == "Catch", ]
+  expect_equal(tapply(catch$size, catch$row, max)[["Longline | Catch"]], 1)
+  expect_equal(tapply(catch$size, catch$row, max)[["Handline | Catch"]], 1)
+  expect_equal(catch$size[catch$row == "Handline | Catch"], c(40, 42, 39) / 42)
 })
