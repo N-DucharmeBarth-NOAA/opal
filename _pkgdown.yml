@@ -132,6 +132,7 @@ reference:
       - opal_data
       - summary.opal_data
       - plot.opal_data
+      - opal_units
   - title: Model inputs and diagnostics
     desc: Prepare data, configure parameters, and inspect the underlying RTMB model.
     contents:

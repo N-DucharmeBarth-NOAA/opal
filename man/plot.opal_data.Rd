@@ -47,8 +47,10 @@ same row (so rows in different units are not compared, and every
 observation stays visible); index bubbles are all of one mid size. Rows
 with zero catch are left out, as zero catch and no row both mean no
 catch.
-\item \code{"catch"}: catch per calendar year, stacked by fleet, one panel per unit
-(weight or numbers). Catch rows within a year (months, seasons) are
+\item \code{"catch"}: catch per calendar year, stacked by fleet, one panel per unit.
+Catch in a named mass unit (\code{"t"}, \code{"kg"}, \code{"lb"}; see \code{\link[=opal_units]{opal_units()}}) is
+converted to tonnes, so those fleets stack in one "Catch (t)" panel;
+\code{"weight"}, \code{"numbers"} and the count units keep their own panels. Catch rows within a year (months, seasons) are
 summed to the year; zero catch is left out, as a zero row and no row
 both mean no catch.
 \item \code{"indices"}: each index series over time, one panel per series, with an
@@ -59,10 +61,15 @@ over time (counts added over samples, each sample's counts spread evenly
 within its bins over the union of the samples' bin edges, so samples are
 weighted by their total count). Bars are drawn
 at the bins' own edges, and their height is the proportion per unit of
-size, so bins of different widths are not misread.
+size, so bins of different widths are not misread. When
+\code{compositions$bin_units} is given, bin edges are converted before
+pooling to cm (lengths) or kg (weights) and panels name the unit;
+samples without a unit are in the model's units and are shown in panels
+of their own.
 \item \code{"mean_size"}: the mean length or weight of each composition sample over
-time, by fleet, using bin midpoints. Panels are by type and, where the
-data have sexes, by sex.
+time, by fleet, using bin midpoints (in cm or kg when \code{bin_units} is
+given, as for \code{"compositions"}). Panels are by type (and unit) and,
+where the data have sexes, by sex.
 }
 
 Colours are the opal brand colours for up to six categories and the turbo
