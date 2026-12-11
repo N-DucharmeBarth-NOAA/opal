@@ -119,9 +119,10 @@
 #' `"numbers"` mean the data are already in the model's units (weight in the
 #' units of the length-weight relationship times those of recruitment,
 #' numbers in the units of recruitment, as in opal 0.2.0) and are never
-#' converted; so do bin edges without `bin_units` (cm for lengths unless the
-#' model's length units are changed). Named units are stored as given;
-#' converting them to the model's units is the job of the configuration.
+#' converted. Bin edges without `bin_units` are likewise in the model's units
+#' (cm for lengths unless the model's length units are changed). Named units
+#' are stored as given; setup converts them to the model's units declared in
+#' the configuration.
 #' Different fleets may use different units.
 #'
 #' **`seasons`**: `season` (1-12) and `month`, one row per month of a
@@ -329,12 +330,19 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 # Row numbers or other values for a message.
 .opal_rows <- function(i) .opal_enumerate(i, max = 5L)
 
+# "row 2 has" / "rows 2 and 3 have": row numbers with the verb agreeing.
+.opal_rows_verb <- function(i, verb) {
+  singular <- c(have = "has", give = "gives", name = "names")[[verb]]
+  one <- length(unique(i)) == 1L
+  paste(if (one) "row" else "rows", .opal_rows(i), if (one) singular else verb)
+}
+
 .opal_data_missing_value <- function(x, table, columns) {
   for (column in columns) {
     bad <- is.na(x[[column]]) | (is.character(x[[column]]) & !nzchar(x[[column]]))
     if (any(bad)) {
       .opal_abort("data_missing_value", sprintf(
-        "`%s` rows %s have no %s.", table, .opal_rows(which(bad)), column))
+        "`%s` %s no %s.", table, .opal_rows_verb(which(bad), "have"), column))
     }
   }
 }
@@ -346,18 +354,18 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   if (!is.integer(x$year)) bad <- bad | !is.finite(x$year) | x$year != round(x$year)
   if (any(bad)) {
     .opal_abort("data_year", sprintf(
-      "`%s` rows %s have years that are not whole numbers.", table, .opal_rows(which(bad))))
+      "`%s` %s years that are not whole numbers.", table, .opal_rows_verb(which(bad), "have")))
   }
   bad <- x$year < 1 | x$year > 9999
   if (any(bad)) {
     .opal_abort("data_year", sprintf(
-      "`%s` rows %s have years outside 1-9999.", table, .opal_rows(which(bad))))
+      "`%s` %s years outside 1-9999.", table, .opal_rows_verb(which(bad), "have")))
   }
   bad <- !is.na(x$month) & !is.na(x$season)
   if (any(bad)) {
     .opal_abort("data_time_both", sprintf(
-      "`%s` rows %s give both a month and a season; give one, or neither for annual data.",
-      table, .opal_rows(which(bad))))
+      "`%s` %s both a month and a season; give one, or neither for annual data.",
+      table, .opal_rows_verb(which(bad), "give")))
   }
   .opal_data_check_month(x$month, table)
   .opal_data_check_season(x$season, table)
@@ -370,8 +378,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   bad <- (!is.na(month) | is.nan(month)) & !(month %in% 1:12)
   if (any(bad)) {
     .opal_abort("data_month_range", sprintf(
-      "`%s` rows %s have months that are not whole numbers in 1-12.", table,
-      .opal_rows(which(bad))))
+      "`%s` %s months that are not whole numbers in 1-12.", table,
+      .opal_rows_verb(which(bad), "have")))
   }
 }
 
@@ -380,8 +388,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
                                                  season == round(season)))
   if (any(bad)) {
     .opal_abort("data_season_range", sprintf(
-      "`%s` rows %s have seasons that are not whole numbers from 1.", table,
-      .opal_rows(which(bad))))
+      "`%s` %s seasons that are not whole numbers from 1.", table,
+      .opal_rows_verb(which(bad), "have")))
   }
 }
 
@@ -504,7 +512,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   bad <- !is.na(fleets$area) & !nzchar(fleets$area)
   if (any(bad)) {
     .opal_abort("data_missing_value", sprintf(
-      "`fleets` rows %s have no area (use NA for the only area).", .opal_rows(which(bad))))
+      "`fleets` %s no area (use NA for the only area).", .opal_rows_verb(which(bad), "have")))
   }
   .opal_data_check_duplicates(fleets, "fleets")
   bad <- !is.na(fleets$type) & !(fleets$type %in% .opal_fleet_types)
@@ -534,8 +542,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   if (any(bad)) {
     u <- units[bad][1]
     .opal_abort("data_units_dimension", sprintf(
-      "`%s` rows %s have units '%s', a %s; %s units are a mass or a count.", table,
-      .opal_rows(which(units == u)), u, dimension[bad][1],
+      "`%s` %s units '%s', a %s; %s units are a mass or a count.", table,
+      .opal_rows_verb(which(units == u), "have"), u, dimension[bad][1],
       if (table == "indices") "index" else "catch"))
   }
 }
@@ -558,8 +566,8 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   if (any(bad)) {
     fleet <- x$fleet[bad][1]
     .opal_abort("data_unknown_fleet", sprintf(
-      "`%s` rows %s name fleet '%s', which is not in `fleets`.", table,
-      .opal_rows(which(x$fleet == fleet)), fleet))
+      "`%s` %s fleet '%s', which is not in `fleets`.", table,
+      .opal_rows_verb(which(x$fleet == fleet), "name"), fleet))
   }
 }
 
@@ -672,18 +680,30 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
                  "Index CVs converted to SDs of log(value): sd_log = sqrt(log(1 + cv^2)).")
   }
   indices$cv <- NULL
-  indices$units[is.na(indices$units)] <- "numbers"
+  indices$units <- .opal_data_index_units(indices)
   .opal_data_check_units(indices$units, "indices")
   .opal_data_check_series(indices)
   .opal_data_check_duplicates(indices, "indices")
   indices
 }
 
+# NA units of a series take the series' given unit; an all-NA series is
+# "numbers". Mixed given units are left for .opal_data_check_series().
+.opal_data_index_units <- function(indices) {
+  units <- indices$units
+  for (s in unique(indices$index)) {
+    rows <- indices$index == s
+    given <- unique(units[rows & !is.na(units)])
+    if (length(given) <= 1L) units[rows & is.na(units)] <- if (length(given)) given else "numbers"
+  }
+  units
+}
+
 # One series has one unit and one fleet (one catchability per series).
 .opal_data_check_series <- function(indices) {
   for (s in unique(indices$index)) {
     rows <- indices$index == s
-    units <- unique(indices$units[rows])
+    units <- unique(indices$units[rows & !is.na(indices$units)])
     if (length(units) > 1L) {
       .opal_abort("data_index_units_mixed", sprintf(
         "Index '%s' has rows in %s; use one unit per series.", s, .opal_units_list(units)))
@@ -846,8 +866,10 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 #' Summarise observation data
 #'
 #' `summary()` of an [opal_data()] object gives one row per fleet (type,
-#' units, catch, index and composition counts and years) and one row per
-#' index series; `print()` shows an overview of each table.
+#' units, catch, index and composition counts and years, and the bin units
+#' of its composition samples when `compositions$bin_units` is given,
+#' `"model"` for the model's units) and one row per index series; `print()`
+#' shows an overview of each table.
 #'
 #' @param object,x An `opal_data` object, or its summary.
 #' @param ... Unused.
@@ -884,6 +906,14 @@ summary.opal_data <- function(object, ...) {
     length_samples = vapply(fleets$fleet, samples, integer(1), type = "length", USE.NAMES = FALSE),
     weight_samples = vapply(fleets$fleet, samples, integer(1), type = "weight", USE.NAMES = FALSE)),
     nrow(fleets))
+  if (!is.null(comps$bin_units)) {
+    # Bin units of the fleet's samples (only when the column was given).
+    shown <- ifelse(is.na(comps$bin_units), "model", comps$bin_units)
+    per_fleet$bin_units <- vapply(fleets$fleet, function(f) {
+      u <- shown[first & comps$fleet == f]
+      if (length(u)) .opal_enumerate(u, max = 10L) else NA_character_
+    }, character(1), USE.NAMES = FALSE)
+  }
   indices <- object$indices
   series <- unique(indices$index)
   per_index <- .opal_data_frame(list(

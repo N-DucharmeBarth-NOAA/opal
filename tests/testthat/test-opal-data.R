@@ -229,10 +229,10 @@ test_that("data_month_range", {
                class = "opal_data_month_range")
   catch <- data.frame(fleet = "a", year = 2000, season = 1, value = 1)
   expect_error(opal_data(catch = catch, seasons = data.frame(season = 1, month = 14)),
-               "`seasons` rows 1 have months that are not whole numbers in 1-12.",
+               "`seasons` row 1 has months that are not whole numbers in 1-12.",
                class = "opal_data_month_range")
   expect_error(opal_data(catch = transform(catch_table(), month = c(NaN, 1, 1, 1, 1, 1))),
-               "`catch` rows 1 have months", class = "opal_data_month_range")
+               "`catch` row 1 has months", class = "opal_data_month_range")
 })
 
 test_that("data_year", {
@@ -243,7 +243,7 @@ test_that("data_year", {
   catch$year[2] <- NA
   expect_error(opal_data(catch = catch), class = "opal_data_year")
   catch$year[2] <- 3e9
-  expect_error(opal_data(catch = catch), "`catch` rows 2 have years outside 1-9999.",
+  expect_error(opal_data(catch = catch), "`catch` row 2 has years outside 1-9999.",
                class = "opal_data_year")
   catch$year[2] <- 0
   expect_error(opal_data(catch = catch), class = "opal_data_year")
@@ -259,7 +259,7 @@ test_that("data_season_unknown", {
 test_that("data_season_range", {
   catch <- data.frame(fleet = "a", year = 2000, season = c(1, 0), value = 1, units = "weight")
   expect_error(opal_data(catch = catch),
-               "`catch` rows 2 have seasons that are not whole numbers from 1.",
+               "`catch` row 2 has seasons that are not whole numbers from 1.",
                class = "opal_data_season_range")
   for (bad in c(1.5, -2, NaN)) {
     catch$season <- c(1, bad)
@@ -267,7 +267,7 @@ test_that("data_season_range", {
   }
   catch$season <- 1
   expect_error(opal_data(catch = catch, seasons = data.frame(season = c(1, 1.5), month = 1:2)),
-               "`seasons` rows 2 have seasons", class = "opal_data_season_range")
+               "`seasons` row 2 has seasons", class = "opal_data_season_range")
   # Large season numbers get the catalogue messages, not a range error.
   catch$season <- c(1, 15)
   expect_error(opal_data(catch = catch), "15 seasons cannot be equal whole months",
@@ -478,7 +478,7 @@ test_that("data_missing_value", {
   catch <- catch_table()
   catch$fleet[2] <- NA
   expect_error(opal_data(fleets = data.frame(fleet = c("longline", "handline")), catch = catch),
-               "`catch` rows 2 have no fleet.", class = "opal_data_missing_value")
+               "`catch` row 2 has no fleet.", class = "opal_data_missing_value")
   expect_error(opal_data(fleets = data.frame(fleet = c("a", ""))),
                class = "opal_data_missing_value")
   comps <- comp_table()

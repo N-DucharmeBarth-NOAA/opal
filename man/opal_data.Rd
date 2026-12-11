@@ -103,9 +103,10 @@ fleet units are a mass or a count, index units likewise. \code{"weight"} and
 \code{"numbers"} mean the data are already in the model's units (weight in the
 units of the length-weight relationship times those of recruitment,
 numbers in the units of recruitment, as in opal 0.2.0) and are never
-converted; so do bin edges without \code{bin_units} (cm for lengths unless the
-model's length units are changed). Named units are stored as given;
-converting them to the model's units is the job of the configuration.
+converted. Bin edges without \code{bin_units} are likewise in the model's units
+(cm for lengths unless the model's length units are changed). Named units
+are stored as given; setup converts them to the model's units declared in
+the configuration.
 Different fleets may use different units.
 
 \strong{\code{seasons}}: \code{season} (1-12) and \code{month}, one row per month of a

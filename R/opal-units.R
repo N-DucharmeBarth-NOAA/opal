@@ -46,7 +46,8 @@
 #' units of recruitment. They are never converted, as in opal 0.2.0.
 #'
 #' @param dimension `NULL` for every unit, or one or more of `"mass"`,
-#'   `"count"` and `"length"`.
+#'   `"count"` and `"length"`; anything else is an error with class
+#'   `opal_units_argument` (and `opal_condition`).
 #' @return A data frame with one row per unit: `unit` (the name used in the
 #'   tables), `dimension`, `factor` (multiply by it to convert to `base`;
 #'   `NA` for the model-unit names), `base` (`"kg"`, `"n"` or `"cm"`) and
@@ -60,11 +61,30 @@ opal_units <- function(dimension = NULL) {
   cat <- .opal_unit_catalogue
   if (is.null(dimension)) return(cat)
   known <- c("mass", "count", "length")
-  if (!is.character(dimension) || anyNA(dimension) || !all(dimension %in% known)) {
-    stop("`dimension` must be NULL or one or more of \"mass\", \"count\" and \"length\".",
-         call. = FALSE)
+  if (!is.character(dimension) || !length(dimension) || anyNA(dimension) ||
+      !all(dimension %in% known)) {
+    .opal_abort("units_argument", paste0(
+      "opal_units(): `dimension` must be NULL or one or more of ",
+      "\"mass\", \"count\" and \"length\"."))
   }
   out <- cat[cat$dimension %in% dimension, , drop = FALSE]
   row.names(out) <- NULL
   out
+}
+
+# Convert values from one named unit to another of the same dimension. The
+# ratio r = factor(from) / factor(to) is applied by division when its
+# reciprocal is a whole number (mm to cm: x / 10, kg to t: x / 1000), so the
+# result is the correctly rounded decimal a user would type (300 mm is
+# exactly 30 cm; x * 0.1 is not), and by multiplication otherwise (whole r,
+# or lb and in). Used by plots now and by setup's conversion (#243).
+.opal_unit_convert <- function(value, from, to) {
+  cat <- .opal_unit_catalogue
+  i <- match(c(from, to), cat$unit)
+  if (anyNA(i) || any(is.na(cat$factor[i])) || cat$dimension[i[1]] != cat$dimension[i[2]]) {
+    stop("internal: cannot convert '", from, "' to '", to, "'.", call. = FALSE)
+  }
+  r <- cat$factor[i[1]] / cat$factor[i[2]]
+  inverse <- 1 / r
+  if (r < 1 && inverse == round(inverse)) value / inverse else value * r
 }

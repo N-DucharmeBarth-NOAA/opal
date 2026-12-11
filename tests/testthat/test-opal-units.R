@@ -30,7 +30,11 @@ test_that("opal_units() lists the catalogue", {
   expect_identical(opal_units(c("mass", "count"))$unit,
                    c("weight", "numbers", "t", "kg", "lb", "n", "1000s"))
   expect_identical(row.names(opal_units("length")), c("1", "2", "3"))
-  expect_error(opal_units("volume"), "`dimension` must be NULL")
+  expect_error(opal_units("volume"), "opal_units\\(\\): `dimension` must be NULL",
+               class = "opal_units_argument")
+  expect_error(opal_units(NA), class = "opal_units_argument")
+  expect_error(opal_units(character()), class = "opal_units_argument")
+  expect_error(opal_units(factor("mass")), class = "opal_units_argument")
 })
 
 test_that("catch in t and in kg for different fleets validate", {
@@ -117,7 +121,7 @@ test_that("data_units_dimension", {
                "`catch` rows 3 and 4 have units 'cm', a length; catch units are a mass or a count.",
                class = "opal_data_units_dimension")
   expect_error(opal_data(fleets = data.frame(fleet = "a", units = "mm")),
-               "`fleets` rows 1 have units 'mm', a length", class = "opal_data_units_dimension")
+               "`fleets` row 1 has units 'mm', a length", class = "opal_data_units_dimension")
   expect_error(opal_data(indices = units_index("in")),
                "index units are a mass or a count", class = "opal_data_units_dimension")
   expect_error(opal_data(compositions = units_comp(bin_units = "kg")),
@@ -161,4 +165,47 @@ test_that("unit conditions carry their id", {
   expect_s3_class(err, "opal_condition")
   expect_identical(err$id, "data_units_dimension")
   expect_null(conditionCall(err))
+})
+
+test_that("NA index units take the series' unit", {
+  dat <- opal_data(indices = units_index(c("t", NA, NA)))
+  expect_identical(dat$indices$units, rep("t", 3))
+  dat <- opal_data(indices = rbind(units_index(c(NA, "1000s", NA)),
+                                   transform(units_index(), index = "other")))
+  expect_identical(dat$indices$units, c(rep("1000s", 3), rep("numbers", 3)))
+  expect_error(opal_data(indices = units_index(c("t", NA, "kg"))),
+               "Index 'cpue' has rows in both t and kg;", class = "opal_data_index_units_mixed")
+})
+
+test_that("summary() shows bin units when they are given", {
+  comps <- rbind(units_comp(), units_comp(bin_units = NA, month = 4),
+                 transform(units_comp("weight", "kg"), fleet = "longline"))
+  s <- summary(opal_data(catch = units_catch("t"), compositions = comps))
+  expect_identical(s$fleets$bin_units, c("kg", "mm and model"))
+  comps$bin_units <- NULL
+  s <- summary(opal_data(catch = units_catch("t"), compositions = comps))
+  expect_null(s$fleets$bin_units)
+})
+
+test_that("row messages agree in number", {
+  expect_error(opal_data(catch = units_catch(c("cm", "cm", "t", "t"))),
+               "`catch` rows 1 and 2 have units 'cm'", class = "opal_data_units_dimension")
+  catch <- units_catch("t")
+  catch$fleet[3] <- NA
+  expect_error(opal_data(catch = catch), "`catch` row 3 has no fleet.",
+               class = "opal_data_missing_value")
+})
+
+test_that("unit conversion is exact for decimal factors", {
+  x <- seq(0, 2000, by = 0.5)
+  expect_identical(.opal_unit_convert(x, "mm", "cm"), x / 10)
+  expect_identical(.opal_unit_convert(300, "mm", "cm"), 30)
+  expect_identical(.opal_unit_convert(x, "kg", "t"), x / 1000)
+  expect_identical(.opal_unit_convert(x, "n", "1000s"), x / 1000)
+  expect_identical(.opal_unit_convert(x, "t", "kg"), x * 1000)
+  expect_identical(.opal_unit_convert(x, "cm", "cm"), x)
+  expect_equal(.opal_unit_convert(1, "lb", "kg"), 0.45359237)
+  expect_equal(.opal_unit_convert(10, "in", "mm"), 254)
+  expect_error(.opal_unit_convert(1, "kg", "cm"), "cannot convert")
+  expect_error(.opal_unit_convert(1, "weight", "t"), "cannot convert")
 })

@@ -8,7 +8,8 @@ opal_units(dimension = NULL)
 }
 \arguments{
 \item{dimension}{\code{NULL} for every unit, or one or more of \code{"mass"},
-\code{"count"} and \code{"length"}.}
+\code{"count"} and \code{"length"}; anything else is an error with class
+\code{opal_units_argument} (and \code{opal_condition}).}
 }
 \value{
 A data frame with one row per unit: \code{unit} (the name used in the

@@ -147,7 +147,7 @@ finite.
 | `season` | int | yes | yes | NA | As in `catch` |
 | `value` | dbl | | no | | Index value, `> 0` |
 | `sd_log` | dbl | | no | from `cv` | Standard deviation of log(value), `> 0` |
-| `units` | chr | | no | `"numbers"` | A count unit or `"numbers"`, or a mass unit or `"weight"` (biomass index); one value per series. Only the dimension matters to the fit (catchability absorbs the scale); the name is kept for plots and reports |
+| `units` | chr | | no | the series' unit from its other rows, else `"numbers"` | A count unit or `"numbers"`, or a mass unit or `"weight"` (biomass index); one value per series. Only the dimension matters to the fit (catchability absorbs the scale); the name is kept for plots and reports |
 
 `opal_data()` also accepts `cv` instead of `sd_log` and stores
 `sd_log = sqrt(log(1 + cv^2))` (message `data_index_cv`). Giving both is an
@@ -625,6 +625,13 @@ stored.
 | weight composition bins | mass | `mass_units` | `factor(unit) / factor(mass_units)` |
 | index | mass or count | not converted | catchability absorbs the scale; the dimension sets weight or numbers |
 
+The ratio `r = factor(unit) / factor(model unit)` is applied by division
+when `1 / r` is a whole number (mm to cm: `x / 10`; kg to t: `x / 1000`)
+and by multiplication otherwise, so a decimal conversion gives the
+correctly rounded value a user would type (300 mm is exactly 30 cm;
+`300 * 0.1` is not). `.opal_unit_convert()` (#255) does this; setup uses
+it.
+
 The data object is never changed: conversion happens in setup, and the
 configuration's tables keep the data as recorded (invariant 8). An index's
 units reach the engine as weight (mass) or numbers (count) only.
@@ -1002,12 +1009,13 @@ rows, fleets and indices, never array positions.
 
 ### 9.1 `opal_data()`
 
-Texts as implemented (#238, #255). `{rows}` lists up to five row numbers
-("rows 2", "rows 2, 3 and 4", "rows 1, 2, 3, 4, 5 and 3 more"); one
+Texts as implemented (#238, #255). `rows {rows} have` reads "row 2 has"
+for one row, else "rows 2, 3 and 4 have" or "rows 1, 2, 3, 4, 5 and 3 more
+have" (likewise give/gives, name/names); one
 condition per call, at the first failing check. Ids marked * were added
 after the first draft of this section: by #238 and its reviews, and
-`data_units_dimension`, `data_comp_bin_units_mixed` and
-`data_units_missing` by #255 (named units; `data_units_missing` replaces
+`data_units_dimension`, `data_comp_bin_units_mixed`, `data_units_missing`
+and `units_argument` by #255 (named units; `data_units_missing` replaces
 #238's unreleased `data_default_units` message, which defaulted to
 `"weight"`).
 
@@ -1048,6 +1056,7 @@ after the first draft of this section: by #238 and its reviews, and
 | `data_comp_count` | E | count < 0, NA or not finite | "Composition counts must be zero or positive (fleet '{fleet}', {time})." |
 | `data_comp_bin_units_mixed` * | E | more than one `bin_units` value in a sample (NA with a name included) | "The {type} composition for fleet '{fleet}' in {time} has bins in {both a and b}; use one bin unit per sample." (NA shown as "the model's units (NA)") |
 | `data_comp_bins` | E | bin edges not finite, negative, or bins not contiguous and increasing in a sample | "The {type} composition for fleet '{fleet}' in {time} has bins that overlap or leave gaps." / "... has bin edges that are not finite; give the plus group a finite upper edge." / "... has negative bin edges; bin edges must be non-negative." |
+| `units_argument` * | E | `opal_units(dimension)` not NULL nor one or more of the dimensions | "opal_units(): `dimension` must be NULL or one or more of \"mass\", \"count\" and \"length\"." |
 | `data_comp_empty` | M | sample sums to zero | "{n} composition samples with no fish were dropped ({fleets})." ("1 composition sample with no fish was dropped" for one) |
 
 {time} is "year 2002", "year 2002, month 3" or "year 2002, season 1",

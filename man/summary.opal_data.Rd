@@ -24,8 +24,10 @@ invisibly.
 }
 \description{
 \code{summary()} of an \code{\link[=opal_data]{opal_data()}} object gives one row per fleet (type,
-units, catch, index and composition counts and years) and one row per
-index series; \code{print()} shows an overview of each table.
+units, catch, index and composition counts and years, and the bin units
+of its composition samples when \code{compositions$bin_units} is given,
+\code{"model"} for the model's units) and one row per index series; \code{print()}
+shows an overview of each table.
 }
 \examples{
 dat <- opal_data(
