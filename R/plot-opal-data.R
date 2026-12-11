@@ -392,8 +392,10 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
   })
   n_bins <- max(vapply(cells, nrow, integer(1)))
   cells <- do.call(rbind, cells)
-  # Panels by fleet, then length before weight, then sex.
+  # Panels by fleet, then length before weight, named units before the
+  # model's units, then sex.
   cells <- cells[order(as.integer(cells$fleet_label), match(cells$type, c("length", "weight")),
+                       match(cells$size_units, c("cm", "kg", "model units")),
                        match(cells$sex, c("female", "male", "combined"))), , drop = FALSE]
   cells$panel <- sprintf("%s\n%s%s%s, %d %s", cells$fleet_label, .opal_plot_capital(cells$type),
                          .opal_plot_unit_suffix(cells$size_units),
@@ -401,7 +403,8 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
                          cells$samples, ifelse(cells$samples == 1L, "sample", "samples"))
   cells$panel <- factor(cells$panel, levels = unique(cells$panel))
   types <- unique(paste0(.opal_plot_capital(cells$type), .opal_plot_unit_suffix(cells$size_units)))
-  xlab <- if (length(types) == 1L) types else "Length or weight (see panel)"
+  xlab <- if (length(types) == 1L) types else if (length(unique(cells$type)) == 1L)
+    paste(.opal_plot_capital(cells$type[1]), "(see panel)") else "Length or weight (see panel)"
   ggplot(cells, aes(xmin = .data$xmin, xmax = .data$xmax, ymin = 0, ymax = .data$density,
                     fill = .data$sex)) +
     # Fine bins keep their colour: borders only when the bins are few.

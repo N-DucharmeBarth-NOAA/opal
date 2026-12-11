@@ -371,18 +371,24 @@ test_that("availability rows are ordered by fleet and kind, sizes relative per r
 
 test_that("catch in t, kg and lb stacks in one panel in tonnes", {
   dat <- opal_data(catch = data.frame(
-    fleet = c("a", "b", "b", "c", "d"), year = c(2000L, 2000L, 2000L, 2000L, 2000L),
-    month = c(NA, 1L, 2L, NA, NA), value = c(2, 500, 1500, 2204.62262184878, 7),
-    units = c("t", "kg", "kg", "lb", "numbers")))
+    fleet = c("a", "b", "b", "c", "d", "e", "f"), year = 2000L,
+    month = c(NA, 1L, 2L, NA, NA, NA, NA), value = c(2, 500, 1500, 2204.62262184878, 7, 300, 4),
+    units = c("t", "kg", "kg", "lb", "numbers", "n", "1000s")))
   p <- plot(dat, "catch")
+  expect_plot(p)
   bars <- p$data
-  expect_setequal(unique(bars$panel), c("Catch (t)", "Catch (numbers)"))
+  # Mass units stack in tonnes; numbers and each count unit keep their own panel.
+  expect_setequal(unique(bars$panel),
+                  c("Catch (t)", "Catch (numbers)", "Catch (n)", "Catch (1000s)"))
   t <- bars[bars$panel == "Catch (t)", ]
   expect_equal(sort(t$value), c(1, 2, 2))
   expect_identical(t$value[t$fleet_label == "b"], 2)       # 500 + 1500 kg, exactly
+  expect_identical(bars$value[bars$panel == "Catch (n)"], 300)
+  expect_identical(bars$value[bars$panel == "Catch (1000s)"], 4)
   # Unnamed weight stays in the model's units, in its own panel.
   mixed <- opal_data(catch = data.frame(fleet = c("a", "b"), year = 2000L, value = 1,
                                         units = c("weight", "t")))
+  expect_plot(plot(mixed, "catch"))
   expect_setequal(unique(plot(mixed, "catch")$data$panel), c("Catch (weight)", "Catch (t)"))
 })
 
@@ -393,23 +399,54 @@ test_that("composition bins are converted to one unit per type before pooling", 
                bin_units = units)
   }
   comps <- rbind(comp("a", c(200, 300, 400), "mm"), comp("a", c(20, 30, 40), "cm", month = 4L),
-                 comp("a", c(2, 3, 4), "kg", "weight"), comp("a", c(4000, 6000, 8000), "lb", "weight", month = 4L),
-                 comp("b", c(20, 30, 40), NA))
+                 comp("a", c(20, 30, 40), NA, month = 5L),
+                 comp("a", c(2, 3, 4), "kg", "weight"),
+                 comp("a", c(4000, 6000, 8000), "lb", "weight", month = 4L),
+                 comp("b", c(20, 30, 40), NA),
+                 comp("c", c(10, 20, 30), "in"), comp("c", c(0.002, 0.003, 0.004), "t", "weight"))
   dat <- opal_data(compositions = comps)
-  cells <- plot(dat, "compositions")$data
-  len <- cells[cells$fleet_label == "a" & cells$type == "length", ]
-  # The mm sample (20-50 cm) and the cm sample pool onto the same cm edges.
+  p <- plot(dat, "compositions")
+  expect_plot(p)
+  cells <- p$data
+  len <- cells[cells$fleet_label == "a" & cells$type == "length" & cells$size_units == "cm", ]
+  # The mm sample (20-50 cm) and the cm sample pool onto the same cm edges;
+  # the model-unit sample of the same fleet is not pooled with them.
   expect_identical(sort(unique(c(len$xmin, len$xmax))), c(20, 30, 40, 50))
   expect_match(as.character(len$panel[1]), "Length \\(cm\\), 2 samples")
+  a_model <- cells[cells$fleet_label == "a" & cells$size_units == "model units", ]
+  expect_match(as.character(a_model$panel[1]), "Length \\(model units\\), 1 sample")
   wt <- cells[cells$fleet_label == "a" & cells$type == "weight", ]
   # Edges are pooled to 1e-3 of the smallest bin width (here 1 kg).
   expect_equal(range(c(wt$xmin, wt$xmax)), c(2, 10000 * 0.45359237), tolerance = 1e-6)
   expect_match(as.character(wt$panel[1]), "Weight \\(kg\\), 2 samples")
   model <- cells[cells$fleet_label == "b", ]
   expect_match(as.character(model$panel[1]), "Length \\(model units\\)")
+  # Inches to cm, tonnes to kg.
+  c_len <- cells[cells$fleet_label == "c" & cells$type == "length", ]
+  expect_equal(range(c(c_len$xmin, c_len$xmax)), c(25.4, 101.6))
+  c_wt <- cells[cells$fleet_label == "c" & cells$type == "weight", ]
+  expect_equal(range(c(c_wt$xmin, c_wt$xmax)), c(2, 5))
+  expect_identical(p$labels$x, "Length or weight (see panel)")
+  # Panels: fleet, type, named units before model units, whatever the row order.
+  levels_a <- levels(cells$panel)[startsWith(levels(cells$panel), "a\n")]
+  expect_identical(sub("\n.*", "", sub("^a\n", "", levels_a)),
+                   c("Length (cm), 2 samples", "Length (model units), 1 sample",
+                     "Weight (kg), 2 samples"))
+  # Fleet order follows the fleets table; within fleet "a", reverse the rows.
+  a_rows <- which(comps$fleet == "a")
+  shuffled <- opal_data(compositions = comps[c(rev(a_rows), setdiff(seq_len(nrow(comps)), a_rows)), ])
+  expect_identical(levels(plot(shuffled, "compositions")$data$panel), levels(cells$panel))
+  # One type in named and model units: "Length (see panel)"; one unit: its label.
+  lengths <- comps[comps$type == "length", ]
+  expect_identical(plot(opal_data(compositions = lengths), "compositions")$labels$x,
+                   "Length (see panel)")
+  expect_identical(plot(opal_data(compositions = lengths[lengths$fleet == "c", ]),
+                        "compositions")$labels$x, "Length (cm)")
   # Mean size in cm: mm and cm samples of the same fish agree.
-  s <- plot(dat, "mean_size")$data
-  a_len <- s[s$fleet_label == "a" & s$type == "length", ]
+  ms <- plot(dat, "mean_size")
+  expect_plot(ms)
+  s <- ms$data
+  a_len <- s[s$fleet_label == "a" & s$type == "length" & s$size_units == "cm", ]
   expect_identical(a_len$mean[1], a_len$mean[2])
   expect_setequal(unique(s$panel), c("Mean length (cm)", "Mean weight (kg)",
                                      "Mean length (model units)"))
@@ -417,6 +454,7 @@ test_that("composition bins are converted to one unit per type before pooling", 
   comps$bin_units <- NULL
   comps <- comps[comps$fleet == "b", ]
   p <- plot(opal_data(compositions = comps), "compositions")
+  expect_plot(p)
   expect_identical(p$labels$x, "Length")
   expect_identical(unique(plot(opal_data(compositions = comps), "mean_size")$data$panel), "Mean length")
 })
