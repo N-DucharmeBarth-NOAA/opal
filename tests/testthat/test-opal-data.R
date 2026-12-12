@@ -272,8 +272,10 @@ test_that("data_season_range", {
   catch$season <- c(1, 15)
   expect_error(opal_data(catch = catch), "15 seasons cannot be equal whole months",
                class = "opal_data_seasons_uneven")
+  # Seasons above the integer range are not whole numbers we can hold (#239).
   catch$season <- c(1, 3e9)
-  expect_error(opal_data(catch = catch), "3000000000 seasons", class = "opal_data_seasons_uneven")
+  expect_error(opal_data(catch = catch), "`catch` row 2 has seasons that are not whole numbers",
+               class = "opal_data_season_range")
   catch$season <- c(1, 99)
   expect_error(opal_data(catch = catch, seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10))),
                "uses season 99", class = "opal_data_season_unknown")
@@ -530,13 +532,15 @@ test_that("opal_data(<opal_data>) re-validates and returns it unchanged", {
 test_that("data_time_overlap", {
   catch <- data.frame(fleet = "a", year = 2000, month = c(NA, 3), value = 1, units = "weight")
   expect_error(opal_data(catch = catch),
-               "`catch` rows 1 and 2 for fleet 'a' in 2000 cover the same months; give each month once per fleet and year.",
+               "`catch` rows 1 and 2 for fleet 'a' cover the same calendar month (March 2000); give each calendar month once per fleet.",
+               fixed = TRUE,
                class = "opal_data_time_overlap")
   catch <- data.frame(fleet = "a", year = 2000, month = c(NA, NA), season = c(NA, 1),
                       value = 1, units = "weight")
   expect_error(suppressMessages(opal_data(catch = catch)), class = "opal_data_time_overlap")
-  # A month inside a season's months, by the season table.
-  catch <- data.frame(fleet = "a", year = 2000, month = c(NA, 12), season = c(1, NA),
+  # A month inside a season's months, by the season table (Dec-Feb of 2000
+  # covers December 1999 to February 2000, #239).
+  catch <- data.frame(fleet = "a", year = 2000, month = c(NA, 1), season = c(1, NA),
                       value = 1, units = "weight")
   seasons <- data.frame(season = c(1, 1, 1, 2), month = c(12, 1, 2, 3))
   expect_error(opal_data(catch = catch, seasons = seasons), class = "opal_data_time_overlap")
@@ -544,12 +548,12 @@ test_that("data_time_overlap", {
   expect_no_error(opal_data(catch = catch, seasons = seasons))
   # Indices: within one series.
   indices <- transform(index_table(), month = c(6, NA, 6), year = c(2001, 2001, 2002))
-  expect_error(opal_data(indices = indices), "`indices` rows 1 and 2 for index 'cpue' in 2001",
+  expect_error(opal_data(indices = indices), "`indices` rows 1 and 2 for index 'cpue' cover the same calendar month \\(June 2001\\)",
                class = "opal_data_time_overlap")
   # Compositions: within one fleet, type and sex.
   comps <- rbind(comp_table(), transform(comp_table(), month = NA))
   expect_error(opal_data(compositions = comps),
-               "`compositions` rows 1, 2, 3, 4, 5 and 1 more for fleet 'handline', length, sexes combined in 2002",
+               "`compositions` rows 1, 2, 3, 4, 5 and 1 more for fleet 'handline', length, sexes combined cover the same calendar month \\(March 2002\\)",
                class = "opal_data_time_overlap")
   # Not overlapping: other years, other series, other types or sexes.
   catch <- data.frame(fleet = "a", year = c(2000, 2001, 2001), month = c(NA, 3, 4),
@@ -568,7 +572,7 @@ test_that("data_time_overlap names only the overlapping rows", {
                       value = 1, units = "weight")
   quarters <- data.frame(season = rep(1:4, each = 3), month = 1:12)
   expect_error(opal_data(catch = catch, seasons = quarters),
-               "`catch` rows 6 and 7 for fleet 'a' in 2000", class = "opal_data_time_overlap")
+               "`catch` rows 6 and 7 for fleet 'a' cover the same calendar month \\(July 2000\\)", class = "opal_data_time_overlap")
   catch$month[6] <- 6
   expect_no_error(opal_data(catch = catch, seasons = quarters))
 })

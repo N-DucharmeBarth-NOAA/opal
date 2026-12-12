@@ -791,9 +791,7 @@ to match SS3's hybrid F.
 
 **Time**
 
-- Which calendar and model year does a season whose months cross the year
-  end (for example December to February) belong to, and where is its
-  midpoint, given `year_start_month`? (#239)
+- Seasons across the year end: answered by #239 (CONFIG-SPEC sections 3.5, 4.1-4.3).
 
 **Data**
 
