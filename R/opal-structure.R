@@ -162,19 +162,24 @@
        count = as.integer(x[["count"]]))
 }
 
-# The default grid (bins design decisions 1 and 6, #241): start at the
-# smallest lower edge; the width is the largest of the samples' most common
-# bin widths on which every sample's bins of its most common width fall
-# (other edges, such as an odd last bin, are rebinned in setup); the count
-# reaches the largest upper edge. When the samples share no such width (cm
-# and inch samples), the narrowest is used, with a message.
+# The default grid (bins design decisions 1 and 6, #241). Each sample's most
+# common bin width is a candidate. A candidate fits when the bins of every
+# sample's most common width fall on one grid of that width; the grid's
+# phase comes from those bins, so an odd first or last bin (a minus or plus
+# group of another width) decides neither width nor phase and is rebinned
+# in setup. The width is the largest fitting candidate. The start is the
+# grid point at or below the smallest lower edge (the smallest lower edge
+# itself if that point would be negative); the count reaches the largest
+# upper edge. When no candidate fits (cm and inch samples, or bins of one
+# width on different offsets), the narrowest is used on the phase of the
+# first sample with that width, with a message. Edges are compared within
+# 1e-8 x the candidate width, the tolerance written as `length_edge_tol`.
 .opal_length_grid_default <- function(comps, length_units) {
   e <- .opal_length_edges(comps, length_units)
   if (!nrow(e$comps)) return(NULL)
   widths <- e$upper - e$lower
-  start <- min(e$lower)
+  low <- min(e$lower)
   top <- max(e$upper)
-  tol <- 1e-8 * max(abs(c(start, top)), 1)
   # Each sample's most common width (the narrowest of ties), and its bins of
   # that width.
   samples <- split(seq_along(widths), e$sample)
@@ -182,31 +187,51 @@
     w <- signif(widths[i], 12)
     counts <- table(w)
     modal <- min(as.numeric(names(counts)[counts == max(counts)]))
-    i[abs(widths[i] - modal) <= tol]
+    i[abs(widths[i] - modal) <= 1e-8 * modal]
   })
   modal <- vapply(common, function(i) widths[i[1]], numeric(1))
   candidates <- sort(unique(signif(modal, 12)), decreasing = TRUE)
+  # The phase of width w: the lower edge of the first modal bin of the first
+  # sample whose most common width is a multiple of w.
+  phase <- function(w) {
+    k <- which(abs(modal / w - round(modal / w)) * w <= 1e-8 * w)[1]
+    e$lower[common[[k]][1]]
+  }
   fits <- function(w) {
+    p <- phase(w)
     all(vapply(common, function(i)
-      all(.opal_on_grid(c(e$lower[i], e$upper[i]), start, w, tol)), logical(1)))
+      all(.opal_on_grid(c(e$lower[i], e$upper[i]), p, w, 1e-8 * w)), logical(1)))
   }
   width <- NA_real_
   for (w in candidates) if (fits(w)) { width <- w; break }
-  if (is.na(width)) {
+  fitted <- !is.na(width)
+  if (!fitted) {
     width <- min(candidates)
-    .opal_inform("config_bins_no_common_width", sprintf(
-      "The length compositions have no common bin width (most common widths %s %s); the default grid uses the narrowest, %s %s. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid.",
-      .opal_enumerate(vapply(rev(candidates), format, character(1)), max = 10L), length_units, format(width),
-      length_units))
+    k <- which(abs(modal - width) <= 1e-8 * width)[1]
+    first <- e$comps[common[[k]][1], , drop = FALSE]
+    where <- sprintf("'%s' in %s", first$fleet, .opal_comp_time(first, 1L))
+    .opal_inform("config_bins_no_common_width", if (length(candidates) > 1L) sprintf(
+      "The length compositions have no common bin width (most common widths %s %s); the default grid uses the narrowest, %s %s, on the bins of %s. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid.",
+      .opal_enumerate(vapply(rev(candidates), format, character(1)), max = 10L), length_units,
+      format(width), length_units, where) else sprintf(
+      "The length compositions' bins of width %s %s lie on different grids (different offsets); the default grid follows the bins of %s. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid.",
+      format(width), length_units, where))
   }
+  p <- phase(width)
+  start <- p + floor((low - p) / width + 1e-8) * width
+  if (start < 0) start <- low
   count <- as.integer(ceiling((top - start) / width - 1e-8))
   on <- .opal_on_grid(c(e$lower, e$upper), start, width, 1e-8 * width)
   off <- unique(c(e$sample, e$sample)[!on])
   .opal_inform("config_default_derived", sprintf(
-    "Defaults derived from the data: length bins from %s %s (smallest lower edge), width %s %s (the bins of every length sample's most common width fall on it), %d %s (to %s %s, the largest upper edge).%s",
-    format(start), length_units, format(width), length_units, count,
-    if (count == 1L) "bin" else "bins",
-    format(start + count * width), length_units,
+    "Defaults derived from the data: length bins from %s %s (%s), width %s %s (%s), %d %s (to %s %s, the largest upper edge).%s",
+    format(start), length_units,
+    if (start == low) "the smallest lower edge" else
+      sprintf("the grid point below the smallest lower edge, %s", format(low)),
+    format(width), length_units,
+    if (fitted) "the bins of every length sample's most common width fall on it" else
+      "see the message on bin widths",
+    count, if (count == 1L) "bin" else "bins", format(start + count * width), length_units,
     if (length(off)) sprintf(
       " %d of %d length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE).",
       length(off), length(samples)) else ""))
@@ -349,7 +374,7 @@
       length(rebinned), if (length(rebinned) == 1L) "sample" else "samples",
       .opal_enumerate(fleets, quote = TRUE), if (length(rebinned) == 1L) "has" else "have",
       format(width), length_units, format(edges[1]), if (length(rebinned) == 1L) "is" else "are",
-      rebinned[[1]]$what, format(signif(share, 4)), length(keys),
+      .opal_uncapitalise(rebinned[[1]]$what), format(signif(share, 4)), length(keys),
       if (length(keys) == 1L) "mapping" else "mappings"))
   }
   s <- comps[first, c("fleet", "type", "year", "month", "season", "sex"), drop = FALSE]
@@ -361,6 +386,7 @@
 }
 
 .opal_capitalise <- function(x) paste0(toupper(substring(x, 1, 1)), substring(x, 2))
+.opal_uncapitalise <- function(x) paste0(tolower(substring(x, 1, 1)), substring(x, 2))
 
 # Content of the structure tables (for opal_setup(), #243) ----------------------------
 
@@ -408,6 +434,13 @@
   bad <- !(rec$pool %in% sp$pool)
   if (any(bad)) reference("recruitment", .opal_row_key(rec, which(bad)[1]), "pool",
                           rec$pool[bad][1])
+  # Every pool's output settles somewhere (stage 1a; a pool that only
+  # reports spawning output may be allowed later).
+  for (p in setdiff(sp$pool, rec$pool)) {
+    .opal_abort("setup_reference", sprintf(
+      "`spawning` pool '%s' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it.",
+      p))
+  }
   check_options("recruitment", "deviations", rec$deviations,
                 .opal_structure_options$recruitment_deviations)
   bad <- is.na(rec$delay) | rec$delay < 0L
@@ -419,8 +452,9 @@
   .opal_check_fraction(rec$fraction, "settlement", rec$pool, one = TRUE)
   .opal_check_shares(rec$share, rec$pool, "recruitment", "pool")
 
-  # Spawning timing: one fraction per pool, f = 1 allowed.
+  # Spawning timing: one fraction per pool (and step), f = 1 allowed.
   tm <- cfg$timing[cfg$timing$process == "spawning", , drop = FALSE]
+  .opal_check_keys(tm, "timing", c("process", "target", "step"))
   bad <- !(tm$target %in% sp$pool)
   if (any(bad)) reference("timing", .opal_row_key(tm, which(bad)[1]), "pool", tm$target[bad][1])
   .opal_check_fraction(tm$fraction, "spawning", tm$target, one = TRUE)
@@ -526,8 +560,14 @@
 
 .opal_check_shares <- function(share, by, table, kind) {
   bad <- is.na(share) | share < 0
-  sums <- tapply(ifelse(is.na(share), NA_real_, share), factor(by, levels = unique(by)), sum)
-  off <- is.na(sums) | abs(sums - 1) > 1e-8 | any(bad)
+  if (any(bad)) {
+    .opal_abort("setup_pool_share", sprintf(
+      "Shares of %s '%s' in `%s` include %s; shares are numbers >= 0 that sum to 1.",
+      kind, by[bad][1], table, if (is.na(share[bad][1])) "a missing share" else
+        sprintf("a negative share (%s)", format(share[bad][1]))))
+  }
+  sums <- tapply(share, factor(by, levels = unique(by)), sum)
+  off <- abs(sums - 1) > 1e-8
   if (any(off)) {
     name <- names(sums)[off][1]
     .opal_abort("setup_pool_share", sprintf(
@@ -566,6 +606,12 @@
 # `setup_no_version`.
 .opal_version_lookup <- function(cfg, quantity, target) {
   vm <- cfg$version_map
+  bad <- !is.na(vm$step) & (vm$step < 1L | vm$step > nrow(cfg$calendar))
+  if (any(bad)) {
+    .opal_abort("setup_reference", sprintf(
+      "`version_map` row %s refers to step '%d', which does not exist.",
+      .opal_row_key(vm, which(bad)[1]), vm$step[bad][1]))
+  }
   rows <- vm[vm$quantity == quantity &
                (if (is.na(target)) is.na(vm$target) else (!is.na(vm$target) & vm$target == target)),
              , drop = FALSE]

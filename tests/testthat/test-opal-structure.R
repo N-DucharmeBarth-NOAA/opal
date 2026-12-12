@@ -459,3 +459,71 @@ test_that("the structure check names the table, row and problem", {
   expect_identical(opal_config(x), x)
   expect_true(.opal_check_structure(x))
 })
+
+test_that("an odd first bin or offset samples do not shift the default grid (review S1)", {
+  # `ll` has an 8-10 minus bin before 5 cm bins from 10; `ps` 5 cm bins from
+  # 10: a 5 cm grid on the 10, 15, ... phase, from 5.
+  d <- small_data(rbind(comp_rows("ll", 2001, c(8, seq(10, 100, 5))),
+                        comp_rows("ps", 2002, seq(10, 100, 5))))
+  expect_message(cfg <- quiet_except(opal_config(d, dt = 1, catch_method = "harvest_rate"),
+                                     "opal_config_default_derived"),
+                 "from 5 cm \\(the grid point below the smallest lower edge, 8\\), width 5 cm .*19 bins \\(to 100 cm.* 1 of 2 length samples have edges off this grid",
+                 class = "opal_config_default_derived")
+  expect_identical(c(.opal_setting(cfg, "length_bin_start"),
+                     .opal_setting(cfg, "length_bin_width")), c(5, 5))
+  expect_message(map <- .opal_composition_mapping(cfg),
+                 "1 length sample of 'll' has bin edges off .*\\(first: length bins of 'll' in year 2001\\); largest share of a model bin split off: 0.4",
+                 class = "opal_setup_bins_rebinned")
+  ps <- map$matrices[[map$samples$mapping[map$samples$fleet == "ps"]]]
+  expect_equal(ps[, 2:19], diag(18))
+  # 5 cm bins on two offsets (from 10 and from 12): same width, different
+  # grids; the first sample's grid is used.
+  d <- small_data(rbind(comp_rows("ll", 2001, seq(10, 60, 5)),
+                        comp_rows("ps", 2002, seq(12, 62, 5))))
+  expect_message(cfg <- quiet_except(opal_config(d, dt = 1, catch_method = "harvest_rate"),
+                                     "opal_config_bins_no_common_width"),
+                 "bins of width 5 cm lie on different grids \\(different offsets\\); the default grid follows the bins of 'll' in year 2001",
+                 class = "opal_config_bins_no_common_width")
+  expect_identical(.opal_setting(cfg, "length_bin_start"), 10)
+  expect_identical(.opal_setting(cfg, "length_bin_count"), 11L)
+  # A phase whose grid point below the data would be negative starts at the
+  # smallest lower edge.
+  d <- small_data(rbind(comp_rows("ll", 2001, c(1, seq(3, 23, 5)))))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
+  expect_identical(.opal_setting(cfg, "length_bin_start"), 1)
+})
+
+test_that("review nits and design answers: shares, spawning keys, steps, pools, print", {
+  cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
+  x <- cfg
+  x$spawning <- data.frame(group = "all", pool = c("stock", "b"), output = "spawning_potential",
+                           share = c(1.2, -0.2))
+  expect_error(.opal_check_structure(x), "Shares of group 'all' in `spawning` include a negative share \\(-0.2\\)",
+               class = "opal_setup_pool_share")
+  x <- cfg
+  x$timing <- rbind(x$timing, .opal_timing_rows("spawning", "stock", NA_integer_, NA_integer_,
+                                                NA_integer_, NA_integer_, 0.5, NA_real_,
+                                                "user"))
+  expect_error(.opal_check_structure(x), "`timing` has 2 rows with the same process, target and step",
+               class = "opal_setup_duplicate")
+  x <- cfg
+  x$version_map$step[1] <- 99L
+  expect_error(.opal_version_lookup(x, "selectivity_length", "ll"), "refers to step '99'",
+               class = "opal_setup_reference")
+  # A pool with no recruitment row is an error in stage 1a.
+  x <- cfg
+  x$spawning <- data.frame(group = "all", pool = c("stock", "b"), output = "spawning_potential",
+                           share = 0.5)
+  x$timing <- rbind(x$timing, .opal_timing_rows("spawning", "b", NA_integer_, NA_integer_,
+                                                NA_integer_, NA_integer_, 1, NA_real_, "user"))
+  x$versions <- rbind(x$versions, data.frame(
+    quantity = "stock_recruit", version = "b", form = "beverton_holt", basis = NA_character_,
+    deviation = "none", effect = "fixed"))
+  x$version_map <- rbind(x$version_map, data.frame(
+    quantity = "stock_recruit", target = "b", step = NA_integer_, group = "all", version = "b"))
+  expect_error(.opal_check_structure(x), "`spawning` pool 'b' has no `recruitment` row",
+               class = "opal_setup_reference")
+  # print() shows the length grid when it is set.
+  expect_output(print(io_yft_config()), "Length bins: 10-205 cm by 5 \\(39\\)")
+  expect_false(any(grepl("Length bins", capture.output(print(cfg)))))
+})

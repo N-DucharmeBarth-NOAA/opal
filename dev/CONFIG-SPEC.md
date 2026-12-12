@@ -431,15 +431,23 @@ opal-sandbox). `opal_config()` writes `length_bin_start`,
 length compositions, with edges converted to `length_units`
 (`config_default_derived`):
 
-* start: the smallest lower edge;
-* width: each sample's most common bin width is a candidate; the width is
-  the largest candidate on which every sample's bins of its own most
-  common width fall. Other edges (an odd last bin, such as `io_yft_obs`'s
-  195-198 cm) do not decide the width; those samples are rebinned in setup.
-  When no candidate is common (cm and inch samples), the narrowest is used
-  (`config_bins_no_common_width`). `io_yft_obs` gives 10-205 cm by 5 cm,
-  epo-bet's 2 cm lengths with 10 cm size compositions 2 cm;
+* width: each sample's most common bin width is a candidate. A candidate
+  fits when the bins of every sample's most common width fall on one grid
+  of that width, whose phase those bins set. The width is the largest
+  fitting candidate. Other edges (an odd first or last bin, such as
+  `io_yft_obs`'s 195-198 cm or a minus bin 8-10 cm before 5 cm bins from 10)
+  decide neither width nor phase; those samples are rebinned in setup.
+  When no candidate fits (cm and inch samples, or bins of one width on
+  different offsets), the narrowest is used, on the phase of the first
+  sample with that width (`config_bins_no_common_width`). `io_yft_obs`
+  gives 10-205 cm by 5 cm, epo-bet's 2 cm lengths with 10 cm size
+  compositions 2 cm;
+* start: the grid point at or below the smallest lower edge (the smallest
+  lower edge itself if that point would be negative);
 * count: enough bins to reach the largest upper edge.
+
+Edges are compared within `1e-8` times the candidate width, the tolerance
+written as `length_edge_tol`.
 
 Without length compositions no grid is written; `biology()` (#246) derives
 one from growth. A user grid is checked against the data in setup like the
@@ -603,6 +611,13 @@ selectivity is its own version; an index uses the selectivity version of its
 `fleet`; catchability one version per index; the stock-recruit version of
 each pool (target the pool). One row each, `step = NA`, `group = "all"`.
 
+The table stays one row per step: patterns over many steps (seasons, blocks,
+both) are written by the verbs (`vary()` with `seasons()` or `blocks()`,
+#244), which expand to these rows, not by new columns or shorthand rows.
+Indices have no selectivity rows of their own: an index uses its fleet's
+selectivity, so an index needing its own curve needs its own fleet (as in
+0.2.0); converters (#242) write such sources that way.
+
 Resolution (#241, `.opal_version_lookup()`): for a target, step and
 partition, a group's row for the step wins over the group's `step = NA`
 row; a group other than `"all"` wins over `"all"`; two such groups giving
@@ -628,7 +643,9 @@ One row per entry of the spawning-to-settlement link (DESIGN.md §5.4).
 Shares of a pool sum to 1 (across groups, sex ratio of recruits included).
 Settlement enters age class 1. Legacy preset (and both presets in stage
 1a): one row (`"stock"`, 0, 1, `"all"`, 1, `"per_step"`). A recruitment row's
-`pool` is a pool of `spawning`.
+`pool` is a pool of `spawning`, and in stage 1a every pool of `spawning` has
+at least one recruitment row (`setup_reference`); a pool that only reports
+spawning output may be allowed later.
 
 ### 5.8 `spawning` (W)
 
@@ -1317,8 +1334,8 @@ Ids marked * were added by #239, ** by #241.
 | `config_catch_pulse_month` | M | finer catch, one pulse (from stage 6; not raised while catch is at `f = 0`) | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
 | `config_catch_spread` | W | spread rule (section 4.3; from stage 6) | "One catch pulse summarises widely spread catch for {fleets} in {n} steps (spread SD > {x} of a step); consider monthly pulses or piecewise-constant F." |
 | `config_biology_missing` | E | biological input absent (#246) | "opal_config() needs {inputs} for a new stock; give them with biology()." |
-| `config_default_derived` | M | each data-derived default (#246; the length grid, #241) | "Defaults derived from the data: {list of parameter: rule}." Length grid: "Defaults derived from the data: length bins from {start} {units} (smallest lower edge), width {width} {units} (the bins of every length sample's most common width fall on it), {count} bins (to {top} {units}, the largest upper edge)." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
-| `config_bins_no_common_width` ** | M | the length samples' most common bin widths have no common grid (section 5.2) | "The length compositions have no common bin width (most common widths {widths} {units}); the default grid uses the narrowest, {width} {units}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." |
+| `config_default_derived` | M | each data-derived default (#246; the length grid, #241) | "Defaults derived from the data: {list of parameter: rule}." Length grid: "Defaults derived from the data: length bins from {start} {units} (the smallest lower edge / the grid point below the smallest lower edge, {low}), width {width} {units} (the bins of every length sample's most common width fall on it / see the message on bin widths), {count} bins (to {top} {units}, the largest upper edge)." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
+| `config_bins_no_common_width` ** | M | the length samples' most common bin widths have no common grid (section 5.2): different widths, or one width on different offsets | "The length compositions have no common bin width (most common widths {widths} {units}); the default grid uses the narrowest, {width} {units}, on the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." / "The length compositions' bins of width {width} {units} lie on different grids (different offsets); the default grid follows the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." |
 
 ### 9.3 Verbs
 
@@ -1337,7 +1354,7 @@ Ids marked * were added by #239, ** by #241.
 
 | Id | Kind | Condition | Text |
 |---|---|---|---|
-| `setup_reference` | E | a table names an unknown fleet, index, pool, group, version or parameter | "`{table}` row {key} refers to {kind} '{name}', which does not exist." |
+| `setup_reference` | E | a table names an unknown fleet, index, pool, group, version, step or parameter; a `spawning` pool with no `recruitment` row (#241) | "`{table}` row {key} refers to {kind} '{name}', which does not exist." / "`spawning` pool '{pool}' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it." |
 | `setup_integer_code` | E | integer in an option column | "`{table}`${column} takes a name ({names}), not the integer code {code}." |
 | `setup_option` | E | unknown string in an option column (direct edit) | "`{table}`${column} is '{value}'; use {names}." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." |
@@ -1357,7 +1374,7 @@ Ids marked * were added by #239, ** by #241.
 | `setup_duplicate` | E | duplicated key in a structure table (#241) | "`{table}` has {n} rows with the same {key columns} (first: {row})." |
 | `setup_version_overlap` | E | two partition groups give one partition different versions at a step (#241) | "{quantity} of '{target}' has two versions in {year} for partition '{partition}' (groups overlap); give one version per partition and step." |
 | `setup_partition_group` | E | group empty or partition unknown | "Partition group '{group}' {problem}." |
-| `setup_pool_share` | E | L or W shares do not sum to 1 | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." |
+| `setup_pool_share` | E | L or W shares do not sum to 1, or one is negative or missing (#241; W shares are per group) | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." / "Shares of {pool, group} '{name}' in `{table}` include a negative share ({x}); shares are numbers >= 0 that sum to 1." |
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
 | `setup_biology_interpolated` | M | switch of section 4.5 (from stage 5) | "{n} event times need biology; computing biology on the {grid} grid and interpolating (biology_timing = \"exact\" to keep exact versions)." |
 | `setup_units_converted` | M | observations with named units differ from the model's units (section 5.12; reserved for #243) | "Observations converted to the model's units ({model units}): {list of 'catch of {fleets}: {from} to {to} (x {factor})', '{type} bins of {fleets}: {from} to {to} (x {factor})'}." |

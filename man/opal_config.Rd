@@ -128,10 +128,12 @@ partition-specific versions are rows of \code{cfg$version_map}.
 
 \strong{Length bins.} The model's length bins are uniform, set by the settings
 \code{length_bin_start}, \code{length_bin_width} and \code{length_bin_count} (in
-\code{length_units}). By default they come from the length compositions: from
-the smallest lower edge, with the largest of the samples' most common bin
-widths on which every sample's bins of its most common width fall, to the
-largest upper edge (with a message). \code{length_bins} sets them instead.
+\code{length_units}). By default they come from the length compositions (with
+a message): the width is the largest of the samples' most common bin
+widths whose bins, in every sample, fall on one grid; the grid runs from
+its point at or below the smallest lower edge to the largest upper edge.
+An odd first or last bin does not shift the grid. \code{length_bins} sets the
+bins instead; \code{print()} shows them.
 Samples whose edges are off the grid are rebinned when the model is set
 up (by fractional overlap, with a message), or rejected when the setting
 \code{composition_require_aligned} is \code{TRUE}. Without length compositions no

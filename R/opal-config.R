@@ -161,10 +161,12 @@
 #'
 #' **Length bins.** The model's length bins are uniform, set by the settings
 #' `length_bin_start`, `length_bin_width` and `length_bin_count` (in
-#' `length_units`). By default they come from the length compositions: from
-#' the smallest lower edge, with the largest of the samples' most common bin
-#' widths on which every sample's bins of its most common width fall, to the
-#' largest upper edge (with a message). `length_bins` sets them instead.
+#' `length_units`). By default they come from the length compositions (with
+#' a message): the width is the largest of the samples' most common bin
+#' widths whose bins, in every sample, fall on one grid; the grid runs from
+#' its point at or below the smallest lower edge to the largest upper edge.
+#' An odd first or last bin does not shift the grid. `length_bins` sets the
+#' bins instead; `print()` shows them.
 #' Samples whose edges are off the grid are rebinned when the model is set
 #' up (by fractional overlap, with a message), or rejected when the setting
 #' `composition_require_aligned` is `TRUE`. Without length compositions no
@@ -719,6 +721,13 @@ print.opal_config <- function(x, ...) {
   cat(sprintf("Model units: lengths %s, masses %s, numbers %s (biomass %s)\n",
               setting("length_units"), setting("mass_units"), setting("count_units"),
               .opal_biomass_unit_name(setting("mass_units"), setting("count_units"))))
+  start <- setting("length_bin_start")
+  if (!is.null(start)) {
+    width <- setting("length_bin_width")
+    n_bin <- setting("length_bin_count")
+    cat(sprintf("Length bins: %s-%s %s by %s (%d)\n", format(start),
+                format(start + n_bin * width), setting("length_units"), format(width), n_bin))
+  }
   fleets <- x$data$fleets
   cat(sprintf("Data: %s, %s, %s, %s\n", count(nrow(fleets), "fleet"),
               count(nrow(x$data$catch), "catch row"),
