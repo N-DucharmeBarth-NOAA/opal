@@ -388,7 +388,7 @@ One row per scalar setting. `target` is NA for a global setting.
 | `first_year`, `last_year` | int | data range | |
 | `first_catch_step` | int | 1 | a step (0.2.0 `first_yr_catch`) |
 | `catch_method` | chr | what the engine runs (section 5.13; `config_catch_method_default`) | `"harvest_rate"`, `"pope"`, `"continuous"` |
-| `newton_steps` | int | 3 | `>= 1` |
+| `catch_newton_steps` | int | 3 | `>= 1` (Newton steps of the continuous-F catch solver, stage 10) |
 | `f_cap` | dbl | 2 (prototype value; set at stage 10) | `> 0` |
 | `catch_penalty_cv` | dbl | 0.05 (prototype value; set at stage 10) | `> 0` |
 | `catch_spread_warning` | dbl | 1/6 | `> 0` |
@@ -579,19 +579,24 @@ fixed biology vectors (fixed inputs belong in the configuration, invariant 8).
 | `index` | int | yes | no | 1 | Element: age class, length bin, step, or form slot |
 | `init` | dbl | | no | | Value in the table unit (section 5.12) |
 | `transform` | chr | | no | from section 5.12 | Estimation transform: `"none"` or `"log"`; fixed per parameter in stage 1a (`setup_transform`) |
-| `lower`, `upper` | dbl | | no | 0.2.0's `get_bounds()` values, else `-Inf`, `Inf` | Bounds in the table unit |
+| `lower`, `upper` | dbl | | no | 0.2.0's `get_bounds()` values converted to table units, else unbounded (`-Inf`, `Inf`; `0`, `Inf` for a log-transformed parameter) | Bounds in the table unit |
 | `estimate` | lgl | | no | FALSE | Estimated? |
 | `share` | chr | | yes | NA | Elements with the same non-NA `share` within a (`quantity`, `parameter`) are one estimated parameter (0.2.0's map levels); NA = its own |
 | `phase` | int | | yes | NA (= 1) | First phase in which the element is free (cumulative form) |
 | `random` | lgl | | no | FALSE | Integrated out as a random effect |
 | `prior` | chr | | no | `"none"` | `"none"`, `"normal"`, `"lognormal"`, `"student"`, `"beta"` |
-| `prior_par1`, `prior_par2` | dbl | | yes | NA | Prior parameters in the table unit (normal: mean, SD; lognormal: median, SD of log) |
+| `prior_par1`, `prior_par2` | dbl | | yes | NA | Prior parameters in the table unit (normal: mean, SD; lognormal: median, SD of log; student: location, scale, 3 df, as 0.2.0's `dt2()`; beta: mean, precision, as 0.2.0's `dbeta2()`) |
 | `prior_lambda` | dbl | | no | 1 | Prior weight |
+| `origin` | chr | | no | | `"default"`, `"data"`, `"preset"`, `"user"` (informational, as in `timing`) |
 
 Keying rule: rows of a versioned quantity (selectivity, catchability,
 growth, stock-recruit, ...) carry `version` and `target = NA`, so mirrored
 targets share the rows of one version; `target` is used only by
-`initial_f` and the composition dispersion parameters (unversioned in 1a).
+`initial_f` (fleet), the index observation terms (`index_creep`,
+`index_extra_sd`, `index_hyperstability`; index) and the composition
+dispersion parameters (fleet), all unversioned. The index observation terms
+describe the series, not q, so varying catchability (e.g. by season) does
+not multiply them (#240).
 
 Setup converts `init`, bounds and priors to the engine scale with the
 parameter's conversion (section 5.12). For a log-transformed parameter, a
@@ -603,7 +608,31 @@ log-transformed parameters are rejected (`setup_prior`).
 `opal_config()` and `opal_from_legacy()` write the bounds that run, so they
 are visible (principle 1): the source's bounds if given, else 0.2.0's
 `get_bounds()` rules; the adapter passes as `opal_obj(bounds)` only elements
-whose bounds are not `-Inf`/`Inf`.
+whose bounds are not `-Inf`/`Inf` on the engine scale. 0.2.0's bounds and the
+bundled models' values and priors convert to table units and back bit for
+bit (#240's tests).
+
+**Defaults from `opal_config()`** (#240; `R/config-parameters.R`), every row
+for group `"all"` with origin `"default"` (structural defaults; rows whose
+values #246 derives from the data take `"data"`):
+
+| Rows | `quantity` / `parameter` | Key | `init` | `estimate` |
+|---|---|---|---|---|
+| per index series | `catchability` / `catchability` | version = index | 1 | TRUE |
+| | `index_observation` / `index_creep`, `index_extra_sd`, `index_hyperstability` | target = index | 0, 0, 1 | FALSE |
+| per step | `recruitment_deviation` / `recruitment_deviation` | index = step | 0 | TRUE |
+| | `recruitment_deviation` / `recruitment_bias_adjustment` | index = step | 1 | FALSE |
+
+Bounds as above (catchability 0.001-10, deviations -5 to 5).
+`index_extra_sd` 0 (no added variance) is its lower bound and `-Inf` on the
+engine scale: an estimated element needs a positive `init` (`opal_setup()`
+rejects a non-finite engine start, #243). Composition dispersion rows
+(`length_comp_theta`, `weight_comp_theta`, per fleet) exist only where the
+fleet's distribution uses them (Dirichlet, Dirichlet-multinomial): none by
+default; `weights(distribution = )` adds or removes them (#244). Stock-recruitment, biology, growth and selectivity rows
+are written by `biology()` and the data-derived defaults (#246), with
+selectivity's forms from `versions` (#241); `initial_f` and
+`initial_deviation` by `initial_state()` (#244).
 
 **`share` and mirrors.** `share` exists for 0.2.0 map levels (imports keep
 them). From stage 1b, `share` is only for elements within one version;
@@ -611,27 +640,42 @@ mirrors between targets go through `version_map` (`mirror()`).
 
 ### 5.10 `likelihood`
 
-One row per data component and target (DESIGN.md §9: weights here, prior
+One row per data component, target and partition group (DESIGN.md §9: weights here, prior
 lambdas in `parameters`).
 
 | Column | Type | Key | NA | Default | Meaning |
 |---|---|---|---|---|---|
 | `component` | chr | yes | no | | `"index"`, `"length_composition"`, `"weight_composition"`, `"recruitment"`, `"initial_recruitment"`, `"prior"`, `"penalty"` (`"catch"` reserved for catch with error) |
 | `target` | chr | yes | yes | | Index (index), fleet (compositions); NA for scalar components |
+| `group` | chr | yes | no | `"all"` | Partition group whose data the row covers (e.g. one sex's compositions of a fleet; #240, so partitions need no layout change) |
 | `use` | lgl | | no | TRUE | FALSE leaves the target's data out of the likelihood |
 | `lambda` | dbl | | no | 1 | Likelihood weight, `>= 0` |
 | `distribution` | chr | | yes | index `"lognormal"`; compositions `"multinomial"` | Section 7.1 |
 | `var_adjust` | dbl | | yes | 1 | Compositions: effective n = min(n, `n_cap`) / `var_adjust` |
 | `n_cap` | dbl | | yes | NA | Cap on n before `var_adjust` |
 | `add_to_comp` | dbl | | yes | `1e-8` | Robustifying constant added to proportions |
-| `min_size`, `max_size` | dbl | | yes | grid ends | Lower edges of the first and last model bins kept; observations outside are pooled or dropped per `tails` |
-| `tails` | chr | | yes | `"accumulate"` | `"accumulate"` or `"truncate"` |
+| `min_size`, `max_size` | dbl | | yes | grid ends | Lower edges of the first and last model bins kept; observed counts outside them are pooled into those end bins |
+| `tails` | chr | | yes | `"accumulate"` | Predicted proportions outside `min_size`/`max_size`: `"accumulate"` adds them to the end bins, `"truncate"` drops them (observations are pooled either way) |
 | `form` | chr | | yes | `"auto"` | Fishery compositions: `"auto"` (catch-weighted when several pulses or continuous F, else snapshot), `"snapshot"`, `"catch_weighted"` |
 | `length_time` | chr | | yes | `"observation"` | `"observation"` or `"pulse"` |
+| `origin` | chr | | no | | `"default"`, `"data"`, `"preset"`, `"user"` (informational, as in `timing`) |
 
 0.2.0 takes one value per composition component for `distribution`,
 `n_cap`, `add_to_comp` and `tails`; unequal values within a component are
 rejected on this engine (`setup_likelihood`).
+
+`min_size` and `max_size` NA mean the ends of the model's grid (bins are
+not dropped or pooled), so a default row holds when the grid changes.
+
+**Defaults from `opal_config()`** (#240; `R/config-likelihood.R`): one row
+per index series (`"lognormal"`), one per fleet with length compositions and
+one per fleet with weight compositions (fleets in `fleets` order;
+`"multinomial"`, `var_adjust` 1, `n_cap` NA, `add_to_comp` `1e-8`,
+`min_size`/`max_size` NA, `"accumulate"`, `"auto"`, `"observation"`), and
+one row each for `"recruitment"`, `"initial_recruitment"`, `"prior"` and
+`"penalty"` (target NA, composition columns NA); every row group `"all"`,
+`use = TRUE`, `lambda = 1`, origin `"default"`. Columns that do not apply to a component (composition options
+on index and scalar rows; `distribution` on scalar rows) are NA.
 
 ### 5.11 `outputs`
 
@@ -665,7 +709,7 @@ element's `index` is the model length bin.
 | | `initial_bias_adjustment` | proportion | unchanged (`init_bias_adj_a`) |
 | | `initial_depletion` | proportion of unfished | `log` (stage 9) |
 | `catchability` | `catchability` | q relative to the index's centred prediction (0.2.0 centres log predictions per index; this unit changes when the engine stops centring) | `log` (`log_cpue_q`) |
-| | `index_creep` | increment of the multiplier per row of the index, in time order (0.2.0) | unchanged (`cpue_creep`) |
+| `index_observation` | `index_creep` | increment of the multiplier per row of the index, in time order (0.2.0) | unchanged (`cpue_creep`) |
 | | `index_extra_sd` | SD added in quadrature to `sd_log` (0 = none) | `log` (`log_cpue_tau`; 0 -> `-Inf`) |
 | | `index_hyperstability` | exponent on vulnerable numbers | `log` (`log_cpue_omega`) |
 | `composition_dispersion` | `length_comp_theta`, `weight_comp_theta` | Dirichlet(-multinomial) dispersion | `log` (`log_lf_tau`, `log_wf_tau`) |
@@ -797,8 +841,9 @@ opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
   dimensions.
 * `opal_config()`: `dt = NULL` uses 1 with a message; `catch_method = NULL`
   uses the default the engine runs (section 5.13). Writes every table of
-  section 5 with defaults; the `parameters` defaults are #246's rules
-  (initial values derived from the data and `biology`). Given an
+  section 5 with defaults; the `parameters` and `likelihood` defaults from
+  the data's structure are #240's (sections 5.9, 5.10), the values derived
+  from the data and `biology` #246's rules. Given an
   `opal_config` as `data` (and no other arguments), it validates the
   structure and returns it unchanged (`identical()`), the round trip of
   #239.
@@ -832,7 +877,7 @@ opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
 | `partition()` | `partition(cfg, sex = NULL, areas = NULL, morphs = NULL)` | `partitions` (product of the levels), `partition_groups` (one group per level) |
 | `move()` | `move(cfg, from, to, fraction = 1, by = NULL)` | `timing` (`process = "movement"`), `versions`/`version_map` (`quantity = "movement"`), `parameters` (movement rates) |
 | `spawning()` | `spawning(cfg, pool = "stock", group = "all", fraction = NULL, output = "spawning_potential", share = 1)` | `spawning` rows of (`group`, `pool`); `timing` spawning row if `fraction` given |
-| `weights()` | `weights(object, component, target = NULL, lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL)` | `likelihood` columns given, for (`component`, `target`) |
+| `weights()` | `weights(object, component, target = NULL, group = "all", lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL)` | `likelihood` columns given, for (`component`, `target`, `group`); a composition `distribution` that needs dispersion (Dirichlet, Dirichlet-multinomial) adds the fleet's `length_comp_theta`/`weight_comp_theta` row (`init` 1, fixed) if absent, and one that does not removes it |
 | `priors()` | `priors(cfg, parameter, target = NULL, version = NULL, prior, par1, par2, lambda = 1, index = NULL)` | `parameters` prior columns of the matched rows |
 
 `weights()` is the S3 method `weights.opal_config()` of `stats::weights()`,
@@ -892,6 +937,7 @@ Versioned quantities have `versions`/`version_map` rows and their
 | `stock_recruit` | yes (per pool) | `"beverton_holt"` | |
 | `recruitment_deviation` | no | `"vector"` | |
 | `initial_state` | no | `"vector"` | |
+| `index_observation` | no | `"vector"` | |
 | `composition_dispersion` | no | `"vector"` | |
 | `survival` | yes | `"none"`, deviations only (not scheduled) | |
 | `movement` | yes | `"matrix"` (stage 11b) | |
@@ -963,7 +1009,8 @@ the only place positions exist). Element order is R's vector order
 | 0.2.0 parameter | Models | `parameter` | `version` / `target` | `index` |
 |---|---|---|---|---|
 | `log_B0`, `log_h`, `log_sigma_r` | B O W Y | `B0`, `steepness`, `sigma_r` | version `"stock"` | 1 |
-| `log_cpue_q`, `cpue_creep`, `log_cpue_tau`, `log_cpue_omega` | B O W Y | `catchability`, `index_creep`, `index_extra_sd`, `index_hyperstability` | version = index | 1 (a single value recycled over indices is written per index; the record restores the length) |
+| `log_cpue_q` | B O W Y | `catchability` | version = index | 1 (a single value recycled over indices is written per index; the record restores the length) |
+| `cpue_creep`, `log_cpue_tau`, `log_cpue_omega` | B O W Y | `index_creep`, `index_extra_sd`, `index_hyperstability` (quantity `index_observation`) | target = index | 1 (recycled as `log_cpue_q`) |
 | `log_lf_tau`, `log_wf_tau` | B O Y; B | `length_comp_theta`, `weight_comp_theta` | target = fleet | 1 |
 | `rdev_y` | B O W Y | `recruitment_deviation` | | step |
 | `init_rdev_a` | O Y | `initial_deviation` | | age class |
@@ -976,7 +1023,9 @@ the only place positions exist). Element order is R's vector order
 **Map, bounds, random, phases**: from `estimate`, `share`, `lower`/`upper`,
 `random`, `phase` and `phases` (section 8.2). The adapter writes
 `map[[name]] <- factor(share_or_NA, levels = <recorded levels, else
-first-appearance order>)` for each parameter with a recorded map entry or
+numeric order when every label is a whole number, as in 0.2.0's maps, else
+first-appearance order>)` (first-appearance order would reorder `par_sel`'s
+levels in `opakapaka` and `io_yft`, and with them `obj$par`) for each parameter with a recorded map entry or
 any fixed or shared element.
 
 **Dimensions and time**
@@ -1094,7 +1143,11 @@ list and map have no recompute exception.
 
 ## 9. Setup-message catalogue
 
-Every message is triggered by a test (stage 1a key test). Kinds: E error,
+Every message is triggered by a test (stage 1a key test), except those
+marked "from stage n", which cannot fire on the 1a engine
+(`config_catch_pulse_month`, `config_catch_spread` from stage 6,
+`setup_biology_interpolated` from stage 5); they are tested with the stage
+that raises them. Kinds: E error,
 W warning, M message. Text uses `{...}` for values; messages name tables,
 rows, fleets and indices, never array positions.
 
@@ -1215,7 +1268,7 @@ Ids marked * were added by #239.
 | `setup_partition_group` | E | group empty or partition unknown | "Partition group '{group}' {problem}." |
 | `setup_pool_share` | E | L or W shares do not sum to 1 | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." |
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
-| `setup_biology_interpolated` | M | switch of section 4.5 | "{n} event times need biology; computing biology on the {grid} grid and interpolating (biology_timing = \"exact\" to keep exact versions)." |
+| `setup_biology_interpolated` | M | switch of section 4.5 (from stage 5) | "{n} event times need biology; computing biology on the {grid} grid and interpolating (biology_timing = \"exact\" to keep exact versions)." |
 | `setup_units_converted` | M | observations with named units differ from the model's units (section 5.12; reserved for #243) | "Observations converted to the model's units ({model units}): {list of 'catch of {fleets}: {from} to {to} (x {factor})', '{type} bins of {fleets}: {from} to {to} (x {factor})'}." |
 | `setup_legacy_recomputed` | M | parameter, composition or grid rows changed since `opal_from_legacy()` | "{what} changed since import: the engine's {what} inputs are recomputed from the tables." |
 
@@ -1275,6 +1328,10 @@ All E, text "{what} is not available on this engine until stage {n}
    computed from `first_year`, `dt` and `year_start_month`. Should setup
    check each split row's step against its `year`, `month` and `season`
    after those settings change, and rebuild or reject the stale rows?
+5. **Unit of `index_creep`** (#240). As in 0.2.0, creep is an increment per
+   row of the index in time order, so its meaning changes with the series'
+   row frequency (quarterly or annual). A fishery-term unit (per year) is a
+   question for a later stage.
 
 ## 11. Issues implementing this specification
 

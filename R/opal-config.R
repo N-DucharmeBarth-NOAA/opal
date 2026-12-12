@@ -5,7 +5,7 @@
 # settings and the configuration tables of section 5. #239 writes the
 # calendar, the settings and the data-determined rows of `timing` (catch
 # shares and observation times); the other tables are slots with their
-# columns, filled by #240 (parameters, likelihood, phases) and #241
+# columns, filled by #240 (parameters, likelihood; phases stays empty) and #241
 # (timing's process rows, versions, version_map, recruitment, spawning,
 # partitions, outputs).
 
@@ -31,11 +31,11 @@
                  group = "chr", index = "int", init = "dbl", transform = "chr",
                  lower = "dbl", upper = "dbl", estimate = "lgl", share = "chr",
                  phase = "int", random = "lgl", prior = "chr", prior_par1 = "dbl",
-                 prior_par2 = "dbl", prior_lambda = "dbl"),
-  likelihood = c(component = "chr", target = "chr", use = "lgl", lambda = "dbl",
+                 prior_par2 = "dbl", prior_lambda = "dbl", origin = "chr"),
+  likelihood = c(component = "chr", target = "chr", group = "chr", use = "lgl", lambda = "dbl",
                  distribution = "chr", var_adjust = "dbl", n_cap = "dbl",
                  add_to_comp = "dbl", min_size = "dbl", max_size = "dbl", tails = "chr",
-                 form = "chr", length_time = "chr"),
+                 form = "chr", length_time = "chr", origin = "chr"),
   outputs = c(quantity = "chr", adreport = "lgl", by_partition = "lgl"),
   phases = c(phase = "int", quantity = "chr", parameter = "chr", version = "chr",
              target = "chr", group = "chr", index = "int", free = "lgl"))
@@ -54,7 +54,7 @@
   first_catch_step = list(type = "int", write = TRUE, global = TRUE),
   catch_method = list(type = "chr", write = TRUE, global = TRUE,
                       options = c("harvest_rate", "pope", "continuous")),
-  newton_steps = list(type = "int", write = TRUE),
+  catch_newton_steps = list(type = "int", write = TRUE),
   f_cap = list(type = "dbl", write = TRUE),
   catch_penalty_cv = list(type = "dbl", write = TRUE),
   catch_spread_warning = list(type = "dbl", write = TRUE),
@@ -136,9 +136,14 @@
 #' the engine. The other two are kept in the configuration (with a message
 #' naming the stage that adds them).
 #'
-#' The tables for parameters, likelihood weights, phases, versions,
-#' recruitment, spawning, partitions and outputs are present with their
-#' columns and no rows; they are filled in later versions.
+#' **Parameters and likelihood.** `cfg$parameters` holds every estimated or
+#' fixed numeric input with its value, bounds, phase and prior, and
+#' `cfg$likelihood` the weight and options of each data set; both start with
+#' defaults from the data (see [opal_config_parameters] and
+#' [opal_config_likelihood]). `cfg$phases` is empty by default.
+#'
+#' The tables for versions, recruitment, spawning, partitions and outputs are
+#' present with their columns and no rows; they are filled in later versions.
 #'
 #' Messages and errors are conditions with classes `opal_<id>` and
 #' `opal_condition` (see [opal_data()]), for example
@@ -163,7 +168,7 @@
 #'   `partitions`, `partition_groups`, `timing`, `versions`, `version_map`,
 #'   `recruitment`, `spawning`, `parameters`, `likelihood`, `outputs` and
 #'   `phases`, each a data frame (except `data`).
-#' @seealso [opal_data()]
+#' @seealso [opal_data()], [opal_config_parameters], [opal_config_likelihood]
 #' @examples
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
@@ -218,7 +223,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   values <- list(
     preset = preset, dt = dt, year_start_month = year_start_month, first_year = years[1],
     last_year = years[2], first_catch_step = 1L, catch_method = catch_method,
-    newton_steps = 3L, f_cap = 2, catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6,
+    catch_newton_steps = 3L, f_cap = 2, catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6,
     biology_timing = "auto", biology_grid_months = 1L, min_age = dt,
     length_units = "cm", mass_units = "kg", count_units = "1000s",
     composition_allow_misaligned = FALSE, growth_plus_group = "none",
@@ -232,6 +237,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   tables$calendar <- calendar
   tables$settings <- settings
   tables$timing <- timing
+  tables[c("parameters", "likelihood", "phases")] <- .opal_config_parameter_tables(data, calendar)
   structure(c(list(data = data), tables), class = c("opal_config", "list"))
 }
 

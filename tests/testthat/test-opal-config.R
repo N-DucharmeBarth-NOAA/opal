@@ -37,7 +37,7 @@ test_that("opal_config() builds every table with the spec's columns", {
     expect_identical(names(cfg[[table]]), names(.opal_config_schema[[table]]), info = table)
   }
   for (table in c("partitions", "partition_groups", "versions", "version_map", "recruitment",
-                  "spawning", "parameters", "likelihood", "outputs", "phases")) {
+                  "spawning", "outputs", "phases")) {
     expect_identical(nrow(cfg[[table]]), 0L, info = table)
   }
   expect_identical(.opal_setting(cfg, "dt"), 1)
@@ -48,6 +48,8 @@ test_that("opal_config() builds every table with the spec's columns", {
   expect_identical(.opal_setting(cfg, "mass_units"), "kg")
   expect_identical(.opal_setting(cfg, "count_units"), "1000s")
   expect_identical(.opal_setting(cfg, "min_age"), 1)
+  expect_identical(.opal_setting(cfg, "catch_newton_steps"), 3L)
+  expect_null(.opal_setting(cfg, "newton_steps"))
   expect_true(all(is.na(cfg$settings$target)))
   expect_identical(cfg$data, annual_data())
   expect_output(print(cfg), "model years 2001-2003, 1 step per year")

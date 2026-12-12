@@ -137,6 +137,8 @@ reference:
     desc: The model's calendar, settings and configuration tables, created from the data.
     contents:
       - opal_config
+      - opal_config_parameters
+      - opal_config_likelihood
   - title: Model inputs and diagnostics
     desc: Prepare data, configure parameters, and inspect the underlying RTMB model.
     contents:

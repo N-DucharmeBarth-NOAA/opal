@@ -102,9 +102,14 @@ these when the model is set up.
 the engine. The other two are kept in the configuration (with a message
 naming the stage that adds them).
 
-The tables for parameters, likelihood weights, phases, versions,
-recruitment, spawning, partitions and outputs are present with their
-columns and no rows; they are filled in later versions.
+\strong{Parameters and likelihood.} \code{cfg$parameters} holds every estimated or
+fixed numeric input with its value, bounds, phase and prior, and
+\code{cfg$likelihood} the weight and options of each data set; both start with
+defaults from the data (see \link{opal_config_parameters} and
+\link{opal_config_likelihood}). \code{cfg$phases} is empty by default.
+
+The tables for versions, recruitment, spawning, partitions and outputs are
+present with their columns and no rows; they are filled in later versions.
 
 Messages and errors are conditions with classes \verb{opal_<id>} and
 \code{opal_condition} (see \code{\link[=opal_data]{opal_data()}}), for example
@@ -126,5 +131,5 @@ head(cfg$timing)
 identical(opal_config(cfg), cfg)
 }
 \seealso{
-\code{\link[=opal_data]{opal_data()}}
+\code{\link[=opal_data]{opal_data()}}, \link{opal_config_parameters}, \link{opal_config_likelihood}
 }
