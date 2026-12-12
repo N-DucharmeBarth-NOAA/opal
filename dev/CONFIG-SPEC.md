@@ -175,6 +175,10 @@ The sex values are a closed set, `"female"`, `"male"` or NA, until sex
 partitions arrive (stage 11a); they do not follow the names of the
 `partitions` table.
 
+Bin edges are finite: whether the first and last bins are minus and plus
+groups is the likelihood's `tails` (section 5.10; under `"accumulate"` they
+absorb the predicted fish beyond them), not a data property.
+
 The sample size is the sum of `count` over the sample. Effective sample
 sizes, tail pooling, robustification and the likelihood are configuration
 (`likelihood`, section 5.10). Samples whose counts sum to zero are dropped
@@ -399,11 +403,11 @@ One row per scalar setting. `target` is NA for a global setting.
 | `length_units` | chr | `"cm"` | a length unit (section 3); the units of model lengths (growth, length bins) |
 | `mass_units` | chr | `"kg"` | a mass unit; the units of the length-weight relationship's output (weight at age, weight bins) |
 | `count_units` | chr | `"1000s"` | a count unit; the units of recruitment and numbers at age |
-| `length_bin_start`, `length_bin_width` | dbl | from data | `length_units`; width `> 0` |
-| `length_bin_count` | int | from data | `>= 1` |
-| `weight_bin_start`, `weight_bin_width`, `weight_bin_count` | dbl, dbl, int | from data (weight compositions only) | `mass_units` |
-| `length_edge_tol`, `weight_edge_tol` | dbl | `1e-8 *` the bin width | `>= 0` |
-| `composition_allow_misaligned` | lgl | FALSE | |
+| `length_bin_start`, `length_bin_width` | dbl | from data (below), or `opal_config(length_bins)` | `length_units`; width `> 0` |
+| `length_bin_count` | int | from data, or `opal_config(length_bins)` | `>= 1` |
+| `weight_bin_start`, `weight_bin_width`, `weight_bin_count` | dbl, dbl, int | legacy preset only (#242: 0.2.0's two-stage weight mapping) | `mass_units` |
+| `length_edge_tol`, `weight_edge_tol` | dbl | `1e-8 *` the bin width (written with the grid) | `>= 0` |
+| `composition_require_aligned` | lgl | FALSE (off-grid samples are rebinned) | |
 | `growth_plus_group` | chr | `"none"` | `"none"`, `"ss3_approximation"` |
 | `initial_state` | chr | `"equilibrium"` | `"equilibrium"`, `"equilibrium_catch"`, `"solve_initial_f"`, `"depletion"`, `"spin_up"` |
 | `prior_mapped_only` | lgl | FALSE | |
@@ -418,6 +422,51 @@ Global settings (`preset`, `dt`, `year_start_month`, `first_year`,
 no target: a row with one is `setup_setting` ("is a global setting; its
 target must be NA"). The model length and weight
 grids are uniform in 0.2.0, hence settings rather than a bin table.
+
+**The model length grid** (#241; bins design note,
+`orchestration/opal-milestone-1/prototypes/bins-mapping/report.md` in
+opal-sandbox). `opal_config()` writes `length_bin_start`,
+`length_bin_width`, `length_bin_count` and `length_edge_tol` from
+`length_bins = c(start = , width = , count = )` when given, else from the
+length compositions, with edges converted to `length_units`
+(`config_default_derived`):
+
+* start: the smallest lower edge;
+* width: each sample's most common bin width is a candidate; the width is
+  the largest candidate on which every sample's bins of its own most
+  common width fall. Other edges (an odd last bin, such as `io_yft_obs`'s
+  195-198 cm) do not decide the width; those samples are rebinned in setup.
+  When no candidate is common (cm and inch samples), the narrowest is used
+  (`config_bins_no_common_width`). `io_yft_obs` gives 10-205 cm by 5 cm,
+  epo-bet's 2 cm lengths with 10 cm size compositions 2 cm;
+* count: enough bins to reach the largest upper edge.
+
+Without length compositions no grid is written; `biology()` (#246) derives
+one from growth. A user grid is checked against the data in setup like the
+default (section 9.4). The grid is uniform in stage 1a. The 0.2.0 tape
+itself runs any edges (`opal_model()` reads only `len_lower`, `len_upper`
+and `len_mid`, and `get_pla()` takes any edges), but data preparation builds
+a uniform grid and length selectivity is scaled by the mean and SD of
+`len_mid`, so a non-uniform grid changes what selectivity parameters mean.
+Explicit edges, if needed, are a later table (with a contract bump), the
+settings staying its uniform shorthand.
+
+**Composition bins onto the grid** (#241 rule, applied by `opal_setup()`,
+#243). Each sample's edges are converted to model units and compared with
+the grid edges. Edges within `length_edge_tol` of a grid edge are snapped
+to it. A sample on the grid maps by sums over whole model bins (the identity
+when its bins are the model's). Any other sample is rebinned by fractional
+overlap, uniform within a model bin (`setup_bins_rebinned`, listing the
+samples, the largest share of a model bin split off and the number of
+distinct mappings), or rejected when `composition_require_aligned = TRUE`
+(`setup_bins`). Length edges outside the grid are `setup_bins`. Weight
+samples map the length grid, converted by the length-weight relationship,
+straight onto their own weight edges (always fractional, no message); the
+`weight_bin_*` settings serve only the legacy preset's two-stage mapping.
+One mapping is built per distinct (type, edges in model units), whatever
+the fleet. Tail pooling (`min_size`, `max_size`) applies to every sample of
+the fleet and `tails` decides the plus and minus groups (section 5.10);
+data bin edges stay finite (section 3.4).
 
 **The model's units** are declared once, by `length_units`, `mass_units`
 and `count_units` (#239 holds them, written by `opal_config()` with the
@@ -453,6 +502,9 @@ length one in every current model.
 
 Group `"all"` always exists, holds every partition and cannot be redefined.
 Every table with a `group` column defaults it to `"all"`.
+
+Default (#241, both presets): one partition `"all"` (sex, area, morph and
+natal origin NA) and one `partition_groups` row (`"all"`, `"all"`).
 
 ### 5.4 `timing`
 
@@ -499,6 +551,11 @@ Catch rows with `value = 0` mean no catch (section 3.2). They set no model
 year and get no split, `timing` row or pulse. Within a target and step,
 rows are ordered by time.
 
+Spawning rows from `opal_config()` (#241): one per pool (target `"stock"`),
+`step = NA`, `fraction = 1` (the step boundary after ageing, section 4.4),
+`share` NA, origin `"default"` (`"preset"` under the legacy preset), after
+the data rows.
+
 ### 5.5 `versions`
 
 One row per version of a varying quantity (DESIGN.md §5.5).
@@ -516,6 +573,17 @@ Selectivity has two components (`selectivity_length`, `selectivity_age`),
 each with its own versions; `form = "none"` switches one off; both active
 multiply (stage 5).
 
+Default (#241, both presets): per fleet (fishery or survey), a
+`selectivity_length` version named after the fleet with form `"logistic"`
+and a `selectivity_age` version of the same name with form `"none"`; per
+index a `catchability` version named after the index, form `"estimated"`;
+per pool a `stock_recruit` version named after the pool, form
+`"beverton_holt"`. All with `basis` NA, `deviation = "none"`,
+`effect = "fixed"`. Growth, its variability, M, maturity, fecundity,
+weight, spawning potential, sex ratio and length-weight versions come from
+`biology()` (#246, version `"base"`, `version_map` target NA).
+`opal_from_legacy()` (#242) writes the source's forms.
+
 ### 5.6 `version_map`
 
 Which version applies to each target at each step, by partition group.
@@ -532,7 +600,17 @@ Patterns as rows: time-invariant (one row, `step = NA`), mirror (two targets,
 one version), blocks (rows per step range), seasons (rows per step by step
 in year), partition-specific (rows per group). Default: each fleet's
 selectivity is its own version; an index uses the selectivity version of its
-`fleet`; catchability one version per index.
+`fleet`; catchability one version per index; the stock-recruit version of
+each pool (target the pool). One row each, `step = NA`, `group = "all"`.
+
+Resolution (#241, `.opal_version_lookup()`): for a target, step and
+partition, a group's row for the step wins over the group's `step = NA`
+row; a group other than `"all"` wins over `"all"`; two such groups giving
+one partition different versions at a step is `setup_version_overlap`, and
+a step and partition with no version `setup_no_version`. Example (season
+pattern): `io_yft`'s quarterly catchability of its one `llcpue` series is
+four `catchability` versions and one `version_map` row per step, version
+by `step_in_year`.
 
 ### 5.7 `recruitment` (L)
 
@@ -549,7 +627,8 @@ One row per entry of the spawning-to-settlement link (DESIGN.md §5.4).
 
 Shares of a pool sum to 1 (across groups, sex ratio of recruits included).
 Settlement enters age class 1. Legacy preset (and both presets in stage
-1a): one row (`"stock"`, 0, 1, `"all"`, 1, `"per_step"`).
+1a): one row (`"stock"`, 0, 1, `"all"`, 1, `"per_step"`). A recruitment row's
+`pool` is a pool of `spawning`.
 
 ### 5.8 `spawning` (W)
 
@@ -562,7 +641,9 @@ Settlement enters age class 1. Legacy preset (and both presets in stage
 
 The spawning fraction is a `timing` row (`process = "spawning"`,
 `target = pool`). Each pool has its stock-recruit version
-(`quantity = "stock_recruit"`, `version` = pool).
+(`quantity = "stock_recruit"`, `version` = pool). The shares of a group sum
+to 1 over pools. Default (#241, both presets): one row (`"all"`,
+`"stock"`, `"spawning_potential"`, 1).
 
 ### 5.9 `parameters`
 
@@ -686,6 +767,8 @@ ADREPORTed quantities.
 | `quantity` | chr | yes | no | | `"spawning_biomass"`, `"dynamic_unfished_spawning_biomass"` (0.2.0's `spawning_biomass0_y`), `"static_depletion"`, `"dynamic_depletion"`, `"recruitment"`, `"numbers"` |
 | `adreport` | lgl | | no | TRUE for the first four, FALSE otherwise | ADREPORT it |
 | `by_partition` | lgl | | no | FALSE | Per partition (opt-in; cost grows with the reported count) |
+
+Default (#241, both presets): one row per quantity above, in that order.
 
 ### 5.12 Units: table values and engine scales
 
@@ -822,7 +905,8 @@ opal_data(fleets = NULL, catch = NULL, indices = NULL, compositions = NULL,
 opal_units(dimension = NULL)
 opal_config(data, dt = NULL, catch_method = NULL,
             preset = c("default", "legacy"), biology = NULL,
-            year_start_month = 1L, first_year = NULL, last_year = NULL)
+            year_start_month = 1L, first_year = NULL, last_year = NULL,
+            length_bins = NULL)
 biology(natural_mortality, growth, growth_cv, maturity, length_weight,
         steepness, sigma_r = 0.6, sex_ratio = NULL, n_age = NULL)
 opal_setup(cfg)
@@ -843,7 +927,9 @@ opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
   uses the default the engine runs (section 5.13). Writes every table of
   section 5 with defaults; the `parameters` and `likelihood` defaults from
   the data's structure are #240's (sections 5.9, 5.10), the values derived
-  from the data and `biology` #246's rules. Given an
+  from the data and `biology` #246's rules. `length_bins =
+  c(start = , width = , count = )` (in `length_units`) sets the model length
+  grid; `NULL` derives it from the length compositions (section 5.2). Given an
   `opal_config` as `data` (and no other arguments), it validates the
   structure and returns it unchanged (`identical()`), the round trip of
   #239.
@@ -1209,11 +1295,11 @@ followed by " (female)" or " (male)" for a sexed sample.
 
 ### 9.2 `opal_config()` and `biology()`
 
-Ids marked * were added by #239.
+Ids marked * were added by #239, ** by #241.
 
 | Id | Kind | Condition | Text |
 |---|---|---|---|
-| `config_argument` * | E | `data` not an `opal_data`; an `opal_config` given with other arguments; `biology` given before #246 | "opal_config(): `data` must be an opal_data object (see opal_data()), not {class}." / "opal_config(): give an opal_config object on its own, or the data and settings." / "opal_config(): `biology` is not used in this version; biological inputs arrive with biology()." |
+| `config_argument` * | E | `data` not an `opal_data`; an `opal_config` given with other arguments; `biology` given before #246; `length_bins` not a valid grid (#241) | "opal_config(): `data` must be an opal_data object (see opal_data()), not {class}." / "opal_config(): give an opal_config object on its own, or the data and settings." / "opal_config(): `biology` is not used in this version; biological inputs arrive with biology()." / "opal_config(): `length_bins` must be c(start = , width = , count = ) in the model's length units: a start >= 0, a width > 0 and a whole count >= 1." |
 | `config_calendar` * | E | `year_start_month`, `first_year` or `last_year` not one whole number in range, `first_year > last_year`, no data rows and no years given, or default years from the data outside 1-9999 | "opal_config(): `{name}` must be one whole number in {lower}-{upper}." / "opal_config(): first_year ({first}) is after last_year ({last})." / "opal_config(): the data have no rows; give first_year and last_year." / "opal_config(): the data reach model year {year}, outside 1-9999 (a season across the year end, or year_start_month); give first_year and last_year." |
 | `config_structure` * | E | an `opal_config` given to `opal_config()` has missing, extra or reordered tables, a table with other columns or types, or `data` not as `opal_data()` stores it | "An opal_config must be a list of the tables {tables}, in this order." / "`{table}` must be a data frame with columns {column (type), ...}." / "The configuration's `data` is not an opal_data object as opal_data() stores it; rebuild it with opal_data()." |
 | `config_catch_method_stage` * | M | `catch_method` `"pope"` or `"continuous"` | "catch_method \"{x}\" is not available on this engine until stage {n} ({title}); the configuration is kept and will run then (opal_setup() stops until then)." |
@@ -1231,7 +1317,8 @@ Ids marked * were added by #239.
 | `config_catch_pulse_month` | M | finer catch, one pulse (from stage 6; not raised while catch is at `f = 0`) | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
 | `config_catch_spread` | W | spread rule (section 4.3; from stage 6) | "One catch pulse summarises widely spread catch for {fleets} in {n} steps (spread SD > {x} of a step); consider monthly pulses or piecewise-constant F." |
 | `config_biology_missing` | E | biological input absent (#246) | "opal_config() needs {inputs} for a new stock; give them with biology()." |
-| `config_default_derived` | M | each data-derived default (#246) | "Defaults derived from the data: {list of parameter: rule}." |
+| `config_default_derived` | M | each data-derived default (#246; the length grid, #241) | "Defaults derived from the data: {list of parameter: rule}." Length grid: "Defaults derived from the data: length bins from {start} {units} (smallest lower edge), width {width} {units} (the bins of every length sample's most common width fall on it), {count} bins (to {top} {units}, the largest upper edge)." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
+| `config_bins_no_common_width` ** | M | the length samples' most common bin widths have no common grid (section 5.2) | "The length compositions have no common bin width (most common widths {widths} {units}); the default grid uses the narrowest, {width} {units}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." |
 
 ### 9.3 Verbs
 
@@ -1264,7 +1351,11 @@ Ids marked * were added by #239.
 | `setup_share_conflict` | E | elements sharing a level differ in estimate, bounds or transform | "Parameter '{parameter}' elements sharing '{share}' differ in {what}." |
 | `setup_prior` | E | prior parameters invalid for the type, or a type the parameter's transform cannot convert | "Prior on '{parameter}' is {type} with {problem}." |
 | `setup_likelihood` | E | composition options invalid (bins outside the grid, `var_adjust <= 0`), or unequal `distribution`, `n_cap`, `add_to_comp` or `tails` within a component on this engine | "Likelihood for {component} of '{target}': {problem}." |
-| `setup_bins` | E | data bins outside the model grid, or misaligned when not allowed | "{type} bins of '{fleet}' in {time} do not align with the model grid ({detail})." |
+| `setup_bins` | E | length bin edges outside the model grid; edges off the grid with `composition_require_aligned = TRUE`; a weight sample with no overlap with the converted grid (#241) | "{type} bins of '{fleet}' in {time} do not align with the model grid ({detail})." ({detail}: "edges 2 and 210 lie outside the grid, 10-205 cm" / "edge 198 is not on the grid of width 5 cm from 10; composition_require_aligned is TRUE" / "no overlap with the grid converted to weight, {lo}-{hi} kg") |
+| `setup_bins_rebinned` | M | length samples with edges off the grid, rebinned (#241; bins decision 2) | "{n} length samples of {fleets} have bin edges off the model grid (width {width} {units} from {start}) and are rebinned by fractional overlap, uniform within a model bin (first: {type} bins of '{fleet}' in {time}); largest share of a model bin split off: {share}. {m} distinct bin mappings in all. Set composition_require_aligned = TRUE to make this an error." |
+| `setup_bins_grid_short` | M | the top of the length grid is below the largest fish (L-infinity + 2 SD of the oldest age; needs growth, #243/#246) | "The model length grid ends at {top} {units}, below {length} {units} (mean length + 2 SD of the oldest age); length-at-age is renormalised over the grid (no plus bin). Extend the grid with opal_config(length_bins = )." |
+| `setup_duplicate` | E | duplicated key in a structure table (#241) | "`{table}` has {n} rows with the same {key columns} (first: {row})." |
+| `setup_version_overlap` | E | two partition groups give one partition different versions at a step (#241) | "{quantity} of '{target}' has two versions in {year} for partition '{partition}' (groups overlap); give one version per partition and step." |
 | `setup_partition_group` | E | group empty or partition unknown | "Partition group '{group}' {problem}." |
 | `setup_pool_share` | E | L or W shares do not sum to 1 | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." |
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
@@ -1332,6 +1423,13 @@ All E, text "{what} is not available on this engine until stage {n}
    row of the index in time order, so its meaning changes with the series'
    row frequency (quarterly or annual). A fishery-term unit (per year) is a
    question for a later stage.
+6. **Plus group of the model length grid** (#241; numerical change, stage
+   1b or later). 0.2.0 truncates each age's length distribution to the grid
+   and renormalises it (`get_pla()`), so fish beyond the grid are spread
+   over it rather than put in the last bin (SS3 puts them in the last bin).
+   Stage 1a keeps this (invariant 5) and warns when the grid ends below the
+   largest fish (`setup_bins_grid_short`). Should a later stage accumulate
+   the tails into the end bins? To be carried to DESIGN.md §11.
 
 ## 11. Issues implementing this specification
 
@@ -1341,7 +1439,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | #255 | named units in section 3 (`opal_units()`), their 9.1 messages; the model's unit settings (5.2) and observation-unit conversion (5.12) as text for #239 and #243 |
 | #239 | `calendar`, `settings` (including the model's units), `opal_config()` skeleton and round trip, `catch_method`, data-row timing and catch split shares in `timing`, consecutive seasons (3.5, 4.1-4.3, 5.1, 5.2, 5.13, 6.1) |
 | #240 | `parameters`, `likelihood`, `phases`, units (5.9, 5.10, 5.12, 5.14) |
-| #241 | `timing`, `versions`, `version_map`, `recruitment`, `spawning`, `partitions`, `outputs` (5.3-5.8, 5.11) |
+| #241 | `timing` (spawning rows), `versions`, `version_map`, `recruitment`, `spawning`, `partitions`, `outputs` (5.3-5.8, 5.11); the model length grid and the composition-bin mapping rule (5.2); `config_bins_no_common_width`, `setup_bins_rebinned`, `setup_duplicate`, `setup_version_overlap` |
 | #242 | `opal_from_legacy()`, legacy preset, adapter, messages 9.6 (section 8) |
 | #243 | `opal_setup()`, messages 9.4-9.5, observation-unit conversion (5.12) |
 | #244 | verbs (6.2), messages 9.3 |

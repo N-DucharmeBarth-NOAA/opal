@@ -13,7 +13,8 @@ opal_config(
   biology = NULL,
   year_start_month = 1L,
   first_year = NULL,
-  last_year = NULL
+  last_year = NULL,
+  length_bins = NULL
 )
 
 \method{print}{opal_config}(x, ...)
@@ -40,6 +41,9 @@ otherwise.}
 
 \item{first_year, last_year}{First and last model years; \code{NULL} for the
 range of the data. Data outside them are not used (with a warning).}
+
+\item{length_bins}{The model's length bins, \code{c(start = , width = , count = )} in the model's length units (\code{"cm"}); \code{NULL} derives them from the
+length compositions.}
 
 \item{x}{An \code{opal_config} object.}
 
@@ -108,8 +112,30 @@ fixed numeric input with its value, bounds, phase and prior, and
 defaults from the data (see \link{opal_config_parameters} and
 \link{opal_config_likelihood}). \code{cfg$phases} is empty by default.
 
-The tables for versions, recruitment, spawning, partitions and outputs are
-present with their columns and no rows; they are filled in later versions.
+\strong{Structure.} The defaults describe what this version of the engine runs:
+one partition (\code{cfg$partitions}, group \code{"all"} in
+\code{cfg$partition_groups}); one spawning pool, \code{"stock"}, fed by every fish
+(\code{cfg$spawning}), with spawning at the step boundary after ageing
+(\code{fraction = 1}, a \code{"spawning"} row of \code{cfg$timing}) and its recruits
+settling at that boundary in age class 1 (\code{cfg$recruitment}); one version
+per fleet of length selectivity (\code{"logistic"}) and of age selectivity
+(\code{"none"}, switched off), one catchability version per index and one
+stock-recruit version per pool (\code{cfg$versions}), each applying to its
+fleet, index or pool at every step (\code{cfg$version_map}; an index uses the
+selectivity of its fleet); and the four quantities opal 0.2.0 reports with
+standard errors (\code{cfg$outputs}). Blocks, seasons, mirrors and
+partition-specific versions are rows of \code{cfg$version_map}.
+
+\strong{Length bins.} The model's length bins are uniform, set by the settings
+\code{length_bin_start}, \code{length_bin_width} and \code{length_bin_count} (in
+\code{length_units}). By default they come from the length compositions: from
+the smallest lower edge, with the largest of the samples' most common bin
+widths on which every sample's bins of its most common width fall, to the
+largest upper edge (with a message). \code{length_bins} sets them instead.
+Samples whose edges are off the grid are rebinned when the model is set
+up (by fractional overlap, with a message), or rejected when the setting
+\code{composition_require_aligned} is \code{TRUE}. Without length compositions no
+grid is written.
 
 Messages and errors are conditions with classes \verb{opal_<id>} and
 \code{opal_condition} (see \code{\link[=opal_data]{opal_data()}}), for example
