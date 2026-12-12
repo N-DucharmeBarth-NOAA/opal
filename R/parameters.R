@@ -24,11 +24,29 @@
 #'       of the modeled ages, \code{(1 + n_age) / 2 + growth_age_offset}).
 #'   }
 #'
+#'   Under \code{growth_model = "cessation"}, \code{A2 > A1} and
+#'   \code{L2 > L1} are required for the \code{log_rmax} start; otherwise
+#'   \code{get_parameters()} stops, and the parameter list must be supplied
+#'   with \code{log_rmax} set explicitly.
+#'
 #'   If \code{data$growth_sd_model = "sd"} (see \code{\link{get_sd_at_age}}),
 #'   adds \code{log_SD1} and \code{log_SD2}, the log SDs of length-at-age at
-#'   the reference lengths, initialized at \code{log_CV1 + log_L1} and
-#'   \code{log_CV2 + log_L2} (the SDs implied by the CVs). \code{log_CV1}
-#'   and \code{log_CV2} are then unused.
+#'   the reference lengths, initialized at the SDs implied by the CVs:
+#'   \code{log_CV1 + log(L_ref1)} and \code{log_CV2 + log(L_ref2)}. The
+#'   reference lengths are those \code{\link{opal_model}} uses: \code{L1}
+#'   and \code{L2}, or under \code{growth_model = "cessation"} the starting
+#'   cessation curve at ages \code{A1} and \code{A2}. \code{log_CV1} and
+#'   \code{log_CV2} are then unused.
+#'
+#'   Under \code{growth_model = "cessation"} with \code{"sd"},
+#'   \code{log_SD1} and \code{log_SD2} are absolute SDs (length units) at
+#'   the curve's lengths at \code{A1} and \code{A2}. \code{\link{get_map}}
+#'   fixes them while the cessation curve is estimated, so their CV-implied
+#'   defaults come from the starting curve, and the implied CV at \code{A1}
+#'   and \code{A2} drifts as the fitted curve moves (as with SS3's
+#'   \code{CV_Growth_Pattern = 2}). To keep the CV relative to the fitted
+#'   curve, use \code{growth_sd_model = "cv"} or estimate \code{log_SD1} and
+#'   \code{log_SD2} (remove them from the map).
 #'
 #' @return A \code{list} of initial parameter values.
 #' @export
@@ -52,16 +70,46 @@ get_parameters <- function(data = NULL, model = NULL) {
     L1 <- exp(parameters$log_L1)
     L2 <- exp(parameters$log_L2)
     age_offset <- if (is.null(data$growth_age_offset)) 0 else data$growth_age_offset
+    rmax <- (L2 - L1) / (data$A2 - data$A1)
+    if (length(rmax) != 1L || !is.finite(rmax) || rmax <= 0) {
+      ages_ok <- length(data$A1) == 1L && length(data$A2) == 1L &&
+        is.finite(data$A2 - data$A1) && data$A2 > data$A1
+      stop("Cessation growth needs ",
+           if (ages_ok) "`L2` > `L1`" else "`A2` > `A1`",
+           " to initialize `log_rmax` = log((L2 - L1) / (A2 - A1)); got A1 = ",
+           .format_growth_input(data$A1), ", A2 = ", .format_growth_input(data$A2),
+           ", L1 = ", format(L1), ", L2 = ", format(L2), ". ",
+           if (ages_ok) "Correct `log_L1` and `log_L2`" else "Correct `A1` and `A2`",
+           ", or supply the parameter list with `log_rmax` set explicitly ",
+           "(e.g. `opal_obj(data, parameters)`).", call. = FALSE)
+    }
     parameters$log_L0 <- parameters$log_L1
-    parameters$log_rmax <- log((L2 - L1) / (data$A2 - data$A1))
+    parameters$log_rmax <- log(rmax)
     parameters$log_k_gc <- 0
     parameters$t50_gc <- (1 + data$n_age) / 2 + age_offset
   }
   if (identical(data$growth_sd_model, "sd")) {
-    parameters$log_SD1 <- parameters$log_CV1 + parameters$log_L1
-    parameters$log_SD2 <- parameters$log_CV2 + parameters$log_L2
+    # SDs implied by the CVs at the reference lengths opal_model() uses: L1
+    # and L2, or under cessation the starting curve at A1 and A2 (which must
+    # then be modeled ages).
+    log_L_ref <- c(parameters$log_L1, parameters$log_L2)
+    if (identical(growth_model, "cessation")) {
+      mu_a <- get_growth(
+        data$n_age, data$A1, data$A2, growth_model = "cessation",
+        L0 = exp(parameters$log_L0), log_rmax = parameters$log_rmax,
+        log_k_gc = parameters$log_k_gc, t50 = parameters$t50_gc,
+        age_offset = age_offset
+      )
+      log_L_ref <- log(mu_a[c(data$A1, data$A2)])
+    }
+    parameters$log_SD1 <- parameters$log_CV1 + log_L_ref[1]
+    parameters$log_SD2 <- parameters$log_CV2 + log_L_ref[2]
   }
   parameters
+}
+
+.format_growth_input <- function(x) {
+  if (length(x) == 1L) format(x) else paste0("<length ", length(x), ">")
 }
 
 .match_selectivity_age_indices <- function(target_ages, source_ages) {
