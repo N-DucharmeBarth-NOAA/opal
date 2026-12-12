@@ -47,6 +47,12 @@ opal_attach_fit(
   record timings, gradients or multi-start results the same way instead
   of in provenance metadata. Diagnostics are not part of the fit
   identity.
+  [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
+  and
+  [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.md)
+  read `optimisation$elapsed` as `list(build, passes, total)` (seconds);
+  a single number counts as the total, and any other shape reads as
+  `NA`.
 
 ## Value
 

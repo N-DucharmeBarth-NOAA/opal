@@ -61,7 +61,15 @@ opal_obj(
 
 - makeadfun_args:
 
-  Additional portable arguments for `RTMB::MakeADFun()`.
+  Additional portable arguments for `RTMB::MakeADFun()`. `func`,
+  `parameters`, `map`, `random` and `silent` are set by opal and cannot
+  be supplied, abbreviated or not. `intern`, `integrate`, `profile` and
+  `ADreport` are not supported (they change the parameter layout or move
+  the Laplace approximation into C++, which fitting and checking do not
+  expect): setting one to anything but its default (`intern = FALSE`,
+  `ADreport = FALSE`, `integrate = NULL`, `profile = NULL`) is an error,
+  while the defaults are accepted. Argument names are matched as
+  `RTMB::MakeADFun()` matches them, so abbreviations are checked too.
 
 - metadata:
 

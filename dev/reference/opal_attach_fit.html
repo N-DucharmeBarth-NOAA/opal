@@ -97,7 +97,9 @@ stores none. <code><a href="opal_fit.html">opal_fit()</a></code> stores its reco
 (<code>n_passes</code>, <code>passes</code> and, when they apply, <code>start</code> and <code>newton</code>);
 custom-optimiser workflows can record timings, gradients or multi-start
 results the same way instead of in provenance metadata. Diagnostics are
-not part of the fit identity.</p></dd>
+not part of the fit identity. <code><a href="opal_compare.html">opal_compare()</a></code> and <code><a href="opal_phase_records.html">opal_phase_records()</a></code>
+read <code>optimisation$elapsed</code> as <code>list(build, passes, total)</code> (seconds);
+a single number counts as the total, and any other shape reads as <code>NA</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
