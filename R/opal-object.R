@@ -428,10 +428,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
           .opal_expand_parameter_names(names(object$par)))) {
       stop("Rebuilt active parameter layout differs.", call. = FALSE)
     }
-    value <- object$fn(object$par)
-    if (!is.finite(value) || any(!is.finite(object$gr(object$par)))) {
-      stop("Initial objective or gradient is not finite.", call. = FALSE)
-    }
+    value <- .opal_runtime_start_check(object)
     if (!is.null(x$build) &&
         !isTRUE(all.equal(as.numeric(value), x$build$objective, tolerance = 1e-6))) {
       stop("Rebuilt initial objective differs from the saved build.", call. = FALSE)
@@ -465,6 +462,75 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   env$value.best <- Inf
   invisible(object)
+}
+
+# The start check of an unfitted runtime (#267): the objective and gradient at
+# the start must be finite. Returns the objective.
+#
+# With random effects each is a Laplace evaluation, and TMB's MakeADFun() code
+# (which RTMB uses) catches every error of the inner optimisation (a Newton dropout, or an allocation failure
+# while the random-effect Hessian is taped on first use) and returns NaN. The
+# check therefore tapes that Hessian itself, so an error there is reported as
+# such, retries a failed attempt once from the configured random effects after
+# a garbage collection (which frees the tapes of unreferenced runtimes, memory
+# R's own collector does not see), and reports a failure that remains with the
+# inner optimiser's message. Fixed-effect runtimes are checked as before.
+.opal_runtime_start_check <- function(object) {
+  if (!length(object$env$random)) {
+    value <- object$fn(object$par)
+    if (!is.finite(value) || any(!is.finite(object$gr(object$par)))) {
+      stop("Initial objective or gradient is not finite.", call. = FALSE)
+    }
+    return(value)
+  }
+  attempt <- .opal_runtime_start_value(object)
+  if (!isTRUE(attempt$ok)) {
+    gc(verbose = FALSE)
+    .opal_runtime_reset_random(object)
+    attempt <- .opal_runtime_start_value(object)
+  }
+  if (isTRUE(attempt$ok)) return(attempt$value)
+  effects <- paste(unique(names(object$env$par[object$env$random])), collapse = ", ")
+  if (identical(attempt$stage, "hessian")) {
+    stop("Taping the Hessian of the random effects (", effects, ") failed, ",
+         "twice: ", attempt$error, "\nThis is usually a lack of memory.",
+         call. = FALSE)
+  }
+  stop("Initial objective or gradient is not finite: the inner optimisation ",
+       "over the random effects (", effects, ") failed at the starting values, ",
+       "twice", if (nzchar(attempt$error)) paste0(" (", attempt$error, ")"),
+       ".\nStart from other values of the random effects or their ",
+       "hyperparameters, e.g. the estimates of a fit with the random effects ",
+       "fixed.", call. = FALSE)
+}
+
+# One attempt of the random-effect start check: list(ok, value, stage, error).
+.opal_runtime_start_value <- function(object) {
+  failed <- function(stage, error) {
+    list(ok = FALSE, value = NaN, stage = stage, error = error)
+  }
+  error <- tryCatch({
+    .opal_runtime_tape_hessian(object)
+    NULL
+  }, error = function(e) trimws(conditionMessage(e)))
+  if (!is.null(error)) return(failed("hessian", error))
+  # TMB's try() records the error it catches with seterrmessage(); a marker
+  # tells a new one from an older one.
+  marker <- "opal start check: no inner error"
+  try(stop(marker, call. = FALSE), silent = TRUE)
+  value <- object$fn(object$par)
+  if (is.finite(value) && all(is.finite(object$gr(object$par)))) {
+    return(list(ok = TRUE, value = value, stage = NULL, error = NULL))
+  }
+  message <- trimws(sub("(?s)^Error(?: in .*?)? : ", "", geterrmessage(), perl = TRUE))
+  failed("inner", if (grepl(marker, message, fixed = TRUE)) "" else message)
+}
+
+# Tapes the sparse Hessian of the random effects, which RTMB otherwise builds
+# lazily (a promise) inside the first inner optimisation.
+.opal_runtime_tape_hessian <- function(object) {
+  # A retry after a failed taping warns "restarting interrupted promise".
+  suppressWarnings(invisible(object$env$spHess))
 }
 
 #' Build or access an Opal runtime objective

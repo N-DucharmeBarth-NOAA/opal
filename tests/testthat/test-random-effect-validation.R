@@ -124,3 +124,47 @@ test_that("an all-mapped random-effect block is left alone and keeps the generic
                         bounds = fitted$bounds),
                "does not reproduce")
 })
+
+test_that("a failed inner optimisation at the start is reported as such (#267)", {
+  x <- small_opal_object(TRUE)
+  # A gradient limit no inner gradient meets: every inner Newton drops out.
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  expect_error(opal_build(failing),
+               paste0("not finite: the inner optimisation over the random effects ",
+                      "\\(rdev_y\\) failed at the starting values, twice ",
+                      "\\(Newton dropout because inner gradient too steep"))
+  # Fixed-effect objects keep the generic message.
+  fixed <- small_opal_object(FALSE)
+  local_mocked_bindings(cmb = function(f, d) function(p) f(p, d) + NaN, .package = "opal")
+  expect_error(opal_build(fixed), "^Initial objective or gradient is not finite\\.$")
+})
+
+test_that("a failed start attempt is retried once from the configured random effects (#267)", {
+  x <- small_opal_object(TRUE)
+  expected <- opal_build(x)$build$objective
+  real <- opal:::.opal_runtime_start_value
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_start_value = function(object) {
+    calls <<- calls + 1L
+    if (calls == 1L) {
+      # A transient failure that leaves the runtime's inner start elsewhere.
+      object$env$last.par.best[object$env$random] <- 5
+      return(list(ok = FALSE, value = NaN, stage = "inner", error = "transient"))
+    }
+    # The retry starts from the configured random effects.
+    expect_identical(object$env$last.par.best, object$env$par)
+    real(object)
+  }, .package = "opal")
+  built <- opal_build(x)
+  expect_identical(calls, 2L)
+  expect_identical(built$build$objective, expected)
+})
+
+test_that("a failure to tape the random-effect Hessian is reported as such (#267)", {
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
+  }, .package = "opal")
+  expect_error(opal_build(small_opal_object(TRUE)),
+               "Taping the Hessian of the random effects \\(rdev_y\\) failed, twice: .*bad_alloc.*lack of memory")
+})
