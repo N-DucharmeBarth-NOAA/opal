@@ -40,6 +40,17 @@
   if (length(value) == 1L && !is.null(value)) as.vector(value, typeof(na)) else na
 }
 
+# One timing from a stored `elapsed`: `list(build, passes, total)` as opal_fit()
+# stores it, or (hand-built fits attached with opal_attach_fit()) a plain
+# number, which counts as the total. Any other shape gives NA_real_.
+.opal_elapsed <- function(o, what = c("total", "build")) {
+  what <- match.arg(what)
+  e <- o$elapsed
+  if (is.list(e)) return(.opal_scalar(e[[what]], NA_real_))
+  if (what == "total" && is.numeric(e)) return(.opal_scalar(e, NA_real_))
+  NA_real_
+}
+
 # The nlminb() passes of every phase (an unphased fit's own passes).
 .opal_all_passes <- function(optimisation) {
   if (length(optimisation$phases)) {
@@ -69,8 +80,8 @@
     n_kkt_masked = column(function(o) {
       if (is.null(o$max_gradient_kkt)) NULL else length(o$kkt_masked)
     }, NA_integer_),
-    elapsed_build = column(function(o) o$elapsed$build, NA_real_),
-    elapsed_total = column(function(o) o$elapsed$total, NA_real_),
+    elapsed_build = column(function(o) .opal_elapsed(o, "build"), NA_real_),
+    elapsed_total = column(function(o) .opal_elapsed(o, "total"), NA_real_),
     fn_evals = evaluations(1L),
     gr_evals = evaluations(2L),
     stringsAsFactors = FALSE)
@@ -306,7 +317,7 @@ opal_phase_records <- function(x) {
       max_gradient = one("max_gradient", NA_real_),
       max_gradient_kkt = one("max_gradient_kkt", NA_real_),
       n_passes = vapply(records, function(r) length(r$passes), integer(1)),
-      elapsed = vapply(records, function(r) .opal_scalar(r$elapsed$total, NA_real_), numeric(1)),
+      elapsed = vapply(records, .opal_elapsed, numeric(1), what = "total"),
       stringsAsFactors = FALSE)
     out$par <- lapply(records, `[[`, "par")
     out$active <- lapply(records, `[[`, "active")
@@ -320,7 +331,7 @@ opal_phase_records <- function(x) {
       max_gradient = .opal_scalar(o$max_gradient, NA_real_),
       max_gradient_kkt = .opal_scalar(o$max_gradient_kkt, NA_real_),
       n_passes = .opal_scalar(o$n_passes, NA_integer_),
-      elapsed = .opal_scalar(o$elapsed$total, NA_real_),
+      elapsed = .opal_elapsed(o, "total"),
       stringsAsFactors = FALSE)
     out$par <- list(opt$par)
     out$active <- list(stats::setNames(rep(TRUE, length(opt$par)), names(opt$par)))

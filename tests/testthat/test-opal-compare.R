@@ -266,3 +266,25 @@ test_that("print methods accept ordinary print options", {
   expect_output(print(r, row.names = TRUE), "1 +1 ")
   expect_output(print(r, digits = 2), "<opal_phase_records> 2 phases")
 })
+
+test_that("a hand-built fit with a numeric elapsed does not break compare or phase records (#226)", {
+  f <- compare_fits()
+  built <- function(elapsed) {
+    opal_attach_fit(f$x, f$plain$fit$opt, check = FALSE,
+                    diagnostics = list(optimisation = list(elapsed = elapsed)))
+  }
+  # A plain number counts as the total; the build time is unknown.
+  cmp <- opal_compare(a = built(12.5))
+  expect_identical(cmp$elapsed_total, 12.5)
+  expect_true(is.na(cmp$elapsed_build))
+  expect_identical(opal_phase_records(built(12.5))$elapsed, 12.5)
+  # Other shapes read as NA instead of erroring.
+  for (e in list(c(1.5, 0.25), "slow", list(), NULL)) {
+    cmp <- opal_compare(a = built(e))
+    expect_true(is.na(cmp$elapsed_total) && is.na(cmp$elapsed_build))
+    expect_true(is.na(opal_phase_records(built(e))$elapsed))
+  }
+  # The list shape opal_fit() stores is read as before.
+  both <- opal_compare(a = built(list(build = 1, passes = 2, total = 3)))
+  expect_identical(c(both$elapsed_build, both$elapsed_total), c(1, 3))
+})
