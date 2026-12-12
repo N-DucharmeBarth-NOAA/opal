@@ -34,7 +34,12 @@ Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}}.}
 
 \item{model}{Optional bundled configuration name for \code{\link[=get_parameters]{get_parameters()}}.}
 
-\item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.}
+\item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.
+\code{func}, \code{parameters}, \code{map}, \code{random} and \code{silent} are set by opal and
+cannot be supplied. \code{intern}, \code{integrate}, \code{profile} and \code{ADreport} are
+not supported (they change the parameter layout or move the Laplace
+approximation into C++, which fitting and checking do not expect) and
+are rejected with an error.}
 
 \item{metadata}{Named user metadata.}
 

@@ -648,18 +648,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     stop("`optimizer` must be one non-empty character value.", call. = FALSE)
   }
 
-  reserved <- intersect(
-    names(makeadfun_args),
-    c("func", "parameters", "map", "random", "silent")
-  )
-  if (length(reserved)) {
-    stop(
-      "`makeadfun_args` must not contain: ",
-      paste(reserved, collapse = ", "),
-      ".",
-      call. = FALSE
-    )
-  }
+  .opal_check_makeadfun_args(makeadfun_args)
 
   map <- .opal_fit_or(obj$env$map, list())
   random <- as.character(.opal_fit_or(obj$env$.random, character()))
@@ -1465,4 +1454,28 @@ print.opal_mcmc <- function(x, ...) {
   cat("  Scope:     ", .opal_fit_or(x$parameter_scope, "unattached"), "\n",
       sep = "")
   invisible(x)
+}
+
+# `RTMB::MakeADFun()` arguments opal sets itself, and options it does not
+# support (they change the parameter layout or move the Laplace approximation
+# into C++, which the fit, check and report code do not expect).
+.opal_makeadfun_core_args <- c("func", "parameters", "map", "random", "silent")
+.opal_makeadfun_unsupported_args <- c("intern", "integrate", "profile", "ADreport")
+
+.opal_check_makeadfun_args <- function(makeadfun_args) {
+  supplied <- names(makeadfun_args)
+  core <- intersect(supplied, .opal_makeadfun_core_args)
+  if (length(core)) {
+    stop("`makeadfun_args` must not contain: ", paste(core, collapse = ", "),
+         ".", call. = FALSE)
+  }
+  unsupported <- intersect(supplied, .opal_makeadfun_unsupported_args)
+  if (length(unsupported)) {
+    stop("`makeadfun_args` cannot set ", paste(unsupported, collapse = ", "),
+         ": opal does not support ",
+         if (length(unsupported) > 1L) "them" else "it",
+         " (it changes the parameter layout or where the Laplace ",
+         "approximation runs).", call. = FALSE)
+  }
+  invisible(makeadfun_args)
 }
