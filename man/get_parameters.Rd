@@ -51,4 +51,14 @@ reference lengths are those \code{\link{opal_model}} uses: \code{L1}
 and \code{L2}, or under \code{growth_model = "cessation"} the starting
 cessation curve at ages \code{A1} and \code{A2}. \code{log_CV1} and
 \code{log_CV2} are then unused.
+
+Under \code{growth_model = "cessation"} with \code{"sd"},
+\code{log_SD1} and \code{log_SD2} are absolute SDs (length units) at
+the curve's lengths at \code{A1} and \code{A2}. \code{\link{get_map}}
+fixes them while the cessation curve is estimated, so their CV-implied
+defaults come from the starting curve, and the implied CV at \code{A1}
+and \code{A2} drifts as the fitted curve moves (as with SS3's
+\code{CV_Growth_Pattern = 2}). To keep the CV relative to the fitted
+curve, use \code{growth_sd_model = "cv"} or estimate \code{log_SD1} and
+\code{log_SD2} (remove them from the map).
 }
