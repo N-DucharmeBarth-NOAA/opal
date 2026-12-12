@@ -123,9 +123,18 @@ converted to these when the model is set up.
 of the engine. The other two are kept in the configuration (with a
 message naming the stage that adds them).
 
-The tables for parameters, likelihood weights, phases, versions,
-recruitment, spawning, partitions and outputs are present with their
-columns and no rows; they are filled in later versions.
+**Parameters and likelihood.** `cfg$parameters` holds every estimated or
+fixed numeric input with its value, bounds, phase and prior, and
+`cfg$likelihood` the weight and options of each data set; both start
+with defaults from the data (see
+[opal_config_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md)
+and
+[opal_config_likelihood](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md)).
+`cfg$phases` is empty by default.
+
+The tables for versions, recruitment, spawning, partitions and outputs
+are present with their columns and no rows; they are filled in later
+versions.
 
 Messages and errors are conditions with classes `opal_<id>` and
 `opal_condition` (see
@@ -134,7 +143,9 @@ for example `opal_config_dt_default` or `opal_config_catch_split`.
 
 ## See also
 
-[`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)
+[`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md),
+[opal_config_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md),
+[opal_config_likelihood](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md)
 
 ## Examples
 
@@ -153,7 +164,7 @@ cfg
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
-#> Tables (rows): calendar 12, settings 21, partitions 0, partition_groups 0, timing 16, versions 0, version_map 0, recruitment 0, spawning 0, parameters 0, likelihood 0, outputs 0, phases 0 
+#> Tables (rows): calendar 12, settings 21, partitions 0, partition_groups 0, timing 16, versions 0, version_map 0, recruitment 0, spawning 0, parameters 28, likelihood 5, outputs 0, phases 0 
 cfg$calendar[1:5, ]
 #>   step year step_in_year t_start   dt
 #> 1    1 2001            1 2001.00 0.25

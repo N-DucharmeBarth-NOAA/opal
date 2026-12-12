@@ -455,6 +455,10 @@ the data.
 - [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
   [`print(`*`<opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
   : Model configuration
+- [`opal_config_parameters`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md)
+  : The parameters table
+- [`opal_config_likelihood`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md)
+  : The likelihood table
 
 ## Model inputs and diagnostics
 
