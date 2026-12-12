@@ -551,3 +551,52 @@ test_that("structure rows carry their origin", {
   x$versions$origin <- NULL
   expect_error(opal_config(x), class = "opal_config_structure")
 })
+
+test_that("Copilot review: mode within tolerance, fallback phase, spawning steps, required versions", {
+  # (1) Rounding noise below the tolerance splits 5 cm widths into two
+  # 12-digit values; counted within the tolerance they are the mode, not
+  # the three 3 cm bins.
+  noise <- c(4.9e-12, 5.1e-12, 4.9e-12, 5.1e-12)
+  edges <- cumsum(c(10, 3, 3, 3, 5 + noise))
+  d <- small_data(comp_rows("ll", 2001, edges))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
+  expect_equal(.opal_setting(cfg, "length_bin_width"), 5, tolerance = 1e-10)
+
+  # (2) No common grid: 10 cm bins from 12 and 5 cm bins from 10. The
+  # fallback (5 cm) takes its phase from the 5 cm sample it names: from 10.
+  d <- small_data(rbind(comp_rows("ll", 2001, seq(12, 62, 10)),
+                        comp_rows("ps", 2002, seq(10, 60, 5))))
+  expect_message(cfg <- quiet_except(opal_config(d, dt = 1, catch_method = "harvest_rate"),
+                                     "opal_config_bins_no_common_width"),
+                 "uses the narrowest, 5 cm, on the bins of 'ps' in year 2002",
+                 class = "opal_config_bins_no_common_width")
+  expect_identical(.opal_setting(cfg, "length_bin_start"), 10)
+
+  # (3) Spawning timing rows: steps inside the calendar, and every step
+  # covered unless a row has step NA.
+  cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
+  x <- cfg
+  x$timing$step[x$timing$process == "spawning"] <- 9L
+  expect_error(.opal_check_structure(x), "refers to step '9'", class = "opal_setup_reference")
+  x <- cfg
+  sp <- x$timing$process == "spawning"
+  x$timing <- rbind(x$timing[!sp, ], .opal_timing_rows("spawning", c("stock", "stock"), 1:2, NA_integer_,
+                                                        NA_integer_, NA_integer_, 1, NA_real_,
+                                                        "user"))
+  expect_error(.opal_check_structure(x), "No timing for spawning of 'stock' in 2003\\.",
+               class = "opal_setup_timing_missing")
+  x$timing <- rbind(x$timing, .opal_timing_rows("spawning", "stock", 3L, NA_integer_,
+                                                NA_integer_, NA_integer_, 0.5, NA_real_, "user"))
+  expect_true(.opal_check_structure(x))
+
+  # (4) Structure quantities need versions even when none are left; biology
+  # quantities only once they have versions.
+  for (q in c("selectivity_length", "selectivity_age", "catchability", "stock_recruit")) {
+    x <- cfg
+    x$versions <- x$versions[x$versions$quantity != q, ]
+    x$version_map <- x$version_map[x$version_map$quantity != q, ]
+    expect_error(.opal_check_structure(x), sprintf("No %s version applies to", q),
+                 class = "opal_setup_no_version", info = q)
+  }
+  expect_true(.opal_check_structure(cfg))
+})

@@ -190,11 +190,13 @@
   # Each sample's most common width (the narrowest of ties), and its bins of
   # that width.
   samples <- split(seq_along(widths), e$sample)
+  # Widths are counted as equal within 1e-8 x the width, the tolerance used
+  # throughout, so rounding noise in the edges cannot split a width's count.
   common <- lapply(samples, function(i) {
-    w <- signif(widths[i], 12)
-    counts <- table(w)
-    modal <- min(as.numeric(names(counts)[counts == max(counts)]))
-    i[abs(widths[i] - modal) <= 1e-8 * modal]
+    w <- widths[i]
+    counts <- vapply(w, function(x) sum(abs(w - x) <= 1e-8 * x), numeric(1))
+    modal <- min(w[counts == max(counts)])
+    i[abs(w - modal) <= 1e-8 * modal]
   })
   modal <- vapply(common, function(i) widths[i[1]], numeric(1))
   candidates <- sort(unique(signif(modal, 12)), decreasing = TRUE)
@@ -224,7 +226,8 @@
       "The length compositions' bins of width %s %s lie on different grids (different offsets); the default grid follows the bins of %s. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid.",
       format(width), length_units, where))
   }
-  p <- phase(width)
+  # The fallback's phase is that of the sample the message names.
+  p <- if (fitted) phase(width) else e$lower[common[[k]][1]]
   start <- p + floor((low - p) / width + 1e-8) * width
   if (start < 0) start <- low
   count <- as.integer(ceiling((top - start) / width - 1e-8))
@@ -465,9 +468,19 @@
   bad <- !(tm$target %in% sp$pool)
   if (any(bad)) reference("timing", .opal_row_key(tm, which(bad)[1]), "pool", tm$target[bad][1])
   .opal_check_fraction(tm$fraction, "spawning", tm$target, one = TRUE)
-  for (p in setdiff(sp$pool, tm$target)) {
-    .opal_abort("setup_timing_missing", sprintf("No timing for spawning of '%s' in %s.", p,
-                                                "any year"))
+  bad <- !is.na(tm$step) & (tm$step < 1L | tm$step > n_step)
+  if (any(bad)) reference("timing", .opal_row_key(tm, which(bad)[1]), "step", tm$step[bad][1])
+  # Each pool needs a row with step NA (every step not listed) or rows for
+  # every step.
+  for (p in sp$pool) {
+    steps <- tm$step[tm$target == p]
+    if (anyNA(steps)) next
+    missing <- setdiff(seq_len(n_step), steps)
+    if (length(missing)) {
+      .opal_abort("setup_timing_missing", sprintf(
+        "No timing for spawning of '%s' in %s.", p,
+        .opal_enumerate(unique(cfg$calendar$year[missing]))))
+    }
   }
 
   # Versions and the version map.
@@ -505,8 +518,11 @@
     }
   }
   # Every target of a versioned quantity has a version at every step, for
-  # every partition.
-  for (q in unique(v$quantity)) {
+  # every partition: always for the structure quantities (selectivity per
+  # fleet, catchability per index, stock-recruit per pool), and for the
+  # biology quantities once they have versions.
+  required <- c("selectivity_length", "selectivity_age", "catchability", "stock_recruit")
+  for (q in union(required, unique(v$quantity))) {
     kind <- .opal_quantities[[q]]$target
     for (target in if (is.na(kind)) NA_character_ else targets[[kind]]) {
       .opal_version_lookup(cfg, q, target)

@@ -1374,8 +1374,8 @@ Ids marked * were added by #239, ** by #241.
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' is estimated on the {expected} scale in this version; transform '{value}' is not available." |
 | `setup_calendar` | E | `calendar` edited so it no longer matches the settings | "The calendar does not match first_year, last_year, dt and year_start_month; change those settings instead of the calendar." |
-| `setup_no_version` | E | quantity has no version for a target and step | "No {quantity} version applies to '{target}' in {years}; add a version_map row." |
-| `setup_timing_missing` | E | event without a fraction | "No timing for {process} of '{target}' in {years}." |
+| `setup_no_version` | E | quantity has no version for a target and step (always checked for selectivity per fleet, catchability per index and stock-recruit per pool, even with no `versions` rows; biology quantities once they have versions; #241) | "No {quantity} version applies to '{target}' in {years}; add a version_map row." |
+| `setup_timing_missing` | E | event without a fraction (spawning: a pool with neither a `step = NA` row nor rows for every step; #241) | "No timing for {process} of '{target}' in {years}." |
 | `setup_catch_shares` | E | catch shares do not sum to 1 | "Catch shares of '{fleet}' sum to {sum} in {years}, not 1." |
 | `setup_fraction` | E | fraction outside range, or `f = 1` for a process that cannot use it | "{process} of '{target}' has fraction {f}; use [0, 1){one}." |
 | `setup_parameter_value` | E | `init` outside bounds, NA, or wrong length for its quantity | "Parameter '{parameter}' ({version}{target}, element {index}) is {problem}." |
