@@ -43,12 +43,10 @@ test_that("abbreviated names are checked as MakeADFun would match them", {
                "cannot set integ (integrate)", fixed = TRUE)
   expect_error(small_opal_object_with(list(ADrep = TRUE)),
                "cannot set ADrep (ADreport)", fixed = TRUE)
-  expect_error(small_opal_object_with(list(par = list())),
-               "must not contain: par (parameters)", fixed = TRUE)
-  expect_error(small_opal_object_with(list(sil = FALSE)),
-               "must not contain: sil (silent)", fixed = TRUE)
   expect_error(small_opal_object_with(list(int = TRUE)),
                "ambiguous name `int`", fixed = TRUE)
+  expect_error(small_opal_object_with(list(i = TRUE)),
+               "ambiguous name `i`", fixed = TRUE)
   # Other arguments, in full or abbreviated, pass.
   expect_s3_class(small_opal_object_with(list(ridge.correct = FALSE)), "opal_obj")
 })
@@ -66,4 +64,19 @@ test_that("harmless default values of unsupported arguments stay valid", {
   # Non-default values are still rejected.
   expect_error(small_opal_object_with(list(intern = TRUE)), "cannot set intern")
   expect_error(small_opal_object_with(list(ADreport = TRUE)), "cannot set ADreport")
+})
+
+test_that("abbreviations resolve only against formals that are still open (as R matches)", {
+  # Exact names, supplied or injected by opal, are taken before abbreviations
+  # are matched, so these are harmless and must validate.
+  for (args in list(list(integrate = NULL, int = FALSE),  # int -> intern
+                    list(r = FALSE),                      # random is injected: ridge.correct
+                    list(p = NULL),                       # parameters is injected: profile
+                    list(par = FALSE, sil = FALSE))) {    # match no open formal
+    expect_s3_class(small_opal_object_with(args), "opal_obj")
+  }
+  expect_error(small_opal_object_with(list(integrate = NULL, int = TRUE)),
+               "cannot set int (intern)", fixed = TRUE)
+  expect_error(small_opal_object_with(list(r = FALSE, random = "a")),
+               "must not contain: random", fixed = TRUE)
 })

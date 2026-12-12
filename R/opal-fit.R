@@ -1466,15 +1466,18 @@ print.opal_mcmc <- function(x, ...) {
 .opal_makeadfun_unsupported_args <- c("intern", "integrate", "profile", "ADreport")
 
 # Each supplied name resolved as do.call() resolves it against
-# `RTMB::MakeADFun()`'s formals before `...`: an exact match, else a unique
-# abbreviation. Unknown names stay as they are (they go to `...`); an
-# ambiguous abbreviation is an error.
+# `RTMB::MakeADFun()`'s formals before `...`: formals matched exactly (by the
+# other supplied names and by the arguments opal injects itself) are taken
+# first, then a name that is not a formal matches the
+# remaining formals by unique abbreviation. Names matching nothing stay as
+# they are (they go to `...`); an ambiguous abbreviation is an error.
 .opal_makeadfun_resolve_names <- function(supplied) {
   formal <- names(formals(RTMB::MakeADFun))
   formal <- formal[seq_len(match("...", formal) - 1L)]
+  open <- setdiff(formal, c(.opal_makeadfun_core_args, supplied))
   vapply(supplied, function(name) {
     if (is.na(name) || !nzchar(name) || name %in% formal) return(name)
-    hits <- formal[startsWith(formal, name)]
+    hits <- open[startsWith(open, name)]
     if (length(hits) > 1L) {
       stop("`makeadfun_args` has an ambiguous name `", name,
            "` (it matches ", paste(hits, collapse = ", "),
