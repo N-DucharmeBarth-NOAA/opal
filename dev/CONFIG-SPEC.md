@@ -418,20 +418,28 @@ An unknown setting or a value of the wrong type is an error
 settings (target NA; one set of model units for every fleet, area and
 partition) and take named units only, not `"weight"` or `"numbers"`.
 Global settings (`preset`, `dt`, `year_start_month`, `first_year`,
-`last_year`, `first_catch_step`, `catch_method` and the three units) take
-no target: a row with one is `setup_setting` ("is a global setting; its
+`last_year`, `first_catch_step`, `catch_method`, the three units, the
+length and weight grid settings, their edge tolerances and
+`composition_require_aligned`) take no target: a row with one is `setup_setting` ("is a global setting; its
 target must be NA"). The model length and weight
-grids are uniform in 0.2.0, hence settings rather than a bin table.
+grids are uniform in 0.2.0, hence settings rather than a bin table. The
+three settings of a grid come together, with start `>= 0`, width `> 0` and
+count `>= 1`, and an edge tolerance is `>= 0` and below half the width
+(`setup_setting`, #241).
 
 **The model length grid** (#241; bins design note,
 `orchestration/opal-milestone-1/prototypes/bins-mapping/report.md` in
 opal-sandbox). `opal_config()` writes `length_bin_start`,
 `length_bin_width`, `length_bin_count` and `length_edge_tol` from
 `length_bins = c(start = , width = , count = )` when given, else from the
-length compositions, with edges converted to `length_units`
+length compositions inside the calendar (samples outside the model years
+are not used, `config_outside_calendar`, and set neither the grid nor a
+mapping), with edges converted to `length_units`
 (`config_default_derived`):
 
-* width: each sample's most common bin width is a candidate. A candidate
+* width: each sample's most common bin width (widths equal within the
+  tolerance counted together; the narrowest of ties; the median of those
+  bins) is a candidate. A candidate
   fits when the bins of every sample's most common width fall on one grid
   of that width, whose phase those bins set. The width is the largest
   fitting candidate. Other edges (an odd first or last bin, such as
@@ -442,9 +450,12 @@ length compositions, with edges converted to `length_units`
   sample with that width (`config_bins_no_common_width`). `io_yft_obs`
   gives 10-205 cm by 5 cm, epo-bet's 2 cm lengths with 10 cm size
   compositions 2 cm;
-* start: the grid point at or below the smallest lower edge (the smallest
-  lower edge itself if that point would be negative);
-* count: enough bins to reach the largest upper edge.
+* start: the grid point at or below the smallest lower edge (a point within
+  the tolerance of 0 is 0). If that point would be negative, the grid
+  starts at 0 with the same width: off the samples' phase, so their edges
+  are rebinned, and the message says so;
+* count: enough bins to reach the largest upper edge (the end is the grid
+  point at or above it).
 
 Edges are compared within `1e-8` times the candidate width, the tolerance
 written as `length_edge_tol`.
@@ -1348,7 +1359,7 @@ Ids marked * were added by #239, ** by #241.
 | `config_catch_pulse_month` | M | finer catch, one pulse (from stage 6; not raised while catch is at `f = 0`) | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
 | `config_catch_spread` | W | spread rule (section 4.3; from stage 6) | "One catch pulse summarises widely spread catch for {fleets} in {n} steps (spread SD > {x} of a step); consider monthly pulses or piecewise-constant F." |
 | `config_biology_missing` | E | biological input absent (#246) | "opal_config() needs {inputs} for a new stock; give them with biology()." |
-| `config_default_derived` | M | each data-derived default (#246; the length grid, #241) | "Defaults derived from the data: {list of parameter: rule}." Length grid: "Defaults derived from the data: length bins from {start} {units} (the smallest lower edge / the grid point below the smallest lower edge, {low}), width {width} {units} (the bins of every length sample's most common width fall on it / see the message on bin widths), {count} bins (to {top} {units}, the largest upper edge)." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
+| `config_default_derived` | M | each data-derived default (#246; the length grid, #241) | "Defaults derived from the data: {list of parameter: rule}." Length grid: "Defaults derived from the data: length bins from {start} {units} (the smallest lower edge / the grid point below the smallest lower edge, {low} / the grid point below the smallest lower edge, {low}, would be negative), width {width} {units} (the bins of every length sample's most common width fall on it / see the message on bin widths), {count} bins (to {end} {units}, the largest upper edge / the grid point above the largest upper edge, {top})." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
 | `config_bins_no_common_width` ** | M | the length samples' most common bin widths have no common grid (section 5.2): different widths, or one width on different offsets | "The length compositions have no common bin width (most common widths {widths} {units}); the default grid uses the narrowest, {width} {units}, on the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." / "The length compositions' bins of width {width} {units} lie on different grids (different offsets); the default grid follows the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." |
 
 ### 9.3 Verbs
@@ -1368,9 +1379,9 @@ Ids marked * were added by #239, ** by #241.
 
 | Id | Kind | Condition | Text |
 |---|---|---|---|
-| `setup_reference` | E | a table names an unknown fleet, index, pool, group, version, step or parameter; a `spawning` pool with no `recruitment` row (#241) | "`{table}` row {key} refers to {kind} '{name}', which does not exist." / "`spawning` pool '{pool}' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it." |
+| `setup_reference` | E | a table names an unknown fleet, index, pool, group, version, step or parameter; a `spawning` pool with no `recruitment` row, no `spawning` rows, a name column NA or "" (`partition_groups$group`, `spawning$pool`, `recruitment$pool`, `versions$version`), or a target on a population quantity (#241) | "`{table}` row {key} refers to {kind} '{name}', which does not exist." / "`spawning` pool '{pool}' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it." / "`{table}` row {key} has no {column} (NA or \"\")." / "`spawning` has no rows; the model needs at least one spawning pool." / "`version_map` row {key} gives target '{target}' for {quantity}, a population quantity; its target must be NA." |
 | `setup_integer_code` | E | integer in an option column | "`{table}`${column} takes a name ({names}), not the integer code {code}." |
-| `setup_option` | E | unknown string in an option column (direct edit) | "`{table}`${column} is '{value}'; use {names}." |
+| `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' is estimated on the {expected} scale in this version; transform '{value}' is not available." |
 | `setup_calendar` | E | `calendar` edited so it no longer matches the settings | "The calendar does not match first_year, last_year, dt and year_start_month; change those settings instead of the calendar." |
@@ -1382,7 +1393,7 @@ Ids marked * were added by #239, ** by #241.
 | `setup_share_conflict` | E | elements sharing a level differ in estimate, bounds or transform | "Parameter '{parameter}' elements sharing '{share}' differ in {what}." |
 | `setup_prior` | E | prior parameters invalid for the type, or a type the parameter's transform cannot convert | "Prior on '{parameter}' is {type} with {problem}." |
 | `setup_likelihood` | E | composition options invalid (bins outside the grid, `var_adjust <= 0`), or unequal `distribution`, `n_cap`, `add_to_comp` or `tails` within a component on this engine | "Likelihood for {component} of '{target}': {problem}." |
-| `setup_bins` | E | length bin edges outside the model grid; edges off the grid with `composition_require_aligned = TRUE`; a weight sample with no overlap with the converted grid (#241) | "{type} bins of '{fleet}' in {time} do not align with the model grid ({detail})." ({detail}: "edges 2 and 210 lie outside the grid, 10-205 cm" / "edge 198 is not on the grid of width 5 cm from 10; composition_require_aligned is TRUE" / "no overlap with the grid converted to weight, {lo}-{hi} kg") |
+| `setup_bins` | E | length bin edges outside the model grid; edges off the grid with `composition_require_aligned = TRUE`; a weight sample with no overlap with the converted grid (#241) | "{type} bins of '{fleet}' in {time} do not align with the model grid ({detail})." ({detail}: "edges 2 and 210 lie outside the grid, 10-205 cm" / "edge 198 is not on the grid of width 5 cm from 10; composition_require_aligned is TRUE" / "no overlap with the grid converted to weight, {lo}-{hi} kg" / "the bin {a}-{b} is narrower than the edge tolerance, {tol} cm, and has no width once its edges are snapped to the grid") |
 | `setup_bins_rebinned` | M | length samples with edges off the grid, rebinned (#241; bins decision 2) | "{n} length samples of {fleets} have bin edges off the model grid (width {width} {units} from {start}) and are rebinned by fractional overlap, uniform within a model bin (first: {type} bins of '{fleet}' in {time}); largest share of a model bin split off: {share}. {m} distinct bin mappings in all. Set composition_require_aligned = TRUE to make this an error." |
 | `setup_bins_grid_short` | M | the top of the length grid is below the largest fish (L-infinity + 2 SD of the oldest age; needs growth, #243/#246) | "The model length grid ends at {top} {units}, below {length} {units} (mean length + 2 SD of the oldest age); length-at-age is renormalised over the grid (no plus bin). Extend the grid with opal_config(length_bins = )." |
 | `setup_duplicate` | E | duplicated key in a structure table (#241) | "`{table}` has {n} rows with the same {key columns} (first: {row})." |

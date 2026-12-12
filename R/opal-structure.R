@@ -56,10 +56,12 @@
 
 # The structure tables, the spawning row of `timing` and the length-grid
 # settings, from the data. `length_bins` is the user's grid (start, width,
-# count in `length_units`) or NULL for the grid derived from the data.
+# count in `length_units`) or NULL for the grid derived from the length
+# compositions inside the calendar (`years`, `dt`, `year_start_month`).
 # Returns list(tables, timing, settings): whole tables, rows to add to
 # `timing`, and setting values (a named list) to add to `settings`.
-.opal_structure_tables <- function(data, preset, length_bins = NULL, length_units = "cm") {
+.opal_structure_tables <- function(data, preset, length_bins, length_units, years, dt,
+                                   year_start_month) {
   origin <- if (preset == "legacy") "preset" else "default"
   group <- .opal_default_group
   pool <- .opal_default_pool
@@ -112,7 +114,11 @@
   })
   list(tables = tables,
        timing = timing,
-       settings = .opal_length_grid(data$compositions, length_bins, length_units))
+       settings = .opal_length_grid(
+         .opal_comps_in_calendar(data$compositions, data$seasons, years[1],
+                                 as.integer(round((years[2] - years[1] + 1) / dt)), dt,
+                                 year_start_month),
+         length_bins, length_units))
 }
 
 # The model length grid ---------------------------------------------------------------
@@ -187,19 +193,22 @@
   widths <- e$upper - e$lower
   low <- min(e$lower)
   top <- max(e$upper)
-  # Each sample's most common width (the narrowest of ties), and its bins of
-  # that width.
+  # Each sample's most common width (the narrowest of ties) and its bins of
+  # that width. Widths are counted as equal within 1e-8 x the width, the
+  # tolerance used throughout, so rounding noise in the edges cannot split
+  # a width's count; the sample's width is the median of those bins.
   samples <- split(seq_along(widths), e$sample)
-  # Widths are counted as equal within 1e-8 x the width, the tolerance used
-  # throughout, so rounding noise in the edges cannot split a width's count.
   common <- lapply(samples, function(i) {
     w <- widths[i]
     counts <- vapply(w, function(x) sum(abs(w - x) <= 1e-8 * x), numeric(1))
     modal <- min(w[counts == max(counts)])
     i[abs(w - modal) <= 1e-8 * modal]
   })
-  modal <- vapply(common, function(i) widths[i[1]], numeric(1))
-  candidates <- sort(unique(signif(modal, 12)), decreasing = TRUE)
+  modal <- vapply(common, function(i) stats::median(widths[i]), numeric(1))
+  candidates <- numeric()
+  for (w in sort(modal, decreasing = TRUE)) {
+    if (!any(abs(candidates - w) <= 1e-8 * w)) candidates <- c(candidates, w)
+  }
   # The phase of width w: the lower edge of the first modal bin of the first
   # sample whose most common width is a multiple of w.
   phase <- function(w) {
@@ -214,7 +223,9 @@
   width <- NA_real_
   for (w in candidates) if (fits(w)) { width <- w; break }
   fitted <- !is.na(width)
-  if (!fitted) {
+  if (fitted) {
+    p <- phase(width)
+  } else {
     width <- min(candidates)
     k <- which(abs(modal - width) <= 1e-8 * width)[1]
     first <- e$comps[common[[k]][1], , drop = FALSE]
@@ -225,27 +236,56 @@
       format(width), length_units, where) else sprintf(
       "The length compositions' bins of width %s %s lie on different grids (different offsets); the default grid follows the bins of %s. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid.",
       format(width), length_units, where))
+    # The fallback's phase is that of the sample the message names.
+    p <- e$lower[common[[k]][1]]
   }
-  # The fallback's phase is that of the sample the message names.
-  p <- if (fitted) phase(width) else e$lower[common[[k]][1]]
+  tol <- 1e-8 * width
+  # The grid point at or below the smallest lower edge; a point within the
+  # tolerance of 0 is 0 (IEEE rounding of the phase arithmetic). If it would
+  # be negative, the grid starts at 0 with the same width (off the samples'
+  # phase, so their edges are rebinned).
   start <- p + floor((low - p) / width + 1e-8) * width
-  if (start < 0) start <- low
+  if (abs(start) <= tol) start <- 0
+  negative <- start < 0
+  if (negative) start <- 0
   count <- as.integer(ceiling((top - start) / width - 1e-8))
-  on <- .opal_on_grid(c(e$lower, e$upper), start, width, 1e-8 * width)
+  end <- start + count * width
+  on <- .opal_on_grid(c(e$lower, e$upper), start, width, tol)
   off <- unique(c(e$sample, e$sample)[!on])
+  from <- if (negative) {
+    sprintf("the grid point below the smallest lower edge, %s, would be negative", format(low))
+  } else if (abs(start - low) <= tol) {
+    "the smallest lower edge"
+  } else {
+    sprintf("the grid point below the smallest lower edge, %s", format(low))
+  }
+  to <- if (abs(end - top) <= tol) "the largest upper edge" else
+    sprintf("the grid point above the largest upper edge, %s", format(top))
   .opal_inform("config_default_derived", sprintf(
-    "Defaults derived from the data: length bins from %s %s (%s), width %s %s (%s), %d %s (to %s %s, the largest upper edge).%s",
-    format(start), length_units,
-    if (start == low) "the smallest lower edge" else
-      sprintf("the grid point below the smallest lower edge, %s", format(low)),
-    format(width), length_units,
+    "Defaults derived from the data: length bins from %s %s (%s), width %s %s (%s), %d %s (to %s %s, %s).%s",
+    format(start), length_units, from, format(width), length_units,
     if (fitted) "the bins of every length sample's most common width fall on it" else
       "see the message on bin widths",
-    count, if (count == 1L) "bin" else "bins", format(start + count * width), length_units,
+    count, if (count == 1L) "bin" else "bins", format(end), length_units, to,
     if (length(off)) sprintf(
       " %d of %d length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE).",
       length(off), length(samples)) else ""))
   list(start = start, width = width, count = count)
+}
+
+# Composition rows whose observation time falls inside the calendar, as
+# .opal_config_timing() keeps observations: the others are not used
+# (config_outside_calendar) and set neither the grid nor a mapping.
+.opal_comps_in_calendar <- function(comps, seasons, first_year, n_step, dt, year_start_month) {
+  if (!nrow(comps)) return(comps)
+  time <- paste(comps$year, comps$month, comps$season, sep = "\r")
+  first <- !duplicated(time)
+  p <- .opal_row_timing(comps[first, c("year", "month", "season"), drop = FALSE], seasons,
+                        first_year, dt, year_start_month)
+  inside <- time[first][p$step >= 1L & p$step <= n_step]
+  out <- comps[time %in% inside, , drop = FALSE]
+  row.names(out) <- NULL
+  out
 }
 
 # The mapping of composition bins onto the model grid (#241; opal_setup(), #243)
@@ -255,10 +295,12 @@
   start <- .opal_setting(cfg, "length_bin_start")
   width <- .opal_setting(cfg, "length_bin_width")
   count <- .opal_setting(cfg, "length_bin_count")
-  if (is.null(start) || is.null(width) || is.null(count)) {
-    .opal_abort("setup_setting", paste0(
-      "Setting 'length_bin_start' is missing (with length_bin_width and length_bin_count); ",
-      "see the settings table in dev/CONFIG-SPEC.md."))
+  missing <- c("length_bin_start", "length_bin_width", "length_bin_count")[
+    c(is.null(start), is.null(width), is.null(count))]
+  if (length(missing)) {
+    .opal_abort("setup_setting", sprintf(
+      "Setting '%s' is missing; the model length grid needs length_bin_start, length_bin_width and length_bin_count (opal_config(length_bins = )); see the settings table in dev/CONFIG-SPEC.md.",
+      missing[1]))
   }
   start + (0:count) * width
 }
@@ -282,7 +324,10 @@
 # sample (fleet, type, year, month, season, sex, mapping), `matrices` the
 # observed-by-model-bin matrices, one per mapping.
 .opal_composition_mapping <- function(cfg, length_weight = NULL) {
-  comps <- cfg$data$compositions
+  comps <- .opal_comps_in_calendar(cfg$data$compositions, cfg$data$seasons,
+                                   .opal_setting(cfg, "first_year"), nrow(cfg$calendar),
+                                   .opal_setting(cfg, "dt"),
+                                   .opal_setting(cfg, "year_start_month"))
   empty <- list(
     bins = .opal_data_frame(list(mapping = integer(), type = character(), bin = integer(),
                                  bin_lower = numeric(), bin_upper = numeric(),
@@ -337,7 +382,15 @@
       }
       j <- round((obs - edges[1]) / width)
       on <- abs(obs - edges[1 + j]) <= tol
+      raw <- obs
       obs[on] <- edges[1 + j[on]]
+      flat <- diff(obs) <= 0
+      if (any(flat)) {
+        .opal_abort("setup_bins", sprintf(
+          "%s do not align with the model grid (the bin %s-%s is narrower than the edge tolerance, %s %s, and has no width once its edges are snapped to the grid).",
+          what, format(raw[which(flat)[1]], digits = 15), format(raw[which(flat)[1] + 1L], digits = 15), format(tol),
+          length_units))
+      }
       if (any(!on)) {
         if (aligned) {
           .opal_abort("setup_bins", sprintf(
@@ -417,7 +470,8 @@
   }
   option <- function(table, column, value, names) {
     .opal_abort("setup_option", sprintf("`%s`$%s is '%s'; use %s.", table, column, value,
-                                        .opal_enumerate(dQuote(names, FALSE), max = 20L)))
+                                        .opal_enumerate(dQuote(names, FALSE), max = 20L,
+                                                        conjunction = "or")))
   }
   check_options <- function(table, column, values, names, na_ok = FALSE) {
     bad <- if (na_ok) !is.na(values) & !(values %in% names) else !(values %in% names)
@@ -429,6 +483,20 @@
                             x$group[bad][1])
   }
   .opal_check_keys(cfg$partitions, "partitions", "partition")
+  # Names that tables refer to are given (not NA or "").
+  for (column in list(c("partition_groups", "group"), c("spawning", "pool"),
+                      c("recruitment", "pool"), c("versions", "version"))) {
+    x <- cfg[[column[1]]]
+    bad <- is.na(x[[column[2]]]) | !nzchar(x[[column[2]]])
+    if (any(bad)) {
+      .opal_abort("setup_reference", sprintf("`%s` row %s has no %s (NA or \"\").", column[1],
+                                             .opal_row_key(x, which(bad)[1]), column[2]))
+    }
+  }
+  if (!nrow(cfg$spawning)) {
+    .opal_abort("setup_reference",
+                "`spawning` has no rows; the model needs at least one spawning pool.")
+  }
 
   # Spawning.
   sp <- cfg$spawning
@@ -456,7 +524,7 @@
   bad <- is.na(rec$delay) | rec$delay < 0L
   if (any(bad)) {
     .opal_abort("setup_fraction", sprintf(
-      "settlement of '%s' has delay %s; use a whole number of steps >= 0.",
+      "Settlement of '%s' has delay %s; use a whole number of steps >= 0.",
       rec$pool[bad][1], format(rec$delay[bad][1])))
   }
   .opal_check_fraction(rec$fraction, "settlement", rec$pool, one = TRUE)
@@ -511,11 +579,12 @@
     kind <- .opal_quantities[[q]]$target
     allowed <- if (is.na(kind)) NA_character_ else targets[[kind]]
     bad <- i[!(vm$target[i] %in% allowed)]
-    if (length(bad)) {
-      reference("version_map", .opal_row_key(vm, bad[1]),
-                if (is.na(kind)) "a target (population quantities take NA)" else kind,
-                vm$target[bad[1]])
+    if (length(bad) && is.na(kind)) {
+      .opal_abort("setup_reference", sprintf(
+        "`version_map` row %s gives target '%s' for %s, a population quantity; its target must be NA.",
+        .opal_row_key(vm, bad[1]), vm$target[bad[1]], q))
     }
+    if (length(bad)) reference("version_map", .opal_row_key(vm, bad[1]), kind, vm$target[bad[1]])
   }
   # Every target of a versioned quantity has a version at every step, for
   # every partition: always for the structure quantities (selectivity per
@@ -539,6 +608,13 @@
   out <- cfg$outputs
   .opal_check_keys(out, "outputs", "quantity")
   check_options("outputs", "quantity", out$quantity, .opal_structure_options$outputs)
+  for (column in c("adreport", "by_partition")) {
+    bad <- is.na(out[[column]])
+    if (any(bad)) {
+      .opal_abort("setup_option", sprintf("`outputs`$%s is NA for '%s'; use TRUE or FALSE.",
+                                          column, out$quantity[bad][1]))
+    }
+  }
   invisible(TRUE)
 }
 
@@ -553,6 +629,14 @@
     .opal_abort("setup_option", sprintf("`partitions`$sex is '%s'; use \"female\" or \"male\".",
                                         partitions$sex[bad][1]))
   }
+  for (column in c("area", "morph", "natal_origin")) {
+    bad <- !is.na(partitions[[column]]) & !nzchar(partitions[[column]])
+    if (any(bad)) {
+      .opal_abort("setup_option", sprintf(
+        "`partitions`$%s is \"\" for partition '%s'; use a name, or NA when the partition is not split by %s.",
+        column, partitions$partition[bad][1], sub("_", " ", column)))
+    }
+  }
   .opal_check_keys(groups, "partition_groups", c("group", "partition"))
   bad <- !(groups$partition %in% partitions$partition)
   if (any(bad)) {
@@ -560,7 +644,7 @@
       "Partition group '%s' names partition '%s', which is not in `partitions`.",
       groups$group[bad][1], groups$partition[bad][1]))
   }
-  all <- groups$partition[groups$group == .opal_default_group]
+  all <- groups$partition[groups$group %in% .opal_default_group]
   if (length(all) && !setequal(all, partitions$partition)) {
     .opal_abort("setup_partition_group", sprintf(
       "Partition group '%s' holds every partition and cannot be redefined.",
@@ -608,10 +692,11 @@
 .opal_check_fraction <- function(fraction, process, target, one = FALSE) {
   bad <- is.na(fraction) | fraction < 0 | fraction > 1 | (!one & fraction == 1)
   if (any(bad)) {
-    .opal_abort("setup_fraction", sprintf("%s of '%s' has fraction %s; use [0, 1]%s.",
+    .opal_abort("setup_fraction", sprintf("%s of '%s' has fraction %s; use %s.",
                                           .opal_capitalise(process), target[bad][1],
                                           format(fraction[bad][1]),
-                                          if (one) " (1: the step boundary after ageing)" else ""))
+                                          if (one) "[0, 1] (1: the step boundary after ageing)" else
+                                            "[0, 1)"))
   }
 }
 

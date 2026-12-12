@@ -489,11 +489,15 @@ test_that("an odd first bin or offset samples do not shift the default grid (rev
                  class = "opal_config_bins_no_common_width")
   expect_identical(.opal_setting(cfg, "length_bin_start"), 10)
   expect_identical(.opal_setting(cfg, "length_bin_count"), 11L)
-  # A phase whose grid point below the data would be negative starts at the
-  # smallest lower edge.
+  # A phase whose grid point below the data would be negative (-2): the grid
+  # starts at 0 with the same width, and the message says so (review S1).
   d <- small_data(rbind(comp_rows("ll", 2001, c(1, seq(3, 23, 5)))))
-  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
-  expect_identical(.opal_setting(cfg, "length_bin_start"), 1)
+  expect_message(cfg <- quiet_except(opal_config(d, dt = 1, catch_method = "harvest_rate"),
+                                     "opal_config_default_derived"),
+                 "from 0 cm \\(the grid point below the smallest lower edge, 1, would be negative\\), width 5 cm .*5 bins \\(to 25 cm, the grid point above the largest upper edge, 23\\)\\. 1 of 1 length samples have edges off",
+                 class = "opal_config_default_derived")
+  expect_identical(.opal_setting(cfg, "length_bin_start"), 0)
+  expect_identical(.opal_setting(cfg, "length_bin_count"), 5L)
 })
 
 test_that("review nits and design answers: shares, spawning keys, steps, pools, print", {
@@ -542,7 +546,7 @@ test_that("structure rows carry their origin", {
   }
   x <- cfg
   x$versions$origin[1] <- "me"
-  expect_error(.opal_check_structure(x), "`versions`\\$origin is 'me'; use \"data\", \"default\", \"preset\" and \"user\"",
+  expect_error(.opal_check_structure(x), "`versions`\\$origin is 'me'; use \"data\", \"default\", \"preset\" or \"user\"",
                class = "opal_setup_option")
   x <- cfg
   x$version_map$origin[1] <- NA
@@ -599,4 +603,204 @@ test_that("Copilot review: mode within tolerance, fallback phase, spawning steps
                  class = "opal_setup_no_version", info = q)
   }
   expect_true(.opal_check_structure(cfg))
+})
+
+test_that("Gemini B1: a start within the tolerance of 0 is 0", {
+  # B1: the phase arithmetic gives 0.6 - 3 * 0.2 = -1.1e-16 below an
+  # edge of 0.1; that is the grid point 0, not a negative start.
+  d <- small_data(comp_rows("ll", 2001, c(0.1, 0.6, 0.8, 1.0, 1.2, 1.4)))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
+  expect_identical(.opal_setting(cfg, "length_bin_start"), 0)
+  expect_equal(.opal_setting(cfg, "length_bin_width"), 0.2)
+
+})
+
+test_that("Gemini B2: the modal width is the median of the modal bins", {
+  # B2: one modal bin off by 4e-9 cm (within the tolerance) must not set the
+  # width: the sample's width is the median of its modal bins.
+  d <- small_data(comp_rows("ll", 2001, c(10, 15 + 4e-9, seq(20, 110, 5))))
+  derived <- character()
+  withCallingHandlers(
+    cfg <- opal_config(d, dt = 1, catch_method = "harvest_rate"),
+    message = function(m) {
+      derived <<- c(derived, class(m)[1])
+      invokeRestart("muffleMessage")
+    })
+  expect_false("opal_config_bins_no_common_width" %in% derived)
+  expect_identical(.opal_setting(cfg, "length_bin_width"), 5)
+  # Ties of the most common width: the narrowest.
+  d <- small_data(comp_rows("ll", 2001, c(10, 15, 20, 30, 40)))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
+  expect_identical(.opal_setting(cfg, "length_bin_width"), 5)
+
+})
+
+test_that("Gemini B3: samples outside the calendar set no grid or mapping", {
+  # B3: samples outside the model years set neither the grid nor a mapping.
+  d <- small_data(rbind(comp_rows("ll", 2001, seq(20, 60, 2)),
+                        comp_rows("ps", 1990, c(7, 10, 300))))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate", first_year = 2001))
+  expect_identical(c(.opal_setting(cfg, "length_bin_start"),
+                     .opal_setting(cfg, "length_bin_width")), c(20, 2))
+  expect_identical(.opal_setting(cfg, "length_bin_count"), 20L)
+  expect_silent(map <- .opal_composition_mapping(cfg))
+  expect_identical(map$samples$fleet, "ll")
+
+})
+
+test_that("Gemini B4: grid settings are global, complete and checked", {
+  # B4 (1)-(2): the grid settings are global, come together and are checked.
+  d <- small_data(comp_rows("ll", 2001, seq(20, 60, 2)))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
+  set <- function(x, name, value) {
+    x$settings$value[[match(name, x$settings$setting)]] <- value
+    x
+  }
+  x <- cfg
+  x$settings$target[match("length_bin_start", x$settings$setting)] <- "ll"
+  expect_error(opal_config(x), "Setting 'length_bin_start' is a global setting",
+               class = "opal_setup_setting")
+  x <- cfg
+  x$settings <- x$settings[x$settings$setting != "length_bin_width", ]
+  expect_error(opal_config(x), "Setting 'length_bin_width' is missing; length_bin_start, length_bin_width and length_bin_count come together",
+               class = "opal_setup_setting")
+  expect_error(.opal_composition_mapping(x), "Setting 'length_bin_width' is missing",
+               class = "opal_setup_setting")
+  expect_output(print(x), "<opal_config>")
+  expect_false(any(grepl("Length bins", capture.output(print(x)))))
+  expect_error(opal_config(set(cfg, "length_bin_start", -1)), "'length_bin_start' must be >= 0",
+               class = "opal_setup_setting")
+  expect_error(opal_config(set(cfg, "length_bin_width", 0)), "'length_bin_width' must be > 0",
+               class = "opal_setup_setting")
+  expect_error(opal_config(set(cfg, "length_bin_count", 0L)), "'length_bin_count' must be >= 1",
+               class = "opal_setup_setting")
+  expect_error(opal_config(set(cfg, "length_edge_tol", 1)),
+               "'length_edge_tol' must be >= 0 and below half the bin width \\(1\\)",
+               class = "opal_setup_setting")
+  expect_error(opal_config(set(cfg, "length_edge_tol", -1e-9)), class = "opal_setup_setting")
+  x <- cfg
+  x$settings$target[match("composition_require_aligned", x$settings$setting)] <- "ll"
+  expect_error(opal_config(x), "is a global setting", class = "opal_setup_setting")
+  # B4 (3): a bin narrower than the tolerance has no width once snapped.
+  d <- small_data(comp_rows("ll", 2001, c(20, 20 + 1e-9, seq(22, 40, 2))))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate",
+                           length_bins = c(start = 20, width = 2, count = 10)))
+  expect_error(.opal_composition_mapping(cfg),
+               "the bin 20-20.000000001 is narrower than the edge tolerance", fixed = FALSE,
+               class = "opal_setup_bins")
+
+})
+
+test_that("Gemini B5: names, pools and output flags", {
+  # B5: names that tables refer to; at least one pool; outputs flags.
+  cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
+  x <- cfg
+  x$partition_groups <- rbind(x$partition_groups,
+                              data.frame(group = NA_character_, partition = "all", origin = "user"))
+  expect_error(.opal_check_structure(x), "`partition_groups` row \\(NA, all, user\\) has no group",
+               class = "opal_setup_reference")
+  for (case in list(c("spawning", "pool", ""), c("recruitment", "pool", NA),
+                    c("versions", "version", ""))) {
+    x <- cfg
+    x[[case[1]]][[case[2]]][1] <- case[3]
+    expect_error(.opal_check_structure(x), sprintf("`%s` row .* has no %s", case[1], case[2]),
+                 class = "opal_setup_reference", info = case[1])
+  }
+  x <- cfg
+  x$partitions$morph <- ""
+  expect_error(.opal_check_structure(x), "`partitions`\\$morph is \"\" for partition 'all'",
+               class = "opal_setup_option")
+  x <- cfg
+  x$spawning <- x$spawning[0, ]
+  x$recruitment <- x$recruitment[0, ]
+  x$timing <- x$timing[x$timing$process != "spawning", ]
+  expect_error(.opal_check_structure(x), "`spawning` has no rows",
+               class = "opal_setup_reference")
+  x <- cfg
+  x$outputs$by_partition[2] <- NA
+  expect_error(.opal_check_structure(x), "`outputs`\\$by_partition is NA for 'dynamic_unfished_spawning_biomass'",
+               class = "opal_setup_option")
+
+})
+
+test_that("Gemini S2: fraction ranges in messages", {
+  # S2: fractions of processes without f = 1 are in [0, 1).
+  expect_error(.opal_check_fraction(1, "index", "cpue"),
+               "Index of 'cpue' has fraction 1; use [0, 1).", fixed = TRUE)
+  expect_error(.opal_check_fraction(1.2, "spawning", "stock", one = TRUE),
+               "use [0, 1] (1: the step boundary after ageing)", fixed = TRUE)
+
+})
+
+test_that("Gemini S3 and N1: options, settlement delay, population targets", {
+  cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
+  # S3 and N1: options of versions and version_map; population targets.
+  x <- cfg
+  x$versions$basis[1] <- "weight"
+  expect_error(.opal_check_structure(x), "`versions`\\$basis is 'weight'; use \"length\" or \"age\"",
+               class = "opal_setup_option")
+  x <- cfg
+  x$versions$effect[1] <- "mixed"
+  expect_error(.opal_check_structure(x), "`versions`\\$effect is 'mixed'; use \"fixed\" or \"random\"",
+               class = "opal_setup_option")
+  x <- cfg
+  x$version_map$quantity[1] <- "selectivity"
+  expect_error(.opal_check_structure(x), "`version_map`\\$quantity is 'selectivity'",
+               class = "opal_setup_option")
+  x <- cfg
+  x$recruitment$delay <- -1L
+  expect_error(.opal_check_structure(x), "Settlement of 'stock' has delay -1",
+               class = "opal_setup_fraction")
+  x <- cfg
+  x$versions <- rbind(x$versions, data.frame(
+    quantity = "growth", version = "base", form = "von_bertalanffy", basis = NA_character_,
+    deviation = "none", effect = "fixed", origin = "user"))
+  x$version_map <- rbind(x$version_map, data.frame(
+    quantity = "growth", target = NA_character_, step = NA_integer_, group = "all",
+    version = "base", origin = "user"))
+  expect_true(.opal_check_structure(x))
+  lookup <- .opal_version_lookup(x, "growth", NA_character_)
+  expect_identical(unique(lookup$version), "base")
+  expect_identical(nrow(lookup), nrow(x$calendar))
+  y <- x
+  y$version_map$target[y$version_map$quantity == "growth"] <- "ll"
+  expect_error(.opal_check_structure(y),
+               "gives target 'll' for growth, a population quantity; its target must be NA",
+               class = "opal_setup_reference")
+  # Biology quantities with no versions are not required.
+  expect_true(.opal_check_structure(cfg))
+
+})
+
+test_that("Gemini S3: weight bin units are converted", {
+  # S3: weight samples in tonnes map like the same edges in kg.
+  w <- data.frame(fleet = "ps", type = "weight", year = 2002, bin_lower = c(0, 5, 20),
+                  bin_upper = c(5, 20, 40), count = 1:3, bin_units = "kg")
+  wt <- transform(w, year = 2003, bin_lower = bin_lower / 1000, bin_upper = bin_upper / 1000,
+                  bin_units = "t")
+  d <- small_data(rbind(comp_rows("ll", 2001, seq(20, 60, 2), units = "cm"), w, wt))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
+  map <- .opal_composition_mapping(cfg, length_weight = c(a = 2e-5, b = 3))
+  weights <- map$samples$mapping[map$samples$type == "weight"]
+  expect_length(weights, 2L)
+  expect_identical(weights[1], weights[2])
+
+})
+
+test_that("Gemini N2.2: one list of versioned quantities", {
+  # N2.2: the structure quantities and #240's versioned quantities agree.
+  expect_setequal(names(.opal_quantities), .opal_versioned_quantities)
+})
+
+test_that("opakapaka's quickstart data give its 0.2.0 grid and identity mappings", {
+  inputs <- opaka_quickstart_inputs()
+  d <- quiet(do.call(opal_data, legacy_observation_tables(inputs$data, 1949, 1)))
+  cfg <- quiet(opal_config(d, dt = 1, catch_method = "harvest_rate"))
+  expect_identical(c(.opal_setting(cfg, "length_bin_start"),
+                     .opal_setting(cfg, "length_bin_width")),
+                   c(inputs$data$len_bin_start, inputs$data$len_bin_width))
+  expect_identical(.opal_setting(cfg, "length_bin_count"), as.integer(inputs$data$n_len))
+  expect_silent(map <- .opal_composition_mapping(cfg))
+  expect_length(map$matrices, 1L)
+  expect_equal(map$matrices[[1]], diag(inputs$data$n_len))
 })

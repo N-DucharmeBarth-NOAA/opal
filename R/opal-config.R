@@ -69,15 +69,15 @@
   length_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "length"),
   mass_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "mass"),
   count_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "count"),
-  length_bin_start = list(type = "dbl", write = FALSE),
-  length_bin_width = list(type = "dbl", write = FALSE),
-  length_bin_count = list(type = "int", write = FALSE),
-  weight_bin_start = list(type = "dbl", write = FALSE),
-  weight_bin_width = list(type = "dbl", write = FALSE),
-  weight_bin_count = list(type = "int", write = FALSE),
-  length_edge_tol = list(type = "dbl", write = FALSE),
-  weight_edge_tol = list(type = "dbl", write = FALSE),
-  composition_require_aligned = list(type = "lgl", write = TRUE),
+  length_bin_start = list(type = "dbl", write = FALSE, global = TRUE),
+  length_bin_width = list(type = "dbl", write = FALSE, global = TRUE),
+  length_bin_count = list(type = "int", write = FALSE, global = TRUE),
+  weight_bin_start = list(type = "dbl", write = FALSE, global = TRUE),
+  weight_bin_width = list(type = "dbl", write = FALSE, global = TRUE),
+  weight_bin_count = list(type = "int", write = FALSE, global = TRUE),
+  length_edge_tol = list(type = "dbl", write = FALSE, global = TRUE),
+  weight_edge_tol = list(type = "dbl", write = FALSE, global = TRUE),
+  composition_require_aligned = list(type = "lgl", write = TRUE, global = TRUE),
   growth_plus_group = list(type = "chr", write = TRUE,
                            options = c("none", "ss3_approximation")),
   initial_state = list(type = "chr", write = TRUE,
@@ -261,7 +261,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     length_units = "cm", mass_units = "kg", count_units = "1000s",
     composition_require_aligned = FALSE, growth_plus_group = "none",
     initial_state = "equilibrium", prior_mapped_only = FALSE)
-  structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units)
+  structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units,
+                                             years, dt, year_start_month)
   values <- c(values, structure_tables$settings)
   values <- values[intersect(names(.opal_settings_spec), names(values))]
   settings <- .opal_data_frame(list(
@@ -691,6 +692,29 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       value("last_year") > 9999L) {
     problem("first_year", "must be at most last_year, both in 1-9999")
   }
+  # The model grids (#241): the three settings of a grid come together, with
+  # start >= 0, width > 0, count >= 1 and 0 <= tolerance < width / 2.
+  for (grid in c("length", "weight")) {
+    names <- paste0(grid, c("_bin_start", "_bin_width", "_bin_count"))
+    tol_name <- paste0(grid, "_edge_tol")
+    given <- names %in% global$setting
+    if (any(given) && !all(given)) {
+      problem(names[!given][1], sprintf("is missing; %s come together",
+                                        .opal_enumerate(names)))
+    }
+    if (all(given)) {
+      if (value(names[1]) < 0) problem(names[1], "must be >= 0")
+      if (value(names[2]) <= 0) problem(names[2], "must be > 0")
+      if (value(names[3]) < 1L) problem(names[3], "must be >= 1")
+    }
+    if (tol_name %in% global$setting) {
+      tol <- value(tol_name)
+      if (tol < 0 || (all(given) && tol >= value(names[2]) / 2)) {
+        problem(tol_name, sprintf("must be >= 0 and below half the bin width (%s)",
+                                  if (all(given)) format(value(names[2]) / 2) else "width / 2"))
+      }
+    }
+  }
   invisible(TRUE)
 }
 
@@ -724,9 +748,9 @@ print.opal_config <- function(x, ...) {
               setting("length_units"), setting("mass_units"), setting("count_units"),
               .opal_biomass_unit_name(setting("mass_units"), setting("count_units"))))
   start <- setting("length_bin_start")
-  if (!is.null(start)) {
-    width <- setting("length_bin_width")
-    n_bin <- setting("length_bin_count")
+  width <- setting("length_bin_width")
+  n_bin <- setting("length_bin_count")
+  if (!is.null(start) && !is.null(width) && !is.null(n_bin)) {
     cat(sprintf("Length bins: %s-%s %s by %s (%d)\n", format(start),
                 format(start + n_bin * width), setting("length_units"), format(width), n_bin))
   }
