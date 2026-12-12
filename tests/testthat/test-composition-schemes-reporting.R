@@ -88,11 +88,12 @@ test_that("legacy reports retain bin indices, probabilities and OSA results", {
     local_mocked_bindings(opal_rtmb = function(...) fixture$object, .package = "opal")
     rows <- opal:::.opal_composition_rows(fixture$data, fixture$parameters, fixture$report, type)
     expect_equal(rows[[1]]$bin, 2:3)
-    expect_equal(rows[[1]]$bin_lower, c(12, 14))
-    expect_equal(rows[[1]]$bin_upper, c(14, 16))
+    # Bins 1 and 4 are pooled into bins 2 and 3 (#221).
+    expect_equal(rows[[1]]$bin_lower, c(10, 14))
+    expect_equal(rows[[1]]$bin_upper, c(14, 18))
     plot <- plot_composition(fixture$x, type)
     expect_equal(plot$labels$y, "Proportion")
-    expect_equal(plot$data$bin_mid, rep(c(13, 15), 4))
+    expect_equal(plot$data$bin_mid, rep(c(12, 16), 4))
     expect_equal(plot$data$observed, rep(c(.4, .6), 4))
     expect_no_error(ggplot2::ggplot_build(plot))
     expected <- opal:::.opal_with_seed(42, replicate(4,
@@ -132,11 +133,67 @@ test_that("native prepared schemes preserve historical aggregated bin indices", 
   fixture$report$lf_pred_row <- rep(list(c(.4, .6)), 4)
   rows <- opal:::.opal_composition_rows(fixture$data, fixture$parameters, fixture$report, "lf")
   expect_equal(rows[[1]]$bin, 2:3)
-  expect_equal(rows[[1]]$bin_lower, c(12, 14))
-  expect_equal(rows[[1]]$bin_upper, c(14, 16))
+  expect_equal(rows[[1]]$bin_lower, c(10, 14))
+  expect_equal(rows[[1]]$bin_upper, c(14, 18))
   fixture$data$lf_native_i <- c(TRUE, FALSE, FALSE, TRUE)
   rows <- opal:::.opal_composition_rows(fixture$data, fixture$parameters, fixture$report, "lf")
   expect_equal(lapply(rows, `[[`, "bin"), list(1:2, 2:3, 2:3, 1:2))
+  expect_equal(lapply(rows, `[[`, "bin_lower"), list(c(12, 14), c(10, 14), c(10, 14), c(12, 14)))
+  expect_equal(lapply(rows, `[[`, "bin_upper"), list(c(14, 16), c(14, 18), c(14, 18), c(14, 16)))
+})
+
+test_that("pooled minbin/maxbin tails keep their pooled bin boundaries (#221)", {
+  # Native edges 0, 2, 4, 6, 8 with bins 2-3 kept: bin 1 is pooled into the
+  # lower and bin 4 into the upper tail, so the bins are [0, 4] and [4, 8].
+  # A custom row with the same displayed edges is not pooled: [2, 4], [4, 6].
+  data <- list(len_bin_start = 0, len_bin_width = 2, n_len = 4L, n_fishery = 2L,
+    wt_bin_start = 0, wt_bin_width = 2, n_wt = 4L, lw_a = 1, lw_b = 1,
+    first_yr = 2000L)
+  native <- data.frame(fishery = 1L, year = 2000L, month = 1L, ts = 1L,
+    `0` = 1, `2` = 2, `4` = 3, `6` = 4, check.names = FALSE)
+  custom <- data.frame(fishery = 2L, year = 2000L, month = 1L, ts = 1L,
+    `2` = 3, `4` = 7, check.names = FALSE)
+  for (type in c("lf", "wf")) {
+    prep <- get(paste0("prep_", type, "_data"))
+    args <- setNames(list(c(2L, 2L), c(3L, 3L), c(8, 6), 0),
+      paste0(type, c("_minbin", "_maxbin", "_upper_edge", "_addtocomp")))
+    d <- suppressWarnings(do.call(prep, c(list(data, list(native, custom)), args)))
+    d$removal_switch_f <- c(0L, 0L)
+    expect_identical(d[[paste0(type, "_native_i")]], c(TRUE, FALSE))
+    expect_equal(d[[paste0(type, "_obs_flat")]], c(3, 7, 3, 7))
+    predicted <- list(c(.25, .75), c(.4, .6))
+    parameters <- setNames(list(log(c(20, 20))), paste0("log_", type, "_tau"))
+    report <- setNames(list(predicted), paste0(type, "_pred_row"))
+    rows <- opal:::.opal_composition_rows(d, parameters, report, type)
+    expect_equal(rows[[1]]$bin, 2:3)
+    expect_equal(rows[[1]]$bin_lower, c(0, 4))
+    expect_equal(rows[[1]]$bin_upper, c(4, 8))
+    expect_equal(rows[[2]]$bin, 1:2)
+    expect_equal(rows[[2]]$bin_lower, c(2, 4))
+    expect_equal(rows[[2]]$bin_upper, c(4, 6))
+    object <- list(env = list(last.par.best = numeric(), parList = function(par) parameters),
+      report = function(par) report)
+    local_mocked_bindings(opal_rtmb = function(...) object, .package = "opal")
+    fit <- list(data = d, random = character())
+    plot <- plot_composition(fit, type, fishery = 1L, scale = "density")
+    expect_equal(plot$data$bin_mid, c(2, 6))
+    expect_equal(plot$data$observed, c(.3, .7) / 4)
+    expect_equal(plot$data$predicted, c(.25, .75) / 4)
+    expect_no_error(ggplot2::ggplot_build(plot))
+    # The same rows without schemes (legacy row metadata) are pooled alike.
+    legacy <- d[setdiff(names(d), paste0(type, c("_scheme", "_scheme_edges",
+      "_nbins_i", "_native_i", "_rebin_s")))]
+    legacy[[paste0(type, "_fishery_f")]] <- 1L
+    legacy[[paste0(type, "_year_fi")]] <- list(1L)
+    legacy[[paste0(type, "_n_fi")]] <- list(10)
+    legacy[[paste0(type, "_n_int_fi")]] <- list(10L)
+    legacy[[paste0(type, "_row_fi")]] <- list(1L)
+    legacy[[paste0(type, "_obs_flat")]] <- c(3, 7)
+    report <- setNames(list(list(matrix(c(.25, .75), 1))), paste0(type, "_pred"))
+    rows <- opal:::.opal_composition_rows(legacy, parameters, report, type)
+    expect_equal(rows[[1]]$bin_lower, c(0, 4))
+    expect_equal(rows[[1]]$bin_upper, c(4, 8))
+  }
 })
 
 test_that("the coarse-grid example fits and plots all scales", {
