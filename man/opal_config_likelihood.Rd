@@ -21,9 +21,10 @@ compositions \code{"multinomial"}, \code{"dirichlet"} or
 \code{"dirichlet_multinomial"}), and for compositions: \code{var_adjust} and \code{n_cap}
 (the effective sample size is \code{min(n, n_cap) / var_adjust}), \code{add_to_comp}
 (a small constant added to proportions), \code{min_size} and \code{max_size} (the
-lower edges of the first and last model bins kept; observations outside
-are pooled into them or dropped, as \code{tails} says: \code{"accumulate"} or
-\code{"truncate"}), \code{form} (\code{"auto"}, \code{"snapshot"} or \code{"catch_weighted"}) and
+lower edges of the first and last model bins kept; observed counts outside
+them are pooled into those end bins), \code{tails} (the predicted proportions
+outside them: \code{"accumulate"} adds them to the end bins, \code{"truncate"} drops
+them), \code{form} (\code{"auto"}, \code{"snapshot"} or \code{"catch_weighted"}) and
 \code{length_time} (\code{"observation"} or \code{"pulse"}), and \code{origin} (who wrote
 the row: \code{"default"}, \code{"data"}, \code{"preset"} or \code{"user"}; informational).
 

@@ -654,8 +654,8 @@ lambdas in `parameters`).
 | `var_adjust` | dbl | | yes | 1 | Compositions: effective n = min(n, `n_cap`) / `var_adjust` |
 | `n_cap` | dbl | | yes | NA | Cap on n before `var_adjust` |
 | `add_to_comp` | dbl | | yes | `1e-8` | Robustifying constant added to proportions |
-| `min_size`, `max_size` | dbl | | yes | grid ends | Lower edges of the first and last model bins kept; observations outside are pooled or dropped per `tails` |
-| `tails` | chr | | yes | `"accumulate"` | `"accumulate"` or `"truncate"` |
+| `min_size`, `max_size` | dbl | | yes | grid ends | Lower edges of the first and last model bins kept; observed counts outside them are pooled into those end bins |
+| `tails` | chr | | yes | `"accumulate"` | Predicted proportions outside `min_size`/`max_size`: `"accumulate"` adds them to the end bins, `"truncate"` drops them (observations are pooled either way) |
 | `form` | chr | | yes | `"auto"` | Fishery compositions: `"auto"` (catch-weighted when several pulses or continuous F, else snapshot), `"snapshot"`, `"catch_weighted"` |
 | `length_time` | chr | | yes | `"observation"` | `"observation"` or `"pulse"` |
 | `origin` | chr | | no | | `"default"`, `"data"`, `"preset"`, `"user"` (informational, as in `timing`) |
