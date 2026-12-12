@@ -195,6 +195,7 @@ reference:
       - opaka_truth
       - io_yft_data
       - io_yft_map
+      - io_yft_obs
       - io_yft_parameters
       - io_yft_reference
       - opal_baseline
