@@ -165,15 +165,6 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
              time = d$year + mid / 12)
 }
 
-# Start, end and midpoint of a season, as fractions of the year it is
-# named by (December of a season across the year end is month 0).
-.opal_season_period <- function(months) {
-  months <- .opal_season_months(months)
-  c(start = (min(months) - 1) / 12, end = max(months) / 12, mid = mean(months - 0.5) / 12)
-}
-
-.opal_season_midpoint <- function(months) .opal_season_period(months)[["mid"]]
-
 # Whole-year breaks (the middle year if the span holds none).
 .opal_plot_whole_breaks <- function(limits) {
   b <- pretty(limits)

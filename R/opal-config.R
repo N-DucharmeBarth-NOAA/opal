@@ -43,13 +43,16 @@
 # The settings of CONFIG-SPEC section 5.2: type and allowed values. `write`
 # marks those opal_config() writes now; the others are written by #240,
 # #241 and #246 (n_age, bins, edge tolerances) and accepted when present.
+# `global` settings apply to the whole model and take no target. `preset`
+# records opal_config()'s preset (#242 reads it).
 .opal_settings_spec <- list(
-  dt = list(type = "dbl", write = TRUE),
-  year_start_month = list(type = "int", write = TRUE),
-  first_year = list(type = "int", write = TRUE),
-  last_year = list(type = "int", write = TRUE),
-  first_catch_step = list(type = "int", write = TRUE),
-  catch_method = list(type = "chr", write = TRUE,
+  preset = list(type = "chr", write = TRUE, global = TRUE, options = c("default", "legacy")),
+  dt = list(type = "dbl", write = TRUE, global = TRUE),
+  year_start_month = list(type = "int", write = TRUE, global = TRUE),
+  first_year = list(type = "int", write = TRUE, global = TRUE),
+  last_year = list(type = "int", write = TRUE, global = TRUE),
+  first_catch_step = list(type = "int", write = TRUE, global = TRUE),
+  catch_method = list(type = "chr", write = TRUE, global = TRUE,
                       options = c("harvest_rate", "pope", "continuous")),
   newton_steps = list(type = "int", write = TRUE),
   f_cap = list(type = "dbl", write = TRUE),
@@ -60,9 +63,9 @@
   biology_grid_months = list(type = "int", write = TRUE),
   n_age = list(type = "int", write = FALSE),
   min_age = list(type = "dbl", write = TRUE),
-  length_units = list(type = "chr", write = TRUE, dimension = "length"),
-  mass_units = list(type = "chr", write = TRUE, dimension = "mass"),
-  count_units = list(type = "chr", write = TRUE, dimension = "count"),
+  length_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "length"),
+  mass_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "mass"),
+  count_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "count"),
   length_bin_start = list(type = "dbl", write = FALSE),
   length_bin_width = list(type = "dbl", write = FALSE),
   length_bin_count = list(type = "int", write = FALSE),
@@ -148,8 +151,9 @@
 #' @param catch_method `"harvest_rate"`, `"pope"` or `"continuous"`; `NULL`
 #'   uses the method this version of the engine runs (`"harvest_rate"`), with
 #'   a message.
-#' @param preset `"default"` or `"legacy"` (opal 0.2.0's structure). In this
-#'   version both write the same tables.
+#' @param preset `"default"` or `"legacy"` (opal 0.2.0's structure), recorded
+#'   as the `preset` setting. In this version both write the same tables
+#'   otherwise.
 #' @param biology Reserved for the biological inputs of a new stock; must be
 #'   `NULL` in this version.
 #' @param year_start_month Month (1-12) in which a model year starts.
@@ -212,7 +216,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   .opal_config_fleets_without_data(data)
 
   values <- list(
-    dt = dt, year_start_month = year_start_month, first_year = years[1],
+    preset = preset, dt = dt, year_start_month = year_start_month, first_year = years[1],
     last_year = years[2], first_catch_step = 1L, catch_method = catch_method,
     newton_steps = 3L, f_cap = 2, catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6,
     biology_timing = "auto", biology_grid_months = 1L, min_age = dt,
@@ -315,7 +319,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       earliest <- min(c(data$catch$year, data$indices$year, data$compositions$year))
       if (first_year < earliest) {
         .opal_inform("config_years_extended", sprintf(
-          "Model years start in %d, before the data's first year (%d): catch rows of %d cover months of model year %d (a season across the year end, or year_start_month).",
+          "Model years start in %d, before the data's first year (%d): rows of %d cover months of model year %d (a season across the year end, or year_start_month).",
           first_year, earliest, earliest, first_year))
       }
     }
@@ -335,6 +339,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   for (table in c("catch", "indices", "compositions")) {
     d <- data[[table]]
     if (!nrow(d)) next
+    # Composition samples count once, not once per bin.
+    if (table == "compositions") d <- d[!duplicated(.opal_comp_sample(d)), , drop = FALSE]
     parts <- .opal_row_timing(d, data$seasons, 1L, dt, year_start_month)
     moved <- moved + sum(parts$year != d$year[parts$row])
   }
@@ -448,6 +454,73 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   .opal_data_frame(lapply(columns, .opal_na, n = 0L), 0L)
 }
 
+# Catch per fleet, step and fraction, from the data and the catch rows of
+# `timing` (CONFIG-SPEC section 5.4; for opal_setup(), #243). A catch row
+# with split rows in `timing` (rows carrying its year, month and season) is
+# taken as those rows say: they apply to that data row only and win over
+# rows without a year. Any other catch row lies in one step and goes to it
+# by the fleet's rows for that step without a year, else by its row with
+# step NA. Data outside the calendar are dropped. Returns `fleet`, `step`,
+# `fraction` and `value` (summed over rows at the same fleet, step and
+# fraction).
+.opal_catch_steps <- function(cfg) {
+  catch <- cfg$data$catch
+  tm <- cfg$timing[cfg$timing$process == "catch", , drop = FALSE]
+  out <- .opal_data_frame(list(fleet = character(), step = integer(), fraction = numeric(),
+                               value = numeric()), 0L)
+  if (!nrow(catch)) return(out)
+  n_step <- nrow(cfg$calendar)
+  key <- function(fleet, x) paste(fleet, x$year, x$month, x$season, sep = "\r")
+  row_key <- key(catch$fleet, catch)
+  split <- !is.na(tm$year)
+  split_key <- key(tm$target[split], tm[split, , drop = FALSE])
+  s <- tm[split, , drop = FALSE]
+  j <- match(split_key, row_key)
+  s <- s[!is.na(j), , drop = FALSE]
+  j <- j[!is.na(j)]
+  pieces <- list(.opal_data_frame(list(fleet = s$target, step = s$step, fraction = s$fraction,
+                                       value = catch$value[j] * s$share), nrow(s)))
+  rest <- which(!(row_key %in% split_key))
+  if (length(rest)) {
+    d <- catch[rest, , drop = FALSE]
+    parts <- .opal_row_timing(d, cfg$data$seasons, .opal_setting(cfg, "first_year"),
+                              .opal_setting(cfg, "dt"), .opal_setting(cfg, "year_start_month"),
+                              split = TRUE)
+    parts <- parts[parts$step >= 1L & parts$step <= n_step, , drop = FALSE]
+    spanning <- parts$share < 1
+    if (any(spanning)) {
+      f <- d$fleet[parts$row[spanning][1]]
+      .opal_abort("setup_timing_missing", sprintf(
+        "No timing for catch of '%s' in %s; a row that spans several steps needs its split rows in `timing`.",
+        f, .opal_enumerate(d$year[parts$row[spanning & d$fleet[parts$row] == f]])))
+    }
+    fleet <- d$fleet[parts$row]
+    for (k in unique(paste(fleet, parts$step, sep = "\r"))) {
+      here <- paste(fleet, parts$step, sep = "\r") == k
+      f <- fleet[here][1]
+      step <- parts$step[here][1]
+      pulses <- tm[!split & tm$target == f & !is.na(tm$step) & tm$step == step, , drop = FALSE]
+      if (!nrow(pulses)) pulses <- tm[!split & tm$target == f & is.na(tm$step), , drop = FALSE]
+      if (!nrow(pulses)) {
+        .opal_abort("setup_timing_missing", sprintf(
+          "No timing for catch of '%s' in %d.", f, cfg$calendar$year[step]))
+      }
+      total <- sum(d$value[parts$row[here]])
+      pieces[[length(pieces) + 1L]] <- .opal_data_frame(list(
+        fleet = rep(f, nrow(pulses)), step = rep(step, nrow(pulses)),
+        fraction = pulses$fraction, value = total * pulses$share), nrow(pulses))
+    }
+  }
+  all <- do.call(rbind, pieces)
+  id <- paste(all$fleet, all$step, all$fraction, sep = "\r")
+  first <- !duplicated(id)
+  out <- all[first, , drop = FALSE]
+  out$value <- as.vector(rowsum(all$value, id, reorder = FALSE))
+  out <- out[order(match(out$fleet, cfg$data$fleets$fleet), out$step, out$fraction), , drop = FALSE]
+  row.names(out) <- NULL
+  out
+}
+
 # Accessors -------------------------------------------------------------------------
 
 # The value of a global setting (target NA), or `default` when absent.
@@ -518,6 +591,10 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     name <- settings$setting[i]
     spec <- .opal_settings_spec[[name]]
     if (is.na(name) || is.null(spec)) problem(name, "is not a setting")
+    if (isTRUE(spec$global) && !is.na(settings$target[i])) {
+      problem(name, sprintf("is a global setting; its target must be NA, not '%s'",
+                            settings$target[i]))
+    }
     v <- settings$value[[i]]
     ok <- length(v) == 1L && !is.na(v) &&
       switch(spec$type, chr = is.character(v), int = is.integer(v),
@@ -583,7 +660,7 @@ print.opal_config <- function(x, ...) {
   cat(sprintf("Data: %d %s, %d catch rows, %d index %s, %d composition rows\n",
               nrow(fleets), if (nrow(fleets) == 1L) "fleet" else "fleets", nrow(x$data$catch),
               length(unique(x$data$indices$index)),
-              if (length(unique(x$data$indices$index)) == 1L) "series" else "series",
+              "series",
               nrow(x$data$compositions)))
   counts <- vapply(names(.opal_config_schema), function(t) nrow(x[[t]]), integer(1))
   cat("Tables (rows):", paste(sprintf("%s %d", names(counts), counts), collapse = ", "), "\n")

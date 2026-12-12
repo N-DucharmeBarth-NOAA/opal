@@ -302,3 +302,80 @@ test_that("overlap checks use calendar months: Dec-Feb of 2001 holds December 20
   catch$year[2] <- 2001
   expect_no_error(opal_data(catch = catch, seasons = seasons))
 })
+
+test_that("overlaps across years name the calendar month", {
+  seasons <- data.frame(season = c(1, 1, 1), month = c(12, 1, 2))
+  catch <- data.frame(fleet = "a", year = c(2001, 2002), month = NA, season = c(NA, 1),
+                      value = 1, units = "t")
+  expect_error(opal_data(catch = catch, seasons = seasons),
+               "`catch` rows 1 and 2 for fleet 'a' cover the same calendar month (December 2001); give each calendar month once per fleet.",
+               fixed = TRUE, class = "opal_data_time_overlap")
+})
+
+test_that("global settings take no target; the preset is recorded", {
+  cfg <- quiet_config(annual_data(), dt = 1, preset = "legacy")
+  expect_identical(.opal_setting(cfg, "preset"), "legacy")
+  expect_identical(.opal_setting(quiet_config(annual_data(), dt = 1), "preset"), "default")
+  expect_identical(opal_config(cfg), cfg)
+  for (name in c("dt", "catch_method", "mass_units", "year_start_month")) {
+    edited <- cfg
+    i <- match(name, edited$settings$setting)
+    extra <- edited$settings[i, , drop = FALSE]
+    extra$target <- "ll"
+    edited$settings <- rbind(edited$settings, extra)
+    expect_error(opal_config(edited), sprintf("Setting '%s' is a global setting; its target must be NA, not 'll'", name),
+                 class = "opal_setup_setting", info = name)
+  }
+  edited <- cfg
+  edited$settings$value[[match("preset", edited$settings$setting)]] <- "ss3"
+  expect_error(opal_config(edited), "Setting 'preset' is 'ss3'", class = "opal_setup_setting")
+})
+
+test_that("config_years_extended names the rows, not only catch", {
+  seasons <- data.frame(season = 1, month = c(9:12, 1))
+  dat <- opal_data(indices = data.frame(index = "i", fleet = "s", year = 2002, season = 1,
+                                        value = 1, sd_log = 0.2), seasons = seasons)
+  expect_message(suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate"),
+                                  classes = "opal_config_fleet_no_data"),
+                 "Model years start in 2001, before the data's first year (2002): rows of 2002 cover months of model year 2001",
+                 fixed = TRUE, class = "opal_config_years_extended")
+})
+
+test_that("config_year_start counts composition samples once", {
+  dat <- opal_data(
+    catch = data.frame(fleet = "a", year = 2020, month = 11, value = 1, units = "t"),
+    compositions = data.frame(fleet = "a", type = "length", year = 2020, month = 11,
+                              bin_lower = c(10, 20, 30), bin_upper = c(20, 30, 40), count = 1))
+  expect_message(opal_config(dat, dt = 1, catch_method = "harvest_rate", year_start_month = 10),
+                 "2 rows moved to the next model year", class = "opal_config_year_start")
+})
+
+test_that("split rows apply to their data row and win over fleet-and-step rows", {
+  catch <- data.frame(fleet = "a", year = 2001, month = c(NA, 3), season = c(1, NA),
+                      value = c(300, 100), units = "t")
+  dat <- opal_data(catch = catch, seasons = djf_seasons)
+  cfg <- quiet_config(dat, dt = 0.25, catch_method = "harvest_rate")
+  # Q4 2000 (step 4): 100 t of Dec-Feb; Q1 2001 (step 5): 200 t of Dec-Feb
+  # and the March row, both at f = 0 (the step-NA row).
+  expect_equal(.opal_catch_steps(cfg)$value, c(100, 300))
+  expect_identical(.opal_catch_steps(cfg)$step, 4:5)
+  # A fleet-and-step row (no year) for step 5 applies to the March row only:
+  # the Dec-Feb row keeps its split row at f = 0.
+  edited <- cfg
+  user <- edited$timing[1, ]
+  user$step <- 5L
+  user$fraction <- 0.5
+  user$origin <- "user"
+  edited$timing <- rbind(edited$timing, user)
+  out <- .opal_catch_steps(edited)
+  expect_identical(out$step, c(4L, 5L, 5L))
+  expect_equal(out$fraction, c(0, 0, 0.5))
+  expect_equal(out$value, c(100, 200, 100))
+  # Edited shares move catch between steps.
+  edited$timing$share[edited$timing$step %in% 4:5 & !is.na(edited$timing$year)] <- c(0.5, 0.5)
+  expect_equal(.opal_catch_steps(edited)$value, c(150, 150, 100))
+  # Without its split rows a row spanning two steps has no timing.
+  edited$timing <- edited$timing[is.na(edited$timing$year), ]
+  expect_error(.opal_catch_steps(edited), "No timing for catch of 'a' in 2001",
+               class = "opal_setup_timing_missing")
+})

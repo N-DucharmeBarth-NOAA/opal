@@ -482,10 +482,12 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       sprintf("%s '%s'", k, v)
   }, character(1))
   rows <- which(id %in% id[first][clash])
+  # The first month covered twice, as a calendar month (12 * year + month).
+  m <- months$month[twice][1] - 1L
   .opal_abort("data_time_overlap", sprintf(
-    "`%s` rows %s for %s in %d cover the same months; give each month once per %s and year.",
-    table, .opal_rows(rows), paste(describe, collapse = ", "), times$year[i],
-    paste(key, collapse = ", ")))
+    "`%s` rows %s for %s cover the same calendar month (%s %d); give each calendar month once per %s.",
+    table, .opal_rows(rows), paste(describe, collapse = ", "), month.name[m %% 12L + 1L],
+    m %/% 12L, paste(key, collapse = ", ")))
 }
 
 # Duplicated keys -----------------------------------------------------------------

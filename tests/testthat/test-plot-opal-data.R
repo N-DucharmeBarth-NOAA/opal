@@ -55,13 +55,12 @@ test_that("times are at month and season midpoints and annual rows at mid-year",
 })
 
 test_that("a season that wraps the year end is placed at its own midpoint", {
-  expect_equal(.opal_season_midpoint(c(12, 1, 2)), 0.5 / 12)
-  expect_equal(.opal_season_midpoint(c(1, 2, 3)), 1.5 / 12)
-  expect_equal(.opal_season_midpoint(c(11, 12, 1)), -0.5 / 12)
-  # Separate months keep their year.
-  expect_equal(.opal_season_midpoint(c(1, 7)), mean(c(0.5, 6.5)) / 12)
-  expect_equal(.opal_season_midpoint(c(4, 10)), mean(c(3.5, 9.5)) / 12)
-  expect_equal(.opal_season_period(c(12, 1, 2)), c(start = -1 / 12, end = 2 / 12, mid = 0.5 / 12))
+  seasons <- data.frame(season = rep(1:3, each = 3), month = c(12, 1, 2, 1, 2, 3, 11, 12, 1))
+  d <- data.frame(year = 2000L, month = NA_integer_, season = 1:3)
+  p <- .opal_plot_period(d, seasons)
+  expect_equal(p$time, 2000 + c(0.5, 1.5, -0.5) / 12)
+  expect_equal(p$start, 2000 + c(-1, 0, -2) / 12)
+  expect_equal(p$end, 2000 + c(2, 3, 1) / 12)
   dat <- suppressMessages(opal_data(
     catch = data.frame(fleet = "f", year = 2000L, season = 1L, value = 1, units = "weight"),
     seasons = data.frame(season = c(1L, 1L, 1L, 2L), month = c(12L, 1L, 2L, 6L))))

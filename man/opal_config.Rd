@@ -29,8 +29,9 @@ numbers. \code{NULL} uses annual steps, with a message.}
 uses the method this version of the engine runs (\code{"harvest_rate"}), with
 a message.}
 
-\item{preset}{\code{"default"} or \code{"legacy"} (opal 0.2.0's structure). In this
-version both write the same tables.}
+\item{preset}{\code{"default"} or \code{"legacy"} (opal 0.2.0's structure), recorded
+as the \code{preset} setting. In this version both write the same tables
+otherwise.}
 
 \item{biology}{Reserved for the biological inputs of a new stock; must be
 \code{NULL} in this version.}
