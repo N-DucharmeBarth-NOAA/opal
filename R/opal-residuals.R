@@ -66,7 +66,7 @@
   native <- if (type == "lf") "len" else "wt"
   lower <- data[[paste0(native, "_lower")]]
   upper <- data[[paste0(native, "_upper")]]
-  if (length(lower) && length(upper)) return(c(lower, tail(upper, 1L)))
+  if (length(lower) && length(upper)) return(c(lower, upper[length(upper)]))
   start <- data[[paste0(native, "_bin_start")]]
   width <- data[[paste0(native, "_bin_width")]]
   n <- data[[paste0("n_", native)]]
