@@ -4,7 +4,8 @@
 #
 # Source: data-raw/io-yft-ss3-data.ss, the observed-data part (lines 1-1775)
 # of data.ss_new of the SS3 model in opal-sandbox
-# (case-studies/io-yft/model-files/ss3/xx-io-yft-sim-iattc-sample-tree-4/).
+# (case-studies/io-yft/model-files/ss3/xx-io-yft-sim-iattc-sample-tree-4/,
+# last changed in sandbox commit 389d0e37e5cd116bfbe6b360d9cfbd4274794d8f).
 # Base R only: the package has no SS3 reader (converters are stage 4).
 #
 # Calendar (user decision, 2026-12-11): SS3 step k = 1..256 is calendar year
@@ -42,7 +43,10 @@ fisheries <- fleet_names[1:16]
 fleets <- data.frame(
   fleet = fleet_names,
   type = c(rep("fishery", 16), "survey"),
-  units = c(rep("1000s", 16), NA), # SS3 catch in numbers (thousands of fish)
+  # Decision, not stated in the file: data.ss_new says only "units of catch:
+  # 2 = num". SS3 numbers are thousands of fish by convention (SS3 user
+  # manual), which is also the model's default count_units and io_yft_data's.
+  units = c(rep("1000s", 16), NA),
   label = NA_character_,
   area = NA_character_,
   stringsAsFactors = FALSE
@@ -94,12 +98,13 @@ len <- lapply(seq_len(nrow(lc)), function(r) {
 
 # generalised size compositions of the index fleet (SS3 sizefreq, method 1)
 i <- find("^#_Sizefreq bins")
+# SS3 marks the first bin with a negative sign (-30); the lower edge is 30
 sf_bins <- abs(fields(lines[i + 1L]))
 stopifnot(length(sf_bins) == 14L)
 n_sf <- as.integer(fields(lines[i - 1L])[1])
 stopifnot(n_sf == 127L)
 sf <- rows(i + 3L, n_sf)
-stopifnot(all(sf[, 1] == 1), all(sf[, 4] == 17), ncol(sf) == 7 + 14)
+stopifnot(all(sf[, 1] == 1), all(sf[, 3] == 1), all(sf[, 4] == 17), ncol(sf) == 7 + 14)
 sf_upper <- c(sf_bins[-1], top_edge)
 size <- lapply(seq_len(nrow(sf)), function(r) {
   comp_rows("llcpue", sf[r, 2], sf[r, 7], sf[r, 8:21], sf_bins, sf_upper)

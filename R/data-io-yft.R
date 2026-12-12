@@ -140,29 +140,35 @@
 #'
 #' **Fleets.** Sixteen fisheries (SS3 names such as `fishing_ll_1`) and one
 #' survey, `llcpue`, which collected the index and its size compositions.
-#' Catch is in numbers of fish, in units of `"1000s"` as SS3 reads it
-#' (the default `count_units` of the model). Fleets with no catch have no
-#' catch rows; zero catch is not stored.
+#' Catch is in numbers of fish (SS3 fleet catch units 2). The files do not
+#' state a scale: `"1000s"` is the package's convention, SS3's usual one
+#' (thousands of fish), the default `count_units` of the model and the scale of
+#' [io_yft_data]. Zero catch is not stored: an absent catch row means no catch
+#' (a fleet with no rows stays in `fleets`).
 #'
-#' **Index.** One series, `llcpue`, quarterly from step 81, in SS3's
-#' relative units (`"numbers"`), with `sd_log` the standard error of log(index)
-#' that SS3 uses. [io_yft_data] rescales the index and splits it into four
-#' quarterly series, each with its own catchability; that is a model
-#' choice and not part of the data.
+#' **Index.** One series, `llcpue`, quarterly from step 81 (1972 Q1). It is a
+#' relative index, in numbers (`"numbers"`) with catchability estimated, and
+#' `sd_log` is the standard error of log(index) that SS3 uses. Quarterly rows
+#' put the survey at the middle of the quarter, as SS3's survey timing of 0.5
+#' within the step does. [io_yft_data] splits the index into four quarterly
+#' series, each with its own catchability, and scales each series by its mean
+#' (as the legacy fit does); both are model choices and not part of the data.
 #'
 #' **Compositions.** Length compositions of the fisheries are on SS3's 39
 #' population length bins (5 cm from 10 cm, then 195--198 and a plus group
 #' from 198 cm), `bin_units = "cm"`. `count` is the proportion times SS3's
 #' input sample size (1114 samples); SS3's variance adjustment is
 #' configuration. The plus group's upper edge, 205 cm, is the top of the model
-#' length grid. The index fleet's generalised size compositions (127 samples,
+#' length grid (a model choice carried in the data, to be settled with the
+#' composition-bin handling of setup). The index fleet's generalised size compositions (127 samples,
 #' 14 bins from 30 cm, plus group from 160 cm) are on their own bins.
 #'
 #' @format An [opal_data()] object: a list of the tables `fleets` (17 rows),
 #'   `catch`, `indices` (176 rows), `compositions` and `seasons`.
 #' @source Observed data of the SS3 model described in [io_yft_data],
 #'   prepared by `data-raw/generate-io-yft-obs.R` from
-#'   `data-raw/io-yft-ss3-data.ss`.
+#'   `data-raw/io-yft-ss3-data.ss`, a copy of the observed part of `data.ss_new`
+#'   in opal-sandbox (sandbox commit 389d0e37e5cd116bfbe6b360d9cfbd4274794d8f).
 #' @seealso [io_yft_data], [opal_data()]
 #' @examples
 #' data(io_yft_obs)

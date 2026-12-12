@@ -3,6 +3,8 @@
 # does not exist yet, so the mapping is done here, by the calendar of
 # data-raw/generate-io-yft-obs.R.
 
+# The calendar (1952, four quarters a year) repeats data-raw/generate-io-yft-obs.R:
+# change both together.
 step_of <- function(df) (df$year - 1952L) * 4L + df$season
 
 test_that("io_yft_obs validates with no messages", {
@@ -35,7 +37,7 @@ test_that("the index reproduces cpue_data by quarter", {
   ord <- order(ix$season, step)
   expect_equal(step[ord], d$ts)
   expect_equal(16L + ix$season[ord], d$fishery)
-  expect_equal(ix$sd_log[ord], d$se)
+  expect_equal(ix$sd_log[ord], d$se, tolerance = 1e-12)
   # io_yft_data divides each quarterly series by its own mean
   for (q in 1:4) {
     j <- ix$season[ord] == q
