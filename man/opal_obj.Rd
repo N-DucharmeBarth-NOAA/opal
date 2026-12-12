@@ -36,10 +36,13 @@ Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}}.}
 
 \item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.
 \code{func}, \code{parameters}, \code{map}, \code{random} and \code{silent} are set by opal and
-cannot be supplied. \code{intern}, \code{integrate}, \code{profile} and \code{ADreport} are
-not supported (they change the parameter layout or move the Laplace
-approximation into C++, which fitting and checking do not expect) and
-are rejected with an error.}
+cannot be supplied, abbreviated or not. \code{intern}, \code{integrate}, \code{profile} and
+\code{ADreport} are not supported (they change the parameter layout or move
+the Laplace approximation into C++, which fitting and checking do not
+expect): setting one to anything but its default (\code{intern = FALSE},
+\code{ADreport = FALSE}, \code{integrate = NULL}, \code{profile = NULL}) is an error,
+while the defaults are accepted. Argument names are matched as
+\code{RTMB::MakeADFun()} matches them, so abbreviations are checked too.}
 
 \item{metadata}{Named user metadata.}
 

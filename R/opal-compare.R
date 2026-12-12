@@ -46,9 +46,12 @@
 .opal_elapsed <- function(o, what = c("total", "build")) {
   what <- match.arg(what)
   e <- o$elapsed
-  if (is.list(e)) return(.opal_scalar(e[[what]], NA_real_))
-  if (what == "total" && is.numeric(e)) return(.opal_scalar(e, NA_real_))
-  NA_real_
+  if (is.list(e)) e <- e[[what]] else if (what != "total") e <- NULL
+  if (is.numeric(e) && !inherits(e, c("POSIXct", "difftime"))) {
+    .opal_scalar(e, NA_real_)
+  } else {
+    NA_real_
+  }
 }
 
 # The nlminb() passes of every phase (an unphased fit's own passes).

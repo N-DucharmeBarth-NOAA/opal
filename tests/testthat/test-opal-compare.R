@@ -279,7 +279,8 @@ test_that("a hand-built fit with a numeric elapsed does not break compare or pha
   expect_true(is.na(cmp$elapsed_build))
   expect_identical(opal_phase_records(built(12.5))$elapsed, 12.5)
   # Other shapes read as NA instead of erroring.
-  for (e in list(c(1.5, 0.25), "slow", list(), NULL)) {
+  for (e in list(c(1.5, 0.25), "slow", list(), NULL, list(total = TRUE),
+                 list(total = "3"))) {
     cmp <- opal_compare(a = built(e))
     expect_true(is.na(cmp$elapsed_total) && is.na(cmp$elapsed_build))
     expect_true(is.na(opal_phase_records(built(e))$elapsed))

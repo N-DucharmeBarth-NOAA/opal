@@ -9,7 +9,8 @@ small_opal_object_with <- function(makeadfun_args) {
 test_that("opal_obj() rejects the core MakeADFun arguments", {
   for (name in c("func", "parameters", "map", "random", "silent")) {
     args <- stats::setNames(list(TRUE), name)
-    expect_error(small_opal_object_with(args), "must not contain", info = name)
+    expect_error(small_opal_object_with(args), paste0("must not contain: ", name),
+                 fixed = TRUE, info = name)
   }
 })
 
@@ -33,4 +34,36 @@ test_that("unsupported names are listed together and opal_fit() applies the same
                                                    convergence = 0L),
              makeadfun_args = list(ADreport = TRUE)),
     "cannot set ADreport", fixed = TRUE)
+})
+
+test_that("abbreviated names are checked as MakeADFun would match them", {
+  expect_error(small_opal_object_with(list(prof = "a")),
+               "cannot set prof (profile)", fixed = TRUE)
+  expect_error(small_opal_object_with(list(integ = TRUE)),
+               "cannot set integ (integrate)", fixed = TRUE)
+  expect_error(small_opal_object_with(list(ADrep = TRUE)),
+               "cannot set ADrep (ADreport)", fixed = TRUE)
+  expect_error(small_opal_object_with(list(par = list())),
+               "must not contain: par (parameters)", fixed = TRUE)
+  expect_error(small_opal_object_with(list(sil = FALSE)),
+               "must not contain: sil (silent)", fixed = TRUE)
+  expect_error(small_opal_object_with(list(int = TRUE)),
+               "ambiguous name `int`", fixed = TRUE)
+  # Other arguments, in full or abbreviated, pass.
+  expect_s3_class(small_opal_object_with(list(ridge.correct = FALSE)), "opal_obj")
+})
+
+test_that("harmless default values of unsupported arguments stay valid", {
+  x <- small_opal_object_with(list(intern = FALSE, integrate = NULL,
+                                   profile = NULL, ADreport = FALSE))
+  expect_s3_class(x, "opal_obj")
+  expect_no_error(validate_opal_obj(x))
+  expect_s3_class(opal_build(x), "opal_obj")
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  opal_save(x, file)
+  expect_s3_class(opal_read(file), "opal_obj")
+  # Non-default values are still rejected.
+  expect_error(small_opal_object_with(list(intern = TRUE)), "cannot set intern")
+  expect_error(small_opal_object_with(list(ADreport = TRUE)), "cannot set ADreport")
 })

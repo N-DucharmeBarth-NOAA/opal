@@ -321,10 +321,13 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param model Optional bundled configuration name for [get_parameters()].
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #'   `func`, `parameters`, `map`, `random` and `silent` are set by opal and
-#'   cannot be supplied. `intern`, `integrate`, `profile` and `ADreport` are
-#'   not supported (they change the parameter layout or move the Laplace
-#'   approximation into C++, which fitting and checking do not expect) and
-#'   are rejected with an error.
+#'   cannot be supplied, abbreviated or not. `intern`, `integrate`, `profile` and
+#'   `ADreport` are not supported (they change the parameter layout or move
+#'   the Laplace approximation into C++, which fitting and checking do not
+#'   expect): setting one to anything but its default (`intern = FALSE`,
+#'   `ADreport = FALSE`, `integrate = NULL`, `profile = NULL`) is an error,
+#'   while the defaults are accepted. Argument names are matched as
+#'   `RTMB::MakeADFun()` matches them, so abbreviations are checked too.
 #' @param metadata Named user metadata.
 #' @param phases Optional phased-estimation setting, stored like `map`:
 #'   `NULL` (the default) estimates everything in one phase. Used by

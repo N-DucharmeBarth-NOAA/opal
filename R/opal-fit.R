@@ -1458,24 +1458,62 @@ print.opal_mcmc <- function(x, ...) {
 
 # `RTMB::MakeADFun()` arguments opal sets itself, and options it does not
 # support (they change the parameter layout or move the Laplace approximation
-# into C++, which the fit, check and report code do not expect).
+# into C++, which the fit, check and report code do not expect). The
+# unsupported ones are rejected only when set to a non-default value, so
+# objects that carry the harmless defaults (intern = FALSE, profile = NULL,
+# integrate = NULL, ADreport = FALSE) stay valid.
 .opal_makeadfun_core_args <- c("func", "parameters", "map", "random", "silent")
 .opal_makeadfun_unsupported_args <- c("intern", "integrate", "profile", "ADreport")
 
+# Each supplied name resolved as do.call() resolves it against
+# `RTMB::MakeADFun()`'s formals before `...`: an exact match, else a unique
+# abbreviation. Unknown names stay as they are (they go to `...`); an
+# ambiguous abbreviation is an error.
+.opal_makeadfun_resolve_names <- function(supplied) {
+  formal <- names(formals(RTMB::MakeADFun))
+  formal <- formal[seq_len(match("...", formal) - 1L)]
+  vapply(supplied, function(name) {
+    if (is.na(name) || !nzchar(name) || name %in% formal) return(name)
+    hits <- formal[startsWith(formal, name)]
+    if (length(hits) > 1L) {
+      stop("`makeadfun_args` has an ambiguous name `", name,
+           "` (it matches ", paste(hits, collapse = ", "),
+           "); use the full argument name.", call. = FALSE)
+    }
+    if (length(hits)) hits else name
+  }, character(1), USE.NAMES = FALSE)
+}
+
 .opal_check_makeadfun_args <- function(makeadfun_args) {
+  if (!length(makeadfun_args)) return(invisible(makeadfun_args))
   supplied <- names(makeadfun_args)
-  core <- intersect(supplied, .opal_makeadfun_core_args)
+  resolved <- .opal_makeadfun_resolve_names(supplied)
+  show <- function(i) {
+    if (identical(supplied[[i]], resolved[[i]])) resolved[[i]]
+    else paste0(supplied[[i]], " (", resolved[[i]], ")")
+  }
+  core <- which(resolved %in% .opal_makeadfun_core_args)
   if (length(core)) {
-    stop("`makeadfun_args` must not contain: ", paste(core, collapse = ", "),
+    stop("`makeadfun_args` must not contain: ",
+         paste(vapply(core, show, character(1)), collapse = ", "),
          ".", call. = FALSE)
   }
-  unsupported <- intersect(supplied, .opal_makeadfun_unsupported_args)
+  set <- vapply(seq_along(resolved), function(i) {
+    value <- makeadfun_args[[i]]
+    switch(resolved[[i]],
+           intern = , ADreport = !identical(value, FALSE),
+           integrate = , profile = !is.null(value),
+           FALSE)
+  }, logical(1))
+  unsupported <- which(set)
   if (length(unsupported)) {
-    stop("`makeadfun_args` cannot set ", paste(unsupported, collapse = ", "),
+    stop("`makeadfun_args` cannot set ",
+         paste(vapply(unsupported, show, character(1)), collapse = ", "),
          ": opal does not support ",
          if (length(unsupported) > 1L) "them" else "it",
          " (it changes the parameter layout or where the Laplace ",
-         "approximation runs).", call. = FALSE)
+         "approximation runs). Rebuild the object without ",
+         if (length(unsupported) > 1L) "them" else "it", ".", call. = FALSE)
   }
   invisible(makeadfun_args)
 }
