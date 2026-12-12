@@ -108,7 +108,7 @@ ms$minima[, c("minimum", "objective", "n_starts", "delta", "check_passed",
 #| label: multistart-numbers
 #| include: false
 # The prose below is generated from the multistart result, so that it stays
-# true if another platform groups the end points differently.
+# true if another platform groups the end points differently or a start fails.
 ordinal <- function(i) {
   words <- c("first", "second", "third", "fourth", "fifth", "sixth")
   if (i <= length(words)) words[[i]] else paste0("no. ", i)
@@ -119,32 +119,35 @@ best_obj <- ms$minima$objective[1]
 bundled_obj <- fit$fit$opt$objective
 bundled_gap <- bundled_obj - best_obj
 best_starts <- ms$table$start[ms$table$minimum %in% 1L]
-passed <- ms$minima$check_passed
+passed <- ms$minima$check_passed %in% TRUE  # NA (not checked) counts as not passed
+n_run <- length(starts)
+n_conv <- sum(ms$minima$n_starts)  # starts that ended at a minimum
 bundled_at <- which(abs(ms$minima$objective - bundled_obj) < 1e-3)[1]
 
+default_elsewhere <- "start" %in% ms$table$start[ms$table$minimum %in% seq_len(n_min)[-1L]]
 minima_text <- paste0(
-  "The ", length(starts), " starts (the default and seven jitters) end in ",
-  n_min, if (n_min == 1L) " minimum" else " minima", ". ",
+  "The ", n_run, " starts (the default and seven jitters) end in ",
+  n_min, if (n_min == 1L) " minimum" else " minima",
+  if (n_conv < n_run) paste0(" (", n_run - n_conv, " did not converge)"), ". ",
   if (n_min == 1L) {
-    paste0("All of them reach the same one, with objective ",
-           round(best_obj, 3), ". ")
+    paste0(if (n_conv == n_run) "All of them" else paste(n_conv, "of them"),
+           " reach the same one, with objective ", round(best_obj, 3), ". ")
   } else {
     paste0(
       "The better one, with objective ", round(best_obj, 3),
       ", is reached from ", ms$minima$n_starts[1], " of them (",
       paste(best_starts, collapse = " and "), "); the other ",
       sum(ms$minima$n_starts[-1]),
-      if ("start" %in% ms$table$start[ms$table$minimum %in% seq(2L, n_min)])
-        ", including the default start," else ",",
-      " end at ",
-      paste(round(ms$minima$objective[-1], 3), collapse = ", "), ". ")
+      if (default_elsewhere) ", including the default start,",
+      " end at ", paste(round(ms$minima$objective[-1], 3), collapse = ", "), ". ")
   }
 )
 check_text <- if (all(passed)) {
   paste0(switch(min(n_min, 3L), "It passes", "Both pass", "All pass"),
          " `opal_check()`.")
 } else if (!any(passed)) {
-  "None of them passes `opal_check()`."
+  if (n_min == 1L) "It does not pass `opal_check()`." else
+    "None of them passes `opal_check()`."
 } else {
   ok <- which(passed)
   paste0("Of the ", n_min, " minima, only the ",

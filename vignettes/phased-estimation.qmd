@@ -251,11 +251,9 @@ estimated (it is fixed in the quickstart map). The quickstart's starting
 deviations are not zero (they come from the SS3 reference model), so they
 are set to zero here, the usual start for random effects. The other
 parameters start at the estimates of the one-phase fit above, in which the
-deviations were fixed effects. A start near the fixed-effect estimates is the
-robust choice for a Laplace fit: the inner optimisation that finds the random
-effects then starts close to a well-behaved solution, whereas at the
-quickstart's rougher starting values it can fail at the first evaluation
-on some platforms. This fit takes about a minute:
+deviations were fixed effects. Starting a Laplace fit from the fixed-effect
+estimates, with the random effects at zero, is the recommended practice.
+This fit takes about a minute:
 
 ```{r}
 #| label: random

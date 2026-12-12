@@ -78,5 +78,5 @@ read_opal_fit(candidate, strict = TRUE)
 checked <- opal_check(opal_read(candidate), scope = "fit")
 stopifnot(isTRUE(checked$validation$fit$passes),
           checked$validation$fit$metrics$max_gradient < 1e-5)
-save_opal_fit(fit, output, overwrite = TRUE)
+file.copy(candidate, output, overwrite = TRUE)  # install the bytes that passed
 unlink(candidate)
