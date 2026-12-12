@@ -27,10 +27,11 @@ midpoints. Horizontal observed and fitted segments show the bin extents.
 Removed and zero-size rows are excluded. Density divides both observed
 proportions and fitted probabilities by bin width.
 End bins that pool native tails (\code{minbin}/\code{maxbin}) extend to the ends
-of the native grid, so \code{"auto"} uses density when tails are pooled. With
-\code{lf_tails} or \code{wf_tails} \code{"truncate"}, the fitted value of such a bin is
-the mass of the kept bin only, while its observation pools the tail, so
-its fitted density over the pooled extent understates the prediction.
+of the native grid; \code{"auto"} uses density when this makes a row's bin
+widths differ. With \code{lf_tails} or \code{wf_tails} \code{"truncate"}, fitted
+probabilities exclude the tail mass and are renormalised over the kept
+bins, while the observed end bins include the tail counts, so fitted and
+observed end bins cover different extents.
 }
 \description{
 Plot observed and fitted compositions
