@@ -122,7 +122,9 @@ best_starts <- ms$table$start[ms$table$minimum %in% 1L]
 passed <- ms$minima$check_passed %in% TRUE  # NA (not checked) counts as not passed
 n_run <- length(starts)
 n_conv <- sum(ms$minima$n_starts)  # starts that ended at a minimum
-bundled_at <- which(abs(ms$minima$objective - bundled_obj) < 1e-3)[1]
+# Match the bundled fit to a minimum with the multistart's own grouping tolerance.
+obj_diff <- abs(ms$minima$objective - bundled_obj)
+bundled_at <- which(obj_diff <= ms$settings$tolerance)[1]
 
 default_elsewhere <- "start" %in% ms$table$start[ms$table$minimum %in% seq_len(n_min)[-1L]]
 minima_text <- paste0(
