@@ -37,7 +37,13 @@ plot_composition(
 A ggplot with observed points and a fitted line at actual bin midpoints.
 Horizontal observed and fitted segments show the bin extents. Removed
 and zero-size rows are excluded. Density divides both observed
-proportions and fitted probabilities by bin width.
+proportions and fitted probabilities by bin width. End bins that pool
+native tails (`minbin`/`maxbin`) extend to the ends of the native grid;
+`"auto"` uses density when this makes a row's bin widths differ. With
+`lf_tails` or `wf_tails` `"truncate"`, fitted probabilities exclude the
+tail mass and are renormalised over the kept bins, while the observed
+end bins include the tail counts, so fitted and observed end bins cover
+different extents.
 
 ## See also
 
