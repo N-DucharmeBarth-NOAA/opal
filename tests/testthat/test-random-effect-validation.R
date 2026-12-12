@@ -79,6 +79,7 @@ test_that("a fresh random-effect runtime starts its inner optimisation from the 
 
 test_that("a random-effect objective at a distant point does not depend on the start check (#232)", {
   skip_on_cran()
+  # The end-to-end opal_fit() path takes ~2 min, so this checks the mechanism.
   # Opakapaka with sigma_R estimated: the start (objective ~67,000) puts the
   # recruitment deviations' inner optimum far from the one near the fitted
   # point, and an inner Newton started from there returned NaN.
@@ -108,5 +109,5 @@ test_that("a failed inner optimisation is reported as such when attaching (#232)
   object <- opal_rtmb(x, fresh = TRUE)
   object$fn <- function(...) NaN
   expect_error(opal_fit(data = x$data, obj = object, opt = x$fit$opt, bounds = x$bounds),
-               "inner optimisation over the random effects")
+               "usually means the inner optimisation failed")
 })
