@@ -436,8 +436,35 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
         !isTRUE(all.equal(as.numeric(value), x$build$objective, tolerance = 1e-6))) {
       stop("Rebuilt initial objective differs from the saved build.", call. = FALSE)
     }
+    .opal_runtime_reset_random(object)
+    # opal_build() records this value rather than evaluating the start again.
+    attr(object, "opal_start_objective") <- as.numeric(value)
   }
   object
+}
+
+# Restores a random-effect runtime's inner start after a check-time evaluation
+# (#232). RTMB starts each Laplace inner optimisation from the random part of
+# `env$last.par.best`, which an evaluation moves to the inner optimum at the
+# evaluated fixed effects. After the finiteness check at the start, that is the
+# inner optimum for the starting values, and the next evaluation (often at a
+# distant optimum) would start from it: whether it succeeds would depend on the
+# runtime's evaluation history. Resetting to the configured start makes a fresh
+# runtime's next evaluation the same as that of a newly constructed object.
+# Fixed-effect runtimes are left alone.
+.opal_runtime_reset_random <- function(object) {
+  env <- object$env
+  if (!length(env$random)) return(invisible(object))
+  # The state TMB's MakeADFun() leaves at construction.
+  env$last.par.best <- env$par
+  env$last.par <- env$par
+  if (exists("last.par1", envir = env, inherits = FALSE)) env$last.par1 <- env$par
+  if (exists("last.par2", envir = env, inherits = FALSE)) env$last.par2 <- env$par
+  if (exists("last.par.ok", envir = env, inherits = FALSE)) {
+    assign("last.par.ok", NULL, envir = env)
+  }
+  env$value.best <- Inf
+  invisible(object)
 }
 
 #' Build or access an Opal runtime objective
@@ -490,8 +517,12 @@ opal_build <- function(x, silent = TRUE) {
   if (any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)
   }
+  # The start was evaluated (and a random-effect runtime's inner start reset)
+  # when the runtime was made; evaluating it again would cost an inner solve.
   x$build <- list(active_names = .opal_expand_parameter_names(names(object$par)),
-                  objective = as.numeric(object$fn(object$par)))
+                  objective = .opal_fit_or(attr(object, "opal_start_objective"),
+                                           as.numeric(object$fn(object$par))))
+  attr(object, "opal_start_objective") <- NULL
   x <- .opal_obj_seal(x)
   assign(.opal_obj_runtime_id(x), object, envir = .opal_obj_cache)
   x
@@ -509,6 +540,7 @@ opal_rtmb <- function(x, fresh = FALSE) {
     return(get(id, .opal_obj_cache, inherits = FALSE))
   }
   object <- .opal_obj_make_runtime(x)
+  attr(object, "opal_start_objective") <- NULL
   if (!fresh) assign(id, object, envir = .opal_obj_cache)
   object
 }
