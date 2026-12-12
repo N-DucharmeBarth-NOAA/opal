@@ -107,35 +107,89 @@ ms$minima[, c("minimum", "objective", "n_starts", "delta", "check_passed",
 ```{r}
 #| label: multistart-numbers
 #| include: false
-m1 <- ms$fits$minimum_1
-m2 <- ms$fits$minimum_2
+# The prose below is generated from the multistart result, so that it stays
+# true if another platform groups the end points differently.
+ordinal <- function(i) {
+  words <- c("first", "second", "third", "fourth", "fifth", "sixth")
+  if (i <= length(words)) words[[i]] else paste0("no. ", i)
+}
+n_min <- nrow(ms$minima)
+stopifnot(n_min >= 1L)  # at least one start must converge to a minimum
 best_obj <- ms$minima$objective[1]
 bundled_obj <- fit$fit$opt$objective
 bundled_gap <- bundled_obj - best_obj
 best_starts <- ms$table$start[ms$table$minimum %in% 1L]
-p1 <- m1$fit$opt$par
-p2 <- m2$fit$opt$par
-k <- which.max(abs(p1 - p2))
-cmp <- opal_compare(better = m1, other = m2, parameters = TRUE)
-moved <- cmp$largest_diff[[2]]
-moved_array <- opal_par_index(assessment, moved, to = "array")[[1]]
+passed <- ms$minima$check_passed
+bundled_at <- which(abs(ms$minima$objective - bundled_obj) < 1e-3)[1]
+
+minima_text <- paste0(
+  "The ", length(starts), " starts (the default and seven jitters) end in ",
+  n_min, if (n_min == 1L) " minimum" else " minima", ". ",
+  if (n_min == 1L) {
+    paste0("All of them reach the same one, with objective ",
+           round(best_obj, 3), ". ")
+  } else {
+    paste0(
+      "The better one, with objective ", round(best_obj, 3),
+      ", is reached from ", ms$minima$n_starts[1], " of them (",
+      paste(best_starts, collapse = " and "), "); the other ",
+      sum(ms$minima$n_starts[-1]),
+      if ("start" %in% ms$table$start[ms$table$minimum %in% seq(2L, n_min)])
+        ", including the default start," else ",",
+      " end at ",
+      paste(round(ms$minima$objective[-1], 3), collapse = ", "), ". ")
+  }
+)
+check_text <- if (all(passed)) {
+  paste0(switch(min(n_min, 3L), "It passes", "Both pass", "All pass"),
+         " `opal_check()`.")
+} else if (!any(passed)) {
+  "None of them passes `opal_check()`."
+} else {
+  ok <- which(passed)
+  paste0("Of the ", n_min, " minima, only the ",
+         paste(vapply(ok, ordinal, ""), collapse = " and "),
+         if (length(ok) == 1L) " passes" else " pass", " `opal_check()`.")
+}
+bundled_text <- if (is.na(bundled_at)) {
+  paste0("The bundled fit has objective ", round(bundled_obj, 3), ", ",
+         round(bundled_gap, 3), " above the best one found.")
+} else if (bundled_at == 1L) {
+  paste0("The bundled fit is at the best minimum found: its objective is ",
+         round(bundled_obj, 3), ".")
+} else {
+  paste0("The bundled fit is at the ", ordinal(bundled_at), ": its objective is ",
+         round(bundled_obj, 3), ", worse by ", round(bundled_gap, 3),
+         " than the best one found.")
+}
+
+# Compare the best two minima only if there are two.
+diff_text <- ""
+if (n_min >= 2L) {
+  m1 <- ms$fits[["minimum_1"]]
+  m2 <- ms$fits[["minimum_2"]]
+  p1 <- m1$fit$opt$par
+  p2 <- m2$fit$opt$par
+  k <- which.max(abs(p1 - p2))
+  cmp <- opal_compare(better = m1, other = m2, parameters = TRUE)
+  moved <- cmp$largest_diff[[2]]
+  moved_array <- opal_par_index(assessment, moved, to = "array")[[1]]
+  diff_text <- paste0(
+    "The ", if (n_min == 2L) "two minima" else "best two minima",
+    " differ mainly in one selectivity parameter, ", moved_array, " (",
+    round(p1[[k]], 3), " at the better minimum, ", round(p2[[k]], 3),
+    " at the other). `opt$par` lists it as ", moved, ", and ",
+    "`opal_par_index()` maps that name to element ", moved_array,
+    " of the `par_sel` matrix. The minima barely differ in derived ",
+    "quantities: final depletion is ", round(ms$minima$final_depletion[1], 4),
+    " at the better minimum and ", round(ms$minima$final_depletion[2], 4),
+    " at the other.")
+}
 ```
 
-The `r length(starts)` starts (the default and seven jitters) end in `r nrow(ms$minima)` minima. The better
-one, with objective `r round(best_obj, 3)`, is reached from
-`r ms$minima$n_starts[1]` of them (`r paste(best_starts, collapse = " and ")`);
-the other `r ms$minima$n_starts[2]`, including the default start, end at
-`r round(ms$minima$objective[2], 3)`. Both pass `opal_check()`. The bundled
-fit is at the second: its objective is `r round(bundled_obj, 3)`, worse by
-`r round(bundled_gap, 3)` than the best one found.
+`r paste(trimws(minima_text), check_text, bundled_text)`
 
-The two minima differ mainly in one selectivity parameter,
-`r moved_array` (`r round(p1[[k]], 3)` at the better minimum,
-`r round(p2[[k]], 3)` at the other). `opt$par` lists it as `r moved`, and
-`opal_par_index()` maps that name to element `r moved_array` of the `par_sel`
-matrix. The minima barely differ in derived quantities: final depletion is
-`r round(ms$minima$final_depletion[1], 4)` at the better minimum and
-`r round(ms$minima$final_depletion[2], 4)` at the other.
+`r diff_text`
 
 opal keeps the bundled fit, and the reference values that the tests compare
 against, at the default start's minimum on purpose: the quickstart, the
