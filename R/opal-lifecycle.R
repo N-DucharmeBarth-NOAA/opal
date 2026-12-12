@@ -93,7 +93,9 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #'   (`n_passes`, `passes` and, when they apply, `start` and `newton`);
 #'   custom-optimiser workflows can record timings, gradients or multi-start
 #'   results the same way instead of in provenance metadata. Diagnostics are
-#'   not part of the fit identity.
+#'   not part of the fit identity. [opal_compare()] and [opal_phase_records()]
+#'   read `optimisation$elapsed` as `list(build, passes, total)` (seconds);
+#'   a single number counts as the total, and any other shape reads as `NA`.
 #' @return A fitted `opal_obj`.
 #' @description
 #' Attach a result from an external optimiser to the configuration that produced
