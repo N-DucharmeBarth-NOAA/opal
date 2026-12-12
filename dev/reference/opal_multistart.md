@@ -171,9 +171,9 @@ result
 #>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE
 #>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE
 #>  elapsed minimum  log_B0
-#>    1.143       1 8.41163
-#>    1.452       1 8.41163
-#>    1.112       1 8.41163
+#>    1.914       1 8.41163
+#>    1.986       1 8.41163
+#>    1.986       1 8.41163
 #> 
 #> Selected fit: start jitter_2 (passes opal_check()) 
 summary(result$fit)
