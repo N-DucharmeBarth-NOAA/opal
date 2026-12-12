@@ -61,15 +61,17 @@
 }
 
 # Full native bin edges of a composition type: the model length grid for LF,
-# the native weight grid for WF. NULL when the grid size is unknown.
-.opal_composition_native_edges <- function(data, type) {
+# the native weight grid for WF. NULL when the grid size is unknown. `n`
+# builds the first `n` bins from the start and width alone.
+.opal_composition_native_edges <- function(data, type, n = NULL) {
   native <- if (type == "lf") "len" else "wt"
   lower <- data[[paste0(native, "_lower")]]
   upper <- data[[paste0(native, "_upper")]]
-  if (length(lower) && length(upper)) return(c(lower, upper[length(upper)]))
+  if (is.null(n) && length(lower) && length(upper))
+    return(c(lower, upper[length(upper)]))
   start <- data[[paste0(native, "_bin_start")]]
   width <- data[[paste0(native, "_bin_width")]]
-  n <- data[[paste0("n_", native)]]
+  if (is.null(n)) n <- data[[paste0("n_", native)]]
   if (!length(n)) return(NULL)
   if (!length(start)) start <- 1
   if (!length(width)) width <- 1
@@ -122,13 +124,9 @@
         }
       } else {
         bins <- seq.int(field("minbin")[f], field("maxbin")[f])
-        edges <- if (length(full)) full[c(bins, tail(bins, 1L) + 1L)] else {
-          start <- data[[paste0(if (type == "lf") "len" else "wt", "_bin_start")]]
-          width <- data[[paste0(if (type == "lf") "len" else "wt", "_bin_width")]]
-          if (!length(start)) start <- 1
-          if (!length(width)) width <- 1
-          start + (c(bins, tail(bins, 1L) + 1L) - 1L) * width
-        }
+        last <- bins[length(bins)]
+        edges <- (if (length(full)) full else
+          .opal_composition_native_edges(data, type, last))[c(bins, last + 1L)]
         pooled <- TRUE
       }
       # Observed native counts below minbin and above maxbin are pooled into
@@ -194,8 +192,9 @@
 #'   Observation order is the stored input order, then ascending composition
 #'   bin. Composition tables include each observed bin's lower and upper
 #'   boundaries, including row-specific schemes; end bins that pool native
-#'   tails (`minbin`/`maxbin`) extend to the ends of the native grid. The final composition bin
-#'   is constrained and omitted from residual calculations. Removed
+#'   tails (`minbin`/`maxbin`) extend to the ends of the native grid. The
+#'   final composition bin is constrained and omitted from residual
+#'   calculations. Removed
 #'   fisheries, zero lambdas, zero sample sizes, exhausted counts, and numerical failures
 #'   remain in the table with explicit exclusion reasons. For fixed-effect
 #'   fits, multinomial counts are rounded to the nearest integer using

@@ -96,7 +96,10 @@ opal_posterior <- function(x,
 #'   Removed and zero-size rows are excluded. Density divides both observed
 #'   proportions and fitted probabilities by bin width.
 #'   End bins that pool native tails (`minbin`/`maxbin`) extend to the ends
-#'   of the native grid.
+#'   of the native grid, so `"auto"` uses density when tails are pooled. With
+#'   `lf_tails` or `wf_tails` `"truncate"`, the fitted value of such a bin is
+#'   the mass of the kept bin only, while its observation pools the tail, so
+#'   its fitted density over the pooled extent understates the prediction.
 #' @family assessment diagnostics
 #' @export
 plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,

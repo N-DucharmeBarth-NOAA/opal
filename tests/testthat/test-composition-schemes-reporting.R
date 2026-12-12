@@ -180,6 +180,18 @@ test_that("pooled minbin/maxbin tails keep their pooled bin boundaries (#221)", 
     expect_equal(plot$data$observed, c(.3, .7) / 4)
     expect_equal(plot$data$predicted, c(.25, .75) / 4)
     expect_no_error(ggplot2::ggplot_build(plot))
+    # Equal pooled widths keep proportions; an unequal pooled end bin
+    # ([0, 4], [4, 6], [6, 8]) makes "auto" use density.
+    expect_equal(plot_composition(fit, type, fishery = 1L)$labels$y, "Proportion")
+    args[[paste0(type, "_maxbin")]] <- c(4L, 3L)
+    wide <- suppressWarnings(do.call(prep, c(list(data, list(native, custom)), args)))
+    wide$removal_switch_f <- c(0L, 0L)
+    report <- setNames(list(list(c(.2, .3, .5), c(.4, .6))), paste0(type, "_pred_row"))
+    fit_wide <- list(data = wide, random = character())
+    plot <- plot_composition(fit_wide, type, fishery = 1L)
+    expect_equal(plot$labels$y, "Density")
+    expect_equal(plot$data$bin_upper - plot$data$bin_lower, c(4, 2, 2))
+    report <- setNames(list(predicted), paste0(type, "_pred_row"))
     # The same rows without schemes (legacy row metadata) are pooled alike.
     legacy <- d[setdiff(names(d), paste0(type, c("_scheme", "_scheme_edges",
       "_nbins_i", "_native_i", "_rebin_s")))]
