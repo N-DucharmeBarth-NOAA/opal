@@ -124,3 +124,91 @@ test_that("an all-mapped random-effect block is left alone and keeps the generic
                         bounds = fitted$bounds),
                "does not reproduce")
 })
+
+test_that("a failed inner optimisation at the start is reported as such (#267)", {
+  x <- small_opal_object(TRUE)
+  # A gradient limit no inner gradient meets: every inner Newton drops out.
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  expect_error(opal_build(failing),
+               paste0("not finite: the start evaluation of the random effects ",
+                      "\\(rdev_y\\) failed, even when retried ",
+                      "\\(Newton dropout because inner gradient too steep"))
+  # Fixed-effect objects keep the generic message.
+  fixed <- small_opal_object(FALSE)
+  local_mocked_bindings(cmb = function(f, d) function(p) f(p, d) + NaN, .package = "opal")
+  expect_error(opal_build(fixed), "^Initial objective or gradient is not finite\\.$")
+})
+
+test_that("a failed start attempt is retried once from the configured random effects (#267)", {
+  x <- small_opal_object(TRUE)
+  expected <- opal_build(x)$build$objective
+  real <- opal:::.opal_runtime_start_value
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_start_value = function(object) {
+    calls <<- calls + 1L
+    if (calls > 1L) return(real(object))
+    # A real failed first attempt: every inner Newton drops out.
+    control <- object$env$inner.control
+    on.exit(object$env$inner.control <- control)
+    object$env$inner.control$mgcmax <- 1e-12
+    real(object)
+  }, .package = "opal")
+  expect_message(built <- opal_build(x),
+                 paste0("random effects \\(rdev_y\\) failed once \\(the inner ",
+                        "optimisation failed: Newton dropout.*succeeded when retried"))
+  expect_identical(calls, 2L)
+  expect_identical(built$build$objective, expected)
+})
+
+test_that("a failure to tape the random-effect Hessian is reported as such (#267)", {
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
+  }, .package = "opal")
+  expect_error(opal_build(small_opal_object(TRUE)),
+               paste0("Taping the Hessian of the random effects \\(rdev_y\\) failed at ",
+                      "the start, even when retried: .*bad_alloc.*lack of memory: free memory"))
+})
+
+test_that("start attempts that fail differently are both reported (#267)", {
+  x <- small_opal_object(TRUE)
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  real <- opal:::.opal_runtime_tape_hessian
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    calls <<- calls + 1L
+    if (calls == 1L) stop("Caught exception 'std::bad_alloc'")
+    real(object)
+  }, .package = "opal")
+  expect_error(opal_build(failing),
+               paste0("failed, even when retried \\(first: taping the Hessian failed: ",
+                      ".*bad_alloc'; retry: the inner optimisation failed: Newton dropout"))
+})
+
+test_that("a specific gradient-side error is kept, without starting-value advice (#267)", {
+  real <- opal:::.opal_runtime_tape_hessian
+  gradient_error <- NULL
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    real(object)
+    # TMB's gr() calls ff(x, order = 1) inside try(); make it fail after the
+    # objective has succeeded.
+    env <- object$env
+    ff <- env$ff
+    env$ff <- function(par.fixed, order = 0, ...) {
+      if (order == 1) stop(gradient_error, call. = FALSE)
+      ff(par.fixed, order = order, ...)
+    }
+  }, .package = "opal")
+  x <- small_opal_object(TRUE)
+  gradient_error <- "Laplace check: gradient of the random effects is not zero"
+  err <- expect_error(opal_build(x),
+                      paste0("failed, even when retried \\(the gradient evaluation failed: ",
+                             "Laplace check: gradient of the random effects is not zero\\)\\.$"))
+  expect_false(grepl("Start from other values", conditionMessage(err), fixed = TRUE))
+  # TMB's generic error for a failed inner Newton keeps the advice.
+  gradient_error <- "inner newton optimization failed during gradient calculation"
+  expect_error(opal_build(x),
+               paste0("\\(the inner optimisation of the gradient evaluation failed\\)\\.\n",
+                      "Start from other values"))
+})
