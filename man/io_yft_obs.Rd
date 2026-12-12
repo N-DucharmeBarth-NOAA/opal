@@ -6,7 +6,9 @@
 \title{Indian Ocean yellowfin tuna (simulated) observations in calendar time}
 \format{
 An \code{\link[=opal_data]{opal_data()}} object: a list of the tables \code{fleets} (17 rows),
-\code{catch}, \code{indices} (176 rows), \code{compositions} and \code{seasons}.
+\code{catch} (3642 rows), \code{indices} (176 rows), \code{compositions} (45224 rows:
+1114 fishery length samples of 39 bins and 127 index size samples of 14
+bins) and \code{seasons} (12 rows).
 }
 \source{
 Observed data of the SS3 model described in \link{io_yft_data},
@@ -42,13 +44,15 @@ state a scale: \code{"1000s"} is the package's convention, SS3's usual one
 relative index, in numbers (\code{"numbers"}) with catchability estimated, and
 \code{sd_log} is the standard error of log(index) that SS3 uses. Quarterly rows
 put the survey at the middle of the quarter, as SS3's survey timing of 0.5
-within the step does. \link{io_yft_data} splits the index into four quarterly
+within the step does. In stage 1a of the configuration, observations are
+still evaluated at the start of the step (\code{f = 0}); the quarter midpoint
+applies from stage 6. \link{io_yft_data} splits the index into four quarterly
 series, each with its own catchability, and scales each series by its mean
 (as the legacy fit does); both are model choices and not part of the data.
 
 \strong{Compositions.} Length compositions of the fisheries are on SS3's 39
-population length bins (5 cm from 10 cm, then 195--198 and a plus group
-from 198 cm), \code{bin_units = "cm"}. \code{count} is the proportion times SS3's
+data length bins (5 cm from 10 cm to 195 cm, then 195--198 cm and a plus
+group from 198 cm; SS3's population grid is finer, 2 cm), \code{bin_units = "cm"}. \code{count} is the proportion times SS3's
 input sample size (1114 samples); SS3's variance adjustment is
 configuration. The plus group's upper edge, 205 cm, is the top of the model
 length grid (a model choice carried in the data, to be settled with the

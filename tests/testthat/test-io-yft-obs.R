@@ -38,11 +38,14 @@ test_that("the index reproduces cpue_data by quarter", {
   expect_equal(step[ord], d$ts)
   expect_equal(16L + ix$season[ord], d$fishery)
   expect_equal(ix$sd_log[ord], d$se, tolerance = 1e-12)
-  # io_yft_data divides each quarterly series by its own mean
+  # io_yft_data divides each quarterly series by its own mean. The raw
+  # quarterly means are fixed here, so the ratios between quarters are
+  # tested too (a per-quarter scaling of the table would change them).
+  raw_mean <- c(42167.972727272725, 44162.688636363637, 43525.7, 42516.568181818184)
   for (q in 1:4) {
     j <- ix$season[ord] == q
-    expect_equal(d$value[j], ix$value[ord][j] / mean(ix$value[ord][j]),
-                 tolerance = 1e-12)
+    expect_equal(mean(ix$value[ord][j]), raw_mean[q], tolerance = 1e-12)
+    expect_equal(ix$value[ord][j], d$value[j] * raw_mean[q], tolerance = 1e-12)
   }
 })
 
@@ -65,10 +68,26 @@ test_that("length compositions reproduce lf_obs_in and lf_n", {
   # lf_n carries SS3's variance adjustment
   expect_equal(unname(n[i]), unname(d$lf_n * d$lf_var_adjust[d$lf_fishery]),
                tolerance = 1e-12)
-  # SS3's last two bins (195-198 and 198+) are io_yft_data's last two
-  b <- smp[[1]]
-  expect_equal(b$bin_lower[37:39], c(190, 195, 198))
-  expect_equal(b$bin_upper[39], 205)
+  # SS3's last two data bins (195-198 and 198+) are io_yft_data's columns 38
+  # and 39 (195-200 and 200-205): the comparison above is by position
+  lower <- c(io_yft_data$len_lower[1:37], 195, 198)
+  for (s in smp) {
+    expect_equal(s$bin_lower, lower)
+    expect_equal(s$bin_upper, c(lower[-1], 205))
+  }
+})
+
+test_that("seasons, months, catch and plus bins have the documented form", {
+  expect_equal(io_yft_obs$seasons, data.frame(season = rep(1:4, each = 3), month = 1:12))
+  for (tab in c("catch", "indices", "compositions")) {
+    expect_true(all(is.na(io_yft_obs[[tab]]$month)), info = tab)
+  }
+  expect_true(all(io_yft_obs$catch$value > 0))
+  sf <- io_yft_obs$compositions
+  sf <- sf[sf$fleet == "llcpue", ]
+  plus <- sf[sf$bin_lower == 160, ]
+  expect_equal(nrow(plus), 127L)
+  expect_true(all(plus$bin_upper == 205))
 })
 
 test_that("the index size compositions reproduce io_yft_reference's sizefreq", {

@@ -150,13 +150,15 @@
 #' relative index, in numbers (`"numbers"`) with catchability estimated, and
 #' `sd_log` is the standard error of log(index) that SS3 uses. Quarterly rows
 #' put the survey at the middle of the quarter, as SS3's survey timing of 0.5
-#' within the step does. [io_yft_data] splits the index into four quarterly
+#' within the step does. In stage 1a of the configuration, observations are
+#' still evaluated at the start of the step (`f = 0`); the quarter midpoint
+#' applies from stage 6. [io_yft_data] splits the index into four quarterly
 #' series, each with its own catchability, and scales each series by its mean
 #' (as the legacy fit does); both are model choices and not part of the data.
 #'
 #' **Compositions.** Length compositions of the fisheries are on SS3's 39
-#' population length bins (5 cm from 10 cm, then 195--198 and a plus group
-#' from 198 cm), `bin_units = "cm"`. `count` is the proportion times SS3's
+#' data length bins (5 cm from 10 cm to 195 cm, then 195--198 cm and a plus
+#' group from 198 cm; SS3's population grid is finer, 2 cm), `bin_units = "cm"`. `count` is the proportion times SS3's
 #' input sample size (1114 samples); SS3's variance adjustment is
 #' configuration. The plus group's upper edge, 205 cm, is the top of the model
 #' length grid (a model choice carried in the data, to be settled with the
@@ -164,7 +166,9 @@
 #' 14 bins from 30 cm, plus group from 160 cm) are on their own bins.
 #'
 #' @format An [opal_data()] object: a list of the tables `fleets` (17 rows),
-#'   `catch`, `indices` (176 rows), `compositions` and `seasons`.
+#'   `catch` (3642 rows), `indices` (176 rows), `compositions` (45224 rows:
+#'   1114 fishery length samples of 39 bins and 127 index size samples of 14
+#'   bins) and `seasons` (12 rows).
 #' @source Observed data of the SS3 model described in [io_yft_data],
 #'   prepared by `data-raw/generate-io-yft-obs.R` from
 #'   `data-raw/io-yft-ss3-data.ss`, a copy of the observed part of `data.ss_new`

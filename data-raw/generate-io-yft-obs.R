@@ -12,10 +12,13 @@
 # 1952 + (k - 1) %/% 4, quarter (k - 1) %% 4 + 1, stored as `season` with an
 # explicit seasons table (quarters from January).
 #
-# Run from the repository root with the package loaded:
+# Run from the repository root (the paths are relative to it). The script loads
+# the package source with pkgload; the repository's .Rprofile activates renv,
+# which tries to reach CRAN, so run R without it:
 #   Rscript --no-init-file data-raw/generate-io-yft-obs.R
+# (with the libraries in R_LIBS_USER if pkgload is not on the default path).
 
-pkgload::load_all(quiet = TRUE) # or library(opal) with the current dev installed
+pkgload::load_all(quiet = TRUE)
 
 first_year <- 1952L
 n_per_year <- 4L
@@ -77,14 +80,15 @@ indices <- data.frame(
   value = cp[, 4], sd_log = cp[, 5], units = "numbers",
   stringsAsFactors = FALSE)
 
-# length compositions: SS3 population length bins, plus bin to the grid top
+# length compositions: SS3's data length bins, plus bin to the grid top
 i <- find("^#Yr Seas Flt/Svy Gender Part Nsamp")
 n_len_obs <- as.integer(fields(lines[i - 1L])[1])
 lower <- fields(lines[i - 2L])
 stopifnot(length(lower) == 39L, n_len_obs == 1114L)
 upper <- c(lower[-1], top_edge)
 lc <- rows(i + 1L, n_len_obs)
-stopifnot(all(lc[, 2] == 1), all(lc[, 4] == 0), ncol(lc) == 6 + 39)
+stopifnot(all(lc[, 2] == 1), all(lc[, 4] == 0), all(lc[, 5] == 0),
+          ncol(lc) == 6 + 39)
 comp_rows <- function(fleet, step, nsamp, vec, lower, upper) {
   data.frame(fleet = fleet, type = "length", year = as.integer(cal_year(step)),
              month = NA_integer_, season = cal_season(step), sex = NA_character_,
@@ -104,7 +108,8 @@ stopifnot(length(sf_bins) == 14L)
 n_sf <- as.integer(fields(lines[i - 1L])[1])
 stopifnot(n_sf == 127L)
 sf <- rows(i + 3L, n_sf)
-stopifnot(all(sf[, 1] == 1), all(sf[, 3] == 1), all(sf[, 4] == 17), ncol(sf) == 7 + 14)
+stopifnot(all(sf[, 1] == 1), all(sf[, 3] == 1), all(sf[, 4] == 17),
+          all(sf[, 5] == 0), all(sf[, 6] == 0), ncol(sf) == 7 + 14)
 sf_upper <- c(sf_bins[-1], top_edge)
 size <- lapply(seq_len(nrow(sf)), function(r) {
   comp_rows("llcpue", sf[r, 2], sf[r, 7], sf[r, 8:21], sf_bins, sf_upper)
