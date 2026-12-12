@@ -249,15 +249,21 @@ approximation, as a one-phase fit does. Two consequences:
 The Opakapaka recruitment deviations as random effects, with `log_sigma_r`
 estimated (it is fixed in the quickstart map). The quickstart's starting
 deviations are not zero (they come from the SS3 reference model), so they
-are set to zero here, the usual start for random effects. This fit takes
-about a minute:
+are set to zero here, the usual start for random effects. The other
+parameters start at the estimates of the one-phase fit above, in which the
+deviations were fixed effects. A start near the fixed-effect estimates is the
+robust choice for a Laplace fit: the inner optimisation that finds the random
+effects then starts close to a well-behaved solution, whereas at the
+quickstart's rougher starting values it can fail at the first evaluation
+on some platforms. This fit takes about a minute:
 
 ```{r}
 #| label: random
 map <- inputs$map
 map$log_sigma_r <- NULL
-parameters <- inputs$parameters
+parameters <- fit_one$fit$parameters
 parameters$rdev_y[] <- 0
+parameters$log_sigma_r <- inputs$parameters$log_sigma_r
 random <- opal_build(opal_obj(inputs$data, parameters, map, random = "rdev_y"))
 random <- opal_update(random, phases = opal_phases(random, log_sigma_r = 2, rdev_y = 2))
 fit_random <- opal_fit(random, check = FALSE)
