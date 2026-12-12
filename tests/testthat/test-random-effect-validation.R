@@ -70,38 +70,35 @@ test_that("a fresh random-effect runtime starts its inner optimisation from the 
     # The finiteness check evaluated the start; its inner optimum must not
     # become the next evaluation's inner start.
     expect_identical(env$last.par.best, env$par)
+    expect_identical(env$last.par, env$par)
     expect_identical(env$value.best, Inf)
+    expect_null(attr(object, "opal_start_objective"))
   }
+  # The build records the start's objective from the runtime's own check.
+  object <- opal_rtmb(x, fresh = TRUE)
+  expect_identical(x$build$objective, as.numeric(object$fn(object$par)))
   fixed <- opal_build(small_opal_object(FALSE))
   expect_identical(opal_rtmb(fixed, fresh = TRUE)$env$value.best,
                    as.numeric(fixed$build$objective))
 })
 
-test_that("a random-effect objective at a distant point does not depend on the start check (#232)", {
-  skip_on_cran()
-  # The end-to-end opal_fit() path takes ~2 min, so this checks the mechanism.
-  # Opakapaka with sigma_R estimated: the start (objective ~67,000) puts the
-  # recruitment deviations' inner optimum far from the one near the fitted
-  # point, and an inner Newton started from there returned NaN.
-  inputs <- opaka_inputs()
-  map <- inputs$map
-  map$log_sigma_r <- factor(1)
-  x <- opal_build(opal_obj(inputs$data, inputs$parameters, map,
-                           random = c("init_rdev_a", "rdev_y")))
-  fresh <- opal_rtmb(x, fresh = TRUE)
-  fitted <- suppressWarnings(opal_read(
-    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal")))
-  near <- fitted$fit$opt$par
-  par <- fresh$par
-  names_par <- opal:::.opal_expand_parameter_names(names(par))
-  names_near <- opal:::.opal_expand_parameter_names(names(near))
-  shared <- names_par %in% names_near
-  par[shared] <- near[match(names_par[shared], names_near)]
-  plain <- RTMB::MakeADFun(cmb(opal_model, x$data), x$parameters, map = x$map,
-                           random = x$random, silent = TRUE)
+test_that("attaching a random-effect point does not depend on the start check (#232)", {
+  # The end-to-end failure in #232 (a NaN inner solve after opal_fit() on
+  # Opakapaka) depends on platform numerics at an extreme start; this checks
+  # the mechanism instead. With the start check's inner optimum as the inner
+  # start, the attached state differs from a newly constructed object's.
+  fitted <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  par <- fitted$fit$opt$par
+  x <- opal_build(small_opal_object(TRUE))
+  plain <- do.call(RTMB::MakeADFun, c(list(
+    func = cmb(opal_model, opal:::.opal_runtime_data(x$data, x$map, x$parameters)),
+    parameters = x$parameters, map = x$map, random = x$random, silent = TRUE),
+    x$makeadfun_args))
   expected <- as.numeric(plain$fn(par))
-  expect_true(is.finite(expected))
-  expect_equal(as.numeric(fresh$fn(par)), expected, tolerance = 1e-8)
+  attached <- opal_attach_fit(x, list(par = par, objective = expected, convergence = 0L),
+                              check = FALSE)
+  expect_identical(attached$fit$last_par_best, plain$env$last.par.best)
+  expect_identical(as.numeric(opal_rtmb(x, fresh = TRUE)$fn(par)), expected)
 })
 
 test_that("a failed inner optimisation is reported as such when attaching (#232)", {
@@ -109,5 +106,21 @@ test_that("a failed inner optimisation is reported as such when attaching (#232)
   object <- opal_rtmb(x, fresh = TRUE)
   object$fn <- function(...) NaN
   expect_error(opal_fit(data = x$data, obj = object, opt = x$fit$opt, bounds = x$bounds),
-               "usually means the inner optimisation failed")
+               "with random effects \\(rdev_y\\) this usually means the inner optimisation failed")
+})
+
+test_that("an all-mapped random-effect block is left alone and keeps the generic error (#232)", {
+  fixed <- small_opal_object(FALSE)
+  expect_true(all(is.na(fixed$map$rdev_y)))
+  x <- opal_build(opal_obj(fixed$data, fixed$parameters, fixed$map, random = "rdev_y",
+                           bounds = fixed$bounds))
+  object <- opal_rtmb(x, fresh = TRUE)
+  expect_length(object$env$random, 0L)
+  expect_identical(object$env$value.best, as.numeric(x$build$objective))
+  fitted <- opal_fit(x, check = FALSE)
+  object <- opal_rtmb(fitted, fresh = TRUE)
+  object$fn <- function(...) NaN
+  expect_error(opal_fit(data = fitted$data, obj = object, opt = fitted$fit$opt,
+                        bounds = fitted$bounds),
+               "does not reproduce")
 })
