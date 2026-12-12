@@ -20,14 +20,15 @@
 .opal_inform <- function(id, text) message(.opal_condition(id, text, "message"))
 
 # A short list of values for a message: "a, b and c", or the first `max`
-# values and how many more. `quote` puts single quotes around each value.
-.opal_enumerate <- function(x, max = 5L, quote = FALSE) {
+# values and how many more. `quote` puts single quotes around each value;
+# `conjunction` joins the last value ("or" for a list of options).
+.opal_enumerate <- function(x, max = 5L, quote = FALSE, conjunction = "and") {
   x <- unique(as.character(x))
   n <- length(x)
   if (n == 0L) return("")
   if (quote) x <- paste0("'", x, "'")
   if (n == 1L) return(x)
   if (n > max) return(paste0(paste(x[seq_len(max)], collapse = ", "),
-                             " and ", n - max, " more"))
-  paste0(paste(x[-n], collapse = ", "), " and ", x[n])
+                             " ", conjunction, " ", n - max, " more"))
+  paste0(paste(x[-n], collapse = ", "), " ", conjunction, " ", x[n])
 }

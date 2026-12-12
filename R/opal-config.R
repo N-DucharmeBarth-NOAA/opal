@@ -4,10 +4,11 @@
 # named list of tables: the data (an opal_data), the derived calendar, the
 # settings and the configuration tables of section 5. #239 writes the
 # calendar, the settings and the data-determined rows of `timing` (catch
-# shares and observation times); the other tables are slots with their
-# columns, filled by #240 (parameters, likelihood; phases stays empty) and #241
-# (timing's process rows, versions, version_map, recruitment, spawning,
-# partitions, outputs).
+# shares and observation times); #240 (R/config-parameters.R) writes
+# parameters and likelihood (phases stays empty); #241
+# (R/opal-structure.R) writes the structure tables (partitions, the
+# spawning row of timing, versions, version_map, recruitment, spawning,
+# outputs) and the length-grid settings.
 
 # Columns and types of each configuration table (CONFIG-SPEC section 5), in
 # the object's order after `data`.
@@ -15,18 +16,18 @@
   calendar = c(step = "int", year = "int", step_in_year = "int", t_start = "dbl", dt = "dbl"),
   settings = c(setting = "chr", target = "chr", value = "list"),
   partitions = c(partition = "chr", sex = "chr", area = "chr", morph = "chr",
-                 natal_origin = "chr"),
-  partition_groups = c(group = "chr", partition = "chr"),
+                 natal_origin = "chr", origin = "chr"),
+  partition_groups = c(group = "chr", partition = "chr", origin = "chr"),
   timing = c(process = "chr", target = "chr", step = "int", year = "int", month = "int",
              season = "int", fraction = "dbl", fraction_end = "dbl", share = "dbl",
              origin = "chr"),
   versions = c(quantity = "chr", version = "chr", form = "chr", basis = "chr",
-               deviation = "chr", effect = "chr"),
+               deviation = "chr", effect = "chr", origin = "chr"),
   version_map = c(quantity = "chr", target = "chr", step = "int", group = "chr",
-                  version = "chr"),
+                  version = "chr", origin = "chr"),
   recruitment = c(pool = "chr", delay = "int", fraction = "dbl", group = "chr",
-                  share = "dbl", deviations = "chr"),
-  spawning = c(group = "chr", pool = "chr", output = "chr", share = "dbl"),
+                  share = "dbl", deviations = "chr", origin = "chr"),
+  spawning = c(group = "chr", pool = "chr", output = "chr", share = "dbl", origin = "chr"),
   parameters = c(quantity = "chr", parameter = "chr", version = "chr", target = "chr",
                  group = "chr", index = "int", init = "dbl", transform = "chr",
                  lower = "dbl", upper = "dbl", estimate = "lgl", share = "chr",
@@ -36,13 +37,15 @@
                  distribution = "chr", var_adjust = "dbl", n_cap = "dbl",
                  add_to_comp = "dbl", min_size = "dbl", max_size = "dbl", tails = "chr",
                  form = "chr", length_time = "chr", origin = "chr"),
-  outputs = c(quantity = "chr", adreport = "lgl", by_partition = "lgl"),
+  outputs = c(quantity = "chr", adreport = "lgl", by_partition = "lgl", origin = "chr"),
   phases = c(phase = "int", quantity = "chr", parameter = "chr", version = "chr",
              target = "chr", group = "chr", index = "int", free = "lgl"))
 
 # The settings of CONFIG-SPEC section 5.2: type and allowed values. `write`
-# marks those opal_config() writes now; the others are written by #240,
-# #241 and #246 (n_age, bins, edge tolerances) and accepted when present.
+# marks those opal_config() always writes; the others are accepted when
+# present: the length grid and its edge tolerance (written by #241 when the
+# data have length compositions or the grid is given, else from growth by
+# #246), n_age (#246) and the weight grid (legacy preset, #242).
 # `global` settings apply to the whole model and take no target. `preset`
 # records opal_config()'s preset (#242 reads it).
 .opal_settings_spec <- list(
@@ -66,15 +69,15 @@
   length_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "length"),
   mass_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "mass"),
   count_units = list(type = "chr", write = TRUE, global = TRUE, dimension = "count"),
-  length_bin_start = list(type = "dbl", write = FALSE),
-  length_bin_width = list(type = "dbl", write = FALSE),
-  length_bin_count = list(type = "int", write = FALSE),
-  weight_bin_start = list(type = "dbl", write = FALSE),
-  weight_bin_width = list(type = "dbl", write = FALSE),
-  weight_bin_count = list(type = "int", write = FALSE),
-  length_edge_tol = list(type = "dbl", write = FALSE),
-  weight_edge_tol = list(type = "dbl", write = FALSE),
-  composition_allow_misaligned = list(type = "lgl", write = TRUE),
+  length_bin_start = list(type = "dbl", write = FALSE, global = TRUE),
+  length_bin_width = list(type = "dbl", write = FALSE, global = TRUE),
+  length_bin_count = list(type = "int", write = FALSE, global = TRUE),
+  weight_bin_start = list(type = "dbl", write = FALSE, global = TRUE),
+  weight_bin_width = list(type = "dbl", write = FALSE, global = TRUE),
+  weight_bin_count = list(type = "int", write = FALSE, global = TRUE),
+  length_edge_tol = list(type = "dbl", write = FALSE, global = TRUE),
+  weight_edge_tol = list(type = "dbl", write = FALSE, global = TRUE),
+  composition_require_aligned = list(type = "lgl", write = TRUE, global = TRUE),
   growth_plus_group = list(type = "chr", write = TRUE,
                            options = c("none", "ss3_approximation")),
   initial_state = list(type = "chr", write = TRUE,
@@ -142,8 +145,34 @@
 #' defaults from the data (see [opal_config_parameters] and
 #' [opal_config_likelihood]). `cfg$phases` is empty by default.
 #'
-#' The tables for versions, recruitment, spawning, partitions and outputs are
-#' present with their columns and no rows; they are filled in later versions.
+#' **Structure.** The defaults describe what this version of the engine runs:
+#' one partition (`cfg$partitions`, group `"all"` in
+#' `cfg$partition_groups`); one spawning pool, `"stock"`, fed by every fish
+#' (`cfg$spawning`), with spawning at the step boundary after ageing
+#' (`fraction = 1`, a `"spawning"` row of `cfg$timing`) and its recruits
+#' settling at that boundary in age class 1 (`cfg$recruitment`); one version
+#' per fleet of length selectivity (`"logistic"`) and of age selectivity
+#' (`"none"`, switched off), one catchability version per index and one
+#' stock-recruit version per pool (`cfg$versions`), each applying to its
+#' fleet, index or pool at every step (`cfg$version_map`; an index uses the
+#' selectivity of its fleet); and the four quantities opal 0.2.0 reports with
+#' standard errors (`cfg$outputs`). Blocks, seasons, mirrors and
+#' partition-specific versions are rows of `cfg$version_map`. Each row of
+#' these tables and of `cfg$timing` says who wrote it in `origin`
+#' (`"default"`, `"preset"`, `"data"` or `"user"`).
+#'
+#' **Length bins.** The model's length bins are uniform, set by the settings
+#' `length_bin_start`, `length_bin_width` and `length_bin_count` (in
+#' `length_units`). By default they come from the length compositions (with
+#' a message): the width is the largest of the samples' most common bin
+#' widths whose bins, in every sample, fall on one grid; the grid runs from
+#' its point at or below the smallest lower edge to the largest upper edge.
+#' An odd first or last bin does not shift the grid. `length_bins` sets the
+#' bins instead; `print()` shows them.
+#' Samples whose edges are off the grid are rebinned when the model is set
+#' up (by fractional overlap, with a message), or rejected when the setting
+#' `composition_require_aligned` is `TRUE`. Without length compositions no
+#' grid is written.
 #'
 #' Messages and errors are conditions with classes `opal_<id>` and
 #' `opal_condition` (see [opal_data()]), for example
@@ -164,6 +193,9 @@
 #' @param year_start_month Month (1-12) in which a model year starts.
 #' @param first_year,last_year First and last model years; `NULL` for the
 #'   range of the data. Data outside them are not used (with a warning).
+#' @param length_bins The model's length bins, `c(start = , width = , count =
+#'   )` in the model's length units (`"cm"`); `NULL` derives them from the
+#'   length compositions.
 #' @return An `opal_config` object: a list of `data`, `calendar`, `settings`,
 #'   `partitions`, `partition_groups`, `timing`, `versions`, `version_map`,
 #'   `recruitment`, `spawning`, `parameters`, `likelihood`, `outputs` and
@@ -186,7 +218,8 @@
 #' @export
 opal_config <- function(data, dt = NULL, catch_method = NULL,
                         preset = c("default", "legacy"), biology = NULL,
-                        year_start_month = 1L, first_year = NULL, last_year = NULL) {
+                        year_start_month = 1L, first_year = NULL, last_year = NULL,
+                        length_bins = NULL) {
   if (inherits(data, "opal_config")) {
     if (nargs() > 1L) {
       .opal_abort("config_argument",
@@ -226,8 +259,12 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     catch_newton_steps = 3L, f_cap = 2, catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6,
     biology_timing = "auto", biology_grid_months = 1L, min_age = dt,
     length_units = "cm", mass_units = "kg", count_units = "1000s",
-    composition_allow_misaligned = FALSE, growth_plus_group = "none",
+    composition_require_aligned = FALSE, growth_plus_group = "none",
     initial_state = "equilibrium", prior_mapped_only = FALSE)
+  structure_tables <- .opal_structure_tables(data, preset, length_bins, values$length_units,
+                                             years, dt, year_start_month)
+  values <- c(values, structure_tables$settings)
+  values <- values[intersect(names(.opal_settings_spec), names(values))]
   settings <- .opal_data_frame(list(
     setting = names(values), target = rep(NA_character_, length(values)),
     value = unname(values)), length(values))
@@ -236,7 +273,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   names(tables) <- names(.opal_config_schema)
   tables$calendar <- calendar
   tables$settings <- settings
-  tables$timing <- timing
+  tables$timing <- rbind(timing, structure_tables$timing)
+  tables[names(structure_tables$tables)] <- structure_tables$tables
   tables[c("parameters", "likelihood", "phases")] <- .opal_config_parameter_tables(data, calendar)
   structure(c(list(data = data), tables), class = c("opal_config", "list"))
 }
@@ -654,6 +692,29 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       value("last_year") > 9999L) {
     problem("first_year", "must be at most last_year, both in 1-9999")
   }
+  # The model grids (#241): the three settings of a grid come together, with
+  # start >= 0, width > 0, count >= 1 and 0 <= tolerance < width / 2.
+  for (grid in c("length", "weight")) {
+    names <- paste0(grid, c("_bin_start", "_bin_width", "_bin_count"))
+    tol_name <- paste0(grid, "_edge_tol")
+    given <- names %in% global$setting
+    if (any(given) && !all(given)) {
+      problem(names[!given][1], sprintf("is missing; %s come together",
+                                        .opal_enumerate(names)))
+    }
+    if (all(given)) {
+      if (value(names[1]) < 0) problem(names[1], "must be >= 0")
+      if (value(names[2]) <= 0) problem(names[2], "must be > 0")
+      if (value(names[3]) < 1L) problem(names[3], "must be >= 1")
+    }
+    if (tol_name %in% global$setting) {
+      tol <- value(tol_name)
+      if (tol < 0 || (all(given) && tol >= value(names[2]) / 2)) {
+        problem(tol_name, sprintf("must be >= 0 and below half the bin width (%s)",
+                                  if (all(given)) format(value(names[2]) / 2) else "width / 2"))
+      }
+    }
+  }
   invisible(TRUE)
 }
 
@@ -686,6 +747,13 @@ print.opal_config <- function(x, ...) {
   cat(sprintf("Model units: lengths %s, masses %s, numbers %s (biomass %s)\n",
               setting("length_units"), setting("mass_units"), setting("count_units"),
               .opal_biomass_unit_name(setting("mass_units"), setting("count_units"))))
+  start <- setting("length_bin_start")
+  width <- setting("length_bin_width")
+  n_bin <- setting("length_bin_count")
+  if (!is.null(start) && !is.null(width) && !is.null(n_bin)) {
+    cat(sprintf("Length bins: %s-%s %s by %s (%d)\n", format(start),
+                format(start + n_bin * width), setting("length_units"), format(width), n_bin))
+  }
   fleets <- x$data$fleets
   cat(sprintf("Data: %s, %s, %s, %s\n", count(nrow(fleets), "fleet"),
               count(nrow(x$data$catch), "catch row"),

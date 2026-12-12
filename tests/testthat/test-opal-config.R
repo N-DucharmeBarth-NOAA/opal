@@ -2,6 +2,13 @@
 
 quiet_config <- function(...) suppressMessages(opal_config(...))
 
+# Muffles the length-grid message (#241) of data with length compositions.
+quiet_grid <- function(expr) {
+  withCallingHandlers(expr, opal_config_default_derived = function(m) {
+    invokeRestart("muffleMessage")
+  })
+}
+
 annual_data <- function() {
   opal_data(catch = data.frame(fleet = "ll", year = 2001:2003, value = c(120, 135, 110),
                                units = "t"),
@@ -36,8 +43,9 @@ test_that("opal_config() builds every table with the spec's columns", {
   for (table in names(.opal_config_schema)) {
     expect_identical(names(cfg[[table]]), names(.opal_config_schema[[table]]), info = table)
   }
-  for (table in c("partitions", "partition_groups", "versions", "version_map", "recruitment",
-                  "spawning", "outputs", "phases")) {
+  # #241 fills the structure tables (test-opal-structure.R), #240 parameters
+  # and likelihood.
+  for (table in c("phases")) {
     expect_identical(nrow(cfg[[table]]), 0L, info = table)
   }
   expect_identical(.opal_setting(cfg, "dt"), 1)
@@ -157,7 +165,7 @@ test_that("catch is split by month share and written to timing; indices are not 
                                   classes = "opal_config_catch_split"),
                  "Model years start in 2000, before the data's first year \\(2001\\)",
                  class = "opal_config_years_extended")
-  tm <- cfg$timing
+  tm <- cfg$timing[cfg$timing$process != "spawning", ]
   catch_rows <- tm[tm$process == "catch", ]
   expect_identical(catch_rows$step, c(NA, 4L, 5L, 5L, 6L))
   expect_identical(catch_rows$season, c(NA, 1L, 1L, 2L, 2L))
@@ -266,7 +274,7 @@ test_that("argument errors and messages", {
   expect_error(quiet_config(opal_data(), dt = 1), "the data have no rows",
                class = "opal_config_calendar")
   cfg <- quiet_config(opal_data(), dt = 1, first_year = 2000, last_year = 2001)
-  expect_identical(nrow(cfg$timing), 0L)
+  expect_identical(sum(cfg$timing$process != "spawning"), 0L)
   expect_identical(opal_config(cfg), cfg)
 })
 
@@ -276,7 +284,7 @@ test_that("fleets without data are kept, with a message", {
   dat <- suppressMessages(opal_data(
     catch = data.frame(fleet = "a", year = 2001, value = 1, units = "t"), compositions = comps))
   expect_identical(dat$fleets$fleet, c("a", "b"))
-  expect_message(cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate"),
+  expect_message(quiet_grid(cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")),
                  "Fleet 'b' has no catch, index or composition data; kept in the configuration.",
                  class = "opal_config_fleet_no_data")
   expect_identical(cfg$data$fleets$fleet, c("a", "b"))
@@ -348,7 +356,8 @@ test_that("config_year_start counts composition samples once", {
     catch = data.frame(fleet = "a", year = 2020, month = 11, value = 1, units = "t"),
     compositions = data.frame(fleet = "a", type = "length", year = 2020, month = 11,
                               bin_lower = c(10, 20, 30), bin_upper = c(20, 30, 40), count = 1))
-  expect_message(opal_config(dat, dt = 1, catch_method = "harvest_rate", year_start_month = 10),
+  expect_message(quiet_grid(opal_config(dat, dt = 1, catch_method = "harvest_rate",
+                                        year_start_month = 10)),
                  "2 rows moved to the next model year", class = "opal_config_year_start")
 })
 
@@ -486,7 +495,7 @@ test_that("catch rows with value 0 set no year, split, timing row or pulse", {
   dat <- opal_data(catch = catch)
   cfg <- quiet_config(dat, dt = 0.25, catch_method = "harvest_rate")
   expect_identical(.opal_setting(cfg, "first_year"), 2001L)
-  tm <- cfg$timing
+  tm <- cfg$timing[cfg$timing$process != "spawning", ]
   expect_identical(unique(tm$target), "a")
   expect_identical(tm$year, c(NA, rep(2001L, 4)))
   expect_equal(.opal_catch_steps(cfg)$value, rep(1.25, 4))
@@ -499,7 +508,7 @@ test_that("timing rows are in time order within a step, and print agrees in numb
   indices <- data.frame(index = "i", fleet = "a", year = 2001, month = c(3, 1, 2), value = 1,
                         sd_log = 0.2)
   cfg <- quiet_config(opal_data(indices = indices), dt = 0.25, catch_method = "harvest_rate")
-  expect_identical(cfg$timing$month, 1:3)
+  expect_identical(cfg$timing$month[cfg$timing$process == "index"], 1:3)
   out <- capture.output(print(cfg))
   expect_match(out, "model year 2001, 4 steps per year", all = FALSE)
   expect_match(out, "1 fleet, 0 catch rows, 1 index series, 0 composition rows", all = FALSE)

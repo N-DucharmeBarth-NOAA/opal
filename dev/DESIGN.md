@@ -795,9 +795,13 @@ to match SS3's hybrid F.
 
 **Data**
 
-- How does setup map composition samples that carry their own bins
-  (generalised size compositions) onto the model's length structure?
-  (#241, #243)
+- Composition samples on their own bins: answered by #241 (CONFIG-SPEC
+  section 5.2; a uniform model grid from the data, off-grid samples
+  rebinned by fractional overlap).
+- Should the model length grid get a plus group? 0.2.0 renormalises each
+  age's length distribution over the grid, so fish beyond it are spread
+  over the grid rather than put in the last bin, as SS3 does. A change is
+  numerical (invariant 5); stage 1b or later (CONFIG-SPEC section 10).
 
 **Catch**
 
