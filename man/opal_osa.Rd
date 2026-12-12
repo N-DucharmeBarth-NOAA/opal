@@ -35,8 +35,10 @@ no silent substitution of conditional residuals for marginal residuals.
 
 Observation order is the stored input order, then ascending composition
 bin. Composition tables include each observed bin's lower and upper
-boundaries, including row-specific schemes. The final composition bin
-is constrained and omitted from residual calculations. Removed
+boundaries, including row-specific schemes; end bins that pool native
+tails (\code{minbin}/\code{maxbin}) extend to the ends of the native grid. The
+final composition bin is constrained and omitted from residual
+calculations. Removed
 fisheries, zero lambdas, zero sample sizes, exhausted counts, and numerical failures
 remain in the table with explicit exclusion reasons. For fixed-effect
 fits, multinomial counts are rounded to the nearest integer using
