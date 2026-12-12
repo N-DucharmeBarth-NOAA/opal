@@ -97,6 +97,19 @@ With `A2` set to the oldest age, `"sd"` then matches SS3 at `A2` and
 below `A1`, and differs slightly in between because the slope uses
 `mu_a[A2]` instead of Linf.
 
+Under `"sd"`, `SD1` and `SD2` are absolute SDs (length units). In
+[`opal_model`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_model.md)
+with `growth_model = "cessation"`, `L1` and `L2` are the curve's lengths
+at `A1` and `A2`;
+[`get_map`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_map.md)
+fixes `log_SD1` and `log_SD2` while the curve is estimated, so their
+defaults
+([`get_parameters`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_parameters.md))
+are CV-implied at the starting curve and the implied CV drifts as the
+fitted curve moves, as in SS3's `CV_Growth_Pattern = 2`. To keep the CV
+relative to the fitted curve, use `"cv"` or estimate `log_SD1` and
+`log_SD2`.
+
 ## References
 
 [Stock Synthesis
