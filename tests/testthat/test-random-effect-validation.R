@@ -185,3 +185,30 @@ test_that("start attempts that fail differently are both reported (#267)", {
                paste0("failed, even when retried \\(first: taping the Hessian failed: ",
                       ".*bad_alloc'; retry: the inner optimisation failed: Newton dropout"))
 })
+
+test_that("a specific gradient-side error is kept, without starting-value advice (#267)", {
+  real <- opal:::.opal_runtime_tape_hessian
+  gradient_error <- NULL
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    real(object)
+    # TMB's gr() calls ff(x, order = 1) inside try(); make it fail after the
+    # objective has succeeded.
+    env <- object$env
+    ff <- env$ff
+    env$ff <- function(par.fixed, order = 0, ...) {
+      if (order == 1) stop(gradient_error, call. = FALSE)
+      ff(par.fixed, order = order, ...)
+    }
+  }, .package = "opal")
+  x <- small_opal_object(TRUE)
+  gradient_error <- "Laplace check: gradient of the random effects is not zero"
+  err <- expect_error(opal_build(x),
+                      paste0("failed, even when retried \\(the gradient evaluation failed: ",
+                             "Laplace check: gradient of the random effects is not zero\\)\\.$"))
+  expect_false(grepl("Start from other values", conditionMessage(err), fixed = TRUE))
+  # TMB's generic error for a failed inner Newton keeps the advice.
+  gradient_error <- "inner newton optimization failed during gradient calculation"
+  expect_error(opal_build(x),
+               paste0("\\(the inner optimisation of the gradient evaluation failed\\)\\.\n",
+                      "Start from other values"))
+})

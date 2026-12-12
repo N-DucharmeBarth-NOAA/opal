@@ -512,23 +512,36 @@ This is usually a lack of ",
     paste0(" (first: ", .opal_start_failure(first), "; retry: ",
            .opal_start_failure(retry), ")")
   }
+  # Other starting values help when the inner optimisation itself failed, not
+  # when another error stopped the evaluation.
+  inner <- function(a) identical(a$stage, "inner") ||
+    (identical(a$stage, "gradient") && !nzchar(a$error))
   stop("Initial objective or gradient is not finite: the start evaluation of ",
-       "the random effects (", effects, ") failed, even when retried", reason,
-       ".\nStart from other values of the random effects or their ",
-       "hyperparameters, e.g. the estimates of a fit with the random effects ",
-       "fixed.", call. = FALSE)
+       "the random effects (", effects, ") failed, even when retried", reason, ".",
+       if (inner(first) && inner(retry)) {
+         paste0("\nStart from other values of the random effects or their ",
+                "hyperparameters, e.g. the estimates of a fit with the random ",
+                "effects fixed.")
+       }, call. = FALSE)
 }
 
-# Describes a failed start attempt; `detail = TRUE` gives only the error.
+# Describes a failed start attempt; `detail = TRUE` gives only the inner
+# optimiser's error.
 .opal_start_failure <- function(attempt, detail = FALSE) {
-  if (detail && nzchar(attempt$error)) return(attempt$error)
+  error <- attempt$error
   switch(attempt$stage,
-    hessian = paste0("taping the Hessian failed: ", attempt$error),
-    gradient = "the inner optimisation of the gradient evaluation failed",
-    if (nzchar(attempt$error)) {
-      paste0("the inner optimisation failed: ", attempt$error)
+    hessian = paste0("taping the Hessian failed: ", error),
+    gradient = if (nzchar(error)) {
+      paste0("the gradient evaluation failed: ", error)
     } else {
+      "the inner optimisation of the gradient evaluation failed"
+    },
+    if (!nzchar(error)) {
       "the objective was not finite"
+    } else if (detail) {
+      error
+    } else {
+      paste0("the inner optimisation failed: ", error)
     })
 }
 
@@ -548,16 +561,23 @@ This is usually a lack of ",
   marker <- "opal start check: no inner error"
   try(stop(marker, call. = FALSE), silent = TRUE)
   value <- object$fn(object$par)
-  if (!is.finite(value)) {
-    caught <- trimws(sub("(?s)^Error(?: in .*?)? : ", "", geterrmessage(), perl = TRUE))
-    caught <- sub("\\.$", "", caught)
-    return(failed("inner", if (grepl(marker, caught, fixed = TRUE)) "" else caught))
+  if (!is.finite(value)) return(failed("inner", .opal_caught_error(marker)))
+  try(stop(marker, call. = FALSE), silent = TRUE)
+  if (!all(is.finite(object$gr(object$par)))) {
+    # When the gradient's inner optimisation fails, TMB replaces its error
+    # with a generic one, so the stage is all there is to report; any other
+    # error (e.g. in the gradient's own tape or solve) is kept.
+    error <- .opal_caught_error(marker)
+    generic <- "inner newton optimization failed during gradient calculation"
+    return(failed("gradient", if (grepl(generic, error, fixed = TRUE)) "" else error))
   }
-  # After a finite objective, TMB replaces the gradient's inner error with a
-  # generic one ("inner newton optimization failed during gradient
-  # calculation"), so the stage is all there is to report.
-  if (!all(is.finite(object$gr(object$par)))) return(failed("gradient", ""))
   list(ok = TRUE, value = value, stage = NULL, error = NULL)
+}
+
+# The error TMB's try() last caught, or "" if none since `marker` was set.
+.opal_caught_error <- function(marker) {
+  caught <- trimws(sub("(?s)^Error(?: in .*?)? : ", "", geterrmessage(), perl = TRUE))
+  if (grepl(marker, caught, fixed = TRUE)) "" else sub("\\.$", "", caught)
 }
 
 # Tapes the sparse Hessian of the random effects, which RTMB otherwise builds
