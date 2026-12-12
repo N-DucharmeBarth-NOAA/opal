@@ -27,7 +27,9 @@ stores none. \code{\link[=opal_fit]{opal_fit()}} stores its record here under \c
 (\code{n_passes}, \code{passes} and, when they apply, \code{start} and \code{newton});
 custom-optimiser workflows can record timings, gradients or multi-start
 results the same way instead of in provenance metadata. Diagnostics are
-not part of the fit identity.}
+not part of the fit identity. \code{\link[=opal_compare]{opal_compare()}} and \code{\link[=opal_phase_records]{opal_phase_records()}}
+read \code{optimisation$elapsed} as \code{list(build, passes, total)} (seconds);
+a single number counts as the total, and any other shape reads as \code{NA}.}
 }
 \value{
 A fitted \code{opal_obj}.

@@ -240,10 +240,7 @@ validate_opal_obj <- function(x, results = FALSE) {
     age_offset = if (is.null(x$data$growth_age_offset)) 0 else x$data$growth_age_offset
   )
   if (!is.null(x$control)) .opal_validate_named_list(x$control, "control")
-  if (length(intersect(names(x$makeadfun_args),
-                       c("func", "parameters", "map", "random", "silent")))) {
-    stop("Core MakeADFun arguments cannot be overridden.", call. = FALSE)
-  }
+  .opal_check_makeadfun_args(x$makeadfun_args)
   if (!identical(x$model$name, "opal_model") ||
       !is.character(x$model$scientific_version)) {
     stop("Invalid model metadata.", call. = FALSE)
@@ -323,6 +320,14 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param control Optimiser controls.
 #' @param model Optional bundled configuration name for [get_parameters()].
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
+#'   `func`, `parameters`, `map`, `random` and `silent` are set by opal and
+#'   cannot be supplied, abbreviated or not. `intern`, `integrate`, `profile` and
+#'   `ADreport` are not supported (they change the parameter layout or move
+#'   the Laplace approximation into C++, which fitting and checking do not
+#'   expect): setting one to anything but its default (`intern = FALSE`,
+#'   `ADreport = FALSE`, `integrate = NULL`, `profile = NULL`) is an error,
+#'   while the defaults are accepted. Argument names are matched as
+#'   `RTMB::MakeADFun()` matches them, so abbreviations are checked too.
 #' @param metadata Named user metadata.
 #' @param phases Optional phased-estimation setting, stored like `map`:
 #'   `NULL` (the default) estimates everything in one phase. Used by
