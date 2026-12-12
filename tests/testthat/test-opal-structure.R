@@ -35,8 +35,9 @@ test_that("default structure tables describe the 0.2.0 engine", {
   cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
   expect_identical(cfg$partitions, data.frame(partition = "all", sex = NA_character_,
                                               area = NA_character_, morph = NA_character_,
-                                              natal_origin = NA_character_))
-  expect_identical(cfg$partition_groups, data.frame(group = "all", partition = "all"))
+                                              natal_origin = NA_character_, origin = "default"))
+  expect_identical(cfg$partition_groups, data.frame(group = "all", partition = "all",
+                                                    origin = "default"))
   sp <- cfg$timing[cfg$timing$process == "spawning", ]
   expect_identical(nrow(sp), 1L)
   expect_identical(sp$target, "stock")
@@ -45,9 +46,9 @@ test_that("default structure tables describe the 0.2.0 engine", {
   expect_identical(sp$origin, "default")
   expect_identical(cfg$recruitment, data.frame(pool = "stock", delay = 0L, fraction = 1,
                                                group = "all", share = 1,
-                                               deviations = "per_step"))
+                                               deviations = "per_step", origin = "default"))
   expect_identical(cfg$spawning, data.frame(group = "all", pool = "stock",
-                                            output = "spawning_potential", share = 1))
+                                            output = "spawning_potential", share = 1, origin = "default"))
   v <- cfg$versions
   fleets <- c("ll", "ps", "survey")
   expect_identical(v$version[v$quantity == "selectivity_length"], fleets)
@@ -81,7 +82,9 @@ test_that("default structure tables describe the 0.2.0 engine", {
   expect_identical(legacy$timing$origin[legacy$timing$process == "spawning"], "preset")
   for (table in c("partitions", "partition_groups", "versions", "version_map", "recruitment",
                   "spawning", "outputs")) {
-    expect_identical(legacy[[table]], cfg[[table]], info = table)
+    # The same rows; only their origin differs ("preset").
+    keep <- setdiff(names(cfg[[table]]), "origin")
+    expect_identical(legacy[[table]][keep], cfg[[table]][keep], info = table)
   }
 })
 
@@ -287,11 +290,11 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
   keep <- q$versions$quantity != "catchability"
   q$versions <- rbind(q$versions[keep, ], data.frame(
     quantity = "catchability", version = paste0("llcpue_q", 1:4), form = "estimated",
-    basis = NA_character_, deviation = "none", effect = "fixed"))
+    basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   keep <- q$version_map$quantity != "catchability"
   q$version_map <- rbind(q$version_map[keep, ], data.frame(
     quantity = "catchability", target = "llcpue", step = steps$step, group = "all",
-    version = paste0("llcpue_q", steps$step_in_year)))
+    version = paste0("llcpue_q", steps$step_in_year), origin = "user"))
   expect_identical(opal_config(q), q)
   expect_true(.opal_check_structure(q))
   lookup <- .opal_version_lookup(q, "catchability", "llcpue")
@@ -314,11 +317,11 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
   bl <- cfg
   bl$versions <- rbind(bl$versions, data.frame(
     quantity = "selectivity_length", version = paste0(a, "_1990"), form = "double_normal",
-    basis = NA_character_, deviation = "none", effect = "fixed"))
+    basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   late <- steps$step[steps$year >= 1990]
   bl$version_map <- rbind(bl$version_map, data.frame(
     quantity = "selectivity_length", target = a, step = late, group = "all",
-    version = paste0(a, "_1990")))
+    version = paste0(a, "_1990"), origin = "user"))
   expect_true(.opal_check_structure(bl))
   lookup <- .opal_version_lookup(bl, "selectivity_length", a)
   expect_identical(lookup$version, ifelse(steps$year >= 1990, paste0(a, "_1990"), a))
@@ -327,15 +330,15 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
   p <- cfg
   p$partitions <- data.frame(partition = c("female", "male"), sex = c("female", "male"),
                              area = NA_character_, morph = NA_character_,
-                             natal_origin = NA_character_)
+                             natal_origin = NA_character_, origin = "user")
   p$partition_groups <- data.frame(group = c("all", "all", "female", "male"),
-                                   partition = c("female", "male", "female", "male"))
+                                   partition = c("female", "male", "female", "male"), origin = "user")
   p$versions <- rbind(p$versions, data.frame(
     quantity = "selectivity_length", version = paste0(a, "_female"), form = "logistic",
-    basis = NA_character_, deviation = "none", effect = "fixed"))
+    basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   p$version_map <- rbind(p$version_map, data.frame(
     quantity = "selectivity_length", target = a, step = NA_integer_, group = "female",
-    version = paste0(a, "_female")))
+    version = paste0(a, "_female"), origin = "user"))
   expect_identical(opal_config(p), p)
   expect_true(.opal_check_structure(p))
   lookup <- .opal_version_lookup(p, "selectivity_length", a)
@@ -344,13 +347,13 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
   # Overlapping groups giving a partition two versions are an error.
   o <- p
   o$partition_groups <- rbind(o$partition_groups,
-                              data.frame(group = "both", partition = c("female", "male")))
+                              data.frame(group = "both", partition = c("female", "male"), origin = "user"))
   o$versions <- rbind(o$versions, data.frame(
     quantity = "selectivity_length", version = paste0(a, "_both"), form = "logistic",
-    basis = NA_character_, deviation = "none", effect = "fixed"))
+    basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   o$version_map <- rbind(o$version_map, data.frame(
     quantity = "selectivity_length", target = a, step = NA_integer_, group = "both",
-    version = paste0(a, "_both")))
+    version = paste0(a, "_both"), origin = "user"))
   expect_error(.opal_check_structure(o), "has two versions in 1952 for partition 'female'",
                class = "opal_setup_version_overlap")
 })
@@ -443,19 +446,19 @@ test_that("the structure check names the table, row and problem", {
   # settlement delay, per-year deviations, a spawning fraction below 1.
   x <- cfg
   x$spawning <- data.frame(group = "all", pool = c("stock", "east"),
-                           output = "spawning_potential", share = c(0.6, 0.4))
+                           output = "spawning_potential", share = c(0.6, 0.4), origin = "user")
   x$recruitment <- data.frame(pool = c("stock", "east"), delay = c(0L, 2L),
                               fraction = c(1, 0.5), group = "all", share = 1,
-                              deviations = c("per_step", "per_year"))
+                              deviations = c("per_step", "per_year"), origin = "user")
   x$timing <- rbind(x$timing, .opal_timing_rows("spawning", "east", NA_integer_, NA_integer_,
                                                 NA_integer_, NA_integer_, 0.25, NA_real_,
                                                 "user"))
   x$versions <- rbind(x$versions, data.frame(
     quantity = "stock_recruit", version = "east", form = "beverton_holt", basis = NA_character_,
-    deviation = "none", effect = "fixed"))
+    deviation = "none", effect = "fixed", origin = "user"))
   x$version_map <- rbind(x$version_map, data.frame(
     quantity = "stock_recruit", target = "east", step = NA_integer_, group = "all",
-    version = "east"))
+    version = "east", origin = "user"))
   expect_identical(opal_config(x), x)
   expect_true(.opal_check_structure(x))
 })
@@ -497,7 +500,7 @@ test_that("review nits and design answers: shares, spawning keys, steps, pools, 
   cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
   x <- cfg
   x$spawning <- data.frame(group = "all", pool = c("stock", "b"), output = "spawning_potential",
-                           share = c(1.2, -0.2))
+                           share = c(1.2, -0.2), origin = "user")
   expect_error(.opal_check_structure(x), "Shares of group 'all' in `spawning` include a negative share \\(-0.2\\)",
                class = "opal_setup_pool_share")
   x <- cfg
@@ -513,17 +516,38 @@ test_that("review nits and design answers: shares, spawning keys, steps, pools, 
   # A pool with no recruitment row is an error in stage 1a.
   x <- cfg
   x$spawning <- data.frame(group = "all", pool = c("stock", "b"), output = "spawning_potential",
-                           share = 0.5)
+                           share = 0.5, origin = "user")
   x$timing <- rbind(x$timing, .opal_timing_rows("spawning", "b", NA_integer_, NA_integer_,
                                                 NA_integer_, NA_integer_, 1, NA_real_, "user"))
   x$versions <- rbind(x$versions, data.frame(
     quantity = "stock_recruit", version = "b", form = "beverton_holt", basis = NA_character_,
-    deviation = "none", effect = "fixed"))
+    deviation = "none", effect = "fixed", origin = "user"))
   x$version_map <- rbind(x$version_map, data.frame(
-    quantity = "stock_recruit", target = "b", step = NA_integer_, group = "all", version = "b"))
+    quantity = "stock_recruit", target = "b", step = NA_integer_, group = "all", version = "b", origin = "user"))
   expect_error(.opal_check_structure(x), "`spawning` pool 'b' has no `recruitment` row",
                class = "opal_setup_reference")
   # print() shows the length grid when it is set.
   expect_output(print(io_yft_config()), "Length bins: 10-205 cm by 5 \\(39\\)")
   expect_false(any(grepl("Length bins", capture.output(print(cfg)))))
+})
+
+test_that("structure rows carry their origin", {
+  cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
+  legacy <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate",
+                              preset = "legacy"))
+  for (table in c("partitions", "partition_groups", "versions", "version_map", "recruitment",
+                  "spawning", "outputs")) {
+    expect_identical(unique(cfg[[table]]$origin), "default", info = table)
+    expect_identical(unique(legacy[[table]]$origin), "preset", info = table)
+  }
+  x <- cfg
+  x$versions$origin[1] <- "me"
+  expect_error(.opal_check_structure(x), "`versions`\\$origin is 'me'; use \"data\", \"default\", \"preset\" and \"user\"",
+               class = "opal_setup_option")
+  x <- cfg
+  x$version_map$origin[1] <- NA
+  expect_error(.opal_check_structure(x), class = "opal_setup_option")
+  x <- cfg
+  x$versions$origin <- NULL
+  expect_error(opal_config(x), class = "opal_config_structure")
 })

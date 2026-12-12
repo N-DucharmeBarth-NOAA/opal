@@ -16,18 +16,18 @@
   calendar = c(step = "int", year = "int", step_in_year = "int", t_start = "dbl", dt = "dbl"),
   settings = c(setting = "chr", target = "chr", value = "list"),
   partitions = c(partition = "chr", sex = "chr", area = "chr", morph = "chr",
-                 natal_origin = "chr"),
-  partition_groups = c(group = "chr", partition = "chr"),
+                 natal_origin = "chr", origin = "chr"),
+  partition_groups = c(group = "chr", partition = "chr", origin = "chr"),
   timing = c(process = "chr", target = "chr", step = "int", year = "int", month = "int",
              season = "int", fraction = "dbl", fraction_end = "dbl", share = "dbl",
              origin = "chr"),
   versions = c(quantity = "chr", version = "chr", form = "chr", basis = "chr",
-               deviation = "chr", effect = "chr"),
+               deviation = "chr", effect = "chr", origin = "chr"),
   version_map = c(quantity = "chr", target = "chr", step = "int", group = "chr",
-                  version = "chr"),
+                  version = "chr", origin = "chr"),
   recruitment = c(pool = "chr", delay = "int", fraction = "dbl", group = "chr",
-                  share = "dbl", deviations = "chr"),
-  spawning = c(group = "chr", pool = "chr", output = "chr", share = "dbl"),
+                  share = "dbl", deviations = "chr", origin = "chr"),
+  spawning = c(group = "chr", pool = "chr", output = "chr", share = "dbl", origin = "chr"),
   parameters = c(quantity = "chr", parameter = "chr", version = "chr", target = "chr",
                  group = "chr", index = "int", init = "dbl", transform = "chr",
                  lower = "dbl", upper = "dbl", estimate = "lgl", share = "chr",
@@ -37,7 +37,7 @@
                  distribution = "chr", var_adjust = "dbl", n_cap = "dbl",
                  add_to_comp = "dbl", min_size = "dbl", max_size = "dbl", tails = "chr",
                  form = "chr", length_time = "chr", origin = "chr"),
-  outputs = c(quantity = "chr", adreport = "lgl", by_partition = "lgl"),
+  outputs = c(quantity = "chr", adreport = "lgl", by_partition = "lgl", origin = "chr"),
   phases = c(phase = "int", quantity = "chr", parameter = "chr", version = "chr",
              target = "chr", group = "chr", index = "int", free = "lgl"))
 
@@ -157,7 +157,9 @@
 #' fleet, index or pool at every step (`cfg$version_map`; an index uses the
 #' selectivity of its fleet); and the four quantities opal 0.2.0 reports with
 #' standard errors (`cfg$outputs`). Blocks, seasons, mirrors and
-#' partition-specific versions are rows of `cfg$version_map`.
+#' partition-specific versions are rows of `cfg$version_map`. Each row of
+#' these tables and of `cfg$timing` says who wrote it in `origin`
+#' (`"default"`, `"preset"`, `"data"` or `"user"`).
 #'
 #' **Length bins.** The model's length bins are uniform, set by the settings
 #' `length_bin_start`, `length_bin_width` and `length_bin_count` (in

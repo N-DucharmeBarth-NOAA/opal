@@ -500,6 +500,7 @@ length one in every current model.
 | `area` | chr | | yes | NA | Area name |
 | `morph` | chr | | yes | NA | Growth morph |
 | `natal_origin` | chr | | yes | NA | Natal origin (an area name) |
+| `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 `partition_groups` (sets of partitions that tables address):
 
@@ -507,12 +508,20 @@ length one in every current model.
 |---|---|---|---|---|
 | `group` | chr | yes | no | Group name |
 | `partition` | chr | yes | no | A member partition |
+| `origin` | chr | | no | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; default `"default"`; #241) |
 
 Group `"all"` always exists, holds every partition and cannot be redefined.
 Every table with a `group` column defaults it to `"all"`.
 
 Default (#241, both presets): one partition `"all"` (sex, area, morph and
 natal origin NA) and one `partition_groups` row (`"all"`, `"all"`).
+
+Every structure table (`partitions`, `partition_groups`, `versions`,
+`version_map`, `recruitment`, `spawning`, `outputs`) and `timing` carries
+`origin`: who wrote the row, `"default"` from `opal_config()`, `"preset"`
+under the legacy preset, `"data"` for rows set by the data, `"user"` for
+rows a user or verb writes. It is informational: setup checks only that it
+is one of these names (`setup_option`).
 
 ### 5.4 `timing`
 
@@ -576,6 +585,7 @@ One row per version of a varying quantity (DESIGN.md §5.5).
 | `basis` | chr | | yes | | `"length"` or `"age"` for vectors given at length or age |
 | `deviation` | chr | | no | `"none"` | `"none"`, `"iid"`, `"random_walk"`, `"ar1"` |
 | `effect` | chr | | no | `"fixed"` | `"fixed"` (penalised) or `"random"` (Laplace) |
+| `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 Selectivity has two components (`selectivity_length`, `selectivity_age`),
 each with its own versions; `form = "none"` switches one off; both active
@@ -603,6 +613,7 @@ Which version applies to each target at each step, by partition group.
 | `step` | int | yes | yes | NA | NA = every step not listed for this quantity, target and group |
 | `group` | chr | yes | no | `"all"` | Partition group |
 | `version` | chr | | no | | A `versions` row of this quantity |
+| `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 Patterns as rows: time-invariant (one row, `step = NA`), mirror (two targets,
 one version), blocks (rows per step range), seasons (rows per step by step
@@ -639,6 +650,7 @@ One row per entry of the spawning-to-settlement link (DESIGN.md §5.4).
 | `group` | chr | yes | no | `"all"` | Partition group the recruits enter |
 | `share` | dbl | | no | 1 | Share of the pool's output in this entry |
 | `deviations` | chr | | no | `"per_step"` | Deviation map: `"per_step"` (one per settlement step), `"per_year"` (one per model year), `"per_event"` |
+| `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 Shares of a pool sum to 1 (across groups, sex ratio of recruits included).
 Settlement enters age class 1. Legacy preset (and both presets in stage
@@ -655,6 +667,7 @@ spawning output may be allowed later.
 | `pool` | chr | yes | no | `"stock"` | Spawning pool |
 | `output` | chr | | no | `"spawning_potential"` | `"spawning_potential"` (supplied, else sex ratio x maturity x fecundity) or `"mature_biomass"` |
 | `share` | dbl | | no | 1 | Share of the group's output in the pool |
+| `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 The spawning fraction is a `timing` row (`process = "spawning"`,
 `target = pool`). Each pool has its stock-recruit version
@@ -784,6 +797,7 @@ ADREPORTed quantities.
 | `quantity` | chr | yes | no | | `"spawning_biomass"`, `"dynamic_unfished_spawning_biomass"` (0.2.0's `spawning_biomass0_y`), `"static_depletion"`, `"dynamic_depletion"`, `"recruitment"`, `"numbers"` |
 | `adreport` | lgl | | no | TRUE for the first four, FALSE otherwise | ADREPORT it |
 | `by_partition` | lgl | | no | FALSE | Per partition (opt-in; cost grows with the reported count) |
+| `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 Default (#241, both presets): one row per quantity above, in that order.
 

@@ -48,6 +48,7 @@
   effect = c("fixed", "random"),
   recruitment_deviations = c("per_step", "per_year", "per_event"),
   spawning_output = c("spawning_potential", "mature_biomass"),
+  origin = c("data", "default", "preset", "user"),
   outputs = c("spawning_biomass", "dynamic_unfished_spawning_biomass", "static_depletion",
               "dynamic_depletion", "recruitment", "numbers"))
 
@@ -101,9 +102,15 @@
   outputs <- frame(quantity = quantities, adreport = seq_along(quantities) <= 4L,
                    by_partition = rep(FALSE, length(quantities)))
 
-  list(tables = list(partitions = partitions, partition_groups = partition_groups,
-                     versions = versions, version_map = version_map,
-                     recruitment = recruitment, spawning = spawning, outputs = outputs),
+  tables <- list(partitions = partitions, partition_groups = partition_groups,
+                 versions = versions, version_map = version_map, recruitment = recruitment,
+                 spawning = spawning, outputs = outputs)
+  # Who wrote each row (informational, as in `timing`).
+  tables <- lapply(tables, function(t) {
+    t$origin <- rep(origin, nrow(t))
+    t
+  })
+  list(tables = tables,
        timing = timing,
        settings = .opal_length_grid(data$compositions, length_bins, length_units))
 }
@@ -504,6 +511,12 @@
     for (target in if (is.na(kind)) NA_character_ else targets[[kind]]) {
       .opal_version_lookup(cfg, q, target)
     }
+  }
+
+  # Origin (informational): who wrote each row.
+  for (table in c("partitions", "partition_groups", "timing", "versions", "version_map",
+                  "recruitment", "spawning", "outputs")) {
+    check_options(table, "origin", cfg[[table]]$origin, .opal_structure_options$origin)
   }
 
   # Outputs.

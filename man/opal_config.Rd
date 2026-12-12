@@ -124,7 +124,9 @@ stock-recruit version per pool (\code{cfg$versions}), each applying to its
 fleet, index or pool at every step (\code{cfg$version_map}; an index uses the
 selectivity of its fleet); and the four quantities opal 0.2.0 reports with
 standard errors (\code{cfg$outputs}). Blocks, seasons, mirrors and
-partition-specific versions are rows of \code{cfg$version_map}.
+partition-specific versions are rows of \code{cfg$version_map}. Each row of
+these tables and of \code{cfg$timing} says who wrote it in \code{origin}
+(\code{"default"}, \code{"preset"}, \code{"data"} or \code{"user"}).
 
 \strong{Length bins.} The model's length bins are uniform, set by the settings
 \code{length_bin_start}, \code{length_bin_width} and \code{length_bin_count} (in
