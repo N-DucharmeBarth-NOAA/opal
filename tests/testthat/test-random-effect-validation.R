@@ -62,3 +62,51 @@ test_that("older validation checkpoints are not reused after the Hessian fix", {
   expect_true(current$summary$passes)
   expect_true(opal_grid(x, list(base = list()), directory)$summary$reused)
 })
+
+test_that("a fresh random-effect runtime starts its inner optimisation from the configured start (#232)", {
+  x <- opal_build(small_opal_object(TRUE))
+  for (object in list(opal_rtmb(x, fresh = TRUE), opal_rtmb(x))) {
+    env <- object$env
+    # The finiteness check evaluated the start; its inner optimum must not
+    # become the next evaluation's inner start.
+    expect_identical(env$last.par.best, env$par)
+    expect_identical(env$value.best, Inf)
+  }
+  fixed <- opal_build(small_opal_object(FALSE))
+  expect_identical(opal_rtmb(fixed, fresh = TRUE)$env$value.best,
+                   as.numeric(fixed$build$objective))
+})
+
+test_that("a random-effect objective at a distant point does not depend on the start check (#232)", {
+  skip_on_cran()
+  # Opakapaka with sigma_R estimated: the start (objective ~67,000) puts the
+  # recruitment deviations' inner optimum far from the one near the fitted
+  # point, and an inner Newton started from there returned NaN.
+  inputs <- opaka_inputs()
+  map <- inputs$map
+  map$log_sigma_r <- factor(1)
+  x <- opal_build(opal_obj(inputs$data, inputs$parameters, map,
+                           random = c("init_rdev_a", "rdev_y")))
+  fresh <- opal_rtmb(x, fresh = TRUE)
+  fitted <- suppressWarnings(opal_read(
+    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal")))
+  near <- fitted$fit$opt$par
+  par <- fresh$par
+  names_par <- opal:::.opal_expand_parameter_names(names(par))
+  names_near <- opal:::.opal_expand_parameter_names(names(near))
+  shared <- names_par %in% names_near
+  par[shared] <- near[match(names_par[shared], names_near)]
+  plain <- RTMB::MakeADFun(cmb(opal_model, x$data), x$parameters, map = x$map,
+                           random = x$random, silent = TRUE)
+  expected <- as.numeric(plain$fn(par))
+  expect_true(is.finite(expected))
+  expect_equal(as.numeric(fresh$fn(par)), expected, tolerance = 1e-8)
+})
+
+test_that("a failed inner optimisation is reported as such when attaching (#232)", {
+  x <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  object <- opal_rtmb(x, fresh = TRUE)
+  object$fn <- function(...) NaN
+  expect_error(opal_fit(data = x$data, obj = object, opt = x$fit$opt, bounds = x$bounds),
+               "inner optimisation over the random effects")
+})
