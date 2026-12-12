@@ -95,6 +95,11 @@
   per_year <- as.integer(round(1 / dt))
   k <- 12L %/% per_year
   origin <- .opal_year_origin(first_year, year_start_month)
+  if (!nrow(d)) {
+    return(.opal_data_frame(list(row = integer(), step = integer(), year = integer(),
+                                 step_in_year = integer(), t = numeric(), fraction = numeric(),
+                                 share = numeric(), months = integer()), 0L))
+  }
   months <- .opal_row_months(d, seasons)
   n_months <- lengths(months)
   row <- rep(seq_len(nrow(d)), n_months)
@@ -131,15 +136,18 @@
 # For the data-driven timing of later stages (stage 6); stage 1a writes
 # f = 0 (section 5.13). `parts` is .opal_row_timing(catch, split = TRUE).
 .opal_catch_pulses <- function(catch, parts) {
+  # Catch rows with value 0 mean no catch (CONFIG-SPEC section 3.2).
+  parts <- parts[catch$value[parts$row] > 0, , drop = FALSE]
   value <- catch$value[parts$row] * parts$share
+  if (!nrow(parts)) {
+    return(.opal_data_frame(list(fleet = character(), step = integer(), year = integer(),
+                                 value = numeric(), fraction = numeric()), 0L))
+  }
   key <- paste(catch$fleet[parts$row], parts$step, sep = "\r")
   first <- !duplicated(key)
   total <- as.vector(rowsum(value, key, reorder = FALSE))
   weighted <- as.vector(rowsum(value * parts$fraction, key, reorder = FALSE))
-  fraction <- ifelse(total > 0, weighted / total,
-                     as.vector(rowsum(parts$fraction, key, reorder = FALSE)) /
-                       as.vector(table(factor(key, unique(key)))))
   .opal_data_frame(list(fleet = catch$fleet[parts$row][first], step = parts$step[first],
-                        year = parts$year[first], value = total, fraction = fraction),
+                        year = parts$year[first], value = total, fraction = weighted / total),
                    sum(first))
 }

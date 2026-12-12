@@ -272,8 +272,10 @@ test_that("data_season_range", {
   catch$season <- c(1, 15)
   expect_error(opal_data(catch = catch), "15 seasons cannot be equal whole months",
                class = "opal_data_seasons_uneven")
+  # Seasons above the integer range are not whole numbers we can hold (#239).
   catch$season <- c(1, 3e9)
-  expect_error(opal_data(catch = catch), "3000000000 seasons", class = "opal_data_seasons_uneven")
+  expect_error(opal_data(catch = catch), "`catch` row 2 has seasons that are not whole numbers",
+               class = "opal_data_season_range")
   catch$season <- c(1, 99)
   expect_error(opal_data(catch = catch, seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10))),
                "uses season 99", class = "opal_data_season_unknown")

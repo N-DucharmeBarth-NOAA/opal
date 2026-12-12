@@ -379,3 +379,146 @@ test_that("split rows apply to their data row and win over fleet-and-step rows",
   expect_error(.opal_catch_steps(edited), "No timing for catch of 'a' in 2001",
                class = "opal_setup_timing_missing")
 })
+
+test_that("data_time_overlap lists only the rows covering the first clashing month", {
+  catch <- data.frame(fleet = "a", year = c(2000, 2000, 2001, 2001), month = c(NA, 3, NA, 7),
+                      value = 1, units = "t")
+  expect_error(opal_data(catch = catch),
+               "`catch` rows 1 and 2 for fleet 'a' cover the same calendar month (March 2000)",
+               fixed = TRUE, class = "opal_data_time_overlap")
+})
+
+test_that("seasons above the integer range are rejected", {
+  catch <- data.frame(fleet = "a", year = 2000, season = 3e9, value = 1, units = "t")
+  expect_error(opal_data(catch = catch, seasons = data.frame(season = 3e9, month = 1)),
+               class = "opal_data_season_range")
+  expect_error(opal_data(catch = catch), class = "opal_data_season_range")
+})
+
+test_that("model years outside 1-9999 are named, and given years are checked first", {
+  djf <- data.frame(season = 1, month = c(12, 1, 2))
+  dat <- opal_data(catch = data.frame(fleet = "a", year = 1, season = 1, value = 1, units = "t"),
+                   seasons = djf)
+  expect_no_message(expect_error(opal_config(dat, dt = 1, catch_method = "harvest_rate"),
+                                 "the data reach model year 0, outside 1-9999",
+                                 class = "opal_config_calendar"))
+  # Giving first_year drops the December part instead.
+  expect_warning(cfg <- suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate",
+                                                     first_year = 1)),
+                 class = "opal_config_outside_calendar")
+  expect_equal(cfg$timing$share[!is.na(cfg$timing$step)], 2 / 3)
+  dat <- opal_data(catch = data.frame(fleet = "a", year = 9999, month = 11, value = 1, units = "t"))
+  expect_error(suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate",
+                                            year_start_month = 10)),
+               "the data reach model year 10000", class = "opal_config_calendar")
+  expect_error(opal_config(annual_data(), dt = 1, catch_method = "harvest_rate", first_year = 0),
+               "`first_year` must be one whole number in 1-9999", class = "opal_config_calendar")
+  expect_error(opal_config(annual_data(), dt = 1, catch_method = "harvest_rate", last_year = 1e5),
+               "`last_year` must be one whole number in 1-9999", class = "opal_config_calendar")
+})
+
+test_that("the structure check wants the tables in order, then legacy only", {
+  cfg <- quiet_config(annual_data(), dt = 1)
+  with_legacy <- cfg
+  with_legacy$legacy <- list()
+  expect_identical(opal_config(with_legacy), with_legacy)
+  twice <- unclass(cfg)
+  twice <- structure(c(twice, list(legacy = list(), legacy = list())), class = class(cfg))
+  expect_error(opal_config(twice), class = "opal_config_structure")
+  moved <- structure(c(list(legacy = list()), unclass(cfg)), class = class(cfg))
+  expect_error(opal_config(moved), class = "opal_config_structure")
+  swapped <- structure(unclass(cfg)[c(1, 3, 2, 4:length(cfg))], class = class(cfg))
+  expect_error(opal_config(swapped), class = "opal_config_structure")
+})
+
+test_that("catch steps: split rows need a step and stay inside the calendar", {
+  catch <- data.frame(fleet = "a", year = 2001, season = 1, value = 300, units = "t")
+  cfg <- quiet_config(opal_data(catch = catch, seasons = djf_seasons), dt = 0.25,
+                      catch_method = "harvest_rate")
+  edited <- cfg
+  edited$timing$step[2] <- NA
+  expect_error(.opal_catch_steps(edited), "needs its step", class = "opal_setup_timing_missing")
+  edited <- cfg
+  edited$timing$step[2] <- 99L
+  expect_identical(.opal_catch_steps(edited)$step, 5L)
+  # A catch row inside one step with no row for its fleet and step.
+  monthly <- quiet_config(opal_data(catch = data.frame(fleet = "a", year = 2001, month = 2,
+                                                       value = 1, units = "t")), dt = 0.25,
+                          catch_method = "harvest_rate")
+  monthly$timing <- monthly$timing[0, ]
+  expect_error(.opal_catch_steps(monthly), "No timing for catch of 'a' in 2001.",
+               fixed = TRUE, class = "opal_setup_timing_missing")
+})
+
+test_that("config_year_start counts rows against January-start model years", {
+  # Season Nov-Jan of 2001 (midpoint December 2000) is model year 2000 with
+  # January years and 2001 with October years: one row moved.
+  seasons <- data.frame(season = 1, month = c(11, 12, 1))
+  dat <- opal_data(catch = data.frame(fleet = "a", year = 2001, season = 1, value = 1, units = "t"),
+                   seasons = seasons)
+  expect_message(suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate",
+                                              year_start_month = 10),
+                                  classes = "opal_config_years_extended"),
+                 "1 row moved to the next model year", class = "opal_config_year_start")
+})
+
+test_that("zero-row inputs give typed zero-row frames", {
+  none <- data.frame(year = integer(), month = integer(), season = integer())
+  seasons <- .opal_data_empty("seasons")
+  for (split in c(FALSE, TRUE)) {
+    p <- .opal_row_timing(none, seasons, 2000L, 1, 1L, split = split)
+    expect_identical(nrow(p), 0L)
+    expect_identical(names(p), c("row", "step", "year", "step_in_year", "t", "fraction",
+                                 "share", "months"))
+    expect_type(p$step, "integer")
+  }
+  pulses <- .opal_catch_pulses(data.frame(fleet = character(), value = numeric()),
+                               .opal_row_timing(none, seasons, 2000L, 1, 1L, split = TRUE))
+  expect_identical(nrow(pulses), 0L)
+  expect_type(pulses$step, "integer")
+})
+
+test_that("catch rows with value 0 set no year, split, timing row or pulse", {
+  catch <- data.frame(fleet = c("a", "a", "b"), year = c(2000, 2001, 2001), value = c(0, 5, 0),
+                      units = "t")
+  dat <- opal_data(catch = catch)
+  cfg <- quiet_config(dat, dt = 0.25, catch_method = "harvest_rate")
+  expect_identical(.opal_setting(cfg, "first_year"), 2001L)
+  tm <- cfg$timing
+  expect_identical(unique(tm$target), "a")
+  expect_identical(tm$year, c(NA, rep(2001L, 4)))
+  expect_equal(.opal_catch_steps(cfg)$value, rep(1.25, 4))
+  parts <- .opal_row_timing(dat$catch, dat$seasons, 2000L, 0.25, 1L, split = TRUE)
+  pulses <- .opal_catch_pulses(dat$catch, parts)
+  expect_identical(pulses$year, rep(2001L, 4))
+})
+
+test_that("timing rows are in time order within a step, and print agrees in number", {
+  indices <- data.frame(index = "i", fleet = "a", year = 2001, month = c(3, 1, 2), value = 1,
+                        sd_log = 0.2)
+  cfg <- quiet_config(opal_data(indices = indices), dt = 0.25, catch_method = "harvest_rate")
+  expect_identical(cfg$timing$month, 1:3)
+  out <- capture.output(print(cfg))
+  expect_match(out, "model year 2001, 4 steps per year", all = FALSE)
+  expect_match(out, "1 fleet, 0 catch rows, 1 index series, 0 composition rows", all = FALSE)
+})
+
+test_that("opal_config() runs end to end for two-monthly and monthly steps", {
+  catch <- data.frame(fleet = "a", year = 2001, season = 1:4, value = c(40, 60, 80, 20),
+                      units = "t")
+  dat <- opal_data(catch = catch, seasons = djf_seasons,
+                   indices = data.frame(index = "i", fleet = "a", year = 2001, month = 5,
+                                        value = 1, sd_log = 0.2))
+  for (dt in c(1 / 6, 1 / 12)) {
+    cfg <- quiet_config(dat, dt = dt, catch_method = "harvest_rate")
+    per_year <- round(1 / dt)
+    expect_identical(nrow(cfg$calendar), 2L * as.integer(per_year))
+    expect_identical(opal_config(cfg), cfg)
+    steps <- .opal_catch_steps(cfg)
+    expect_equal(sum(steps$value), 200)
+    # The index in May: step of May 2001.
+    idx <- cfg$timing[cfg$timing$process == "index", ]
+    expect_identical(cfg$calendar$step_in_year[idx$step], if (dt == 1 / 6) 3L else 5L)
+    expect_identical(cfg$calendar$year[idx$step], 2001L)
+  }
+})

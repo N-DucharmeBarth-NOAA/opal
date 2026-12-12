@@ -72,10 +72,15 @@
 #' not both be set in one row. Seasons are defined by the `seasons` table;
 #' when a table uses seasons and none is given, `opal_data()` assumes `n`
 #' equal seasons of consecutive months from January, `n` the largest season
-#' number, and says so. Times may not overlap within one catch fleet, one
-#' index series, or one composition fleet, type and sex in a year: an annual
-#' row and a monthly row of the same year, or a month inside a seasonal row's
-#' months, is an error (keep one time resolution per year).
+#' number, and says so. A season is one run of consecutive months
+#' (December, January and February count as consecutive). A season whose
+#' months cross the year end is named by the calendar year it ends in:
+#' year 2001, season December-February, is December 2000 to February 2001.
+#' Times may not cover the same calendar month twice within one catch fleet,
+#' one index series, or one composition fleet, type and sex: an annual row
+#' and a monthly row of the same year, a month inside a seasonal row's
+#' months, or December 2000 and a December-February season of 2001, is an
+#' error.
 #'
 #' **`fleets`**: `fleet` (name used in every other table); `type`
 #' (`"fishery"`, which may remove catch, or `"survey"`, which does not;
@@ -125,8 +130,9 @@
 #' the configuration.
 #' Different fleets may use different units.
 #'
-#' **`seasons`**: `season` (1-12) and `month`, one row per month of a
-#' season; each month belongs to at most one season.
+#' **`seasons`**: `season` (a whole number from 1) and `month`, one row per
+#' month of a season; each month belongs to at most one season, and a
+#' season's months are consecutive.
 #'
 #' Conditional age-at-length, age compositions, covariates, tagging and
 #' genetic data are not
@@ -385,7 +391,9 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 }
 
 .opal_data_check_season <- function(season, table) {
+  # An upper bound keeps seasons integer (whole doubles above it stay double).
   bad <- is.nan(season) | (!is.na(season) & !(is.finite(season) & season >= 1 &
+                                                 season <= .Machine$integer.max &
                                                  season == round(season)))
   if (any(bad)) {
     .opal_abort("data_season_range", sprintf(
@@ -470,11 +478,10 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
                        time = rep(seq_len(nrow(times)), n))
   twice <- duplicated(months[c("group", "month")])
   if (!any(twice)) return(invisible())
+  # The first calendar month covered twice, and only the rows covering it.
   g <- months$group[twice][1]
-  in_g <- months$group == g
-  shared <- in_g & (duplicated(months[c("group", "month")]) |
-                      duplicated(months[c("group", "month")], fromLast = TRUE))
-  clash <- unique(months$time[shared])
+  m <- months$month[twice][1]
+  clash <- unique(months$time[months$group == g & months$month == m])
   i <- clash[1]
   describe <- vapply(key, function(k) {
     v <- times[[k]][i]
@@ -482,8 +489,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       sprintf("%s '%s'", k, v)
   }, character(1))
   rows <- which(id %in% id[first][clash])
-  # The first month covered twice, as a calendar month (12 * year + month).
-  m <- months$month[twice][1] - 1L
+  m <- m - 1L  # months are 12 * year + month
   .opal_abort("data_time_overlap", sprintf(
     "`%s` rows %s for %s cover the same calendar month (%s %d); give each calendar month once per %s.",
     table, .opal_rows(rows), paste(describe, collapse = ", "), month.name[m %% 12L + 1L],

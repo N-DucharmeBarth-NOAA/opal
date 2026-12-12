@@ -491,8 +491,13 @@ like this (#239, `.opal_catch_steps()`):
 2. Any other catch data row lies in one step. It goes to that step by the
    fleet's rows for that step without a year (several pulses, `share`
    summing to 1). If there are none, it goes by the fleet's `step = NA` row.
-3. A data row spanning several steps without split rows is an error
+3. A data row spanning several steps without split rows, a split row
+   with no `step`, or a data row with no applicable row is an error
    (`setup_timing_missing`).
+
+Catch rows with `value = 0` mean no catch (section 3.2). They set no model
+year and get no split, `timing` row or pulse. Within a target and step,
+rows are ordered by time.
 
 ### 5.5 `versions`
 
@@ -1116,7 +1121,7 @@ and `units_argument` by #255 (named units; `data_units_missing` replaces
 | `data_year` | E | year missing, not whole, or outside 1-9999 | "`{table}` rows {rows} have years that are not whole numbers." / "`{table}` rows {rows} have years outside 1-9999." |
 | `data_time_both` | E | `month` and `season` both set | "`{table}` rows {rows} give both a month and a season; give one, or neither for annual data." |
 | `data_month_range` | E | month not a whole number in 1-12 (NaN included), in a data table or the season table | "`{table}` rows {rows} have months that are not whole numbers in 1-12." |
-| `data_season_range` * | E | season not a whole number from 1 (NaN included), in a data table or the season table | "`{table}` rows {rows} have seasons that are not whole numbers from 1." |
+| `data_season_range` * | E | season not a whole number from 1 to `.Machine$integer.max` (NaN included), in a data table or the season table | "`{table}` rows {rows} have seasons that are not whole numbers from 1." |
 | `data_season_unknown` | E | season not in `seasons` | "`{table}` uses season {season}, which is not in the season table." |
 | `data_seasons_default` | M | seasons used, no table | "No season table given: using {n} equal seasons from January (season 1 = Jan-Mar, ...)." ("1 equal season" for one) |
 | `data_seasons_uneven` | E | no table and 12 not a multiple of the largest season n (or n > 12) | "{n} seasons cannot be equal whole months; supply a season table." |
@@ -1156,7 +1161,7 @@ Ids marked * were added by #239.
 | Id | Kind | Condition | Text |
 |---|---|---|---|
 | `config_argument` * | E | `data` not an `opal_data`; an `opal_config` given with other arguments; `biology` given before #246 | "opal_config(): `data` must be an opal_data object (see opal_data()), not {class}." / "opal_config(): give an opal_config object on its own, or the data and settings." / "opal_config(): `biology` is not used in this version; biological inputs arrive with biology()." |
-| `config_calendar` * | E | `year_start_month`, `first_year` or `last_year` not one whole number in range, `first_year > last_year`, or no data rows and no years given | "opal_config(): `{name}` must be one whole number in {lower}-{upper}." / "opal_config(): first_year ({first}) is after last_year ({last})." / "opal_config(): the data have no rows; give first_year and last_year." |
+| `config_calendar` * | E | `year_start_month`, `first_year` or `last_year` not one whole number in range, `first_year > last_year`, no data rows and no years given, or default years from the data outside 1-9999 | "opal_config(): `{name}` must be one whole number in {lower}-{upper}." / "opal_config(): first_year ({first}) is after last_year ({last})." / "opal_config(): the data have no rows; give first_year and last_year." / "opal_config(): the data reach model year {year}, outside 1-9999 (a season across the year end, or year_start_month); give first_year and last_year." |
 | `config_structure` * | E | an `opal_config` given to `opal_config()` has missing, extra or reordered tables, a table with other columns or types, or `data` not as `opal_data()` stores it | "An opal_config must be a list of the tables {tables}, in this order." / "`{table}` must be a data frame with columns {column (type), ...}." / "The configuration's `data` is not an opal_data object as opal_data() stores it; rebuild it with opal_data()." |
 | `config_catch_method_stage` * | M | `catch_method` `"pope"` or `"continuous"` | "catch_method \"{x}\" is not available on this engine until stage {n} ({title}); the configuration is kept and will run then (opal_setup() stops until then)." |
 | `config_years_extended` * | M | `first_year` defaults to a model year before the data's earliest `year` (a catch row's months, or an observation's midpoint, reach into it) | "Model years start in {first}, before the data's first year ({year}): rows of {year} cover months of model year {first} (a season across the year end, or year_start_month)." |
@@ -1167,7 +1172,7 @@ Ids marked * were added by #239.
 | `config_catch_method` | E | unknown method | "catch_method '{x}' is not known; use \"continuous\", \"pope\" or \"harvest_rate\"." |
 | `config_preset` | E | unknown preset | "preset '{x}' is not known; use \"default\" or \"legacy\"." |
 | `config_legacy_method` | M | legacy preset with another method | "The legacy preset with catch_method = \"{x}\" no longer reproduces opal 0.2.0." |
-| `config_year_start` | M | `year_start_month != 1` | "Model years run from {month1} to {month2} and are named by the calendar year they end in; {n} rows moved to the next model year." ({n}: catch rows, index rows and composition samples whose midpoint lies in a model year other than their `year`) |
+| `config_year_start` | M | `year_start_month != 1` | "Model years run from {month1} to {month2} and are named by the calendar year they end in; {n} rows moved to the next model year." ({n}: catch rows, index rows and composition samples whose midpoint lies in a model year other than the one it has when years start in January) |
 | `config_outside_calendar` | W | data outside `first_year`-`last_year` | "{n} rows of `{table}` fall outside model years {first}-{last} and are not used." (one line per table; "1 row ... falls ... is"), and for catch rows partly outside: "{n} rows of `catch` fall partly outside model years {first}-{last}; only the months inside are used." |
 | `config_catch_split` | M | a catch row's months span more than one step (section 4.3) | "Catch of {fleets} is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this." |
 | `config_catch_pulse_month` | M | finer catch, one pulse (from stage 6; not raised while catch is at `f = 0`) | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
@@ -1260,6 +1265,16 @@ All E, text "{what} is not available on this engine until stage {n}
 2. **Fishery-term selectivity.** Selectivity stays in engine slots in 1a
    (section 5.12); which parameterisation (SS3 patterns or opal's own) the
    stage 5 helper exposes.
+3. **Split catch parts: one pulse or explicit pulses** (stage 6; #239).
+   When fractions become data-driven, the parts of several catch rows in
+   one fleet and step either combine into one pulse at the catch-weighted
+   mean (section 4.3, `.opal_catch_pulses()`), or stay as explicit pulses,
+   one per split `timing` row. This is open: which is the default, and how
+   `timing` shows it.
+4. **Stale split rows** (#243; #239). Split catch rows carry a `step`
+   computed from `first_year`, `dt` and `year_start_month`. Should setup
+   check each split row's step against its `year`, `month` and `season`
+   after those settings change, and rebuild or reject the stale rows?
 
 ## 11. Issues implementing this specification
 

@@ -300,33 +300,45 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
 
 # First and last model years: given, else the range of the data's model
 # years (a catch row's every month; an observation's midpoint).
+# Catch rows with value 0 mean no catch (CONFIG-SPEC section 3.2): they set
+# no model year, split, timing row or pulse.
 .opal_config_years <- function(data, dt, year_start_month, first_year, last_year) {
+  if (!is.null(first_year)) first_year <- .opal_config_whole(first_year, "first_year", 1L, 9999L)
+  if (!is.null(last_year)) last_year <- .opal_config_whole(last_year, "last_year", 1L, 9999L)
   if (is.null(first_year) || is.null(last_year)) {
     years <- integer()
+    earliest <- integer()
     for (table in c("catch", "indices", "compositions")) {
       d <- data[[table]]
+      if (table == "catch") d <- d[d$value > 0, , drop = FALSE]
       if (!nrow(d)) next
       parts <- .opal_row_timing(d, data$seasons, 1L, dt, year_start_month,
                                 split = table == "catch")
       years <- range(c(years, parts$year))
+      earliest <- min(c(earliest, d$year))
     }
     if (!length(years)) {
       .opal_abort("config_calendar",
                   "opal_config(): the data have no rows; give first_year and last_year.")
     }
+    for (k in 1:2) {
+      given <- if (k == 1L) first_year else last_year
+      if (is.null(given) && (years[k] < 1L || years[k] > 9999L)) {
+        .opal_abort("config_calendar", sprintf(
+          "opal_config(): the data reach model year %d, outside 1-9999 (a season across the year end, or year_start_month); give first_year and last_year.",
+          years[k]))
+      }
+    }
     if (is.null(first_year)) {
-      first_year <- years[1]
-      earliest <- min(c(data$catch$year, data$indices$year, data$compositions$year))
+      first_year <- as.integer(years[1])
       if (first_year < earliest) {
         .opal_inform("config_years_extended", sprintf(
           "Model years start in %d, before the data's first year (%d): rows of %d cover months of model year %d (a season across the year end, or year_start_month).",
           first_year, earliest, earliest, first_year))
       }
     }
-    if (is.null(last_year)) last_year <- years[2]
+    if (is.null(last_year)) last_year <- as.integer(years[2])
   }
-  first_year <- .opal_config_whole(first_year, "first_year", 1L, 9999L)
-  last_year <- .opal_config_whole(last_year, "last_year", 1L, 9999L)
   if (first_year > last_year) {
     .opal_abort("config_calendar", sprintf(
       "opal_config(): first_year (%d) is after last_year (%d).", first_year, last_year))
@@ -341,8 +353,11 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     if (!nrow(d)) next
     # Composition samples count once, not once per bin.
     if (table == "compositions") d <- d[!duplicated(.opal_comp_sample(d)), , drop = FALSE]
+    # Rows whose model year differs from the one they have with years
+    # starting in January.
     parts <- .opal_row_timing(d, data$seasons, 1L, dt, year_start_month)
-    moved <- moved + sum(parts$year != d$year[parts$row])
+    january <- .opal_row_timing(d, data$seasons, 1L, dt, 1L)
+    moved <- moved + sum(parts$year != january$year)
   }
   .opal_inform("config_year_start", sprintf(
     "Model years run from %s to %s and are named by the calendar year they end in; %d %s moved to the next model year.",
@@ -377,6 +392,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   rows <- list()
 
   catch <- data$catch
+  catch <- catch[catch$value > 0, , drop = FALSE]
   if (nrow(catch)) {
     parts <- .opal_row_timing(catch, data$seasons, years[1], dt, year_start_month, split = TRUE)
     used <- tapply(inside(parts$step), parts$row, any)
@@ -391,7 +407,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     if (any(split)) {
       p <- parts[split, , drop = FALSE]
       d <- catch[p$row, , drop = FALSE]
-      o <- order(match(d$fleet, fleets), p$row, p$step)
+      o <- order(match(d$fleet, fleets), p$step, p$t, p$row)
       rows$split <- .opal_timing_rows("catch", d$fleet[o], p$step[o], d$year[o], d$month[o],
                                       d$season[o], 0, p$share[o], "data")
       split_fleets <- unique(d$fleet[o])
@@ -413,8 +429,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     }
     times <- times[keep, , drop = FALSE]
     p <- p[keep, , drop = FALSE]
-    o <- order(match(times[[target]], unique(times[[target]])), p$step, times$month,
-               times$season)
+    o <- order(match(times[[target]], unique(times[[target]])), p$step, p$t)
     .opal_timing_rows(process, times[[target]][o], p$step[o], times$year[o], times$month[o],
                       times$season[o], 0, NA_real_, "default")
   }
@@ -465,6 +480,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
 # fraction).
 .opal_catch_steps <- function(cfg) {
   catch <- cfg$data$catch
+  catch <- catch[catch$value > 0, , drop = FALSE]
   tm <- cfg$timing[cfg$timing$process == "catch", , drop = FALSE]
   out <- .opal_data_frame(list(fleet = character(), step = integer(), fraction = numeric(),
                                value = numeric()), 0L)
@@ -475,9 +491,16 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   split <- !is.na(tm$year)
   split_key <- key(tm$target[split], tm[split, , drop = FALSE])
   s <- tm[split, , drop = FALSE]
+  if (anyNA(s$step)) {
+    i <- which(is.na(s$step))[1]
+    .opal_abort("setup_timing_missing", sprintf(
+      "No timing for catch of '%s' in %d: a split catch row in `timing` (one with a year) needs its step.",
+      s$target[i], s$year[i]))
+  }
   j <- match(split_key, row_key)
-  s <- s[!is.na(j), , drop = FALSE]
-  j <- j[!is.na(j)]
+  keep <- !is.na(j) & s$step >= 1L & s$step <= n_step
+  s <- s[keep, , drop = FALSE]
+  j <- j[keep]
   pieces <- list(.opal_data_frame(list(fleet = s$target, step = s$step, fraction = s$fraction,
                                        value = catch$value[j] * s$share), nrow(s)))
   rest <- which(!(row_key %in% split_key))
@@ -539,9 +562,9 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
 .opal_config_check <- function(cfg) {
   tables <- c("data", names(.opal_config_schema))
   nms <- names(cfg)
-  if (!is.list(cfg) || is.null(nms) || !identical(setdiff(nms, "legacy"), tables)) {
+  if (!is.list(cfg) || !(identical(nms, tables) || identical(nms, c(tables, "legacy")))) {
     .opal_abort("config_structure", sprintf(
-      "An opal_config must be a list of the tables %s, in this order.",
+      "An opal_config must be a list of the tables %s, in this order (then `legacy`, if any).",
       .opal_enumerate(tables, max = 20L)))
   }
   if (!inherits(cfg$data, "opal_data") || !identical(opal_data(cfg$data), cfg$data)) {
@@ -600,8 +623,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       switch(spec$type, chr = is.character(v), int = is.integer(v),
              dbl = is.double(v) && is.finite(v), lgl = is.logical(v))
     if (!ok) {
-      problem(name, sprintf("must be one %s value", c(chr = "text", int = "integer",
-                                                       dbl = "number", lgl = "logical")[[spec$type]]))
+      problem(name, c(chr = "must be one text value", int = "must be one integer",
+                      dbl = "must be one finite number", lgl = "must be TRUE or FALSE")[[spec$type]])
     }
     if (!is.null(spec$options) && !(v %in% spec$options)) {
       problem(name, sprintf("is '%s'; use %s", v, .opal_enumerate(dQuote(spec$options, FALSE))))
@@ -647,21 +670,21 @@ print.opal_config <- function(x, ...) {
   last <- setting("last_year")
   ysm <- setting("year_start_month")
   cat("<opal_config>\n")
-  cat(sprintf("Calendar: model years %s, %d %s per year (dt = %s), %d steps%s\n",
-              if (first == last) first else paste0(first, "-", last), per_year,
-              if (per_year == 1L) "step" else "steps", format(dt, digits = 4),
-              nrow(x$calendar),
+  count <- function(n, one, many = paste0(one, "s")) sprintf("%d %s", n, if (n == 1L) one else many)
+  cat(sprintf("Calendar: model %s %s, %s per year (dt = %s), %s%s\n",
+              if (first == last) "year" else "years",
+              if (first == last) first else paste0(first, "-", last), count(per_year, "step"),
+              format(dt, digits = 4), count(nrow(x$calendar), "step"),
               if (ysm != 1L) sprintf("; years run %s-%s", month.abb[ysm], month.abb[ysm - 1L]) else ""))
   cat(sprintf("Catch method: %s\n", setting("catch_method")))
   cat(sprintf("Model units: lengths %s, masses %s, numbers %s (biomass %s)\n",
               setting("length_units"), setting("mass_units"), setting("count_units"),
               .opal_biomass_unit_name(setting("mass_units"), setting("count_units"))))
   fleets <- x$data$fleets
-  cat(sprintf("Data: %d %s, %d catch rows, %d index %s, %d composition rows\n",
-              nrow(fleets), if (nrow(fleets) == 1L) "fleet" else "fleets", nrow(x$data$catch),
-              length(unique(x$data$indices$index)),
-              "series",
-              nrow(x$data$compositions)))
+  cat(sprintf("Data: %s, %s, %s, %s\n", count(nrow(fleets), "fleet"),
+              count(nrow(x$data$catch), "catch row"),
+              count(length(unique(x$data$indices$index)), "index series", "index series"),
+              count(nrow(x$data$compositions), "composition row")))
   counts <- vapply(names(.opal_config_schema), function(t) nrow(x[[t]]), integer(1))
   cat("Tables (rows):", paste(sprintf("%s %d", names(counts), counts), collapse = ", "), "\n")
   invisible(x)
