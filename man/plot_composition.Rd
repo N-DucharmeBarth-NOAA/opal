@@ -26,6 +26,8 @@ A ggplot with observed points and a fitted line at actual bin
 midpoints. Horizontal observed and fitted segments show the bin extents.
 Removed and zero-size rows are excluded. Density divides both observed
 proportions and fitted probabilities by bin width.
+End bins that pool native tails (\code{minbin}/\code{maxbin}) extend to the ends
+of the native grid.
 }
 \description{
 Plot observed and fitted compositions

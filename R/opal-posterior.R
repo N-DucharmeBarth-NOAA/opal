@@ -95,6 +95,8 @@ opal_posterior <- function(x,
 #'   midpoints. Horizontal observed and fitted segments show the bin extents.
 #'   Removed and zero-size rows are excluded. Density divides both observed
 #'   proportions and fitted probabilities by bin width.
+#'   End bins that pool native tails (`minbin`/`maxbin`) extend to the ends
+#'   of the native grid.
 #' @family assessment diagnostics
 #' @export
 plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
