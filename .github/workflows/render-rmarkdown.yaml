@@ -50,13 +50,29 @@ jobs:
         run: |
           # Render package documentation only. Development assessments can
           # run substantial fits and must be invoked deliberately.
-          # Identify changed Rmd and qmd files
-          # New branches have no previous commit, and a force-push's previous
-          # commit may no longer exist; compare their changes to dev.
-          if [[ "$BEFORE_SHA" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
-            BEFORE_SHA=$(git merge-base origin/dev "$GITHUB_SHA")
+          # Identify the documents to render: those changed by this push, or
+          # all eligible ones when the changes cannot be determined.
+          # BEGIN select-documents
+          DOC_PATHS=('README.Rmd' 'vignettes/*.qmd')
+          RENDER_ALL_REASON=""
+          # New branches have no previous commit; compare their changes to dev.
+          if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            BEFORE_SHA=$(git merge-base origin/dev "$GITHUB_SHA" 2>/dev/null || true)
           fi
-          git diff --name-only -z "$BEFORE_SHA" "$GITHUB_SHA" -- 'README.Rmd' 'vignettes/*.qmd' > "$RUNNER_TEMP/opal-changed-documents"
+          if [[ -z "$BEFORE_SHA" ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            # E.g. the previous tip after a force-push, or no merge base.
+            RENDER_ALL_REASON="the comparison base '${BEFORE_SHA:-<none>}' cannot be resolved"
+          elif [[ "$(git rev-parse "${BEFORE_SHA}^{commit}")" == "$(git rev-parse "$GITHUB_SHA")" ]]; then
+            # An empty diff base would silently skip every changed document.
+            RENDER_ALL_REASON="the comparison base equals the pushed commit"
+          fi
+          if [[ -n "$RENDER_ALL_REASON" ]]; then
+            echo "Rendering all eligible documents: $RENDER_ALL_REASON."
+            git ls-files -z -- "${DOC_PATHS[@]}" > "$RUNNER_TEMP/opal-changed-documents"
+          else
+            git diff --name-only -z "$BEFORE_SHA" "$GITHUB_SHA" -- "${DOC_PATHS[@]}" > "$RUNNER_TEMP/opal-changed-documents"
+          fi
+          # END select-documents
           FILES=()
           while IFS= read -r -d '' file; do
             FILES+=("$file")

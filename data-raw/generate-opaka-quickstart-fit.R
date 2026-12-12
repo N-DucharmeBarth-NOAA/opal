@@ -71,9 +71,14 @@ fit <- opal_fit(
   metadata = list(stock = "Opakapaka", model = "Fixed-effects quickstart")
 )
 output <- "inst/extdata/opaka_quickstart_fit.rds"
-if (file.exists(output)) unlink(output)
-save_opal_fit(fit, output)
-read_opal_fit(output, strict = TRUE)
-checked <- opal_check(opal_read(output), scope = "fit")
+# Validate a copy first: the bundled fit is replaced only if the new one passes.
+candidate <- tempfile(fileext = ".rds")
+save_opal_fit(fit, candidate)
+read_opal_fit(candidate, strict = TRUE)
+checked <- opal_check(opal_read(candidate), scope = "fit")
 stopifnot(isTRUE(checked$validation$fit$passes),
-          checked$validation$fit$metrics$max_gradient < 1e-5)
+          checked$validation$fit$metrics$max_gradient < 1e-5)
+if (!isTRUE(file.copy(candidate, output, overwrite = TRUE))) {
+  stop("Could not install the validated fit; it is kept at ", candidate, call. = FALSE)
+}
+unlink(candidate)
