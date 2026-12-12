@@ -2,6 +2,13 @@
 
 quiet_config <- function(...) suppressMessages(opal_config(...))
 
+# Muffles the length-grid message (#241) of data with length compositions.
+quiet_grid <- function(expr) {
+  withCallingHandlers(expr, opal_config_default_derived = function(m) {
+    invokeRestart("muffleMessage")
+  })
+}
+
 annual_data <- function() {
   opal_data(catch = data.frame(fleet = "ll", year = 2001:2003, value = c(120, 135, 110),
                                units = "t"),
@@ -277,7 +284,7 @@ test_that("fleets without data are kept, with a message", {
   dat <- suppressMessages(opal_data(
     catch = data.frame(fleet = "a", year = 2001, value = 1, units = "t"), compositions = comps))
   expect_identical(dat$fleets$fleet, c("a", "b"))
-  expect_message(cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate"),
+  expect_message(quiet_grid(cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")),
                  "Fleet 'b' has no catch, index or composition data; kept in the configuration.",
                  class = "opal_config_fleet_no_data")
   expect_identical(cfg$data$fleets$fleet, c("a", "b"))
@@ -349,7 +356,8 @@ test_that("config_year_start counts composition samples once", {
     catch = data.frame(fleet = "a", year = 2020, month = 11, value = 1, units = "t"),
     compositions = data.frame(fleet = "a", type = "length", year = 2020, month = 11,
                               bin_lower = c(10, 20, 30), bin_upper = c(20, 30, 40), count = 1))
-  expect_message(opal_config(dat, dt = 1, catch_method = "harvest_rate", year_start_month = 10),
+  expect_message(quiet_grid(opal_config(dat, dt = 1, catch_method = "harvest_rate",
+                                        year_start_month = 10)),
                  "2 rows moved to the next model year", class = "opal_config_year_start")
 })
 
