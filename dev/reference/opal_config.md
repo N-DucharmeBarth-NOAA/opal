@@ -18,7 +18,8 @@ opal_config(
   biology = NULL,
   year_start_month = 1L,
   first_year = NULL,
-  last_year = NULL
+  last_year = NULL,
+  length_bins = NULL
 )
 
 # S3 method for class 'opal_config'
@@ -63,6 +64,12 @@ print(x, ...)
 
   First and last model years; `NULL` for the range of the data. Data
   outside them are not used (with a warning).
+
+- length_bins:
+
+  The model's length bins, `c(start = , width = , count = )` in the
+  model's length units (`"cm"`); `NULL` derives them from the length
+  compositions.
 
 - x:
 
@@ -132,9 +139,34 @@ and
 [opal_config_likelihood](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md)).
 `cfg$phases` is empty by default.
 
-The tables for versions, recruitment, spawning, partitions and outputs
-are present with their columns and no rows; they are filled in later
-versions.
+**Structure.** The defaults describe what this version of the engine
+runs: one partition (`cfg$partitions`, group `"all"` in
+`cfg$partition_groups`); one spawning pool, `"stock"`, fed by every fish
+(`cfg$spawning`), with spawning at the step boundary after ageing
+(`fraction = 1`, a `"spawning"` row of `cfg$timing`) and its recruits
+settling at that boundary in age class 1 (`cfg$recruitment`); one
+version per fleet of length selectivity (`"logistic"`) and of age
+selectivity (`"none"`, switched off), one catchability version per index
+and one stock-recruit version per pool (`cfg$versions`), each applying
+to its fleet, index or pool at every step (`cfg$version_map`; an index
+uses the selectivity of its fleet); and the four quantities opal 0.2.0
+reports with standard errors (`cfg$outputs`). Blocks, seasons, mirrors
+and partition-specific versions are rows of `cfg$version_map`. Each row
+of these tables and of `cfg$timing` says who wrote it in `origin`
+(`"default"`, `"preset"`, `"data"` or `"user"`).
+
+**Length bins.** The model's length bins are uniform, set by the
+settings `length_bin_start`, `length_bin_width` and `length_bin_count`
+(in `length_units`). By default they come from the length compositions
+(with a message): the width is the largest of the samples' most common
+bin widths whose bins, in every sample, fall on one grid; the grid runs
+from its point at or below the smallest lower edge to the largest upper
+edge. An odd first or last bin does not shift the grid. `length_bins`
+sets the bins instead; [`print()`](https://rdrr.io/r/base/print.html)
+shows them. Samples whose edges are off the grid are rebinned when the
+model is set up (by fractional overlap, with a message), or rejected
+when the setting `composition_require_aligned` is `TRUE`. Without length
+compositions no grid is written.
 
 Messages and errors are conditions with classes `opal_<id>` and
 `opal_condition` (see
@@ -164,7 +196,7 @@ cfg
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
-#> Tables (rows): calendar 12, settings 21, partitions 0, partition_groups 0, timing 16, versions 0, version_map 0, recruitment 0, spawning 0, parameters 28, likelihood 5, outputs 0, phases 0 
+#> Tables (rows): calendar 12, settings 21, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
 cfg$calendar[1:5, ]
 #>   step year step_in_year t_start   dt
 #> 1    1 2001            1 2001.00 0.25
