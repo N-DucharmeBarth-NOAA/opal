@@ -136,10 +136,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   if (is.null(x$fit$opt)) return(opal_rtmb(x)$par)
   # A fitted object's runtime is taped at the fit; rebuild the start from
   # x$parameters on an unfitted copy.
-  unfitted <- x
-  unfitted$fit <- list(opt = NULL, parameters = NULL, last_par_best = NULL,
-                       diagnostics = list(), estimability = NULL)
-  .opal_obj_make_runtime(unfitted)$par
+  .opal_obj_make_runtime(.opal_obj_unfitted(x))$par
 }
 
 .opal_jitter_scale <- function(scale, par_names) {

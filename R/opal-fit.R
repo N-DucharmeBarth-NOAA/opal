@@ -480,7 +480,10 @@
 #' label. The start is recorded in
 #' `assessment$fit$diagnostics$optimisation$start` (`label` and `par`).
 #' Without `start`, the first pass starts from the object's starting values
-#' (or, for a fitted object, its stored optimum), as before.
+#' (or, for a fitted object, its stored optimum), as before. With random
+#' effects, a fit of an already-fitted object starts each inner optimisation
+#' from the configured random effects, as a first fit does, not from those of
+#' the stored fit, so the result does not depend on the fit it replaces.
 #'
 #' The optimisation record `assessment$fit$diagnostics$optimisation` holds
 #' `n_passes`, the `nlminb()` result of each pass (`passes`), the supplied
