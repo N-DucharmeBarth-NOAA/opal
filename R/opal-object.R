@@ -468,13 +468,15 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # the start must be finite. Returns the objective.
 #
 # With random effects each is a Laplace evaluation, and TMB's MakeADFun() code
-# (which RTMB uses) catches every error of the inner optimisation (a Newton dropout, or an allocation failure
-# while the random-effect Hessian is taped on first use) and returns NaN. The
-# check therefore tapes that Hessian itself, so an error there is reported as
-# such, retries a failed attempt once from the configured random effects after
-# a garbage collection (which frees the tapes of unreferenced runtimes, memory
-# R's own collector does not see), and reports a failure that remains with the
-# inner optimiser's message. Fixed-effect runtimes are checked as before.
+# (which RTMB uses) catches every error of the inner optimisation (a Newton
+# dropout, or an allocation failure while the random-effect Hessian is taped
+# on first use) and returns NaN. The check therefore tapes that Hessian
+# itself, so an error there is reported as such, and retries a failed attempt
+# once from the configured random effects after a garbage collection (which
+# frees the tapes of runtimes no longer referenced, memory R's own collector
+# does not see; cached runtimes stay). A retry that succeeds says so in a
+# message; a failure that remains is reported with each attempt's error.
+# Fixed-effect runtimes are checked as before.
 .opal_runtime_start_check <- function(object) {
   if (!length(object$env$random)) {
     value <- object$fn(object$par)
@@ -483,28 +485,55 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     }
     return(value)
   }
-  attempt <- .opal_runtime_start_value(object)
-  if (!isTRUE(attempt$ok)) {
-    gc(verbose = FALSE)
-    .opal_runtime_reset_random(object)
-    attempt <- .opal_runtime_start_value(object)
-  }
-  if (isTRUE(attempt$ok)) return(attempt$value)
+  first <- .opal_runtime_start_value(object)
+  if (isTRUE(first$ok)) return(first$value)
+  gc(verbose = FALSE)
+  .opal_runtime_reset_random(object)
+  retry <- .opal_runtime_start_value(object)
   effects <- paste(unique(names(object$env$par[object$env$random])), collapse = ", ")
-  if (identical(attempt$stage, "hessian")) {
-    stop("Taping the Hessian of the random effects (", effects, ") failed, ",
-         "twice: ", attempt$error, "\nThis is usually a lack of memory.",
-         call. = FALSE)
+  if (isTRUE(retry$ok)) {
+    message("The start evaluation of the random effects (", effects, ") failed ",
+            "once (", .opal_start_failure(first), ") and succeeded when retried.")
+    return(retry$value)
   }
-  stop("Initial objective or gradient is not finite: the inner optimisation ",
-       "over the random effects (", effects, ") failed at the starting values, ",
-       "twice", if (nzchar(attempt$error)) paste0(" (", attempt$error, ")"),
+  same <- identical(first[c("stage", "error")], retry[c("stage", "error")])
+  if (same && identical(retry$stage, "hessian")) {
+    stop("Taping the Hessian of the random effects (", effects, ") failed at the ",
+         "start, even when retried: ", retry$error, "
+This is usually a lack of ",
+         "memory: free memory (e.g. start a new R session), use a machine with ",
+         "more memory, or estimate fewer random effects.", call. = FALSE)
+  }
+  reason <- if (same) {
+    if (!identical(retry$stage, "inner") || nzchar(retry$error)) {
+      paste0(" (", .opal_start_failure(retry, detail = TRUE), ")")
+    }
+  } else {
+    paste0(" (first: ", .opal_start_failure(first), "; retry: ",
+           .opal_start_failure(retry), ")")
+  }
+  stop("Initial objective or gradient is not finite: the start evaluation of ",
+       "the random effects (", effects, ") failed, even when retried", reason,
        ".\nStart from other values of the random effects or their ",
        "hyperparameters, e.g. the estimates of a fit with the random effects ",
        "fixed.", call. = FALSE)
 }
 
-# One attempt of the random-effect start check: list(ok, value, stage, error).
+# Describes a failed start attempt; `detail = TRUE` gives only the error.
+.opal_start_failure <- function(attempt, detail = FALSE) {
+  if (detail && nzchar(attempt$error)) return(attempt$error)
+  switch(attempt$stage,
+    hessian = paste0("taping the Hessian failed: ", attempt$error),
+    gradient = "the inner optimisation of the gradient evaluation failed",
+    if (nzchar(attempt$error)) {
+      paste0("the inner optimisation failed: ", attempt$error)
+    } else {
+      "the objective was not finite"
+    })
+}
+
+# One attempt of the random-effect start check: list(ok, value, stage, error),
+# with stage "hessian", "inner" (the objective) or "gradient".
 .opal_runtime_start_value <- function(object) {
   failed <- function(stage, error) {
     list(ok = FALSE, value = NaN, stage = stage, error = error)
@@ -519,18 +548,28 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   marker <- "opal start check: no inner error"
   try(stop(marker, call. = FALSE), silent = TRUE)
   value <- object$fn(object$par)
-  if (is.finite(value) && all(is.finite(object$gr(object$par)))) {
-    return(list(ok = TRUE, value = value, stage = NULL, error = NULL))
+  if (!is.finite(value)) {
+    caught <- trimws(sub("(?s)^Error(?: in .*?)? : ", "", geterrmessage(), perl = TRUE))
+    caught <- sub("\\.$", "", caught)
+    return(failed("inner", if (grepl(marker, caught, fixed = TRUE)) "" else caught))
   }
-  message <- trimws(sub("(?s)^Error(?: in .*?)? : ", "", geterrmessage(), perl = TRUE))
-  failed("inner", if (grepl(marker, message, fixed = TRUE)) "" else message)
+  # After a finite objective, TMB replaces the gradient's inner error with a
+  # generic one ("inner newton optimization failed during gradient
+  # calculation"), so the stage is all there is to report.
+  if (!all(is.finite(object$gr(object$par)))) return(failed("gradient", ""))
+  list(ok = TRUE, value = value, stage = NULL, error = NULL)
 }
 
 # Tapes the sparse Hessian of the random effects, which RTMB otherwise builds
 # lazily (a promise) inside the first inner optimisation.
 .opal_runtime_tape_hessian <- function(object) {
-  # A retry after a failed taping warns "restarting interrupted promise".
-  suppressWarnings(invisible(object$env$spHess))
+  # A retry after a failed taping warns "restarting interrupted promise
+  # evaluation"; other warnings pass through.
+  withCallingHandlers(invisible(object$env$spHess), warning = function(w) {
+    if (grepl("restarting interrupted promise", conditionMessage(w), fixed = TRUE)) {
+      invokeRestart("muffleWarning")
+    }
+  })
 }
 
 #' Build or access an Opal runtime objective

@@ -131,8 +131,8 @@ test_that("a failed inner optimisation at the start is reported as such (#267)",
   failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
                       makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
   expect_error(opal_build(failing),
-               paste0("not finite: the inner optimisation over the random effects ",
-                      "\\(rdev_y\\) failed at the starting values, twice ",
+               paste0("not finite: the start evaluation of the random effects ",
+                      "\\(rdev_y\\) failed, even when retried ",
                       "\\(Newton dropout because inner gradient too steep"))
   # Fixed-effect objects keep the generic message.
   fixed <- small_opal_object(FALSE)
@@ -147,16 +147,16 @@ test_that("a failed start attempt is retried once from the configured random eff
   calls <- 0L
   local_mocked_bindings(.opal_runtime_start_value = function(object) {
     calls <<- calls + 1L
-    if (calls == 1L) {
-      # A transient failure that leaves the runtime's inner start elsewhere.
-      object$env$last.par.best[object$env$random] <- 5
-      return(list(ok = FALSE, value = NaN, stage = "inner", error = "transient"))
-    }
-    # The retry starts from the configured random effects.
-    expect_identical(object$env$last.par.best, object$env$par)
+    if (calls > 1L) return(real(object))
+    # A real failed first attempt: every inner Newton drops out.
+    control <- object$env$inner.control
+    on.exit(object$env$inner.control <- control)
+    object$env$inner.control$mgcmax <- 1e-12
     real(object)
   }, .package = "opal")
-  built <- opal_build(x)
+  expect_message(built <- opal_build(x),
+                 paste0("random effects \\(rdev_y\\) failed once \\(the inner ",
+                        "optimisation failed: Newton dropout.*succeeded when retried"))
   expect_identical(calls, 2L)
   expect_identical(built$build$objective, expected)
 })
@@ -166,5 +166,22 @@ test_that("a failure to tape the random-effect Hessian is reported as such (#267
     stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
   }, .package = "opal")
   expect_error(opal_build(small_opal_object(TRUE)),
-               "Taping the Hessian of the random effects \\(rdev_y\\) failed, twice: .*bad_alloc.*lack of memory")
+               paste0("Taping the Hessian of the random effects \\(rdev_y\\) failed at ",
+                      "the start, even when retried: .*bad_alloc.*lack of memory: free memory"))
+})
+
+test_that("start attempts that fail differently are both reported (#267)", {
+  x <- small_opal_object(TRUE)
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  real <- opal:::.opal_runtime_tape_hessian
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    calls <<- calls + 1L
+    if (calls == 1L) stop("Caught exception 'std::bad_alloc'")
+    real(object)
+  }, .package = "opal")
+  expect_error(opal_build(failing),
+               paste0("failed, even when retried \\(first: taping the Hessian failed: ",
+                      ".*bad_alloc'; retry: the inner optimisation failed: Newton dropout"))
 })
