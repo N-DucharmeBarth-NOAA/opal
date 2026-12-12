@@ -134,6 +134,15 @@ configuration interface.
 - [`opal_units()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_units.md)
   : Units accepted in the observation tables
 
+## Configuration
+
+The model’s calendar, settings and configuration tables, created from
+the data.
+
+- [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
+  [`print(`*`<opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
+  : Model configuration
+
 ## Model inputs and diagnostics
 
 Prepare data, configure parameters, and inspect the underlying RTMB

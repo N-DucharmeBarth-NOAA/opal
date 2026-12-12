@@ -9,15 +9,15 @@
 what data there are, when, and how they look before any model is set up.
 An observation covers its period: a month, a season (its months, from
 x$seasons) or, for an annual row, the year. A season whose months run
-across the year end (December, January, February) starts in December of
-the previous calendar year; which year such rows belong to is settled
-with the configuration's year start (#239)."><meta property="og:description" content="Draws the observations of an opal_data() object in calendar time, to see
+across the year end (December, January, February) is named by the
+calendar year it ends in, so it starts in December of the previous
+calendar year, as in opal_config()."><meta property="og:description" content="Draws the observations of an opal_data() object in calendar time, to see
 what data there are, when, and how they look before any model is set up.
 An observation covers its period: a month, a season (its months, from
 x$seasons) or, for an annual row, the year. A season whose months run
-across the year end (December, January, February) starts in December of
-the previous calendar year; which year such rows belong to is settled
-with the configuration's year start (#239)."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
+across the year end (December, January, February) is named by the
+calendar year it ends in, so it starts in December of the previous
+calendar year, as in opal_config()."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -66,9 +66,9 @@ with the configuration's year start (#239)."><meta property="og:image" content="
 what data there are, when, and how they look before any model is set up.
 An observation covers its period: a month, a season (its months, from
 <code>x$seasons</code>) or, for an annual row, the year. A season whose months run
-across the year end (December, January, February) starts in December of
-the previous calendar year; which year such rows belong to is settled
-with the configuration's year start (#239).</p>
+across the year end (December, January, February) is named by the
+calendar year it ends in, so it starts in December of the previous
+calendar year, as in <code><a href="opal_config.html">opal_config()</a></code>.</p>
     </div>
 
     <div class="section level2">
@@ -124,7 +124,8 @@ catch.</p></li>
 Catch in a named mass unit (<code>"t"</code>, <code>"kg"</code>, <code>"lb"</code>; see <code><a href="opal_units.html">opal_units()</a></code>) is
 converted to tonnes, so those fleets stack in one "Catch (t)" panel;
 <code>"weight"</code>, <code>"numbers"</code> and the count units keep their own panels. Catch rows within a year (months, seasons) are
-summed to the year; zero catch is left out, as a zero row and no row
+summed to the year they are named by (a season across the year end, to
+the year it ends in); zero catch is left out, as a zero row and no row
 both mean no catch.</p></li>
 <li><p><code>"indices"</code>: each index series over time, one panel per series, with an
 interval of 1.96 standard deviations of the log value (<code>sd_log</code>) on

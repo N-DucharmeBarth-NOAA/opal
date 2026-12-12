@@ -135,8 +135,8 @@ opal_compare(`one phase` = one, `two phases` = two, parameters = TRUE)
 #>              TRUE         TRUE        2        1            2         target
 #>              TRUE         TRUE        2        2            2         target
 #>  max_gradient_opt max_gradient_kkt n_kkt_masked elapsed_build elapsed_total
-#>       2.61280e-12      2.61280e-12            0         0.738         1.225
-#>       6.24192e-12      6.24192e-12            0         0.395         1.276
+#>       2.61280e-12      2.61280e-12            0         0.773         1.264
+#>       6.24192e-12      6.24192e-12            0         0.387         1.266
 #>  fn_evals gr_evals max_abs_par_diff largest_diff
 #>       239      145      0.00000e+00         <NA>
 #>       274      191      1.55431e-15   rdev_y[73]
@@ -146,8 +146,8 @@ opal_compare(`two phases` = two, what = "phases")
 #>  two phases     1                  log_B0, log_cpue_q, init_rdev_a     47
 #>  two phases     2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127
 #>  objective max_gradient max_gradient_kkt n_passes elapsed
-#>    2062.07   0.00147869       0.00147869        2   0.409
-#>    1832.41   0.00111106       0.00111106        2   0.128
+#>    2062.07   0.00147869       0.00147869        2   0.405
+#>    1832.41   0.00111106       0.00111106        2   0.130
 #> (list columns not shown: par, active)
 # }
 ```

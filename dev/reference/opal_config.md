@@ -1,0 +1,176 @@
+# Model configuration
+
+`opal_config()` creates the configuration of an assessment from its
+data: one object holding every configuration table, with defaults from
+the data and the step length. Everything the model does that is not an
+observation is here, in tables that can be read and edited directly
+(`cfg$timing`, `cfg$settings`); the object is the tables, nothing is
+hidden.
+
+## Usage
+
+``` r
+opal_config(
+  data,
+  dt = NULL,
+  catch_method = NULL,
+  preset = c("default", "legacy"),
+  biology = NULL,
+  year_start_month = 1L,
+  first_year = NULL,
+  last_year = NULL
+)
+
+# S3 method for class 'opal_config'
+print(x, ...)
+```
+
+## Arguments
+
+- data:
+
+  An
+  [`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)
+  object. An `opal_config` given on its own is checked and returned
+  unchanged.
+
+- dt:
+
+  Step length in years; `1 / dt` and `12 * dt` must be whole numbers.
+  `NULL` uses annual steps, with a message.
+
+- catch_method:
+
+  `"harvest_rate"`, `"pope"` or `"continuous"`; `NULL` uses the method
+  this version of the engine runs (`"harvest_rate"`), with a message.
+
+- preset:
+
+  `"default"` or `"legacy"` (opal 0.2.0's structure), recorded as the
+  `preset` setting. In this version both write the same tables
+  otherwise.
+
+- biology:
+
+  Reserved for the biological inputs of a new stock; must be `NULL` in
+  this version.
+
+- year_start_month:
+
+  Month (1-12) in which a model year starts.
+
+- first_year, last_year:
+
+  First and last model years; `NULL` for the range of the data. Data
+  outside them are not used (with a warning).
+
+- x:
+
+  An `opal_config` object.
+
+- ...:
+
+  Unused.
+
+## Value
+
+An `opal_config` object: a list of `data`, `calendar`, `settings`,
+`partitions`, `partition_groups`, `timing`, `versions`, `version_map`,
+`recruitment`, `spawning`, `parameters`, `likelihood`, `outputs` and
+`phases`, each a data frame (except `data`).
+
+## Details
+
+**Calendar.** The model runs in steps of `dt` years (1 annual, 1/2, 1/3,
+1/4 quarterly, 1/6 or 1/12 monthly) from model year `first_year` to
+`last_year`. A model year starts in `year_start_month` and is named by
+the calendar year it ends in: with `year_start_month = 10`, October 2020
+to September 2021 is model year 2021. `cfg$calendar` has one row per
+step (`step`, model `year`, `step_in_year`, `t_start` the calendar time
+of the step's start in decimal years, and `dt`). It is derived from the
+settings and not edited.
+
+**Time of a data row.** A row covers months: its month, its season's
+months, or the twelve months of its calendar year (annual rows). Its
+calendar time is the midpoint of those months. A season whose months
+cross the year end is named by the calendar year it ends in: year 2001,
+season December-February, is December 2000 to February 2001, with its
+midpoint in mid-January 2001.
+
+- An index or composition row belongs to the step that contains its
+  midpoint, at its exact fraction of the step.
+
+- A catch row whose months fall in more than one step (annual catch in a
+  quarterly model, a season that straddles a step or the model year's
+  start) is split across those steps by month share (the row's months in
+  the step / the row's months), with a message. The shares are rows of
+  `cfg$timing` (with the row's `year`, `month` and `season`) and can be
+  edited.
+
+**Timing.** `cfg$timing` holds the fraction of the step at which each
+catch and observation is taken. On this version of the engine every
+catch and observation is at the start of its step (`fraction = 0`), as
+in opal 0.2.0; later stages default to the data's own times.
+
+**Settings.** `cfg$settings` has one row per setting (`setting`,
+`target`, `value`), including the model's units: `length_units`
+(`"cm"`), `mass_units` (`"kg"`) and `count_units` (`"1000s"`), so the
+model's biomass is in tonnes. Observations in other named units are
+converted to these when the model is set up.
+
+**Catch method.** `"harvest_rate"` (opal 0.2.0's method), `"pope"` and
+`"continuous"` are accepted; only `"harvest_rate"` runs on this version
+of the engine. The other two are kept in the configuration (with a
+message naming the stage that adds them).
+
+The tables for parameters, likelihood weights, phases, versions,
+recruitment, spawning, partitions and outputs are present with their
+columns and no rows; they are filled in later versions.
+
+Messages and errors are conditions with classes `opal_<id>` and
+`opal_condition` (see
+[`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)),
+for example `opal_config_dt_default` or `opal_config_catch_split`.
+
+## See also
+
+[`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)
+
+## Examples
+
+``` r
+dat <- opal_data(
+  catch = data.frame(fleet = "longline", year = 2001:2003,
+                     value = c(120, 135, 110), units = "t"),
+  indices = data.frame(index = "longline_cpue", fleet = "longline",
+                       year = 2001:2003, month = 5, value = c(1.2, 1, 0.9),
+                       sd_log = 0.2))
+cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
+#> Catch of 'longline' is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this.
+cfg
+#> <opal_config>
+#> Calendar: model years 2001-2003, 4 steps per year (dt = 0.25), 12 steps
+#> Catch method: harvest_rate
+#> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
+#> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
+#> Tables (rows): calendar 12, settings 21, partitions 0, partition_groups 0, timing 16, versions 0, version_map 0, recruitment 0, spawning 0, parameters 0, likelihood 0, outputs 0, phases 0 
+cfg$calendar[1:5, ]
+#>   step year step_in_year t_start   dt
+#> 1    1 2001            1 2001.00 0.25
+#> 2    2 2001            2 2001.25 0.25
+#> 3    3 2001            3 2001.50 0.25
+#> 4    4 2001            4 2001.75 0.25
+#> 5    5 2002            1 2002.00 0.25
+# Annual catch is split equally across the four quarters.
+head(cfg$timing)
+#>   process   target step year month season fraction fraction_end share  origin
+#> 1   catch longline   NA   NA    NA     NA        0           NA  1.00 default
+#> 2   catch longline    1 2001    NA     NA        0           NA  0.25    data
+#> 3   catch longline    2 2001    NA     NA        0           NA  0.25    data
+#> 4   catch longline    3 2001    NA     NA        0           NA  0.25    data
+#> 5   catch longline    4 2001    NA     NA        0           NA  0.25    data
+#> 6   catch longline    5 2002    NA     NA        0           NA  0.25    data
+# The object round-trips.
+identical(opal_config(cfg), cfg)
+#> [1] TRUE
+```
