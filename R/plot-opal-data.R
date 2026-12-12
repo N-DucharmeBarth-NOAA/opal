@@ -12,9 +12,9 @@
 #' what data there are, when, and how they look before any model is set up.
 #' An observation covers its period: a month, a season (its months, from
 #' `x$seasons`) or, for an annual row, the year. A season whose months run
-#' across the year end (December, January, February) starts in December of
-#' the previous calendar year; which year such rows belong to is settled
-#' with the configuration's year start (#239).
+#' across the year end (December, January, February) is named by the
+#' calendar year it ends in, so it starts in December of the previous
+#' calendar year, as in [opal_config()].
 #'
 #' The plot types are:
 #'
@@ -30,7 +30,8 @@
 #'   Catch in a named mass unit (`"t"`, `"kg"`, `"lb"`; see [opal_units()]) is
 #'   converted to tonnes, so those fleets stack in one "Catch (t)" panel;
 #'   `"weight"`, `"numbers"` and the count units keep their own panels. Catch rows within a year (months, seasons) are
-#'   summed to the year; zero catch is left out, as a zero row and no row
+#'   summed to the year they are named by (a season across the year end, to
+#'   the year it ends in); zero catch is left out, as a zero row and no row
 #'   both mean no catch.
 #' * `"indices"`: each index series over time, one panel per series, with an
 #'   interval of 1.96 standard deviations of the log value (`sd_log`) on
@@ -151,37 +152,23 @@ plot.opal_data <- function(x, type = c("availability", "catch", "indices", "comp
 }
 
 # Start, end and middle (`time`) of each row's period in calendar years: a
-# month, a season (its months, from the season table) or the year.
+# month, a season (its months, from the season table) or the year. The
+# months come from .opal_row_months(), as for the configuration's timing
+# (#239): a season across the year end is named by the year it ends in and
+# starts in December of the previous year.
 .opal_plot_period <- function(d, seasons) {
-  start <- rep(0, nrow(d))
-  end <- rep(1, nrow(d))
-  time <- rep(0.5, nrow(d))
-  monthly <- !is.na(d$month)
-  start[monthly] <- (d$month[monthly] - 1) / 12
-  end[monthly] <- d$month[monthly] / 12
-  time[monthly] <- (d$month[monthly] - 0.5) / 12
-  seasonal <- !monthly & !is.na(d$season)
-  if (any(seasonal)) {
-    periods <- lapply(split(seasons$month, seasons$season), .opal_season_period)
-    p <- do.call(rbind, periods[as.character(d$season[seasonal])])
-    start[seasonal] <- p[, "start"]
-    end[seasonal] <- p[, "end"]
-    time[seasonal] <- p[, "mid"]
-  }
-  data.frame(start = d$year + start, end = d$year + end, time = d$year + time)
+  months <- .opal_row_months(d, seasons)
+  first <- vapply(months, min, numeric(1))
+  last <- vapply(months, max, numeric(1))
+  mid <- vapply(months, function(m) mean(m - 0.5), numeric(1))
+  data.frame(start = d$year + (first - 1) / 12, end = d$year + last / 12,
+             time = d$year + mid / 12)
 }
 
-# Start, end and midpoint of a season, as fractions of its year, from its
-# months. A season whose months form one run across the year end (12, 1, 2)
-# puts its December in month 0, so its midpoint is mid-January; a season of
-# separate months keeps its year. Which calendar year a wrapping season
-# belongs to is an open question for #239; this helper may change with it.
+# Start, end and midpoint of a season, as fractions of the year it is
+# named by (December of a season across the year end is month 0).
 .opal_season_period <- function(months) {
-  months <- sort(unique(months))
-  starts <- months[!(((months - 2L) %% 12L) + 1L) %in% months]
-  if (length(starts) == 1L && starts > months[1]) {
-    months[months >= starts] <- months[months >= starts] - 12L
-  }
+  months <- .opal_season_months(months)
   c(start = (min(months) - 1) / 12, end = max(months) / 12, mid = mean(months - 0.5) / 12)
 }
 

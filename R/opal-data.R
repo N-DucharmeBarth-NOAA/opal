@@ -286,7 +286,7 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 
 .opal_na <- function(type, n) {
   switch(type, chr = rep(NA_character_, n), int = rep(NA_integer_, n),
-         dbl = rep(NA_real_, n))
+         dbl = rep(NA_real_, n), lgl = rep(NA, n), list = vector("list", n))
 }
 
 # Coerce one column to its schema type: factors to text (or to numbers when
@@ -429,6 +429,16 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
       "Month %d is in seasons %s; each month belongs to at most one season.",
       m, .opal_enumerate(sort(unique(seasons$season[seasons$month == m])))))
   }
+  # A season is one run of consecutive months, circularly (#239): Dec-Jan-Feb
+  # is consecutive and named by the calendar year it ends in.
+  for (s in sort(unique(seasons$season))) {
+    m <- seasons$month[seasons$season == s]
+    if (!.opal_season_consecutive(m)) {
+      .opal_abort("data_seasons_noncontiguous", sprintf(
+        "Season %d has months %s, which are not consecutive; a season is one run of consecutive months (December, January and February count as consecutive).",
+        s, .opal_enumerate(month.abb[sort(m)], max = 12L)))
+    }
+  }
   unknown <- setdiff(used, seasons$season)
   if (length(unknown)) {
     table <- names(tables)[vapply(tables, function(x) any(x$season %in% unknown), logical(1))][1]
@@ -441,24 +451,22 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
 
 # Overlapping times ---------------------------------------------------------------
 
-# Within one key (catch fleet; index series; composition fleet, type and sex)
-# and year, the distinct times must not cover a month twice: an annual row
-# covers every month, a seasonal row its season's months, a monthly row its
-# month. Exact duplicates are data_duplicate.
+# Within one key (catch fleet; index series; composition fleet, type and sex),
+# the distinct times must not cover a calendar month twice: an annual row
+# covers the months of its year, a seasonal row its season's months (a
+# season across the year end reaches into the previous year, #239), a
+# monthly row its month. Exact duplicates are data_duplicate.
 .opal_data_check_overlap <- function(x, table, key, seasons) {
   if (!nrow(x)) return(invisible())
   time_cols <- c(key, "year", "month", "season")
   id <- do.call(paste, c(unname(as.list(x[time_cols])), sep = "\r"))
   first <- !duplicated(id)
   times <- x[first, time_cols, drop = FALSE]
-  covered <- lapply(seq_len(nrow(times)), function(i) {
-    if (!is.na(times$month[i])) times$month[i]
-    else if (!is.na(times$season[i])) seasons$month[seasons$season == times$season[i]]
-    else 1:12
-  })
-  group <- do.call(paste, c(unname(as.list(times[c(key, "year")])), sep = "\r"))
+  covered <- .opal_row_months(times, seasons)
+  group <- do.call(paste, c(unname(as.list(times[key])), sep = "\r"))
   n <- lengths(covered)
-  months <- data.frame(group = rep(group, n), month = unlist(covered),
+  months <- data.frame(group = rep(group, n),
+                       month = 12L * rep(times$year, n) + unlist(covered),
                        time = rep(seq_len(nrow(times)), n))
   twice <- duplicated(months[c("group", "month")])
   if (!any(twice)) return(invisible())

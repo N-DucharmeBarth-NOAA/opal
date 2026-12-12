@@ -133,6 +133,10 @@ reference:
       - summary.opal_data
       - plot.opal_data
       - opal_units
+  - title: Configuration
+    desc: The model's calendar, settings and configuration tables, created from the data.
+    contents:
+      - opal_config
   - title: Model inputs and diagnostics
     desc: Prepare data, configure parameters, and inspect the underlying RTMB model.
     contents:

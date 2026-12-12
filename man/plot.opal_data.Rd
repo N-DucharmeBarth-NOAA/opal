@@ -32,9 +32,9 @@ Draws the observations of an \code{\link[=opal_data]{opal_data()}} object in cal
 what data there are, when, and how they look before any model is set up.
 An observation covers its period: a month, a season (its months, from
 \code{x$seasons}) or, for an annual row, the year. A season whose months run
-across the year end (December, January, February) starts in December of
-the previous calendar year; which year such rows belong to is settled
-with the configuration's year start (#239).
+across the year end (December, January, February) is named by the
+calendar year it ends in, so it starts in December of the previous
+calendar year, as in \code{\link[=opal_config]{opal_config()}}.
 }
 \details{
 The plot types are:
@@ -51,7 +51,8 @@ catch.
 Catch in a named mass unit (\code{"t"}, \code{"kg"}, \code{"lb"}; see \code{\link[=opal_units]{opal_units()}}) is
 converted to tonnes, so those fleets stack in one "Catch (t)" panel;
 \code{"weight"}, \code{"numbers"} and the count units keep their own panels. Catch rows within a year (months, seasons) are
-summed to the year; zero catch is left out, as a zero row and no row
+summed to the year they are named by (a season across the year end, to
+the year it ends in); zero catch is left out, as a zero row and no row
 both mean no catch.
 \item \code{"indices"}: each index series over time, one panel per series, with an
 interval of 1.96 standard deviations of the log value (\code{sd_log}) on

@@ -189,6 +189,13 @@ The season-to-month table, needed only when a table uses `season`.
 | `season` | int | yes | no | Season number |
 | `month` | int | yes | no | A month (1-12) belonging to the season; each month in at most one season |
 
+A season is one run of consecutive months, circularly: December, January
+and February are consecutive; January and March are not
+(`data_seasons_noncontiguous`, #239). A season whose months cross the year
+end is named by the calendar year it ends in: "year Y, season Dec-Feb" is
+December Y-1 to February Y. Overlapping times (`data_time_overlap`) are
+checked on these calendar months, so that row covers December of Y-1.
+
 Default when a table uses seasons and none is given: `n` equal seasons of
 `12 / n` consecutive months from January, `n` the largest season number
 (message `data_seasons_default`; error `data_seasons_uneven` when 12 is not a
@@ -207,14 +214,24 @@ The rules of #235, as setup applies them.
 
 ### 4.1 Calendar time of a data row
 
-| Data time | `t` |
-|---|---|
-| `year`, `month = m` | `year + (m - 0.5) / 12` (month midpoint) |
-| `year`, `season = s` | midpoint of the season's months (from `seasons`) |
-| `year` only (annual) | `year + 0.5` (mid-year) |
+A data row covers months: its month, its season's months, or the twelve
+months of its calendar year (annual). Its time `t` is the midpoint of those
+months.
 
-Months before `year_start_month` are converted to the model year in which
-they fall (section 4.2) before the step is found.
+| Data time | Months | `t` |
+|---|---|---|
+| `year`, `month = m` | `m` | `year + (m - 0.5) / 12` (month midpoint) |
+| `year`, `season = s` | the season's months (from `seasons`) | midpoint of the season's months |
+| `year` only (annual) | 1-12 | `year + 0.5` (mid-year) |
+
+A season across the year end is named by the year it ends in (section 3.5);
+its months are unwrapped, December as month 0 of `year`, so "year 2001,
+season Dec-Feb" has `t = 2001 + 0.5 / 12` (mid-January 2001).
+
+Months are placed in model years and steps one by one (section 4.2): a
+row's months can fall in more than one step or model year (an annual row
+with a quarterly `dt`, a season that straddles a step, a year or season cut
+by `year_start_month`). Section 4.3 says what happens to such rows.
 
 ### 4.2 Model year and steps
 
@@ -226,7 +243,13 @@ they fall (section 4.2) before the step is found.
   are whole numbers (annual, half-yearly, four-monthly, quarterly, ... ,
   monthly). Step `s` covers `[t_s, t_s + dt)`.
 * A row's step is the step containing `t`; its default fraction is
-  `f = (t - t_s) / dt`. Fractions are exact (no rounding to a grid).
+  `f = (t - t_s) / dt`. Fractions are exact (no rounding to a grid). A
+  midpoint on a step boundary belongs to the later step (`f = 0`).
+* Steps are whole months (`12 * dt` whole) and model years start at a month,
+  so each month lies in exactly one step; setup counts months on one scale
+  (`12 * year + month - 1`), which keeps the step lookup exact.
+* `first_year` and `last_year` default to the model years of the data: every
+  month of a catch row, and the midpoint of an index or composition row.
 
 Worked examples (from #235): annual, month 7: `f = 0.542`; annual, NA:
 `0.5`; quarterly, month 2: Q1, `0.5`; quarterly, month 3: Q1, `0.833`;
@@ -234,9 +257,31 @@ monthly: always `0.5`.
 
 ### 4.3 Catch coarser or finer than the step
 
+Rows whose months span more than one step or model year (#239):
+
+* **Catch is split** across the steps by month share: the part in a step has
+  `share` = (months of the row in the step) / (months of the row), and its
+  fraction is the midpoint of those months within the step. Annual catch
+  with a quarterly `dt` is the special case of four parts with
+  `share = 1 / 4`. Example: 300 t in "year Y, season Dec-Feb", quarterly
+  steps from January: 100 t in Q4 of Y-1 at `f = 2.5 / 3 = 0.833`, 200 t in
+  Q1 of Y at `f = 1 / 3`. Each part is a `timing` row carrying the data
+  row's `year`, `month` and `season` (section 5.4), so the shares can be
+  edited per fleet, data row and step.
+* **Indices and compositions are not split**: the step containing the
+  row's midpoint, at its exact fraction (section 4.2). Dec-Feb of Y with
+  quarterly steps from January is Q1 of Y at `f = 1 / 6`.
+* **Parts from several rows** of one fleet in one step combine into one
+  pulse at the catch-weighted mean of their fractions (the "finer" case
+  below).
+
+On the stage 1a engine catch and observations are at `f = 0` (section 5.13):
+`opal_config()` writes the shares and `f = 0`; the fractions above are the
+defaults from stage 6.
+
 | Case | Default | Option | Message |
 |---|---|---|---|
-| Coarser (annual catch, quarterly `dt`) | Equal split across the year's steps: one `timing` row per step with `share = 1 / n` | Any shares per fleet and step | `config_catch_split` |
+| Coarser (annual catch, quarterly `dt`; any row spanning steps) | Split by month share: one `timing` row per step with the row's time and `share` = its months in the step / its months (`1 / n` for annual catch) | Any shares per data row and step | `config_catch_split` |
 | Finer (monthly catch, annual `dt`), `pope` or `harvest_rate` | One pulse per fleet and step at the catch-weighted mean of the month midpoints | One pulse per month with catch (`share` = that month's catch / step catch); a different within-step model, not a closer approximation of continuous F | `config_catch_pulse_month` |
 | Finer, `continuous` | One interval `[0, 1)` per fleet and step | Piecewise-constant F: one interval per month (or other interval) with catch; Baranov within each interval, solved jointly per step | none |
 | Widely spread catch summarised by one pulse or interval | | | `config_catch_spread` (warning) when the catch-weighted SD of the month midpoints in a step exceeds `catch_spread_warning * dt` (setting, default `1/6`; a uniform spread over more than ~58% of the step) |
@@ -411,12 +456,20 @@ engine runs them (section 5.13), the legacy preset writes 0.2.0's.
 | `year`, `month`, `season` | int | yes | yes | NA | Observations only: the data row's time (as in section 3), so each data row has its own fraction; NA for other processes |
 | `fraction` | dbl | yes | no | | Event time, or interval start (continuous F) |
 | `fraction_end` | dbl | | yes | NA | Interval end for `continuous` (`> fraction`, `<= 1`); NA for pulses and records |
-| `share` | dbl | | yes | 1 | Catch only: share of the fleet's step catch taken by this pulse or interval; shares sum to 1 per fleet and step |
+| `share` | dbl | | yes | 1 | Catch only: share of the catch taken by this pulse or interval: of the fleet's step catch for a row without `year` (shares sum to 1 per fleet and step); of the data row's catch for a row with `year` (a split row, section 4.3; shares sum to 1 per data row over its steps) |
 | `origin` | chr | | no | | `"data"`, `"default"`, `"preset"`, `"user"` (informational) |
 
 Observation rows are keyed by (`process`, `target`, `year`, `month`,
 `season`): one per observation time of a target (all samples of that time,
-e.g. both sexes, share it). Settlement times are in `recruitment`; biology has
+e.g. both sexes, share it).
+
+Catch rows from `opal_config()` (#239): one row per fleet with catch
+(`step = NA`, `fraction = 0`, `share = 1`, origin `"default"`), which
+applies to every catch row inside one step; and, for each catch row whose
+months span several steps (section 4.3), one row per step with the data
+row's `year`, `month` and `season`, its month share and origin `"data"`. A
+catch row whose months fall partly outside the calendar keeps only its
+parts inside (shares below 1 in total, `config_outside_calendar`). Settlement times are in `recruitment`; biology has
 no timing rows (its versions follow the events, section 4.5).
 
 ### 5.5 `versions`
@@ -1024,9 +1077,9 @@ Texts as implemented (#238, #255). `rows {rows} have` reads "row 2 has"
 for one row, else "rows 2, 3 and 4 have" or "rows 1, 2, 3, 4, 5 and 3 more
 have" (likewise give/gives, name/names); one
 condition per call, at the first failing check. Ids marked * were added
-after the first draft of this section: by #238 and its reviews, and
+after the first draft of this section: by #238 and its reviews,
 `data_units_dimension`, `data_comp_bin_units_mixed`, `data_units_missing`
-and `units_argument` by #255 (named units; `data_units_missing` replaces
+and `units_argument` by #255, and `data_seasons_noncontiguous` by #239 (named units; `data_units_missing` replaces
 #238's unreleased `data_default_units` message, which defaulted to
 `"weight"`).
 
@@ -1046,7 +1099,8 @@ and `units_argument` by #255 (named units; `data_units_missing` replaces
 | `data_seasons_default` | M | seasons used, no table | "No season table given: using {n} equal seasons from January (season 1 = Jan-Mar, ...)." ("1 equal season" for one) |
 | `data_seasons_uneven` | E | no table and 12 not a multiple of the largest season n (or n > 12) | "{n} seasons cannot be equal whole months; supply a season table." |
 | `data_seasons_overlap` | E | month in two seasons | "Month {month} is in seasons {seasons}; each month belongs to at most one season." |
-| `data_time_overlap` * | E | within one catch fleet, index series, or composition fleet, type and sex, and one year, distinct times cover a month twice (annual and monthly rows; a month inside a seasonal row) | "`{table}` rows {rows} for {key} in {year} cover the same months; give each month once per {key columns} and year." (only the overlapping rows; {key}: "fleet 'a'", "index 'cpue'", "fleet 'a', length, sexes combined") |
+| `data_seasons_noncontiguous` * | E | a season's months are not one run of consecutive months (circularly; #239) | "Season {s} has months {months}, which are not consecutive; a season is one run of consecutive months (December, January and February count as consecutive)." |
+| `data_time_overlap` * | E | within one catch fleet, index series, or composition fleet, type and sex, distinct times cover a calendar month twice (annual and monthly rows; a month inside a seasonal row; a Dec-Feb season of Y covers December of Y-1, #239) | "`{table}` rows {rows} for {key} in {year} cover the same months; give each month once per {key columns} and year." (only the overlapping rows; {key}: "fleet 'a'", "index 'cpue'", "fleet 'a', length, sexes combined") |
 | `data_duplicate` | E | duplicated key | "`{table}` has {n} rows with the same {key} (first: {example})." |
 | `data_fleet_type` | E | `type` not allowed | "Fleet '{fleet}' has type '{type}'; use \"fishery\" or \"survey\"." |
 | `data_unknown_fleet` | E | fleet not in `fleets` | "`{table}` rows {rows} name fleet '{fleet}', which is not in `fleets`." |
@@ -1075,19 +1129,27 @@ followed by " (female)" or " (male)" for a sexed sample.
 
 ### 9.2 `opal_config()` and `biology()`
 
+Ids marked * were added by #239.
+
 | Id | Kind | Condition | Text |
 |---|---|---|---|
+| `config_argument` * | E | `data` not an `opal_data`; an `opal_config` given with other arguments; `biology` given before #246 | "opal_config(): `data` must be an opal_data object (see opal_data()), not {class}." / "opal_config(): give an opal_config object on its own, or the data and settings." / "opal_config(): `biology` is not used in this version; biological inputs arrive with biology()." |
+| `config_calendar` * | E | `year_start_month`, `first_year` or `last_year` not one whole number in range, `first_year > last_year`, or no data rows and no years given | "opal_config(): `{name}` must be one whole number in {lower}-{upper}." / "opal_config(): first_year ({first}) is after last_year ({last})." / "opal_config(): the data have no rows; give first_year and last_year." |
+| `config_structure` * | E | an `opal_config` given to `opal_config()` has missing, extra or reordered tables, a table with other columns or types, or `data` not as `opal_data()` stores it | "An opal_config must be a list of the tables {tables}, in this order." / "`{table}` must be a data frame with columns {column (type), ...}." / "The configuration's `data` is not an opal_data object as opal_data() stores it; rebuild it with opal_data()." |
+| `config_catch_method_stage` * | M | `catch_method` `"pope"` or `"continuous"` | "catch_method \"{x}\" is not available on this engine until stage {n} ({title}); the configuration is kept and will run then (opal_setup() stops until then)." |
+| `config_years_extended` * | M | `first_year` defaults to a model year before the data's earliest `year` (a catch row's months reach into it) | "Model years start in {first}, before the data's first year ({year}): catch rows of {year} cover months of model year {first} (a season across the year end, or year_start_month)." |
+| `config_fleet_no_data` * | M | a fleet has no catch, index or composition rows (e.g. after empty samples were dropped) | "Fleet '{fleet}' has no catch, index or composition data; kept in the configuration." ("Fleets ... have" for several) |
 | `config_catch_method_default` | M | `catch_method` not given | "Catch method: \"{method}\", the method this version of the engine runs. The default becomes \"pope\" at stage 6 and \"continuous\" at stage 10; set catch_method to keep a method." |
 | `config_dt_default` | M | `dt` not given | "No step length given: using annual steps (dt = 1)." |
 | `config_dt` | E | `1/dt` or `12*dt` not whole | "dt = {dt} does not divide the year into whole months; use 1, 1/2, 1/3, 1/4, 1/6 or 1/12." |
 | `config_catch_method` | E | unknown method | "catch_method '{x}' is not known; use \"continuous\", \"pope\" or \"harvest_rate\"." |
 | `config_preset` | E | unknown preset | "preset '{x}' is not known; use \"default\" or \"legacy\"." |
 | `config_legacy_method` | M | legacy preset with another method | "The legacy preset with catch_method = \"{x}\" no longer reproduces opal 0.2.0." |
-| `config_year_start` | M | `year_start_month != 1` | "Model years run from {month1} to {month2} and are named by the calendar year they end in; {n} rows moved to the next model year." |
-| `config_outside_calendar` | W | data outside `first_year`-`last_year` | "{n} rows of `{table}` fall outside model years {first}-{last} and are not used." |
-| `config_catch_split` | M | coarser catch | "Catch of {fleets} is reported for periods longer than a step; split equally across steps. Edit the catch shares in `timing` to change this." |
-| `config_catch_pulse_month` | M | finer catch, one pulse | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
-| `config_catch_spread` | W | spread rule (section 4.3) | "One catch pulse summarises widely spread catch for {fleets} in {n} steps (spread SD > {x} of a step); consider monthly pulses or piecewise-constant F." |
+| `config_year_start` | M | `year_start_month != 1` | "Model years run from {month1} to {month2} and are named by the calendar year they end in; {n} rows moved to the next model year." ({n}: data rows whose midpoint lies in a model year other than their `year`) |
+| `config_outside_calendar` | W | data outside `first_year`-`last_year` | "{n} rows of `{table}` fall outside model years {first}-{last} and are not used." (one line per table; "1 row ... falls ... is"), and for catch rows partly outside: "{n} rows of `catch` fall partly outside model years {first}-{last}; only the months inside are used." |
+| `config_catch_split` | M | a catch row's months span more than one step (section 4.3) | "Catch of {fleets} is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this." |
+| `config_catch_pulse_month` | M | finer catch, one pulse (from stage 6; not raised while catch is at `f = 0`) | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
+| `config_catch_spread` | W | spread rule (section 4.3; from stage 6) | "One catch pulse summarises widely spread catch for {fleets} in {n} steps (spread SD > {x} of a step); consider monthly pulses or piecewise-constant F." |
 | `config_biology_missing` | E | biological input absent (#246) | "opal_config() needs {inputs} for a new stock; give them with biology()." |
 | `config_default_derived` | M | each data-derived default (#246) | "Defaults derived from the data: {list of parameter: rule}." |
 
@@ -1183,7 +1245,7 @@ All E, text "{what} is not available on this engine until stage {n}
 |---|---|
 | #238 | section 3, `opal_data()`, messages 9.1 |
 | #255 | named units in section 3 (`opal_units()`), their 9.1 messages; the model's unit settings (5.2) and observation-unit conversion (5.12) as text for #239 and #243 |
-| #239 | `calendar`, `settings` (including the model's units), `opal_config()` skeleton and round trip, `catch_method` (5.1, 5.2, 5.13, 6.1) |
+| #239 | `calendar`, `settings` (including the model's units), `opal_config()` skeleton and round trip, `catch_method`, data-row timing and catch split shares in `timing`, consecutive seasons (3.5, 4.1-4.3, 5.1, 5.2, 5.13, 6.1) |
 | #240 | `parameters`, `likelihood`, `phases`, units (5.9, 5.10, 5.12, 5.14) |
 | #241 | `timing`, `versions`, `version_map`, `recruitment`, `spawning`, `partitions`, `outputs` (5.3-5.8, 5.11) |
 | #242 | `opal_from_legacy()`, legacy preset, adapter, messages 9.6 (section 8) |

@@ -535,8 +535,9 @@ test_that("data_time_overlap", {
   catch <- data.frame(fleet = "a", year = 2000, month = c(NA, NA), season = c(NA, 1),
                       value = 1, units = "weight")
   expect_error(suppressMessages(opal_data(catch = catch)), class = "opal_data_time_overlap")
-  # A month inside a season's months, by the season table.
-  catch <- data.frame(fleet = "a", year = 2000, month = c(NA, 12), season = c(1, NA),
+  # A month inside a season's months, by the season table (Dec-Feb of 2000
+  # covers December 1999 to February 2000, #239).
+  catch <- data.frame(fleet = "a", year = 2000, month = c(NA, 1), season = c(1, NA),
                       value = 1, units = "weight")
   seasons <- data.frame(season = c(1, 1, 1, 2), month = c(12, 1, 2, 3))
   expect_error(opal_data(catch = catch, seasons = seasons), class = "opal_data_time_overlap")
