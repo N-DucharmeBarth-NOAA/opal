@@ -633,6 +633,12 @@ Progress (2026-12-11): stage 1a has started. Merged to `dev`: `opal_data()`
 (#254), `plot.opal_data()` (#257) and named units with `opal_units()` (#258).
 Remaining: #239 to #248 (CONFIG-SPEC section 11).
 
+Progress (2026-12-12): stage 1a also has the calendar and `opal_config()`
+(#239), the parameters and likelihood tables (#240), the structure tables and
+the model length grid (#241) and the IO yellowfin long tables (#247). Next:
+the legacy adapter (#242), the verbs (#244), data-driven defaults (#246),
+setup (#243), string names (#245) and the vignette (#248).
+
 ### 8.2 Requirements outside the stages
 
 | Item | Needed by | Timing |
@@ -647,6 +653,8 @@ Remaining: #239 to #248 (CONFIG-SPEC section 11).
 | Estimated fishing mortality, directly or from effort, catchability and effort deviations, so dynamics need not be catch-conditioned, with priors on F that do not inform stock size | Longer term | Longer term |
 | Closed-loop projection step interface | Swordfish MSE | Designed into stage 2, built with the MSE project |
 | Export to an openMSE (MSEtool) operating model | Desirable, not required | Longer term; approach open |
+| Discards with retention curves (selectivity times retention, as two versioned components) | Swordfish and longline fleets; SS3 habit | After April |
+| Age compositions with ageing error | Case studies with otolith data | After April, with a contract bump (as conditional age-at-length) |
 | Composition likelihood options (Dirichlet-multinomial, tail pooling, estimated SD of length-at-age) | Albacore | After April |
 | Initial population scaled apart from the stock-recruit relationship | Albacore, EPO bigeye | With stage 9 |
 | Cubic-spline selectivity | Blue shark, IOTC yellowfin | After April |
@@ -732,6 +740,13 @@ to match SS3's hybrid F.
 | Catch units are required in `opal_data()`, with no default (#255) | A silent default would read tonnes as kilograms or numbers; the unit is part of the observation |
 | Rows of one table whose times overlap within a year are an error in catch, indices and compositions: annual with monthly or seasonal, or a month inside a season (#238) | A month covered by two rows has two values, and the data would not say which holds; give each month once per fleet, series or sample and year |
 | Validation messages are classed conditions, `opal_<id>` plus `opal_condition`, with ids from the CONFIG-SPEC section 9 catalogue (#238) | Callers and tests catch one message by id, without matching its text |
+| Zero catch means no catch (#239) | A zero row and a missing row are the same observation; neither sets the calendar, splits or pulses |
+| The model length grid is uniform settings rows, derived from the data's modal bin widths or set by the user; composition samples off the grid are rebinned by fractional overlap by default, strict alignment a setting (#241) | Samples keep their own bins; one rule reproduces 0.2.0's mapping; an explicit-edges table can come later without a layout change |
+| Every configuration row records its origin: default, data, preset or user (#240, #241) | Users see what was derived and what they changed |
+| Calendar, age and length-grid settings are fixed once the configuration is built; change them by rebuilding with `opal_config()` | Per-step, per-age and per-bin rows depend on them |
+| Default priors and bounds: the default preset writes weakly informative priors and bounds (0.2.0's rules, centred on the data-derived start values, #246), visible as table rows and changed with `priors()` and the parameter-values verb (#244); the legacy preset keeps 0.2.0's values | Defaults are visible and editable (principle 3); fits are stable out of the box |
+| Index observation terms (creep, extra SD, hyperstability) belong to the index series, not to catchability versions (#240) | Varying q by season does not multiply them |
+| Forms, parameter values and settings are set by verbs (`form()` and others, #244) as well as by direct edits | Changing a form replaces dependent parameter rows, which is error-prone by hand |
 | Atomic age-length-key and Newton-Jacobian products | Tape 28-68% smaller, gradient time 7-72% lower (sandbox prototypes, December 2026) |
 | A legacy preset for today's opal | Exact backwards compatibility without making start-of-step catch the default |
 | Length and age selectivity can both be active, multiplicatively | Matches SS3; predicted catch on the age-by-length grid |
@@ -779,6 +794,10 @@ to match SS3's hybrid F.
   In the sandbox MCMC test an unbounded slope became knife-edged and caused
   the divergences and poor mixing under every catch method.
 
+- Should spawning shares over overlapping partition groups (sex by area) be
+  allowed, and does `partition()` write cell-level groups (stages 7, 11)?
+- Should priors on derived quantities, such as depletion, be supported?
+
 **Sequencing and contract**
 
 - Does conditional age-at-length get a firm stage, and where?
@@ -802,6 +821,9 @@ to match SS3's hybrid F.
   age's length distribution over the grid, so fish beyond it are spread
   over the grid rather than put in the last bin, as SS3 does. A change is
   numerical (invariant 5); stage 1b or later (CONFIG-SPEC section 10).
+
+- Should index creep have a per-year (fishery-term) unit? It is per index
+  row in 0.2.0 (CONFIG-SPEC section 10).
 
 **Catch**
 
