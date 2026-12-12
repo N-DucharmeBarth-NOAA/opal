@@ -162,20 +162,20 @@ result
 #> <opal_multistart> 3 starts, 1 minimum (objective tolerance 1e-04)
 #> 
 #> Minima:
-#>  minimum objective n_starts start delta check_passed    log_B0
-#>        1 1832.4121        3 start     0         TRUE 8.4116253
+#>  minimum objective n_starts    start delta check_passed    log_B0
+#>        1 1832.4121        3 jitter_2     0         TRUE 8.4116253
 #> 
 #> Starts:
 #>     start objective convergence max_gradient positive_hessian check_passed
-#>     start   1832.41           0  4.39981e-12             TRUE         TRUE
-#>  jitter_1   1832.41           0  2.98596e-12             TRUE         TRUE
-#>  jitter_2   1832.41           0  3.62749e-12             TRUE         TRUE
+#>     start   1832.41           0  7.32764e-12             TRUE         TRUE
+#>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE
+#>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE
 #>  elapsed minimum  log_B0
-#>    1.935       1 8.41163
-#>    1.965       1 8.41163
-#>    1.965       1 8.41163
+#>    1.101       1 8.41163
+#>    1.127       1 8.41163
+#>    1.128       1 8.41163
 #> 
-#> Selected fit: start start (passes opal_check()) 
+#> Selected fit: start jitter_2 (passes opal_check()) 
 summary(result$fit)
 #> <opal_obj> fitted
 #> Active parameters: 127 
