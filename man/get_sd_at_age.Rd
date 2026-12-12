@@ -75,6 +75,16 @@ Linf, but the SD is still held at the old value from the oldest age. With
 \code{A2} set to the oldest age, \code{"sd"} then matches SS3 at
 \code{A2} and below \code{A1}, and differs slightly in between because
 the slope uses \code{mu_a[A2]} instead of Linf.
+
+Under \code{"sd"}, \code{SD1} and \code{SD2} are absolute SDs (length
+units). In \code{\link{opal_model}} with \code{growth_model = "cessation"},
+\code{L1} and \code{L2} are the curve's lengths at \code{A1} and
+\code{A2}; \code{\link{get_map}} fixes \code{log_SD1} and \code{log_SD2}
+while the curve is estimated, so their defaults
+(\code{\link{get_parameters}}) are CV-implied at the starting curve and
+the implied CV drifts as the fitted curve moves, as in SS3's
+\code{CV_Growth_Pattern = 2}. To keep the CV relative to the fitted
+curve, use \code{"cv"} or estimate \code{log_SD1} and \code{log_SD2}.
 }
 \references{
 \href{https://github.com/nmfs-ost/ss3-source-code/blob/main/SS_ALK.tpl}{Stock Synthesis source},
