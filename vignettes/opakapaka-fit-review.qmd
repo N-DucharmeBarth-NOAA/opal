@@ -128,7 +128,7 @@ bundled_at <- which(obj_diff <= ms$settings$tolerance)[1]
 
 default_elsewhere <- "start" %in% ms$table$start[ms$table$minimum %in% seq_len(n_min)[-1L]]
 minima_text <- paste0(
-  "The ", n_run, " starts (the default and seven jitters) end in ",
+  "The ", n_run, " starts (the default and ", n_run - 1L, " jitters) end in ",
   n_min, if (n_min == 1L) " minimum" else " minima",
   if (n_conv < n_run) paste0(" (", n_run - n_conv, " did not converge)"), ". ",
   if (n_min == 1L) {
