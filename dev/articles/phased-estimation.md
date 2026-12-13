@@ -82,7 +82,7 @@ fit_phased <- opal_fit(phased, newton_steps = 5L, verbose = 1)
 #> opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.11e-03, 24 iterations, 0.0 s
 #> opal_fit: Newton polish: 2 steps, max gradient 1.11e-03 -> 6.24e-12, stopped: gradient below target
 #> All parameters are estimable
-#> opal_fit: done in 2.4 s; check passed (max gradient 6.24e-12)
+#> opal_fit: done in 3.4 s; check passed (max gradient 6.24e-12)
 ```
 
 The same model fitted in one phase, from the same starting values, and
@@ -126,8 +126,8 @@ records
 #>      1                  log_B0, log_cpue_q, init_rdev_a     47   2062.07
 #>      2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127   1832.41
 #>  max_gradient max_gradient_kkt n_passes elapsed
-#>    0.00147869       0.00147869        2   0.426
-#>    0.00111106       0.00111106        2   0.131
+#>    0.00147869       0.00147869        2   0.875
+#>    0.00111106       0.00111106        2   0.137
 #> (list columns not shown: par, active)
 ```
 
@@ -320,14 +320,19 @@ The Opakapaka recruitment deviations as random effects, with
 `log_sigma_r` estimated (it is fixed in the quickstart map). The
 quickstart’s starting deviations are not zero (they come from the SS3
 reference model), so they are set to zero here, the usual start for
-random effects. This fit takes about a minute:
+random effects. The other parameters start at the estimates of the
+one-phase fit above, in which the deviations were fixed effects.
+Starting a Laplace fit from the fixed-effect estimates, with the random
+effects at zero, is the recommended practice. This fit takes about a
+minute:
 
 ``` r
 
 map <- inputs$map
 map$log_sigma_r <- NULL
-parameters <- inputs$parameters
+parameters <- fit_one$fit$parameters
 parameters$rdev_y[] <- 0
+parameters$log_sigma_r <- inputs$parameters$log_sigma_r
 random <- opal_build(opal_obj(inputs$data, parameters, map, random = "rdev_y"))
 random <- opal_update(random, phases = opal_phases(random, log_sigma_r = 2, rdev_y = 2))
 fit_random <- opal_fit(random, check = FALSE)
@@ -337,7 +342,7 @@ opal_phase_records(fit_random)[, c("phase", "free", "objective")]
 #>      1                      log_B0, log_cpue_q, par_sel, init_rdev_a   2168.93
 #>      2 log_B0, log_sigma_r, log_cpue_q, par_sel, rdev_y, init_rdev_a   1863.91
 exp(fit_random$fit$opt$par[["log_sigma_r"]])
-#> [1] 0.3037859
+#> [1] 0.3037874
 ```
 
 The phase 1 objective is the joint objective with zero deviations; the

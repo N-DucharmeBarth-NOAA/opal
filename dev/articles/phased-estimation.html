@@ -131,7 +131,7 @@
 <span><span class="co">#&gt; opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 1.11e-03, 24 iterations, 0.0 s</span></span>
 <span><span class="co">#&gt; opal_fit: Newton polish: 2 steps, max gradient 1.11e-03 -&gt; 6.24e-12, stopped: gradient below target</span></span>
 <span><span class="co">#&gt; All parameters are estimable</span></span>
-<span><span class="co">#&gt; opal_fit: done in 2.4 s; check passed (max gradient 6.24e-12)</span></span></code></pre></div>
+<span><span class="co">#&gt; opal_fit: done in 3.4 s; check passed (max gradient 6.24e-12)</span></span></code></pre></div>
 </div>
 <p>The same model fitted in one phase, from the same starting values, and the two fits side by side with <code><a href="../reference/opal_compare.html">opal_compare()</a></code>:</p>
 <div class="cell">
@@ -159,8 +159,8 @@
 <span><span class="co">#&gt;      1                  log_B0, log_cpue_q, init_rdev_a     47   2062.07</span></span>
 <span><span class="co">#&gt;      2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127   1832.41</span></span>
 <span><span class="co">#&gt;  max_gradient max_gradient_kkt n_passes elapsed</span></span>
-<span><span class="co">#&gt;    0.00147869       0.00147869        2   0.426</span></span>
-<span><span class="co">#&gt;    0.00111106       0.00111106        2   0.131</span></span>
+<span><span class="co">#&gt;    0.00147869       0.00147869        2   0.875</span></span>
+<span><span class="co">#&gt;    0.00111106       0.00111106        2   0.137</span></span>
 <span><span class="co">#&gt; (list columns not shown: par, active)</span></span></code></pre></div>
 </div>
 <p>Phase 1 fits fewer parameters, so it ends at a worse objective. Its objective is the full objective with the held parameters fixed, so it can be compared with the final one.</p>
@@ -274,13 +274,14 @@
 <li>An earlier phase’s objective is the joint objective at the held random effects. It cannot be compared with the last phase’s, which is the Laplace approximation to the marginal likelihood.</li>
 <li>Free a random effect’s hyperparameters with it, in the last phase. Here that is the recruitment standard deviation <code>log_sigma_r</code> for <code>rdev_y</code>. In an earlier phase it would be estimated from the deviations held at zero and whatever else uses it, such as opal’s recruitment bias correction. It would not be estimated from the variability of the deviations.</li>
 </ul>
-<p>The Opakapaka recruitment deviations as random effects, with <code>log_sigma_r</code> estimated (it is fixed in the quickstart map). The quickstart’s starting deviations are not zero (they come from the SS3 reference model), so they are set to zero here, the usual start for random effects. This fit takes about a minute:</p>
+<p>The Opakapaka recruitment deviations as random effects, with <code>log_sigma_r</code> estimated (it is fixed in the quickstart map). The quickstart’s starting deviations are not zero (they come from the SS3 reference model), so they are set to zero here, the usual start for random effects. The other parameters start at the estimates of the one-phase fit above, in which the deviations were fixed effects. Starting a Laplace fit from the fixed-effect estimates, with the random effects at zero, is the recommended practice. This fit takes about a minute:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">map</span> <span class="op">&lt;-</span> <span class="va">inputs</span><span class="op">$</span><span class="va">map</span></span>
 <span><span class="va">map</span><span class="op">$</span><span class="va">log_sigma_r</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
-<span><span class="va">parameters</span> <span class="op">&lt;-</span> <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span></span>
+<span><span class="va">parameters</span> <span class="op">&lt;-</span> <span class="va">fit_one</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">parameters</span></span>
 <span><span class="va">parameters</span><span class="op">$</span><span class="va">rdev_y</span><span class="op">[</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fl">0</span></span>
+<span><span class="va">parameters</span><span class="op">$</span><span class="va">log_sigma_r</span> <span class="op">&lt;-</span> <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">log_sigma_r</span></span>
 <span><span class="va">random</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_build.html">opal_build</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">inputs</span><span class="op">$</span><span class="va">data</span>, <span class="va">parameters</span>, <span class="va">map</span>, random <span class="op">=</span> <span class="st">"rdev_y"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">random</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_update.html">opal_update</a></span><span class="op">(</span><span class="va">random</span>, phases <span class="op">=</span> <span class="fu"><a href="../reference/opal_phases.html">opal_phases</a></span><span class="op">(</span><span class="va">random</span>, log_sigma_r <span class="op">=</span> <span class="fl">2</span>, rdev_y <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit_random</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="va">random</span>, check <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
@@ -290,7 +291,7 @@
 <span><span class="co">#&gt;      1                      log_B0, log_cpue_q, par_sel, init_rdev_a   2168.93</span></span>
 <span><span class="co">#&gt;      2 log_B0, log_sigma_r, log_cpue_q, par_sel, rdev_y, init_rdev_a   1863.91</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">fit_random</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">opt</span><span class="op">$</span><span class="va">par</span><span class="op">[[</span><span class="st">"log_sigma_r"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.3037859</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 0.3037874</span></span></code></pre></div>
 </div>
 <p>The phase 1 objective is the joint objective with zero deviations; the phase 2 objective is the Laplace approximation. The records’ <code>par</code> and <code>active</code> cover the fixed effects, like <code>fit$fit$opt$par</code>. The estimated random effects are in <code>fit$fit$parameters$rdev_y</code>, as for any random-effect fit.</p>
 </section><section class="level2"><h2 id="summary">Summary<a class="anchor" aria-label="anchor" href="#summary"></a>
