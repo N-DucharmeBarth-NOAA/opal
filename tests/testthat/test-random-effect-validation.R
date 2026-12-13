@@ -322,3 +322,23 @@ test_that("a specific gradient-side error is kept, without starting-value advice
                paste0("\\(the inner optimisation of the gradient evaluation failed\\)\\.\n",
                       "Start from other values"))
 })
+
+test_that("a start check that fails on a faulty BLAS library says so (#274)", {
+  # This machine's BLAS is correct.
+  expect_identical(opal:::.opal_blas_faulty(), character())
+  x <- small_opal_object(TRUE)
+  # A gradient limit no inner gradient meets stands in for the Newton dropout
+  # that a faulty BLAS causes (Ubuntu 22.04's OpenBLAS 0.3.20 on an Intel Xeon
+  # 6973P-C); the BLAS check is mocked.
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  local_mocked_bindings(.opal_blas_faulty = function() "Cholesky factorisation (n = 40)",
+                        .package = "opal")
+  err <- expect_error(opal_build(failing),
+                      paste0("failed, even when retried \\(Newton dropout because inner ",
+                             "gradient too steep\\)\\.\nThe BLAS library gives wrong results ",
+                             "on this machine \\(Cholesky factorisation \\(n = 40\\); .*\\), which ",
+                             "makes the inner optimisation fail\\. With OpenBLAS, set the ",
+                             "environment variable OPENBLAS_CORETYPE"))
+  expect_false(grepl("Start from other values", conditionMessage(err), fixed = TRUE))
+})

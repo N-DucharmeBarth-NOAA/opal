@@ -533,16 +533,57 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
            .opal_start_failure(retry), ")")
   }
   # Other starting values help when the inner optimisation itself failed, not
-  # when another error stopped the evaluation.
+  # when another error stopped the evaluation, nor when the BLAS library gives
+  # wrong results (#274), which makes every inner optimisation fail.
   inner <- function(a) identical(a$stage, "inner") ||
     (identical(a$stage, "gradient") && !nzchar(a$error))
+  advice <- if (inner(first) && inner(retry)) {
+    faults <- .opal_blas_faulty()
+    if (length(faults)) {
+      paste0("\nThe BLAS library gives wrong results on this machine (",
+             paste(faults, collapse = ", "), "; ", extSoftVersion()[["BLAS"]],
+             "), which makes the inner optimisation fail. With OpenBLAS, set ",
+             "the environment variable OPENBLAS_CORETYPE (e.g. to Haswell) ",
+             "before starting R, or use another BLAS library.")
+    } else {
+      paste0("\nStart from other values of the random effects or their ",
+             "hyperparameters, e.g. the estimates of a fit with the random ",
+             "effects fixed.")
+    }
+  }
   stop("Initial objective or gradient is not finite: the start evaluation of ",
        "the random effects (", effects, ") failed, even when retried", reason, ".",
-       if (inner(first) && inner(retry)) {
-         paste0("\nStart from other values of the random effects or their ",
-                "hyperparameters, e.g. the estimates of a fit with the random ",
-                "effects fixed.")
-       }, call. = FALSE)
+       advice, call. = FALSE)
+}
+
+# The BLAS and LAPACK operations that give wrong results, or character(0)
+# (#274): a matrix product, a cross product and a Cholesky factorisation, each
+# compared with a calculation that does not use BLAS. Some CPUs make some
+# OpenBLAS versions select kernels that fail these (Ubuntu 22.04's OpenBLAS
+# 0.3.20 on an Intel Xeon 6973P-C factorises positive definite matrices as
+# indefinite), and TMB's inner Newton then fails at every start. The CI's
+# .github/scripts/check-blas.R makes the same checks. Takes well under a
+# second, and runs only when a start check has failed.
+.opal_blas_faulty <- function() {
+  faults <- character()
+  for (n in c(40L, 120L)) {
+    i <- seq_len(n * n)
+    a <- matrix(sin(i * 0.7) + cos(i * 0.31), n)
+    b <- matrix(cos(i * 0.53) - sin(i * 0.17), n)
+    s <- crossprod(a) + diag(n)
+    ab <- vapply(seq_len(n), function(j) colSums(t(a) * b[, j]), numeric(n))
+    ss <- vapply(seq_len(n), function(j) colSums(a * a[, j]), numeric(n)) + diag(n)
+    tol <- 1e-8 * max(abs(ss))
+    if (max(abs(a %*% b - ab)) > 1e-8 * max(abs(ab))) {
+      faults <- c(faults, paste0("matrix product (n = ", n, ")"))
+    }
+    if (max(abs(s - ss)) > tol) faults <- c(faults, paste0("cross product (n = ", n, ")"))
+    r <- tryCatch(chol(s), error = function(e) NULL)
+    if (is.null(r) || max(abs(crossprod(r) - ss)) > tol) {
+      faults <- c(faults, paste0("Cholesky factorisation (n = ", n, ")"))
+    }
+  }
+  faults
 }
 
 # Describes a failed start attempt; `detail = TRUE` gives only the inner
