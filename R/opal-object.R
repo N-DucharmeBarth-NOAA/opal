@@ -386,8 +386,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       parameters = if (is.null(parameters)) "unresolved" else "supplied",
       map = if (is.null(map)) "unresolved" else "supplied",
       bounds = if (is.null(bounds)) "unresolved" else "supplied")),
-    build = NULL, fit = list(opt = NULL, parameters = NULL, last_par_best = NULL,
-                            diagnostics = list(), estimability = NULL),
+    build = NULL, fit = .opal_fit_empty(),
     mcmc = NULL, mcmc_history = list(), derived = list(), validation = list(),
     provenance = list(created_at = format(Sys.time(), tz = "UTC", usetz = TRUE),
                       metadata = metadata), identity = NULL
@@ -396,7 +395,23 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   .opal_obj_seal(x)
 }
 
-.opal_obj_make_runtime <- function(x, silent = TRUE) {
+# The fit of an unfitted object.
+.opal_fit_empty <- function() {
+  list(opt = NULL, parameters = NULL, last_par_best = NULL,
+       diagnostics = list(), estimability = NULL)
+}
+
+# Builds an object's RTMB runtime, in one of three modes:
+# * fitted `x` (stored-fit branch; opal_rtmb(), opal_check(), opal_read()):
+#   evaluates the stored optimum, checks that it reproduces the stored fit,
+#   and leaves the stored state in place;
+# * unfitted `x` (opal_build(), opal_rtmb(), a first fit's runtimes): checks
+#   that the start is finite (#267) and that it matches the build, then
+#   resets the inner start to the configured random effects (#232);
+# * unfitted `x` with `check = FALSE` (.opal_refit_runtime(), #261): tapes
+#   the random-effect Hessian, so that a taping failure is reported as such,
+#   and evaluates nothing; the runtime is a newly constructed one.
+.opal_obj_make_runtime <- function(x, silent = TRUE, check = TRUE) {
   .opal_obj_compatible(x)
   if (is.null(x$parameters) || is.null(x$map)) {
     stop("Build the configuration with opal_build() first.", call. = FALSE)
@@ -432,6 +447,10 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     if (!is.null(x$build) && !identical(x$build$active_names,
           .opal_expand_parameter_names(names(object$par)))) {
       stop("Rebuilt active parameter layout differs.", call. = FALSE)
+    }
+    if (!check) {
+      .opal_runtime_tape_hessian_checked(object)
+      return(object)
     }
     value <- .opal_runtime_start_check(object)
     if (!is.null(x$build) &&
@@ -503,11 +522,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   same <- identical(first[c("stage", "error")], retry[c("stage", "error")])
   if (same && identical(retry$stage, "hessian")) {
-    stop("Taping the Hessian of the random effects (", effects, ") failed at the ",
-         "start, even when retried: ", retry$error, "
-This is usually a lack of ",
-         "memory: free memory (e.g. start a new R session), use a machine with ",
-         "more memory, or estimate fewer random effects.", call. = FALSE)
+    .opal_stop_hessian(effects, retry$error, " at the start")
   }
   reason <- if (same) {
     if (!identical(retry$stage, "inner") || nzchar(retry$error)) {
@@ -577,6 +592,37 @@ This is usually a lack of ",
     return(failed("gradient", if (grepl(generic, error, fixed = TRUE)) "" else error))
   }
   list(ok = TRUE, value = value, stage = NULL, error = NULL)
+}
+
+# The error for a random-effect Hessian that could not be taped (#267).
+.opal_stop_hessian <- function(effects, error, where = "") {
+  stop("Taping the Hessian of the random effects (", effects, ") failed", where,
+       ", even when retried: ", error, "\nThis is usually a lack of ",
+       "memory: free memory (e.g. start a new R session), use a machine with ",
+       "more memory, or estimate fewer random effects.", call. = FALSE)
+}
+
+# Tapes a random-effect runtime's Hessian without evaluating anything (a
+# refit's runtime, #261), with the start check's handling of a failure: one
+# retry after a garbage collection, a message if the retry succeeds, and the
+# start check's error if it does not.
+.opal_runtime_tape_hessian_checked <- function(object) {
+  if (!length(object$env$random)) return(invisible(object))
+  tape <- function() tryCatch({
+    .opal_runtime_tape_hessian(object)
+    NULL
+  }, error = function(e) trimws(conditionMessage(e)))
+  first <- tape()
+  if (is.null(first)) return(invisible(object))
+  gc(verbose = FALSE)
+  retry <- tape()
+  effects <- paste(unique(names(object$env$par[object$env$random])), collapse = ", ")
+  if (is.null(retry)) {
+    message("Taping the Hessian of the random effects (", effects, ") failed ",
+            "once (", first, ") and succeeded when retried.")
+    return(invisible(object))
+  }
+  .opal_stop_hessian(effects, retry)
 }
 
 # The error TMB's try() last caught, or "" if none since `marker` was set.

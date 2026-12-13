@@ -101,6 +101,116 @@ test_that("attaching a random-effect point does not depend on the start check (#
   expect_identical(as.numeric(opal_rtmb(x, fresh = TRUE)$fn(par)), expected)
 })
 
+test_that("a refit optimises and attaches independently of the earlier fit (#261)", {
+  # A fitted object's runtime starts its inner optimisations from the stored
+  # fit's random effects. A refit's must not: its optimisation is a first
+  # fit's from the same start, and its attached state is that of a newly
+  # constructed object evaluated at the new optimum.
+  x <- opal_build(small_opal_object(TRUE))
+  plain_fn <- function(par) {
+    plain <- do.call(RTMB::MakeADFun, c(list(
+      func = cmb(opal_model, opal:::.opal_runtime_data(x$data, x$map, x$parameters)),
+      parameters = x$parameters, map = x$map, random = x$random, silent = TRUE),
+      x$makeadfun_args))
+    list(objective = as.numeric(plain$fn(par)), last_par_best = plain$env$last.par.best)
+  }
+  fitted <- opal_fit(x, check = FALSE)
+  # An earlier "fit" whose random effects are far from the optimum's: the
+  # start shifted in log_B0, attached with its own inner solution.
+  away <- fitted$fit$opt$par
+  away[["log_B0"]] <- away[["log_B0"]] + 2
+  expected_away <- plain_fn(away)
+  old <- opal_attach_fit(x, list(par = away, objective = expected_away$objective,
+                                 convergence = 0L), check = FALSE)
+  random <- names(fitted$fit$last_par_best) == "rdev_y"
+  expect_gt(max(abs(old$fit$last_par_best[random] - fitted$fit$last_par_best[random])),
+            1e-5)
+  # opal_attach_fit() on the fitted object.
+  par <- fitted$fit$opt$par
+  expected <- plain_fn(par)
+  attached <- opal_attach_fit(old, list(par = par, objective = expected$objective,
+                                        convergence = 0L), check = FALSE)
+  expect_identical(attached$fit$last_par_best, expected$last_par_best)
+  expect_identical(as.numeric(opal_rtmb(attached)$env$value.best), expected$objective)
+  # opal_fit() from a start on the fitted object: the same attach as from the
+  # unfitted object at the optimum it reaches (the stored objective is the
+  # optimiser's; the attach runtime's own value is checked).
+  refit <- opal_fit(old, start = away, check = FALSE)
+  first <- opal_fit(x, start = away, check = FALSE)
+  expect_identical(refit$fit$opt, first$fit$opt)
+  expected <- plain_fn(refit$fit$opt$par)
+  expect_identical(refit$fit$last_par_best, expected$last_par_best)
+  expect_identical(as.numeric(opal_rtmb(refit)$env$value.best), expected$objective)
+  # Without `start`, a refit still starts at the fitted optimum.
+  again <- opal_fit(old, n_passes = 1L, check = FALSE)
+  expect_null(again$fit$diagnostics$optimisation$start)
+  expect_identical(again$fit$opt,
+                   opal_fit(x, n_passes = 1L, start = away, check = FALSE)$fit$opt)
+  # The stored refit rebuilds (from its own random effects) and checks.
+  expect_true(isTRUE(opal_check(refit)$validation$fit$passes))
+})
+
+test_that("a refit's optimiser starts inner solves from the configured random effects (#261)", {
+  x <- opal_build(small_opal_object(TRUE))
+  fitted <- opal_fit(x, check = FALSE)
+  away <- fitted$fit$opt$par
+  away[["log_B0"]] <- away[["log_B0"]] + 2
+  old <- opal_attach_fit(x, list(par = away, objective = opal_rtmb(x, fresh = TRUE)$fn(away),
+                                 convergence = 0L), check = FALSE)
+  seen <- NULL
+  passes <- opal:::.opal_optimise_passes
+  # A refit evaluates nothing at the configured start: a start check that
+  # would fail there does not stop it.
+  local_mocked_bindings(
+    .opal_optimise_passes = function(object, ...) {
+      if (is.null(seen)) seen <<- object$env$last.par.best[object$env$random]
+      passes(object, ...)
+    },
+    .opal_runtime_start_check = function(object) stop("start check run"),
+    .package = "opal")
+  refit <- opal_fit(old, start = fitted$fit$opt$par, n_passes = 1L, check = FALSE)
+  expect_identical(unname(seen), unname(as.numeric(x$parameters$rdev_y)))
+  expect_false(identical(unname(seen),
+                         unname(old$fit$last_par_best[names(old$fit$last_par_best) == "rdev_y"])))
+  expect_s3_class(refit, "opal_obj")
+})
+
+test_that("a failure to tape the Hessian on a refit is reported as at the start (#261)", {
+  fitted <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    calls <<- calls + 1L
+    stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
+  }, .package = "opal")
+  expect_error(opal_fit(fitted, start = fitted$fit$opt$par, check = FALSE),
+               paste0("Taping the Hessian of the random effects \\(rdev_y\\) failed, ",
+                      "even when retried: .*bad_alloc.*lack of memory: free memory"))
+  expect_identical(calls, 2L)
+  expect_error(opal_attach_fit(fitted, fitted$fit$opt, check = FALSE),
+               "Taping the Hessian of the random effects \\(rdev_y\\) failed, even when retried")
+})
+
+test_that("a refit's Hessian taping that fails once succeeds when retried (#261)", {
+  fitted <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  tape <- opal:::.opal_runtime_tape_hessian
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    calls <<- calls + 1L
+    if (calls == 1L) stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
+    tape(object)
+  }, .package = "opal")
+  expect_message(refit <- opal_fit(fitted, n_passes = 1L, check = FALSE),
+                 "Taping the Hessian of the random effects \\(rdev_y\\) failed once .*bad_alloc.*succeeded when retried")
+  expect_equal(refit$fit$opt$objective, fitted$fit$opt$objective, tolerance = 1e-10)
+})
+
+test_that("a fixed-effect refit attaches on the fitted runtime as before (#261)", {
+  fitted <- opal_fit(small_opal_object(FALSE), check = FALSE)
+  attached <- opal_attach_fit(fitted, fitted$fit$opt, check = FALSE)
+  expect_identical(attached$fit$last_par_best, fitted$fit$last_par_best)
+  expect_identical(attached$fit$opt$objective, fitted$fit$opt$objective)
+})
+
 test_that("a failed inner optimisation is reported as such when attaching (#232)", {
   x <- opal_fit(small_opal_object(TRUE), check = FALSE)
   object <- opal_rtmb(x, fresh = TRUE)

@@ -38,6 +38,12 @@ A fitted \code{opal_obj}.
 Attach a result from an external optimiser to the configuration that produced
 it. The objective, parameter layout, and bounds are verified before retaining
 the point. For ordinary optimisation, use \code{\link[=opal_fit]{opal_fit()}}.
+
+On an object that is already fitted and has random effects, the point is
+evaluated with the inner (Laplace) optimisation starting from the
+configured random effects, as for an unfitted object, not from the stored
+fit's; reattaching a stored optimum can therefore change its
+\code{last_par_best} in the last digits.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
