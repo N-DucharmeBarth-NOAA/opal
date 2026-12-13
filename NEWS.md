@@ -39,7 +39,8 @@
   SDs implied by `log_CV1` and `log_CV2` at the starting cessation curve's
   lengths at `A1` and `A2`, the reference lengths the model uses. Before,
   they used the unused `log_L1` and `log_L2`. On the bundled parameter sets,
-  the default SD at `A2` falls by about 40%. Because `get_map()` fixes
+  the default SD at `A2` falls by about 40%, and with `growth_age_offset = 0`
+  the default SD at `A1` rises by 10-24%. Because `get_map()` fixes
   `log_SD1` and `log_SD2` by default, fits that use the default SDs change.
   Models that set these parameters themselves, and saved fits, are
   unchanged. An unbuilt object saved without parameters takes the new
@@ -67,7 +68,9 @@
 - `opal_obj()` and `opal_fit()` reject `intern = TRUE`, `ADreport = TRUE` and
   non-`NULL` `integrate` or `profile` in `makeadfun_args` (also under
   abbreviated names; the defaults stay accepted) with an error saying opal
-  does not support them (#265).
+  does not support them (#265). The check also runs when an object is read,
+  saved or updated, so an unfitted object saved with one of these values now
+  errors; no fit with them can exist from 0.2.0 (it stopped at fitting).
 - The default `log_SD1` and `log_SD2` for cessation growth with SD-linear
   variability change as described under Bug fixes (#222).
 
