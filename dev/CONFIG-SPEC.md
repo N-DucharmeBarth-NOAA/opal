@@ -534,6 +534,12 @@ under the legacy preset, `"data"` for rows set by the data, `"user"` for
 rows a user or verb writes. It is informational: setup checks only that it
 is one of these names (`setup_option`).
 
+Under the legacy preset (#242), every row `opal_config()` writes as a
+default, in every table that has `origin` (the structure tables, `timing`,
+`parameters`, `likelihood`), carries `"preset"` instead of `"default"`;
+rows set by the data keep `"data"`. `opal_from_legacy()` writes `"preset"`
+on every row it imports.
+
 ### 5.4 `timing`
 
 The fractions actually used; data set the defaults (section 4) where the
@@ -955,6 +961,7 @@ biology(natural_mortality, growth, growth_cv, maturity, length_weight,
 opal_setup(cfg)
 opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
                  bounds = NULL, random = character(), phases = NULL)
+init_from(cfg, fit)
 ```
 
 * `opal_data()`: validates and stores the tables of section 3. `...`
@@ -988,6 +995,12 @@ opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
   random and phases) to an `opal_config` with the legacy preset (section
   8.2). `calendar` is a calendar table (section 5.1) with one row per 0.2.0
   model year index `y`, or `list(first_year =, dt =, year_start_month = 1)`.
+* `init_from()` (#242, gap A3): writes a fit's estimates into
+  `parameters.init` (table units; changed rows get origin `"user"`). `fit`
+  is an `opal_obj` with a fit or a 0.2.0 parameter list on the engine scale
+  (`obj$env$parList()`); elements are placed as the adapter places them
+  (section 8.3), so a mirrored version takes its value from the first
+  target that uses it. Rows the fit does not hold are unchanged.
 
 ### 6.2 Verbs
 
@@ -1105,7 +1118,11 @@ parameter rows exist.
   `"estimated"` catchability, and 0.2.0's likelihood defaults. Its
   parameter values come from `biology()` and #246's defaults; it is tested
   for structure (its tables other than `parameters` and `likelihood` equal
-  those `opal_from_legacy()` writes for the same model).
+  those `opal_from_legacy()` writes for the same model). Until #246 writes
+  the biology versions and the source's selectivity forms, the test (#242)
+  covers `calendar`, `partitions`, `partition_groups`, `timing`,
+  `recruitment`, `spawning`, `outputs` and the `versions`/`version_map`
+  rows `opal_config()` writes, forms aside; #246 extends it to every row.
 * `opal_from_legacy()` writes that structure plus every value of the source
   lists (section 8.3) and the legacy record (section 8.4). The golden
   Opakapaka test (#242) builds its model this way, from
@@ -1144,6 +1161,7 @@ between seasons.
 | Bounds | source bounds, else `get_bounds()`'s rules (section 5.9) |
 | Phases | cumulative form → `parameters.phase`; phase-set form → `phases` table |
 | Random | `random = TRUE` for the named parameters |
+| Not imported (#242) | `n_season > 1` (seasons within a step; no bundled model) and `sel_fa_external` (fixed selectivity at age): an error naming the field |
 
 ### 8.3 Field by field
 
@@ -1165,10 +1183,19 @@ the only place positions exist). Element order is R's vector order
 | `rdev_y` | B O W Y | `recruitment_deviation` | | step |
 | `init_rdev_a` | O Y | `initial_deviation` | | age class |
 | `log_init_F_f` | O Y | `initial_f` | target = fleet | 1 |
-| `par_sel` | B O W Y | `selectivity` | version = fleet | slot 1-6 (column) |
+| `par_sel` | B O W Y | `selectivity` | version = fleet (import); the fleet's version in `version_map` (adapter) | slot 1-6 (column) |
 | `log_L1`, `log_L2`, `log_k`, `log_CV1`, `log_CV2` | B O W Y | `growth_L1`, `growth_L2`, `growth_k`, `growth_cv_1`, `growth_cv_2` | version `"base"` | 1 |
 | `log_k_mult` | Y | `growth_k_multiplier` | version `"base"` | age class `k_mult_ages - min_age + 1` (engine `min_age`, 1 when absent) |
 | `richards_b`, `log_L0`, `log_rmax`, `log_k_gc`, `t50_gc`, `log_SD1`, `log_SD2` | API | `growth_richards_b`, `growth_L0`, `growth_rmax`, `growth_k_cessation`, `growth_t50`, `growth_sd_1`, `growth_sd_2` | version `"base"` | 1 |
+
+Row `f` of `par_sel` holds the slots of the version `version_map` gives
+fleet `f` for its active selectivity component. Fleets mapped to one
+version (a mirror, gap A1) get copies of its slots and share its map
+levels, so a mirror written as `version_map` rows gives the same objective
+as 0.2.0's shared map levels. `log_cpue_q` has one element per 0.2.0 index
+(below: an index with several catchability versions is several 0.2.0
+indices, gap U1), the index observation terms the values of the index they
+come from.
 
 **Map, bounds, random, phases**: from `estimate`, `share`, `lower`/`upper`,
 `random`, `phase` and `phases` (section 8.2). The adapter writes
@@ -1176,7 +1203,16 @@ the only place positions exist). Element order is R's vector order
 numeric order when every label is a whole number, as in 0.2.0's maps, else
 first-appearance order>)` (first-appearance order would reorder `par_sel`'s
 levels in `opakapaka` and `io_yft`, and with them `obj$par`) for each parameter with a recorded map entry or
-any fixed or shared element.
+any fixed or shared element. An estimated row with `share` NA gets a fresh
+whole-number label above the parameter's largest whole-number label, used
+by every element the row serves (a mirrored version's slots). Bounds:
+`NULL` (so `opal_obj()` applies `get_bounds()`) when every active element's
+bounds on the engine scale are 0.2.0's `get_bounds()` values, else a data
+frame of `lower` and `upper` in active parameter order (one value per map
+level, from its first element). Random: the parameters with a row
+`random = TRUE`. Phases: the explicit form from the `phases` table when it
+has rows, else the cumulative form for the parameters with a `phase` above
+1 (per element, NA where fixed), else `NULL`.
 
 **Dimensions and time**
 
@@ -1207,6 +1243,17 @@ any fixed or shared element.
 | `cpue_data` rows | B O W Y | `indices` rows, ordered by index and then time (the order `index_creep` counts in; the bundled sources are in this order) |
 | `cpue_data$ts`, `$fishery`, `$index`, `$units`, `$value`, `$se` | B O W Y (`$index` O Y) | step (`(y - 1) * n_season + s`), position of `indices.fleet`, position of the index name, `indices.units` (1, 2), `value`, `sd_log` |
 | `cpue_data$year`, `$month`, `$metric` | B O W Y | record (not read by the engine; `io_yft` holds the step in `year`); default calendar year, month, `"cpue"` |
+
+An index whose `catchability` versions differ by step (gap U1; e.g. one
+`llcpue` series with a version per quarter, section 5.6) is written as one
+0.2.0 index per (index, version), in index order and then the order in
+which its versions first apply: `cpue_data$index` is that position,
+`log_cpue_q` the version's value, the index observation terms and
+`lambdas$cpue` copies of the index's. This is 0.2.0's model with separate
+series, the same objective while the observation terms are the same for
+every copy (shared map levels when estimated) and the weights equal; index
+creep counts rows of a 0.2.0 index, so creep that is estimated or not 0 on
+such an index is `stage_versions` (stage 8).
 
 **Biology and growth** (`parameters` rows with `estimate = FALSE` unless
 the parameter list holds them; `versions.basis` from the vector length,
@@ -1245,6 +1292,10 @@ the parameter list holds them; `versions.basis` from the vector length,
 | `lf_var_adjust`, `wf_var_adjust` | B O Y; B | `var_adjust` |
 | `lf_addtocomp` | O Y | `add_to_comp` |
 | `lf_tails`, `lf_edge_tol` | O | `tails`, `settings.length_edge_tol` |
+| `wf_addtocomp`, `wf_tails`, `wf_edge_tol` | API | `add_to_comp`, `tails`, `settings.weight_edge_tol` (gap A11) |
+| `prep_*_data(lf_cap, wf_cap)` | API | `n_cap` (one value per component on this engine; NA = no cap) |
+| `prep_*_data(lf_upper_edge, wf_upper_edge)` | API | not used: the long rows give each sample's upper edge |
+| `prep_lf_data(lf_allow_misaligned)` | API | `!composition_require_aligned`: off-grid samples are rebinned (with `prep_lf_data()`'s warning until #243's mapping replaces it) or rejected |
 | `removal_switch_f` | B O Y | 1 for a fleet whose every composition component with data has `use = FALSE`, else 0 |
 | keep lists | | a fleet with `use = FALSE` for one composition component and `TRUE` for another is left out of that component's `prep_*_data()` call (`lf_keep_fisheries`, `wf_keep_fisheries`) |
 | `lf_obs_in`, `lf_n`, `lf_n_int`, `lf_fishery`, `lf_fishery_f`, `lf_n_f`, `lf_year`, `lf_season`, `lf_n_fi`, `lf_n_int_fi`, `lf_year_fi`, `lf_row_fi`, `n_lf`, `lf_obs_data`, `lf_obs_flat`, `lf_obs_ints`, `lf_obs_prop`, `lf_nbins`, `lf_dm_zero_n_f`, `lf_dm_zero_weight_f`, `lf_scheme_edges`, `lf_rebin_s`, `lf_scheme`, `lf_native_i`, `lf_nbins_i` | as present | derived (`prep_lf_data()`; `lf_year` is the step) |
@@ -1265,6 +1316,17 @@ hash-guarded; only engine-unused values are restored unconditionally.
 | `columns` | `first_yr`, `cpue_data$year`, `$month`, `$metric` (engine-unused) | always |
 | `values` | the source's engine-scale parameter list, prior list and converted data vectors (`M`, `A1`, `A2`, `min_age`, `age_a`, `k_mult_ages`, bias adjustments, biology vectors), with a hash of the `parameters` rows, the length settings and `dt` they came from | while the hash matches; else recomputed (`setup_legacy_recomputed`) |
 | `derived` | the 0.2.0 `lf_*`/`wf_*` derived fields, with a hash of the composition rows, composition `likelihood` rows and grid settings they came from | while the hash matches; else recomputed (`setup_legacy_recomputed`) |
+| `catch` | the cells of `catch_obs_ysf` holding a code below 0 (MFCL's -1 for missing catch, section 8.2) and their values, with a hash of the catch and fleet rows, the catch `timing` rows and the calendar settings | while the hash matches; else 0 (no catch, the same model) |
+
+The `values` hash covers the `parameters` and `phases` rows, `versions`,
+`version_map`, the fleet and index names, and the settings the values
+depend on (`dt`, `min_age`, `n_age`, `first_year`, `first_catch_step`, the
+length grid, `growth_plus_group`, `prior_mapped_only`); the `derived` hash
+also covers the length-weight rows (the weight mapping uses them). A
+`layout` field the tables no longer produce is not restored; a field the
+adapter writes that the source did not have is dropped when it holds the
+value the engine assumes without it (`n_index` 1, `min_age` 1, the default
+`len_*` grid, `removal_switch_f` all 0, `cpue_data$index` all 1).
 
 A configuration made by `opal_config(preset = "legacy")` has no record: the
 adapter then writes the fields `prep_lf_data()`/`prep_wf_data()` produce

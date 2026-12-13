@@ -1,0 +1,356 @@
+# opal_from_legacy(), the legacy preset and the adapter (#242; CONFIG-SPEC 8).
+
+legacy_sources <- function() {
+  if (is.null(.opal_test_cache$legacy_sources)) {
+    quick <- opaka_quickstart_inputs()
+    wcpo <- get_data("wcpo_bet", include_parameters = TRUE)
+    .opal_test_cache$legacy_sources <- list(
+      opal_baseline = list(data = opal_baseline_data, parameters = opal_baseline_parameters,
+                           map = opal_baseline_map,
+                           calendar = list(first_year = 1952, dt = 0.25)),
+      opakapaka = list(data = quick$data, parameters = quick$parameters, map = quick$map,
+                       calendar = list(first_year = 1949, dt = 1)),
+      wcpo_bet = list(data = wcpo$data, parameters = wcpo$parameters,
+                      map = get_map(wcpo$parameters),
+                      calendar = list(first_year = 1952, dt = 0.25)),
+      io_yft = list(data = io_yft_data, parameters = io_yft_parameters, map = io_yft_map,
+                    calendar = list(first_year = 1, dt = 0.25)))
+  }
+  .opal_test_cache$legacy_sources
+}
+
+legacy_config <- function(model) {
+  key <- paste0("legacy_cfg_", model)
+  if (is.null(.opal_test_cache[[key]])) {
+    src <- legacy_sources()[[model]]
+    .opal_test_cache[[key]] <- opal_from_legacy(src$data, src$calendar, src$parameters,
+                                                src$map)
+  }
+  .opal_test_cache[[key]]
+}
+
+legacy_objective <- function(x) {
+  suppressWarnings(RTMB::MakeADFun(func = cmb(opal_model, x$data), parameters = x$parameters,
+                                   map = x$map, silent = TRUE))
+}
+
+# Fields of the recompute path that differ from the source (CONFIG-SPEC 8.5).
+legacy_recompute_exceptions <- list(
+  opal_baseline = c("lf_obs_flat", "lf_obs_prop", "lf_obs_data", "wf_obs_flat", "wf_obs_prop",
+                    "lf_obs_ints"),
+  opakapaka = character(),
+  wcpo_bet = character(),
+  io_yft = c("lf_obs_ints", "lf_n_int", "lf_n_int_fi"))
+
+for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
+  test_that(sprintf("the adapter reproduces %s's 0.2.0 inputs exactly", model), {
+    src <- legacy_sources()[[model]]
+    cfg <- legacy_config(model)
+    expect_s3_class(cfg, "opal_config")
+    expect_identical(opal_config(cfg), cfg)
+    expect_identical(.opal_setting(cfg, "preset"), "legacy")
+    out <- expect_silent(.opal_adapter(cfg))
+    expect_identical(out$data, src$data)
+    expect_identical(out$parameters, src$parameters)
+    expect_identical(out$map, src$map)
+    expect_null(out$bounds)
+    expect_identical(out$random, character())
+    expect_null(out$phases)
+  })
+
+  test_that(sprintf("%s's inputs recomputed from the tables equal the source", model), {
+    src <- legacy_sources()[[model]]
+    cfg <- legacy_config(model)
+    cfg$legacy <- NULL
+    out <- suppressWarnings(.opal_adapter(cfg))
+    skip_fields <- c(legacy_recompute_exceptions[[model]], "cpue_data", "priors",
+                     "first_yr", "last_yr", "years", "catch_obs_ysf")
+    # MFCL's missing-catch code (-1) is no catch: 0 without the record.
+    catch <- src$data$catch_obs_ysf
+    catch[catch < 0] <- 0
+    expect_equal(out$data$catch_obs_ysf, catch, ignore_attr = TRUE, tolerance = 0)
+    for (field in setdiff(names(src$data), skip_fields)) {
+      expect_true(field %in% names(out$data), label = field)
+      expect_equal(out$data[[field]], src$data[[field]], ignore_attr = TRUE,
+                   tolerance = 1e-12, label = paste0(model, " data$", field))
+    }
+    for (field in legacy_recompute_exceptions[[model]]) {
+      if (!(field %in% names(src$data))) next
+      a <- unlist(out$data[[field]], use.names = FALSE)
+      b <- unlist(src$data[[field]], use.names = FALSE)
+      expect_identical(length(a), length(b))
+      if (is.integer(b)) {
+        # Integer counts for the Dirichlet-multinomial: off by at most 1.
+        expect_lte(max(abs(a - b)), 1L)
+      } else {
+        expect_equal(a, b, tolerance = 1e-5, label = paste0(model, " data$", field))
+      }
+    }
+    columns <- c("ts", "fishery", "units", "value", "se")
+    expect_equal(as.data.frame(out$data$cpue_data)[columns],
+                 as.data.frame(src$data$cpue_data)[columns], ignore_attr = TRUE)
+    # Priors: types, indices and values (par1 shapes come from the record).
+    # Without the record the parameter list is in the adapter's order, so
+    # entries are compared by name and their index by the name it points to.
+    expect_setequal(names(out$data$priors), names(src$data$priors))
+    for (name in names(src$data$priors)) {
+      a <- out$data$priors[[name]]
+      b <- src$data$priors[[name]]
+      n <- max(length(a$par1), length(b$par1))
+      expect_identical(a$type, b$type)
+      expect_identical(names(out$parameters)[a$index], names(src$parameters)[b$index])
+      expect_equal(rep_len(as.vector(a$par1), n), rep_len(as.vector(b$par1), n),
+                   tolerance = 1e-14, label = paste(model, name, "par1"))
+      expect_equal(rep_len(a$par2, n), rep_len(b$par2, n), tolerance = 1e-14)
+    }
+    # Parameter list and map have no recompute exception.
+    expect_identical(out$parameters[names(src$parameters)], src$parameters)
+    for (name in names(src$map)) {
+      expect_identical(as.integer(out$map[[name]]), as.integer(src$map[[name]]),
+                       label = paste(model, "map", name))
+    }
+    expect_null(out$bounds)
+  })
+}
+
+test_that("the golden Opakapaka model built through opal_from_legacy() is 0.2.0's", {
+  src <- legacy_sources()$opakapaka
+  out <- .opal_adapter(legacy_config("opakapaka"))
+  direct <- legacy_objective(src)
+  adapted <- legacy_objective(out)
+  expect_identical(adapted$par, direct$par)
+  expect_identical(adapted$fn(direct$par), direct$fn(direct$par))
+  expect_identical(adapted$gr(direct$par), direct$gr(direct$par))
+  ref <- readRDS(test_path("_reference", "opaka-quickstart.rds"))
+  expect_equal(adapted$fn(ref$mle$par), ref$mle$nll, tolerance = reference_tolerance())
+})
+
+test_that("edited tables are recomputed, with a message", {
+  cfg <- legacy_config("opakapaka")
+  i <- which(cfg$parameters$parameter == "B0")
+  cfg$parameters$init[i] <- exp(9.5)
+  expect_message(out <- .opal_adapter(cfg), class = "opal_setup_legacy_recomputed")
+  expect_equal(out$parameters$log_B0, 9.5)
+  # The prior on B0 stays where it was.
+  expect_equal(out$data$priors$log_B0$par1, legacy_sources()$opakapaka$data$priors$log_B0$par1)
+  # An edited composition table recomputes the compositions only.
+  cfg <- legacy_config("opakapaka")
+  cfg$likelihood$var_adjust[cfg$likelihood$component == "length_composition"][1] <- 2
+  expect_message(out <- .opal_adapter(cfg), "Compositions changed",
+                 class = "opal_setup_legacy_recomputed")
+  expect_identical(out$parameters, legacy_sources()$opakapaka$parameters)
+  expect_identical(out$data$lf_var_adjust[1], 2)
+})
+
+test_that("bounds, random effects and phases round-trip", {
+  src <- legacy_sources()$opakapaka
+  obj <- legacy_objective(src)
+  bounds <- get_bounds(obj, src$parameters)[c("lower", "upper")]
+  bounds$upper[1] <- 20
+  phases <- list(rdev_y = 2L)
+  cfg <- opal_from_legacy(src$data, src$calendar, src$parameters, src$map, bounds = bounds,
+                          random = "rdev_y", phases = phases)
+  out <- .opal_adapter(cfg)
+  expect_identical(out$bounds, bounds)
+  expect_identical(out$random, "rdev_y")
+  expect_identical(out$phases, phases)
+  b0 <- cfg$parameters[cfg$parameters$parameter == "B0", ]
+  expect_equal(b0$upper, exp(20))
+  expect_true(all(cfg$parameters$random[cfg$parameters$parameter == "recruitment_deviation"]))
+  # From the tables alone.
+  cfg$legacy <- NULL
+  out <- suppressWarnings(.opal_adapter(cfg))
+  # Without the record the parameters are in the adapter's order.
+  expect_equal(sort(out$bounds$lower), sort(bounds$lower))
+  expect_equal(sort(out$bounds$upper), sort(bounds$upper))
+  expect_identical(out$bounds$upper[1], 20)
+  expect_identical(out$random, "rdev_y")
+  expect_equal(as.vector(out$phases$rdev_y), rep(2L, length(src$parameters$rdev_y)))
+  # The explicit form goes to the phases table.
+  explicit <- list(list(rdev_y = FALSE), list())
+  cfg <- opal_from_legacy(src$data, src$calendar, src$parameters, src$map, phases = explicit)
+  expect_true(nrow(cfg$phases) > 0)
+  expect_false(any(cfg$phases$free[cfg$phases$phase == 1 &
+                                      cfg$phases$parameter == "recruitment_deviation"]))
+  cfg$legacy <- NULL
+  out <- suppressWarnings(.opal_adapter(cfg))
+  expect_length(out$phases, 2L)
+  expect_false(any(out$phases[[1]]$rdev_y))
+})
+
+test_that("missing-catch codes are not catch rows and come back from the record", {
+  cfg <- legacy_config("wcpo_bet")
+  expect_true(all(cfg$data$catch$value > 0))
+  expect_identical(.opal_adapter(cfg)$data$catch_obs_ysf[265, 1, 12], -1)
+  cfg$legacy <- NULL
+  expect_identical(suppressWarnings(.opal_adapter(cfg))$data$catch_obs_ysf[265, 1, 12], 0)
+})
+
+test_that("an import is in the legacy preset with preset origins", {
+  cfg <- legacy_config("io_yft")
+  for (table in c("partitions", "partition_groups", "timing", "versions", "version_map",
+                  "recruitment", "spawning", "parameters", "likelihood", "outputs")) {
+    expect_true(all(cfg[[table]]$origin == "preset"), label = table)
+  }
+  expect_identical(cfg$data$fleets$fleet[1:3], c("fleet_01", "fleet_02", "fleet_03"))
+  expect_identical(unique(cfg$data$indices$index), paste0("index_", 1:4))
+  expect_identical(.opal_setting(cfg, "catch_method"), "harvest_rate")
+  expect_true(all(cfg$timing$fraction[cfg$timing$process != "spawning"] == 0))
+  sel <- cfg$versions[cfg$versions$quantity == "selectivity_length", ]
+  expect_identical(sel$form, c("logistic", "double_normal",
+                               "double_richards")[io_yft_data$sel_type_f])
+  expect_true(all(cfg$versions$form[cfg$versions$quantity == "selectivity_age"] == "none"))
+  expect_true("growth" %in% cfg$versions$quantity)
+})
+
+test_that("opal_config(preset = 'legacy') writes the import's structure", {
+  cfg <- legacy_config("opal_baseline")
+  pre <- suppressMessages(suppressWarnings(opal_config(
+    cfg$data, dt = 0.25, catch_method = "harvest_rate", preset = "legacy",
+    first_year = 1952, last_year = 2018,
+    length_bins = c(start = opal_baseline_data$len_bin_start,
+                    width = opal_baseline_data$len_bin_width,
+                    count = opal_baseline_data$n_len))))
+  for (table in c("calendar", "partitions", "partition_groups", "timing", "recruitment",
+                  "spawning", "outputs")) {
+    expect_identical(pre[[table]], cfg[[table]], label = table)
+  }
+  keep <- cfg$versions$version != "base"
+  expect_identical(pre$versions[c("quantity", "version", "basis", "deviation", "effect",
+                                  "origin")],
+                   `row.names<-`(cfg$versions[keep, c("quantity", "version", "basis",
+                                                       "deviation", "effect", "origin")],
+                                 NULL))
+  expect_identical(pre$version_map, `row.names<-`(cfg$version_map[!is.na(cfg$version_map$target), ],
+                                                  NULL))
+  expect_true(all(pre$parameters$origin == "preset"))
+  expect_true(all(pre$likelihood$origin == "preset"))
+  def <- suppressMessages(suppressWarnings(opal_config(cfg$data, dt = 0.25)))
+  expect_true(all(def$parameters$origin == "default"))
+})
+
+test_that("an index with seasonal catchability versions is written as separate indices (U1)", {
+  cfg <- legacy_config("io_yft")
+  cfg$legacy <- NULL
+  quarter <- cfg$calendar$step_in_year
+  steps <- cfg$timing[cfg$timing$process == "index", ]
+  # io_yft's four series are the four quarters of the longline index.
+  q_of <- tapply(quarter[steps$step], steps$target, unique)
+  expect_identical(as.vector(q_of), 1:4)
+  # Separate series, all from one fleet: the reference.
+  ind <- cfg$data$indices
+  ind$fleet <- "fleet_17"
+  separate <- cfg
+  separate$data <- opal_data(fleets = cfg$data$fleets, catch = cfg$data$catch, indices = ind,
+                             compositions = cfg$data$compositions)
+  # One series with a catchability version per quarter.
+  ind$index <- "llcpue"
+  one <- separate
+  one$data <- opal_data(fleets = cfg$data$fleets, catch = cfg$data$catch, indices = ind,
+                        compositions = cfg$data$compositions)
+  one$timing$target[one$timing$process == "index"] <- "llcpue"
+  vm <- one$version_map[one$version_map$quantity != "catchability", ]
+  n_step <- nrow(one$calendar)
+  vm <- rbind(vm, .opal_data_frame(list(
+    quantity = rep("catchability", n_step), target = rep("llcpue", n_step),
+    step = seq_len(n_step), group = rep("all", n_step),
+    version = paste0("index_", quarter), origin = rep("user", n_step)), n_step))
+  one$version_map <- vm
+  pt <- one$parameters
+  obs <- pt$quantity == "index_observation"
+  pt <- pt[!obs | pt$target == "index_1", ]
+  pt$target[pt$quantity == "index_observation"] <- "llcpue"
+  one$parameters <- pt
+  lik <- one$likelihood
+  lik <- lik[lik$component != "index" | lik$target == "index_1", ]
+  lik$target[lik$component == "index"] <- "llcpue"
+  one$likelihood <- lik
+  a <- suppressWarnings(.opal_adapter(separate))
+  b <- suppressWarnings(.opal_adapter(one))
+  expect_identical(b$data$n_index, 4L)
+  expect_identical(b$data$cpue_data, a$data$cpue_data)
+  expect_identical(b$parameters$log_cpue_q, a$parameters$log_cpue_q)
+  expect_identical(b$parameters$log_cpue_tau, a$parameters$log_cpue_tau)
+  expect_identical(b$data$lambdas, a$data$lambdas)
+  oa <- legacy_objective(a)
+  ob <- legacy_objective(b)
+  expect_identical(ob$par, oa$par)
+  expect_identical(ob$fn(oa$par), oa$fn(oa$par))
+  # Creep counts rows of a 0.2.0 index: not available with split series.
+  one$parameters$init[one$parameters$parameter == "index_creep"] <- 0.01
+  expect_error(.opal_adapter(one), class = "opal_stage_versions")
+})
+
+test_that("a mirror written as version_map rows shares the version's map levels (A1)", {
+  src <- legacy_sources()$opal_baseline
+  cfg <- legacy_config("opal_baseline")
+  cfg$legacy <- NULL
+  fleets <- cfg$data$fleets$fleet
+  sel <- cfg$parameters$parameter == "selectivity"
+  # Fleet 2 mirrors fleet 1: its own version and rows are removed.
+  vm <- cfg$version_map
+  vm$version[vm$quantity == "selectivity_length" & vm$target == fleets[2]] <- fleets[1]
+  cfg$version_map <- vm
+  cfg$versions <- cfg$versions[!(cfg$versions$quantity == "selectivity_length" &
+                                   cfg$versions$version == fleets[2]), ]
+  cfg$parameters <- cfg$parameters[!(sel & cfg$parameters$version %in% fleets[2]), ]
+  i <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == fleets[1])
+  cfg$parameters$estimate[i[1:2]] <- TRUE
+  cfg$parameters$share[i] <- NA_character_
+  out <- suppressWarnings(.opal_adapter(cfg))
+  expect_identical(out$parameters$par_sel[2, ], out$parameters$par_sel[1, ])
+  m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
+  expect_identical(m[2, ], m[1, ])
+  expect_false(anyNA(m[1, 1:2]))
+  # The mirror's levels are those of fleet 1 only: two estimated slots.
+  obj <- legacy_objective(out)
+  expect_identical(sum(names(obj$par) == "par_sel"), 2L)
+  expect_true(is.finite(obj$fn(obj$par)))
+})
+
+test_that("init_from() writes estimates into parameters.init", {
+  src <- legacy_sources()$opakapaka
+  cfg <- legacy_config("opakapaka")
+  start <- src$parameters
+  start$log_B0 <- 9.5
+  start$rdev_y[3] <- 0.25
+  cfg2 <- init_from(cfg, start)
+  b0 <- cfg2$parameters[cfg2$parameters$parameter == "B0", ]
+  expect_equal(b0$init, exp(9.5))
+  expect_identical(b0$origin, "user")
+  rd <- cfg2$parameters[cfg2$parameters$parameter == "recruitment_deviation", ]
+  expect_identical(rd$init[3], 0.25)
+  expect_identical(sum(cfg2$parameters$origin == "user"), 2L)
+  out <- suppressMessages(.opal_adapter(cfg2))
+  expect_identical(out$parameters$log_B0, 9.5)
+  expect_identical(out$parameters$rdev_y, start$rdev_y)
+  expect_identical(init_from(cfg, src$parameters)$parameters, cfg$parameters)
+  expect_error(init_from(cfg, list(log_X = 1)), "unknown parameter")
+  # From an opal_obj: the parameter list at its fit (here the start).
+  x <- suppressWarnings(opal_obj(src$data, start, src$map))
+  expect_error(init_from(cfg, x), "no fit")
+  x$fit$opt <- list(par = legacy_objective(list(data = src$data, parameters = start,
+                                                map = src$map))$par)
+  expect_identical(init_from(cfg, x)$parameters, cfg2$parameters)
+})
+
+test_that("opal_from_legacy() messages and errors", {
+  src <- legacy_sources()$opakapaka
+  expect_error(opal_from_legacy(src$data, list(first_year = 1949, dt = 0.25)),
+               class = "opal_legacy_calendar")
+  cal <- legacy_config("opakapaka")$calendar
+  expect_error(opal_from_legacy(src$data, cal[-1, ]), class = "opal_legacy_calendar")
+  cfg <- opal_from_legacy(src$data, cal, src$parameters, src$map)
+  expect_identical(.opal_adapter(cfg)$parameters, src$parameters)
+  base <- legacy_sources()$opal_baseline
+  d <- base$data
+  d$cpue_data$month[1] <- 8
+  expect_message(cfg <- opal_from_legacy(d, base$calendar, base$parameters, base$map),
+                 class = "opal_legacy_month_outside_step")
+  expect_identical(cfg$data$indices$month[1], 1L)
+  d <- src$data
+  d$lf_year[2] <- d$lf_year[1]
+  d$lf_fishery[2] <- d$lf_fishery[1]
+  expect_error(opal_from_legacy(d, src$calendar, src$parameters, src$map),
+               class = "opal_legacy_sample_collision")
+})
