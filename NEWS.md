@@ -27,13 +27,15 @@
   same result as fitting the unfitted object from the same start. With
   `phases`, the phases before the last still hold the random effects at the
   stored fit's values (#261).
-- `opal_build()` (and everything that builds a runtime) now reports a failed
-  start evaluation of a random-effect model as such: the error names the
-  random effects and gives the inner optimiser's message, or says that taping
-  the random-effect Hessian failed (usually a lack of memory, with remedies),
-  instead of only "Initial objective or gradient is not finite". A failed
-  start evaluation is retried once from the configured random effects first,
-  and a retry that succeeds is reported in a message (#267).
+- `opal_build()` (and everything that builds the runtime of an unfitted
+  object) now reports a failed start evaluation of a random-effect model as
+  such: the error names the random effects and gives the inner optimiser's
+  message, or says that taping the random-effect Hessian failed (usually a
+  lack of memory, with remedies), instead of only "Initial objective or
+  gradient is not finite". A failed start evaluation is retried once, after a
+  garbage collection, from the configured random effects; a retry that
+  succeeds is reported in a message. Rebuilds of stored fits and refits do
+  not run the start check (#267).
 - `get_parameters()` with `growth_model = "cessation"` and
   `growth_sd_model = "sd"` now sets the default `log_SD1` and `log_SD2` to the
   SDs implied by `log_CV1` and `log_CV2` at the starting cessation curve's
