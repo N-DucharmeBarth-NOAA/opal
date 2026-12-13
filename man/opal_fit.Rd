@@ -135,7 +135,11 @@ such vector, e.g. \code{starts["jitter_1"]}, whose name is kept as the start's
 label. The start is recorded in
 \code{assessment$fit$diagnostics$optimisation$start} (\code{label} and \code{par}).
 Without \code{start}, the first pass starts from the object's starting values
-(or, for a fitted object, its stored optimum), as before.
+(or, for a fitted object, its stored optimum), as before. With random
+effects, a fit of an already-fitted object starts each inner (Laplace)
+optimisation from the configured random effects, as a first fit does, not
+from those of the stored fit. With \code{phases}, the phases before the last
+still hold the random effects at the stored fit's values (see below).
 
 The optimisation record \code{assessment$fit$diagnostics$optimisation} holds
 \code{n_passes}, the \code{nlminb()} result of each pass (\code{passes}), the supplied
