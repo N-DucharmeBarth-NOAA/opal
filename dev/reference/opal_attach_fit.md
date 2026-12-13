@@ -5,6 +5,12 @@ produced it. The objective, parameter layout, and bounds are verified
 before retaining the point. For ordinary optimisation, use
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md).
 
+On an object that is already fitted and has random effects, the point is
+evaluated with the inner (Laplace) optimisation starting from the
+configured random effects, as for an unfitted object, not from the
+stored fit's; reattaching a stored optimum can therefore change its
+`last_par_best` in the last digits.
+
 ## Usage
 
 ``` r

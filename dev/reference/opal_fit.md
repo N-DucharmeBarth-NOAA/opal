@@ -201,7 +201,12 @@ one such vector, e.g. `starts["jitter_1"]`, whose name is kept as the
 start's label. The start is recorded in
 `assessment$fit$diagnostics$optimisation$start` (`label` and `par`).
 Without `start`, the first pass starts from the object's starting values
-(or, for a fitted object, its stored optimum), as before.
+(or, for a fitted object, its stored optimum), as before. With random
+effects, a fit of an already-fitted object starts each inner (Laplace)
+optimisation from the configured random effects, as a first fit does,
+not from those of the stored fit. With `phases`, the phases before the
+last still hold the random effects at the stored fit's values (see
+below).
 
 The optimisation record `assessment$fit$diagnostics$optimisation` holds
 `n_passes`, the [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) result
@@ -321,10 +326,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -365,10 +370,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746106
+#> [1] 0.09746117
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704807e-10
 #> 
 #> 
 #> 
@@ -381,7 +386,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "2285177b8c676f79af109ab2140b069c"
+#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
 #> 
 #> 
 #> $version
@@ -405,10 +410,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-12 23:57:10 UTC"
+#> [1] "2026-12-13 04:51:15 UTC"
 #> 
 #> $payload_id
-#> [1] "4c15f375c8a1f38db8a5ddb7c2b3e1fd"
+#> [1] "56ca318c67cff95baf3710a1437c52f1"
 #> 
 # }
 ```
