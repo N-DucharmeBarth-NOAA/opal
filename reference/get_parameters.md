@@ -43,9 +43,27 @@ are added only when `data$growth_model` selects them:
   model age step), `log_k_gc = 0` and `t50_gc` (initialized at the
   midpoint of the modeled ages, `(1 + n_age) / 2 + growth_age_offset`).
 
+Under `growth_model = "cessation"`, `A2 > A1` and `L2 > L1` are required
+for the `log_rmax` start; otherwise `get_parameters()` stops, and the
+parameter list must be supplied with `log_rmax` set explicitly.
+
 If `data$growth_sd_model = "sd"` (see
 [`get_sd_at_age`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_sd_at_age.md)),
 adds `log_SD1` and `log_SD2`, the log SDs of length-at-age at the
-reference lengths, initialized at `log_CV1 + log_L1` and
-`log_CV2 + log_L2` (the SDs implied by the CVs). `log_CV1` and `log_CV2`
-are then unused.
+reference lengths, initialized at the SDs implied by the CVs:
+`log_CV1 + log(L_ref1)` and `log_CV2 + log(L_ref2)`. The reference
+lengths are those
+[`opal_model`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_model.md)
+uses: `L1` and `L2`, or under `growth_model = "cessation"` the starting
+cessation curve at ages `A1` and `A2`. `log_CV1` and `log_CV2` are then
+unused.
+
+Under `growth_model = "cessation"` with `"sd"`, `log_SD1` and `log_SD2`
+are absolute SDs (length units) at the curve's lengths at `A1` and `A2`.
+[`get_map`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_map.md)
+fixes them while the cessation curve is estimated, so their CV-implied
+defaults come from the starting curve, and the implied CV at `A1` and
+`A2` drifts as the fitted curve moves (as with SS3's
+`CV_Growth_Pattern = 2`). To keep the CV relative to the fitted curve,
+use `growth_sd_model = "cv"` or estimate `log_SD1` and `log_SD2` (remove
+them from the map).

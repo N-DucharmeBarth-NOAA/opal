@@ -5,6 +5,12 @@ produced it. The objective, parameter layout, and bounds are verified
 before retaining the point. For ordinary optimisation, use
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md).
 
+On an object that is already fitted and has random effects, the point is
+evaluated with the inner (Laplace) optimisation starting from the
+configured random effects, as for an unfitted object, not from the
+stored fit's; reattaching a stored optimum can therefore change its
+`last_par_best` in the last digits.
+
 ## Usage
 
 ``` r
@@ -47,6 +53,12 @@ opal_attach_fit(
   record timings, gradients or multi-start results the same way instead
   of in provenance metadata. Diagnostics are not part of the fit
   identity.
+  [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md)
+  and
+  [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_phase_records.md)
+  read `optimisation$elapsed` as `list(build, passes, total)` (seconds);
+  a single number counts as the total, and any other shape reads as
+  `NA`.
 
 ## Value
 
@@ -81,7 +93,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.0.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.1.
 # Reattach the already verified optimum; no optimisation is performed.
 assessment <- opal_attach_fit(assessment, assessment$fit$opt, check = FALSE)
 ```

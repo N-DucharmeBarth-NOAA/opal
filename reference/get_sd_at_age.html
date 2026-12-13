@@ -17,7 +17,7 @@ two forms selected by sd_model."><meta property="og:image" content="https://n-du
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -154,6 +154,15 @@ Linf, but the SD is still held at the old value from the oldest age. With
 <code>A2</code> set to the oldest age, <code>"sd"</code> then matches SS3 at
 <code>A2</code> and below <code>A1</code>, and differs slightly in between because
 the slope uses <code>mu_a[A2]</code> instead of Linf.</p>
+<p>Under <code>"sd"</code>, <code>SD1</code> and <code>SD2</code> are absolute SDs (length
+units). In <code><a href="opal_model.html">opal_model</a></code> with <code>growth_model = "cessation"</code>,
+<code>L1</code> and <code>L2</code> are the curve's lengths at <code>A1</code> and
+<code>A2</code>; <code><a href="get_map.html">get_map</a></code> fixes <code>log_SD1</code> and <code>log_SD2</code>
+while the curve is estimated, so their defaults
+(<code><a href="get_parameters.html">get_parameters</a></code>) are CV-implied at the starting curve and
+the implied CV drifts as the fitted curve moves, as in SS3's
+<code>CV_Growth_Pattern = 2</code>. To keep the CV relative to the fitted
+curve, use <code>"cv"</code> or estimate <code>log_SD1</code> and <code>log_SD2</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

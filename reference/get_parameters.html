@@ -15,7 +15,7 @@ opal model data sets."><meta property="og:image" content="https://n-ducharmebart
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -93,11 +93,27 @@ which gives the VB curve.</p></li>
 <code>log((L2 - L1) / (A2 - A1))</code>, length per model age step),
 <code>log_k_gc = 0</code> and <code>t50_gc</code> (initialized at the midpoint
 of the modeled ages, <code>(1 + n_age) / 2 + growth_age_offset</code>).</p></li>
-</ul><p>If <code>data$growth_sd_model = "sd"</code> (see <code><a href="get_sd_at_age.html">get_sd_at_age</a></code>),
+</ul><p>Under <code>growth_model = "cessation"</code>, <code>A2 &gt; A1</code> and
+<code>L2 &gt; L1</code> are required for the <code>log_rmax</code> start; otherwise
+<code>get_parameters()</code> stops, and the parameter list must be supplied
+with <code>log_rmax</code> set explicitly.</p>
+<p>If <code>data$growth_sd_model = "sd"</code> (see <code><a href="get_sd_at_age.html">get_sd_at_age</a></code>),
 adds <code>log_SD1</code> and <code>log_SD2</code>, the log SDs of length-at-age at
-the reference lengths, initialized at <code>log_CV1 + log_L1</code> and
-<code>log_CV2 + log_L2</code> (the SDs implied by the CVs). <code>log_CV1</code>
-and <code>log_CV2</code> are then unused.</p>
+the reference lengths, initialized at the SDs implied by the CVs:
+<code>log_CV1 + log(L_ref1)</code> and <code>log_CV2 + log(L_ref2)</code>. The
+reference lengths are those <code><a href="opal_model.html">opal_model</a></code> uses: <code>L1</code>
+and <code>L2</code>, or under <code>growth_model = "cessation"</code> the starting
+cessation curve at ages <code>A1</code> and <code>A2</code>. <code>log_CV1</code> and
+<code>log_CV2</code> are then unused.</p>
+<p>Under <code>growth_model = "cessation"</code> with <code>"sd"</code>,
+<code>log_SD1</code> and <code>log_SD2</code> are absolute SDs (length units) at
+the curve's lengths at <code>A1</code> and <code>A2</code>. <code><a href="get_map.html">get_map</a></code>
+fixes them while the cessation curve is estimated, so their CV-implied
+defaults come from the starting curve, and the implied CV at <code>A1</code>
+and <code>A2</code> drifts as the fitted curve moves (as with SS3's
+<code>CV_Growth_Pattern = 2</code>). To keep the CV relative to the fitted
+curve, use <code>growth_sd_model = "cv"</code> or estimate <code>log_SD1</code> and
+<code>log_SD2</code> (remove them from the map).</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -19,7 +19,7 @@ stocks; model identifies a bundled parameter configuration when needed."><meta p
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -113,7 +113,15 @@ Use <code>NULL</code> to derive bounds with <code><a href="get_bounds.html">get_
 
 
 <dt id="arg-makeadfun-args">makeadfun_args<a class="anchor" aria-label="anchor" href="#arg-makeadfun-args"></a></dt>
-<dd><p>Additional portable arguments for <code>RTMB::MakeADFun()</code>.</p></dd>
+<dd><p>Additional portable arguments for <code>RTMB::MakeADFun()</code>.
+<code>func</code>, <code>parameters</code>, <code>map</code>, <code>random</code> and <code>silent</code> are set by opal and
+cannot be supplied, abbreviated or not. <code>intern</code>, <code>integrate</code>, <code>profile</code> and
+<code>ADreport</code> are not supported (they change the parameter layout or move
+the Laplace approximation into C++, which fitting and checking do not
+expect): setting one to anything but its default (<code>intern = FALSE</code>,
+<code>ADreport = FALSE</code>, <code>integrate = NULL</code>, <code>profile = NULL</code>) is an error,
+while the defaults are accepted. Argument names are matched as
+<code>RTMB::MakeADFun()</code> matches them, so abbreviations are checked too.</p></dd>
 
 
 <dt id="arg-metadata">metadata<a class="anchor" aria-label="anchor" href="#arg-metadata"></a></dt>

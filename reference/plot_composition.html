@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -89,7 +89,13 @@ density when bin widths differ or a fishery-year has different bin schemes.</p><
     <p>A ggplot with observed points and a fitted line at actual bin
 midpoints. Horizontal observed and fitted segments show the bin extents.
 Removed and zero-size rows are excluded. Density divides both observed
-proportions and fitted probabilities by bin width.</p>
+proportions and fitted probabilities by bin width.
+End bins that pool native tails (<code>minbin</code>/<code>maxbin</code>) extend to the ends
+of the native grid; <code>"auto"</code> uses density when this makes a row's bin
+widths differ. With <code>lf_tails</code> or <code>wf_tails</code> <code>"truncate"</code>, fitted
+probabilities exclude the tail mass and are renormalised over the kept
+bins, while the observed end bins include the tail counts, so fitted and
+observed end bins cover different extents.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
