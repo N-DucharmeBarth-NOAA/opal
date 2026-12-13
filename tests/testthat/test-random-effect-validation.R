@@ -175,6 +175,35 @@ test_that("a refit's optimiser starts inner solves from the configured random ef
   expect_s3_class(refit, "opal_obj")
 })
 
+test_that("a failure to tape the Hessian on a refit is reported as at the start (#261)", {
+  fitted <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    calls <<- calls + 1L
+    stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
+  }, .package = "opal")
+  expect_error(opal_fit(fitted, start = fitted$fit$opt$par, check = FALSE),
+               paste0("Taping the Hessian of the random effects \\(rdev_y\\) failed, ",
+                      "even when retried: .*bad_alloc.*lack of memory: free memory"))
+  expect_identical(calls, 2L)
+  expect_error(opal_attach_fit(fitted, fitted$fit$opt, check = FALSE),
+               "Taping the Hessian of the random effects \\(rdev_y\\) failed, even when retried")
+})
+
+test_that("a refit's Hessian taping that fails once succeeds when retried (#261)", {
+  fitted <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  tape <- opal:::.opal_runtime_tape_hessian
+  calls <- 0L
+  local_mocked_bindings(.opal_runtime_tape_hessian = function(object) {
+    calls <<- calls + 1L
+    if (calls == 1L) stop("Caught exception 'std::bad_alloc' in function 'MakeADHessObject2'")
+    tape(object)
+  }, .package = "opal")
+  expect_message(refit <- opal_fit(fitted, n_passes = 1L, check = FALSE),
+                 "Taping the Hessian of the random effects \\(rdev_y\\) failed once .*bad_alloc.*succeeded when retried")
+  expect_equal(refit$fit$opt$objective, fitted$fit$opt$objective, tolerance = 1e-10)
+})
+
 test_that("a fixed-effect refit attaches on the fitted runtime as before (#261)", {
   fitted <- opal_fit(small_opal_object(FALSE), check = FALSE)
   attached <- opal_attach_fit(fitted, fitted$fit$opt, check = FALSE)
