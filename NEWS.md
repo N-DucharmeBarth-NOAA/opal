@@ -65,8 +65,8 @@
 - For an unfitted random-effect object, reports, diagnostics, plots and the
   MCMC joint-sampling start are now at the configured random effects rather
   than at their inner optimum for the starting values (#232).
-- `plot_composition()` with `scale = "auto"` now uses densities for plots
-  with pooled end bins, since those bins are wider (#221).
+- `plot_composition()` with `scale = "auto"` now uses densities when pooled
+  end bins make a row's bin widths differ (#221).
 - `opal_obj()` and `opal_fit()` reject `intern = TRUE`, `ADreport = TRUE` and
   non-`NULL` `integrate` or `profile` in `makeadfun_args` (also under
   abbreviated names; the defaults stay accepted) with an error saying opal
