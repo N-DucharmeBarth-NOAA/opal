@@ -315,8 +315,9 @@
 #' column: it expresses an element held in a middle phase, which a first
 #' free phase cannot.
 #'
-#' Edit the table directly (`cfg$parameters$estimate[i] <- TRUE`); planned
-#' verbs (`priors()` for priors and their weights) write the same rows.
+#' Edit the table directly (`cfg$parameters$estimate[i] <- TRUE`), or with
+#' the verbs that write the same rows: [parameter_values()] (starting values,
+#' bounds, estimation, phases), [priors()], [form()] and [vary()].
 #' @name opal_config_parameters
 #' @seealso [opal_config()], [opal_config_likelihood]
 #' @examples

@@ -115,8 +115,8 @@
 #' `tails` take one value per composition component (equal across its
 #' fleets).
 #'
-#' Edit the table directly (`cfg$likelihood$lambda[i] <- 0.5`); the planned
-#' verb `weights()` writes the same rows.
+#' Edit the table directly (`cfg$likelihood$lambda[i] <- 0.5`), or with
+#' [weights()][weights.opal_config()], which writes the same rows.
 #' @name opal_config_likelihood
 #' @seealso [opal_config()], [opal_config_parameters]
 #' @examples

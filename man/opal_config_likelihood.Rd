@@ -40,8 +40,8 @@ In this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_co
 \code{tails} take one value per composition component (equal across its
 fleets).
 
-Edit the table directly (\code{cfg$likelihood$lambda[i] <- 0.5}); the planned
-verb \code{weights()} writes the same rows.
+Edit the table directly (\code{cfg$likelihood$lambda[i] <- 0.5}), or with
+\link[=weights.opal_config]{weights()}, which writes the same rows.
 }
 \examples{
 dat <- opal_data(
