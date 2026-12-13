@@ -150,6 +150,31 @@ test_that("a refit optimises and attaches independently of the earlier fit (#261
   expect_true(isTRUE(opal_check(refit)$validation$fit$passes))
 })
 
+test_that("a refit's optimiser starts inner solves from the configured random effects (#261)", {
+  x <- opal_build(small_opal_object(TRUE))
+  fitted <- opal_fit(x, check = FALSE)
+  away <- fitted$fit$opt$par
+  away[["log_B0"]] <- away[["log_B0"]] + 2
+  old <- opal_attach_fit(x, list(par = away, objective = opal_rtmb(x, fresh = TRUE)$fn(away),
+                                 convergence = 0L), check = FALSE)
+  seen <- NULL
+  passes <- opal:::.opal_optimise_passes
+  # A refit evaluates nothing at the configured start: a start check that
+  # would fail there does not stop it.
+  local_mocked_bindings(
+    .opal_optimise_passes = function(object, ...) {
+      if (is.null(seen)) seen <<- object$env$last.par.best[object$env$random]
+      passes(object, ...)
+    },
+    .opal_runtime_start_check = function(object) stop("start check run"),
+    .package = "opal")
+  refit <- opal_fit(old, start = fitted$fit$opt$par, n_passes = 1L, check = FALSE)
+  expect_identical(unname(seen), unname(as.numeric(x$parameters$rdev_y)))
+  expect_false(identical(unname(seen),
+                         unname(old$fit$last_par_best[names(old$fit$last_par_best) == "rdev_y"])))
+  expect_s3_class(refit, "opal_obj")
+})
+
 test_that("a fixed-effect refit attaches on the fitted runtime as before (#261)", {
   fitted <- opal_fit(small_opal_object(FALSE), check = FALSE)
   attached <- opal_attach_fit(fitted, fitted$fit$opt, check = FALSE)
