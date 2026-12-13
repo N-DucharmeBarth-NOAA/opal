@@ -60,6 +60,24 @@
   out
 }
 
+# Full native bin edges of a composition type: the model length grid for LF,
+# the native weight grid for WF. NULL when the grid size is unknown. `n`
+# builds the first `n` bins from the start and width alone.
+.opal_composition_native_edges <- function(data, type, n = NULL) {
+  native <- if (type == "lf") "len" else "wt"
+  lower <- data[[paste0(native, "_lower")]]
+  upper <- data[[paste0(native, "_upper")]]
+  if (is.null(n) && length(lower) && length(upper))
+    return(c(lower, upper[length(upper)]))
+  start <- data[[paste0(native, "_bin_start")]]
+  width <- data[[paste0(native, "_bin_width")]]
+  if (is.null(n)) n <- data[[paste0("n_", native)]]
+  if (!length(n)) return(NULL)
+  if (!length(start)) start <- 1
+  if (!length(width)) width <- 1
+  start + seq.int(0L, n) * width
+}
+
 .opal_composition_rows <- function(data, parameters, report, type) {
   field <- function(s) data[[paste0(type, "_", s)]]
   family <- field("switch")
@@ -78,12 +96,14 @@
   schemes <- field("scheme")
   nbins <- field("nbins_i")
   input_rows <- field("row_fi")
+  full <- .opal_composition_native_edges(data, type)
   offset <- row_id <- 0L
   out <- list()
   for (j in seq_along(years)) {
     f <- field("fishery_f")[j]
     for (i in seq_along(years[[j]])) {
       row_id <- row_id + 1L
+      pooled <- FALSE
       if (length(schemes)) {
         edges <- field("scheme_edges")[[schemes[row_id]]]
         bins <- seq_len(nbins[row_id])
@@ -99,22 +119,21 @@
                 field("maxbin")[f] + 1L) - 1L) * width))
           if (if (is.null(native_row)) legacy_native else isTRUE(native_row[row_id])) {
             bins <- seq.int(field("minbin")[f], field("maxbin")[f])
+            pooled <- TRUE
           }
         }
       } else {
         bins <- seq.int(field("minbin")[f], field("maxbin")[f])
-        native <- if (type == "lf") "len" else "wt"
-        lower <- data[[paste0(native, "_lower")]]
-        upper <- data[[paste0(native, "_upper")]]
-        if (length(lower) && length(upper)) {
-          edges <- c(lower[bins], upper[tail(bins, 1L)])
-        } else {
-          start <- data[[paste0(native, "_bin_start")]]
-          width <- data[[paste0(native, "_bin_width")]]
-          if (!length(start)) start <- 1
-          if (!length(width)) width <- 1
-          edges <- start + (c(bins, tail(bins, 1L) + 1L) - 1L) * width
-        }
+        last <- bins[length(bins)]
+        edges <- (if (length(full)) full else
+          .opal_composition_native_edges(data, type, last))[c(bins, last + 1L)]
+        pooled <- TRUE
+      }
+      # Observed native counts below minbin and above maxbin are pooled into
+      # the end bins, so those bins extend to the ends of the native grid.
+      if (pooled && length(full)) {
+        edges[1L] <- full[1L]
+        edges[length(edges)] <- full[length(full)]
       }
       n <- sizes[[j]][i]
       n_int <- if (is.null(ints)) floor(n + 0.5) else ints[[j]][i]
@@ -172,8 +191,10 @@
 #'
 #'   Observation order is the stored input order, then ascending composition
 #'   bin. Composition tables include each observed bin's lower and upper
-#'   boundaries, including row-specific schemes. The final composition bin
-#'   is constrained and omitted from residual calculations. Removed
+#'   boundaries, including row-specific schemes; end bins that pool native
+#'   tails (`minbin`/`maxbin`) extend to the ends of the native grid. The
+#'   final composition bin is constrained and omitted from residual
+#'   calculations. Removed
 #'   fisheries, zero lambdas, zero sample sizes, exhausted counts, and numerical failures
 #'   remain in the table with explicit exclusion reasons. For fixed-effect
 #'   fits, multinomial counts are rounded to the nearest integer using

@@ -27,7 +27,9 @@ stores none. \code{\link[=opal_fit]{opal_fit()}} stores its record here under \c
 (\code{n_passes}, \code{passes} and, when they apply, \code{start} and \code{newton});
 custom-optimiser workflows can record timings, gradients or multi-start
 results the same way instead of in provenance metadata. Diagnostics are
-not part of the fit identity.}
+not part of the fit identity. \code{\link[=opal_compare]{opal_compare()}} and \code{\link[=opal_phase_records]{opal_phase_records()}}
+read \code{optimisation$elapsed} as \code{list(build, passes, total)} (seconds);
+a single number counts as the total, and any other shape reads as \code{NA}.}
 }
 \value{
 A fitted \code{opal_obj}.
@@ -36,6 +38,12 @@ A fitted \code{opal_obj}.
 Attach a result from an external optimiser to the configuration that produced
 it. The objective, parameter layout, and bounds are verified before retaining
 the point. For ordinary optimisation, use \code{\link[=opal_fit]{opal_fit()}}.
+
+On an object that is already fitted and has random effects, the point is
+evaluated with the inner (Laplace) optimisation starting from the
+configured random effects, as for an unfitted object, not from the stored
+fit's; reattaching a stored optimum can therefore change its
+\code{last_par_best} in the last digits.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

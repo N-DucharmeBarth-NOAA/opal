@@ -38,9 +38,27 @@ which gives the VB curve.
 of the modeled ages, \code{(1 + n_age) / 2 + growth_age_offset}).
 }
 
+Under \code{growth_model = "cessation"}, \code{A2 > A1} and
+\code{L2 > L1} are required for the \code{log_rmax} start; otherwise
+\code{get_parameters()} stops, and the parameter list must be supplied
+with \code{log_rmax} set explicitly.
+
 If \code{data$growth_sd_model = "sd"} (see \code{\link{get_sd_at_age}}),
 adds \code{log_SD1} and \code{log_SD2}, the log SDs of length-at-age at
-the reference lengths, initialized at \code{log_CV1 + log_L1} and
-\code{log_CV2 + log_L2} (the SDs implied by the CVs). \code{log_CV1}
-and \code{log_CV2} are then unused.
+the reference lengths, initialized at the SDs implied by the CVs:
+\code{log_CV1 + log(L_ref1)} and \code{log_CV2 + log(L_ref2)}. The
+reference lengths are those \code{\link{opal_model}} uses: \code{L1}
+and \code{L2}, or under \code{growth_model = "cessation"} the starting
+cessation curve at ages \code{A1} and \code{A2}. \code{log_CV1} and
+\code{log_CV2} are then unused.
+
+Under \code{growth_model = "cessation"} with \code{"sd"},
+\code{log_SD1} and \code{log_SD2} are absolute SDs (length units) at
+the curve's lengths at \code{A1} and \code{A2}. \code{\link{get_map}}
+fixes them while the cessation curve is estimated, so their CV-implied
+defaults come from the starting curve, and the implied CV at \code{A1}
+and \code{A2} drifts as the fitted curve moves (as with SS3's
+\code{CV_Growth_Pattern = 2}). To keep the CV relative to the fitted
+curve, use \code{growth_sd_model = "cv"} or estimate \code{log_SD1} and
+\code{log_SD2} (remove them from the map).
 }

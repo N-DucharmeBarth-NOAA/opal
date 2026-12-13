@@ -20,7 +20,7 @@ dev](https://img.shields.io/codecov/c/github/N-DucharmeBarth-NOAA/opal/dev?label
 <!-- badges: end -->
 
 Build and coverage badges are shown for both `main` (the release,
-currently 0.2.0) and `dev`.
+currently 0.2.1) and `dev`.
 
 ## Overview
 
@@ -41,8 +41,8 @@ assessment software**.
 
 > **Development status:** opal is under active development. Case studies
 > are illustrative and are not intended to inform management advice.
-> Interfaces may change between versions. The current release is 0.2.0
-> (`main`, tag `v0.2.0`). Fits saved with 0.1.1 or 0.1.2 (or any dev
+> Interfaces may change between versions. The current release is 0.2.1
+> (`main`, tag `v0.2.1`). Fits saved with 0.1.1 or 0.1.2 (or any dev
 > build before 0.1.3; scientific model contract v5) must be refitted or
 > rebuilt before they can be read: 0.2.0 uses contract v6 (see
 > `NEWS.md`, entries 0.1.3 and 0.2.0, and the [rebuild
@@ -53,7 +53,7 @@ assessment software**.
 | Resource | Contents |
 |----|----|
 | [Project website](https://connect.fisheries.noaa.gov/opal/) | Project background, development plan and governance, the WCPFC SC22 working paper and presentation, and the ’opakapaka case study |
-| [Release documentation](https://n-ducharmebarth-noaa.github.io/opal/) | Documentation for the current release (0.2.0), published from `main` |
+| [Release documentation](https://n-ducharmebarth-noaa.github.io/opal/) | Documentation for the current release (0.2.1), published from `main` |
 | [Development documentation](https://n-ducharmebarth-noaa.github.io/opal/dev/) | The `dev` object workflow, function reference, vignettes, and changelog |
 | [opal-documentation](https://github.com/N-DucharmeBarth-NOAA/opal-documentation) | Quarto source for the project website and WCPFC documents |
 | [Issues](https://github.com/N-DucharmeBarth-NOAA/opal/issues) | Bug reports, feature requests, and development discussion |
@@ -138,11 +138,11 @@ website](https://connect.fisheries.noaa.gov/opal/).
 
 ## Installation
 
-Install the current release (0.2.0) from GitHub:
+Install the current release (0.2.1) from GitHub:
 
 ``` r
 # install.packages("remotes")
-remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.0")
+remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.1")
 ```
 
 `@main` installs the latest release branch. The development version,
@@ -273,7 +273,7 @@ the [project website](https://connect.fisheries.noaa.gov/opal/). The
 paper describes the model as it was at SC22, before 0.2.0. To cite the
 software version you used, run `citation("opal")`, which is generated
 from the package `DESCRIPTION`, and give the version (for example
-0.2.0).
+0.2.1).
 
 ## Disclaimer
 

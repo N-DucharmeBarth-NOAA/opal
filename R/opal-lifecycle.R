@@ -71,8 +71,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   if (!identical(.opal_obj_identity(x)$target, old$identity$target) &&
       !identical(.opal_obj_identity(x, legacy = TRUE)$target, old$identity$target)) {
     x["build"] <- list(NULL)
-    x$fit <- list(opt = NULL, parameters = NULL, last_par_best = NULL,
-                  diagnostics = list(), estimability = NULL)
+    x$fit <- .opal_fit_empty()
     x["mcmc"] <- list(NULL)
     x$mcmc_history <- list()
     x$derived <- list()
@@ -93,12 +92,20 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #'   (`n_passes`, `passes` and, when they apply, `start` and `newton`);
 #'   custom-optimiser workflows can record timings, gradients or multi-start
 #'   results the same way instead of in provenance metadata. Diagnostics are
-#'   not part of the fit identity.
+#'   not part of the fit identity. [opal_compare()] and [opal_phase_records()]
+#'   read `optimisation$elapsed` as `list(build, passes, total)` (seconds);
+#'   a single number counts as the total, and any other shape reads as `NA`.
 #' @return A fitted `opal_obj`.
 #' @description
 #' Attach a result from an external optimiser to the configuration that produced
 #' it. The objective, parameter layout, and bounds are verified before retaining
 #' the point. For ordinary optimisation, use [opal_fit()].
+#'
+#' On an object that is already fitted and has random effects, the point is
+#' evaluated with the inner (Laplace) optimisation starting from the
+#' configured random effects, as for an unfitted object, not from the stored
+#' fit's; reattaching a stored optimum can therefore change its
+#' `last_par_best` in the last digits.
 #' @family assessment workflow
 #' @examples
 #' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
@@ -112,7 +119,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   .opal_obj_portable(diagnostics, "diagnostics")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
-  object <- opal_rtmb(x, fresh = TRUE)
+  object <- .opal_refit_runtime(x)
   # Capture exactly the supplied point, even when it is worse than an earlier
   # evaluation. RTMB's best-so-far state must not silently substitute a point.
   object$env$value.best <- Inf
@@ -133,6 +140,30 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x
 }
 
+# The runtime a fit is optimised and attached on (opal_fit()'s object path,
+# opal_attach_fit()). For a fitted random-effect object it is built from an
+# unfitted copy, without evaluating the configured start (#261): a fitted
+# object's runtime starts each Laplace inner optimisation from the stored fit's
+# random effects, so a refit (opal_fit(x, start = ...), opal_multistart() around
+# a fit, opal_attach_fit() on a fitted object) would solve the inner problems
+# at its new points from the old fit's random effects, which may be far from
+# theirs, and the inner solve can fail. Here the inner start is the configured
+# random effects, as for a first fit. The default start stays the fitted
+# optimum. Fixed-effect objects keep the fitted runtime: without random
+# effects an evaluation does not depend on earlier ones.
+.opal_refit_runtime <- function(x) {
+  if (is.null(x$fit$opt) || !length(x$random)) return(opal_rtmb(x, fresh = TRUE))
+  object <- .opal_obj_make_runtime(.opal_obj_unfitted(x), check = FALSE)
+  object$par <- x$fit$opt$par
+  object
+}
+
+# `x` without its fit, for building a runtime at the configured start.
+.opal_obj_unfitted <- function(x) {
+  x$fit <- .opal_fit_empty()
+  x
+}
+
 # Fit an opal_obj: opal_fit()'s object path. Kept as named steps (arguments,
 # start, passes, Newton polish, attach and check) so that changes to one step
 # (start values, progress output, per-pass records, phases) touch one place.
@@ -144,7 +175,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   started <- proc.time()[["elapsed"]]
   if (!is.null(control)) x <- opal_update(x, control = control)
   x <- opal_build(x)
-  object <- opal_rtmb(x, fresh = TRUE)
+  object <- .opal_refit_runtime(x)
   if (verbose >= 2L) .opal_optimise_trace_inner(object)
   start <- .opal_optimise_start(x, object, start)
   if (verbose >= 1L && start$supplied) {

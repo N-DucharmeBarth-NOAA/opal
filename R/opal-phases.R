@@ -280,9 +280,9 @@
 
 # The parameter list a phase starts from: the fixed effects at `par` (in
 # `object$par`'s layout) and the random effects at the object's own values,
-# the starting values or, for a fitted object, the stored fit's. Not the
-# runtime's last.par: building the runtime runs a Laplace evaluation, which
-# moves the random effects to their inner optimum for the starting values.
+# the starting values or, for a fitted object, the stored fit's. These are
+# read from `x`, not from the runtime's last.par, so that tied map levels are
+# handled (below) whatever the runtime has evaluated.
 # Entries tied by a shared map level are held at the level's mean, the value
 # RTMB starts that level from (as parList() does for the fixed effects);
 # entries the map fixes keep their own values.
