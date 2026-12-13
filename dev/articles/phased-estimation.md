@@ -82,7 +82,7 @@ fit_phased <- opal_fit(phased, newton_steps = 5L, verbose = 1)
 #> opal_fit: pass 2/2: objective 1832.412128, convergence 0, max gradient 5.90e-03, 24 iterations, 0.0 s
 #> opal_fit: Newton polish: 2 steps, max gradient 5.90e-03 -> 8.14e-12, stopped: gradient below target
 #> All parameters are estimable
-#> opal_fit: done in 2.4 s; check passed (max gradient 8.14e-12)
+#> opal_fit: done in 1.6 s; check passed (max gradient 8.14e-12)
 ```
 
 The same model fitted in one phase, from the same starting values, and
@@ -126,8 +126,8 @@ records
 #>      1                  log_B0, log_cpue_q, init_rdev_a     47   2062.07
 #>      2 log_B0, log_cpue_q, par_sel, rdev_y, init_rdev_a    127   1832.41
 #>  max_gradient max_gradient_kkt n_passes elapsed
-#>    0.00152843       0.00152843        2   0.484
-#>    0.00589793       0.00589793        2   0.107
+#>    0.00152843       0.00152843        2   0.295
+#>    0.00589793       0.00589793        2   0.078
 #> (list columns not shown: par, active)
 ```
 

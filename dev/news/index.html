@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.0</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -48,6 +48,44 @@
 
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.1" id="opal-021">opal 0.2.1<a class="anchor" aria-label="anchor" href="#opal-021"></a></h2>
+<ul><li>2026/12/13: Maintenance release (bug fixes) on top of 0.2.0. There is no change to the scientific model contract: it stays <code>opal_model_contract_v6</code>, and fits saved with 0.2.0 read unchanged. The fixes below are from the “0.2.1 maintenance” milestone. Two of them change numbers or results in the cases described: the default <code>log_SD1</code> and <code>log_SD2</code> for cessation growth with SD-linear variability (#222), and the reports, plots and MCMC start of an unfitted random-effect object (#232).</li>
+</ul><div class="section level3">
+<h3 id="bug-fixes-0-2-1">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-2-1"></a></h3>
+<ul><li>
+<code><a href="../reference/opal_fit.html">opal_fit()</a></code> no longer fails with “<code>obj</code> does not reproduce <code>opt$objective</code>” on a random-effect model whose start is far from the optimum. A fresh runtime’s check-time evaluation at the start no longer leaves the Laplace inner optimisation starting from that point’s random effects, so re-evaluating a fit no longer depends on the runtime’s evaluation history. A non-finite objective with random effects at attach is now reported as a likely inner-optimisation failure (#232; see Behaviour changes).</li>
+<li>
+<code><a href="../reference/opal_fit.html">opal_fit()</a></code> on an already-fitted object with random effects (a refit, e.g. <code>opal_fit(x, start = )</code> or <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> around a fit) and <code><a href="../reference/opal_attach_fit.html">opal_attach_fit()</a></code> on one no longer start the Laplace inner optimisations from the old fit’s random effects, which could make the inner optimisation fail far from them and lose the new fit. They start from the configured random effects, as a first fit does; without <code>phases</code>, a refit gives the same result as fitting the unfitted object from the same start. With <code>phases</code>, the phases before the last still hold the random effects at the stored fit’s values (#261).</li>
+<li>
+<code><a href="../reference/opal_build.html">opal_build()</a></code> (and everything that builds the runtime of an unfitted object) now reports a failed start evaluation of a random-effect model as such: the error names the random effects and gives the inner optimiser’s message, or says that taping the random-effect Hessian failed (usually a lack of memory, with remedies), instead of only “Initial objective or gradient is not finite”. A failed start evaluation is retried once, after a garbage collection, from the configured random effects; a retry that succeeds is reported in a message. Rebuilds of stored fits and refits do not run the start check (#267).</li>
+<li>
+<code><a href="../reference/get_parameters.html">get_parameters()</a></code> with <code>growth_model = "cessation"</code> and <code>growth_sd_model = "sd"</code> now sets the default <code>log_SD1</code> and <code>log_SD2</code> to the SDs implied by <code>log_CV1</code> and <code>log_CV2</code> at the starting cessation curve’s lengths at <code>A1</code> and <code>A2</code>, the reference lengths the model uses. Before, they used the unused <code>log_L1</code> and <code>log_L2</code>. On the bundled parameter sets, the default SD at <code>A2</code> falls by about 40%, and with <code>growth_age_offset = 0</code> the default SD at <code>A1</code> rises by 10-24%. Because <code><a href="../reference/get_map.html">get_map()</a></code> fixes <code>log_SD1</code> and <code>log_SD2</code> by default, fits that use the default SDs change. Models that set these parameters themselves, and saved fits, are unchanged. An unbuilt object saved without parameters takes the new defaults when it is built (#222).</li>
+<li>
+<code><a href="../reference/get_parameters.html">get_parameters()</a></code> with <code>growth_model = "cessation"</code> now stops with an informative error when <code>A2 &lt;= A1</code> or <code>L2 &lt;= L1</code>, instead of returning a non-finite <code>log_rmax</code> start (#224).</li>
+<li>
+<code><a href="../reference/plot_composition.html">plot_composition()</a></code> and the <code><a href="../reference/opal_osa.html">opal_osa()</a></code> residual table now show composition end bins that pool native tails with <code>minbin</code>/<code>maxbin</code> with their pooled boundaries, out to the ends of the native grid. Before, they used the unpooled bin edges, so midpoints, bin extents and densities of those bins were wrong. Fits and likelihoods are unchanged (#221).</li>
+<li>
+<code><a href="../reference/opal_compare.html">opal_compare()</a></code> and <code><a href="../reference/opal_phase_records.html">opal_phase_records()</a></code> no longer error on a fit whose <code>diagnostics$optimisation$elapsed</code> is a plain number (hand-built fits attached with <code><a href="../reference/opal_attach_fit.html">opal_attach_fit()</a></code>): a number counts as the total elapsed time, other shapes read as <code>NA</code> (#226).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="behaviour-changes-0-2-1">Behaviour changes<a class="anchor" aria-label="anchor" href="#behaviour-changes-0-2-1"></a></h3>
+<ul><li>For an unfitted random-effect object, reports, diagnostics, plots and the MCMC joint-sampling start are now at the configured random effects rather than at their inner optimum for the starting values (#232).</li>
+<li>
+<code><a href="../reference/plot_composition.html">plot_composition()</a></code> with <code>scale = "auto"</code> now uses densities when pooled end bins make a row’s bin widths differ (#221).</li>
+<li>
+<code><a href="../reference/opal_obj.html">opal_obj()</a></code> and <code><a href="../reference/opal_fit.html">opal_fit()</a></code> reject <code>intern = TRUE</code>, <code>ADreport = TRUE</code> and non-<code>NULL</code> <code>integrate</code> or <code>profile</code> in <code>makeadfun_args</code> (also under abbreviated names; the defaults stay accepted) with an error saying opal does not support them (#265). The check also runs when an object is read, saved or updated, so an unfitted object saved with one of these values now errors; no fit with them can exist from 0.2.0 (it stopped at fitting).</li>
+<li>The default <code>log_SD1</code> and <code>log_SD2</code> for cessation growth with SD-linear variability change as described under Bug fixes (#222).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="documentation-and-ci-0-2-1">Documentation and CI<a class="anchor" aria-label="anchor" href="#documentation-and-ci-0-2-1"></a></h3>
+<ul><li>
+<code>render-rmarkdown.yaml</code> renders all eligible documents (<code>README.Rmd</code> and <code>vignettes/*.qmd</code>), and says why in the log, when the comparison base cannot be resolved (e.g. after a force-push) or equals the pushed commit; before, changed documents were skipped silently (#220).</li>
+<li>
+<code>data-raw/generate-opaka-quickstart-fit.R</code> validates the new quickstart fit before replacing the bundled one (#225).</li>
+<li>The <code>opakapaka-fit-review</code> article no longer assumes that the multistart finds two minima that both pass <code><a href="../reference/opal_check.html">opal_check()</a></code> (#227). The <code>phased-estimation</code> article starts its random-effect fit from the fixed-effect estimates (#267).</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.0" id="opal-020">opal 0.2.0<a class="anchor" aria-label="anchor" href="#opal-020"></a></h2>
 <ul><li>

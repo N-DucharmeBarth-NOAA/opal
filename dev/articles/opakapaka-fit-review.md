@@ -182,7 +182,7 @@ ms$minima[, c("minimum", "objective", "n_starts", "delta", "check_passed",
 #> 2       2  1832.412        7 0.7431127         TRUE 8.411625       0.6815881
 ```
 
-The 8 starts (the default and seven jitters) end in 2 minima. The better
+The 8 starts (the default and 7 jitters) end in 2 minima. The better
 one, with objective 1831.669, is reached from 1 of them (jitter_1); the
 other 7, including the default start, end at 1832.412. Both pass
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md).
