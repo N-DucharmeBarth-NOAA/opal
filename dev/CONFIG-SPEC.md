@@ -1209,8 +1209,9 @@ by every element the row serves (a mirrored version's slots). Bounds:
 `NULL` (so `opal_obj()` applies `get_bounds()`) when every active element's
 bounds on the engine scale are 0.2.0's `get_bounds()` values, else a data
 frame of `lower` and `upper` in active parameter order (one value per map
-level, from its first element). Random: the parameters with a row
-`random = TRUE`. Phases: the explicit form from the `phases` table when it
+level, from its first element). Random: the parameters whose estimated rows are all `random = TRUE`
+(some only: `stage_random_effects`, as 0.2.0 integrates out whole
+parameters). Phases: the explicit form from the `phases` table when it
 has rows, else the cumulative form for the parameters with a `phase` above
 1 (per element, NA where fixed), else `NULL`.
 
@@ -1278,7 +1279,7 @@ the parameter list holds them; `versions.basis` from the vector length,
 
 | 0.2.0 field | Models | Source |
 |---|---|---|
-| `priors` | B O W Y | `parameters` prior columns converted to the estimation scale: one entry per parameter with a prior other than `"none"` (entries, order and `par1`/`par2` shapes from the record when present); `index` = position in the parameter list; `lambda` from `prior_lambda` when not 1. One type per parameter: elements with `"none"` among elements with a prior (e.g. a fleet's selectivity after `form()`) take that type at the first prior element's parameters with `lambda` 0 |
+| `priors` | B O W Y | `parameters` prior columns converted to the estimation scale: one entry per parameter with a prior other than `"none"` (entries, order and `par1`/`par2` shapes from the record when present); `index` = position in the parameter list; `lambda` from `prior_lambda` when not 1. One type per parameter: elements with `"none"` among elements with a prior (e.g. a fleet's selectivity after `form()`) take that type at the first prior element's parameters with `lambda` 0 (the same objective; `opal_mcmc()`'s check for lambdas other than 1 then warns of tempering, which a lambda of 0 on an element without a prior is not) |
 | `prior_log_*_mean` | API | `prior_par1` of the parameter (read by `get_priors()`) |
 | `lambdas` | API | `likelihood.lambda`: `cpue` per index, `lf`/`wf` per fleet, `rec`, `init_rec`, `prior`, `penalty`; `settings.prior_mapped_only` |
 
@@ -1337,8 +1338,17 @@ hash of every record entry that depends on the setting, other settings
 being read from the tables each time), so the adapter recomputes what they
 change; rows this engine cannot run (fractions other than 0, per-step
 versions other than catchability, deviations, `"fixed"` selectivity,
-partitions, other spawning or recruitment) are rejected with the section
-9.5 ids.
+partitions, other spawning or recruitment, random effects on some elements
+of a 0.2.0 parameter) are rejected with the section 9.5 ids. Composition
+`form` and `length_time` and `biology_timing` are accepted: with every
+catch and observation at fraction 0, one pulse per fleet and step,
+`"catch_weighted"`, `"pulse"` and `"interpolated"` give 0.2.0's
+expectations (biology at the step start), so they are equivalent on this
+engine. Fields restored from the record are restored by name, never by
+position, and only under a hash: a verb that adds or removes a data field,
+prior or parameter leaves the others in place, and the engine-unused
+`cpue_data` columns come from the tables once the index rows, their timing
+or the catchability `version_map` change.
 
 The hashes are `rlang::hash()` of the rows. They can change with the rlang
 version or with attributes such as the type of `row.names`, so a
@@ -1487,6 +1497,7 @@ opal_config()), not {class}.").
 | `verb_form_shared` | M | `form()` on a target that uses several versions or shares one; or a shared, active other selectivity component | "form(): {quantity} of '{target}' uses versions {versions}, also used by {targets}; the change applies to each." / "form(): {quantity} version '{version}' of '{target}' is also used by {targets}; '{target}' gets its own version '{own}' with form \"none\" and they keep '{version}'." |
 | `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability) |
 | `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or, from #246, with biology())." |
+| `verb_phase_table` | M | `parameter_values(phase = )` while `phases` has rows (it replaces the `phase` column, section 5.14; #242's import writes it for explicit 0.2.0 phases) | "parameter_values(): `phase` written, but `cfg$phases` has rows and replaces the phase column; edit `cfg$phases` (or empty it) for the phases to change." |
 
 `setting()` changing `catch_method` to `"pope"` or `"continuous"` also
 issues `config_catch_method_stage` (section 9.2).

@@ -23,6 +23,12 @@ from them or changed and refitted (for example, after adding a version of
 catchability). Rows the fit does not estimate keep their values.
 }
 \details{
+Call \code{init_from()} before changing the structure the fit was
+made with (for example, before adding catchability or selectivity
+versions with \code{\link[=vary]{vary()}}): elements are placed as the fit's model places
+them, so versions added afterwards keep their own \code{init} (new versions
+copy the values of the version they come from).
+
 The list form is the one of opal 0.2.0's engine, keyed by its
 parameter names (\code{log_B0}, \code{par_sel}, ...). A form keyed by the
 parameters table's columns follows with the stage 1b engine, whose

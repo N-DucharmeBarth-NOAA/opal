@@ -525,3 +525,104 @@ test_that("verbs keep the legacy record, and their edits reach the adapter", {
   out <- quiet(.opal_adapter(edited))
   expect_equal(out$data$first_yr_catch, src$data$first_yr + 1)
 })
+
+# Second review of the rebased branch ---------------------------------------------------------
+
+test_that("the record restores list elements by name when verbs change which exist", {
+  src <- legacy_sources()$opakapaka
+  quiet <- function(expr) suppressMessages(suppressWarnings(expr))
+  # Data fields: lambdas removed, priors added.
+  d <- src$data
+  d$priors <- NULL
+  d$lambdas <- list(rec = 0.5)
+  cfg <- opal_from_legacy(d, src$calendar, src$parameters, src$map)
+  expect_identical(.opal_adapter(cfg)$data, d)
+  cfg <- quiet(weights(cfg, "recruitment", lambda = 1))
+  cfg <- quiet(priors(cfg, "B0", prior = "lognormal", par1 = exp(src$parameters$log_B0),
+                      par2 = 1))
+  out <- quiet(.opal_adapter(cfg))
+  expect_null(out$data$lambdas)
+  expect_identical(names(out$data$priors), "log_B0")
+  common <- setdiff(names(d), c("lambdas", "priors"))
+  expect_identical(out$data[common], d[common])
+  expect_true(is.finite(legacy_objective(out)$fn()))
+  # Priors: one removed, another added, the same count.
+  cfg <- legacy_config("opakapaka")
+  cfg <- quiet(priors(cfg, "B0", prior = "none"))
+  cfg <- quiet(priors(cfg, "sigma_r", prior = "lognormal", par1 = 0.6, par2 = 0.2))
+  out <- quiet(.opal_adapter(cfg))
+  expect_false("log_B0" %in% names(out$data$priors))
+  for (name in names(out$data$priors)) {
+    expect_identical(names(out$parameters)[out$data$priors[[name]]$index], name)
+  }
+  expect_identical(out$data$priors$log_sigma_r$par1, log(0.6))
+  expect_true(is.finite(legacy_objective(out)$fn()))
+})
+
+test_that("recomputed inputs keep first_yr_catch on the source's calendar years", {
+  src <- legacy_sources()$opakapaka
+  d <- src$data
+  d$first_yr <- 1949L
+  d$last_yr <- 1949 + d$n_year - 1
+  d$years <- seq(1949L, length.out = d$n_year)
+  d$first_yr_catch <- 1953L
+  cfg <- opal_from_legacy(d, src$calendar, src$parameters, src$map)
+  expect_identical(.opal_adapter(cfg)$data, d)
+  b0 <- cfg$parameters$parameter == "B0"
+  cfg$parameters$init[b0] <- cfg$parameters$init[b0] * (1 + 1e-12)
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_equal(out$data$first_yr_catch, 1953)
+  expect_identical(out$data$first_yr, d$first_yr)
+  direct <- legacy_objective(list(data = d, parameters = out$parameters, map = out$map))
+  expect_identical(legacy_objective(out)$fn(), direct$fn())
+})
+
+test_that("weights(distribution = 'multinomial') keeps an imported model runnable", {
+  src <- legacy_sources()$opakapaka
+  cfg <- suppressMessages(weights(legacy_config("opakapaka"), "length_composition",
+                                  distribution = "multinomial"))
+  expect_lt(sum(cfg$parameters$parameter == "length_comp_theta"), 3L)
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_length(out$parameters$log_lf_tau, 3L)
+  expect_true(all(is.na(out$map$log_lf_tau)))
+  # The same model, less the prior terms of the removed (fixed) dispersion
+  # elements: 0.2.0 counts priors on fixed parameters.
+  direct <- legacy_objective(src)
+  removed <- setdiff(cfg$data$fleets$fleet,
+                     cfg$parameters$target[cfg$parameters$parameter == "length_comp_theta"])
+  k <- match(removed, cfg$data$fleets$fleet)
+  pr <- src$data$priors$log_lf_tau
+  terms <- -sum(stats::dnorm(src$parameters$log_lf_tau[k], pr$par1, pr$par2, log = TRUE))
+  expect_equal(legacy_objective(out)$fn(direct$par), direct$fn(direct$par) - terms,
+               tolerance = 1e-12)
+})
+
+test_that("cpue_data's engine-unused columns follow the tables after a split", {
+  src <- legacy_sources()$opal_baseline
+  cfg <- legacy_config("opal_baseline")
+  idx <- unique(cfg$data$indices$index)
+  cfg <- suppressMessages(vary(cfg, "catchability", idx[1], by_seasons()))
+  out <- suppressMessages(suppressWarnings(.opal_adapter(cfg)))
+  cpue <- out$data$cpue_data
+  expect_identical(nrow(cpue), nrow(src$data$cpue_data))
+  expect_equal(cpue$year, 1952 + (cpue$ts - 1) %/% 4)
+  key <- paste(src$data$cpue_data$ts, src$data$cpue_data$month)
+  expect_setequal(paste(cpue$ts, cpue$month), key)
+})
+
+test_that("random effects on some elements of a 0.2.0 parameter are rejected", {
+  cfg <- legacy_config("opakapaka")
+  rd <- which(cfg$parameters$parameter == "recruitment_deviation")
+  cfg$parameters$random[rd[1]] <- TRUE
+  expect_error(suppressMessages(.opal_adapter(cfg)), class = "opal_stage_random_effects")
+  cfg$parameters$random[rd] <- TRUE
+  expect_identical(suppressMessages(.opal_adapter(cfg))$random, "rdev_y")
+})
+
+test_that("parameter_values(phase = ) says when the phases table replaces it", {
+  src <- legacy_sources()$opakapaka
+  cfg <- opal_from_legacy(src$data, src$calendar, src$parameters, src$map,
+                          phases = list(list(rdev_y = FALSE), list()))
+  expect_message(parameter_values(cfg, "B0", phase = 2L), class = "opal_verb_phase_table")
+  expect_no_message(parameter_values(legacy_config("opakapaka"), "B0", phase = 2L))
+})
