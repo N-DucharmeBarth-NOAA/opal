@@ -344,3 +344,14 @@ test_that("a start check that fails on a faulty BLAS library says so (#274)", {
                              "environment variable OPENBLAS_CORETYPE"))
   expect_false(grepl("Start from other values", conditionMessage(err), fixed = TRUE))
 })
+
+test_that("a non-finite BLAS result is a fault, not an error of the check (#274)", {
+  nan <- function(n) matrix(NaN, n, n)
+  local_mocked_bindings(.opal_blas_results = function(a, b) {
+    list(ab = nan(nrow(a)), s = nan(nrow(a)), r = nan(nrow(a)))
+  }, .package = "opal")
+  faults <- expect_no_error(opal:::.opal_blas_faulty())
+  expect_identical(faults, c(
+    "matrix product (n = 40)", "cross product (n = 40)", "Cholesky factorisation (n = 40)",
+    "matrix product (n = 120)", "cross product (n = 120)", "Cholesky factorisation (n = 120)"))
+})

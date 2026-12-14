@@ -566,25 +566,36 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # .github/scripts/check-blas.R makes the same checks. Takes well under a
 # second, and runs only when a start check has failed.
 .opal_blas_faulty <- function() {
+  # A non-finite result (NaN, NA) is a fault too, not an error of the check.
+  bad <- function(error, tol) !isTRUE(error <= tol)
   faults <- character()
   for (n in c(40L, 120L)) {
     i <- seq_len(n * n)
     a <- matrix(sin(i * 0.7) + cos(i * 0.31), n)
     b <- matrix(cos(i * 0.53) - sin(i * 0.17), n)
-    s <- crossprod(a) + diag(n)
     ab <- vapply(seq_len(n), function(j) colSums(t(a) * b[, j]), numeric(n))
     ss <- vapply(seq_len(n), function(j) colSums(a * a[, j]), numeric(n)) + diag(n)
     tol <- 1e-8 * max(abs(ss))
-    if (max(abs(a %*% b - ab)) > 1e-8 * max(abs(ab))) {
+    out <- .opal_blas_results(a, b)
+    if (bad(max(abs(out$ab - ab)), 1e-8 * max(abs(ab)))) {
       faults <- c(faults, paste0("matrix product (n = ", n, ")"))
     }
-    if (max(abs(s - ss)) > tol) faults <- c(faults, paste0("cross product (n = ", n, ")"))
-    r <- tryCatch(chol(s), error = function(e) NULL)
-    if (is.null(r) || max(abs(crossprod(r) - ss)) > tol) {
+    if (bad(max(abs(out$s - ss)), tol)) {
+      faults <- c(faults, paste0("cross product (n = ", n, ")"))
+    }
+    if (is.null(out$r) || bad(max(abs(crossprod(out$r) - ss)), tol)) {
       faults <- c(faults, paste0("Cholesky factorisation (n = ", n, ")"))
     }
   }
   faults
+}
+
+# The BLAS and LAPACK results .opal_blas_faulty() checks: a matrix product, a
+# cross product plus the identity, and its Cholesky factor (NULL if chol()
+# fails).
+.opal_blas_results <- function(a, b) {
+  s <- crossprod(a) + diag(ncol(a))
+  list(ab = a %*% b, s = s, r = tryCatch(chol(s), error = function(e) NULL))
 }
 
 # Describes a failed start attempt; `detail = TRUE` gives only the inner

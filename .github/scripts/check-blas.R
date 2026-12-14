@@ -5,6 +5,8 @@
 # Newton fail. Exits
 # with status 2 if a check fails (an R error exits with 1). Base R only: it runs before renv restores.
 # The same checks are opal's .opal_blas_faulty().
+# A non-finite result (NaN, NA) is a fault too, not an error of the script.
+bad <- function(error, tol) !isTRUE(error <= tol)
 faults <- character()
 for (n in c(40L, 120L)) {
   i <- seq_len(n * n)
@@ -15,10 +17,10 @@ for (n in c(40L, 120L)) {
   ab <- vapply(seq_len(n), function(j) colSums(t(a) * b[, j]), numeric(n))
   ss <- vapply(seq_len(n), function(j) colSums(a * a[, j]), numeric(n)) + diag(n)
   tol <- 1e-8 * max(abs(ss))
-  if (max(abs(a %*% b - ab)) > 1e-8 * max(abs(ab))) faults <- c(faults, paste0("gemm n=", n))
-  if (max(abs(s - ss)) > tol) faults <- c(faults, paste0("syrk n=", n))
+  if (bad(max(abs(a %*% b - ab)), 1e-8 * max(abs(ab)))) faults <- c(faults, paste0("gemm n=", n))
+  if (bad(max(abs(s - ss)), tol)) faults <- c(faults, paste0("syrk n=", n))
   r <- tryCatch(chol(s), error = function(e) NULL)
-  if (is.null(r) || max(abs(crossprod(r) - ss)) > tol) faults <- c(faults, paste0("chol n=", n))
+  if (is.null(r) || bad(max(abs(crossprod(r) - ss)), tol)) faults <- c(faults, paste0("chol n=", n))
 }
 libraries <- paste0("BLAS ", extSoftVersion()[["BLAS"]], ", LAPACK ", La_library())
 if (length(faults)) {
