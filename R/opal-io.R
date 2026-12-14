@@ -133,13 +133,21 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   # An object saved with an unsupported makeadfun_args value (e.g. before
   # 0.2.1, #265) cannot be read; say how to recover its configuration (#279).
   if (is.list(x)) {
-    .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(names) {
+    .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(supplied, resolved,
+                                                                   unsupported) {
+      # Abbreviated names are renamed to their full argument names first:
+      # an abbreviation that resolves only while another entry is present
+      # (int = NULL beside intern = TRUE) would be ambiguous once that entry
+      # is dropped (#279).
+      rename <- if (!identical(supplied, resolved)) {
+        paste0("names(args) <- c(", paste0("\"", resolved, "\"", collapse = ", "), "); ")
+      }
       paste0("The file cannot be read with opal_read(); recover its ",
              "configuration with readRDS(), drop ",
-             if (length(names) > 1L) "the entries" else "the entry",
+             if (length(unsupported) > 1L) "the entries" else "the entry",
              " from `makeadfun_args`, and rebuild it with opal_obj(), e.g. ",
-             "`y <- readRDS(file)$object; args <- y$makeadfun_args; ",
-             paste0("args[[\"", names, "\"]] <- NULL; ", collapse = ""),
+             "`y <- readRDS(file)$object; args <- y$makeadfun_args; ", rename,
+             paste0("args[[\"", resolved[unsupported], "\"]] <- NULL; ", collapse = ""),
              "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
              "bounds = y$bounds, control = y$control, ",
              "model = y$configuration$model, makeadfun_args = args, ",

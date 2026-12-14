@@ -1491,9 +1491,10 @@ print.opal_mcmc <- function(x, ...) {
   }, character(1), USE.NAMES = FALSE)
 }
 
-# `remedy`, a function of the unsupported entries' supplied names giving the
-# error's last sentence: by default, rebuild the object; opal_read() names how
-# to recover a file (#279).
+# `remedy`, a function giving the error's last sentence from the names as
+# supplied, the names as resolved (full argument names) and the positions of
+# the unsupported entries: by default, rebuild the object; opal_read() names
+# how to recover a file (#279).
 .opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL) {
   if (!length(makeadfun_args)) return(invisible(makeadfun_args))
   supplied <- names(makeadfun_args)
@@ -1527,7 +1528,7 @@ print.opal_mcmc <- function(x, ...) {
            paste0("Rebuild the object without ",
                   if (length(unsupported) > 1L) "them" else "it", ".")
          } else {
-           remedy(supplied[unsupported])
+           remedy(supplied, resolved, unsupported)
          },
          call. = FALSE)
   }

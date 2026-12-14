@@ -130,6 +130,19 @@ test_that("opal_read() names how to recover a file with an unsupported value (#2
   expect_identical(env$x$configuration$model, "baseline")
   expect_length(env$x$makeadfun_args, 0L)
   expect_s3_class(opal_build(env$x), "opal_obj")
+  # An abbreviation that resolves only beside the dropped entry (int is
+  # integrate while intern is present, ambiguous without it): the example
+  # renames to full names first, so the route still works (Copilot, PR 286).
+  write_old(x, list(intern = TRUE, int = NULL), file)
+  message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
+  expect_match(message, 'names(args) <- c("intern", "integrate"); args[["intern"]] <- NULL;',
+               fixed = TRUE)
+  code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+  env <- new.env()
+  env$file <- file
+  eval(parse(text = code), envir = env)
+  expect_identical(env$x$makeadfun_args, list(integrate = NULL))
+  expect_s3_class(opal_build(env$x), "opal_obj")
   # Elsewhere the message is unchanged.
   expect_error(small_opal_object_with(list(intern = TRUE)),
                "Rebuild the object without it\\.$")
