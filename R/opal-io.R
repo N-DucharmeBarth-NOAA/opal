@@ -130,6 +130,21 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     stop("Invalid or modified Opal file payload.", call. = FALSE)
   }
   x <- saved$object
+  # An object saved with an unsupported makeadfun_args value (e.g. before
+  # 0.2.1, #265) cannot be read; say how to recover its configuration (#279).
+  if (is.list(x)) {
+    .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(names) {
+      paste0("The file cannot be read with opal_read(); recover its ",
+             "configuration with readRDS(), drop ",
+             if (length(names) > 1L) "the entries" else "the entry",
+             " from `makeadfun_args`, and rebuild it with opal_obj(), e.g. ",
+             "`y <- readRDS(file)$object; args <- y$makeadfun_args; ",
+             paste0("args[[\"", names, "\"]] <- NULL; ", collapse = ""),
+             "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
+             "bounds = y$bounds, control = y$control, phases = y$phases, ",
+             "makeadfun_args = args)`.")
+    })
+  }
   validate_opal_obj(x, results = TRUE)
   migrated <- .opal_obj_migrate(x, payloads = TRUE)
   if (!identical(migrated, x)) x <- validate_opal_obj(migrated, results = TRUE)

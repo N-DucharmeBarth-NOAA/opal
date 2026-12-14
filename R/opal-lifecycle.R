@@ -141,20 +141,25 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 }
 
 # The runtime a fit is optimised and attached on (opal_fit()'s object path,
-# opal_attach_fit()). For a fitted random-effect object it is built from an
-# unfitted copy, without evaluating the configured start (#261): a fitted
-# object's runtime starts each Laplace inner optimisation from the stored fit's
-# random effects, so a refit (opal_fit(x, start = ...), opal_multistart() around
-# a fit, opal_attach_fit() on a fitted object) would solve the inner problems
-# at its new points from the old fit's random effects, which may be far from
-# theirs, and the inner solve can fail. Here the inner start is the configured
-# random effects, as for a first fit. The default start stays the fitted
-# optimum. Fixed-effect objects keep the fitted runtime: without random
-# effects an evaluation does not depend on earlier ones.
+# opal_attach_fit()), from a built `x`. For a random-effect object it is built
+# without evaluating the configured start, from an unfitted copy if `x` is
+# fitted:
+# * a fitted object's runtime starts each Laplace inner optimisation from the
+#   stored fit's random effects (#261), so a refit (opal_fit(x, start = ...),
+#   opal_multistart() around a fit, opal_attach_fit() on a fitted object)
+#   would solve the inner problems at its new points from the old fit's random
+#   effects, which may be far from theirs, and the inner solve can fail. Here
+#   the inner start is the configured random effects, as for a first fit. The
+#   default start stays the fitted optimum;
+# * for an unfitted object, opal_build() has already checked the start, so a
+#   first fit runs the start check once, not once per runtime (#279). The
+#   runtime is a newly constructed one, as after the check's reset.
+# Fixed-effect objects keep opal_rtmb(): without random effects an evaluation
+# does not depend on earlier ones, and its start check is one evaluation.
 .opal_refit_runtime <- function(x) {
-  if (is.null(x$fit$opt) || !length(x$random)) return(opal_rtmb(x, fresh = TRUE))
+  if (!length(x$random)) return(opal_rtmb(x, fresh = TRUE))
   object <- .opal_obj_make_runtime(.opal_obj_unfitted(x), check = FALSE)
-  object$par <- x$fit$opt$par
+  if (!is.null(x$fit$opt)) object$par <- x$fit$opt$par
   object
 }
 

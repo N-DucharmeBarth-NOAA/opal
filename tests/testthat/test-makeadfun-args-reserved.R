@@ -80,3 +80,32 @@ test_that("abbreviations resolve only against formals that are still open (as R 
   expect_error(small_opal_object_with(list(r = FALSE, random = "a")),
                "must not contain: random", fixed = TRUE)
 })
+
+test_that("opal_read() names how to recover a file with an unsupported value (#279)", {
+  x <- small_opal_object_with(list())
+  # A file written before such values were rejected (#265).
+  y <- unclass(x)
+  y$makeadfun_args <- list(intern = TRUE, silent.inner = FALSE)
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  saveRDS(list(format = "opal_obj", version = 1L, object = y,
+               checksum = opal:::.opal_obj_hash(y)), file)
+  err <- expect_error(opal_read(file), "cannot set intern")
+  expect_match(conditionMessage(err), paste0(
+    "The file cannot be read with opal_read\\(\\); recover its configuration ",
+    "with readRDS\\(\\), drop the entry from `makeadfun_args`, and rebuild it ",
+    "with opal_obj\\(\\)"))
+  expect_false(grepl("Rebuild the object without", conditionMessage(err), fixed = TRUE))
+  # The route in the message works.
+  y <- readRDS(file)$object
+  args <- y$makeadfun_args
+  args[["intern"]] <- NULL
+  recovered <- opal_obj(y$data, y$parameters, y$map, random = y$random,
+                        bounds = y$bounds, control = y$control, phases = y$phases,
+                        makeadfun_args = args)
+  expect_identical(recovered$makeadfun_args, list(silent.inner = FALSE))
+  expect_s3_class(opal_build(recovered), "opal_obj")
+  # Elsewhere the message is unchanged.
+  expect_error(small_opal_object_with(list(intern = TRUE)),
+               "Rebuild the object without it\\.$")
+})

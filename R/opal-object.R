@@ -405,12 +405,13 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # * fitted `x` (stored-fit branch; opal_rtmb(), opal_check(), opal_read()):
 #   evaluates the stored optimum, checks that it reproduces the stored fit,
 #   and leaves the stored state in place;
-# * unfitted `x` (opal_build(), opal_rtmb(), a first fit's runtimes): checks
-#   that the start is finite (#267) and that it matches the build, then
-#   resets the inner start to the configured random effects (#232);
-# * unfitted `x` with `check = FALSE` (.opal_refit_runtime(), #261): tapes
-#   the random-effect Hessian, so that a taping failure is reported as such,
-#   and evaluates nothing; the runtime is a newly constructed one.
+# * unfitted `x` (opal_build(), opal_rtmb()): checks that the start is
+#   finite (#267) and that it matches the build, then resets the inner start
+#   to the configured random effects (#232);
+# * unfitted `x` with `check = FALSE` (.opal_refit_runtime(): a random-effect
+#   fit's runtimes, #261, #279; .opal_jitter_centre()): tapes the
+#   random-effect Hessian, so that a taping failure is reported as such, and
+#   evaluates nothing; the runtime is a newly constructed one.
 .opal_obj_make_runtime <- function(x, silent = TRUE, check = TRUE) {
   .opal_obj_compatible(x)
   if (is.null(x$parameters) || is.null(x$map)) {
