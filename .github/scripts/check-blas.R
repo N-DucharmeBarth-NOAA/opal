@@ -1,8 +1,9 @@
 # Checks that the BLAS and LAPACK libraries R uses give correct results (#274).
-# On some hosted runners (Intel Xeon 6973P-C), Ubuntu 22.04's OpenBLAS 0.3.20
-# selects kernels that factorise positive definite matrices as indefinite and
-# multiply wrongly when threaded, which makes TMB's inner Newton fail. Exits
-# with status 1 if a check fails. Base R only: it runs before renv restores.
+# On some hosted runners (Intel Xeon 6973P-C), the kernels Ubuntu 22.04's
+# OpenBLAS 0.3.20 selects there factorise positive definite matrices as
+# indefinite and multiply wrongly when threaded, which makes TMB's inner
+# Newton fail. Exits
+# with status 2 if a check fails (an R error exits with 1). Base R only: it runs before renv restores.
 # The same checks are opal's .opal_blas_faulty().
 faults <- character()
 for (n in c(40L, 120L)) {
@@ -22,6 +23,6 @@ for (n in c(40L, 120L)) {
 libraries <- paste0("BLAS ", extSoftVersion()[["BLAS"]], ", LAPACK ", La_library())
 if (length(faults)) {
   cat("BLAS check failed (", paste(faults, collapse = ", "), "; ", libraries, ")\n", sep = "")
-  quit(status = 1)
+  quit(status = 2)
 }
 cat("BLAS check passed (", libraries, ")\n", sep = "")

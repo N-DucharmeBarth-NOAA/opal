@@ -540,8 +540,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   advice <- if (inner(first) && inner(retry)) {
     faults <- .opal_blas_faulty()
     if (length(faults)) {
+      blas <- extSoftVersion()[["BLAS"]]
       paste0("\nThe BLAS library gives wrong results on this machine (",
-             paste(faults, collapse = ", "), "; ", extSoftVersion()[["BLAS"]],
+             paste(faults, collapse = ", "), if (nzchar(blas)) paste0("; ", blas),
              "), which makes the inner optimisation fail. With OpenBLAS, set ",
              "the environment variable OPENBLAS_CORETYPE (e.g. to Haswell) ",
              "before starting R, or use another BLAS library.")
@@ -558,10 +559,10 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 
 # The BLAS and LAPACK operations that give wrong results, or character(0)
 # (#274): a matrix product, a cross product and a Cholesky factorisation, each
-# compared with a calculation that does not use BLAS. Some CPUs make some
-# OpenBLAS versions select kernels that fail these (Ubuntu 22.04's OpenBLAS
-# 0.3.20 on an Intel Xeon 6973P-C factorises positive definite matrices as
-# indefinite), and TMB's inner Newton then fails at every start. The CI's
+# compared with a calculation that does not use BLAS. On some CPUs the
+# kernels some OpenBLAS versions select fail these (on an Intel Xeon 6973P-C,
+# those of Ubuntu 22.04's OpenBLAS 0.3.20 factorise positive definite matrices
+# as indefinite), and TMB's inner Newton then fails at every start. The CI's
 # .github/scripts/check-blas.R makes the same checks. Takes well under a
 # second, and runs only when a start check has failed.
 .opal_blas_faulty <- function() {

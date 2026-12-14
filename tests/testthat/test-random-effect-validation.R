@@ -324,7 +324,9 @@ test_that("a specific gradient-side error is kept, without starting-value advice
 })
 
 test_that("a start check that fails on a faulty BLAS library says so (#274)", {
-  # This machine's BLAS is correct.
+  # This machine's BLAS is correct. Deliberately strict: on a machine with a
+  # faulty BLAS (e.g. a Xeon 6973P-C without OPENBLAS_CORETYPE) the suite
+  # should fail here, where the cause is named, as well as in the fits.
   expect_identical(opal:::.opal_blas_faulty(), character())
   x <- small_opal_object(TRUE)
   # A gradient limit no inner gradient meets stands in for the Newton dropout
