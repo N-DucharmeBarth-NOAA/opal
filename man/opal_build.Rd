@@ -14,7 +14,8 @@ opal_rtmb(x, fresh = FALSE)
 
 \item{silent}{Silence RTMB construction messages.}
 
-\item{fresh}{Build an isolated objective instead of accessing the cache.}
+\item{fresh}{Build an isolated objective instead of accessing the cache
+(which keeps a bounded number of runtimes; see \code{\link[=opal_clear_cache]{opal_clear_cache()}}).}
 }
 \value{
 \code{opal_build()} returns the updated object; \code{opal_rtmb()} returns a
@@ -30,6 +31,7 @@ Call \code{opal_build()} before requesting the runtime of an unresolved object.
 Use \code{opal_rtmb(assessment, fresh = TRUE)} for external optimisation,
 simulation, profiling, or other work that mutates RTMB state. The runtime is
 transient; save the assessment with \code{\link[=opal_save]{opal_save()}}, not the RTMB object.
+\code{opal_build()} checks an object's start once per session.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
@@ -38,6 +40,8 @@ runtime <- opal_rtmb(assessment, fresh = TRUE)
 runtime$fn(runtime$par)
 }
 \seealso{
+\code{\link[=opal_clear_cache]{opal_clear_cache()}} for the cache of runtimes.
+
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},

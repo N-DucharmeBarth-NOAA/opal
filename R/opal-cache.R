@@ -12,12 +12,28 @@
 #
 # Both caches therefore share one limit on the number of runtimes kept,
 # getOption("opal.runtime_cache_size", 4L); the least recently stored or used
-# runtime is dropped first. A dropped runtime is rebuilt when it is next needed
+# runtime is dropped first. One runtime can take two slots on the legacy
+# opal_fit paths (update_opal_fit() and opal_from_fit() store it under two
+# ids); that only lowers the effective limit there. A dropped runtime is rebuilt when it is next needed
 # (a stored fit's is rebuilt and checked against the fit). opal_clear_cache()
 # drops them all.
 
 .opal_cache_state <- new.env(parent = emptyenv())
 .opal_cache_state$order <- character()
+# Identities of unfitted objects whose start was checked (#267) in this
+# session. Never evicted (no tapes, a hash each), so that a runtime that left
+# the cache is rebuilt without checking its start again: a fit checks the
+# start once per object and session whatever the limit (#279, #270).
+.opal_cache_state$checked <- character()
+
+.opal_cache_checked <- function(id) id %in% .opal_cache_state$checked
+
+.opal_cache_record_checked <- function(id) {
+  if (!.opal_cache_checked(id)) {
+    .opal_cache_state$checked <- c(.opal_cache_state$checked, id)
+  }
+  invisible(id)
+}
 
 # The number of runtimes the caches keep.
 .opal_cache_limit <- function() {
@@ -47,17 +63,25 @@
 
 # Stores a runtime, then drops the least recently used beyond the limit.
 .opal_cache_put <- function(env, id, object) {
+  .opal_cache_limit()
   assign(id, object, envir = env)
   .opal_cache_touch(.opal_cache_key(env, id))
   .opal_cache_evict()
   invisible(object)
 }
 
-# A cached runtime, or NULL.
+# A cached runtime, or NULL. Enforces the limit too, so that a lowered limit
+# takes effect at the next cache access.
 .opal_cache_get <- function(env, id) {
-  if (!exists(id, envir = env, inherits = FALSE)) return(NULL)
+  .opal_cache_limit()
+  if (!exists(id, envir = env, inherits = FALSE)) {
+    .opal_cache_evict()
+    return(NULL)
+  }
+  object <- get(id, envir = env, inherits = FALSE)
   .opal_cache_touch(.opal_cache_key(env, id))
-  get(id, envir = env, inherits = FALSE)
+  .opal_cache_evict()
+  object
 }
 
 .opal_cache_evict <- function() {
@@ -85,11 +109,18 @@
 #' needed.
 #'
 #' The cache keeps at most `getOption("opal.runtime_cache_size", 4)`
-#' runtimes and drops the least recently used first. Set the option to a
-#' larger number (or `Inf`) to keep more, or to `0` to keep none.
+#' runtimes and drops the least recently used first, at the next cache access.
+#' Set the option to a larger number (or `Inf`) to keep more, or to `0` to
+#' keep none. Using an object whose runtime was dropped costs one rebuild
+#' (about the time of [opal_build()]). A start checked by [opal_build()] is
+#' not checked again in the same session, even after its runtime was dropped;
+#' `opal_clear_cache()` also forgets which starts were checked.
 #' @return The number of runtimes dropped, invisibly.
 #' @seealso [opal_build()], [opal_rtmb()]
 #' @examples
+#' old <- options(opal.runtime_cache_size = 8)
+#' getOption("opal.runtime_cache_size")
+#' options(old)
 #' opal_clear_cache()
 #' @export
 opal_clear_cache <- function() {
@@ -98,6 +129,7 @@ opal_clear_cache <- function() {
   rm(list = ls(.opal_obj_cache, all.names = TRUE), envir = .opal_obj_cache)
   rm(list = ls(.opal_fit_runtime_cache, all.names = TRUE), envir = .opal_fit_runtime_cache)
   .opal_cache_state$order <- character()
+  .opal_cache_state$checked <- character()
   gc(verbose = FALSE)
   invisible(n)
 }

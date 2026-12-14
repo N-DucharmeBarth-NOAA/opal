@@ -55,8 +55,9 @@ An \code{opal_obj}. Construction never optimises or samples.
 }
 \description{
 Creates an S3 object before fitting. Configuration, fitted results, and
-posterior samples remain ordinary R data. RTMB objectives are cached only
-within the current session. Explicit inputs are recommended for custom
+posterior samples remain ordinary R data. RTMB objectives are cached within
+the current session, a bounded number of them (see \code{\link[=opal_clear_cache]{opal_clear_cache()}}).
+Explicit inputs are recommended for custom
 stocks; \code{model} identifies a bundled parameter configuration when needed.
 }
 \details{

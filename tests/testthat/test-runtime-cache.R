@@ -57,3 +57,80 @@ test_that("a cache size of 0 keeps nothing, and the size is validated (#270)", {
   expect_s3_class(opal_build(small_object_at(15.3)), "opal_obj")
   expect_identical(opal_clear_cache(), 1L)
 })
+
+test_that("an invalid cache size errors before the optimisation (#270)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  b <- opal_build(small_object_at(15))
+  passes <- 0L
+  real <- opal:::.opal_optimise_passes
+  local_mocked_bindings(.opal_optimise_passes = function(...) {
+    passes <<- passes + 1L
+    real(...)
+  }, .package = "opal")
+  withr::local_options(opal.runtime_cache_size = "8")
+  expect_error(opal_fit(b, check = FALSE), "opal.runtime_cache_size")
+  expect_identical(passes, 0L)
+})
+
+test_that("evicted runtimes add no start checks (#270, #279)", {
+  count <- function(expr) {
+    real <- opal:::.opal_runtime_start_check
+    n <- 0L
+    local_mocked_bindings(.opal_runtime_start_check = function(object) {
+      n <<- n + 1L
+      real(object)
+    }, .package = "opal")
+    force(expr)
+    n
+  }
+  for (limit in c(0, 1, 4)) {
+    opal_clear_cache()
+    withr::local_options(opal.runtime_cache_size = limit)
+    x <- small_opal_object(TRUE)
+    # A first fit checks the start once.
+    expect_identical(count(fit <- opal_fit(x, check = FALSE)), 1L, label = limit)
+    built <- opal_build(x)
+    # Other objects push its runtime out of the cache (at limits 0 and 1).
+    for (b0 in c(15.1, 15.2)) opal_build(small_object_at(b0))
+    # A refit of the built object and its runtime check nothing again.
+    expect_identical(count(refit <- opal_fit(built, check = FALSE)), 0L, label = limit)
+    expect_identical(refit$fit$opt$objective, fit$fit$opt$objective)
+    expect_identical(count(opal_rtmb(built)), 0L, label = limit)
+  }
+  # opal_clear_cache() forgets the checks: the next build checks again.
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  expect_identical(count(opal_build(built)), 1L)
+})
+
+test_that("a lowered limit applies at the next cache access (#270)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  withr::local_options(opal.runtime_cache_size = 3L)
+  a <- opal_build(small_object_at(15))
+  b <- opal_build(small_object_at(15.1))
+  c <- opal_build(small_object_at(15.2))
+  expect_length(cache_ids(), 3L)
+  withr::local_options(opal.runtime_cache_size = 1L)
+  opal_rtmb(a)
+  expect_identical(cache_ids(), opal:::.opal_obj_runtime_id(a))
+})
+
+test_that("both caches share one order (#270)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  withr::local_options(opal.runtime_cache_size = 3L)
+  obj <- opal:::.opal_obj_cache
+  fit <- opal:::.opal_fit_runtime_cache
+  opal:::.opal_cache_put(obj, "a", 1)
+  opal:::.opal_cache_put(fit, "a", 2)
+  opal:::.opal_cache_put(obj, "b", 3)
+  expect_identical(opal:::.opal_cache_get(obj, "a"), 1)
+  opal:::.opal_cache_put(fit, "c", 4)
+  # fit:a was the least recently used.
+  expect_identical(sort(ls(obj)), c("a", "b"))
+  expect_identical(ls(fit), "c")
+  expect_identical(opal:::.opal_cache_state$order, c("obj:b", "obj:a", "fit:c"))
+  expect_identical(opal_clear_cache(), 3L)
+})

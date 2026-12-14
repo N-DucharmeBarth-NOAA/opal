@@ -77,6 +77,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' Use `rebuild = TRUE` to verify runtime reconstruction immediately. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
+#' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()

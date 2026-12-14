@@ -18,10 +18,17 @@ runtime and runs the garbage collector; runtimes are rebuilt when next
 needed.
 
 The cache keeps at most \code{getOption("opal.runtime_cache_size", 4)}
-runtimes and drops the least recently used first. Set the option to a
-larger number (or \code{Inf}) to keep more, or to \code{0} to keep none.
+runtimes and drops the least recently used first, at the next cache access.
+Set the option to a larger number (or \code{Inf}) to keep more, or to \code{0} to
+keep none. Using an object whose runtime was dropped costs one rebuild
+(about the time of \code{\link[=opal_build]{opal_build()}}). A start checked by \code{\link[=opal_build]{opal_build()}} is
+not checked again in the same session, even after its runtime was dropped;
+\code{opal_clear_cache()} also forgets which starts were checked.
 }
 \examples{
+old <- options(opal.runtime_cache_size = 8)
+getOption("opal.runtime_cache_size")
+options(old)
 opal_clear_cache()
 }
 \seealso{
