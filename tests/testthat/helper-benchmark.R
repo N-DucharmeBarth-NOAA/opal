@@ -625,7 +625,9 @@ benchmark_metadata <- function() {
          attempt = Sys.getenv("GITHUB_RUN_ATTEMPT"), job = Sys.getenv("GITHUB_JOB"),
          timing_profile = Sys.getenv("OPAL_BENCHMARK_TIMING_PROFILE"),
          rounds = Sys.getenv("OPAL_BENCHMARK_ROUNDS")),
-       threads = Sys.getenv(c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")),
+       threads = Sys.getenv(c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+                              # Set by setup-opal-env on a runner with a faulty BLAS (#274).
+                              "OPENBLAS_CORETYPE")),
        cpu = if (file.exists("/proc/cpuinfo")) unique(grep("^model name", readLines("/proc/cpuinfo"), value = TRUE)) else NA_character_,
        peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor; limit +20% (or tolerance if larger) against the committed baseline, tolerance same-runner",
        fit_evals_method = "Two-pass nlminb fits; Opakapaka count rows are medians over eight fixed starts; other fits use one start. Wrappers count actual calls; iterations summed across passes",
