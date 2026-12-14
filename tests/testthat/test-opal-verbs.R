@@ -352,7 +352,8 @@ test_that("form() writes the form and its default rows", {
   expected$versions$origin[i] <- "user"
   expected$parameters <- reset(rbind(expected$parameters, .opal_parameter_rows(
     "selectivity_length", "selectivity", c(0, 0, 0, 0, -9, -9), 0.25, version = "ll",
-    index = 1:6, estimate = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE), origin = "user")))
+    index = 1:6, estimate = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE),
+    lower = c(-7, -7, -7, -7, -10, -10), origin = "user")))
   # The age component was already "none": its row is rewritten as "none".
   j <- expected$versions$quantity == "selectivity_age" & expected$versions$version == "ll"
   expected$versions$origin[j] <- "user"
@@ -741,7 +742,7 @@ test_that("form() double Richards and growth forms equal the direct edit (S4)", 
     cfg$parameters[-seq_len(max(g)), ]))
   expect_identical(out, expected)
 
-  out <- form(cfg, "growth_variability", form = "sd")
+  out <- suppressMessages(form(cfg, "growth_variability", form = "sd"))
   expected <- cfg
   expected$versions$form[expected$versions$quantity == "growth_variability"] <- "sd"
   expected$parameters <- reset(rbind(cfg$parameters,
@@ -868,4 +869,74 @@ test_that("form(\"fixed\") on length selectivity writes selectivity_at_length ro
   expect_identical(out, expected)
   expect_identical(.opal_parameter_spec_get("selectivity_at_length")$quantity,
                    "selectivity_length")
+})
+
+# Copilot review of PR #282 -----------------------------------------------------------
+
+growth_config <- function(dt) {
+  cfg <- verb_config(dt = dt)
+  cfg$versions <- reset(rbind(cfg$versions, data.frame(
+    quantity = c("growth", "growth_variability"), version = "base",
+    form = c("von_bertalanffy", "cv"), basis = NA_character_, deviation = "none",
+    effect = "fixed", origin = "user")))
+  cfg$version_map <- reset(rbind(cfg$version_map, data.frame(
+    quantity = c("growth", "growth_variability"), target = NA_character_, step = NA_integer_,
+    group = "all", version = "base", origin = "user")))
+  rows <- function(quantity, parameter, init) {
+    .opal_parameter_rows(quantity, parameter, init, dt, version = "base", origin = "user")
+  }
+  cfg$parameters <- reset(rbind(
+    cfg$parameters, rows("growth", "growth_L1", 20), rows("growth", "growth_L2", 100),
+    rows("growth", "growth_k", 0.3), rows("growth_variability", "growth_cv_1", 0.1),
+    rows("growth_variability", "growth_cv_2", 0.08)))
+  cfg
+}
+
+test_that("form() switches off the other component for every fleet sharing the version", {
+  cfg <- verb_config()
+  m <- vary(cfg, "selectivity_age", "ps", by = by_mirror("ll"))
+  f <- suppressMessages(form(m, "selectivity_age", "ps", "logistic"))
+  v <- f$versions
+  form_of <- function(q, fleet) {
+    vm <- f$version_map
+    version <- vm$version[vm$quantity == q & vm$target == fleet]
+    v$form[v$quantity == q & v$version == version]
+  }
+  for (fleet in c("ll", "ps")) {
+    expect_identical(form_of("selectivity_age", fleet), "logistic")
+    expect_identical(form_of("selectivity_length", fleet), "none")
+  }
+})
+
+test_that("form() double normal starts lie inside their bounds", {
+  out <- form(verb_config(), "selectivity_length", "ll", "double_normal")
+  p <- out$parameters[out$parameters$parameter == "selectivity", ]
+  expect_true(all(p$init >= p$lower & p$init <= p$upper))
+  expect_identical(p$lower, c(-7, -7, -7, -7, -10, -10))
+  expect_identical(p$upper, rep(7, 6))
+})
+
+test_that("form() with the current growth form resets the form's own rows", {
+  rich <- form(growth_config(1), "growth", form = "richards")
+  edited <- parameter_values(rich, "growth_richards_b", init = 2)
+  edited <- priors(edited, "growth_richards_b", prior = "normal", par1 = 2, par2 = 0.5)
+  expect_message(back <- form(edited, "growth", form = "richards"),
+                 class = "opal_verb_form_reset")
+  expect_identical(back, rich)
+})
+
+test_that("form() reads growth-variability inputs from each version's own rows", {
+  cfg <- growth_config(0.25)
+  cfg <- vary(cfg, "growth_variability", by = by_seasons())
+  cfg <- parameter_values(cfg, "growth_cv_1", version = "base_s2", init = 0.2)
+  out <- suppressMessages(form(cfg, "growth_variability", form = "sd"))
+  p <- out$parameters[out$parameters$parameter == "growth_sd_1", ]
+  expect_identical(p$version, paste0("base_s", 1:4))
+  expect_identical(p$init, c(0.1, 0.2, 0.1, 0.1) * 20)
+})
+
+test_that("partition() rejects level names that give the same partition name", {
+  cfg <- verb_config()
+  expect_error(partition(cfg, areas = c("north_east", "north"), morphs = c("small", "east_small")),
+               class = "opal_verb_value")
 })

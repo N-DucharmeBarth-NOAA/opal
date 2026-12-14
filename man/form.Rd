@@ -45,13 +45,14 @@ defaults:
 \itemize{
 \item selectivity (\code{selectivity_length}, \code{selectivity_age}): \code{selectivity},
 \code{index} 1-6 (the engine's slots), \code{init} 0 (double normal: slots 5-6
-at -9), estimated: logistic slots 1-2, double normal 1-4, double
+at -9, with bounds -10 to 7 so the start is inside), estimated: logistic slots 1-2, double normal 1-4, double
 Richards 1, 2, 4 and 5; \code{"fixed"} (values given): one
 \code{selectivity_at_age} row per age class (setting \code{n_age}), or one
 \code{selectivity_at_length} row per model length bin (the length grid),
 \code{init} 1, fixed, when that setting exists; \code{"none"}: no rows. A form other than \code{"none"}
-also sets the target's other selectivity component to \code{"none"} and
-removes its rows (stage 1a runs one component per fleet). When that
+also sets the other selectivity component to \code{"none"}, and removes
+its rows, for the target and every fleet sharing the changed version
+(stage 1a runs one component per fleet). When that
 component's version is active and shared with other fleets (a
 mirror), the shared version is not changed: the target gets its own
 version (named after it, form \code{"none"}) in its \code{version_map} rows,
@@ -61,7 +62,9 @@ with a message;
 \item growth and growth variability: the rows every form shares are kept;
 the parameters only the old form uses are removed, and the new form's
 are added with opal 0.2.0's starting rules where the rows they derive
-from exist (Richards \code{growth_richards_b} 1; cessation \code{growth_L0} =
+from exist, read from the version's own rows (a growth-variability
+version reads growth from the growth version of the same name, else
+the only one in use) (Richards \code{growth_richards_b} 1; cessation \code{growth_L0} =
 \code{growth_L1}, \code{growth_rmax} = (L2 - L1) / (A2 - A1), \code{growth_k_cessation}
 1 per step, \code{growth_t50} the midpoint of the ages; SD at the reference
 lengths from the CVs). Parameters it cannot derive are named in a
@@ -72,10 +75,13 @@ basis is unchanged, removed (with a message) when it changes;
 }
 }
 
-\code{form()} with the form a version already has resets its parameter rows
-to the form's defaults (with a message): it is the way back to the
-defaults, and it discards values set with \code{\link[=parameter_values]{parameter_values()}} or
-\code{\link[=priors]{priors()}}.
+\code{form()} with the form a version already has resets its form's rows to
+the defaults (with a message): all rows for selectivity and
+catchability, the form's own parameters for growth and growth
+variability (e.g. \code{growth_richards_b}; the rows every form shares are
+kept). It is the way back to the defaults, and it discards values set
+with \code{\link[=parameter_values]{parameter_values()}} or \code{\link[=priors]{priors()}} on those rows. Other quantities
+keep their rows.
 
 Starting values derived from the data come later (#246). Forms the engine
 does not run yet (fixed selectivity, two active selectivity components,

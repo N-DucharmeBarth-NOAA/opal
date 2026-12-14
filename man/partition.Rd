@@ -30,7 +30,9 @@ that tables can address "all females" or "the north area".
 \itemize{
 \item \code{partitions}: replaced by one row per combination, named by its levels
 joined with \code{"_"} (e.g. \code{"female_north"}); with no levels, the single
-partition \code{"all"}.
+partition \code{"all"}. Level names that give the same partition name
+(e.g. areas \code{"north_east"} and \code{"north"} with morphs \code{"small"} and
+\code{"east_small"}) are an error.
 \item \code{partition_groups}: replaced by group \code{"all"} (every partition) and one
 group per level, named by the level (e.g. \code{"female"}, \code{"north"}),
 holding the partitions with that level.

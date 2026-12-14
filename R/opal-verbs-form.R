@@ -17,7 +17,9 @@
 # through .opal_form_defaults().
 .opal_selectivity_forms <- list(
   logistic = list(init = rep(0, 6), estimate = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)),
-  double_normal = list(init = c(0, 0, 0, 0, -9, -9),
+  # Slots 5-6 are fixed at -9, below the registry's -7: their bounds are
+  # -10 to 7 so the start lies inside (the estimated slots keep -7 to 7).
+  double_normal = list(init = c(0, 0, 0, 0, -9, -9), lower = c(-7, -7, -7, -7, -10, -10),
                        estimate = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE)),
   double_richards = list(init = rep(0, 6), estimate = c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE)))
 
@@ -45,13 +47,14 @@
 #'   defaults:
 #'   * selectivity (`selectivity_length`, `selectivity_age`): `selectivity`,
 #'     `index` 1-6 (the engine's slots), `init` 0 (double normal: slots 5-6
-#'     at -9), estimated: logistic slots 1-2, double normal 1-4, double
+#'     at -9, with bounds -10 to 7 so the start is inside), estimated: logistic slots 1-2, double normal 1-4, double
 #'     Richards 1, 2, 4 and 5; `"fixed"` (values given): one
 #'     `selectivity_at_age` row per age class (setting `n_age`), or one
 #'     `selectivity_at_length` row per model length bin (the length grid),
 #'     `init` 1, fixed, when that setting exists; `"none"`: no rows. A form other than `"none"`
-#'     also sets the target's other selectivity component to `"none"` and
-#'     removes its rows (stage 1a runs one component per fleet). When that
+#'     also sets the other selectivity component to `"none"`, and removes
+#'     its rows, for the target and every fleet sharing the changed version
+#'     (stage 1a runs one component per fleet). When that
 #'     component's version is active and shared with other fleets (a
 #'     mirror), the shared version is not changed: the target gets its own
 #'     version (named after it, form `"none"`) in its `version_map` rows,
@@ -61,7 +64,9 @@
 #'   * growth and growth variability: the rows every form shares are kept;
 #'     the parameters only the old form uses are removed, and the new form's
 #'     are added with opal 0.2.0's starting rules where the rows they derive
-#'     from exist (Richards `growth_richards_b` 1; cessation `growth_L0` =
+#'     from exist, read from the version's own rows (a growth-variability
+#'     version reads growth from the growth version of the same name, else
+#'     the only one in use) (Richards `growth_richards_b` 1; cessation `growth_L0` =
 #'     `growth_L1`, `growth_rmax` = (L2 - L1) / (A2 - A1), `growth_k_cessation`
 #'     1 per step, `growth_t50` the midpoint of the ages; SD at the reference
 #'     lengths from the CVs). Parameters it cannot derive are named in a
@@ -70,10 +75,13 @@
 #'     basis is unchanged, removed (with a message) when it changes;
 #'   * other forms: rows kept.
 #'
-#' `form()` with the form a version already has resets its parameter rows
-#' to the form's defaults (with a message): it is the way back to the
-#' defaults, and it discards values set with [parameter_values()] or
-#' [priors()].
+#' `form()` with the form a version already has resets its form's rows to
+#' the defaults (with a message): all rows for selectivity and
+#' catchability, the form's own parameters for growth and growth
+#' variability (e.g. `growth_richards_b`; the rows every form shares are
+#' kept). It is the way back to the defaults, and it discards values set
+#' with [parameter_values()] or [priors()] on those rows. Other quantities
+#' keep their rows.
 #'
 #' Starting values derived from the data come later (#246). Forms the engine
 #' does not run yet (fixed selectivity, two active selectivity components,
@@ -144,7 +152,11 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     v <- cfg$versions
     unchanged <- versions[v$form[match(paste(quantity, versions),
                                        paste(v$quantity, v$version))] == new_form]
-    if (length(unchanged)) {
+    # Only these quantities have form-specific default rows to reset; the
+    # others keep their rows.
+    resets <- quantity %in% c("selectivity_length", "selectivity_age", "catchability",
+                              names(.opal_form_parameters))
+    if (length(unchanged) && resets) {
       .opal_inform("verb_form_reset", sprintf(
         "%s(): %s %s '%s' already %s form \"%s\"; %s parameter rows are reset to the form's defaults.",
         verb, quantity, if (length(unchanged) == 1L) "version" else "versions",
@@ -154,10 +166,15 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     for (version in versions) {
       cfg <- .opal_set_form(cfg, quantity, version, new_form, basis, verb)
     }
-    # One selectivity component per fleet in stage 1a.
+    # One selectivity component per fleet in stage 1a: for every fleet that
+    # uses a changed version (the target, and fleets mirroring it).
     if (quantity %in% c("selectivity_length", "selectivity_age") && new_form != "none") {
       other <- setdiff(c("selectivity_length", "selectivity_age"), quantity)
-      cfg <- .opal_switch_off(cfg, other, t, verb)
+      m <- cfg$version_map
+      users <- unique(m$target[m$quantity == quantity & m$version %in% versions])
+      for (u in c(t, setdiff(users[!is.na(users)], t))) {
+        cfg <- .opal_switch_off(cfg, other, u, verb)
+      }
     }
   }
   cfg
@@ -297,7 +314,8 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     }
     s <- .opal_selectivity_forms[[form]]
     return(.opal_parameter_rows(quantity, "selectivity", s$init, dt, version = version,
-                                index = 1:6, estimate = s$estimate, origin = "user"))
+                                index = 1:6, estimate = s$estimate, lower = s$lower,
+                                origin = "user"))
   }
   if (quantity == "catchability") {
     if (form == "analytic") return(none)
@@ -306,15 +324,26 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   }
   if (quantity %in% names(.opal_form_parameters)) {
     specific <- .opal_form_parameters[[quantity]]
-    keep <- old[!(old$parameter %in% setdiff(unlist(specific), specific[[form]])), , drop = FALSE]
+    # Every form-specific row is rewritten (a reset when the form is
+    # unchanged); the rows all forms share are kept.
+    keep <- old[!(old$parameter %in% unlist(specific)), , drop = FALSE]
     keep$origin <- rep("user", nrow(keep))
-    add <- setdiff(specific[[form]], keep$parameter)
+    add <- specific[[form]]
     if (!length(add)) return(keep)
-    value <- function(parameter) {
-      i <- which(cfg$parameters$quantity %in% c("growth", "growth_variability") &
-                   cfg$parameters$parameter == parameter)
-      if (length(i)) cfg$parameters$init[i[1]] else NA_real_
+    # Inputs: this version's own rows; growth inputs of a growth-variability
+    # version from the growth version that applies with it (the one of the
+    # same name, else the only one in use).
+    growth_version <- if (quantity == "growth") version else
+      .opal_matching_version(cfg, "growth", version)
+    growth_rows <- if (quantity == "growth") old else
+      cfg$parameters[cfg$parameters$quantity == "growth" &
+                       cfg$parameters$version %in% growth_version, , drop = FALSE]
+    pick <- function(rows, parameter) {
+      i <- which(rows$parameter == parameter)
+      if (length(i)) rows$init[i[1]] else NA_real_
     }
+    value <- function(parameter) pick(growth_rows, parameter)
+    own <- function(parameter) pick(old, parameter)
     L1 <- value("growth_L1")
     L2 <- value("growth_L2")
     A1 <- value("growth_ref_age_1")
@@ -324,16 +353,18 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     if (is.na(offset)) offset <- 0
     # Under cessation the SD's reference lengths are the curve's at A1 and A2
     # (get_parameters()), which the rows do not give.
-    cessation <- any(cfg$versions$quantity == "growth" & cfg$versions$form == "cessation")
-    ref <- if (cessation) c(NA_real_, NA_real_) else c(L1, L2)
+    v <- cfg$versions
+    cessation <- any(v$quantity == "growth" & v$version %in% growth_version &
+                       v$form == "cessation")
+    ref <- if (cessation || !length(growth_version)) c(NA_real_, NA_real_) else c(L1, L2)
     starts <- list(
       growth_richards_b = 1,
       growth_L0 = L1,
       growth_rmax = if (!is.na(A2 - A1) && A2 > A1) (L2 - L1) / (A2 - A1) else NA_real_,
       growth_k_cessation = 1 / dt,
       growth_t50 = if (is.null(n_age)) NA_real_ else (1 + n_age) / 2 * dt + offset,
-      growth_sd_1 = value("growth_cv_1") * ref[1],
-      growth_sd_2 = value("growth_cv_2") * ref[2])
+      growth_sd_1 = own("growth_cv_1") * ref[1],
+      growth_sd_2 = own("growth_cv_2") * ref[2])
     # 0.2.0's get_map(): cessation parameters estimated, the others fixed.
     estimated <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")
     rows <- list(keep)
@@ -359,4 +390,15 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   }
   old$origin <- rep("user", nrow(old))
   old
+}
+
+# The version of `quantity` that applies with version `version` of another
+# quantity: the one of the same name, else the only one in use; character()
+# when neither exists.
+.opal_matching_version <- function(cfg, quantity, version) {
+  vm <- cfg$version_map
+  used <- unique(vm$version[vm$quantity == quantity])
+  if (version %in% used) return(version)
+  if (length(used) == 1L) return(used)
+  character()
 }

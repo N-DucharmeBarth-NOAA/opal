@@ -1129,7 +1129,9 @@ initial_state <- function(cfg, method = "equilibrium", initial_f = NULL, deviati
 #' **Rows written** (origin `"user"`):
 #' * `partitions`: replaced by one row per combination, named by its levels
 #'   joined with `"_"` (e.g. `"female_north"`); with no levels, the single
-#'   partition `"all"`.
+#'   partition `"all"`. Level names that give the same partition name
+#'   (e.g. areas `"north_east"` and `"north"` with morphs `"small"` and
+#'   `"east_small"`) are an error.
 #' * `partition_groups`: replaced by group `"all"` (every partition) and one
 #'   group per level, named by the level (e.g. `"female"`, `"north"`),
 #'   holding the partitions with that level.
@@ -1188,6 +1190,13 @@ partition <- function(cfg, sex = NULL, areas = NULL, morphs = NULL) {
     paste(r[!is.na(r)], collapse = "_")
   })
   name <- unname(name)
+  # Names join the levels with "_", so distinct combinations can collide
+  # (areas "north_east" and "north" with morphs "small" and "east_small").
+  if (anyDuplicated(name)) {
+    .opal_verb_value(verb, "sex, areas and morphs", sprintf(
+      "levels whose combinations give distinct partition names; '%s' arises twice (levels are joined with \"_\")",
+      name[duplicated(name)][1]))
+  }
   cfg$partitions <- .opal_data_frame(list(
     partition = name, sex = grid$sex, area = grid$area, morph = grid$morph,
     natal_origin = rep(NA_character_, n), origin = rep("user", n)), n)
