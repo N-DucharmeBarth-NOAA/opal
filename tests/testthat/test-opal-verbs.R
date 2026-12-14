@@ -354,9 +354,7 @@ test_that("form() writes the form and its default rows", {
     "selectivity_length", "selectivity", c(0, 0, 0, 0, -9, -9), 0.25, version = "ll",
     index = 1:6, estimate = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE),
     lower = c(-7, -7, -7, -7, -10, -10), origin = "user")))
-  # The age component was already "none": its row is rewritten as "none".
-  j <- expected$versions$quantity == "selectivity_age" & expected$versions$version == "ll"
-  expected$versions$origin[j] <- "user"
+  # The age component was already "none": it is left unchanged.
   expect_identical(out, expected)
 
   # Switching to age-based selectivity turns the length component off.
@@ -696,7 +694,7 @@ test_that("form() double Richards and growth forms equal the direct edit (S4)", 
   expected <- cfg
   i <- expected$versions$version == "ll"
   expected$versions$form[i] <- c("double_richards", "none")
-  expected$versions$origin[i] <- "user"
+  expected$versions$origin[i] <- c("user", "default")
   sel <- cfg$parameters[rep(1L, 6), ]
   sel$quantity <- "selectivity_length"
   sel$parameter <- "selectivity"
@@ -840,7 +838,9 @@ test_that("summary() counts random effects separately (N4)", {
 
 test_that("form() with an unchanged form says the rows are reset (N8)", {
   cfg <- verb_config()
-  expect_message(form(cfg, "selectivity_length", "ll", "logistic"),
+  # The default version has no rows: nothing to reset, no message (review 2, N2).
+  expect_no_message(first <- form(cfg, "selectivity_length", "ll", "logistic"))
+  expect_message(form(first, "selectivity_length", "ll", "logistic"),
                  class = "opal_verb_form_reset")
   expect_no_message(form(cfg, "selectivity_length", "ll", "double_normal"))
 })
@@ -851,7 +851,7 @@ test_that("form(\"fixed\") on length selectivity writes selectivity_at_length ro
   expected <- cfg
   i <- expected$versions$version == "ll"
   expected$versions$form[i] <- c("fixed", "none")
-  expected$versions$origin[i] <- "user"
+  expected$versions$origin[i] <- c("user", "default")
   n_bin <- setting(cfg, "length_bin_count")
   expect_identical(n_bin, 3L)
   rows <- cfg$parameters[rep(1L, n_bin), ]
@@ -939,4 +939,99 @@ test_that("partition() rejects level names that give the same partition name", {
   cfg <- verb_config()
   expect_error(partition(cfg, areas = c("north_east", "north"), morphs = c("small", "east_small")),
                class = "opal_verb_value")
+})
+
+# Review of the Copilot fixes (review 2) -------------------------------------------------
+
+test_that("by_mirror() keeps one active selectivity component, in both orders (S1)", {
+  cfg <- verb_config()
+  active <- function(x, fleet) {
+    vm <- x$version_map
+    v <- x$versions
+    vapply(c("selectivity_length", "selectivity_age"), function(q) {
+      version <- vm$version[vm$quantity == q & vm$target == fleet]
+      v$form[v$quantity == q & v$version == version] != "none"
+    }, logical(1))
+  }
+  # ll age-based; ps (length logistic) mirrors ll's age selectivity.
+  a <- suppressMessages(form(cfg, "selectivity_age", "ll", "logistic"))
+  b <- vary(a, "selectivity_age", "ps", by = by_mirror("ll"))
+  expect_identical(unname(active(b, "ps")), c(FALSE, TRUE))
+  expect_identical(unname(active(b, "ll")), c(FALSE, TRUE))
+  # Reverse: ps age-based; ps then mirrors ll's (active) length selectivity.
+  c1 <- suppressMessages(form(cfg, "selectivity_age", "ps", "logistic"))
+  d <- vary(c1, "selectivity_length", "ps", by = by_mirror("ll"))
+  expect_identical(unname(active(d, "ps")), c(TRUE, FALSE))
+  expect_identical(unname(active(d, "ll")), c(TRUE, FALSE))
+  # Direct edit for the first order.
+  expected <- a
+  vm <- expected$version_map
+  k <- vm$quantity == "selectivity_age" & vm$target == "ps"
+  vm$version[k] <- "ll"
+  vm$origin[k] <- "user"
+  expected$version_map <- vm
+  v <- expected$versions
+  v <- v[!(v$quantity == "selectivity_age" & v$version == "ps"), ]
+  j <- v$quantity == "selectivity_length" & v$version == "ps"
+  v$form[j] <- "none"
+  v$origin[j] <- "user"
+  expected$versions <- reset(v)
+  expect_identical(b, expected)
+})
+
+test_that("a same-form growth reset keeps form rows that have no default (S2)", {
+  g <- growth_config(1)
+  c1 <- suppressMessages(form(g, "growth", form = "cessation"))
+  expect_false(any(c1$parameters$parameter == "growth_t50"))
+  c1$parameters <- reset(rbind(c1$parameters, .opal_parameter_rows(
+    "growth", "growth_t50", 4, 1, version = "base", estimate = TRUE, origin = "user")))
+  expect_message(c2 <- withCallingHandlers(
+    form(c1, "growth", form = "cessation"),
+    opal_verb_form_values = function(m) invokeRestart("muffleMessage")),
+    class = "opal_verb_form_reset")
+  t50 <- c2$parameters[c2$parameters$parameter == "growth_t50", ]
+  expect_identical(t50$init, 4)
+})
+
+test_that("form() over a mirror sets a shared version once, without a reset message (N1)", {
+  cfg <- vary(verb_config(), "selectivity_length", "ps", by = by_mirror("ll"))
+  cfg <- suppressMessages(form(cfg, "selectivity_length", "ll", "logistic"))
+  expect_no_condition(out <- withCallingHandlers(
+    form(cfg, "selectivity_length", form = "double_normal"),
+    opal_verb_form_shared = function(m) invokeRestart("muffleMessage")))
+  expect_identical(sum(out$parameters$version %in% "ll"), 6L)
+})
+
+test_that("verb_form_reset only when rows are reset (N2, N3)", {
+  g <- growth_config(1)
+  expect_no_message(form(g, "growth", form = "von_bertalanffy"))
+  expect_no_message(form(g, "growth_variability", form = "cv"))
+  m <- form(verb_config(), "natural_mortality", form = "vector", basis = "age")
+  m$parameters <- reset(rbind(m$parameters, .opal_parameter_rows(
+    "natural_mortality", "natural_mortality", c(0.4, 0.3), 0.25, version = "base",
+    index = 1:2, origin = "user")))
+  expect_no_message(kept <- form(m, "natural_mortality", form = "vector"))
+  expect_identical(kept$parameters$init[kept$parameters$quantity == "natural_mortality"],
+                   c(0.4, 0.3))
+})
+
+test_that("growth inputs pair seasonal versions by name; cessation is per version (N3)", {
+  g <- growth_config(0.25)
+  g <- vary(g, "growth", by = by_seasons())
+  g <- vary(g, "growth_variability", by = by_seasons())
+  g <- parameter_values(g, "growth_L1", version = "base_s3", init = 30)
+  out <- suppressMessages(form(g, "growth_variability", form = "sd"))
+  p <- out$parameters[out$parameters$parameter == "growth_sd_1", ]
+  expect_identical(p$version, paste0("base_s", 1:4))
+  expect_identical(p$init, c(20, 20, 30, 20) * 0.1)
+  # One cessation growth version: only its variability version lacks SD starts.
+  h <- g
+  h$versions$form[h$versions$quantity == "growth" & h$versions$version == "base_s2"] <-
+    "cessation"
+  expect_message(out <- withCallingHandlers(
+    form(h, "growth_variability", form = "sd"),
+    opal_verb_form_shared = function(m) invokeRestart("muffleMessage")),
+    class = "opal_verb_form_values")
+  p <- out$parameters[out$parameters$parameter == "growth_sd_1", ]
+  expect_identical(p$version, paste0("base_s", c(1, 3, 4)))
 })

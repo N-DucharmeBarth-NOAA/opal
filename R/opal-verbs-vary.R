@@ -128,7 +128,9 @@ print.opal_by <- function(x, ...) {
 #'   group-`"all"` rows stay as the default for other partitions.
 #' * `by_mirror(of)`: the target's rows are replaced by copies of `of`'s rows
 #'   (every group and step), so both use the same versions; the target's own
-#'   versions are removed when nothing else uses them.
+#'   versions are removed when nothing else uses them. For selectivity, when
+#'   the mirrored version is active the target's other component is switched
+#'   off, as [form()] does (stage 1a runs one component per fleet).
 #' * `by_devs(type, years, effect)`: `deviation` and `effect` of every version
 #'   the target uses, and per version `<quantity>_deviation` rows (one per
 #'   step in `years`, `index` = step, `init` 0, estimated, `random` =
@@ -258,7 +260,9 @@ vary <- function(cfg, quantity, target = NULL, by) {
     new$origin <- rep("user", nrow(new))
     row.names(new) <- NULL
     cfg$version_map <- .opal_replace_rows(vm, mine, new)
-    return(.opal_drop_unused_versions(cfg, quantity, unique(rows$version)))
+    cfg <- .opal_drop_unused_versions(cfg, quantity, unique(rows$version))
+    # One active selectivity component per fleet in stage 1a.
+    return(.opal_stage1a_one_component(cfg, quantity, target, verb))
   }
 
   if (by$type == "partitions") {

@@ -51,7 +51,9 @@ for those groups are replaced by one row per group (\code{step = NA}). The
 group-\code{"all"} rows stay as the default for other partitions.
 \item \code{by_mirror(of)}: the target's rows are replaced by copies of \code{of}'s rows
 (every group and step), so both use the same versions; the target's own
-versions are removed when nothing else uses them.
+versions are removed when nothing else uses them. For selectivity, when
+the mirrored version is active the target's other component is switched
+off, as \code{\link[=form]{form()}} does (stage 1a runs one component per fleet).
 \item \code{by_devs(type, years, effect)}: \code{deviation} and \code{effect} of every version
 the target uses, and per version \verb{<quantity>_deviation} rows (one per
 step in \code{years}, \code{index} = step, \code{init} 0, estimated, \code{random} =

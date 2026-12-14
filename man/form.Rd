@@ -50,9 +50,10 @@ Richards 1, 2, 4 and 5; \code{"fixed"} (values given): one
 \code{selectivity_at_age} row per age class (setting \code{n_age}), or one
 \code{selectivity_at_length} row per model length bin (the length grid),
 \code{init} 1, fixed, when that setting exists; \code{"none"}: no rows. A form other than \code{"none"}
-also sets the other selectivity component to \code{"none"}, and removes
-its rows, for the target and every fleet sharing the changed version
-(stage 1a runs one component per fleet). When that
+also sets the other selectivity component to \code{"none"} (when it is
+active), and removes its rows, for the target and every fleet sharing
+the changed version (stage 1a runs one component per fleet; the same
+rule applies after \code{\link[=vary]{vary()}} with \code{\link[=by_mirror]{by_mirror()}}). When that
 component's version is active and shared with other fleets (a
 mirror), the shared version is not changed: the target gets its own
 version (named after it, form \code{"none"}) in its \code{version_map} rows,
@@ -76,12 +77,18 @@ basis is unchanged, removed (with a message) when it changes;
 }
 
 \code{form()} with the form a version already has resets its form's rows to
-the defaults (with a message): all rows for selectivity and
-catchability, the form's own parameters for growth and growth
-variability (e.g. \code{growth_richards_b}; the rows every form shares are
-kept). It is the way back to the defaults, and it discards values set
-with \code{\link[=parameter_values]{parameter_values()}} or \code{\link[=priors]{priors()}} on those rows. Other quantities
-keep their rows.
+the defaults (with a message when there are rows to reset): all rows for
+selectivity and catchability, the form's own parameters for growth and
+growth variability (e.g. \code{growth_richards_b}; the rows every form shares
+are kept, and so are form rows that have no default, such as
+\code{growth_t50} without \code{n_age}). It is the way back to the defaults, and it
+discards values set with \code{\link[=parameter_values]{parameter_values()}} or \code{\link[=priors]{priors()}} on the reset
+rows. Other quantities keep their rows.
+
+A fleet that mirrors another (\code{\link[=by_mirror]{by_mirror()}}) shares its versions, so
+\code{form()} on it changes the mirrored fleet too (with a message). To change
+one fleet only, end the mirror first by giving it its own version in
+\code{cfg$version_map} (and \code{cfg$versions}).
 
 Starting values derived from the data come later (#246). Forms the engine
 does not run yet (fixed selectivity, two active selectivity components,
