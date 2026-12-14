@@ -54,6 +54,9 @@ given, one row.
 }
 }
 
+Each argument replaces all rows of its parameter: \code{initial_f = c(ps = 0.2)} leaves one \code{initial_f} row, for \code{ps}, and removes the other
+fisheries' rows (give every fishery to keep them).
+
 Rows are fixed (\code{estimate = FALSE}, as opal 0.2.0's \code{\link[=get_map]{get_map()}}); use
 \code{\link[=parameter_values]{parameter_values()}} to estimate them. Only \code{"equilibrium"} runs on this
 version of the engine; other methods are kept and \code{opal_setup()} (#243) reports

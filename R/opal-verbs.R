@@ -334,7 +334,13 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
         tm <- .opal_replace_rows(tm, mine & is.na(tm$year), new, after)
         if (any(split <- tm$process == "catch" & !is.na(tm$target) & tm$target == t &
                 !is.na(tm$year))) {
+          # One part per data row and step (summing the shares of earlier
+          # pulses), then one row per new pulse.
           old <- tm[split, , drop = FALSE]
+          part <- paste(old$year, old$month, old$season, old$step, sep = "\r")
+          total <- as.vector(rowsum(old$share, part, reorder = FALSE))
+          old <- old[!duplicated(part), , drop = FALSE]
+          old$share <- total
           rows <- old[rep(seq_len(nrow(old)), each = k), , drop = FALSE]
           rows$fraction <- rep(fraction, nrow(old))
           rows$fraction_end <- rep(fraction_end, nrow(old))
@@ -479,10 +485,15 @@ recruitment <- function(cfg, pool = "stock", delay = 0L, fraction = NULL, group 
 #' * `spawning`: the row of (`group`, `pool`), replaced or added.
 #' * `timing`: with `fraction`, the pool's spawning rows are replaced by one
 #'   row with `step = NA` (as [timing()]).
+#' * `timing`: for a pool new to `cfg$spawning` without `fraction` and with
+#'   no spawning rows, one row with `fraction = 1` (the step boundary after
+#'   ageing, as `opal_config()`'s pool).
 #' * `versions`, `version_map`: for a pool new to `cfg$spawning`, its
 #'   stock-recruit version (named after the pool, form `"beverton_holt"`) and
-#'   one `version_map` row (every step, group `"all"`). Give the new pool a
-#'   settlement row with [recruitment()].
+#'   one `version_map` row (every step, group `"all"`).
+#'
+#' A new pool also needs a settlement row: call [recruitment()] for it, or
+#' `opal_setup()` (#243) reports the pool (`setup_reference`).
 #'
 #' The shares of a group sum to 1 over pools; `opal_setup()` (#243) checks them.
 #' Several pools and spawning fractions other than 1 run from stage 7.
@@ -540,6 +551,12 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
         .opal_last_row(vm$quantity == "stock_recruit"))
     }
   }
+  # A new pool without spawning timing spawns at the step boundary after
+  # ageing (f = 1), as opal_config()'s default pool.
+  if (is.null(fraction) && new_pool &&
+      !any(cfg$timing$process == "spawning" & cfg$timing$target %in% pool)) {
+    fraction <- 1
+  }
   if (!is.null(fraction)) cfg <- timing(cfg, "spawning", pool, fraction)
   cfg
 }
@@ -563,8 +580,13 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   parameter (`"dirichlet"`, `"dirichlet_multinomial"`) adds the fleet's
 #'   `composition_dispersion` row (`length_comp_theta` or
 #'   `weight_comp_theta`, `target` the fleet, the row's `group`, `init` 1,
-#'   fixed) when it has none, at the end of the table; `"multinomial"`
-#'   removes it.
+#'   fixed) when it has none, after the last `composition_dispersion` row
+#'   (or at the end of the table); `"multinomial"` removes it.
+#'
+#' The dispersion parameter is fixed at 1 by default, as opal 0.2.0's
+#' `log_lf_tau` and `log_wf_tau` (0 on the log scale, fixed by [get_map()]);
+#' estimate it with `parameter_values(cfg, "length_comp_theta", target = ,
+#' estimate = TRUE)`.
 #'
 #' On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 #' `tails` take one value per composition component (equal across fleets);
@@ -715,7 +737,8 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
         cfg$parameters <- .opal_replace_rows(
           p, rep(FALSE, nrow(p)),
           .opal_parameter_rows("composition_dispersion", parameter, 1, .opal_setting(cfg, "dt"),
-                               target = t, group = group, origin = "user"))
+                               target = t, group = group, origin = "user"),
+          .opal_last_row(p$quantity == "composition_dispersion"))
       }
     }
   }
@@ -874,14 +897,19 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 # per-age and per-bin rows, which a later change would leave stale. The
 # value is how to change them.
 .opal_settings_read_only <- c(
-  preset = "opal_config(preset = )", dt = "opal_config(dt = )",
-  first_year = "opal_config(first_year = )", last_year = "opal_config(last_year = )",
-  year_start_month = "opal_config(year_start_month = )", n_age = "biology(n_age = )",
-  min_age = "opal_config(dt = )", length_bin_start = "opal_config(length_bins = )",
-  length_bin_width = "opal_config(length_bins = )",
-  length_bin_count = "opal_config(length_bins = )",
-  weight_bin_start = "opal_from_legacy()", weight_bin_width = "opal_from_legacy()",
-  weight_bin_count = "opal_from_legacy()")
+  preset = "rebuild the configuration with opal_config(preset = )",
+  dt = "rebuild the configuration with opal_config(dt = )",
+  first_year = "rebuild the configuration with opal_config(first_year = )",
+  last_year = "rebuild the configuration with opal_config(last_year = )",
+  year_start_month = "rebuild the configuration with opal_config(year_start_month = )",
+  n_age = "n_age is written by biology() (from #246); rebuild the configuration to change it",
+  min_age = "min_age follows dt; rebuild the configuration with opal_config(dt = )",
+  length_bin_start = "rebuild the configuration with opal_config(length_bins = )",
+  length_bin_width = "rebuild the configuration with opal_config(length_bins = )",
+  length_bin_count = "rebuild the configuration with opal_config(length_bins = )",
+  weight_bin_start = "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); rebuild the configuration to change it",
+  weight_bin_width = "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); rebuild the configuration to change it",
+  weight_bin_count = "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); rebuild the configuration to change it")
 
 #' Read or change a setting
 #'
@@ -897,9 +925,11 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 #' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
-#' `weight_bin_*` settings) and `preset` are fixed once the configuration is
-#' created: per-step, per-age and per-bin rows depend on them. Rebuild the
-#' configuration with [opal_config()] to change them.
+#' `weight_bin_*` settings) and `preset` are fixed once they are set:
+#' per-step, per-age and per-bin rows depend on them. Rebuild the
+#' configuration with [opal_config()] to change them. One that has no row
+#' yet (e.g. `n_age`, which `biology()` will write from #246) may be set
+#' once, before rows depend on it.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param name Setting name, e.g. `"catch_method"`, `"growth_plus_group"`.
@@ -937,9 +967,13 @@ setting <- function(cfg, name, value, target = NA_character_) {
       (!is.na(s$target) & s$target == target)))
     return(if (length(i)) s$value[[i[1]]] else NULL)
   }
-  if (name %in% names(.opal_settings_read_only)) {
+  # A read-only setting that has no row yet may be set: no rows depend on
+  # it (e.g. n_age before biology(), #246).
+  present <- any(s$setting == name & (if (is.na(target)) is.na(s$target) else
+    (!is.na(s$target) & s$target == target)))
+  if (name %in% names(.opal_settings_read_only) && present) {
     .opal_abort("verb_setting_read_only", sprintf(
-      "setting(): '%s' is fixed when the configuration is created (the calendar, ages and grids set the per-step, per-age and per-bin rows); rebuild the configuration with %s.",
+      "setting(): '%s' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); %s.",
       name, .opal_settings_read_only[[name]]))
   }
   if (spec$type == "int" && is.double(value) && length(value) == 1L && !is.na(value) &&
@@ -976,6 +1010,10 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #'     removes them;
 #'   * `initial_depletion` (proportion of unfished, fixed): with `depletion`
 #'     given, one row.
+#'
+#' Each argument replaces all rows of its parameter: `initial_f = c(ps =
+#' 0.2)` leaves one `initial_f` row, for `ps`, and removes the other
+#' fisheries' rows (give every fishery to keep them).
 #'
 #' Rows are fixed (`estimate = FALSE`, as opal 0.2.0's [get_map()]); use
 #' [parameter_values()] to estimate them. Only `"equilibrium"` runs on this
@@ -1048,7 +1086,7 @@ initial_state <- function(cfg, method = "equilibrium", initial_f = NULL, deviati
       n_age <- .opal_setting(cfg, "n_age")
       values <- if (isTRUE(deviations)) {
         if (is.null(n_age)) {
-          .opal_verb_value(verb, "deviations", "one value per age class (the setting n_age is not set; it comes with biology())")
+          .opal_verb_value(verb, "deviations", "one value per age class (the setting n_age is not set; set it with setting(), or from #246 with biology())")
         }
         rep(0, n_age)
       } else {
@@ -1177,11 +1215,14 @@ partition <- function(cfg, sex = NULL, areas = NULL, morphs = NULL) {
 #'   "movement"`, `target` `NA`, `step` `NA`, `fraction`), as [timing()].
 #' * `versions`, `version_map`: version `"base"` of `"movement"` (form
 #'   `"matrix"`) and its `version_map` row (target `NA`, every step, group
-#'   `"all"`), when absent.
-#' * `parameters`: one `movement` row per pair (`version` `"base"`, `group`
-#'   the area moved from, `index` the position of the area moved to in the
-#'   areas of `cfg$partitions`; annual rate `init` 0.1, estimated), replacing
-#'   an existing row of the pair.
+#'   `"all"`), when movement has no version in use.
+#' * `parameters`: one `movement` row per pair and movement version in use
+#'   (`"base"` unless [vary()] made others; `group` the area moved from,
+#'   `index` the position of the area moved to among the areas of
+#'   `cfg$partitions`, in their order of first appearance; annual rate `init`
+#'   0.1, estimated), replacing an existing row of the pair. Because `index`
+#'   is a position, reordering the areas (e.g. calling [partition()] again
+#'   with the areas in another order) changes what each rate means.
 #' * with `by`, the rows [vary()] writes for `"movement"`.
 #'
 #' Movement runs from stage 11b.
@@ -1218,27 +1259,33 @@ move <- function(cfg, from, to, fraction = 1, by = NULL) {
     .opal_verb_value(verb, "from", "an area with its partition group (see partition())")
   }
   cfg <- timing(cfg, "movement", fraction = fraction)
-  v <- cfg$versions
-  if (!any(v$quantity == "movement" & v$version == "base")) {
-    cfg$versions <- .opal_replace_rows(v, rep(FALSE, nrow(v)), .opal_data_frame(list(
-      quantity = "movement", version = "base", form = "matrix", basis = NA_character_,
-      deviation = "none", effect = "fixed", origin = "user"), 1L))
-  }
+  # Version "base" unless movement already has versions in use (e.g. after
+  # vary()); the rate goes into every version in use.
   vm <- cfg$version_map
-  if (!any(vm$quantity == "movement")) {
+  versions <- unique(vm$version[vm$quantity == "movement"])
+  if (!length(versions)) {
+    versions <- "base"
+    v <- cfg$versions
+    if (!any(v$quantity == "movement" & v$version == "base")) {
+      cfg$versions <- .opal_replace_rows(v, rep(FALSE, nrow(v)), .opal_data_frame(list(
+        quantity = "movement", version = "base", form = "matrix", basis = NA_character_,
+        deviation = "none", effect = "fixed", origin = "user"), 1L))
+    }
     cfg$version_map <- .opal_replace_rows(vm, rep(FALSE, nrow(vm)), .opal_data_frame(list(
       quantity = "movement", target = NA_character_, step = NA_integer_,
       group = .opal_default_group, version = "base", origin = "user"), 1L))
   }
   dt <- .opal_setting(cfg, "dt")
-  for (k in seq_len(n)) {
-    p <- cfg$parameters
-    index <- match(to[k], areas)
-    drop <- p$quantity == "movement" & p$parameter == "movement" & p$version %in% "base" &
-      p$group == from[k] & p$index == index
-    cfg$parameters <- .opal_replace_rows(p, drop, .opal_parameter_rows(
-      "movement", "movement", 0.1, dt, version = "base", group = from[k], index = index,
-      estimate = TRUE, origin = "user"), .opal_last_row(p$quantity == "movement"))
+  for (version in versions) {
+    for (k in seq_len(n)) {
+      p <- cfg$parameters
+      index <- match(to[k], areas)
+      drop <- p$quantity == "movement" & p$parameter == "movement" & p$version %in% version &
+        p$group == from[k] & p$index == index
+      cfg$parameters <- .opal_replace_rows(p, drop, .opal_parameter_rows(
+        "movement", "movement", 0.1, dt, version = version, group = from[k], index = index,
+        estimate = TRUE, origin = "user"), .opal_last_row(p$quantity == "movement"))
+    }
   }
   if (!is.null(by)) cfg <- vary(cfg, "movement", by = by)
   cfg
@@ -1261,9 +1308,10 @@ move <- function(cfg, from, to, fraction = 1, by = NULL) {
 #'   `"all"`).
 #' * `parameters`, per version: `<quantity>_deviation` (one per step, `index`
 #'   = step, `init` 0, estimated, `random` = `effect == "random"`) and one
-#'   `<quantity>_deviation_sd` (`init` `sigma`, or 0.2 estimated when `sigma`
-#'   is `NULL`), replacing existing deviation rows. `type = "none"` removes
-#'   them.
+#'   `<quantity>_deviation_sd` (`init` `sigma`, fixed; or, when `sigma` is
+#'   `NULL`, `init` 0.2, estimated for random effects and fixed for
+#'   penalised ones), replacing existing deviation rows. `type = "none"`
+#'   removes them.
 #'
 #' Deviations on varying quantities run from stage 5; survival deviations
 #' and random effects beyond recruitment deviations are not scheduled.
@@ -1274,7 +1322,7 @@ move <- function(cfg, from, to, fraction = 1, by = NULL) {
 #' @param type `"iid"`, `"random_walk"`, `"ar1"` or `"none"`.
 #' @param effect `"random"` (integrated out) or `"fixed"` (penalised).
 #' @param sigma SD of the deviations on the quantity's estimation scale;
-#'   `NULL` estimates it.
+#'   `NULL` starts it at 0.2, estimated when `effect = "random"`.
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
@@ -1312,7 +1360,7 @@ process_error <- function(cfg, quantity, type = "iid", effect = "random", sigma 
   if (!length(versions)) {
     .opal_abort("verb_no_rows", sprintf(
       "process_error(): %s has no versions; add one with form()%s.", quantity,
-      if (is.na(.opal_quantities[[quantity]]$target)) " or biology()" else ""))
+      if (is.na(.opal_quantities[[quantity]]$target)) " or, from #246, biology()" else ""))
   }
   .opal_write_deviations(cfg, quantity, versions, type, effect, sigma, steps = NULL)
 }
@@ -1338,7 +1386,8 @@ process_error <- function(cfg, quantity, type = "iid", effect = "random", sigma 
                                    index = steps, estimate = TRUE, origin = "user")
       rows$random <- rep(effect == "random", nrow(rows))
       rbind(rows, .opal_parameter_rows(quantity, dev_sd, sigma %||% 0.2, dt, version = version,
-                                       estimate = is.null(sigma), origin = "user"))
+                                       estimate = is.null(sigma) && effect == "random",
+                                       origin = "user"))
     }
     cfg$parameters <- .opal_replace_rows(
       p, drop, new, .opal_last_row(p$quantity == quantity & p$version %in% version))

@@ -18,7 +18,8 @@
 }
 \value{
 \code{summary()}: a \code{summary.opal_config} list with \code{fleets},
-\code{indices} (data frames), \code{n_estimated}, \code{settings} (a data frame of the
+\code{indices} (data frames), \code{n_estimated} (fixed effects), \code{n_random}
+(random effects), \code{settings} (a data frame of the
 non-default settings), \code{calendar} and \code{length_grid} (text).
 }
 \description{
@@ -26,8 +27,9 @@ non-default settings), \code{calendar} and \code{length_grid} (text).
 per fleet, its selectivity (component, form and versions, and the fleets
 it shares them with), and the use and weight of its compositions; per
 index series, its fleet, catchability form and versions, and its
-likelihood use and weight; the number of estimated parameters (elements
-sharing a \code{share} label count once); the settings changed from
+likelihood use and weight; the number of estimated parameters, fixed
+effects and random effects separately (elements sharing a \code{share} label
+count once); the settings changed from
 \code{\link[=opal_config]{opal_config()}}'s defaults; and the calendar and length grid.
 }
 \examples{

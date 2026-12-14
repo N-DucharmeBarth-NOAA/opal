@@ -50,7 +50,11 @@ Richards 1, 2, 4 and 5; \code{"fixed"} (selectivity at age): one
 \code{selectivity_at_age} row per age class (\code{init} 1, fixed) when the
 setting \code{n_age} exists; \code{"none"}: no rows. A form other than \code{"none"}
 also sets the target's other selectivity component to \code{"none"} and
-removes its rows (stage 1a runs one component per fleet);
+removes its rows (stage 1a runs one component per fleet). When that
+component's version is active and shared with other fleets (a
+mirror), the shared version is not changed: the target gets its own
+version (named after it, form \code{"none"}) in its \code{version_map} rows,
+with a message;
 \item catchability: \code{"estimated"}: \code{catchability} 1, estimated;
 \code{"analytic"}: no rows;
 \item growth and growth variability: the rows every form shares are kept;
@@ -66,6 +70,11 @@ basis is unchanged, removed (with a message) when it changes;
 \item other forms: rows kept.
 }
 }
+
+\code{form()} with the form a version already has resets its parameter rows
+to the form's defaults (with a message): it is the way back to the
+defaults, and it discards values set with \code{\link[=parameter_values]{parameter_values()}} or
+\code{\link[=priors]{priors()}}.
 
 Starting values derived from the data come later (#246). Forms the engine
 does not run yet (fixed selectivity, two active selectivity components,

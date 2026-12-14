@@ -113,12 +113,17 @@ print.opal_by <- function(x, ...) {
 #' of its first row. New versions copy the base version's `versions` row and
 #' its `parameters` rows (deviation rows included), renamed. A version that
 #' no `version_map` row uses any more is removed, with its `parameters` rows.
-#' * `blocks(breaks)`: versions `"<base>_<first year of the block>"`, one
+#' `blocks()`, `seasons()` and `partitions()` need a target that uses one
+#' version of its own (not several, not shared by a mirror); they name new
+#' versions after the target (`<name>`; the base version's name for a
+#' population quantity), and combining patterns is a direct edit of
+#' `version_map`.
+#' * `blocks(breaks)`: versions `"<name>_<first year of the block>"`, one
 #'   per block; the target's group-`"all"` rows of `version_map` are replaced
 #'   by one row per step.
-#' * `seasons()`: versions `"<base>_s<k>"`, `k` the step within the year;
+#' * `seasons()`: versions `"<name>_s<k>"`, `k` the step within the year;
 #'   one `version_map` row per step.
-#' * `partitions(groups)`: versions `"<base>_<group>"`; the target's rows
+#' * `partitions(groups)`: versions `"<name>_<group>"`; the target's rows
 #'   for those groups are replaced by one row per group (`step = NA`). The
 #'   group-`"all"` rows stay as the default for other partitions.
 #' * `mirror(of)`: the target's rows are replaced by copies of `of`'s rows
@@ -128,7 +133,8 @@ print.opal_by <- function(x, ...) {
 #'   the target uses, and per version `<quantity>_deviation` rows (one per
 #'   step in `years`, `index` = step, `init` 0, estimated, `random` =
 #'   `effect == "random"`) and one `<quantity>_deviation_sd` row (0.2;
-#'   estimated for random effects), replacing existing deviation rows.
+#'   estimated for random effects, fixed for penalised (`"fixed"`) ones),
+#'   replacing existing deviation rows.
 #'
 #' On this version of the engine a quantity has one version per target and
 #' no deviations (except mirrors, which run); other patterns are kept and
@@ -189,11 +195,26 @@ vary <- function(cfg, quantity, target = NULL, by) {
     .opal_abort("verb_no_rows", sprintf(
       "vary(): no %s version applies to %s; add one with form()%s.", quantity,
       if (is.na(target)) "the population" else sprintf("'%s'", target),
-      if (is.na(kind)) " or biology()" else ""))
+      if (is.na(kind)) " or, from #246, biology()" else ""))
   }
   rows <- vm[mine, , drop = FALSE]
   base_row <- which(rows$group == .opal_default_group & is.na(rows$step))
   base <- rows$version[if (length(base_row)) base_row[1] else 1L]
+  # Blocks, seasons and partitions copy one version: the target must use
+  # one version of its own. New versions are named after the target.
+  if (by$type %in% c("blocks", "seasons", "partitions")) {
+    used <- unique(rows$version)
+    users <- unique(vm$target[vm$quantity == quantity & vm$version %in% used])
+    others <- if (is.na(target)) character() else setdiff(users[!is.na(users)], target)
+    if (length(used) > 1L || length(others)) {
+      .opal_verb_value(verb, "target", sprintf(
+        "a target that uses one version of its own for %s(); %s uses %s %s%s (edit `version_map` directly to combine patterns)",
+        by$type, if (is.na(target)) "the population" else sprintf("'%s'", target),
+        if (length(used) == 1L) "version" else "versions", .opal_enumerate(used, quote = TRUE),
+        if (length(others)) sprintf(", shared with %s", .opal_enumerate(others, quote = TRUE)) else ""))
+    }
+  }
+  stem <- if (is.na(target)) base else target
   calendar <- cfg$calendar
   n_step <- nrow(calendar)
   map_rows <- function(step, group, version) {
@@ -242,7 +263,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
 
   if (by$type == "partitions") {
     .opal_verb_targets("partitions", by$groups, "partition group", .opal_config_groups(cfg))
-    names <- paste0(base, "_", by$groups)
+    names <- paste0(stem, "_", by$groups)
     cfg <- .opal_copy_version(cfg, quantity, base, names)
     vm <- cfg$version_map
     mine <- vm$quantity == quantity & vm$group %in% by$groups &
@@ -263,11 +284,11 @@ vary <- function(cfg, quantity, target = NULL, by) {
         "model years after the first (%d) and up to the last (%d)", years[1], years[n_step]))
     }
     starts <- c(years[1], by$breaks)
-    names <- paste0(base, "_", starts)
+    names <- paste0(stem, "_", starts)
     which_version <- names[findInterval(years, starts)]
   } else {
     per_year <- max(calendar$step_in_year)
-    names <- paste0(base, "_s", seq_len(per_year))
+    names <- paste0(stem, "_s", seq_len(per_year))
     which_version <- names[calendar$step_in_year]
   }
   cfg <- .opal_copy_version(cfg, quantity, base, names)

@@ -17,7 +17,7 @@ process_error(cfg, quantity, type = "iid", effect = "random", sigma = NULL)
 \item{effect}{\code{"random"} (integrated out) or \code{"fixed"} (penalised).}
 
 \item{sigma}{SD of the deviations on the quantity's estimation scale;
-\code{NULL} estimates it.}
+\code{NULL} starts it at 0.2, estimated when \code{effect = "random"}.}
 }
 \value{
 The configuration.
@@ -38,9 +38,10 @@ quantity; for \code{"survival"} without a version, version \code{"base"} (form
 \code{"all"}).
 \item \code{parameters}, per version: \verb{<quantity>_deviation} (one per step, \code{index}
 = step, \code{init} 0, estimated, \code{random} = \code{effect == "random"}) and one
-\verb{<quantity>_deviation_sd} (\code{init} \code{sigma}, or 0.2 estimated when \code{sigma}
-is \code{NULL}), replacing existing deviation rows. \code{type = "none"} removes
-them.
+\verb{<quantity>_deviation_sd} (\code{init} \code{sigma}, fixed; or, when \code{sigma} is
+\code{NULL}, \code{init} 0.2, estimated for random effects and fixed for
+penalised ones), replacing existing deviation rows. \code{type = "none"}
+removes them.
 }
 
 Deviations on varying quantities run from stage 5; survival deviations

@@ -42,11 +42,16 @@ group's output in that pool.
 \item \code{spawning}: the row of (\code{group}, \code{pool}), replaced or added.
 \item \code{timing}: with \code{fraction}, the pool's spawning rows are replaced by one
 row with \code{step = NA} (as \code{\link[=timing]{timing()}}).
+\item \code{timing}: for a pool new to \code{cfg$spawning} without \code{fraction} and with
+no spawning rows, one row with \code{fraction = 1} (the step boundary after
+ageing, as \code{opal_config()}'s pool).
 \item \code{versions}, \code{version_map}: for a pool new to \code{cfg$spawning}, its
 stock-recruit version (named after the pool, form \code{"beverton_holt"}) and
-one \code{version_map} row (every step, group \code{"all"}). Give the new pool a
-settlement row with \code{\link[=recruitment]{recruitment()}}.
+one \code{version_map} row (every step, group \code{"all"}).
 }
+
+A new pool also needs a settlement row: call \code{\link[=recruitment]{recruitment()}} for it, or
+\code{opal_setup()} (#243) reports the pool (\code{setup_reference}).
 
 The shares of a group sum to 1 over pools; \code{opal_setup()} (#243) checks them.
 Several pools and spawning fractions other than 1 run from stage 7.

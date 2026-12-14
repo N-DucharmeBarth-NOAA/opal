@@ -82,9 +82,13 @@ component's defaults) after the component's last row.
 parameter (\code{"dirichlet"}, \code{"dirichlet_multinomial"}) adds the fleet's
 \code{composition_dispersion} row (\code{length_comp_theta} or
 \code{weight_comp_theta}, \code{target} the fleet, the row's \code{group}, \code{init} 1,
-fixed) when it has none, at the end of the table; \code{"multinomial"}
-removes it.
+fixed) when it has none, after the last \code{composition_dispersion} row
+(or at the end of the table); \code{"multinomial"} removes it.
 }
+
+The dispersion parameter is fixed at 1 by default, as opal 0.2.0's
+\code{log_lf_tau} and \code{log_wf_tau} (0 on the log scale, fixed by \code{\link[=get_map]{get_map()}});
+estimate it with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = TRUE)}.
 
 On this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_comp} and
 \code{tails} take one value per composition component (equal across fleets);

@@ -20,15 +20,17 @@
 #' per fleet, its selectivity (component, form and versions, and the fleets
 #' it shares them with), and the use and weight of its compositions; per
 #' index series, its fleet, catchability form and versions, and its
-#' likelihood use and weight; the number of estimated parameters (elements
-#' sharing a `share` label count once); the settings changed from
+#' likelihood use and weight; the number of estimated parameters, fixed
+#' effects and random effects separately (elements sharing a `share` label
+#' count once); the settings changed from
 #' [opal_config()]'s defaults; and the calendar and length grid.
 #'
 #' @param object An `opal_config` object.
 #' @param x A `summary.opal_config` object.
 #' @param ... Unused.
 #' @return `summary()`: a `summary.opal_config` list with `fleets`,
-#'   `indices` (data frames), `n_estimated`, `settings` (a data frame of the
+#'   `indices` (data frames), `n_estimated` (fixed effects), `n_random`
+#'   (random effects), `settings` (a data frame of the
 #'   non-default settings), `calendar` and `length_grid` (text).
 #' @seealso [opal_config()]
 #' @examples
@@ -103,9 +105,12 @@ summary.opal_config <- function(object, ...) {
   }))
   if (is.null(index_table)) index_table <- data.frame()
   p <- cfg$parameters
-  est <- p[p$estimate, , drop = FALSE]
-  n_estimated <- sum(is.na(est$share)) +
-    nrow(unique(est[!is.na(est$share), c("quantity", "parameter", "share")]))
+  count <- function(est) {
+    sum(is.na(est$share)) +
+      nrow(unique(est[!is.na(est$share), c("quantity", "parameter", "share"), drop = FALSE]))
+  }
+  n_estimated <- count(p[p$estimate & !p$random, , drop = FALSE])
+  n_random <- count(p[p$estimate & p$random, , drop = FALSE])
   s <- cfg$settings
   changed <- vapply(seq_len(nrow(s)), function(i) {
     d <- .opal_settings_defaults[[s$setting[i]]]
@@ -122,12 +127,13 @@ summary.opal_config <- function(object, ...) {
                         sprintf(", years start in %s", month.name[setting("year_start_month")])
                       else "")
   start <- setting("length_bin_start")
-  grid <- if (is.null(start)) "none (no length compositions; set with biology() or opal_config(length_bins = ))" else
+  grid <- if (is.null(start)) "none (no length compositions; set with opal_config(length_bins = ), or from #246 by biology())" else
     sprintf("%s-%s %s by %s (%d bins)", format(start),
             format(start + setting("length_bin_count") * setting("length_bin_width")),
             setting("length_units"), format(setting("length_bin_width")),
             setting("length_bin_count"))
   structure(list(fleets = fleet_table, indices = index_table, n_estimated = n_estimated,
+                 n_random = n_random,
                  settings = settings, calendar = calendar, length_grid = grid),
             class = "summary.opal_config")
 }
@@ -142,7 +148,8 @@ print.summary.opal_config <- function(x, ...) {
   if (nrow(x$fleets)) print(x$fleets, row.names = FALSE) else cat("  none\n")
   cat("\nIndices\n")
   if (nrow(x$indices)) print(x$indices, row.names = FALSE) else cat("  none\n")
-  cat(sprintf("\nEstimated parameters: %d\n", x$n_estimated))
+  cat(sprintf("\nEstimated parameters: %d fixed effects, %d random effects\n", x$n_estimated,
+              x$n_random))
   cat("Settings changed from the defaults:")
   if (nrow(x$settings)) {
     cat("\n")
