@@ -48,6 +48,8 @@
         lower = -9, upper = 9),
     row("selectivity", selectivity, "par_sel", lower = -7, upper = 7),
     row("selectivity_at_age", "selectivity_age", "sel_fa_external", source = "data"),
+    # Fixed selectivity at length (form "fixed"): no 0.2.0 field; runs from stage 5.
+    row("selectivity_at_length", "selectivity_length", NA_character_, source = "data"),
     row("growth_L1", "growth", "log_L1", transform = "log"),
     row("growth_L2", "growth", "log_L2", transform = "log"),
     row("growth_L0", "growth", "log_L0", transform = "log"),
@@ -315,8 +317,9 @@
 #' column: it expresses an element held in a middle phase, which a first
 #' free phase cannot.
 #'
-#' Edit the table directly (`cfg$parameters$estimate[i] <- TRUE`); planned
-#' verbs (`priors()` for priors and their weights) write the same rows.
+#' Edit the table directly (`cfg$parameters$estimate[i] <- TRUE`), or with
+#' the verbs that write the same rows: [parameter_values()] (starting values,
+#' bounds, estimation, phases), [priors()], [form()] and [vary()].
 #' @name opal_config_parameters
 #' @seealso [opal_config()], [opal_config_likelihood]
 #' @examples

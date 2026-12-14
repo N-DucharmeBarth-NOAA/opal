@@ -634,7 +634,7 @@ selectivity is its own version; an index uses the selectivity version of its
 each pool (target the pool). One row each, `step = NA`, `group = "all"`.
 
 The table stays one row per step: patterns over many steps (seasons, blocks,
-both) are written by the verbs (`vary()` with `seasons()` or `blocks()`,
+both) are written by the verbs (`vary()` with `by_seasons()` or `by_blocks()`,
 #244), which expand to these rows, not by new columns or shorthand rows.
 Indices have no selectivity rows of their own: an index uses its fleet's
 selectivity, so an index needing its own curve needs its own fleet (as in
@@ -758,7 +758,7 @@ selectivity's forms from `versions` (#241); `initial_f` and
 
 **`share` and mirrors.** `share` exists for 0.2.0 map levels (imports keep
 them). From stage 1b, `share` is only for elements within one version;
-mirrors between targets go through `version_map` (`mirror()`).
+mirrors between targets go through `version_map` (`by_mirror()`).
 
 ### 5.10 `likelihood`
 
@@ -840,6 +840,7 @@ element's `index` is the model length bin.
 | `composition_dispersion` | `length_comp_theta`, `weight_comp_theta` | Dirichlet(-multinomial) dispersion | `log` (`log_lf_tau`, `log_wf_tau`) |
 | `selectivity_length`, `selectivity_age` | `selectivity` | engine slots 1-6 in stage 1a (real-line parameters of `sel_logistic()`, `sel_double_normal()`, `sel_double_richards()`); unused slots hold the source value | unchanged (`par_sel`) |
 | | `selectivity_at_age` | proportion | unchanged (`sel_fa_external`) |
+| | `selectivity_at_length` (`selectivity_length`, form `"fixed"`; `index` = model length bin) | proportion | none in 0.2.0 (stage 5) |
 | `growth` | `growth_L1`, `growth_L2`, `growth_L0` | `length_units` | `log` (`log_L1`, `log_L2`, `log_L0`) |
 | | `growth_k` | per year | `log(k * dt)` (`log_k`) |
 | | `growth_k_multiplier` | multiplier at an age | `log` (`log_k_mult`) |
@@ -990,29 +991,50 @@ opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
 
 ### 6.2 Verbs
 
+Implemented by #244 (`R/opal-verbs.R`, `R/opal-verbs-form.R`,
+`R/opal-verbs-vary.R`). Every row a verb writes or changes gets origin
+`"user"`. Row placement, so that a direct edit reproduces a verb exactly
+(`identical()`): rows a verb replaces are removed and the new rows go where
+the first removed row was; rows with nothing to replace go after the last
+row of the same kind (or at the end of the table); row names are reset.
+Values are in table units (section 5.12). Rows the engine cannot run are
+written (section 9.5 rejects them in setup); a verb rejects only invalid
+values (section 9.3).
+
 | Verb | Signature | Rows written |
 |---|---|---|
-| `timing()` | `timing(cfg, process, target = NULL, fraction, steps = NULL, fraction_end = NULL, share = NULL)` | `timing`: with `steps = NULL`, replaces all rows of (`process`, `target`) by one row with `step = NA` (observations: one row per observation time); with `steps`, replaces or adds rows for those steps only |
-| `recruitment()` | `recruitment(cfg, pool = "stock", delay = 0L, fraction = NULL, group = "all", share = 1, deviations = "per_step")` | `recruitment`: replaces the pool's rows; when `deviations` changes the number of deviations, rewrites the `recruitment_deviation` rows (one per deviation of the new map, `init = 0`, `estimate` as the existing rows) and `recruitment_bias_adjustment` rows (`init = 1`) |
-| `vary()` | `vary(cfg, quantity, target = NULL, by)` | `versions`, `version_map` for (`quantity`, `target`); `parameters` rows of each new version, copied from the target's current version |
-| `blocks()` | `blocks(breaks)` (first model year of each block after the first) | via `vary()`: one version per block, `version_map` rows per step |
-| `seasons()` | `seasons()` | via `vary()`: one version per step in year, `version_map` rows per step |
-| `devs()` | `devs(type = "iid", years = NULL, effect = "fixed")` | via `vary()`: `versions.deviation`/`effect`; `parameters` rows `<quantity>_deviation` (one per step or year, `init = 0`) and `<quantity>_deviation_sd` |
-| `mirror()` | `mirror(of)` | via `vary()`: `version_map` rows pointing `target` to `of`'s version; removes `target`'s own version and its `parameters` rows |
-| `partitions()` | `partitions(groups)` | via `vary()`: one version per group, `version_map` rows per group |
-| `process_error()` | `process_error(cfg, quantity, type = "iid", effect = "random", sigma = NULL)` | `versions.deviation`/`effect` of the quantity; `<quantity>_deviation_sd` row (fixed at `sigma` if given); `quantity = "survival"` adds a `survival` version and its rows |
-| `initial_state()` | `initial_state(cfg, method = "equilibrium", initial_f = NULL, deviations = NULL, depletion = NULL)` | `settings.initial_state`; `parameters` rows `initial_f` (per fleet), `initial_deviation` (per age class), `initial_depletion` |
-| `partition()` | `partition(cfg, sex = NULL, areas = NULL, morphs = NULL)` | `partitions` (product of the levels), `partition_groups` (one group per level) |
-| `move()` | `move(cfg, from, to, fraction = 1, by = NULL)` | `timing` (`process = "movement"`), `versions`/`version_map` (`quantity = "movement"`), `parameters` (movement rates) |
-| `spawning()` | `spawning(cfg, pool = "stock", group = "all", fraction = NULL, output = "spawning_potential", share = 1)` | `spawning` rows of (`group`, `pool`); `timing` spawning row if `fraction` given |
-| `weights()` | `weights(object, component, target = NULL, group = "all", lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL)` | `likelihood` columns given, for (`component`, `target`, `group`); a composition `distribution` that needs dispersion (Dirichlet, Dirichlet-multinomial) adds the fleet's `length_comp_theta`/`weight_comp_theta` row (`init` 1, fixed) if absent, and one that does not removes it |
-| `priors()` | `priors(cfg, parameter, target = NULL, version = NULL, prior, par1, par2, lambda = 1, index = NULL)` | `parameters` prior columns of the matched rows |
+| `timing()` | `timing(cfg, process, target = NULL, fraction, steps = NULL, fraction_end = NULL, share = NULL)` | `timing` rows of (`process`, `target`; `target = NULL`: every target with rows). Catch, `steps = NULL`: the target's rows without `year` are replaced by one row per pulse (`fraction`, `share`, `fraction_end`) with `step = NA`; its split rows (with `year`) keep their shares and take the new fractions: the split rows of one data row and step (from earlier pulses) are first combined into one, their shares summed, then written as one split row per pulse, share times the pulse's share. Catch with `steps`: rows without `year` for those steps replaced or added; split rows unchanged. Observations: `fraction` of the target's rows (all, or those in `steps`). Spawning, movement: as catch without split rows. Several pulses (catch only) need `share` summing to 1 |
+| `recruitment()` | `recruitment(cfg, pool = "stock", delay = 0L, fraction = NULL, group = "all", share = 1, deviations = "per_step")` | `recruitment`: replaces the pool's rows (`delay`, `fraction`, `group`, `share` recycled; `fraction = NULL` is the pool's spawning fraction); when `deviations` changes the number of deviations (`"per_step"` one per step, `"per_year"` one per model year, `"per_event"` one per step and settlement time), rewrites the `recruitment_deviation` rows (`init = 0`, `estimate` as the existing rows) and `recruitment_bias_adjustment` rows (`init = 1`) |
+| `vary()` | `vary(cfg, quantity, target = NULL, by)` | `versions`, `version_map` for (`quantity`, `target`); `parameters` rows of each new version, copied from the target's base version (its group-`"all"`, `step = NA` row, else its first row); a version no `version_map` row uses any more is removed with its `parameters` rows. `by_blocks()`, `by_seasons()` and `by_partitions()` need a target that uses one version of its own (several, or one shared by a mirror, is `verb_value`; combine patterns by a direct edit) and name new versions after the target (`<name>`; the base version's name for a population quantity) |
+| `by_blocks()` | `by_blocks(breaks)` (first model year of each block after the first) | via `vary()`: one version per block, named `"<name>_<first year>"`; the target's group-`"all"` `version_map` rows replaced by one row per step |
+| `by_seasons()` | `by_seasons()` | via `vary()`: one version per step in year, named `"<name>_s<k>"`; one `version_map` row per step |
+| `by_devs()` | `by_devs(type = "iid", years = NULL, effect = "fixed")` | via `vary()`: `versions.deviation`/`effect` of every version the target uses; per version, `parameters` rows `<quantity>_deviation` (one per step, in `years` when given; `index` = step, `init = 0`, `random` = `effect == "random"`) and one `<quantity>_deviation_sd` (`init` 0.2, estimated for random effects, fixed for penalised ones); `type = "none"` removes them |
+| `by_mirror()` | `by_mirror(of)` | via `vary()`: the target's `version_map` rows replaced by copies of `of`'s; removes `target`'s own versions and their `parameters` rows when unused. Selectivity: when the mirrored version is active, the target's other component is switched off as by `form()` (stage 1a's one active component). Circular (`verb_mirror_self`): `of` is the target, or the two share some but not all versions, or `of` already uses a version named after the target |
+| `by_partitions()` | `by_partitions(groups)` | via `vary()`: one version per group, named `"<name>_<group>"`; the target's rows for those groups replaced by one row per group (`step = NA`); the group-`"all"` rows stay |
+| `form()` | `form(cfg, quantity, target = NULL, form, basis = NULL)` | `versions.form` (and `basis`) of every version the target uses (`target = NULL`: every target of the quantity; a message when the target uses several versions or shares one, `verb_form_shared`); the versions' `parameters` rows (deviation rows kept) replaced by the form's defaults: selectivity `selectivity` slots 1-6, `init` 0 (double normal slots 5-6 at -9, bounds -10 to 7), estimated slots logistic 1-2, double normal 1-4, double Richards 1, 2, 4, 5; `"fixed"` one `selectivity_at_age` row per age class (needs `n_age`) or one `selectivity_at_length` row per model length bin (needs the length grid), `init` 1, fixed; `"none"` none; a selectivity form other than `"none"` sets the other component, when active, to `"none"` for the target and every fleet sharing a changed version (one active component in stage 1a; a version already `"none"` is left unchanged); versions shared with an earlier target of the same call are set once; when that component's version is active and shared with other targets, the target instead gets its own version (named after it, form `"none"`) in its `version_map` rows (`verb_form_shared`). A form the version already has resets the form's rows to the defaults (`verb_form_reset`, issued only when there are such rows): all rows for selectivity and catchability, the form's own parameters for growth and growth variability (form rows without a derivable default are kept); other quantities keep their rows. Catchability `"estimated"`: `catchability` 1, estimated; `"analytic"`: none. Growth and growth variability: rows shared by the forms kept, the old form's own parameters removed, the new form's (re)written by 0.2.0's `get_parameters()` rules from the version's own rows (growth inputs of a growth-variability version: the growth version of the same name, else the only one in use) where they exist (`verb_form_values` names the others). Vector forms: rows kept unless `basis` changes. Other quantities: rows kept. A population quantity without versions gets version `"base"` and its `version_map` row. Data-derived starts (#246) replace these through the same hook |
+| `process_error()` | `process_error(cfg, quantity, type = "iid", effect = "random", sigma = NULL)` | `versions.deviation`/`effect` and, per version, the rows of `by_devs()` for every version of the quantity, the `<quantity>_deviation_sd` fixed at `sigma` if given (else `init` 0.2, estimated for random effects, fixed for penalised ones); `quantity = "survival"` adds a `survival` version `"base"` (form `"none"`) and its `version_map` row |
+| `initial_state()` | `initial_state(cfg, method = "equilibrium", initial_f = NULL, deviations = NULL, depletion = NULL)` | `settings.initial_state`; `parameters` rows (fixed, as `get_map()`) `initial_f` (per fishery, `target` the fleet), `initial_deviation` and `initial_bias_adjustment` (per age class: `deviations = TRUE` zeros, numbers, or `FALSE` to remove), `initial_depletion`; each replaces its existing rows |
+| `partition()` | `partition(cfg, sex = NULL, areas = NULL, morphs = NULL)` | `partitions` (product of the levels, named by the levels joined with `"_"`; none: `"all"`), `partition_groups` (`"all"` and one group per level, named by the level) |
+| `move()` | `move(cfg, from, to, fraction = 1, by = NULL)` | `timing` (`process = "movement"`, as `timing()`), `versions`/`version_map` (`quantity = "movement"`, version `"base"`, form `"matrix"`, when movement has no version in use), `parameters` (`movement` per pair and per movement version in use: `group` the area moved from, `index` the position of the area moved to among the areas of `partitions` in order of first appearance, annual rate 0.1, estimated); with `by`, `vary()`'s rows |
+| `spawning()` | `spawning(cfg, pool = "stock", group = "all", fraction = NULL, output = "spawning_potential", share = 1)` | `spawning` rows of (`group`, `pool`); `timing` spawning rows of the pool if `fraction` given (as `timing()`); for a new pool its spawning `timing` row (`fraction = 1` unless given), its `stock_recruit` version (form `"beverton_holt"`) and `version_map` row; its settlement row is `recruitment()`'s |
+| `weights()` | `weights(object, component, target = NULL, group = "all", lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL, add_to_comp = NULL, min_size = NULL, max_size = NULL, tails = NULL, form = NULL, length_time = NULL)` | `likelihood` columns given, for (`component`, `target`, `group`; `target = NULL`: every row of the component and group); a target with no row gets one with the defaults; a composition `distribution` that needs dispersion (Dirichlet, Dirichlet-multinomial) adds the fleet's `length_comp_theta`/`weight_comp_theta` row (group of the likelihood row, `init` 1, fixed as in 0.2.0) after the last `composition_dispersion` row if absent, and one that does not removes it |
+| `priors()` | `priors(cfg, parameter, target = NULL, version = NULL, prior, par1 = NULL, par2 = NULL, lambda = 1, index = NULL, quantity = NULL, group = NULL)` | `parameters` prior columns of the matched rows (vectors in table order; `par1 = "init"` centres each prior on its row's `init`; `prior = "none"` sets `prior_par1`/`prior_par2` NA) |
+| `parameter_values()` | `parameter_values(cfg, parameter, target = NULL, version = NULL, init = NULL, lower = NULL, upper = NULL, estimate = NULL, phase = NULL, index = NULL, quantity = NULL, group = NULL)` | `init`, `lower`, `upper`, `estimate`, `phase` of the matched rows (as `priors()`) |
+| `setting()` | `setting(cfg, name, value, target = NA)`; `setting(cfg, name)` reads | `settings` row of (`name`, `target`), replaced or added, then checked as setup does (`setup_setting`). Read-only once set (`verb_setting_read_only`): `preset`, `dt`, `first_year`, `last_year`, `year_start_month`, `min_age`, `n_age`, `length_bin_*`, `weight_bin_*` (per-step, per-age and per-bin rows depend on them; rebuild with `opal_config()`); one without a row yet (e.g. `n_age` before #246's `biology()`) may be set |
+
+`summary()` of an `opal_config` (`summary.opal_config()`) writes nothing:
+per fleet the selectivity component, form and versions and the fleets
+sharing them, and the composition likelihood use and weights; per index its
+catchability form and versions and likelihood; the number of estimated
+parameters (a `share` level counts once); settings that differ from
+`opal_config()`'s defaults; the calendar and the length grid.
 
 `weights()` is the S3 method `weights.opal_config()` of `stats::weights()`,
 so loading opal masks nothing. Verb names are open question §11 of
-DESIGN.md, raised in the verbs' PR (#244), including the near-collisions
-`partitions()` (a `by`), `partition()` (a verb) and the `partitions` table,
-and `seasons()` (a `by`) and the `seasons` data table.
+DESIGN.md: in the verbs' PR (#244) the project lead named the `vary()`
+patterns `by_blocks()`, `by_seasons()`, `by_devs()`, `by_mirror()` and
+`by_partitions()`, so they do not collide with the verb `partition()`, the
+`partitions` table or the `seasons` data table.
 
 ## 7. String option names
 
@@ -1118,7 +1140,7 @@ between seasons.
 | Composition rows | `count = obs_in * n * var_adjust` (the effective counts: 0.2.0 does not store the cap, so `n_cap` is NA on import), at the sample's step, month = the step's first month; two samples of one fleet and type in one step are an error (`legacy_sample_collision`; none in the bundled models) |
 | `lambdas$cpue` of 0 | `lambda = 0`, `use = TRUE` |
 | Parameter values | `init`, bounds and priors converted to table units (section 5.12); priors: normal on a `log_` parameter → `"lognormal"` (median `exp(par1)` converted, SD `par2`), normal on an untransformed parameter → `"normal"`; per-entry `lambda` → `prior_lambda` |
-| Map | absent parameter: `estimate = TRUE`, `share = NA`; NA level: `estimate = FALSE`; level: `estimate = TRUE`, `share` = the level's label (0.2.0 mirrors, e.g. `io_yft` fleets 15-16 sharing fleet 14's selectivity levels, stay shared; rewriting them as `mirror()` is a user choice) |
+| Map | absent parameter: `estimate = TRUE`, `share = NA`; NA level: `estimate = FALSE`; level: `estimate = TRUE`, `share` = the level's label (0.2.0 mirrors, e.g. `io_yft` fleets 15-16 sharing fleet 14's selectivity levels, stay shared; rewriting them as `by_mirror()` is a user choice) |
 | Bounds | source bounds, else `get_bounds()`'s rules (section 5.9) |
 | Phases | cumulative form → `parameters.phase`; phase-set form → `phases` table |
 | Random | `random = TRUE` for the named parameters |
@@ -1364,16 +1386,30 @@ Ids marked * were added by #239, ** by #241.
 
 ### 9.3 Verbs
 
+Texts as implemented (#244). Every verb also checks its first argument
+(`verb_value`: "{verb}(): `cfg` must be an opal_config object (see
+opal_config()), not {class}.").
+
 | Id | Kind | Condition | Text |
 |---|---|---|---|
-| `verb_unknown_target` | E | target not a fleet, index, pool or group | "{verb}(): '{target}' is not a {kind}; known: {names}." |
-| `verb_unknown_quantity` | E | quantity not in section 7.2 | "{verb}(): '{quantity}' is not a varying quantity; known: {names}." |
-| `verb_unknown_parameter` | E | parameter name unknown | "priors(): no parameter '{parameter}' in the parameters table." |
-| `verb_fraction` | E | fraction outside range | "{verb}(): fraction must be in [0, 1){end}." |
+| `verb_unknown_target` | E | target not a fleet, fishery, index, pool, partition group or area | "{verb}(): '{target}' is not a {kind}; known: {names}." |
+| `verb_unknown_quantity` | E | quantity not a varying quantity of section 7.2 | "{verb}(): '{quantity}' is not a varying quantity; known: {names}." |
+| `verb_unknown_parameter` | E | parameter name not in the parameters table | "{verb}(): no parameter '{parameter}' in the parameters table." |
+| `verb_unknown_setting` | E | setting name not in section 5.2 | "setting(): '{name}' is not a setting; known: {names}." |
+| `verb_no_rows` | E | `priors()`/`parameter_values()` keys match no row; `vary()`, `process_error()` on a target or quantity with no version; `weights()` with no rows to change | "{verb}(): no rows of parameter '{parameter}' match {criteria}." / "vary(): no {quantity} version applies to '{target}'; add one with form()." / "process_error(): {quantity} has no versions; add one with form() or, from #246, biology()." / "weights(): `likelihood` has no {component} rows for group '{group}'; name the targets." |
+| `verb_fraction` | E | fraction outside range | "timing(): fraction must be in [0, 1); got {f}." (spawning, movement, settlement: "[0, 1] (1: the step boundary after ageing)") / "timing(): fraction_end must be above fraction and at most 1; got {end} after {f}." |
 | `verb_share` | E | shares do not sum to 1 | "{verb}(): shares for {target} sum to {sum}, not 1." |
-| `verb_by` | E | `by` not an opal_by | "vary(): `by` must be blocks(), seasons(), devs(), mirror() or partitions()." |
-| `verb_mirror_self` | E | mirror of itself or a chain loop | "mirror(): '{target}' cannot mirror '{of}' (circular)." |
+| `verb_by` | E | `by` not an opal_by | "vary(): `by` must be by_blocks(), by_seasons(), by_devs(), by_mirror() or by_partitions()." |
+| `verb_mirror_self` | E | mirror of itself or a chain loop | "by_mirror(): '{target}' cannot mirror '{of}' (circular)." |
 | `verb_option` | E | unknown option name | "{verb}(): '{value}' is not a {option}; use {names}." |
+| `verb_value` | E | an argument of the wrong type, length or range (e.g. `lambda < 0`, a composition option on an index, a version name that exists, `by_blocks()`/`by_seasons()`/`by_partitions()` on a target with several or shared versions, `partition()` levels whose joined names collide) | "{verb}(): `{argument}` must be {rule}." |
+| `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by biology() (from #246); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
+| `verb_form_shared` | M | `form()` on a target that uses several versions or shares one; or a shared, active other selectivity component | "form(): {quantity} of '{target}' uses versions {versions}, also used by {targets}; the change applies to each." / "form(): {quantity} version '{version}' of '{target}' is also used by {targets}; '{target}' gets its own version '{own}' with form \"none\" and they keep '{version}'." |
+| `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability) |
+| `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or, from #246, with biology())." |
+
+`setting()` changing `catch_method` to `"pope"` or `"continuous"` also
+issues `config_catch_method_stage` (section 9.2).
 
 ### 9.4 `opal_setup()`: validation
 
@@ -1421,6 +1457,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | `stage_spawning` | spawning fraction other than 1, several pools, `spawning` rows other than one | 7 |
 | `stage_recruitment` | `recruitment` rows other than the legacy one, `deviations` other than `"per_step"` | 7 |
 | `stage_versions` | `version_map` with per-step rows or several versions of a quantity for one target, both selectivity components active | 5 (selectivity), 8 (catchability, growth, M) |
+| `stage_selectivity_form` | selectivity form `"fixed"` on the length component (`selectivity_at_length` rows; no 0.2.0 field) | 5 |
 | `stage_deviations` | `versions.deviation` other than `"none"` (except recruitment) | 5 |
 | `stage_random_effects` | `random = TRUE` or `effect = "random"` beyond `opal_obj(random)` on deviations | not scheduled (DESIGN.md §5.6) |
 | `stage_survival_error` | a `survival` version | not scheduled |

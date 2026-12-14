@@ -1,0 +1,451 @@
+# form(): the functional form of a quantity's versions (#244) -----------------------------
+#
+# dev/CONFIG-SPEC.md sections 5.5, 5.9 and 7.2. form() rewrites the `form`
+# (and `basis`) of the versions a target uses and replaces those versions'
+# `parameters` rows with the new form's defaults (.opal_form_defaults()).
+# Selectivity has two components, of which stage 1a runs one: a form other
+# than "none" for one component switches the target's other component off.
+
+# Start values and estimated slots of the selectivity forms, in engine slots
+# 1-6 (CONFIG-SPEC section 5.12; sel_logistic(), sel_double_normal(),
+# sel_double_richards()). Starts: the curve centred on the mean of the
+# lengths (ages) with unit widths; the double normal's start and end
+# selectivity at -9 (logit, about 0), as SS3's -999 converts; the double
+# Richards shapes at 0 (a double logistic). Estimated: logistic slots 1-2,
+# double normal 1-4 (start and end selectivity fixed), double Richards 1, 2,
+# 4, 5 (shapes fixed). Data-derived start values (#246) replace `init`
+# through .opal_form_defaults().
+# Only the double normal sets `lower` (slots 5-6); the other forms take the
+# registry's bounds (-7 to 7) for every slot.
+.opal_selectivity_forms <- list(
+  logistic = list(init = rep(0, 6), estimate = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)),
+  # Slots 5-6 are fixed at -9, below the registry's -7: their bounds are
+  # -10 to 7 so the start lies inside (the estimated slots keep -7 to 7).
+  double_normal = list(init = c(0, 0, 0, 0, -9, -9), lower = c(-7, -7, -7, -7, -10, -10),
+                       estimate = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE)),
+  double_richards = list(init = rep(0, 6), estimate = c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE)))
+
+# Parameters each form of growth and growth variability uses beyond those
+# every form has (0.2.0: get_parameters()); switching away removes them.
+.opal_form_parameters <- list(
+  growth = list(von_bertalanffy = character(), richards = "growth_richards_b",
+                cessation = c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")),
+  growth_variability = list(cv = character(), sd = c("growth_sd_1", "growth_sd_2")))
+
+#' Set the functional form of a quantity
+#'
+#' `form()` sets the form of the versions of a quantity that a target uses,
+#' for example logistic instead of double-normal selectivity for one fleet,
+#' age-based selectivity, or Richards growth, and writes the new form's
+#' default parameter rows (CONFIG-SPEC sections 5.5, 5.9 and 7.2).
+#'
+#' **Rows written** (origin `"user"`):
+#' * `versions`: `form` (and `basis`, when given) of every version of
+#'   `quantity` that the target uses in `cfg$version_map`. A target that uses
+#'   several versions (blocks, seasons) or shares one with other targets
+#'   (mirrors) changes them all, with a message. A population quantity
+#'   without versions gets version `"base"` and its `version_map` row.
+#' * `parameters`: the rows of those versions are replaced by the form's
+#'   defaults:
+#'   * selectivity (`selectivity_length`, `selectivity_age`): `selectivity`,
+#'     `index` 1-6 (the engine's slots), `init` 0 (double normal: slots 5-6
+#'     at -9, with bounds -10 to 7 so the start is inside), estimated: logistic slots 1-2, double normal 1-4, double
+#'     Richards 1, 2, 4 and 5; `"fixed"` (values given): one
+#'     `selectivity_at_age` row per age class (setting `n_age`), or one
+#'     `selectivity_at_length` row per model length bin (the length grid),
+#'     `init` 1, fixed, when that setting exists; `"none"`: no rows. A form other than `"none"`
+#'     also sets the other selectivity component to `"none"` (when it is
+#'     active), and removes its rows, for the target and every fleet sharing
+#'     the changed version (stage 1a runs one component per fleet; the same
+#'     rule applies after [vary()] with [by_mirror()]). When that
+#'     component's version is active and shared with other fleets (a
+#'     mirror), the shared version is not changed: the target gets its own
+#'     version (named after it, form `"none"`) in its `version_map` rows,
+#'     with a message;
+#'   * catchability: `"estimated"`: `catchability` 1, estimated;
+#'     `"analytic"`: no rows;
+#'   * growth and growth variability: the rows every form shares are kept;
+#'     the parameters only the old form uses are removed, and the new form's
+#'     are added with opal 0.2.0's starting rules where the rows they derive
+#'     from exist, read from the version's own rows (a growth-variability
+#'     version reads growth from the growth version of the same name, else
+#'     the only one in use) (Richards `growth_richards_b` 1; cessation `growth_L0` =
+#'     `growth_L1`, `growth_rmax` = (L2 - L1) / (A2 - A1), `growth_k_cessation`
+#'     1 per step, `growth_t50` the midpoint of the ages; SD at the reference
+#'     lengths from the CVs). Parameters it cannot derive are named in a
+#'     message;
+#'   * vector forms (natural mortality, maturity, ...): rows kept when the
+#'     basis is unchanged, removed (with a message) when it changes;
+#'   * other forms: rows kept.
+#'
+#' `form()` with the form a version already has resets its form's rows to
+#' the defaults (with a message when there are rows to reset): all rows for
+#' selectivity and catchability, the form's own parameters for growth and
+#' growth variability (e.g. `growth_richards_b`; the rows every form shares
+#' are kept, and so are form rows that have no default, such as
+#' `growth_t50` without `n_age`). It is the way back to the defaults, and it
+#' discards values set with [parameter_values()] or [priors()] on the reset
+#' rows. Other quantities keep their rows.
+#'
+#' A fleet that mirrors another ([by_mirror()]) shares its versions, so
+#' `form()` on it changes the mirrored fleet too (with a message). To change
+#' one fleet only, end the mirror first by giving it its own version in
+#' `cfg$version_map` (and `cfg$versions`).
+#'
+#' Starting values derived from the data come later (#246). Forms the engine
+#' does not run yet (fixed selectivity, two active selectivity components,
+#' analytic catchability) are kept; `opal_setup()` (#243) reports the stage that
+#' adds them.
+#'
+#' @param cfg An [opal_config()] object.
+#' @param quantity A versioned quantity: `"selectivity_length"`,
+#'   `"selectivity_age"`, `"catchability"`, `"growth"`,
+#'   `"growth_variability"`, `"natural_mortality"`, ... (CONFIG-SPEC section
+#'   7.2).
+#' @param target Fleets (selectivity), index series (catchability) or pools
+#'   (stock-recruit); `NULL` for every target of the quantity, and for
+#'   population quantities.
+#' @param form The form, e.g. `"logistic"`, `"double_normal"`,
+#'   `"double_richards"`, `"fixed"`, `"none"`, `"richards"`, `"cessation"`.
+#' @param basis `"age"` or `"length"` for the vector forms; `NULL` leaves it.
+#' @return The configuration.
+#' @family configuration verbs
+#' @examples
+#' dat <- opal_data(
+#'   fleets = data.frame(fleet = c("longline", "purse_seine"),
+#'                       type = "fishery", units = "t"),
+#'   catch = data.frame(fleet = rep(c("longline", "purse_seine"), each = 3),
+#'                      year = rep(2001:2003, 2),
+#'                      value = c(120, 135, 110, 50, 60, 55), units = "t"))
+#' cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#' cfg <- form(cfg, "selectivity_length", "longline", "double_normal")
+#' cfg <- form(cfg, "selectivity_age", "purse_seine", "logistic")
+#' cfg$versions[1:4, ]
+#' cfg$parameters[cfg$parameters$parameter == "selectivity",
+#'                c("quantity", "version", "index", "init", "estimate")]
+#' @export
+form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
+  verb <- "form"
+  .opal_verb_cfg(cfg, verb)
+  quantity <- .opal_verb_quantity(verb, quantity)
+  spec <- .opal_quantities[[quantity]]
+  if (missing(form)) .opal_verb_value(verb, "form", "given")
+  new_form <- .opal_verb_option(verb, form, sprintf("form of %s", quantity), spec$forms)
+  vector <- identical(spec$forms, "vector")
+  if (!is.null(basis)) {
+    if (!vector) .opal_verb_value(verb, "basis", "NULL except for vector forms")
+    basis <- .opal_verb_option(verb, basis, "basis", .opal_structure_options$basis)
+  }
+  vm <- cfg$version_map
+  if (is.na(spec$target)) {
+    if (!is.null(target)) .opal_verb_value(verb, "target", sprintf("NULL for %s, a population quantity", quantity))
+    targets <- NA_character_
+  } else {
+    kind <- c(fleet = "fleet", index = "index series", pool = "spawning pool")[[spec$target]]
+    known <- switch(spec$target, fleet = .opal_config_fleets(cfg),
+                    index = .opal_config_indices(cfg), pool = .opal_config_pools(cfg))
+    targets <- if (is.null(target)) {
+      unique(vm$target[vm$quantity == quantity & !is.na(vm$target)])
+    } else unique(.opal_verb_targets(verb, target, kind, known))
+  }
+
+  done <- character()
+  for (t in targets) {
+    versions <- .opal_target_versions(cfg, quantity, t)
+    if (length(versions) && all(versions %in% done)) next
+    if (!length(versions)) {
+      # A target without a version of this quantity gets one, named after it
+      # ("base" for population quantities), applying at every step.
+      versions <- if (is.na(t)) "base" else t
+      cfg <- .opal_add_version(cfg, quantity, versions, t, new_form, basis)
+    }
+    # Versions already set in this call (shared through a mirror) are not
+    # set again.
+    versions <- setdiff(versions, done)
+    .opal_form_shared_message(cfg, verb, quantity, t, versions)
+    for (version in versions) {
+      cfg <- .opal_set_form(cfg, quantity, version, new_form, basis, verb, announce = TRUE)
+    }
+    done <- c(done, versions)
+    # The target and every fleet using a changed version.
+    m <- cfg$version_map
+    users <- unique(m$target[m$quantity == quantity & m$version %in% versions])
+    cfg <- .opal_stage1a_one_component(cfg, quantity, c(t, setdiff(users[!is.na(users)], t)),
+                                       verb)
+  }
+  cfg
+}
+
+# Stage 1a runs one selectivity component per fleet (CONFIG-SPEC section 9.5,
+# `stage_versions`): when a fleet's `quantity` component is active, its other
+# component is switched off (.opal_switch_off()). The one place this rule
+# lives in the verbs (form() and vary(by_mirror())); it goes, with the setup
+# check, at stage 5, when both components may be active and multiply.
+.opal_stage1a_one_component <- function(cfg, quantity, targets, verb) {
+  components <- c("selectivity_length", "selectivity_age")
+  if (!(quantity %in% components)) return(cfg)
+  other <- setdiff(components, quantity)
+  for (u in targets) {
+    v <- cfg$versions
+    mine <- .opal_target_versions(cfg, quantity, u)
+    forms <- v$form[v$quantity == quantity & v$version %in% mine]
+    if (any(forms != "none")) cfg <- .opal_switch_off(cfg, other, u, verb)
+  }
+  cfg
+}
+
+# Sets the versions of `quantity` that `target` uses to form "none". A
+# version that is active and also used by other targets is not changed: the
+# target gets its own version, form "none", in its version_map rows, with a
+# message.
+.opal_switch_off <- function(cfg, quantity, target, verb) {
+  vm <- cfg$version_map
+  v <- cfg$versions
+  for (version in .opal_target_versions(cfg, quantity, target)) {
+    users <- unique(vm$target[vm$quantity == quantity & vm$version == version])
+    others <- setdiff(users[!is.na(users)], target)
+    active <- v$form[v$quantity == quantity & v$version == version][1] != "none"
+    # A version already "none" is left as it is.
+    if (!active) next
+    if (!length(others)) {
+      cfg <- .opal_set_form(cfg, quantity, version, "none", NULL, verb)
+      next
+    }
+    taken <- cfg$versions$version[cfg$versions$quantity == quantity]
+    own <- target
+    k <- 1L
+    while (own %in% taken) {
+      own <- if (k == 1L) paste0(target, "_none") else paste0(target, "_none", k)
+      k <- k + 1L
+    }
+    .opal_inform("verb_form_shared", sprintf(
+      "%s(): %s version '%s' of '%s' is also used by %s; '%s' gets its own version '%s' with form \"none\" and %s keep%s '%s'.",
+      verb, quantity, version, target, .opal_enumerate(others, quote = TRUE, max = 10L),
+      target, own, if (length(others) == 1L) "it" else "they",
+      if (length(others) == 1L) "s" else "", version))
+    vv <- cfg$versions
+    cfg$versions <- .opal_replace_rows(vv, rep(FALSE, nrow(vv)), .opal_data_frame(list(
+      quantity = quantity, version = own, form = "none", basis = NA_character_,
+      deviation = "none", effect = "fixed", origin = "user"), 1L),
+      .opal_last_row(vv$quantity == quantity))
+    m <- cfg$version_map
+    i <- m$quantity == quantity & !is.na(m$target) & m$target == target & m$version == version
+    m$version[i] <- own
+    m$origin[i] <- "user"
+    cfg$version_map <- m
+  }
+  cfg
+}
+
+# The versions of `quantity` that `target` (NA: a population quantity) uses.
+.opal_target_versions <- function(cfg, quantity, target) {
+  vm <- cfg$version_map
+  i <- vm$quantity == quantity &
+    (if (is.na(target)) is.na(vm$target) else (!is.na(vm$target) & vm$target == target))
+  unique(vm$version[i])
+}
+
+# Adds a version and its version_map row (every step, group "all").
+.opal_add_version <- function(cfg, quantity, version, target, form, basis = NULL) {
+  v <- cfg$versions
+  if (!any(v$quantity == quantity & v$version == version)) {
+    cfg$versions <- .opal_replace_rows(v, rep(FALSE, nrow(v)), .opal_data_frame(list(
+      quantity = quantity, version = version, form = form,
+      basis = if (is.null(basis)) NA_character_ else basis, deviation = "none",
+      effect = "fixed", origin = "user"), 1L), .opal_last_row(v$quantity == quantity))
+  }
+  vm <- cfg$version_map
+  cfg$version_map <- .opal_replace_rows(vm, rep(FALSE, nrow(vm)), .opal_data_frame(list(
+    quantity = quantity, target = target, step = NA_integer_, group = .opal_default_group,
+    version = version, origin = "user"), 1L), .opal_last_row(vm$quantity == quantity))
+  cfg
+}
+
+.opal_form_shared_message <- function(cfg, verb, quantity, target, versions) {
+  vm <- cfg$version_map
+  users <- unique(vm$target[vm$quantity == quantity & vm$version %in% versions])
+  others <- setdiff(users[!is.na(users)], target)
+  if (length(versions) > 1L || length(others)) {
+    .opal_inform("verb_form_shared", sprintf(
+      "%s(): %s of %s uses %s %s%s; the change applies to each.", verb, quantity,
+      if (is.na(target)) "the population" else sprintf("'%s'", target),
+      if (length(versions) == 1L) "version" else "versions",
+      .opal_enumerate(versions, quote = TRUE, max = 10L),
+      if (length(others)) sprintf(", also used by %s", .opal_enumerate(others, quote = TRUE,
+                                                                        max = 10L)) else ""))
+  }
+}
+
+# Sets one version's form (and basis) and replaces its parameter rows with
+# the form's defaults.
+.opal_set_form <- function(cfg, quantity, version, form, basis, verb, announce = FALSE) {
+  v <- cfg$versions
+  i <- v$quantity == quantity & v$version == version
+  old_form <- v$form[i][1]
+  old_basis <- v$basis[i][1]
+  v$form[i] <- form
+  if (!is.null(basis)) v$basis[i] <- basis
+  v$origin[i] <- "user"
+  cfg$versions <- v
+  p <- cfg$parameters
+  mine <- p$quantity == quantity & p$version %in% version
+  # Deviation rows belong to the version, not the form: they are kept.
+  deviation <- mine & p$parameter %in% paste0(quantity, c("_deviation", "_deviation_sd"))
+  rows <- .opal_form_defaults(cfg, quantity, version, form, old_form,
+                              if (is.null(basis)) old_basis else basis, old_basis,
+                              p[mine & !deviation, , drop = FALSE], verb, announce)
+  cfg$parameters <- .opal_replace_rows(p, mine & !deviation, rows,
+                                       .opal_last_row(p$quantity == quantity))
+  cfg
+}
+
+# The parameter rows of a version under a form (CONFIG-SPEC 5.9, 5.12),
+# given its current rows `old`. The hook for data-derived start values
+# (#246): selectivity and catchability starts come from here.
+.opal_form_defaults <- function(cfg, quantity, version, form, old_form, basis, old_basis, old,
+                                verb, announce = FALSE) {
+  dt <- .opal_setting(cfg, "dt")
+  none <- cfg$parameters[0, , drop = FALSE]
+  needs <- function(parameters) {
+    .opal_inform("verb_form_values", sprintf(
+      "%s(): %s version '%s' (form \"%s\") needs %s; add %s as rows of `parameters` (or, from #246, with biology()).",
+      verb, quantity, version, form, .opal_enumerate(parameters, quote = TRUE),
+      if (length(parameters) == 1L) "it" else "them"))
+  }
+  # A form the version already has resets its form's rows (verb_form_reset),
+  # said only when there are rows to reset.
+  reset <- announce && identical(form, old_form)
+  if (reset && nrow(old) && quantity %in% c("selectivity_length", "selectivity_age",
+                                            "catchability")) {
+    .opal_inform("verb_form_reset", sprintf(
+      "%s(): %s version '%s' already has form \"%s\"; its parameter rows are reset to the form's defaults.",
+      verb, quantity, version, form))
+  }
+  if (quantity %in% c("selectivity_length", "selectivity_age")) {
+    if (form == "none") return(none)
+    if (form == "fixed") {
+      # One value per age class (n_age) or model length bin (the grid).
+      age <- quantity == "selectivity_age"
+      n <- .opal_setting(cfg, if (age) "n_age" else "length_bin_count")
+      parameter <- if (age) "selectivity_at_age" else "selectivity_at_length"
+      if (!is.null(n)) {
+        return(.opal_parameter_rows(quantity, parameter, rep(1, n), dt, version = version,
+                                    index = seq_len(n), origin = "user"))
+      }
+      needs(sprintf("%s (one per %s; the setting %s is not set)", parameter,
+                    if (age) "age class" else "model length bin",
+                    if (age) "n_age" else "length_bin_count"))
+      return(none)
+    }
+    s <- .opal_selectivity_forms[[form]]
+    return(.opal_parameter_rows(quantity, "selectivity", s$init, dt, version = version,
+                                index = 1:6, estimate = s$estimate, lower = s$lower,
+                                origin = "user"))
+  }
+  if (quantity == "catchability") {
+    if (form == "analytic") return(none)
+    return(.opal_parameter_rows(quantity, "catchability", 1, dt, version = version,
+                                estimate = TRUE, origin = "user"))
+  }
+  if (quantity %in% names(.opal_form_parameters)) {
+    specific <- .opal_form_parameters[[quantity]]
+    # Every form-specific row is rewritten (a reset when the form is
+    # unchanged); the rows all forms share are kept.
+    keep <- old[!(old$parameter %in% unlist(specific)), , drop = FALSE]
+    keep$origin <- rep("user", nrow(keep))
+    add <- specific[[form]]
+    if (!length(add)) return(keep)
+    # Inputs: this version's own rows; growth inputs of a growth-variability
+    # version from the growth version that applies with it (the one of the
+    # same name, else the only one in use).
+    growth_version <- if (quantity == "growth") version else
+      .opal_matching_version(cfg, "growth", version)
+    growth_rows <- if (quantity == "growth") old else
+      cfg$parameters[cfg$parameters$quantity == "growth" &
+                       cfg$parameters$version %in% growth_version, , drop = FALSE]
+    pick <- function(rows, parameter) {
+      i <- which(rows$parameter == parameter)
+      if (length(i)) rows$init[i[1]] else NA_real_
+    }
+    value <- function(parameter) pick(growth_rows, parameter)
+    own <- function(parameter) pick(old, parameter)
+    L1 <- value("growth_L1")
+    L2 <- value("growth_L2")
+    A1 <- value("growth_ref_age_1")
+    A2 <- value("growth_ref_age_2")
+    n_age <- .opal_setting(cfg, "n_age")
+    offset <- value("growth_age_offset")
+    if (is.na(offset)) offset <- 0
+    # Under cessation the SD's reference lengths are the curve's at A1 and A2
+    # (get_parameters()), which the rows do not give.
+    v <- cfg$versions
+    cessation <- any(v$quantity == "growth" & v$version %in% growth_version &
+                       v$form == "cessation")
+    ref <- if (cessation || !length(growth_version)) c(NA_real_, NA_real_) else c(L1, L2)
+    starts <- list(
+      growth_richards_b = 1,
+      growth_L0 = L1,
+      growth_rmax = if (!is.na(A2 - A1) && A2 > A1) (L2 - L1) / (A2 - A1) else NA_real_,
+      growth_k_cessation = 1 / dt,
+      growth_t50 = if (is.null(n_age)) NA_real_ else (1 + n_age) / 2 * dt + offset,
+      growth_sd_1 = own("growth_cv_1") * ref[1],
+      growth_sd_2 = own("growth_cv_2") * ref[2])
+    # 0.2.0's get_map(): cessation parameters estimated, the others fixed.
+    estimated <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")
+    rows <- list(keep)
+    missing <- character()
+    derived <- character()
+    kept <- character()
+    for (parameter in add) {
+      x <- starts[[parameter]]
+      if (is.null(x) || is.na(x) || !is.finite(x) || (parameter != "growth_t50" && x <= 0)) {
+        # No default: an existing row is kept (a reset cannot recreate it).
+        j <- which(old$parameter == parameter)
+        if (length(j)) {
+          r <- old[j, , drop = FALSE]
+          r$origin <- rep("user", nrow(r))
+          rows[[length(rows) + 1L]] <- r
+          kept <- c(kept, parameter)
+        } else {
+          missing <- c(missing, parameter)
+        }
+        next
+      }
+      if (parameter %in% old$parameter) derived <- c(derived, parameter)
+      rows[[length(rows) + 1L]] <- .opal_parameter_rows(
+        quantity, parameter, x, dt, version = version, estimate = parameter %in% estimated,
+        origin = "user")
+    }
+    if (reset && length(c(derived, kept))) {
+      .opal_inform("verb_form_reset", sprintf(
+        "%s(): %s version '%s' already has form \"%s\"; %s%s.", verb, quantity, version, form,
+        if (length(derived)) sprintf("its rows of %s are reset to their defaults",
+                                     .opal_enumerate(derived, quote = TRUE)) else
+          "no row has a default to reset",
+        if (length(kept)) sprintf("; %s, without a default, %s kept",
+                                  .opal_enumerate(kept, quote = TRUE),
+                                  if (length(kept) == 1L) "is" else "are") else ""))
+    }
+    if (length(missing)) needs(missing)
+    out <- do.call(rbind, rows)
+    row.names(out) <- NULL
+    return(out)
+  }
+  if (identical(form, "vector") && !identical(basis, old_basis) && nrow(old)) {
+    needs(sprintf("%s at %s", quantity, basis))
+    return(none)
+  }
+  old$origin <- rep("user", nrow(old))
+  old
+}
+
+# The version of `quantity` that applies with version `version` of another
+# quantity: the one of the same name, else the only one in use; character()
+# when neither exists.
+.opal_matching_version <- function(cfg, quantity, version) {
+  vm <- cfg$version_map
+  used <- unique(vm$version[vm$quantity == quantity])
+  if (version %in% used) return(version)
+  if (length(used) == 1L) return(used)
+  character()
+}

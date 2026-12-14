@@ -62,8 +62,9 @@ phase and element, with \code{free} \code{TRUE} or \code{FALSE}), it replaces th
 column: it expresses an element held in a middle phase, which a first
 free phase cannot.
 
-Edit the table directly (\code{cfg$parameters$estimate[i] <- TRUE}); planned
-verbs (\code{priors()} for priors and their weights) write the same rows.
+Edit the table directly (\code{cfg$parameters$estimate[i] <- TRUE}), or with
+the verbs that write the same rows: \code{\link[=parameter_values]{parameter_values()}} (starting values,
+bounds, estimation, phases), \code{\link[=priors]{priors()}}, \code{\link[=form]{form()}} and \code{\link[=vary]{vary()}}.
 }
 \examples{
 dat <- opal_data(
