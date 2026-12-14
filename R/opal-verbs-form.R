@@ -46,9 +46,10 @@
 #'   * selectivity (`selectivity_length`, `selectivity_age`): `selectivity`,
 #'     `index` 1-6 (the engine's slots), `init` 0 (double normal: slots 5-6
 #'     at -9), estimated: logistic slots 1-2, double normal 1-4, double
-#'     Richards 1, 2, 4 and 5; `"fixed"` (selectivity at age): one
-#'     `selectivity_at_age` row per age class (`init` 1, fixed) when the
-#'     setting `n_age` exists; `"none"`: no rows. A form other than `"none"`
+#'     Richards 1, 2, 4 and 5; `"fixed"` (values given): one
+#'     `selectivity_at_age` row per age class (setting `n_age`), or one
+#'     `selectivity_at_length` row per model length bin (the length grid),
+#'     `init` 1, fixed, when that setting exists; `"none"`: no rows. A form other than `"none"`
 #'     also sets the target's other selectivity component to `"none"` and
 #'     removes its rows (stage 1a runs one component per fleet). When that
 #'     component's version is active and shared with other fleets (a
@@ -281,14 +282,17 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   if (quantity %in% c("selectivity_length", "selectivity_age")) {
     if (form == "none") return(none)
     if (form == "fixed") {
-      n_age <- .opal_setting(cfg, "n_age")
-      if (quantity == "selectivity_age" && !is.null(n_age)) {
-        return(.opal_parameter_rows(quantity, "selectivity_at_age", rep(1, n_age), dt,
-                                    version = version, index = seq_len(n_age),
-                                    origin = "user"))
+      # One value per age class (n_age) or model length bin (the grid).
+      age <- quantity == "selectivity_age"
+      n <- .opal_setting(cfg, if (age) "n_age" else "length_bin_count")
+      parameter <- if (age) "selectivity_at_age" else "selectivity_at_length"
+      if (!is.null(n)) {
+        return(.opal_parameter_rows(quantity, parameter, rep(1, n), dt, version = version,
+                                    index = seq_len(n), origin = "user"))
       }
-      needs(if (quantity == "selectivity_age") "selectivity_at_age (one per age class; the setting n_age is not set)" else
-        "selectivity at length (no parameter name yet: CONFIG-SPEC section 5.12)")
+      needs(sprintf("%s (one per %s; the setting %s is not set)", parameter,
+                    if (age) "age class" else "model length bin",
+                    if (age) "n_age" else "length_bin_count"))
       return(none)
     }
     s <- .opal_selectivity_forms[[form]]

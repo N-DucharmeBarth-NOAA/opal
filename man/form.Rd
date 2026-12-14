@@ -46,9 +46,10 @@ defaults:
 \item selectivity (\code{selectivity_length}, \code{selectivity_age}): \code{selectivity},
 \code{index} 1-6 (the engine's slots), \code{init} 0 (double normal: slots 5-6
 at -9), estimated: logistic slots 1-2, double normal 1-4, double
-Richards 1, 2, 4 and 5; \code{"fixed"} (selectivity at age): one
-\code{selectivity_at_age} row per age class (\code{init} 1, fixed) when the
-setting \code{n_age} exists; \code{"none"}: no rows. A form other than \code{"none"}
+Richards 1, 2, 4 and 5; \code{"fixed"} (values given): one
+\code{selectivity_at_age} row per age class (setting \code{n_age}), or one
+\code{selectivity_at_length} row per model length bin (the length grid),
+\code{init} 1, fixed, when that setting exists; \code{"none"}: no rows. A form other than \code{"none"}
 also sets the target's other selectivity component to \code{"none"} and
 removes its rows (stage 1a runs one component per fleet). When that
 component's version is active and shared with other fleets (a

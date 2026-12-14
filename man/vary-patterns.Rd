@@ -2,23 +2,23 @@
 % Please edit documentation in R/opal-verbs-vary.R
 \name{vary-patterns}
 \alias{vary-patterns}
-\alias{blocks}
-\alias{seasons}
-\alias{devs}
-\alias{mirror}
-\alias{partitions}
+\alias{by_blocks}
+\alias{by_seasons}
+\alias{by_devs}
+\alias{by_mirror}
+\alias{by_partitions}
 \alias{print.opal_by}
 \title{Patterns for vary()}
 \usage{
-blocks(breaks)
+by_blocks(breaks)
 
-seasons()
+by_seasons()
 
-devs(type = "iid", years = NULL, effect = "fixed")
+by_devs(type = "iid", years = NULL, effect = "fixed")
 
-mirror(of)
+by_mirror(of)
 
-partitions(groups)
+by_partitions(groups)
 
 \method{print}{opal_by}(x, ...)
 }
@@ -50,20 +50,20 @@ object and writes nothing; \code{\link[=vary]{vary()}} writes the rows.
 }
 \details{
 \itemize{
-\item \code{blocks(breaks)}: time blocks starting at model years \code{breaks} (the
+\item \code{by_blocks(breaks)}: time blocks starting at model years \code{breaks} (the
 first year of each block after the first); one version per block.
-\item \code{seasons()}: one version per step within the model year (e.g. four
+\item \code{by_seasons()}: one version per step within the model year (e.g. four
 quarterly versions when \code{dt = 0.25}).
-\item \code{devs(type, years, effect)}: deviations on the target's versions, one
+\item \code{by_devs(type, years, effect)}: deviations on the target's versions, one
 per step (in \code{years} only, when given).
-\item \code{mirror(of)}: the target uses the versions of another target.
-\item \code{partitions(groups)}: one version per partition group.
+\item \code{by_mirror(of)}: the target uses the versions of another target.
+\item \code{by_partitions(groups)}: one version per partition group.
 }
 }
 \examples{
-blocks(c(1990, 2005))
-seasons()
-mirror("longline")
+by_blocks(c(1990, 2005))
+by_seasons()
+by_mirror("longline")
 }
 \seealso{
 \code{\link[=vary]{vary()}}

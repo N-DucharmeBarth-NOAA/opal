@@ -15,8 +15,8 @@ vary(cfg, quantity, target = NULL, by)
 \item{target}{The fleet (selectivity), index series (catchability) or
 pool (stock-recruit); \code{NULL} for population quantities.}
 
-\item{by}{A pattern: \code{\link[=blocks]{blocks()}}, \code{\link[=seasons]{seasons()}}, \code{\link[=devs]{devs()}}, \code{\link[=mirror]{mirror()}} or
-\code{\link[=partitions]{partitions()}}.}
+\item{by}{A pattern: \code{\link[=by_blocks]{by_blocks()}}, \code{\link[=by_seasons]{by_seasons()}}, \code{\link[=by_devs]{by_devs()}}, \code{\link[=by_mirror]{by_mirror()}} or
+\code{\link[=by_partitions]{by_partitions()}}.}
 }
 \value{
 The configuration.
@@ -35,24 +35,24 @@ version of its \code{version_map} row for group \code{"all"} with \code{step = N
 of its first row. New versions copy the base version's \code{versions} row and
 its \code{parameters} rows (deviation rows included), renamed. A version that
 no \code{version_map} row uses any more is removed, with its \code{parameters} rows.
-\code{blocks()}, \code{seasons()} and \code{partitions()} need a target that uses one
+\code{by_blocks()}, \code{by_seasons()} and \code{by_partitions()} need a target that uses one
 version of its own (not several, not shared by a mirror); they name new
 versions after the target (\verb{<name>}; the base version's name for a
 population quantity), and combining patterns is a direct edit of
 \code{version_map}.
 \itemize{
-\item \code{blocks(breaks)}: versions \code{"<name>_<first year of the block>"}, one
+\item \code{by_blocks(breaks)}: versions \code{"<name>_<first year of the block>"}, one
 per block; the target's group-\code{"all"} rows of \code{version_map} are replaced
 by one row per step.
-\item \code{seasons()}: versions \code{"<name>_s<k>"}, \code{k} the step within the year;
+\item \code{by_seasons()}: versions \code{"<name>_s<k>"}, \code{k} the step within the year;
 one \code{version_map} row per step.
-\item \code{partitions(groups)}: versions \code{"<name>_<group>"}; the target's rows
+\item \code{by_partitions(groups)}: versions \code{"<name>_<group>"}; the target's rows
 for those groups are replaced by one row per group (\code{step = NA}). The
 group-\code{"all"} rows stay as the default for other partitions.
-\item \code{mirror(of)}: the target's rows are replaced by copies of \code{of}'s rows
+\item \code{by_mirror(of)}: the target's rows are replaced by copies of \code{of}'s rows
 (every group and step), so both use the same versions; the target's own
 versions are removed when nothing else uses them.
-\item \code{devs(type, years, effect)}: \code{deviation} and \code{effect} of every version
+\item \code{by_devs(type, years, effect)}: \code{deviation} and \code{effect} of every version
 the target uses, and per version \verb{<quantity>_deviation} rows (one per
 step in \code{years}, \code{index} = step, \code{init} 0, estimated, \code{random} =
 \code{effect == "random"}) and one \verb{<quantity>_deviation_sd} row (0.2;
@@ -77,10 +77,10 @@ dat <- opal_data(
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
 # Quarterly catchability of the longline index.
-cfg <- vary(cfg, "catchability", "longline_cpue", by = seasons())
+cfg <- vary(cfg, "catchability", "longline_cpue", by = by_seasons())
 cfg$versions[cfg$versions$quantity == "catchability", ]
 # The purse seine uses the longline's selectivity.
-cfg <- vary(cfg, "selectivity_length", "purse_seine", by = mirror("longline"))
+cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 cfg$version_map[cfg$version_map$quantity == "selectivity_length", ]
 }
 \seealso{

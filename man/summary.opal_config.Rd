@@ -42,7 +42,7 @@ dat <- opal_data(
   indices = data.frame(index = "longline_cpue", fleet = "longline",
                        year = 2001:2003, value = c(1.2, 1, 0.9), sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
-cfg <- vary(cfg, "selectivity_length", "purse_seine", by = mirror("longline"))
+cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 summary(cfg)
 }
 \seealso{

@@ -14,7 +14,7 @@ move(cfg, from, to, fraction = 1, by = NULL)
 \item{fraction}{Time of the movement in the step, in \verb{[0, 1]} (1: the
 step boundary after ageing).}
 
-\item{by}{\code{NULL}, or a pattern for \code{\link[=vary]{vary()}} (e.g. \code{seasons()}).}
+\item{by}{\code{NULL}, or a pattern for \code{\link[=vary]{vary()}} (e.g. \code{by_seasons()}).}
 }
 \value{
 The configuration.

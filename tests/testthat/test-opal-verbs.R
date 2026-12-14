@@ -367,7 +367,7 @@ test_that("form() writes the form and its default rows", {
   expect_identical(p$estimate, c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE))
 
   # A mirrored target: the shared version changes, with a message.
-  mirrored <- vary(cfg, "selectivity_length", "ps", by = mirror("ll"))
+  mirrored <- vary(cfg, "selectivity_length", "ps", by = by_mirror("ll"))
   expect_message(form(mirrored, "selectivity_length", "ps", "double_richards"),
                  class = "opal_verb_form_shared")
 
@@ -380,7 +380,7 @@ test_that("form() writes the form and its default rows", {
   expect_error(form(cfg, "selectivity", "ll", "logistic"), class = "opal_verb_unknown_quantity")
   expect_error(form(cfg, "selectivity_length", "nope", "logistic"),
                class = "opal_verb_unknown_target")
-  expect_message(form(cfg, "selectivity_length", "ll", "fixed"), class = "opal_verb_form_values")
+  expect_message(form(cfg, "selectivity_age", "ll", "fixed"), class = "opal_verb_form_values")
 })
 
 test_that("form() on growth keeps shared rows and adds the new form's", {
@@ -419,7 +419,7 @@ test_that("form() on growth keeps shared rows and adds the new form's", {
 test_that("vary() blocks, seasons, partitions, mirrors and deviations", {
   cfg <- verb_config()
   # Seasons: four catchability versions, one version_map row per step.
-  out <- vary(cfg, "catchability", "cpue", by = seasons())
+  out <- vary(cfg, "catchability", "cpue", by = by_seasons())
   expected <- cfg
   v <- expected$versions
   i <- which(v$quantity == "catchability")
@@ -443,17 +443,17 @@ test_that("vary() blocks, seasons, partitions, mirrors and deviations", {
   expect_identical(out, expected)
 
   # Blocks: versions named by the first year of each block.
-  out <- vary(cfg, "selectivity_length", "ll", by = blocks(2002))
+  out <- vary(cfg, "selectivity_length", "ll", by = by_blocks(2002))
   vm <- out$version_map[out$version_map$quantity == "selectivity_length" &
                           out$version_map$target == "ll", ]
   expect_identical(vm$version, ifelse(cfg$calendar$year < 2002, "ll_2001", "ll_2002"))
   expect_false("ll" %in% out$versions$version[out$versions$quantity == "selectivity_length"])
-  expect_error(vary(cfg, "selectivity_length", "ll", by = blocks(2001)),
+  expect_error(vary(cfg, "selectivity_length", "ll", by = by_blocks(2001)),
                class = "opal_verb_value")
 
   # Mirror: ps uses ll's version; ps's own version and rows are removed.
   sel <- suppressMessages(form(cfg, "selectivity_length", c("ll", "ps"), "logistic"))
-  out <- vary(sel, "selectivity_length", "ps", by = mirror("ll"))
+  out <- vary(sel, "selectivity_length", "ps", by = by_mirror("ll"))
   expected <- sel
   vm <- expected$version_map
   i <- vm$quantity == "selectivity_length" & vm$target == "ps"
@@ -464,30 +464,30 @@ test_that("vary() blocks, seasons, partitions, mirrors and deviations", {
   p <- expected$parameters
   expected$parameters <- reset(p[!(p$quantity == "selectivity_length" & p$version %in% "ps"), ])
   expect_identical(out, expected)
-  expect_error(vary(out, "selectivity_length", "ll", by = mirror("ps")),
+  expect_error(vary(out, "selectivity_length", "ll", by = by_mirror("ps")),
                class = "opal_verb_mirror_self")
-  expect_error(vary(cfg, "selectivity_length", "ll", by = mirror("ll")),
+  expect_error(vary(cfg, "selectivity_length", "ll", by = by_mirror("ll")),
                class = "opal_verb_mirror_self")
 
   # Deviations.
-  out <- vary(cfg, "catchability", "cpue", by = devs(years = 2002))
+  out <- vary(cfg, "catchability", "cpue", by = by_devs(years = 2002))
   d <- out$parameters[out$parameters$parameter == "catchability_deviation", ]
   expect_identical(d$index, which(cfg$calendar$year == 2002))
   expect_identical(out$versions$deviation[out$versions$quantity == "catchability"], "iid")
-  expect_identical(vary(out, "catchability", "cpue", by = devs("none"))$parameters,
+  expect_identical(vary(out, "catchability", "cpue", by = by_devs("none"))$parameters,
                    cfg$parameters)
 
   # Partitions.
   parted <- partition(cfg, sex = TRUE)
-  out <- vary(parted, "selectivity_length", "ll", by = partitions(c("female", "male")))
+  out <- vary(parted, "selectivity_length", "ll", by = by_partitions(c("female", "male")))
   vm <- out$version_map[out$version_map$quantity == "selectivity_length" &
                           out$version_map$target == "ll", ]
   expect_identical(vm$group, c("all", "female", "male"))
   expect_identical(vm$version, c("ll", "ll_female", "ll_male"))
 
   expect_error(vary(cfg, "catchability", "cpue", by = "seasons"), class = "opal_verb_by")
-  expect_error(vary(cfg, "growth", by = seasons()), class = "opal_verb_no_rows")
-  expect_error(vary(cfg, "selectivity", "ll", by = seasons()),
+  expect_error(vary(cfg, "growth", by = by_seasons()), class = "opal_verb_no_rows")
+  expect_error(vary(cfg, "selectivity", "ll", by = by_seasons()),
                class = "opal_verb_unknown_quantity")
 })
 
@@ -508,7 +508,7 @@ test_that("process_error() writes deviations on every version", {
 test_that("verbs keep the configuration valid and pipeable", {
   cfg <- verb_config()
   out <- form(cfg, "selectivity_length", "ll", "double_normal")
-  out <- vary(out, "selectivity_length", "ps", by = mirror("ll"))
+  out <- vary(out, "selectivity_length", "ps", by = by_mirror("ll"))
   out <- weights(out, "length_composition", "ll", var_adjust = 2, n_cap = NA)
   out <- priors(out, "selectivity", prior = "normal", par1 = 0, par2 = 2)
   out <- parameter_values(out, "selectivity", index = 5:6, init = -5)
@@ -525,7 +525,7 @@ test_that("summary.opal_config() shows forms, mirrors, weights and settings", {
                      info = name)
   }
   cfg <- form(cfg, "selectivity_length", "ll", "double_normal")
-  cfg <- vary(cfg, "selectivity_length", "ps", by = mirror("ll"))
+  cfg <- vary(cfg, "selectivity_length", "ps", by = by_mirror("ll"))
   cfg <- weights(cfg, "length_composition", "ll", var_adjust = 2)
   cfg <- setting(cfg, "growth_plus_group", "ss3_approximation")
   x <- summary(cfg)
@@ -560,7 +560,7 @@ test_that("timing() on catch twice keeps one split row per data row, step and pu
 
 test_that("form() gives a fleet its own 'none' version when the other component is shared (S2)", {
   cfg <- verb_config()
-  m <- vary(cfg, "selectivity_length", "ps", by = mirror("ll"))
+  m <- vary(cfg, "selectivity_length", "ps", by = by_mirror("ll"))
   expect_message(f <- form(m, "selectivity_age", "ps", "logistic"),
                  class = "opal_verb_form_shared")
   expected <- m
@@ -592,13 +592,13 @@ test_that("the deviation SD is estimated only for random effects (S3)", {
   sd_estimate <- function(x) {
     x$parameters$estimate[x$parameters$parameter == "catchability_deviation_sd"]
   }
-  expect_false(sd_estimate(vary(cfg, "catchability", "cpue", by = devs())))
-  expect_true(sd_estimate(vary(cfg, "catchability", "cpue", by = devs(effect = "random"))))
+  expect_false(sd_estimate(vary(cfg, "catchability", "cpue", by = by_devs())))
+  expect_true(sd_estimate(vary(cfg, "catchability", "cpue", by = by_devs(effect = "random"))))
   expect_false(sd_estimate(process_error(cfg, "catchability", effect = "fixed")))
   expect_true(sd_estimate(process_error(cfg, "catchability")))
 })
 
-test_that("vary() with devs() and process_error() equal the direct edit (S4)", {
+test_that("vary() with by_devs() and process_error() equal the direct edit (S4)", {
   cfg <- verb_config()
   n_step <- nrow(cfg$calendar)
   q <- max(which(cfg$parameters$quantity == "catchability"))
@@ -629,15 +629,15 @@ test_that("vary() with devs() and process_error() equal the direct edit (S4)", {
                                        cfg$parameters[-seq_len(q), ]))
     expected
   }
-  expect_identical(vary(cfg, "catchability", "cpue", by = devs(years = 2002)),
+  expect_identical(vary(cfg, "catchability", "cpue", by = by_devs(years = 2002)),
                    with_devs(5:8, FALSE, 0.2, FALSE, "fixed"))
-  expect_identical(vary(cfg, "catchability", "cpue", by = devs(effect = "random")),
+  expect_identical(vary(cfg, "catchability", "cpue", by = by_devs(effect = "random")),
                    with_devs(seq_len(n_step), TRUE, 0.2, TRUE, "random"))
   expect_identical(process_error(cfg, "catchability", sigma = 0.1),
                    with_devs(seq_len(n_step), TRUE, 0.1, FALSE, "random"))
 })
 
-test_that("vary() with blocks() and partitions() equal the direct edit (S4)", {
+test_that("vary() with by_blocks() and by_partitions() equal the direct edit (S4)", {
   cfg <- suppressMessages(form(verb_config(), "selectivity_length", "ll", "logistic"))
   p <- cfg$parameters
   j <- which(p$quantity == "selectivity_length" & p$version %in% "ll")
@@ -660,7 +660,7 @@ test_that("vary() with blocks() and partitions() equal the direct edit (S4)", {
     v
   }
 
-  out <- vary(cfg, "selectivity_length", "ll", by = blocks(2002))
+  out <- vary(cfg, "selectivity_length", "ll", by = by_blocks(2002))
   expected <- cfg
   v <- copy_version(cfg, c("ll_2001", "ll_2002"))
   expected$versions <- reset(v[!(v$quantity == "selectivity_length" & v$version == "ll"), ])
@@ -676,7 +676,7 @@ test_that("vary() with blocks() and partitions() equal the direct edit (S4)", {
   expect_identical(out, expected)
 
   parted <- partition(cfg, sex = TRUE)
-  out <- vary(parted, "selectivity_length", "ll", by = partitions(c("female", "male")))
+  out <- vary(parted, "selectivity_length", "ll", by = by_partitions(c("female", "male")))
   expected <- parted
   expected$versions <- reset(copy_version(parted, c("ll_female", "ll_male")))
   expected$parameters <- copy_rows(c("ll_female", "ll_male"))
@@ -793,7 +793,7 @@ test_that("setting() sets a read-only setting that has no row yet (S5)", {
 test_that("move() writes rates into every movement version in use (N1)", {
   cfg <- partition(verb_config(), areas = c("north", "south"))
   m <- move(cfg, "north", "south")
-  m <- vary(m, "movement", by = seasons())
+  m <- vary(m, "movement", by = by_seasons())
   m2 <- move(m, "south", "north")
   v <- m2$versions$version[m2$versions$quantity == "movement"]
   expect_identical(v, paste0("base_s", 1:4))
@@ -813,16 +813,16 @@ test_that("weights() puts dispersion rows after the last dispersion row (N2)", {
 
 test_that("vary() refuses targets with several or shared versions and names after the target (N3)", {
   cfg <- verb_config()
-  s <- vary(cfg, "catchability", "cpue", by = seasons())
-  expect_error(vary(s, "catchability", "cpue", by = blocks(2002)), class = "opal_verb_value")
-  m <- vary(cfg, "selectivity_length", "ps", by = mirror("ll"))
-  expect_error(vary(m, "selectivity_length", "ll", by = blocks(2002)), class = "opal_verb_value")
-  expect_error(vary(m, "selectivity_length", "ps", by = seasons()), class = "opal_verb_value")
+  s <- vary(cfg, "catchability", "cpue", by = by_seasons())
+  expect_error(vary(s, "catchability", "cpue", by = by_blocks(2002)), class = "opal_verb_value")
+  m <- vary(cfg, "selectivity_length", "ps", by = by_mirror("ll"))
+  expect_error(vary(m, "selectivity_length", "ll", by = by_blocks(2002)), class = "opal_verb_value")
+  expect_error(vary(m, "selectivity_length", "ps", by = by_seasons()), class = "opal_verb_value")
   renamed <- cfg
   renamed$versions$version[renamed$versions$quantity == "catchability"] <- "q"
   renamed$version_map$version[renamed$version_map$quantity == "catchability"] <- "q"
   renamed$parameters$version[renamed$parameters$quantity == "catchability"] <- "q"
-  out <- vary(renamed, "catchability", "cpue", by = seasons())
+  out <- vary(renamed, "catchability", "cpue", by = by_seasons())
   expect_identical(out$versions$version[out$versions$quantity == "catchability"],
                    paste0("cpue_s", 1:4))
 })
@@ -842,4 +842,30 @@ test_that("form() with an unchanged form says the rows are reset (N8)", {
   expect_message(form(cfg, "selectivity_length", "ll", "logistic"),
                  class = "opal_verb_form_reset")
   expect_no_message(form(cfg, "selectivity_length", "ll", "double_normal"))
+})
+
+test_that("form(\"fixed\") on length selectivity writes selectivity_at_length rows", {
+  cfg <- verb_config()
+  out <- form(cfg, "selectivity_length", "ll", "fixed")
+  expected <- cfg
+  i <- expected$versions$version == "ll"
+  expected$versions$form[i] <- c("fixed", "none")
+  expected$versions$origin[i] <- "user"
+  n_bin <- setting(cfg, "length_bin_count")
+  expect_identical(n_bin, 3L)
+  rows <- cfg$parameters[rep(1L, n_bin), ]
+  rows$quantity <- "selectivity_length"
+  rows$parameter <- "selectivity_at_length"
+  rows$version <- "ll"
+  rows$index <- seq_len(n_bin)
+  rows$init <- 1
+  rows$transform <- "none"
+  rows$lower <- -Inf
+  rows$upper <- Inf
+  rows$estimate <- FALSE
+  rows$origin <- "user"
+  expected$parameters <- reset(rbind(cfg$parameters, rows))
+  expect_identical(out, expected)
+  expect_identical(.opal_parameter_spec_get("selectivity_at_length")$quantity,
+                   "selectivity_length")
 })

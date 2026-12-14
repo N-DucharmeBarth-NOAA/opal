@@ -1231,7 +1231,7 @@ partition <- function(cfg, sex = NULL, areas = NULL, morphs = NULL) {
 #' @param from,to Areas moved from and to (recycled to pairs).
 #' @param fraction Time of the movement in the step, in `[0, 1]` (1: the
 #'   step boundary after ageing).
-#' @param by `NULL`, or a pattern for [vary()] (e.g. `seasons()`).
+#' @param by `NULL`, or a pattern for [vary()] (e.g. `by_seasons()`).
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
@@ -1298,7 +1298,7 @@ move <- function(cfg, from, to, fraction = 1, by = NULL) {
 #' `process_error()` adds deviations to every version of a varying quantity
 #' (selectivity, catchability, growth, natural mortality, ...), as random
 #' effects by default, or survival deviations on numbers at age (quantity
-#' `"survival"`). It is [vary()] with [devs()] for every target at once, with
+#' `"survival"`). It is [vary()] with [by_devs()] for every target at once, with
 #' the deviations' SD fixed at `sigma` or estimated.
 #'
 #' **Rows written** (origin `"user"`):
@@ -1365,7 +1365,7 @@ process_error <- function(cfg, quantity, type = "iid", effect = "random", sigma 
   .opal_write_deviations(cfg, quantity, versions, type, effect, sigma, steps = NULL)
 }
 
-# Deviations of versions (devs() and process_error()): versions columns and
+# Deviations of versions (by_devs() and process_error()): versions columns and
 # the deviation rows of each version, per step in `steps` (NULL: every step).
 .opal_write_deviations <- function(cfg, quantity, versions, type, effect, sigma, steps) {
   v <- cfg$versions

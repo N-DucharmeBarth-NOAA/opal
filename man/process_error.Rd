@@ -26,7 +26,7 @@ The configuration.
 \code{process_error()} adds deviations to every version of a varying quantity
 (selectivity, catchability, growth, natural mortality, ...), as random
 effects by default, or survival deviations on numbers at age (quantity
-\code{"survival"}). It is \code{\link[=vary]{vary()}} with \code{\link[=devs]{devs()}} for every target at once, with
+\code{"survival"}). It is \code{\link[=vary]{vary()}} with \code{\link[=by_devs]{by_devs()}} for every target at once, with
 the deviations' SD fixed at \code{sigma} or estimated.
 }
 \details{

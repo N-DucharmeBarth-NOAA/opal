@@ -12,14 +12,14 @@
 #' Constructors of the `by` argument of [vary()]. Each returns an `opal_by`
 #' object and writes nothing; [vary()] writes the rows.
 #'
-#' * `blocks(breaks)`: time blocks starting at model years `breaks` (the
+#' * `by_blocks(breaks)`: time blocks starting at model years `breaks` (the
 #'   first year of each block after the first); one version per block.
-#' * `seasons()`: one version per step within the model year (e.g. four
+#' * `by_seasons()`: one version per step within the model year (e.g. four
 #'   quarterly versions when `dt = 0.25`).
-#' * `devs(type, years, effect)`: deviations on the target's versions, one
+#' * `by_devs(type, years, effect)`: deviations on the target's versions, one
 #'   per step (in `years` only, when given).
-#' * `mirror(of)`: the target uses the versions of another target.
-#' * `partitions(groups)`: one version per partition group.
+#' * `by_mirror(of)`: the target uses the versions of another target.
+#' * `by_partitions(groups)`: one version per partition group.
 #'
 #' @param breaks Model years at which a new block starts, increasing, after
 #'   the first model year and up to the last.
@@ -33,32 +33,32 @@
 #' @family configuration verbs
 #' @seealso [vary()]
 #' @examples
-#' blocks(c(1990, 2005))
-#' seasons()
-#' mirror("longline")
+#' by_blocks(c(1990, 2005))
+#' by_seasons()
+#' by_mirror("longline")
 #' @name vary-patterns
 NULL
 
 #' @rdname vary-patterns
 #' @export
-blocks <- function(breaks) {
+by_blocks <- function(breaks) {
   if (!.opal_verb_whole(breaks) || !length(breaks) || is.unsorted(breaks, strictly = TRUE)) {
-    .opal_verb_value("blocks", "breaks", "increasing whole model years")
+    .opal_verb_value("by_blocks", "breaks", "increasing whole model years")
   }
   .opal_by("blocks", breaks = as.integer(breaks))
 }
 
 #' @rdname vary-patterns
 #' @export
-seasons <- function() .opal_by("seasons")
+by_seasons <- function() .opal_by("seasons")
 
 #' @rdname vary-patterns
 #' @export
-devs <- function(type = "iid", years = NULL, effect = "fixed") {
-  type <- .opal_verb_option("devs", type, "deviation type", .opal_structure_options$deviation)
-  effect <- .opal_verb_option("devs", effect, "effect", .opal_structure_options$effect)
+by_devs <- function(type = "iid", years = NULL, effect = "fixed") {
+  type <- .opal_verb_option("by_devs", type, "deviation type", .opal_structure_options$deviation)
+  effect <- .opal_verb_option("by_devs", effect, "effect", .opal_structure_options$effect)
   if (!is.null(years) && (!.opal_verb_whole(years) || !length(years))) {
-    .opal_verb_value("devs", "years", "whole model years, or NULL for every year")
+    .opal_verb_value("by_devs", "years", "whole model years, or NULL for every year")
   }
   .opal_by("devs", deviation = type, years = if (is.null(years)) NULL else as.integer(years),
            effect = effect)
@@ -66,16 +66,16 @@ devs <- function(type = "iid", years = NULL, effect = "fixed") {
 
 #' @rdname vary-patterns
 #' @export
-mirror <- function(of) {
-  .opal_by("mirror", of = .opal_verb_string("mirror", of, "of"))
+by_mirror <- function(of) {
+  .opal_by("mirror", of = .opal_verb_string("by_mirror", of, "of"))
 }
 
 #' @rdname vary-patterns
 #' @export
-partitions <- function(groups) {
+by_partitions <- function(groups) {
   if (!is.character(groups) || !length(groups) || anyNA(groups) || anyDuplicated(groups) ||
       .opal_default_group %in% groups) {
-    .opal_verb_value("partitions", "groups", sprintf(
+    .opal_verb_value("by_partitions", "groups", sprintf(
       "distinct partition group names other than \"%s\"", .opal_default_group))
   }
   .opal_by("partitions", groups = groups)
@@ -113,23 +113,23 @@ print.opal_by <- function(x, ...) {
 #' of its first row. New versions copy the base version's `versions` row and
 #' its `parameters` rows (deviation rows included), renamed. A version that
 #' no `version_map` row uses any more is removed, with its `parameters` rows.
-#' `blocks()`, `seasons()` and `partitions()` need a target that uses one
+#' `by_blocks()`, `by_seasons()` and `by_partitions()` need a target that uses one
 #' version of its own (not several, not shared by a mirror); they name new
 #' versions after the target (`<name>`; the base version's name for a
 #' population quantity), and combining patterns is a direct edit of
 #' `version_map`.
-#' * `blocks(breaks)`: versions `"<name>_<first year of the block>"`, one
+#' * `by_blocks(breaks)`: versions `"<name>_<first year of the block>"`, one
 #'   per block; the target's group-`"all"` rows of `version_map` are replaced
 #'   by one row per step.
-#' * `seasons()`: versions `"<name>_s<k>"`, `k` the step within the year;
+#' * `by_seasons()`: versions `"<name>_s<k>"`, `k` the step within the year;
 #'   one `version_map` row per step.
-#' * `partitions(groups)`: versions `"<name>_<group>"`; the target's rows
+#' * `by_partitions(groups)`: versions `"<name>_<group>"`; the target's rows
 #'   for those groups are replaced by one row per group (`step = NA`). The
 #'   group-`"all"` rows stay as the default for other partitions.
-#' * `mirror(of)`: the target's rows are replaced by copies of `of`'s rows
+#' * `by_mirror(of)`: the target's rows are replaced by copies of `of`'s rows
 #'   (every group and step), so both use the same versions; the target's own
 #'   versions are removed when nothing else uses them.
-#' * `devs(type, years, effect)`: `deviation` and `effect` of every version
+#' * `by_devs(type, years, effect)`: `deviation` and `effect` of every version
 #'   the target uses, and per version `<quantity>_deviation` rows (one per
 #'   step in `years`, `index` = step, `init` 0, estimated, `random` =
 #'   `effect == "random"`) and one `<quantity>_deviation_sd` row (0.2;
@@ -146,8 +146,8 @@ print.opal_by <- function(x, ...) {
 #'   `"selectivity_length"`, `"catchability"`, `"natural_mortality"`.
 #' @param target The fleet (selectivity), index series (catchability) or
 #'   pool (stock-recruit); `NULL` for population quantities.
-#' @param by A pattern: [blocks()], [seasons()], [devs()], [mirror()] or
-#'   [partitions()].
+#' @param by A pattern: [by_blocks()], [by_seasons()], [by_devs()], [by_mirror()] or
+#'   [by_partitions()].
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
@@ -162,10 +162,10 @@ print.opal_by <- function(x, ...) {
 #'                        sd_log = 0.2))
 #' cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
 #' # Quarterly catchability of the longline index.
-#' cfg <- vary(cfg, "catchability", "longline_cpue", by = seasons())
+#' cfg <- vary(cfg, "catchability", "longline_cpue", by = by_seasons())
 #' cfg$versions[cfg$versions$quantity == "catchability", ]
 #' # The purse seine uses the longline's selectivity.
-#' cfg <- vary(cfg, "selectivity_length", "purse_seine", by = mirror("longline"))
+#' cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 #' cfg$version_map[cfg$version_map$quantity == "selectivity_length", ]
 #' @export
 vary <- function(cfg, quantity, target = NULL, by) {
@@ -173,13 +173,13 @@ vary <- function(cfg, quantity, target = NULL, by) {
   .opal_verb_cfg(cfg, verb)
   quantity <- .opal_verb_quantity(verb, quantity)
   if (missing(by) || !inherits(by, "opal_by")) {
-    .opal_abort("verb_by", "vary(): `by` must be blocks(), seasons(), devs(), mirror() or partitions().")
+    .opal_abort("verb_by", "vary(): `by` must be by_blocks(), by_seasons(), by_devs(), by_mirror() or by_partitions().")
   }
   kind <- .opal_quantities[[quantity]]$target
   if (is.na(kind)) {
     if (!is.null(target)) .opal_verb_value(verb, "target", sprintf("NULL for %s, a population quantity", quantity))
     target <- NA_character_
-    if (by$type == "mirror") .opal_verb_value(verb, "by", "a pattern other than mirror() for a population quantity")
+    if (by$type == "mirror") .opal_verb_value(verb, "by", "a pattern other than by_mirror() for a population quantity")
   } else {
     label <- c(fleet = "fleet", index = "index series", pool = "spawning pool")[[kind]]
     known <- switch(kind, fleet = .opal_config_fleets(cfg), index = .opal_config_indices(cfg),
@@ -208,7 +208,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
     others <- if (is.na(target)) character() else setdiff(users[!is.na(users)], target)
     if (length(used) > 1L || length(others)) {
       .opal_verb_value(verb, "target", sprintf(
-        "a target that uses one version of its own for %s(); %s uses %s %s%s (edit `version_map` directly to combine patterns)",
+        "a target that uses one version of its own for by_%s(); %s uses %s %s%s (edit `version_map` directly to combine patterns)",
         by$type, if (is.na(target)) "the population" else sprintf("'%s'", target),
         if (length(used) == 1L) "version" else "versions", .opal_enumerate(used, quote = TRUE),
         if (length(others)) sprintf(", shared with %s", .opal_enumerate(others, quote = TRUE)) else ""))
@@ -227,7 +227,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
   if (by$type == "devs") {
     steps <- if (is.null(by$years)) NULL else which(calendar$year %in% by$years)
     if (!is.null(by$years) && !length(steps)) {
-      .opal_verb_value("devs", "years", sprintf("model years in %d-%d", calendar$year[1],
+      .opal_verb_value("by_devs", "years", sprintf("model years in %d-%d", calendar$year[1],
                                                 calendar$year[n_step]))
     }
     return(.opal_write_deviations(cfg, quantity, unique(rows$version), by$deviation, by$effect,
@@ -237,7 +237,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
   if (by$type == "mirror") {
     of <- by$of
     if (identical(of, target)) {
-      .opal_abort("verb_mirror_self", sprintf("mirror(): '%s' cannot mirror '%s' (circular).",
+      .opal_abort("verb_mirror_self", sprintf("by_mirror(): '%s' cannot mirror '%s' (circular).",
                                               target, of))
     }
     .opal_verb_targets(verb, of, label, known)
@@ -250,7 +250,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
     # versions) is a loop.
     shared <- intersect(theirs$version, rows$version)
     if (length(shared) && (!setequal(theirs$version, rows$version) || any(shared == target))) {
-      .opal_abort("verb_mirror_self", sprintf("mirror(): '%s' cannot mirror '%s' (circular).",
+      .opal_abort("verb_mirror_self", sprintf("by_mirror(): '%s' cannot mirror '%s' (circular).",
                                               target, of))
     }
     new <- theirs
@@ -262,7 +262,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
   }
 
   if (by$type == "partitions") {
-    .opal_verb_targets("partitions", by$groups, "partition group", .opal_config_groups(cfg))
+    .opal_verb_targets("by_partitions", by$groups, "partition group", .opal_config_groups(cfg))
     names <- paste0(stem, "_", by$groups)
     cfg <- .opal_copy_version(cfg, quantity, base, names)
     vm <- cfg$version_map
@@ -280,7 +280,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
   if (by$type == "blocks") {
     years <- calendar$year
     if (any(by$breaks <= years[1] | by$breaks > years[n_step])) {
-      .opal_verb_value("blocks", "breaks", sprintf(
+      .opal_verb_value("by_blocks", "breaks", sprintf(
         "model years after the first (%d) and up to the last (%d)", years[1], years[n_step]))
     }
     starts <- c(years[1], by$breaks)
