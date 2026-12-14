@@ -58,7 +58,9 @@ component's version is active and shared with other fleets (a
 mirror), the shared version is not changed: the target gets its own
 version (named after it, form \code{"none"}) in its \code{version_map} rows,
 with a message;
-\item catchability: \code{"estimated"}: \code{catchability} 1, estimated;
+\item catchability: \code{"estimated"}: \code{catchability} at the index's scale
+(the geometric mean of its values; bounds 0.001 to 10 times it),
+estimated;
 \code{"analytic"}: no rows;
 \item growth and growth variability: the rows every form shares are kept;
 the parameters only the old form uses are removed, and the new form's
@@ -90,7 +92,9 @@ A fleet that mirrors another (\code{\link[=by_mirror]{by_mirror()}}) shares its 
 one fleet only, end the mirror first by giving it its own version in
 \code{cfg$version_map} (and \code{cfg$versions}).
 
-Starting values derived from the data come later (#246). Forms the engine
+Selectivity starts from the compositions of the fleets that use the
+version (as \code{\link[=opal_config]{opal_config()}} does); under the default preset the new rows
+get opal 0.2.0's default priors, centred on their starts. Forms the engine
 does not run yet (fixed selectivity, two active selectivity components,
 analytic catchability) are kept; \code{opal_setup()} (#243) reports the stage that
 adds them.

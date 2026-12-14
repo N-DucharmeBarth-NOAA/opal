@@ -912,7 +912,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   first_year = "rebuild the configuration with opal_config(first_year = )",
   last_year = "rebuild the configuration with opal_config(last_year = )",
   year_start_month = "rebuild the configuration with opal_config(year_start_month = )",
-  n_age = "n_age is written by biology() (from #246); rebuild the configuration to change it",
+  n_age = "n_age is written by opal_config(biology = ); rebuild the configuration to change it",
   min_age = "min_age follows dt; rebuild the configuration with opal_config(dt = )",
   length_bin_start = "rebuild the configuration with opal_config(length_bins = )",
   length_bin_width = "rebuild the configuration with opal_config(length_bins = )",
@@ -938,7 +938,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' `weight_bin_*` settings) and `preset` are fixed once they are set:
 #' per-step, per-age and per-bin rows depend on them. Rebuild the
 #' configuration with [opal_config()] to change them. One that has no row
-#' yet (e.g. `n_age`, which `biology()` will write from #246) may be set
+#' yet (e.g. `n_age` of a configuration built without [biology()]) may be set
 #' once, before rows depend on it. `config_format`, the format of the
 #' tables, is never changed by hand.
 #'
@@ -1102,7 +1102,7 @@ initial_state <- function(cfg, method = "equilibrium", initial_f = NULL, deviati
       n_age <- .opal_setting(cfg, "n_age")
       values <- if (isTRUE(deviations)) {
         if (is.null(n_age)) {
-          .opal_verb_value(verb, "deviations", "one value per age class (the setting n_age is not set; set it with setting(), or from #246 with biology())")
+          .opal_verb_value(verb, "deviations", "one value per age class (the setting n_age is not set; set it with setting(), or with opal_config(biology = biology(...)))")
         }
         rep(0, n_age)
       } else {
@@ -1388,7 +1388,7 @@ process_error <- function(cfg, quantity, type = "iid", effect = "random", sigma 
   if (!length(versions)) {
     .opal_abort("verb_no_rows", sprintf(
       "process_error(): %s has no versions; add one with form()%s.", quantity,
-      if (is.na(.opal_quantities[[quantity]]$target)) " or, from #246, biology()" else ""))
+      if (is.na(.opal_quantities[[quantity]]$target)) " or with opal_config(biology = biology(...))" else ""))
   }
   .opal_write_deviations(cfg, quantity, versions, type, effect, sigma, steps = NULL)
 }

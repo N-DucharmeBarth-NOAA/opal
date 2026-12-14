@@ -1,0 +1,511 @@
+# Data-driven defaults of opal_config() (#246) ----------------------------------------
+#
+# dev/CONFIG-SPEC.md sections 5.9 and 9.2. After the structure (#239-#241)
+# and the biological inputs (R/config-biology.R), opal_config() writes the
+# values it derives from the data, each by a documented rule, and lists them
+# in one message (config_default_derived):
+#
+# * selectivity: every active selectivity version's slots, started from the
+#   pooled compositions of the fleets that use it (.opal_selectivity_start());
+# * B0 of each pool: unfished total biomass `.opal_b0_catch_multiple` times
+#   the largest annual catch (.opal_b0_start());
+# * under the default preset, opal 0.2.0's priors centred on the starting
+#   values (.opal_default_priors(); gap U5), listed by config_default_priors.
+
+# Unfished total biomass as a multiple of the largest annual catch (A15).
+.opal_b0_catch_multiple <- 20
+
+# 0.2.0's priors (get_priors()) by table parameter: type and SD, centred on
+# the row's `init`. Log-transformed parameters take a lognormal prior (a
+# normal prior on the estimation scale, CONFIG-SPEC 5.9 and R11); the
+# untransformed ones a normal prior, with SDs in table units (`age` scaled:
+# growth_t50's SD of 2 steps is 2 * dt years).
+.opal_default_prior_rules <- list(
+  B0 = list(type = "lognormal", sd = 1),
+  catchability = list(type = "lognormal", sd = 1.5),
+  selectivity = list(type = "normal", sd = 2),
+  growth_L1 = list(type = "lognormal", sd = 0.1),
+  growth_L2 = list(type = "lognormal", sd = 0.2),
+  growth_k = list(type = "lognormal", sd = 0.3),
+  growth_k_multiplier = list(type = "lognormal", sd = 0.3),
+  growth_richards_b = list(type = "normal", sd = 0.5),
+  growth_L0 = list(type = "lognormal", sd = 0.1),
+  growth_rmax = list(type = "lognormal", sd = 0.3),
+  growth_k_cessation = list(type = "lognormal", sd = 0.5),
+  growth_t50 = list(type = "normal", sd = 2, age = TRUE),
+  growth_cv_1 = list(type = "lognormal", sd = 0.3),
+  growth_cv_2 = list(type = "lognormal", sd = 0.3),
+  growth_sd_1 = list(type = "lognormal", sd = 0.3),
+  growth_sd_2 = list(type = "lognormal", sd = 0.3))
+
+# The defaults opal_config() writes after the structure tables: biology
+# (when given), selectivity starts, B0 and the default priors, with their
+# messages.
+.opal_config_defaults <- function(cfg, biology) {
+  defaults <- character()
+  if (!is.null(biology)) {
+    if (!inherits(biology, "opal_biology")) {
+      .opal_abort("config_argument", sprintf(
+        "opal_config(): `biology` must be made by biology(), not %s.", class(biology)[1]))
+    }
+    out <- .opal_config_biology(cfg, biology)
+    cfg <- out$cfg
+    defaults <- out$defaults
+  }
+  derived <- character()
+  # Catchability: started from the index's scale.
+  q <- .opal_config_catchability(cfg)
+  cfg <- q$cfg
+  derived <- c(derived, q$derived)
+  # Selectivity: rows of every version with a form, started from the data.
+  sel <- .opal_config_selectivity(cfg)
+  cfg <- sel$cfg
+  derived <- c(derived, sel$derived)
+  if (!is.null(biology)) {
+    b0 <- .opal_config_b0(cfg)
+    cfg <- b0$cfg
+    derived <- c(derived, b0$derived)
+  }
+  if (length(defaults)) {
+    .opal_inform("config_biology_default", sprintf(
+      "Defaults from the biological inputs: %s.", paste(defaults, collapse = "; ")))
+  }
+  if (length(derived)) {
+    .opal_inform("config_default_derived", sprintf(
+      "Defaults derived from the data: %s.", paste(derived, collapse = "; ")))
+  }
+  if (.opal_setting(cfg, "preset") == "default") {
+    p <- .opal_default_priors(cfg$parameters, .opal_setting(cfg, "dt"))
+    if (length(p$set)) {
+      cfg$parameters <- p$rows
+      .opal_inform("config_default_priors", sprintf(
+        "Default priors (opal 0.2.0's rules, centred on the starting values, on each parameter's estimation scale): %s. Change them with priors().",
+        .opal_prior_summary(p$set, .opal_setting(cfg, "dt"))))
+    }
+  }
+  cfg
+}
+
+# Default priors --------------------------------------------------------------------------
+
+# Rows of `p` whose parameter has a 0.2.0 prior rule and no prior get it,
+# centred on `init`. Returns list(rows, set): the table and the parameters
+# that got priors.
+.opal_default_priors <- function(p, dt) {
+  set <- character()
+  for (parameter in names(.opal_default_prior_rules)) {
+    i <- p$parameter == parameter & p$prior == "none"
+    if (!any(i)) next
+    rule <- .opal_default_prior_rules[[parameter]]
+    p$prior[i] <- rule$type
+    p$prior_par1[i] <- p$init[i]
+    p$prior_par2[i] <- if (isTRUE(rule$age)) rule$sd * dt else rule$sd
+    set <- c(set, parameter)
+  }
+  list(rows = p, set = set)
+}
+
+.opal_prior_summary <- function(set, dt) {
+  parts <- vapply(set, function(parameter) {
+    rule <- .opal_default_prior_rules[[parameter]]
+    sprintf("%s %s SD %s%s", parameter, rule$type,
+            format(if (isTRUE(rule$age)) rule$sd * dt else rule$sd),
+            if (rule$type == "lognormal") " (of the log)" else "")
+  }, character(1))
+  paste(parts, collapse = ", ")
+}
+
+# Catchability starts ------------------------------------------------------------------
+
+# Catchability of every estimated version with a default row: the geometric
+# mean of the values of the indices that use it (inside the calendar). In
+# the engine's unit (q relative to the index's centred prediction, whose
+# geometric mean is 1; CONFIG-SPEC 5.12) that is the q at which the
+# predictions match the data's level, whatever the index's units. 0.2.0's
+# bounds (0.001 to 10) assume indices scaled to a mean near 1; they are
+# scaled by the same factor. Origin "data".
+.opal_config_catchability <- function(cfg) {
+  p <- cfg$parameters
+  i <- which(p$parameter == "catchability" & p$origin %in% c("default", "preset"))
+  set <- character()
+  for (k in i) {
+    g <- .opal_index_scale(cfg, p$version[k])
+    if (is.null(g)) next
+    p$init[k] <- g
+    p$lower[k] <- 0.001 * g
+    p$upper[k] <- 10 * g
+    p$origin[k] <- "data"
+    set <- c(set, sprintf("%s %s", p$version[k], format(signif(g, 4))))
+  }
+  cfg$parameters <- p
+  derived <- if (length(set)) sprintf(
+    "catchability %s (the geometric mean of the index; bounds 0.001 to 10 times it)",
+    .opal_enumerate(set, max = 10L)) else character()
+  list(cfg = cfg, derived = derived)
+}
+
+# The geometric mean of the values of the indices that use catchability
+# version `version` (rows inside the calendar), or NULL.
+.opal_index_scale <- function(cfg, version) {
+  vm <- cfg$version_map
+  targets <- unique(vm$target[vm$quantity == "catchability" & vm$version == version])
+  ind <- cfg$data$indices
+  ind <- ind[ind$index %in% targets, , drop = FALSE]
+  if (!nrow(ind)) return(NULL)
+  tm <- cfg$timing[cfg$timing$process == "index", , drop = FALSE]
+  key <- function(target, x) paste(target, x$year, x$month, x$season, sep = "\r")
+  step <- tm$step[match(key(ind$index, ind), key(tm$target, tm))]
+  value <- ind$value[!is.na(step)]
+  if (!length(value)) return(NULL)
+  exp(mean(log(value)))
+}
+
+# Selectivity starts -------------------------------------------------------------------
+
+# Rows of every selectivity version with a form other than "none" that has
+# no rows yet, through .opal_selectivity_rows(): origin "data" when started
+# from compositions, else "default".
+.opal_config_selectivity <- function(cfg) {
+  v <- cfg$versions
+  sel <- v$quantity %in% c("selectivity_length", "selectivity_age") & v$form != "none"
+  rows <- list()
+  from_data <- character()
+  pooled <- character()
+  none <- character()
+  for (k in which(sel)) {
+    have <- cfg$parameters$quantity == v$quantity[k] & cfg$parameters$version %in% v$version[k]
+    if (any(have)) next
+    r <- .opal_selectivity_rows(cfg, v$quantity[k], v$version[k], v$form[k], origin = "default")
+    rows[[length(rows) + 1L]] <- r$rows
+    if (identical(r$source, "own")) from_data <- c(from_data, v$version[k])
+    if (identical(r$source, "pooled")) pooled <- c(pooled, v$version[k])
+    if (is.null(r$source)) none <- c(none, v$version[k])
+  }
+  if (length(rows)) {
+    p <- cfg$parameters
+    first <- which(!(p$quantity %in% c("stock_recruit", "growth", "growth_variability",
+                                       names(.opal_biology_vectors), "length_weight")))[1]
+    new <- do.call(rbind, rows)
+    cfg$parameters <- .opal_replace_rows(p, rep(FALSE, nrow(p)), new,
+                                         if (is.na(first)) NULL else first - 1L)
+  }
+  derived <- character()
+  if (length(from_data)) {
+    derived <- c(derived, sprintf(
+      "selectivity of %s from %s compositions (50%% at the lengths where the pooled composition is half its mode, full at the mode)",
+      .opal_enumerate(from_data, quote = TRUE), if (length(from_data) == 1L) "its" else "their"))
+  }
+  if (length(pooled)) {
+    derived <- c(derived, sprintf(
+      "selectivity of %s, without compositions of %s own, from the compositions of all fleets",
+      .opal_enumerate(pooled, quote = TRUE), if (length(pooled) == 1L) "its" else "their"))
+  }
+  list(cfg = cfg, derived = derived)
+}
+
+# The parameter rows of a selectivity version under `form` (CONFIG-SPEC
+# 5.12; the form's slots, `.opal_selectivity_forms`), started from the
+# compositions of the fleets that use it when the data and the model allow
+# (.opal_selectivity_start()). Returns list(rows, source): source "own",
+# "pooled", or NULL for the form's fixed defaults.
+.opal_selectivity_rows <- function(cfg, quantity, version, form, origin) {
+  dt <- .opal_setting(cfg, "dt")
+  s <- .opal_selectivity_forms[[form]]
+  start <- .opal_selectivity_start(cfg, quantity, version, form)
+  init <- if (is.null(start)) s$init else start$init
+  rows <- .opal_parameter_rows(quantity, "selectivity", init, dt, version = version,
+                               index = 1:6, estimate = s$estimate, lower = s$lower,
+                               origin = if (is.null(start) || origin == "user") origin else "data")
+  list(rows = rows, source = start$source)
+}
+
+# Starting slots of a selectivity version from compositions: the pooled
+# composition of the fleets that use the version (all fleets when they have
+# none), on the model length grid, gives its mode and the lengths where it
+# is half the mode below and above (`.opal_composition_shape()`). In the
+# form's terms (`sel_logistic()`, `sel_double_normal()`,
+# `sel_double_richards()`, scaled by the mean and SD of the grid's
+# midpoints, or of the engine ages for age selectivity):
+# * logistic: 50% at the lower half-mode length, 95% at the mode;
+# * double normal: peak at the mode, a short plateau, ascending and
+#   descending widths with selectivity 0.5 at the half-mode lengths, start
+#   and end at the form's fixed defaults;
+# * double Richards: ascending limb as the logistic, descending limb 50% at
+#   the upper half-mode length and 5% one half-width beyond it, shapes 1.
+# Age selectivity reads the lengths as ages through the mean length at age
+# (the growth rows). NULL when there is no grid, no composition, or (age
+# selectivity) no growth.
+.opal_selectivity_start <- function(cfg, quantity, version, form) {
+  if (!(form %in% names(.opal_selectivity_forms))) return(NULL)
+  mids <- .opal_grid_mids(cfg)
+  if (is.null(mids) || length(mids) < 2L) return(NULL)
+  vm <- cfg$version_map
+  fleets <- unique(vm$target[vm$quantity == quantity & vm$version == version])
+  density <- .opal_composition_density(cfg, fleets)
+  source <- "own"
+  if (is.null(density)) {
+    density <- .opal_composition_density(cfg, cfg$data$fleets$fleet)
+    source <- "pooled"
+  }
+  if (is.null(density)) return(NULL)
+  shape <- .opal_composition_shape(density, mids)
+  x <- mids
+  if (quantity == "selectivity_age") {
+    curve <- .opal_config_growth_curve(cfg)
+    if (is.null(curve)) return(NULL)
+    ages <- seq_along(curve)
+    to_age <- function(l) {
+      # The mean length at age is increasing; lengths outside it take the
+      # first or last age.
+      stats::approx(curve, ages, xout = l, rule = 2, ties = mean)$y
+    }
+    shape <- lapply(shape, to_age)
+    x <- .opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt") + ages - 1
+  }
+  mu <- mean(x)
+  sd <- stats::sd(x)
+  step <- x[2] - x[1]
+  left <- min(shape$left, shape$peak - step)
+  peak <- shape$peak
+  right <- max(shape$right, peak + step)
+  init <- switch(
+    form,
+    logistic = c((left - mu) / sd, log((peak - left) / sd), 0, 0, 0, 0),
+    double_normal = {
+      plateau <- -4
+      peak2 <- peak + step + (0.99 * x[length(x)] - peak - step) / (1 + exp(-plateau))
+      down <- max(right - peak2, step)
+      c((peak - mu) / sd, plateau, log((peak - left)^2 / log(2) / sd^2),
+        log(down^2 / log(2) / sd^2), .opal_selectivity_forms$double_normal$init[5:6])
+    },
+    double_richards = c((left - mu) / sd, log((peak - left) / sd), 0,
+                        log((right - left) / sd), log(max(right - peak, step) / sd), 0))
+  estimated <- .opal_selectivity_forms[[form]]$estimate
+  init[estimated] <- pmin(pmax(init[estimated], -6.9), 6.9)
+  list(init = init, source = source)
+}
+
+# Mean length at the age classes from the growth rows of the version in
+# use, or NULL without growth rows.
+.opal_config_growth_curve <- function(cfg) {
+  p <- cfg$parameters
+  v <- cfg$versions
+  growth <- unique(cfg$version_map$version[cfg$version_map$quantity == "growth"])
+  n_age <- .opal_setting(cfg, "n_age")
+  if (length(growth) != 1L || is.null(n_age)) return(NULL)
+  rows <- p[p$quantity == "growth" & p$version %in% growth, , drop = FALSE]
+  values <- stats::setNames(as.list(rows$init), rows$parameter)
+  form <- v$form[v$quantity == "growth" & v$version == growth][1]
+  need <- c("growth_ref_age_1", "growth_ref_age_2",
+            if (form == "cessation") c("growth_L0", "growth_rmax", "growth_k_cessation",
+                                       "growth_t50") else c("growth_L1", "growth_L2", "growth_k"),
+            if (form == "richards") "growth_richards_b")
+  if (!all(need %in% names(values))) return(NULL)
+  curve <- tryCatch(.opal_growth_curve(values, form, n_age, .opal_setting(cfg, "dt")),
+                    error = function(e) NULL)
+  if (is.null(curve) || any(!is.finite(curve))) NULL else curve
+}
+
+# The pooled composition of `fleets` on the model length grid: each
+# sample's proportions, spread uniformly over its bins and summed into the
+# model bins they overlap, averaged over samples (every sample counts
+# equally). Weight samples are read as lengths through the length-weight
+# rows (skipped without them). NULL without samples.
+.opal_composition_density <- function(cfg, fleets) {
+  comps <- cfg$data$compositions
+  if (!nrow(comps)) return(NULL)
+  comps <- comps[comps$fleet %in% fleets & comps$count > 0, , drop = FALSE]
+  n_step <- nrow(cfg$calendar)
+  comps <- .opal_comps_in_calendar(comps, cfg$data$seasons, .opal_setting(cfg, "first_year"),
+                                   n_step, .opal_setting(cfg, "dt"),
+                                   .opal_setting(cfg, "year_start_month"))
+  if (!nrow(comps)) return(NULL)
+  lower <- comps$bin_lower
+  upper <- comps$bin_upper
+  units <- if ("bin_units" %in% names(comps)) comps$bin_units else rep(NA_character_, nrow(comps))
+  length_units <- .opal_setting(cfg, "length_units")
+  mass_units <- .opal_setting(cfg, "mass_units")
+  is_weight <- comps$type == "weight"
+  for (k in which(!is.na(units))) {
+    to <- if (is_weight[k]) mass_units else length_units
+    lower[k] <- .opal_unit_convert(lower[k], units[k], to)
+    upper[k] <- .opal_unit_convert(upper[k], units[k], to)
+  }
+  if (any(is_weight)) {
+    p <- cfg$parameters
+    a <- p$init[p$parameter == "length_weight_a"]
+    b <- p$init[p$parameter == "length_weight_b"]
+    if (length(a) == 1L && length(b) == 1L) {
+      lower[is_weight] <- (lower[is_weight] / a)^(1 / b)
+      upper[is_weight] <- (upper[is_weight] / a)^(1 / b)
+    } else {
+      keep <- !is_weight
+      comps <- comps[keep, , drop = FALSE]
+      lower <- lower[keep]
+      upper <- upper[keep]
+      if (!nrow(comps)) return(NULL)
+    }
+  }
+  start <- .opal_setting(cfg, "length_bin_start")
+  width <- .opal_setting(cfg, "length_bin_width")
+  count <- .opal_setting(cfg, "length_bin_count")
+  edges <- start + (0:count) * width
+  sample <- paste(comps$fleet, comps$type, comps$year, comps$month, comps$season,
+                  if ("sex" %in% names(comps)) comps$sex else "", sep = "\r")
+  total <- stats::ave(comps$count, sample, FUN = sum)
+  share <- comps$count / total / length(unique(sample))
+  density <- numeric(count)
+  for (j in seq_len(count)) {
+    overlap <- pmax(0, pmin(upper, edges[j + 1L]) - pmax(lower, edges[j]))
+    density[j] <- sum(share * overlap / (upper - lower))
+  }
+  if (sum(density) <= 0) return(NULL)
+  density
+}
+
+# The mode of a density on the grid (after a 1-2-1 smoothing) and the
+# lengths where it falls to half the mode below and above (interpolated
+# between midpoints; the grid's first or last midpoint when it does not).
+.opal_composition_shape <- function(density, mids) {
+  n <- length(density)
+  d <- density
+  if (n >= 3L) d <- (c(d[1], d[-n]) + 2 * d + c(d[-1], d[n])) / 4
+  j <- which.max(d)
+  half <- d[j] / 2
+  left <- mids[1]
+  if (j > 1L) {
+    below <- which(d[seq_len(j - 1L)] <= half)
+    if (length(below)) {
+      i <- max(below)
+      left <- mids[i] + (half - d[i]) / (d[i + 1L] - d[i]) * (mids[i + 1L] - mids[i])
+    }
+  }
+  right <- mids[n]
+  if (j < n) {
+    above <- which(d[(j + 1L):n] <= half)
+    if (length(above)) {
+      i <- j + min(above)
+      right <- mids[i - 1L] + (d[i - 1L] - half) / (d[i - 1L] - d[i]) * (mids[i] - mids[i - 1L])
+    }
+  }
+  list(left = left, peak = mids[j], right = right)
+}
+
+# B0 from the catch ------------------------------------------------------------------------
+
+# B0 of each stock-recruit version written by biology(): the spawning
+# output of an unfished population whose total biomass is
+# `.opal_b0_catch_multiple` times the largest annual catch (model years;
+# every fleet; catch in numbers weighed at the unfished mean weight). Per
+# recruit (.opal_per_recruit()): unfished numbers at age from M (plus
+# group), weight and spawning output at age. R0 = biomass / biomass per
+# recruit; B0 = R0 x spawning output per recruit.
+.opal_config_b0 <- function(cfg) {
+  p <- cfg$parameters
+  i <- which(p$parameter == "B0" & p$origin == "data")
+  if (!length(i)) return(list(cfg = cfg, derived = character()))
+  pr <- .opal_per_recruit(cfg)
+  if (is.null(pr) || !is.finite(pr$spawning) || pr$spawning <= 0 || pr$biomass <= 0) {
+    return(list(cfg = cfg, derived = character()))
+  }
+  catch <- .opal_annual_catch(cfg, pr$biomass / pr$numbers)
+  if (is.null(catch)) return(list(cfg = cfg, derived = character()))
+  biomass <- .opal_b0_catch_multiple * catch$largest
+  b0 <- biomass / pr$biomass * pr$spawning
+  p$init[i] <- b0
+  cfg$parameters <- p
+  unit <- .opal_biomass_unit_name(.opal_setting(cfg, "mass_units"),
+                                  .opal_setting(cfg, "count_units"))
+  list(cfg = cfg, derived = sprintf(
+    "B0 %s (the spawning output of an unfished population of %s times the largest annual catch, %s %s in %d)",
+    format(signif(b0, 4)), format(.opal_b0_catch_multiple), format(signif(catch$largest, 4)),
+    unit, catch$year))
+}
+
+# Per-recruit quantities of the unfished population from the biology rows
+# (version "base"): sums over age classes of unfished numbers (`numbers`),
+# biomass (`biomass`, model biomass units per recruit) and spawning output
+# (`spawning`). Length-based vectors go to age through the length
+# distribution at age (get_pla(), CVs linear in length). NULL when a needed
+# row is missing.
+.opal_per_recruit <- function(cfg) {
+  dt <- .opal_setting(cfg, "dt")
+  n_age <- .opal_setting(cfg, "n_age")
+  curve <- .opal_config_growth_curve(cfg)
+  mids <- .opal_grid_mids(cfg)
+  if (is.null(n_age) || is.null(curve) || is.null(mids)) return(NULL)
+  p <- cfg$parameters
+  value <- function(parameter) {
+    r <- p[p$parameter == parameter, , drop = FALSE]
+    if (!nrow(r)) return(NULL)
+    r$init[order(r$index)]
+  }
+  cv <- c(value("growth_cv_1"), value("growth_cv_2"))
+  if (length(cv) != 2L) return(NULL)
+  width <- .opal_setting(cfg, "length_bin_width")
+  lower <- mids - width / 2
+  L <- .opal_curve_at(curve, seq_along(curve), c(
+    value("growth_ref_age_1") / dt, value("growth_ref_age_2") / dt))
+  sd_a <- get_sd_at_age(curve, L[1], L[2], log(cv[1]), log(cv[2]))
+  pla <- get_pla(lower, lower + width, curve, sd_a)
+  at_age <- function(parameter) {
+    x <- value(parameter)
+    if (is.null(x)) return(NULL)
+    if (length(x) == n_age) return(x)
+    if (length(x) == length(mids)) return(c(t(pla) %*% x))
+    NULL
+  }
+  M <- at_age("natural_mortality")
+  if (is.null(M)) return(NULL)
+  weight <- at_age("weight")
+  if (is.null(weight)) {
+    a <- value("length_weight_a")
+    b <- value("length_weight_b")
+    if (is.null(a) || is.null(b)) return(NULL)
+    weight <- c(t(pla) %*% (a * mids^b))
+  }
+  spawning <- at_age("spawning_potential")
+  if (is.null(spawning)) {
+    sex <- at_age("sex_ratio") %||% rep(1, n_age)
+    maturity <- at_age("maturity")
+    fecundity <- at_age("fecundity")
+    if (is.null(maturity) || is.null(fecundity)) return(NULL)
+    spawning <- sex * maturity * fecundity
+  }
+  m <- M * dt
+  n <- numeric(n_age)
+  n[1] <- 1
+  if (n_age > 1L) for (a in 2:n_age) n[a] <- n[a - 1L] * exp(-m[a - 1L])
+  n[n_age] <- n[n_age] / (1 - exp(-m[n_age]))
+  list(numbers = sum(n), biomass = sum(n * weight), spawning = sum(n * spawning))
+}
+
+# The largest catch of a model year over all fleets, in the model's biomass
+# units (mass_units x count_units): catch in a mass unit converted, "weight"
+# as stored, catch in numbers (or a count unit, in count_units) times
+# `mean_weight`. list(largest, year), or NULL without catch.
+.opal_annual_catch <- function(cfg, mean_weight) {
+  catch <- .opal_catch_steps(cfg)
+  if (!nrow(catch)) return(NULL)
+  fleets <- cfg$data$fleets
+  units <- fleets$units[match(catch$fleet, fleets$fleet)]
+  mass <- .opal_setting(cfg, "mass_units")
+  count <- .opal_setting(cfg, "count_units")
+  value <- catch$value
+  for (k in seq_along(value)) {
+    u <- units[k]
+    if (is.na(u) || u == "weight") next
+    if (u == "numbers") {
+      value[k] <- value[k] * mean_weight
+    } else if (.opal_unit_dimension(u) == "mass") {
+      value[k] <- .opal_unit_to_biomass(value[k], u, mass, count)
+    } else {
+      value[k] <- .opal_unit_convert(value[k], u, count) * mean_weight
+    }
+  }
+  year <- cfg$calendar$year[catch$step]
+  annual <- tapply(value, year, sum)
+  if (!length(annual) || max(annual) <= 0) return(NULL)
+  k <- which.max(annual)
+  list(largest = as.numeric(annual[k]), year = as.integer(names(annual)[k]))
+}

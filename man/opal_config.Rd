@@ -36,8 +36,10 @@ except that rows written as defaults have \code{origin} \code{"preset"} under th
 legacy preset. \code{\link[=opal_from_legacy]{opal_from_legacy()}} imports an opal 0.2.0 model with
 this preset.}
 
-\item{biology}{Reserved for the biological inputs of a new stock; must be
-\code{NULL} in this version.}
+\item{biology}{The biological inputs of a new stock, from \code{\link[=biology]{biology()}}:
+written as rows (growth, natural mortality, maturity, length-weight,
+stock-recruitment), with starting values derived from the data (see
+Defaults from the data). \code{NULL} writes no biology rows.}
 
 \item{year_start_month}{Month (1-12) in which a model year starts.}
 
@@ -145,6 +147,16 @@ Samples whose edges are off the grid are rebinned when the model is set
 up (by fractional overlap, with a message), or rejected when the setting
 \code{composition_require_aligned} is \code{TRUE}. Without length compositions no
 grid is written.
+
+\strong{Defaults from the data.} Each fleet's selectivity starts from its
+compositions (the mode and the lengths where the pooled composition is
+half the mode), each index's catchability from its scale (geometric
+mean), and, with \code{biology}, B0 from the catch (an unfished
+population whose total biomass is 20 times the largest annual catch).
+Under the default preset, B0, catchability, selectivity and growth
+parameters get opal 0.2.0's priors centred on their starting values. A
+message lists each default and the rule that gave it; the rules are in
+\link{opal_config_parameters}.
 
 Messages and errors are conditions with classes \verb{opal_<id>} and
 \code{opal_condition} (see \code{\link[=opal_data]{opal_data()}}), for example

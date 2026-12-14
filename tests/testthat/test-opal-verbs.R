@@ -29,6 +29,17 @@ reset <- function(x) {
   x
 }
 
+# The rows form() writes for a selectivity version (#246: started from the
+# compositions, with the default preset's priors), replacing the version's
+# rows in place, as the direct edit.
+with_selectivity <- function(cfg, quantity, version, form) {
+  rows <- .opal_form_priors(cfg, .opal_selectivity_rows(cfg, quantity, version, form,
+                                                        origin = "user")$rows)
+  p <- cfg$parameters
+  mine <- p$quantity == quantity & p$version %in% version
+  .opal_replace_rows(p, mine, rows, .opal_last_row(p$quantity == quantity))
+}
+
 test_that("verbs check the configuration and return it", {
   cfg <- verb_config()
   expect_error(timing(list(), "catch", fraction = 0), class = "opal_verb_value")
@@ -364,18 +375,20 @@ test_that("form() writes the form and its default rows", {
   i <- expected$versions$quantity == "selectivity_length" & expected$versions$version == "ll"
   expected$versions$form[i] <- "double_normal"
   expected$versions$origin[i] <- "user"
-  expected$parameters <- reset(rbind(expected$parameters, .opal_parameter_rows(
-    "selectivity_length", "selectivity", c(0, 0, 0, 0, -9, -9), 0.25, version = "ll",
-    index = 1:6, estimate = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE),
-    lower = c(-7, -7, -7, -7, -10, -10), origin = "user")))
+  expected$parameters <- with_selectivity(cfg, "selectivity_length", "ll", "double_normal")
   # The age component was already "none": it is left unchanged.
   expect_identical(out, expected)
+  p <- out$parameters[out$parameters$version %in% "ll", ]
+  expect_identical(p$estimate, c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE))
+  expect_identical(p$lower, c(-7, -7, -7, -7, -10, -10))
+  expect_identical(p$init[5:6], c(-9, -9))
 
   # Switching to age-based selectivity turns the length component off.
   age <- form(out, "selectivity_age", "ll", "logistic")
   v <- age$versions
   expect_identical(v$form[v$version == "ll"], c("none", "logistic"))
-  p <- age$parameters[age$parameters$parameter == "selectivity", ]
+  p <- age$parameters[age$parameters$parameter == "selectivity" &
+                        age$parameters$version == "ll", ]
   expect_identical(unique(p$quantity), "selectivity_age")
   expect_identical(p$estimate, c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE))
 
@@ -386,8 +399,10 @@ test_that("form() writes the form and its default rows", {
 
   cq <- form(cfg, "catchability", "cpue", "analytic")
   expect_false(any(cq$parameters$quantity == "catchability"))
+  # Started from the index's scale (#246), as opal_config() does.
   expect_identical(form(cq, "catchability", "cpue", "estimated")$parameters$init[
-    form(cq, "catchability", "cpue", "estimated")$parameters$quantity == "catchability"], 1)
+    form(cq, "catchability", "cpue", "estimated")$parameters$quantity == "catchability"],
+    cfg$parameters$init[cfg$parameters$quantity == "catchability"])
 
   expect_error(form(cfg, "selectivity_length", "ll", "spline"), class = "opal_verb_option")
   expect_error(form(cfg, "selectivity", "ll", "logistic"), class = "opal_verb_unknown_quantity")
@@ -591,9 +606,7 @@ test_that("form() gives a fleet its own 'none' version when the other component 
   vm$version[k] <- "ps"
   vm$origin[k] <- "user"
   expected$version_map <- vm
-  expected$parameters <- reset(rbind(m$parameters, .opal_parameter_rows(
-    "selectivity_age", "selectivity", rep(0, 6), 0.25, version = "ps", index = 1:6,
-    estimate = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE), origin = "user")))
+  expected$parameters <- with_selectivity(m, "selectivity_age", "ps", "logistic")
   expect_identical(f, expected)
   # ll keeps its active length selectivity.
   v <- f$versions
@@ -629,6 +642,8 @@ test_that("vary() with by_devs() and process_error() equal the direct edit (S4)"
     rows$upper <- Inf
     rows$transform <- "none"
     rows$random <- random
+    rows$prior <- "none"
+    rows$prior_par1 <- rows$prior_par2 <- NA_real_
     rows$origin <- "user"
     sd <- cfg$parameters[q, ]
     sd$parameter <- "catchability_deviation_sd"
@@ -637,6 +652,8 @@ test_that("vary() with by_devs() and process_error() equal the direct edit (S4)"
     sd$upper <- Inf
     sd$transform <- "log"
     sd$estimate <- sd_estimate
+    sd$prior <- "none"
+    sd$prior_par1 <- sd$prior_par2 <- NA_real_
     sd$origin <- "user"
     expected$parameters <- reset(rbind(cfg$parameters[seq_len(q), ], rows, sd,
                                        cfg$parameters[-seq_len(q), ]))
@@ -709,22 +726,17 @@ test_that("form() double Richards and growth forms equal the direct edit (S4)", 
   i <- expected$versions$version == "ll"
   expected$versions$form[i] <- c("double_richards", "none")
   expected$versions$origin[i] <- c("user", "default")
-  sel <- cfg$parameters[rep(1L, 6), ]
-  sel$quantity <- "selectivity_length"
-  sel$parameter <- "selectivity"
-  sel$version <- "ll"
-  sel$index <- 1:6
-  sel$init <- 0
-  sel$lower <- -7
-  sel$upper <- 7
-  sel$transform <- "none"
-  sel$estimate <- c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE)
-  sel$origin <- "user"
-  expected$parameters <- reset(rbind(cfg$parameters, sel))
+  expected$parameters <- with_selectivity(cfg, "selectivity_length", "ll", "double_richards")
   expect_identical(out, expected)
+  sel <- out$parameters[out$parameters$version %in% "ll", ]
+  expect_identical(sel$estimate, c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE))
+  expect_identical(sel$init[c(3, 6)], c(0, 0))
 
-  # Growth with n_age and CV rows: the cessation and SD starts.
+  # Growth with n_age and CV rows: the cessation and SD starts by opal
+  # 0.2.0's rules (legacy preset; the default preset's cessation start and
+  # priors are #246's, test-config-biology.R).
   cfg <- setting(verb_config(dt = 1), "n_age", 10)
+  cfg$settings$value[[which(cfg$settings$setting == "preset")]] <- "legacy"
   cfg$versions <- reset(rbind(cfg$versions, data.frame(
     quantity = c("growth", "growth_variability"), version = "base",
     form = c("von_bertalanffy", "cv"), basis = NA_character_, deviation = "none",
@@ -768,6 +780,8 @@ test_that("initial_state(deviations = ) and timing(index, steps = ) equal the di
   out <- initial_state(cfg, deviations = TRUE)
   expected <- cfg
   dev <- cfg$parameters[rep(1L, 6), ]
+  dev$prior <- "none"
+  dev$prior_par1 <- dev$prior_par2 <- NA_real_
   dev$quantity <- "initial_state"
   dev$parameter <- rep(c("initial_deviation", "initial_bias_adjustment"), each = 3)
   dev$version <- NA_character_
@@ -853,10 +867,15 @@ test_that("summary() counts random effects separately (N4)", {
 
 test_that("form() with an unchanged form says the rows are reset (N8)", {
   cfg <- verb_config()
-  # The default version has no rows: nothing to reset, no message (review 2, N2).
-  expect_no_message(first <- form(cfg, "selectivity_length", "ll", "logistic"))
-  expect_message(form(first, "selectivity_length", "ll", "logistic"),
+  # The default version has its rows (#246), so they are reset; a version
+  # with no rows has nothing to reset and says nothing (review 2, N2).
+  expect_message(first <- form(cfg, "selectivity_length", "ll", "logistic"),
                  class = "opal_verb_form_reset")
+  expect_identical(first$parameters, with_selectivity(cfg, "selectivity_length", "ll",
+                                                      "logistic"))
+  bare <- cfg
+  bare$parameters <- bare$parameters[!(bare$parameters$version %in% "ll"), ]
+  expect_no_message(form(bare, "selectivity_length", "ll", "logistic"))
   expect_no_message(form(cfg, "selectivity_length", "ll", "double_normal"))
 })
 
@@ -870,6 +889,8 @@ test_that("form(\"fixed\") on length selectivity writes selectivity_at_length ro
   n_bin <- setting(cfg, "length_bin_count")
   expect_identical(n_bin, 3L)
   rows <- cfg$parameters[rep(1L, n_bin), ]
+  rows$prior <- "none"
+  rows$prior_par1 <- rows$prior_par2 <- NA_real_
   rows$quantity <- "selectivity_length"
   rows$parameter <- "selectivity_at_length"
   rows$version <- "ll"
@@ -880,7 +901,8 @@ test_that("form(\"fixed\") on length selectivity writes selectivity_at_length ro
   rows$upper <- Inf
   rows$estimate <- FALSE
   rows$origin <- "user"
-  expected$parameters <- reset(rbind(cfg$parameters, rows))
+  mine <- cfg$parameters$quantity == "selectivity_length" & cfg$parameters$version %in% "ll"
+  expected$parameters <- .opal_replace_rows(cfg$parameters, mine, rows)
   expect_identical(out, expected)
   expect_identical(.opal_parameter_spec_get("selectivity_at_length")$quantity,
                    "selectivity_length")
@@ -925,7 +947,8 @@ test_that("form() switches off the other component for every fleet sharing the v
 
 test_that("form() double normal starts lie inside their bounds", {
   out <- form(verb_config(), "selectivity_length", "ll", "double_normal")
-  p <- out$parameters[out$parameters$parameter == "selectivity", ]
+  p <- out$parameters[out$parameters$parameter == "selectivity" &
+                        out$parameters$version == "ll", ]
   expect_true(all(p$init >= p$lower & p$init <= p$upper))
   expect_identical(p$lower, c(-7, -7, -7, -7, -10, -10))
   expect_identical(p$upper, rep(7, 6))
@@ -991,6 +1014,10 @@ test_that("by_mirror() keeps one active selectivity component, in both orders (S
   v$form[j] <- "none"
   v$origin[j] <- "user"
   expected$versions <- reset(v)
+  # ps's length component is switched off with its rows (#246 writes them).
+  pp <- expected$parameters
+  expected$parameters <- reset(pp[!(pp$quantity == "selectivity_length" &
+                                      pp$version %in% "ps"), ])
   expect_identical(b, expected)
 })
 
