@@ -755,7 +755,7 @@ opal_build <- function(x, silent = TRUE) {
                                            as.numeric(object$fn(object$par))))
   attr(object, "opal_start_objective") <- NULL
   x <- .opal_obj_seal(x)
-  assign(.opal_obj_runtime_id(x), object, envir = .opal_obj_cache)
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
   x
 }
 
@@ -767,12 +767,13 @@ opal_rtmb <- function(x, fresh = FALSE) {
   .opal_obj_flag(fresh, "fresh")
   .opal_obj_compatible(x)
   id <- .opal_obj_runtime_id(x)
-  if (!fresh && exists(id, .opal_obj_cache, inherits = FALSE)) {
-    return(get(id, .opal_obj_cache, inherits = FALSE))
+  if (!fresh) {
+    cached <- .opal_cache_get(.opal_obj_cache, id)
+    if (!is.null(cached)) return(cached)
   }
   object <- .opal_obj_make_runtime(x)
   attr(object, "opal_start_objective") <- NULL
-  if (!fresh) assign(id, object, envir = .opal_obj_cache)
+  if (!fresh) .opal_cache_put(.opal_obj_cache, id, object)
   object
 }
 

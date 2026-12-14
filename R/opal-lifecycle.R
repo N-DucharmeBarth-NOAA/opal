@@ -135,7 +135,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x$derived <- list()
   x$validation$fit <- NULL
   x <- .opal_obj_seal(x)
-  assign(.opal_obj_runtime_id(x), object, .opal_obj_cache)
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
   if (check) x <- .opal_run_check(x, "fit", check_args)
   x
 }

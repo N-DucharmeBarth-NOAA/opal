@@ -49,7 +49,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   if (!is.null(x$mcmc)) out <- opal_attach_mcmc(out, x$mcmc, x$mcmc$settings, check = FALSE)
   out$derived <- x$derived
   out <- .opal_obj_seal(out)
-  assign(.opal_obj_runtime_id(out), runtime, .opal_obj_cache)
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(out), runtime)
   out
 }
 
