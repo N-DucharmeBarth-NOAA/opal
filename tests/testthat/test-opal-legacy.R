@@ -325,13 +325,10 @@ test_that("init_from() writes estimates into parameters.init", {
   expect_identical(out$parameters$log_B0, 9.5)
   expect_identical(out$parameters$rdev_y, start$rdev_y)
   expect_identical(init_from(cfg, src$parameters)$parameters, cfg$parameters)
-  expect_error(init_from(cfg, list(log_X = 1)), "unknown parameter")
-  # From an opal_obj: the parameter list at its fit (here the start).
-  x <- suppressWarnings(opal_obj(src$data, start, src$map))
-  expect_error(init_from(cfg, x), "no fit")
-  x$fit$opt <- list(par = legacy_objective(list(data = src$data, parameters = start,
-                                                map = src$map))$par)
-  expect_identical(init_from(cfg, x)$parameters, cfg2$parameters)
+  expect_error(init_from(cfg, list(log_X = 1)), "unknown parameter",
+               class = "opal_legacy_argument")
+  expect_error(init_from(list(), start), class = "opal_legacy_argument")
+
 })
 
 test_that("opal_from_legacy() messages and errors", {
@@ -349,8 +346,87 @@ test_that("opal_from_legacy() messages and errors", {
                  class = "opal_legacy_month_outside_step")
   expect_identical(cfg$data$indices$month[1], 1L)
   d <- src$data
+  d$n_season <- 2
+  expect_error(opal_from_legacy(d, src$calendar), class = "opal_legacy_not_imported")
+  expect_error(opal_from_legacy(src$data, "1949"), class = "opal_legacy_argument")
+  expect_error(opal_from_legacy(list(), src$calendar), class = "opal_legacy_argument")
+  expect_error(opal_from_legacy(src$data, src$calendar, list(log_X = 1)),
+               class = "opal_legacy_argument")
+  d <- src$data
   d$lf_year[2] <- d$lf_year[1]
   d$lf_fishery[2] <- d$lf_fishery[1]
   expect_error(opal_from_legacy(d, src$calendar, src$parameters, src$map),
                class = "opal_legacy_sample_collision")
+})
+
+test_that("edited likelihood weights reach the engine when the source has lambdas", {
+  src <- legacy_sources()$opakapaka
+  d <- src$data
+  d$lambdas <- list(rec = 0.5, lf = 1)
+  cfg <- opal_from_legacy(d, src$calendar, src$parameters, src$map)
+  expect_identical(expect_silent(.opal_adapter(cfg))$data, d)
+  lik <- cfg$likelihood
+  edited <- cfg
+  edited$likelihood$lambda[lik$component == "recruitment"] <- 2
+  edited$likelihood$lambda[lik$component == "index"] <- 3
+  expect_message(out <- .opal_adapter(edited), "Weights",
+                 class = "opal_setup_legacy_recomputed")
+  expect_identical(out$data$lambdas$rec, 2)
+  expect_identical(out$data$lambdas$cpue, c(3, 3))
+  expect_identical(out$parameters, src$parameters)
+  edited <- cfg
+  edited$likelihood$lambda[lik$component == "length_composition" &
+                             lik$target == "fleet_1"] <- 7
+  expect_message(out <- .opal_adapter(edited), "Compositions and weights changed",
+                 class = "opal_setup_legacy_recomputed")
+  expect_identical(out$data$lambdas$lf, c(7, 1, 1))
+})
+
+test_that("a fleet whose compositions are all unused gets removal_switch_f 1", {
+  cfg <- legacy_config("opal_baseline")
+  lik <- cfg$likelihood
+  lf <- lik$target[lik$component == "length_composition"]
+  wf <- lik$target[lik$component == "weight_composition"]
+  f <- setdiff(lf, wf)[1]
+  cfg$likelihood$use[lik$component == "length_composition" & lik$target == f] <- FALSE
+  out <- suppressMessages(suppressWarnings(.opal_adapter(cfg)))
+  k <- match(f, cfg$data$fleets$fleet)
+  expect_identical(out$data$removal_switch_f[k], 1L)
+  expect_true(k %in% out$data$lf_fishery)
+  expect_identical(sum(out$data$removal_switch_f), 1L)
+})
+
+test_that("prior weights other than 1 are written to the 0.2.0 prior lambda", {
+  cfg <- legacy_config("opakapaka")
+  cfg$parameters$prior_lambda[cfg$parameters$parameter == "B0"] <- 0.5
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_identical(out$data$priors$log_B0$lambda, 0.5)
+  expect_null(out$data$priors$log_cpue_q$lambda)
+})
+
+test_that("an index row keeps its own month inside a multi-month step", {
+  base <- legacy_sources()$opal_baseline
+  cfg <- legacy_config("opal_baseline")
+  expect_identical(cfg$data$indices$month, as.integer(base$data$cpue_data$month))
+  cfg$legacy <- NULL
+  out <- suppressWarnings(.opal_adapter(cfg))
+  expect_identical(out$data$cpue_data$month, as.numeric(base$data$cpue_data$month))
+})
+
+test_that("missing-catch codes are not restored after the catch table changes", {
+  cfg <- legacy_config("wcpo_bet")
+  cfg$data$catch$value[1] <- cfg$data$catch$value[1] * 2
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_identical(out$data$catch_obs_ysf[265, 1, 12], 0)
+})
+
+test_that("init_from() takes an opal_obj's fitted parameter list", {
+  src <- legacy_sources()$opakapaka
+  cfg <- legacy_config("opakapaka")
+  start <- src$parameters
+  start$log_B0 <- 9.5
+  x <- suppressWarnings(opal_obj(src$data, src$parameters, src$map))
+  expect_error(init_from(cfg, x), "no fit", class = "opal_legacy_argument")
+  x$fit$parameters <- start
+  expect_identical(init_from(cfg, x)$parameters, init_from(cfg, start)$parameters)
 })

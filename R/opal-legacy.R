@@ -84,6 +84,11 @@
 #' are reproduced bit for bit. When the tables are edited, the inputs that
 #' depend on the edited rows are recomputed from the tables, with a message.
 #'
+#' The import is silent apart from the message `legacy_month_outside_step`
+#' (an index row whose month is outside its step) and any warnings: the
+#' messages [opal_data()] and [opal_config()] give while it runs describe
+#' choices the import makes, not the user's, and are not shown.
+#'
 #' @param data An opal 0.2.0 data list.
 #' @param calendar `list(first_year = , dt = , year_start_month = 1)`, or a
 #'   calendar table (as `cfg$calendar`) with one row per model step of
@@ -109,28 +114,33 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                              random = character(), phases = NULL) {
   if (!is.list(data) || is.null(data$n_year) || is.null(data$n_fishery) ||
       is.null(data$catch_obs_ysf)) {
-    stop("opal_from_legacy(): `data` must be an opal 0.2.0 data list ",
-         "(with n_year, n_fishery and catch_obs_ysf).", call. = FALSE)
+    .opal_abort("legacy_argument", paste0(
+      "opal_from_legacy(): `data` must be an opal 0.2.0 data list ",
+      "(with n_year, n_fishery and catch_obs_ysf)."))
   }
   if (!is.null(parameters) && (!is.list(parameters) || is.null(names(parameters)))) {
-    stop("opal_from_legacy(): `parameters` must be a named list.", call. = FALSE)
+    .opal_abort("legacy_argument", "opal_from_legacy(): `parameters` must be a named list.")
   }
   if (is.null(parameters)) parameters <- list()
   if (is.null(map)) map <- list()
-  if (!is.character(random)) stop("opal_from_legacy(): `random` must be names.", call. = FALSE)
+  if (!is.character(random)) {
+    .opal_abort("legacy_argument", "opal_from_legacy(): `random` must be parameter names.")
+  }
   unknown <- setdiff(names(parameters), .opal_legacy_parameter_order)
   if (length(unknown)) {
-    stop("opal_from_legacy(): unknown parameter(s) ", paste(unknown, collapse = ", "), ".",
-         call. = FALSE)
+    .opal_abort("legacy_argument", sprintf("opal_from_legacy(): unknown parameter(s) %s.",
+                                           paste(unknown, collapse = ", ")))
   }
   if (!is.null(data$sel_fa_external)) {
-    stop("opal_from_legacy(): fixed selectivity at age (`sel_fa_external`) is not imported ",
-         "in this version.", call. = FALSE)
+    .opal_abort("legacy_not_imported", paste0(
+      "opal_from_legacy(): fixed selectivity at age (`sel_fa_external`) is not imported ",
+      "in this version."))
   }
   n_season <- data$n_season %||% 1
   if (n_season != 1) {
-    stop("opal_from_legacy(): models with n_season > 1 are not imported in this version ",
-         "(no bundled model has seasons within a step).", call. = FALSE)
+    .opal_abort("legacy_not_imported", paste0(
+      "opal_from_legacy(): models with n_season > 1 are not imported in this version ",
+      "(no bundled model has seasons within a step)."))
   }
   cal <- .opal_legacy_calendar(calendar, data$n_year)
   dt <- cal$dt[1]
@@ -183,7 +193,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     dt <- calendar$dt
     ysm <- calendar$year_start_month %||% 1L
   } else {
-    .opal_abort("legacy_calendar", paste0(
+    .opal_abort("legacy_argument", paste0(
       "opal_from_legacy(): `calendar` must be list(first_year = , dt = ) or a calendar ",
       "table with one row per model step."))
   }
@@ -331,8 +341,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     p <- if (is.matrix(obs)) obs[i, ] else obs[[i]]
     e <- edges_of[[i]] %||% model_edges
     if (length(e) != length(p) + 1L) {
-      stop("opal_from_legacy(): ", prefix, " row ", i, " has ", length(p),
-           " bins but its edges give ", length(e) - 1L, ".", call. = FALSE)
+      .opal_abort("legacy_argument", sprintf(
+        "opal_from_legacy(): %s row %d has %d bins but its edges give %d.", prefix, i,
+        length(p), length(e) - 1L))
     }
     m <- length(p)
     out[[i]] <- data.frame(
@@ -380,7 +391,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                     as.numeric(data$wf_edge_tol %||% (1e-8 * data$wt_bin_width)))
   }
   # Keep the order of the settings specification.
-  settings[order(match(settings$setting, names(.opal_settings_spec))), , drop = FALSE] -> out
+  out <- settings[order(match(settings$setting, names(.opal_settings_spec))), , drop = FALSE]
   row.names(out) <- NULL
   out
 }
@@ -408,8 +419,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     v <- data[[field]]
     if (is.null(v)) next
     basis <- if (length(v) == data$n_age) "age" else if (length(v) == data$n_len) "length" else
-      stop("opal_from_legacy(): `", field, "` has length ", length(v),
-           ", neither n_age nor n_len.", call. = FALSE)
+      .opal_abort("legacy_argument", sprintf(
+        "opal_from_legacy(): `%s` has length %d, neither n_age nor n_len.", field, length(v)))
     add(.opal_legacy_vectors[[field]], "vector", basis)
   }
   if (!is.null(data$lw_a)) add("length_weight", "power")
@@ -516,8 +527,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     }
     total <- max(c(0L, unlist(active)), na.rm = TRUE)
     if (length(lower) != total || length(upper) != total) {
-      stop("opal_from_legacy(): `bounds` must have one lower and upper value per active ",
-           "parameter (", total, ").", call. = FALSE)
+      .opal_abort("legacy_argument", paste0(
+        "opal_from_legacy(): `bounds` must have one lower and upper value per active ",
+        "parameter (", total, ")."))
     }
   }
   explicit <- !is.null(phases) && is.null(names(phases)) && length(phases)
@@ -548,8 +560,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       conv <- .opal_prior_from_engine(prior$type, rep_len(as.vector(prior$par1), k),
                                       rep_len(as.vector(prior$par2), k), spec$parameter, dt)
       if (is.null(conv)) {
-        stop("opal_from_legacy(): the ", prior$type, " prior on ", name,
-             " cannot be written in table units.", call. = FALSE)
+        .opal_abort("legacy_not_imported", sprintf(
+          "opal_from_legacy(): the %s prior on %s cannot be written in table units.",
+          prior$type, name))
       }
       r$prior <- rep(conv$prior, k)
       r$prior_par1 <- conv$par1
@@ -732,6 +745,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                    cfg$timing[cfg$timing$process == "catch", , drop = FALSE]))
 }
 
+# Weights: the likelihood rows, prior_mapped_only and what places indices.
+.opal_legacy_hash_weights <- function(cfg) {
+  s <- cfg$settings[cfg$settings$setting == "prior_mapped_only", , drop = FALSE]
+  vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
+  rlang::hash(list(cfg$likelihood, s, vm, cfg$data$fleets$fleet,
+                   unique(cfg$data$indices$index)))
+}
+
 .opal_legacy_derived_fields <- function(data) {
   names(data)[grepl("^(lf|wf)_", names(data)) |
                 names(data) %in% c("n_lf", "n_wf", "removal_switch_f", "len_lower", "len_upper",
@@ -743,7 +764,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   cpue <- data$cpue_data
   value_fields <- intersect(c(.opal_legacy_data_fields, "min_age", "age_a", "k_mult_ages",
                               "priors", "growth_plus_group_adjust", "growth_model",
-                              "growth_sd_model", "lambdas", "first_yr_catch",
+                              "growth_sd_model", "first_yr_catch",
                               "n_age", "sel_type_f", "sel_basis_f"),
                             names(data))
   derived <- .opal_legacy_derived_fields(data)
@@ -760,7 +781,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                   data = data[value_fields], bounds = bounds, random = random,
                   phases = phases, map = map),
     derived = list(hash = .opal_legacy_hash_derived(cfg), data = data[derived]),
-    catch = list(hash = .opal_legacy_hash_catch(cfg), cells = codes, values = catch[codes]))
+    catch = list(hash = .opal_legacy_hash_catch(cfg), cells = codes, values = catch[codes]),
+    weights = list(hash = .opal_legacy_hash_weights(cfg), present = !is.null(data$lambdas),
+                   lambdas = data$lambdas))
 }
 
 # The adapter (CONFIG-SPEC 8.1, 8.3) ------------------------------------------------------
@@ -796,24 +819,30 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       pars$phases <- v$phases
       data[names(v$data)] <- v$data
     } else {
-      recomputed <- c(recomputed, "Parameters")
+      recomputed <- c(recomputed, "parameters")
     }
     if (derived_ok) {
       drop <- setdiff(.opal_legacy_derived_fields(data), names(record$derived$data))
       data[drop] <- NULL
       data[names(record$derived$data)] <- record$derived$data
     } else {
-      recomputed <- c(recomputed, "Compositions")
+      recomputed <- c(recomputed, "compositions")
     }
     if (identical(record$catch$hash, .opal_legacy_hash_catch(cfg)) &&
         length(record$catch$cells)) {
       data$catch_obs_ysf[record$catch$cells] <- record$catch$values
     }
+    if (!is.null(record$weights)) {
+      if (identical(record$weights$hash, .opal_legacy_hash_weights(cfg))) {
+        data$lambdas <- if (isTRUE(record$weights$present)) record$weights$lambdas
+      } else if (isTRUE(record$weights$present)) {
+        recomputed <- c(recomputed, "weights")
+      }
+    }
     if (length(recomputed)) {
-      what <- .opal_enumerate(recomputed)
+      what <- .opal_capitalise(.opal_enumerate(tolower(recomputed)))
       .opal_inform("setup_legacy_recomputed", sprintf(
-        "%s changed since import: the engine's %s inputs are recomputed from the tables.",
-        what, tolower(what)))
+        "%s changed since import: their engine inputs are recomputed from the tables.", what))
     }
     # Engine-unused columns.
     data$first_yr <- record$columns$first_yr %||% data$first_yr
@@ -1160,7 +1189,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
         .opal_unit_to_biomass(value[k], u, s("mass_units"), s("count_units"))
       } else .opal_unit_convert(value[k], u, s("count_units"))
     }
-    c3[cbind(catch$step, 1L, f)] <- value
+    for (k in seq_along(value)) c3[catch$step[k], 1L, f[k]] <- c3[catch$step[k], 1L, f[k]] + value[k]
   }
   data$catch_obs_ysf <- c3
   # Indices.
@@ -1450,8 +1479,13 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' catchability). Rows the fit does not estimate keep their values.
 #'
 #' @param cfg An [opal_config()] object.
-#' @param fit The fitted model: an [opal_obj()] with a fit, or a 0.2.0
-#'   parameter list on the engine scale (as `obj$env$parList()` returns it).
+#' @param fit The fitted model: an [opal_obj()] with a fit (its fitted
+#'   parameter list, `fit$parameters`, is used), or a 0.2.0 parameter list on
+#'   the engine scale (as `obj$env$parList()` returns it).
+#' @details The list form is the one of opal 0.2.0's engine, keyed by its
+#'   parameter names (`log_B0`, `par_sel`, ...). A form keyed by the
+#'   parameters table's columns follows with the stage 1b engine, whose
+#'   parameters have no 0.2.0 names.
 #' @return `cfg` with `init` updated (and `origin` `"user"` on changed rows).
 #' @seealso [opal_from_legacy()], [opal_config_parameters]
 #' @examples
@@ -1465,12 +1499,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' @export
 init_from <- function(cfg, fit) {
   if (!inherits(cfg, "opal_config")) {
-    stop("init_from(): `cfg` must be an opal_config object.", call. = FALSE)
+    .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
   values <- if (inherits(fit, "opal_obj")) .opal_init_parameter_list(fit) else fit
   if (!is.list(values) || is.null(names(values))) {
-    stop("init_from(): `fit` must be an opal_obj with a fit, or a named parameter list.",
-         call. = FALSE)
+    .opal_abort("legacy_argument",
+                "init_from(): `fit` must be an opal_obj with a fit, or a named parameter list.")
   }
   ctx <- .opal_adapter_context(cfg)
   pt <- cfg$parameters
@@ -1480,8 +1514,8 @@ init_from <- function(cfg, fit) {
   row_key <- key(pt$quantity, pt$parameter, pt$version, pt$target, pt$index)
   unknown <- setdiff(names(values), .opal_legacy_parameter_order)
   if (length(unknown)) {
-    stop("init_from(): unknown parameter(s) ", paste(unknown, collapse = ", "), ".",
-         call. = FALSE)
+    .opal_abort("legacy_argument", sprintf("init_from(): unknown parameter(s) %s.",
+                                           paste(unknown, collapse = ", ")))
   }
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
@@ -1499,12 +1533,11 @@ init_from <- function(cfg, fit) {
   cfg
 }
 
-# The full parameter list (engine scale) at an opal_obj's fit.
+# The full parameter list (engine scale) at an opal_obj's fit, as the fit
+# stores it (`fit$parameters`, from `obj$env$parList(opt$par)`).
 .opal_init_parameter_list <- function(x) {
-  par <- x$fit$opt$par %||% x$fit$par
-  if (is.null(par)) stop("init_from(): the opal_obj has no fit.", call. = FALSE)
-  obj <- RTMB::MakeADFun(func = cmb(opal_model, x$data), parameters = x$parameters,
-                         map = x$map, random = x$random, silent = TRUE)
-  obj$fn(par)
-  obj$env$parList(par)
+  if (is.null(x$fit$parameters)) {
+    .opal_abort("legacy_argument", "init_from(): the opal_obj has no fit; fit it first.")
+  }
+  x$fit$parameters
 }

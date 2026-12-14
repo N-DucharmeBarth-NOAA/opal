@@ -77,6 +77,11 @@ The object also keeps an internal record (\code{legacy}) of what the tables
 do not hold, such as the storage modes of the 0.2.0 lists, so the lists
 are reproduced bit for bit. When the tables are edited, the inputs that
 depend on the edited rows are recomputed from the tables, with a message.
+
+The import is silent apart from the message \code{legacy_month_outside_step}
+(an index row whose month is outside its step) and any warnings: the
+messages \code{\link[=opal_data]{opal_data()}} and \code{\link[=opal_config]{opal_config()}} give while it runs describe
+choices the import makes, not the user's, and are not shown.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

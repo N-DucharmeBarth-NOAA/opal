@@ -9,8 +9,9 @@ init_from(cfg, fit)
 \arguments{
 \item{cfg}{An \code{\link[=opal_config]{opal_config()}} object.}
 
-\item{fit}{The fitted model: an \code{\link[=opal_obj]{opal_obj()}} with a fit, or a 0.2.0
-parameter list on the engine scale (as \code{obj$env$parList()} returns it).}
+\item{fit}{The fitted model: an \code{\link[=opal_obj]{opal_obj()}} with a fit (its fitted
+parameter list, \code{fit$parameters}, is used), or a 0.2.0 parameter list on
+the engine scale (as \code{obj$env$parList()} returns it).}
 }
 \value{
 \code{cfg} with \code{init} updated (and \code{origin} \code{"user"} on changed rows).
@@ -20,6 +21,12 @@ parameter list on the engine scale (as \code{obj$env$parList()} returns it).}
 column of a configuration's parameters table, so a model can be refitted
 from them or changed and refitted (for example, after adding a version of
 catchability). Rows the fit does not estimate keep their values.
+}
+\details{
+The list form is the one of opal 0.2.0's engine, keyed by its
+parameter names (\code{log_B0}, \code{par_sel}, ...). A form keyed by the
+parameters table's columns follows with the stage 1b engine, whose
+parameters have no 0.2.0 names.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

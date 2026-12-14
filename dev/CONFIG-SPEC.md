@@ -1314,8 +1314,9 @@ hash-guarded; only engine-unused values are restored unconditionally.
 | `layout` | names and order of each list, storage mode, class, `dim`, attributes of every field (e.g. `n_season` double in B, integer in Y; `A1` integer; `cpue_data` tibble or `data.frame`) | always (shape only) |
 | `levels` | factor levels of each map entry | always (shape only) |
 | `columns` | `first_yr`, `cpue_data$year`, `$month`, `$metric` (engine-unused) | always |
-| `values` | the source's engine-scale parameter list, prior list and converted data vectors (`M`, `A1`, `A2`, `min_age`, `age_a`, `k_mult_ages`, bias adjustments, biology vectors), with a hash of the `parameters` rows, the length settings and `dt` they came from | while the hash matches; else recomputed (`setup_legacy_recomputed`) |
+| `values` | the source's engine-scale parameter list, map, bounds, random effects, phases, prior list and converted data vectors (`M`, `A1`, `A2`, `min_age`, `age_a`, `k_mult_ages`, bias adjustments, biology vectors), with a hash of the rows they came from (below the table) | while the hash matches; else recomputed (`setup_legacy_recomputed`) |
 | `derived` | the 0.2.0 `lf_*`/`wf_*` derived fields, with a hash of the composition rows, composition `likelihood` rows and grid settings they came from | while the hash matches; else recomputed (`setup_legacy_recomputed`) |
+| `weights` | the source's `lambdas` (when it has them), with a hash of the `likelihood` rows, `prior_mapped_only`, the catchability `version_map` rows and the fleet and index names | while the hash matches; else recomputed (`setup_legacy_recomputed`) |
 | `catch` | the cells of `catch_obs_ysf` holding a code below 0 (MFCL's -1 for missing catch, section 8.2) and their values, with a hash of the catch and fleet rows, the catch `timing` rows and the calendar settings | while the hash matches; else 0 (no catch, the same model) |
 
 The `values` hash covers the `parameters` and `phases` rows, `versions`,
@@ -1327,6 +1328,12 @@ also covers the length-weight rows (the weight mapping uses them). A
 adapter writes that the source did not have is dropped when it holds the
 value the engine assumes without it (`n_index` 1, `min_age` 1, the default
 `len_*` grid, `removal_switch_f` all 0, `cpue_data$index` all 1).
+
+The hashes are `rlang::hash()` of the rows. They can change with the rlang
+version or with attributes such as the type of `row.names`, so a
+configuration saved and read again elsewhere may give
+`setup_legacy_recomputed` with no edit. That is safe: the recomputed inputs
+are the same model (section 8.5), and only the message is spurious.
 
 A configuration made by `opal_config(preset = "legacy")` has no record: the
 adapter then writes the fields `prep_lf_data()`/`prep_wf_data()` produce
@@ -1346,7 +1353,7 @@ Known exceptions of the recompute path (checked against the installed
 |---|---|---|---|
 | `opakapaka`, `wcpo_bet` | none | | parameters round-trip bit-for-bit; Opakapaka compositions identical |
 | `opal_baseline` | `lf_obs_flat`, `lf_obs_prop`, `lf_obs_data`, `wf_obs_flat`, `wf_obs_prop` | mean relative 1.4e-6 to 2.6e-6 | prepared by an earlier `prep_lf_data()`/`prep_wf_data()` |
-| `opal_baseline`, `io_yft` | `lf_obs_ints` (B, Y), `lf_n_int`, `lf_n_int_fi` (Y) | integer counts differ by 1 in a few samples | effective n recomputed from counts differs by ~1e-15, crossing a half-up rounding boundary; read only by the Dirichlet-multinomial likelihood, which these models do not use |
+| `opal_baseline`, `io_yft` | `lf_obs_ints` (B, Y), `lf_n_int`, `lf_n_int_fi` (Y) | integer counts differ by 1 where the effective n is a half-integer (15 of 1114 `io_yft` samples; 15 of 43446 cells of its `lf_obs_ints`) | effective n recomputed from counts differs by ~1e-15, crossing a half-up rounding boundary; read only by the Dirichlet-multinomial likelihood, which these models do not use |
 | all | `cpue_data$year`, `$month`, `$metric`; storage modes | defaults | engine-unused or shape-only record entries |
 
 Parameter lists: with selectivity in engine slots, every conversion of
@@ -1501,7 +1508,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
 | `setup_biology_interpolated` | M | switch of section 4.5 (from stage 5) | "{n} event times need biology; computing biology on the {grid} grid and interpolating (biology_timing = \"exact\" to keep exact versions)." |
 | `setup_units_converted` | M | observations with named units differ from the model's units (section 5.12; reserved for #243) | "Observations converted to the model's units ({model units}): {list of 'catch of {fleets}: {from} to {to} (x {factor})', '{type} bins of {fleets}: {from} to {to} (x {factor})'}." |
-| `setup_legacy_recomputed` | M | parameter, composition or grid rows changed since `opal_from_legacy()` | "{what} changed since import: the engine's {what} inputs are recomputed from the tables." |
+| `setup_legacy_recomputed` | M | parameter, composition, grid or weight rows changed since `opal_from_legacy()` | "{What} changed since import: their engine inputs are recomputed from the tables." ({What}: "Parameters", "Compositions", "Weights", or a list such as "Parameters and compositions") |
 
 ### 9.5 `opal_setup()`: not available on this engine
 
@@ -1538,7 +1545,9 @@ All E, text "{what} is not available on this engine until stage {n}
 |---|---|---|---|
 | `legacy_month_outside_step` | M | index month not in its step | "{n} index rows have a month outside their step; placed at the step's first month." |
 | `legacy_sample_collision` | E | two samples of one fleet and type in one step | "Fleet '{fleet}' has {n} {type} compositions in step {step}; opal_from_legacy() cannot place them at distinct times." |
-| `legacy_calendar` | E | `calendar` rows do not match `n_year` | "The calendar has {n} steps but the data have {n_year} model years." |
+| `legacy_calendar` | E | `calendar` rows do not match `n_year`, or a calendar table does not match its first year, `dt` and year start | "The calendar has {n} steps but the data have {n_year} model years." / "The calendar table does not match first_year, dt and year_start_month." |
+| `legacy_argument` | E | an argument of `opal_from_legacy()` or `init_from()` is not what it takes (#242) | "opal_from_legacy(): `{argument}` must be {what}." (data list, named parameter list, parameter names, calendar list or table, bounds per active parameter); "opal_from_legacy(): unknown parameter(s) {names}."; "opal_from_legacy(): `{field}` has length {n}, neither n_age nor n_len."; "opal_from_legacy(): {lf, wf} row {i} has {n} bins but its edges give {m}."; "init_from(): `cfg` must be an opal_config object." / "... `fit` must be an opal_obj with a fit, or a named parameter list." / "... the opal_obj has no fit; fit it first." / "... unknown parameter(s) {names}." |
+| `legacy_not_imported` | E | a 0.2.0 feature the import does not write (#242; section 8.2) | "opal_from_legacy(): models with n_season > 1 are not imported in this version (no bundled model has seasons within a step)." / "... fixed selectivity at age (`sel_fa_external`) is not imported in this version." / "... the {type} prior on {parameter} cannot be written in table units." |
 | `fn_integer_code_deprecated` | W | integer code passed to an exported function (#245) | "{fn}(): integer {arg} codes are deprecated; use \"{name}\"." |
 
 ## 10. Open questions
