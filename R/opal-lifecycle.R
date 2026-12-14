@@ -141,7 +141,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 }
 
 # The runtime a fit is optimised and attached on (opal_fit()'s object path,
-# opal_attach_fit()), from a built `x`. For a random-effect object it is built
+# opal_attach_fit()). Precondition: called after opal_build(x), which checked
+# the start (or returned a runtime checked when it was cached); on an unbuilt
+# object the start check would be skipped. For a random-effect object it is built
 # without evaluating the configured start, from an unfitted copy if `x` is
 # fitted:
 # * a fitted object's runtime starts each Laplace inner optimisation from the
@@ -151,8 +153,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #   effects, which may be far from theirs, and the inner solve can fail. Here
 #   the inner start is the configured random effects, as for a first fit. The
 #   default start stays the fitted optimum;
-# * for an unfitted object, opal_build() has already checked the start, so a
-#   first fit runs the start check once, not once per runtime (#279). The
+# * for an unfitted object, opal_build() has checked the start (the
+#   precondition), so a first fit runs the start check once, not once per
+#   runtime (#279). The
 #   runtime is a newly constructed one, as after the check's reset.
 # Fixed-effect objects keep opal_rtmb(): without random effects an evaluation
 # does not depend on earlier ones, and its start check is one evaluation.

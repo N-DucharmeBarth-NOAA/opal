@@ -141,8 +141,9 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
              "`y <- readRDS(file)$object; args <- y$makeadfun_args; ",
              paste0("args[[\"", names, "\"]] <- NULL; ", collapse = ""),
              "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
-             "bounds = y$bounds, control = y$control, phases = y$phases, ",
-             "makeadfun_args = args)`.")
+             "bounds = y$bounds, control = y$control, ",
+             "model = y$configuration$model, makeadfun_args = args, ",
+             "metadata = y$provenance$metadata, phases = y$phases)`.")
     })
   }
   validate_opal_obj(x, results = TRUE)

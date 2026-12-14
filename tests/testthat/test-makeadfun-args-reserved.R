@@ -82,14 +82,20 @@ test_that("abbreviations resolve only against formals that are still open (as R 
 })
 
 test_that("opal_read() names how to recover a file with an unsupported value (#279)", {
+  # A file written before such values were rejected (#265), as opal_save()
+  # wrote it: the object's identity is resealed after the change.
+  write_old <- function(x, args, file) {
+    y <- unclass(x)
+    y$makeadfun_args <- args
+    y$identity <- opal:::.opal_obj_identity(y)
+    y <- structure(y, class = class(x))
+    saveRDS(list(format = "opal_obj", version = 1L, object = y,
+                 checksum = opal:::.opal_obj_hash(y)), file)
+  }
   x <- small_opal_object_with(list())
-  # A file written before such values were rejected (#265).
-  y <- unclass(x)
-  y$makeadfun_args <- list(intern = TRUE, silent.inner = FALSE)
   file <- tempfile(fileext = ".rds")
   on.exit(unlink(file), add = TRUE)
-  saveRDS(list(format = "opal_obj", version = 1L, object = y,
-               checksum = opal:::.opal_obj_hash(y)), file)
+  write_old(x, list(intern = TRUE, silent.inner = FALSE), file)
   err <- expect_error(opal_read(file), "cannot set intern")
   expect_match(conditionMessage(err), paste0(
     "The file cannot be read with opal_read\\(\\); recover its configuration ",
@@ -100,11 +106,30 @@ test_that("opal_read() names how to recover a file with an unsupported value (#2
   y <- readRDS(file)$object
   args <- y$makeadfun_args
   args[["intern"]] <- NULL
-  recovered <- opal_obj(y$data, y$parameters, y$map, random = y$random,
-                        bounds = y$bounds, control = y$control, phases = y$phases,
-                        makeadfun_args = args)
+  recover <- function(y, args) {
+    opal_obj(y$data, y$parameters, y$map, random = y$random, bounds = y$bounds,
+             control = y$control, model = y$configuration$model,
+             makeadfun_args = args, metadata = y$provenance$metadata,
+             phases = y$phases)
+  }
+  recovered <- recover(y, args)
   expect_identical(recovered$makeadfun_args, list(silent.inner = FALSE))
   expect_s3_class(opal_build(recovered), "opal_obj")
+  # The message's example is the route, verbatim, also for an unbuilt object
+  # configured by a bundled model, and it keeps the metadata.
+  unbuilt <- opal_obj(get_data("baseline"), model = "baseline",
+                      metadata = list(run = "A"))
+  write_old(unbuilt, list(intern = TRUE), file)
+  message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
+  code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+  expect_false(identical(code, message))
+  env <- new.env()
+  env$file <- file
+  eval(parse(text = code), envir = env)
+  expect_identical(env$x$provenance$metadata, list(run = "A"))
+  expect_identical(env$x$configuration$model, "baseline")
+  expect_length(env$x$makeadfun_args, 0L)
+  expect_s3_class(opal_build(env$x), "opal_obj")
   # Elsewhere the message is unchanged.
   expect_error(small_opal_object_with(list(intern = TRUE)),
                "Rebuild the object without it\\.$")
