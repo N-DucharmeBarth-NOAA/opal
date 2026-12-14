@@ -111,8 +111,9 @@ inputs and starting values derived from the data).</p>
 phase and element, with <code>free</code> <code>TRUE</code> or <code>FALSE</code>), it replaces the <code>phase</code>
 column: it expresses an element held in a middle phase, which a first
 free phase cannot.</p>
-<p>Edit the table directly (<code>cfg$parameters$estimate[i] &lt;- TRUE</code>); planned
-verbs (<code>priors()</code> for priors and their weights) write the same rows.</p>
+<p>Edit the table directly (<code>cfg$parameters$estimate[i] &lt;- TRUE</code>), or with
+the verbs that write the same rows: <code><a href="parameter_values.html">parameter_values()</a></code> (starting values,
+bounds, estimation, phases), <code><a href="priors.html">priors()</a></code>, <code><a href="form.html">form()</a></code> and <code><a href="vary.html">vary()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

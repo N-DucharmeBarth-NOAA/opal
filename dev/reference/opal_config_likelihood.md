@@ -41,9 +41,9 @@ In this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 `tails` take one value per composition component (equal across its
 fleets).
 
-Edit the table directly (`cfg$likelihood$lambda[i] <- 0.5`); the planned
-verb [`weights()`](https://rdrr.io/r/stats/weights.html) writes the same
-rows.
+Edit the table directly (`cfg$likelihood$lambda[i] <- 0.5`), or with
+[weights()](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/weights.opal_config.md),
+which writes the same rows.
 
 ## See also
 

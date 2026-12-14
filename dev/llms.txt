@@ -459,6 +459,48 @@ the data.
   : The parameters table
 - [`opal_config_likelihood`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md)
   : The likelihood table
+- [`summary(`*`<opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_config.md)
+  [`print(`*`<summary.opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_config.md)
+  : Summarise a configuration
+
+## Configuration verbs
+
+Functions that write rows of the configuration tables; each equals a
+direct edit of the tables.
+
+- [`timing()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/timing.md)
+  : Set the timing of catch, observations, spawning and movement
+- [`recruitment()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/recruitment.md)
+  : Set the spawning-to-settlement link
+- [`spawning()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/spawning.md)
+  : Set the spawning contribution of a partition group
+- [`form()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/form.md)
+  : Set the functional form of a quantity
+- [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)
+  : Vary a quantity: blocks, seasons, deviations, mirrors, partitions
+- [`by_blocks()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)
+  [`by_seasons()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)
+  [`by_devs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)
+  [`by_mirror()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)
+  [`by_partitions()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)
+  [`print(`*`<opal_by>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)
+  : Patterns for vary()
+- [`process_error()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/process_error.md)
+  : Add process error to a quantity
+- [`initial_state()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/initial_state.md)
+  : Set the initial state of the population
+- [`partition()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/partition.md)
+  : Split the population into partitions
+- [`move()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/move.md)
+  : Add movement between areas
+- [`weights(`*`<opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/weights.opal_config.md)
+  : Set likelihood weights and composition options
+- [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md)
+  : Set priors on parameters
+- [`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
+  : Set starting values, bounds, estimation and phases of parameters
+- [`setting()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/setting.md)
+  : Read or change a setting
 
 ## Model inputs and diagnostics
 

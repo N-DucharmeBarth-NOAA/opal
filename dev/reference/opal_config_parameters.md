@@ -64,8 +64,14 @@ phase and element, with `free` `TRUE` or `FALSE`), it replaces the
 `phase` column: it expresses an element held in a middle phase, which a
 first free phase cannot.
 
-Edit the table directly (`cfg$parameters$estimate[i] <- TRUE`); planned
-verbs (`priors()` for priors and their weights) write the same rows.
+Edit the table directly (`cfg$parameters$estimate[i] <- TRUE`), or with
+the verbs that write the same rows:
+[`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
+(starting values, bounds, estimation, phases),
+[`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md),
+[`form()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/form.md)
+and
+[`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md).
 
 ## See also
 
