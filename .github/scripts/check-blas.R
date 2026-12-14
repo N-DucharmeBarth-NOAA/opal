@@ -2,8 +2,8 @@
 # On some hosted runners (Intel Xeon 6973P-C), the kernels Ubuntu 22.04's
 # OpenBLAS 0.3.20 selects there factorise positive definite matrices as
 # indefinite and multiply wrongly when threaded, which makes TMB's inner
-# Newton fail. Exits
-# with status 2 if a check fails (an R error exits with 1). Base R only: it runs before renv restores.
+# Newton fail. Exits with status 2 if a check fails (an R error exits with
+# 1). Base R only: it runs before renv restores.
 # The same checks are opal's .opal_blas_faulty().
 # A non-finite result (NaN, NA) is a fault too, not an error of the script.
 bad <- function(error, tol) !isTRUE(error <= tol)

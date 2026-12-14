@@ -538,7 +538,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   inner <- function(a) identical(a$stage, "inner") ||
     (identical(a$stage, "gradient") && !nzchar(a$error))
   advice <- if (inner(first) && inner(retry)) {
-    faults <- .opal_blas_faulty()
+    # The check must not replace the start check's error with its own.
+    faults <- tryCatch(.opal_blas_faulty(), error = function(e) character())
     if (length(faults)) {
       blas <- extSoftVersion()[["BLAS"]]
       paste0("\nThe BLAS library gives wrong results on this machine (",

@@ -339,7 +339,7 @@ test_that("a start check that fails on a faulty BLAS library says so (#274)", {
   err <- expect_error(opal_build(failing),
                       paste0("failed, even when retried \\(Newton dropout because inner ",
                              "gradient too steep\\)\\.\nThe BLAS library gives wrong results ",
-                             "on this machine \\(Cholesky factorisation \\(n = 40\\); .*\\), which ",
+                             "on this machine \\(Cholesky factorisation \\(n = 40\\)(; .*)?\\), which ",
                              "makes the inner optimisation fail\\. With OpenBLAS, set the ",
                              "environment variable OPENBLAS_CORETYPE"))
   expect_false(grepl("Start from other values", conditionMessage(err), fixed = TRUE))
@@ -354,4 +354,24 @@ test_that("a non-finite BLAS result is a fault, not an error of the check (#274)
   expect_identical(faults, c(
     "matrix product (n = 40)", "cross product (n = 40)", "Cholesky factorisation (n = 40)",
     "matrix product (n = 120)", "cross product (n = 120)", "Cholesky factorisation (n = 120)"))
+  # Through the start check: the Newton failure and the BLAS remedy are
+  # reported, not an error of the check.
+  x <- small_opal_object(TRUE)
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  expect_error(opal_build(failing),
+               paste0("Newton dropout because inner gradient too steep\\)\\.\n",
+                      "The BLAS library gives wrong results on this machine ",
+                      "\\(matrix product \\(n = 40\\), cross product"))
+})
+
+test_that("an error inside the BLAS check does not replace the start check's error (#274)", {
+  x <- small_opal_object(TRUE)
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  local_mocked_bindings(.opal_blas_faulty = function() stop("BLAS check broke"),
+                        .package = "opal")
+  err <- expect_error(opal_build(failing), "Newton dropout because inner gradient too steep")
+  expect_false(grepl("BLAS check broke", conditionMessage(err), fixed = TRUE))
+  expect_match(conditionMessage(err), "Start from other values")
 })
