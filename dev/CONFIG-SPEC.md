@@ -1278,7 +1278,7 @@ the parameter list holds them; `versions.basis` from the vector length,
 
 | 0.2.0 field | Models | Source |
 |---|---|---|
-| `priors` | B O W Y | `parameters` prior columns converted to the estimation scale: one entry per parameter with a prior other than `"none"` (entries, order and `par1`/`par2` shapes from the record when present); `index` = position in the parameter list; `lambda` from `prior_lambda` when not 1 |
+| `priors` | B O W Y | `parameters` prior columns converted to the estimation scale: one entry per parameter with a prior other than `"none"` (entries, order and `par1`/`par2` shapes from the record when present); `index` = position in the parameter list; `lambda` from `prior_lambda` when not 1. One type per parameter: elements with `"none"` among elements with a prior (e.g. a fleet's selectivity after `form()`) take that type at the first prior element's parameters with `lambda` 0 |
 | `prior_log_*_mean` | API | `prior_par1` of the parameter (read by `get_priors()`) |
 | `lambdas` | API | `likelihood.lambda`: `cpue` per index, `lf`/`wf` per fleet, `rec`, `init_rec`, `prior`, `penalty`; `settings.prior_mapped_only` |
 
@@ -1328,6 +1328,17 @@ also covers the length-weight rows (the weight mapping uses them). A
 adapter writes that the source did not have is dropped when it holds the
 value the engine assumes without it (`n_index` 1, `min_age` 1, the default
 `len_*` grid, `removal_switch_f` all 0, `cpue_data$index` all 1).
+
+The verbs (#244) edit the tables and keep `cfg$legacy` unchanged. Their
+rows are covered by these hashes (`form()`, `vary()`, `priors()`,
+`parameter_values()` and `initial_state()` by `values`; `weights()` by
+`derived` and `weights`; catch `timing()` by `catch`; `setting()` by the
+hash of every record entry that depends on the setting, other settings
+being read from the tables each time), so the adapter recomputes what they
+change; rows this engine cannot run (fractions other than 0, per-step
+versions other than catchability, deviations, `"fixed"` selectivity,
+partitions, other spawning or recruitment) are rejected with the section
+9.5 ids.
 
 The hashes are `rlang::hash()` of the rows. They can change with the rlang
 version or with attributes such as the type of `row.names`, so a

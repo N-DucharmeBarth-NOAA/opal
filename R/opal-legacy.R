@@ -1307,13 +1307,21 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     r <- pt[match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index),
                   row_key), , drop = FALSE]
     if (all(r$prior == "none")) next
-    types <- unique(r$prior)
+    # 0.2.0 takes one prior type per parameter. Elements without a prior
+    # (e.g. a fleet whose selectivity form() reset) get the type with weight
+    # 0, at the first prior element's parameters (a placeholder valid for it).
+    has <- r$prior != "none"
+    types <- unique(r$prior[has])
     if (length(types) != 1L) {
       .opal_abort("setup_prior", sprintf(
         "Prior on '%s' is %s with different types across its elements; this engine takes one prior type per parameter.",
         spec$parameter, .opal_enumerate(types)))
     }
-    conv <- .opal_prior_to_engine(types, r$prior_par1, r$prior_par2, spec$parameter, dt)
+    first <- which(has)[1]
+    par1_table <- ifelse(has, r$prior_par1, r$prior_par1[first])
+    par2_table <- ifelse(has, r$prior_par2, r$prior_par2[first])
+    lambda <- ifelse(has, r$prior_lambda, 0)
+    conv <- .opal_prior_to_engine(types, par1_table, par2_table, spec$parameter, dt)
     if (is.null(conv)) {
       .opal_abort("setup_prior", sprintf(
         "Prior on '%s' is %s with no form on its estimation scale.", spec$parameter, types))
@@ -1322,9 +1330,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (is.matrix(value)) par1 <- matrix(par1, nrow(value), ncol(value))
     par2 <- if (length(unique(conv$par2)) == 1L) conv$par2[1] else conv$par2
     entry <- list(type = conv$type, par1 = par1, par2 = par2, index = k)
-    if (any(r$prior_lambda != 1)) {
-      entry$lambda <- if (length(unique(r$prior_lambda)) == 1L) r$prior_lambda[1] else
-        r$prior_lambda
+    if (any(lambda != 1)) {
+      entry$lambda <- if (length(unique(lambda)) == 1L) lambda[1] else lambda
     }
     out[[name]] <- entry
   }

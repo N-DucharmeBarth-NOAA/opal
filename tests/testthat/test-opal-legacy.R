@@ -430,3 +430,98 @@ test_that("init_from() takes an opal_obj's fitted parameter list", {
   x$fit$parameters <- start
   expect_identical(init_from(cfg, x)$parameters, init_from(cfg, start)$parameters)
 })
+
+# The verbs (#244) on an imported configuration ------------------------------------------
+
+test_that("verbs keep the legacy record, and their edits reach the adapter", {
+  src <- legacy_sources()$opakapaka
+  cfg <- legacy_config("opakapaka")
+  fleets <- cfg$data$fleets$fleet
+  quiet <- function(expr) suppressMessages(suppressWarnings(expr))
+
+  # form(): the new form and its default slots, recomputed from the tables.
+  edited <- quiet(form(cfg, "selectivity_length", fleets[2], "double_normal"))
+  expect_identical(edited$legacy, cfg$legacy)
+  expect_identical(names(edited), names(cfg))
+  expect_message(out <- .opal_adapter(edited), "Parameters changed",
+                 class = "opal_setup_legacy_recomputed")
+  expect_identical(out$data$sel_type_f[2], 2)
+  expect_identical(out$parameters$par_sel[2, ], c(0, 0, 0, 0, -9, -9))
+  m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
+  expect_false(anyNA(m[2, 1:4]))
+  expect_true(all(is.na(m[2, 5:6])))
+  expect_identical(out$parameters$par_sel[-2, ], src$parameters$par_sel[-2, ])
+  expect_true(is.finite(legacy_objective(out)$fn()))
+  # Its reset rows have no prior: weight 0 in the 0.2.0 prior on par_sel.
+  pr <- out$data$priors$par_sel
+  lambda <- matrix(rep_len(pr$lambda, length(fleets) * 6), length(fleets), 6)
+  expect_true(all(lambda[2, ] == 0))
+  expect_true(all(lambda[-2, ] == 1))
+  ps <- out$parameters$par_sel
+  m1 <- matrix(rep_len(pr$par1, length(ps)), nrow(ps))
+  expected <- -sum(stats::dnorm(ps[-2, ], m1[-2, ], pr$par2, log = TRUE))
+  expect_equal(evaluate_priors(out$parameters, list(par_sel = pr)), expected,
+               tolerance = 1e-14)
+  # A form this engine does not run is rejected.
+  fixed <- quiet(form(cfg, "selectivity_length", fleets[2], "fixed"))
+  expect_error(.opal_adapter(fixed), class = "opal_setup_option")
+
+  # priors(): the 0.2.0 prior on the engine scale.
+  edited <- quiet(priors(cfg, "B0", prior = "lognormal", par1 = exp(10), par2 = 0.5,
+                         lambda = 2))
+  expect_identical(edited$legacy, cfg$legacy)
+  out <- quiet(.opal_adapter(edited))
+  expect_identical(out$data$priors$log_B0$par1, 10)
+  expect_identical(out$data$priors$log_B0$par2, 0.5)
+  expect_identical(out$data$priors$log_B0$lambda, 2)
+
+  # parameter_values(): values, estimation and bounds.
+  edited <- quiet(parameter_values(cfg, "catchability", init = 0.5))
+  edited <- quiet(parameter_values(edited, "recruitment_deviation", estimate = FALSE))
+  edited <- quiet(parameter_values(edited, "B0", upper = exp(20)))
+  expect_identical(edited$legacy, cfg$legacy)
+  out <- quiet(.opal_adapter(edited))
+  expect_identical(out$parameters$log_cpue_q, rep(log(0.5), 2))
+  expect_true(all(is.na(out$map$rdev_y)))
+  expect_identical(out$bounds$upper[1], 20)
+
+  # weights(): composition options and the dispersion rows.
+  edited <- quiet(weights(cfg, "length_composition", var_adjust = 2,
+                          distribution = "dirichlet"))
+  expect_identical(edited$legacy, cfg$legacy)
+  expect_message(out <- .opal_adapter(edited), "Compositions",
+                 class = "opal_setup_legacy_recomputed")
+  expect_identical(out$data$lf_switch, 2L)
+  used <- unique(out$data$lf_fishery)
+  expect_identical(out$data$lf_var_adjust[used], rep(2, length(used)))
+  expect_true(is.finite(legacy_objective(out)$fn()))
+  edited <- quiet(weights(cfg, "index", lambda = 0.5))
+  out <- quiet(.opal_adapter(edited))
+  expect_identical(out$data$lambdas$cpue, c(0.5, 0.5))
+
+  # vary(by_mirror()): copies of the mirrored version's slots, shared levels.
+  edited <- quiet(vary(cfg, "selectivity_length", fleets[3], by_mirror(fleets[1])))
+  expect_identical(edited$legacy, cfg$legacy)
+  out <- quiet(.opal_adapter(edited))
+  expect_identical(out$parameters$par_sel[3, ], out$parameters$par_sel[1, ])
+  expect_identical(out$data$sel_type_f[3], out$data$sel_type_f[1])
+  m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
+  expect_identical(m[3, ], m[1, ])
+  obj <- legacy_objective(out)
+  expect_true(is.finite(obj$fn()))
+
+  # Verbs whose rows this engine cannot run are rejected by the adapter.
+  edited <- quiet(timing(cfg, "catch", fraction = 0.5))
+  expect_identical(edited$legacy, cfg$legacy)
+  expect_error(.opal_adapter(edited), class = "opal_stage_observation_timing")
+  edited <- quiet(vary(cfg, "selectivity_length", fleets[1], by_blocks(1980)))
+  expect_error(.opal_adapter(edited), class = "opal_stage_versions")
+  edited <- quiet(vary(cfg, "selectivity_length", fleets[1], by_devs()))
+  expect_error(.opal_adapter(edited), class = "opal_stage_deviations")
+
+  # setting(): a setting the engine reads.
+  edited <- quiet(setting(cfg, "first_catch_step", 2L))
+  expect_identical(edited$legacy, cfg$legacy)
+  out <- quiet(.opal_adapter(edited))
+  expect_equal(out$data$first_yr_catch, src$data$first_yr + 1)
+})
