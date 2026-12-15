@@ -90,13 +90,6 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   validate_opal_obj(x, results = TRUE)
   x <- opal_build(x)
   .opal_warn_tempered(x$data, include_prior = TRUE, context = "posterior")
-  # Parameters the current fit check found at a bound (#288): their posterior
-  # is truncated by the bounds.
-  fit_check <- x$validation$fit
-  if (!is.null(fit_check) && .opal_validation_current(x, "fit") &&
-      is.data.frame(fit_check$metrics$at_bounds) && nrow(fit_check$metrics$at_bounds)) {
-    warning(.opal_at_bounds_warning(fit_check$metrics$at_bounds, context = "posterior"))
-  }
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(check_args, "check_args")
   supplied <- list(...)
@@ -107,6 +100,13 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   fun <- if (is.function(sampler)) sampler else if (identical(sampler, "snuts")) {
     SparseNUTS::sample_snuts
   } else stop("Unknown sampler; supply 'snuts' or a function.", call. = FALSE)
+  # Parameters the current fit check found at a bound (#288): their posterior
+  # is truncated by the bounds. Warned after the arguments are validated.
+  fit_check <- x$validation$fit
+  if (!is.null(fit_check) && .opal_validation_current(x, "fit") &&
+      is.data.frame(fit_check$metrics$at_bounds) && nrow(fit_check$metrics$at_bounds)) {
+    warning(.opal_at_bounds_warning(fit_check$metrics$at_bounds, context = "posterior"))
+  }
   object <- opal_rtmb(x, fresh = TRUE)
   args <- utils::modifyList(list(
     init = init, metric = "stan", skip_optimization = TRUE, laplace = FALSE,

@@ -50,7 +50,7 @@ test_that("a fit converged at a bound passes with a warning naming the parameter
   # The raw gradient is large; the free parameters' gradient is small.
   expect_gt(metrics$max_gradient, 1)
   expect_lte(metrics$max_gradient_kkt, 1e-3)
-  expect_output(print(checked), "Fit check: passed \\(converged at bounds: log_B0\\)")
+  expect_output(print(checked), "Fit check: passed \\(at bounds: log_B0\\)")
   # Fitted values are not changed by the check.
   expect_identical(checked$fit$opt, fits$at_bound$fit$opt)
 })
@@ -70,7 +70,7 @@ test_that("a gradient pointing into the feasible range at a bound still fails (#
                  "The fit check failed")
   metrics <- failed$validation$fit$metrics
   expect_false(failed$validation$fit$passes)
-  expect_identical(metrics$status, "converged")
+  expect_identical(metrics$status, "not converged")
   expect_identical(nrow(metrics$at_bounds), 0L)
   expect_gt(metrics$max_gradient_kkt, 1)
 })
@@ -85,9 +85,11 @@ test_that("a fit at a bound still fails on the other criteria (#288)", {
     invokeRestart("muffleWarning")
   })
   expect_false(failed$validation$fit$passes)
-  expect_identical(failed$validation$fit$metrics$status, "converged at bounds")
+  # A failed check is not converged; the parameter at its bound is still named.
+  expect_identical(failed$validation$fit$metrics$status, "not converged")
+  expect_identical(failed$validation$fit$metrics$at_bounds$parameter, "log_B0")
   expect_true("opal_converged_at_bounds" %in% warnings)
-  expect_output(print(failed), "Fit check: failed \\(converged at bounds: log_B0\\)")
+  expect_output(print(failed), "Fit check: failed \\(at bounds: log_B0\\)")
 })
 
 test_that("the Hessian criterion uses the parameters not held at a bound (#288)", {
@@ -129,4 +131,56 @@ test_that("opal_mcmc() warns about posteriors of parameters at bounds (#288)", {
   interior <- opal_check(fits$interior)
   expect_no_warning(opal_mcmc(interior, sampler = mock_opal_sampler, check = FALSE),
                     class = "opal_posterior_at_bounds")
+})
+
+test_that("a weakly active parameter at a bound stays in the Hessian test (#288 review)", {
+  fits <- quickstart_fits()
+  interior <- fits$interior
+  par <- interior$fit$opt$par
+  gradient <- as.vector(opal_rtmb(interior, fresh = TRUE)$gr(par))
+  # log_B0 parked on a bound at the interior optimum, on the outward side of
+  # its (rounding-level) gradient: held, but weakly active.
+  i <- fits$i
+  expect_lt(abs(gradient[i]), 1e-3)
+  bounds <- interior$bounds
+  if (gradient[i] > 0) bounds$lower[i] <- par[[i]] else bounds$upper[i] <- par[[i]]
+  parked <- opal_update(interior, parameters = interior$fit$parameters, bounds = bounds)
+  parked <- opal_attach_fit(parked, interior$fit$opt, check = FALSE)
+  n <- length(par)
+  real <- opal:::.opal_hessian_pd
+  local_mocked_bindings(.opal_hessian_pd = function(hessian) {
+    if (nrow(as.matrix(hessian)) == n) list(positive = FALSE, method = "none") else real(hessian)
+  }, .package = "opal")
+  checked <- suppressWarnings(opal_check(parked))
+  metrics <- checked$validation$fit$metrics
+  expect_true("log_B0" %in% metrics$kkt_masked)
+  expect_identical(nrow(metrics$at_bounds), 0L)
+  expect_false(metrics$positive_hessian)
+  expect_false(checked$validation$fit$passes)
+  expect_identical(metrics$status, "not converged")
+})
+
+test_that("long lists of parameters at bounds are shortened in messages (#288 review)", {
+  at_bounds <- data.frame(parameter = paste0("p[", 1:7, "]"), value = 1:7,
+                          bound = "upper", bound_value = c(1, 2, 3, 4, 5, 6, 700000),
+                          gradient = -1, stringsAsFactors = FALSE)
+  expect_identical(opal:::.opal_at_bounds_names(at_bounds),
+                   "p[1], p[2], p[3], p[4], p[5] and 2 more")
+  message <- conditionMessage(opal:::.opal_at_bounds_warning(at_bounds))
+  expect_match(message, "p[1] at its upper bound (1), p[2]", fixed = TRUE)
+  expect_match(message, "and 2 more (see metrics$at_bounds)", fixed = TRUE)
+})
+
+test_that("opal_profile() judges conditional fits on the free parameters (#288 review)", {
+  fits <- quickstart_fits()
+  checked <- suppressWarnings(opal_check(fits$at_bound))
+  value <- checked$fit$parameters$log_cpue_q[1]
+  profiled <- suppressWarnings(opal_profile(checked, "log_cpue_q", value,
+                                            fit_args = list(newton_steps = 5L)))
+  table <- opal_derived(profiled, "profile")$table
+  expect_true(all(c("max_gradient", "max_gradient_kkt") %in% names(table)))
+  # log_B0 stays on its bound in the conditional fit: the raw gradient is large.
+  expect_gt(table$max_gradient, 1)
+  expect_lte(table$max_gradient_kkt, 1e-3)
+  expect_true(table$passes)
 })

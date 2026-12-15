@@ -434,14 +434,17 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       # The gradient that decided (#288); the held parameters are named.
       paste0("check passed, converged at bounds (max gradient of the free ",
              "parameters ", .opal_format_gradient(record$metrics$max_gradient_kkt),
-             "; at bounds: ", paste(at_bounds$parameter, collapse = ", "), ")")
+             "; at bounds: ", .opal_at_bounds_names(at_bounds), ")")
     } else {
       paste0("check passed (max gradient ",
              .opal_format_gradient(record$metrics$max_gradient), ")")
     }
   } else {
+    # The deciding gradient: that of the parameters not held at a bound.
     paste0("check failed (max gradient ",
-           .opal_format_gradient(record$metrics$max_gradient), "); see the warning")
+           .opal_format_gradient(.opal_fit_or(record$metrics$max_gradient_kkt,
+                                              record$metrics$max_gradient)),
+           "); see the warning")
   }
   .opal_progress("done in ", .opal_format_seconds(elapsed), "; ", result)
 }
@@ -488,13 +491,25 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
              gradient = gradient[held], stringsAsFactors = FALSE)
 }
 
+# The names of the parameters at bounds for one-line messages: the first five,
+# then "and k more" (#288).
+.opal_at_bounds_names <- function(at_bounds) {
+  n <- nrow(at_bounds)
+  names <- paste(at_bounds$parameter[seq_len(min(n, 5L))], collapse = ", ")
+  if (n > 5L) paste0(names, " and ", n - 5L, " more") else names
+}
+
 # The warning of a fit converged at bounds (#288), classed
 # "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
 # or changes their bounds.
 .opal_at_bounds_warning <- function(at_bounds, context = "fit") {
   n <- nrow(at_bounds)
-  where <- paste0(at_bounds$parameter, " at its ", at_bounds$bound, " bound (",
-                  format(at_bounds$bound_value, digits = 6), ")", collapse = ", ")
+  shown <- seq_len(min(n, 5L))
+  where <- paste0(paste0(at_bounds$parameter[shown], " at its ", at_bounds$bound[shown],
+                         " bound (", vapply(at_bounds$bound_value[shown], format,
+                                            character(1), digits = 6), ")"),
+                  collapse = ", ")
+  if (n > 5L) where <- paste0(where, " and ", n - 5L, " more (see metrics$at_bounds)")
   one <- n == 1L
   message <- if (identical(context, "fit")) {
     paste0("The fit converged at bounds: ", where, ". ",
@@ -698,20 +713,23 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' SS3 does, the check accepts it: the gradient criterion uses
 #' `max_gradient_kkt`, the maximum absolute gradient over the parameters not
 #' held, and the positive-definite Hessian criterion uses the Hessian of those
-#' parameters. A parameter at a bound whose gradient points into the feasible
-#' region is not held, so its gradient still counts. Every other criterion
-#' decides as before. The metrics give `status` (`"converged"` or
-#' `"converged at bounds"`), `at_bounds` (a data frame of the held parameters:
-#' `parameter`, `value`, `bound`, `bound_value`, `gradient`), `kkt_masked`
-#' (their names), `max_gradient` (all parameters) and `positive_hessian_full`
-#' (the full Hessian). When parameters are held, the check warns (class
+#' parameters, except those held with a gradient within `gradient_tolerance`
+#' (weakly active: their curvature is still tested). A parameter at a bound
+#' whose gradient points into the feasible region is not held, so its
+#' gradient still counts. Every other criterion decides as before. The
+#' metrics give `status` (`"converged"`, `"converged at bounds"` or `"not
+#' converged"`, from the check's result), `at_bounds` (a data frame of the
+#' parameters held with a gradient above `gradient_tolerance`: `parameter`,
+#' `value`, `bound`, `bound_value`, `gradient`), `kkt_masked` (the names of
+#' all held parameters), `max_gradient` (all parameters) and
+#' `positive_hessian_full` (the full Hessian). When parameters are held, the check warns (class
 #' `opal_converged_at_bounds`) that Hessian-based uncertainty and
 #' estimability for them are unreliable, and [opal_mcmc()] warns that their
 #' posteriors are truncated by the bounds. As SS3 users do, fix such a
 #' parameter or change its bounds: widen them (`opal_update(x, bounds = ...)`,
 #' or `lower`/`upper` in [parameter_values()]) or fix it (map it to `NA`, or
 #' `parameter_values(..., estimate = FALSE)`).
-#
+#'
 #' Fit checks also warn when a zero likelihood lambda leaves an estimated
 #' parameter unidentified (for example `log_cpue_q` for an index with
 #' `lambdas$cpue = 0`), and list those cases in `metrics$lambda_identifiability`;
@@ -756,10 +774,15 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       # Parameters held at a bound (#288): a constrained optimum. The gradient
       # and the positive-definite Hessian are judged on the free parameters
       # (second-order KKT conditions), as SS3 accepts convergence at bounds.
+      # Strictly active: held with a gradient above the tolerance (a clearly
+      # non-zero multiplier). A weakly active parameter (held, gradient about
+      # zero) passes the gradient criterion anyway and stays in the Hessian
+      # test, so a flat parameter parked at a bound still faces it.
       held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
+      active <- held & abs(as.vector(gradient)) > gradient_tolerance
       positive_full <- .opal_hessian_pd(hessian)$positive
-      positive <- if (!any(held)) positive_full else if (all(held)) TRUE else
-        .opal_hessian_pd(as.matrix(hessian)[!held, !held, drop = FALSE])$positive
+      positive <- if (!any(active)) positive_full else if (all(active)) TRUE else
+        .opal_hessian_pd(as.matrix(hessian)[!active, !active, drop = FALSE])$positive
       report <- object$report(x$fit$last_par_best)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- tryCatch(check_estimability(object, hessian), error = identity)
@@ -767,11 +790,10 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         .opal_expand_parameter_names(names(par)), names(par))
       kkt <- .opal_kkt_gradient(par, gradient, x$bounds$lower, x$bounds$upper)
       metrics <- list(convergence = x$fit$opt$convergence,
-        status = if (any(held)) "converged at bounds" else "converged",
         max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
         kkt_masked = kkt$kkt_masked,
         at_bounds = .opal_at_bounds(par, gradient, x$bounds$lower, x$bounds$upper,
-                                    held, .opal_expand_parameter_names(names(par))),
+                                    active, .opal_expand_parameter_names(names(par))),
         positive_hessian = positive, positive_hessian_full = positive_full,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
         valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
@@ -783,6 +805,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         is.finite(metrics$max_gradient) && is.finite(metrics$max_gradient_kkt) &&
         metrics$max_gradient_kkt <= gradient_tolerance &&
         positive && metrics$inside_bounds && metrics$valid_population && metrics$biology$passes
+      # From the result: a failed check is not converged, whatever the bounds.
+      metrics$status <- if (!isTRUE(passes)) "not converged" else
+        if (any(active)) "converged at bounds" else "converged"
     } else {
       if (!requireNamespace("posterior", quietly = TRUE)) {
         stop("Install the suggested posterior package to check MCMC.")

@@ -835,8 +835,7 @@ summary.opal_obj <- function(object, ...) {
     result <- if (isTRUE(record$passes)) "passed" else "failed"
     at_bounds <- record$metrics$at_bounds
     if (is.data.frame(at_bounds) && nrow(at_bounds)) {
-      result <- paste0(result, " (converged at bounds: ",
-                       paste(at_bounds$parameter, collapse = ", "), ")")
+      result <- paste0(result, " (at bounds: ", .opal_at_bounds_names(at_bounds), ")")
     }
     result
   })
