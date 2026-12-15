@@ -136,7 +136,7 @@ cfg$versions[cfg$versions$quantity == "catchability", ]
 # The purse seine uses the longline's selectivity.
 cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 cfg$version_map[cfg$version_map$quantity == "selectivity_length", ]
-#>             quantity      target step group  version  origin
-#> 1 selectivity_length    longline   NA   all longline default
-#> 2 selectivity_length purse_seine   NA   all longline    user
+#>             quantity      target step month group  version  origin
+#> 1 selectivity_length    longline   NA    NA   all longline default
+#> 2 selectivity_length purse_seine   NA    NA   all longline    user
 ```

@@ -126,7 +126,9 @@ in opal 0.2.0; later stages default to the data's own times.
 `target`, `value`), including the model's units: `length_units`
 (`"cm"`), `mass_units` (`"kg"`) and `count_units` (`"1000s"`), so the
 model's biomass is in tonnes. Observations in other named units are
-converted to these when the model is set up.
+converted to these when the model is set up. `config_format` records the
+format of the tables (1 in this version; read-only): a configuration
+saved now can be told apart from, and upgraded to, a later format.
 
 **Catch method.** `"harvest_rate"` (opal 0.2.0's method), `"pope"` and
 `"continuous"` are accepted; only `"harvest_rate"` runs on this version
@@ -153,10 +155,11 @@ selectivity (`"none"`, switched off), one catchability version per index
 and one stock-recruit version per pool (`cfg$versions`), each applying
 to its fleet, index or pool at every step (`cfg$version_map`; an index
 uses the selectivity of its fleet); and the four quantities opal 0.2.0
-reports with standard errors (`cfg$outputs`). Blocks, seasons, mirrors
-and partition-specific versions are rows of `cfg$version_map`. Each row
-of these tables and of `cfg$timing` says who wrote it in `origin`
-(`"default"`, `"preset"`, `"data"` or `"user"`).
+reports with standard errors (`cfg$outputs`; its `target`, `age_lower`
+and `age_upper` are `NA`, the population at all ages). Blocks, seasons,
+mirrors and partition-specific versions are rows of `cfg$version_map`.
+Each row of these tables and of `cfg$timing` says who wrote it in
+`origin` (`"default"`, `"preset"`, `"data"` or `"user"`).
 
 **Length bins.** The model's length bins are uniform, set by the
 settings `length_bin_start`, `length_bin_width` and `length_bin_count`
@@ -200,7 +203,7 @@ cfg
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
-#> Tables (rows): calendar 12, settings 21, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
+#> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
 cfg$calendar[1:5, ]
 #>   step year step_in_year t_start   dt
 #> 1    1 2001            1 2001.00 0.25

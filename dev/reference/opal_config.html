@@ -179,7 +179,9 @@ opal 0.2.0; later stages default to the data's own times.</p>
 <code>value</code>), including the model's units: <code>length_units</code> (<code>"cm"</code>),
 <code>mass_units</code> (<code>"kg"</code>) and <code>count_units</code> (<code>"1000s"</code>), so the model's
 biomass is in tonnes. Observations in other named units are converted to
-these when the model is set up.</p>
+these when the model is set up. <code>config_format</code> records the format of the
+tables (1 in this version; read-only): a configuration saved now can be
+told apart from, and upgraded to, a later format.</p>
 <p><strong>Catch method.</strong> <code>"harvest_rate"</code> (opal 0.2.0's method), <code>"pope"</code> and
 <code>"continuous"</code> are accepted; only <code>"harvest_rate"</code> runs on this version of
 the engine. The other two are kept in the configuration (with a message
@@ -200,7 +202,8 @@ per fleet of length selectivity (<code>"logistic"</code>) and of age selectivity
 stock-recruit version per pool (<code>cfg$versions</code>), each applying to its
 fleet, index or pool at every step (<code>cfg$version_map</code>; an index uses the
 selectivity of its fleet); and the four quantities opal 0.2.0 reports with
-standard errors (<code>cfg$outputs</code>). Blocks, seasons, mirrors and
+standard errors (<code>cfg$outputs</code>; its <code>target</code>, <code>age_lower</code> and <code>age_upper</code>
+are <code>NA</code>, the population at all ages). Blocks, seasons, mirrors and
 partition-specific versions are rows of <code>cfg$version_map</code>. Each row of
 these tables and of <code>cfg$timing</code> says who wrote it in <code>origin</code>
 (<code>"default"</code>, <code>"preset"</code>, <code>"data"</code> or <code>"user"</code>).</p>
@@ -241,7 +244,7 @@ grid is written.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Catch method: harvest_rate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Model units: lengths cm, masses kg, numbers 1000s (biomass t)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 12, settings 21, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 </span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">calendar</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, <span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   step year step_in_year t_start   dt</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1    1 2001            1 2001.00 0.25</span>

@@ -133,7 +133,7 @@ cfg
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Length bins: 5-90 cm by 5 (17)
 #> Data: 3 fleets, 150 catch rows, 2 index series, 1394 composition rows
-#> Tables (rows): calendar 75, settings 26, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 
+#> Tables (rows): calendar 75, settings 27, partitions 1, partition_groups 1, timing 167, versions 16, version_map 16, recruitment 1, spawning 1, parameters 404, likelihood 8, outputs 6, phases 0 
 head(cfg$parameters[, c("quantity", "parameter", "version", "init", "estimate")])
 #>            quantity    parameter version         init estimate
 #> 1     stock_recruit           B0   stock 8.103084e+03     TRUE

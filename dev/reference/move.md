@@ -55,13 +55,15 @@ The configuration.
 - `parameters`: one `movement` row per pair and movement version in use
   (`"base"` unless
   [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)
-  made others; `group` the area moved from, `index` the position of the
-  area moved to among the areas of `cfg$partitions`, in their order of
-  first appearance; annual rate `init` 0.1, estimated), replacing an
-  existing row of the pair. Because `index` is a position, reordering
-  the areas (e.g. calling
+  made others; `group` the area moved from, `target` the name of the
+  area moved to, `index` the age class, 1 for a rate at every age under
+  form `"matrix"`; annual rate `init` 0.1, estimated), replacing an
+  existing row of the pair. Rows name both areas, so reordering the
+  areas (e.g. calling
   [`partition()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/partition.md)
-  again with the areas in another order) changes what each rate means.
+  again with the areas in another order) changes nothing. Age-specific
+  rates (form `"matrix_at_age"`, one row per age class) are reserved for
+  stage 11b.
 
 - with `by`, the rows
   [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)
@@ -97,6 +99,6 @@ cfg <- partition(cfg, areas = c("north", "south"))
 cfg <- move(cfg, from = c("north", "south"), to = c("south", "north"))
 cfg$parameters[cfg$parameters$quantity == "movement", 1:9]
 #>   quantity parameter version target group index init transform lower
-#> 7 movement  movement    base   <NA> north     2  0.1      none  -Inf
-#> 8 movement  movement    base   <NA> south     1  0.1      none  -Inf
+#> 7 movement  movement    base  south north     1  0.1      none  -Inf
+#> 8 movement  movement    base  north south     1  0.1      none  -Inf
 ```

@@ -100,11 +100,12 @@ step boundary after ageing).</p></dd>
 <code>"all"</code>), when movement has no version in use.</p></li>
 <li><p><code>parameters</code>: one <code>movement</code> row per pair and movement version in use
 (<code>"base"</code> unless <code><a href="vary.html">vary()</a></code> made others; <code>group</code> the area moved from,
-<code>index</code> the position of the area moved to among the areas of
-<code>cfg$partitions</code>, in their order of first appearance; annual rate <code>init</code>
-0.1, estimated), replacing an existing row of the pair. Because <code>index</code>
-is a position, reordering the areas (e.g. calling <code><a href="partition.html">partition()</a></code> again
-with the areas in another order) changes what each rate means.</p></li>
+<code>target</code> the name of the area moved to, <code>index</code> the age class, 1 for a
+rate at every age under form <code>"matrix"</code>; annual rate <code>init</code> 0.1,
+estimated), replacing an existing row of the pair. Rows name both areas,
+so reordering the areas (e.g. calling <code><a href="partition.html">partition()</a></code> again with the areas
+in another order) changes nothing. Age-specific rates (form
+<code>"matrix_at_age"</code>, one row per age class) are reserved for stage 11b.</p></li>
 <li><p>with <code>by</code>, the rows <code><a href="vary.html">vary()</a></code> writes for <code>"movement"</code>.</p></li>
 </ul><p>Movement runs from stage 11b.</p>
     </div>
@@ -136,8 +137,8 @@ with the areas in another order) changes what each rate means.</p></li>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">move</span><span class="op">(</span><span class="va">cfg</span>, from <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"north"</span>, <span class="st">"south"</span><span class="op">)</span>, to <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"south"</span>, <span class="st">"north"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">quantity</span> <span class="op">==</span> <span class="st">"movement"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">9</span><span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   quantity parameter version target group index init transform lower</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7 movement  movement    base   &lt;NA&gt; north     2  0.1      none  -Inf</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8 movement  movement    base   &lt;NA&gt; south     1  0.1      none  -Inf</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7 movement  movement    base  south north     1  0.1      none  -Inf</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8 movement  movement    base  north south     1  0.1      none  -Inf</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

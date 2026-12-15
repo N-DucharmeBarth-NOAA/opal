@@ -51,6 +51,7 @@ configuration with
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
 to change them. One that has no row yet (e.g. `n_age`, which `biology()`
 will write from \#246) may be set once, before rows depend on it.
+`config_format`, the format of the tables, is never changed by hand.
 
 ## See also
 

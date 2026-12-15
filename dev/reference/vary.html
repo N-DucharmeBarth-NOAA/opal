@@ -177,9 +177,9 @@ stage 8 catchability, growth and M).</p>
 <span class="r-in"><span><span class="co"># The purse seine uses the longline's selectivity.</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">vary</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"selectivity_length"</span>, <span class="st">"purse_seine"</span>, by <span class="op">=</span> <span class="fu"><a href="vary-patterns.html">by_mirror</a></span><span class="op">(</span><span class="st">"longline"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">version_map</span><span class="op">[</span><span class="va">cfg</span><span class="op">$</span><span class="va">version_map</span><span class="op">$</span><span class="va">quantity</span> <span class="op">==</span> <span class="st">"selectivity_length"</span>, <span class="op">]</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             quantity      target step group  version  origin</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 selectivity_length    longline   NA   all longline default</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 selectivity_length purse_seine   NA   all longline    user</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             quantity      target step month group  version  origin</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 selectivity_length    longline   NA    NA   all longline default</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 selectivity_length purse_seine   NA    NA   all longline    user</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

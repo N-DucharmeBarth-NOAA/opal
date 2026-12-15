@@ -37,6 +37,8 @@ Create, fit, sample, inspect, and save one portable assessment.
   : Check fitted or sampled Opal results
 - [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md)
   : Report a configured or fitted Opal model
+- [`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md)
+  : Catchability of a fitted model
 - [`opal_save()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md)
   [`opal_read()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md)
   : Save and read staged Opal objects
