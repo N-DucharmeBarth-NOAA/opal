@@ -76,19 +76,54 @@ test_that("every section 9.4 and 9.5 id is tested, and every one tested is in th
   expect_identical(setdiff(setup_catalogue_tested, c(spec, added)), character())
 })
 
+# Whether a test file asserts an id: after comments are dropped, a line with
+# one of the assertion forms (expect_setup_error() or expect_setup_message()
+# with the id as their second argument; expect_s3_class() with class
+# "opal_<id>"; `class = "opal_<id>"` in expect_error(), expect_warning(),
+# expect_message() or expect_condition()). Negative forms (expect_no_*(),
+# expect_false(inherits(...))) do not count. A grep cannot prove an
+# assertion; the firm check is dropping the id and watching its test fail.
+id_asserted <- function(id, lines) {
+  code <- sub("#.*$", "", lines)
+  forms <- c(
+    sprintf("expect_setup_(error|message)\\([^,]+,\\s*\"%s\"", id),
+    sprintf("expect_s3_class\\([^,]+,\\s*\"opal_%s\"", id),
+    sprintf("class\\s*=\\s*\"opal_%s\"", id))
+  hit <- Reduce(`|`, lapply(forms, grepl, x = code))
+  # class = on its own continuation line: the call it belongs to is the
+  # nearest expect_*() opened above; negative calls do not count.
+  ok <- vapply(which(hit), function(i) {
+    if (!grepl("class\\s*=", code[i]) || grepl("expect_(setup_|s3_class)", code[i])) return(TRUE)
+    above <- rev(code[seq_len(i)])
+    call <- above[grepl("expect_[a-z_0-9]+\\(", above)][1]
+    !is.na(call) && grepl("expect_(error|warning|message|condition)\\(", call) &&
+      !grepl("expect_no_", call)
+  }, logical(1))
+  any(ok)
+}
+
+test_that("the assertion matcher ignores comments and negative mentions", {
+  expect_true(id_asserted("setup_x", 'expect_setup_error(cfg, "setup_x", "text")'))
+  expect_true(id_asserted("setup_x", 'expect_s3_class(e, "opal_setup_x")'))
+  expect_true(id_asserted("setup_x", c('expect_error(f(),', '  "text", class = "opal_setup_x")')))
+  expect_false(id_asserted("setup_x", '# expect_setup_error(cfg, "setup_x")'))
+  expect_false(id_asserted("setup_x", 'x <- 1 # "setup_x"'))
+  expect_false(id_asserted("setup_x", 'expect_false(inherits(e, "opal_setup_x"))'))
+  expect_false(id_asserted("setup_x", 'expect_no_message(f(), class = "opal_setup_x")'))
+  expect_false(id_asserted("setup_x", 'tryCatch(f(), opal_setup_x = function(e) e)'))
+})
+
 test_that("every id listed as tested is asserted by class in its test file", {
-  # An id counts as tested only when a test names it (expect_setup_error(),
-  # expect_setup_message() or a class "opal_<id>"), so a test that stops on
-  # another id cannot pass for it.
+  # An id counts as tested only when a test asserts it, so a test that stops
+  # on another id cannot pass for it.
   files <- c(setup_catalogue_elsewhere,
              stats::setNames(rep("test-opal-setup.R", length(setup_catalogue_tested)),
                              setup_catalogue_tested))
   files <- files[!duplicated(names(files))]
   text <- lapply(unique(files), function(f) readLines(test_path(f), warn = FALSE))
   names(text) <- unique(files)
-  asserted <- vapply(names(files), function(id) {
-    any(grepl(sprintf("\"(opal_)?%s\"", id), text[[files[[id]]]]))
-  }, logical(1))
+  asserted <- vapply(names(files), function(id) id_asserted(id, text[[files[[id]]]]),
+                     logical(1))
   expect_identical(names(files)[!asserted], character())
 })
 

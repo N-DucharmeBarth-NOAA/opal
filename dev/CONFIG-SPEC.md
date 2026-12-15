@@ -1951,7 +1951,7 @@ stage a configuration needs is reported at once (one phase).
 | `stage_area` | partitions by area; `fleets.area` non-NA; movement rows | 11b |
 | `stage_morph` | morph or natal-origin partitions, or more than one partition row otherwise | not scheduled |
 | `stage_outputs` | `outputs` other than the default rows | 1b |
-| `stage_catch_likelihood` | `likelihood` component `"catch"` | not scheduled (after April) |
+| `stage_catch_likelihood` | `likelihood` component `"catch"`; the parameter `catch_sd` (R15) | not scheduled |
 | `stage_catchability_form` | catchability form `"analytic"` | 8 |
 | `stage_year_start` | `year_start_month != 1` with data in a split model year (annual data rows, which fall in two model years) | 1b |
 | `stage_age_data` * | the quantity `ageing_error`; the components `"age_composition"`, `"conditional_age_at_length"` (R10) | not scheduled |

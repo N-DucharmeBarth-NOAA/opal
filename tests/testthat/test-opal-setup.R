@@ -241,6 +241,11 @@ test_that("setup_bins_rebinned replaces prep_lf_data()'s warning", {
                       message = "misaligned"),
     warning = narrower)
   expect_true("setup_bins_rebinned" %in% out$messages$id)
+  # prep_lf_data()'s own warning (the narrower bin) is recorded with id NA.
+  engine <- out$messages[is.na(out$messages$id), , drop = FALSE]
+  expect_identical(unique(engine$kind), "warning")
+  expect_identical(unique(engine$phase), "inputs")
+  expect_true(any(grepl("narrower than the model grid", engine$text)))
   strict <- cfg
   strict$settings$value[[which(strict$settings$setting == "composition_require_aligned")]] <- TRUE
   expect_setup_error(strict, "setup_bins", "composition_require_aligned is TRUE")
