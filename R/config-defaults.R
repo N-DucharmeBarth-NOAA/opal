@@ -491,12 +491,48 @@
     if (catch$numbers) "; catch in numbers weighed at the unfished mean weight" else ""))
 }
 
+# SD of length at the age classes as opal_model() computes it (Copilot C5
+# on PR 289): the variability form's dispatch ("cv": CV linear in length;
+# "sd": SD linear in length, held outside A1 and A2) and the engine's
+# reference lengths (L1 and L2; under cessation the curve at A1 and A2).
+# NULL when a needed row is missing.
+.opal_config_sd_at_age <- function(cfg, curve) {
+  dt <- .opal_setting(cfg, "dt")
+  p <- cfg$parameters
+  value <- function(parameter) {
+    r <- p[p$parameter == parameter, , drop = FALSE]
+    if (nrow(r)) r$init[1] else NULL
+  }
+  v <- cfg$versions
+  form_of <- function(quantity) {
+    used <- unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
+    v$form[v$quantity == quantity & v$version %in% used][1]
+  }
+  A <- c(value("growth_ref_age_1"), value("growth_ref_age_2")) / dt
+  if (length(A) != 2L) return(NULL)
+  if (identical(form_of("growth"), "cessation")) {
+    L <- curve[pmin(pmax(round(A), 1L), length(curve))]
+  } else {
+    L <- c(value("growth_L1"), value("growth_L2"))
+  }
+  if (length(L) != 2L) return(NULL)
+  if (identical(form_of("growth_variability"), "sd")) {
+    sd <- c(value("growth_sd_1"), value("growth_sd_2"))
+    if (length(sd) != 2L) return(NULL)
+    return(get_sd_at_age(curve, L[1], L[2], sd_model = "sd", log_SD1 = log(sd[1]),
+                         log_SD2 = log(sd[2]), A1 = A[1], A2 = A[2]))
+  }
+  cv <- c(value("growth_cv_1"), value("growth_cv_2"))
+  if (length(cv) != 2L) return(NULL)
+  get_sd_at_age(curve, L[1], L[2], log(cv[1]), log(cv[2]))
+}
+
 # Per-recruit quantities of the unfished population from the biology rows
 # (version "base"): sums over age classes of unfished numbers (`numbers`),
 # biomass (`biomass`, model biomass units per recruit) and spawning output
-# (`spawning`). Length-based vectors go to age through the length
-# distribution at age (get_pla(), CVs linear in length). NULL when a needed
-# row is missing.
+# (`spawning`). Length-based vectors (by their recorded basis) go to age
+# through the length distribution at age (get_pla(), with the engine's SD at
+# age, .opal_config_sd_at_age()). NULL when a needed row is missing.
 .opal_per_recruit <- function(cfg) {
   dt <- .opal_setting(cfg, "dt")
   n_age <- .opal_setting(cfg, "n_age")
@@ -509,19 +545,23 @@
     if (!nrow(r)) return(NULL)
     r$init[order(r$index)]
   }
-  cv <- c(value("growth_cv_1"), value("growth_cv_2"))
-  if (length(cv) != 2L) return(NULL)
+  sd_a <- .opal_config_sd_at_age(cfg, curve)
+  if (is.null(sd_a)) return(NULL)
   width <- .opal_setting(cfg, "length_bin_width")
   lower <- mids - width / 2
-  L <- .opal_curve_at(curve, seq_along(curve), c(
-    value("growth_ref_age_1") / dt, value("growth_ref_age_2") / dt))
-  sd_a <- get_sd_at_age(curve, L[1], L[2], log(cv[1]), log(cv[2]))
   pla <- get_pla(lower, lower + width, curve, sd_a)
+  # Each vector at age, by its version's recorded basis (not its length;
+  # Copilot C1 on PR 289).
+  v <- cfg$versions
+  vm <- cfg$version_map
   at_age <- function(parameter) {
     x <- value(parameter)
     if (is.null(x)) return(NULL)
-    if (length(x) == n_age) return(x)
-    if (length(x) == length(mids)) return(c(t(pla) %*% x))
+    used <- unique(vm$version[vm$quantity == parameter])
+    basis <- v$basis[v$quantity == parameter & v$version %in% used][1]
+    if (is.na(basis)) basis <- if (length(x) == n_age) "age" else "length"
+    if (basis == "age" && length(x) == n_age) return(x)
+    if (basis == "length" && length(x) == length(mids)) return(c(t(pla) %*% x))
     NULL
   }
   M <- at_age("natural_mortality")

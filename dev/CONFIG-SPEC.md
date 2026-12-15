@@ -833,11 +833,12 @@ inside the calendar). In this unit (section 5.12, q relative to the index's
 centred prediction, whose geometric mean is 1) that is the q at which the
 predictions match the data's level, whatever the index's units; 0.2.0's
 bounds (0.001 to 10, which assume an index scaled to a mean near 1) are
-scaled by it. When the stored unit becomes uncentred q (reservation D5,
-follow-up issue), the start becomes `exp(mean(log index) - mean(log
-predicted vulnerable biomass at the start values))`, written by the change
-that moves the unit. `form(cfg, "catchability", , "estimated")` writes the
-same start.
+scaled by it. The start stays in this centred unit throughout stage 1a:
+stored catchability is centred in the tables (reservation D5 as narrowed
+by #285). Uncentred q is a reserved stage 1b change, with a
+`config_format` bump and a migration that converts the stored values, this
+start among them (PR 291 reserves the rule). `form(cfg, "catchability", ,
+"estimated")` writes the same start.
 
 **Default priors (default preset; gap U5).** `opal_config()` gives every
 row of the parameters below that has no prior opal 0.2.0's prior type and

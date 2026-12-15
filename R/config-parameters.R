@@ -221,8 +221,9 @@
 #   fixed (target = the index name: they describe the series, so varying
 #   catchability does not multiply them; 0.2.0's values that switch each
 #   off);
-# * no composition dispersion rows: only the Dirichlet likelihoods use them,
-#   and the default is multinomial (weights() adds them, #244);
+# * no composition dispersion rows here: only the Dirichlet likelihoods use
+#   them; the default preset adds them for its Dirichlet-multinomial
+#   (.opal_config_compositions(), #246), and weights() adds them (#244);
 # * one recruitment deviation per step, 0 and estimated, and its bias
 #   adjustment, 1 and fixed (one deviation per settlement step, the
 #   `recruitment` default "per_step").
@@ -308,7 +309,8 @@
 #' Bounds are opal 0.2.0's defaults (those of [get_bounds()]) converted to
 #' table units, else unbounded. Composition dispersion parameters
 #' (`length_comp_theta`, `weight_comp_theta`, per fleet) are needed only by
-#' the Dirichlet likelihoods and are not written by default.
+#' the Dirichlet likelihoods: the legacy preset writes none, and the default
+#' preset writes them for its Dirichlet-multinomial (see Compositions below).
 #'
 #' **Biology** (with `opal_config(biology = biology(...))`): growth, growth
 #' variability, natural mortality, maturity, fecundity, sex ratio and

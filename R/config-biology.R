@@ -372,9 +372,13 @@ print.opal_biology <- function(x, ...) {
   }
   defaults <- c(defaults, growth$defaults)
 
-  # Growth variability: CVs, and SDs at the curve's reference lengths.
+  # Growth variability: CVs, and SDs at the reference lengths the engine
+  # uses (opal_model()): L1 and L2 for von Bertalanffy and Richards, the
+  # curve at A1 and A2 for cessation (Copilot C4 on PR 289: interpolating
+  # the curve clamps L1 when A1 lies outside the age classes).
   curve <- growth$curve
-  ref <- .opal_curve_at(curve, ages, reference[c("A1", "A2")])
+  ref <- if (bio$growth_form == "cessation") .opal_curve_at(curve, ages, reference[c("A1", "A2")]) else
+    unname(reference[c("L1", "L2")])
   gv <- list(.opal_parameter_rows("growth_variability", "growth_cv_1", bio$growth_cv[1], dt,
                                   version = "base", origin = "user"),
              .opal_parameter_rows("growth_variability", "growth_cv_2", bio$growth_cv[2], dt,
@@ -386,7 +390,7 @@ print.opal_biology <- function(x, ...) {
       .opal_parameter_rows("growth_variability", "growth_sd_2", bio$growth_cv[2] * ref[2], dt,
                            version = "base", origin = "default")))
     defaults <- c(defaults, sprintf(
-      "growth SDs %s and %s %s (the CVs times the curve's lengths at A1 and A2, %s and %s %s)",
+      "growth SDs %s and %s %s (the CVs times the reference lengths, %s and %s %s)",
       format(signif(bio$growth_cv[1] * ref[1], 4)), format(signif(bio$growth_cv[2] * ref[2], 4)),
       units, format(signif(ref[1], 4)), format(signif(ref[2], 4)), units))
   }
@@ -421,12 +425,42 @@ print.opal_biology <- function(x, ...) {
     basis <- c(basis, values$basis)
   }
   if (is.null(vectors$spawning_potential) && is.null(vectors$fecundity)) {
-    w <- bio$length_weight[["a"]] * mids^bio$length_weight[["b"]]
-    vrows$fecundity <- .opal_parameter_rows("fecundity", "fecundity", w, dt, version = "base",
-                                            index = seq_along(w), origin = "default")
+    # Fecundity as weight: the supplied weight vector (its basis), else the
+    # weight at length from length_weight (Copilot C3 on PR 289).
+    if (!is.null(vectors$weight)) {
+      w <- .opal_biology_values(vectors$weight, ages, mids)
+      fec <- w$value
+      fec_basis <- w$basis
+      what <- "fecundity as the weight vector given (spawning output is mature biomass)"
+    } else {
+      fec <- bio$length_weight[["a"]] * mids^bio$length_weight[["b"]]
+      fec_basis <- "length"
+      what <- "fecundity as weight at length (spawning output is mature biomass)"
+    }
+    vrows$fecundity <- .opal_parameter_rows("fecundity", "fecundity", fec, dt, version = "base",
+                                            index = seq_along(fec), origin = "default")
     vers <- c(vers, "fecundity")
-    basis <- c(basis, "length")
-    defaults <- c(defaults, "fecundity as weight at length (spawning output is mature biomass)")
+    basis <- c(basis, fec_basis)
+    defaults <- c(defaults, what)
+  }
+  if (!is.null(vectors$spawning_potential)) {
+    # opal_model() reads maturity and fecundity before the spawning
+    # potential replaces their product: neutral rows (1 at every age) for
+    # those not given (Copilot C2 on PR 289).
+    neutral <- character()
+    for (name in c("maturity", "fecundity")) {
+      if (!is.null(vectors[[name]]) || name %in% vers) next
+      vrows[[name]] <- .opal_parameter_rows(name, name, rep(1, n_age), dt, version = "base",
+                                            index = seq_len(n_age), origin = "default")
+      vers <- c(vers, name)
+      basis <- c(basis, "age")
+      neutral <- c(neutral, name)
+    }
+    if (length(neutral)) {
+      defaults <- c(defaults, sprintf(
+        "%s 1 at every age (not used: the spawning potential is given)",
+        paste(neutral, collapse = " and ")))
+    }
   }
   if (is.null(vectors$spawning_potential) && is.null(vectors$sex_ratio)) {
     vrows$sex_ratio <- .opal_parameter_rows("sex_ratio", "sex_ratio", rep(1, n_age), dt,
@@ -435,6 +469,14 @@ print.opal_biology <- function(x, ...) {
     vers <- c(vers, "sex_ratio")
     basis <- c(basis, "age")
     defaults <- c(defaults, "sex ratio 1 at every age (all spawning output counted)")
+  }
+  # opal 0.2.0's engine reads a biology vector whose length equals n_age as
+  # at age (resolve_bio_vector()), so a vector at length on a grid with as
+  # many bins as age classes would be misread (Copilot C1 on PR 289).
+  if (any(basis == "length") && length(mids) == n_age) {
+    .opal_abort("config_biology", sprintf(
+      "biology(): %s at length on a grid of %d length bins, as many as the age classes (n_age = %d): this engine would read them as at age. Change n_age or the length bins (opal_config(length_bins = )), or give the vectors at age.",
+      .opal_enumerate(vers[basis == "length"], quote = TRUE), n_age, n_age))
   }
   lw <- list()
   if (!is.null(bio$length_weight)) {

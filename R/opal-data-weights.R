@@ -59,8 +59,15 @@
 #' }
 #' @export
 opal_data_weights <- function(fit, cfg = NULL) {
-  if (!(inherits(fit, "opal_obj") || inherits(fit, "opal_fit")) || !is.list(fit$fit) ||
-      is.null(fit$fit$opt$par)) {
+  if (inherits(fit, "opal_fit") && !inherits(fit, "opal_obj")) {
+    # A fit from opal_fit()'s legacy constructor (data, obj, opt) holds its
+    # objective outside the object, so its report cannot be rebuilt from the
+    # stored inputs alone (Copilot C6 on PR 289).
+    .opal_abort("weights_fit", paste0(
+      "opal_data_weights(): fits made with opal_fit(data, obj, opt) (the legacy constructor) ",
+      "are not supported; fit the model with opal_fit(opal_obj(...))."))
+  }
+  if (!inherits(fit, "opal_obj") || !is.list(fit$fit) || is.null(fit$fit$opt$par)) {
     .opal_abort("weights_fit", "opal_data_weights(): `fit` must be a fitted model from opal_fit().")
   }
   if (length(fit$random)) {
@@ -94,12 +101,20 @@ opal_data_weights <- function(fit, cfg = NULL) {
       format(total, digits = 10), format(objective, digits = 10)))
   }
   bound_of <- .opal_dispersion_bounds(fit, par)
-  fleets <- if (!is.null(cfg)) cfg$data$fleets$fleet else NULL
-  indices <- if (!is.null(cfg)) unique(cfg$data$indices$index) else NULL
+  # Names: the adapter's own order of fleets and engine indices (an
+  # import keeps its source's index numbering; an index with several
+  # catchability versions is several engine indices), so the labels follow
+  # the engine (Copilot C7 on PR 289).
+  ctx <- if (!is.null(cfg)) tryCatch(.opal_adapter_context(cfg), error = function(e) NULL)
+  fleets <- if (!is.null(ctx)) ctx$fleets else if (!is.null(cfg)) cfg$data$fleets$fleet
+  split <- ctx$index_split
   fleet_name <- function(f) if (!is.null(fleets) && f <= length(fleets)) fleets[f] else
     paste0("fleet_", f)
-  index_name <- function(i) if (!is.null(indices) && length(indices) == max(d$cpue_data$index, 1) &&
-                                  i <= length(indices)) indices[i] else paste0("index_", i)
+  index_name <- function(i) {
+    if (is.null(split) || i > nrow(split)) return(paste0("index_", i))
+    several <- sum(split$index == split$index[i]) > 1L
+    if (several) sprintf("%s (%s)", split$index[i], split$version[i]) else split$index[i]
+  }
   row <- function(component, target, n_obs, nll, distribution = NA_character_,
                   input_n = NA_real_, effective_n = NA_real_, theta = NA_real_,
                   at_bound = NA, sd_log = NA_real_) {
@@ -110,8 +125,11 @@ opal_data_weights <- function(fit, cfg = NULL) {
   }
   out <- list()
   # Indices.
+  # Only when the index likelihood is on (Copilot C8 on PR 289: with
+  # cpue_switch 0 the report has a scalar 0 and no SDs).
   cd <- d$cpue_data
-  if (!is.null(cd) && nrow(cd) && length(rep$lp_cpue_w)) {
+  if (!is.null(cd) && nrow(cd) && isTRUE(d$cpue_switch > 0) &&
+      length(rep$lp_cpue_w) == nrow(cd) && length(rep$cpue_sigma) == nrow(cd)) {
     idx <- if (is.null(cd$index)) rep(1L, nrow(cd)) else cd$index
     for (i in sort(unique(idx))) {
       k <- idx == i
@@ -129,6 +147,11 @@ opal_data_weights <- function(fit, cfg = NULL) {
     # Dirichlet-multinomial uses the integer n.
     ff <- d[[paste0(type, "_fishery_f")]]
     nfi <- d[[paste0(type, "_n_fi")]]
+    # The engine's fallback (opal_model()): the per-fleet lists from the
+    # per-sample n and fleet (Copilot C9 on PR 289).
+    if (is.null(nfi) && !is.null(d[[paste0(type, "_n")]]) && !is.null(d[[paste0(type, "_fishery")]])) {
+      nfi <- split(d[[paste0(type, "_n")]], d[[paste0(type, "_fishery")]])
+    }
     if (!length(ff) || length(nfi) != length(ff)) next
     fishery <- rep(ff, lengths(nfi))
     n <- as.numeric(unlist(nfi, use.names = FALSE))

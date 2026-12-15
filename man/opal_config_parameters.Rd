@@ -53,7 +53,8 @@ bias adjustment (1, fixed).
 Bounds are opal 0.2.0's defaults (those of \code{\link[=get_bounds]{get_bounds()}}) converted to
 table units, else unbounded. Composition dispersion parameters
 (\code{length_comp_theta}, \code{weight_comp_theta}, per fleet) are needed only by
-the Dirichlet likelihoods and are not written by default.
+the Dirichlet likelihoods: the legacy preset writes none, and the default
+preset writes them for its Dirichlet-multinomial (see Compositions below).
 
 \strong{Biology} (with \code{opal_config(biology = biology(...))}): growth, growth
 variability, natural mortality, maturity, fecundity, sex ratio and

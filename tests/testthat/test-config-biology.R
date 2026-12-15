@@ -635,3 +635,133 @@ test_that("opal_data_weights() stops when its terms miss part of the objective (
   expect_error(opal_data_weights(fit), "do not know every term|not the objective",
                class = "opal_weights_fit")
 })
+
+# Copilot review of PR 289 ----------------------------------------------------------------
+
+fit_adapter <- function(cfg) {
+  out <- suppressMessages(.opal_adapter(cfg))
+  obj <- opal_obj(out$data, out$parameters, out$map, random = out$random %||% character(),
+                  bounds = out$bounds, phases = out$phases)
+  suppressWarnings(suppressMessages(opal_fit(obj, newton_steps = 0L, check = FALSE)))
+}
+
+test_that("a vector at length on as many bins as age classes is refused (C1)", {
+  # bio_data()'s grid has 33 bins (20-185 cm by 5).
+  expect_error(config_quiet(biology = bio_inputs(n_age = 33)), "as many as the age classes",
+               class = "opal_config_biology")
+  # At age, the same n_age is fine.
+  cfg <- config_quiet(biology = bio_inputs(n_age = 33, maturity = c(age_50 = 4, age_95 = 6),
+                                           fecundity = 1))
+  expect_identical(.opal_setting(cfg, "n_age"), 33L)
+})
+
+test_that("spawning potential without maturity or fecundity builds (C2)", {
+  bio <- biology(natural_mortality = 0.4,
+                 growth = c(L1 = 30, L2 = 160, k = 0.3, A1 = 1, A2 = 10), growth_cv = 0.1,
+                 length_weight = c(a = 2e-5, b = 3), steepness = 0.8, n_age = 12,
+                 spawning_potential = seq(0, 11, length.out = 12))
+  cfg <- config_quiet(biology = bio)
+  expect_identical(rows_of(cfg, "maturity")$init, rep(1, 12))
+  expect_identical(rows_of(cfg, "fecundity")$init, rep(1, 12))
+  expect_identical(rows_of(cfg, "maturity")$origin, rep("default", 12))
+  out <- suppressMessages(.opal_adapter(cfg))
+  obj <- RTMB::MakeADFun(cmb(opal_model, out$data), out$parameters, map = out$map, silent = TRUE)
+  expect_true(is.finite(obj$fn(obj$par)))
+})
+
+test_that("default fecundity comes from the weight vector when length-weight is absent (C3)", {
+  w <- seq(1, 60, length.out = 12)
+  bio <- bio_inputs(length_weight = NULL, weight = w)
+  cfg <- config_quiet(biology = bio)
+  expect_identical(rows_of(cfg, "fecundity")$init, w)
+  expect_identical(cfg$versions$basis[cfg$versions$quantity == "fecundity"], "age")
+  expect_identical(rows_of(cfg, "B0")$origin, "data")
+  expect_gt(rows_of(cfg, "B0")$init, 1)
+})
+
+test_that("growth SDs use L1 and L2 for non-cessation growth (C4)", {
+  # A1 = 0 lies below the first age class (1 year).
+  bio <- bio_inputs(growth = c(L1 = 20, L2 = 160, k = 0.3, A1 = 0, A2 = 10),
+                    growth_variability = "sd")
+  cfg <- config_quiet(biology = bio)
+  expect_identical(rows_of(cfg, "growth_sd_1")$init, 0.15 * 20)
+  expect_identical(rows_of(cfg, "growth_sd_2")$init, 0.08 * 160)
+})
+
+test_that("per recruit follows the engine's growth variability (C5)", {
+  cfg <- config_quiet(biology = bio_inputs(growth_variability = "sd"))
+  curve <- .opal_config_growth_curve(cfg)
+  expect_equal(.opal_config_sd_at_age(cfg, curve),
+               get_sd_at_age(curve, 30, 160, sd_model = "sd", log_SD1 = log(0.15 * 30),
+                             log_SD2 = log(0.08 * 160), A1 = 1, A2 = 10))
+  # The SD rows change the per-recruit spawning output (maturity at length).
+  wider <- cfg
+  i <- wider$parameters$parameter == "growth_sd_2"
+  wider$parameters$init[i] <- wider$parameters$init[i] * 3
+  expect_false(isTRUE(all.equal(.opal_per_recruit(wider)$spawning,
+                                .opal_per_recruit(cfg)$spawning)))
+})
+
+test_that("opal_data_weights() refuses fits from the legacy constructor (C6)", {
+  inputs <- opal_example_inputs("Dirichlet-multinomial")
+  obj <- RTMB::MakeADFun(cmb(opal_model, inputs$data), inputs$parameters, map = inputs$map,
+                         silent = TRUE)
+  opt <- stats::nlminb(obj$par, obj$fn, obj$gr)
+  legacy <- suppressWarnings(suppressMessages(opal_fit(inputs$data, obj, opt)))
+  expect_error(opal_data_weights(legacy), "legacy constructor", class = "opal_weights_fit")
+})
+
+test_that("opal_data_weights() names indices in the engine's order (C7)", {
+  quick <- opaka_quickstart_inputs()
+  src <- list(data = quick$data, calendar = list(first_year = 1949, dt = 1),
+              parameters = quick$parameters, map = quick$map)
+  d <- src$data
+  cpue <- d$cpue_data
+  d$cpue_data <- cpue[c(rev(which(cpue$index == 2)), rev(which(cpue$index == 1))), ]
+  cfg <- opal_from_legacy(d, src$calendar, src$parameters, src$map)
+  expect_identical(unique(cfg$data$indices$index), c("index_2", "index_1"))
+  fit <- fit_adapter(cfg)
+  w <- opal_data_weights(fit, cfg)
+  idx <- w[w$component == "index", ]
+  expect_identical(idx$target, c("index_1", "index_2"))
+  rep <- opal_rtmb(fit)$report(fit$fit$opt$par)
+  expect_equal(idx$nll[1], sum(rep$lp_cpue_w[fit$data$cpue_data$index == 1]))
+})
+
+test_that("opal_data_weights() handles models without the index likelihood (C8)", {
+  fit <- fit_example(edit = function(x) {
+    x$data$cpue_switch <- 0L
+    x
+  })
+  w <- opal_data_weights(fit)
+  expect_false(any(w$component == "index"))
+  expect_equal(sum(w$nll), fit$fit$opt$objective, tolerance = 1e-10)
+})
+
+test_that("opal_data_weights() rebuilds per-fleet sample sizes as the engine does (C9)", {
+  fit <- fit_example(edit = function(x) {
+    d <- x$data
+    d$lf_n <- unlist(d$lf_n_fi, use.names = FALSE)
+    d$lf_fishery <- rep(d$lf_fishery_f, lengths(d$lf_n_fi))
+    d$lf_n_fi <- NULL
+    x$data <- d
+    x
+  })
+  w <- opal_data_weights(fit)
+  expect_identical(sum(w$component == "length_composition"), 2L)
+  expect_equal(sum(w$share), 1, tolerance = 1e-12)
+})
+
+test_that("opal_data_weights() stops on non-finite terms (review 5 N3)", {
+  fit <- fit_example()
+  real <- opal_rtmb
+  local_mocked_bindings(opal_rtmb = function(x, ...) {
+    rt <- real(x, ...)
+    list(report = function(par) {
+      r <- rt$report(par)
+      r$lp_cpue_w <- r$lp_cpue_w * NA
+      r
+    }, fn = rt$fn, env = rt$env)
+  })
+  expect_error(opal_data_weights(fit), "not finite", class = "opal_weights_fit")
+})
