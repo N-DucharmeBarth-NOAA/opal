@@ -935,10 +935,16 @@ profiled out in closed form given the other parameters. For the indices
 that use the version, with residuals on the log scale `r_i = log index_i
 - log(adjust_i) - omega log V_i` (`V_i` the vulnerable quantity, `omega`
 the hyperstability exponent, so hyperstability enters through the
-predicted term) and weights `w_i = 1 / sigma_i^2` (`sigma_i^2 = sd_log_i^2
-+ extra SD^2`), `log q = sum_i w_i r_i / sum_i w_i`. A normal prior on
-`log q` (mean `m`, SD `s`) is folded in as one more weighted term:
-`log q = (sum_i w_i r_i + m / s^2) / (sum_i w_i + 1 / s^2)`. Conditions:
+predicted term) and weights `w_i = lambda_i / sigma_i^2` (`sigma_i^2 =
+sd_log_i^2 + extra SD^2`; `lambda_i` the index's likelihood weight,
+section 5.10, 0 when its row has `use = FALSE`), `log q` minimises the
+same weighted objective as an estimated q, `sum_i w_i (r_i - log q)^2 / 2`,
+so `log q = sum_i w_i r_i / sum_i w_i`. A normal prior on `log q` (mean
+`m`, SD `s`, prior weight `lambda_p` = `prior_lambda`) adds `lambda_p (log
+q - m)^2 / (2 s^2)` to that objective: `log q = (sum_i w_i r_i + lambda_p m
+/ s^2) / (sum_i w_i + lambda_p / s^2)`. (Two indices sharing q, equal
+variances, residuals 0 and 2, weights 1 and 3: `log q = 1.5`.) With every
+`w_i` 0 and no prior, q is undefined and setup rejects it. Conditions:
 the index likelihood is lognormal; the version does not vary in time
 (no per-step `version_map` rows, no deviations) and is not a random
 effect; a version shared by several indices takes the joint weighted
