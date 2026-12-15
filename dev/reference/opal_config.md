@@ -48,16 +48,21 @@ print(x, ...)
 - preset:
 
   `"default"` or `"legacy"` (opal 0.2.0's structure), recorded as the
-  `preset` setting. In this version both write the same tables, except
-  that rows written as defaults have `origin` `"preset"` under the
-  legacy preset.
+  `preset` setting. Both write the same structure tables. The default
+  preset also writes the Dirichlet-multinomial for compositions, with an
+  estimated dispersion per fleet, and default priors; the legacy preset
+  keeps opal 0.2.0's multinomial without default priors, and gives the
+  rows written as defaults origin `"preset"`.
   [`opal_from_legacy()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.md)
-  imports an opal 0.2.0 model with this preset.
+  imports an opal 0.2.0 model with the legacy preset.
 
 - biology:
 
-  Reserved for the biological inputs of a new stock; must be `NULL` in
-  this version.
+  The biological inputs of a new stock, from
+  [`biology()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/biology.md):
+  written as rows (growth, natural mortality, maturity, length-weight,
+  stock-recruitment), with starting values derived from the data (see
+  Defaults from the data). `NULL` writes no biology rows.
 
 - year_start_month:
 
@@ -174,6 +179,20 @@ model is set up (by fractional overlap, with a message), or rejected
 when the setting `composition_require_aligned` is `TRUE`. Without length
 compositions no grid is written.
 
+**Defaults from the data.** Each fleet's selectivity starts from its
+compositions (the mode and the lengths where the pooled composition is
+half the mode), each index's catchability from its scale (geometric
+mean), and, with `biology`, B0 from the catch (an unfished population
+whose total biomass is 20 times the largest annual catch). Under the
+default preset, B0, catchability, selectivity and growth parameters get
+opal 0.2.0's prior types and SDs centred on their starting values, and
+compositions use the Dirichlet-multinomial with the dispersion estimated
+per fleet (see
+[`opal_data_weights()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data_weights.md)
+after a fit). A message lists each default and the rule that gave it;
+the rules are in
+[opal_config_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md).
+
 Messages and errors are conditions with classes `opal_<id>` and
 `opal_condition` (see
 [`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md)),
@@ -197,13 +216,15 @@ dat <- opal_data(
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
 #> Catch of 'longline' is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this.
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
 cfg
 #> <opal_config>
 #> Calendar: model years 2001-2003, 4 steps per year (dt = 0.25), 12 steps
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
-#> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
+#> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 34, likelihood 5, outputs 6, phases 0 
 cfg$calendar[1:5, ]
 #>   step year step_in_year t_start   dt
 #> 1    1 2001            1 2001.00 0.25

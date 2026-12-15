@@ -60,11 +60,13 @@ dat <- opal_data(
   indices = data.frame(index = "longline_cpue", fleet = "longline",
                        year = 2001:2003, value = c(1.2, 1, 0.9), sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
 cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 summary(cfg)
 #> <opal_config> summary
 #> Calendar: model years 2001-2003, dt = 1 (3 steps)
-#> Length grid: none (no length compositions; set with opal_config(length_bins = ), or from #246 by biology())
+#> Length grid: none (no length compositions; set with opal_config(length_bins = ), or from growth with opal_config(biology = ))
 #> 
 #> Fleets
 #>        fleet    type      selectivity versions shared_with length_composition
@@ -78,6 +80,6 @@ summary(cfg)
 #>          index    fleet catchability      versions          likelihood
 #>  longline_cpue longline    estimated longline_cpue lambda 1, lognormal
 #> 
-#> Estimated parameters: 4 fixed effects, 0 random effects
+#> Estimated parameters: 6 fixed effects, 0 random effects
 #> Settings changed from the defaults: none
 ```

@@ -101,6 +101,7 @@ dat <- opal_data(
                      value = c(120, 135, 110), units = "t"))
 cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
 #> Catch of 'longline' is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this.
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
 cfg <- recruitment(cfg, deviations = "per_year")
 cfg$recruitment
 #>    pool delay fraction group share deviations origin

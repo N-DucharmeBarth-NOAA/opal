@@ -49,9 +49,11 @@ The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 per-step, per-age and per-bin rows depend on them. Rebuild the
 configuration with
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
-to change them. One that has no row yet (e.g. `n_age`, which `biology()`
-will write from \#246) may be set once, before rows depend on it.
-`config_format`, the format of the tables, is never changed by hand.
+to change them. One that has no row yet (e.g. `n_age` of a configuration
+built without
+[`biology()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/biology.md))
+may be set once, before rows depend on it. `config_format`, the format
+of the tables, is never changed by hand.
 
 ## See also
 
@@ -77,6 +79,7 @@ dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
 setting(cfg, "growth_plus_group")
 #> [1] "none"
 cfg <- setting(cfg, "growth_plus_group", "ss3_approximation")

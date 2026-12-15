@@ -108,15 +108,19 @@ a message.</p></dd>
 
 <dt id="arg-preset">preset<a class="anchor" aria-label="anchor" href="#arg-preset"></a></dt>
 <dd><p><code>"default"</code> or <code>"legacy"</code> (opal 0.2.0's structure), recorded
-as the <code>preset</code> setting. In this version both write the same tables,
-except that rows written as defaults have <code>origin</code> <code>"preset"</code> under the
-legacy preset. <code><a href="opal_from_legacy.html">opal_from_legacy()</a></code> imports an opal 0.2.0 model with
-this preset.</p></dd>
+as the <code>preset</code> setting. Both write the same structure tables. The
+default preset also writes the Dirichlet-multinomial for compositions,
+with an estimated dispersion per fleet, and default priors; the legacy
+preset keeps opal 0.2.0's multinomial without default priors, and gives
+the rows written as defaults origin <code>"preset"</code>. <code><a href="opal_from_legacy.html">opal_from_legacy()</a></code>
+imports an opal 0.2.0 model with the legacy preset.</p></dd>
 
 
 <dt id="arg-biology">biology<a class="anchor" aria-label="anchor" href="#arg-biology"></a></dt>
-<dd><p>Reserved for the biological inputs of a new stock; must be
-<code>NULL</code> in this version.</p></dd>
+<dd><p>The biological inputs of a new stock, from <code><a href="biology.html">biology()</a></code>:
+written as rows (growth, natural mortality, maturity, length-weight,
+stock-recruitment), with starting values derived from the data (see
+Defaults from the data). <code>NULL</code> writes no biology rows.</p></dd>
 
 
 <dt id="arg-year-start-month">year_start_month<a class="anchor" aria-label="anchor" href="#arg-year-start-month"></a></dt>
@@ -219,6 +223,17 @@ Samples whose edges are off the grid are rebinned when the model is set
 up (by fractional overlap, with a message), or rejected when the setting
 <code>composition_require_aligned</code> is <code>TRUE</code>. Without length compositions no
 grid is written.</p>
+<p><strong>Defaults from the data.</strong> Each fleet's selectivity starts from its
+compositions (the mode and the lengths where the pooled composition is
+half the mode), each index's catchability from its scale (geometric
+mean), and, with <code>biology</code>, B0 from the catch (an unfished
+population whose total biomass is 20 times the largest annual catch).
+Under the default preset, B0, catchability, selectivity and growth
+parameters get opal 0.2.0's prior types and SDs centred on their
+starting values, and compositions use the Dirichlet-multinomial with the
+dispersion estimated per fleet (see <code><a href="opal_data_weights.html">opal_data_weights()</a></code> after a fit). A
+message lists each default and the rule that gave it; the rules are in
+<a href="opal_config_parameters.html">opal_config_parameters</a>.</p>
 <p>Messages and errors are conditions with classes <code>opal_&lt;id&gt;</code> and
 <code>opal_condition</code> (see <code><a href="opal_data.html">opal_data()</a></code>), for example
 <code>opal_config_dt_default</code> or <code>opal_config_catch_split</code>.</p>
@@ -238,13 +253,15 @@ grid is written.</p>
 <span class="r-in"><span>                       sd_log <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">opal_config</span><span class="op">(</span><span class="va">dat</span>, dt <span class="op">=</span> <span class="fl">0.25</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Catch of 'longline' is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().</span>
 <span class="r-in"><span><span class="va">cfg</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_config&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Calendar: model years 2001-2003, 4 steps per year (dt = 0.25), 12 steps</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Catch method: harvest_rate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Model units: lengths cm, masses kg, numbers 1000s (biomass t)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 34, likelihood 5, outputs 6, phases 0 </span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">calendar</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">5</span>, <span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   step year step_in_year t_start   dt</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1    1 2001            1 2001.00 0.25</span>

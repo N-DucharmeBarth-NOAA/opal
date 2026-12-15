@@ -95,10 +95,11 @@ dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
 cfg <- partition(cfg, areas = c("north", "south"))
 cfg <- move(cfg, from = c("north", "south"), to = c("south", "north"))
 cfg$parameters[cfg$parameters$quantity == "movement", 1:9]
-#>   quantity parameter version target group index init transform lower
-#> 7 movement  movement    base  south north     1  0.1      none  -Inf
-#> 8 movement  movement    base  north south     1  0.1      none  -Inf
+#>    quantity parameter version target group index init transform lower
+#> 13 movement  movement    base  south north     1  0.1      none  -Inf
+#> 14 movement  movement    base  north south     1  0.1      none  -Inf
 ```

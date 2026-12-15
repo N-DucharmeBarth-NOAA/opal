@@ -78,6 +78,7 @@ dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
 cfg <- partition(cfg, sex = TRUE, areas = c("north", "south"))
 cfg$partitions
 #>      partition    sex  area morph natal_origin origin

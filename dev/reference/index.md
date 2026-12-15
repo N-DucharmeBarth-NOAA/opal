@@ -146,6 +146,8 @@ the data.
 - [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
   [`print(`*`<opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
   : Model configuration
+- [`biology()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/biology.md)
+  : Biological inputs of a new stock
 - [`opal_config_parameters`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md)
   : The parameters table
 - [`opal_config_likelihood`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md)
@@ -216,6 +218,8 @@ model.
   : Get priors
 - [`get_lambdas()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_lambdas.md)
   : Resolve likelihood-component lambdas
+- [`opal_data_weights()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data_weights.md)
+  : How much each data set weighs in a fit
 - [`opal_set_prior_lambda()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_set_prior_lambda.md)
   : Set a prior lambda
 - [`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/prep_lf_data.md)

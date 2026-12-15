@@ -118,15 +118,24 @@ The configuration.
 - `parameters`: a composition `distribution` that needs a dispersion
   parameter (`"dirichlet"`, `"dirichlet_multinomial"`) adds the fleet's
   `composition_dispersion` row (`length_comp_theta` or
-  `weight_comp_theta`, `target` the fleet, the row's `group`, `init` 1,
-  fixed) when it has none, after the last `composition_dispersion` row
-  (or at the end of the table); `"multinomial"` removes it.
+  `weight_comp_theta`, `target` the fleet, the row's `group`, `init` 1)
+  when it has none, after the last `composition_dispersion` row (or at
+  the end of the table); `"multinomial"` removes it.
 
-The dispersion parameter is fixed at 1 by default, as opal 0.2.0's
-`log_lf_tau` and `log_wf_tau` (0 on the log scale, fixed by
-[`get_map()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_map.md));
-estimate it with
-`parameter_values(cfg, "length_comp_theta", target = , estimate = TRUE)`.
+The row added depends on the preset. Under the default preset it is
+estimated with the default prior (lognormal, median 1, SD 2 of the log:
+opal 0.2.0's normal(0, 2) on log theta), for the Dirichlet and the
+Dirichlet-multinomial alike: the row
+[`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
+writes for its default Dirichlet-multinomial, so
+`weights(distribution = "multinomial")` and back restores the default
+model. Under the legacy preset it is fixed at 1 with no prior, as opal
+0.2.0's `log_lf_tau` and `log_wf_tau` (0 on the log scale, fixed by
+[`get_map()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_map.md)).
+An existing row (a change between the two Dirichlet distributions, or
+the same distribution again) is kept as it is. Change it with
+`parameter_values(cfg, "length_comp_theta", target = , estimate = )` and
+[`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md).
 
 On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 `tails` take one value per composition component (equal across fleets);
@@ -160,12 +169,15 @@ dat <- opal_data(
                             count = c(5, 12, 4)))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 #> Defaults derived from the data: length bins from 50 cm (the smallest lower edge), width 10 cm (the bins of every length sample's most common width fall on it), 3 bins (to 80 cm, the largest upper edge).
+#> Compositions: Dirichlet-multinomial for 'longline', with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
+#> Defaults derived from the data: selectivity of 'longline' from its compositions (50% at the lengths where the pooled composition is half its mode, full at the mode).
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2, length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 cfg <- weights(cfg, "length_composition", "longline", var_adjust = 2,
                distribution = "dirichlet_multinomial")
 cfg$likelihood[1, c("target", "distribution", "var_adjust")]
 #>     target          distribution var_adjust
 #> 1 longline dirichlet_multinomial          2
 cfg$parameters[cfg$parameters$quantity == "composition_dispersion", 1:7]
-#>                 quantity         parameter version   target group index init
-#> 7 composition_dispersion length_comp_theta    <NA> longline   all     1    1
+#>                  quantity         parameter version   target group index init
+#> 13 composition_dispersion length_comp_theta    <NA> longline   all     1    1
 ```

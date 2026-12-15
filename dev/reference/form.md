@@ -78,8 +78,9 @@ The configuration.
     own version (named after it, form `"none"`) in its `version_map`
     rows, with a message;
 
-  - catchability: `"estimated"`: `catchability` 1, estimated;
-    `"analytic"`: no rows;
+  - catchability: `"estimated"`: `catchability` at the index's scale
+    (the geometric mean of its values; bounds 0.001 to 10 times it),
+    estimated; `"analytic"`: no rows;
 
   - growth and growth variability: the rows every form shares are kept;
     the parameters only the old form uses are removed, and the new
@@ -116,10 +117,14 @@ shares its versions, so `form()` on it changes the mirrored fleet too
 (with a message). To change one fleet only, end the mirror first by
 giving it its own version in `cfg$version_map` (and `cfg$versions`).
 
-Starting values derived from the data come later (#246). Forms the
-engine does not run yet (fixed selectivity, two active selectivity
-components, analytic catchability) are kept; `opal_setup()` (#243)
-reports the stage that adds them.
+Selectivity starts from the compositions of the fleets that use the
+version (as
+[`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
+does); under the default preset the new rows get opal 0.2.0's default
+priors, centred on their starts. Forms the engine does not run yet
+(fixed selectivity, two active selectivity components, analytic
+catchability) are kept; `opal_setup()` (#243) reports the stage that
+adds them.
 
 ## See also
 
@@ -148,6 +153,7 @@ dat <- opal_data(
                      year = rep(2001:2003, 2),
                      value = c(120, 135, 110, 50, 60, 55), units = "t"))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
 cfg <- form(cfg, "selectivity_length", "longline", "double_normal")
 cfg <- form(cfg, "selectivity_age", "purse_seine", "logistic")
 cfg$versions[1:4, ]
@@ -159,12 +165,12 @@ cfg$versions[1:4, ]
 cfg$parameters[cfg$parameters$parameter == "selectivity",
                c("quantity", "version", "index", "init", "estimate")]
 #>              quantity     version index init estimate
-#> 7  selectivity_length    longline     1    0     TRUE
-#> 8  selectivity_length    longline     2    0     TRUE
-#> 9  selectivity_length    longline     3    0     TRUE
-#> 10 selectivity_length    longline     4    0     TRUE
-#> 11 selectivity_length    longline     5   -9    FALSE
-#> 12 selectivity_length    longline     6   -9    FALSE
+#> 1  selectivity_length    longline     1    0     TRUE
+#> 2  selectivity_length    longline     2    0     TRUE
+#> 3  selectivity_length    longline     3    0     TRUE
+#> 4  selectivity_length    longline     4    0     TRUE
+#> 5  selectivity_length    longline     5   -9    FALSE
+#> 6  selectivity_length    longline     6   -9    FALSE
 #> 13    selectivity_age purse_seine     1    0     TRUE
 #> 14    selectivity_age purse_seine     2    0     TRUE
 #> 15    selectivity_age purse_seine     3    0    FALSE

@@ -125,6 +125,8 @@ dat <- opal_data(
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
 #> Catch of 'longline' and 'purse_seine' is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this.
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
 # Quarterly catchability of the longline index.
 cfg <- vary(cfg, "catchability", "longline_cpue", by = by_seasons())
 cfg$versions[cfg$versions$quantity == "catchability", ]

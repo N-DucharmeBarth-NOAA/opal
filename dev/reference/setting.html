@@ -100,7 +100,7 @@ as <code>opal_setup()</code> (#243) checks them (<code>setup_setting</code>).</p
 <code>weight_bin_*</code> settings) and <code>preset</code> are fixed once they are set:
 per-step, per-age and per-bin rows depend on them. Rebuild the
 configuration with <code><a href="opal_config.html">opal_config()</a></code> to change them. One that has no row
-yet (e.g. <code>n_age</code>, which <code>biology()</code> will write from #246) may be set
+yet (e.g. <code>n_age</code> of a configuration built without <code><a href="biology.html">biology()</a></code>) may be set
 once, before rows depend on it. <code>config_format</code>, the format of the
 tables, is never changed by hand.</p>
     </div>
@@ -128,6 +128,7 @@ tables, is never changed by hand.</p>
 <span class="r-in"><span>  catch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fleet <span class="op">=</span> <span class="st">"longline"</span>, year <span class="op">=</span> <span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>,</span></span>
 <span class="r-in"><span>                     value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">135</span>, <span class="fl">110</span><span class="op">)</span>, units <span class="op">=</span> <span class="st">"t"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">dat</span>, dt <span class="op">=</span> <span class="fl">1</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().</span>
 <span class="r-in"><span><span class="fu">setting</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"growth_plus_group"</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "none"</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">setting</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"growth_plus_group"</span>, <span class="st">"ss3_approximation"</span><span class="op">)</span></span></span>

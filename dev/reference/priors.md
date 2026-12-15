@@ -111,10 +111,12 @@ dat <- opal_data(
                        year = 2001:2003, value = c(1.2, 1, 0.9),
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
 # opal 0.2.0's default prior on q: normal on log(q), SD 1.5, centred on
 # the start value.
 cfg <- priors(cfg, "catchability", prior = "lognormal", par1 = "init", par2 = 1.5)
 cfg$parameters[1, c("parameter", "init", "prior", "prior_par1", "prior_par2")]
-#>      parameter init     prior prior_par1 prior_par2
-#> 1 catchability    1 lognormal          1        1.5
+#>     parameter init  prior prior_par1 prior_par2
+#> 1 selectivity    0 normal          0          2
 ```

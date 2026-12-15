@@ -91,6 +91,8 @@ dat <- opal_data(
                        year = 2001:2003, value = c(1.2, 1, 0.9),
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
 cfg <- process_error(cfg, "catchability", sigma = 0.1)
 cfg$versions[cfg$versions$quantity == "catchability", ]
 #>       quantity       version      form basis deviation effect origin

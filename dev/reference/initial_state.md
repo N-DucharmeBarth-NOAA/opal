@@ -105,10 +105,11 @@ dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
 cfg <- initial_state(cfg, "equilibrium_catch", initial_f = 0.1)
 setting(cfg, "initial_state")
 #> [1] "equilibrium_catch"
 cfg$parameters[cfg$parameters$quantity == "initial_state", 1:9]
-#>        quantity parameter version   target group index init transform lower
-#> 7 initial_state initial_f    <NA> longline   all     1  0.1       log 1e-12
+#>         quantity parameter version   target group index init transform lower
+#> 13 initial_state initial_f    <NA> longline   all     1  0.1       log 1e-12
 ```
