@@ -426,7 +426,10 @@ target must be NA"). The model length and weight
 grids are uniform in 0.2.0, hence settings rather than a bin table. The
 three settings of a grid come together, with start `>= 0`, width `> 0` and
 count `>= 1`, and an edge tolerance is `>= 0` and below half the width
-(`setup_setting`, #241).
+(`setup_setting`, #241). No setting takes a target in stage 1a: a settings
+row with a target is `setup_setting` ("takes no target in this version";
+#243, gap A8). A setting that later takes a target (per fleet or pool)
+will name its target kind in the settings registry.
 
 **The configuration format** (`config_format`; #285, reservation R1).
 A saved model is its configuration, so the configuration records the
@@ -594,6 +597,14 @@ like this (#239, `.opal_catch_steps()`):
    with no `step`, or a data row with no applicable row is an error
    (`setup_timing_missing`).
 
+Split rows carry the steps their data row's months fall in under the
+calendar settings that wrote them. Those settings are read-only, so split
+rows whose steps no longer match their data row (after a direct edit of
+the settings) are `setup_calendar`: rebuild the configuration with
+`opal_config()` (#243; section 10, question 4). The pulses of a fleet and
+step (rows without a year) sum to 1, and the split rows of one data row to
+at most 1 (`setup_catch_shares`).
+
 Catch rows with `value = 0` mean no catch (section 3.2). They set no model
 year and get no split, `timing` row or pulse. Within a target and step,
 rows are ordered by time.
@@ -632,6 +643,20 @@ weight, spawning potential, sex ratio and length-weight versions come from
 `opal_config(biology = biology())` (#246, version `"base"`, `version_map`
 target NA, origin `"user"`; section 6.1).
 `opal_from_legacy()` (#242) writes the source's forms.
+
+Covariate effects (later; their data are not in stage 1a) will be
+`parameters` rows `<quantity>_covariate` of the quantity's version, with
+`target` the covariate's name: no new column (#243, gap C1).
+
+Reserved quantities (rows are valid content; `opal_setup()` reports the
+stage that adds them, section 9.5): `recruitment_distribution` (per pool,
+form `"shares"`, section 5.7; reservation R5, stage 11b), `ageing_error`
+(form `"normal"`, parameters `ageing_error_bias` and `ageing_error_sd` per
+true age class, in years; `version_map` target the fleet whose age data use
+it; R10, after April), `retention` (per fleet; forms `"none"`, all retained,
+and `"logistic"`, with `retention` and `retention_asymptote` rows) and
+`discard_mortality` (per fleet, form `"vector"`, a proportion; R13, after
+April). A reserved quantity need not have a version for every target.
 
 ### 5.6 `version_map`
 
@@ -674,6 +699,11 @@ pattern): `io_yft`'s quarterly catchability of its one `llcpue` series is
 four `catchability` versions and one `version_map` row per step, version
 by `step_in_year`.
 
+`step = 0` (reservation R12, stage 9): the version applied in the initial
+equilibrium cycle (e.g. the selectivity of the initial catch); without a
+`step = 0` row the step-1 version applies. Resolution reads no step-0 rows
+in stage 1a, and setup reports them (`stage_initial_state`).
+
 ### 5.7 `recruitment` (L)
 
 One row per entry of the spawning-to-settlement link (DESIGN.md §5.4).
@@ -694,6 +724,12 @@ Settlement enters age class 1. Legacy preset (and both presets in stage
 `pool` is a pool of `spawning`, and in stage 1a every pool of `spawning` has
 at least one recruitment row (`setup_reference`); a pool that only reports
 spawning output may be allowed later.
+
+When a pool has a `recruitment_distribution` version (reservation R5,
+stage 11b), its `recruitment_share` rows (`group` = the settlement group the
+share goes to; a proportion, transform `"logit"` reserved; deviations
+through `by_devs()`) give the split, and the pool's `recruitment.share` are
+NA. Otherwise `recruitment.share` is the fixed split.
 
 ### 5.8 `spawning` (W)
 
@@ -746,6 +782,58 @@ whose `target` is the area moved to (`group` the area moved from, `index`
 the age class; #285, reservation R2). The index observation terms
 describe the series, not q, so varying catchability (e.g. by season) does
 not multiply them (#240).
+
+The keying rule restated (#243, gap D6): a row of a versioned quantity is
+keyed by `version`, never by `target`; only the unversioned per-target
+parameters named above (and the reserved `initial_catch` and `catch_sd`,
+per fleet) take a `target`, and a target of the wrong kind is
+`setup_reference`.
+
+* **Recruitment deviations** (reservation R3): `target` NA means
+  deviations shared by every pool (stage 1a's one pool); `target` = a pool
+  name, that pool's own deviations; `group` other than `"all"`, the
+  deviations of one settlement group on top of the group-`"all"` rows.
+  Rows with a target or such a group are `stage_recruitment` (stage 7).
+* **Groups within a version** (R7): within a version, the group-`"all"`
+  rows are the base and rows of another group hold that group's offsets
+  from the base, additive on the estimation scale. Offset-only parameters
+  (`selectivity_scale`, the apical scale) are named in the form registry.
+  Separate values per group are separate versions (`by_partitions()`).
+  `stage_sex` (stage 11a).
+* **Form options** (R6): numeric options of a form are fixed rows of its
+  version (`estimate = FALSE`, transform `"none"`), named in the form
+  registry: `selectivity_spline_knot` (`index` k; `length_units` for the
+  length component, years for the age component; the number of rows sets
+  the number of knots), `selectivity_spline_value` (`index` k, estimated,
+  a reference node fixed), `selectivity_spline_gradient_low`,
+  `selectivity_spline_gradient_high`, `selectivity_zero_below`,
+  `selectivity_zero_above` and `selectivity_constant_above`. A version's
+  number of elements comes from the registry and its option rows, never a
+  fixed 6; knot placement from the data is a verb or converter rule that
+  writes knot rows. `stage_selectivity_form` (stage 5).
+* **Scales** (R11): (1) `init`, bounds and prior parameters are in table
+  units whatever the transform, so a later change of a parameter's
+  transform never changes stored values; (2) a prior's density applies on
+  the estimation scale of the row's `transform`, with no Jacobian (as
+  0.2.0): `"lognormal"` with `"log"`, `"normal"`, `"student"` and
+  `"beta"` with `"none"`; (3) the transform `"logit"` (steepness, shares,
+  proportions; with a beta or logit-normal prior) is reserved and is
+  `setup_transform` in stage 1a.
+* **Phased random effects** (reservation R1 of #281, option 1): a
+  `random = TRUE` row whose phase is earlier than the last is free there as
+  a penalised fixed effect and integrated out in the last phase. Its
+  hyperparameter rows (`sigma_r` for recruitment deviations,
+  `<quantity>_deviation_sd` otherwise) must not be free while it is a
+  fixed effect (`setup_phases`). The 0.2.0 engine integrates random effects
+  out in every phase, so a random row free before the last phase is
+  `stage_random_effects` (stage 1b). No new columns.
+* **Reserved parameters** (stage messages, not format errors):
+  `initial_catch` (`initial_state`, target a fleet, the fleet's catch
+  units, fixed) and `initial_recruitment_offset` (`initial_state`,
+  log-scale offset with its own prior; R12, stage 9); `catch_sd` (quantity
+  `catch_observation`, target a fleet, SD of log catch, transform
+  `"log"`; R15, with the component `"catch"`); and the rows of the
+  reserved quantities of section 5.5.
 
 Setup converts `init`, bounds and priors to the engine scale with the
 parameter's conversion (section 5.12). For a log-transformed parameter, a
@@ -934,6 +1022,22 @@ Dirichlet-multinomial, is estimated with the default prior, whether
 fixed at 1 with no prior (0.2.0's `get_map()`). `opal_data_weights()`
 reports fits without random effects (a fit with them is `weights_fit`).
 
+**Joint compositions** (reservation R9, stage 11a): a row whose group holds
+both sexes, applied to sexed samples (`compositions.sex` set), is one joint
+composition, with proportions over sex x bin summing to 1 (SS3 sex 3); rows
+of single-sex groups are separate per-sex compositions (SS3 sex 1, 2);
+samples with `sex` NA in a sexed model are compared with the sum over
+sexes (SS3 sex 0). Rows for a group other than `"all"` are `stage_sex`.
+
+**Reserved names** (names are additive; `opal_setup()` reports the stage):
+the components `"age_composition"` and `"conditional_age_at_length"` (R10,
+`stage_age_data`), `"discard"` and `"retained_composition"` (R13,
+`stage_retention`), `"initial_catch"` (R12, `stage_initial_state`) and
+`"catch"` (R15, `stage_catch_likelihood`); the distribution
+`"dirichlet_multinomial_saturating"` (SS3 CompError 2, `stage_distribution`).
+Composition rows with large input sample sizes under the multinomial are
+listed by `setup_composition_n` (median above 1000 fish per sample).
+
 ### 5.11 `outputs`
 
 ADREPORTed quantities.
@@ -981,7 +1085,7 @@ element's `index` is the model length bin.
 | | `index_extra_sd` | SD added in quadrature to `sd_log` (0 = none) | `log` (`log_cpue_tau`; 0 -> `-Inf`) |
 | | `index_hyperstability` | exponent on vulnerable numbers | `log` (`log_cpue_omega`) |
 | `composition_dispersion` | `length_comp_theta`, `weight_comp_theta` | Dirichlet(-multinomial) dispersion | `log` (`log_lf_tau`, `log_wf_tau`) |
-| `selectivity_length`, `selectivity_age` | `selectivity` | engine slots 1-6 in stage 1a (real-line parameters of `sel_logistic()`, `sel_double_normal()`, `sel_double_richards()`); unused slots hold the source value | unchanged (`par_sel`) |
+| `selectivity_length`, `selectivity_age` | `selectivity` | the form's slots, from the form registry (6 engine slots for the 0.2.0 forms: real-line parameters of `sel_logistic()`, `sel_double_normal()`, `sel_double_richards()`; unused slots hold the source value) | unchanged (`par_sel`) |
 | | `selectivity_at_age` | proportion | unchanged (`sel_fa_external`) |
 | | `selectivity_at_length` (`selectivity_length`, form `"fixed"`; `index` = model length bin) | proportion | none in 0.2.0 (stage 5) |
 | `growth` | `growth_L1`, `growth_L2`, `growth_L0` | `length_units` | `log` (`log_L1`, `log_L2`, `log_L0`) |
@@ -1201,8 +1305,21 @@ init_from(cfg, fit)
   missing, #243).
 * `opal_setup()`: validates (section 9), derives the calendar, the event
   schedule and the biology versions, and in stage 1a calls the adapter
-  (section 8). Returns an `opal_setup` that `opal_obj()` accepts
-  (`opal_obj(setup)`).
+  (section 8). The checks run in phases (format, structure, references and
+  row counts, values, likelihood and bins, phases, engine, inputs,
+  diagnostics); every error of a phase is reported together, in one
+  `setup_errors` condition that also has the class of each problem, and
+  later phases do not run. Messages and warnings are signalled and kept in
+  the result's `messages` table (`phase`, `id`, `kind`, `text`; gap A13),
+  which `print()` shows. Returns an `opal_setup` (`config`, `inputs`,
+  `messages`, `engine`) that `opal_obj()` accepts:
+  `opal_obj(setup, control = , makeadfun_args = , metadata = )` (gap A10).
+  The model's data, parameters, map, random effects, bounds and phases come
+  from the setup, and giving any of them as well is `setup_argument`; the
+  fit options stay arguments, and `opal_obj()`'s 0.2.0 form is unchanged.
+  The checks read one form registry (`R/opal-forms.R`: per quantity and
+  form, its parameters, slot count, option rows, estimated slots and the
+  stage from which the engine runs it).
 * `opal_from_legacy()`: a 0.2.0 data list (plus parameter list, map, bounds,
   random and phases) to an `opal_config` with the legacy preset (section
   8.2). `calendar` is a calendar table (section 5.1) with one row per 0.2.0
@@ -1316,6 +1433,15 @@ Versioned quantities have `versions`/`version_map` rows and their
 | `composition_dispersion` | no | `"vector"` | |
 | `survival` | yes | `"none"`, deviations only (not scheduled) | |
 | `movement` | yes | `"matrix"` (one rate per pair of areas, `index` 1; stage 11b); reserved: `"matrix_at_age"` (one rate per pair and age class, `index` the age class; stage 11b) | |
+| `recruitment_distribution` | yes (per pool) | reserved: `"shares"` (R5; stage 11b) | |
+| `ageing_error` | yes | reserved: `"normal"` (R10; after April) | |
+| `retention` | yes (per fleet) | reserved: `"none"`, `"logistic"` (R13; after April) | |
+| `discard_mortality` | yes (per fleet) | reserved: `"vector"` (R13; after April) | |
+| `catch_observation` | no | reserved: `catch_sd` rows (R15) | |
+
+Selectivity forms reserved (R6, stage 5): `"cubic_spline"` and
+`"cubic_spline_monotone"` (MULTIFAN-CL's non-decreasing option), whose
+option rows are section 5.9's.
 
 Catchability is a form, not a setting, because the form decides which
 parameter rows exist.
@@ -1525,7 +1651,7 @@ the parameter list holds them; `versions.basis` from the vector length,
 | `wf_addtocomp`, `wf_tails`, `wf_edge_tol` | API | `add_to_comp`, `tails`, `settings.weight_edge_tol` (gap A11) |
 | `prep_*_data(lf_cap, wf_cap)` | API | `n_cap` (one value per component on this engine, NA counting as a value, so some fleets capped and others not is `setup_likelihood`; NA = no cap) |
 | `prep_*_data(lf_upper_edge, wf_upper_edge)` | API | not used: the long rows give each sample's upper edge |
-| `prep_lf_data(lf_allow_misaligned)` | API | `!composition_require_aligned`: off-grid samples are rebinned (with `prep_lf_data()`'s warning until #243's mapping replaces it) or rejected |
+| `prep_lf_data(lf_allow_misaligned)` | API | `!composition_require_aligned`: off-grid samples are rebinned (`opal_setup()` reports them with `setup_bins_rebinned` from the mapping of section 5.2, and does not pass on `prep_lf_data()`'s warning about the same edges) or rejected |
 | `removal_switch_f` | B O Y | 1 for a fleet whose every composition component with data has `use = FALSE`, else 0 |
 | keep lists | | a fleet with `use = FALSE` for one composition component and `TRUE` for another is left out of that component's `prep_*_data()` call (`lf_keep_fisheries`, `wf_keep_fisheries`) |
 | `lf_obs_in`, `lf_n`, `lf_n_int`, `lf_fishery`, `lf_fishery_f`, `lf_n_f`, `lf_year`, `lf_season`, `lf_n_fi`, `lf_n_int_fi`, `lf_year_fi`, `lf_row_fi`, `n_lf`, `lf_obs_data`, `lf_obs_flat`, `lf_obs_ints`, `lf_obs_prop`, `lf_nbins`, `lf_dm_zero_n_f`, `lf_dm_zero_weight_f`, `lf_scheme_edges`, `lf_rebin_s`, `lf_scheme`, `lf_native_i`, `lf_nbins_i` | as present | derived (`prep_lf_data()`; `lf_year` is the step) |
@@ -1619,6 +1745,13 @@ marked "from stage n", which cannot fire on the 1a engine
 that raises them. Kinds: E error,
 W warning, M message. Text uses `{...}` for values; messages name tables,
 rows, fleets and indices, never array positions.
+
+`opal_setup()` collects the errors of each check phase (section 6.1) into
+one condition of class `opal_setup_errors` (id `setup_errors`), which also
+carries the class of each problem's id, so a test or caller can catch one
+problem by id as before. Its text is the problem's text when there is one,
+else "opal_setup() found {n} problems ({phase} checks):" followed by one
+line per problem.
 
 ### 9.1 `opal_data()` and `opal_units()`
 
@@ -1743,6 +1876,9 @@ issues `config_catch_method_stage` (section 9.2).
 |---|---|---|---|
 | `setup_reference` | E | a table names an unknown fleet, index, pool, group, version, step or parameter; a `spawning` pool with no `recruitment` row, no `spawning` rows, a name column NA or "" (`partition_groups$group`, `spawning$pool`, `recruitment$pool`, `versions$version`), or a target on a population quantity (#241) | "`{table}` row {key} refers to {kind} '{name}', which does not exist." / "`spawning` pool '{pool}' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it." / "`{table}` row {key} has no {column} (NA or \"\")." / "`spawning` has no rows; the model needs at least one spawning pool." / "`version_map` row {key} gives target '{target}' for {quantity}, a population quantity; its target must be NA." |
 | `setup_integer_code` | E | integer in an option column | "`{table}`${column} takes a name ({names}), not the integer code {code}." |
+| `setup_argument` * | E | `opal_setup()` given something other than an `opal_config`; `opal_obj()` given `parameters`, `map`, `random`, `bounds` or `phases` with an `opal_setup` | "opal_setup(): `cfg` must be an opal_config object (see opal_config()), not {class}." / "opal_obj(): {arguments} come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again." |
+| `setup_errors` * | E | the errors of one check phase, collected (section 9 intro) | "opal_setup() found {n} problems ({phase} checks):\n* {text}\n* ..." |
+| `setup_config_format` * | E | `config_format` above the package's (reservation R1) | "This configuration's tables are in format {n}, written by a newer version of opal; this version reads format {m}. Update opal to use it." |
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' is estimated on the {expected} scale in this version; transform '{value}' is not available." |
@@ -1766,11 +1902,30 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_biology_interpolated` | M | switch of section 4.5 (from stage 5) | "{n} event times need biology; computing biology on the {grid} grid and interpolating (biology_timing = \"exact\" to keep exact versions)." |
 | `setup_units_converted` | M | observations with named units differ from the model's units (section 5.12; reserved for #243) | "Observations converted to the model's units ({model units}): {list of 'catch of {fleets}: {from} to {to} (x {factor})', '{type} bins of {fleets}: {from} to {to} (x {factor})'}." |
 | `setup_legacy_recomputed` | M | parameter, composition, grid or weight rows changed since `opal_from_legacy()` | "{What} changed since import: their engine inputs are recomputed from the tables." ({What}: "Parameters", "Compositions", "Weights", or a list such as "Parameters and compositions") |
+| `setup_phase_table` * | M | `phases` has rows and some `parameters.phase` are set (gap A14) | "`phases` has rows, so it replaces the phase column of `parameters`: the phase given on {n} rows of `parameters` is not used. Empty cfg$phases to use the phase column." |
+| `setup_version_no_data` * | W | a catchability version with no index rows in its steps; a selectivity version whose fleets have no catch, index or composition rows in its steps | "{Versions} {has/have} no observations in the steps where {it applies/they apply}: only priors and penalties inform {its/their} parameters. Remove the version, or map those steps to another." |
+| `setup_catchability_centred` * | M | a catchability version fixed, or shared by several indices (#285) | "Catchability versions {fixed: ...; shared by several indices: ...}: this engine centres each index's predictions, so catchability is fixed or shared in that centred unit (q relative to the index's mean prediction), not as the q of the index's vulnerable biomass, until stage 1b." |
+| `setup_defaults` * | M | estimated parameter rows with origin `"default"` or `"data"` (#246's rules) | "Estimated parameters starting from opal's defaults (origin \"default\" or \"data\"): {quantity n, ...}. Change them with parameter_values() and priors(), or by editing cfg$parameters." |
+| `setup_composition_n` * | M | multinomial composition rows whose samples have a median input size above 1000 | "Compositions fitted with the multinomial have large input sample sizes: {'fleet' type (median n), ...}. The multinomial counts every fish as independent, so these data can dominate the fit; consider weights(distribution = \"dirichlet_multinomial\") (the data then weigh themselves) or n_cap / var_adjust, and check the weights after a fit with opal_data_weights()." |
+
+Ids marked * were added by #243. Also by #243: `setup_parameter_value`
+covers per-step, per-age, per-bin and per-slot row counts against the
+calendar, `n_age`, the length grid and the form registry ("is outside
+1-{n} ({steps, age classes, length bins, slots of form ...})" / "has {n}
+rows but needs one per {element} ({m}); elements {list} are missing"),
+since those settings are read-only and stale rows come from direct edits
+(gap U6); `setup_no_version` names biology quantities with no version (a
+configuration built without `biology`); `setup_setting` a missing `n_age`;
+bounds are checked on estimated rows only (0.2.0 bounds no fixed
+element).
 
 ### 9.5 `opal_setup()`: not available on this engine
 
 All E, text "{what} is not available on this engine until stage {n}
-({stage title}); the configuration is kept and will run then."
+({stage title}); the configuration is kept and will run then." For a
+feature without a stage number: "{what} is not available on this engine
+({title}: not scheduled / after April); the configuration is kept." Every
+stage a configuration needs is reported at once (one phase).
 
 | Id | Condition | Stage |
 |---|---|---|
@@ -1783,7 +1938,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | `stage_spawning` | spawning fraction other than 1, several pools, `spawning` rows other than one, `output` other than `"spawning_potential"` or a share other than 1 (#242) | 7 |
 | `stage_recruitment` | `recruitment` rows other than the legacy one, `deviations` other than `"per_step"` | 7 |
 | `stage_versions` | `version_map` with per-step rows or several versions of a quantity for one target, both selectivity components active | 5 (selectivity), 8 (catchability, growth, M) |
-| `stage_selectivity_form` | selectivity form `"fixed"` on the length component (`selectivity_at_length` rows; no 0.2.0 field) | 5 |
+| `stage_selectivity_form` | selectivity form `"fixed"` (`selectivity_at_length` or `selectivity_at_age` rows; the length component has no 0.2.0 field, and 0.2.0's `sel_fa_external` is not imported); the reserved forms `"cubic_spline"`, `"cubic_spline_monotone"` and their option rows (R6) | 5 |
 | `stage_deviations` | `versions.deviation` other than `"none"` (except recruitment) | 5 |
 | `stage_random_effects` | `random = TRUE` or `effect = "random"` beyond `opal_obj(random)` on deviations | not scheduled (DESIGN.md §5.6) |
 | `stage_survival_error` | a `survival` version | not scheduled |
@@ -1794,7 +1949,25 @@ All E, text "{what} is not available on this engine until stage {n}
 | `stage_outputs` | `outputs` other than the default rows | 1b |
 | `stage_catch_likelihood` | `likelihood` component `"catch"` | not scheduled (after April) |
 | `stage_catchability_form` | catchability form `"analytic"` | 8 |
-| `stage_year_start` | `year_start_month != 1` with data in a split model year | 1b |
+| `stage_year_start` | `year_start_month != 1` with data in a split model year (annual data rows, which fall in two model years) | 1b |
+| `stage_age_data` * | the quantity `ageing_error`; the components `"age_composition"`, `"conditional_age_at_length"` (R10) | after April |
+| `stage_retention` * | the quantities `retention` (form other than `"none"`) and `discard_mortality`; the components `"discard"`, `"retained_composition"` (R13) | after April |
+| `stage_distribution` * | the composition distribution `"dirichlet_multinomial_saturating"` | after April |
+| `stage_vector_basis` * | biology vectors at length while the grid has as many bins as age classes (0.2.0 tells them apart by length) | 1b |
+
+Ids marked * were added by #243, which also extends: `stage_recruitment`
+to deviation rows with a target or a group other than `"all"` (R3);
+`stage_versions` to `version_map` rows with a month (R4; stage 5, 8 for
+catchability, 11b for movement); `stage_sex` to partition-group rows of
+`parameters` (R7) and `likelihood` (R9); `stage_area` to movement rows
+(R2) and `recruitment_distribution` (R5); `stage_outputs` to the reserved
+names and columns of R8; `stage_initial_state` to `initial_catch`,
+`initial_recruitment_offset`, `initial_depletion`, the component
+`"initial_catch"` and `version_map` step 0 (R12); `stage_catch_likelihood`
+to `catch_sd` (R15); `stage_random_effects` to random rows free before the
+last phase (R1, stage 1b); `stage_composition_form` and
+`stage_biology_timing` fire only together with catch or observation
+timing that this engine does not run (section 8.4: otherwise equivalent).
 
 ### 9.6 `opal_from_legacy()` and deprecated codes
 
@@ -1823,14 +1996,14 @@ All E, text "{what} is not available on this engine until stage {n}
    mean (section 4.3, `.opal_catch_pulses()`), or stay as explicit pulses,
    one per split `timing` row. This is open: which is the default, and how
    `timing` shows it.
-4. **Stale split rows** (#243; #239). Split catch rows carry a `step`
-   computed from `first_year`, `dt` and `year_start_month`. Should setup
-   check each split row's step against its `year`, `month` and `season`
-   after those settings change, and rebuild or reject the stale rows?
+4. **Stale split rows** (#243; #239). Answered by #243: setup checks each
+   split row's step against its data row and rejects stale rows
+   (`setup_calendar`, section 5.4); rebuilding is `opal_config()`'s.
 5. **Unit of `index_creep`** (#240). As in 0.2.0, creep is an increment per
    row of the index in time order, so its meaning changes with the series'
    row frequency (quarterly or annual). A fishery-term unit (per year) is a
-   question for a later stage.
+   question for a later stage; per-year creep would be a new parameter
+   name, not a new meaning of `index_creep` (#243, gap C10).
 6. **Plus group of the model length grid** (#241; numerical change, stage
    1b or later). 0.2.0 truncates each age's length distribution to the grid
    and renormalises it (`get_pla()`), so fish beyond the grid are spread
@@ -1849,7 +2022,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | #240 | `parameters`, `likelihood`, `phases`, units (5.9, 5.10, 5.12, 5.14) |
 | #241 | `timing` (spawning rows), `versions`, `version_map`, `recruitment`, `spawning`, `partitions`, `outputs` (5.3-5.8, 5.11); the model length grid and the composition-bin mapping rule (5.2); `config_bins_no_common_width`, `setup_bins_rebinned`, `setup_duplicate`, `setup_version_overlap` |
 | #242 | `opal_from_legacy()`, legacy preset, adapter, messages 9.6 (section 8) |
-| #243 | `opal_setup()`, messages 9.4-9.5, observation-unit conversion (5.12) |
+| #243 | `opal_setup()`, `opal_obj(setup)`, the form registry, messages 9.4-9.5, observation-unit conversion (5.12), the stage 1a reservations' text and stage checks (5.4-5.10, 7.2) |
 | #244 | verbs (6.2), messages 9.3 |
 | #245 | section 7 |
 | #246 | `biology()`, data-driven defaults and default priors (5.2, 5.9, 6.1), `config_biology_missing`, `config_biology`, `config_biology_default`, `config_default_derived`, `config_default_priors`, `config_default_likelihood`, `config_b0_not_derived`; the default Dirichlet-multinomial (5.10); `opal_data_weights()`, `weights_fit` |

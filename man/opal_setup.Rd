@@ -72,4 +72,3 @@ obj <- opal_obj(setup)
 \seealso{
 \code{\link[=opal_config]{opal_config()}}, \code{\link[=opal_obj]{opal_obj()}}
 }
-\concept{configuration}

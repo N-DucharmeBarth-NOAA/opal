@@ -53,7 +53,6 @@
 #'   collected errors are also of class `opal_setup_errors`. A first
 #'   argument that is not an `opal_config` is `opal_setup_argument`.
 #' @seealso [opal_config()], [opal_obj()]
-#' @family configuration
 #' @examples
 #' cfg <- opal_from_legacy(opaka_quickstart_inputs()$data,
 #'                         list(first_year = 1949, dt = 1),
