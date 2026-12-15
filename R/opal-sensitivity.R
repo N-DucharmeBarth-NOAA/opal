@@ -27,6 +27,12 @@
 #'     [opal_obj()]) is not used, since it would name an element that the
 #'     conditional map fixes. Each conditional fit starts from the fitted
 #'     values of `x`.
+#'
+#'   A conditional fit passes when the optimiser converged, the maximum
+#'   absolute gradient of the parameters not held at a bound
+#'   (`max_gradient_kkt`, as in [opal_check()]) is at most `1e-3`, and
+#'   [opal_diagnose()] passes. The table also reports `max_gradient`, the
+#'   maximum over all parameters.
 #' @family assessment sensitivity
 #' @export
 opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile") {
@@ -70,7 +76,11 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
           objective = object$fn(object$par), convergence = 0L), check = FALSE)
       } else candidate <- do.call(opal_fit, c(list(candidate, check = FALSE), fit_args))
       object <- opal_rtmb(candidate)
-      gradient <- if (length(object$par)) max(abs(object$gr(candidate$fit$opt$par))) else 0
+      # As in opal_check(), a parameter held at a bound does not count (#288).
+      kkt <- if (length(object$par)) {
+        .opal_kkt_gradient(candidate$fit$opt$par, object$gr(candidate$fit$opt$par),
+                           candidate$bounds$lower, candidate$bounds$upper)
+      } else list(max_gradient = 0, max_gradient_kkt = 0)
       biology <- opal_diagnose(candidate)
       report <- opal_report(candidate)
       terms <- intersect(c("lp_prior_w", "lp_penalty_w", "lp_rec_w",
@@ -80,10 +90,13 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       fits[[i]] <- candidate
       data.frame(value = values[i], objective = candidate$fit$opt$objective,
         delta = candidate$fit$opt$objective - x$fit$opt$objective,
-        max_gradient = gradient, passes = candidate$fit$opt$convergence == 0 &&
-          is.finite(gradient) && gradient <= 1e-3 && biology$passes, error = NA_character_)
+        max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
+        passes = candidate$fit$opt$convergence == 0 && is.finite(kkt$max_gradient) &&
+          is.finite(kkt$max_gradient_kkt) && kkt$max_gradient_kkt <= 1e-3 &&
+          biology$passes, error = NA_character_)
     }, error = function(e) data.frame(value = values[i], objective = NA_real_, delta = NA_real_,
-      max_gradient = NA_real_, passes = FALSE, error = conditionMessage(e)))
+      max_gradient = NA_real_, max_gradient_kkt = NA_real_, passes = FALSE,
+      error = conditionMessage(e)))
     table[[i]] <- attempt
   }
   result <- list(table = do.call(rbind, table), components = do.call(rbind, components),
