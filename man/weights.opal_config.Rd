@@ -92,7 +92,11 @@ Dirichlet-multinomial's dispersion is estimated with the default prior
 theta), the row \code{\link[=opal_config]{opal_config()}} writes for its default
 Dirichlet-multinomial, so \code{weights(distribution = "multinomial")} and
 back restores the default model; the Dirichlet's dispersion is fixed at
-1 with that prior. Under the legacy preset both are fixed at 1 with no
+1 with that prior. When the row exists already, a \code{distribution} sets
+its \code{estimate} by the same rule under the default preset (so a fleet
+switched to the Dirichlet-multinomial always has its theta estimated),
+keeping its value and prior; \code{\link[=parameter_values]{parameter_values()}} afterwards still
+decides. Under the legacy preset both are fixed at 1 with no
 prior, as opal 0.2.0's \code{log_lf_tau} and \code{log_wf_tau} (0 on the log
 scale, fixed by \code{\link[=get_map]{get_map()}}). Change either with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = )} and \code{\link[=priors]{priors()}}.
 

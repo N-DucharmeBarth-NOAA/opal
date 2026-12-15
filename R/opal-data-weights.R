@@ -71,6 +71,14 @@ opal_data_weights <- function(fit, cfg = NULL) {
   weighted <- c("lp_prior_w", "lp_penalty_w", "lp_rec_w", "lp_init_rec_w", "lp_cpue_w",
                 "lp_lf_w", "lp_wf_w")
   total <- sum(vapply(weighted, function(n) sum(as.numeric(rep[[n]] %||% 0)), numeric(1)))
+  # Guard: a term added to the engine's objective and missing here would
+  # make the shares wrong without notice.
+  objective <- as.numeric(rt$fn(par))
+  if (abs(total - objective) > 1e-8 * max(1, abs(objective))) {
+    .opal_abort("weights_fit", sprintf(
+      "opal_data_weights(): the weighted terms sum to %s, not the objective %s; the diagnostic does not know every term of this model.",
+      format(total, digits = 10), format(objective, digits = 10)))
+  }
   bound_of <- .opal_dispersion_bounds(fit, par)
   fleets <- if (!is.null(cfg)) cfg$data$fleets$fleet else NULL
   indices <- if (!is.null(cfg)) unique(cfg$data$indices$index) else NULL
@@ -146,25 +154,35 @@ opal_data_weights <- function(fit, cfg = NULL) {
 }
 
 # A function(name, f, value) telling whether element f of the 0.2.0 vector
-# `name` (log_lf_tau, log_wf_tau) is at a bound of the fit: the fit's
-# bounds of its active element (names "name[k]" in active order; the map's
-# level for f), within 1e-6. A fixed element is at no bound (FALSE).
+# `name` (log_lf_tau, log_wf_tau) is at a bound of the fit, within 1e-6.
+# The element's active position: the map's level k for f (f itself
+# without a map), the k-th element named `name` in `par` (opt$par order,
+# the order of fit$bounds; a name carries "[k]" only when there are
+# several, so names are not looked up). A fixed element is at no bound.
 .opal_dispersion_bounds <- function(fit, par) {
-  lower <- fit$bounds$lower
-  upper <- fit$bounds$upper
+  lower <- as.numeric(fit$bounds$lower)
+  upper <- as.numeric(fit$bounds$upper)
   function(name, f, value) {
     m <- fit$map[[name]]
     k <- if (is.null(m)) f else as.integer(m)[f]
     if (is.na(k)) return(FALSE)
-    key <- paste0(name, "[", k, "]")
-    lo <- if (!is.null(names(lower)) && key %in% names(lower)) lower[[key]] else -Inf
-    hi <- if (!is.null(names(upper)) && key %in% names(upper)) upper[[key]] else Inf
+    pos <- which(names(par) == name)[k]
+    if (is.na(pos)) return(FALSE)
+    lo <- if (length(lower) >= pos && !is.na(lower[pos])) lower[pos] else -Inf
+    hi <- if (length(upper) >= pos && !is.na(upper[pos])) upper[pos] else Inf
     value <= lo + 1e-6 || value >= hi - 1e-6
   }
 }
 
 #' @export
 print.opal_data_weights <- function(x, digits = 3, ...) {
+  # A column subset keeps the class but not the columns: print it plainly.
+  columns <- c("component", "target", "nll", "share", "distribution", "input_n",
+               "effective_n", "theta", "theta_at_bound", "sd_log")
+  if (!all(columns %in% names(x)) || is.null(attr(x, "objective"))) {
+    print(as.data.frame(unclass(x), stringsAsFactors = FALSE), ...)
+    return(invisible(x))
+  }
   cat(sprintf("Data weights (objective %s):\n", format(attr(x, "objective"), digits = 8)))
   y <- as.data.frame(unclass(x), stringsAsFactors = FALSE)
   attr(y, "objective") <- NULL

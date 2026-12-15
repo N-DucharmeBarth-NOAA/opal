@@ -590,7 +590,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' theta), the row [opal_config()] writes for its default
 #' Dirichlet-multinomial, so `weights(distribution = "multinomial")` and
 #' back restores the default model; the Dirichlet's dispersion is fixed at
-#' 1 with that prior. Under the legacy preset both are fixed at 1 with no
+#' 1 with that prior. When the row exists already, a `distribution` sets
+#' its `estimate` by the same rule under the default preset (so a fleet
+#' switched to the Dirichlet-multinomial always has its theta estimated),
+#' keeping its value and prior; [parameter_values()] afterwards still
+#' decides. Under the legacy preset both are fixed at 1 with no
 #' prior, as opal 0.2.0's `log_lf_tau` and `log_wf_tau` (0 on the log
 #' scale, fixed by [get_map()]). Change either with `parameter_values(cfg,
 #' "length_comp_theta", target = , estimate = )` and [priors()].
@@ -738,9 +742,21 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       p <- cfg$parameters
       have <- p$quantity == "composition_dispersion" & p$parameter == parameter &
         !is.na(p$target) & p$target == t & p$group == group
+      # Default preset: the Dirichlet-multinomial's dispersion is estimated,
+      # the Dirichlet's fixed, whether the row is added or exists (so the
+      # result does not depend on the order of the edits); legacy: rows are
+      # added fixed and existing rows keep theirs.
+      default <- .opal_setting(cfg, "preset") == "default"
       if (distribution == "multinomial") {
         if (any(have)) cfg$parameters <- .opal_replace_rows(p, have, p[0, , drop = FALSE])
-      } else if (!any(have)) {
+      } else if (any(have)) {
+        # Only `estimate` changes; the row keeps its prior (one the user
+        # removed stays removed).
+        if (default) {
+          cfg$parameters$estimate[have] <- distribution == "dirichlet_multinomial"
+          cfg$parameters$origin[have] <- "user"
+        }
+      } else {
         cfg$parameters <- .opal_replace_rows(
           p, rep(FALSE, nrow(p)),
           .opal_form_priors(cfg, .opal_parameter_rows(

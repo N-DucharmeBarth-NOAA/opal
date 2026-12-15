@@ -4,7 +4,6 @@
 # length compositions, and one survey fleet with an index only.
 bio_data <- function(comps = TRUE) {
   years <- 2001:2010
-  set.seed(246)
   lengths <- seq(20, 180, by = 5)
   comp <- if (comps) {
     do.call(rbind, lapply(years, function(y) {
@@ -527,14 +526,39 @@ test_that("opal_data_weights() counts only the samples the likelihood uses (N4) 
   expect_equal(lf$effective_n, 120 * lf$theta + 1)
 })
 
-test_that("the dispersion at-bound flag reads the fit's bounds (N1)", {
-  fake <- list(bounds = list(lower = c("log_lf_tau[1]" = -1), upper = c("log_lf_tau[1]" = 1)),
-               map = list(log_lf_tau = factor(c(NA, 1))))
-  at <- .opal_dispersion_bounds(fake, NULL)
-  expect_true(at("log_lf_tau", 2, 1))
-  expect_true(at("log_lf_tau", 2, -1))
-  expect_false(at("log_lf_tau", 2, 0))
-  expect_false(at("log_lf_tau", 1, 9))
+test_that("the dispersion at-bound flag reads the fit's bounds by position (N1; review 3 S1)", {
+  # Real fits with log theta pushed onto an upper bound of -0.5: one active
+  # element (named without [k]), one level shared by both fleets, and two
+  # active elements.
+  fit_bound <- function(map_tau) {
+    inputs <- opal_example_inputs("Dirichlet-multinomial")
+    map <- inputs$map
+    map$log_lf_tau <- map_tau
+    inputs$parameters$log_lf_tau <- rep(-1, length(inputs$parameters$log_lf_tau))
+    b <- suppressMessages(opal_build(opal_obj(inputs$data, inputs$parameters, map)))$bounds
+    i <- grep("^log_lf_tau", names(b$upper))
+    b$upper[i] <- -0.5
+    obj <- opal_obj(inputs$data, inputs$parameters, map, bounds = b)
+    suppressWarnings(suppressMessages(opal_fit(obj, newton_steps = 0L, check = FALSE)))
+  }
+  flags <- function(fit) {
+    w <- opal_data_weights(fit)
+    w$theta_at_bound[w$component == "length_composition"]
+  }
+  one <- fit_bound(factor(c(1, NA)))
+  expect_identical(sum(names(one$fit$opt$par) == "log_lf_tau"), 1L)
+  expect_identical(flags(one), c(TRUE, FALSE))
+  expect_identical(flags(fit_bound(factor(c(1, 1)))), c(TRUE, TRUE))
+  expect_identical(flags(fit_bound(NULL)), c(TRUE, TRUE))
+})
+
+test_that("opal_data_weights() prints a column subset and checks its total (review 3 N1, N2)", {
+  w <- opal_data_weights(fit_example())
+  sub <- w[w$component == "length_composition", c("target", "theta")]
+  expect_output(print(sub), "fleet_1")
+  # The total is checked against the objective (a term unknown to the
+  # diagnostic would make the shares wrong).
+  expect_equal(attr(w, "objective"), sum(w$nll))
 })
 
 test_that("weights() writes the Dirichlet-multinomial dispersion as opal_config() does, per preset (S2)", {
@@ -553,6 +577,18 @@ test_that("weights() writes the Dirichlet-multinomial dispersion as opal_config(
                  "length_comp_theta")
   expect_false(dir$estimate)
   expect_identical(dir$prior, "lognormal")
+  # multinomial -> dirichlet -> dirichlet_multinomial: estimated again (review 3 S2).
+  via <- suppressMessages(weights(weights(mn, "length_composition", distribution = "dirichlet"),
+                                  "length_composition", distribution = "dirichlet_multinomial"))
+  expect_true(rows_of(via, "length_comp_theta")$estimate)
+  # opal_config() -> dirichlet: fixed, as an added Dirichlet row.
+  d2 <- rows_of(suppressMessages(weights(cfg, "length_composition", distribution = "dirichlet")),
+                "length_comp_theta")
+  expect_false(d2$estimate)
+  # A prior the user removed stays removed.
+  np <- suppressMessages(priors(cfg, "length_comp_theta", prior = "none"))
+  np <- suppressMessages(weights(np, "length_composition", distribution = "dirichlet_multinomial"))
+  expect_identical(rows_of(np, "length_comp_theta")$prior, "none")
   # Legacy preset: fixed, no prior.
   leg <- suppressMessages(opal_config(bio_data(), dt = 1, catch_method = "harvest_rate",
                                       preset = "legacy"))
