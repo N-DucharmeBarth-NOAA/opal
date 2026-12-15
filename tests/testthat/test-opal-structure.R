@@ -366,7 +366,7 @@ test_that("the structure check names the table, row and problem", {
   cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
   x <- cfg
   x$version_map$version[1] <- "nope"
-  expect_error(.opal_check_structure(x), "`version_map` row \\(selectivity_length, ll, NA, NA\\) refers to selectivity_length version 'nope'",
+  expect_error(.opal_check_structure(x), "`version_map` row \\(selectivity_length, ll, NA, all\\) refers to selectivity_length version 'nope'",
                class = "opal_setup_reference")
   x <- cfg
   x$version_map$target[1] <- "nope"
@@ -735,14 +735,20 @@ test_that("format reservations: version_map month and outputs columns (#285)", {
   x$versions <- rbind(x$versions, transform(x$versions[x$versions$version == "ll" &
                                                          x$versions$quantity == "selectivity_length", ],
                                             version = "ll_march", origin = "user"))
+  # A month row for step 2, which would win over the plain step-NA row if
+  # the lookup read it.
   x$version_map <- rbind(x$version_map, data.frame(
-    quantity = "selectivity_length", target = "ll", step = NA_integer_, month = 3L,
+    quantity = "selectivity_length", target = "ll", step = 2L, month = 3L,
     group = "all", version = "ll_march", origin = "user"))
   expect_true(.opal_check_structure(x))
-  expect_identical(.opal_version_lookup(x, "selectivity_length", "ll"),
-                   .opal_version_lookup(cfg, "selectivity_length", "ll"))
+  lookup <- .opal_version_lookup(x, "selectivity_length", "ll")
+  expect_false(any(lookup$version == "ll_march"))
+  expect_identical(lookup, .opal_version_lookup(cfg, "selectivity_length", "ll"))
+  # Its key in messages shows the month after the step, then the group.
   x$version_map$month[nrow(x$version_map)] <- 13L
-  expect_error(.opal_check_structure(x), "refers to month '13'", class = "opal_setup_reference")
+  expect_error(.opal_check_structure(x),
+               "row \\(selectivity_length, ll, 2, 13, all\\) refers to month '13'",
+               class = "opal_setup_reference")
   # Two rows that differ only in month are distinct keys; the same month twice is not.
   x$version_map$month[nrow(x$version_map)] <- 3L
   y <- x

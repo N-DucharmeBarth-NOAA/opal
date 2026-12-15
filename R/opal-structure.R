@@ -725,12 +725,22 @@
   }
 }
 
-# A row's key for a message: "(a, b, c)" from the table's first columns.
+# A row's key for a message: "(a, b, c)" from the table's first four
+# columns. `version_map`'s `month` (R4) is left out when NA, so its keys
+# still show the group: (quantity, target, step, group), with the month
+# after the step when it has one.
 .opal_row_key <- function(x, i) {
   values <- vapply(x[i, , drop = FALSE], function(v) {
     if (is.list(v)) v <- v[[1]]
     if (is.na(v)) "NA" else format(v)
   }, character(1))
+  month <- match("month", names(x))
+  if (!is.na(month) && identical(names(x)[seq_len(month)],
+                                 c("quantity", "target", "step", "month"))) {
+    shown <- values[c(1:3, 5L)]
+    if (values[[month]] != "NA") shown <- c(shown[1:3], values[[month]], shown[4])
+    return(sprintf("(%s)", paste(shown, collapse = ", ")))
+  }
   sprintf("(%s)", paste(values[seq_len(min(4L, length(values)))], collapse = ", "))
 }
 
