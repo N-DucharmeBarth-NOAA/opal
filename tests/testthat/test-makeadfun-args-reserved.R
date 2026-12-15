@@ -143,6 +143,30 @@ test_that("opal_read() names how to recover a file with an unsupported value (#2
   eval(parse(text = code), envir = env)
   expect_identical(env$x$makeadfun_args, list(integrate = NULL))
   expect_s3_class(opal_build(env$x), "opal_obj")
+  # The example, run verbatim, for other combinations (review of the fix):
+  # names that matched no argument but would match a dropped one once it is
+  # gone (inter beside intern) are dropped too; names needing escapes are
+  # quoted; with nothing left, no rename.
+  recover_verbatim <- function(args) {
+    write_old(x, args, file)
+    message <- conditionMessage(expect_error(opal_read(file), "cannot set"))
+    code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+    env <- new.env()
+    env$file <- file
+    eval(parse(text = code), envir = env)
+    expect_s3_class(opal_build(env$x), "opal_obj")
+    list(args = env$x$makeadfun_args, message = message)
+  }
+  expect_length(recover_verbatim(list(intern = TRUE, inter = TRUE))$args, 0L)
+  expect_length(recover_verbatim(list(intern = TRUE, inter = FALSE))$args, 0L)
+  expect_length(recover_verbatim(list(integrate = 1, integ = 2))$args, 0L)
+  expect_length(recover_verbatim(list(ADreport = TRUE, AD = TRUE))$args, 0L)
+  quoted <- recover_verbatim(stats::setNames(list(TRUE, NULL, FALSE),
+                                             c("intern", "int", "a\"b")))
+  expect_identical(quoted$args, stats::setNames(list(NULL, FALSE), c("integrate", "a\"b")))
+  alone <- recover_verbatim(list(ADr = TRUE))
+  expect_length(alone$args, 0L)
+  expect_false(grepl("names(args)", alone$message, fixed = TRUE))
   # Elsewhere the message is unchanged.
   expect_error(small_opal_object_with(list(intern = TRUE)),
                "Rebuild the object without it\\.$")
