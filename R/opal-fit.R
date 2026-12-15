@@ -413,15 +413,12 @@
 }
 
 .opal_cache_runtime_object <- function(x, obj) {
-  assign(x$runtime_id, obj, envir = .opal_fit_runtime_cache)
+  .opal_cache_put(.opal_fit_runtime_cache, x$runtime_id, obj)
   invisible(x)
 }
 
 .opal_cached_runtime_object <- function(x) {
-  if (exists(x$runtime_id, envir = .opal_fit_runtime_cache, inherits = FALSE)) {
-    return(get(x$runtime_id, envir = .opal_fit_runtime_cache, inherits = FALSE))
-  }
-  NULL
+  .opal_cache_get(.opal_fit_runtime_cache, x$runtime_id)
 }
 
 #' Fit an Opal assessment

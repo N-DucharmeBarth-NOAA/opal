@@ -49,7 +49,10 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   if (!is.null(x$mcmc)) out <- opal_attach_mcmc(out, x$mcmc, x$mcmc$settings, check = FALSE)
   out$derived <- x$derived
   out <- .opal_obj_seal(out)
-  assign(.opal_obj_runtime_id(out), runtime, .opal_obj_cache)
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(out), runtime)
+  # The runtime was rebuilt and verified against the fit: opal_build() of the
+  # converted object need not rebuild it (#270).
+  .opal_cache_record_checked(.opal_obj_runtime_id(out))
   out
 }
 
@@ -77,6 +80,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' Use `rebuild = TRUE` to verify runtime reconstruction immediately. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
+#' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -171,6 +175,12 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     if (strict || rebuild) stop(conditionMessage(compatible), call. = FALSE)
     warning(conditionMessage(compatible), call. = FALSE)
   }
-  if (rebuild) x <- opal_build(x)
+  if (rebuild) {
+    # An unresolved object is built (and its runtime cached). A built one's
+    # runtime is taken from the cache or rebuilt and checked by opal_rtmb():
+    # opal_build() would skip an object checked earlier in this session, and
+    # at a cache size of 0 the two would each build it (#270).
+    if (is.null(x$build)) x <- opal_build(x) else opal_rtmb(x)
+  }
   x
 }
