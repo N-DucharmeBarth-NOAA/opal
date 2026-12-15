@@ -1192,7 +1192,16 @@ Row `f` of `par_sel` holds the slots of the version `version_map` gives
 fleet `f` for its active selectivity component. Fleets mapped to one
 version (a mirror, gap A1) get copies of its slots and share its map
 levels, so a mirror written as `version_map` rows gives the same objective
-as 0.2.0's shared map levels. `log_cpue_q` has one element per 0.2.0 index
+as 0.2.0's shared map levels. A per-index parameter the source gives as one value recycled over its
+indices is imported as one row per index sharing one `share` label (one
+element), and written back as one value while the rows are the same
+element (one label, or all fixed, with equal values, bounds and priors) and
+the record says the source had one value, so its prior counts once.
+`init_from()` writes such a value to every index. Biology vectors and
+growth parameters are read from the version `version_map` selects. With
+the record, indices keep the source's numbering and `cpue_data` its row
+order while the index rows are unchanged (creep counts rows in that order).
+`log_cpue_q` has one element per 0.2.0 index
 (below: an index with several catchability versions is several 0.2.0
 indices, gap U1), the index observation terms the values of the index they
 come from.
@@ -1209,7 +1218,9 @@ by every element the row serves (a mirrored version's slots). Bounds:
 `NULL` (so `opal_obj()` applies `get_bounds()`) when every active element's
 bounds on the engine scale are 0.2.0's `get_bounds()` values, else a data
 frame of `lower` and `upper` in active parameter order (one value per map
-level, from its first element). Random: the parameters whose estimated rows are all `random = TRUE`
+level, from its first element), over the fixed effects only, as
+`opal_obj()` takes them (`obj$par` holds no random effects); the import
+reads supplied bounds the same way. Random: the parameters whose estimated rows are all `random = TRUE`
 (some only: `stage_random_effects`, as 0.2.0 integrates out whole
 parameters). Phases: the explicit form from the `phases` table when it
 has rows, else the cumulative form for the parameters with a `phase` above
@@ -1240,7 +1251,7 @@ has rows, else the cumulative form for the parameters with a `phase` above
 |---|---|---|
 | `catch_units_f` | B O W Y | `fleets.units` (`"weight"` 1, `"numbers"` 2) |
 | `catch_obs_ysf` | B O W Y | `catch` summed per step, season (catch fraction) and fleet; 0 elsewhere |
-| `cpue_switch` | B O W Y | 1 if any index `likelihood` row has `use = TRUE`, else 0; an index with `use = FALSE` among used ones gets `lambdas$cpue` 0 |
+| `cpue_switch` | B O W Y | 1 if any index `likelihood` row has `use = TRUE` and there are index rows, else 0; an index with `use = FALSE` among used ones gets `lambdas$cpue` 0 |
 | `cpue_data` rows | B O W Y | `indices` rows, ordered by index and then time (the order `index_creep` counts in; the bundled sources are in this order) |
 | `cpue_data$ts`, `$fishery`, `$index`, `$units`, `$value`, `$se` | B O W Y (`$index` O Y) | step (`(y - 1) * n_season + s`), position of `indices.fleet`, position of the index name, `indices.units` (1, 2), `value`, `sd_log` |
 | `cpue_data$year`, `$month`, `$metric` | B O W Y | record (not read by the engine; `io_yft` holds the step in `year`); default calendar year, month, `"cpue"` |
@@ -1281,7 +1292,7 @@ the parameter list holds them; `versions.basis` from the vector length,
 |---|---|---|
 | `priors` | B O W Y | `parameters` prior columns converted to the estimation scale: one entry per parameter with a prior other than `"none"` (entries, order and `par1`/`par2` shapes from the record when present); `index` = position in the parameter list; `lambda` from `prior_lambda` when not 1. One type per parameter: elements with `"none"` among elements with a prior (e.g. a fleet's selectivity after `form()`) take that type at the first prior element's parameters with `lambda` 0 (the same objective; `opal_mcmc()`'s check for lambdas other than 1 then warns of tempering, which a lambda of 0 on an element without a prior is not) |
 | `prior_log_*_mean` | API | `prior_par1` of the parameter (read by `get_priors()`) |
-| `lambdas` | API | `likelihood.lambda`: `cpue` per index, `lf`/`wf` per fleet, `rec`, `init_rec`, `prior`, `penalty`; `settings.prior_mapped_only` |
+| `lambdas` | API | `likelihood.lambda`: `cpue` per index, `lf`/`wf` per fleet, `rec`, `init_rec`, `prior`, `penalty` (0 for a scalar component with `use = FALSE`); `settings.prior_mapped_only` |
 
 **Compositions** (`prep_lf_data()` and `prep_wf_data()` from the rows of
 `compositions` and the composition `likelihood` rows)
@@ -1294,7 +1305,7 @@ the parameter list holds them; `versions.basis` from the vector length,
 | `lf_addtocomp` | O Y | `add_to_comp` |
 | `lf_tails`, `lf_edge_tol` | O | `tails`, `settings.length_edge_tol` |
 | `wf_addtocomp`, `wf_tails`, `wf_edge_tol` | API | `add_to_comp`, `tails`, `settings.weight_edge_tol` (gap A11) |
-| `prep_*_data(lf_cap, wf_cap)` | API | `n_cap` (one value per component on this engine; NA = no cap) |
+| `prep_*_data(lf_cap, wf_cap)` | API | `n_cap` (one value per component on this engine, NA counting as a value, so some fleets capped and others not is `setup_likelihood`; NA = no cap) |
 | `prep_*_data(lf_upper_edge, wf_upper_edge)` | API | not used: the long rows give each sample's upper edge |
 | `prep_lf_data(lf_allow_misaligned)` | API | `!composition_require_aligned`: off-grid samples are rebinned (with `prep_lf_data()`'s warning until #243's mapping replaces it) or rejected |
 | `removal_switch_f` | B O Y | 1 for a fleet whose every composition component with data has `use = FALSE`, else 0 |
@@ -1545,7 +1556,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | `stage_observation_timing` | index or composition fraction other than 0 (or `(s-1)/n_season`) | 6 |
 | `stage_composition_form` | `form` resolving to catch-weighted, `length_time = "pulse"` | 6 |
 | `stage_biology_timing` | biology at a fraction other than 0, `biology_timing = "interpolated"` | 5 |
-| `stage_spawning` | spawning fraction other than 1, several pools, `spawning` rows other than one | 7 |
+| `stage_spawning` | spawning fraction other than 1, several pools, `spawning` rows other than one, `output` other than `"spawning_potential"` or a share other than 1 (#242) | 7 |
 | `stage_recruitment` | `recruitment` rows other than the legacy one, `deviations` other than `"per_step"` | 7 |
 | `stage_versions` | `version_map` with per-step rows or several versions of a quantity for one target, both selectivity components active | 5 (selectivity), 8 (catchability, growth, M) |
 | `stage_selectivity_form` | selectivity form `"fixed"` on the length component (`selectivity_at_length` rows; no 0.2.0 field) | 5 |

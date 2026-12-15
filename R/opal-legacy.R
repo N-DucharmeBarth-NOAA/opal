@@ -519,7 +519,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 .opal_legacy_parameters <- function(data, parameters, map, bounds, random, phases, ctx) {
   dt <- ctx$dt
   rows <- list()
-  active <- .opal_legacy_active(parameters, map)
+  # Bounds are per fixed-effect element of obj$par: random effects excluded.
+  active <- .opal_legacy_active(parameters[!(names(parameters) %in% random)], map)
   if (!is.null(bounds)) {
     if (is.data.frame(bounds) || is.list(bounds)) {
       lower <- as.numeric(bounds$lower)
@@ -578,14 +579,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     m <- map[[name]]
     if (is.null(m)) {
       estimate <- TRUE
-      share <- NA_character_
+      # One value recycled over the indices is one element: one share label.
+      share <- if (length(value) == 1L && k > 1L) "1" else NA_character_
     } else {
       level <- rep_len(as.character(m), k)
       estimate <- !is.na(level)
       share <- level
     }
     lo <- hi <- NULL
-    if (!is.null(bounds)) {
+    if (!is.null(bounds) && !(name %in% random)) {
       pos <- rep_len(active[[name]], k)
       lo <- ifelse(is.na(pos), -Inf, lower[pos])
       hi <- ifelse(is.na(pos), Inf, upper[pos])
@@ -754,6 +756,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                    cfg$timing[cfg$timing$process == "catch", , drop = FALSE]))
 }
 
+# Each source cpue_data row's index name and step, in source order.
+.opal_legacy_cpue_keys <- function(data, cfg) {
+  cpue <- data$cpue_data
+  if (!is.data.frame(cpue) || !nrow(cpue)) return(character())
+  idx <- if ("index" %in% names(cpue)) as.integer(cpue$index) else rep(1L, nrow(cpue))
+  paste(.opal_legacy_index_names(max(c(idx, 1L)))[idx], as.integer(cpue$ts), sep = "\r")
+}
+
 # The index rows and what places them in cpue_data.
 .opal_legacy_hash_cpue <- function(cfg) {
   vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
@@ -793,7 +803,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     columns = list(first_yr = data$first_yr,
                    cpue = if (is.data.frame(cpue))
                      as.list(cpue)[intersect(c("year", "month", "metric"), names(cpue))],
-                   cpue_hash = .opal_legacy_hash_cpue(cfg)),
+                   cpue_hash = .opal_legacy_hash_cpue(cfg),
+                   cpue_keys = .opal_legacy_cpue_keys(data, cfg),
+                   index_order = unique(c(.opal_legacy_index_names(
+                     max(c(data$n_index, length(parameters$log_cpue_q), 1L))),
+                     unique(cfg$data$indices$index)))),
     values = list(hash = .opal_legacy_hash_values(cfg), parameters = parameters,
                   data = data[value_fields], bounds = bounds, random = random,
                   phases = phases, map = map),
@@ -943,7 +957,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     stage("stage_catch_interval", "Catch intervals (fraction_end)", 10, "continuous F")
   }
   sp <- tm[tm$process == "spawning", , drop = FALSE]
-  if (nrow(cfg$spawning) != 1L || any(sp$fraction != 1) || nrow(cfg$recruitment) != 1L ||
+  if (nrow(cfg$spawning) != 1L || cfg$spawning$output[1] != "spawning_potential" ||
+      cfg$spawning$share[1] != 1 || any(sp$fraction != 1) || nrow(cfg$recruitment) != 1L ||
       cfg$recruitment$fraction != 1 || cfg$recruitment$delay != 0L ||
       cfg$recruitment$deviations != "per_step") {
     stage("stage_spawning", "Spawning or recruitment other than the legacy rows", 7,
@@ -969,6 +984,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 .opal_adapter_context <- function(cfg) {
   fleets <- cfg$data$fleets$fleet
   indices <- unique(cfg$data$indices$index)
+  # An import keeps the source's index numbering (whatever order its rows
+  # are in), so the record's per-index values stay with their series.
+  recorded <- cfg$legacy$columns$index_order
+  if (!is.null(recorded) && all(indices %in% recorded)) indices <- recorded[recorded %in% indices]
   cal <- cfg$calendar
   dt <- .opal_setting(cfg, "dt")
   versions <- cfg$versions
@@ -1073,6 +1092,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   pt
 }
 
+# The length of a parameter in the source's parameter list (the record's
+# layout), or NULL.
+.opal_legacy_recorded_length <- function(record, name) {
+  shape <- record$layout$parameters
+  k <- match(name, shape$attributes$names)
+  if (is.null(shape) || is.na(k)) return(NULL)
+  as.integer(shape$children[[k]]$length)
+}
+
 # Parameter list, map, bounds, random effects and phases from the table.
 .opal_adapter_parameters <- function(cfg, ctx, record) {
   pt <- .opal_adapter_parameter_table(cfg, ctx)
@@ -1088,6 +1116,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   row_key <- key(pt$quantity, pt$parameter, pt$version, pt$target, pt$index)
   engine <- .opal_parameter_spec$engine[match(unique(pt$parameter), .opal_parameter_spec$parameter)]
   names_present <- intersect(.opal_legacy_parameter_order, engine)
+  # Without index observations there is no 0.2.0 index: rows of the
+  # per-index parameters (left from a removed series) are not written.
+  if (!nrow(ctx$index_split)) {
+    names_present <- setdiff(names_present, c("log_cpue_q", "cpue_creep", "log_cpue_tau",
+                                              "log_cpue_omega"))
+  }
   order <- record$layout$parameters$attributes$names
   if (!is.null(order) && setequal(order, names_present)) names_present <- order
   n_index <- nrow(ctx$index_split)
@@ -1141,13 +1175,35 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       }
       map[[name]] <- factor(label, levels = levels)
     }
-    # Bounds per active element (engine scale).
+    # A per-index parameter the source recycled from one value is written as
+    # one value again while every index's row is the same element (one
+    # share, or all fixed, with equal values and priors): the same objective,
+    # and its prior counted once, as in the source.
+    if (spec$quantity[[1]][1] %in% c("catchability", "index_observation") && n > 1L &&
+        identical(.opal_legacy_recorded_length(record, name), 1L) &&
+        length(unique(label)) == 1L && length(unique(value)) == 1L &&
+        nrow(unique(r[c("prior", "prior_par1", "prior_par2", "prior_lambda", "lower",
+                        "upper")])) == 1L) {
+      parameters[[name]] <- value[1]
+      r <- r[1, , drop = FALSE]
+      label <- label[1]
+      n <- 1L
+      if (!is.null(map[[name]])) {
+        map[[name]] <- if (is.na(label) || !is.null(record$levels[[name]])) {
+          factor(label, levels = levels(map[[name]]))
+        } else NULL
+      }
+    }
+    # Bounds per active (fixed-effect) element, engine scale: opal_obj()'s
+    # bounds cover obj$par, which holds no random effects.
     lo <- .opal_parameter_to_engine(r$lower, spec$parameter, dt)
     hi <- .opal_parameter_to_engine(r$upper, spec$parameter, dt)
     act <- if (is.null(map[[name]])) seq_len(n) else
       match(levels(map[[name]]), as.character(map[[name]]))
-    lower[[name]] <- lo[act]
-    upper[[name]] <- hi[act]
+    if (!any(r$random)) {
+      lower[[name]] <- lo[act]
+      upper[[name]] <- hi[act]
+    }
     if (any(r$random)) {
       if (!all(r$random[r$estimate])) {
         .opal_abort("stage_random_effects", sprintf(
@@ -1157,7 +1213,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       random <- c(random, name)
     }
     if (any(!is.na(r$phase) & r$phase > 1L)) {
-      ph <- ifelse(is.na(label), NA_integer_, ifelse(is.na(r$phase), 1L, r$phase))
+      ph <- ifelse(!r$estimate, NA_integer_, ifelse(is.na(r$phase), 1L, r$phase))
       phase_list[[name]] <- if (name == "par_sel") matrix(ph, ctx$n_fishery, 6L) else ph
     }
   }
@@ -1245,13 +1301,16 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   # Indices.
   lik <- cfg$likelihood
   idx_rows <- lik[lik$component == "index", , drop = FALSE]
-  data$cpue_switch <- if (any(idx_rows$use)) 1 else 0
+  data$cpue_switch <- if (any(idx_rows$use) && nrow(cfg$data$indices)) 1 else 0
   data$n_index <- nrow(ctx$index_split)
   data$cpue_data <- .opal_adapter_cpue(cfg, ctx)
   # Biology and growth from the parameters table.
   field <- function(name) {
     spec <- .opal_legacy_spec(name)
     r <- pt[pt$parameter == spec$parameter, , drop = FALSE]
+    # The version version_map selects (an unused version is not read).
+    version <- ctx$base_version[[spec$quantity[[1]][1]]]
+    if (!is.null(version)) r <- r[!is.na(r$version) & r$version == version, , drop = FALSE]
     if (!nrow(r)) return(NULL)
     r <- r[order(r$index), , drop = FALSE]
     .opal_parameter_to_engine(r$init, spec$parameter, dt)
@@ -1325,6 +1384,16 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                     fishery = match(ind$fleet, ctx$fleets), index = as.integer(pos[o]),
                     metric = rep("cpue", nrow(ind)), units = ifelse(is_mass, 1, 2),
                     value = ind$value, se = ind$sd_log, stringsAsFactors = FALSE)
+  # An import keeps the source's row order while the index rows are
+  # unchanged: creep counts rows in that order.
+  rec <- cfg$legacy$columns
+  keys <- paste(ind$index, step[o], sep = "\r")
+  if (!is.null(rec$cpue_keys) && identical(rec$cpue_hash, .opal_legacy_hash_cpue(cfg)) &&
+      length(rec$cpue_keys) == length(keys) && !anyDuplicated(keys) &&
+      setequal(rec$cpue_keys, keys)) {
+    out <- out[match(rec$cpue_keys, keys), , drop = FALSE]
+    row.names(out) <- NULL
+  }
   # Creep counts rows of a 0.2.0 index: splitting a series changes it.
   pt <- cfg$parameters
   creep <- pt[pt$parameter == "index_creep", , drop = FALSE]
@@ -1391,15 +1460,19 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # Likelihood weights to 0.2.0's lambdas; written only when one is not 1.
 .opal_adapter_lambdas <- function(data, cfg, ctx) {
   lik <- cfg$likelihood
-  lambda <- function(component, targets = NA_character_) {
+  lambda <- function(component, targets = NULL) {
     r <- lik[lik$component == component, , drop = FALSE]
-    if (is.na(targets[1])) return(if (nrow(r)) r$lambda[1] else 1)
+    if (is.null(targets)) {
+      # A scalar term: its weight, 0 when it is not used.
+      if (!nrow(r)) return(1)
+      return(if (isTRUE(r$use[1])) r$lambda[1] else 0)
+    }
     v <- r$lambda[match(targets, r$target)]
     v[is.na(v)] <- 1
     v
   }
   split <- ctx$index_split
-  cpue <- lambda("index", split$index)
+  cpue <- if (nrow(split)) lambda("index", split$index) else 1
   idx <- lik[lik$component == "index", , drop = FALSE]
   if (any(idx$use) && any(!idx$use)) {
     cpue[split$index %in% idx$target[!idx$use]] <- 0
@@ -1485,7 +1558,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     }
     var_adjust <- rep(1, length(fleets))
     var_adjust[match(r$target, fleets)] <- r$var_adjust
-    cap <- unique(r$n_cap[!is.na(r$n_cap)])
+    # One cap per component on this engine; NA (no cap) counts as a value.
+    cap <- unique(r$n_cap)
     add <- unique(r$add_to_comp)
     tails <- unique(r$tails)
     if (length(add) > 1L || length(tails) > 1L || length(cap) > 1L) {
@@ -1495,7 +1569,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     }
     args <- list(data, long,
                  switch_value, bin_of(r$min_size, 1L), bin_of(r$max_size, n_bin),
-                 var_adjust, if (length(cap)) cap else NULL, add, NULL, tails)
+                 var_adjust, if (length(cap) == 1L && !is.na(cap)) cap else NULL, add, NULL,
+                 tails)
     names(args) <- c("data", paste0(prefix, c("_wide", "_switch", "_minbin", "_maxbin",
                                                "_var_adjust", "_cap", "_addtocomp",
                                                "_upper_edge", "_tails")))
@@ -1583,6 +1658,9 @@ init_from <- function(cfg, fit) {
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     value <- as.vector(values[[name]])
+    # One value recycled over the indices goes to every index (the import's
+    # rule).
+    value <- rep_len(value, .opal_legacy_count(name, value, ctx))
     lay <- .opal_legacy_slots(name, length(value), ctx)
     i <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), row_key)
     keep <- !is.na(i) & !duplicated(i)

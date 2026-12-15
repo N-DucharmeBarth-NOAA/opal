@@ -144,7 +144,9 @@ test_that("edited tables are recomputed, with a message", {
 
 test_that("bounds, random effects and phases round-trip", {
   src <- legacy_sources()$opakapaka
-  obj <- legacy_objective(src)
+  # opal_obj()'s bounds cover obj$par: the fixed effects only.
+  obj <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, src$data), src$parameters,
+                                          map = src$map, random = "rdev_y", silent = TRUE))
   bounds <- get_bounds(obj, src$parameters)[c("lower", "upper")]
   bounds$upper[1] <- 20
   phases <- list(rdev_y = 2L)
@@ -625,4 +627,137 @@ test_that("parameter_values(phase = ) says when the phases table replaces it", {
                           phases = list(list(rdev_y = FALSE), list()))
   expect_message(parameter_values(cfg, "B0", phase = 2L), class = "opal_verb_phase_table")
   expect_no_message(parameter_values(legacy_config("opakapaka"), "B0", phase = 2L))
+})
+
+# Copilot review of PR 287 ------------------------------------------------------------------
+
+test_that("an import keeps index numbering and row order of unsorted cpue_data", {
+  src <- legacy_sources()$opakapaka
+  d <- src$data
+  cpue <- d$cpue_data
+  o <- c(rev(which(cpue$index == 2)), rev(which(cpue$index == 1)))
+  d$cpue_data <- cpue[o, ]
+  p <- src$parameters
+  p$cpue_creep <- c(0.01, -0.02)
+  cfg <- opal_from_legacy(d, src$calendar, p, src$map)
+  out <- .opal_adapter(cfg)
+  expect_identical(out$data, d)
+  direct <- legacy_objective(list(data = d, parameters = p, map = src$map))
+  expect_identical(legacy_objective(out)$fn(), direct$fn())
+  # After an edit of the parameters, the series keep their values.
+  b0 <- cfg$parameters$parameter == "B0"
+  cfg$parameters$init[b0] <- cfg$parameters$init[b0] * (1 + 1e-12)
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_identical(out$data$cpue_data, d$cpue_data)
+  expect_identical(out$parameters$log_cpue_q, p$log_cpue_q)
+  expect_identical(out$parameters$cpue_creep, p$cpue_creep)
+})
+
+test_that("bounds exclude random effects (import and adapter)", {
+  src <- legacy_sources()$opakapaka
+  obj <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, src$data), src$parameters,
+                                          map = src$map, random = "rdev_y", silent = TRUE))
+  bounds <- get_bounds(obj, src$parameters)[c("lower", "upper")]
+  bounds$upper[1] <- 20
+  cfg <- opal_from_legacy(src$data, src$calendar, src$parameters, src$map, bounds = bounds,
+                          random = "rdev_y")
+  expect_identical(.opal_adapter(cfg)$bounds, bounds)
+  cfg$legacy <- NULL
+  out <- suppressWarnings(.opal_adapter(cfg))
+  expect_length(out$bounds$lower, length(obj$par))
+  expect_setequal(out$bounds$upper, bounds$upper)
+})
+
+test_that("a per-index value recycled from one stays one element", {
+  src <- legacy_sources()$opakapaka
+  p <- src$parameters
+  p$log_cpue_q <- p$log_cpue_q[1]
+  d <- src$data
+  d$priors$log_cpue_q$par1 <- p$log_cpue_q
+  cfg <- opal_from_legacy(d, src$calendar, p, src$map)
+  q <- cfg$parameters[cfg$parameters$parameter == "catchability", ]
+  expect_identical(nrow(q), 2L)
+  expect_identical(length(unique(q$share)), 1L)
+  expect_false(anyNA(q$share))
+  expect_identical(.opal_adapter(cfg)$parameters, p)
+  b0 <- cfg$parameters$parameter == "B0"
+  cfg$parameters$init[b0] <- cfg$parameters$init[b0] * (1 + 1e-12)
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_identical(out$parameters$log_cpue_q, p$log_cpue_q)
+  expect_null(out$map$log_cpue_q)
+  direct <- legacy_objective(list(data = d, parameters = out$parameters, map = out$map))
+  expect_identical(legacy_objective(out)$fn(), direct$fn())
+  # init_from() writes a recycled value to every index.
+  start <- src$parameters
+  start$log_cpue_q <- -1
+  q <- init_from(legacy_config("opakapaka"), start)$parameters
+  expect_identical(q$init[q$parameter == "catchability"], rep(exp(-1), 2))
+})
+
+test_that("spawning output other than the legacy one is rejected", {
+  cfg <- suppressMessages(spawning(legacy_config("opakapaka"), output = "mature_biomass"))
+  expect_error(.opal_adapter(cfg), class = "opal_stage_spawning")
+})
+
+test_that("a phase on an estimated element without a share label is kept", {
+  cfg <- suppressMessages(parameter_values(legacy_config("opakapaka"), "B0", phase = 2L))
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_identical(out$phases$log_B0, 2L)
+})
+
+test_that("biology vectors come from the version version_map selects", {
+  src <- legacy_sources()$opakapaka
+  cfg <- legacy_config("opakapaka")
+  m <- cfg$parameters[cfg$parameters$parameter == "natural_mortality", ]
+  m$version <- "unused"
+  m$init <- m$init * 2
+  cfg$parameters <- rbind(cfg$parameters, m)
+  v <- cfg$versions[cfg$versions$quantity == "natural_mortality", ]
+  v$version <- "unused"
+  cfg$versions <- rbind(cfg$versions, v)
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_identical(out$data$M, src$data$M)
+})
+
+test_that("a model without index observations runs through the adapter", {
+  cfg <- legacy_config("opakapaka")
+  cfg$legacy <- NULL
+  cfg$data <- opal_data(fleets = cfg$data$fleets, catch = cfg$data$catch,
+                        compositions = cfg$data$compositions)
+  cfg$timing <- cfg$timing[cfg$timing$process != "index", ]
+  # The series' catchability and likelihood rows left in place, then removed.
+  out <- suppressWarnings(.opal_adapter(cfg))
+  expect_identical(nrow(out$data$cpue_data), 0L)
+  expect_identical(out$data$cpue_switch, 0)
+  expect_null(out$parameters$log_cpue_q)
+  expect_true(is.finite(legacy_objective(out)$fn()))
+  cfg$versions <- cfg$versions[cfg$versions$quantity != "catchability", ]
+  cfg$version_map <- cfg$version_map[cfg$version_map$quantity != "catchability", ]
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$quantity %in%
+                                       c("catchability", "index_observation")), ]
+  cfg$likelihood <- cfg$likelihood[cfg$likelihood$component != "index", ]
+  out <- suppressWarnings(.opal_adapter(cfg))
+  expect_identical(out$data$cpue_switch, 0)
+  expect_true(is.finite(legacy_objective(out)$fn()))
+})
+
+test_that("unused scalar likelihood terms get weight 0", {
+  cfg <- legacy_config("opakapaka")
+  for (component in c("recruitment", "initial_recruitment", "prior", "penalty")) {
+    edited <- suppressMessages(weights(cfg, component, use = FALSE))
+    out <- suppressMessages(.opal_adapter(edited))
+    name <- c(recruitment = "rec", initial_recruitment = "init_rec", prior = "prior",
+              penalty = "penalty")[[component]]
+    expect_identical(out$data$lambdas[[name]], 0, label = component)
+  }
+})
+
+test_that("a composition cap on some fleets only is rejected", {
+  cfg <- legacy_config("opakapaka")
+  lf <- which(cfg$likelihood$component == "length_composition")
+  cfg$likelihood$n_cap[lf[1]] <- 100
+  expect_error(suppressMessages(.opal_adapter(cfg)), class = "opal_setup_likelihood")
+  cfg$likelihood$n_cap[lf] <- 100
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_lte(max(out$data$lf_n), 100)
 })
