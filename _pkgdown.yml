@@ -87,6 +87,7 @@ reference:
       - opal_check
       - opal_report
       - opal_io
+      - opal_clear_cache
       - summary.opal_obj
       - validate_opal_obj
       - opal_from_fit

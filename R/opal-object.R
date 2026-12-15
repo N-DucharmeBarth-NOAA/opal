@@ -307,8 +307,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' Create a portable Opal assessment object
 #'
 #' Creates an S3 object before fitting. Configuration, fitted results, and
-#' posterior samples remain ordinary R data. RTMB objectives are cached only
-#' within the current session. Explicit inputs are recommended for custom
+#' posterior samples remain ordinary R data. RTMB objectives are cached within
+#' the current session, a bounded number of them (see [opal_clear_cache()]).
+#' Explicit inputs are recommended for custom
 #' stocks; `model` identifies a bundled parameter configuration when needed.
 #' @param data Named model data list.
 #' @param parameters Named initial parameter list, or NULL for bundled defaults.
@@ -712,6 +713,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' Use `opal_rtmb(assessment, fresh = TRUE)` for external optimisation,
 #' simulation, profiling, or other work that mutates RTMB state. The runtime is
 #' transient; save the assessment with [opal_save()], not the RTMB object.
+#' `opal_build()` checks an object's start once per session.
+#' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -722,8 +725,13 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 opal_build <- function(x, silent = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
+  # An invalid cache option errors here, before any fit's optimisation.
+  .opal_cache_limit()
   if (!is.null(x$build)) {
-    opal_rtmb(x)
+    # An object checked in this session (an unfitted start, or a fit attached
+    # or verified) is not checked again, even if its runtime has left the
+    # cache (#270); otherwise rebuild, check and cache.
+    if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
   if (is.null(x$parameters)) {
@@ -755,25 +763,44 @@ opal_build <- function(x, silent = TRUE) {
                                            as.numeric(object$fn(object$par))))
   attr(object, "opal_start_objective") <- NULL
   x <- .opal_obj_seal(x)
-  assign(.opal_obj_runtime_id(x), object, envir = .opal_obj_cache)
+  .opal_cache_record_checked(.opal_obj_runtime_id(x))
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
   x
 }
 
 #' @rdname opal_build
-#' @param fresh Build an isolated objective instead of accessing the cache.
+#' @param fresh Build an isolated objective instead of accessing the cache
+#'   (which keeps a bounded number of runtimes; see [opal_clear_cache()]).
 #' @export
 opal_rtmb <- function(x, fresh = FALSE) {
   validate_opal_obj(x)
   .opal_obj_flag(fresh, "fresh")
   .opal_obj_compatible(x)
   id <- .opal_obj_runtime_id(x)
-  if (!fresh && exists(id, .opal_obj_cache, inherits = FALSE)) {
-    return(get(id, .opal_obj_cache, inherits = FALSE))
+  if (!fresh) {
+    cached <- .opal_cache_get(.opal_obj_cache, id)
+    if (!is.null(cached)) return(cached)
   }
-  object <- .opal_obj_make_runtime(x)
+  # An unfitted random-effect object whose start was checked in this session
+  # is rebuilt without checking it again (#270): its runtime may have left the
+  # cache. The runtime is a newly constructed one either way (#232).
+  unfitted <- is.null(x$fit$opt)
+  recheck <- !(unfitted && .opal_obj_has_random(x) && .opal_cache_checked(id))
+  object <- .opal_obj_make_runtime(x, check = recheck)
   attr(object, "opal_start_objective") <- NULL
-  if (!fresh) assign(id, object, envir = .opal_obj_cache)
+  # Checked: an unfitted start (#267), or a stored fit rebuilt and compared.
+  if (recheck) .opal_cache_record_checked(id)
+  if (!fresh) .opal_cache_put(.opal_obj_cache, id, object)
   object
+}
+
+# Whether `x` has random effects that are estimated: a random block whose map
+# fixes every element gives a fixed-effect runtime (TMB drops it from
+# `random`), which keeps the fixed-effect start check.
+.opal_obj_has_random <- function(x) {
+  any(vapply(x$random, function(name) {
+    is.null(x$map[[name]]) || any(!is.na(x$map[[name]]))
+  }, logical(1)))
 }
 
 #' Report a configured or fitted Opal model
