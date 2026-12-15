@@ -120,7 +120,8 @@ project_dynamics <- function(data, object = NULL, mcmc = NULL, n_proj = 5, n_ite
       solve(H_unc),
       error = function(e) stop(
         "Hessian is singular after scale transformation; cannot invert for MVN simulation. ",
-        "Run check_estimability() to diagnose non-estimable parameters."
+        "Run check_estimability() to diagnose non-estimable parameters.",
+        .opal_blas_note("the inversion fail")
       )
     )
 

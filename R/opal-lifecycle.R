@@ -374,6 +374,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                    ", max gradient ", .opal_format_gradient(newton$max_gradient_before),
                    " -> ", .opal_format_gradient(newton$max_gradient_after),
                    ", stopped: ", .opal_newton_stop_reason(newton$stopped))
+    if (identical(newton$stopped, "not_pd")) {
+      note <- .opal_blas_note("the Hessian test fail")
+      if (nzchar(note)) .opal_progress(sub("^\n", "", note))
+    }
   }
   list(opt = opt, newton = newton)
 }
@@ -798,6 +802,12 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         positive_hessian = positive, positive_hessian_full = positive_full,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
         valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
+      # A Hessian that fails its test, or an estimability check that cannot
+      # factorise it, may be a faulty BLAS library (#284): probed only then.
+      if (!positive || !positive_full || (inherits(estimability, "error") &&
+          !grepl("gradients are high", conditionMessage(estimability), fixed = TRUE))) {
+        metrics$blas <- .opal_blas_check()
+      }
       metrics$lambda_identifiability <- lambda_issues
       metrics$biology <- .opal_diagnose_report(x$data, x$fit$parameters, report,
         penalty_tolerance, catch_tolerance)
@@ -858,7 +868,11 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   }
   if (!record$passes) {
     message <- paste0("The ", scope, " check failed; results are retained.",
-                      if (!is.null(record$error)) paste0(" ", record$error))
+                      if (!is.null(record$error)) paste0(" ", record$error),
+                      if (length(record$metrics$blas)) {
+                        paste0("\n", .opal_blas_advice(record$metrics$blas,
+                                                       "the Hessian test fail"))
+                      })
     if (stop_on_failure) stop(message, call. = FALSE)
     warning(message, call. = FALSE)
   }
