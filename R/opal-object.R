@@ -311,7 +311,10 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' the current session, a bounded number of them (see [opal_clear_cache()]).
 #' Explicit inputs are recommended for custom
 #' stocks; `model` identifies a bundled parameter configuration when needed.
-#' @param data Named model data list.
+#' @param data Named model data list, or an [opal_setup()] object: then the
+#'   data, parameters, map, random effects, bounds and phases come from the
+#'   configuration (`opal_obj(opal_setup(cfg))`), and `parameters`, `map`,
+#'   `random`, `bounds` and `phases` are not given.
 #' @param parameters Named initial parameter list, or NULL for bundled defaults.
 #' @param map RTMB map. NULL resolves defaults; `list()` explicitly frees all parameters.
 #' @param random Names of random-effect parameters.
@@ -373,6 +376,23 @@ validate_opal_obj <- function(x, results = FALSE) {
 opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                      bounds = NULL, control = NULL, model = NULL,
                      makeadfun_args = list(), metadata = list(), phases = NULL) {
+  # A configuration through opal_setup() (#243): the model inputs are the
+  # setup's; the fit options stay arguments.
+  if (inherits(data, "opal_setup")) {
+    given <- c(parameters = !missing(parameters), map = !missing(map),
+               random = !missing(random), bounds = !missing(bounds),
+               phases = !missing(phases))
+    if (any(given)) {
+      .opal_abort("setup_argument", sprintf(
+        "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.",
+        .opal_enumerate(paste0("`", names(given)[given], "`"))))
+    }
+    inputs <- data$inputs
+    return(opal_obj(inputs$data, parameters = inputs$parameters, map = inputs$map,
+                    random = inputs$random %||% character(), bounds = inputs$bounds,
+                    control = control, model = model, makeadfun_args = makeadfun_args,
+                    metadata = metadata, phases = inputs$phases))
+  }
   data <- .opal_sanitize_tables(data)
   if (get_lambdas(data)$penalty < 1) {
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
