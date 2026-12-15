@@ -40,7 +40,9 @@
 #' weighted (its likelihood weight, `lambda`), and the shares are of the
 #' objective, the sum of the weighted terms (invariant 6).
 #'
-#' @param fit A fitted model: the result of [opal_fit()].
+#' @param fit A fitted model without random effects: the result of
+#'   [opal_fit()]. A fit with random effects is an error (`weights_fit`):
+#'   its objective is the Laplace marginal, not the sum of the terms.
 #' @param cfg Optional: the [opal_config()] the fit was set up from, to name
 #'   fleets and indices; otherwise they are named by their position
 #'   (`"fleet_1"`, `"index_1"`).
@@ -61,6 +63,13 @@ opal_data_weights <- function(fit, cfg = NULL) {
       is.null(fit$fit$opt$par)) {
     .opal_abort("weights_fit", "opal_data_weights(): `fit` must be a fitted model from opal_fit().")
   }
+  if (length(fit$random)) {
+    # opt$par holds only the fixed effects and fn() is the Laplace marginal,
+    # not the sum of the joint terms (review 4, S2).
+    .opal_abort("weights_fit", sprintf(
+      "opal_data_weights(): fits with random effects (%s) are not supported yet; the weights of the joint terms at the fitted random effects are not the Laplace objective.",
+      paste(fit$random, collapse = ", ")))
+  }
   par <- fit$fit$opt$par
   rt <- opal_rtmb(fit)
   rep <- rt$report(par)
@@ -74,6 +83,11 @@ opal_data_weights <- function(fit, cfg = NULL) {
   # Guard: a term added to the engine's objective and missing here would
   # make the shares wrong without notice.
   objective <- as.numeric(rt$fn(par))
+  if (!is.finite(total) || !is.finite(objective)) {
+    .opal_abort("weights_fit", sprintf(
+      "opal_data_weights(): the objective or its weighted terms are not finite at the fitted values (objective %s, terms %s).",
+      format(objective), format(total)))
+  }
   if (abs(total - objective) > 1e-8 * max(1, abs(objective))) {
     .opal_abort("weights_fit", sprintf(
       "opal_data_weights(): the weighted terms sum to %s, not the objective %s; the diagnostic does not know every term of this model.",

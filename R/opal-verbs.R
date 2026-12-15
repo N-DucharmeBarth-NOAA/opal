@@ -584,20 +584,17 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   when it has none, after the last `composition_dispersion` row (or at
 #'   the end of the table); `"multinomial"` removes it.
 #'
-#' The row added depends on the preset. Under the default preset, the
-#' Dirichlet-multinomial's dispersion is estimated with the default prior
-#' (lognormal, median 1, SD 2 of the log: opal 0.2.0's normal(0, 2) on log
-#' theta), the row [opal_config()] writes for its default
-#' Dirichlet-multinomial, so `weights(distribution = "multinomial")` and
-#' back restores the default model; the Dirichlet's dispersion is fixed at
-#' 1 with that prior. When the row exists already, a `distribution` sets
-#' its `estimate` by the same rule under the default preset (so a fleet
-#' switched to the Dirichlet-multinomial always has its theta estimated),
-#' keeping its value and prior; [parameter_values()] afterwards still
-#' decides. Under the legacy preset both are fixed at 1 with no
-#' prior, as opal 0.2.0's `log_lf_tau` and `log_wf_tau` (0 on the log
-#' scale, fixed by [get_map()]). Change either with `parameter_values(cfg,
-#' "length_comp_theta", target = , estimate = )` and [priors()].
+#' The row added depends on the preset. Under the default preset it is
+#' estimated with the default prior (lognormal, median 1, SD 2 of the log:
+#' opal 0.2.0's normal(0, 2) on log theta), for the Dirichlet and the
+#' Dirichlet-multinomial alike: the row [opal_config()] writes for its
+#' default Dirichlet-multinomial, so `weights(distribution = "multinomial")`
+#' and back restores the default model. Under the legacy preset it is fixed
+#' at 1 with no prior, as opal 0.2.0's `log_lf_tau` and `log_wf_tau` (0 on
+#' the log scale, fixed by [get_map()]). An existing row (a change between
+#' the two Dirichlet distributions, or the same distribution again) is kept
+#' as it is. Change it with `parameter_values(cfg, "length_comp_theta",
+#' target = , estimate = )` and [priors()].
 #'
 #' On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 #' `tails` take one value per composition component (equal across fleets);
@@ -742,31 +739,20 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       p <- cfg$parameters
       have <- p$quantity == "composition_dispersion" & p$parameter == parameter &
         !is.na(p$target) & p$target == t & p$group == group
-      # Default preset: the Dirichlet-multinomial's dispersion is estimated,
-      # the Dirichlet's fixed, whether the row is added or exists (so the
-      # result does not depend on the order of the edits); legacy: rows are
-      # added fixed and existing rows keep theirs.
-      default <- .opal_setting(cfg, "preset") == "default"
+      # One rule per preset (project lead, 2026-12-15): under the default
+      # preset every dispersion row is estimated with the default prior,
+      # under the legacy preset fixed with none. Only rows weights() adds are
+      # written; an existing row (Dirichlet <-> Dirichlet-multinomial) is
+      # kept as it is, so the user's parameter_values() edits survive.
       if (distribution == "multinomial") {
         if (any(have)) cfg$parameters <- .opal_replace_rows(p, have, p[0, , drop = FALSE])
-      } else if (any(have)) {
-        # Only `estimate` changes; the row keeps its prior (one the user
-        # removed stays removed).
-        if (default) {
-          cfg$parameters$estimate[have] <- distribution == "dirichlet_multinomial"
-          cfg$parameters$origin[have] <- "user"
-        }
-      } else {
+      } else if (!any(have)) {
         cfg$parameters <- .opal_replace_rows(
           p, rep(FALSE, nrow(p)),
           .opal_form_priors(cfg, .opal_parameter_rows(
             "composition_dispersion", parameter, 1, .opal_setting(cfg, "dt"), target = t,
             group = group, origin = "user",
-            # Default preset: the Dirichlet-multinomial's dispersion is
-            # estimated, as opal_config() writes it (#246); legacy: fixed,
-            # as 0.2.0's get_map().
-            estimate = distribution == "dirichlet_multinomial" &&
-              .opal_setting(cfg, "preset") == "default")),
+            estimate = .opal_setting(cfg, "preset") == "default")),
           .opal_last_row(p$quantity == "composition_dispersion"))
       }
     }

@@ -572,19 +572,34 @@ test_that("weights() writes the Dirichlet-multinomial dispersion as opal_config(
   expect_identical(`row.names<-`(row[columns], NULL), `row.names<-`(default_row[columns], NULL))
   expect_true(row$estimate)
   expect_identical(row$origin, "user")
-  # Dirichlet: fixed, with the prior.
+  # Dirichlet: estimated with the prior too (one rule, project lead 2026-12-15).
   dir <- rows_of(suppressMessages(weights(mn, "length_composition", distribution = "dirichlet")),
                  "length_comp_theta")
-  expect_false(dir$estimate)
+  expect_true(dir$estimate)
   expect_identical(dir$prior, "lognormal")
   # multinomial -> dirichlet -> dirichlet_multinomial: estimated again (review 3 S2).
   via <- suppressMessages(weights(weights(mn, "length_composition", distribution = "dirichlet"),
                                   "length_composition", distribution = "dirichlet_multinomial"))
   expect_true(rows_of(via, "length_comp_theta")$estimate)
-  # opal_config() -> dirichlet: fixed, as an added Dirichlet row.
+  # opal_config() -> dirichlet: the existing row is kept (estimated).
   d2 <- rows_of(suppressMessages(weights(cfg, "length_composition", distribution = "dirichlet")),
                 "length_comp_theta")
-  expect_false(d2$estimate)
+  expect_true(d2$estimate)
+  expect_identical(d2$origin, "default")
+  # A user's estimate edit survives weights() with the same distribution
+  # (review 4, S1), for both Dirichlet distributions.
+  fixed <- suppressMessages(parameter_values(cfg, "length_comp_theta", init = 5,
+                                             estimate = FALSE))
+  again <- suppressMessages(weights(fixed, "length_composition", n_cap = 500,
+                                    distribution = "dirichlet_multinomial"))
+  expect_false(rows_of(again, "length_comp_theta")$estimate)
+  expect_identical(rows_of(again, "length_comp_theta")$init, 5)
+  dir_fixed <- suppressMessages(parameter_values(
+    weights(mn, "length_composition", distribution = "dirichlet"), "length_comp_theta",
+    estimate = FALSE))
+  dir_again <- suppressMessages(weights(dir_fixed, "length_composition", lambda = 2,
+                                        distribution = "dirichlet"))
+  expect_false(rows_of(dir_again, "length_comp_theta")$estimate)
   # A prior the user removed stays removed.
   np <- suppressMessages(priors(cfg, "length_comp_theta", prior = "none"))
   np <- suppressMessages(weights(np, "length_composition", distribution = "dirichlet_multinomial"))
@@ -597,4 +612,26 @@ test_that("weights() writes the Dirichlet-multinomial dispersion as opal_config(
                   "length_comp_theta")
   expect_false(lrow$estimate)
   expect_identical(lrow$prior, "none")
+})
+
+test_that("opal_data_weights() refuses random-effect fits with a classed error (review 4, S2)", {
+  fit <- suppressWarnings(suppressMessages(opal_fit(small_opal_object(random = TRUE),
+                                                    newton_steps = 0L, check = FALSE)))
+  expect_error(opal_data_weights(fit), "random effects", class = "opal_weights_fit")
+})
+
+test_that("opal_data_weights() stops when its terms miss part of the objective (review 4, N1)", {
+  fit <- fit_example()
+  real <- opal_rtmb
+  # A report without the recruitment term: the total no longer matches.
+  local_mocked_bindings(opal_rtmb = function(x, ...) {
+    rt <- real(x, ...)
+    list(report = function(par) {
+      r <- rt$report(par)
+      r$lp_rec_w <- 0
+      r
+    }, fn = rt$fn, env = rt$env)
+  })
+  expect_error(opal_data_weights(fit), "do not know every term|not the objective",
+               class = "opal_weights_fit")
 })

@@ -7,7 +7,9 @@
 opal_data_weights(fit, cfg = NULL)
 }
 \arguments{
-\item{fit}{A fitted model: the result of \code{\link[=opal_fit]{opal_fit()}}.}
+\item{fit}{A fitted model without random effects: the result of
+\code{\link[=opal_fit]{opal_fit()}}. A fit with random effects is an error (\code{weights_fit}):
+its objective is the Laplace marginal, not the sum of the terms.}
 
 \item{cfg}{Optional: the \code{\link[=opal_config]{opal_config()}} the fit was set up from, to name
 fleets and indices; otherwise they are named by their position
