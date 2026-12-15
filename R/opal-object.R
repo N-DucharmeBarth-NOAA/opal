@@ -832,7 +832,13 @@ summary.opal_obj <- function(object, ...) {
     record <- object$validation[[scope]]
     if (is.null(record)) return("not run")
     if (!.opal_validation_current(object, scope)) return("stale")
-    if (isTRUE(record$passes)) "passed" else "failed"
+    result <- if (isTRUE(record$passes)) "passed" else "failed"
+    at_bounds <- record$metrics$at_bounds
+    if (is.data.frame(at_bounds) && nrow(at_bounds)) {
+      result <- paste0(result, " (converged at bounds: ",
+                       paste(at_bounds$parameter, collapse = ", "), ")")
+    }
+    result
   })
   structure(list(stage = .opal_obj_stage(object),
     scientific_version = object$model$scientific_version,

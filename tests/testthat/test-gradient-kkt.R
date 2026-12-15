@@ -13,8 +13,9 @@ test_that("the KKT mask drops only at-bound components with an outward gradient"
   expect_identical(out$max_gradient_kkt, 3e-3)
   expect_identical(out$kkt_masked, c("a", "b"))
 
-  # Within the tolerance of a bound counts as at the bound; beyond it does not.
-  near <- opal:::.opal_kkt_gradient(c(a = 1e-9, b = 1e-6), c(2, 1), c(0, 0), c(1, 1))
+  # Within the tolerance of a bound (1e-6 of the bound range since #288)
+  # counts as at the bound; beyond it does not.
+  near <- opal:::.opal_kkt_gradient(c(a = 1e-7, b = 2e-6), c(2, 1), c(0, 0), c(1, 1))
   expect_identical(near$kkt_masked, "a")
   expect_identical(near$max_gradient_kkt, 1)
 
@@ -48,7 +49,7 @@ test_that("opal_fit() stores the gradient at the final point", {
   expect_identical(metrics$kkt_masked, character())
 })
 
-test_that("an active bound is masked in the diagnostics and the check, which still gates on the raw gradient", {
+test_that("an active bound is masked in the diagnostics and the check, which passes at bounds (#288)", {
   base <- opal_fit(small_opal_object(), check = FALSE)
   par <- base$fit$opt$par
   bounds <- base$bounds
@@ -71,10 +72,14 @@ test_that("an active bound is masked in the diagnostics and the check, which sti
   expect_gt(record$max_gradient, tolerance)
   expect_lt(record$max_gradient_kkt, tolerance)
 
+  # Before #288 the check failed on the raw gradient; it now accepts the
+  # constrained optimum and warns.
   expect_warning(checked <- opal_check(held, gradient_tolerance = tolerance),
-                 "check failed")
+                 class = "opal_converged_at_bounds")
   metrics <- checked$validation$fit$metrics
-  expect_false(checked$validation$fit$passes)
+  expect_true(checked$validation$fit$passes)
+  expect_identical(metrics$status, "converged at bounds")
+  expect_identical(metrics$at_bounds$parameter, label)
   expect_identical(metrics$kkt_masked, label)
   expect_gt(metrics$max_gradient, tolerance)
   expect_lt(metrics$max_gradient_kkt, tolerance)

@@ -20,7 +20,8 @@ opal_check(
 
 \item{scope}{Check the fitted optimum or MCMC.}
 
-\item{gradient_tolerance}{Maximum absolute fitting gradient.}
+\item{gradient_tolerance}{Maximum absolute fitting gradient over the parameters
+not held at a bound (see Details).}
 
 \item{max_rhat}{Maximum rank-normalised R-hat.}
 
@@ -53,13 +54,29 @@ require at least two chains, finite R-hat and effective
 sample sizes within the thresholds, known sampler diagnostics, no
 divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 prevent a passing MCMC check, even if imported parameter draws are usable.
-Fit metrics also report \code{max_gradient_kkt}, the maximum absolute gradient
-over the parameters not held at a bound, and \code{kkt_masked}, the names of the
-held parameters: those within \code{1e-8} of a bound with the gradient pointing
-out of the feasible region (positive at a lower bound, negative at an upper
-bound), where the optimum satisfies the Karush-Kuhn-Tucker conditions
-although the gradient is not zero. These are reported only: the check
-still passes or fails on \code{max_gradient}.
+
+\strong{Convergence at bounds.} A parameter is held at a bound when it lies
+within a small tolerance of the bound (\code{1e-6} of the bound range, or
+\code{1e-8} of the bound's magnitude when the other bound is infinite) and its
+gradient points out of the feasible region (positive at a lower bound,
+negative at an upper bound). Such an optimum satisfies the
+Karush-Kuhn-Tucker conditions although the gradient is not zero, and, as
+SS3 does, the check accepts it: the gradient criterion uses
+\code{max_gradient_kkt}, the maximum absolute gradient over the parameters not
+held, and the positive-definite Hessian criterion uses the Hessian of those
+parameters. A parameter at a bound whose gradient points into the feasible
+region is not held, so its gradient still counts. Every other criterion
+decides as before. The metrics give \code{status} (\code{"converged"} or
+\code{"converged at bounds"}), \code{at_bounds} (a data frame of the held parameters:
+\code{parameter}, \code{value}, \code{bound}, \code{bound_value}, \code{gradient}), \code{kkt_masked}
+(their names), \code{max_gradient} (all parameters) and \code{positive_hessian_full}
+(the full Hessian). When parameters are held, the check warns (class
+\code{opal_converged_at_bounds}) that Hessian-based uncertainty and
+estimability for them are unreliable, and \code{\link[=opal_mcmc]{opal_mcmc()}} warns that their
+posteriors are truncated by the bounds. As SS3 users do, fix such a
+parameter or change its bounds: widen them (\code{opal_update(x, bounds = ...)},
+or \code{lower}/\code{upper} in \code{\link[=parameter_values]{parameter_values()}}) or fix it (map it to \code{NA}, or
+\code{parameter_values(..., estimate = FALSE)}).
 Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example \code{log_cpue_q} for an index with
 \code{lambdas$cpue = 0}), and list those cases in \code{metrics$lambda_identifiability};
