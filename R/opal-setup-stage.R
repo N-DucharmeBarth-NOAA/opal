@@ -168,7 +168,7 @@
     entry <- .opal_form(v$quantity[k], v$form[k])
     if (is.null(entry) || identical(entry$stage, "1a")) next
     id <- entry$id
-    seen[[id]] <- c(seen[[id]], list(list(what = sprintf("%s form \"%s\" (version '%s')",
+    seen[[id]] <- c(seen[[id]], list(list(what = sprintf("the %s form \"%s\" (version '%s')",
                                                          v$quantity[k], v$form[k],
                                                          v$version[k]),
                                          stage = entry$stage, title = entry$title)))
@@ -176,12 +176,12 @@
   pt <- cfg$parameters
   for (p in intersect(unique(pt$parameter), names(.opal_reserved_parameters))) {
     r <- .opal_reserved_parameters[[p]]
-    seen[[r$id]] <- c(seen[[r$id]], list(list(what = sprintf("parameter '%s'", p),
+    seen[[r$id]] <- c(seen[[r$id]], list(list(what = sprintf("the parameter '%s'", p),
                                               stage = r$stage, title = r$title)))
   }
   if (any(pt$parameter == "initial_depletion")) {
     seen$stage_initial_state <- c(seen$stage_initial_state, list(list(
-      what = "parameter 'initial_depletion'", stage = "9", title = "initial states")))
+      what = "the parameter 'initial_depletion'", stage = "9", title = "initial states")))
   }
   for (id in names(seen)) {
     items <- seen[[id]]

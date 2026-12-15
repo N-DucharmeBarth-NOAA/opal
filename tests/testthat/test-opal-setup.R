@@ -511,7 +511,7 @@ test_that("reserved parameters are stage messages, not format errors", {
   row$init <- 0.05
   row$lower <- 0
   cfg$parameters <- rbind(cfg$parameters, row)
-  expect_setup_error(cfg, "stage_catch_likelihood", "Parameter 'catch_sd'")
+  expect_setup_error(cfg, "stage_catch_likelihood", "The parameter 'catch_sd'")
 })
 
 test_that("biology vectors at length when n_len equals n_age", {
@@ -561,4 +561,43 @@ test_that("the form registry agrees with the verbs', structure and adapter lists
       }
     }
   }
+})
+
+test_that("reserved quantities, forms, outputs and step 0 reach their stage", {
+  add_version <- function(cfg, quantity, form, target = NA_character_, step = NA_integer_,
+                          version = "base") {
+    cfg$versions <- rbind(cfg$versions, data.frame(
+      quantity = quantity, version = version, form = form, basis = NA_character_,
+      deviation = "none", effect = "fixed", origin = "user"))
+    row <- cfg$version_map[1, ]
+    row$quantity <- quantity
+    row$target <- target
+    row$step <- step
+    row$version <- version
+    cfg$version_map <- rbind(cfg$version_map, row)
+    cfg
+  }
+  cfg <- add_version(opaka(), "recruitment_distribution", "shares", target = "stock")
+  expect_setup_error(cfg, "stage_area", "form \"shares\" (version 'base')")
+  fleet <- opaka()$data$fleets$fleet[1]
+  cfg <- add_version(opaka(), "retention", "logistic", target = fleet, version = "ret")
+  expect_setup_error(cfg, "stage_retention", "after April")
+  cfg <- add_version(opaka(), "ageing_error", "normal", target = fleet, version = "reader")
+  expect_setup_error(cfg, "stage_age_data", "ageing_error")
+  cfg <- opaka()
+  v <- cfg$versions$quantity == "selectivity_length" & cfg$versions$form != "none"
+  cfg$versions$form[which(v)[1]] <- "cubic_spline"
+  e <- expect_setup_error(cfg, "stage_selectivity_form", "cubic_spline")
+  cfg <- opaka()
+  cfg$outputs <- rbind(cfg$outputs, cfg$outputs[1, ])
+  n <- nrow(cfg$outputs)
+  cfg$outputs$quantity[n] <- "vulnerable_biomass"
+  cfg$outputs$target[n] <- fleet
+  expect_setup_error(cfg, "stage_outputs", "until stage 1b")
+  cfg <- opaka()
+  i <- which(cfg$version_map$quantity == "selectivity_length" & cfg$version_map$target == fleet)
+  row <- cfg$version_map[i[1], ]
+  row$step <- 0L
+  cfg$version_map <- rbind(cfg$version_map, row)
+  expect_setup_error(cfg, "stage_initial_state", "initial cycle (step 0)")
 })
