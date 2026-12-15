@@ -43,3 +43,27 @@ test_that("opal_catchability() rejects unfitted and unsupported input", {
   no_index$data$cpue_data <- no_index$data$cpue_data[0, ]
   expect_error(opal_catchability(no_index), class = "opal_catchability_no_index")
 })
+
+test_that("the centre includes hyperstability and creep", {
+  x <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                              package = "opal")))
+  r <- suppressWarnings(opal_report(x))
+  d <- x$data$cpue_data
+  p <- x$fit$parameters
+  p$log_cpue_omega <- rep(log(1.3), 2)
+  p$cpue_creep <- rep(0.01, 2)
+  out <- .opal_catchability_table(x$data, p, r)
+  for (k in 1:2) {
+    i <- which(d$index == k)
+    v <- vapply(i, function(j) {
+      n <- r$number_ysa[d$ts[j], 1, ] * r$sel_fya[d$fishery[j], d$ts[j], ]
+      if (d$units[j] == 1) n <- n * r$weight_fya_mod[d$fishery[j], d$ts[j], ]
+      sum(n) + 1e-6
+    }, numeric(1))
+    # Creep: the multiplier grows by 0.01 per row of the index, in row order.
+    adjust <- 1 + 0.01 * (seq_along(i) - 1)
+    centre <- log(mean(adjust * v^1.3))
+    expect_equal(out$centre[k], centre, tolerance = 1e-12)
+    expect_equal(out$q[k], exp(p$log_cpue_q[k] - centre), tolerance = 1e-12)
+  }
+})
