@@ -51,6 +51,10 @@ test_that("a fit converged at a bound passes with a warning naming the parameter
   expect_gt(metrics$max_gradient, 1)
   expect_lte(metrics$max_gradient_kkt, 1e-3)
   expect_output(print(checked), "Fit check: passed \\(at bounds: log_B0\\)")
+  # summary() keeps the result machine-readable: opal_grid() compares it with
+  # "passed" (Copilot, PR 292).
+  expect_identical(summary(checked)$checks$fit, "passed")
+  expect_identical(summary(checked)$at_bounds, "log_B0")
   # Fitted values are not changed by the check.
   expect_identical(checked$fit$opt, fits$at_bound$fit$opt)
 })
@@ -90,6 +94,15 @@ test_that("a fit at a bound still fails on the other criteria (#288)", {
   expect_identical(failed$validation$fit$metrics$at_bounds$parameter, "log_B0")
   expect_true("opal_converged_at_bounds" %in% warnings)
   expect_output(print(failed), "Fit check: failed \\(at bounds: log_B0\\)")
+  expect_identical(summary(failed)$checks$fit, "failed")
+  # A failed check's at-bounds warning claims no convergence (Copilot, PR 292).
+  message <- NULL
+  withCallingHandlers(opal_attach_fit(fits$bounded, opt), warning = function(w) {
+    if (inherits(w, "opal_converged_at_bounds")) message <<- conditionMessage(w)
+    invokeRestart("muffleWarning")
+  })
+  expect_match(message, "^The fit has parameters at bounds: log_B0")
+  expect_false(grepl("converged|constrained optimum", message))
 })
 
 test_that("the Hessian criterion uses the parameters not held at a bound (#288)", {
@@ -154,7 +167,8 @@ test_that("a weakly active parameter at a bound stays in the Hessian test (#288 
   checked <- suppressWarnings(opal_check(parked))
   metrics <- checked$validation$fit$metrics
   expect_true("log_B0" %in% metrics$kkt_masked)
-  expect_identical(nrow(metrics$at_bounds), 0L)
+  # Reported as at its bound (Copilot, PR 292), but kept in the Hessian test.
+  expect_identical(metrics$at_bounds$parameter, "log_B0")
   expect_false(metrics$positive_hessian)
   expect_false(checked$validation$fit$passes)
   expect_identical(metrics$status, "not converged")
@@ -183,4 +197,67 @@ test_that("opal_profile() judges conditional fits on the free parameters (#288 r
   expect_gt(table$max_gradient, 1)
   expect_lte(table$max_gradient_kkt, 1e-3)
   expect_true(table$passes)
+})
+
+test_that("a held parameter with a small outward gradient is reported and warned about (Copilot, PR 292)", {
+  fits <- quickstart_fits()
+  interior <- fits$interior
+  par <- interior$fit$opt$par
+  gradient <- as.vector(opal_rtmb(interior, fresh = TRUE)$gr(par))
+  i <- fits$i
+  bounds <- interior$bounds
+  if (gradient[i] > 0) bounds$lower[i] <- par[[i]] else bounds$upper[i] <- par[[i]]
+  parked <- opal_update(interior, parameters = interior$fit$parameters, bounds = bounds)
+  expect_warning(checked <- opal_attach_fit(parked, interior$fit$opt),
+                 class = "opal_converged_at_bounds")
+  metrics <- checked$validation$fit$metrics
+  expect_true(checked$validation$fit$passes)
+  expect_identical(metrics$status, "converged at bounds")
+  expect_identical(metrics$at_bounds$parameter, "log_B0")
+})
+
+test_that("opal_mcmc() finds parameters at bounds without a fit check (Copilot, PR 292)", {
+  skip_if_not_installed("posterior")
+  fits <- quickstart_fits()
+  # Fitted with check = FALSE: no validation record.
+  expect_null(fits$at_bound$validation$fit)
+  expect_warning(opal_mcmc(fits$at_bound, sampler = mock_opal_sampler, check = FALSE),
+                 "log_B0 at its upper bound", class = "opal_posterior_at_bounds")
+  # The same from the fitted point without a stored gradient (older fits).
+  old <- fits$at_bound
+  old$fit$diagnostics$optimisation$gradient <- NULL
+  expect_identical(opal:::.opal_fit_at_bounds(old)$parameter, "log_B0")
+  expect_identical(nrow(opal:::.opal_fit_at_bounds(fits$interior)), 0L)
+})
+
+test_that("opal_profile() also needs a finite raw gradient (Copilot, PR 292)", {
+  fits <- quickstart_fits()
+  checked <- suppressWarnings(opal_check(fits$at_bound))
+  value <- checked$fit$parameters$log_cpue_q[1]
+  # An infinite outward gradient at a bound is masked from max_gradient_kkt.
+  local_mocked_bindings(.opal_kkt_gradient = function(...) {
+    list(max_gradient = Inf, max_gradient_kkt = 0, kkt_masked = "log_B0")
+  }, .package = "opal")
+  profiled <- suppressWarnings(opal_profile(checked, "log_cpue_q", value,
+                                            fit_args = list(newton_steps = 5L)))
+  table <- opal_derived(profiled, "profile")$table
+  expect_identical(table$max_gradient, Inf)
+  expect_false(table$passes)
+})
+
+test_that("opal_grid() counts a fit converged at a bound as passing (Copilot, PR 292)", {
+  x <- small_opal_object(FALSE)
+  # log_B0's upper bound below its optimum (about 14.52).
+  bounds <- list(lower = c(log_B0 = 13), upper = c(log_B0 = 14.4))
+  parameters <- x$parameters
+  parameters$log_B0 <- 14
+  x <- opal_update(x, parameters = parameters, bounds = bounds)
+  grid <- suppressWarnings(opal_grid(x, list(base = list())))
+  expect_identical(grid$models$base$validation$fit$metrics$status, "converged at bounds")
+  expect_true(grid$summary$passes)
+  # opal_grid_mcmc() samples it rather than skipping it.
+  skip_if_not_installed("posterior")
+  sampled <- suppressWarnings(opal_grid_mcmc(grid, sampler = mock_opal_sampler, seed = 1,
+                                             chains = 2))
+  expect_false(is.null(sampled$models$base$mcmc))
 })

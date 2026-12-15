@@ -69,9 +69,8 @@ parameters, except those held with a gradient within \code{gradient_tolerance}
 whose gradient points into the feasible region is not held, so its
 gradient still counts. Every other criterion decides as before. The
 metrics give \code{status} (\code{"converged"}, \code{"converged at bounds"} or \code{"not converged"}, from the check's result), \code{at_bounds} (a data frame of the
-parameters held with a gradient above \code{gradient_tolerance}: \code{parameter},
-\code{value}, \code{bound}, \code{bound_value}, \code{gradient}), \code{kkt_masked} (the names of
-all held parameters), \code{max_gradient} (all parameters) and
+held parameters: \code{parameter}, \code{value}, \code{bound}, \code{bound_value}, \code{gradient}),
+\code{kkt_masked} (their names), \code{max_gradient} (all parameters) and
 \code{positive_hessian_full} (the full Hessian). When parameters are held, the check warns (class
 \code{opal_converged_at_bounds}) that Hessian-based uncertainty and
 estimability for them are unreliable, and \code{\link[=opal_mcmc]{opal_mcmc()}} warns that their

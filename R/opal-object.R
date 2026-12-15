@@ -832,13 +832,15 @@ summary.opal_obj <- function(object, ...) {
     record <- object$validation[[scope]]
     if (is.null(record)) return("not run")
     if (!.opal_validation_current(object, scope)) return("stale")
-    result <- if (isTRUE(record$passes)) "passed" else "failed"
-    at_bounds <- record$metrics$at_bounds
-    if (is.data.frame(at_bounds) && nrow(at_bounds)) {
-      result <- paste0(result, " (at bounds: ", .opal_at_bounds_names(at_bounds), ")")
-    }
-    result
+    if (isTRUE(record$passes)) "passed" else "failed"
   })
+  # Parameters the current fit check found at a bound (#288); printed with the
+  # check's result, which stays "passed"/"failed" for programs (opal_grid()).
+  fit_record <- object$validation$fit
+  at_bounds <- if (!is.null(fit_record) && .opal_validation_current(object, "fit") &&
+                   is.data.frame(fit_record$metrics$at_bounds)) {
+    fit_record$metrics$at_bounds$parameter
+  } else character()
   structure(list(stage = .opal_obj_stage(object),
     scientific_version = object$model$scientific_version,
     parameters = if (is.null(object$build)) NA_integer_ else length(object$build$active_names),
@@ -846,6 +848,7 @@ summary.opal_obj <- function(object, ...) {
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
+    at_bounds = at_bounds,
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
     class = c("summary.opal_obj", "list"))
@@ -857,7 +860,12 @@ print.summary.opal_obj <- function(x, ...) {
   cat("<opal_obj> ", x$stage, "\n", sep = "")
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
-  cat("Fit check:", x$checks$fit, " | MCMC check:", x$checks$mcmc, "\n")
+  fit <- x$checks$fit
+  if (length(x$at_bounds)) {
+    fit <- paste0(fit, " (at bounds: ",
+                  .opal_at_bounds_names(data.frame(parameter = x$at_bounds)), ")")
+  }
+  cat("Fit check:", fit, " | MCMC check:", x$checks$mcmc, "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
     cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")

@@ -91,8 +91,9 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       data.frame(value = values[i], objective = candidate$fit$opt$objective,
         delta = candidate$fit$opt$objective - x$fit$opt$objective,
         max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
-        passes = candidate$fit$opt$convergence == 0 && is.finite(kkt$max_gradient_kkt) &&
-          kkt$max_gradient_kkt <= 1e-3 && biology$passes, error = NA_character_)
+        passes = candidate$fit$opt$convergence == 0 && is.finite(kkt$max_gradient) &&
+          is.finite(kkt$max_gradient_kkt) && kkt$max_gradient_kkt <= 1e-3 &&
+          biology$passes, error = NA_character_)
     }, error = function(e) data.frame(value = values[i], objective = NA_real_, delta = NA_real_,
       max_gradient = NA_real_, max_gradient_kkt = NA_real_, passes = FALSE,
       error = conditionMessage(e)))
