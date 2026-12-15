@@ -33,10 +33,6 @@ The list form is the one of opal 0.2.0's engine, keyed by its
 parameter names (\code{log_B0}, \code{par_sel}, ...). A form keyed by the
 parameters table's columns follows with the stage 1b engine, whose
 parameters have no 0.2.0 names.
-
-\code{log_cpue_q} is the centred q of opal 0.2.0's engine; the table holds
-the uncentred q, so it is converted at the fit's parameters (the
-configuration's other starting values filling any the list lacks).
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

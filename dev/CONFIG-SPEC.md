@@ -768,9 +768,8 @@ values #246 derives from the data take `"data"`):
 | per step | `recruitment_deviation` / `recruitment_deviation` | index = step | 0 | TRUE |
 | | `recruitment_deviation` / `recruitment_bias_adjustment` | index = step | 1 | FALSE |
 
-Bounds as above (catchability 0.001-10, deviations -5 to 5). The
-catchability start 1 and its bounds are structural placeholders in the
-uncentred unit (section 5.12); #246 derives the start from the data.
+Bounds as above (catchability 0.001-10, deviations -5 to 5), in the
+centred unit of stage 1a (section 5.12).
 `index_extra_sd` 0 (no added variance) is its lower bound and `-Inf` on the
 engine scale: an estimated element needs a positive `init` (`opal_setup()`
 rejects a non-finite engine start, #243). Composition dispersion rows
@@ -866,7 +865,7 @@ element's `index` is the model length bin.
 | | `initial_deviation` | log-scale deviation | unchanged (`init_rdev_a`) |
 | | `initial_bias_adjustment` | proportion | unchanged (`init_bias_adj_a`) |
 | | `initial_depletion` | proportion of unfished | `log` (stage 9) |
-| `catchability` | `catchability` | uncentred q: the index's prediction is q times its vulnerable quantity (biomass in `mass_units` x `count_units`, or numbers in `count_units`; #285, D5) | `log` of the centred q (`log_cpue_q`; below) |
+| `catchability` | `catchability` | stage 1a: q relative to the index's centred prediction (0.2.0 centres log predictions per index); from stage 1b, the uncentred q (below) | `log` (`log_cpue_q`) |
 | `index_observation` | `index_creep` | increment of the multiplier per row of the index, in time order (0.2.0) | unchanged (`cpue_creep`) |
 | | `index_extra_sd` | SD added in quadrature to `sd_log` (0 = none) | `log` (`log_cpue_tau`; 0 -> `-Inf`) |
 | | `index_hyperstability` | exponent on vulnerable numbers | `log` (`log_cpue_omega`) |
@@ -890,40 +889,27 @@ element's `index` is the model length bin.
 | `survival` | `survival_deviation`, `survival_deviation_sd` | log-scale deviation on numbers at age; SD | not scheduled |
 | `movement` | `movement` | annual rate | per step (stage 11b) |
 
-**Catchability on the 0.2.0 engine** (#285, D5). 0.2.0 centres each
-index's log predictions (`get_cpue_like()`): `log pred_i = log(adjust_i) +
-omega log(sum_n_i) - centre + log_cpue_q` with `centre = log(mean_i(adjust_i
-sum_n_i^omega))` over the index's rows, so `log_cpue_q = log(q) + centre`.
-The centre depends on every parameter but q, so the conversion holds at one
-parameter vector, not as a constant. The table's unit does not change when
-the engine stops centring (stage 1b); the conversion is the adapter's
-(`.opal_catchability_centre()`, `.opal_catchability_rescale()` in
-`R/opal-catchability-unit.R`, removed with it):
+**Catchability unit** (#285, reservation D5, narrowed by the project
+lead). 0.2.0 centres each index's log predictions (`get_cpue_like()`):
+`log pred_i = log(adjust_i) + omega log(sum_n_i) - centre + log_cpue_q`,
+with `centre = log(mean_i(adjust_i sum_n_i^omega))` over the index's rows.
+The centre depends on every parameter but q, so no constant converts
+between the centred and the uncentred q.
 
-* the adapter centres `init`, the bounds and a lognormal prior's median of
-  each `catchability` row by the centre of the first 0.2.0 index that uses
-  its version, computed from one report of the 0.2.0 model at the adapter's
-  own start values (every element fixed). A fixed q is therefore fixed in
-  the centred unit at that conversion, and a version shared by several
-  indices is one centred q (0.2.0's mirror), converted at the first index's
-  centre;
-* `opal_from_legacy()` stores the uncentred q: the source's `log_cpue_q`,
-  bounds and prior median shifted by each index's centre at the source's
-  parameters. The legacy record restores the source's values while the
-  rows are unchanged (section 8.4), so the identity round trip does not
-  depend on the conversion; the recompute path matches to `all.equal()`;
-* `init_from()` uncentres a fit's `log_cpue_q` at the fit's parameters.
-
-The bounds and the prior median are converted at the same vector as
-`init`, and are exact only there: during fitting the centre moves with the
-other parameters, so the engine's bounds and prior act on the centred q
-as converted at the start values. A stored or reported q (`init_from()`;
-later, outputs) is uncentred at the fitted vector, never at the start
-vector. The record path (unchanged rows) does not run the conversion.
-
-Where the model cannot be evaluated at those values (a non-finite centre:
-`wcpo_bet`'s bundled start values give negative numbers at age and a NaN
-objective), q is not converted, in either direction.
+* Stage 1a stores q in the engine's unit: relative to the index's centred
+  prediction. `opal_config()`, `opal_from_legacy()`, the adapter and
+  `init_from()` read and write it unchanged.
+* Stage 1b, which removes centring from the engine, makes the stored unit
+  the uncentred q (the index's prediction is q times its vulnerable
+  biomass, in `mass_units` x `count_units`, or numbers, in `count_units`).
+  That is a change of what a value means, so it increments
+  `config_format` (section 5.2), and the migration converts a stage 1a
+  configuration's q at its starting values (`log q = log_cpue_q -
+  centre`), with a message.
+* After a fit, the uncentred q of each index is available in stage 1a
+  without an engine change: `log q = log_cpue_q - centre`, the centre from
+  the fit's reported quantities (see the post-fit accessor that reports
+  it).
 
 Selectivity stays in engine slots in stage 1a: its conversion to SS3-style
 terms (`convert_ss3_selex_to_rtmb()`) is not elementwise, not injective
@@ -1218,7 +1204,7 @@ between seasons.
 | Index rows | at the step of `ts` and the month `cpue_data$month` when it lies in that step's months, else the step's first month (`legacy_month_outside_step`); in source order |
 | Composition rows | `count = obs_in * n * var_adjust` (the effective counts: 0.2.0 does not store the cap, so `n_cap` is NA on import), at the sample's step, month = the step's first month; two samples of one fleet and type in one step are an error (`legacy_sample_collision`; none in the bundled models) |
 | `lambdas$cpue` of 0 | `lambda = 0`, `use = TRUE` |
-| Parameter values | `init`, bounds and priors converted to table units (section 5.12; catchability uncentred at the source's parameters, which must then be the model's full list, `legacy_argument`); priors: normal on a `log_` parameter → `"lognormal"` (median `exp(par1)` converted, SD `par2`), normal on an untransformed parameter → `"normal"`; per-entry `lambda` → `prior_lambda` |
+| Parameter values | `init`, bounds and priors converted to table units (section 5.12); priors: normal on a `log_` parameter → `"lognormal"` (median `exp(par1)` converted, SD `par2`), normal on an untransformed parameter → `"normal"`; per-entry `lambda` → `prior_lambda` |
 | Map | absent parameter: `estimate = TRUE`, `share = NA`; NA level: `estimate = FALSE`; level: `estimate = TRUE`, `share` = the level's label (0.2.0 mirrors, e.g. `io_yft` fleets 15-16 sharing fleet 14's selectivity levels, stay shared; rewriting them as `by_mirror()` is a user choice) |
 | Bounds | source bounds, else `get_bounds()`'s rules (section 5.9) |
 | Phases | cumulative form → `parameters.phase`; phase-set form → `phases` table |
@@ -1458,10 +1444,7 @@ Known exceptions of the recompute path (checked against the installed
 
 Parameter lists: with selectivity in engine slots, every conversion of
 section 5.12 round-trips bit-for-bit for the four models, so the parameter
-list and map have no recompute exception, except `log_cpue_q`: the table
-holds the uncentred q (#285, D5), centred again at the start values, which
-matches the source to `all.equal()` (relative 1e-12), and its bounds are
-recognised as 0.2.0's within that tolerance.
+list and map have no recompute exception.
 
 ## 9. Setup-message catalogue
 

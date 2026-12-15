@@ -73,12 +73,6 @@ years; see \link{opal_config_parameters}); the map becomes \code{estimate} and
 \code{NULL}), the phases \code{phase} (or the \code{phases} table for the explicit form),
 and the random effects \code{random}. Composition counts are the effective
 sample sizes times the proportions (\code{count = obs * n * var_adjust}).
-Catchability is stored as the uncentred q (the index's prediction is q
-times its vulnerable quantity): opal 0.2.0's centred \code{log_cpue_q}, its
-bounds and prior median are converted at the source's parameters, so
-\code{parameters} must then be the model's full list (one evaluation of the
-model). The conversion of the bounds and the prior median is exact at
-those parameters only: the centre moves with the other parameters.
 
 The object also keeps an internal record (\code{legacy}) of what the tables
 do not hold, such as the storage modes of the 0.2.0 lists, so the lists

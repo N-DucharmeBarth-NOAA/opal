@@ -291,16 +291,8 @@
 #' `"data"`, `"preset"` or `"user"`; informational, as in `cfg$timing`).
 #'
 #' **Units.** Natural mortality, growth rates and initial fishing mortality
-#' are annual; reference ages are in years; catchability is the uncentred q
-#' (the index's prediction is q times its vulnerable biomass or numbers, in
-#' the model's units); recruitment deviations are on the log scale. This
-#' version's engine centres each index's predictions (as opal 0.2.0), so q,
-#' its bounds and prior are converted to the centred q at the starting
-#' values when the model is built, and a fixed q is fixed in that centred
-#' unit. The conversion is exact only at the starting values: the centre
-#' moves with the other parameters during fitting, so the bounds and the
-#' prior median act on the centred q as converted there. A fitted q is
-#' converted back at the fitted values ([init_from()]).
+#' are annual; reference ages are in years; catchability is relative to the
+#' index's centred prediction; recruitment deviations are on the log scale.
 #' A log-transformed parameter takes a `"lognormal"` prior on its value
 #' (a normal prior on the estimation scale).
 #'
