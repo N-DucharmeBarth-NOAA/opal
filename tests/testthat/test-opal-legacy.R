@@ -225,10 +225,13 @@ test_that("opal_config(preset = 'legacy') writes the import's structure", {
                                  NULL))
   expect_identical(pre$version_map, `row.names<-`(cfg$version_map[!is.na(cfg$version_map$target), ],
                                                   NULL))
-  expect_true(all(pre$parameters$origin == "preset"))
+  # Rows written as defaults are the preset's; values derived from the data
+  # (catchability, selectivity starts; #246) keep "data".
+  expect_true(all(pre$parameters$origin %in% c("preset", "data")))
+  expect_false(any(pre$parameters$origin == "default"))
   expect_true(all(pre$likelihood$origin == "preset"))
   def <- suppressMessages(suppressWarnings(opal_config(cfg$data, dt = 0.25)))
-  expect_true(all(def$parameters$origin == "default"))
+  expect_true(all(def$parameters$origin %in% c("default", "data")))
 })
 
 test_that("an index with seasonal catchability versions is written as separate indices (U1)", {
@@ -448,7 +451,11 @@ test_that("verbs keep the legacy record, and their edits reach the adapter", {
   expect_message(out <- .opal_adapter(edited), "Parameters changed",
                  class = "opal_setup_legacy_recomputed")
   expect_identical(out$data$sel_type_f[2], 2)
-  expect_identical(out$parameters$par_sel[2, ], c(0, 0, 0, 0, -9, -9))
+  # The double normal starts from the fleet's compositions (#246); slots 5-6 at -9.
+  p <- edited$parameters
+  expect_identical(out$parameters$par_sel[2, ],
+                   p$init[p$quantity == "selectivity_length" & p$version %in% fleets[2]])
+  expect_identical(out$parameters$par_sel[2, 5:6], c(-9, -9))
   m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
   expect_false(anyNA(m[2, 1:4]))
   expect_true(all(is.na(m[2, 5:6])))

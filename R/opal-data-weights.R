@@ -26,13 +26,19 @@
 #'   proportions): effective n = n (1 + theta) / (n + theta), at most
 #'   `1 + theta`;
 #' * Dirichlet (concentration n x theta x the predicted proportions):
-#'   effective n = n x theta.
+#'   effective n = n x theta + 1.
 #'
-#' `theta_at_bound` is `TRUE` when log theta is at 0.2.0's bound (-9 or 9):
+#' `theta_at_bound` is `TRUE` when log theta is at a bound of the fit (the
+#' dispersion rows' `lower` and `upper`; 0.2.0's -9 and 9 by default):
 #' at the upper bound the data are no more dispersed than the multinomial
 #' (effective n is n), at the lower bound each sample counts as about one
-#' fish. Recruitment, prior and penalty terms are rows of their own. The
-#' shares are of the objective, the sum of the weighted terms (invariant 6).
+#' fish. Only the samples the likelihood uses are counted (not those of a
+#' fleet whose catch is a removal, nor those with no fish: under the
+#' Dirichlet-multinomial, an integer n of 0), and `input_n` is the integer
+#' n under the Dirichlet-multinomial, as it uses. Recruitment, initial
+#' recruitment, prior and penalty terms are rows of their own. Every term is
+#' weighted (its likelihood weight, `lambda`), and the shares are of the
+#' objective, the sum of the weighted terms (invariant 6).
 #'
 #' @param fit A fitted model: the result of [opal_fit()].
 #' @param cfg Optional: the [opal_config()] the fit was set up from, to name
@@ -60,8 +66,12 @@ opal_data_weights <- function(fit, cfg = NULL) {
   rep <- rt$report(par)
   pars <- rt$env$parList(par)
   d <- fit$data
-  total <- sum(vapply(c("lp_prior", "lp_penalty", "lp_rec", "lp_cpue_w", "lp_lf_w", "lp_wf_w"),
-                      function(n) sum(as.numeric(rep[[n]] %||% 0)), numeric(1)))
+  # The objective is the sum of the seven weighted terms (R/model.R;
+  # invariant 6).
+  weighted <- c("lp_prior_w", "lp_penalty_w", "lp_rec_w", "lp_init_rec_w", "lp_cpue_w",
+                "lp_lf_w", "lp_wf_w")
+  total <- sum(vapply(weighted, function(n) sum(as.numeric(rep[[n]] %||% 0)), numeric(1)))
+  bound_of <- .opal_dispersion_bounds(fit, par)
   fleets <- if (!is.null(cfg)) cfg$data$fleets$fleet else NULL
   indices <- if (!is.null(cfg)) unique(cfg$data$indices$index) else NULL
   fleet_name <- function(f) if (!is.null(fleets) && f <= length(fleets)) fleets[f] else
@@ -93,28 +103,39 @@ opal_data_weights <- function(fit, cfg = NULL) {
     switch_ <- d[[paste0(type, "_switch")]]
     if (!length(lp) || is.null(switch_) || switch_ == 0) next
     # Per sample: its fleet and input n, from the per-fleet lists that every
-    # prepared data list has (prep_lf_data(), prep_wf_data()).
+    # prepared data list has (prep_lf_data(), prep_wf_data()). The
+    # Dirichlet-multinomial uses the integer n.
     ff <- d[[paste0(type, "_fishery_f")]]
     nfi <- d[[paste0(type, "_n_fi")]]
     if (!length(ff) || length(nfi) != length(ff)) next
     fishery <- rep(ff, lengths(nfi))
     n <- as.numeric(unlist(nfi, use.names = FALSE))
     if (length(lp) != length(n)) next
+    n_int <- d[[paste0(type, "_n_int_fi")]]
+    n_int <- if (length(n_int) == length(ff)) as.numeric(unlist(n_int, use.names = FALSE)) else
+      floor(n + 0.5)
+    if (switch_ == 3L) n <- n_int
+    # Samples the likelihood uses (likelihoods.R): fleets that are not
+    # removals, with a positive n.
+    removal <- d$removal_switch_f
+    included <- (if (is.null(removal)) TRUE else removal[fishery] == 0) & n > 0
     tau <- pars[[paste0("log_", type, "_tau")]]
     distribution <- c("multinomial", "dirichlet", "dirichlet_multinomial")[switch_]
     component <- if (type == "lf") "length_composition" else "weight_composition"
     for (f in sort(unique(fishery))) {
-      k <- fishery == f
+      k <- fishery == f & included
+      if (!any(k)) next
       theta <- if (switch_ > 1L && length(tau) >= f) exp(tau[f]) else NA_real_
-      neff <- switch(distribution, multinomial = n[k], dirichlet = n[k] * theta,
+      neff <- switch(distribution, multinomial = n[k], dirichlet = n[k] * theta + 1,
                      dirichlet_multinomial = n[k] * (1 + theta) / (n[k] + theta))
       out[[length(out) + 1L]] <- row(
         component, fleet_name(f), sum(k), sum(lp[k]), distribution,
         input_n = stats::median(n[k]), effective_n = stats::median(neff), theta = theta,
-        at_bound = if (is.na(theta)) NA else abs(log(theta)) >= 9 - 1e-6)
+        at_bound = if (is.na(theta)) NA else bound_of(paste0("log_", type, "_tau"), f, log(theta)))
     }
   }
-  terms <- c(recruitment = "lp_rec", prior = "lp_prior", penalty = "lp_penalty")
+  terms <- c(recruitment = "lp_rec_w", initial_recruitment = "lp_init_rec_w",
+             prior = "lp_prior_w", penalty = "lp_penalty_w")
   for (component in names(terms)) {
     value <- as.numeric(rep[[terms[[component]]]] %||% 0)
     out[[length(out) + 1L]] <- row(component, NA_character_, length(value), sum(value))
@@ -122,6 +143,24 @@ opal_data_weights <- function(fit, cfg = NULL) {
   out <- do.call(rbind, out)
   row.names(out) <- NULL
   structure(out, class = c("opal_data_weights", "data.frame"), objective = total)
+}
+
+# A function(name, f, value) telling whether element f of the 0.2.0 vector
+# `name` (log_lf_tau, log_wf_tau) is at a bound of the fit: the fit's
+# bounds of its active element (names "name[k]" in active order; the map's
+# level for f), within 1e-6. A fixed element is at no bound (FALSE).
+.opal_dispersion_bounds <- function(fit, par) {
+  lower <- fit$bounds$lower
+  upper <- fit$bounds$upper
+  function(name, f, value) {
+    m <- fit$map[[name]]
+    k <- if (is.null(m)) f else as.integer(m)[f]
+    if (is.na(k)) return(FALSE)
+    key <- paste0(name, "[", k, "]")
+    lo <- if (!is.null(names(lower)) && key %in% names(lower)) lower[[key]] else -Inf
+    hi <- if (!is.null(names(upper)) && key %in% names(upper)) upper[[key]] else Inf
+    value <= lo + 1e-6 || value >= hi - 1e-6
+  }
 }
 
 #' @export

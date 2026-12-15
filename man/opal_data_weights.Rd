@@ -40,14 +40,20 @@ its share, the median input sample size \code{n} (after \code{var_adjust} and
 proportions): effective n = n (1 + theta) / (n + theta), at most
 \code{1 + theta};
 \item Dirichlet (concentration n x theta x the predicted proportions):
-effective n = n x theta.
+effective n = n x theta + 1.
 }
 
-\code{theta_at_bound} is \code{TRUE} when log theta is at 0.2.0's bound (-9 or 9):
+\code{theta_at_bound} is \code{TRUE} when log theta is at a bound of the fit (the
+dispersion rows' \code{lower} and \code{upper}; 0.2.0's -9 and 9 by default):
 at the upper bound the data are no more dispersed than the multinomial
 (effective n is n), at the lower bound each sample counts as about one
-fish. Recruitment, prior and penalty terms are rows of their own. The
-shares are of the objective, the sum of the weighted terms (invariant 6).
+fish. Only the samples the likelihood uses are counted (not those of a
+fleet whose catch is a removal, nor those with no fish: under the
+Dirichlet-multinomial, an integer n of 0), and \code{input_n} is the integer
+n under the Dirichlet-multinomial, as it uses. Recruitment, initial
+recruitment, prior and penalty terms are rows of their own. Every term is
+weighted (its likelihood weight, \code{lambda}), and the shares are of the
+objective, the sum of the weighted terms (invariant 6).
 }
 \examples{
 \donttest{

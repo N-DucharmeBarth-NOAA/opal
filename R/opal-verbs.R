@@ -580,18 +580,20 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' * `parameters`: a composition `distribution` that needs a dispersion
 #'   parameter (`"dirichlet"`, `"dirichlet_multinomial"`) adds the fleet's
 #'   `composition_dispersion` row (`length_comp_theta` or
-#'   `weight_comp_theta`, `target` the fleet, the row's `group`, `init` 1,
-#'   fixed) when it has none, after the last `composition_dispersion` row
-#'   (or at the end of the table); `"multinomial"` removes it.
+#'   `weight_comp_theta`, `target` the fleet, the row's `group`, `init` 1)
+#'   when it has none, after the last `composition_dispersion` row (or at
+#'   the end of the table); `"multinomial"` removes it.
 #'
-#' Under the default preset the dispersion row added gets the default prior
+#' The row added depends on the preset. Under the default preset, the
+#' Dirichlet-multinomial's dispersion is estimated with the default prior
 #' (lognormal, median 1, SD 2 of the log: opal 0.2.0's normal(0, 2) on log
-#' theta), as the rows [opal_config()] writes for its default
-#' Dirichlet-multinomial.
-#' The dispersion parameter is fixed at 1 by default, as opal 0.2.0's
-#' `log_lf_tau` and `log_wf_tau` (0 on the log scale, fixed by [get_map()]);
-#' estimate it with `parameter_values(cfg, "length_comp_theta", target = ,
-#' estimate = TRUE)`.
+#' theta), the row [opal_config()] writes for its default
+#' Dirichlet-multinomial, so `weights(distribution = "multinomial")` and
+#' back restores the default model; the Dirichlet's dispersion is fixed at
+#' 1 with that prior. Under the legacy preset both are fixed at 1 with no
+#' prior, as opal 0.2.0's `log_lf_tau` and `log_wf_tau` (0 on the log
+#' scale, fixed by [get_map()]). Change either with `parameter_values(cfg,
+#' "length_comp_theta", target = , estimate = )` and [priors()].
 #'
 #' On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 #' `tails` take one value per composition component (equal across fleets);
@@ -743,7 +745,12 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
           p, rep(FALSE, nrow(p)),
           .opal_form_priors(cfg, .opal_parameter_rows(
             "composition_dispersion", parameter, 1, .opal_setting(cfg, "dt"), target = t,
-            group = group, origin = "user")),
+            group = group, origin = "user",
+            # Default preset: the Dirichlet-multinomial's dispersion is
+            # estimated, as opal_config() writes it (#246); legacy: fixed,
+            # as 0.2.0's get_map().
+            estimate = distribution == "dirichlet_multinomial" &&
+              .opal_setting(cfg, "preset") == "default")),
           .opal_last_row(p$quantity == "composition_dispersion"))
       }
     }

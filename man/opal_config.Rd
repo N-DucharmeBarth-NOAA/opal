@@ -31,10 +31,11 @@ uses the method this version of the engine runs (\code{"harvest_rate"}), with
 a message.}
 
 \item{preset}{\code{"default"} or \code{"legacy"} (opal 0.2.0's structure), recorded
-as the \code{preset} setting. In this version both write the same tables,
-except that rows written as defaults have \code{origin} \code{"preset"} under the
-legacy preset. \code{\link[=opal_from_legacy]{opal_from_legacy()}} imports an opal 0.2.0 model with
-this preset.}
+as the \code{preset} setting. Both write the same structure tables. The
+default preset also writes the Dirichlet-multinomial for compositions,
+with an estimated dispersion per fleet, and default priors; the legacy
+preset keeps opal 0.2.0's multinomial without default priors, and gives
+the rows written as defaults origin \code{"preset"}.}
 
 \item{biology}{The biological inputs of a new stock, from \code{\link[=biology]{biology()}}:
 written as rows (growth, natural mortality, maturity, length-weight,
@@ -180,5 +181,5 @@ head(cfg$timing)
 identical(opal_config(cfg), cfg)
 }
 \seealso{
-\code{\link[=opal_data]{opal_data()}}, \link{opal_config_parameters}, \link{opal_config_likelihood}, \code{\link[=opal_from_legacy]{opal_from_legacy()}}
+\code{\link[=opal_data]{opal_data()}}, \link{opal_config_parameters}, \link{opal_config_likelihood}
 }

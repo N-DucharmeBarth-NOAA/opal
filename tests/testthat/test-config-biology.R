@@ -461,6 +461,7 @@ test_that("the default preset uses the Dirichlet-multinomial for compositions", 
                                  distribution = "dirichlet_multinomial"))
   th <- rows_of(dm, "length_comp_theta")
   expect_identical(c(th$prior, th$prior_par2), c("lognormal", "2"))
+  expect_true(th$estimate)
 })
 
 test_that("opal_data_weights() reports each data set's weight in a fit", {
@@ -483,4 +484,81 @@ test_that("opal_data_weights() reports each data set's weight in a fit", {
   expect_identical(lf$input_n, c(120, 120))
   expect_true(all(w$sd_log[w$component == "index"] > 0))
   expect_output(print(w), "Data weights")
+})
+
+# Second review (#246, 2026-12-15) ------------------------------------------------------
+
+fit_example <- function(family = "Dirichlet-multinomial", edit = function(x) x) {
+  inputs <- edit(opal_example_inputs(family))
+  map <- inputs$map
+  map$log_lf_tau <- NULL
+  obj <- opal_obj(inputs$data, inputs$parameters, map)
+  suppressWarnings(suppressMessages(opal_fit(obj, newton_steps = 2L, check = FALSE)))
+}
+
+test_that("opal_data_weights() sums the weighted terms, initial recruitment included (S1)", {
+  fit <- fit_example(edit = function(x) {
+    x$parameters$init_rdev_a <- rep(0, x$data$n_age)
+    x$data$lambdas <- list(rec = 2, prior = 0.5)
+    x
+  })
+  w <- opal_data_weights(fit)
+  expect_equal(sum(w$nll), fit$fit$opt$objective, tolerance = 1e-10)
+  expect_equal(attr(w, "objective"), fit$fit$opt$objective, tolerance = 1e-10)
+  expect_identical(w$component[is.na(w$target)],
+                   c("recruitment", "initial_recruitment", "prior", "penalty"))
+  rep <- opal_rtmb(fit)$report(fit$fit$opt$par)
+  expect_equal(w$nll[w$component == "initial_recruitment"], rep$lp_init_rec_w)
+  expect_equal(w$nll[w$component == "recruitment"], rep$lp_rec_w)
+  expect_equal(w$nll[w$component == "prior"], rep$lp_prior_w)
+})
+
+test_that("opal_data_weights() counts only the samples the likelihood uses (N4) and reads the Dirichlet's effective n (N2)", {
+  fit <- fit_example(edit = function(x) {
+    x$data$removal_switch_f <- c(0L, 1L)
+    x
+  })
+  w <- opal_data_weights(fit)
+  expect_identical(w$target[w$component == "length_composition"], "fleet_1")
+  fit <- fit_example("Dirichlet")
+  w <- opal_data_weights(fit)
+  lf <- w[w$component == "length_composition", ]
+  expect_identical(unique(lf$distribution), "dirichlet")
+  expect_equal(lf$effective_n, 120 * lf$theta + 1)
+})
+
+test_that("the dispersion at-bound flag reads the fit's bounds (N1)", {
+  fake <- list(bounds = list(lower = c("log_lf_tau[1]" = -1), upper = c("log_lf_tau[1]" = 1)),
+               map = list(log_lf_tau = factor(c(NA, 1))))
+  at <- .opal_dispersion_bounds(fake, NULL)
+  expect_true(at("log_lf_tau", 2, 1))
+  expect_true(at("log_lf_tau", 2, -1))
+  expect_false(at("log_lf_tau", 2, 0))
+  expect_false(at("log_lf_tau", 1, 9))
+})
+
+test_that("weights() writes the Dirichlet-multinomial dispersion as opal_config() does, per preset (S2)", {
+  cfg <- config_quiet()
+  default_row <- rows_of(cfg, "length_comp_theta")
+  mn <- suppressMessages(weights(cfg, "length_composition", distribution = "multinomial"))
+  back <- suppressMessages(weights(mn, "length_composition",
+                                   distribution = "dirichlet_multinomial"))
+  row <- rows_of(back, "length_comp_theta")
+  columns <- setdiff(names(row), "origin")
+  expect_identical(`row.names<-`(row[columns], NULL), `row.names<-`(default_row[columns], NULL))
+  expect_true(row$estimate)
+  expect_identical(row$origin, "user")
+  # Dirichlet: fixed, with the prior.
+  dir <- rows_of(suppressMessages(weights(mn, "length_composition", distribution = "dirichlet")),
+                 "length_comp_theta")
+  expect_false(dir$estimate)
+  expect_identical(dir$prior, "lognormal")
+  # Legacy preset: fixed, no prior.
+  leg <- suppressMessages(opal_config(bio_data(), dt = 1, catch_method = "harvest_rate",
+                                      preset = "legacy"))
+  lrow <- rows_of(suppressMessages(weights(leg, "length_composition",
+                                           distribution = "dirichlet_multinomial")),
+                  "length_comp_theta")
+  expect_false(lrow$estimate)
+  expect_identical(lrow$prior, "none")
 })

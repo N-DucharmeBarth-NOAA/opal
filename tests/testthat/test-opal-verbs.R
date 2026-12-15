@@ -212,6 +212,8 @@ test_that("weights() equals the direct edit, with dispersion rows for Dirichlet"
   theta$prior <- "lognormal"
   theta$prior_par1 <- 1
   theta$prior_par2 <- 2
+  # Estimated, as opal_config() writes it under the default preset (#246).
+  theta$estimate <- TRUE
   expected$parameters <- reset(rbind(expected$parameters, theta))
   expect_identical(out, expected)
   # Back to multinomial removes the dispersion row.
