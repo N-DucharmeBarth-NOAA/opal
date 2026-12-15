@@ -97,9 +97,7 @@ test_that("one phase reports every stage a configuration needs", {
 
 test_that("setup_config_format: a configuration from a newer opal", {
   cfg <- opaka()
-  cfg$settings <- rbind(cfg$settings, data.frame(setting = "config_format",
-                                                 target = NA_character_,
-                                                 value = I(list(99L))))
+  cfg$settings$value[[which(cfg$settings$setting == "config_format")]] <- 99L
   expect_setup_error(cfg, "setup_config_format", "format 99")
 })
 
@@ -530,4 +528,37 @@ test_that("setup_catch_shares: pulses of a fleet and step sum to 1", {
   k <- which(cfg$timing$process == "catch")[1]
   cfg$timing$share[k] <- 0.7
   expect_setup_error(cfg, "setup_catch_shares", "sum to 0.7")
+})
+
+test_that("the form registry agrees with the verbs', structure and adapter lists", {
+  for (form in names(.opal_selectivity_forms)) {
+    for (q in c("selectivity_length", "selectivity_age")) {
+      entry <- .opal_form(q, form)
+      expect_identical(entry$estimate, .opal_selectivity_forms[[form]]$estimate, info = form)
+      expect_identical(entry$slots, length(.opal_selectivity_forms[[form]]$init), info = form)
+      expect_identical(entry$stage, "1a")
+    }
+  }
+  for (q in names(.opal_form_parameters)) {
+    for (form in names(.opal_form_parameters[[q]])) {
+      expect_true(all(.opal_form_parameters[[q]][[form]] %in% .opal_form(q, form)$parameters),
+                  info = paste(q, form))
+    }
+  }
+  for (form in .opal_legacy_sel_forms) {
+    expect_identical(.opal_form("selectivity_length", form)$stage, "1a")
+  }
+  for (q in names(.opal_quantities)) {
+    expect_true(all(.opal_quantities[[q]]$forms %in% .opal_form_names(q)), info = q)
+    expect_identical(unname(.opal_form_targets[q]), as.character(.opal_quantities[[q]]$target),
+                     info = q)
+  }
+  # Every parameter a 1a form names is in the parameter registry.
+  for (q in names(.opal_forms)) {
+    for (form in names(.opal_forms[[q]])) {
+      for (p in .opal_forms[[q]][[form]]$parameters) {
+        expect_false(is.null(.opal_setup_parameter_spec(p)), info = paste(q, form, p))
+      }
+    }
+  }
 })
