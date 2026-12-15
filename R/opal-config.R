@@ -23,8 +23,8 @@
              origin = "chr"),
   versions = c(quantity = "chr", version = "chr", form = "chr", basis = "chr",
                deviation = "chr", effect = "chr", origin = "chr"),
-  version_map = c(quantity = "chr", target = "chr", step = "int", group = "chr",
-                  version = "chr", origin = "chr"),
+  version_map = c(quantity = "chr", target = "chr", step = "int", month = "int",
+                  group = "chr", version = "chr", origin = "chr"),
   recruitment = c(pool = "chr", delay = "int", fraction = "dbl", group = "chr",
                   share = "dbl", deviations = "chr", origin = "chr"),
   spawning = c(group = "chr", pool = "chr", output = "chr", share = "dbl", origin = "chr"),
@@ -37,7 +37,8 @@
                  distribution = "chr", var_adjust = "dbl", n_cap = "dbl",
                  add_to_comp = "dbl", min_size = "dbl", max_size = "dbl", tails = "chr",
                  form = "chr", length_time = "chr", origin = "chr"),
-  outputs = c(quantity = "chr", adreport = "lgl", by_partition = "lgl", origin = "chr"),
+  outputs = c(quantity = "chr", target = "chr", age_lower = "dbl", age_upper = "dbl",
+              adreport = "lgl", by_partition = "lgl", origin = "chr"),
   phases = c(phase = "int", quantity = "chr", parameter = "chr", version = "chr",
              target = "chr", group = "chr", index = "int", free = "lgl"))
 
@@ -47,8 +48,10 @@
 # data have length compositions or the grid is given, else from growth by
 # #246), n_age (#246) and the weight grid (legacy preset, #242).
 # `global` settings apply to the whole model and take no target. `preset`
-# records opal_config()'s preset (#242 reads it).
+# records opal_config()'s preset (#242 reads it); `config_format` the format
+# of the tables (.opal_config_format; #285, reservation R1).
 .opal_settings_spec <- list(
+  config_format = list(type = "int", write = TRUE, global = TRUE),
   preset = list(type = "chr", write = TRUE, global = TRUE, options = c("default", "legacy")),
   dt = list(type = "dbl", write = TRUE, global = TRUE),
   year_start_month = list(type = "int", write = TRUE, global = TRUE),
@@ -84,6 +87,12 @@
                        options = c("equilibrium", "equilibrium_catch", "solve_initial_f",
                                    "depletion", "spin_up")),
   prior_mapped_only = list(type = "lgl", write = TRUE))
+
+# The configuration format this package writes and reads (CONFIG-SPEC section
+# 5.2, reservation R1): a new table, a new column or a change of what a key
+# means increments it. opal_setup() (#243) rejects a configuration of a
+# newer format; stage 4 upgrades older ones.
+.opal_config_format <- 1L
 
 # The stage that adds each catch method (CONFIG-SPEC section 9.5).
 .opal_catch_method_stage <- c(pope = "6 (Pope's approximation with data-driven pulses)",
@@ -132,7 +141,9 @@
 #' `value`), including the model's units: `length_units` (`"cm"`),
 #' `mass_units` (`"kg"`) and `count_units` (`"1000s"`), so the model's
 #' biomass is in tonnes. Observations in other named units are converted to
-#' these when the model is set up.
+#' these when the model is set up. `config_format` records the format of the
+#' tables (1 in this version; read-only): a configuration saved now can be
+#' told apart from, and upgraded to, a later format.
 #'
 #' **Catch method.** `"harvest_rate"` (opal 0.2.0's method), `"pope"` and
 #' `"continuous"` are accepted; only `"harvest_rate"` runs on this version of
@@ -156,7 +167,8 @@
 #' stock-recruit version per pool (`cfg$versions`), each applying to its
 #' fleet, index or pool at every step (`cfg$version_map`; an index uses the
 #' selectivity of its fleet); and the four quantities opal 0.2.0 reports with
-#' standard errors (`cfg$outputs`). Blocks, seasons, mirrors and
+#' standard errors (`cfg$outputs`; its `target`, `age_lower` and `age_upper`
+#' are `NA`, the population at all ages). Blocks, seasons, mirrors and
 #' partition-specific versions are rows of `cfg$version_map`. Each row of
 #' these tables and of `cfg$timing` says who wrote it in `origin`
 #' (`"default"`, `"preset"`, `"data"` or `"user"`).
@@ -256,8 +268,9 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   .opal_config_fleets_without_data(data)
 
   values <- list(
-    preset = preset, dt = dt, year_start_month = year_start_month, first_year = years[1],
-    last_year = years[2], first_catch_step = 1L, catch_method = catch_method,
+    config_format = .opal_config_format, preset = preset, dt = dt,
+    year_start_month = year_start_month, first_year = years[1], last_year = years[2],
+    first_catch_step = 1L, catch_method = catch_method,
     catch_newton_steps = 3L, f_cap = 2, catch_penalty_cv = 0.05, catch_spread_warning = 1 / 6,
     biology_timing = "auto", biology_grid_months = 1L, min_age = dt,
     length_units = "cm", mass_units = "kg", count_units = "1000s",

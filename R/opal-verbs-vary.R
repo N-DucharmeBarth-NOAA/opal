@@ -222,7 +222,8 @@ vary <- function(cfg, quantity, target = NULL, by) {
   map_rows <- function(step, group, version) {
     n <- length(version)
     .opal_data_frame(list(quantity = rep(quantity, n), target = rep(target, n),
-                          step = rep_len(as.integer(step), n), group = rep_len(group, n),
+                          step = rep_len(as.integer(step), n), month = rep(NA_integer_, n),
+                          group = rep_len(group, n),
                           version = version, origin = rep("user", n)), n)
   }
 

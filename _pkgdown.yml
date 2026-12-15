@@ -86,6 +86,7 @@ reference:
       - opal_attach_mcmc
       - opal_check
       - opal_report
+      - opal_catchability
       - opal_io
       - opal_clear_cache
       - summary.opal_obj

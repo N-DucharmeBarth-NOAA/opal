@@ -101,7 +101,9 @@ opal 0.2.0; later stages default to the data's own times.
 \code{value}), including the model's units: \code{length_units} (\code{"cm"}),
 \code{mass_units} (\code{"kg"}) and \code{count_units} (\code{"1000s"}), so the model's
 biomass is in tonnes. Observations in other named units are converted to
-these when the model is set up.
+these when the model is set up. \code{config_format} records the format of the
+tables (1 in this version; read-only): a configuration saved now can be
+told apart from, and upgraded to, a later format.
 
 \strong{Catch method.} \code{"harvest_rate"} (opal 0.2.0's method), \code{"pope"} and
 \code{"continuous"} are accepted; only \code{"harvest_rate"} runs on this version of
@@ -125,7 +127,8 @@ per fleet of length selectivity (\code{"logistic"}) and of age selectivity
 stock-recruit version per pool (\code{cfg$versions}), each applying to its
 fleet, index or pool at every step (\code{cfg$version_map}; an index uses the
 selectivity of its fleet); and the four quantities opal 0.2.0 reports with
-standard errors (\code{cfg$outputs}). Blocks, seasons, mirrors and
+standard errors (\code{cfg$outputs}; its \code{target}, \code{age_lower} and \code{age_upper}
+are \code{NA}, the population at all ages). Blocks, seasons, mirrors and
 partition-specific versions are rows of \code{cfg$version_map}. Each row of
 these tables and of \code{cfg$timing} says who wrote it in \code{origin}
 (\code{"default"}, \code{"preset"}, \code{"data"} or \code{"user"}).

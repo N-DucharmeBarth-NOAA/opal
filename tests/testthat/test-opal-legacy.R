@@ -255,7 +255,7 @@ test_that("an index with seasonal catchability versions is written as separate i
   n_step <- nrow(one$calendar)
   vm <- rbind(vm, .opal_data_frame(list(
     quantity = rep("catchability", n_step), target = rep("llcpue", n_step),
-    step = seq_len(n_step), group = rep("all", n_step),
+    step = seq_len(n_step), month = rep(NA_integer_, n_step), group = rep("all", n_step),
     version = paste0("index_", quarter), origin = rep("user", n_step)), n_step))
   one$version_map <- vm
   pt <- one$parameters

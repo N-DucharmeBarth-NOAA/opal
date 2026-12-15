@@ -95,13 +95,19 @@
                     effect = rep("fixed", length(quantity)))
   version_map <- frame(quantity = quantity, target = version,
                        step = rep(NA_integer_, length(quantity)),
+                       month = rep(NA_integer_, length(quantity)),
                        group = rep(group, length(quantity)), version = version)
 
   recruitment <- frame(pool = pool, delay = 0L, fraction = 1, group = group, share = 1,
                        deviations = "per_step")
   spawning <- frame(group = group, pool = pool, output = "spawning_potential", share = 1)
   quantities <- .opal_structure_options$outputs
-  outputs <- frame(quantity = quantities, adreport = seq_along(quantities) <= 4L,
+  # target, age_lower, age_upper: NA (the population, all ages); reserved
+  # for per-fleet quantities and age ranges (R8; stages 1b and 3).
+  outputs <- frame(quantity = quantities, target = rep(NA_character_, length(quantities)),
+                   age_lower = rep(NA_real_, length(quantities)),
+                   age_upper = rep(NA_real_, length(quantities)),
+                   adreport = seq_along(quantities) <= 4L,
                    by_partition = rep(FALSE, length(quantities)))
 
   tables <- list(partitions = partitions, partition_groups = partition_groups,
@@ -563,7 +569,7 @@
   check_options("versions", "deviation", v$deviation, .opal_structure_options$deviation)
   check_options("versions", "effect", v$effect, .opal_structure_options$effect)
   vm <- cfg$version_map
-  .opal_check_keys(vm, "version_map", c("quantity", "target", "step", "group"))
+  .opal_check_keys(vm, "version_map", c("quantity", "target", "step", "month", "group"))
   check_options("version_map", "quantity", vm$quantity, names(.opal_quantities))
   check_group("version_map", vm)
   known <- paste(v$quantity, v$version, sep = "\r")
@@ -573,6 +579,11 @@
   bad <- !is.na(vm$step) & (vm$step < 1L | vm$step > n_step)
   if (any(bad)) reference("version_map", .opal_row_key(vm, which(bad)[1]), "step",
                           vm$step[bad][1])
+  # A month (reservation R4: versions within a step, stage 5) is a calendar
+  # month; opal_setup() (#243) rejects non-NA months on this engine.
+  bad <- !is.na(vm$month) & (vm$month < 1L | vm$month > 12L)
+  if (any(bad)) reference("version_map", .opal_row_key(vm, which(bad)[1]), "month",
+                          vm$month[bad][1])
   targets <- list(fleet = fleets, index = indices, pool = sp$pool)
   for (q in unique(vm$quantity)) {
     i <- which(vm$quantity == q)
@@ -606,8 +617,22 @@
 
   # Outputs.
   out <- cfg$outputs
-  .opal_check_keys(out, "outputs", "quantity")
+  .opal_check_keys(out, "outputs", c("quantity", "target", "age_lower", "age_upper"))
   check_options("outputs", "quantity", out$quantity, .opal_structure_options$outputs)
+  # target: NA (the population) or a fleet or index (R8); an age range in
+  # years, NA = all ages. opal_setup() (#243) says which run on this engine.
+  bad <- !is.na(out$target) & !(out$target %in% c(fleets, indices))
+  if (any(bad)) reference("outputs", .opal_row_key(out, which(bad)[1]), "fleet or index",
+                          out$target[bad][1])
+  bad <- (!is.na(out$age_lower) & (!is.finite(out$age_lower) | out$age_lower < 0)) |
+    (!is.na(out$age_upper) & (!is.finite(out$age_upper) | out$age_upper < 0)) |
+    (!is.na(out$age_lower) & !is.na(out$age_upper) & out$age_lower > out$age_upper)
+  if (any(bad)) {
+    .opal_abort("setup_option", sprintf(
+      "`outputs` row %s has ages %s to %s; use finite ages in years >= 0 with age_lower <= age_upper (NA: no limit).",
+      .opal_row_key(out, which(bad)[1]), format(out$age_lower[bad][1]),
+      format(out$age_upper[bad][1])))
+  }
   for (column in c("adreport", "by_partition")) {
     bad <- is.na(out[[column]])
     if (any(bad)) {
@@ -700,12 +725,22 @@
   }
 }
 
-# A row's key for a message: "(a, b, c)" from the table's first columns.
+# A row's key for a message: "(a, b, c)" from the table's first four
+# columns. `version_map`'s `month` (R4) is left out when NA, so its keys
+# still show the group: (quantity, target, step, group), with the month
+# after the step when it has one.
 .opal_row_key <- function(x, i) {
   values <- vapply(x[i, , drop = FALSE], function(v) {
     if (is.list(v)) v <- v[[1]]
     if (is.na(v)) "NA" else format(v)
   }, character(1))
+  month <- match("month", names(x))
+  if (!is.na(month) && identical(names(x)[seq_len(month)],
+                                 c("quantity", "target", "step", "month"))) {
+    shown <- values[c(1:3, 5L)]
+    if (values[[month]] != "NA") shown <- c(shown[1:3], values[[month]], shown[4])
+    return(sprintf("(%s)", paste(shown, collapse = ", ")))
+  }
   sprintf("(%s)", paste(values[seq_len(min(4L, length(values)))], collapse = ", "))
 }
 
@@ -717,7 +752,9 @@
 # with step NA; a group other than "all" wins over "all"; two such groups
 # giving one partition different versions at a step is an error
 # (`setup_version_overlap`), and a step and partition with no version is
-# `setup_no_version`.
+# `setup_no_version`. Rows with a `month` (versions within a step,
+# reservation R4, stage 5) are not read: a step's version is that of its
+# rows with `month` NA.
 .opal_version_lookup <- function(cfg, quantity, target) {
   vm <- cfg$version_map
   bad <- !is.na(vm$step) & (vm$step < 1L | vm$step > nrow(cfg$calendar))
@@ -726,7 +763,7 @@
       "`version_map` row %s refers to step '%d', which does not exist.",
       .opal_row_key(vm, which(bad)[1]), vm$step[bad][1]))
   }
-  rows <- vm[vm$quantity == quantity &
+  rows <- vm[vm$quantity == quantity & is.na(vm$month) &
                (if (is.na(target)) is.na(vm$target) else (!is.na(vm$target) & vm$target == target)),
              , drop = FALSE]
   members <- .opal_group_members(cfg)

@@ -436,7 +436,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (!nrow(extra)) return(version_map)
   out <- rbind(version_map, .opal_data_frame(list(
     quantity = extra$quantity, target = rep(NA_character_, nrow(extra)),
-    step = rep(NA_integer_, nrow(extra)), group = rep(.opal_default_group, nrow(extra)),
+    step = rep(NA_integer_, nrow(extra)), month = rep(NA_integer_, nrow(extra)),
+    group = rep(.opal_default_group, nrow(extra)),
     version = extra$version, origin = rep("preset", nrow(extra))), nrow(extra)))
   row.names(out) <- NULL
   out
