@@ -127,6 +127,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   captured <- opal_fit(data = x$data, obj = object, opt = opt,
                        bounds = x$bounds, control = x$control,
                        makeadfun_args = x$makeadfun_args)
+  # The constructor cached the runtime under the discarded fit's id; the
+  # object's own entry below is the one that is used (#270).
+  .opal_cache_drop(.opal_fit_runtime_cache, captured$runtime_id)
   x$fit <- list(opt = captured$fit$opt, parameters = captured$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)
@@ -136,6 +139,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x$validation$fit <- NULL
   x <- .opal_obj_seal(x)
   .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
+  # The point was just verified: opal_build() of this fit need not rebuild it.
+  .opal_cache_record_checked(.opal_obj_runtime_id(x))
   if (check) x <- .opal_run_check(x, "fit", check_args)
   x
 }

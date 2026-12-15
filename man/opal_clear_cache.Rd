@@ -7,7 +7,7 @@
 opal_clear_cache()
 }
 \value{
-The number of runtimes dropped, invisibly.
+The number of cached runtimes dropped, invisibly.
 }
 \description{
 opal keeps the RTMB runtimes it builds (\code{\link[=opal_build]{opal_build()}}, \code{\link[=opal_rtmb]{opal_rtmb()}}, fits)
@@ -21,9 +21,14 @@ The cache keeps at most \code{getOption("opal.runtime_cache_size", 4)}
 runtimes and drops the least recently used first, at the next cache access.
 Set the option to a larger number (or \code{Inf}) to keep more, or to \code{0} to
 keep none. Using an object whose runtime was dropped costs one rebuild
-(about the time of \code{\link[=opal_build]{opal_build()}}). A start checked by \code{\link[=opal_build]{opal_build()}} is
-not checked again in the same session, even after its runtime was dropped;
-\code{opal_clear_cache()} also forgets which starts were checked.
+(about the time of \code{\link[=opal_build]{opal_build()}}) when its runtime is needed, e.g. by
+\code{\link[=opal_rtmb]{opal_rtmb()}}. \code{\link[=opal_build]{opal_build()}} does not check an object again in the same
+session, even after its runtime was dropped: neither an unfitted object's
+start nor a fit attached or verified in the session. \code{\link[=opal_rtmb]{opal_rtmb()}} does not
+check a random-effect object's start again either; for a fixed-effect object
+it evaluates the start once more (one evaluation), and a stored fit's
+runtime is rebuilt and checked against the fit. \code{opal_clear_cache()} also
+forgets which objects were checked.
 }
 \examples{
 old <- options(opal.runtime_cache_size = 8)

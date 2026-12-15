@@ -12,18 +12,22 @@
 #
 # Both caches therefore share one limit on the number of runtimes kept,
 # getOption("opal.runtime_cache_size", 4L); the least recently stored or used
-# runtime is dropped first. One runtime can take two slots on the legacy
-# opal_fit paths (update_opal_fit() and opal_from_fit() store it under two
-# ids); that only lowers the effective limit there. A dropped runtime is rebuilt when it is next needed
-# (a stored fit's is rebuilt and checked against the fit). opal_clear_cache()
-# drops them all.
+# runtime is dropped first. opal_attach_fit() checks the point with the legacy
+# opal_fit() constructor, which caches its own copy under a `fit:` id; that
+# entry is removed at once, so a fit takes one slot. One runtime can still take
+# two slots on the legacy opal_fit paths (update_opal_fit() and opal_from_fit()
+# store it under two ids); that only lowers the effective limit there. A
+# dropped runtime is rebuilt when it is next needed (a stored fit's is rebuilt
+# and checked against the fit). opal_clear_cache() drops them all.
 
 .opal_cache_state <- new.env(parent = emptyenv())
 .opal_cache_state$order <- character()
-# Identities of unfitted objects whose start was checked (#267) in this
-# session. Never evicted (no tapes, a hash each), so that a runtime that left
-# the cache is rebuilt without checking its start again: a fit checks the
-# start once per object and session whatever the limit (#279, #270).
+# Identities checked in this session: unfitted objects whose start was checked
+# (#267), and fitted objects whose fit was attached or rebuilt and verified.
+# Never evicted (no tapes, a hash each), so that a runtime that left the cache
+# is not rebuilt only to be checked again: a fit checks the start once per
+# object and session whatever the limit (#279, #270), and opal_build() of a
+# fitted object (a refit, a multistart around it) skips the warm-up rebuild.
 .opal_cache_state$checked <- character()
 
 .opal_cache_checked <- function(id) id %in% .opal_cache_state$checked
@@ -59,6 +63,14 @@
   order <- .opal_cache_state$order
   .opal_cache_state$order <- c(order[order != key], key)
   invisible(key)
+}
+
+# Removes one cached runtime, if present.
+.opal_cache_drop <- function(env, id) {
+  if (exists(id, envir = env, inherits = FALSE)) rm(list = id, envir = env)
+  key <- .opal_cache_key(env, id)
+  .opal_cache_state$order <- .opal_cache_state$order[.opal_cache_state$order != key]
+  invisible(NULL)
 }
 
 # Stores a runtime, then drops the least recently used beyond the limit.
@@ -112,10 +124,15 @@
 #' runtimes and drops the least recently used first, at the next cache access.
 #' Set the option to a larger number (or `Inf`) to keep more, or to `0` to
 #' keep none. Using an object whose runtime was dropped costs one rebuild
-#' (about the time of [opal_build()]). A start checked by [opal_build()] is
-#' not checked again in the same session, even after its runtime was dropped;
-#' `opal_clear_cache()` also forgets which starts were checked.
-#' @return The number of runtimes dropped, invisibly.
+#' (about the time of [opal_build()]) when its runtime is needed, e.g. by
+#' [opal_rtmb()]. [opal_build()] does not check an object again in the same
+#' session, even after its runtime was dropped: neither an unfitted object's
+#' start nor a fit attached or verified in the session. [opal_rtmb()] does not
+#' check a random-effect object's start again either; for a fixed-effect object
+#' it evaluates the start once more (one evaluation), and a stored fit's
+#' runtime is rebuilt and checked against the fit. `opal_clear_cache()` also
+#' forgets which objects were checked.
+#' @return The number of cached runtimes dropped, invisibly.
 #' @seealso [opal_build()], [opal_rtmb()]
 #' @examples
 #' old <- options(opal.runtime_cache_size = 8)

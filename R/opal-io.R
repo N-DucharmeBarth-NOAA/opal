@@ -172,6 +172,11 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     if (strict || rebuild) stop(conditionMessage(compatible), call. = FALSE)
     warning(conditionMessage(compatible), call. = FALSE)
   }
-  if (rebuild) x <- opal_build(x)
+  if (rebuild) {
+    x <- opal_build(x)
+    # opal_build() skips an object checked earlier in this session; the
+    # runtime is still rebuilt (and checked) if it is not cached (#270).
+    opal_rtmb(x)
+  }
   x
 }

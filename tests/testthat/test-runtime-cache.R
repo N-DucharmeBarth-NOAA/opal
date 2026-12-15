@@ -134,3 +134,47 @@ test_that("both caches share one order (#270)", {
   expect_identical(opal:::.opal_cache_state$order, c("obj:b", "obj:a", "fit:c"))
   expect_identical(opal_clear_cache(), 3L)
 })
+
+test_that("a fit takes one cache slot (#270)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  built <- opal_build(small_object_at(15))
+  fit <- opal_fit(built, check = FALSE)
+  # The built object's runtime and the fit's; none under a legacy fit id.
+  expect_identical(cache_ids(), sort(c(opal:::.opal_obj_runtime_id(built),
+                                       opal:::.opal_obj_runtime_id(fit))))
+  expect_length(ls(opal:::.opal_fit_runtime_cache, all.names = TRUE), 0L)
+  expect_identical(opal:::.opal_cache_state$order,
+                   paste0("obj:", c(opal:::.opal_obj_runtime_id(built),
+                                    opal:::.opal_obj_runtime_id(fit))))
+  expect_identical(opal_clear_cache(), 2L)
+})
+
+test_that("opal_build() of a fit verified in this session does not rebuild it (#270)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  withr::local_options(opal.runtime_cache_size = 1L)
+  fit <- opal_fit(small_opal_object(TRUE), check = FALSE)
+  opal_build(small_object_at(15.1))  # pushes the fit's runtime out
+  expect_false(opal:::.opal_obj_runtime_id(fit) %in% cache_ids())
+  real <- opal:::.opal_obj_make_runtime
+  n <- 0L
+  local_mocked_bindings(.opal_obj_make_runtime = function(...) {
+    n <<- n + 1L
+    real(...)
+  }, .package = "opal")
+  expect_identical(opal_build(fit), fit)
+  expect_identical(n, 0L)
+  # A runtime that is needed is still rebuilt and checked against the fit.
+  best <- opal_rtmb(fit)$env$last.par.best
+  expect_identical(n, 1L)
+  expect_identical(best, fit$fit$last_par_best)
+  # A read with rebuild = TRUE ensures the runtime even for such a fit.
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  opal_save(fit, file)
+  opal_build(small_object_at(15.2))  # pushes it out again
+  n <- 0L
+  opal_read(file, rebuild = TRUE)
+  expect_identical(n, 1L)
+})

@@ -728,8 +728,9 @@ opal_build <- function(x, silent = TRUE) {
   # An invalid cache option errors here, before any fit's optimisation.
   .opal_cache_limit()
   if (!is.null(x$build)) {
-    # A start checked in this session is not checked again, even if its
-    # runtime has left the cache (#270); otherwise rebuild, check and cache.
+    # An object checked in this session (an unfitted start, or a fit attached
+    # or verified) is not checked again, even if its runtime has left the
+    # cache (#270); otherwise rebuild, check and cache.
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
@@ -787,7 +788,8 @@ opal_rtmb <- function(x, fresh = FALSE) {
   recheck <- !(unfitted && .opal_obj_has_random(x) && .opal_cache_checked(id))
   object <- .opal_obj_make_runtime(x, check = recheck)
   attr(object, "opal_start_objective") <- NULL
-  if (unfitted && recheck) .opal_cache_record_checked(id)
+  # Checked: an unfitted start (#267), or a stored fit rebuilt and compared.
+  if (recheck) .opal_cache_record_checked(id)
   if (!fresh) .opal_cache_put(.opal_obj_cache, id, object)
   object
 }
