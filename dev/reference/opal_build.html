@@ -79,7 +79,8 @@ that the initial objective and gradient are finite. It does not optimise.
 
 
 <dt id="arg-fresh">fresh<a class="anchor" aria-label="anchor" href="#arg-fresh"></a></dt>
-<dd><p>Build an isolated objective instead of accessing the cache.</p></dd>
+<dd><p>Build an isolated objective instead of accessing the cache
+(which keeps a bounded number of runtimes; see <code><a href="opal_clear_cache.html">opal_clear_cache()</a></code>).</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -92,11 +93,13 @@ transient RTMB objective. Use <code>fresh = TRUE</code> for isolated mutable wor
     <p>Call <code>opal_build()</code> before requesting the runtime of an unresolved object.
 Use <code>opal_rtmb(assessment, fresh = TRUE)</code> for external optimisation,
 simulation, profiling, or other work that mutates RTMB state. The runtime is
-transient; save the assessment with <code><a href="opal_io.html">opal_save()</a></code>, not the RTMB object.</p>
+transient; save the assessment with <code><a href="opal_io.html">opal_save()</a></code>, not the RTMB object.
+<code>opal_build()</code> checks an object's start once per session.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p>Other assessment workflow:
+    <div class="dont-index"><p><code><a href="opal_clear_cache.html">opal_clear_cache()</a></code> for the cache of runtimes.</p>
+<p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,

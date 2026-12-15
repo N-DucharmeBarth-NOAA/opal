@@ -40,6 +40,8 @@ Create, fit, sample, inspect, and save one portable assessment.
 - [`opal_save()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md)
   [`opal_read()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md)
   : Save and read staged Opal objects
+- [`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_clear_cache.md)
+  : Clear opal's runtime cache
 - [`summary(`*`<opal_obj>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_obj.md)
   [`print(`*`<summary.opal_obj>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_obj.md)
   [`print(`*`<opal_obj>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_obj.md)
