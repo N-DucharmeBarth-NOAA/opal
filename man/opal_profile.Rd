@@ -53,6 +53,12 @@ element does not remove its prior.
 conditional map fixes. Each conditional fit starts from the fitted
 values of \code{x}.
 }
+
+A conditional fit passes when the optimiser converged, the maximum
+absolute gradient of the parameters not held at a bound
+(\code{max_gradient_kkt}, as in \code{\link[=opal_check]{opal_check()}}) is at most \code{1e-3}, and
+\code{\link[=opal_diagnose]{opal_diagnose()}} passes. The table also reports \code{max_gradient}, the
+maximum over all parameters.
 }
 \seealso{
 Other assessment sensitivity:
