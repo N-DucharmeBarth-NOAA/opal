@@ -149,6 +149,10 @@ the data.
 - [`summary(`*`<opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_config.md)
   [`print(`*`<summary.opal_config>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/summary.opal_config.md)
   : Summarise a configuration
+- [`opal_from_legacy()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.md)
+  : Import an opal 0.2.0 model as a configuration
+- [`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)
+  : Starting values from a fit
 
 ## Configuration verbs
 

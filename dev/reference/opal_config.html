@@ -108,8 +108,10 @@ a message.</p></dd>
 
 <dt id="arg-preset">preset<a class="anchor" aria-label="anchor" href="#arg-preset"></a></dt>
 <dd><p><code>"default"</code> or <code>"legacy"</code> (opal 0.2.0's structure), recorded
-as the <code>preset</code> setting. In this version both write the same tables
-otherwise.</p></dd>
+as the <code>preset</code> setting. In this version both write the same tables,
+except that rows written as defaults have <code>origin</code> <code>"preset"</code> under the
+legacy preset. <code><a href="opal_from_legacy.html">opal_from_legacy()</a></code> imports an opal 0.2.0 model with
+this preset.</p></dd>
 
 
 <dt id="arg-biology">biology<a class="anchor" aria-label="anchor" href="#arg-biology"></a></dt>
@@ -220,7 +222,7 @@ grid is written.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="opal_data.html">opal_data()</a></code>, <a href="opal_config_parameters.html">opal_config_parameters</a>, <a href="opal_config_likelihood.html">opal_config_likelihood</a></p></div>
+    <div class="dont-index"><p><code><a href="opal_data.html">opal_data()</a></code>, <a href="opal_config_parameters.html">opal_config_parameters</a>, <a href="opal_config_likelihood.html">opal_config_likelihood</a>, <code><a href="opal_from_legacy.html">opal_from_legacy()</a></code></p></div>
     </div>
 
     <div class="section level2">

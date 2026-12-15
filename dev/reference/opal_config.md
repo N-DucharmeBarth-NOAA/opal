@@ -48,8 +48,11 @@ print(x, ...)
 - preset:
 
   `"default"` or `"legacy"` (opal 0.2.0's structure), recorded as the
-  `preset` setting. In this version both write the same tables
-  otherwise.
+  `preset` setting. In this version both write the same tables, except
+  that rows written as defaults have `origin` `"preset"` under the
+  legacy preset.
+  [`opal_from_legacy()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.md)
+  imports an opal 0.2.0 model with this preset.
 
 - biology:
 
@@ -177,7 +180,8 @@ for example `opal_config_dt_default` or `opal_config_catch_split`.
 
 [`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md),
 [opal_config_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_parameters.md),
-[opal_config_likelihood](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md)
+[opal_config_likelihood](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config_likelihood.md),
+[`opal_from_legacy()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.md)
 
 ## Examples
 

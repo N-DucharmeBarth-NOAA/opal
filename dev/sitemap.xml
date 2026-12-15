@@ -49,6 +49,7 @@
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_weight_at_length.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_weight_like.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/index.html</loc></url>
+<url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/initial_state.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/io_yft_data.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/io_yft_map.html</loc></url>
@@ -84,6 +85,7 @@
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit_object.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit_report.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_fit.html</loc></url>
+<url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_globals.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_grid.html</loc></url>
 <url><loc>https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_grid_draws.html</loc></url>
