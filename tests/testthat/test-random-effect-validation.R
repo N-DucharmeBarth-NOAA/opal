@@ -375,3 +375,58 @@ test_that("an error inside the BLAS check does not replace the start check's err
   expect_false(grepl("BLAS check broke", conditionMessage(err), fixed = TRUE))
   expect_match(conditionMessage(err), "Start from other values")
 })
+
+# Counts the start checks (#267) run while `expr` is evaluated.
+count_start_checks <- function(expr) {
+  real <- opal:::.opal_runtime_start_check
+  n <- 0L
+  local_mocked_bindings(.opal_runtime_start_check = function(object) {
+    n <<- n + 1L
+    real(object)
+  }, .package = "opal")
+  force(expr)
+  n
+}
+
+test_that("a first random-effect fit runs the start check once (#279)", {
+  x <- small_opal_object(TRUE)
+  # opal_build() checks the start; the optimiser and attach runtimes do not.
+  n <- count_start_checks(fit <- opal_fit(x, check = FALSE))
+  expect_identical(n, 1L)
+  # A fit of a built object reuses its check.
+  built <- opal_build(x)
+  expect_identical(count_start_checks(refit <- opal_fit(built, check = FALSE)), 0L)
+  expect_identical(refit$fit$opt$objective, fit$fit$opt$objective)
+  expect_identical(refit$fit$last_par_best, fit$fit$last_par_best)
+  # The fit equals one on runtimes that each ran the check (0.2.1).
+  real <- opal:::.opal_refit_runtime
+  local_mocked_bindings(.opal_refit_runtime = function(x) {
+    if (is.null(x$fit$opt)) opal_rtmb(x, fresh = TRUE) else real(x)
+  }, .package = "opal")
+  checked <- opal_fit(built, check = FALSE)
+  expect_identical(checked$fit$opt$objective, fit$fit$opt$objective)
+  expect_identical(checked$fit$last_par_best, fit$fit$last_par_best)
+})
+
+test_that("a two-phase random-effect fit runs the start check once (#279)", {
+  n <- count_start_checks({
+    x <- opal_build(small_opal_object(TRUE))
+    phased <- opal_update(x, phases = opal_phases(x, rdev_y = 2))
+    fit <- opal_fit(phased, check = FALSE)
+  })
+  expect_identical(n, 1L)
+  expect_s3_class(fit, "opal_obj")
+})
+
+test_that("opal_jitter() around a fitted random-effect start evaluates nothing (#279)", {
+  x <- small_opal_object(TRUE)
+  fit <- opal_fit(x, check = FALSE)
+  expected <- opal_rtmb(opal_build(x), fresh = TRUE)$par
+  # A configured start that fails the start check does not stop the jitter.
+  local_mocked_bindings(.opal_runtime_start_check = function(object) {
+    stop("the start check must not run", call. = FALSE)
+  }, .package = "opal")
+  jitters <- opal_jitter(fit, 2, seed = 1)
+  expect_identical(jitters$start, expected)
+  expect_length(jitters, 3L)
+})

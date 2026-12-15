@@ -135,8 +135,12 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
   if (around == "fit") return(x$fit$opt$par)
   if (is.null(x$fit$opt)) return(opal_rtmb(x)$par)
   # A fitted object's runtime is taped at the fit; rebuild the start from
-  # x$parameters on an unfitted copy.
-  .opal_obj_make_runtime(.opal_obj_unfitted(x))$par
+  # x$parameters on an unfitted copy. Only `$par` is needed, so nothing is
+  # evaluated (#279): a configured start that fails the start check must not
+  # stop a jitter around it. The random-effect Hessian is still taped (as for
+  # every check = FALSE runtime); building the layout without the tape would
+  # need another runtime mode, not worth it for a jitter's centre.
+  .opal_obj_make_runtime(.opal_obj_unfitted(x), check = FALSE)$par
 }
 
 .opal_jitter_scale <- function(scale, par_names) {

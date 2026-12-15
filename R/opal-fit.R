@@ -1491,7 +1491,11 @@ print.opal_mcmc <- function(x, ...) {
   }, character(1), USE.NAMES = FALSE)
 }
 
-.opal_check_makeadfun_args <- function(makeadfun_args) {
+# `remedy`, a function giving the error's last sentence from the names as
+# supplied, the names as resolved (full argument names) and the positions of
+# the unsupported entries: by default, rebuild the object; opal_read() names
+# how to recover a file (#279).
+.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL) {
   if (!length(makeadfun_args)) return(invisible(makeadfun_args))
   supplied <- names(makeadfun_args)
   resolved <- .opal_makeadfun_resolve_names(supplied)
@@ -1519,8 +1523,14 @@ print.opal_mcmc <- function(x, ...) {
          ": opal does not support ",
          if (length(unsupported) > 1L) "them" else "it",
          " (it changes the parameter layout or where the Laplace ",
-         "approximation runs). Rebuild the object without ",
-         if (length(unsupported) > 1L) "them" else "it", ".", call. = FALSE)
+         "approximation runs). ",
+         if (is.null(remedy)) {
+           paste0("Rebuild the object without ",
+                  if (length(unsupported) > 1L) "them" else "it", ".")
+         } else {
+           remedy(supplied, resolved, unsupported)
+         },
+         call. = FALSE)
   }
   invisible(makeadfun_args)
 }

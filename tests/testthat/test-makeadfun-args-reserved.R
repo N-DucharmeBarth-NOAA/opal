@@ -80,3 +80,94 @@ test_that("abbreviations resolve only against formals that are still open (as R 
   expect_error(small_opal_object_with(list(r = FALSE, random = "a")),
                "must not contain: random", fixed = TRUE)
 })
+
+test_that("opal_read() names how to recover a file with an unsupported value (#279)", {
+  # A file written before such values were rejected (#265), as opal_save()
+  # wrote it: the object's identity is resealed after the change.
+  write_old <- function(x, args, file) {
+    y <- unclass(x)
+    y$makeadfun_args <- args
+    y$identity <- opal:::.opal_obj_identity(y)
+    y <- structure(y, class = class(x))
+    saveRDS(list(format = "opal_obj", version = 1L, object = y,
+                 checksum = opal:::.opal_obj_hash(y)), file)
+  }
+  x <- small_opal_object_with(list())
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  write_old(x, list(intern = TRUE, silent.inner = FALSE), file)
+  err <- expect_error(opal_read(file), "cannot set intern")
+  expect_match(conditionMessage(err), paste0(
+    "The file cannot be read with opal_read\\(\\); recover its configuration ",
+    "with readRDS\\(\\), drop the entry from `makeadfun_args`, and rebuild it ",
+    "with opal_obj\\(\\)"))
+  expect_false(grepl("Rebuild the object without", conditionMessage(err), fixed = TRUE))
+  # The route in the message works.
+  y <- readRDS(file)$object
+  args <- y$makeadfun_args
+  args[["intern"]] <- NULL
+  recover <- function(y, args) {
+    opal_obj(y$data, y$parameters, y$map, random = y$random, bounds = y$bounds,
+             control = y$control, model = y$configuration$model,
+             makeadfun_args = args, metadata = y$provenance$metadata,
+             phases = y$phases)
+  }
+  recovered <- recover(y, args)
+  expect_identical(recovered$makeadfun_args, list(silent.inner = FALSE))
+  expect_s3_class(opal_build(recovered), "opal_obj")
+  # The message's example is the route, verbatim, also for an unbuilt object
+  # configured by a bundled model, and it keeps the metadata.
+  unbuilt <- opal_obj(get_data("baseline"), model = "baseline",
+                      metadata = list(run = "A"))
+  write_old(unbuilt, list(intern = TRUE), file)
+  message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
+  code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+  expect_false(identical(code, message))
+  env <- new.env()
+  env$file <- file
+  eval(parse(text = code), envir = env)
+  expect_identical(env$x$provenance$metadata, list(run = "A"))
+  expect_identical(env$x$configuration$model, "baseline")
+  expect_length(env$x$makeadfun_args, 0L)
+  expect_s3_class(opal_build(env$x), "opal_obj")
+  # An abbreviation that resolves only beside the dropped entry (int is
+  # integrate while intern is present, ambiguous without it): the example
+  # renames to full names first, so the route still works (Copilot, PR 286).
+  write_old(x, list(intern = TRUE, int = NULL), file)
+  message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
+  expect_match(message, 'names(args) <- c("intern", "integrate"); args[["intern"]] <- NULL;',
+               fixed = TRUE)
+  code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+  env <- new.env()
+  env$file <- file
+  eval(parse(text = code), envir = env)
+  expect_identical(env$x$makeadfun_args, list(integrate = NULL))
+  expect_s3_class(opal_build(env$x), "opal_obj")
+  # The example, run verbatim, for other combinations (review of the fix):
+  # names that matched no argument but would match a dropped one once it is
+  # gone (inter beside intern) are dropped too; names needing escapes are
+  # quoted; with nothing left, no rename.
+  recover_verbatim <- function(args) {
+    write_old(x, args, file)
+    message <- conditionMessage(expect_error(opal_read(file), "cannot set"))
+    code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+    env <- new.env()
+    env$file <- file
+    eval(parse(text = code), envir = env)
+    expect_s3_class(opal_build(env$x), "opal_obj")
+    list(args = env$x$makeadfun_args, message = message)
+  }
+  expect_length(recover_verbatim(list(intern = TRUE, inter = TRUE))$args, 0L)
+  expect_length(recover_verbatim(list(intern = TRUE, inter = FALSE))$args, 0L)
+  expect_length(recover_verbatim(list(integrate = 1, integ = 2))$args, 0L)
+  expect_length(recover_verbatim(list(ADreport = TRUE, AD = TRUE))$args, 0L)
+  quoted <- recover_verbatim(stats::setNames(list(TRUE, NULL, FALSE),
+                                             c("intern", "int", "a\"b")))
+  expect_identical(quoted$args, stats::setNames(list(NULL, FALSE), c("integrate", "a\"b")))
+  alone <- recover_verbatim(list(ADr = TRUE))
+  expect_length(alone$args, 0L)
+  expect_false(grepl("names(args)", alone$message, fixed = TRUE))
+  # Elsewhere the message is unchanged.
+  expect_error(small_opal_object_with(list(intern = TRUE)),
+               "Rebuild the object without it\\.$")
+})
