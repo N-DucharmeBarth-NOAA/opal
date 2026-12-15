@@ -72,6 +72,15 @@ The conditional fits are comparable with the original fit:
   is not used, since it would name an element that the conditional map
   fixes. Each conditional fit starts from the fitted values of `x`.
 
+A conditional fit passes when the optimiser converged, the maximum
+absolute gradient of the parameters not held at a bound
+(`max_gradient_kkt`, as in
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md))
+is at most `1e-3`, and
+[`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md)
+passes. The table also reports `max_gradient`, the maximum over all
+parameters.
+
 ## See also
 
 Other assessment sensitivity:

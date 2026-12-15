@@ -96,7 +96,14 @@ fit$validation$fit$metrics
 #> $kkt_masked
 #> character(0)
 #> 
+#> $at_bounds
+#> [1] parameter   value       bound       bound_value gradient   
+#> <0 rows> (or 0-length row.names)
+#> 
 #> $positive_hessian
+#> [1] TRUE
+#> 
+#> $positive_hessian_full
 #> [1] TRUE
 #> 
 #> $inside_bounds
@@ -136,6 +143,11 @@ fit$validation$fit$metrics
 #> 
 #> $biology$metrics$max_relative_catch_error
 #> [1] 6.704801e-10
+#> 
+#> 
+#> 
+#> $status
+#> [1] "converged"
 summary(fit)
 #> <opal_obj> fitted
 #> Active parameters: 127 
@@ -178,13 +190,14 @@ ms <- opal_multistart(assessment, starts, newton_steps = 5L, keep = "minima",
 ms$minima[, c("minimum", "objective", "n_starts", "delta", "check_passed",
               "log_B0", "final_depletion")]
 #>   minimum objective n_starts     delta check_passed   log_B0 final_depletion
-#> 1       1  1831.669        1 0.0000000         TRUE 8.419435       0.6837257
-#> 2       2  1832.412        7 0.7431127         TRUE 8.411625       0.6815881
+#> 1       1  1831.669        2 0.0000000         TRUE 8.419435       0.6837257
+#> 2       2  1832.412        6 0.7431127         TRUE 8.411625       0.6815881
 ```
 
 The 8 starts (the default and 7 jitters) end in 2 minima. The better
-one, with objective 1831.669, is reached from 1 of them (jitter_1); the
-other 7, including the default start, end at 1832.412. Both pass
+one, with objective 1831.669, is reached from 2 of them (jitter_1 and
+jitter_2); the other 6, including the default start, end at 1832.412.
+Both pass
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md).
 The bundled fit is at the second: its objective is 1832.412, worse by
 0.743 than the best one found.

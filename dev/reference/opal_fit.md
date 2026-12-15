@@ -327,15 +327,22 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$kkt_masked
 #> character(0)
 #> 
+#> $metrics$at_bounds
+#> [1] parameter   value       bound       bound_value gradient   
+#> <0 rows> (or 0-length row.names)
+#> 
 #> $metrics$positive_hessian
+#> [1] TRUE
+#> 
+#> $metrics$positive_hessian_full
 #> [1] TRUE
 #> 
 #> $metrics$inside_bounds
@@ -371,12 +378,15 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746117
+#> [1] 0.09746106
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704807e-10
+#> [1] 6.704799e-10
 #> 
 #> 
+#> 
+#> $metrics$status
+#> [1] "not converged"
 #> 
 #> 
 #> $error
@@ -387,7 +397,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
+#> [1] "2285177b8c676f79af109ab2140b069c"
 #> 
 #> 
 #> $version
@@ -411,10 +421,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-15 18:32:03 UTC"
+#> [1] "2026-12-15 23:10:00 UTC"
 #> 
 #> $payload_id
-#> [1] "09fc1b22570bd1ac5b4c225e738a01a2"
+#> [1] "db93d71050a78f4b576d018fd4b13d81"
 #> 
 # }
 ```

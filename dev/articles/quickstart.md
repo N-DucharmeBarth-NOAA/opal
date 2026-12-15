@@ -85,15 +85,22 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$kkt_masked
 #> character(0)
 #> 
+#> $metrics$at_bounds
+#> [1] parameter   value       bound       bound_value gradient   
+#> <0 rows> (or 0-length row.names)
+#> 
 #> $metrics$positive_hessian
+#> [1] TRUE
+#> 
+#> $metrics$positive_hessian_full
 #> [1] TRUE
 #> 
 #> $metrics$inside_bounds
@@ -132,9 +139,12 @@ fit$validation$fit
 #> [1] 0.09746108
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704801e-10
 #> 
 #> 
+#> 
+#> $metrics$status
+#> [1] "converged"
 #> 
 #> 
 #> $error
@@ -145,7 +155,7 @@ fit$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "b77459af55613d533bb83e3e6b1a97d6"
+#> [1] "b27cb86adf1d7ced43584eb963989392"
 #> 
 #> 
 #> $version
@@ -169,10 +179,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-15 18:35:20 UTC"
+#> [1] "2026-12-15 23:16:30 UTC"
 #> 
 #> $payload_id
-#> [1] "6a92bff2954eb6bbb0361217be3a656c"
+#> [1] "1731005d85ddca6860ab1c014a5dfe1d"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -183,10 +193,10 @@ fit$fit$diagnostics$optimisation$newton[
 #> [1] "target"
 #> 
 #> $max_gradient_before
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $max_gradient_after
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 ```
 
 Inspect the recorded metrics. The Newton steps should leave a maximum

@@ -117,7 +117,12 @@ element does not remove its prior.</p></li>
 <code><a href="opal_obj.html">opal_obj()</a></code>) is not used, since it would name an element that the
 conditional map fixes. Each conditional fit starts from the fitted
 values of <code>x</code>.</p></li>
-</ul></div>
+</ul><p>A conditional fit passes when the optimiser converged, the maximum
+absolute gradient of the parameters not held at a bound
+(<code>max_gradient_kkt</code>, as in <code><a href="opal_check.html">opal_check()</a></code>) is at most <code>1e-3</code>, and
+<code><a href="opal_diagnose.html">opal_diagnose()</a></code> passes. The table also reports <code>max_gradient</code>, the
+maximum over all parameters.</p>
+    </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>Other assessment sensitivity:

@@ -86,7 +86,8 @@ stage. Short MCMC smoke tests are not evidence of convergence.</p>
 
 
 <dt id="arg-gradient-tolerance">gradient_tolerance<a class="anchor" aria-label="anchor" href="#arg-gradient-tolerance"></a></dt>
-<dd><p>Maximum absolute fitting gradient.</p></dd>
+<dd><p>Maximum absolute fitting gradient over the parameters
+not held at a bound (see Details).</p></dd>
 
 
 <dt id="arg-max-rhat">max_rhat<a class="anchor" aria-label="anchor" href="#arg-max-rhat"></a></dt>
@@ -124,15 +125,31 @@ joint posterior draw is checked for bounds and biology. MCMC checks also
 require at least two chains, finite R-hat and effective
 sample sizes within the thresholds, known sampler diagnostics, no
 divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
-prevent a passing MCMC check, even if imported parameter draws are usable.
-Fit metrics also report <code>max_gradient_kkt</code>, the maximum absolute gradient
-over the parameters not held at a bound, and <code>kkt_masked</code>, the names of the
-held parameters: those within <code>1e-8</code> of a bound with the gradient pointing
-out of the feasible region (positive at a lower bound, negative at an upper
-bound), where the optimum satisfies the Karush-Kuhn-Tucker conditions
-although the gradient is not zero. These are reported only: the check
-still passes or fails on <code>max_gradient</code>.
-Fit checks also warn when a zero likelihood lambda leaves an estimated
+prevent a passing MCMC check, even if imported parameter draws are usable.</p>
+<p><strong>Convergence at bounds.</strong> A parameter is held at a bound when it lies
+within a small tolerance of the bound (<code>1e-6</code> of the bound range, or
+<code>1e-8</code> of the bound's magnitude when the other bound is infinite) and its
+gradient points out of the feasible region (positive at a lower bound,
+negative at an upper bound). Such an optimum satisfies the
+Karush-Kuhn-Tucker conditions although the gradient is not zero, and, as
+SS3 does, the check accepts it: the gradient criterion uses
+<code>max_gradient_kkt</code>, the maximum absolute gradient over the parameters not
+held, and the positive-definite Hessian criterion uses the Hessian of those
+parameters, except those held with a gradient within <code>gradient_tolerance</code>
+(weakly active: their curvature is still tested). A parameter at a bound
+whose gradient points into the feasible region is not held, so its
+gradient still counts. Every other criterion decides as before. The
+metrics give <code>status</code> (<code>"converged"</code>, <code>"converged at bounds"</code> or <code>"not converged"</code>, from the check's result), <code>at_bounds</code> (a data frame of the
+held parameters: <code>parameter</code>, <code>value</code>, <code>bound</code>, <code>bound_value</code>, <code>gradient</code>),
+<code>kkt_masked</code> (their names), <code>max_gradient</code> (all parameters) and
+<code>positive_hessian_full</code> (the full Hessian). When parameters are held, the check warns (class
+<code>opal_converged_at_bounds</code>) that Hessian-based uncertainty and
+estimability for them are unreliable, and <code><a href="opal_mcmc.html">opal_mcmc()</a></code> warns that their
+posteriors are truncated by the bounds. As SS3 users do, fix such a
+parameter or change its bounds: widen them (<code>opal_update(x, bounds = ...)</code>,
+or <code>lower</code>/<code>upper</code> in <code><a href="parameter_values.html">parameter_values()</a></code>) or fix it (map it to <code>NA</code>, or
+<code>parameter_values(..., estimate = FALSE)</code>).</p>
+<p>Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example <code>log_cpue_q</code> for an index with
 <code>lambdas$cpue = 0</code>), and list those cases in <code>metrics$lambda_identifiability</code>;
 this does not fail the check.
@@ -186,7 +203,14 @@ scientific adequacy of a model or projection scenario.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $kkt_masked</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> character(0)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $at_bounds</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] parameter   value       bound       bound_value gradient   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $positive_hessian</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $positive_hessian_full</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $inside_bounds</span>
@@ -228,6 +252,9 @@ scientific adequacy of a model or projection scenario.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 6.704801e-10</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $status</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "converged"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 </code></pre></div>
     </div>

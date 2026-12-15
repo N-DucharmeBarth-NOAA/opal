@@ -31,7 +31,8 @@ opal_check(
 
 - gradient_tolerance:
 
-  Maximum absolute fitting gradient.
+  Maximum absolute fitting gradient over the parameters not held at a
+  bound (see Details).
 
 - max_rhat:
 
@@ -73,20 +74,44 @@ checked for bounds and biology. MCMC checks also require at least two
 chains, finite R-hat and effective sample sizes within the thresholds,
 known sampler diagnostics, no divergences, and no maximum-tree-depth
 hits. Missing sampler diagnostics prevent a passing MCMC check, even if
-imported parameter draws are usable. Fit metrics also report
+imported parameter draws are usable.
+
+**Convergence at bounds.** A parameter is held at a bound when it lies
+within a small tolerance of the bound (`1e-6` of the bound range, or
+`1e-8` of the bound's magnitude when the other bound is infinite) and
+its gradient points out of the feasible region (positive at a lower
+bound, negative at an upper bound). Such an optimum satisfies the
+Karush-Kuhn-Tucker conditions although the gradient is not zero, and, as
+SS3 does, the check accepts it: the gradient criterion uses
 `max_gradient_kkt`, the maximum absolute gradient over the parameters
-not held at a bound, and `kkt_masked`, the names of the held parameters:
-those within `1e-8` of a bound with the gradient pointing out of the
-feasible region (positive at a lower bound, negative at an upper bound),
-where the optimum satisfies the Karush-Kuhn-Tucker conditions although
-the gradient is not zero. These are reported only: the check still
-passes or fails on `max_gradient`. Fit checks also warn when a zero
-likelihood lambda leaves an estimated parameter unidentified (for
-example `log_cpue_q` for an index with `lambdas$cpue = 0`), and list
-those cases in `metrics$lambda_identifiability`; this does not fail the
-check. The record is stored in `x$validation[[scope]]`, including
-metrics, settings, and the identity of the checked result. These checks
-do not establish scientific adequacy of a model or projection scenario.
+not held, and the positive-definite Hessian criterion uses the Hessian
+of those parameters, except those held with a gradient within
+`gradient_tolerance` (weakly active: their curvature is still tested). A
+parameter at a bound whose gradient points into the feasible region is
+not held, so its gradient still counts. Every other criterion decides as
+before. The metrics give `status` (`"converged"`,
+`"converged at bounds"` or `"not converged"`, from the check's result),
+`at_bounds` (a data frame of the held parameters: `parameter`, `value`,
+`bound`, `bound_value`, `gradient`), `kkt_masked` (their names),
+`max_gradient` (all parameters) and `positive_hessian_full` (the full
+Hessian). When parameters are held, the check warns (class
+`opal_converged_at_bounds`) that Hessian-based uncertainty and
+estimability for them are unreliable, and
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md)
+warns that their posteriors are truncated by the bounds. As SS3 users
+do, fix such a parameter or change its bounds: widen them
+(`opal_update(x, bounds = ...)`, or `lower`/`upper` in
+[`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md))
+or fix it (map it to `NA`, or
+`parameter_values(..., estimate = FALSE)`).
+
+Fit checks also warn when a zero likelihood lambda leaves an estimated
+parameter unidentified (for example `log_cpue_q` for an index with
+`lambdas$cpue = 0`), and list those cases in
+`metrics$lambda_identifiability`; this does not fail the check. The
+record is stored in `x$validation[[scope]]`, including metrics,
+settings, and the identity of the checked result. These checks do not
+establish scientific adequacy of a model or projection scenario.
 
 ## See also
 
@@ -134,7 +159,14 @@ assessment$validation$fit$metrics
 #> $kkt_masked
 #> character(0)
 #> 
+#> $at_bounds
+#> [1] parameter   value       bound       bound_value gradient   
+#> <0 rows> (or 0-length row.names)
+#> 
 #> $positive_hessian
+#> [1] TRUE
+#> 
+#> $positive_hessian_full
 #> [1] TRUE
 #> 
 #> $inside_bounds
@@ -176,5 +208,8 @@ assessment$validation$fit$metrics
 #> [1] 6.704801e-10
 #> 
 #> 
+#> 
+#> $status
+#> [1] "converged"
 #> 
 ```
