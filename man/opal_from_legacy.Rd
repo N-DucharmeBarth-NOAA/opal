@@ -28,7 +28,8 @@ element.}
 
 \item{bounds}{\code{NULL} (opal 0.2.0's default bounds), or the bounds given to
 \code{\link[=opal_obj]{opal_obj()}}: a data frame or list with \code{lower} and \code{upper} in active
-parameter order.}
+parameter order, over the fixed effects only (random effects excluded,
+as in \code{obj$par}).}
 
 \item{random}{Names of random-effect parameters.}
 

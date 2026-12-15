@@ -1195,12 +1195,18 @@ levels, so a mirror written as `version_map` rows gives the same objective
 as 0.2.0's shared map levels. A per-index parameter the source gives as one value recycled over its
 indices is imported as one row per index sharing one `share` label (one
 element), and written back as one value while the rows are the same
-element (one label, or all fixed, with equal values, bounds and priors) and
-the record says the source had one value, so its prior counts once.
+element (one label, or all fixed with equal values; equal bounds and
+priors) and the record says the source had one value, so its prior counts
+once; rows sharing one label are one element, so the first row's value is
+its start. Phases of such a parameter have one entry.
 `init_from()` writes such a value to every index. Biology vectors and
 growth parameters are read from the version `version_map` selects. With
 the record, indices keep the source's numbering and `cpue_data` its row
-order while the index rows are unchanged (creep counts rows in that order).
+order (and its engine-unused columns) while the index rows' series, fleet
+and times, their timing and the catchability `version_map` are unchanged;
+edited values and SDs stay on their rows (creep counts rows in that order).
+Bounds on random-effect rows are not used (`setup_legacy_random_bounds`
+when they differ from 0.2.0's).
 `log_cpue_q` has one element per 0.2.0 index
 (below: an index with several catchability versions is several 0.2.0
 indices, gap U1), the index observation terms the values of the index they
@@ -1581,6 +1587,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | `legacy_calendar` | E | `calendar` rows do not match `n_year`, or a calendar table does not match its first year, `dt` and year start | "The calendar has {n} steps but the data have {n_year} model years." / "The calendar table does not match first_year, dt and year_start_month." |
 | `legacy_argument` | E | an argument of `opal_from_legacy()` or `init_from()` is not what it takes (#242) | "opal_from_legacy(): `{argument}` must be {what}." (data list, named parameter list, parameter names, calendar list or table, bounds per active parameter); "opal_from_legacy(): unknown parameter(s) {names}."; "opal_from_legacy(): `{field}` has length {n}, neither n_age nor n_len."; "opal_from_legacy(): {lf, wf} row {i} has {n} bins but its edges give {m}."; "init_from(): `cfg` must be an opal_config object." / "... `fit` must be an opal_obj with a fit, or a named parameter list." / "... the opal_obj has no fit; fit it first." / "... unknown parameter(s) {names}." |
 | `legacy_not_imported` | E | a 0.2.0 feature the import does not write (#242; section 8.2) | "opal_from_legacy(): models with n_season > 1 are not imported in this version (no bundled model has seasons within a step)." / "... fixed selectivity at age (`sel_fa_external`) is not imported in this version." / "... the {type} prior on {parameter} cannot be written in table units." |
+| `setup_legacy_random_bounds` | M | bounds other than 0.2.0's on rows of a random-effect parameter (#242; the engine bounds fixed effects only) | "Bounds of '{parameter}' are not used: it is a random effect, and the engine bounds fixed effects only." |
 | `fn_integer_code_deprecated` | W | integer code passed to an exported function (#245) | "{fn}(): integer {arg} codes are deprecated; use \"{name}\"." |
 
 ## 10. Open questions

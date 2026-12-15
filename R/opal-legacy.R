@@ -98,7 +98,8 @@
 #'   element.
 #' @param bounds `NULL` (opal 0.2.0's default bounds), or the bounds given to
 #'   [opal_obj()]: a data frame or list with `lower` and `upper` in active
-#'   parameter order.
+#'   parameter order, over the fixed effects only (random effects excluded,
+#'   as in `obj$par`).
 #' @param random Names of random-effect parameters.
 #' @param phases `NULL`, or a phases setting as [opal_obj()] takes it.
 #' @return An [opal_config()] object with the legacy preset.
@@ -530,7 +531,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (length(lower) != total || length(upper) != total) {
       .opal_abort("legacy_argument", paste0(
         "opal_from_legacy(): `bounds` must have one lower and upper value per active ",
-        "parameter (", total, ")."))
+        "parameter (", total, "; random effects excluded, as in obj$par)."))
     }
   }
   explicit <- !is.null(phases) && is.null(names(phases)) && length(phases)
@@ -765,9 +766,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 }
 
 # The index rows and what places them in cpue_data.
+# Only the columns that place a row (series, fleet, time): an edited value
+# or SD stays on its row.
 .opal_legacy_hash_cpue <- function(cfg) {
   vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
-  rlang::hash(list(cfg$data$indices, cfg$data$fleets$fleet,
+  key <- cfg$data$indices[c("index", "fleet", "year", "month", "season")]
+  rlang::hash(list(key, cfg$data$fleets$fleet,
                    cfg$timing[cfg$timing$process == "index", , drop = FALSE], vm))
 }
 
@@ -1096,8 +1100,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # layout), or NULL.
 .opal_legacy_recorded_length <- function(record, name) {
   shape <- record$layout$parameters
+  if (is.null(shape)) return(NULL)
   k <- match(name, shape$attributes$names)
-  if (is.null(shape) || is.na(k)) return(NULL)
+  if (is.na(k)) return(NULL)
   as.integer(shape$children[[k]]$length)
 }
 
@@ -1181,9 +1186,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     # and its prior counted once, as in the source.
     if (spec$quantity[[1]][1] %in% c("catchability", "index_observation") && n > 1L &&
         identical(.opal_legacy_recorded_length(record, name), 1L) &&
-        length(unique(label)) == 1L && length(unique(value)) == 1L &&
+        length(unique(label)) == 1L && (!is.na(label[1]) || length(unique(value)) == 1L) &&
         nrow(unique(r[c("prior", "prior_par1", "prior_par2", "prior_lambda", "lower",
                         "upper")])) == 1L) {
+      # Rows of one estimated element are one value: the first row's (a
+      # shared element has one start, as RTMB would otherwise average them).
       parameters[[name]] <- value[1]
       r <- r[1, , drop = FALSE]
       label <- label[1]
@@ -1203,6 +1210,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (!any(r$random)) {
       lower[[name]] <- lo[act]
       upper[[name]] <- hi[act]
+    } else if (any(lo != spec$engine_lower | hi != spec$engine_upper)) {
+      .opal_inform("setup_legacy_random_bounds", sprintf(
+        "Bounds of '%s' are not used: it is a random effect, and the engine bounds fixed effects only.",
+        spec$parameter))
     }
     if (any(r$random)) {
       if (!all(r$random[r$estimate])) {
@@ -1237,7 +1248,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                                                              .opal_parameter_spec$parameter)])) {
         if (is.null(map[[name]]) && is.null(parameters[[name]])) next
         spec <- .opal_legacy_spec(name)
-        n <- size(name)
+        # The written parameter's length (a recycled per-index value written
+        # as one value has one phase entry).
+        n <- length(parameters[[name]])
         lay <- .opal_legacy_slots(name, n, ctx)
         rk <- key(rows$quantity, rows$parameter, rows$version, rows$target, rows$index)
         j <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), rk)

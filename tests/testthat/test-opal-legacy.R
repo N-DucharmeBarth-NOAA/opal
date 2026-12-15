@@ -761,3 +761,66 @@ test_that("a composition cap on some fleets only is rejected", {
   out <- suppressMessages(.opal_adapter(cfg))
   expect_lte(max(out$data$lf_n), 100)
 })
+
+# Review of the Copilot fixes -----------------------------------------------------------------
+
+test_that("a recycled value written as one value has one phase entry", {
+  src <- legacy_sources()$opakapaka
+  p <- src$parameters
+  p$log_cpue_q <- p$log_cpue_q[1]
+  d <- src$data
+  d$priors$log_cpue_q$par1 <- p$log_cpue_q
+  phases <- list(list(log_cpue_q = FALSE, rdev_y = FALSE), list())
+  cfg <- opal_from_legacy(d, src$calendar, p, src$map, phases = phases)
+  expect_identical(.opal_adapter(cfg)$phases, phases)
+  b0 <- cfg$parameters$parameter == "B0"
+  cfg$parameters$init[b0] <- cfg$parameters$init[b0] * (1 + 1e-12)
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_length(out$phases[[1]]$log_cpue_q, 1L)
+  expect_no_error(.opal_obj_phases(out$phases, out$parameters, out$map, out$random))
+})
+
+test_that("edited index values keep an unsorted source's row order", {
+  src <- legacy_sources()$opakapaka
+  d <- src$data
+  cpue <- d$cpue_data
+  d$cpue_data <- cpue[c(rev(which(cpue$index == 2)), rev(which(cpue$index == 1))), ]
+  p <- src$parameters
+  p$cpue_creep <- c(0.01, -0.02)
+  cfg <- opal_from_legacy(d, src$calendar, p, src$map)
+  k <- which(cfg$data$indices$index == "index_2")[1]
+  cfg$data$indices$value[k] <- cfg$data$indices$value[k] * 1.01
+  out <- suppressMessages(.opal_adapter(cfg))
+  edited <- d
+  j <- which(edited$cpue_data$index == 2 &
+               edited$cpue_data$ts == out$data$cpue_data$ts[out$data$cpue_data$value !=
+                                                              d$cpue_data$value])
+  expect_length(j, 1L)
+  edited$cpue_data$value[j] <- edited$cpue_data$value[j] * 1.01
+  expect_identical(out$data$cpue_data, edited$cpue_data)
+  direct <- legacy_objective(list(data = edited, parameters = p, map = src$map))
+  expect_identical(legacy_objective(out)$fn(), direct$fn())
+})
+
+test_that("an edited row of a recycled value keeps one start and one prior", {
+  src <- legacy_sources()$opakapaka
+  p <- src$parameters
+  p$log_cpue_q <- p$log_cpue_q[1]
+  d <- src$data
+  d$priors$log_cpue_q$par1 <- p$log_cpue_q
+  cfg <- opal_from_legacy(d, src$calendar, p, src$map)
+  q <- which(cfg$parameters$parameter == "catchability")
+  cfg$parameters$init[q[2]] <- cfg$parameters$init[q[2]] * 1.1
+  out <- suppressMessages(.opal_adapter(cfg))
+  expect_identical(out$parameters$log_cpue_q, p$log_cpue_q)
+  expect_length(out$data$priors$log_cpue_q$par1, 1L)
+})
+
+test_that("bounds on a random effect say they are not used", {
+  cfg <- legacy_config("opakapaka")
+  rd <- cfg$parameters$parameter == "recruitment_deviation"
+  cfg$parameters$random[rd] <- TRUE
+  expect_no_message(.opal_adapter(cfg), class = "opal_setup_legacy_random_bounds")
+  cfg$parameters$lower[rd] <- -3
+  expect_message(.opal_adapter(cfg), class = "opal_setup_legacy_random_bounds")
+})
