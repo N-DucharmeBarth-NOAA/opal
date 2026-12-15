@@ -9,13 +9,22 @@
 #   pooled compositions of the fleets that use it (.opal_selectivity_start());
 # * B0 of each pool: unfished total biomass `.opal_b0_catch_multiple` times
 #   the largest annual catch (.opal_b0_start());
-# * under the default preset, opal 0.2.0's priors centred on the starting
-#   values (.opal_default_priors(); gap U5), listed by config_default_priors.
+# * under the default preset, the Dirichlet-multinomial for every
+#   composition (dispersion estimated per fleet; .opal_config_compositions(),
+#   project lead, 2026-12-15; config_default_likelihood), and opal 0.2.0's
+#   prior types and SDs centred on the starting values
+#   (.opal_default_priors(); gap U5), listed by config_default_priors;
+# * under the legacy preset, the rows these rules write as defaults have
+#   origin "preset" (CONFIG-SPEC 5.3, #242).
 
 # Unfished total biomass as a multiple of the largest annual catch (A15).
+# Calibrated on the bundled models whose reference fits pass (fitted ratios
+# 18.6, Opakapaka, and 9.7, IO yellowfin), rounded up: a B0 too low crashes
+# the start, one too high only moves it. A package constant, reported in the
+# message; change B0 with parameter_values().
 .opal_b0_catch_multiple <- 20
 
-# 0.2.0's priors (get_priors()) by table parameter: type and SD, centred on
+# 0.2.0's prior types and SDs (get_priors()) by table parameter, centred on
 # the row's `init`. Log-transformed parameters take a lognormal prior (a
 # normal prior on the estimation scale, CONFIG-SPEC 5.9 and R11); the
 # untransformed ones a normal prior, with SDs in table units (`age` scaled:
@@ -36,7 +45,11 @@
   growth_cv_1 = list(type = "lognormal", sd = 0.3),
   growth_cv_2 = list(type = "lognormal", sd = 0.3),
   growth_sd_1 = list(type = "lognormal", sd = 0.3),
-  growth_sd_2 = list(type = "lognormal", sd = 0.3))
+  growth_sd_2 = list(type = "lognormal", sd = 0.3),
+  # 0.2.0's normal(0, 2) on log_lf_tau; lognormal with median 1 here (the
+  # start), the same density.
+  length_comp_theta = list(type = "lognormal", sd = 2),
+  weight_comp_theta = list(type = "lognormal", sd = 2))
 
 # The defaults opal_config() writes after the structure tables: biology
 # (when given), selectivity starts, B0 and the default priors, with their
@@ -66,6 +79,8 @@
     cfg <- b0$cfg
     derived <- c(derived, b0$derived)
   }
+  preset <- .opal_setting(cfg, "preset")
+  if (preset == "default") cfg <- .opal_config_compositions(cfg)
   if (length(defaults)) {
     .opal_inform("config_biology_default", sprintf(
       "Defaults from the biological inputs: %s.", paste(defaults, collapse = "; ")))
@@ -74,15 +89,54 @@
     .opal_inform("config_default_derived", sprintf(
       "Defaults derived from the data: %s.", paste(derived, collapse = "; ")))
   }
-  if (.opal_setting(cfg, "preset") == "default") {
+  if (preset == "default") {
     p <- .opal_default_priors(cfg$parameters, .opal_setting(cfg, "dt"))
     if (length(p$set)) {
       cfg$parameters <- p$rows
       .opal_inform("config_default_priors", sprintf(
-        "Default priors (opal 0.2.0's rules, centred on the starting values, on each parameter's estimation scale): %s. Change them with priors().",
+        "Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): %s. Change them with priors().",
         .opal_prior_summary(p$set, .opal_setting(cfg, "dt"))))
     }
+  } else {
+    # Legacy preset: rows written as defaults are the preset's (CONFIG-SPEC
+    # 5.3; the same rule as #242's for #240's rows). Rows set from the data
+    # keep "data", from the user's inputs "user".
+    for (table in c("parameters", "likelihood")) {
+      o <- cfg[[table]]$origin
+      cfg[[table]]$origin[o == "default"] <- "preset"
+    }
   }
+  cfg
+}
+
+# Compositions (default preset) ----------------------------------------------------------
+
+# The Dirichlet-multinomial for every composition row (opal 0.2.0's linear
+# form: concentration theta x the predicted proportions), with one
+# dispersion row per fleet and composition type, theta 1, estimated (its
+# default prior, 0.2.0's normal(0, 2) on log theta, comes with the others).
+# The data then weigh themselves: a sample of n has effective size
+# n (1 + theta) / (n + theta). Said by config_default_likelihood, which
+# names opal_data_weights() for the weights after a fit.
+.opal_config_compositions <- function(cfg) {
+  lk <- cfg$likelihood
+  comp <- lk$component %in% c("length_composition", "weight_composition")
+  if (!any(comp)) return(cfg)
+  lk$distribution[comp] <- "dirichlet_multinomial"
+  cfg$likelihood <- lk
+  dt <- .opal_setting(cfg, "dt")
+  rows <- lapply(which(comp), function(k) {
+    parameter <- if (lk$component[k] == "length_composition") "length_comp_theta" else
+      "weight_comp_theta"
+    .opal_parameter_rows("composition_dispersion", parameter, 1, dt, target = lk$target[k],
+                         group = lk$group[k], estimate = TRUE)
+  })
+  p <- cfg$parameters
+  cfg$parameters <- .opal_replace_rows(p, rep(FALSE, nrow(p)), do.call(rbind, rows),
+                                       .opal_last_row(p$quantity == "index_observation"))
+  .opal_inform("config_default_likelihood", sprintf(
+    "Compositions: Dirichlet-multinomial for %s, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = \"multinomial\") restores the multinomial.",
+    .opal_enumerate(unique(lk$target[comp]), quote = TRUE, max = 10L)))
   cfg
 }
 
@@ -95,6 +149,8 @@
   set <- character()
   for (parameter in names(.opal_default_prior_rules)) {
     i <- p$parameter == parameter & p$prior == "none"
+    # A B0 the catch rule could not derive keeps no prior (it is a placeholder).
+    if (parameter == "B0") i <- i & p$origin %in% c("data", "user")
     if (!any(i)) next
     rule <- .opal_default_prior_rules[[parameter]]
     p$prior[i] <- rule$type
@@ -404,12 +460,24 @@
   p <- cfg$parameters
   i <- which(p$parameter == "B0" & p$origin == "data")
   if (!length(i)) return(list(cfg = cfg, derived = character()))
+  not_derived <- function(reason) {
+    # The row keeps its placeholder start, as a default (no prior is centred
+    # on it, .opal_default_priors()).
+    p$origin[i] <- "default"
+    cfg$parameters <- p
+    .opal_inform("config_b0_not_derived", sprintf(
+      "B0 is not derived from the data: %s. It starts at 1; set it with parameter_values(cfg, \"B0\", init = ).",
+      reason))
+    list(cfg = cfg, derived = character())
+  }
   pr <- .opal_per_recruit(cfg)
-  if (is.null(pr) || !is.finite(pr$spawning) || pr$spawning <= 0 || pr$biomass <= 0) {
-    return(list(cfg = cfg, derived = character()))
+  if (is.null(pr) || !is.finite(pr$spawning) || pr$spawning <= 0 || !is.finite(pr$biomass) ||
+      pr$biomass <= 0) {
+    return(not_derived(
+      "the spawning output or biomass per recruit is not positive (check maturity, fecundity and weight)"))
   }
   catch <- .opal_annual_catch(cfg, pr$biomass / pr$numbers)
-  if (is.null(catch)) return(list(cfg = cfg, derived = character()))
+  if (is.null(catch)) return(not_derived("there is no positive catch in the model years"))
   biomass <- .opal_b0_catch_multiple * catch$largest
   b0 <- biomass / pr$biomass * pr$spawning
   p$init[i] <- b0
@@ -417,9 +485,10 @@
   unit <- .opal_biomass_unit_name(.opal_setting(cfg, "mass_units"),
                                   .opal_setting(cfg, "count_units"))
   list(cfg = cfg, derived = sprintf(
-    "B0 %s (the spawning output of an unfished population of %s times the largest annual catch, %s %s in %d)",
+    "B0 %s (the spawning output of an unfished population of %s times the largest annual catch, %s %s in %d, a multiple calibrated on the bundled models%s)",
     format(signif(b0, 4)), format(.opal_b0_catch_multiple), format(signif(catch$largest, 4)),
-    unit, catch$year))
+    unit, catch$year,
+    if (catch$numbers) "; catch in numbers weighed at the unfished mean weight" else ""))
 }
 
 # Per-recruit quantities of the unfished population from the biology rows
@@ -483,7 +552,10 @@
 # The largest catch of a model year over all fleets, in the model's biomass
 # units (mass_units x count_units): catch in a mass unit converted, "weight"
 # as stored, catch in numbers (or a count unit, in count_units) times
-# `mean_weight`. list(largest, year), or NULL without catch.
+# `mean_weight` (the unfished mean weight: fished ages are usually older and
+# heavier, so this overstates the catch in biomass and errs high, as the
+# multiple does). list(largest, year, numbers), or NULL without positive
+# catch.
 .opal_annual_catch <- function(cfg, mean_weight) {
   catch <- .opal_catch_steps(cfg)
   if (!nrow(catch)) return(NULL)
@@ -492,20 +564,23 @@
   mass <- .opal_setting(cfg, "mass_units")
   count <- .opal_setting(cfg, "count_units")
   value <- catch$value
+  numbers <- FALSE
   for (k in seq_along(value)) {
     u <- units[k]
     if (is.na(u) || u == "weight") next
     if (u == "numbers") {
       value[k] <- value[k] * mean_weight
+      numbers <- TRUE
     } else if (.opal_unit_dimension(u) == "mass") {
       value[k] <- .opal_unit_to_biomass(value[k], u, mass, count)
     } else {
       value[k] <- .opal_unit_convert(value[k], u, count) * mean_weight
+      numbers <- TRUE
     }
   }
   year <- cfg$calendar$year[catch$step]
   annual <- tapply(value, year, sum)
   if (!length(annual) || max(annual) <= 0) return(NULL)
   k <- which.max(annual)
-  list(largest = as.numeric(annual[k]), year = as.integer(names(annual)[k]))
+  list(largest = as.numeric(annual[k]), year = as.integer(names(annual)[k]), numbers = numbers)
 }

@@ -192,7 +192,9 @@
 #' mean), and, with `biology`, B0 from the catch (an unfished
 #' population whose total biomass is 20 times the largest annual catch).
 #' Under the default preset, B0, catchability, selectivity and growth
-#' parameters get opal 0.2.0's priors centred on their starting values. A
+#' parameters get opal 0.2.0's prior types and SDs centred on their
+#' starting values, and compositions use the Dirichlet-multinomial with the
+#' dispersion estimated per fleet (see [opal_data_weights()] after a fit). A
 #' message lists each default and the rule that gave it; the rules are in
 #' [opal_config_parameters].
 #'

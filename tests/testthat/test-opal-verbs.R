@@ -190,7 +190,11 @@ test_that("spawning() equals the direct edit; a new pool gets its stock-recruit 
 })
 
 test_that("weights() equals the direct edit, with dispersion rows for Dirichlet", {
-  cfg <- verb_config()
+  # From the multinomial (the default preset's compositions are
+  # Dirichlet-multinomial, #246; weights() back to the multinomial removes
+  # their dispersion rows).
+  cfg <- weights(verb_config(), "length_composition", distribution = "multinomial")
+  expect_false(any(cfg$parameters$quantity == "composition_dispersion"))
   out <- weights(cfg, "length_composition", "ll", lambda = 0.5, var_adjust = 2,
                  add_to_comp = 1e-10, tails = "truncate",
                  distribution = "dirichlet_multinomial")
@@ -202,8 +206,13 @@ test_that("weights() equals the direct edit, with dispersion rows for Dirichlet"
   expected$likelihood$tails[i] <- "truncate"
   expected$likelihood$distribution[i] <- "dirichlet_multinomial"
   expected$likelihood$origin[i] <- "user"
-  expected$parameters <- reset(rbind(expected$parameters, .opal_parameter_rows(
-    "composition_dispersion", "length_comp_theta", 1, 0.25, target = "ll", origin = "user")))
+  # The row added gets the default preset's prior (0.2.0's normal(0, 2) on log theta).
+  theta <- .opal_parameter_rows("composition_dispersion", "length_comp_theta", 1, 0.25,
+                                target = "ll", origin = "user")
+  theta$prior <- "lognormal"
+  theta$prior_par1 <- 1
+  theta$prior_par2 <- 2
+  expected$parameters <- reset(rbind(expected$parameters, theta))
   expect_identical(out, expected)
   # Back to multinomial removes the dispersion row.
   back <- weights(out, "length_composition", "ll", distribution = "multinomial")
@@ -831,7 +840,10 @@ test_that("move() writes rates into every movement version in use (N1)", {
 })
 
 test_that("weights() puts dispersion rows after the last dispersion row (N2)", {
-  d <- weights(verb_config(), "length_composition", "ll", distribution = "dirichlet")
+  # From the multinomial (no dispersion rows; #246's default is the
+  # Dirichlet-multinomial).
+  mn <- weights(verb_config(), "length_composition", distribution = "multinomial")
+  d <- weights(mn, "length_composition", "ll", distribution = "dirichlet")
   d <- initial_state(d, depletion = 0.5)
   d <- weights(d, "length_composition", "ps", distribution = "dirichlet")
   p <- d$parameters

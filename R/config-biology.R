@@ -16,7 +16,7 @@
 # * selectivity rows per fleet version: the form's slots, started from the
 #   fleet's compositions (origin "data") through .opal_form_defaults(), the
 #   same function form() uses, so per-form defaults live in one place;
-# * under the default preset, 0.2.0's priors (get_priors()) centred on the
+# * under the default preset, 0.2.0's prior types and SDs (get_priors()) centred on the
 #   starting values (.opal_default_priors()).
 #
 # Every rule is plain R before taping (DESIGN.md principle 2), per version
@@ -491,7 +491,10 @@ print.opal_biology <- function(x, ...) {
 }
 
 # Mean length at the age classes from the growth rows' values, as the engine
-# computes it (get_growth(): engine ages 1, ..., n_age).
+# computes it: opal_model() calls get_growth() without `min_age`, so growth
+# ages are 1, ..., n_age whatever the setting min_age (R/model.R). The curve
+# is indexed by engine age; passing min_age here would part it from the
+# engine (#246 review N3, not applied).
 .opal_growth_curve <- function(values, form, n_age, dt) {
   e <- function(parameter) .opal_parameter_to_engine(values[[parameter]], parameter, dt)
   A1 <- e("growth_ref_age_1")

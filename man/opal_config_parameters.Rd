@@ -68,7 +68,16 @@ closest to the von Bertalanffy curve of the inputs.
 \strong{Starting values from the data.} \code{B0} is the spawning output of an
 unfished population whose total biomass is 20 times the largest catch of
 a model year (unfished numbers at age from natural mortality, weight and
-spawning output at age from the biology rows). Each selectivity version
+spawning output at age from the biology rows). The multiple, 20, is
+calibrated on the bundled models (it errs high: too low a B0 crashes the
+start); catch in numbers is weighed at the unfished mean weight, which
+also errs high.
+
+\strong{Compositions.} Under the default preset every composition uses the
+Dirichlet-multinomial, with one dispersion row per fleet and type
+(\code{length_comp_theta}, \code{weight_comp_theta}; \code{init} 1, estimated), so the
+data weigh themselves: a sample of size n counts as n (1 + theta) / (n +
+theta). \code{\link[=opal_data_weights]{opal_data_weights()}} shows the weights after a fit. Each selectivity version
 with a form starts from the pooled composition of the fleets that use
 it (all fleets' when they have none): its mode and the lengths where it
 is half the mode below and above give the logistic's 50\% (lower half)
@@ -78,10 +87,14 @@ the index (q is relative to the index's centred prediction, so this
 matches the data's level in any units), with 0.2.0's bounds (0.001 to 10)
 scaled by it. Rows set this way have origin \code{"data"}.
 
-\strong{Default priors.} Under the default preset, opal 0.2.0's priors
-(\code{\link[=get_priors]{get_priors()}}) centred on the starting values: \code{B0} lognormal with SD 1
+\strong{Default priors.} Under the default preset, opal 0.2.0's prior types
+and SDs (\code{\link[=get_priors]{get_priors()}}), centred on the starting values (0.2.0 centres
+selectivity on 0): \code{B0} lognormal with SD 1
 (of the log), \code{catchability} lognormal 1.5, \code{selectivity} normal 2,
-growth lognormal (\code{growth_L1} 0.1, \code{growth_L2} 0.2, \code{growth_k} 0.3, ...).
+growth lognormal (\code{growth_L1} 0.1, \code{growth_L2} 0.2, \code{growth_k} 0.3, ...),
+composition dispersion (\code{length_comp_theta}, \code{weight_comp_theta})
+lognormal 2. A \code{B0} the catch rule cannot derive (no positive catch)
+starts at 1 with no prior, and a message says so.
 A prior applies on the parameter's estimation scale (a lognormal prior on
 a log-transformed parameter is a normal prior on its log), with no
 Jacobian, as in opal 0.2.0. Change them with \code{\link[=priors]{priors()}}, e.g.

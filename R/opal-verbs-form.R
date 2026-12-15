@@ -439,9 +439,11 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
         next
       }
       if (parameter %in% old$parameter) derived <- c(derived, parameter)
-      rows[[length(rows) + 1L]] <- .opal_parameter_rows(
+      # New rows get the default preset's priors; kept rows keep theirs,
+      # including a prior the user removed (#246 review S2).
+      rows[[length(rows) + 1L]] <- .opal_form_priors(cfg, .opal_parameter_rows(
         quantity, parameter, x, dt, version = version, estimate = parameter %in% estimated,
-        origin = "user")
+        origin = "user"))
     }
     if (reset && length(c(derived, kept))) {
       .opal_inform("verb_form_reset", sprintf(
@@ -456,7 +458,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     if (length(missing)) needs(missing)
     out <- do.call(rbind, rows)
     row.names(out) <- NULL
-    return(.opal_form_priors(cfg, out))
+    return(out)
   }
   if (identical(form, "vector") && !identical(basis, old_basis) && nrow(old)) {
     needs(sprintf("%s at %s", quantity, basis))

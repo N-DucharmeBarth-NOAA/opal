@@ -357,7 +357,7 @@ test_that("a configuration without biology writes selectivity and catchability r
   expect_null(.opal_setting(cfg, "n_age"))
   expect_identical(unique(p$quantity),
                    c("selectivity_length", "catchability", "index_observation",
-                     "recruitment_deviation"))
+                     "composition_dispersion", "recruitment_deviation"))
 })
 
 test_that("catchability starts at the index's scale, with bounds scaled by it", {
@@ -382,4 +382,105 @@ test_that("catchability starts at the index's scale, with bounds scaled by it", 
   cq <- suppressMessages(form(cq, "catchability", "ll_cpue", "estimated"))
   expect_equal(rows_of(cq, "catchability")$init[rows_of(cq, "catchability")$version == "ll_cpue"],
                g[1])
+})
+
+# Review fixes (#246 pre-PR review, 2026-12-15) ------------------------------------------
+
+test_that("the legacy preset gives the rows written as defaults origin 'preset' (S1)", {
+  leg <- suppressMessages(opal_config(bio_data(comps = FALSE), dt = 1,
+                                      catch_method = "harvest_rate", preset = "legacy",
+                                      biology = bio_inputs()))
+  expect_false(any(leg$parameters$origin == "default"))
+  expect_false(any(leg$likelihood$origin == "default"))
+  s <- rows_of(leg, "selectivity")
+  expect_identical(unique(s$origin), "preset")
+  expect_identical(rows_of(leg, "fecundity")$origin[1], "preset")
+  expect_identical(rows_of(leg, "B0")$origin, "data")
+  expect_identical(rows_of(leg, "growth_L1")$origin, "user")
+  # The legacy preset keeps the multinomial, without dispersion rows.
+  comp <- leg$likelihood$component %in% c("length_composition", "weight_composition")
+  leg2 <- suppressMessages(opal_config(bio_data(), dt = 1, catch_method = "harvest_rate",
+                                       preset = "legacy"))
+  comp <- leg2$likelihood$component == "length_composition"
+  expect_identical(leg2$likelihood$distribution[comp], "multinomial")
+  expect_false(any(leg2$parameters$quantity == "composition_dispersion"))
+})
+
+test_that("form() on growth keeps a prior the user removed (S2)", {
+  cfg <- config_quiet(biology = bio_inputs())
+  cfg <- suppressMessages(priors(cfg, "growth_L1", prior = "none"))
+  out <- suppressMessages(form(cfg, "growth", form = "richards"))
+  expect_identical(rows_of(out, "growth_L1")$prior, "none")
+  # The new row gets the default prior.
+  expect_identical(rows_of(out, "growth_richards_b")$prior, "normal")
+  expect_identical(rows_of(out, "growth_richards_b")$prior_par2, 0.5)
+})
+
+test_that("B0 without positive catch is not derived, and a message says so (S3)", {
+  d <- bio_data()
+  d$catch$value <- 0
+  d <- opal_data(fleets = d$fleets, catch = d$catch, indices = d$indices,
+                 compositions = d$compositions)
+  expect_message(cfg <- opal_config(d, dt = 1, catch_method = "harvest_rate",
+                                    biology = bio_inputs()),
+                 "no positive catch", class = "opal_config_b0_not_derived")
+  b0 <- rows_of(cfg, "B0")
+  expect_identical(b0$init, 1)
+  expect_identical(b0$origin, "default")
+  expect_identical(b0$prior, "none")
+  # A spawning output of 0 per recruit (no maturity) is said too.
+  bio <- bio_inputs(maturity = 0)
+  expect_message(opal_config(bio_data(), dt = 1, catch_method = "harvest_rate", biology = bio),
+                 "per recruit", class = "opal_config_b0_not_derived")
+  # The derived B0 names the multiple and its calibration (DQ4).
+  expect_message(opal_config(bio_data(), dt = 1, catch_method = "harvest_rate",
+                             biology = bio_inputs()),
+                 "20 times the largest annual catch, 3000 t in 2010, a multiple calibrated",
+                 class = "opal_config_default_derived")
+})
+
+test_that("the default preset uses the Dirichlet-multinomial for compositions", {
+  expect_message(cfg <- opal_config(bio_data(), dt = 1, catch_method = "harvest_rate"),
+                 "opal_data_weights", class = "opal_config_default_likelihood")
+  lk <- cfg$likelihood
+  expect_identical(lk$distribution[lk$component == "length_composition"],
+                   "dirichlet_multinomial")
+  th <- rows_of(cfg, "length_comp_theta")
+  expect_identical(th$target, "longline")
+  expect_identical(th$init, 1)
+  expect_true(th$estimate)
+  expect_identical(th$origin, "default")
+  expect_identical(c(th$prior, th$prior_par1, th$prior_par2), c("lognormal", "1", "2"))
+  # The engine prior is 0.2.0's normal(0, 2) on log theta.
+  e <- .opal_prior_to_engine(th$prior, th$prior_par1, th$prior_par2, "length_comp_theta", 1)
+  expect_identical(e, list(type = "normal", par1 = 0, par2 = 2))
+  # weights() back to the multinomial removes the row; to DM adds it with the prior.
+  mn <- suppressMessages(weights(cfg, "length_composition", distribution = "multinomial"))
+  expect_false(any(mn$parameters$parameter == "length_comp_theta"))
+  dm <- suppressMessages(weights(mn, "length_composition",
+                                 distribution = "dirichlet_multinomial"))
+  th <- rows_of(dm, "length_comp_theta")
+  expect_identical(c(th$prior, th$prior_par2), c("lognormal", "2"))
+})
+
+test_that("opal_data_weights() reports each data set's weight in a fit", {
+  expect_error(opal_data_weights(list()), class = "opal_weights_fit")
+  inputs <- opal_example_inputs("Dirichlet-multinomial")
+  map <- inputs$map
+  map$log_lf_tau <- NULL
+  obj <- opal_obj(inputs$data, inputs$parameters, map)
+  fit <- suppressWarnings(suppressMessages(opal_fit(obj, newton_steps = 2L, check = FALSE)))
+  w <- opal_data_weights(fit)
+  expect_s3_class(w, "opal_data_weights")
+  expect_equal(sum(w$nll), fit$fit$opt$objective, tolerance = 1e-8)
+  expect_equal(sum(w$share), 1, tolerance = 1e-10)
+  lf <- w[w$component == "length_composition", ]
+  expect_identical(lf$target, c("fleet_1", "fleet_2"))
+  expect_identical(unique(lf$distribution), "dirichlet_multinomial")
+  theta <- exp(opal_rtmb(fit)$env$parList(fit$fit$opt$par)$log_lf_tau)
+  expect_equal(lf$theta, theta)
+  expect_equal(lf$effective_n, 120 * (1 + theta) / (120 + theta))
+  expect_identical(lf$input_n, c(120, 120))
+  expect_true(all(w$sd_log[w$component == "index"] > 0))
+  expect_output(print(w), "Data weights")
 })

@@ -86,6 +86,10 @@ fixed) when it has none, after the last \code{composition_dispersion} row
 (or at the end of the table); \code{"multinomial"} removes it.
 }
 
+Under the default preset the dispersion row added gets the default prior
+(lognormal, median 1, SD 2 of the log: opal 0.2.0's normal(0, 2) on log
+theta), as the rows \code{\link[=opal_config]{opal_config()}} writes for its default
+Dirichlet-multinomial.
 The dispersion parameter is fixed at 1 by default, as opal 0.2.0's
 \code{log_lf_tau} and \code{log_wf_tau} (0 on the log scale, fixed by \code{\link[=get_map]{get_map()}});
 estimate it with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = TRUE)}.

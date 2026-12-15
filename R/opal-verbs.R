@@ -584,6 +584,10 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   fixed) when it has none, after the last `composition_dispersion` row
 #'   (or at the end of the table); `"multinomial"` removes it.
 #'
+#' Under the default preset the dispersion row added gets the default prior
+#' (lognormal, median 1, SD 2 of the log: opal 0.2.0's normal(0, 2) on log
+#' theta), as the rows [opal_config()] writes for its default
+#' Dirichlet-multinomial.
 #' The dispersion parameter is fixed at 1 by default, as opal 0.2.0's
 #' `log_lf_tau` and `log_wf_tau` (0 on the log scale, fixed by [get_map()]);
 #' estimate it with `parameter_values(cfg, "length_comp_theta", target = ,
@@ -737,8 +741,9 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       } else if (!any(have)) {
         cfg$parameters <- .opal_replace_rows(
           p, rep(FALSE, nrow(p)),
-          .opal_parameter_rows("composition_dispersion", parameter, 1, .opal_setting(cfg, "dt"),
-                               target = t, group = group, origin = "user"),
+          .opal_form_priors(cfg, .opal_parameter_rows(
+            "composition_dispersion", parameter, 1, .opal_setting(cfg, "dt"), target = t,
+            group = group, origin = "user")),
           .opal_last_row(p$quantity == "composition_dispersion"))
       }
     }

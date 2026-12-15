@@ -800,7 +800,7 @@ stock-recruit version, group `"all"`:
 | | without `fecundity` and `spawning_potential`: `fecundity` at length | weight at length from `length_weight` (spawning output = mature biomass) | FALSE | `"default"` |
 | | without `sex_ratio` and `spawning_potential`: `sex_ratio` at age | 1 | FALSE | `"default"` |
 | length-weight | `length_weight` / `length_weight_a`, `length_weight_b` (form `"power"`) | inputs | FALSE | `"user"` |
-| per pool | `stock_recruit` / `B0` | R0 x spawning output per recruit, R0 such that the unfished total biomass is 20 times the largest catch of a model year (every fleet; catch in numbers at the unfished mean weight) | TRUE | `"data"` |
+| per pool | `stock_recruit` / `B0` | R0 x spawning output per recruit, R0 such that the unfished total biomass is 20 times the largest catch of a model year (every fleet; catch in numbers at the unfished mean weight, which errs high as the multiple does). The multiple is a package constant calibrated on the bundled models whose reference fits pass (fitted ratios 18.6 and 9.7), named in the message. Without positive catch or a positive per-recruit output: 1, origin `"default"`, no prior, `config_b0_not_derived` | TRUE | `"data"` |
 | | `steepness`, `sigma_r` | inputs (`sigma_r` 0.6 by default) | FALSE | `"user"` |
 
 The setting `n_age` is `biology(n_age = )`, else the length of a vector at
@@ -840,20 +840,30 @@ that moves the unit. `form(cfg, "catchability", , "estimated")` writes the
 same start.
 
 **Default priors (default preset; gap U5).** `opal_config()` gives every
-row of the parameters below that has no prior opal 0.2.0's prior
-(`get_priors()`), centred on the row's `init`, and says so
+row of the parameters below that has no prior opal 0.2.0's prior type and
+SD (`get_priors()`), centred on the row's `init` (0.2.0 centres
+selectivity on 0; here every prior is centred on the start), and says so
 (`config_default_priors`): `B0` lognormal SD 1, `catchability` lognormal
 1.5, `selectivity` normal 2, `growth_L1` lognormal 0.1, `growth_L2` 0.2,
 `growth_k` and `growth_k_multiplier` 0.3, `growth_richards_b` normal 0.5,
 `growth_L0` lognormal 0.1, `growth_rmax` 0.3, `growth_k_cessation` 0.5,
 `growth_t50` normal 2 steps (`2 * dt` years), `growth_cv_*` and
-`growth_sd_*` lognormal 0.3 (lognormal SDs are of the log). `form()` gives
-the rows it writes the same priors under the default preset. Values, bounds
+`growth_sd_*` lognormal 0.3, `length_comp_theta` and `weight_comp_theta`
+lognormal 2 (0.2.0's normal(0, 2) on log theta; lognormal SDs are of the
+log). A `B0` the catch rule could not derive gets none
+(`config_b0_not_derived`). `form()` gives the rows it creates the same
+priors under the default preset (rows it keeps keep their priors), and
+`weights()` the dispersion rows it adds. Values, bounds
 and prior parameters are in table units, and a prior's density applies on
 the estimation scale of the row's `transform`, with no Jacobian (as 0.2.0;
 reservation R11): a lognormal prior on a log-transformed row is a normal
 prior on its log. The legacy preset writes no default priors (its priors
-are the source's, #242). Bounds are 0.2.0's (above) under both presets.
+are the source's, #242). Bounds are 0.2.0's (above) under both presets,
+except catchability's, which are scaled by its start (above).
+
+Under the legacy preset, the rows these rules write as defaults have origin
+`"preset"` (section 5.3), those set from the data `"data"`, those from
+`biology()` `"user"`.
 
 **`share` and mirrors.** `share` exists for 0.2.0 map levels (imports keep
 them). From stage 1b, `share` is only for elements within one version;
@@ -871,7 +881,7 @@ lambdas in `parameters`).
 | `group` | chr | yes | no | `"all"` | Partition group whose data the row covers (e.g. one sex's compositions of a fleet; #240, so partitions need no layout change) |
 | `use` | lgl | | no | TRUE | FALSE leaves the target's data out of the likelihood |
 | `lambda` | dbl | | no | 1 | Likelihood weight, `>= 0` |
-| `distribution` | chr | | yes | index `"lognormal"`; compositions `"multinomial"` | Section 7.1 |
+| `distribution` | chr | | yes | index `"lognormal"`; compositions `"dirichlet_multinomial"` (default preset, #246) or `"multinomial"` (legacy preset) | Section 7.1 |
 | `var_adjust` | dbl | | yes | 1 | Compositions: effective n = min(n, `n_cap`) / `var_adjust` |
 | `n_cap` | dbl | | yes | NA | Cap on n before `var_adjust` |
 | `add_to_comp` | dbl | | yes | `1e-8` | Robustifying constant added to proportions |
@@ -897,6 +907,20 @@ one row each for `"recruitment"`, `"initial_recruitment"`, `"prior"` and
 `"penalty"` (target NA, composition columns NA); every row group `"all"`,
 `use = TRUE`, `lambda = 1`, origin `"default"`. Columns that do not apply to a component (composition options
 on index and scalar rows; `distribution` on scalar rows) are NA.
+
+**Dirichlet-multinomial by default** (default preset; #246, project lead
+2026-12-15). Under the default preset `opal_config()` then sets every
+composition row's `distribution` to `"dirichlet_multinomial"` (0.2.0's
+linear form: concentration theta x the predicted proportions) and writes,
+per fleet and composition type, its dispersion row (`length_comp_theta`
+or `weight_comp_theta`, `target` the fleet, `init` 1, estimated, origin
+`"default"`, prior lognormal median 1 SD 2 of the log: 0.2.0's normal(0,
+2) on log theta), after the index observation rows. The data then weigh
+themselves: a sample of input size n counts as n (1 + theta) / (n +
+theta). `config_default_likelihood` says so and names
+`opal_data_weights()`, which shows each data set's weight after a fit.
+`weights(distribution = "multinomial")` restores the multinomial and
+removes the dispersion rows. The legacy preset keeps the multinomial.
 
 ### 5.11 `outputs`
 
@@ -1666,7 +1690,10 @@ Ids marked * were added by #239, ** by #241.
 | `config_biology_missing` | E | a required input of `biology()` absent (#246) | "biology(): a new stock needs {inputs}; give them." |
 | `config_biology` | E | a `biology()` input of the wrong type, length or range; cessation reference ages not ages of age classes; `c(Linf, k, t0)` giving a length <= 0 at the first age class | "biology(): `{argument}` must be {rule}." |
 | `config_biology_default` | M | a rule fills a biological value not given (#246): `n_age` from M, the length grid from growth, the growth SDs, the cessation start, fecundity as weight, sex ratio 1 | "Defaults from the biological inputs: {list of value (rule)}." |
-| `config_default_priors` | M | the default preset gives rows 0.2.0's priors (#246) | "Default priors (opal 0.2.0's rules, centred on the starting values, on each parameter's estimation scale): {parameter type SD, ...}. Change them with priors()." |
+| `config_default_priors` | M | the default preset gives rows 0.2.0's priors (#246) | "Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): {parameter type SD, ...}. Change them with priors()." |
+| `config_default_likelihood` | M | the default preset writes the Dirichlet-multinomial for compositions (#246) | "Compositions: Dirichlet-multinomial for {fleets}, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = \"multinomial\") restores the multinomial." |
+| `config_b0_not_derived` | M | `biology` given, but the catch rule cannot set B0: no positive catch in the model years, or spawning output or biomass per recruit not positive (#246) | "B0 is not derived from the data: {reason}. It starts at 1; set it with parameter_values(cfg, \"B0\", init = )." |
+| `weights_fit` | E | `opal_data_weights()` given something other than a fitted model (#246) | "opal_data_weights(): `fit` must be a fitted model from opal_fit()." |
 | `config_default_derived` | M | each data-derived default (#246: selectivity starts, B0; the length grid, #241) | "Defaults derived from the data: {list of value (rule)}." Length grid: "Defaults derived from the data: length bins from {start} {units} (the smallest lower edge / the grid point below the smallest lower edge, {low} / the grid point below the smallest lower edge, {low}, would be negative), width {width} {units} (the bins of every length sample's most common width fall on it / see the message on bin widths), {count} bins (to {end} {units}, the largest upper edge / the grid point above the largest upper edge, {top})." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
 | `config_bins_no_common_width` ** | M | the length samples' most common bin widths have no common grid (section 5.2): different widths, or one width on different offsets | "The length compositions have no common bin width (most common widths {widths} {units}); the default grid uses the narrowest, {width} {units}, on the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." / "The length compositions' bins of width {width} {units} lie on different grids (different offsets); the default grid follows the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." |
 
@@ -1813,7 +1840,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | #243 | `opal_setup()`, messages 9.4-9.5, observation-unit conversion (5.12) |
 | #244 | verbs (6.2), messages 9.3 |
 | #245 | section 7 |
-| #246 | `biology()`, data-driven defaults and default priors (5.2, 5.9, 6.1), `config_biology_missing`, `config_biology`, `config_biology_default`, `config_default_derived`, `config_default_priors` |
+| #246 | `biology()`, data-driven defaults and default priors (5.2, 5.9, 6.1), `config_biology_missing`, `config_biology`, `config_biology_default`, `config_default_derived`, `config_default_priors`, `config_default_likelihood`, `config_b0_not_derived`; the default Dirichlet-multinomial (5.10); `opal_data_weights()`, `weights_fit` |
 | #247 | IO yellowfin long tables in the section 3 layout |
 | #248 | IO yellowfin vignette |
 

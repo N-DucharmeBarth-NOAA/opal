@@ -172,6 +172,7 @@ reference:
       - get_bounds
       - get_priors
       - get_lambdas
+      - opal_data_weights
       - opal_set_prior_lambda
       - prep_lf_data
       - prep_wf_data

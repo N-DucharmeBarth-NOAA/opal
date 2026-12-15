@@ -323,7 +323,16 @@
 #' **Starting values from the data.** `B0` is the spawning output of an
 #' unfished population whose total biomass is 20 times the largest catch of
 #' a model year (unfished numbers at age from natural mortality, weight and
-#' spawning output at age from the biology rows). Each selectivity version
+#' spawning output at age from the biology rows). The multiple, 20, is
+#' calibrated on the bundled models (it errs high: too low a B0 crashes the
+#' start); catch in numbers is weighed at the unfished mean weight, which
+#' also errs high.
+#'
+#' **Compositions.** Under the default preset every composition uses the
+#' Dirichlet-multinomial, with one dispersion row per fleet and type
+#' (`length_comp_theta`, `weight_comp_theta`; `init` 1, estimated), so the
+#' data weigh themselves: a sample of size n counts as n (1 + theta) / (n +
+#' theta). [opal_data_weights()] shows the weights after a fit. Each selectivity version
 #' with a form starts from the pooled composition of the fleets that use
 #' it (all fleets' when they have none): its mode and the lengths where it
 #' is half the mode below and above give the logistic's 50% (lower half)
@@ -333,10 +342,14 @@
 #' matches the data's level in any units), with 0.2.0's bounds (0.001 to 10)
 #' scaled by it. Rows set this way have origin `"data"`.
 #'
-#' **Default priors.** Under the default preset, opal 0.2.0's priors
-#' ([get_priors()]) centred on the starting values: `B0` lognormal with SD 1
+#' **Default priors.** Under the default preset, opal 0.2.0's prior types
+#' and SDs ([get_priors()]), centred on the starting values (0.2.0 centres
+#' selectivity on 0): `B0` lognormal with SD 1
 #' (of the log), `catchability` lognormal 1.5, `selectivity` normal 2,
-#' growth lognormal (`growth_L1` 0.1, `growth_L2` 0.2, `growth_k` 0.3, ...).
+#' growth lognormal (`growth_L1` 0.1, `growth_L2` 0.2, `growth_k` 0.3, ...),
+#' composition dispersion (`length_comp_theta`, `weight_comp_theta`)
+#' lognormal 2. A `B0` the catch rule cannot derive (no positive catch)
+#' starts at 1 with no prior, and a message says so.
 #' A prior applies on the parameter's estimation scale (a lognormal prior on
 #' a log-transformed parameter is a normal prior on its log), with no
 #' Jacobian, as in opal 0.2.0. Change them with [priors()], e.g.

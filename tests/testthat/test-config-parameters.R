@@ -50,8 +50,14 @@ test_that("opal_config() writes the default parameters rows", {
   engine <- mapply(.opal_parameter_to_engine, q$init[-(1:2)], q$parameter[-(1:2)],
                    MoreArgs = list(dt = 0.25))
   expect_identical(unname(engine), rep(c(0, -Inf, 0), each = 2))
-  # No dispersion rows: the default multinomial does not use them.
-  expect_false(any(p$quantity == "composition_dispersion"))
+  # Dispersion rows (#246): the default preset's Dirichlet-multinomial, one per
+  # fleet and composition type, theta 1, estimated, origin "default".
+  d <- p[p$quantity == "composition_dispersion", ]
+  expect_identical(d$parameter, c("length_comp_theta", "length_comp_theta",
+                                  "weight_comp_theta"))
+  expect_identical(d$target, c("ll", "ps", "ll"))
+  expect_true(all(d$init == 1 & d$estimate & d$origin == "default"))
+  expect_true(all(d$prior == "lognormal" & d$prior_par1 == 1 & d$prior_par2 == 2))
   # One recruitment deviation per step, and its bias adjustment.
   rdev <- p[p$parameter == "recruitment_deviation", ]
   expect_identical(rdev$index, seq_len(nrow(cfg$calendar)))
@@ -69,7 +75,8 @@ test_that("opal_config() writes the default parameters rows", {
   expect_true(all(p$prior[qq] == "lognormal" & p$prior_par1[qq] == p$init[qq] &
                     p$prior_par2[qq] == 1.5))
   expect_true(all(p$prior[s] == "normal" & p$prior_par1[s] == p$init[s] & p$prior_par2[s] == 2))
-  expect_true(all(p$prior[!s & !qq] == "none" & is.na(p$prior_par1[!s & !qq])))
+  dd <- p$quantity == "composition_dispersion"
+  expect_true(all(p$prior[!s & !qq & !dd] == "none" & is.na(p$prior_par1[!s & !qq & !dd])))
   expect_identical(nrow(cfg$phases), 0L)
 })
 
@@ -83,8 +90,13 @@ test_that("opal_config() writes the default likelihood rows", {
   expect_identical(l$target, c("ll_cpue", "survey", "ll", "ps", "ll", NA, NA, NA, NA))
   expect_true(all(l$use & l$lambda == 1))
   expect_identical(unique(l$origin), "default")
-  expect_identical(l$distribution, c("lognormal", "lognormal", rep("multinomial", 3),
-                                     rep(NA, 4)))
+  # Compositions: the Dirichlet-multinomial under the default preset (#246),
+  # the multinomial under the legacy preset.
+  expect_identical(l$distribution, c("lognormal", "lognormal",
+                                     rep("dirichlet_multinomial", 3), rep(NA, 4)))
+  leg <- quiet_config(two_fleet_data(), dt = 0.25, preset = "legacy")$likelihood
+  expect_identical(leg$distribution, c("lognormal", "lognormal", rep("multinomial", 3),
+                                       rep(NA, 4)))
   comp <- l[3:5, ]
   expect_identical(comp$var_adjust, c(1, 1, 1))
   expect_identical(comp$add_to_comp, rep(1e-8, 3))
