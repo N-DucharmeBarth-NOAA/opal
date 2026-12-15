@@ -78,6 +78,11 @@
 #' `NULL`), the phases `phase` (or the `phases` table for the explicit form),
 #' and the random effects `random`. Composition counts are the effective
 #' sample sizes times the proportions (`count = obs * n * var_adjust`).
+#' Catchability is stored as the uncentred q (the index's prediction is q
+#' times its vulnerable quantity): opal 0.2.0's centred `log_cpue_q`, its
+#' bounds and prior median are converted at the source's parameters, so
+#' `parameters` must then be the model's full list (one evaluation of the
+#' model).
 #'
 #' The object also keeps an internal record (`legacy`) of what the tables
 #' do not hold, such as the storage modes of the 0.2.0 lists, so the lists
@@ -164,7 +169,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   cfg$versions <- .opal_legacy_versions(cfg$versions, data, ctx)
   cfg$version_map <- .opal_legacy_version_map(cfg$versions, cfg$version_map, ctx)
   pt <- .opal_legacy_parameters(data, parameters, map, bounds, random, phases, ctx)
-  cfg$parameters <- pt$parameters
+  cfg$parameters <- .opal_catchability_rescale(
+    pt$parameters, ctx, .opal_legacy_catchability_centre(data, parameters), "uncentred")
   cfg$phases <- pt$phases
   cfg$likelihood <- .opal_legacy_likelihood(data, parameters, ctx)
   for (table in c("timing", "parameters", "likelihood")) {
@@ -172,6 +178,20 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   cfg$legacy <- .opal_legacy_record(cfg, data, parameters, map, bounds, random, phases)
   cfg
+}
+
+# The centre of each source index at the source's parameters (D5: the table
+# holds the uncentred q), or NULL when the source has no q or no index rows.
+.opal_legacy_catchability_centre <- function(data, parameters) {
+  if (is.null(parameters$log_cpue_q) || !is.data.frame(data$cpue_data) ||
+      !nrow(data$cpue_data)) {
+    return(NULL)
+  }
+  tryCatch(.opal_catchability_centre(data, parameters), error = function(e) {
+    .opal_abort("legacy_argument", sprintf(paste0(
+      "opal_from_legacy(): catchability is stored as the uncentred q, which needs the model ",
+      "evaluated at `parameters` (every parameter of the model): %s"), conditionMessage(e)))
+  })
 }
 
 # The calendar: a table with one row per 0.2.0 step, or the list form.
@@ -436,7 +456,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (!nrow(extra)) return(version_map)
   out <- rbind(version_map, .opal_data_frame(list(
     quantity = extra$quantity, target = rep(NA_character_, nrow(extra)),
-    step = rep(NA_integer_, nrow(extra)), group = rep(.opal_default_group, nrow(extra)),
+    step = rep(NA_integer_, nrow(extra)), month = rep(NA_integer_, nrow(extra)),
+    group = rep(.opal_default_group, nrow(extra)),
     version = extra$version, origin = rep("preset", nrow(extra))), nrow(extra)))
   row.names(out) <- NULL
   out
@@ -842,10 +863,21 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   derived_ok <- !is.null(record) &&
     identical(record$derived$hash, .opal_legacy_hash_derived(cfg))
   data <- .opal_adapter_data(cfg, ctx, pars, compositions = !derived_ok)
+  # Catchability rows hold the uncentred q (CONFIG-SPEC section 5.12, D5);
+  # this engine centres each index, so q is centred at the start values,
+  # unless the record's values apply.
+  values_ok <- !is.null(record) && identical(record$values$hash, .opal_legacy_hash_values(cfg))
+  if (!values_ok && nrow(ctx$index_split) && "log_cpue_q" %in% names(pars$parameters)) {
+    run <- data
+    if (derived_ok) run[names(record$derived$data)] <- record$derived$data
+    ctx$catchability_centre <- .opal_catchability_centre(run, pars$parameters)
+    pars <- .opal_adapter_parameters(cfg, ctx, record)
+    data$priors <- .opal_adapter_priors(cfg, ctx, pars)
+  }
 
   recomputed <- character()
   if (!is.null(record)) {
-    if (identical(record$values$hash, .opal_legacy_hash_values(cfg))) {
+    if (values_ok) {
       v <- record$values
       pars$parameters <- v$parameters
       pars$map <- v$map
@@ -1093,7 +1125,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                                          origin = "preset"))
   }
   row.names(pt) <- NULL
-  pt
+  # Catchability in this engine's centred unit, once the adapter has the
+  # centres (D5; .opal_adapter()).
+  .opal_catchability_rescale(pt, ctx, ctx$catchability_centre, "centred")
 }
 
 # The length of a parameter in the source's parameter list (the record's
@@ -1228,11 +1262,17 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       phase_list[[name]] <- if (name == "par_sel") matrix(ph, ctx$n_fishery, 6L) else ph
     }
   }
-  # Bounds: NULL (get_bounds()) when every active bound is 0.2.0's.
+  # Bounds: NULL (get_bounds()) when every active bound is 0.2.0's. The
+  # centred q's bounds come back from the uncentred table within rounding
+  # (D5), so they are compared to a relative 1e-12.
   default <- TRUE
   for (name in names(lower)) {
     spec <- .opal_legacy_spec(name)
-    if (any(lower[[name]] != spec$engine_lower) || any(upper[[name]] != spec$engine_upper)) {
+    same <- function(x, y) {
+      if (name == "log_cpue_q") all(x == y | abs(x - y) <= 1e-12 * pmax(abs(y), 1)) else
+        all(x == y)
+    }
+    if (!same(lower[[name]], spec$engine_lower) || !same(upper[[name]], spec$engine_upper)) {
       default <- FALSE
     }
   }
@@ -1637,6 +1677,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   parameter names (`log_B0`, `par_sel`, ...). A form keyed by the
 #'   parameters table's columns follows with the stage 1b engine, whose
 #'   parameters have no 0.2.0 names.
+#'
+#'   `log_cpue_q` is the centred q of opal 0.2.0's engine; the table holds
+#'   the uncentred q, so it is converted at the fit's parameters (the
+#'   configuration's other starting values filling any the list lacks).
 #' @return `cfg` with `init` updated (and `origin` `"user"` on changed rows).
 #' @seealso [opal_from_legacy()], [opal_config_parameters]
 #' @examples
@@ -1668,6 +1712,17 @@ init_from <- function(cfg, fit) {
     .opal_abort("legacy_argument", sprintf("init_from(): unknown parameter(s) %s.",
                                            paste(unknown, collapse = ", ")))
   }
+  # The table holds the uncentred q (D5): a fit's centred q is uncentred at
+  # the fit's values.
+  centre <- NULL
+  if ("log_cpue_q" %in% names(values) && nrow(ctx$index_split)) {
+    inputs <- withCallingHandlers(.opal_adapter(cfg), opal_condition = function(c) {
+      if (inherits(c, "message")) invokeRestart("muffleMessage")
+    })
+    full <- inputs$parameters
+    full[intersect(names(values), names(full))] <- values[intersect(names(values), names(full))]
+    centre <- .opal_catchability_centre(inputs$data, full)
+  }
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     value <- as.vector(values[[name]])
@@ -1678,6 +1733,15 @@ init_from <- function(cfg, fit) {
     i <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), row_key)
     keep <- !is.na(i) & !duplicated(i)
     new <- .opal_parameter_from_engine(value[keep], spec$parameter, ctx$dt)
+    if (name == "log_cpue_q" && !is.null(centre)) {
+      shift <- rep_len(centre, length(value))[keep]
+      shift[!is.finite(shift)] <- 0
+      new <- new / exp(shift)
+      # The q a row already holds comes back within rounding: kept.
+      old <- pt$init[i[keep]]
+      same <- !is.na(old) & abs(new - old) <= 1e-12 * abs(old)
+      new[same] <- old[same]
+    }
     changed <- !identical(pt$init[i[keep]], new)
     rows <- i[keep][pt$init[i[keep]] != new | is.na(pt$init[i[keep]])]
     pt$init[i[keep]] <- new

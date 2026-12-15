@@ -103,8 +103,11 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
                    tolerance = 1e-14, label = paste(model, name, "par1"))
       expect_equal(rep_len(a$par2, n), rep_len(b$par2, n), tolerance = 1e-14)
     }
-    # Parameter list and map have no recompute exception.
-    expect_identical(out$parameters[names(src$parameters)], src$parameters)
+    # Parameter list and map have no recompute exception, but the centred
+    # q, converted from the table's uncentred q at the start values (D5).
+    same <- setdiff(names(src$parameters), "log_cpue_q")
+    expect_identical(out$parameters[same], src$parameters[same])
+    expect_equal(out$parameters$log_cpue_q, src$parameters$log_cpue_q, tolerance = 1e-12)
     for (name in names(src$map)) {
       expect_identical(as.integer(out$map[[name]]), as.integer(src$map[[name]]),
                        label = paste(model, "map", name))
@@ -255,7 +258,7 @@ test_that("an index with seasonal catchability versions is written as separate i
   n_step <- nrow(one$calendar)
   vm <- rbind(vm, .opal_data_frame(list(
     quantity = rep("catchability", n_step), target = rep("llcpue", n_step),
-    step = seq_len(n_step), group = rep("all", n_step),
+    step = seq_len(n_step), month = rep(NA_integer_, n_step), group = rep("all", n_step),
     version = paste0("index_", quarter), origin = rep("user", n_step)), n_step))
   one$version_map <- vm
   pt <- one$parameters
@@ -322,7 +325,10 @@ test_that("init_from() writes estimates into parameters.init", {
   expect_identical(b0$origin, "user")
   rd <- cfg2$parameters[cfg2$parameters$parameter == "recruitment_deviation", ]
   expect_identical(rd$init[3], 0.25)
-  expect_identical(sum(cfg2$parameters$origin == "user"), 2L)
+  # And q (D5): the table's uncentred q follows the fit's vulnerable biomass.
+  expect_identical(sum(cfg2$parameters$origin == "user"), 4L)
+  expect_identical(cfg2$parameters$origin[cfg2$parameters$parameter == "catchability"],
+                   rep("user", 2))
   out <- suppressMessages(.opal_adapter(cfg2))
   expect_identical(out$parameters$log_B0, 9.5)
   expect_identical(out$parameters$rdev_y, start$rdev_y)
@@ -483,7 +489,9 @@ test_that("verbs keep the legacy record, and their edits reach the adapter", {
   edited <- quiet(parameter_values(edited, "B0", upper = exp(20)))
   expect_identical(edited$legacy, cfg$legacy)
   out <- quiet(.opal_adapter(edited))
-  expect_identical(out$parameters$log_cpue_q, rep(log(0.5), 2))
+  # The table's q is uncentred: the engine's is centred at the start values (D5).
+  expect_equal(out$parameters$log_cpue_q,
+               log(0.5) + .opal_catchability_centre(out$data, out$parameters), tolerance = 1e-14)
   expect_true(all(is.na(out$map$rdev_y)))
   expect_identical(out$bounds$upper[1], 20)
 
@@ -649,7 +657,8 @@ test_that("an import keeps index numbering and row order of unsorted cpue_data",
   cfg$parameters$init[b0] <- cfg$parameters$init[b0] * (1 + 1e-12)
   out <- suppressMessages(.opal_adapter(cfg))
   expect_identical(out$data$cpue_data, d$cpue_data)
-  expect_identical(out$parameters$log_cpue_q, p$log_cpue_q)
+  # q is centred at the edited start values (D5): the same within rounding.
+  expect_equal(out$parameters$log_cpue_q, p$log_cpue_q, tolerance = 1e-10)
   expect_identical(out$parameters$cpue_creep, p$cpue_creep)
 })
 
@@ -683,7 +692,8 @@ test_that("a per-index value recycled from one stays one element", {
   b0 <- cfg$parameters$parameter == "B0"
   cfg$parameters$init[b0] <- cfg$parameters$init[b0] * (1 + 1e-12)
   out <- suppressMessages(.opal_adapter(cfg))
-  expect_identical(out$parameters$log_cpue_q, p$log_cpue_q)
+  expect_equal(out$parameters$log_cpue_q, p$log_cpue_q, tolerance = 1e-10)
+  expect_length(out$parameters$log_cpue_q, 1L)
   expect_null(out$map$log_cpue_q)
   direct <- legacy_objective(list(data = d, parameters = out$parameters, map = out$map))
   expect_identical(legacy_objective(out)$fn(), direct$fn())
@@ -691,7 +701,9 @@ test_that("a per-index value recycled from one stays one element", {
   start <- src$parameters
   start$log_cpue_q <- -1
   q <- init_from(legacy_config("opakapaka"), start)$parameters
-  expect_identical(q$init[q$parameter == "catchability"], rep(exp(-1), 2))
+  # Uncentred at the fit's values (D5): each index's own q.
+  centre <- .opal_catchability_centre(src$data, start)
+  expect_equal(q$init[q$parameter == "catchability"], exp(-1 - centre), tolerance = 1e-14)
 })
 
 test_that("spawning output other than the legacy one is rejected", {
@@ -812,7 +824,8 @@ test_that("an edited row of a recycled value keeps one start and one prior", {
   q <- which(cfg$parameters$parameter == "catchability")
   cfg$parameters$init[q[2]] <- cfg$parameters$init[q[2]] * 1.1
   out <- suppressMessages(.opal_adapter(cfg))
-  expect_identical(out$parameters$log_cpue_q, p$log_cpue_q)
+  expect_equal(out$parameters$log_cpue_q, p$log_cpue_q, tolerance = 1e-12)
+  expect_length(out$parameters$log_cpue_q, 1L)
   expect_length(out$data$priors$log_cpue_q$par1, 1L)
 })
 
@@ -823,4 +836,54 @@ test_that("bounds on a random effect say they are not used", {
   expect_no_message(.opal_adapter(cfg), class = "opal_setup_legacy_random_bounds")
   cfg$parameters$lower[rd] <- -3
   expect_message(.opal_adapter(cfg), class = "opal_setup_legacy_random_bounds")
+})
+
+test_that("catchability is stored as the uncentred q; the adapter centres it (D5, #285)", {
+  for (model in c("opakapaka", "opal_baseline")) {
+    src <- legacy_sources()[[model]]
+    cfg <- legacy_config(model)
+    centre <- .opal_catchability_centre(src$data, src$parameters)
+    expect_true(all(is.finite(centre)), label = model)
+    q <- cfg$parameters[cfg$parameters$parameter == "catchability", ]
+    n <- nrow(q)
+    # The table's q: the source's centred q over each index's centre.
+    expect_equal(q$init, exp(rep_len(src$parameters$log_cpue_q, n) - centre), tolerance = 1e-14,
+                 label = paste(model, "uncentred q"))
+    # As get_cpue_like() predicts: q times the vulnerable quantity.
+    obj <- legacy_objective(src)
+    pred <- obj$report()$cpue_pred
+    index <- if ("index" %in% names(src$data$cpue_data)) src$data$cpue_data$index else
+      rep(1L, nrow(src$data$cpue_data))
+    rep <- obj$report()
+    for (k in seq_len(n)) {
+      i <- which(index == k)[1]
+      ts <- src$data$cpue_data$ts[i]
+      f <- src$data$cpue_data$fishery[i]
+      v <- rep$number_ysa[ts, 1, ] * rep$sel_fya[f, ts, ]
+      if (src$data$cpue_data$units[i] == 1) v <- v * rep$weight_fya_mod[f, ts, ]
+      omega <- exp(rep_len(src$parameters$log_cpue_omega, n)[k])
+      expect_equal(pred[i], q$init[k] * (sum(v) + 1e-6)^omega, tolerance = 1e-10,
+                   label = paste(model, "prediction", k))
+    }
+    # Importing, editing nothing and adapting back is exact (the record);
+    # without the record, q is centred again at the tables' start values.
+    expect_identical(.opal_adapter(cfg)$parameters$log_cpue_q, src$parameters$log_cpue_q)
+    cfg$legacy <- NULL
+    out <- suppressWarnings(.opal_adapter(cfg))
+    expect_equal(out$parameters$log_cpue_q, src$parameters$log_cpue_q, tolerance = 1e-12)
+    expect_null(out$bounds)
+  }
+  # An edited q is uncentred: the adapter adds the centre at its start values.
+  cfg <- suppressMessages(parameter_values(legacy_config("opakapaka"), "catchability",
+                                           init = 0.5))
+  out <- suppressMessages(.opal_adapter(cfg))
+  centre <- .opal_catchability_centre(out$data, out$parameters)
+  expect_equal(out$parameters$log_cpue_q, log(0.5) + centre, tolerance = 1e-14)
+  expect_equal(unlist(out$data$priors$log_cpue_q$par1),
+               log(cfg$parameters$prior_par1[cfg$parameters$parameter == "catchability"]) + centre,
+               tolerance = 1e-14)
+  # Without the full parameter list q cannot be uncentred.
+  src <- legacy_sources()$opakapaka
+  expect_error(opal_from_legacy(src$data, src$calendar, src$parameters["log_cpue_q"]),
+               "needs the model evaluated", class = "opal_legacy_argument")
 })

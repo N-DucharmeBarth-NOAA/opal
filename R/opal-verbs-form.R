@@ -256,8 +256,9 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   }
   vm <- cfg$version_map
   cfg$version_map <- .opal_replace_rows(vm, rep(FALSE, nrow(vm)), .opal_data_frame(list(
-    quantity = quantity, target = target, step = NA_integer_, group = .opal_default_group,
-    version = version, origin = "user"), 1L), .opal_last_row(vm$quantity == quantity))
+    quantity = quantity, target = target, step = NA_integer_, month = NA_integer_,
+    group = .opal_default_group, version = version, origin = "user"), 1L),
+    .opal_last_row(vm$quantity == quantity))
   cfg
 }
 

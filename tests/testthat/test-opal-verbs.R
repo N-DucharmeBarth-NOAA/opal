@@ -164,7 +164,7 @@ test_that("spawning() equals the direct edit; a new pool gets its stock-recruit 
     quantity = "stock_recruit", version = "north", form = "beverton_holt", basis = NA_character_,
     deviation = "none", effect = "fixed", origin = "user")))
   expected$version_map <- reset(rbind(expected$version_map, data.frame(
-    quantity = "stock_recruit", target = "north", step = NA_integer_, group = "all",
+    quantity = "stock_recruit", target = "north", step = NA_integer_, month = NA_integer_, group = "all",
     version = "north", origin = "user")))
   # The new pool spawns at f = 1, after the last spawning row (review N6).
   last <- max(which(cfg$timing$process == "spawning"))
@@ -274,6 +274,12 @@ test_that("setting() reads and writes settings as a direct edit", {
   expect_message(setting(cfg, "catch_method", "pope"), class = "opal_config_catch_method_stage")
   expect_error(setting(cfg, "dt", 1), class = "opal_verb_setting_read_only")
   expect_error(setting(cfg, "length_bin_width", 2), class = "opal_verb_setting_read_only")
+  # The configuration format (R1): read, never written.
+  expect_identical(setting(cfg, "config_format"), .opal_config_format)
+  expect_error(setting(cfg, "config_format", 2L), class = "opal_verb_setting_read_only")
+  no_format <- cfg
+  no_format$settings <- no_format$settings[no_format$settings$setting != "config_format", ]
+  expect_error(setting(no_format, "config_format", 1L), class = "opal_verb_setting_read_only")
   expect_error(setting(cfg, "newton_steps", 2), class = "opal_verb_unknown_setting")
   expect_error(setting(cfg, "catch_method", "baranov"), class = "opal_setup_setting")
   expect_error(setting(cfg, "catch_method", "pope", target = "ll"), class = "opal_setup_setting")
@@ -333,12 +339,20 @@ test_that("partition() and move() write the partition and movement rows", {
     quantity = "movement", version = "base", form = "matrix", basis = NA_character_,
     deviation = "none", effect = "fixed", origin = "user")))
   expected$version_map <- reset(rbind(expected$version_map, data.frame(
-    quantity = "movement", target = NA_character_, step = NA_integer_, group = "all",
-    version = "base", origin = "user")))
+    quantity = "movement", target = NA_character_, step = NA_integer_, month = NA_integer_,
+    group = "all", version = "base", origin = "user")))
   expected$parameters <- reset(rbind(expected$parameters, .opal_parameter_rows(
-    "movement", "movement", 0.1, 0.25, version = "base", group = "north", index = 2L,
-    estimate = TRUE, origin = "user")))
+    "movement", "movement", 0.1, 0.25, version = "base", target = "south", group = "north",
+    index = 1L, estimate = TRUE, origin = "user")))
   expect_identical(moved, expected)
+  # Keyed by name (R2): the areas in another order give the same rows.
+  reordered <- move(partition(cfg, sex = TRUE, areas = c("south", "north")),
+                    from = "north", to = "south", fraction = 0.5)
+  expect_identical(reordered$parameters, moved$parameters)
+  expect_identical(reordered$version_map, moved$version_map)
+  # Moving a pair again replaces its row.
+  again <- move(moved, from = "north", to = "south", fraction = 0.5)
+  expect_identical(again$parameters, moved$parameters)
   expect_error(move(out, "north", "east"), class = "opal_verb_unknown_target")
   expect_error(move(out, "north", "north"), class = "opal_verb_value")
 })
@@ -390,7 +404,7 @@ test_that("form() on growth keeps shared rows and adds the new form's", {
     quantity = "growth", version = "base", form = "von_bertalanffy", basis = NA_character_,
     deviation = "none", effect = "fixed", origin = "user")))
   cfg$version_map <- reset(rbind(cfg$version_map, data.frame(
-    quantity = "growth", target = NA_character_, step = NA_integer_, group = "all",
+    quantity = "growth", target = NA_character_, step = NA_integer_, month = NA_integer_, group = "all",
     version = "base", origin = "user")))
   rows <- rbind(
     .opal_parameter_rows("growth", "growth_L1", 20, dt, version = "base", origin = "user"),
@@ -435,7 +449,7 @@ test_that("vary() blocks, seasons, partitions, mirrors and deviations", {
   vm <- expected$version_map
   i <- which(vm$quantity == "catchability")
   n_step <- nrow(cfg$calendar)
-  new <- data.frame(quantity = "catchability", target = "cpue", step = seq_len(n_step),
+  new <- data.frame(quantity = "catchability", target = "cpue", step = seq_len(n_step), month = NA_integer_,
                     group = "all", version = paste0("cpue_s", cfg$calendar$step_in_year),
                     origin = "user")
   expected$version_map <- reset(rbind(vm[seq_len(i - 1L), ], new, vm[-seq_len(i), ]))
@@ -668,7 +682,7 @@ test_that("vary() with by_blocks() and by_partitions() equal the direct edit (S4
   vm <- cfg$version_map
   k <- which(vm$quantity == "selectivity_length" & vm$target == "ll")
   new <- data.frame(quantity = "selectivity_length", target = "ll",
-                    step = seq_len(nrow(cfg$calendar)), group = "all",
+                    step = seq_len(nrow(cfg$calendar)), month = NA_integer_, group = "all",
                     version = ifelse(cfg$calendar$year < 2002, "ll_2001", "ll_2002"),
                     origin = "user")
   expected$version_map <- reset(rbind(vm[seq_len(k - 1L), ], new, vm[-seq_len(k), ]))
@@ -681,7 +695,7 @@ test_that("vary() with by_blocks() and by_partitions() equal the direct edit (S4
   expected$parameters <- copy_rows(c("ll_female", "ll_male"))
   vm <- parted$version_map
   k <- which(vm$quantity == "selectivity_length" & vm$target == "ll")
-  new <- data.frame(quantity = "selectivity_length", target = "ll", step = NA_integer_,
+  new <- data.frame(quantity = "selectivity_length", target = "ll", step = NA_integer_, month = NA_integer_,
                     group = c("female", "male"), version = c("ll_female", "ll_male"),
                     origin = "user")
   expected$version_map <- reset(rbind(vm[seq_len(k), ], new, vm[-seq_len(k), ]))
@@ -716,7 +730,7 @@ test_that("form() double Richards and growth forms equal the direct edit (S4)", 
     form = c("von_bertalanffy", "cv"), basis = NA_character_, deviation = "none",
     effect = "fixed", origin = "user")))
   cfg$version_map <- reset(rbind(cfg$version_map, data.frame(
-    quantity = c("growth", "growth_variability"), target = NA_character_, step = NA_integer_,
+    quantity = c("growth", "growth_variability"), target = NA_character_, step = NA_integer_, month = NA_integer_,
     group = "all", version = "base", origin = "user")))
   rows <- function(quantity, parameter, init, estimate = FALSE) {
     .opal_parameter_rows(quantity, parameter, init, 1, version = "base", estimate = estimate,
@@ -799,6 +813,7 @@ test_that("move() writes rates into every movement version in use (N1)", {
   r <- m2$parameters[m2$parameters$parameter == "movement" & m2$parameters$group == "south", ]
   expect_identical(r$version, paste0("base_s", 1:4))
   expect_identical(r$index, rep(1L, 4))
+  expect_identical(r$target, rep("north", 4))
 })
 
 test_that("weights() puts dispersion rows after the last dispersion row (N2)", {
@@ -880,7 +895,7 @@ growth_config <- function(dt) {
     form = c("von_bertalanffy", "cv"), basis = NA_character_, deviation = "none",
     effect = "fixed", origin = "user")))
   cfg$version_map <- reset(rbind(cfg$version_map, data.frame(
-    quantity = c("growth", "growth_variability"), target = NA_character_, step = NA_integer_,
+    quantity = c("growth", "growth_variability"), target = NA_character_, step = NA_integer_, month = NA_integer_,
     group = "all", version = "base", origin = "user")))
   rows <- function(quantity, parameter, init) {
     .opal_parameter_rows(quantity, parameter, init, dt, version = "base", origin = "user")

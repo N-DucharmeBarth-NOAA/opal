@@ -64,6 +64,10 @@ test_that("default structure tables describe the 0.2.0 engine", {
   expect_identical(vm$target, v$version)
   expect_identical(vm$version, v$version)
   expect_true(all(is.na(vm$step)) && all(vm$group == "all"))
+  expect_true(is.integer(vm$month) && all(is.na(vm$month)))
+  expect_true(all(is.na(cfg$outputs$target)) && all(is.na(cfg$outputs$age_lower)) &&
+                all(is.na(cfg$outputs$age_upper)))
+  expect_identical(.opal_setting(cfg, "config_format"), 1L)
   expect_identical(cfg$outputs$quantity, c("spawning_biomass",
                                            "dynamic_unfished_spawning_biomass",
                                            "static_depletion", "dynamic_depletion",
@@ -293,7 +297,7 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
     basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   keep <- q$version_map$quantity != "catchability"
   q$version_map <- rbind(q$version_map[keep, ], data.frame(
-    quantity = "catchability", target = "llcpue", step = steps$step, group = "all",
+    quantity = "catchability", target = "llcpue", step = steps$step, month = NA_integer_, group = "all",
     version = paste0("llcpue_q", steps$step_in_year), origin = "user"))
   expect_identical(opal_config(q), q)
   expect_true(.opal_check_structure(q))
@@ -320,7 +324,7 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
     basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   late <- steps$step[steps$year >= 1990]
   bl$version_map <- rbind(bl$version_map, data.frame(
-    quantity = "selectivity_length", target = a, step = late, group = "all",
+    quantity = "selectivity_length", target = a, step = late, month = NA_integer_, group = "all",
     version = paste0(a, "_1990"), origin = "user"))
   expect_true(.opal_check_structure(bl))
   lookup <- .opal_version_lookup(bl, "selectivity_length", a)
@@ -337,7 +341,7 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
     quantity = "selectivity_length", version = paste0(a, "_female"), form = "logistic",
     basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   p$version_map <- rbind(p$version_map, data.frame(
-    quantity = "selectivity_length", target = a, step = NA_integer_, group = "female",
+    quantity = "selectivity_length", target = a, step = NA_integer_, month = NA_integer_, group = "female",
     version = paste0(a, "_female"), origin = "user"))
   expect_identical(opal_config(p), p)
   expect_true(.opal_check_structure(p))
@@ -352,7 +356,7 @@ test_that("version_map expresses time-invariant, mirror, block, season and parti
     quantity = "selectivity_length", version = paste0(a, "_both"), form = "logistic",
     basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
   o$version_map <- rbind(o$version_map, data.frame(
-    quantity = "selectivity_length", target = a, step = NA_integer_, group = "both",
+    quantity = "selectivity_length", target = a, step = NA_integer_, month = NA_integer_, group = "both",
     version = paste0(a, "_both"), origin = "user"))
   expect_error(.opal_check_structure(o), "has two versions in 1952 for partition 'female'",
                class = "opal_setup_version_overlap")
@@ -362,7 +366,7 @@ test_that("the structure check names the table, row and problem", {
   cfg <- quiet(opal_config(small_data(), dt = 1, catch_method = "harvest_rate"))
   x <- cfg
   x$version_map$version[1] <- "nope"
-  expect_error(.opal_check_structure(x), "`version_map` row \\(selectivity_length, ll, NA, all\\) refers to selectivity_length version 'nope'",
+  expect_error(.opal_check_structure(x), "`version_map` row \\(selectivity_length, ll, NA, NA\\) refers to selectivity_length version 'nope'",
                class = "opal_setup_reference")
   x <- cfg
   x$version_map$target[1] <- "nope"
@@ -457,7 +461,7 @@ test_that("the structure check names the table, row and problem", {
     quantity = "stock_recruit", version = "east", form = "beverton_holt", basis = NA_character_,
     deviation = "none", effect = "fixed", origin = "user"))
   x$version_map <- rbind(x$version_map, data.frame(
-    quantity = "stock_recruit", target = "east", step = NA_integer_, group = "all",
+    quantity = "stock_recruit", target = "east", step = NA_integer_, month = NA_integer_, group = "all",
     version = "east", origin = "user"))
   expect_identical(opal_config(x), x)
   expect_true(.opal_check_structure(x))
@@ -527,7 +531,7 @@ test_that("review nits and design answers: shares, spawning keys, steps, pools, 
     quantity = "stock_recruit", version = "b", form = "beverton_holt", basis = NA_character_,
     deviation = "none", effect = "fixed", origin = "user"))
   x$version_map <- rbind(x$version_map, data.frame(
-    quantity = "stock_recruit", target = "b", step = NA_integer_, group = "all", version = "b", origin = "user"))
+    quantity = "stock_recruit", target = "b", step = NA_integer_, month = NA_integer_, group = "all", version = "b", origin = "user"))
   expect_error(.opal_check_structure(x), "`spawning` pool 'b' has no `recruitment` row",
                class = "opal_setup_reference")
   # print() shows the length grid when it is set.
@@ -723,6 +727,55 @@ test_that("Gemini B5: names, pools and output flags", {
 
 })
 
+test_that("format reservations: version_map month and outputs columns (#285)", {
+  cfg <- quiet(opal_config(small_data(), dt = 0.25, catch_method = "harvest_rate"))
+  # R4: a row with a month is valid content, and the lookup reads only the
+  # rows with month NA (versions within a step are stage 5's).
+  x <- cfg
+  x$versions <- rbind(x$versions, transform(x$versions[x$versions$version == "ll" &
+                                                         x$versions$quantity == "selectivity_length", ],
+                                            version = "ll_march", origin = "user"))
+  x$version_map <- rbind(x$version_map, data.frame(
+    quantity = "selectivity_length", target = "ll", step = NA_integer_, month = 3L,
+    group = "all", version = "ll_march", origin = "user"))
+  expect_true(.opal_check_structure(x))
+  expect_identical(.opal_version_lookup(x, "selectivity_length", "ll"),
+                   .opal_version_lookup(cfg, "selectivity_length", "ll"))
+  x$version_map$month[nrow(x$version_map)] <- 13L
+  expect_error(.opal_check_structure(x), "refers to month '13'", class = "opal_setup_reference")
+  # Two rows that differ only in month are distinct keys; the same month twice is not.
+  x$version_map$month[nrow(x$version_map)] <- 3L
+  y <- x
+  y$version_map <- rbind(y$version_map, y$version_map[nrow(y$version_map), ])
+  expect_error(.opal_check_structure(y), class = "opal_setup_duplicate")
+  # R8: per-fleet quantities and age ranges.
+  x <- cfg
+  x$outputs <- rbind(x$outputs, data.frame(
+    quantity = "numbers", target = "ll", age_lower = 1, age_upper = 10, adreport = FALSE,
+    by_partition = FALSE, origin = "user"))
+  expect_true(.opal_check_structure(x))
+  y <- x
+  y$outputs$target[nrow(y$outputs)] <- "nowhere"
+  expect_error(.opal_check_structure(y), "refers to fleet or index 'nowhere'",
+               class = "opal_setup_reference")
+  y <- x
+  y$outputs$age_lower[nrow(y$outputs)] <- 12
+  expect_error(.opal_check_structure(y), "age_lower <= age_upper", class = "opal_setup_option")
+  y <- x
+  y$outputs <- rbind(y$outputs, y$outputs[nrow(y$outputs), ])
+  expect_error(.opal_check_structure(y), class = "opal_setup_duplicate")
+  # The configuration's structure names the new columns.
+  y <- cfg
+  y$outputs$age_lower <- NULL
+  expect_error(opal_config(y), "age_lower \\(double\\)", class = "opal_config_structure")
+  y <- cfg
+  y$version_map$month <- NULL
+  expect_error(opal_config(y), "month \\(integer\\)", class = "opal_config_structure")
+  y <- cfg
+  y$settings <- y$settings[y$settings$setting != "config_format", ]
+  expect_error(opal_config(y), "Setting 'config_format' is missing", class = "opal_setup_setting")
+})
+
 test_that("Gemini S2: fraction ranges in messages", {
   # S2: fractions of processes without f = 1 are in [0, 1).
   expect_error(.opal_check_fraction(1, "index", "cpue"),
@@ -756,7 +809,7 @@ test_that("Gemini S3 and N1: options, settlement delay, population targets", {
     quantity = "growth", version = "base", form = "von_bertalanffy", basis = NA_character_,
     deviation = "none", effect = "fixed", origin = "user"))
   x$version_map <- rbind(x$version_map, data.frame(
-    quantity = "growth", target = NA_character_, step = NA_integer_, group = "all",
+    quantity = "growth", target = NA_character_, step = NA_integer_, month = NA_integer_, group = "all",
     version = "base", origin = "user"))
   expect_true(.opal_check_structure(x))
   lookup <- .opal_version_lookup(x, "growth", NA_character_)

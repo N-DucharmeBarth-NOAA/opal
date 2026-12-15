@@ -386,6 +386,7 @@ One row per scalar setting. `target` is NA for a global setting.
 
 | Setting | Type | Default | Allowed |
 |---|---|---|---|
+| `config_format` | int | 1 (written by `opal_config()` and `opal_from_legacy()`; read-only) | the format of the tables (below; #285, reservation R1) |
 | `preset` | chr | `"default"` (`opal_config(preset)`) | `"default"`, `"legacy"` (#239; recorded for #242) |
 | `dt` | dbl | 1 (`config_dt_default`) | `1/dt`, `12*dt` whole |
 | `year_start_month` | int | 1 | 1-12 |
@@ -417,7 +418,7 @@ An unknown setting or a value of the wrong type is an error
 `length_units`, `mass_units` or `count_units`. These three are global
 settings (target NA; one set of model units for every fleet, area and
 partition) and take named units only, not `"weight"` or `"numbers"`.
-Global settings (`preset`, `dt`, `year_start_month`, `first_year`,
+Global settings (`config_format`, `preset`, `dt`, `year_start_month`, `first_year`,
 `last_year`, `first_catch_step`, `catch_method`, the three units, the
 length and weight grid settings, their edge tolerances and
 `composition_require_aligned`) take no target: a row with one is `setup_setting` ("is a global setting; its
@@ -426,6 +427,15 @@ grids are uniform in 0.2.0, hence settings rather than a bin table. The
 three settings of a grid come together, with start `>= 0`, width `> 0` and
 count `>= 1`, and an edge tolerance is `>= 0` and below half the width
 (`setup_setting`, #241).
+
+**The configuration format** (`config_format`; #285, reservation R1).
+A saved model is its configuration, so the configuration records the
+format of its tables. Any new table, new column or change of what a key
+or value means increments it (a package constant, 1 in stage 1a); new
+rows or options of an existing column do not. `setting()` never changes it
+(`verb_setting_read_only`). `opal_setup()` rejects a value above the
+package's (made by a newer opal; #243's `setup_config_format`); stage 4
+upgrades a lower value with a migration function.
 
 **The model length grid** (#241; bins design note,
 `orchestration/opal-milestone-1/prototypes/bins-mapping/report.md` in
@@ -628,6 +638,7 @@ Which version applies to each target at each step, by partition group.
 | `quantity` | chr | yes | no | | As in `versions` |
 | `target` | chr | yes | yes | | Fleet, index or pool; NA for population quantities |
 | `step` | int | yes | yes | NA | NA = every step not listed for this quantity, target and group |
+| `month` | int | yes | yes | NA | NA = every event of the step; a calendar month (1-12): the version of the target's events in that month of the step (reservation R4, stage 5; 11b for movement, 8 for catchability) |
 | `group` | chr | yes | no | `"all"` | Partition group |
 | `version` | chr | | no | | A `versions` row of this quantity |
 | `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
@@ -637,7 +648,10 @@ one version), blocks (rows per step range), seasons (rows per step by step
 in year), partition-specific (rows per group). Default: each fleet's
 selectivity is its own version; an index uses the selectivity version of its
 `fleet`; catchability one version per index; the stock-recruit version of
-each pool (target the pool). One row each, `step = NA`, `group = "all"`.
+each pool (target the pool). One row each, `step = NA`, `month = NA`,
+`group = "all"`. Every writer (`opal_config()`, the verbs,
+`opal_from_legacy()`) writes `month` NA in stage 1a; `opal_setup()` rejects
+a non-NA month with the stage that adds it (#243, `stage_versions`).
 
 The table stays one row per step: patterns over many steps (seasons, blocks,
 both) are written by the verbs (`vary()` with `by_seasons()` or `by_blocks()`,
@@ -646,8 +660,9 @@ Indices have no selectivity rows of their own: an index uses its fleet's
 selectivity, so an index needing its own curve needs its own fleet (as in
 0.2.0); converters (#242) write such sources that way.
 
-Resolution (#241, `.opal_version_lookup()`): for a target, step and
-partition, a group's row for the step wins over the group's `step = NA`
+Resolution (#241, `.opal_version_lookup()`; rows with a non-NA `month`
+are not read in stage 1a): for a target, step and partition, a group's
+row for the step wins over the group's `step = NA`
 row; a group other than `"all"` wins over `"all"`; two such groups giving
 one partition different versions at a step is `setup_version_overlap`, and
 a step and partition with no version `setup_no_version`. Example (season
@@ -722,7 +737,9 @@ growth, stock-recruit, ...) carry `version` and `target = NA`, so mirrored
 targets share the rows of one version; `target` is used only by
 `initial_f` (fleet), the index observation terms (`index_creep`,
 `index_extra_sd`, `index_hyperstability`; index) and the composition
-dispersion parameters (fleet), all unversioned. The index observation terms
+dispersion parameters (fleet), all unversioned, and by `movement` rows,
+whose `target` is the area moved to (`group` the area moved from, `index`
+the age class; #285, reservation R2). The index observation terms
 describe the series, not q, so varying catchability (e.g. by season) does
 not multiply them (#240).
 
@@ -751,7 +768,9 @@ values #246 derives from the data take `"data"`):
 | per step | `recruitment_deviation` / `recruitment_deviation` | index = step | 0 | TRUE |
 | | `recruitment_deviation` / `recruitment_bias_adjustment` | index = step | 1 | FALSE |
 
-Bounds as above (catchability 0.001-10, deviations -5 to 5).
+Bounds as above (catchability 0.001-10, deviations -5 to 5). The
+catchability start 1 and its bounds are structural placeholders in the
+uncentred unit (section 5.12); #246 derives the start from the data.
 `index_extra_sd` 0 (no added variance) is its lower bound and `-Inf` on the
 engine scale: an estimated element needs a positive `init` (`opal_setup()`
 rejects a non-finite engine start, #243). Composition dispersion rows
@@ -812,11 +831,19 @@ ADREPORTed quantities.
 | Column | Type | Key | NA | Default | Meaning |
 |---|---|---|---|---|---|
 | `quantity` | chr | yes | no | | `"spawning_biomass"`, `"dynamic_unfished_spawning_biomass"` (0.2.0's `spawning_biomass0_y`), `"static_depletion"`, `"dynamic_depletion"`, `"recruitment"`, `"numbers"` |
+| `target` | chr | yes | yes | NA | NA = the population; a fleet or index for a per-fleet quantity (reservation R8) |
+| `age_lower`, `age_upper` | dbl | yes | yes | NA | Age range in years, inclusive; NA = no limit (reservation R8) |
 | `adreport` | lgl | | no | TRUE for the first four, FALSE otherwise | ADREPORT it |
 | `by_partition` | lgl | | no | FALSE | Per partition (opt-in; cost grows with the reported count) |
 | `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
-Default (#241, both presets): one row per quantity above, in that order.
+Default (#241, both presets): one row per quantity above, in that order,
+with `target`, `age_lower` and `age_upper` NA. Reserved quantity names
+(#285, R8; setup rejects them until the stage that adds them, #243
+`stage_outputs`): `"fishing_mortality"` with its kind in the name
+(`"fishing_mortality_apical"`, `"fishing_mortality_average"`; over
+`age_lower`-`age_upper`, stage 3) and `"vulnerable_biomass"` (target a fleet
+or index, at the observation time; stage 1b).
 
 ### 5.12 Units: table values and engine scales
 
@@ -839,7 +866,7 @@ element's `index` is the model length bin.
 | | `initial_deviation` | log-scale deviation | unchanged (`init_rdev_a`) |
 | | `initial_bias_adjustment` | proportion | unchanged (`init_bias_adj_a`) |
 | | `initial_depletion` | proportion of unfished | `log` (stage 9) |
-| `catchability` | `catchability` | q relative to the index's centred prediction (0.2.0 centres log predictions per index; this unit changes when the engine stops centring) | `log` (`log_cpue_q`) |
+| `catchability` | `catchability` | uncentred q: the index's prediction is q times its vulnerable quantity (biomass in `mass_units` x `count_units`, or numbers in `count_units`; #285, D5) | `log` of the centred q (`log_cpue_q`; below) |
 | `index_observation` | `index_creep` | increment of the multiplier per row of the index, in time order (0.2.0) | unchanged (`cpue_creep`) |
 | | `index_extra_sd` | SD added in quadrature to `sd_log` (0 = none) | `log` (`log_cpue_tau`; 0 -> `-Inf`) |
 | | `index_hyperstability` | exponent on vulnerable numbers | `log` (`log_cpue_omega`) |
@@ -862,6 +889,34 @@ element's `index` is the model length bin.
 | any with deviations | `<quantity>_deviation` (index: step), `<quantity>_deviation_sd` | on the quantity's estimation scale; SD | unchanged; `log` (stage 5) |
 | `survival` | `survival_deviation`, `survival_deviation_sd` | log-scale deviation on numbers at age; SD | not scheduled |
 | `movement` | `movement` | annual rate | per step (stage 11b) |
+
+**Catchability on the 0.2.0 engine** (#285, D5). 0.2.0 centres each
+index's log predictions (`get_cpue_like()`): `log pred_i = log(adjust_i) +
+omega log(sum_n_i) - centre + log_cpue_q` with `centre = log(mean_i(adjust_i
+sum_n_i^omega))` over the index's rows, so `log_cpue_q = log(q) + centre`.
+The centre depends on every parameter but q, so the conversion holds at one
+parameter vector, not as a constant. The table's unit does not change when
+the engine stops centring (stage 1b); the conversion is the adapter's
+(`.opal_catchability_centre()`, `.opal_catchability_rescale()` in
+`R/opal-catchability-unit.R`, removed with it):
+
+* the adapter centres `init`, the bounds and a lognormal prior's median of
+  each `catchability` row by the centre of the first 0.2.0 index that uses
+  its version, computed from one report of the 0.2.0 model at the adapter's
+  own start values (every element fixed). A fixed q is therefore fixed in
+  the centred unit at that conversion, and a version shared by several
+  indices is one centred q (0.2.0's mirror), converted at the first index's
+  centre;
+* `opal_from_legacy()` stores the uncentred q: the source's `log_cpue_q`,
+  bounds and prior median shifted by each index's centre at the source's
+  parameters. The legacy record restores the source's values while the
+  rows are unchanged (section 8.4), so the identity round trip does not
+  depend on the conversion; the recompute path matches to `all.equal()`;
+* `init_from()` uncentres a fit's `log_cpue_q` at the fit's parameters.
+
+Where the model cannot be evaluated at those values (a non-finite centre:
+`wcpo_bet`'s bundled start values give negative numbers at age and a NaN
+objective), q is not converted, in either direction.
 
 Selectivity stays in engine slots in stage 1a: its conversion to SS3-style
 terms (`convert_ss3_selex_to_rtmb()`) is not elementwise, not injective
@@ -1028,12 +1083,12 @@ values (section 9.3).
 | `process_error()` | `process_error(cfg, quantity, type = "iid", effect = "random", sigma = NULL)` | `versions.deviation`/`effect` and, per version, the rows of `by_devs()` for every version of the quantity, the `<quantity>_deviation_sd` fixed at `sigma` if given (else `init` 0.2, estimated for random effects, fixed for penalised ones); `quantity = "survival"` adds a `survival` version `"base"` (form `"none"`) and its `version_map` row |
 | `initial_state()` | `initial_state(cfg, method = "equilibrium", initial_f = NULL, deviations = NULL, depletion = NULL)` | `settings.initial_state`; `parameters` rows (fixed, as `get_map()`) `initial_f` (per fishery, `target` the fleet), `initial_deviation` and `initial_bias_adjustment` (per age class: `deviations = TRUE` zeros, numbers, or `FALSE` to remove), `initial_depletion`; each replaces its existing rows |
 | `partition()` | `partition(cfg, sex = NULL, areas = NULL, morphs = NULL)` | `partitions` (product of the levels, named by the levels joined with `"_"`; none: `"all"`), `partition_groups` (`"all"` and one group per level, named by the level) |
-| `move()` | `move(cfg, from, to, fraction = 1, by = NULL)` | `timing` (`process = "movement"`, as `timing()`), `versions`/`version_map` (`quantity = "movement"`, version `"base"`, form `"matrix"`, when movement has no version in use), `parameters` (`movement` per pair and per movement version in use: `group` the area moved from, `index` the position of the area moved to among the areas of `partitions` in order of first appearance, annual rate 0.1, estimated); with `by`, `vary()`'s rows |
+| `move()` | `move(cfg, from, to, fraction = 1, by = NULL)` | `timing` (`process = "movement"`, as `timing()`), `versions`/`version_map` (`quantity = "movement"`, version `"base"`, form `"matrix"`, when movement has no version in use), `parameters` (`movement` per pair and per movement version in use: `group` the area moved from, `target` the name of the area moved to, `index` the age class, 1 under form `"matrix"` (the rate at every age), annual rate 0.1, estimated; keyed by names, so reordering the areas of `partitions` changes nothing); with `by`, `vary()`'s rows |
 | `spawning()` | `spawning(cfg, pool = "stock", group = "all", fraction = NULL, output = "spawning_potential", share = 1)` | `spawning` rows of (`group`, `pool`); `timing` spawning rows of the pool if `fraction` given (as `timing()`); for a new pool its spawning `timing` row (`fraction = 1` unless given), its `stock_recruit` version (form `"beverton_holt"`) and `version_map` row; its settlement row is `recruitment()`'s |
 | `weights()` | `weights(object, component, target = NULL, group = "all", lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL, add_to_comp = NULL, min_size = NULL, max_size = NULL, tails = NULL, form = NULL, length_time = NULL)` | `likelihood` columns given, for (`component`, `target`, `group`; `target = NULL`: every row of the component and group); a target with no row gets one with the defaults; a composition `distribution` that needs dispersion (Dirichlet, Dirichlet-multinomial) adds the fleet's `length_comp_theta`/`weight_comp_theta` row (group of the likelihood row, `init` 1, fixed as in 0.2.0) after the last `composition_dispersion` row if absent, and one that does not removes it |
 | `priors()` | `priors(cfg, parameter, target = NULL, version = NULL, prior, par1 = NULL, par2 = NULL, lambda = 1, index = NULL, quantity = NULL, group = NULL)` | `parameters` prior columns of the matched rows (vectors in table order; `par1 = "init"` centres each prior on its row's `init`; `prior = "none"` sets `prior_par1`/`prior_par2` NA) |
 | `parameter_values()` | `parameter_values(cfg, parameter, target = NULL, version = NULL, init = NULL, lower = NULL, upper = NULL, estimate = NULL, phase = NULL, index = NULL, quantity = NULL, group = NULL)` | `init`, `lower`, `upper`, `estimate`, `phase` of the matched rows (as `priors()`) |
-| `setting()` | `setting(cfg, name, value, target = NA)`; `setting(cfg, name)` reads | `settings` row of (`name`, `target`), replaced or added, then checked as setup does (`setup_setting`). Read-only once set (`verb_setting_read_only`): `preset`, `dt`, `first_year`, `last_year`, `year_start_month`, `min_age`, `n_age`, `length_bin_*`, `weight_bin_*` (per-step, per-age and per-bin rows depend on them; rebuild with `opal_config()`); one without a row yet (e.g. `n_age` before #246's `biology()`) may be set |
+| `setting()` | `setting(cfg, name, value, target = NA)`; `setting(cfg, name)` reads | `settings` row of (`name`, `target`), replaced or added, then checked as setup does (`setup_setting`). Never changed: `config_format`. Read-only once set (`verb_setting_read_only`): `preset`, `dt`, `first_year`, `last_year`, `year_start_month`, `min_age`, `n_age`, `length_bin_*`, `weight_bin_*` (per-step, per-age and per-bin rows depend on them; rebuild with `opal_config()`); one without a row yet (e.g. `n_age` before #246's `biology()`) may be set |
 
 `summary()` of an `opal_config` (`summary.opal_config()`) writes nothing:
 per fleet the selectivity component, form and versions and the fleets
@@ -1103,7 +1158,7 @@ Versioned quantities have `versions`/`version_map` rows and their
 | `index_observation` | no | `"vector"` | |
 | `composition_dispersion` | no | `"vector"` | |
 | `survival` | yes | `"none"`, deviations only (not scheduled) | |
-| `movement` | yes | `"matrix"` (stage 11b) | |
+| `movement` | yes | `"matrix"` (one rate per pair of areas, `index` 1; stage 11b); reserved: `"matrix_at_age"` (one rate per pair and age class, `index` the age class; stage 11b) | |
 
 Catchability is a form, not a setting, because the form decides which
 parameter rows exist.
@@ -1156,7 +1211,7 @@ between seasons.
 | Index rows | at the step of `ts` and the month `cpue_data$month` when it lies in that step's months, else the step's first month (`legacy_month_outside_step`); in source order |
 | Composition rows | `count = obs_in * n * var_adjust` (the effective counts: 0.2.0 does not store the cap, so `n_cap` is NA on import), at the sample's step, month = the step's first month; two samples of one fleet and type in one step are an error (`legacy_sample_collision`; none in the bundled models) |
 | `lambdas$cpue` of 0 | `lambda = 0`, `use = TRUE` |
-| Parameter values | `init`, bounds and priors converted to table units (section 5.12); priors: normal on a `log_` parameter → `"lognormal"` (median `exp(par1)` converted, SD `par2`), normal on an untransformed parameter → `"normal"`; per-entry `lambda` → `prior_lambda` |
+| Parameter values | `init`, bounds and priors converted to table units (section 5.12; catchability uncentred at the source's parameters, which must then be the model's full list, `legacy_argument`); priors: normal on a `log_` parameter → `"lognormal"` (median `exp(par1)` converted, SD `par2`), normal on an untransformed parameter → `"normal"`; per-entry `lambda` → `prior_lambda` |
 | Map | absent parameter: `estimate = TRUE`, `share = NA`; NA level: `estimate = FALSE`; level: `estimate = TRUE`, `share` = the level's label (0.2.0 mirrors, e.g. `io_yft` fleets 15-16 sharing fleet 14's selectivity levels, stay shared; rewriting them as `by_mirror()` is a user choice) |
 | Bounds | source bounds, else `get_bounds()`'s rules (section 5.9) |
 | Phases | cumulative form → `parameters.phase`; phase-set form → `phases` table |
@@ -1396,7 +1451,10 @@ Known exceptions of the recompute path (checked against the installed
 
 Parameter lists: with selectivity in engine slots, every conversion of
 section 5.12 round-trips bit-for-bit for the four models, so the parameter
-list and map have no recompute exception.
+list and map have no recompute exception, except `log_cpue_q`: the table
+holds the uncentred q (#285, D5), centred again at the start values, which
+matches the source to `all.equal()` (relative 1e-12), and its bounds are
+recognised as 0.2.0's within that tolerance.
 
 ## 9. Setup-message catalogue
 
@@ -1510,7 +1568,7 @@ opal_config()), not {class}.").
 | `verb_mirror_self` | E | mirror of itself or a chain loop | "by_mirror(): '{target}' cannot mirror '{of}' (circular)." |
 | `verb_option` | E | unknown option name | "{verb}(): '{value}' is not a {option}; use {names}." |
 | `verb_value` | E | an argument of the wrong type, length or range (e.g. `lambda < 0`, a composition option on an index, a version name that exists, `by_blocks()`/`by_seasons()`/`by_partitions()` on a target with several or shared versions, `partition()` levels whose joined names collide) | "{verb}(): `{argument}` must be {rule}." |
-| `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by biology() (from #246); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
+| `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row; on `config_format` always ("setting(): 'config_format' records the format the configuration's tables were written in ({n} in this version of opal); it is not changed by hand.") | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by biology() (from #246); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
 | `verb_form_shared` | M | `form()` on a target that uses several versions or shares one; or a shared, active other selectivity component | "form(): {quantity} of '{target}' uses versions {versions}, also used by {targets}; the change applies to each." / "form(): {quantity} version '{version}' of '{target}' is also used by {targets}; '{target}' gets its own version '{own}' with form \"none\" and they keep '{version}'." |
 | `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability) |
 | `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or, from #246, with biology())." |

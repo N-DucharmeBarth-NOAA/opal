@@ -34,11 +34,12 @@ come from \code{\link[=partition]{partition()}}.
 \code{"all"}), when movement has no version in use.
 \item \code{parameters}: one \code{movement} row per pair and movement version in use
 (\code{"base"} unless \code{\link[=vary]{vary()}} made others; \code{group} the area moved from,
-\code{index} the position of the area moved to among the areas of
-\code{cfg$partitions}, in their order of first appearance; annual rate \code{init}
-0.1, estimated), replacing an existing row of the pair. Because \code{index}
-is a position, reordering the areas (e.g. calling \code{\link[=partition]{partition()}} again
-with the areas in another order) changes what each rate means.
+\code{target} the name of the area moved to, \code{index} the age class, 1 for a
+rate at every age under form \code{"matrix"}; annual rate \code{init} 0.1,
+estimated), replacing an existing row of the pair. Rows name both areas,
+so reordering the areas (e.g. calling \code{\link[=partition]{partition()}} again with the areas
+in another order) changes nothing. Age-specific rates (form
+\code{"matrix_at_age"}, one row per age class) are reserved for stage 11b.
 \item with \code{by}, the rows \code{\link[=vary]{vary()}} writes for \code{"movement"}.
 }
 

@@ -547,7 +547,8 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
       cfg$version_map <- .opal_replace_rows(
         vm, rep(FALSE, nrow(vm)),
         .opal_data_frame(list(quantity = "stock_recruit", target = pool, step = NA_integer_,
-                              group = .opal_default_group, version = pool, origin = "user"), 1L),
+                              month = NA_integer_, group = .opal_default_group, version = pool,
+                              origin = "user"), 1L),
         .opal_last_row(vm$quantity == "stock_recruit"))
     }
   }
@@ -938,7 +939,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' per-step, per-age and per-bin rows depend on them. Rebuild the
 #' configuration with [opal_config()] to change them. One that has no row
 #' yet (e.g. `n_age`, which `biology()` will write from #246) may be set
-#' once, before rows depend on it.
+#' once, before rows depend on it. `config_format`, the format of the
+#' tables, is never changed by hand.
 #'
 #' @param cfg An [opal_config()] object.
 #' @param name Setting name, e.g. `"catch_method"`, `"growth_plus_group"`.
@@ -980,6 +982,11 @@ setting <- function(cfg, name, value, target = NA_character_) {
   # it (e.g. n_age before biology(), #246).
   present <- any(s$setting == name & (if (is.na(target)) is.na(s$target) else
     (!is.na(s$target) & s$target == target)))
+  if (name == "config_format") {
+    .opal_abort("verb_setting_read_only", sprintf(
+      "setting(): 'config_format' records the format the configuration's tables were written in (%d in this version of opal); it is not changed by hand.",
+      .opal_config_format))
+  }
   if (name %in% names(.opal_settings_read_only) && present) {
     .opal_abort("verb_setting_read_only", sprintf(
       "setting(): '%s' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); %s.",
@@ -1236,11 +1243,12 @@ partition <- function(cfg, sex = NULL, areas = NULL, morphs = NULL) {
 #'   `"all"`), when movement has no version in use.
 #' * `parameters`: one `movement` row per pair and movement version in use
 #'   (`"base"` unless [vary()] made others; `group` the area moved from,
-#'   `index` the position of the area moved to among the areas of
-#'   `cfg$partitions`, in their order of first appearance; annual rate `init`
-#'   0.1, estimated), replacing an existing row of the pair. Because `index`
-#'   is a position, reordering the areas (e.g. calling [partition()] again
-#'   with the areas in another order) changes what each rate means.
+#'   `target` the name of the area moved to, `index` the age class, 1 for a
+#'   rate at every age under form `"matrix"`; annual rate `init` 0.1,
+#'   estimated), replacing an existing row of the pair. Rows name both areas,
+#'   so reordering the areas (e.g. calling [partition()] again with the areas
+#'   in another order) changes nothing. Age-specific rates (form
+#'   `"matrix_at_age"`, one row per age class) are reserved for stage 11b.
 #' * with `by`, the rows [vary()] writes for `"movement"`.
 #'
 #' Movement runs from stage 11b.
@@ -1290,19 +1298,21 @@ move <- function(cfg, from, to, fraction = 1, by = NULL) {
         deviation = "none", effect = "fixed", origin = "user"), 1L))
     }
     cfg$version_map <- .opal_replace_rows(vm, rep(FALSE, nrow(vm)), .opal_data_frame(list(
-      quantity = "movement", target = NA_character_, step = NA_integer_,
+      quantity = "movement", target = NA_character_, step = NA_integer_, month = NA_integer_,
       group = .opal_default_group, version = "base", origin = "user"), 1L))
   }
   dt <- .opal_setting(cfg, "dt")
+  # Keyed by name (CONFIG-SPEC sections 1, 5.9; reservation R2): group the
+  # area moved from, target the area moved to, index the age class (1: the
+  # rate at every age, form "matrix").
   for (version in versions) {
     for (k in seq_len(n)) {
       p <- cfg$parameters
-      index <- match(to[k], areas)
       drop <- p$quantity == "movement" & p$parameter == "movement" & p$version %in% version &
-        p$group == from[k] & p$index == index
+        p$group == from[k] & p$target %in% to[k] & p$index == 1L
       cfg$parameters <- .opal_replace_rows(p, drop, .opal_parameter_rows(
-        "movement", "movement", 0.1, dt, version = version, group = from[k], index = index,
-        estimate = TRUE, origin = "user"), .opal_last_row(p$quantity == "movement"))
+        "movement", "movement", 0.1, dt, version = version, target = to[k], group = from[k],
+        index = 1L, estimate = TRUE, origin = "user"), .opal_last_row(p$quantity == "movement"))
     }
   }
   if (!is.null(by)) cfg <- vary(cfg, "movement", by = by)
@@ -1371,7 +1381,7 @@ process_error <- function(cfg, quantity, type = "iid", effect = "random", sigma 
       deviation = "none", effect = "fixed", origin = "user"), 1L))
     vm <- cfg$version_map
     cfg$version_map <- .opal_replace_rows(vm, rep(FALSE, nrow(vm)), .opal_data_frame(list(
-      quantity = "survival", target = NA_character_, step = NA_integer_,
+      quantity = "survival", target = NA_character_, step = NA_integer_, month = NA_integer_,
       group = .opal_default_group, version = "base", origin = "user"), 1L))
   }
   versions <- cfg$versions$version[cfg$versions$quantity == quantity]

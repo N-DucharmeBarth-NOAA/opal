@@ -36,7 +36,8 @@ The calendar, age and grid settings (\code{dt}, \code{first_year}, \code{last_ye
 per-step, per-age and per-bin rows depend on them. Rebuild the
 configuration with \code{\link[=opal_config]{opal_config()}} to change them. One that has no row
 yet (e.g. \code{n_age}, which \code{biology()} will write from #246) may be set
-once, before rows depend on it.
+once, before rows depend on it. \code{config_format}, the format of the
+tables, is never changed by hand.
 }
 \examples{
 dat <- opal_data(

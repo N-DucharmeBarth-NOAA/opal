@@ -34,8 +34,13 @@ weight of the prior), and \code{origin} (who wrote the row: \code{"default"},
 \code{"data"}, \code{"preset"} or \code{"user"}; informational, as in \code{cfg$timing}).
 
 \strong{Units.} Natural mortality, growth rates and initial fishing mortality
-are annual; reference ages are in years; catchability is relative to the
-index's centred prediction; recruitment deviations are on the log scale.
+are annual; reference ages are in years; catchability is the uncentred q
+(the index's prediction is q times its vulnerable biomass or numbers, in
+the model's units); recruitment deviations are on the log scale. This
+version's engine centres each index's predictions (as opal 0.2.0), so q,
+its bounds and prior are converted to the centred q at the starting
+values when the model is built, and a fixed q is fixed in that centred
+unit.
 A log-transformed parameter takes a \code{"lognormal"} prior on its value
 (a normal prior on the estimation scale).
 
