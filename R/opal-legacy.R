@@ -82,7 +82,8 @@
 #' times its vulnerable quantity): opal 0.2.0's centred `log_cpue_q`, its
 #' bounds and prior median are converted at the source's parameters, so
 #' `parameters` must then be the model's full list (one evaluation of the
-#' model).
+#' model). The conversion of the bounds and the prior median is exact at
+#' those parameters only: the centre moves with the other parameters.
 #'
 #' The object also keeps an internal record (`legacy`) of what the tables
 #' do not hold, such as the storage modes of the 0.2.0 lists, so the lists

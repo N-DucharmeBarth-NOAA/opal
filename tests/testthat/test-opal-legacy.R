@@ -887,3 +887,47 @@ test_that("catchability is stored as the uncentred q; the adapter centres it (D5
   expect_error(opal_from_legacy(src$data, src$calendar, src$parameters["log_cpue_q"]),
                "needs the model evaluated", class = "opal_legacy_argument")
 })
+
+test_that("q's bounds and prior median are converted at the conversion vector (D5)", {
+  src <- legacy_sources()$opakapaka
+  cfg <- legacy_config("opakapaka")
+  centre <- .opal_catchability_centre(src$data, src$parameters)
+  q <- cfg$parameters[cfg$parameters$parameter == "catchability", ]
+  expect_equal(q$lower, exp(log(0.001) - centre), tolerance = 1e-14)
+  expect_equal(q$upper, exp(log(10) - centre), tolerance = 1e-14)
+  expect_identical(q$prior, rep("lognormal", 2))
+  expect_equal(q$prior_par1, exp(src$data$priors$log_cpue_q$par1 - centre), tolerance = 1e-14)
+  # And back at the adapter's start values (the same vector here).
+  cfg$legacy <- NULL
+  out <- suppressWarnings(.opal_adapter(cfg))
+  expect_null(out$bounds)
+  expect_equal(out$data$priors$log_cpue_q$par1, src$data$priors$log_cpue_q$par1,
+               tolerance = 1e-12)
+})
+
+test_that("the record path does not run the catchability conversion (D5)", {
+  cfg <- legacy_config("opakapaka")
+  local_mocked_bindings(.opal_catchability_centre = function(...) stop("conversion ran"))
+  out <- .opal_adapter(cfg)
+  src <- legacy_sources()$opakapaka
+  expect_identical(out$parameters, src$parameters)
+  expect_identical(out$data, src$data)
+})
+
+test_that("a fitted q is uncentred at the fit and comes back through init_from() (D5)", {
+  src <- legacy_sources()$opakapaka
+  cfg <- legacy_config("opakapaka")
+  ref <- readRDS(test_path("_reference", "opaka-quickstart.rds"))
+  fit <- legacy_objective(src)$env$parList(ref$mle$par)
+  at_fit <- .opal_catchability_centre(src$data, fit)
+  at_start <- .opal_catchability_centre(src$data, src$parameters)
+  expect_true(all(abs(at_fit - at_start) > 1e-3))
+  cfg2 <- init_from(cfg, fit)
+  q <- cfg2$parameters$init[cfg2$parameters$parameter == "catchability"]
+  expect_equal(q, exp(fit$log_cpue_q - at_fit), tolerance = 1e-14)
+  # Built again from the fitted values, the engine gets the fitted q.
+  out <- suppressMessages(.opal_adapter(cfg2))
+  expect_equal(out$parameters$log_cpue_q, fit$log_cpue_q, tolerance = 1e-10)
+  # init_from() of that same fit changes nothing more.
+  expect_identical(init_from(cfg2, fit)$parameters, cfg2$parameters)
+})

@@ -914,6 +914,13 @@ the engine stops centring (stage 1b); the conversion is the adapter's
   depend on the conversion; the recompute path matches to `all.equal()`;
 * `init_from()` uncentres a fit's `log_cpue_q` at the fit's parameters.
 
+The bounds and the prior median are converted at the same vector as
+`init`, and are exact only there: during fitting the centre moves with the
+other parameters, so the engine's bounds and prior act on the centred q
+as converted at the start values. A stored or reported q (`init_from()`;
+later, outputs) is uncentred at the fitted vector, never at the start
+vector. The record path (unchanged rows) does not run the conversion.
+
 Where the model cannot be evaluated at those values (a non-finite centre:
 `wcpo_bet`'s bundled start values give negative numbers at age and a NaN
 objective), q is not converted, in either direction.

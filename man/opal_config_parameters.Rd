@@ -40,7 +40,10 @@ the model's units); recruitment deviations are on the log scale. This
 version's engine centres each index's predictions (as opal 0.2.0), so q,
 its bounds and prior are converted to the centred q at the starting
 values when the model is built, and a fixed q is fixed in that centred
-unit.
+unit. The conversion is exact only at the starting values: the centre
+moves with the other parameters during fitting, so the bounds and the
+prior median act on the centred q as converted there. A fitted q is
+converted back at the fitted values (\code{\link[=init_from]{init_from()}}).
 A log-transformed parameter takes a \code{"lognormal"} prior on its value
 (a normal prior on the estimation scale).
 
