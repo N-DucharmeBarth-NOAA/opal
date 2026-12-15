@@ -768,6 +768,9 @@ test_that("format reservations: version_map month and outputs columns (#285)", {
   y$outputs$age_lower[nrow(y$outputs)] <- 12
   expect_error(.opal_check_structure(y), "age_lower <= age_upper", class = "opal_setup_option")
   y <- x
+  y$outputs$age_upper[nrow(y$outputs)] <- Inf
+  expect_error(.opal_check_structure(y), "finite ages", class = "opal_setup_option")
+  y <- x
   y$outputs <- rbind(y$outputs, y$outputs[nrow(y$outputs), ])
   expect_error(.opal_check_structure(y), class = "opal_setup_duplicate")
   # The configuration's structure names the new columns.

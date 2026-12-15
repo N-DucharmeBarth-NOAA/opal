@@ -906,10 +906,47 @@ between the centred and the uncentred q.
   `config_format` (section 5.2), and the migration converts a stage 1a
   configuration's q at its starting values (`log q = log_cpue_q -
   centre`), with a message.
+* Reserved for stage 1b, the start and migration rule where no start values
+  can be evaluated (a default row, or a model not finite at its start):
+  for each estimated catchability version, `q = exp(mean(log index)) / V`,
+  with `mean(log index)` over the values of the indices that use the
+  version (rows inside the calendar) and `V` the unfished equilibrium
+  vulnerable quantity of the index's fleet at the start values,
+  `V = R0 sum_a n_a s_a w_a` (`w_a` weight at age for an index in weight,
+  else 1): `n_a` the unfished numbers per recruit at age, `R0` = B0 /
+  spawning output per recruit (#246's B0 rule), `s_a` the fleet's
+  selectivity at its start slots. No model evaluation is needed. Using
+  the unfished level instead of the series biases the start low by about
+  the mean depletion; bounds are 0.001 to 10 times the start. Without B0
+  or the per-recruit quantities, q starts at 1 with a message. In stage
+  1a no rule writes an uncentred start (#246's geometric-mean start is in
+  the centred unit).
 * After a fit, the uncentred q of each index is available in stage 1a
-  without an engine change: `log q = log_cpue_q - centre`, the centre from
-  the fit's reported quantities (see the post-fit accessor that reports
-  it).
+  without an engine change: `opal_catchability(fit)` returns
+  `log_q_centred` (the fitted `log_cpue_q`), the `centre` from the fit's
+  report (`opal_report()`: numbers at age, selectivity and weight at the
+  index rows, with creep and hyperstability) and `q = exp(log_q_centred -
+  centre)`.
+
+**Analytic catchability** (form `"analytic"` of `catchability`, section
+7.2; reserved, no code in stage 1a; engine stage 8, not before 1b). q is
+not a parameter: the version has no `catchability` row, and `log q` is
+profiled out in closed form given the other parameters. For the indices
+that use the version, with residuals on the log scale `r_i = log index_i
+- log(adjust_i) - omega log V_i` (`V_i` the vulnerable quantity, `omega`
+the hyperstability exponent, so hyperstability enters through the
+predicted term) and weights `w_i = 1 / sigma_i^2` (`sigma_i^2 = sd_log_i^2
++ extra SD^2`), `log q = sum_i w_i r_i / sum_i w_i`. A normal prior on
+`log q` (mean `m`, SD `s`) is folded in as one more weighted term:
+`log q = (sum_i w_i r_i + m / s^2) / (sum_i w_i + 1 / s^2)`. Conditions:
+the index likelihood is lognormal; the version does not vary in time
+(no per-step `version_map` rows, no deviations) and is not a random
+effect; a version shared by several indices takes the joint weighted
+mean over all their rows (one q), never per index. Under MCMC a profiled
+q is not a sampled one: Bayesian runs need q as a parameter
+(`"estimated"`) or the q-integrated likelihood, and setup says so. The
+q reported after a fit is the uncentred q. Setup issues
+`stage_catchability_form` until the engine has it (section 9.5).
 
 Selectivity stays in engine slots in stage 1a: its conversion to SS3-style
 terms (`convert_ss3_selex_to_rtmb()`) is not elementwise, not injective
@@ -1140,7 +1177,7 @@ Versioned quantities have `versions`/`version_map` rows and their
 | Quantity | Versioned | Forms | `basis` |
 |---|---|---|---|
 | `selectivity_length`, `selectivity_age` | yes (per fleet) | `"logistic"`, `"double_normal"`, `"double_richards"`, `"fixed"` (values given), `"none"` | |
-| `catchability` | yes (per index) | `"estimated"` (0.2.0: one free q per index), `"analytic"` (closed-form q, no `catchability` row; stage 8) | |
+| `catchability` | yes (per index) | `"estimated"` (0.2.0: one free q per index), `"analytic"` (closed-form q profiled out, no `catchability` row; section 5.12; stage 8) | |
 | `growth` | yes (`"base"`) | `"von_bertalanffy"`, `"richards"`, `"cessation"` | |
 | `growth_variability` | yes (`"base"`) | `"cv"`, `"sd"` | |
 | `natural_mortality`, `maturity`, `fecundity`, `weight`, `spawning_potential`, `sex_ratio` | yes (`"base"`) | `"vector"` | `"age"` or `"length"` |

@@ -625,11 +625,11 @@
   if (any(bad)) reference("outputs", .opal_row_key(out, which(bad)[1]), "fleet or index",
                           out$target[bad][1])
   bad <- (!is.na(out$age_lower) & (!is.finite(out$age_lower) | out$age_lower < 0)) |
-    (!is.na(out$age_upper) & out$age_upper < 0) |
+    (!is.na(out$age_upper) & (!is.finite(out$age_upper) | out$age_upper < 0)) |
     (!is.na(out$age_lower) & !is.na(out$age_upper) & out$age_lower > out$age_upper)
   if (any(bad)) {
     .opal_abort("setup_option", sprintf(
-      "`outputs` row %s has ages %s to %s; use ages in years >= 0 with age_lower <= age_upper (NA: no limit).",
+      "`outputs` row %s has ages %s to %s; use finite ages in years >= 0 with age_lower <= age_upper (NA: no limit).",
       .opal_row_key(out, which(bad)[1]), format(out$age_lower[bad][1]),
       format(out$age_upper[bad][1])))
   }
