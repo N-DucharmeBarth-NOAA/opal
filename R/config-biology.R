@@ -436,6 +436,17 @@ print.opal_biology <- function(x, ...) {
       fec <- bio$length_weight[["a"]] * mids^bio$length_weight[["b"]]
       fec_basis <- "length"
       what <- "fecundity as weight at length (spawning output is mature biomass)"
+      if (length(mids) == n_age) {
+        # A vector at length of n_age values would be read as at age by this
+        # engine (resolve_bio_vector()): this default is written at age, the
+        # weight at length averaged over the length distribution at age of
+        # the starting growth (fix check of PR 289, S1).
+        fec <- .opal_weight_at_age(curve, mids, cfg, bio, ref, reference, dt) %*% fec
+        fec <- as.numeric(fec)
+        fec_basis <- "age"
+        what <- paste0("fecundity as weight at age (weight at length over the starting growth's ",
+                       "length distribution at age; spawning output is mature biomass)")
+      }
     }
     vrows$fecundity <- .opal_parameter_rows("fecundity", "fecundity", fec, dt, version = "base",
                                             index = seq_along(fec), origin = "default")
@@ -473,10 +484,13 @@ print.opal_biology <- function(x, ...) {
   # opal 0.2.0's engine reads a biology vector whose length equals n_age as
   # at age (resolve_bio_vector()), so a vector at length on a grid with as
   # many bins as age classes would be misread (Copilot C1 on PR 289).
-  if (any(basis == "length") && length(mids) == n_age) {
+  # Defaults are written at age in that case (above); only vectors the
+  # user gave at length are refused.
+  given <- vers %in% names(Filter(Negate(is.null), vectors))
+  if (any(basis == "length" & given) && length(mids) == n_age) {
     .opal_abort("config_biology", sprintf(
       "biology(): %s at length on a grid of %d length bins, as many as the age classes (n_age = %d): this engine would read them as at age. Change n_age or the length bins (opal_config(length_bins = )), or give the vectors at age.",
-      .opal_enumerate(vers[basis == "length"], quote = TRUE), n_age, n_age))
+      .opal_enumerate(vers[basis == "length" & given], quote = TRUE), n_age, n_age))
   }
   lw <- list()
   if (!is.null(bio$length_weight)) {
@@ -514,6 +528,25 @@ print.opal_biology <- function(x, ...) {
   new <- do.call(rbind, c(sr, growth$rows, gv, unname(vrows), lw))
   cfg$parameters <- .opal_parameters_add(cfg$parameters, new)
   list(cfg = cfg, defaults = defaults, curve = curve)
+}
+
+# The matrix taking a vector at length (the model bins) to age: t(pla) at
+# the starting growth and its variability, as opal_model() builds it (SD at
+# age from the CVs, or under "sd" from the SDs the CVs imply at the
+# reference lengths `ref`). Used only when a default at length would be
+# ambiguous for the engine.
+.opal_weight_at_age <- function(curve, mids, cfg, bio, ref, reference, dt) {
+  width <- .opal_setting(cfg, "length_bin_width")
+  lower <- mids - width / 2
+  cv <- bio$growth_cv
+  sd_a <- if (bio$growth_variability == "sd") {
+    get_sd_at_age(curve, ref[1], ref[2], sd_model = "sd", log_SD1 = log(cv[1] * ref[1]),
+                  log_SD2 = log(cv[2] * ref[2]), A1 = reference[["A1"]] / dt,
+                  A2 = reference[["A2"]] / dt)
+  } else {
+    get_sd_at_age(curve, ref[1], ref[2], log(cv[1]), log(cv[2]))
+  }
+  t(get_pla(lower, lower + width, curve, sd_a))
 }
 
 # A1 and A2 must be ages of age classes for the cessation curve and the SD

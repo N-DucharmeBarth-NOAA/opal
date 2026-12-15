@@ -646,9 +646,12 @@ fit_adapter <- function(cfg) {
 }
 
 test_that("a vector at length on as many bins as age classes is refused (C1)", {
-  # bio_data()'s grid has 33 bins (20-185 cm by 5).
-  expect_error(config_quiet(biology = bio_inputs(n_age = 33)), "as many as the age classes",
-               class = "opal_config_biology")
+  # bio_data()'s grid has 33 bins (20-185 cm by 5). A user vector at length
+  # (maturity) is refused, and the message names only it.
+  e <- expect_error(config_quiet(biology = bio_inputs(n_age = 33)), "as many as the age classes",
+                    class = "opal_config_biology")
+  expect_match(conditionMessage(e), "'maturity' at length")
+  expect_no_match(conditionMessage(e), "fecundity")
   # At age, the same n_age is fine.
   cfg <- config_quiet(biology = bio_inputs(n_age = 33, maturity = c(age_50 = 4, age_95 = 6),
                                            fecundity = 1))
@@ -764,4 +767,31 @@ test_that("opal_data_weights() stops on non-finite terms (review 5 N3)", {
     }, fn = rt$fn, env = rt$env)
   })
   expect_error(opal_data_weights(fit), "not finite", class = "opal_weights_fit")
+})
+
+test_that("defaults stay unambiguous when every vector is at age (fix check S1)", {
+  # n_age = 33 on the 33-bin grid, every user vector at age, length-weight
+  # given: the default fecundity is written at age, not refused.
+  cfg <- config_quiet(biology = bio_inputs(n_age = 33, maturity = c(age_50 = 4, age_95 = 6)))
+  v <- cfg$versions
+  expect_identical(v$basis[v$quantity == "fecundity"], "age")
+  fec <- rows_of(cfg, "fecundity")
+  expect_identical(nrow(fec), 33L)
+  expect_identical(unique(fec$origin), "default")
+  # It is the weight at length over the length distribution at age.
+  mids <- .opal_grid_mids(cfg)
+  curve <- .opal_config_growth_curve(cfg)
+  pla <- get_pla(mids - 2.5, mids + 2.5, curve, .opal_config_sd_at_age(cfg, curve))
+  expect_equal(fec$init, as.numeric(t(pla) %*% (2e-5 * mids^3)))
+  expect_identical(rows_of(cfg, "B0")$origin, "data")
+})
+
+test_that("per recruit reads each vector by its recorded basis (fix check N1)", {
+  cfg <- config_quiet(biology = bio_inputs(n_age = 33, maturity = c(age_50 = 4, age_95 = 6)))
+  # The same 33 maturity values, recorded at length instead of at age.
+  as_length <- cfg
+  i <- as_length$versions$quantity == "maturity"
+  as_length$versions$basis[i] <- "length"
+  expect_false(isTRUE(all.equal(.opal_per_recruit(as_length)$spawning,
+                                .opal_per_recruit(cfg)$spawning)))
 })

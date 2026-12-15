@@ -772,8 +772,9 @@ values #246 derives from the data take `"data"`):
 | per step | `recruitment_deviation` / `recruitment_deviation` | index = step | 0 | TRUE |
 | | `recruitment_deviation` / `recruitment_bias_adjustment` | index = step | 1 | FALSE |
 
-Bounds as above (catchability 0.001-10, deviations -5 to 5), in the
-centred unit of stage 1a (section 5.12).
+Bounds as above (catchability 0.001-10, deviations -5 to 5; #246 scales
+catchability's by its start, below), in the centred unit of stage 1a
+(section 5.12).
 `index_extra_sd` 0 (no added variance) is its lower bound and `-Inf` on the
 engine scale: an estimated element needs a positive `init` (`opal_setup()`
 rejects a non-finite engine start, #243). Composition dispersion rows
@@ -833,12 +834,10 @@ inside the calendar). In this unit (section 5.12, q relative to the index's
 centred prediction, whose geometric mean is 1) that is the q at which the
 predictions match the data's level, whatever the index's units; 0.2.0's
 bounds (0.001 to 10, which assume an index scaled to a mean near 1) are
-scaled by it. The start stays in this centred unit throughout stage 1a:
-stored catchability is centred in the tables (reservation D5 as narrowed
-by #285). Uncentred q is a reserved stage 1b change, with a
-`config_format` bump and a migration that converts the stored values, this
-start among them (PR 291 reserves the rule). `form(cfg, "catchability", ,
-"estimated")` writes the same start.
+scaled by it. The start stays in this centred unit through stage 1a;
+stage 1b converts it with the other stored values (section 5.12,
+catchability unit). `form(cfg, "catchability", , "estimated")` writes the
+same start.
 
 **Default priors (default preset; gap U5).** `opal_config()` gives every
 row of the parameters below that has no prior opal 0.2.0's prior type and
