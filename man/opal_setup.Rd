@@ -46,7 +46,8 @@ and reported with the stage that adds them.
 references, row counts, parameter values, likelihood and bins, phases,
 engine, inputs). Every problem of a phase is reported together (except
 in the format and structure phases, whose checks stop at their first
-problem in this version),
+problem in this version, and for composition bins and duplicated keys,
+where the first failing sample or key of a table is reported),
 in one error of class \code{opal_setup_errors} that also carries the class of
 each problem (\code{opal_setup_reference}, \code{opal_stage_sex}, ...), the
 problems (\code{problems}, a data frame of \code{id} and \code{text}) and the messages

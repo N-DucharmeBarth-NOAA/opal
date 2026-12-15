@@ -32,7 +32,8 @@
 #' references, row counts, parameter values, likelihood and bins, phases,
 #' engine, inputs). Every problem of a phase is reported together (except
 #' in the format and structure phases, whose checks stop at their first
-#' problem in this version),
+#' problem in this version, and for composition bins and duplicated keys,
+#' where the first failing sample or key of a table is reported),
 #' in one error of class `opal_setup_errors` that also carries the class of
 #' each problem (`opal_setup_reference`, `opal_stage_sex`, ...), the
 #' problems (`problems`, a data frame of `id` and `text`) and the messages
@@ -84,6 +85,8 @@ opal_setup <- function(cfg) {
   # Row counts after references: a row whose version or target is unknown
   # would otherwise also count as missing from its version.
   phase("counts", list(.opal_setup_check_row_counts,
+                       .opal_setup_check_required_parameters,
+                       .opal_setup_check_observation_timing,
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_biology))
@@ -174,7 +177,18 @@ print.opal_setup <- function(x, ...) {
     withCallingHandlers(
       tryCatch(check(state$cfg, issue),
                error = function(e) {
-                 if (inherits(e, "opal_condition")) issue(e$id, conditionMessage(e)) else stop(e)
+                 if (inherits(e, "opal_condition")) {
+                   issue(e$id, conditionMessage(e))
+                 } else if (length(problems)) {
+                   # An ordinary R error after problems were found: most
+                   # likely a consequence of them. Report them, not the
+                   # error alone.
+                   issue("setup_errors", sprintf(
+                     "A later check of this phase could not run (%s); fix the problems above first.",
+                     conditionMessage(e)))
+                 } else {
+                   stop(e)
+                 }
                }),
       message = function(m) if (inherits(m, "opal_condition")) record(m, "message"),
       warning = function(w) {
@@ -234,10 +248,16 @@ print.opal_setup <- function(x, ...) {
   .opal_config_check(cfg)
 }
 
+# Whether a table is a data frame with these columns (checks of the format
+# phase run even when the structure check found a malformed table).
+.opal_setup_table_ok <- function(x, columns) is.data.frame(x) && all(columns %in% names(x))
+
 # A target on a setting that defines none (gap A8). In stage 1a no setting
 # defines a target, so every setting row's target is NA.
 .opal_setup_check_setting_targets <- function(cfg, issue) {
   s <- cfg$settings
+  # A malformed table is the structure check's problem (C11).
+  if (!.opal_setup_table_ok(s, c("setting", "target"))) return(invisible(NULL))
   for (i in which(!is.na(s$target))) {
     spec <- .opal_settings_spec[[s$setting[i]]]
     if (isTRUE(spec$global) || is.null(spec$targets)) {
@@ -264,8 +284,10 @@ print.opal_setup <- function(x, ...) {
     recruitment = list(deviations = .opal_structure_options$recruitment_deviations))
   for (table in names(columns)) {
     x <- cfg[[table]]
+    if (!.opal_setup_table_ok(x, names(columns[[table]]))) next
     for (column in names(columns[[table]])) {
       v <- x[[column]]
+      if (!is.character(v)) next
       code <- !is.na(v) & grepl("^[0-9]+$", v)
       if (!any(code)) next
       names <- columns[[table]][[column]]
@@ -460,7 +482,15 @@ print.opal_setup <- function(x, ...) {
   v <- cfg$versions
   # `what`: the elements, plural ("steps", "age classes", "length bins",
   # "slots of form ..."); `one`: one element ("step", "age class", ...).
+  # Rows without an element number (C13).
+  no_index <- which(is.na(pt$index))
+  for (i in utils::head(no_index, 5L)) {
+    issue("setup_parameter_value", sprintf(
+      "Parameter '%s'%s has no index (NA); every row needs its element number.",
+      pt$parameter[i], if (is.na(pt$version[i])) "" else sprintf(" (version '%s')", pt$version[i])))
+  }
   check <- function(rows, expected, what, complete = TRUE, one = sub("s$", "", what)) {
+    rows <- rows[!is.na(pt$index[rows])]
     if (!length(rows) || is.null(expected)) return(invisible(NULL))
     r <- pt[rows, , drop = FALSE]
     outside <- r$index < 1L | r$index > expected
@@ -484,12 +514,22 @@ print.opal_setup <- function(x, ...) {
   groups <- function(sel) split(which(sel), paste(pt$quantity, pt$parameter, pt$version,
                                                   pt$target, pt$group, sep = "\r")[sel])
   base <- pt$group == .opal_default_group
-  # Per step.
-  for (rows in groups(pt$quantity == "recruitment_deviation" & is.na(pt$target) & base)) {
-    check(rows, n_step, "steps")
+  # Recruitment deviations: one per step under the "per_step" map, one per
+  # model year under "per_year"; "per_event" and mixed maps are counted with
+  # their stage (stage_recruitment), not here.
+  maps <- unique(cfg$recruitment$deviations)
+  n_year <- length(unique(cfg$calendar$year))
+  per <- if (identical(maps, "per_step")) list(n_step, "steps") else
+    if (identical(maps, "per_year")) list(n_year, "model years") else NULL
+  if (!is.null(per)) {
+    for (rows in groups(pt$quantity == "recruitment_deviation" & is.na(pt$target) & base)) {
+      check(rows, per[[1]], per[[2]])
+    }
   }
-  for (rows in groups(grepl("_deviation$", pt$parameter) &
-                        pt$quantity != "recruitment_deviation")) {
+  # Deviations of a versioned quantity, per step (`<quantity>_deviation`
+  # only: initial_deviation is per age class).
+  dev_names <- paste0(.opal_versioned_quantities, "_deviation")
+  for (rows in groups(pt$parameter %in% dev_names)) {
     check(rows, n_step, "steps", complete = FALSE)
   }
   # Per age class.
@@ -522,9 +562,12 @@ print.opal_setup <- function(x, ...) {
     }
   }
   # Slots of the form (selectivity's engine slots, catchability).
+  # Forms a later stage adds (movement between areas, ...) are counted with
+  # that stage: their rows may be keyed by group (C16).
   for (k in seq_len(nrow(v))) {
     entry <- .opal_form(v$quantity[k], v$form[k])
-    if (is.null(entry) || !is.numeric(entry$slots) || is.na(entry$slots)) next
+    if (is.null(entry) || !is.numeric(entry$slots) || is.na(entry$slots) ||
+        !identical(entry$stage, "1a")) next
     for (parameter in entry$parameters) {
       rows <- which(pt$quantity == v$quantity[k] & pt$version == v$version[k] &
                       pt$parameter == parameter & base)
@@ -536,6 +579,69 @@ print.opal_setup <- function(x, ...) {
         check(rows, entry$slots, sprintf("slots of form \"%s\"", v$form[k]),
               one = sprintf("slot of form \"%s\"", v$form[k]))
       }
+    }
+  }
+}
+
+# Every version in use of a form this engine runs has the rows of its
+# required parameters (C3): a form's parameters less its optional ones
+# (form registry). Forms with slots are counted by the row-count check.
+.opal_setup_check_required_parameters <- function(cfg, issue) {
+  pt <- cfg$parameters
+  v <- cfg$versions
+  used <- unique(paste(cfg$version_map$quantity, cfg$version_map$version, sep = "\r"))
+  for (k in seq_len(nrow(v))) {
+    if (!(paste(v$quantity[k], v$version[k], sep = "\r") %in% used)) next
+    entry <- .opal_form(v$quantity[k], v$form[k])
+    if (is.null(entry) || !identical(entry$stage, "1a")) next
+    if (is.numeric(entry$slots) && !is.na(entry$slots)) next
+    need <- setdiff(entry$parameters, entry$optional)
+    have <- unique(pt$parameter[pt$quantity == v$quantity[k] & pt$version %in% v$version[k]])
+    missing <- setdiff(need, have)
+    for (p in missing) {
+      issue("setup_parameter_value", sprintf(
+        "Parameter '%s' (version '%s') has no rows; %s form \"%s\" needs it (biology() and form() write it).",
+        p, v$version[k], v$quantity[k], v$form[k]))
+    }
+  }
+}
+
+# Index and composition observations inside the calendar have their timing
+# row (C2; section 5.4: one per observation time of a target), at the step
+# their time falls in under the calendar settings.
+.opal_setup_check_observation_timing <- function(cfg, issue) {
+  tm <- cfg$timing
+  n_step <- nrow(cfg$calendar)
+  key <- function(target, x) paste(target, x$year, x$month, x$season, sep = "\r")
+  for (process in c("index", "composition")) {
+    d <- if (process == "index") cfg$data$indices else cfg$data$compositions
+    if (!nrow(d)) next
+    target <- if (process == "index") d$index else d$fleet
+    first <- !duplicated(key(target, d))
+    d <- d[first, , drop = FALSE]
+    target <- target[first]
+    p <- .opal_row_timing(d[, c("year", "month", "season"), drop = FALSE], cfg$data$seasons,
+                          .opal_setting(cfg, "first_year"), .opal_setting(cfg, "dt"),
+                          .opal_setting(cfg, "year_start_month"))
+    step <- p$step[match(seq_len(nrow(d)), p$row)]
+    inside <- !is.na(step) & step >= 1L & step <= n_step
+    rows <- tm[tm$process == process, , drop = FALSE]
+    j <- match(key(target, d), key(rows$target, rows))
+    missing <- which(inside & is.na(j))
+    if (length(missing)) {
+      i <- missing[1]
+      issue("setup_timing_missing", sprintf(
+        "No timing for %s of '%s' in %s%s; add its `timing` row (or rebuild with opal_config()).",
+        process, target[i], .opal_setup_data_time(d, i),
+        if (length(missing) > 1L) sprintf(" (and %d more observation times)", length(missing) - 1L) else ""))
+    }
+    stale <- which(inside & !is.na(j) & !is.na(rows$step[j]) & rows$step[j] != step)
+    if (length(stale)) {
+      i <- stale[1]
+      issue("setup_calendar", sprintf(
+        "The timing row of %s '%s' for %s names step %d, but under the current calendar the observation falls in step %d%s; rebuild the configuration with opal_config().",
+        process, target[i], .opal_setup_data_time(d, i), rows$step[j[i]], step[i],
+        if (length(stale) > 1L) sprintf(" (and %d more)", length(stale) - 1L) else ""))
     }
   }
 }
@@ -612,10 +718,24 @@ print.opal_setup <- function(x, ...) {
   }
   split <- tm[!is.na(tm$year), , drop = FALSE]
   key <- paste(split$target, split$year, split$month, split$season, sep = "\r")
+  # Whether each split data row lies wholly inside the calendar: then its
+  # shares sum to 1 (C4); a row partly outside keeps only its part inside.
+  catch <- cfg$data$catch
+  ckey <- paste(catch$fleet, catch$year, catch$month, catch$season, sep = "\r")
+  inside_all <- function(k) {
+    i <- match(k, ckey)
+    if (is.na(i)) return(FALSE)
+    p <- .opal_row_timing(catch[i, c("year", "month", "season"), drop = FALSE],
+                          cfg$data$seasons, .opal_setting(cfg, "first_year"),
+                          .opal_setting(cfg, "dt"), .opal_setting(cfg, "year_start_month"),
+                          split = TRUE)
+    all(p$step >= 1L & p$step <= nrow(cfg$calendar))
+  }
   for (k in unique(key)) {
     r <- split[key == k, , drop = FALSE]
     total <- sum(r$share)
-    if (anyNA(r$share) || any(r$share < 0) || total > 1 + 1e-8) {
+    if (anyNA(r$share) || any(r$share < 0) || total > 1 + 1e-8 ||
+        (abs(total - 1) > 1e-8 && inside_all(k))) {
       issue("setup_catch_shares", sprintf(
         "Catch shares of '%s' sum to %s in %s (the split rows of its catch in %s), not 1.",
         r$target[1], format(total), r$year[1], .opal_setup_data_time(r, 1L)))
@@ -678,11 +798,24 @@ print.opal_setup <- function(x, ...) {
     for (column in c("estimate", "random")) {
       if (is.na(pt[[column]][i])) problem(sprintf("missing `%s` (NA); use TRUE or FALSE", column))
     }
+    # Fixed inputs of the 0.2.0 engine (data fields, C5) cannot be estimated.
+    if (identical(spec$source, "data") && !isTRUE(spec$reserved) &&
+        (isTRUE(pt$estimate[i]) || isTRUE(pt$random[i]))) {
+      problem(sprintf("estimated, but '%s' is a fixed input on this engine (a data field of opal 0.2.0); set estimate = FALSE and random = FALSE",
+                      pt$parameter[i]))
+    }
     x <- pt$init[i]
     lo <- pt$lower[i]
     hi <- pt$upper[i]
     if (is.na(x) || !is.finite(x)) {
       problem(sprintf("%s; give a finite init", if (is.na(x)) "missing (init NA)" else "not finite"))
+      next
+    }
+    # A log scale (C17): values >= 0 (0 is the -Inf of the log scale: an
+    # unbounded lower limit, or a fixed zero such as no added index SD).
+    if (identical(spec$transform, "log") && (x < 0 || isTRUE(lo < 0) || isTRUE(hi < 0))) {
+      problem(sprintf("negative on its log scale (init %s, bounds %s to %s); use values >= 0",
+                      format(x), format(lo), format(hi)))
       next
     }
     if (is.na(lo) || is.na(hi) || lo > hi) {
@@ -697,7 +830,7 @@ print.opal_setup <- function(x, ...) {
                       format(hi)))
       next
     }
-    if (isTRUE(pt$estimate[i]) && !isTRUE(spec$reserved) && tr == spec$transform &&
+    if (isTRUE(pt$estimate[i]) && !isTRUE(spec$reserved) && isTRUE(tr == spec$transform) &&
         !is.finite(.opal_parameter_to_engine(x, pt$parameter[i], dt))) {
       problem(sprintf("estimated from init %s, which is not finite on its %s estimation scale; start it inside its bounds",
                       format(x), spec$transform))
@@ -709,14 +842,23 @@ print.opal_setup <- function(x, ...) {
 # parameter.
 .opal_setup_check_shares <- function(cfg, issue) {
   pt <- cfg$parameters
-  s <- pt[!is.na(pt$share), , drop = FALSE]
-  if (!nrow(s)) return(invisible(NULL))
+  rows <- which(!is.na(pt$share))
+  if (!length(rows)) return(invisible(NULL))
+  s <- pt[rows, , drop = FALSE]
+  # The phases each element is free in (both phase forms; C6). Invalid phase
+  # rows are the phases check's to report.
+  free <- tryCatch(.opal_setup_free_phases(cfg), error = function(e) NULL)
   for (k in unique(paste(s$quantity, s$parameter, s$share, sep = "\r"))) {
-    r <- s[paste(s$quantity, s$parameter, s$share, sep = "\r") == k, , drop = FALSE]
+    in_k <- paste(s$quantity, s$parameter, s$share, sep = "\r") == k
+    r <- s[in_k, , drop = FALSE]
     differ <- c(estimate = "estimate", bounds = "lower", bounds = "upper",
                 transform = "transform", random = "random")
     what <- unique(names(differ)[vapply(differ, function(col) length(unique(r[[col]])) > 1L,
                                         logical(1))])
+    if (!is.null(free) && !("estimate" %in% what) && all(r$estimate %in% TRUE)) {
+      pattern <- apply(free[rows[in_k], , drop = FALSE], 1, paste, collapse = "")
+      if (length(unique(pattern)) > 1L) what <- c(what, "phases")
+    }
     if (length(what)) {
       issue("setup_share_conflict", sprintf(
         "Parameter '%s' elements sharing '%s' differ in %s.", r$parameter[1], r$share[1],
@@ -803,6 +945,11 @@ print.opal_setup <- function(x, ...) {
       option("distribution", d, spec$distributions)
     }
     if (!grepl("composition$", comp)) next
+    # This engine needs both on every composition row (C19).
+    if (lik$use[i] %in% TRUE) {
+      if (is.na(lik$var_adjust[i])) problem(i, "var_adjust is missing; use a number > 0 (1 for no adjustment)")
+      if (is.na(lik$add_to_comp[i])) problem(i, "add_to_comp is missing; use a number >= 0 (1e-8 by default)")
+    }
     va <- lik$var_adjust[i]
     if (!is.na(va) && (!is.finite(va) || va <= 0)) problem(i, sprintf("var_adjust %s; use a number > 0", format(va)))
     cap <- lik$n_cap[i]
@@ -813,6 +960,23 @@ print.opal_setup <- function(x, ...) {
       value <- lik[[column]][i]
       if (!is.na(value) && !(value %in% .opal_likelihood_options[[column]])) {
         option(column, value, .opal_likelihood_options[[column]])
+      }
+    }
+    # Weight compositions on the weight grid (the legacy preset's two-stage
+    # mapping; C7).
+    if (comp == "weight_composition" && !is.null(.opal_setting(cfg, "weight_bin_width"))) {
+      w_start <- .opal_setting(cfg, "weight_bin_start")
+      w_width <- .opal_setting(cfg, "weight_bin_width")
+      w_count <- .opal_setting(cfg, "weight_bin_count")
+      w_lower <- w_start + (seq_len(w_count) - 1) * w_width
+      w_tol <- .opal_setting(cfg, "weight_edge_tol", 1e-8 * w_width)
+      for (column in c("min_size", "max_size")) {
+        x <- lik[[column]][i]
+        if (!is.na(x) && !any(abs(w_lower - x) <= w_tol)) {
+          problem(i, sprintf("%s %s is not the lower edge of a model weight bin (the weight grid runs %s-%s by %s)",
+                             column, format(x), format(w_start),
+                             format(w_start + w_count * w_width), format(w_width)))
+        }
       }
     }
     if (comp == "length_composition" && !is.null(grid)) {
@@ -961,9 +1125,11 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_check_phases <- function(cfg, issue) {
   pt <- cfg$parameters
   ph <- cfg$phases
+  est <- pt$estimate %in% TRUE
   given <- !is.na(pt$phase)
-  if (any(given & pt$phase < 1L)) {
-    i <- which(given & pt$phase < 1L)[1]
+  low <- given & pt$phase < 1L
+  if (any(low)) {
+    i <- which(low)[1]
     issue("setup_phases", sprintf("Phase %d: phases are numbered from 1 (parameter %s).",
                                   pt$phase[i], .opal_setup_row_label(pt, i)))
   }
@@ -973,35 +1139,58 @@ print.opal_setup <- function(x, ...) {
         "`phases` has rows, so it replaces the phase column of `parameters`: the phase given on %d %s of `parameters` is not used. Empty cfg$phases to use the phase column.",
         sum(given), if (sum(given) == 1L) "row" else "rows"))
     }
+    # Rows without a phase number, with one below 1, or without a free flag
+    # (C21); the checks below need them valid.
+    bad <- FALSE
+    for (i in utils::head(which(is.na(ph$phase)), 3L)) {
+      issue("setup_phases", sprintf("`phases` row %d has no phase (NA); give its phase number, from 1.", i))
+      bad <- TRUE
+    }
+    for (i in utils::head(which(!is.na(ph$phase) & ph$phase < 1L), 3L)) {
+      issue("setup_phases", sprintf("Phase %d: phases are numbered from 1 (`phases` row %d).",
+                                    ph$phase[i], i))
+      bad <- TRUE
+    }
+    for (i in utils::head(which(is.na(ph$free)), 3L)) {
+      issue("setup_phases", sprintf("`phases` row %d has no `free` flag (NA); use TRUE or FALSE.", i))
+      bad <- TRUE
+    }
+    if (bad) return(invisible(NULL))
     numbers <- sort(unique(ph$phase))
-    if (any(numbers < 1L) || !identical(as.integer(numbers), seq_len(max(numbers)))) {
+    if (!identical(as.integer(numbers), seq_len(max(numbers)))) {
       issue("setup_phases", sprintf("Phase %d: phases are numbered 1, 2, ... without gaps (`phases` has %s).",
-                                    setdiff(seq_len(max(numbers)), numbers)[1] %||% numbers[1],
+                                    setdiff(seq_len(max(numbers)), numbers)[1],
                                     .opal_enumerate(numbers)))
     }
-    key <- function(x) paste(x$quantity, x$parameter, x$version, x$target, x$group, x$index,
-                             sep = "\r")
-    k_pt <- key(pt)
-    k_ph <- key(ph)
-    for (i in which(pt$estimate %in% TRUE)) {
-      rows <- ph[k_ph == k_pt[i], , drop = FALSE]
-      if (length(unique(rows$phase)) == length(numbers) && !any(rows$free)) {
+    free <- .opal_setup_free_phases(cfg)
+    last <- ncol(free)
+    for (i in which(est)) {
+      if (!any(free[i, ])) {
         issue("setup_phases", sprintf(
           "Phase %d: parameter %s is estimated but free in no phase; free it in one, or fix it (estimate = FALSE).",
-          max(numbers), .opal_setup_row_label(pt, i)))
+          last, .opal_setup_row_label(pt, i)))
+      } else if (!free[i, last]) {
+        # The last phase estimates every estimated element (C8).
+        issue("setup_phases", sprintf(
+          "Phase %d: parameter %s is estimated but held in the last phase; the last phase frees every estimated element (fix it with estimate = FALSE instead).",
+          last, .opal_setup_row_label(pt, i)))
       }
     }
     .opal_setup_check_random_hyperparameters(cfg, issue)
     return(invisible(NULL))
   }
-  numbers <- sort(unique(c(1L, pt$phase[given & pt$estimate %in% TRUE])))
+  # Phases from the estimated rows (NA = 1), invalid numbers left to the
+  # message above (C9).
+  starts <- ifelse(is.na(pt$phase), 1L, pt$phase)[est & !low]
+  numbers <- sort(unique(starts))
+  if (!length(numbers)) numbers <- 1L
   if (!identical(as.integer(numbers), seq_len(max(numbers)))) {
     gap <- setdiff(seq_len(max(numbers)), numbers)[1]
     issue("setup_phases", sprintf(
       "Phase %d: no parameter starts in it, so phases %s skip it; number phases 1, 2, ... without gaps.",
       gap, .opal_enumerate(numbers)))
   }
-  .opal_setup_check_random_hyperparameters(cfg, issue)
+  if (!any(low)) .opal_setup_check_random_hyperparameters(cfg, issue)
 }
 
 # Which phases each parameters row is free in (rows x phases, logical):

@@ -102,8 +102,11 @@
                       "7", "spawning and recruitment")
   }
   rec <- cfg$recruitment
-  legacy <- nrow(rec) == 1L && rec$delay == 0L && rec$fraction == 1 &&
-    rec$group == .opal_default_group && rec$share == 1 && rec$deviations == "per_step"
+  # NA-safe: shares may be NA when a recruitment_distribution version gives
+  # them (R5, C12).
+  legacy <- nrow(rec) == 1L && isTRUE(rec$delay == 0L) && isTRUE(rec$fraction == 1) &&
+    isTRUE(rec$group == .opal_default_group) && isTRUE(rec$share == 1) &&
+    isTRUE(rec$deviations == "per_step")
   pt <- cfg$parameters
   keyed <- pt$quantity == "recruitment_deviation" &
     (!is.na(pt$target) | pt$group != .opal_default_group)
@@ -197,6 +200,17 @@
 .opal_stage_check_deviations <- function(cfg, issue) {
   v <- cfg$versions
   dev <- v[v$deviation != "none", , drop = FALSE]
+  # Deviation rows of a versioned quantity (`<quantity>_deviation`,
+  # `<quantity>_deviation_sd`), with or without the version's `deviation`
+  # set (C1): the 0.2.0 engine has no field for them.
+  pt <- cfg$parameters
+  dev_rows <- pt$parameter %in% c(paste0(.opal_versioned_quantities, "_deviation"),
+                                  paste0(.opal_versioned_quantities, "_deviation_sd"))
+  if (any(dev_rows) && !nrow(dev)) {
+    .opal_stage_issue(issue, "stage_deviations", sprintf(
+      "Deviation rows (%s)", .opal_enumerate(unique(pt$parameter[dev_rows]), quote = TRUE)),
+      "5", "deviations")
+  }
   if (nrow(dev)) {
     .opal_stage_issue(issue, "stage_deviations", sprintf(
       "Deviations on %s", .opal_enumerate(unique(paste0(dev$quantity, " version '",

@@ -546,7 +546,12 @@
       rec$pool[bad][1], format(rec$delay[bad][1])))
   }
   .opal_check_fraction(rec$fraction, "settlement", rec$pool, one = TRUE)
-  .opal_check_shares(rec$share, rec$pool, "recruitment", "pool")
+  # A pool whose split is a recruitment_distribution version (R5, stage 11b)
+  # has its shares in that version's rows, and NA here.
+  by_version <- unique(cfg$version_map$target[cfg$version_map$quantity ==
+                                                 "recruitment_distribution"])
+  fixed <- !(rec$pool %in% by_version)
+  .opal_check_shares(rec$share[fixed], rec$pool[fixed], "recruitment", "pool")
 
   # Spawning timing: one fraction per pool (and step), f = 1 allowed.
   tm <- cfg$timing[cfg$timing$process == "spawning", , drop = FALSE]

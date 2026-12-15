@@ -603,7 +603,10 @@ rows whose steps no longer match their data row (after a direct edit of
 the settings) are `setup_calendar`: rebuild the configuration with
 `opal_config()` (#243; section 10, question 4). The pulses of a fleet and
 step (rows without a year) sum to 1, and the split rows of one data row to
-at most 1 (`setup_catch_shares`).
+1 when the row lies inside the calendar, else to at most 1
+(`setup_catch_shares`). Every index and composition observation inside the
+calendar has its row (`setup_timing_missing`), at the step its time falls
+in (`setup_calendar` when stale).
 
 Catch rows with `value = 0` mean no catch (section 3.2). They set no model
 year and get no split, `timing` row or pulse. Within a target and step,
@@ -1312,7 +1315,12 @@ init_from(cfg, fit)
   later phases do not run. In stage 1a the format and structure phases
   stop at their first problem (their checks, `.opal_config_check()` and
   `.opal_check_structure()`, are shared with `opal_config()`'s round trip,
-  which stops); collecting there is left for stage 1b. Messages and warnings are signalled and kept in
+  which stops); collecting there is left for stage 1b. Likewise
+  `setup_bins` reports the first composition sample whose bins fail (the
+  mapping of section 5.2 stops there) and `setup_duplicate` the first
+  duplicated key of each table. An ordinary R error in a check after
+  problems were found in its phase is reported with them ("a later check of
+  this phase could not run"), not instead of them. Messages and warnings are signalled and kept in
   the result's `messages` table (`phase`, `id`, `kind`, `text`; gap A13),
   which `print()` shows. Returns an `opal_setup` (`config`, `inputs`,
   `messages`, `engine`) that `opal_obj()` accepts:
@@ -1918,10 +1926,22 @@ calendar, `n_age`, the length grid and the form registry ("is outside
 1-{n} ({steps, age classes, length bins, slots of form ...})" / "has {n}
 rows but needs one per {element} ({m}); elements {list} are missing"),
 since those settings are read-only and stale rows come from direct edits
-(gap U6); `setup_no_version` names biology quantities with no version (a
+(gap U6), rows with no `index`, required parameters of a form in use
+with no rows (a form's parameters less its optional ones, form registry;
+e.g. `B0`, `growth_L1`), estimated rows of 0.2.0's fixed inputs (data
+fields such as `natural_mortality`) and values below 0 on a log scale (0
+is allowed: the log scale's -Inf, an unbounded lower limit or a fixed
+zero); `setup_no_version` names biology quantities with no version (a
 configuration built without `biology`); `setup_setting` a missing `n_age`;
 bounds are checked on estimated rows only (0.2.0 bounds no fixed
-element).
+element); `setup_share_conflict` covers phase schedules (both phase
+forms); `setup_likelihood` a missing `var_adjust` or `add_to_comp` on a
+used composition row and weight-composition `min_size`/`max_size` off the
+weight grid; `setup_phases` `phases` rows with no phase, a phase below 1 or
+no `free` flag, and estimated elements held in the last phase (the last
+phase frees every estimated element). Recruitment deviations are counted
+per step under the `"per_step"` map and per model year under
+`"per_year"`.
 
 ### 9.5 `opal_setup()`: not available on this engine
 
@@ -1959,12 +1979,15 @@ stage a configuration needs is reported at once (one phase).
 | `stage_distribution` * | the composition distribution `"dirichlet_multinomial_saturating"` | not scheduled |
 | `stage_vector_basis` * | biology vectors at length while the grid has as many bins as age classes (0.2.0 tells them apart by length) | 1b |
 
-Ids marked * were added by #243, which also extends: `stage_recruitment`
+Ids marked * were added by #243, which also extends: `stage_deviations`
+to `<quantity>_deviation` and `<quantity>_deviation_sd` rows on a version
+without deviations; `stage_recruitment`
 to deviation rows with a target or a group other than `"all"` (R3);
 `stage_versions` to `version_map` rows with a month (R4; stage 5, 8 for
 catchability, 11b for movement); `stage_sex` to partition-group rows of
 `parameters` (R7) and `likelihood` (R9); `stage_area` to movement rows
-(R2) and `recruitment_distribution` (R5); `stage_outputs` to the reserved
+(R2) and `recruitment_distribution` (R5; the pool's `recruitment.share` NA is then
+valid content); `stage_outputs` to the reserved
 names and columns of R8; `stage_initial_state` to `initial_catch`,
 `initial_recruitment_offset`, `initial_depletion`, the component
 `"initial_catch"` and `version_map` step 0 (R12); `stage_catch_likelihood`

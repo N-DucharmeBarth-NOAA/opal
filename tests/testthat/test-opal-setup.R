@@ -675,3 +675,231 @@ test_that("problems of one parameter are listed five at most, then counted", {
   e <- expect_setup_error(cfg, "setup_parameter_value", "more rows with problems")
   expect_identical(nrow(e$problems), 6L)
 })
+
+# Copilot review of PR 313 (C1-C21) ---------------------------------------------
+
+test_that("C1: deviation rows on a version without deviations are stage_deviations", {
+  cfg <- opaka()
+  row <- cfg$parameters[cfg$parameters$parameter == "growth_L1", ][1, ]
+  row$parameter <- "growth_deviation"
+  row$index <- 1L
+  row$init <- 0
+  row$estimate <- FALSE
+  row$transform <- "none"
+  row$lower <- -Inf
+  row$upper <- Inf
+  row$prior <- "none"
+  row$prior_par1 <- row$prior_par2 <- NA_real_
+  cfg$parameters <- rbind(cfg$parameters, row)
+  expect_setup_error(cfg, "stage_deviations", "growth_deviation")
+})
+
+test_that("C2: observations without their timing rows are setup_timing_missing", {
+  cfg <- opaka()
+  k <- which(cfg$timing$process == "index")[3]
+  cfg$timing <- cfg$timing[-k, ]
+  expect_setup_error(cfg, "setup_timing_missing", "No timing for index")
+  cfg <- opaka()
+  k <- which(cfg$timing$process == "composition")[2]
+  cfg$timing <- cfg$timing[-k, ]
+  expect_setup_error(cfg, "setup_timing_missing", "No timing for composition")
+  cfg <- opaka()
+  k <- which(cfg$timing$process == "index")[3]
+  cfg$timing$step[k] <- cfg$timing$step[k] + 1L
+  expect_setup_error(cfg, "setup_calendar", "index")
+})
+
+test_that("C3: a required parameter with no rows is setup_parameter_value", {
+  cfg <- opaka()
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "B0", ]
+  expect_setup_error(cfg, "setup_parameter_value", "Parameter 'B0' (version 'stock'")
+  cfg <- opaka()
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "growth_L1", ]
+  expect_setup_error(cfg, "setup_parameter_value", "Parameter 'growth_L1'")
+})
+
+test_that("C4: split rows of a catch row inside the calendar sum to 1", {
+  data <- suppressMessages(opal_data(
+    fleets = data.frame(fleet = "a", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "a", year = 2001, season = 1L, value = 100, units = "t"),
+    seasons = data.frame(season = 1L, month = 1:6)))
+  cfg <- suppressMessages(opal_config(data, dt = 0.25, catch_method = "harvest_rate"))
+  split <- which(cfg$timing$process == "catch" & !is.na(cfg$timing$year))
+  cfg$timing$share[split] <- 0.2
+  expect_setup_error(cfg, "setup_catch_shares", "sum to 0.4")
+})
+
+test_that("C5: estimating a fixed input of this engine is setup_parameter_value", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "natural_mortality")[1]
+  cfg$parameters$estimate[i] <- TRUE
+  expect_setup_error(cfg, "setup_parameter_value", "a fixed input on this engine")
+})
+
+test_that("C6: elements sharing a level are free in the same phases", {
+  cfg <- opaka()
+  sel <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$estimate)
+  cfg$parameters$share[sel[1:2]] <- "shared"
+  cfg$parameters$phase[sel[2]] <- 2L
+  expect_setup_error(cfg, "setup_share_conflict", "differ in phases")
+})
+
+test_that("C7: weight-composition min_size and max_size are on the weight grid", {
+  cfg <- setup_legacy_config("opal_baseline")
+  j <- which(cfg$likelihood$component == "weight_composition")[1]
+  cfg$likelihood$min_size[j] <- .opal_setting(cfg, "weight_bin_start") +
+    0.5 * .opal_setting(cfg, "weight_bin_width")
+  expect_setup_error(cfg, "setup_likelihood", "weight bin")
+  cfg$likelihood$min_size[j] <- -100
+  expect_setup_error(cfg, "setup_likelihood", "weight bin")
+})
+
+test_that("C8: an estimated element held in the last phase is setup_phases", {
+  cfg <- opaka()
+  cfg$phases <- data.frame(phase = 1:2, quantity = "stock_recruit", parameter = "B0",
+                           version = "stock", target = NA_character_, group = "all",
+                           index = 1L, free = c(TRUE, FALSE))
+  expect_setup_error(cfg, "setup_phases", "held in the last phase")
+})
+
+test_that("C9: phases are taken from estimated rows only", {
+  cfg <- opaka()
+  est <- cfg$parameters$estimate
+  cfg$parameters$phase[est] <- 2L
+  expect_setup_error(cfg, "setup_phases", "Phase 1: no parameter starts in it")
+  cfg <- opaka()
+  cfg$parameters$phase[which(cfg$parameters$parameter == "B0")] <- 0L
+  e <- expect_setup_error(cfg, "setup_phases", "Phase 0: phases are numbered from 1")
+  expect_false(grepl("Phase NA", conditionMessage(e)))
+})
+
+test_that("C10: a retention version with form \"none\" is a no-op", {
+  cfg <- opaka()
+  fleet <- cfg$data$fleets$fleet[1]
+  cfg$versions <- rbind(cfg$versions, data.frame(
+    quantity = "retention", version = "keep_all", form = "none", basis = NA_character_,
+    deviation = "none", effect = "fixed", origin = "user"))
+  row <- cfg$version_map[1, ]
+  row[c("quantity", "target", "version")] <- list("retention", fleet, "keep_all")
+  row$step <- NA_integer_
+  cfg$version_map <- rbind(cfg$version_map, row)
+  setup <- setup_quiet(cfg)
+  expect_identical(setup$inputs$parameters, setup_quiet(opaka())$inputs$parameters)
+})
+
+test_that("C11: a malformed table stops the format phase with its own problem", {
+  cfg <- opaka()
+  cfg$settings <- 1L
+  e <- expect_setup_error(cfg, "config_structure")
+  expect_identical(e$phase, "format")
+})
+
+test_that("C12: version-driven recruitment shares reach their stage message", {
+  cfg <- opaka()
+  cfg$versions <- rbind(cfg$versions, data.frame(
+    quantity = "recruitment_distribution", version = "split", form = "shares",
+    basis = NA_character_, deviation = "none", effect = "fixed", origin = "user"))
+  row <- cfg$version_map[1, ]
+  row[c("quantity", "target", "version")] <- list("recruitment_distribution", "stock", "split")
+  row$step <- NA_integer_
+  cfg$version_map <- rbind(cfg$version_map, row)
+  cfg$recruitment$share <- NA_real_
+  expect_setup_error(cfg, "stage_area", "recruitment_distribution")
+})
+
+test_that("C13: a parameter row with no index is setup_parameter_value", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "recruitment_deviation")[1]
+  cfg$parameters$index[i] <- NA_integer_
+  expect_setup_error(cfg, "setup_parameter_value", "no index")
+})
+
+test_that("C14: recruitment deviations per year reach stage_recruitment", {
+  cfg <- setup_legacy_config("opal_baseline")
+  cfg <- suppressMessages(recruitment(cfg, deviations = "per_year"))
+  e <- expect_setup_error(cfg, "stage_recruitment", "until stage 7")
+  expect_false(inherits(e, "opal_setup_parameter_value"))
+})
+
+test_that("C15: initial deviations are counted per age class, not per step", {
+  cfg <- opaka()
+  # A calendar shorter than the age classes: initial deviations (per age)
+  # are not per-step deviations.
+  cfg$calendar <- cfg$calendar[seq_len(30L), ]
+  problems <- character()
+  .opal_setup_check_row_counts(cfg, function(id, text) problems <<- c(problems, text))
+  expect_false(any(grepl("initial_deviation", problems)))
+})
+
+test_that("C16: movement rows between areas reach stage_area", {
+  cfg <- suppressMessages(partition(opaka(), areas = c("north", "south")))
+  cfg <- suppressMessages(move(cfg, from = "north", to = "south"))
+  e <- expect_setup_error(cfg, "stage_area", "until stage 11b")
+  expect_false(inherits(e, "opal_setup_parameter_value"))
+})
+
+test_that("C17: values on a log scale are not negative", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "growth_L1")
+  cfg$parameters$estimate[i] <- FALSE
+  cfg$parameters$init[i] <- -1
+  cfg$parameters$lower[i] <- -Inf
+  expect_setup_error(cfg, "setup_parameter_value", "negative")
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "B0")
+  cfg$parameters$lower[i] <- -1
+  expect_setup_error(cfg, "setup_parameter_value", "negative")
+})
+
+test_that("C18: an estimated row with transform NA keeps its option problem", {
+  # Estimated from its lower bound 0 on a log scale: the scale check would
+  # meet transform NA after the option problem is recorded.
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "index_extra_sd")[1]
+  cfg$parameters$estimate[i] <- TRUE
+  cfg$parameters$init[i] <- 0
+  cfg$parameters$transform[i] <- NA_character_
+  e <- expect_setup_error(cfg, "setup_option", "`parameters`$transform is 'NA'")
+  expect_false(grepl("could not run", conditionMessage(e)))
+})
+
+test_that("C19: missing var_adjust or add_to_comp on a composition row", {
+  cfg <- opaka()
+  j <- which(cfg$likelihood$component == "length_composition")[1]
+  cfg$likelihood$var_adjust[j] <- NA_real_
+  expect_setup_error(cfg, "setup_likelihood", "var_adjust is missing")
+  cfg <- opaka()
+  cfg$likelihood$add_to_comp[j] <- NA_real_
+  expect_setup_error(cfg, "setup_likelihood", "add_to_comp is missing")
+})
+
+test_that("C21: phases rows with no phase, a phase below 1 or no free flag", {
+  cfg <- opaka()
+  ph <- data.frame(phase = 1:2, quantity = "stock_recruit", parameter = "B0",
+                   version = "stock", target = NA_character_, group = "all",
+                   index = 1L, free = c(FALSE, TRUE))
+  cfg$phases <- ph
+  cfg$phases$phase[1] <- NA_integer_
+  expect_setup_error(cfg, "setup_phases", "`phases` row 1 has no phase")
+  cfg$phases <- ph
+  cfg$phases$phase[1] <- 0L
+  expect_setup_error(cfg, "setup_phases", "phases are numbered from 1")
+  cfg$phases <- ph
+  cfg$phases$free[2] <- NA
+  expect_setup_error(cfg, "setup_phases", "no `free` flag")
+})
+
+test_that("an unclassed error after collected problems keeps the problems", {
+  # Safety net: a later check failing with an ordinary R error does not hide
+  # the problems already found in its phase.
+  cfg <- opaka()
+  cfg$parameters$version[cfg$parameters$parameter == "B0"] <- "nowhere"
+  state <- new.env(parent = emptyenv())
+  state$messages <- .opal_setup_messages_empty()
+  state$cfg <- cfg
+  e <- tryCatch(.opal_setup_phase(state, "references", list(
+    .opal_setup_check_parameter_references, function(cfg, issue) stop("boom"))),
+    opal_setup_errors = function(e) e)
+  expect_s3_class(e, "opal_setup_reference")
+  expect_match(conditionMessage(e), "could not run")
+})

@@ -21,11 +21,13 @@
 # or step, checked against the grid by setup), or "options" when the option
 # rows set the count (spline knots: one value per knot). `stage`: "1a" or
 # the stage that adds the form, with its title.
+# `optional`: parameters of the form a version may leave out (setup checks
+# that the others have rows).
 .opal_form_entry <- function(parameters = character(), slots = NA, options = character(),
                              estimate = logical(), stage = "1a", title = NA_character_,
-                             id = "stage_versions") {
+                             id = "stage_versions", optional = character()) {
   list(parameters = parameters, slots = slots, options = options, estimate = estimate,
-       stage = stage, title = title, id = id)
+       stage = stage, title = title, id = id, optional = optional)
 }
 
 .opal_forms <- local({
@@ -56,16 +58,22 @@
       analytic = e(stage = "8", title = "catchability", id = "stage_catchability_form")),
     growth = list(
       von_bertalanffy = e(c("growth_L1", "growth_L2", "growth_k", "growth_ref_age_1",
-                            "growth_ref_age_2", "growth_k_multiplier", "growth_age_offset")),
+                            "growth_ref_age_2", "growth_k_multiplier", "growth_age_offset"),
+                          optional = c("growth_k_multiplier", "growth_age_offset")),
       richards = e(c("growth_L1", "growth_L2", "growth_k", "growth_ref_age_1",
                      "growth_ref_age_2", "growth_k_multiplier", "growth_age_offset",
-                     "growth_richards_b")),
+                     "growth_richards_b"),
+                   optional = c("growth_k_multiplier", "growth_age_offset")),
+      # Cessation growth's curve does not use L1, L2 and k (0.2.0).
       cessation = e(c("growth_L1", "growth_L2", "growth_k", "growth_ref_age_1",
                       "growth_ref_age_2", "growth_k_multiplier", "growth_age_offset",
-                      "growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50"))),
+                      "growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50"),
+                    optional = c("growth_L1", "growth_L2", "growth_k", "growth_k_multiplier",
+                                 "growth_age_offset"))),
     growth_variability = list(cv = e(c("growth_cv_1", "growth_cv_2")),
                               sd = e(c("growth_cv_1", "growth_cv_2", "growth_sd_1",
-                                       "growth_sd_2"))),
+                                       "growth_sd_2"),
+                                     optional = c("growth_cv_1", "growth_cv_2"))),
     natural_mortality = vector("natural_mortality"),
     maturity = vector("maturity"),
     fecundity = vector("fecundity"),
