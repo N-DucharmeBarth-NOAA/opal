@@ -50,6 +50,9 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   out$derived <- x$derived
   out <- .opal_obj_seal(out)
   .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(out), runtime)
+  # The runtime was rebuilt and verified against the fit: opal_build() of the
+  # converted object need not rebuild it (#270).
+  .opal_cache_record_checked(.opal_obj_runtime_id(out))
   out
 }
 
@@ -173,10 +176,11 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     warning(conditionMessage(compatible), call. = FALSE)
   }
   if (rebuild) {
-    x <- opal_build(x)
-    # opal_build() skips an object checked earlier in this session; the
-    # runtime is still rebuilt (and checked) if it is not cached (#270).
-    opal_rtmb(x)
+    # An unresolved object is built (and its runtime cached). A built one's
+    # runtime is taken from the cache or rebuilt and checked by opal_rtmb():
+    # opal_build() would skip an object checked earlier in this session, and
+    # at a cache size of 0 the two would each build it (#270).
+    if (is.null(x$build)) x <- opal_build(x) else opal_rtmb(x)
   }
   x
 }

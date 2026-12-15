@@ -178,3 +178,55 @@ test_that("opal_build() of a fit verified in this session does not rebuild it (#
   opal_read(file, rebuild = TRUE)
   expect_identical(n, 1L)
 })
+
+# Counts runtime builds in `expr`.
+count_runtime_builds <- function(expr) {
+  real <- opal:::.opal_obj_make_runtime
+  n <- 0L
+  local_mocked_bindings(.opal_obj_make_runtime = function(...) {
+    n <<- n + 1L
+    real(...)
+  }, .package = "opal")
+  force(expr)
+  n
+}
+
+test_that("a converted legacy fit is not rebuilt by opal_build() (#270, PR 290)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  withr::local_options(opal.runtime_cache_size = 1L)
+  converted <- opal_from_fit(make_opal_fit_fixture(mcmc = FALSE))
+  opal_build(small_object_at(15.1))  # pushes its runtime out
+  expect_identical(count_runtime_builds(opal_build(converted)), 0L)
+})
+
+test_that("opal_read(rebuild = TRUE) builds a runtime once at a cache size of 0 (#270, PR 290)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  opal_save(opal_build(small_object_at(15.2)), file)
+  opal_clear_cache()
+  withr::local_options(opal.runtime_cache_size = 0L)
+  expect_identical(count_runtime_builds(opal_read(file, rebuild = TRUE)), 1L)
+  # An unresolved object is built once too.
+  opal_save(small_object_at(15.3), file, overwrite = TRUE)
+  expect_identical(count_runtime_builds(read <- opal_read(file, rebuild = TRUE)), 1L)
+  expect_false(is.null(read$build))
+})
+
+test_that("reattaching a cached fit at the limit evicts nothing (#270, PR 290)", {
+  opal_clear_cache()
+  on.exit(opal_clear_cache(), add = TRUE)
+  withr::local_options(opal.runtime_cache_size = 4L)
+  fit <- opal_fit(opal_build(small_object_at(15.3)), check = FALSE)
+  opal_build(small_object_at(15.4))
+  opal_build(small_object_at(15.5))
+  before <- opal:::.opal_cache_state$order
+  expect_length(before, 4L)
+  reattached <- opal_attach_fit(fit, fit$fit$opt, check = FALSE)
+  after <- opal:::.opal_cache_state$order
+  expect_length(after, 4L)
+  expect_setequal(after, before)
+  expect_length(ls(opal:::.opal_fit_runtime_cache, all.names = TRUE), 0L)
+})
