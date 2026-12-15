@@ -221,8 +221,9 @@
 #   fixed (target = the index name: they describe the series, so varying
 #   catchability does not multiply them; 0.2.0's values that switch each
 #   off);
-# * no composition dispersion rows: only the Dirichlet likelihoods use them,
-#   and the default is multinomial (weights() adds them, #244);
+# * no composition dispersion rows here: only the Dirichlet likelihoods use
+#   them; the default preset adds them for its Dirichlet-multinomial
+#   (.opal_config_compositions(), #246), and weights() adds them (#244);
 # * one recruitment deviation per step, 0 and estimated, and its bias
 #   adjustment, 1 and fixed (one deviation per settlement step, the
 #   `recruitment` default "per_step").
@@ -297,7 +298,7 @@
 #' (a normal prior on the estimation scale).
 #'
 #' **Defaults.** [opal_config()] writes, from the data:
-#' * for each index series, `catchability` 1 (estimated, with the index name
+#' * for each index series, `catchability` (estimated, with the index name
 #'   as `version`), and the index's observation terms `index_creep` 0,
 #'   `index_extra_sd` 0 and `index_hyperstability` 1 (fixed, with the index
 #'   name as `target`). `index_extra_sd` 0 is no added variance; give it a
@@ -308,9 +309,53 @@
 #' Bounds are opal 0.2.0's defaults (those of [get_bounds()]) converted to
 #' table units, else unbounded. Composition dispersion parameters
 #' (`length_comp_theta`, `weight_comp_theta`, per fleet) are needed only by
-#' the Dirichlet likelihoods and are not written by default. Biological inputs, selectivity and
-#' stock-recruitment parameters are added by later versions (biological
-#' inputs and starting values derived from the data).
+#' the Dirichlet likelihoods: the legacy preset writes none, and the default
+#' preset writes them for its Dirichlet-multinomial (see Compositions below).
+#'
+#' **Biology** (with `opal_config(biology = biology(...))`): growth, growth
+#' variability, natural mortality, maturity, fecundity, sex ratio and
+#' length-weight rows of version `"base"` from the inputs (see [biology()]),
+#' and per spawning pool `B0` (estimated), `steepness` and `sigma_r`
+#' (fixed). Rules fill what the inputs leave out: fecundity is weight at
+#' length (spawning output is mature biomass), the sex ratio 1, the growth
+#' SDs (growth variability `"sd"`) the CVs times the curve's lengths at the
+#' reference ages, and cessation growth starts at the cessation curve
+#' closest to the von Bertalanffy curve of the inputs.
+#'
+#' **Starting values from the data.** `B0` is the spawning output of an
+#' unfished population whose total biomass is 20 times the largest catch of
+#' a model year (unfished numbers at age from natural mortality, weight and
+#' spawning output at age from the biology rows). The multiple, 20, is
+#' calibrated on the bundled models (it errs high: too low a B0 crashes the
+#' start); catch in numbers is weighed at the unfished mean weight, which
+#' also errs high.
+#'
+#' **Compositions.** Under the default preset every composition uses the
+#' Dirichlet-multinomial, with one dispersion row per fleet and type
+#' (`length_comp_theta`, `weight_comp_theta`; `init` 1, estimated), so the
+#' data weigh themselves: a sample of size n counts as n (1 + theta) / (n +
+#' theta). [opal_data_weights()] shows the weights after a fit. Each selectivity version
+#' with a form starts from the pooled composition of the fleets that use
+#' it (all fleets' when they have none): its mode and the lengths where it
+#' is half the mode below and above give the logistic's 50% (lower half)
+#' and 95% (mode) points, the double normal's peak and widths, and the
+#' double Richards' 50% points. Catchability starts at the geometric mean of
+#' the index (q is relative to the index's centred prediction, so this
+#' matches the data's level in any units), with 0.2.0's bounds (0.001 to 10)
+#' scaled by it. Rows set this way have origin `"data"`.
+#'
+#' **Default priors.** Under the default preset, opal 0.2.0's prior types
+#' and SDs ([get_priors()]), centred on the starting values (0.2.0 centres
+#' selectivity on 0): `B0` lognormal with SD 1
+#' (of the log), `catchability` lognormal 1.5, `selectivity` normal 2,
+#' growth lognormal (`growth_L1` 0.1, `growth_L2` 0.2, `growth_k` 0.3, ...),
+#' composition dispersion (`length_comp_theta`, `weight_comp_theta`)
+#' lognormal 2. A `B0` the catch rule cannot derive (no positive catch)
+#' starts at 1 with no prior, and a message says so.
+#' A prior applies on the parameter's estimation scale (a lognormal prior on
+#' a log-transformed parameter is a normal prior on its log), with no
+#' Jacobian, as in opal 0.2.0. Change them with [priors()], e.g.
+#' `priors(cfg, "B0", prior = "none")`.
 #'
 #' **Phases.** `cfg$phases` is empty by default. When it has rows (one per
 #' phase and element, with `free` `TRUE` or `FALSE`), it replaces the `phase`

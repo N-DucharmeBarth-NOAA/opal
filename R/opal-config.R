@@ -186,6 +186,18 @@
 #' `composition_require_aligned` is `TRUE`. Without length compositions no
 #' grid is written.
 #'
+#' **Defaults from the data.** Each fleet's selectivity starts from its
+#' compositions (the mode and the lengths where the pooled composition is
+#' half the mode), each index's catchability from its scale (geometric
+#' mean), and, with `biology`, B0 from the catch (an unfished
+#' population whose total biomass is 20 times the largest annual catch).
+#' Under the default preset, B0, catchability, selectivity and growth
+#' parameters get opal 0.2.0's prior types and SDs centred on their
+#' starting values, and compositions use the Dirichlet-multinomial with the
+#' dispersion estimated per fleet (see [opal_data_weights()] after a fit). A
+#' message lists each default and the rule that gave it; the rules are in
+#' [opal_config_parameters].
+#'
 #' Messages and errors are conditions with classes `opal_<id>` and
 #' `opal_condition` (see [opal_data()]), for example
 #' `opal_config_dt_default` or `opal_config_catch_split`.
@@ -198,12 +210,16 @@
 #'   uses the method this version of the engine runs (`"harvest_rate"`), with
 #'   a message.
 #' @param preset `"default"` or `"legacy"` (opal 0.2.0's structure), recorded
-#'   as the `preset` setting. In this version both write the same tables,
-#'   except that rows written as defaults have `origin` `"preset"` under the
-#'   legacy preset. [opal_from_legacy()] imports an opal 0.2.0 model with
-#'   this preset.
-#' @param biology Reserved for the biological inputs of a new stock; must be
-#'   `NULL` in this version.
+#'   as the `preset` setting. Both write the same structure tables. The
+#'   default preset also writes the Dirichlet-multinomial for compositions,
+#'   with an estimated dispersion per fleet, and default priors; the legacy
+#'   preset keeps opal 0.2.0's multinomial without default priors, and gives
+#'   the rows written as defaults origin `"preset"`. [opal_from_legacy()]
+#'   imports an opal 0.2.0 model with the legacy preset.
+#' @param biology The biological inputs of a new stock, from [biology()]:
+#'   written as rows (growth, natural mortality, maturity, length-weight,
+#'   stock-recruitment), with starting values derived from the data (see
+#'   Defaults from the data). `NULL` writes no biology rows.
 #' @param year_start_month Month (1-12) in which a model year starts.
 #' @param first_year,last_year First and last model years; `NULL` for the
 #'   range of the data. Data outside them are not used (with a warning).
@@ -248,10 +264,9 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       class(data)[1]))
   }
   preset <- .opal_config_preset(preset)
-  if (!is.null(biology)) {
-    .opal_abort("config_argument", paste0(
-      "opal_config(): `biology` is not used in this version; biological inputs ",
-      "arrive with biology()."))
+  if (!is.null(biology) && !inherits(biology, "opal_biology")) {
+    .opal_abort("config_argument", sprintf(
+      "opal_config(): `biology` must be made by biology(), not %s.", class(biology)[1]))
   }
   data <- opal_data(data)
   if (is.null(dt)) {
@@ -298,7 +313,9 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       tables[[table]]$origin[tables[[table]]$origin == "default"] <- "preset"
     }
   }
-  structure(c(list(data = data), tables), class = c("opal_config", "list"))
+  cfg <- structure(c(list(data = data), tables), class = c("opal_config", "list"))
+  # Biological inputs and the values derived from the data (#246).
+  .opal_config_defaults(cfg, biology)
 }
 
 # Arguments ----------------------------------------------------------------------

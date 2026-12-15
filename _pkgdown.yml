@@ -139,6 +139,7 @@ reference:
     desc: The model's calendar, settings and configuration tables, created from the data.
     contents:
       - opal_config
+      - biology
       - opal_config_parameters
       - opal_config_likelihood
       - summary.opal_config
@@ -171,6 +172,7 @@ reference:
       - get_bounds
       - get_priors
       - get_lambdas
+      - opal_data_weights
       - opal_set_prior_lambda
       - prep_lf_data
       - prep_wf_data

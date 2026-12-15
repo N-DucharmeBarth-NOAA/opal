@@ -470,8 +470,11 @@ mapping), with edges converted to `length_units`
 Edges are compared within `1e-8` times the candidate width, the tolerance
 written as `length_edge_tol`.
 
-Without length compositions no grid is written; `biology()` (#246) derives
-one from growth. A user grid is checked against the data in setup like the
+Without length compositions no grid is written, unless `opal_config()` is
+given `biology` (#246): the grid then comes from growth, from 0 to three
+SDs above the mean length of the oldest age class (SD = the CV at `A2`
+times that length), with the smallest width of 1, 2 or 5 times a power of
+10 that gives at most 60 bins (`config_biology_default`). A user grid is checked against the data in setup like the
 default (section 9.4). The grid is uniform in stage 1a. The 0.2.0 tape
 itself runs any edges (`opal_model()` reads only `len_lower`, `len_upper`
 and `len_mid`, and `get_pla()` takes any edges), but data preparation builds
@@ -626,7 +629,8 @@ per pool a `stock_recruit` version named after the pool, form
 `"beverton_holt"`. All with `basis` NA, `deviation = "none"`,
 `effect = "fixed"`. Growth, its variability, M, maturity, fecundity,
 weight, spawning potential, sex ratio and length-weight versions come from
-`biology()` (#246, version `"base"`, `version_map` target NA).
+`opal_config(biology = biology())` (#246, version `"base"`, `version_map`
+target NA, origin `"user"`; section 6.1).
 `opal_from_legacy()` (#242) writes the source's forms.
 
 ### 5.6 `version_map`
@@ -727,7 +731,7 @@ fixed biology vectors (fixed inputs belong in the configuration, invariant 8).
 | `share` | chr | | yes | NA | Elements with the same non-NA `share` within a (`quantity`, `parameter`) are one estimated parameter (0.2.0's map levels); NA = its own |
 | `phase` | int | | yes | NA (= 1) | First phase in which the element is free (cumulative form) |
 | `random` | lgl | | no | FALSE | Integrated out as a random effect |
-| `prior` | chr | | no | `"none"` | `"none"`, `"normal"`, `"lognormal"`, `"student"`, `"beta"` |
+| `prior` | chr | | no | `"none"`; the default preset's rules below (#246) | `"none"`, `"normal"`, `"lognormal"`, `"student"`, `"beta"` |
 | `prior_par1`, `prior_par2` | dbl | | yes | NA | Prior parameters in the table unit (normal: mean, SD; lognormal: median, SD of log; student: location, scale, 3 df, as 0.2.0's `dt2()`; beta: mean, precision, as 0.2.0's `dbeta2()`) |
 | `prior_lambda` | dbl | | no | 1 | Prior weight |
 | `origin` | chr | | no | | `"default"`, `"data"`, `"preset"`, `"user"` (informational, as in `timing`) |
@@ -763,13 +767,14 @@ values #246 derives from the data take `"data"`):
 
 | Rows | `quantity` / `parameter` | Key | `init` | `estimate` |
 |---|---|---|---|---|
-| per index series | `catchability` / `catchability` | version = index | 1 | TRUE |
+| per index series | `catchability` / `catchability` | version = index | 1 (#246: the index's scale, below) | TRUE |
 | | `index_observation` / `index_creep`, `index_extra_sd`, `index_hyperstability` | target = index | 0, 0, 1 | FALSE |
 | per step | `recruitment_deviation` / `recruitment_deviation` | index = step | 0 | TRUE |
 | | `recruitment_deviation` / `recruitment_bias_adjustment` | index = step | 1 | FALSE |
 
-Bounds as above (catchability 0.001-10, deviations -5 to 5), in the
-centred unit of stage 1a (section 5.12).
+Bounds as above (catchability 0.001-10, deviations -5 to 5; #246 scales
+catchability's by its start, below), in the centred unit of stage 1a
+(section 5.12).
 `index_extra_sd` 0 (no added variance) is its lower bound and `-Inf` on the
 engine scale: an estimated element needs a positive `init` (`opal_setup()`
 rejects a non-finite engine start, #243). Composition dispersion rows
@@ -779,6 +784,86 @@ default; `weights(distribution = )` adds or removes them (#244). Stock-recruitme
 are written by `biology()` and the data-derived defaults (#246), with
 selectivity's forms from `versions` (#241); `initial_f` and
 `initial_deviation` by `initial_state()` (#244).
+
+**Biology and data-derived defaults** (#246; `R/config-biology.R`,
+`R/config-defaults.R`). With `opal_config(biology = biology(...))`, every
+row of version `"base"` (population quantities) or of the pool's
+stock-recruit version, group `"all"`:
+
+| Rows | `quantity` / `parameter` | `init` | `estimate` | `origin` |
+|---|---|---|---|---|
+| growth | `growth` / `growth_L1`, `growth_L2`, `growth_k`, `growth_ref_age_1`, `growth_ref_age_2` | the inputs (`c(Linf, k, t0)` read at the first and last age classes) | FALSE | `"user"` |
+| | Richards: `growth_richards_b` | input, 1 by default | FALSE | `"user"` |
+| | cessation: `growth_L0`, `growth_rmax`, `growth_k_cessation`, `growth_t50` | the cessation curve closest (least squares at the age classes) to the von Bertalanffy curve of the inputs | TRUE (0.2.0's `get_map()`) | `"default"` |
+| growth variability | `growth_variability` / `growth_cv_1`, `growth_cv_2` | inputs | FALSE | `"user"` |
+| | form `"sd"`: `growth_sd_1`, `growth_sd_2` | CV x the growth version's curve at `A1`, `A2` (per growth version; the same rule per partition's version from stage 11) | FALSE | `"default"` |
+| vectors | `natural_mortality`, `maturity`, `fecundity`, `weight`, `spawning_potential`, `sex_ratio` (form `"vector"`, `basis` age or length), `index` the age class or model length bin | inputs: a number (every age), a vector at age, values at ages or lengths interpolated linearly (constant beyond the ends), or (maturity) a logistic from its 50% and 95% points | FALSE | `"user"` |
+| | without `fecundity` and `spawning_potential`: `fecundity` at length | weight at length from `length_weight` (spawning output = mature biomass) | FALSE | `"default"` |
+| | without `sex_ratio` and `spawning_potential`: `sex_ratio` at age | 1 | FALSE | `"default"` |
+| length-weight | `length_weight` / `length_weight_a`, `length_weight_b` (form `"power"`) | inputs | FALSE | `"user"` |
+| per pool | `stock_recruit` / `B0` | R0 x spawning output per recruit, R0 such that the unfished total biomass is 20 times the largest catch of a model year (every fleet; catch in numbers at the unfished mean weight, which errs high as the multiple does). The multiple is a package constant calibrated on the bundled models whose reference fits pass (fitted ratios 18.6 and 9.7), named in the message. Without positive catch or a positive per-recruit output: 1, origin `"default"`, no prior, `config_b0_not_derived` | TRUE | `"data"` |
+| | `steepness`, `sigma_r` | inputs (`sigma_r` 0.6 by default) | FALSE | `"user"` |
+
+The setting `n_age` is `biology(n_age = )`, else the length of a vector at
+age, else the age classes up to the age at which 1% of an unfished cohort
+survives (`log(100) / M`, M the mean natural mortality). Per-recruit
+quantities use unfished numbers at age from M with a plus group, and
+length-based vectors at age through the length distribution at age.
+
+Selectivity rows are written for every version whose form is not
+`"none"`, with or without `biology` (the form's slots, section 6.2
+`form()`), started from the data where they allow it (origin `"data"`, else
+`"default"` at the form's fixed values): the pooled composition of the
+fleets using the version (each sample's proportions spread over the model
+length bins it overlaps and averaged over samples; weight samples read as
+lengths through the length-weight rows; all fleets' samples for a version
+whose fleets have none), smoothed 1-2-1, gives its mode and the lengths
+where it is half the mode below and above. Logistic: 50% at the lower
+half-mode length, 95% at the mode. Double normal: peak at the mode, a short
+plateau (slot 2 at -4), ascending and descending widths with selectivity 0.5
+at the half-mode lengths, slots 5-6 at the form's -9. Double Richards: the
+ascending limb as the logistic, the descending limb 50% at the upper
+half-mode length and 5% a half-width beyond it, shapes 1. Age selectivity
+reads those lengths as ages through the mean length at age. Estimated
+slots are kept within -6.9 to 6.9. `form()` writes the same starts (one
+place for each form's defaults).
+
+Catchability starts at the index's scale (origin `"data"`): the
+geometric mean of the values of the indices that use the version (rows
+inside the calendar). In this unit (section 5.12, q relative to the index's
+centred prediction, whose geometric mean is 1) that is the q at which the
+predictions match the data's level, whatever the index's units; 0.2.0's
+bounds (0.001 to 10, which assume an index scaled to a mean near 1) are
+scaled by it. The start stays in this centred unit through stage 1a;
+stage 1b converts it with the other stored values (section 5.12,
+catchability unit). `form(cfg, "catchability", , "estimated")` writes the
+same start.
+
+**Default priors (default preset; gap U5).** `opal_config()` gives every
+row of the parameters below that has no prior opal 0.2.0's prior type and
+SD (`get_priors()`), centred on the row's `init` (0.2.0 centres
+selectivity on 0; here every prior is centred on the start), and says so
+(`config_default_priors`): `B0` lognormal SD 1, `catchability` lognormal
+1.5, `selectivity` normal 2, `growth_L1` lognormal 0.1, `growth_L2` 0.2,
+`growth_k` and `growth_k_multiplier` 0.3, `growth_richards_b` normal 0.5,
+`growth_L0` lognormal 0.1, `growth_rmax` 0.3, `growth_k_cessation` 0.5,
+`growth_t50` normal 2 steps (`2 * dt` years), `growth_cv_*` and
+`growth_sd_*` lognormal 0.3, `length_comp_theta` and `weight_comp_theta`
+lognormal 2 (0.2.0's normal(0, 2) on log theta; lognormal SDs are of the
+log). A `B0` the catch rule could not derive gets none
+(`config_b0_not_derived`). `form()` gives the rows it creates the same
+priors under the default preset (rows it keeps keep their priors), and
+`weights()` the dispersion rows it adds. Values, bounds
+and prior parameters are in table units, and a prior's density applies on
+the estimation scale of the row's `transform`, with no Jacobian (as 0.2.0;
+reservation R11): a lognormal prior on a log-transformed row is a normal
+prior on its log. The legacy preset writes no default priors (its priors
+are the source's, #242). Bounds are 0.2.0's (above) under both presets,
+except catchability's, which are scaled by its start (above).
+
+Under the legacy preset, the rows these rules write as defaults have origin
+`"preset"` (section 5.3), those set from the data `"data"`, those from
+`biology()` `"user"`.
 
 **`share` and mirrors.** `share` exists for 0.2.0 map levels (imports keep
 them). From stage 1b, `share` is only for elements within one version;
@@ -796,7 +881,7 @@ lambdas in `parameters`).
 | `group` | chr | yes | no | `"all"` | Partition group whose data the row covers (e.g. one sex's compositions of a fleet; #240, so partitions need no layout change) |
 | `use` | lgl | | no | TRUE | FALSE leaves the target's data out of the likelihood |
 | `lambda` | dbl | | no | 1 | Likelihood weight, `>= 0` |
-| `distribution` | chr | | yes | index `"lognormal"`; compositions `"multinomial"` | Section 7.1 |
+| `distribution` | chr | | yes | index `"lognormal"`; compositions `"dirichlet_multinomial"` (default preset, #246) or `"multinomial"` (legacy preset) | Section 7.1 |
 | `var_adjust` | dbl | | yes | 1 | Compositions: effective n = min(n, `n_cap`) / `var_adjust` |
 | `n_cap` | dbl | | yes | NA | Cap on n before `var_adjust` |
 | `add_to_comp` | dbl | | yes | `1e-8` | Robustifying constant added to proportions |
@@ -822,6 +907,32 @@ one row each for `"recruitment"`, `"initial_recruitment"`, `"prior"` and
 `"penalty"` (target NA, composition columns NA); every row group `"all"`,
 `use = TRUE`, `lambda = 1`, origin `"default"`. Columns that do not apply to a component (composition options
 on index and scalar rows; `distribution` on scalar rows) are NA.
+
+**Dirichlet-multinomial by default** (default preset; #246, project lead
+2026-12-15). Under the default preset `opal_config()` then sets every
+composition row's `distribution` to `"dirichlet_multinomial"` (0.2.0's
+linear form: concentration theta x the predicted proportions) and writes,
+per fleet and composition type, its dispersion row (`length_comp_theta`
+or `weight_comp_theta`, `target` the fleet, `init` 1, estimated, origin
+`"default"`, prior lognormal median 1 SD 2 of the log: 0.2.0's normal(0,
+2) on log theta), after the index observation rows. The data then weigh
+themselves: a sample of input size n counts as n (1 + theta) / (n +
+theta). `config_default_likelihood` says so and names
+`opal_data_weights()`, which shows each data set's weight after a fit.
+`weights(distribution = "multinomial")` restores the multinomial and
+removes the dispersion rows, and `weights(distribution =
+"dirichlet_multinomial")` writes them back as `opal_config()` does (section
+6.2). `opal_data_weights()` sums the seven weighted terms of the objective
+(recruitment, initial recruitment, prior, penalty, indices, length and
+weight compositions), so its shares are of the objective whatever the
+likelihood weights. The legacy preset keeps the multinomial.
+
+One rule for dispersion rows (project lead, 2026-12-15): under the default
+preset every composition dispersion row, Dirichlet or
+Dirichlet-multinomial, is estimated with the default prior, whether
+`opal_config()` or `weights()` writes it; under the legacy preset it is
+fixed at 1 with no prior (0.2.0's `get_map()`). `opal_data_weights()`
+reports fits without random effects (a fit with them is `weights_fit`).
 
 ### 5.11 `outputs`
 
@@ -1048,7 +1159,9 @@ opal_config(data, dt = NULL, catch_method = NULL,
             year_start_month = 1L, first_year = NULL, last_year = NULL,
             length_bins = NULL)
 biology(natural_mortality, growth, growth_cv, maturity, length_weight,
-        steepness, sigma_r = 0.6, sex_ratio = NULL, n_age = NULL)
+        steepness, sigma_r = 0.6, fecundity = NULL, weight = NULL,
+        spawning_potential = NULL, sex_ratio = NULL, n_age = NULL,
+        growth_form = "von_bertalanffy", growth_variability = "cv")
 opal_setup(cfg)
 opal_from_legacy(data, calendar, parameters = NULL, map = NULL,
                  bounds = NULL, random = character(), phases = NULL)
@@ -1074,10 +1187,18 @@ init_from(cfg, fit)
   `opal_config` as `data` (and no other arguments), it validates the
   structure and returns it unchanged (`identical()`), the round trip of
   #239.
-* `biology()`: the biological inputs a new stock supplies (#246); returns
-  `parameters` and `versions` rows for growth, its variability, M, maturity,
-  length-weight, steepness and sigma_R, in table units. Argument details are
-  #246's.
+* `biology()`: the biological inputs a new stock supplies (#246), in
+  fishery terms: growth (`c(L1 = , L2 = , k = , A1 = , A2 = )` or
+  `c(Linf = , k = , t0 = )`, `b` for Richards), its CVs, M, maturity (also
+  `c(length_50 = , length_95 = )` or by age), length-weight `c(a = , b = )`,
+  steepness, sigma_R, and optional fecundity, weight, spawning potential and
+  sex ratio; each vector one number, a vector at age, or a data frame of
+  values at `age` or `length`. Returns an `opal_biology` object holding the
+  validated inputs; `opal_config(biology = )` writes their `versions`,
+  `version_map`, `parameters` and settings rows (section 5.9), because the
+  rows depend on `dt`, the length grid and `n_age`. A configuration built
+  without `biology` has no biology rows (`opal_setup()` reports them
+  missing, #243).
 * `opal_setup()`: validates (section 9), derives the calendar, the event
   schedule and the biology versions, and in stage 1a calls the adapter
   (section 8). Returns an `opal_setup` that `opal_obj()` accepts
@@ -1115,16 +1236,16 @@ values (section 9.3).
 | `by_devs()` | `by_devs(type = "iid", years = NULL, effect = "fixed")` | via `vary()`: `versions.deviation`/`effect` of every version the target uses; per version, `parameters` rows `<quantity>_deviation` (one per step, in `years` when given; `index` = step, `init = 0`, `random` = `effect == "random"`) and one `<quantity>_deviation_sd` (`init` 0.2, estimated for random effects, fixed for penalised ones); `type = "none"` removes them |
 | `by_mirror()` | `by_mirror(of)` | via `vary()`: the target's `version_map` rows replaced by copies of `of`'s; removes `target`'s own versions and their `parameters` rows when unused. Selectivity: when the mirrored version is active, the target's other component is switched off as by `form()` (stage 1a's one active component). Circular (`verb_mirror_self`): `of` is the target, or the two share some but not all versions, or `of` already uses a version named after the target |
 | `by_partitions()` | `by_partitions(groups)` | via `vary()`: one version per group, named `"<name>_<group>"`; the target's rows for those groups replaced by one row per group (`step = NA`); the group-`"all"` rows stay |
-| `form()` | `form(cfg, quantity, target = NULL, form, basis = NULL)` | `versions.form` (and `basis`) of every version the target uses (`target = NULL`: every target of the quantity; a message when the target uses several versions or shares one, `verb_form_shared`); the versions' `parameters` rows (deviation rows kept) replaced by the form's defaults: selectivity `selectivity` slots 1-6, `init` 0 (double normal slots 5-6 at -9, bounds -10 to 7), estimated slots logistic 1-2, double normal 1-4, double Richards 1, 2, 4, 5; `"fixed"` one `selectivity_at_age` row per age class (needs `n_age`) or one `selectivity_at_length` row per model length bin (needs the length grid), `init` 1, fixed; `"none"` none; a selectivity form other than `"none"` sets the other component, when active, to `"none"` for the target and every fleet sharing a changed version (one active component in stage 1a; a version already `"none"` is left unchanged); versions shared with an earlier target of the same call are set once; when that component's version is active and shared with other targets, the target instead gets its own version (named after it, form `"none"`) in its `version_map` rows (`verb_form_shared`). A form the version already has resets the form's rows to the defaults (`verb_form_reset`, issued only when there are such rows): all rows for selectivity and catchability, the form's own parameters for growth and growth variability (form rows without a derivable default are kept); other quantities keep their rows. Catchability `"estimated"`: `catchability` 1, estimated; `"analytic"`: none. Growth and growth variability: rows shared by the forms kept, the old form's own parameters removed, the new form's (re)written by 0.2.0's `get_parameters()` rules from the version's own rows (growth inputs of a growth-variability version: the growth version of the same name, else the only one in use) where they exist (`verb_form_values` names the others). Vector forms: rows kept unless `basis` changes. Other quantities: rows kept. A population quantity without versions gets version `"base"` and its `version_map` row. Data-derived starts (#246) replace these through the same hook |
+| `form()` | `form(cfg, quantity, target = NULL, form, basis = NULL)` | `versions.form` (and `basis`) of every version the target uses (`target = NULL`: every target of the quantity; a message when the target uses several versions or shares one, `verb_form_shared`); the versions' `parameters` rows (deviation rows kept) replaced by the form's defaults: selectivity `selectivity` slots 1-6, `init` 0 (double normal slots 5-6 at -9, bounds -10 to 7), estimated slots logistic 1-2, double normal 1-4, double Richards 1, 2, 4, 5; `"fixed"` one `selectivity_at_age` row per age class (needs `n_age`) or one `selectivity_at_length` row per model length bin (needs the length grid), `init` 1, fixed; `"none"` none; a selectivity form other than `"none"` sets the other component, when active, to `"none"` for the target and every fleet sharing a changed version (one active component in stage 1a; a version already `"none"` is left unchanged); versions shared with an earlier target of the same call are set once; when that component's version is active and shared with other targets, the target instead gets its own version (named after it, form `"none"`) in its `version_map` rows (`verb_form_shared`). A form the version already has resets the form's rows to the defaults (`verb_form_reset`, issued only when there are such rows): all rows for selectivity and catchability, the form's own parameters for growth and growth variability (form rows without a derivable default are kept); other quantities keep their rows. Catchability `"estimated"`: `catchability` at the index's scale (#246, section 5.9; 1 without index rows), estimated; `"analytic"`: none. Growth and growth variability: rows shared by the forms kept, the old form's own parameters removed, the new form's (re)written by 0.2.0's `get_parameters()` rules (under the default preset, the cessation start and the default priors of section 5.9, #246) from the version's own rows (growth inputs of a growth-variability version: the growth version of the same name, else the only one in use) where they exist (`verb_form_values` names the others). Vector forms: rows kept unless `basis` changes. Other quantities: rows kept. A population quantity without versions gets version `"base"` and its `version_map` row. Data-derived starts (#246, section 5.9: selectivity from the compositions, catchability from the index's scale) replace these through the same hook, and under the default preset the rows written get the default priors |
 | `process_error()` | `process_error(cfg, quantity, type = "iid", effect = "random", sigma = NULL)` | `versions.deviation`/`effect` and, per version, the rows of `by_devs()` for every version of the quantity, the `<quantity>_deviation_sd` fixed at `sigma` if given (else `init` 0.2, estimated for random effects, fixed for penalised ones); `quantity = "survival"` adds a `survival` version `"base"` (form `"none"`) and its `version_map` row |
 | `initial_state()` | `initial_state(cfg, method = "equilibrium", initial_f = NULL, deviations = NULL, depletion = NULL)` | `settings.initial_state`; `parameters` rows (fixed, as `get_map()`) `initial_f` (per fishery, `target` the fleet), `initial_deviation` and `initial_bias_adjustment` (per age class: `deviations = TRUE` zeros, numbers, or `FALSE` to remove), `initial_depletion`; each replaces its existing rows |
 | `partition()` | `partition(cfg, sex = NULL, areas = NULL, morphs = NULL)` | `partitions` (product of the levels, named by the levels joined with `"_"`; none: `"all"`), `partition_groups` (`"all"` and one group per level, named by the level) |
 | `move()` | `move(cfg, from, to, fraction = 1, by = NULL)` | `timing` (`process = "movement"`, as `timing()`), `versions`/`version_map` (`quantity = "movement"`, version `"base"`, form `"matrix"`, when movement has no version in use), `parameters` (`movement` per pair and per movement version in use: `group` the area moved from, `target` the name of the area moved to, `index` the age class, 1 under form `"matrix"` (the rate at every age), annual rate 0.1, estimated; keyed by names, so reordering the areas of `partitions` changes nothing); with `by`, `vary()`'s rows |
 | `spawning()` | `spawning(cfg, pool = "stock", group = "all", fraction = NULL, output = "spawning_potential", share = 1)` | `spawning` rows of (`group`, `pool`); `timing` spawning rows of the pool if `fraction` given (as `timing()`); for a new pool its spawning `timing` row (`fraction = 1` unless given), its `stock_recruit` version (form `"beverton_holt"`) and `version_map` row; its settlement row is `recruitment()`'s |
-| `weights()` | `weights(object, component, target = NULL, group = "all", lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL, add_to_comp = NULL, min_size = NULL, max_size = NULL, tails = NULL, form = NULL, length_time = NULL)` | `likelihood` columns given, for (`component`, `target`, `group`; `target = NULL`: every row of the component and group); a target with no row gets one with the defaults; a composition `distribution` that needs dispersion (Dirichlet, Dirichlet-multinomial) adds the fleet's `length_comp_theta`/`weight_comp_theta` row (group of the likelihood row, `init` 1, fixed as in 0.2.0) after the last `composition_dispersion` row if absent, and one that does not removes it |
+| `weights()` | `weights(object, component, target = NULL, group = "all", lambda = NULL, var_adjust = NULL, n_cap = NULL, distribution = NULL, use = NULL, add_to_comp = NULL, min_size = NULL, max_size = NULL, tails = NULL, form = NULL, length_time = NULL)` | `likelihood` columns given, for (`component`, `target`, `group`; `target = NULL`: every row of the component and group); a target with no row gets one with the defaults; a composition `distribution` that needs dispersion (Dirichlet, Dirichlet-multinomial) adds the fleet's `length_comp_theta`/`weight_comp_theta` row (group of the likelihood row, `init` 1) after the last `composition_dispersion` row if absent, and one that does not removes it. Default preset (#246; one rule, project lead 2026-12-15): the row added, Dirichlet or Dirichlet-multinomial, is estimated with the default prior (lognormal median 1, SD 2 of the log), as `opal_config()` writes it, so a multinomial-and-back round trip restores the default model. Legacy preset: added fixed, no prior, as in 0.2.0. An existing row is kept as it is (a change between the two Dirichlet distributions, or the same distribution again), so `parameter_values()` edits survive |
 | `priors()` | `priors(cfg, parameter, target = NULL, version = NULL, prior, par1 = NULL, par2 = NULL, lambda = 1, index = NULL, quantity = NULL, group = NULL)` | `parameters` prior columns of the matched rows (vectors in table order; `par1 = "init"` centres each prior on its row's `init`; `prior = "none"` sets `prior_par1`/`prior_par2` NA) |
 | `parameter_values()` | `parameter_values(cfg, parameter, target = NULL, version = NULL, init = NULL, lower = NULL, upper = NULL, estimate = NULL, phase = NULL, index = NULL, quantity = NULL, group = NULL)` | `init`, `lower`, `upper`, `estimate`, `phase` of the matched rows (as `priors()`) |
-| `setting()` | `setting(cfg, name, value, target = NA)`; `setting(cfg, name)` reads | `settings` row of (`name`, `target`), replaced or added, then checked as setup does (`setup_setting`). Never changed: `config_format`. Read-only once set (`verb_setting_read_only`): `preset`, `dt`, `first_year`, `last_year`, `year_start_month`, `min_age`, `n_age`, `length_bin_*`, `weight_bin_*` (per-step, per-age and per-bin rows depend on them; rebuild with `opal_config()`); one without a row yet (e.g. `n_age` before #246's `biology()`) may be set |
+| `setting()` | `setting(cfg, name, value, target = NA)`; `setting(cfg, name)` reads | `settings` row of (`name`, `target`), replaced or added, then checked as setup does (`setup_setting`). Never changed: `config_format`. Read-only once set (`verb_setting_read_only`): `preset`, `dt`, `first_year`, `last_year`, `year_start_month`, `min_age`, `n_age`, `length_bin_*`, `weight_bin_*` (per-step, per-age and per-bin rows depend on them; rebuild with `opal_config()`); one without a row yet (e.g. `n_age` of a configuration built without `biology`) may be set |
 
 `summary()` of an `opal_config` (`summary.opal_config()`) writes nothing:
 per fleet the selectivity component, form and versions and the fleets
@@ -1561,7 +1682,7 @@ Ids marked * were added by #239, ** by #241.
 
 | Id | Kind | Condition | Text |
 |---|---|---|---|
-| `config_argument` * | E | `data` not an `opal_data`; an `opal_config` given with other arguments; `biology` given before #246; `length_bins` not a valid grid (#241) | "opal_config(): `data` must be an opal_data object (see opal_data()), not {class}." / "opal_config(): give an opal_config object on its own, or the data and settings." / "opal_config(): `biology` is not used in this version; biological inputs arrive with biology()." / "opal_config(): `length_bins` must be c(start = , width = , count = ) in the model's length units: a start >= 0, a width > 0 and a whole count >= 1." |
+| `config_argument` * | E | `data` not an `opal_data`; an `opal_config` given with other arguments; `biology` not made by `biology()` (#246); `length_bins` not a valid grid (#241) | "opal_config(): `data` must be an opal_data object (see opal_data()), not {class}." / "opal_config(): give an opal_config object on its own, or the data and settings." / "opal_config(): `biology` must be made by biology(), not {class}." / "opal_config(): `length_bins` must be c(start = , width = , count = ) in the model's length units: a start >= 0, a width > 0 and a whole count >= 1." |
 | `config_calendar` * | E | `year_start_month`, `first_year` or `last_year` not one whole number in range, `first_year > last_year`, no data rows and no years given, or default years from the data outside 1-9999 | "opal_config(): `{name}` must be one whole number in {lower}-{upper}." / "opal_config(): first_year ({first}) is after last_year ({last})." / "opal_config(): the data have no rows; give first_year and last_year." / "opal_config(): the data reach model year {year}, outside 1-9999 (a season across the year end, or year_start_month); give first_year and last_year." |
 | `config_structure` * | E | an `opal_config` given to `opal_config()` has missing, extra or reordered tables, a table with other columns or types, or `data` not as `opal_data()` stores it | "An opal_config must be a list of the tables {tables}, in this order." / "`{table}` must be a data frame with columns {column (type), ...}." / "The configuration's `data` is not an opal_data object as opal_data() stores it; rebuild it with opal_data()." |
 | `config_catch_method_stage` * | M | `catch_method` `"pope"` or `"continuous"` | "catch_method \"{x}\" is not available on this engine until stage {n} ({title}); the configuration is kept and will run then (opal_setup() stops until then)." |
@@ -1578,8 +1699,14 @@ Ids marked * were added by #239, ** by #241.
 | `config_catch_split` | M | a catch row's months span more than one step (section 4.3) | "Catch of {fleets} is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this." |
 | `config_catch_pulse_month` | M | finer catch, one pulse (from stage 6; not raised while catch is at `f = 0`) | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
 | `config_catch_spread` | W | spread rule (section 4.3; from stage 6) | "One catch pulse summarises widely spread catch for {fleets} in {n} steps (spread SD > {x} of a step); consider monthly pulses or piecewise-constant F." |
-| `config_biology_missing` | E | biological input absent (#246) | "opal_config() needs {inputs} for a new stock; give them with biology()." |
-| `config_default_derived` | M | each data-derived default (#246; the length grid, #241) | "Defaults derived from the data: {list of parameter: rule}." Length grid: "Defaults derived from the data: length bins from {start} {units} (the smallest lower edge / the grid point below the smallest lower edge, {low} / the grid point below the smallest lower edge, {low}, would be negative), width {width} {units} (the bins of every length sample's most common width fall on it / see the message on bin widths), {count} bins (to {end} {units}, the largest upper edge / the grid point above the largest upper edge, {top})." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
+| `config_biology_missing` | E | a required input of `biology()` absent (#246) | "biology(): a new stock needs {inputs}; give them." |
+| `config_biology` | E | a `biology()` input of the wrong type, length or range; cessation reference ages not ages of age classes; `c(Linf, k, t0)` giving a length <= 0 at the first age class | "biology(): `{argument}` must be {rule}." |
+| `config_biology_default` | M | a rule fills a biological value not given (#246): `n_age` from M, the length grid from growth, the growth SDs, the cessation start, fecundity as weight, sex ratio 1 | "Defaults from the biological inputs: {list of value (rule)}." |
+| `config_default_priors` | M | the default preset gives rows 0.2.0's priors (#246) | "Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): {parameter type SD, ...}. Change them with priors()." |
+| `config_default_likelihood` | M | the default preset writes the Dirichlet-multinomial for compositions (#246) | "Compositions: Dirichlet-multinomial for {fleets}, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = \"multinomial\") restores the multinomial." |
+| `config_b0_not_derived` | M | `biology` given, but the catch rule cannot set B0: no positive catch in the model years, or spawning output or biomass per recruit not positive (#246) | "B0 is not derived from the data: {reason}. It starts at 1; set it with parameter_values(cfg, \"B0\", init = )." |
+| `weights_fit` | E | `opal_data_weights()` given something other than a fitted model, a fit with random effects, or a fit whose weighted terms do not sum to its objective or are not finite (#246) | "opal_data_weights(): `fit` must be a fitted model from opal_fit()." / "opal_data_weights(): fits with random effects ({names}) are not supported yet; the weights of the joint terms at the fitted random effects are not the Laplace objective." / "opal_data_weights(): the weighted terms sum to {total}, not the objective {objective}; the diagnostic does not know every term of this model." / "opal_data_weights(): the objective or its weighted terms are not finite at the fitted values (objective {objective}, terms {total})." |
+| `config_default_derived` | M | each data-derived default (#246: selectivity starts, B0; the length grid, #241) | "Defaults derived from the data: {list of value (rule)}." Length grid: "Defaults derived from the data: length bins from {start} {units} (the smallest lower edge / the grid point below the smallest lower edge, {low} / the grid point below the smallest lower edge, {low}, would be negative), width {width} {units} (the bins of every length sample's most common width fall on it / see the message on bin widths), {count} bins (to {end} {units}, the largest upper edge / the grid point above the largest upper edge, {top})." then, when some samples are off the grid, " {n} of {N} length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE)." |
 | `config_bins_no_common_width` ** | M | the length samples' most common bin widths have no common grid (section 5.2): different widths, or one width on different offsets | "The length compositions have no common bin width (most common widths {widths} {units}); the default grid uses the narrowest, {width} {units}, on the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." / "The length compositions' bins of width {width} {units} lie on different grids (different offsets); the default grid follows the bins of '{fleet}' in {time}. Samples off this grid are rebinned in setup; give opal_config(length_bins = ) to choose the grid." |
 
 ### 9.3 Verbs
@@ -1594,17 +1721,17 @@ opal_config()), not {class}.").
 | `verb_unknown_quantity` | E | quantity not a varying quantity of section 7.2 | "{verb}(): '{quantity}' is not a varying quantity; known: {names}." |
 | `verb_unknown_parameter` | E | parameter name not in the parameters table | "{verb}(): no parameter '{parameter}' in the parameters table." |
 | `verb_unknown_setting` | E | setting name not in section 5.2 | "setting(): '{name}' is not a setting; known: {names}." |
-| `verb_no_rows` | E | `priors()`/`parameter_values()` keys match no row; `vary()`, `process_error()` on a target or quantity with no version; `weights()` with no rows to change | "{verb}(): no rows of parameter '{parameter}' match {criteria}." / "vary(): no {quantity} version applies to '{target}'; add one with form()." / "process_error(): {quantity} has no versions; add one with form() or, from #246, biology()." / "weights(): `likelihood` has no {component} rows for group '{group}'; name the targets." |
+| `verb_no_rows` | E | `priors()`/`parameter_values()` keys match no row; `vary()`, `process_error()` on a target or quantity with no version; `weights()` with no rows to change | "{verb}(): no rows of parameter '{parameter}' match {criteria}." / "vary(): no {quantity} version applies to '{target}'; add one with form()." / "process_error(): {quantity} has no versions; add one with form() or with opal_config(biology = biology(...))." / "weights(): `likelihood` has no {component} rows for group '{group}'; name the targets." |
 | `verb_fraction` | E | fraction outside range | "timing(): fraction must be in [0, 1); got {f}." (spawning, movement, settlement: "[0, 1] (1: the step boundary after ageing)") / "timing(): fraction_end must be above fraction and at most 1; got {end} after {f}." |
 | `verb_share` | E | shares do not sum to 1 | "{verb}(): shares for {target} sum to {sum}, not 1." |
 | `verb_by` | E | `by` not an opal_by | "vary(): `by` must be by_blocks(), by_seasons(), by_devs(), by_mirror() or by_partitions()." |
 | `verb_mirror_self` | E | mirror of itself or a chain loop | "by_mirror(): '{target}' cannot mirror '{of}' (circular)." |
 | `verb_option` | E | unknown option name | "{verb}(): '{value}' is not a {option}; use {names}." |
 | `verb_value` | E | an argument of the wrong type, length or range (e.g. `lambda < 0`, a composition option on an index, a version name that exists, `by_blocks()`/`by_seasons()`/`by_partitions()` on a target with several or shared versions, `partition()` levels whose joined names collide) | "{verb}(): `{argument}` must be {rule}." |
-| `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row; on `config_format` always ("setting(): 'config_format' records the format the configuration's tables were written in ({n} in this version of opal); it is not changed by hand.") | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by biology() (from #246); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
+| `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row; on `config_format` always ("setting(): 'config_format' records the format the configuration's tables were written in ({n} in this version of opal); it is not changed by hand.") | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by opal_config(biology = ); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
 | `verb_form_shared` | M | `form()` on a target that uses several versions or shares one; or a shared, active other selectivity component | "form(): {quantity} of '{target}' uses versions {versions}, also used by {targets}; the change applies to each." / "form(): {quantity} version '{version}' of '{target}' is also used by {targets}; '{target}' gets its own version '{own}' with form \"none\" and they keep '{version}'." |
 | `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability) |
-| `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or, from #246, with biology())." |
+| `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or give the biological inputs with opal_config(biology = biology(...)))." |
 | `verb_phase_table` | M | `parameter_values(phase = )` while `phases` has rows (it replaces the `phase` column, section 5.14; #242's import writes it for explicit 0.2.0 phases) | "parameter_values(): `phase` written, but `cfg$phases` has rows and replaces the phase column; edit `cfg$phases` (or empty it) for the phases to change." |
 
 `setting()` changing `catch_method` to `"pope"` or `"continuous"` also
@@ -1725,7 +1852,7 @@ All E, text "{what} is not available on this engine until stage {n}
 | #243 | `opal_setup()`, messages 9.4-9.5, observation-unit conversion (5.12) |
 | #244 | verbs (6.2), messages 9.3 |
 | #245 | section 7 |
-| #246 | `biology()`, data-driven defaults, `config_biology_missing`, `config_default_derived` |
+| #246 | `biology()`, data-driven defaults and default priors (5.2, 5.9, 6.1), `config_biology_missing`, `config_biology`, `config_biology_default`, `config_default_derived`, `config_default_priors`, `config_default_likelihood`, `config_b0_not_derived`; the default Dirichlet-multinomial (5.10); `opal_data_weights()`, `weights_fit` |
 | #247 | IO yellowfin long tables in the section 3 layout |
 | #248 | IO yellowfin vignette |
 

@@ -127,7 +127,7 @@ summary.opal_config <- function(object, ...) {
                         sprintf(", years start in %s", month.name[setting("year_start_month")])
                       else "")
   start <- setting("length_bin_start")
-  grid <- if (is.null(start)) "none (no length compositions; set with opal_config(length_bins = ), or from #246 by biology())" else
+  grid <- if (is.null(start)) "none (no length compositions; set with opal_config(length_bins = ), or from growth with opal_config(biology = ))" else
     sprintf("%s-%s %s by %s (%d bins)", format(start),
             format(start + setting("length_bin_count") * setting("length_bin_width")),
             setting("length_units"), format(setting("length_bin_width")),

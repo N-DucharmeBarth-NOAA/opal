@@ -36,19 +36,28 @@ test_that("opal_config() writes the default parameters rows", {
                                       "index_hyperstability"), each = 2))
   expect_identical(q$version, c("ll_cpue", "survey", rep(NA, 6)))
   expect_identical(q$target, c(NA, NA, rep(c("ll_cpue", "survey"), 3)))
-  expect_identical(q$init, rep(c(1, 0, 0, 1), each = 2))
+  # Catchability starts at the index's scale, its geometric mean (#246).
+  g <- c(exp(mean(log(c(1.2, 1, 0.9)))), exp(mean(log(c(3, 2, 2.5)))))
+  expect_equal(q$init, c(g, rep(c(0, 0, 1), each = 2)))
+  expect_identical(q$origin[1:2], c("data", "data"))
   expect_identical(q$estimate, rep(c(TRUE, FALSE, FALSE, FALSE), each = 2))
   expect_identical(q$transform, rep(c("log", "none", "log", "log"), each = 2))
-  # 0.2.0's get_bounds() for log_cpue_q, in table units.
-  expect_equal(q$lower[1:2], c(0.001, 0.001))
-  expect_equal(q$upper[1:2], c(10, 10))
-  expect_identical(.opal_parameter_to_engine(q$lower[1], "catchability", 0.25), log(0.001))
-  expect_identical(.opal_parameter_to_engine(q$upper[1], "catchability", 0.25), log(10))
+  # 0.2.0's get_bounds() for log_cpue_q, in table units, scaled by the start.
+  expect_equal(q$lower[1:2], 0.001 * g)
+  expect_equal(q$upper[1:2], 10 * g)
+  expect_equal(.opal_parameter_to_engine(q$lower[1], "catchability", 0.25), log(0.001 * g[1]))
   # The fixed values switch each term off, as 0.2.0's defaults do.
-  engine <- mapply(.opal_parameter_to_engine, q$init, q$parameter, MoreArgs = list(dt = 0.25))
-  expect_identical(unname(engine), rep(c(0, 0, -Inf, 0), each = 2))
-  # No dispersion rows: the default multinomial does not use them.
-  expect_false(any(p$quantity == "composition_dispersion"))
+  engine <- mapply(.opal_parameter_to_engine, q$init[-(1:2)], q$parameter[-(1:2)],
+                   MoreArgs = list(dt = 0.25))
+  expect_identical(unname(engine), rep(c(0, -Inf, 0), each = 2))
+  # Dispersion rows (#246): the default preset's Dirichlet-multinomial, one per
+  # fleet and composition type, theta 1, estimated, origin "default".
+  d <- p[p$quantity == "composition_dispersion", ]
+  expect_identical(d$parameter, c("length_comp_theta", "length_comp_theta",
+                                  "weight_comp_theta"))
+  expect_identical(d$target, c("ll", "ps", "ll"))
+  expect_true(all(d$init == 1 & d$estimate & d$origin == "default"))
+  expect_true(all(d$prior == "lognormal" & d$prior_par1 == 1 & d$prior_par2 == 2))
   # One recruitment deviation per step, and its bias adjustment.
   rdev <- p[p$parameter == "recruitment_deviation", ]
   expect_identical(rdev$index, seq_len(nrow(cfg$calendar)))
@@ -56,10 +65,18 @@ test_that("opal_config() writes the default parameters rows", {
   bias <- p[p$parameter == "recruitment_bias_adjustment", ]
   expect_identical(bias$index, seq_len(nrow(cfg$calendar)))
   expect_true(all(bias$init == 1 & !bias$estimate))
-  # Defaults of the other columns; every row a structural default.
-  expect_true(all(is.na(p$share) & is.na(p$phase) & !p$random & p$prior == "none" &
-                    is.na(p$prior_par1) & p$prior_lambda == 1))
-  expect_identical(unique(p$origin), "default")
+  # Defaults of the other columns; the structural rows are defaults.
+  expect_true(all(is.na(p$share) & is.na(p$phase) & !p$random & p$prior_lambda == 1))
+  s <- p$quantity %in% c("selectivity_length", "selectivity_age")
+  expect_identical(unique(p$origin[!s & p$quantity != "catchability"]), "default")
+  # Default priors (#246, default preset): catchability lognormal SD 1.5 and
+  # selectivity normal SD 2, centred on the starts; none on the others.
+  qq <- p$quantity == "catchability"
+  expect_true(all(p$prior[qq] == "lognormal" & p$prior_par1[qq] == p$init[qq] &
+                    p$prior_par2[qq] == 1.5))
+  expect_true(all(p$prior[s] == "normal" & p$prior_par1[s] == p$init[s] & p$prior_par2[s] == 2))
+  dd <- p$quantity == "composition_dispersion"
+  expect_true(all(p$prior[!s & !qq & !dd] == "none" & is.na(p$prior_par1[!s & !qq & !dd])))
   expect_identical(nrow(cfg$phases), 0L)
 })
 
@@ -73,8 +90,13 @@ test_that("opal_config() writes the default likelihood rows", {
   expect_identical(l$target, c("ll_cpue", "survey", "ll", "ps", "ll", NA, NA, NA, NA))
   expect_true(all(l$use & l$lambda == 1))
   expect_identical(unique(l$origin), "default")
-  expect_identical(l$distribution, c("lognormal", "lognormal", rep("multinomial", 3),
-                                     rep(NA, 4)))
+  # Compositions: the Dirichlet-multinomial under the default preset (#246),
+  # the multinomial under the legacy preset.
+  expect_identical(l$distribution, c("lognormal", "lognormal",
+                                     rep("dirichlet_multinomial", 3), rep(NA, 4)))
+  leg <- quiet_config(two_fleet_data(), dt = 0.25, preset = "legacy")$likelihood
+  expect_identical(leg$distribution, c("lognormal", "lognormal", rep("multinomial", 3),
+                                       rep(NA, 4)))
   comp <- l[3:5, ]
   expect_identical(comp$var_adjust, c(1, 1, 1))
   expect_identical(comp$add_to_comp, rep(1e-8, 3))
@@ -91,8 +113,10 @@ test_that("opal_config() writes the default likelihood rows", {
 test_that("default tables follow the data: no indices, no compositions, annual steps", {
   dat <- opal_data(catch = data.frame(fleet = "ll", year = 2001:2010, value = 100, units = "t"))
   cfg <- quiet_config(dat, dt = 1)
-  expect_identical(unique(cfg$parameters$quantity), "recruitment_deviation")
-  expect_identical(nrow(cfg$parameters), 20L)
+  # The fleet's selectivity (form defaults: no compositions) and the deviations.
+  expect_identical(unique(cfg$parameters$quantity),
+                   c("selectivity_length", "recruitment_deviation"))
+  expect_identical(nrow(cfg$parameters), 26L)
   expect_identical(cfg$likelihood$component,
                    c("recruitment", "initial_recruitment", "prior", "penalty"))
   expect_identical(opal_config(cfg), cfg)

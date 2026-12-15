@@ -41,7 +41,7 @@ A log-transformed parameter takes a \code{"lognormal"} prior on its value
 
 \strong{Defaults.} \code{\link[=opal_config]{opal_config()}} writes, from the data:
 \itemize{
-\item for each index series, \code{catchability} 1 (estimated, with the index name
+\item for each index series, \code{catchability} (estimated, with the index name
 as \code{version}), and the index's observation terms \code{index_creep} 0,
 \code{index_extra_sd} 0 and \code{index_hyperstability} 1 (fixed, with the index
 name as \code{target}). \code{index_extra_sd} 0 is no added variance; give it a
@@ -53,9 +53,53 @@ bias adjustment (1, fixed).
 Bounds are opal 0.2.0's defaults (those of \code{\link[=get_bounds]{get_bounds()}}) converted to
 table units, else unbounded. Composition dispersion parameters
 (\code{length_comp_theta}, \code{weight_comp_theta}, per fleet) are needed only by
-the Dirichlet likelihoods and are not written by default. Biological inputs, selectivity and
-stock-recruitment parameters are added by later versions (biological
-inputs and starting values derived from the data).
+the Dirichlet likelihoods: the legacy preset writes none, and the default
+preset writes them for its Dirichlet-multinomial (see Compositions below).
+
+\strong{Biology} (with \code{opal_config(biology = biology(...))}): growth, growth
+variability, natural mortality, maturity, fecundity, sex ratio and
+length-weight rows of version \code{"base"} from the inputs (see \code{\link[=biology]{biology()}}),
+and per spawning pool \code{B0} (estimated), \code{steepness} and \code{sigma_r}
+(fixed). Rules fill what the inputs leave out: fecundity is weight at
+length (spawning output is mature biomass), the sex ratio 1, the growth
+SDs (growth variability \code{"sd"}) the CVs times the curve's lengths at the
+reference ages, and cessation growth starts at the cessation curve
+closest to the von Bertalanffy curve of the inputs.
+
+\strong{Starting values from the data.} \code{B0} is the spawning output of an
+unfished population whose total biomass is 20 times the largest catch of
+a model year (unfished numbers at age from natural mortality, weight and
+spawning output at age from the biology rows). The multiple, 20, is
+calibrated on the bundled models (it errs high: too low a B0 crashes the
+start); catch in numbers is weighed at the unfished mean weight, which
+also errs high.
+
+\strong{Compositions.} Under the default preset every composition uses the
+Dirichlet-multinomial, with one dispersion row per fleet and type
+(\code{length_comp_theta}, \code{weight_comp_theta}; \code{init} 1, estimated), so the
+data weigh themselves: a sample of size n counts as n (1 + theta) / (n +
+theta). \code{\link[=opal_data_weights]{opal_data_weights()}} shows the weights after a fit. Each selectivity version
+with a form starts from the pooled composition of the fleets that use
+it (all fleets' when they have none): its mode and the lengths where it
+is half the mode below and above give the logistic's 50\% (lower half)
+and 95\% (mode) points, the double normal's peak and widths, and the
+double Richards' 50\% points. Catchability starts at the geometric mean of
+the index (q is relative to the index's centred prediction, so this
+matches the data's level in any units), with 0.2.0's bounds (0.001 to 10)
+scaled by it. Rows set this way have origin \code{"data"}.
+
+\strong{Default priors.} Under the default preset, opal 0.2.0's prior types
+and SDs (\code{\link[=get_priors]{get_priors()}}), centred on the starting values (0.2.0 centres
+selectivity on 0): \code{B0} lognormal with SD 1
+(of the log), \code{catchability} lognormal 1.5, \code{selectivity} normal 2,
+growth lognormal (\code{growth_L1} 0.1, \code{growth_L2} 0.2, \code{growth_k} 0.3, ...),
+composition dispersion (\code{length_comp_theta}, \code{weight_comp_theta})
+lognormal 2. A \code{B0} the catch rule cannot derive (no positive catch)
+starts at 1 with no prior, and a message says so.
+A prior applies on the parameter's estimation scale (a lognormal prior on
+a log-transformed parameter is a normal prior on its log), with no
+Jacobian, as in opal 0.2.0. Change them with \code{\link[=priors]{priors()}}, e.g.
+\code{priors(cfg, "B0", prior = "none")}.
 
 \strong{Phases.} \code{cfg$phases} is empty by default. When it has rows (one per
 phase and element, with \code{free} \code{TRUE} or \code{FALSE}), it replaces the \code{phase}

@@ -62,7 +62,9 @@
 #'     mirror), the shared version is not changed: the target gets its own
 #'     version (named after it, form `"none"`) in its `version_map` rows,
 #'     with a message;
-#'   * catchability: `"estimated"`: `catchability` 1, estimated;
+#'   * catchability: `"estimated"`: `catchability` at the index's scale
+#'     (the geometric mean of its values; bounds 0.001 to 10 times it),
+#'     estimated;
 #'     `"analytic"`: no rows;
 #'   * growth and growth variability: the rows every form shares are kept;
 #'     the parameters only the old form uses are removed, and the new form's
@@ -92,7 +94,9 @@
 #' one fleet only, end the mirror first by giving it its own version in
 #' `cfg$version_map` (and `cfg$versions`).
 #'
-#' Starting values derived from the data come later (#246). Forms the engine
+#' Selectivity starts from the compositions of the fleets that use the
+#' version (as [opal_config()] does); under the default preset the new rows
+#' get opal 0.2.0's default priors, centred on their starts. Forms the engine
 #' does not run yet (fixed selectivity, two active selectivity components,
 #' analytic catchability) are kept; `opal_setup()` (#243) reports the stage that
 #' adds them.
@@ -309,7 +313,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   none <- cfg$parameters[0, , drop = FALSE]
   needs <- function(parameters) {
     .opal_inform("verb_form_values", sprintf(
-      "%s(): %s version '%s' (form \"%s\") needs %s; add %s as rows of `parameters` (or, from #246, with biology()).",
+      "%s(): %s version '%s' (form \"%s\") needs %s; add %s as rows of `parameters` (or give the biological inputs with opal_config(biology = biology(...))).",
       verb, quantity, version, form, .opal_enumerate(parameters, quote = TRUE),
       if (length(parameters) == 1L) "it" else "them"))
   }
@@ -338,15 +342,19 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
                     if (age) "n_age" else "length_bin_count"))
       return(none)
     }
-    s <- .opal_selectivity_forms[[form]]
-    return(.opal_parameter_rows(quantity, "selectivity", s$init, dt, version = version,
-                                index = 1:6, estimate = s$estimate, lower = s$lower,
-                                origin = "user"))
+    # Started from the compositions of the fleets using the version (#246).
+    rows <- .opal_selectivity_rows(cfg, quantity, version, form, origin = "user")$rows
+    return(.opal_form_priors(cfg, rows))
   }
   if (quantity == "catchability") {
     if (form == "analytic") return(none)
-    return(.opal_parameter_rows(quantity, "catchability", 1, dt, version = version,
-                                estimate = TRUE, origin = "user"))
+    # Started from the index's scale (#246), with 0.2.0's bounds scaled by it.
+    g <- .opal_index_scale(cfg, version)
+    rows <- if (is.null(g)) .opal_parameter_rows(
+      quantity, "catchability", 1, dt, version = version, estimate = TRUE, origin = "user") else
+        .opal_parameter_rows(quantity, "catchability", g, dt, version = version, estimate = TRUE,
+                             lower = 0.001 * g, upper = 10 * g, origin = "user")
+    return(.opal_form_priors(cfg, rows))
   }
   if (quantity %in% names(.opal_form_parameters)) {
     specific <- .opal_form_parameters[[quantity]]
@@ -378,11 +386,13 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     offset <- value("growth_age_offset")
     if (is.na(offset)) offset <- 0
     # Under cessation the SD's reference lengths are the curve's at A1 and A2
-    # (get_parameters()), which the rows do not give.
+    # (get_parameters(); per growth version, #246 M1), computed from the
+    # growth rows when n_age is set.
     v <- cfg$versions
     cessation <- any(v$quantity == "growth" & v$version %in% growth_version &
                        v$form == "cessation")
-    ref <- if (cessation || !length(growth_version)) c(NA_real_, NA_real_) else c(L1, L2)
+    ref <- if (!length(growth_version)) c(NA_real_, NA_real_) else if (cessation)
+      .opal_form_reference_lengths(growth_rows, n_age, dt) else c(L1, L2)
     starts <- list(
       growth_richards_b = 1,
       growth_L0 = L1,
@@ -391,6 +401,22 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
       growth_t50 = if (is.null(n_age)) NA_real_ else (1 + n_age) / 2 * dt + offset,
       growth_sd_1 = own("growth_cv_1") * ref[1],
       growth_sd_2 = own("growth_cv_2") * ref[2])
+    # Default preset (#246 M2): cessation starts at the curve closest to the
+    # version's von Bertalanffy curve, which 0.2.0's rule above does not
+    # (that start fits none of the bundled data sets).
+    k <- pick(growth_rows, "growth_k")
+    if (quantity == "growth" && form == "cessation" && !is.null(n_age) &&
+        .opal_setting(cfg, "preset") == "default" && all(is.finite(c(L1, L2, A1, A2, k))) &&
+        A2 > A1 && L2 > L1) {
+      values <- list(growth_L1 = L1, growth_L2 = L2, growth_k = k, growth_ref_age_1 = A1,
+                     growth_ref_age_2 = A2,
+                     growth_age_offset = if (offset == 0) NULL else offset)
+      target <- .opal_growth_curve(values, "von_bertalanffy", n_age, dt)
+      if (all(is.finite(target) & target > 0)) {
+        cessation_start <- .opal_cessation_start(target, values, n_age, dt)
+        starts[names(cessation_start)] <- cessation_start
+      }
+    }
     # 0.2.0's get_map(): cessation parameters estimated, the others fixed.
     estimated <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")
     rows <- list(keep)
@@ -413,9 +439,11 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
         next
       }
       if (parameter %in% old$parameter) derived <- c(derived, parameter)
-      rows[[length(rows) + 1L]] <- .opal_parameter_rows(
+      # New rows get the default preset's priors; kept rows keep theirs,
+      # including a prior the user removed (#246 review S2).
+      rows[[length(rows) + 1L]] <- .opal_form_priors(cfg, .opal_parameter_rows(
         quantity, parameter, x, dt, version = version, estimate = parameter %in% estimated,
-        origin = "user")
+        origin = "user"))
     }
     if (reset && length(c(derived, kept))) {
       .opal_inform("verb_form_reset", sprintf(
@@ -438,6 +466,27 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   }
   old$origin <- rep("user", nrow(old))
   old
+}
+
+# Under the default preset, the rows a form writes get the default priors
+# (#246, gap U5; .opal_default_priors()); rows that have a prior keep it.
+.opal_form_priors <- function(cfg, rows) {
+  if (!nrow(rows) || .opal_setting(cfg, "preset") != "default") return(rows)
+  .opal_default_priors(rows, .opal_setting(cfg, "dt"))$rows
+}
+
+# The cessation curve's lengths at A1 and A2 from a growth version's rows
+# (NA when a row or n_age is missing).
+.opal_form_reference_lengths <- function(rows, n_age, dt) {
+  values <- stats::setNames(as.list(rows$init), rows$parameter)
+  need <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50",
+            "growth_ref_age_1", "growth_ref_age_2")
+  if (is.null(n_age) || !all(need %in% names(values))) return(c(NA_real_, NA_real_))
+  curve <- tryCatch(.opal_growth_curve(values, "cessation", n_age, dt),
+                    error = function(e) NULL)
+  if (is.null(curve)) return(c(NA_real_, NA_real_))
+  .opal_curve_at(curve, seq_len(n_age),
+                 c(values$growth_ref_age_1, values$growth_ref_age_2) / dt)
 }
 
 # The version of `quantity` that applies with version `version` of another

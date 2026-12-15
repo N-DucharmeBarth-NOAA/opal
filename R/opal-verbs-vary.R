@@ -197,7 +197,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
     .opal_abort("verb_no_rows", sprintf(
       "vary(): no %s version applies to %s; add one with form()%s.", quantity,
       if (is.na(target)) "the population" else sprintf("'%s'", target),
-      if (is.na(kind)) " or, from #246, biology()" else ""))
+      if (is.na(kind)) " or with opal_config(biology = biology(...))" else ""))
   }
   rows <- vm[mine, , drop = FALSE]
   base_row <- which(rows$group == .opal_default_group & is.na(rows$step))

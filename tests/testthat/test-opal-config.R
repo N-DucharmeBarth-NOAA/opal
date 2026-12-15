@@ -264,7 +264,10 @@ test_that("argument errors and messages", {
                                               preset = "legacy"),
                                   classes = "opal_config_catch_method_stage"),
                  class = "opal_config_legacy_method")
-  expect_no_message(opal_config(dat, dt = 1, catch_method = "harvest_rate", preset = "legacy"))
+  # The legacy preset says only what it derives from the data (#246), and
+  # writes no default priors.
+  expect_message(opal_config(dat, dt = 1, catch_method = "harvest_rate", preset = "legacy"),
+                 class = "opal_config_default_derived")
   expect_error(opal_config(dat$catch), "must be an opal_data object",
                class = "opal_config_argument")
   expect_error(opal_config(dat, biology = list()), class = "opal_config_argument")
