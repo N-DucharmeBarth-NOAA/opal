@@ -1,0 +1,1697 @@
+# Legacy preset, import and adapter (#242) -------------------------------------------
+#
+# dev/CONFIG-SPEC.md section 8. opal_from_legacy() turns an opal 0.2.0 model
+# (data list, parameter list, map, bounds, random effects, phases) into an
+# opal_config with the legacy preset; .opal_adapter() turns a configuration
+# back into the 0.2.0 lists that opal_obj() takes. The adapter is internal
+# and temporary: stage 1b's engine reads the tables directly and the adapter
+# is removed with it. init_from() writes fitted estimates into the
+# parameters table.
+#
+# The legacy record (cfg$legacy, section 8.4) holds what the tables do not:
+# the lists' layout (names, order, storage modes, attributes), the map's
+# factor levels, engine-unused columns, and hash-guarded copies of the
+# engine-scale values and the derived composition fields, so the round trip
+# is bit-exact. Every engine-read entry is either derived from the tables or
+# used only while the hash of the rows it came from matches.
+
+# 0.2.0 parameter-list names in the order the adapter writes them when no
+# record gives the source's order.
+.opal_legacy_parameter_order <- c(
+  "log_B0", "log_h", "log_sigma_r", "log_cpue_q", "cpue_creep", "log_cpue_tau",
+  "log_cpue_omega", "log_lf_tau", "log_wf_tau", "rdev_y", "init_rdev_a", "log_init_F_f",
+  "par_sel", "log_L1", "log_L2", "log_L0", "log_k", "log_k_mult", "log_rmax", "log_k_gc",
+  "t50_gc", "richards_b", "log_CV1", "log_CV2", "log_SD1", "log_SD2")
+
+# 0.2.0 data fields that are parameters rows (fixed inputs; CONFIG-SPEC 8.3,
+# biology and growth). sel_fa_external (form "fixed") is not imported.
+.opal_legacy_data_fields <- c("M", "maturity", "fecundity", "sex_ratio", "weight",
+                              "spawning_potential", "lw_a", "lw_b", "A1", "A2",
+                              "growth_age_offset", "bias_adj_y", "init_bias_adj_a")
+
+# Biology vectors with a basis (age or length), their quantities.
+.opal_legacy_vectors <- c(M = "natural_mortality", maturity = "maturity",
+                          fecundity = "fecundity", sex_ratio = "sex_ratio", weight = "weight",
+                          spawning_potential = "spawning_potential")
+
+.opal_legacy_sel_forms <- c("logistic", "double_normal", "double_richards")
+.opal_legacy_growth_forms <- c(vonB = "von_bertalanffy", richards = "richards",
+                               cessation = "cessation")
+.opal_legacy_distributions <- c("multinomial", "dirichlet", "dirichlet_multinomial")
+
+# Names (CONFIG-SPEC 8.2).
+.opal_legacy_fleet_names <- function(n) sprintf("fleet_%0*d", nchar(n), seq_len(n))
+.opal_legacy_index_names <- function(n) paste0("index_", seq_len(n))
+
+#' Import an opal 0.2.0 model as a configuration
+#'
+#' `opal_from_legacy()` turns the inputs of an opal 0.2.0 model (the data
+#' list, parameter list and map that [opal_obj()] takes, with its bounds,
+#' random effects and phases) into an [opal_config()] object with the legacy
+#' preset: the data as [opal_data()] tables in calendar time, and every value,
+#' bound, prior, map level and likelihood weight as rows of the
+#' configuration tables. Setting the configuration up gives back the same
+#' model: the inputs are reproduced exactly, so the objective function and
+#' its gradient are those of opal 0.2.0.
+#'
+#' **Names.** Fleets are named `"fleet_01"`, `"fleet_02"`, ... (zero-padded
+#' to the widest number) in the order of the data list, indices `"index_1"`,
+#' ..., the spawning pool `"stock"`; each fleet's selectivity version is the
+#' fleet's name, each index's catchability version the index's name, and
+#' the biological versions are `"base"`.
+#'
+#' **Time.** opal 0.2.0's model "year" is a step of the calendar: give the
+#' calendar as `list(first_year = , dt = )` (for example
+#' `list(first_year = 1952, dt = 0.25)` for a quarterly model starting in
+#' 1952), or as a calendar table with one row per step. Catch is placed at
+#' the first month of its step, an index row at its own month when that
+#' month lies in its step (else at the step's first month, with a message),
+#' and a composition sample at the first month of its step. Catch and
+#' observations are taken at the start of their step (`fraction = 0`), and
+#' spawning and settlement at the step boundary after ageing
+#' (`fraction = 1`), as in opal 0.2.0.
+#'
+#' **Values.** Parameters are written in table units (annual rates, ages in
+#' years; see [opal_config_parameters]); the map becomes `estimate` and
+#' `share` (elements sharing a map level share a `share` label), the bounds
+#' `lower` and `upper` (opal 0.2.0's [get_bounds()] values when `bounds` is
+#' `NULL`), the phases `phase` (or the `phases` table for the explicit form),
+#' and the random effects `random`. Composition counts are the effective
+#' sample sizes times the proportions (`count = obs * n * var_adjust`).
+#'
+#' The object also keeps an internal record (`legacy`) of what the tables
+#' do not hold, such as the storage modes of the 0.2.0 lists, so the lists
+#' are reproduced bit for bit. When the tables are edited, the inputs that
+#' depend on the edited rows are recomputed from the tables, with a message.
+#'
+#' The import is silent apart from the message `legacy_month_outside_step`
+#' (an index row whose month is outside its step) and any warnings: the
+#' messages [opal_data()] and [opal_config()] give while it runs describe
+#' choices the import makes, not the user's, and are not shown.
+#'
+#' @param data An opal 0.2.0 data list.
+#' @param calendar `list(first_year = , dt = , year_start_month = 1)`, or a
+#'   calendar table (as `cfg$calendar`) with one row per model step of
+#'   `data`.
+#' @param parameters The 0.2.0 parameter list.
+#' @param map The 0.2.0 map (a list of factors); `NULL` estimates every
+#'   element.
+#' @param bounds `NULL` (opal 0.2.0's default bounds), or the bounds given to
+#'   [opal_obj()]: a data frame or list with `lower` and `upper` in active
+#'   parameter order, over the fixed effects only (random effects excluded,
+#'   as in `obj$par`).
+#' @param random Names of random-effect parameters.
+#' @param phases `NULL`, or a phases setting as [opal_obj()] takes it.
+#' @return An [opal_config()] object with the legacy preset.
+#' @seealso [opal_config()], [init_from()]
+#' @examples
+#' inputs <- opaka_quickstart_inputs()
+#' cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
+#'                         inputs$parameters, inputs$map)
+#' cfg
+#' head(cfg$parameters[, c("quantity", "parameter", "version", "init", "estimate")])
+#' @export
+opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, bounds = NULL,
+                             random = character(), phases = NULL) {
+  if (!is.list(data) || is.null(data$n_year) || is.null(data$n_fishery) ||
+      is.null(data$catch_obs_ysf)) {
+    .opal_abort("legacy_argument", paste0(
+      "opal_from_legacy(): `data` must be an opal 0.2.0 data list ",
+      "(with n_year, n_fishery and catch_obs_ysf)."))
+  }
+  if (!is.null(parameters) && (!is.list(parameters) || is.null(names(parameters)))) {
+    .opal_abort("legacy_argument", "opal_from_legacy(): `parameters` must be a named list.")
+  }
+  if (is.null(parameters)) parameters <- list()
+  if (is.null(map)) map <- list()
+  if (!is.character(random)) {
+    .opal_abort("legacy_argument", "opal_from_legacy(): `random` must be parameter names.")
+  }
+  unknown <- setdiff(names(parameters), .opal_legacy_parameter_order)
+  if (length(unknown)) {
+    .opal_abort("legacy_argument", sprintf("opal_from_legacy(): unknown parameter(s) %s.",
+                                           paste(unknown, collapse = ", ")))
+  }
+  if (!is.null(data$sel_fa_external)) {
+    .opal_abort("legacy_not_imported", paste0(
+      "opal_from_legacy(): fixed selectivity at age (`sel_fa_external`) is not imported ",
+      "in this version."))
+  }
+  n_season <- data$n_season %||% 1
+  if (n_season != 1) {
+    .opal_abort("legacy_not_imported", paste0(
+      "opal_from_legacy(): models with n_season > 1 are not imported in this version ",
+      "(no bundled model has seasons within a step)."))
+  }
+  cal <- .opal_legacy_calendar(calendar, data$n_year)
+  dt <- cal$dt[1]
+  ctx <- .opal_legacy_context(data, parameters, cal)
+
+  odata <- .opal_legacy_data(data, ctx)
+  first_year <- cal$year[1]
+  last_year <- cal$year[nrow(cal)]
+  length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
+                   count = data$n_len)
+  cfg <- withCallingHandlers(
+    opal_config(odata, dt = dt, catch_method = "harvest_rate", preset = "legacy",
+                year_start_month = ctx$year_start_month, first_year = first_year,
+                last_year = last_year, length_bins = length_bins),
+    opal_condition = function(c) {
+      if (inherits(c, "message")) invokeRestart("muffleMessage")
+    })
+
+  cfg$settings <- .opal_legacy_settings(cfg$settings, data, ctx)
+  cfg$versions <- .opal_legacy_versions(cfg$versions, data, ctx)
+  cfg$version_map <- .opal_legacy_version_map(cfg$versions, cfg$version_map, ctx)
+  pt <- .opal_legacy_parameters(data, parameters, map, bounds, random, phases, ctx)
+  cfg$parameters <- pt$parameters
+  cfg$phases <- pt$phases
+  cfg$likelihood <- .opal_legacy_likelihood(data, parameters, ctx)
+  for (table in c("timing", "parameters", "likelihood")) {
+    cfg[[table]]$origin[cfg[[table]]$origin == "default"] <- "preset"
+  }
+  cfg$legacy <- .opal_legacy_record(cfg, data, parameters, map, bounds, random, phases)
+  cfg
+}
+
+# The calendar: a table with one row per 0.2.0 step, or the list form.
+.opal_legacy_calendar <- function(calendar, n_year) {
+  if (is.data.frame(calendar)) {
+    if (nrow(calendar) != n_year) {
+      .opal_abort("legacy_calendar", sprintf(
+        "The calendar has %d steps but the data have %d model years.", nrow(calendar),
+        as.integer(n_year)))
+    }
+    first_year <- calendar$year[1]
+    dt <- calendar$dt[1]
+    ysm <- 1L
+    if (!is.null(calendar$t_start)) {
+      month <- round((calendar$t_start[1] - floor(calendar$t_start[1])) * 12) + 1
+      ysm <- as.integer(month)
+    }
+  } else if (is.list(calendar) && !is.null(calendar$first_year) && !is.null(calendar$dt)) {
+    first_year <- calendar$first_year
+    dt <- calendar$dt
+    ysm <- calendar$year_start_month %||% 1L
+  } else {
+    .opal_abort("legacy_argument", paste0(
+      "opal_from_legacy(): `calendar` must be list(first_year = , dt = ) or a calendar ",
+      "table with one row per model step."))
+  }
+  dt <- .opal_config_dt(dt)
+  ysm <- .opal_config_whole(ysm, "year_start_month", 1L, 12L)
+  first_year <- .opal_config_whole(first_year, "first_year", 1L, 9999L)
+  per_year <- as.integer(round(1 / dt))
+  n_model_years <- ceiling(n_year / per_year)
+  last_year <- first_year + n_model_years - 1L
+  out <- .opal_calendar(first_year, as.integer(last_year), dt, ysm)
+  if (nrow(out) != n_year) {
+    .opal_abort("legacy_calendar", sprintf(
+      "The calendar has %d steps but the data have %d model years.", nrow(out),
+      as.integer(n_year)))
+  }
+  if (is.data.frame(calendar) && !isTRUE(all.equal(calendar$t_start, out$t_start))) {
+    .opal_abort("legacy_calendar",
+                "The calendar table does not match first_year, dt and year_start_month.")
+  }
+  out$year_start_month <- ysm
+  out
+}
+
+# Calendar year and month of the first month of each step.
+.opal_legacy_step_months <- function(cal) {
+  dt <- cal$dt[1]
+  ysm <- cal$year_start_month[1]
+  k <- ysm + (cal$step_in_year - 1L) * as.integer(round(12 * dt))
+  year <- cal$year - as.integer(ysm > 1L & k <= 12L)
+  month <- as.integer(ifelse(k > 12L, k - 12L, k))
+  list(year = as.integer(year), month = month, n_month = as.integer(round(12 * dt)))
+}
+
+# What both directions need: names, positions and the calendar.
+.opal_legacy_context <- function(data, parameters, cal) {
+  n_fishery <- as.integer(data$n_fishery)
+  cpue <- data$cpue_data
+  index_col <- if (is.data.frame(cpue) && "index" %in% names(cpue)) cpue$index else NULL
+  n_index <- as.integer(max(c(data$n_index, index_col, length(parameters$log_cpue_q), 1L)))
+  basis <- data$sel_basis_f %||% rep(1L, n_fishery)
+  list(fleets = .opal_legacy_fleet_names(n_fishery), n_fishery = n_fishery,
+       indices = .opal_legacy_index_names(n_index), n_index = n_index,
+       sel_quantity = ifelse(rep_len(basis, n_fishery) == 2, "selectivity_age",
+                             "selectivity_length"),
+       cal = cal, dt = cal$dt[1], year_start_month = cal$year_start_month[1],
+       steps = .opal_legacy_step_months(cal), n_age = as.integer(data$n_age),
+       min_age = data$min_age %||% 1L, k_mult_ages = data$k_mult_ages)
+}
+
+# opal_data() tables -------------------------------------------------------------
+
+.opal_legacy_data <- function(data, ctx) {
+  fleets <- ctx$fleets
+  units <- c("weight", "numbers")[as.integer(data$catch_units_f)]
+  steps <- ctx$steps
+  # Catch: positive entries only (0.2.0 removes catch where > 0).
+  c3 <- data$catch_obs_ysf
+  pos <- which(c3 > 0, arr.ind = TRUE)
+  pos <- pos[order(pos[, 3], pos[, 1]), , drop = FALSE]
+  catch <- data.frame(fleet = fleets[pos[, 3]], year = steps$year[pos[, 1]],
+                      month = steps$month[pos[, 1]], value = c3[pos],
+                      units = units[pos[, 3]], stringsAsFactors = FALSE)
+
+  # Indices: at the step of ts, the row's month when it lies in that step.
+  cpue <- as.data.frame(data$cpue_data)
+  indices <- NULL
+  if (nrow(cpue)) {
+    ts <- as.integer(cpue$ts)
+    idx <- if ("index" %in% names(cpue)) as.integer(cpue$index) else rep(1L, nrow(cpue))
+    first <- steps$month[ts]
+    month <- if ("month" %in% names(cpue)) as.integer(cpue$month) else first
+    offset <- (month - first) %% 12L
+    inside <- !is.na(offset) & offset < steps$n_month
+    if (any(!inside)) {
+      .opal_inform("legacy_month_outside_step", sprintf(
+        "%d index rows have a month outside their step; placed at the step's first month.",
+        sum(!inside)))
+    }
+    year <- steps$year[ts] + as.integer(inside & first + offset > 12L)
+    month <- ifelse(inside, (first - 1L + offset) %% 12L + 1L, first)
+    cunits <- if ("units" %in% names(cpue)) cpue$units else rep(1, nrow(cpue))
+    indices <- data.frame(index = ctx$indices[idx], fleet = fleets[as.integer(cpue$fishery)],
+                          year = as.integer(year), month = as.integer(month),
+                          value = as.numeric(cpue$value), sd_log = as.numeric(cpue$se),
+                          units = c("weight", "numbers")[as.integer(cunits)],
+                          stringsAsFactors = FALSE)
+  }
+
+  comps <- list()
+  for (prefix in c("lf", "wf")) {
+    rows <- .opal_legacy_comp_rows(data, prefix, ctx)
+    if (!is.null(rows)) comps[[prefix]] <- rows
+  }
+  comps <- if (length(comps)) do.call(rbind, unname(comps)) else NULL
+  if (!is.null(comps)) row.names(comps) <- NULL
+  fleet_table <- data.frame(fleet = fleets, type = rep("fishery", length(fleets)),
+                            units = units, stringsAsFactors = FALSE)
+  withCallingHandlers(
+    opal_data(fleets = fleet_table, catch = catch, indices = indices, compositions = comps),
+    opal_condition = function(c) {
+      if (inherits(c, "message")) invokeRestart("muffleMessage")
+    })
+}
+
+# Composition samples of one kind as long rows: count = obs * n * var_adjust
+# (the effective counts), at the first month of the sample's step.
+.opal_legacy_comp_rows <- function(data, prefix, ctx) {
+  obs <- data[[paste0(prefix, "_obs_in")]]
+  if (is.null(obs) || !length(obs)) return(NULL)
+  n_rows <- if (is.matrix(obs)) nrow(obs) else length(obs)
+  if (!n_rows) return(NULL)
+  is_lf <- prefix == "lf"
+  start <- if (is_lf) data$len_bin_start else data$wt_bin_start
+  width <- if (is_lf) data$len_bin_width else data$wt_bin_width
+  n_bin <- if (is_lf) data$n_len else data$n_wt
+  model_edges <- start + (0:n_bin) * width
+  fishery <- as.integer(data[[paste0(prefix, "_fishery")]])
+  step <- as.integer(data[[paste0(prefix, "_year")]])
+  n <- data[[paste0(prefix, "_n")]]
+  adjust <- data[[paste0(prefix, "_var_adjust")]] %||% rep(1, ctx$n_fishery)
+  # Edges of each row: the model grid, or the row's scheme (flat order).
+  scheme <- data[[paste0(prefix, "_scheme")]]
+  scheme_edges <- data[[paste0(prefix, "_scheme_edges")]]
+  native <- data[[paste0(prefix, "_native_i")]]
+  edges_of <- vector("list", n_rows)
+  if (!is.null(scheme) && !is.null(scheme_edges)) {
+    flat <- unlist(data[[paste0(prefix, "_row_fi")]] %||%
+                     split(seq_len(n_rows), factor(fishery, levels = sort(unique(fishery)))),
+                   use.names = FALSE)
+    for (k in seq_along(flat)) {
+      i <- flat[k]
+      edges_of[[i]] <- if (!is.null(native) && isTRUE(native[k])) model_edges else
+        scheme_edges[[scheme[k]]]
+    }
+  }
+  key <- paste(fishery, step)
+  if (anyDuplicated(key)) {
+    i <- which(duplicated(key))[1]
+    .opal_abort("legacy_sample_collision", sprintf(
+      "Fleet '%s' has %d %s compositions in step %d; opal_from_legacy() cannot place them at distinct times.",
+      ctx$fleets[fishery[i]], sum(key == key[i]), if (is_lf) "length" else "weight", step[i]))
+  }
+  out <- vector("list", n_rows)
+  for (i in seq_len(n_rows)) {
+    p <- if (is.matrix(obs)) obs[i, ] else obs[[i]]
+    e <- edges_of[[i]] %||% model_edges
+    if (length(e) != length(p) + 1L) {
+      .opal_abort("legacy_argument", sprintf(
+        "opal_from_legacy(): %s row %d has %d bins but its edges give %d.", prefix, i,
+        length(p), length(e) - 1L))
+    }
+    m <- length(p)
+    out[[i]] <- data.frame(
+      fleet = rep(ctx$fleets[fishery[i]], m), type = rep(if (is_lf) "length" else "weight", m),
+      year = rep(ctx$steps$year[step[i]], m), month = rep(ctx$steps$month[step[i]], m),
+      bin_lower = e[-length(e)], bin_upper = e[-1L],
+      count = as.numeric(p) * n[i] * adjust[fishery[i]], stringsAsFactors = FALSE)
+  }
+  do.call(rbind, out)
+}
+
+# Configuration tables ---------------------------------------------------------------
+
+.opal_legacy_settings <- function(settings, data, ctx) {
+  set <- function(settings, name, value) {
+    i <- which(settings$setting == name & is.na(settings$target))
+    if (length(i)) {
+      settings$value[[i]] <- value
+    } else {
+      settings <- rbind(settings, .opal_data_frame(list(
+        setting = name, target = NA_character_, value = list(value)), 1L))
+    }
+    settings
+  }
+  dt <- ctx$dt
+  settings <- set(settings, "first_catch_step",
+                  as.integer(data$first_yr_catch - (data$first_yr %||% 1L) + 1L))
+  settings <- set(settings, "n_age", as.integer(data$n_age))
+  settings <- set(settings, "min_age", as.numeric(ctx$min_age) * dt)
+  if (!is.null(data$lf_edge_tol)) {
+    settings <- set(settings, "length_edge_tol", as.numeric(data$lf_edge_tol))
+  }
+  if (isTRUE(data$growth_plus_group_adjust)) {
+    settings <- set(settings, "growth_plus_group", "ss3_approximation")
+  }
+  lambdas <- data$lambdas
+  if (!is.null(lambdas$prior_mapped_only)) {
+    settings <- set(settings, "prior_mapped_only", isTRUE(lambdas$prior_mapped_only))
+  }
+  if (!is.null(data$wt_bin_start) && !is.null(data$wt_bin_width) && !is.null(data$n_wt)) {
+    settings <- set(settings, "weight_bin_start", as.numeric(data$wt_bin_start))
+    settings <- set(settings, "weight_bin_width", as.numeric(data$wt_bin_width))
+    settings <- set(settings, "weight_bin_count", as.integer(data$n_wt))
+    settings <- set(settings, "weight_edge_tol",
+                    as.numeric(data$wf_edge_tol %||% (1e-8 * data$wt_bin_width)))
+  }
+  # Keep the order of the settings specification.
+  out <- settings[order(match(settings$setting, names(.opal_settings_spec))), , drop = FALSE]
+  row.names(out) <- NULL
+  out
+}
+
+.opal_legacy_versions <- function(versions, data, ctx) {
+  # Selectivity forms per fleet: the active component takes sel_type_f's
+  # form, the other "none".
+  forms <- .opal_legacy_sel_forms[as.integer(data$sel_type_f)]
+  for (f in seq_len(ctx$n_fishery)) {
+    for (q in c("selectivity_length", "selectivity_age")) {
+      i <- which(versions$quantity == q & versions$version == ctx$fleets[f])
+      versions$form[i] <- if (q == ctx$sel_quantity[f]) forms[f] else "none"
+    }
+  }
+  rows <- list(versions)
+  add <- function(quantity, form, basis = NA_character_) {
+    rows[[length(rows) + 1L]] <<- .opal_data_frame(list(
+      quantity = quantity, version = "base", form = form, basis = basis, deviation = "none",
+      effect = "fixed", origin = "preset"), 1L)
+  }
+  growth_model <- data$growth_model %||% "vonB"
+  add("growth", .opal_legacy_growth_forms[[growth_model]])
+  add("growth_variability", data$growth_sd_model %||% "cv")
+  for (field in names(.opal_legacy_vectors)) {
+    v <- data[[field]]
+    if (is.null(v)) next
+    basis <- if (length(v) == data$n_age) "age" else if (length(v) == data$n_len) "length" else
+      .opal_abort("legacy_argument", sprintf(
+        "opal_from_legacy(): `%s` has length %d, neither n_age nor n_len.", field, length(v)))
+    add(.opal_legacy_vectors[[field]], "vector", basis)
+  }
+  if (!is.null(data$lw_a)) add("length_weight", "power")
+  out <- do.call(rbind, rows)
+  row.names(out) <- NULL
+  out
+}
+
+# Population quantities' versions apply at every step (target NA).
+.opal_legacy_version_map <- function(versions, version_map, ctx) {
+  extra <- versions[versions$version == "base", , drop = FALSE]
+  if (!nrow(extra)) return(version_map)
+  out <- rbind(version_map, .opal_data_frame(list(
+    quantity = extra$quantity, target = rep(NA_character_, nrow(extra)),
+    step = rep(NA_integer_, nrow(extra)), group = rep(.opal_default_group, nrow(extra)),
+    version = extra$version, origin = rep("preset", nrow(extra))), nrow(extra)))
+  row.names(out) <- NULL
+  out
+}
+
+# Where each element of a 0.2.0 field goes (CONFIG-SPEC 8.3): quantity,
+# version, target and index per element. `ctx` gives the fleets' selectivity
+# (quantity and version), the 0.2.0 indices (index name, catchability
+# version), the stock-recruit and biology versions.
+.opal_legacy_slots <- function(name, n, ctx) {
+  spec <- .opal_legacy_spec(name)
+  p <- spec$parameter
+  q <- spec$quantity[[1]][1]
+  out <- list(quantity = rep(q, n), version = rep(NA_character_, n),
+              target = rep(NA_character_, n), index = rep(1L, n))
+  splits <- ctx$index_split %||% data.frame(index = ctx$indices, version = ctx$indices,
+                                             stringsAsFactors = FALSE)
+  if (p %in% c("B0", "steepness", "sigma_r")) {
+    out$version <- rep(ctx$stock_version %||% .opal_default_pool, n)
+  } else if (q == "catchability") {
+    out$version <- rep_len(splits$version, n)
+  } else if (q == "index_observation") {
+    out$target <- rep_len(splits$index, n)
+  } else if (p %in% c("length_comp_theta", "weight_comp_theta", "initial_f")) {
+    out$target <- ctx$fleets[seq_len(n)]
+  } else if (q %in% c("recruitment_deviation", "initial_state")) {
+    out$index <- seq_len(n)
+  } else if (p == "selectivity") {
+    f <- rep(seq_len(ctx$n_fishery), length.out = n)
+    out$quantity <- ctx$sel_quantity[f]
+    out$version <- (ctx$sel_version %||% ctx$fleets)[f]
+    out$index <- as.integer((seq_len(n) - 1L) %/% ctx$n_fishery + 1L)
+  } else if (p == "growth_k_multiplier") {
+    out$version <- rep(ctx$base_version[["growth"]] %||% "base", n)
+    out$index <- as.integer(ctx$k_mult_ages - ctx$min_age + 1L)
+  } else {
+    out$version <- rep(ctx$base_version[[q]] %||% "base", n)
+    out$index <- seq_len(n)
+  }
+  out
+}
+
+# Registry row of a 0.2.0 name (parameter list or data field).
+.opal_legacy_spec <- function(name) {
+  i <- which(.opal_parameter_spec$engine == name)
+  if (length(i) != 1L) stop("No parameter for 0.2.0 field '", name, "'.", call. = FALSE)
+  .opal_parameter_spec_row(.opal_parameter_spec$parameter[i])
+}
+
+# Number of elements a 0.2.0 parameter has in the configuration: per index
+# and per-index observation terms are written per index even when the
+# source recycles one value.
+.opal_legacy_count <- function(name, value, ctx) {
+  q <- .opal_legacy_spec(name)$quantity[[1]][1]
+  if (q %in% c("catchability", "index_observation")) nrow(ctx$index_split %||%
+                                                            data.frame(x = ctx$indices))
+  else length(value)
+}
+
+# The active (obj$par) position of each element: map levels in level order,
+# or every element.
+.opal_legacy_active <- function(parameters, map) {
+  out <- list()
+  offset <- 0L
+  for (name in names(parameters)) {
+    n <- length(parameters[[name]])
+    m <- map[[name]]
+    if (is.null(m)) {
+      pos <- offset + seq_len(n)
+      offset <- offset + n
+    } else {
+      m <- rep_len(m, n)
+      pos <- offset + as.integer(m)
+      offset <- offset + nlevels(m)
+    }
+    out[[name]] <- pos
+  }
+  out
+}
+
+.opal_legacy_parameters <- function(data, parameters, map, bounds, random, phases, ctx) {
+  dt <- ctx$dt
+  rows <- list()
+  # Bounds are per fixed-effect element of obj$par: random effects excluded.
+  active <- .opal_legacy_active(parameters[!(names(parameters) %in% random)], map)
+  if (!is.null(bounds)) {
+    if (is.data.frame(bounds) || is.list(bounds)) {
+      lower <- as.numeric(bounds$lower)
+      upper <- as.numeric(bounds$upper)
+    }
+    total <- max(c(0L, unlist(active)), na.rm = TRUE)
+    if (length(lower) != total || length(upper) != total) {
+      .opal_abort("legacy_argument", paste0(
+        "opal_from_legacy(): `bounds` must have one lower and upper value per active ",
+        "parameter (", total, "; random effects excluded, as in obj$par)."))
+    }
+  }
+  explicit <- !is.null(phases) && is.null(names(phases)) && length(phases)
+  priors <- data$priors
+  prior_of <- function(name) {
+    for (pr in priors) if (identical(names(parameters)[pr$index], name)) return(pr)
+    NULL
+  }
+  phase_rows <- list()
+  add <- function(name, value, estimate, share, prior, phase, is_random, lo, hi) {
+    spec <- .opal_legacy_spec(name)
+    k <- .opal_legacy_count(name, value, ctx)
+    v <- rep_len(as.vector(value), k)
+    lay <- .opal_legacy_slots(name, k, ctx)
+    r <- .opal_parameter_rows(lay$quantity[1], spec$parameter,
+                              .opal_parameter_from_engine(v, spec$parameter, dt), dt,
+                              version = lay$version, target = lay$target, index = lay$index,
+                              estimate = rep_len(estimate, k), origin = "preset")
+    r$quantity <- lay$quantity
+    r$share <- rep_len(share, k)
+    if (!is.null(lo)) {
+      r$lower <- .opal_parameter_from_engine(rep_len(lo, k), spec$parameter, dt)
+      r$upper <- .opal_parameter_from_engine(rep_len(hi, k), spec$parameter, dt)
+    }
+    if (!is.null(phase)) r$phase <- as.integer(rep_len(phase, k))
+    r$random <- rep(is_random, k)
+    if (!is.null(prior)) {
+      conv <- .opal_prior_from_engine(prior$type, rep_len(as.vector(prior$par1), k),
+                                      rep_len(as.vector(prior$par2), k), spec$parameter, dt)
+      if (is.null(conv)) {
+        .opal_abort("legacy_not_imported", sprintf(
+          "opal_from_legacy(): the %s prior on %s cannot be written in table units.",
+          prior$type, name))
+      }
+      r$prior <- rep(conv$prior, k)
+      r$prior_par1 <- conv$par1
+      r$prior_par2 <- conv$par2
+      if (!is.null(prior$lambda)) r$prior_lambda <- rep_len(as.numeric(prior$lambda), k)
+    }
+    rows[[length(rows) + 1L]] <<- r
+    r
+  }
+  for (name in names(parameters)) {
+    value <- parameters[[name]]
+    k <- .opal_legacy_count(name, value, ctx)
+    m <- map[[name]]
+    if (is.null(m)) {
+      estimate <- TRUE
+      # One value recycled over the indices is one element: one share label.
+      share <- if (length(value) == 1L && k > 1L) "1" else NA_character_
+    } else {
+      level <- rep_len(as.character(m), k)
+      estimate <- !is.na(level)
+      share <- level
+    }
+    lo <- hi <- NULL
+    if (!is.null(bounds) && !(name %in% random)) {
+      pos <- rep_len(active[[name]], k)
+      lo <- ifelse(is.na(pos), -Inf, lower[pos])
+      hi <- ifelse(is.na(pos), Inf, upper[pos])
+    }
+    phase <- NULL
+    if (!is.null(phases) && !explicit && !is.null(phases[[name]])) {
+      phase <- rep_len(as.integer(phases[[name]]), k)
+      phase[!estimate] <- NA_integer_
+    }
+    r <- add(name, value, estimate, share, prior_of(name), phase, name %in% random, lo, hi)
+    if (explicit) {
+      for (j in seq_along(phases)) {
+        free <- phases[[j]][[name]]
+        free <- if (is.null(free)) rep(TRUE, k) else rep_len(as.logical(free), k)
+        keep <- r$estimate & !is.na(free)
+        if (!any(keep)) next
+        phase_rows[[length(phase_rows) + 1L]] <- .opal_data_frame(list(
+          phase = rep(as.integer(j), sum(keep)), quantity = r$quantity[keep],
+          parameter = r$parameter[keep], version = r$version[keep],
+          target = r$target[keep], group = r$group[keep], index = r$index[keep],
+          free = free[keep]), sum(keep))
+      }
+    }
+  }
+  for (name in intersect(.opal_legacy_data_fields, names(data))) {
+    add(name, data[[name]], FALSE, NA_character_, NULL, NULL, FALSE, NULL, NULL)
+  }
+  out <- do.call(rbind, rows)
+  row.names(out) <- NULL
+  phase_table <- if (length(phase_rows)) do.call(rbind, phase_rows) else
+    .opal_config_empty("phases")
+  row.names(phase_table) <- NULL
+  list(parameters = out, phases = phase_table)
+}
+
+.opal_legacy_likelihood <- function(data, parameters, ctx) {
+  lambdas <- get_lambdas(data)
+  rows <- list(.opal_likelihood_rows("index", ctx$indices,
+                                     use = isTRUE(data$cpue_switch > 0),
+                                     lambda = rep_len(lambdas$cpue, ctx$n_index)))
+  removal <- data$removal_switch_f %||% rep(0L, ctx$n_fishery)
+  for (prefix in c("lf", "wf")) {
+    switch_value <- data[[paste0(prefix, "_switch")]] %||% 0L
+    used <- sort(unique(data[[paste0(prefix, "_fishery")]]))
+    if (!length(used)) next
+    component <- if (prefix == "lf") "length_composition" else "weight_composition"
+    r <- .opal_likelihood_rows(component, ctx$fleets[used],
+                               use = switch_value > 0 & removal[used] == 0,
+                               lambda = lambdas[[prefix]][used])
+    if (switch_value > 0) r$distribution <- .opal_legacy_distributions[switch_value]
+    adjust <- data[[paste0(prefix, "_var_adjust")]]
+    if (!is.null(adjust)) r$var_adjust <- rep_len(as.numeric(adjust), ctx$n_fishery)[used]
+    add <- data[[paste0(prefix, "_addtocomp")]]
+    if (!is.null(add)) r$add_to_comp <- rep(as.numeric(add), nrow(r))
+    tails <- data[[paste0(prefix, "_tails")]]
+    if (!is.null(tails)) r$tails <- rep(tails, nrow(r))
+    lower <- if (prefix == "lf") {
+      data$len_lower %||% (data$len_bin_start + (seq_len(data$n_len) - 1) * data$len_bin_width)
+    } else {
+      data$wt_lower %||% (data$wt_bin_start + (seq_len(data$n_wt) - 1) * data$wt_bin_width)
+    }
+    for (end in c("min", "max")) {
+      bins <- data[[paste0(prefix, "_", end, "bin")]]
+      if (is.null(bins)) next
+      bins <- rep_len(as.integer(bins), ctx$n_fishery)[used]
+      default <- if (end == "min") 1L else length(lower)
+      r[[paste0(end, "_size")]] <- ifelse(bins == default, NA_real_, lower[bins])
+    }
+    rows[[length(rows) + 1L]] <- r
+  }
+  for (component in c("recruitment", "initial_recruitment", "prior", "penalty")) {
+    name <- c(recruitment = "rec", initial_recruitment = "init_rec", prior = "prior",
+              penalty = "penalty")[[component]]
+    rows[[length(rows) + 1L]] <- .opal_likelihood_rows(component, lambda = lambdas[[name]])
+  }
+  out <- do.call(rbind, rows)
+  out$origin <- rep("preset", nrow(out))
+  row.names(out) <- NULL
+  out
+}
+
+# The legacy record (CONFIG-SPEC 8.4) ---------------------------------------------------
+
+# Shape of a value: storage mode and attributes, recursively for lists.
+.opal_legacy_shape <- function(x) {
+  if (is.list(x)) {
+    return(list(list = TRUE, attributes = attributes(x),
+                children = lapply(unname(x), .opal_legacy_shape)))
+  }
+  list(list = FALSE, mode = storage.mode(x), attributes = attributes(x), length = length(x))
+}
+
+# Restore a recorded shape where it fits: names and order of list elements,
+# storage modes (integer only for whole numbers), attributes when the length
+# (and dimensions) agree.
+.opal_legacy_apply_shape <- function(x, shape) {
+  if (is.null(shape) || is.null(x)) return(x)
+  if (isTRUE(shape$list)) {
+    if (!is.list(x)) return(x)
+    rec_names <- shape$attributes$names
+    if (!is.null(rec_names)) {
+      if (is.null(names(x))) return(x)
+      if (!setequal(rec_names, names(x)) || length(rec_names) != length(x) ||
+          anyDuplicated(rec_names)) {
+        # Elements changed since import (a verb added or removed one): restore
+        # each element that still exists by its name, never by position, and
+        # keep the current names and the list's own attributes.
+        for (nm in intersect(names(x), rec_names)) {
+          x[[nm]] <- .opal_legacy_apply_shape(x[[nm]], shape$children[[match(nm, rec_names)]])
+        }
+        return(x)
+      }
+      x <- x[rec_names]
+    } else if (!is.null(names(x)) || length(x) != length(shape$children)) {
+      return(x)
+    }
+    x <- lapply(seq_along(x), function(i) .opal_legacy_apply_shape(x[[i]], shape$children[[i]]))
+    attrs <- shape$attributes
+    if (!is.null(attrs$row.names) && length(x) && is.atomic(x[[1]])) {
+      rn <- attrs$row.names
+      n_rec <- if (is.integer(rn) && length(rn) == 2L && is.na(rn[1])) abs(rn[2]) else length(rn)
+      if (n_rec != length(x[[1]])) attrs$row.names <- .set_row_names(length(x[[1]]))
+    }
+    attributes(x) <- attrs
+    return(x)
+  }
+  if (!is.atomic(x) || length(x) != shape$length) return(x)
+  if (shape$mode != storage.mode(x)) {
+    if (shape$mode == "integer" && is.numeric(x)) {
+      if (all(is.na(x) | x == round(x))) storage.mode(x) <- "integer"
+    } else if (shape$mode %in% c("double", "logical", "character")) {
+      storage.mode(x) <- shape$mode
+    }
+  }
+  attrs <- shape$attributes
+  if (!is.null(attrs$dim) && prod(attrs$dim) != length(x)) return(x)
+  if (!is.null(attrs$levels)) return(x)
+  attributes(x) <- attrs
+  x
+}
+
+# Hashes of the rows each record entry came from.
+.opal_legacy_hash_values <- function(cfg) {
+  s <- cfg$settings
+  grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
+                             "length_bin_start", "length_bin_width", "length_bin_count",
+                             "growth_plus_group", "prior_mapped_only"), , drop = FALSE]
+  rlang::hash(list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
+                   cfg$data$fleets$fleet, unique(cfg$data$indices$index)))
+}
+
+.opal_legacy_hash_derived <- function(cfg) {
+  s <- cfg$settings
+  grid <- s[grepl("^(length|weight)_(bin|edge)", s$setting) |
+              s$setting %in% c("dt", "first_year", "composition_require_aligned"), , drop = FALSE]
+  lik <- cfg$likelihood[cfg$likelihood$component %in%
+                          c("length_composition", "weight_composition"), , drop = FALSE]
+  lw <- cfg$parameters[cfg$parameters$quantity == "length_weight", , drop = FALSE]
+  rlang::hash(list(cfg$data$compositions, cfg$data$fleets, lik, grid, lw))
+}
+
+.opal_legacy_hash_catch <- function(cfg) {
+  s <- cfg$settings[cfg$settings$setting %in% c("dt", "first_year", "year_start_month"), ,
+                    drop = FALSE]
+  rlang::hash(list(cfg$data$catch, cfg$data$fleets, s,
+                   cfg$timing[cfg$timing$process == "catch", , drop = FALSE]))
+}
+
+# Each source cpue_data row's index name and step, in source order.
+.opal_legacy_cpue_keys <- function(data, cfg) {
+  cpue <- data$cpue_data
+  if (!is.data.frame(cpue) || !nrow(cpue)) return(character())
+  idx <- if ("index" %in% names(cpue)) as.integer(cpue$index) else rep(1L, nrow(cpue))
+  paste(.opal_legacy_index_names(max(c(idx, 1L)))[idx], as.integer(cpue$ts), sep = "\r")
+}
+
+# The index rows and what places them in cpue_data.
+# Only the columns that place a row (series, fleet, time): an edited value
+# or SD stays on its row.
+.opal_legacy_hash_cpue <- function(cfg) {
+  vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
+  key <- cfg$data$indices[c("index", "fleet", "year", "month", "season")]
+  rlang::hash(list(key, cfg$data$fleets$fleet,
+                   cfg$timing[cfg$timing$process == "index", , drop = FALSE], vm))
+}
+
+# Weights: the likelihood rows, prior_mapped_only and what places indices.
+.opal_legacy_hash_weights <- function(cfg) {
+  s <- cfg$settings[cfg$settings$setting == "prior_mapped_only", , drop = FALSE]
+  vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
+  rlang::hash(list(cfg$likelihood, s, vm, cfg$data$fleets$fleet,
+                   unique(cfg$data$indices$index)))
+}
+
+.opal_legacy_derived_fields <- function(data) {
+  names(data)[grepl("^(lf|wf)_", names(data)) |
+                names(data) %in% c("n_lf", "n_wf", "removal_switch_f", "len_lower", "len_upper",
+                                   "len_mid", "wt_lower", "wt_upper", "wt_mid",
+                                   "wt_bin_edges")]
+}
+
+.opal_legacy_record <- function(cfg, data, parameters, map, bounds, random, phases) {
+  cpue <- data$cpue_data
+  value_fields <- intersect(c(.opal_legacy_data_fields, "min_age", "age_a", "k_mult_ages",
+                              "priors", "growth_plus_group_adjust", "growth_model",
+                              "growth_sd_model", "first_yr_catch",
+                              "n_age", "sel_type_f", "sel_basis_f"),
+                            names(data))
+  derived <- .opal_legacy_derived_fields(data)
+  catch <- data$catch_obs_ysf
+  codes <- which(catch < 0, arr.ind = FALSE)
+  list(
+    layout = list(data = .opal_legacy_shape(data), parameters = .opal_legacy_shape(parameters),
+                  map_names = names(map)),
+    levels = lapply(map, levels),
+    columns = list(first_yr = data$first_yr,
+                   cpue = if (is.data.frame(cpue))
+                     as.list(cpue)[intersect(c("year", "month", "metric"), names(cpue))],
+                   cpue_hash = .opal_legacy_hash_cpue(cfg),
+                   cpue_keys = .opal_legacy_cpue_keys(data, cfg),
+                   index_order = unique(c(.opal_legacy_index_names(
+                     max(c(data$n_index, length(parameters$log_cpue_q), 1L))),
+                     unique(cfg$data$indices$index)))),
+    values = list(hash = .opal_legacy_hash_values(cfg), parameters = parameters,
+                  data = data[value_fields], bounds = bounds, random = random,
+                  phases = phases, map = map),
+    derived = list(hash = .opal_legacy_hash_derived(cfg), data = data[derived]),
+    catch = list(hash = .opal_legacy_hash_catch(cfg), cells = codes, values = catch[codes]),
+    weights = list(hash = .opal_legacy_hash_weights(cfg), present = !is.null(data$lambdas),
+                   lambdas = data$lambdas))
+}
+
+# The adapter (CONFIG-SPEC 8.1, 8.3) ------------------------------------------------------
+
+# The 0.2.0 inputs of a configuration: list(data, parameters, map, bounds,
+# random, phases) for opal_obj(). Internal and temporary (removed in stage
+# 1b). Fields are derived from the tables; the legacy record, when present,
+# restores the source's layout and engine-unused columns, and its values
+# while the rows they came from are unchanged.
+.opal_adapter <- function(cfg) {
+  .opal_config_check(cfg)
+  .opal_adapter_supported(cfg)
+  record <- cfg$legacy
+  ctx <- .opal_adapter_context(cfg)
+  dt <- ctx$dt
+
+  # Parameters, map, bounds, random effects and phases from the table.
+  pars <- .opal_adapter_parameters(cfg, ctx, record)
+  # The record's composition fields apply while their rows are unchanged:
+  # prep_lf_data() and prep_wf_data() then do not run.
+  derived_ok <- !is.null(record) &&
+    identical(record$derived$hash, .opal_legacy_hash_derived(cfg))
+  data <- .opal_adapter_data(cfg, ctx, pars, compositions = !derived_ok)
+
+  recomputed <- character()
+  if (!is.null(record)) {
+    if (identical(record$values$hash, .opal_legacy_hash_values(cfg))) {
+      v <- record$values
+      pars$parameters <- v$parameters
+      pars$map <- v$map
+      pars$bounds <- v$bounds
+      pars$random <- v$random
+      pars$phases <- v$phases
+      data[names(v$data)] <- v$data
+    } else {
+      recomputed <- c(recomputed, "parameters")
+    }
+    if (derived_ok) {
+      drop <- setdiff(.opal_legacy_derived_fields(data), names(record$derived$data))
+      data[drop] <- NULL
+      data[names(record$derived$data)] <- record$derived$data
+    } else {
+      recomputed <- c(recomputed, "compositions")
+    }
+    if (identical(record$catch$hash, .opal_legacy_hash_catch(cfg)) &&
+        length(record$catch$cells)) {
+      data$catch_obs_ysf[record$catch$cells] <- record$catch$values
+    }
+    if (!is.null(record$weights)) {
+      if (identical(record$weights$hash, .opal_legacy_hash_weights(cfg))) {
+        data$lambdas <- if (isTRUE(record$weights$present)) record$weights$lambdas
+      } else if (isTRUE(record$weights$present)) {
+        recomputed <- c(recomputed, "weights")
+      }
+    }
+    if (length(recomputed)) {
+      what <- .opal_capitalise(.opal_enumerate(tolower(recomputed)))
+      .opal_inform("setup_legacy_recomputed", sprintf(
+        "%s changed since import: their engine inputs are recomputed from the tables.", what))
+    }
+    # The source's first_yr (the engine counts first_yr_catch from it), and
+    # first_yr_catch from the table's first_catch_step on that scale.
+    data$first_yr <- record$columns$first_yr %||% data$first_yr
+    if (!is.null(data$first_yr)) {
+      data$last_yr <- data$first_yr + data$n_year - 1
+      data$years <- seq(data$first_yr, by = 1, length.out = data$n_year)
+      data$first_yr_catch <- .opal_setting(cfg, "first_catch_step") + data$first_yr - 1
+    }
+    # Engine-unused cpue columns, while the index rows are unchanged (else
+    # the tables' calendar year, month and "cpue").
+    if (!is.null(record$columns$cpue) && nrow(data$cpue_data) &&
+        identical(record$columns$cpue_hash, .opal_legacy_hash_cpue(cfg))) {
+      for (column in names(record$columns$cpue)) {
+        value <- record$columns$cpue[[column]]
+        if (length(value) == nrow(data$cpue_data)) data$cpue_data[[column]] <- value
+      }
+    }
+    # Fields the source did not have, at the engine's defaults.
+    data <- .opal_legacy_drop_defaults(data, record$layout$data)
+    # Layout: names, order, storage modes and attributes.
+    data <- .opal_legacy_apply_shape(data, record$layout$data)
+    pars$parameters <- .opal_legacy_apply_shape(pars$parameters, record$layout$parameters)
+    if (!is.null(record$layout$map_names) && setequal(record$layout$map_names, names(pars$map)))
+      pars$map <- pars$map[record$layout$map_names]
+  }
+  pars$data <- data
+  pars[c("data", "parameters", "map", "bounds", "random", "phases")]
+}
+
+# Optional 0.2.0 fields the source did not have, dropped when they hold the
+# value the engine assumes without them.
+.opal_legacy_drop_defaults <- function(data, shape) {
+  source_names <- shape$attributes$names
+  if (is.null(source_names)) return(data)
+  extra <- setdiff(names(data), source_names)
+  grid <- function(start, width, n) start + (seq_len(n) - 1) * width
+  default <- list(
+    n_index = function(x) isTRUE(x == 1),
+    min_age = function(x) isTRUE(x == 1),
+    len_lower = function(x) isTRUE(all.equal(x, grid(data$len_bin_start, data$len_bin_width,
+                                                      data$n_len))),
+    len_upper = function(x) isTRUE(all.equal(x, grid(data$len_bin_start, data$len_bin_width,
+                                                      data$n_len) + data$len_bin_width)),
+    len_mid = function(x) isTRUE(all.equal(x, grid(data$len_bin_start, data$len_bin_width,
+                                                    data$n_len) + data$len_bin_width / 2)),
+    removal_switch_f = function(x) all(x == 0L),
+    priors = function(x) !length(x))
+  for (name in intersect(extra, names(default))) {
+    if (default[[name]](data[[name]])) data[[name]] <- NULL
+  }
+  k <- match("cpue_data", source_names)
+  cpue_shape <- if (is.na(k)) NULL else shape$children[[k]]
+  if (is.data.frame(data$cpue_data) && "index" %in% names(data$cpue_data) &&
+      !is.null(cpue_shape) && !("index" %in% cpue_shape$attributes$names) &&
+      all(data$cpue_data$index == 1L)) {
+    data$cpue_data$index <- NULL
+  }
+  data
+}
+
+# What this engine runs (CONFIG-SPEC 9.5), for the adapter. opal_setup()
+# (#243) owns the full validation; the adapter stops on what it cannot
+# write.
+.opal_adapter_supported <- function(cfg) {
+  stage <- function(id, what, n, title) {
+    .opal_abort(id, sprintf(
+      "%s is not available on this engine until stage %s (%s); the configuration is kept and will run then.",
+      what, n, title))
+  }
+  if (.opal_setting(cfg, "catch_method") != "harvest_rate") {
+    stage("stage_catch_method", sprintf("catch_method \"%s\"", .opal_setting(cfg, "catch_method")),
+          if (.opal_setting(cfg, "catch_method") == "pope") 6 else 10, "catch methods")
+  }
+  tm <- cfg$timing
+  if (any(tm$process %in% c("catch", "index", "composition") & tm$fraction != 0)) {
+    stage("stage_observation_timing", "Catch or observation timing other than the step start",
+          6, "data-driven timing")
+  }
+  if (any(!is.na(tm$fraction_end))) {
+    stage("stage_catch_interval", "Catch intervals (fraction_end)", 10, "continuous F")
+  }
+  sp <- tm[tm$process == "spawning", , drop = FALSE]
+  if (nrow(cfg$spawning) != 1L || cfg$spawning$output[1] != "spawning_potential" ||
+      cfg$spawning$share[1] != 1 || any(sp$fraction != 1) || nrow(cfg$recruitment) != 1L ||
+      cfg$recruitment$fraction != 1 || cfg$recruitment$delay != 0L ||
+      cfg$recruitment$deviations != "per_step") {
+    stage("stage_spawning", "Spawning or recruitment other than the legacy rows", 7,
+          "spawning and recruitment")
+  }
+  if (nrow(cfg$partitions) != 1L) {
+    stage("stage_sex", "More than one partition", "11a", "partitions")
+  }
+  if (any(cfg$versions$deviation != "none")) {
+    stage("stage_deviations", "Deviations on versions", 5, "deviations")
+  }
+  if (.opal_setting(cfg, "initial_state") != "equilibrium") {
+    stage("stage_initial_state", "An initial state other than equilibrium", 9,
+          "initial states")
+  }
+  if (nrow(cfg$data$compositions) && any(!is.na(cfg$data$compositions$sex))) {
+    stage("stage_sex", "Compositions by sex", "11a", "partitions")
+  }
+  invisible(TRUE)
+}
+
+# Positions, versions and the 0.2.0 indices of a configuration.
+.opal_adapter_context <- function(cfg) {
+  fleets <- cfg$data$fleets$fleet
+  indices <- unique(cfg$data$indices$index)
+  # An import keeps the source's index numbering (whatever order its rows
+  # are in), so the record's per-index values stay with their series.
+  recorded <- cfg$legacy$columns$index_order
+  if (!is.null(recorded) && all(indices %in% recorded)) indices <- recorded[recorded %in% indices]
+  cal <- cfg$calendar
+  dt <- .opal_setting(cfg, "dt")
+  versions <- cfg$versions
+  one_version <- function(quantity, target) {
+    v <- unique(.opal_version_lookup(cfg, quantity, target)$version)
+    if (length(v) != 1L) {
+      .opal_abort("stage_versions", sprintf(
+        "Several %s versions for '%s' are not available on this engine until stage %s (varying quantities); the configuration is kept and will run then.",
+        quantity, if (is.na(target)) "the population" else target,
+        if (grepl("^selectivity", quantity)) "5" else "8"))
+    }
+    v
+  }
+  form_of <- function(quantity, version) {
+    versions$form[versions$quantity == quantity & versions$version == version][1]
+  }
+  # Selectivity: the active component of each fleet.
+  sel_quantity <- sel_version <- sel_form <- character(length(fleets))
+  for (f in seq_along(fleets)) {
+    vl <- one_version("selectivity_length", fleets[f])
+    va <- one_version("selectivity_age", fleets[f])
+    fl <- form_of("selectivity_length", vl)
+    fa <- form_of("selectivity_age", va)
+    if (fl != "none" && fa != "none") {
+      .opal_abort("stage_versions", sprintf(
+        "Length and age selectivity both active for '%s' is not available on this engine until stage 5 (selectivity); the configuration is kept and will run then.",
+        fleets[f]))
+    }
+    if (fl == "none" && fa == "none") {
+      .opal_abort("setup_reference", sprintf(
+        "Fleet '%s' has neither length nor age selectivity (both forms \"none\").", fleets[f]))
+    }
+    active_age <- fl == "none"
+    sel_quantity[f] <- if (active_age) "selectivity_age" else "selectivity_length"
+    sel_version[f] <- if (active_age) va else vl
+    sel_form[f] <- if (active_age) fa else fl
+    if (!(sel_form[f] %in% .opal_legacy_sel_forms)) {
+      .opal_abort("setup_option", sprintf(
+        "Selectivity form '%s' of '%s' is not available on this engine.", sel_form[f], fleets[f]))
+    }
+  }
+  # Catchability: each index's versions, by step. Several versions of one
+  # index become separate 0.2.0 indices (gap U1): identical while the index
+  # observation terms are fixed and the weights equal.
+  splits <- list()
+  index_of_step <- list()
+  for (i in indices) {
+    lk <- .opal_version_lookup(cfg, "catchability", i)
+    vs <- unique(lk$version)
+    for (v in vs) {
+      if (form_of("catchability", v) != "estimated") {
+        .opal_abort("stage_catchability_form", sprintf(
+          "Catchability form '%s' of '%s' is not available on this engine until stage 8 (catchability); the configuration is kept and will run then.",
+          form_of("catchability", v), i))
+      }
+    }
+    splits[[i]] <- data.frame(index = rep(i, length(vs)), version = vs,
+                              stringsAsFactors = FALSE)
+    index_of_step[[i]] <- lk$version
+  }
+  split <- if (length(splits)) do.call(rbind, unname(splits)) else
+    data.frame(index = character(), version = character(), stringsAsFactors = FALSE)
+  row.names(split) <- NULL
+  pool <- .opal_default_pool
+  stock_version <- one_version("stock_recruit", cfg$spawning$pool[1])
+  base_version <- list()
+  for (q in unique(versions$quantity[!(versions$quantity %in%
+                                         c("selectivity_length", "selectivity_age",
+                                           "catchability", "stock_recruit"))])) {
+    base_version[[q]] <- one_version(q, NA_character_)
+  }
+  n_age <- .opal_setting(cfg, "n_age")
+  min_age <- .opal_setting(cfg, "min_age") / dt
+  km <- cfg$parameters[cfg$parameters$parameter == "growth_k_multiplier", , drop = FALSE]
+  k_mult_ages <- if (nrow(km)) sort(km$index) + min_age - 1L else NULL
+  list(fleets = fleets, n_fishery = length(fleets), indices = indices,
+       index_split = split, index_of_step = index_of_step,
+       sel_quantity = sel_quantity, sel_version = sel_version, sel_form = sel_form,
+       stock_version = stock_version, base_version = base_version,
+       cal = cal, dt = dt, n_year = nrow(cal), n_age = n_age, min_age = min_age,
+       k_mult_ages = k_mult_ages)
+}
+
+# The parameters table as the adapter reads it: 0.2.0 holds the composition
+# dispersion (log_lf_tau, log_wf_tau) for every fleet whenever there are
+# compositions of that type, so fleets without a row (multinomial, after
+# weights() removed it) get 1 (0 on the log scale), fixed, as get_map() does.
+.opal_adapter_parameter_table <- function(cfg, ctx) {
+  pt <- cfg$parameters
+  comps <- cfg$data$compositions
+  for (type in c("length", "weight")) {
+    parameter <- paste0(type, "_comp_theta")
+    has <- pt$parameter == parameter
+    if (!any(comps$type == type) && !any(has)) next
+    missing <- setdiff(ctx$fleets, pt$target[has])
+    if (!length(missing)) next
+    pt <- rbind(pt, .opal_parameter_rows("composition_dispersion", parameter,
+                                         rep(1, length(missing)), ctx$dt, target = missing,
+                                         origin = "preset"))
+  }
+  row.names(pt) <- NULL
+  pt
+}
+
+# The length of a parameter in the source's parameter list (the record's
+# layout), or NULL.
+.opal_legacy_recorded_length <- function(record, name) {
+  shape <- record$layout$parameters
+  if (is.null(shape)) return(NULL)
+  k <- match(name, shape$attributes$names)
+  if (is.na(k)) return(NULL)
+  as.integer(shape$children[[k]]$length)
+}
+
+# Parameter list, map, bounds, random effects and phases from the table.
+.opal_adapter_parameters <- function(cfg, ctx, record) {
+  pt <- .opal_adapter_parameter_table(cfg, ctx)
+  dt <- ctx$dt
+  if (any(pt$group != .opal_default_group)) {
+    .opal_abort("stage_sex", paste0(
+      "Parameters by partition group are not available on this engine until stage 11a ",
+      "(partitions); the configuration is kept and will run then."))
+  }
+  key <- function(quantity, parameter, version, target, index) {
+    paste(quantity, parameter, version, target, index, sep = "\r")
+  }
+  row_key <- key(pt$quantity, pt$parameter, pt$version, pt$target, pt$index)
+  engine <- .opal_parameter_spec$engine[match(unique(pt$parameter), .opal_parameter_spec$parameter)]
+  names_present <- intersect(.opal_legacy_parameter_order, engine)
+  # Without index observations there is no 0.2.0 index: rows of the
+  # per-index parameters (left from a removed series) are not written.
+  if (!nrow(ctx$index_split)) {
+    names_present <- setdiff(names_present, c("log_cpue_q", "cpue_creep", "log_cpue_tau",
+                                              "log_cpue_omega"))
+  }
+  order <- record$layout$parameters$attributes$names
+  if (!is.null(order) && setequal(order, names_present)) names_present <- order
+  n_index <- nrow(ctx$index_split)
+  size <- function(name) {
+    switch(name,
+           log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = n_index,
+           log_lf_tau = , log_wf_tau = , log_init_F_f = ctx$n_fishery,
+           rdev_y = ctx$n_year, init_rdev_a = ctx$n_age,
+           par_sel = ctx$n_fishery * 6L,
+           log_k_mult = length(ctx$k_mult_ages), 1L)
+  }
+  parameters <- map <- list()
+  lower <- upper <- list()
+  random <- character()
+  phase_list <- list()
+  # Labels of estimated rows without a share: fresh labels shared by every
+  # element the row serves (a mirrored version's slots, gap A1).
+  for (name in names_present) {
+    spec <- .opal_legacy_spec(name)
+    n <- size(name)
+    lay <- .opal_legacy_slots(name, n, ctx)
+    i <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), row_key)
+    if (anyNA(i)) {
+      j <- which(is.na(i))[1]
+      .opal_abort("setup_parameter_value", sprintf(
+        "Parameter '%s' (%s%s, element %d) is missing from the parameters table.",
+        spec$parameter, if (is.na(lay$version[j])) "" else paste0("version '", lay$version[j], "'"),
+        if (is.na(lay$target[j])) "" else paste0("target '", lay$target[j], "'"), lay$index[j]))
+    }
+    r <- pt[i, , drop = FALSE]
+    value <- .opal_parameter_to_engine(r$init, spec$parameter, dt)
+    if (name == "par_sel") value <- matrix(value, ctx$n_fishery, 6L)
+    parameters[[name]] <- value
+    # Map: share labels, fresh labels per row, NA when fixed.
+    label <- ifelse(r$estimate, r$share, NA_character_)
+    fresh <- r$estimate & is.na(r$share)
+    if (any(!r$estimate) || any(!is.na(r$share)) || anyDuplicated(i[r$estimate])) {
+      used <- unique(label[!is.na(label)])
+      whole <- suppressWarnings(as.numeric(used))
+      next_label <- max(c(0, whole[is.finite(whole) & whole == round(whole)]))
+      ids <- unique(i[fresh])
+      new <- as.character(next_label + seq_along(ids))
+      label[fresh] <- new[match(i[fresh], ids)]
+      levels <- unique(label[!is.na(label)])
+      recorded <- record$levels[[name]]
+      if (!is.null(recorded) && setequal(recorded, levels)) {
+        levels <- recorded
+      } else {
+        num <- suppressWarnings(as.numeric(levels))
+        if (length(levels) && all(is.finite(num) & num == round(num))) levels <- levels[order(num)]
+      }
+      map[[name]] <- factor(label, levels = levels)
+    }
+    # A per-index parameter the source recycled from one value is written as
+    # one value again while every index's row is the same element (one
+    # share, or all fixed, with equal values and priors): the same objective,
+    # and its prior counted once, as in the source.
+    if (spec$quantity[[1]][1] %in% c("catchability", "index_observation") && n > 1L &&
+        identical(.opal_legacy_recorded_length(record, name), 1L) &&
+        length(unique(label)) == 1L && (!is.na(label[1]) || length(unique(value)) == 1L) &&
+        nrow(unique(r[c("prior", "prior_par1", "prior_par2", "prior_lambda", "lower",
+                        "upper")])) == 1L) {
+      # Rows of one estimated element are one value: the first row's (a
+      # shared element has one start, as RTMB would otherwise average them).
+      parameters[[name]] <- value[1]
+      r <- r[1, , drop = FALSE]
+      label <- label[1]
+      n <- 1L
+      if (!is.null(map[[name]])) {
+        map[[name]] <- if (is.na(label) || !is.null(record$levels[[name]])) {
+          factor(label, levels = levels(map[[name]]))
+        } else NULL
+      }
+    }
+    # Bounds per active (fixed-effect) element, engine scale: opal_obj()'s
+    # bounds cover obj$par, which holds no random effects.
+    lo <- .opal_parameter_to_engine(r$lower, spec$parameter, dt)
+    hi <- .opal_parameter_to_engine(r$upper, spec$parameter, dt)
+    act <- if (is.null(map[[name]])) seq_len(n) else
+      match(levels(map[[name]]), as.character(map[[name]]))
+    if (!any(r$random)) {
+      lower[[name]] <- lo[act]
+      upper[[name]] <- hi[act]
+    } else if (any(lo != spec$engine_lower | hi != spec$engine_upper)) {
+      .opal_inform("setup_legacy_random_bounds", sprintf(
+        "Bounds of '%s' are not used: it is a random effect, and the engine bounds fixed effects only.",
+        spec$parameter))
+    }
+    if (any(r$random)) {
+      if (!all(r$random[r$estimate])) {
+        .opal_abort("stage_random_effects", sprintf(
+          "Random effects on some elements of '%s' only are not available on this engine (not scheduled; 0.2.0 integrates out whole parameters); the configuration is kept.",
+          spec$parameter))
+      }
+      random <- c(random, name)
+    }
+    if (any(!is.na(r$phase) & r$phase > 1L)) {
+      ph <- ifelse(!r$estimate, NA_integer_, ifelse(is.na(r$phase), 1L, r$phase))
+      phase_list[[name]] <- if (name == "par_sel") matrix(ph, ctx$n_fishery, 6L) else ph
+    }
+  }
+  # Bounds: NULL (get_bounds()) when every active bound is 0.2.0's.
+  default <- TRUE
+  for (name in names(lower)) {
+    spec <- .opal_legacy_spec(name)
+    if (any(lower[[name]] != spec$engine_lower) || any(upper[[name]] != spec$engine_upper)) {
+      default <- FALSE
+    }
+  }
+  bounds <- if (default) NULL else
+    data.frame(lower = unlist(lower, use.names = FALSE), upper = unlist(upper, use.names = FALSE))
+  phases <- NULL
+  if (nrow(cfg$phases)) {
+    ph <- cfg$phases
+    phases <- lapply(sort(unique(ph$phase)), function(k) {
+      rows <- ph[ph$phase == k, , drop = FALSE]
+      out <- list()
+      for (name in unique(.opal_parameter_spec$engine[match(rows$parameter,
+                                                             .opal_parameter_spec$parameter)])) {
+        if (is.null(map[[name]]) && is.null(parameters[[name]])) next
+        spec <- .opal_legacy_spec(name)
+        # The written parameter's length (a recycled per-index value written
+        # as one value has one phase entry).
+        n <- length(parameters[[name]])
+        lay <- .opal_legacy_slots(name, n, ctx)
+        rk <- key(rows$quantity, rows$parameter, rows$version, rows$target, rows$index)
+        j <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), rk)
+        free <- ifelse(is.na(j), TRUE, rows$free[j])
+        if (!is.null(map[[name]])) free[is.na(map[[name]])] <- NA
+        out[[name]] <- free
+      }
+      out
+    })
+  } else if (length(phase_list)) {
+    phases <- phase_list
+  }
+  list(parameters = parameters, map = map, bounds = bounds, random = random,
+       phases = phases, k_mult_ages = ctx$k_mult_ages)
+}
+
+# The 0.2.0 data list from the tables.
+.opal_adapter_data <- function(cfg, ctx, pars, compositions = TRUE) {
+  dt <- ctx$dt
+  cal <- ctx$cal
+  s <- function(name) .opal_setting(cfg, name)
+  pt <- cfg$parameters
+  fleets <- ctx$fleets
+  n_year <- nrow(cal)
+  data <- list()
+  min_age <- ctx$min_age
+  data$age_a <- seq(min_age, by = 1, length.out = ctx$n_age)
+  data$n_age <- ctx$n_age
+  data$min_age <- min_age
+  data$n_season <- 1
+  data$n_fishery <- length(fleets)
+  data$n_year <- n_year
+  data$first_yr <- 1
+  data$last_yr <- data$first_yr + n_year - 1
+  data$years <- seq_len(n_year)
+  data$first_yr_catch <- s("first_catch_step") + data$first_yr - 1
+  data$len_bin_start <- s("length_bin_start")
+  data$len_bin_width <- s("length_bin_width")
+  data$n_len <- s("length_bin_count")
+  # Catch per step and fleet (fraction 0), converted to the model's units.
+  units <- cfg$data$fleets$units
+  code <- rep(1, length(fleets))
+  code[!is.na(units) & (units == "numbers" |
+                          vapply(units, function(u) !is.na(u) && !(u %in% c("weight", "numbers")) &&
+                                   .opal_unit_dimension(u) == "count", logical(1)))] <- 2
+  data$catch_units_f <- code
+  catch <- .opal_catch_steps(cfg)
+  c3 <- array(0, c(n_year, 1L, length(fleets)))
+  if (nrow(catch)) {
+    f <- match(catch$fleet, fleets)
+    value <- catch$value
+    for (k in which(!is.na(units[f]) & !(units[f] %in% c("weight", "numbers")))) {
+      u <- units[f[k]]
+      value[k] <- if (.opal_unit_dimension(u) == "mass") {
+        .opal_unit_to_biomass(value[k], u, s("mass_units"), s("count_units"))
+      } else .opal_unit_convert(value[k], u, s("count_units"))
+    }
+    for (k in seq_along(value)) c3[catch$step[k], 1L, f[k]] <- c3[catch$step[k], 1L, f[k]] + value[k]
+  }
+  data$catch_obs_ysf <- c3
+  # Indices.
+  lik <- cfg$likelihood
+  idx_rows <- lik[lik$component == "index", , drop = FALSE]
+  data$cpue_switch <- if (any(idx_rows$use) && nrow(cfg$data$indices)) 1 else 0
+  data$n_index <- nrow(ctx$index_split)
+  data$cpue_data <- .opal_adapter_cpue(cfg, ctx)
+  # Biology and growth from the parameters table.
+  field <- function(name) {
+    spec <- .opal_legacy_spec(name)
+    r <- pt[pt$parameter == spec$parameter, , drop = FALSE]
+    # The version version_map selects (an unused version is not read).
+    version <- ctx$base_version[[spec$quantity[[1]][1]]]
+    if (!is.null(version)) r <- r[!is.na(r$version) & r$version == version, , drop = FALSE]
+    if (!nrow(r)) return(NULL)
+    r <- r[order(r$index), , drop = FALSE]
+    .opal_parameter_to_engine(r$init, spec$parameter, dt)
+  }
+  for (name in .opal_legacy_data_fields) {
+    v <- field(name)
+    if (!is.null(v)) data[[name]] <- v
+  }
+  if (!is.null(pars$k_mult_ages)) data$k_mult_ages <- as.integer(pars$k_mult_ages)
+  if (s("growth_plus_group") == "ss3_approximation") data$growth_plus_group_adjust <- TRUE
+  versions <- cfg$versions
+  growth <- ctx$base_version$growth
+  if (!is.null(growth)) {
+    form <- versions$form[versions$quantity == "growth" & versions$version == growth][1]
+    if (form != "von_bertalanffy") {
+      data$growth_model <- names(.opal_legacy_growth_forms)[.opal_legacy_growth_forms == form]
+    }
+  }
+  gv <- ctx$base_version$growth_variability
+  if (!is.null(gv)) {
+    form <- versions$form[versions$quantity == "growth_variability" & versions$version == gv][1]
+    if (form != "cv") data$growth_sd_model <- form
+  }
+  data$sel_type_f <- match(ctx$sel_form, .opal_legacy_sel_forms)
+  if (any(ctx$sel_quantity == "selectivity_age")) {
+    data$sel_basis_f <- ifelse(ctx$sel_quantity == "selectivity_age", 2L, 1L)
+  }
+  data$priors <- .opal_adapter_priors(cfg, ctx, pars)
+  data <- .opal_adapter_lambdas(data, cfg, ctx)
+  # Weight grid (legacy preset).
+  if (!is.null(s("weight_bin_start"))) {
+    data$wt_bin_start <- s("weight_bin_start")
+    data$wt_bin_width <- s("weight_bin_width")
+    data$n_wt <- s("weight_bin_count")
+  }
+  if (compositions) data <- .opal_adapter_compositions(data, cfg, ctx)
+  if (is.null(data$len_lower)) {
+    lower <- data$len_bin_start + (seq_len(data$n_len) - 1) * data$len_bin_width
+    data$len_lower <- lower
+    data$len_upper <- lower + data$len_bin_width
+    data$len_mid <- lower + data$len_bin_width / 2
+  }
+  data
+}
+
+# cpue_data rows: one per index row, ordered by 0.2.0 index and then time.
+.opal_adapter_cpue <- function(cfg, ctx) {
+  ind <- cfg$data$indices
+  empty <- data.frame(year = numeric(), month = numeric(), ts = integer(),
+                      fishery = integer(), index = integer(), metric = character(),
+                      units = numeric(), value = numeric(), se = numeric())
+  if (!nrow(ind)) return(empty)
+  tm <- cfg$timing[cfg$timing$process == "index", , drop = FALSE]
+  key <- function(target, x) paste(target, x$year, x$month, x$season, sep = "\r")
+  step <- tm$step[match(key(ind$index, ind), key(tm$target, tm))]
+  keep <- !is.na(step)
+  ind <- ind[keep, , drop = FALSE]
+  step <- step[keep]
+  split <- ctx$index_split
+  version <- vapply(seq_len(nrow(ind)), function(k) ctx$index_of_step[[ind$index[k]]][step[k]],
+                    character(1))
+  pos <- match(paste(ind$index, version), paste(split$index, split$version))
+  t <- cfg$calendar$t_start[step]
+  o <- order(pos, step, t)
+  ind <- ind[o, , drop = FALSE]
+  units <- ind$units
+  is_mass <- units == "weight" | vapply(units, function(u) !(u %in% c("weight", "numbers")) &&
+                                         .opal_unit_dimension(u) == "mass", logical(1))
+  out <- data.frame(year = as.numeric(cfg$calendar$year[step[o]]),
+                    month = as.numeric(ind$month), ts = as.integer(step[o]),
+                    fishery = match(ind$fleet, ctx$fleets), index = as.integer(pos[o]),
+                    metric = rep("cpue", nrow(ind)), units = ifelse(is_mass, 1, 2),
+                    value = ind$value, se = ind$sd_log, stringsAsFactors = FALSE)
+  # An import keeps the source's row order while the index rows are
+  # unchanged: creep counts rows in that order.
+  rec <- cfg$legacy$columns
+  keys <- paste(ind$index, step[o], sep = "\r")
+  if (!is.null(rec$cpue_keys) && identical(rec$cpue_hash, .opal_legacy_hash_cpue(cfg)) &&
+      length(rec$cpue_keys) == length(keys) && !anyDuplicated(keys) &&
+      setequal(rec$cpue_keys, keys)) {
+    out <- out[match(rec$cpue_keys, keys), , drop = FALSE]
+    row.names(out) <- NULL
+  }
+  # Creep counts rows of a 0.2.0 index: splitting a series changes it.
+  pt <- cfg$parameters
+  creep <- pt[pt$parameter == "index_creep", , drop = FALSE]
+  for (i in unique(split$index[duplicated(split$index)])) {
+    r <- creep[creep$target == i, , drop = FALSE]
+    if (any(r$estimate | r$init != 0)) {
+      .opal_abort("stage_versions", sprintf(
+        "Index creep with several catchability versions of '%s' is not available on this engine until stage 8 (varying quantities); the configuration is kept and will run then.",
+        i))
+    }
+  }
+  out
+}
+
+# 0.2.0 prior entries from the prior columns: one per parameter with a prior,
+# in parameter-list order, `index` its position in the list.
+.opal_adapter_priors <- function(cfg, ctx, pars) {
+  pt <- .opal_adapter_parameter_table(cfg, ctx)
+  out <- list()
+  dt <- ctx$dt
+  key <- function(quantity, parameter, version, target, index) {
+    paste(quantity, parameter, version, target, index, sep = "\r")
+  }
+  row_key <- key(pt$quantity, pt$parameter, pt$version, pt$target, pt$index)
+  for (k in seq_along(pars$parameters)) {
+    name <- names(pars$parameters)[k]
+    spec <- .opal_legacy_spec(name)
+    value <- pars$parameters[[name]]
+    lay <- .opal_legacy_slots(name, length(value), ctx)
+    r <- pt[match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index),
+                  row_key), , drop = FALSE]
+    if (all(r$prior == "none")) next
+    # 0.2.0 takes one prior type per parameter. Elements without a prior
+    # (e.g. a fleet whose selectivity form() reset) get the type with weight
+    # 0, at the first prior element's parameters (a placeholder valid for it).
+    has <- r$prior != "none"
+    types <- unique(r$prior[has])
+    if (length(types) != 1L) {
+      .opal_abort("setup_prior", sprintf(
+        "Prior on '%s' is %s with different types across its elements; this engine takes one prior type per parameter.",
+        spec$parameter, .opal_enumerate(types)))
+    }
+    first <- which(has)[1]
+    par1_table <- ifelse(has, r$prior_par1, r$prior_par1[first])
+    par2_table <- ifelse(has, r$prior_par2, r$prior_par2[first])
+    lambda <- ifelse(has, r$prior_lambda, 0)
+    conv <- .opal_prior_to_engine(types, par1_table, par2_table, spec$parameter, dt)
+    if (is.null(conv)) {
+      .opal_abort("setup_prior", sprintf(
+        "Prior on '%s' is %s with no form on its estimation scale.", spec$parameter, types))
+    }
+    par1 <- conv$par1
+    if (is.matrix(value)) par1 <- matrix(par1, nrow(value), ncol(value))
+    par2 <- if (length(unique(conv$par2)) == 1L) conv$par2[1] else conv$par2
+    entry <- list(type = conv$type, par1 = par1, par2 = par2, index = k)
+    if (any(lambda != 1)) {
+      entry$lambda <- if (length(unique(lambda)) == 1L) lambda[1] else lambda
+    }
+    out[[name]] <- entry
+  }
+  out
+}
+
+# Likelihood weights to 0.2.0's lambdas; written only when one is not 1.
+.opal_adapter_lambdas <- function(data, cfg, ctx) {
+  lik <- cfg$likelihood
+  lambda <- function(component, targets = NULL) {
+    r <- lik[lik$component == component, , drop = FALSE]
+    if (is.null(targets)) {
+      # A scalar term: its weight, 0 when it is not used.
+      if (!nrow(r)) return(1)
+      return(if (isTRUE(r$use[1])) r$lambda[1] else 0)
+    }
+    v <- r$lambda[match(targets, r$target)]
+    v[is.na(v)] <- 1
+    v
+  }
+  split <- ctx$index_split
+  cpue <- if (nrow(split)) lambda("index", split$index) else 1
+  idx <- lik[lik$component == "index", , drop = FALSE]
+  if (any(idx$use) && any(!idx$use)) {
+    cpue[split$index %in% idx$target[!idx$use]] <- 0
+  }
+  out <- list(cpue = cpue, lf = lambda("length_composition", ctx$fleets),
+              wf = lambda("weight_composition", ctx$fleets), rec = lambda("recruitment"),
+              init_rec = lambda("initial_recruitment"), prior = lambda("prior"),
+              penalty = lambda("penalty"))
+  pmo <- .opal_setting(cfg, "prior_mapped_only")
+  if (any(unlist(out) != 1) || isTRUE(pmo)) {
+    if (isTRUE(pmo)) out$prior_mapped_only <- TRUE
+    data$lambdas <- out
+  }
+  data
+}
+
+# Compositions through prep_lf_data() and prep_wf_data() (CONFIG-SPEC 8.3).
+.opal_adapter_compositions <- function(data, cfg, ctx) {
+  comps <- cfg$data$compositions
+  lik <- cfg$likelihood
+  tm <- cfg$timing[cfg$timing$process == "composition", , drop = FALSE]
+  fleets <- ctx$fleets
+  removal <- rep(0L, length(fleets))
+  has_rows <- active <- list()
+  for (type in c("length", "weight")) {
+    prefix <- if (type == "length") "lf" else "wf"
+    component <- paste0(type, "_composition")
+    d <- comps[comps$type == type, , drop = FALSE]
+    if (!nrow(d)) next
+    if (type == "weight" && is.null(data$wt_bin_start)) {
+      .opal_abort("setup_bins", paste0(
+        "Weight compositions need the weight grid settings (weight_bin_start, ",
+        "weight_bin_width, weight_bin_count) on this engine."))
+    }
+    r <- lik[lik$component == component, , drop = FALSE]
+    key <- function(target, x) paste(target, x$year, x$month, x$season, sep = "\r")
+    step <- tm$step[match(key(d$fleet, d), key(tm$target, tm))]
+    d <- d[!is.na(step), , drop = FALSE]
+    step <- step[!is.na(step)]
+    fishery <- match(d$fleet, fleets)
+    used <- r$use[match(fleets, r$target)]
+    used[is.na(used)] <- TRUE
+    has_rows[[type]] <- unique(fishery)
+    # Edges in the model's units.
+    lower <- d$bin_lower
+    upper <- d$bin_upper
+    bu <- d$bin_units %||% rep(NA_character_, nrow(d))
+    target_units <- if (type == "length") .opal_setting(cfg, "length_units") else
+      .opal_setting(cfg, "mass_units")
+    for (k in which(!is.na(bu))) {
+      lower[k] <- .opal_unit_convert(lower[k], bu[k], target_units)
+      upper[k] <- .opal_unit_convert(upper[k], bu[k], target_units)
+    }
+    long <- data.frame(fishery = fishery, year = step, month = rep(1, nrow(d)), ts = step,
+                       bin_lower = lower, bin_upper = upper, count = d$count)
+    sample <- paste(fishery, step, sep = "\r")
+    o <- order(fishery, step, lower)
+    long <- long[o, , drop = FALSE]
+    dist <- unique(r$distribution[r$use])
+    if (length(dist) > 1L) {
+      .opal_abort("setup_likelihood", sprintf(
+        "Likelihood for %s of '%s': one distribution per composition component on this engine.",
+        component, r$target[1]))
+    }
+    switch_value <- if (length(dist)) match(dist[1], .opal_legacy_distributions) else 0L
+    active[[type]] <- switch_value > 0L
+    # A fleet unused here but used in the other component is left out.
+    other_component <- lik[lik$component == setdiff(c("length_composition",
+                                                       "weight_composition"), component), ,
+                           drop = FALSE]
+    other <- intersect(r$target[!r$use], other_component$target[other_component$use])
+    width <- if (type == "length") data$len_bin_width else data$wt_bin_width
+    n_bin <- if (type == "length") data$n_len else data$n_wt
+    start <- if (type == "length") data$len_bin_start else data$wt_bin_start
+    lower_grid <- start + (seq_len(n_bin) - 1) * width
+    bin_of <- function(size, default) {
+      v <- rep(default, length(fleets))
+      i <- match(r$target, fleets)
+      x <- size
+      k <- !is.na(x)
+      v[i[k]] <- as.integer(round((x[k] - start) / width)) + 1L
+      v
+    }
+    var_adjust <- rep(1, length(fleets))
+    var_adjust[match(r$target, fleets)] <- r$var_adjust
+    # One cap per component on this engine; NA (no cap) counts as a value.
+    cap <- unique(r$n_cap)
+    add <- unique(r$add_to_comp)
+    tails <- unique(r$tails)
+    if (length(add) > 1L || length(tails) > 1L || length(cap) > 1L) {
+      .opal_abort("setup_likelihood", sprintf(
+        "Likelihood for %s of '%s': add_to_comp, n_cap and tails take one value per composition component on this engine.",
+        component, r$target[1]))
+    }
+    args <- list(data, long,
+                 switch_value, bin_of(r$min_size, 1L), bin_of(r$max_size, n_bin),
+                 var_adjust, if (length(cap) == 1L && !is.na(cap)) cap else NULL, add, NULL,
+                 tails)
+    names(args) <- c("data", paste0(prefix, c("_wide", "_switch", "_minbin", "_maxbin",
+                                               "_var_adjust", "_cap", "_addtocomp",
+                                               "_upper_edge", "_tails")))
+    partial_keep <- setdiff(seq_along(fleets), match(other, fleets))
+    if (length(other)) args[[paste0(prefix, "_keep_fisheries")]] <- partial_keep
+    tol <- .opal_setting(cfg, if (type == "length") "length_edge_tol" else "weight_edge_tol")
+    if (!is.null(tol)) args[[paste0(prefix, "_edge_tol")]] <- tol
+    if (type == "length") {
+      args$lf_allow_misaligned <- !isTRUE(.opal_setting(cfg, "composition_require_aligned"))
+      data <- do.call(prep_lf_data, args)
+    } else {
+      data <- do.call(prep_wf_data, args)
+    }
+  }
+  # removal_switch_f: 1 for a fleet whose every composition component with
+  # data is unused.
+  if (!is.null(data$removal_switch_f) || length(has_rows)) {
+    for (f in seq_along(fleets)) {
+      comps_f <- lik[lik$target %in% fleets[f] &
+                       lik$component %in% c("length_composition", "weight_composition"), ,
+                     drop = FALSE]
+      with_data <- vapply(comps_f$component, function(cpt) {
+        type <- sub("_composition", "", cpt)
+        f %in% has_rows[[type]] && isTRUE(active[[type]])
+      }, logical(1))
+      if (length(with_data) && any(with_data) && all(!comps_f$use[with_data])) removal[f] <- 1L
+    }
+    data$removal_switch_f <- removal
+  }
+  data
+}
+
+#' Starting values from a fit
+#'
+#' `init_from()` writes the estimates of a fitted model into the `init`
+#' column of a configuration's parameters table, so a model can be refitted
+#' from them or changed and refitted (for example, after adding a version of
+#' catchability). Rows the fit does not estimate keep their values.
+#'
+#' @param cfg An [opal_config()] object.
+#' @param fit The fitted model: an [opal_obj()] with a fit (its fitted
+#'   parameter list, `fit$parameters`, is used), or a 0.2.0 parameter list on
+#'   the engine scale (as `obj$env$parList()` returns it).
+#' @details Call `init_from()` before changing the structure the fit was
+#'   made with (for example, before adding catchability or selectivity
+#'   versions with [vary()]): elements are placed as the fit's model places
+#'   them, so versions added afterwards keep their own `init` (new versions
+#'   copy the values of the version they come from).
+#'
+#'   The list form is the one of opal 0.2.0's engine, keyed by its
+#'   parameter names (`log_B0`, `par_sel`, ...). A form keyed by the
+#'   parameters table's columns follows with the stage 1b engine, whose
+#'   parameters have no 0.2.0 names.
+#' @return `cfg` with `init` updated (and `origin` `"user"` on changed rows).
+#' @seealso [opal_from_legacy()], [opal_config_parameters]
+#' @examples
+#' inputs <- opaka_quickstart_inputs()
+#' cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1),
+#'                         inputs$parameters, inputs$map)
+#' start <- inputs$parameters
+#' start$log_B0 <- 9.5
+#' cfg <- init_from(cfg, start)
+#' cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
+#' @export
+init_from <- function(cfg, fit) {
+  if (!inherits(cfg, "opal_config")) {
+    .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
+  }
+  values <- if (inherits(fit, "opal_obj")) .opal_init_parameter_list(fit) else fit
+  if (!is.list(values) || is.null(names(values))) {
+    .opal_abort("legacy_argument",
+                "init_from(): `fit` must be an opal_obj with a fit, or a named parameter list.")
+  }
+  ctx <- .opal_adapter_context(cfg)
+  pt <- cfg$parameters
+  key <- function(quantity, parameter, version, target, index) {
+    paste(quantity, parameter, version, target, index, sep = "\r")
+  }
+  row_key <- key(pt$quantity, pt$parameter, pt$version, pt$target, pt$index)
+  unknown <- setdiff(names(values), .opal_legacy_parameter_order)
+  if (length(unknown)) {
+    .opal_abort("legacy_argument", sprintf("init_from(): unknown parameter(s) %s.",
+                                           paste(unknown, collapse = ", ")))
+  }
+  for (name in names(values)) {
+    spec <- .opal_legacy_spec(name)
+    value <- as.vector(values[[name]])
+    # One value recycled over the indices goes to every index (the import's
+    # rule).
+    value <- rep_len(value, .opal_legacy_count(name, value, ctx))
+    lay <- .opal_legacy_slots(name, length(value), ctx)
+    i <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), row_key)
+    keep <- !is.na(i) & !duplicated(i)
+    new <- .opal_parameter_from_engine(value[keep], spec$parameter, ctx$dt)
+    changed <- !identical(pt$init[i[keep]], new)
+    rows <- i[keep][pt$init[i[keep]] != new | is.na(pt$init[i[keep]])]
+    pt$init[i[keep]] <- new
+    if (changed) pt$origin[rows] <- "user"
+  }
+  cfg$parameters <- pt
+  cfg
+}
+
+# The full parameter list (engine scale) at an opal_obj's fit, as the fit
+# stores it (`fit$parameters`, from `obj$env$parList(opt$par)`).
+.opal_init_parameter_list <- function(x) {
+  if (is.null(x$fit$parameters)) {
+    .opal_abort("legacy_argument", "init_from(): the opal_obj has no fit; fit it first.")
+  }
+  x$fit$parameters
+}

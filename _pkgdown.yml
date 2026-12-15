@@ -140,6 +140,8 @@ reference:
       - opal_config_parameters
       - opal_config_likelihood
       - summary.opal_config
+      - opal_from_legacy
+      - init_from
   - title: Configuration verbs
     desc: Functions that write rows of the configuration tables; each equals a direct edit of the tables.
     contents:

@@ -883,7 +883,16 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   if (!is.null(lower)) p$lower[i] <- lower
   if (!is.null(upper)) p$upper[i] <- upper
   if (!is.null(estimate)) p$estimate[i] <- estimate
-  if (!is.null(phase)) p$phase[i] <- phase
+  if (!is.null(phase)) {
+    p$phase[i] <- phase
+    # The explicit phases table replaces the phase column when it has rows
+    # (CONFIG-SPEC 5.14), e.g. after opal_from_legacy() of explicit phases.
+    if (nrow(cfg$phases)) {
+      .opal_inform("verb_phase_table", sprintf(
+        "%s(): `phase` written, but `cfg$phases` has rows and replaces the phase column; edit `cfg$phases` (or empty it) for the phases to change.",
+        verb))
+    }
+  }
   if (any(p$lower[i] > p$upper[i])) .opal_verb_value(verb, "lower", "at most upper")
   p$origin[i] <- "user"
   cfg$parameters <- p

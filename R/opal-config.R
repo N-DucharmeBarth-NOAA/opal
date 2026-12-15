@@ -186,8 +186,10 @@
 #'   uses the method this version of the engine runs (`"harvest_rate"`), with
 #'   a message.
 #' @param preset `"default"` or `"legacy"` (opal 0.2.0's structure), recorded
-#'   as the `preset` setting. In this version both write the same tables
-#'   otherwise.
+#'   as the `preset` setting. In this version both write the same tables,
+#'   except that rows written as defaults have `origin` `"preset"` under the
+#'   legacy preset. [opal_from_legacy()] imports an opal 0.2.0 model with
+#'   this preset.
 #' @param biology Reserved for the biological inputs of a new stock; must be
 #'   `NULL` in this version.
 #' @param year_start_month Month (1-12) in which a model year starts.
@@ -200,7 +202,7 @@
 #'   `partitions`, `partition_groups`, `timing`, `versions`, `version_map`,
 #'   `recruitment`, `spawning`, `parameters`, `likelihood`, `outputs` and
 #'   `phases`, each a data frame (except `data`).
-#' @seealso [opal_data()], [opal_config_parameters], [opal_config_likelihood]
+#' @seealso [opal_data()], [opal_config_parameters], [opal_config_likelihood], [opal_from_legacy()]
 #' @examples
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
@@ -276,6 +278,13 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   tables$timing <- rbind(timing, structure_tables$timing)
   tables[names(structure_tables$tables)] <- structure_tables$tables
   tables[c("parameters", "likelihood", "phases")] <- .opal_config_parameter_tables(data, calendar)
+  # Under the legacy preset, rows opal_config() writes as defaults are the
+  # preset's (origin "preset"); rows set by the data keep "data" (#242).
+  if (preset == "legacy") {
+    for (table in c("timing", "parameters", "likelihood")) {
+      tables[[table]]$origin[tables[[table]]$origin == "default"] <- "preset"
+    }
+  }
   structure(c(list(data = data), tables), class = c("opal_config", "list"))
 }
 

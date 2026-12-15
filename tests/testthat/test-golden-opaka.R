@@ -60,3 +60,21 @@ test_that("bundled opaka quickstart fit is compatible and reproduces its objecti
   expect_true(opal_fit_compatibility(fit)$compatible)
   expect_identical(names(fit$fit$opt$par), names(opaka_obj()$par))
 })
+
+test_that("the golden model built through opal_from_legacy() and the adapter matches the reference", {
+  skip_on_cran()
+  inputs <- opaka_inputs()
+  cfg <- opal_from_legacy(inputs$data, list(first_year = 1949, dt = 1), inputs$parameters,
+                          inputs$map)
+  adapted <- .opal_adapter(cfg)
+  expect_identical(adapted[c("data", "parameters", "map")], inputs[c("data", "parameters", "map")])
+  obj <- opaka_obj(data = adapted$data, parameters = adapted$parameters, map = adapted$map)
+  direct <- opaka_obj()
+  ref <- readRDS(ref_path)
+  for (point in c("start", "mle")) {
+    par <- ref[[point]]$par
+    expect_identical(obj$fn(par), direct$fn(par))
+    expect_identical(obj$gr(par), direct$gr(par))
+    expect_equal(obj$fn(par), ref[[point]]$nll, tolerance = reference_tolerance())
+  }
+})
