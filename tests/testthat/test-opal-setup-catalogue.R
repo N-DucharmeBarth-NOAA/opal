@@ -29,9 +29,24 @@ setup_catalogue_elsewhere <- c(
   setup_version_overlap = "test-opal-structure.R",
   setup_legacy_random_bounds = "test-opal-legacy.R")
 
+# The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
+# run the tests from the installed package), else the checkout the tests run
+# from. dev/ is build-ignored, so neither exists in a built package alone.
+source_root <- function() {
+  root <- Sys.getenv("OPAL_SOURCE_ROOT")
+  if (nzchar(root)) {
+    if (!file.exists(file.path(root, "dev", "CONFIG-SPEC.md"))) {
+      stop("OPAL_SOURCE_ROOT is set but holds no dev/CONFIG-SPEC.md: ", root)
+    }
+    return(root)
+  }
+  root <- test_path("..", "..")
+  if (file.exists(file.path(root, "dev", "CONFIG-SPEC.md"))) root else NULL
+}
+
 spec_path <- function() {
-  p <- test_path("..", "..", "dev", "CONFIG-SPEC.md")
-  if (file.exists(p)) p else NULL
+  root <- source_root()
+  if (is.null(root)) NULL else file.path(root, "dev", "CONFIG-SPEC.md")
 }
 
 # The ids of the rows of a section's tables: the first cell, `id` in
@@ -61,10 +76,26 @@ test_that("every section 9.4 and 9.5 id is tested, and every one tested is in th
   expect_identical(setdiff(setup_catalogue_tested, c(spec, added)), character())
 })
 
+test_that("every id listed as tested is asserted by class in its test file", {
+  # An id counts as tested only when a test names it (expect_setup_error(),
+  # expect_setup_message() or a class "opal_<id>"), so a test that stops on
+  # another id cannot pass for it.
+  files <- c(setup_catalogue_elsewhere,
+             stats::setNames(rep("test-opal-setup.R", length(setup_catalogue_tested)),
+                             setup_catalogue_tested))
+  files <- files[!duplicated(names(files))]
+  text <- lapply(unique(files), function(f) readLines(test_path(f), warn = FALSE))
+  names(text) <- unique(files)
+  asserted <- vapply(names(files), function(id) {
+    any(grepl(sprintf("\"(opal_)?%s\"", id), text[[files[[id]]]]))
+  }, logical(1))
+  expect_identical(names(files)[!asserted], character())
+})
+
 test_that("every setup_ and stage_ id the package raises is in the catalogue", {
   path <- spec_path()
   skip_if(is.null(path), "dev/CONFIG-SPEC.md is not in this tree (built package)")
-  r_dir <- test_path("..", "..", "R")
+  r_dir <- file.path(source_root(), "R")
   skip_if(!dir.exists(r_dir), "R/ sources are not in this tree")
   code <- unlist(lapply(list.files(r_dir, "\\.R$", full.names = TRUE), readLines, warn = FALSE))
   raised <- unique(unlist(regmatches(code, gregexpr("\"(setup|stage)_[a-z_]+\"", code))))

@@ -85,15 +85,15 @@
       shares = e("recruitment_share", NA, stage = "11b", title = "areas", id = "stage_area")),
     # Reservation R10: ageing error, mapped to the fleets whose age data use it.
     ageing_error = list(
-      normal = e(c("ageing_error_bias", "ageing_error_sd"), NA, stage = "after April",
+      normal = e(c("ageing_error_bias", "ageing_error_sd"), NA, stage = "not scheduled",
                  title = "age data", id = "stage_age_data")),
     # Reservation R13: retention and discard mortality, per fleet.
     retention = list(
       none = e(),
-      logistic = e(c("retention", "retention_asymptote"), NA, stage = "after April",
+      logistic = e(c("retention", "retention_asymptote"), NA, stage = "not scheduled",
                    title = "retention and discards", id = "stage_retention")),
     discard_mortality = list(
-      vector = e("discard_mortality", NA, stage = "after April",
+      vector = e("discard_mortality", NA, stage = "not scheduled",
                  title = "retention and discards", id = "stage_retention")))
 })
 
@@ -132,36 +132,36 @@
     selectivity_constant_above = spline(),
     selectivity_scale = r(sel, "none", "stage_sex", "11a", "partitions"),
     recruitment_share = r("recruitment_distribution", "logit", "stage_area", "11b", "areas"),
-    ageing_error_bias = r("ageing_error", "none", "stage_age_data", "after April",
+    ageing_error_bias = r("ageing_error", "none", "stage_age_data", "not scheduled",
                           "age data"),
-    ageing_error_sd = r("ageing_error", "log", "stage_age_data", "after April", "age data"),
-    retention = r("retention", "none", "stage_retention", "after April",
+    ageing_error_sd = r("ageing_error", "log", "stage_age_data", "not scheduled", "age data"),
+    retention = r("retention", "none", "stage_retention", "not scheduled",
                   "retention and discards"),
-    retention_asymptote = r("retention", "none", "stage_retention", "after April",
+    retention_asymptote = r("retention", "none", "stage_retention", "not scheduled",
                             "retention and discards"),
-    discard_mortality = r("discard_mortality", "none", "stage_retention", "after April",
+    discard_mortality = r("discard_mortality", "none", "stage_retention", "not scheduled",
                           "retention and discards"),
     initial_catch = r("initial_state", "none", "stage_initial_state", "9", "initial states"),
     initial_recruitment_offset = r("initial_state", "none", "stage_initial_state", "9",
                                    "initial states"),
     catch_sd = r("catch_observation", "log", "stage_catch_likelihood",
-                 "not scheduled (after April)", "catch with error"))
+                 "not scheduled", "catch with error"))
 })
 
 # Likelihood components and distributions reserved for later stages.
 .opal_reserved_components <- list(
-  age_composition = list(id = "stage_age_data", stage = "after April", title = "age data"),
-  conditional_age_at_length = list(id = "stage_age_data", stage = "after April",
+  age_composition = list(id = "stage_age_data", stage = "not scheduled", title = "age data"),
+  conditional_age_at_length = list(id = "stage_age_data", stage = "not scheduled",
                                    title = "age data"),
-  discard = list(id = "stage_retention", stage = "after April",
+  discard = list(id = "stage_retention", stage = "not scheduled",
                  title = "retention and discards"),
-  retained_composition = list(id = "stage_retention", stage = "after April",
+  retained_composition = list(id = "stage_retention", stage = "not scheduled",
                               title = "retention and discards"),
   initial_catch = list(id = "stage_initial_state", stage = "9", title = "initial states"),
-  catch = list(id = "stage_catch_likelihood", stage = "not scheduled (after April)",
+  catch = list(id = "stage_catch_likelihood", stage = "not scheduled",
                title = "catch with error"))
 .opal_reserved_distributions <- list(
-  dirichlet_multinomial_saturating = list(id = "stage_distribution", stage = "after April",
+  dirichlet_multinomial_saturating = list(id = "stage_distribution", stage = "not scheduled",
                                           title = "composition likelihood options"))
 
 # Transforms: those this engine estimates on, and those reserved (R11).

@@ -1,7 +1,9 @@
 # opal_setup(): what this engine runs (#243) ------------------------------------------
 #
 # dev/CONFIG-SPEC.md section 9.5. Rows a later stage adds are valid
-# configuration content: the verbs and direct edits write them, and setup
+# configuration content: verbs (for the stages' settings, timing and
+# partitions) and direct edits (for reserved quantities and forms, which the
+# verbs do not accept in stage 1a) write them, and setup
 # keeps them and reports the stage that adds them, never a format error.
 # Each check is function(cfg, issue) and reports one problem per id (the
 # first rows it finds, and how many). The checks run together in setup's
@@ -209,18 +211,17 @@
   # Phased random effects (#281 option 1, reservation R1): a random row free
   # before the last phase is a penalised fixed effect there; the 0.2.0
   # engine integrates random effects out in every phase.
+  # Both phase forms: the `phases` table when it has rows, else `phase`.
   pt <- cfg$parameters
-  if (!nrow(cfg$phases)) {
-    est <- pt$estimate %in% TRUE
-    first <- ifelse(is.na(pt$phase), 1L, pt$phase)
-    last <- max(c(1L, first[est]))
-    early <- est & pt$random %in% TRUE & first < last
-    if (any(early)) {
-      .opal_stage_issue(issue, "stage_random_effects", sprintf(
-        "Random effects free before the last phase (%s, as penalised fixed effects until phase %d)",
-        .opal_enumerate(unique(pt$parameter[early]), quote = TRUE), last),
-        "1b", "the new engine, #281")
-    }
+  free <- .opal_setup_free_phases(cfg)
+  last <- ncol(free)
+  re <- which(pt$random %in% TRUE & pt$estimate %in% TRUE)
+  early <- re[vapply(re, function(i) any(free[i, ]) && which(free[i, ])[1] < last, logical(1))]
+  if (length(early)) {
+    .opal_stage_issue(issue, "stage_random_effects", sprintf(
+      "Random effects free before the last phase (%s, as penalised fixed effects until phase %d)",
+      .opal_enumerate(unique(pt$parameter[early]), quote = TRUE), last),
+      "1b", "the new engine, #281")
   }
 }
 

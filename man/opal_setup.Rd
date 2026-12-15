@@ -21,7 +21,7 @@ An \code{opal_setup} object: a list with \code{config} (the configuration),
 \code{inputs} (the engine's \code{data}, \code{parameters}, \code{map}, \code{bounds}, \code{random}
 and \code{phases}; internal, may change between versions), \code{messages} (a data
 frame of \code{phase}, \code{id}, \code{kind} and \code{text} for every message and warning
-setup issued) and \code{engine} (\code{"0.2.0"} in this version). Pass it to
+setup issued; \code{id} is NA for warnings of the engine's data preparation) and \code{engine} (\code{"0.2.0"} in this version). Pass it to
 \code{\link[=opal_obj]{opal_obj()}}.
 }
 \description{
@@ -43,8 +43,10 @@ partitions, reserved forms and quantities) are kept in the configuration
 and reported with the stage that adds them.
 
 \strong{Problems are collected.} The checks run in phases (format, structure,
-references and row counts, parameter values, likelihood and bins,
-phases, engine, inputs). Every problem of a phase is reported together,
+references, row counts, parameter values, likelihood and bins, phases,
+engine, inputs). Every problem of a phase is reported together (except
+in the format and structure phases, whose checks stop at their first
+problem in this version),
 in one error of class \code{opal_setup_errors} that also carries the class of
 each problem (\code{opal_setup_reference}, \code{opal_stage_sex}, ...), the
 problems (\code{problems}, a data frame of \code{id} and \code{text}) and the messages

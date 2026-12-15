@@ -476,7 +476,7 @@ test_that("likelihood components and distributions reserved for later", {
   cfg <- opaka()
   j <- which(cfg$likelihood$component == "length_composition")
   cfg$likelihood$distribution[j] <- "dirichlet_multinomial_saturating"
-  expect_setup_error(cfg, "stage_distribution", "after April")
+  expect_setup_error(cfg, "stage_distribution", "not scheduled")
   cfg <- opaka()
   extra$component <- "age_composition"
   cfg$likelihood <- rbind(cfg$likelihood, extra)
@@ -514,13 +514,28 @@ test_that("reserved parameters are stage messages, not format errors", {
   expect_setup_error(cfg, "stage_catch_likelihood", "The parameter 'catch_sd'")
 })
 
-test_that("biology vectors at length when n_len equals n_age", {
-  cfg <- opaka()
-  n_age <- .opal_setting(cfg, "n_age")
-  cfg$settings$value[[which(cfg$settings$setting == "length_bin_count")]] <- n_age
+test_that("stage_vector_basis: biology vectors at length when n_len equals n_age", {
+  # biology() refuses such vectors (#246); setup re-checks an edited
+  # configuration: vectors written at age, one version's basis then edited.
+  edges <- seq(10, 110, by = 10)
+  comps <- do.call(rbind, lapply(2001:2003, function(y) data.frame(
+    fleet = "a", type = "length", year = y, bin_lower = edges[-11], bin_upper = edges[-1],
+    count = 1:10)))
+  data <- suppressMessages(opal_data(
+    fleets = data.frame(fleet = "a", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "a", year = 2001:2003, value = 100, units = "t"),
+    compositions = comps))
+  skip_if_not(exists("biology", mode = "function"), "needs biology() (#246)")
+  bio <- biology(natural_mortality = 0.2, growth = c(Linf = 100, k = 0.2, t0 = 0),
+                 growth_cv = c(0.1, 0.1), maturity = c(age_50 = 4, age_95 = 6), fecundity = 1,
+                 length_weight = c(a = 1e-5, b = 3), steepness = 0.8, n_age = 10)
+  cfg <- suppressMessages(suppressWarnings(
+    opal_config(data, dt = 1, catch_method = "harvest_rate", biology = bio)))
+  expect_identical(.opal_setting(cfg, "length_bin_count"), .opal_setting(cfg, "n_age"))
   cfg$versions$basis[cfg$versions$quantity == "maturity"] <- "length"
-  e <- setup_error(cfg)
-  expect_s3_class(e, "opal_setup_errors")
+  e <- expect_setup_error(cfg, "stage_vector_basis", "Biology vectors at length (maturity)")
+  expect_identical(e$phase, "engine")
+  expect_identical(nrow(e$problems), 1L)
 })
 
 test_that("setup_catch_shares: pulses of a fleet and step sum to 1", {
@@ -581,7 +596,7 @@ test_that("reserved quantities, forms, outputs and step 0 reach their stage", {
   expect_setup_error(cfg, "stage_area", "form \"shares\" (version 'base')")
   fleet <- opaka()$data$fleets$fleet[1]
   cfg <- add_version(opaka(), "retention", "logistic", target = fleet, version = "ret")
-  expect_setup_error(cfg, "stage_retention", "after April")
+  expect_setup_error(cfg, "stage_retention", "not scheduled")
   cfg <- add_version(opaka(), "ageing_error", "normal", target = fleet, version = "reader")
   expect_setup_error(cfg, "stage_age_data", "ageing_error")
   cfg <- opaka()
@@ -614,4 +629,44 @@ test_that("the default preset sets up and builds on io_yft_obs", {
   expect_true(all(c("setup_bins_rebinned", "setup_defaults") %in% setup$messages$id))
   obj <- suppressWarnings(opal_rtmb(opal_obj(setup)))
   expect_true(is.finite(obj$fn(obj$par)))
+})
+
+test_that("phased random effects are found with a `phases` table too (R1)", {
+  cfg <- opaka()
+  rd <- cfg$parameters$parameter == "recruitment_deviation" & cfg$parameters$estimate
+  cfg$parameters$random[rd] <- TRUE
+  # B0 held in phase 1 and free in phase 2: two phases, the deviations free
+  # from phase 1.
+  cfg$phases <- data.frame(phase = 1:2, quantity = "stock_recruit", parameter = "B0",
+                           version = "stock", target = NA_character_, group = "all",
+                           index = 1L, free = c(FALSE, TRUE))
+  expect_setup_error(cfg, "stage_random_effects", "until stage 1b")
+  # sigma_r free in phase 1, while the deviations are still fixed effects.
+  s <- cfg$parameters$parameter == "sigma_r"
+  cfg$parameters$estimate[s] <- TRUE
+  expect_setup_error(cfg, "setup_phases", "Phase 1: 'sigma_r' is free while the random effects")
+})
+
+test_that("a row with an unknown version is not also counted as missing (no cascade)", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "selectivity")[1]
+  cfg$parameters$version[i] <- "nowhere"
+  e <- expect_setup_error(cfg, "setup_reference", "selectivity_length version 'nowhere'")
+  expect_identical(e$phase, "references")
+  expect_identical(nrow(e$problems), 1L)
+  expect_false(inherits(e, "opal_setup_parameter_value"))
+  # The same row count problem on its own, worded per slot.
+  cfg <- opaka()
+  cfg$parameters <- cfg$parameters[-i, ]
+  e <- expect_setup_error(cfg, "setup_parameter_value",
+                          "needs one per slot of form \"logistic\" (6); element 1 is missing")
+  expect_identical(e$phase, "counts")
+})
+
+test_that("problems of one parameter are listed five at most, then counted", {
+  cfg <- opaka()
+  rd <- which(cfg$parameters$parameter == "recruitment_deviation")
+  cfg$parameters$init[rd] <- NA
+  e <- expect_setup_error(cfg, "setup_parameter_value", "more rows with problems")
+  expect_identical(nrow(e$problems), 6L)
 })

@@ -653,10 +653,10 @@ stage that adds them, section 9.5): `recruitment_distribution` (per pool,
 form `"shares"`, section 5.7; reservation R5, stage 11b), `ageing_error`
 (form `"normal"`, parameters `ageing_error_bias` and `ageing_error_sd` per
 true age class, in years; `version_map` target the fleet whose age data use
-it; R10, after April), `retention` (per fleet; forms `"none"`, all retained,
+it; R10, not scheduled), `retention` (per fleet; forms `"none"`, all retained,
 and `"logistic"`, with `retention` and `retention_asymptote` rows) and
-`discard_mortality` (per fleet, form `"vector"`, a proportion; R13, after
-April). A reserved quantity need not have a version for every target.
+`discard_mortality` (per fleet, form `"vector"`, a proportion; R13, not
+scheduled). A reserved quantity need not have a version for every target.
 
 ### 5.6 `version_map`
 
@@ -1305,11 +1305,14 @@ init_from(cfg, fit)
   missing, #243).
 * `opal_setup()`: validates (section 9), derives the calendar, the event
   schedule and the biology versions, and in stage 1a calls the adapter
-  (section 8). The checks run in phases (format, structure, references and
+  (section 8). The checks run in phases (format, structure, references,
   row counts, values, likelihood and bins, phases, engine, inputs,
   diagnostics); every error of a phase is reported together, in one
   `setup_errors` condition that also has the class of each problem, and
-  later phases do not run. Messages and warnings are signalled and kept in
+  later phases do not run. In stage 1a the format and structure phases
+  stop at their first problem (their checks, `.opal_config_check()` and
+  `.opal_check_structure()`, are shared with `opal_config()`'s round trip,
+  which stops); collecting there is left for stage 1b. Messages and warnings are signalled and kept in
   the result's `messages` table (`phase`, `id`, `kind`, `text`; gap A13),
   which `print()` shows. Returns an `opal_setup` (`config`, `inputs`,
   `messages`, `engine`) that `opal_obj()` accepts:
@@ -1434,9 +1437,9 @@ Versioned quantities have `versions`/`version_map` rows and their
 | `survival` | yes | `"none"`, deviations only (not scheduled) | |
 | `movement` | yes | `"matrix"` (one rate per pair of areas, `index` 1; stage 11b); reserved: `"matrix_at_age"` (one rate per pair and age class, `index` the age class; stage 11b) | |
 | `recruitment_distribution` | yes (per pool) | reserved: `"shares"` (R5; stage 11b) | |
-| `ageing_error` | yes | reserved: `"normal"` (R10; after April) | |
-| `retention` | yes (per fleet) | reserved: `"none"`, `"logistic"` (R13; after April) | |
-| `discard_mortality` | yes (per fleet) | reserved: `"vector"` (R13; after April) | |
+| `ageing_error` | yes | reserved: `"normal"` (R10; not scheduled) | |
+| `retention` | yes (per fleet) | reserved: `"none"`, `"logistic"` (R13; not scheduled) | |
+| `discard_mortality` | yes (per fleet) | reserved: `"vector"` (R13; not scheduled) | |
 | `catch_observation` | no | reserved: `catch_sd` rows (R15) | |
 
 Selectivity forms reserved (R6, stage 5): `"cubic_spline"` and
@@ -1746,7 +1749,8 @@ that raises them. Kinds: E error,
 W warning, M message. Text uses `{...}` for values; messages name tables,
 rows, fleets and indices, never array positions.
 
-`opal_setup()` collects the errors of each check phase (section 6.1) into
+`opal_setup()` collects the errors of each check phase (section 6.1; the
+format and structure phases stop at their first problem in stage 1a) into
 one condition of class `opal_setup_errors` (id `setup_errors`), which also
 carries the class of each problem's id, so a test or caller can catch one
 problem by id as before. Its text is the problem's text when there is one,
@@ -1924,7 +1928,7 @@ element).
 All E, text "{what} is not available on this engine until stage {n}
 ({stage title}); the configuration is kept and will run then." For a
 feature without a stage number: "{what} is not available on this engine
-({title}: not scheduled / after April); the configuration is kept." Every
+({title}: not scheduled); the configuration is kept." Every
 stage a configuration needs is reported at once (one phase).
 
 | Id | Condition | Stage |
@@ -1950,9 +1954,9 @@ stage a configuration needs is reported at once (one phase).
 | `stage_catch_likelihood` | `likelihood` component `"catch"` | not scheduled (after April) |
 | `stage_catchability_form` | catchability form `"analytic"` | 8 |
 | `stage_year_start` | `year_start_month != 1` with data in a split model year (annual data rows, which fall in two model years) | 1b |
-| `stage_age_data` * | the quantity `ageing_error`; the components `"age_composition"`, `"conditional_age_at_length"` (R10) | after April |
-| `stage_retention` * | the quantities `retention` (form other than `"none"`) and `discard_mortality`; the components `"discard"`, `"retained_composition"` (R13) | after April |
-| `stage_distribution` * | the composition distribution `"dirichlet_multinomial_saturating"` | after April |
+| `stage_age_data` * | the quantity `ageing_error`; the components `"age_composition"`, `"conditional_age_at_length"` (R10) | not scheduled |
+| `stage_retention` * | the quantities `retention` (form other than `"none"`) and `discard_mortality`; the components `"discard"`, `"retained_composition"` (R13) | not scheduled |
+| `stage_distribution` * | the composition distribution `"dirichlet_multinomial_saturating"` | not scheduled |
 | `stage_vector_basis` * | biology vectors at length while the grid has as many bins as age classes (0.2.0 tells them apart by length) | 1b |
 
 Ids marked * were added by #243, which also extends: `stage_recruitment`
