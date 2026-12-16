@@ -812,6 +812,13 @@ test_that("C13: a parameter row with no index is setup_parameter_value", {
   i <- which(cfg$parameters$parameter == "recruitment_deviation")[1]
   cfg$parameters$index[i] <- NA_integer_
   expect_setup_error(cfg, "setup_parameter_value", "no index")
+  # Any parameter, not only recruitment deviations (fuzz group G4).
+  for (p in c("natural_mortality", "initial_bias_adjustment", "selectivity")) {
+    cfg <- opaka()
+    i <- which(cfg$parameters$parameter == p)[1]
+    cfg$parameters$index[i] <- NA_integer_
+    expect_setup_error(cfg, "setup_parameter_value", sprintf("Parameter '%s'", p))
+  }
 })
 
 test_that("C14: recruitment deviations per year reach stage_recruitment", {

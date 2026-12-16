@@ -41,27 +41,10 @@ fuzz_kinds <- c("drop_row", "na_cell", "negate", "zero", "out_of_range", "dup_ro
                 "unknown_key", "flip", "swap_transform", "fraction")
 
 # Known failures: case id -> reason (filled from the run on 37cc2b9; see
-# orchestration/opal-milestone-1/prs/243-setup/fuzz-findings.md).
-fuzz_known_failures <- c(
-  # G1: an index timing row with an invalid step (negative) gives an unclassed
-  # error; setup does not validate timing keys against the calendar (C2).
-  F026 = "G1 (C2): index timing step negated: unclassed 'values must be length 1' error",
-  P01 = "G1 (C2): index timing step negated: unclassed 'values must be length 1' error",
-  # G2: an index timing row with a step beyond the calendar passes setup and
-  # opal_obj() then fails (C2).
-  P02 = "G2 (C2): index timing step 9999 passes setup; opal_obj(): CPUE indices must be positive integers",
-  # G3: a missing composition var_adjust reaches data preparation's unclassed error (C19).
-  P03 = "G3 (C19): var_adjust NA: unclassed 'Variance adjustments must be finite and positive'",
-  # G4: an NA index on a parameter row: unclassed 'missing value where TRUE/FALSE needed'
-  # in the row-count check (R/opal-setup.R:466; C13 names recruitment deviations only).
-  P04 = "G4 (C13): parameters$index NA: unclassed 'missing value where TRUE/FALSE needed'",
-  P05 = "G4 (C13): parameters$index NA: unclassed 'missing value where TRUE/FALSE needed'",
-  # G5: dropping every row of a required input (growth_L2) passes setup; opal_obj():
-  # object 'log_L2' not found (C3).
-  P06 = "G5 (C3): growth_L2 row dropped passes setup; opal_obj(): object 'log_L2' not found",
-  # G6: dropping a required row of a vector parameter (growth_ref_age_1) gives an
-  # unclassed 'missing value where TRUE/FALSE needed' (C3).
-  P07 = "G6 (C3): growth_ref_age_1 row dropped: unclassed 'missing value where TRUE/FALSE needed'")
+# orchestration/opal-milestone-1/prs/243-setup/fuzz-findings.md). Empty: the
+# eight found there (G1-G6: F026, P01-P07) are fixed by the Copilot round of
+# PR 313 (C2, C3, C13, C19) and now end in classed errors.
+fuzz_known_failures <- stats::setNames(character(), character())
 
 fuzz_base_config <- function(model) {
   key <- paste0("fuzz_cfg_", model)
