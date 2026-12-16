@@ -22,9 +22,10 @@
 # `OPAL_FUZZ_RDS=<file>` saves every case's result (for the findings report).
 
 # Exploratory runs may override these (OPAL_FUZZ_N, OPAL_FUZZ_SEED); the known
-# failures below belong to the defaults.
+# failures below and the pinned cases belong to the defaults.
 fuzz_n_cases <- as.integer(Sys.getenv("OPAL_FUZZ_N", "240"))
 fuzz_seed <- as.integer(Sys.getenv("OPAL_FUZZ_SEED", "243"))
+fuzz_defaults <- fuzz_n_cases == 240L && fuzz_seed == 243L
 fuzz_models <- c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft", "io_yft_obs")
 # opakapaka is cheap (about 0.2 s a case); the larger models take 1-3 s a
 # case, and their objectives 20 s to build, so they get few cases and each
@@ -39,7 +40,7 @@ fuzz_table_weights <- c(timing = 2, versions = 1, version_map = 1.5, recruitment
                         spawning = 0.5, parameters = 4, likelihood = 2, outputs = 0.5,
                         partitions = 0.3, phases = 0.3)
 fuzz_kinds <- c("drop_row", "na_cell", "negate", "zero", "out_of_range", "dup_row",
-                "unknown_key", "flip", "swap_transform", "fraction")
+                "unknown_key", "flip", "swap_transform", "fraction", "drop_all")
 
 # Known failures: case id -> reason (filled from the run on 37cc2b9; see
 # orchestration/opal-milestone-1/prs/243-setup/fuzz-findings.md). Empty: the
@@ -91,6 +92,20 @@ fuzz_draw_edit <- function(cfg, table, kind) {
   switch(kind,
     drop_row = mk(what = "drop the row"),
     dup_row = mk(what = "duplicate the row"),
+    drop_all = {
+      # Every row of the same quantity and parameter, component, process and
+      # target, or quantity: a required input or series left out entirely.
+      key <- switch(table, parameters = c("quantity", "parameter"),
+                    likelihood = "component", timing = c("process", "target"),
+                    versions = "quantity", version_map = "quantity", NULL)
+      if (is.null(key)) return(NULL)
+      same <- rep(TRUE, nrow(tb))
+      for (k in key) same <- same & (tb[[k]] == tb[[k]][r])
+      e <- mk(what = sprintf("drop all %d rows with the same %s", sum(same),
+                             paste(key, collapse = "/")))
+      e$rows <- which(same)
+      e
+    },
     na_cell = {
       col <- pick(nm); if (is.null(col)) return(NULL)
       mk(col, NA, "set the cell to NA")
@@ -107,9 +122,9 @@ fuzz_draw_edit <- function(cfg, table, kind) {
     },
     out_of_range = {
       cand <- list(timing = list(step = c(9999L, -3L), month = c(13L, 0L), year = c(99999L, -5L),
-                                 fraction = c(1.5, -0.2), season = 99L),
+                                 fraction = c(1.5, -0.2, 1), fraction_end = c(Inf, 0, 1.5), season = 99L),
                    version_map = list(step = c(9999L, 0L), month = c(13L, 0L)),
-                   parameters = list(phase = c(0L, -1L, 99L), index = c(9999L, 0L),
+                   parameters = list(phase = c(0L, -1L, 99L), index = c(9999L, 0L, 2L),
                                      lower = 1e9, upper = -1e9),
                    recruitment = list(delay = c(-1L, 999L), fraction = c(-1, 2)),
                    likelihood = list(lambda = -1, n_cap = -5, min_size = 1e9, max_size = -1,
@@ -150,7 +165,9 @@ fuzz_draw_edit <- function(cfg, table, kind) {
 
 fuzz_apply_edit <- function(cfg, e) {
   tb <- cfg[[e$table]]
-  if (e$kind == "drop_row") {
+  if (e$kind == "drop_all") {
+    tb <- tb[-e$rows, , drop = FALSE]
+  } else if (e$kind == "drop_row") {
     tb <- tb[-e$row, , drop = FALSE]
   } else if (e$kind == "dup_row") {
     tb <- rbind(tb[seq_len(e$row), , drop = FALSE], tb[e$row:nrow(tb), , drop = FALSE])
@@ -183,7 +200,7 @@ fuzz_cases <- function() {
     e$desc <- sprintf("%s %s: %s", e$id, model, e$desc)
     cases[[i]] <- e
   }
-  if (fuzz_n_cases == 240L && fuzz_seed == 243L) cases <- c(cases, fuzz_pinned())
+  if (fuzz_defaults) cases <- c(cases, fuzz_pinned())
   cases
 }
 
@@ -205,6 +222,13 @@ fuzz_pinned <- function() {
                                        if (is.na(col)) "-" else col, what))
   }
   i1 <- row_of(tm, process = "index", target = "index_1", step = 14L)
+  # Classes of the second Copilot round (R2-R7, R14-R15): one edit each.
+  drop_all <- function(id, table, rows, what) {
+    list(id = id, model = "opakapaka", table = table, kind = "drop_all", row = rows[1],
+         rows = rows, col = NA_character_, value = NA,
+         desc = sprintf("%s opakapaka: %s: %s", id, table, what))
+  }
+  n_age <- .opal_setting(cfg, "n_age")
   list(
     mk("P01", "timing", "negate", i1, "step", -14L, "negate the step"),
     mk("P02", "timing", "out_of_range", i1, "step", 9999L, "step 9999 beyond the calendar"),
@@ -219,7 +243,23 @@ fuzz_pinned <- function() {
     mk("P06", "parameters", "drop_row", row_of(pa, parameter = "growth_L2"), NA_character_, NA,
        "drop the row"),
     mk("P07", "parameters", "drop_row", row_of(pa, parameter = "growth_ref_age_1"),
-       NA_character_, NA, "drop the row"))
+       NA_character_, NA, "drop the row"),
+    drop_all("P08", "likelihood", which(li$component == "index"),
+             "drop every index likelihood row"),
+    drop_all("P09", "parameters", which(pa$parameter == "recruitment_deviation"),
+             "drop every recruitment deviation row"),
+    mk("P10", "parameters", "out_of_range", row_of(pa, parameter = "B0"), "index", 2L,
+       "B0 with element index 2"),
+    mk("P11", "timing", "na_cell", i1, "step", NA_integer_, "set the step to NA"),
+    drop_all("P12", "parameters", which(pa$parameter == "fecundity"),
+             "drop every fecundity row"),
+    mk("P13", "parameters", "zero", row_of(pa, parameter = "natural_mortality", index = n_age),
+       "init", 0, "natural mortality at the terminal age set to zero"),
+    mk("P14", "parameters", "out_of_range", row_of(pa, parameter = "growth_ref_age_2"), "init",
+       pa$init[row_of(pa, parameter = "growth_ref_age_1")], "equal growth reference ages"),
+    mk("P15", "likelihood", "na_cell", row_of(li, component = "length_composition",
+                                              target = "fleet_1"), "tails", NA_character_,
+       "set the tails to NA"))
 }
 
 fuzz_is_opal_error <- function(e) {
@@ -300,8 +340,7 @@ fuzz_run_all <- local({
   function() {
     if (is.null(cache)) {
       cases <- fuzz_cases()
-      run_known <- identical(Sys.getenv("OPAL_FUZZ_ALL"), "true") ||
-        fuzz_n_cases != 240L || fuzz_seed != 243L
+      run_known <- identical(Sys.getenv("OPAL_FUZZ_ALL"), "true") || !fuzz_defaults
       cache <<- lapply(cases, function(e) {
         if (!run_known && e$id %in% names(fuzz_known_failures)) {
           return(list(case = e, result = NA_character_, ran = FALSE))
@@ -322,10 +361,12 @@ test_that("the fuzz cases are fixed and described", {
   skip_on_cran()
   skip_if_not(exists("biology", mode = "function"), "needs biology() (#246)")
   cases <- fuzz_cases()
-  expect_length(cases, fuzz_n_cases + length(fuzz_pinned()))
+  # The pinned cases are appended for the default count and seed only (R16).
+  n_pinned <- if (fuzz_defaults) length(fuzz_pinned()) else 0L
+  expect_length(cases, fuzz_n_cases + n_pinned)
   expect_identical(vapply(cases, `[[`, "", "id"),
                    c(sprintf("F%03d", seq_len(fuzz_n_cases)),
-                     sprintf("P%02d", seq_along(fuzz_pinned()))))
+                     if (n_pinned) sprintf("P%02d", seq_len(n_pinned))))
   expect_true(all(nzchar(vapply(cases, `[[`, "", "desc"))))
   expect_true(all(names(fuzz_known_failures) %in% vapply(cases, `[[`, "", "id")))
   expect_true(all(nzchar(fuzz_known_failures)))
