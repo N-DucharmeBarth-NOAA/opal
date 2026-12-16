@@ -86,7 +86,7 @@ parameters <- opal_baseline_parameters
 
 ## Priors
 
-The priors are already included in the baseline data.
+The baseline model has no priors (`opal_baseline_data$priors` is empty).
 
 ## Parameter map
 

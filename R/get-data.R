@@ -12,7 +12,10 @@
 #' \code{"opal_baseline"} is the WCPFC SC22 retained bigeye model. Its parameters
 #' are the stored estimates, and its refit needs the SC22 bounds, which are not
 #' returned here: pass \code{bounds = opal_baseline_bounds}
-#' (see \code{\link{opal_baseline_bounds}}) to \code{\link{opal_fit}}.
+#' (see \code{\link{opal_baseline_bounds}}) to \code{\link{opal_obj}} or
+#' \code{\link{opal_update}} before \code{\link{opal_fit}}. Building it
+#' with \code{opal_obj(data, model = "baseline")} and no map or bounds uses
+#' \code{opal_baseline_map} and \code{opal_baseline_bounds}.
 #'
 #' @param include_parameters Logical; if \code{TRUE}, return a list with both
 #'   \code{data} and matching initial \code{parameters}.
@@ -95,7 +98,11 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
     return("opakapaka")
   }
   if (identical(c(n_fishery, n_year, n_len, n_age), c(15L, 268L, 95L, 40L))) {
-    return("wcpo_bet")
+    # The two bigeye lists share these dimensions; the number of CPUE indices
+    # tells them apart (wcpo_bet has one, opal_baseline four seasonal ones).
+    n_index <- as.integer(data$n_index %||% 1L)
+    if (identical(n_index, 4L)) return("opal_baseline")
+    if (identical(n_index, 1L)) return("wcpo_bet")
   }
 
   stop(
@@ -111,6 +118,13 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
     opakapaka = "opaka_data",
     wcpo_bet = "wcpo_bet_data"
   )
+  env <- new.env(parent = emptyenv())
+  utils::data(list = object, package = "opal", envir = env)
+  env[[object]]
+}
+
+# A bundled dataset by object name (opal_baseline_map, opal_baseline_bounds, ...).
+.load_bundled_object <- function(object) {
   env <- new.env(parent = emptyenv())
   utils::data(list = object, package = "opal", envir = env)
   env[[object]]

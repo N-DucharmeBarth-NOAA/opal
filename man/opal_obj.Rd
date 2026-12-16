@@ -35,7 +35,9 @@ Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}}.}
 
 \item{control}{Optimiser controls.}
 
-\item{model}{Optional bundled configuration name for \code{\link[=get_parameters]{get_parameters()}}.}
+\item{model}{Optional bundled configuration name for \code{\link[=get_parameters]{get_parameters()}}. With
+\code{model = "baseline"} and no \code{parameters}, \code{map} or \code{bounds}, the map and
+bounds are the bundled model's (\link{opal_baseline_map}, \link{opal_baseline_bounds}).}
 
 \item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.
 \code{func}, \code{parameters}, \code{map}, \code{random} and \code{silent} are set by opal and

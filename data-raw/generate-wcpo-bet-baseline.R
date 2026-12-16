@@ -48,8 +48,8 @@ wf_var_adjust <- rep(10000, 15L); wf_var_adjust[c(3, 6, 7)] <- 40000
 n_index <- 4L
 
 # Selectivity: estimated slots of `par_sel` (15 fleets x 6 slots), numbered in
-# the order of the estimated vector; NA slots keep the `wcpo_bet_parameters`
-# values.
+# the order of the estimated vector; NA slots are fixed at the values of
+# `par_sel_fixed` below.
 map_sel <- matrix(c(13, 14, 15, 17, NA, 20, 21, 1, 2, 4, 6, 8, 10, 11, 12, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, 7, NA, NA, NA, NA, NA, NA, NA, 18, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, 16, 19, NA, NA, NA, NA, 3, 5, NA, 9, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA), nrow = 15L, ncol = 6L)
 
 # Fixed `par_sel` slots (NA where `map_sel` estimates the slot). These are not the
@@ -262,7 +262,9 @@ timed <- function(fun) {
 }
 fn_median <- timed(obj$fn)
 gr_median <- timed(obj$gr)
-rep <- obj$report()
+# The report at the stored estimates (after the timing runs, report() with no
+# argument would use the last perturbed vector).
+rep <- obj$report(obj$par)
 cat("objective at the stored estimates:", format(nll, digits = 10), "\n")
 stopifnot(abs(nll - 4087.164083) < 1e-5)
 cat("max |gradient|:", format(max(abs(gr)), digits = 3), "\n")

@@ -83,6 +83,9 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
       expect_equal(out$data[[field]][keep], src$data[[field]][keep], ignore_attr = TRUE,
                    tolerance = 1e-12, label = paste0(model, " data$", field))
       expect_true(all(out$data[[field]][!keep] == 1), label = paste(model, field, "unsampled"))
+      if (model != "opal_baseline") {
+        expect_true(all(src$data[[field]][!keep] == 1), label = paste(model, field, "source"))
+      }
     }
     skip_fields <- c(skip_fields, names(sampled))
     for (field in setdiff(names(src$data), skip_fields)) {
@@ -125,12 +128,12 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
       expect_equal(rep_len(a$par2, n), rep_len(b$par2, n), tolerance = 1e-14)
     }
     # Parameter list and map have no recompute exception.
-    # opal_baseline's estimated log_cpue_q is rebuilt through exp() and log() in the
-    # tables, which is off by an ulp for a value that is not round (#321).
+    # The tables hold q = exp(log_cpue_q), so opal_baseline's estimated log_cpue_q is
+    # rebuilt as log(exp(source)): exact, but up to a few ulps from the source for a
+    # value that is not round (#321).
     par_names <- names(src$parameters)
     if (model == "opal_baseline") {
-      expect_equal(out$parameters$log_cpue_q, src$parameters$log_cpue_q,
-                   tolerance = 4 * .Machine$double.eps)
+      expect_identical(out$parameters$log_cpue_q, log(exp(src$parameters$log_cpue_q)))
       par_names <- setdiff(par_names, "log_cpue_q")
     }
     expect_identical(out$parameters[par_names], src$parameters[par_names])

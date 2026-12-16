@@ -39,6 +39,7 @@ observed catch.
 Use it with \link{opal_baseline_parameters}, \link{opal_baseline_map} and
 \link{opal_baseline_bounds}. The refit needs the bounds: under opal's default
 bounds one selectivity slot moves past the SC22 bound and the refit fails the
-harvest-penalty check.
+harvest-penalty check. \code{opal_obj(opal_baseline_data, model = "baseline")},
+without a map or bounds, builds this model with them.
 }
 \keyword{datasets}

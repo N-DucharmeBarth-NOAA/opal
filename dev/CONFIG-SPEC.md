@@ -1212,10 +1212,13 @@ The data object is never changed: conversion happens in setup, and the
 configuration's tables keep the data as recorded (invariant 8). An index's
 units reach the engine as weight (mass) or numbers (count) only.
 
-Products with `dt` are exact for `dt` = 1, 1/2, 1/4; for the four bundled
-models every conversion above round-trips bit-for-bit (checked for this
-specification), but identity of the adapter does not rely on it (section
-8.4).
+Products with `dt` are exact for `dt` = 1, 1/2, 1/4. For the four bundled
+models every conversion above round-trips bit-for-bit, except the
+catchability of `opal_baseline`: the tables hold `q = exp(log_cpue_q)` and the
+recompute path returns `log(exp(log_cpue_q))`, which for its four estimated
+values is up to 6 ulps (8e-17) from the source. Identity of the adapter does
+not rely on these conversions: the legacy record restores the lists bit for bit
+(section 8.4).
 
 ### 5.13 Defaults that follow the engine
 
@@ -1743,12 +1746,15 @@ Known exceptions of the recompute path (checked against the installed
 |---|---|---|---|
 | `opakapaka`, `wcpo_bet` | none | | parameters round-trip bit-for-bit; Opakapaka compositions identical |
 | `opal_baseline` | `lf_var_adjust`, `wf_var_adjust` of fleets with no composition sample (400 and 10000 in the SC22 model, 1 recomputed); `cpue_data` row order (grouped by index, then step, against the source's interleaving of its four indices) | 1 against 400/10000; order | the tables hold `var_adjust` per sample and the index table is grouped by index; neither enters the objective |
+| `opal_baseline` | parameters: `log_cpue_q` | up to 6 ulps | `exp()`/`log()` of an estimated q |
 | `io_yft` | `lf_obs_ints`, `lf_n_int`, `lf_n_int_fi` | integer counts differ by 1 where the effective n is a half-integer (15 of 1114 `io_yft` samples; 15 of 43446 cells of its `lf_obs_ints`) | effective n recomputed from counts differs by ~1e-15, crossing a half-up rounding boundary; read only by the Dirichlet-multinomial likelihood, which these models do not use |
 | all | `cpue_data$year`, `$month`, `$metric`; storage modes | defaults | engine-unused or shape-only record entries |
 
 Parameter lists: with selectivity in engine slots, every conversion of
-section 5.12 round-trips bit-for-bit for the four models, so the parameter
-list and map have no recompute exception.
+section 5.12 round-trips bit-for-bit for the four models except
+`opal_baseline`'s `log_cpue_q`, which the recompute path returns as
+`log(exp(log_cpue_q))` (up to 6 ulps off; the objective agrees to 1e-12). The
+map has no recompute exception.
 
 ## 9. Setup-message catalogue
 

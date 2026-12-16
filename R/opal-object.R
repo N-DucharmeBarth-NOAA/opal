@@ -322,7 +322,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #'   numeric `lower` and `upper` vectors in active RTMB parameter order.
 #'   Use `NULL` to derive bounds with [get_bounds()].
 #' @param control Optimiser controls.
-#' @param model Optional bundled configuration name for [get_parameters()].
+#' @param model Optional bundled configuration name for [get_parameters()]. With
+#'   `model = "baseline"` and no `parameters`, `map` or `bounds`, the map and
+#'   bounds are the bundled model's ([opal_baseline_map], [opal_baseline_bounds]).
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #'   `func`, `parameters`, `map`, `random` and `silent` are set by opal and
 #'   cannot be supplied, abbreviated or not. `intern`, `integrate`, `profile` and
@@ -782,22 +784,31 @@ opal_build <- function(x, silent = TRUE) {
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
+  bundled_baseline <- FALSE
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {
       stop("Supply parameters or an explicit bundled `model` configuration.", call. = FALSE)
     }
     x$parameters <- get_parameters(data = x$data, model = x$configuration$model)
     x$configuration$origins$parameters <- "default"
+    bundled_baseline <- identical(
+      .resolve_bundled_model(model = x$configuration$model), "opal_baseline")
   }
   if (is.null(x$map)) {
-    x$map <- get_map(x$parameters)
+    # The bundled WCPO bigeye model is its SC22 configuration: its map (21
+    # selectivity slots estimated) and, below, its bounds.
+    x$map <- if (bundled_baseline) .load_bundled_object("opal_baseline_map") else
+      get_map(x$parameters)
     x$configuration$origins$map <- "default"
+  } else {
+    bundled_baseline <- FALSE
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
   if (is.null(x$bounds)) {
-    x$bounds <- get_bounds(object, x$parameters)
+    x$bounds <- if (bundled_baseline) .load_bundled_object("opal_baseline_bounds") else
+      get_bounds(object, x$parameters)
     x$configuration$origins$bounds <- "default"
   }
   x$bounds <- .opal_normalize_bounds(x$bounds, object$par)

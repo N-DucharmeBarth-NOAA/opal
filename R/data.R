@@ -380,7 +380,8 @@
 #' Use it with [opal_baseline_parameters], [opal_baseline_map] and
 #' [opal_baseline_bounds]. The refit needs the bounds: under opal's default
 #' bounds one selectivity slot moves past the SC22 bound and the refit fails the
-#' harvest-penalty check.
+#' harvest-penalty check. `opal_obj(opal_baseline_data, model = "baseline")`,
+#' without a map or bounds, builds this model with them.
 #'
 #' @source `data-raw/generate-wcpo-bet-baseline.R`, from the WCPFC SC22 diagnostic
 #'   model results (opal-documentation).
