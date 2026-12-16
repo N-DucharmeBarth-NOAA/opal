@@ -195,7 +195,7 @@ init_cohort_years <- 1949 - (data$age_a - 1)
 
 data$init_bias_adj_a <- get_bias_adj_vector(
   years = init_cohort_years,
-  do_rec_bias_ramp = 1,
+  do_rec_bias_ramp = TRUE,
   bias_years = c(1931, 1974, 2021.88, 2022.43),
   max_bias_adj = 0.869
 )
@@ -207,7 +207,7 @@ calendar_years <- (1949-1) + data$years
 
 data$bias_adj_y <- get_bias_adj_vector(
   years = calendar_years,
-  do_rec_bias_ramp = 1,
+  do_rec_bias_ramp = TRUE,
   bias_years = c(1931, 1974, 2021.88, 2022.43),
   max_bias_adj = 0.869
 )
@@ -259,7 +259,9 @@ parameters <- list(
 )
 
 # convert ss3 parameters to opal parameters (selectivity)
-parameters$par_sel = convert_ss3_selex_to_rtmb(parameters$par_sel, data$sel_type_f, data$len_mid)
+parameters$par_sel = convert_ss3_selex_to_rtmb(parameters$par_sel,
+                                                  c("logistic", "double_normal", "double_richards")[data$sel_type_f],
+                                                  data$len_mid)
 ```
 
 ## Priors

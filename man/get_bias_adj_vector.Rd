@@ -9,7 +9,9 @@ get_bias_adj_vector(years, do_rec_bias_ramp, bias_years, max_bias_adj)
 \arguments{
 \item{years}{Numeric vector of model years.}
 
-\item{do_rec_bias_ramp}{Integer flag (0 = off, 1 = on).}
+\item{do_rec_bias_ramp}{Logical: \code{TRUE} applies the ramp, \code{FALSE} or
+\code{NULL} returns all 1. The integer flag 0 / 1 of earlier versions still
+works and warns (\code{opal_fn_integer_code_deprecated}).}
 
 \item{bias_years}{Numeric vector of length 4 defining the ramp (ascend
 start, plateau start, plateau end, descend end).}

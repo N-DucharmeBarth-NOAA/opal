@@ -1422,7 +1422,10 @@ Already strings in 0.2.0, kept with these names: `growth_model` (`"vonB"`
 Exported functions taking a code (`sel_length(sel_type)`,
 `convert_ss3_selex_to_rtmb(sel_type_f)`, `convert_rtmb_selex_to_ss3(sel_type_f)`)
 accept the names; integers keep working with a deprecation warning for one
-release (#245, `fn_integer_code_deprecated`).
+release (#245, `fn_integer_code_deprecated`). So do `prep_lf_data(lf_switch)`
+and `prep_wf_data(wf_switch)` (`"multinomial"`, `"dirichlet"`,
+`"dirichlet_multinomial"`; the data list keeps the integer, and 0 skips the
+likelihood).
 
 ### 7.2 Quantities and forms
 
@@ -2013,6 +2016,8 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `legacy_not_imported` | E | a 0.2.0 feature the import does not write (#242; section 8.2) | "opal_from_legacy(): models with n_season > 1 are not imported in this version (no bundled model has seasons within a step)." / "... fixed selectivity at age (`sel_fa_external`) is not imported in this version." / "... the {type} prior on {parameter} cannot be written in table units." |
 | `setup_legacy_random_bounds` | M | bounds other than 0.2.0's on rows of a random-effect parameter (#242; the engine bounds fixed effects only) | "Bounds of '{parameter}' are not used: it is a random effect, and the engine bounds fixed effects only." |
 | `fn_integer_code_deprecated` | W | integer code passed to an exported function (#245) | "{fn}(): integer {arg} codes are deprecated; use \"{name}\"." |
+| `fn_option` | E | unknown option value passed to an exported function (#245) | "{fn}(): `{arg}` must be {names}; got {value}." |
+| `fn_option_length` | E | number of forms differs from the number of rows or fisheries (#245) | "{fn}(): `{arg}` must have one form per row of `{rows}` ({n}), not {m}." |
 
 ## 10. Open questions
 

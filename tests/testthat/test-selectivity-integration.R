@@ -71,7 +71,7 @@ test_that("par_sel has correct structure and dimensions", {
   # Convert to RTMB parameterization
   par_sel <- convert_ss3_selex_to_rtmb(
     ss3_pars = ss3_selex_pars,
-    sel_type_f = sel_type_f,
+    sel_type_f = sel_form_names(sel_type_f),
     sel_lengths = sel_lengths
   )
   

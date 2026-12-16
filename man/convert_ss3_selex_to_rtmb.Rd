@@ -18,8 +18,11 @@ double-normal (pattern 24 or 20): columns are peak, top_logit,
 ascend_se, descend_se, start_logit, end_logit. For logistic (pattern 1
 or 12): columns are inflection, width.}
 
-\item{sel_type_f}{Integer vector (length n_fishery). 1 = logistic, 2 =
-double-normal, 3 = double Richards.}
+\item{sel_type_f}{Character vector (length n_fishery) of selectivity
+forms: \code{"logistic"}, \code{"double_normal"} or \code{"double_richards"}. The
+integer codes 1, 2 and 3 of earlier versions still work and warn
+(\code{opal_fn_integer_code_deprecated}); they will be removed in a later
+release.}
 
 \item{sel_lengths}{Numeric vector of selectivity length-bin midpoints
 (same vector that will be passed to sel_logistic/sel_double_normal).

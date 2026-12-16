@@ -70,3 +70,7 @@ profile_*.html
 /.benchmark-scratch/
 /base/
 .positai
+
+# testthat failure artifacts
+tests/testthat/testthat-problems.rds
+tests/testthat/_problems/

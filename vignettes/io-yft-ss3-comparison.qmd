@@ -262,7 +262,7 @@ ss3_pars <- t(vapply(ss3_fleet, function(fl) {
 d_age <- io_yft_data
 d_age$sel_basis_f <- rep(2L, d_age$n_fishery)
 p_age <- io_yft_parameters
-p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, d_age$sel_type_f,
+p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, c("logistic", "double_normal", "double_richards")[d_age$sel_type_f],
                                            sel_lengths = d_age$len_mid,
                                            basis = "age", sel_ages = d_age$age_a)
 ```
@@ -378,7 +378,7 @@ top <- d_age$len_bin_start + d_age$n_len * d_age$len_bin_width
 d_sf <- prep_lf_data(
   d_age,
   list(lf_wide(d_age), sizefreq_wide(ref)),
-  lf_switch     = d_age$lf_switch,
+  lf_switch     = c("multinomial", "dirichlet", "dirichlet_multinomial")[d_age$lf_switch],
   lf_minbin     = d_age$lf_minbin,
   lf_maxbin     = d_age$lf_maxbin,
   lf_var_adjust = d_age$lf_var_adjust,

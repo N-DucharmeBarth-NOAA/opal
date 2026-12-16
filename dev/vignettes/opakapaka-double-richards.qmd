@@ -113,7 +113,8 @@ parameters_base <- list(
   log_CV1 = as.numeric(opaka_parameters$log_CV1),
   log_CV2 = as.numeric(opaka_parameters$log_CV2),
   par_sel = convert_ss3_selex_to_rtmb(
-    as.matrix(opaka_parameters$par_sel), data_base$sel_type_f, data_base$len_mid
+    as.matrix(opaka_parameters$par_sel), c("logistic", "double_normal", "double_richards")[data_base$sel_type_f],
+    data_base$len_mid
   ),
   log_init_F_f = c(log(0.0119122), rep(log(1e-8), data_base$n_fishery - 1)),
   rdev_y = rdev_y,

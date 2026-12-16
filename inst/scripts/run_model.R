@@ -50,7 +50,7 @@ wf_wide <- wcpo_bet_wf %>%
   ) %>%
   dplyr::arrange(fishery, ts)
 
-data <- prep_wf_data(data, wf_wide, wf_keep_fisheries = c(2), wf_switch = 1L)
+data <- prep_wf_data(data, wf_wide, wf_keep_fisheries = c(2), wf_switch = "multinomial")
   
 data(wcpo_bet_parameters)
 

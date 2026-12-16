@@ -98,3 +98,5 @@ synth_obj <- function(d, parameters = NULL, map = NULL) {
     func = cmb(opal_model, d), parameters = parameters, map = map, silent = TRUE
   ))
 }
+# Selectivity form names of 0.2.0's integer codes (the exported functions take names).
+sel_form_names <- function(code) .opal_option_codes$sel_type_f[code]

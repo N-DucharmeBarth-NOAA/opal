@@ -5,7 +5,7 @@ test_that("Bias adjustment ramp generates correct scalars", {
 
   adj_vector <- get_bias_adj_vector(
     years = years,
-    do_rec_bias_ramp = 1,
+    do_rec_bias_ramp = TRUE,
     bias_years = bias_years,
     max_bias_adj = max_bias
   )
@@ -20,7 +20,7 @@ test_that("Bias adjustment ramp generates correct scalars", {
 test_that("Bias adjustment ramp defaults to full correction when off or missing", {
   years <- 1990:1995
   expect_equal(
-    get_bias_adj_vector(years, do_rec_bias_ramp = 0, bias_years = c(1, 2, 3, 4), max_bias_adj = 0.8),
+    get_bias_adj_vector(years, do_rec_bias_ramp = FALSE, bias_years = c(1, 2, 3, 4), max_bias_adj = 0.8),
     rep(1.0, length(years))
   )
   expect_equal(

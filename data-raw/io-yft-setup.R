@@ -80,7 +80,7 @@ io_yft_inputs <- function() {
   d_age <- d
   d_age$sel_basis_f <- rep(2L, d$n_fishery)
   p_age <- p
-  p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, d$sel_type_f,
+  p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, c("logistic", "double_normal", "double_richards")[d$sel_type_f],
                                              sel_lengths = d$len_mid,
                                              basis = "age", sel_ages = d$age_a)
   # SS3's final selectivity of -999 ("no adjustment") becomes -9 above.
@@ -112,7 +112,7 @@ io_yft_inputs <- function() {
   d_sf <- prep_lf_data(
     d_age,
     list(io_yft_lf_wide(d_age), io_yft_sizefreq_wide(ref)),
-    lf_switch     = d_age$lf_switch,
+    lf_switch     = c("multinomial", "dirichlet", "dirichlet_multinomial")[d_age$lf_switch],
     lf_minbin     = d_age$lf_minbin,
     lf_maxbin     = d_age$lf_maxbin,
     lf_var_adjust = d_age$lf_var_adjust,

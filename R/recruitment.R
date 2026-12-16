@@ -36,7 +36,9 @@ get_recruitment <- function(sbio, rdev, B0, alpha, beta, sigma_r = 0.6, bias_adj
 #' Calculate Recruitment Bias Adjustment Ramp
 #'
 #' @param years Numeric vector of model years.
-#' @param do_rec_bias_ramp Integer flag (0 = off, 1 = on).
+#' @param do_rec_bias_ramp Logical: `TRUE` applies the ramp, `FALSE` or
+#'   `NULL` returns all 1. The integer flag 0 / 1 of earlier versions still
+#'   works and warns (`opal_fn_integer_code_deprecated`).
 #' @param bias_years Numeric vector of length 4 defining the ramp (ascend
 #'   start, plateau start, plateau end, descend end).
 #' @param max_bias_adj Numeric scalar for the maximum bias adjustment fraction.
@@ -44,7 +46,19 @@ get_recruitment <- function(sbio, rdev, B0, alpha, beta, sigma_r = 0.6, bias_adj
 #'   adjustment scalars.
 #' @export
 get_bias_adj_vector <- function(years, do_rec_bias_ramp, bias_years, max_bias_adj) {
-  if (is.null(do_rec_bias_ramp) || do_rec_bias_ramp == 0) {
+  if (is.numeric(do_rec_bias_ramp) && length(do_rec_bias_ramp) == 1L &&
+      do_rec_bias_ramp %in% c(0, 1)) {
+    .opal_warn("fn_integer_code_deprecated", sprintf(
+      "get_bias_adj_vector(): integer do_rec_bias_ramp codes are deprecated; use %s.",
+      if (do_rec_bias_ramp == 0) "FALSE" else "TRUE"))
+    do_rec_bias_ramp <- do_rec_bias_ramp == 1
+  }
+  if (!is.null(do_rec_bias_ramp) &&
+      !(is.logical(do_rec_bias_ramp) && length(do_rec_bias_ramp) == 1L &&
+        !is.na(do_rec_bias_ramp))) {
+    .opal_abort("fn_option", "get_bias_adj_vector(): `do_rec_bias_ramp` must be TRUE or FALSE.")
+  }
+  if (is.null(do_rec_bias_ramp) || !do_rec_bias_ramp) {
     return(rep(1.0, length(years)))
   }
 

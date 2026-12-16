@@ -8,7 +8,7 @@ prep_lf_data(
   data,
   lf_wide,
   lf_keep_fisheries = NULL,
-  lf_switch = 1L,
+  lf_switch = "multinomial",
   lf_minbin = NULL,
   lf_maxbin = NULL,
   lf_var_adjust = NULL,
@@ -35,9 +35,16 @@ and optionally \code{source}; calendar metadata is taken from the first row.}
 \item{lf_keep_fisheries}{integer vector of fishery indices to retain.  Pass
 \code{NULL} (the default) to keep all fisheries present in \code{lf_wide}.}
 
-\item{lf_switch}{integer likelihood type selector passed straight through to
-\code{data$lf_switch} (1 = multinomial, 2 = Dirichlet, 3
-= Dirichlet-multinomial).  Default \code{1L}.}
+\item{lf_switch}{likelihood distribution of the length compositions:
+\code{"multinomial"} (default), \code{"dirichlet"} or
+\code{"dirichlet_multinomial"}. The engine's integer code (1, 2, 3) is
+stored in \code{data$lf_switch}. The integers 1, 2 and 3 are still
+accepted and warn (\code{opal_fn_integer_code_deprecated}); they will be
+removed in a later release.
+The data list stores the integer code; to prepare again with the same
+setting, map it to its name, e.g.
+\code{c("multinomial", "dirichlet", "dirichlet_multinomial")[data$lf_switch]} for a
+non-zero code; pass 0 (off) as it is.}
 
 \item{lf_minbin}{integer vector length \code{n_fishery} giving the minimum
 bin index (1-based) used for each fishery.  Defaults to
@@ -114,12 +121,12 @@ removal flags (all 0).}
 \item{\code{lf_obs_data}}{Named list \code{list(obs = lf_obs_list)} for
 plain-R access in \code{get_length_like}.}
 \item{\code{lf_obs_flat}}{Flattened numeric vector of unrounded counts (for
-multinomial, \code{lf_switch = 1}).}
+multinomial, \code{data$lf_switch} 1).}
 \item{\code{lf_obs_ints}}{Flattened integer counts that sum to
 \code{lf_n_int} per observation (for Dirichlet-multinomial,
-\code{lf_switch = 3}).}
+\code{data$lf_switch} 3).}
 \item{\code{lf_obs_prop}}{Flattened numeric vector of normalised
-proportions (for Dirichlet, \code{lf_switch = 2}).}
+proportions (for Dirichlet, \code{data$lf_switch} 2).}
 \item{\code{lf_addtocomp}}{Stored value of the add-to-composition
 constant used to robustify observed composition bins.}
 \item{\code{lf_nbins}}{Legacy scalar bin count for the first observation

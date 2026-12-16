@@ -34,10 +34,10 @@
                           fecundity = "fecundity", sex_ratio = "sex_ratio", weight = "weight",
                           spawning_potential = "spawning_potential")
 
-.opal_legacy_sel_forms <- c("logistic", "double_normal", "double_richards")
+.opal_legacy_sel_forms <- .opal_option_codes$sel_type_f
 .opal_legacy_growth_forms <- c(vonB = "von_bertalanffy", richards = "richards",
                                cessation = "cessation")
-.opal_legacy_distributions <- c("multinomial", "dirichlet", "dirichlet_multinomial")
+.opal_legacy_distributions <- .opal_option_codes$distribution
 
 # Names (CONFIG-SPEC 8.2).
 .opal_legacy_fleet_names <- function(n) sprintf("fleet_%0*d", nchar(n), seq_len(n))
@@ -1555,8 +1555,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
         "Likelihood for %s of '%s': one distribution per composition component on this engine.",
         component, r$target[1]))
     }
-    switch_value <- if (length(dist)) match(dist[1], .opal_legacy_distributions) else 0L
-    active[[type]] <- switch_value > 0L
+    # The distribution's name: the prep functions take names, not codes (#245).
+    switch_value <- if (length(dist)) dist[1] else 0L
+    active[[type]] <- length(dist) > 0L
     # A fleet unused here but used in the other component is left out.
     other_component <- lik[lik$component == setdiff(c("length_composition",
                                                        "weight_composition"), component), ,

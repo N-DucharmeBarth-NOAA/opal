@@ -214,7 +214,7 @@ wf_var_adjust_scalars <- rep(2000, data$n_fishery)
 
 data <- prep_wf_data(data = data, wf_wide = wf_wide,
                      wf_keep_fisheries = c(1, 2, 3, 4, 6, 7, 15),
-                     wf_switch = 1L,
+                     wf_switch = "multinomial",
                      wf_var_adjust = wf_var_adjust_scalars)
 wf_year_lookup <- wf_wide %>%
   distinct(ts, year, month)
