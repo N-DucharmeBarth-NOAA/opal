@@ -142,7 +142,14 @@ gradient still counts. Every other criterion decides as before. The
 metrics give <code>status</code> (<code>"converged"</code>, <code>"converged at bounds"</code> or <code>"not converged"</code>, from the check's result), <code>at_bounds</code> (a data frame of the
 held parameters: <code>parameter</code>, <code>value</code>, <code>bound</code>, <code>bound_value</code>, <code>gradient</code>),
 <code>kkt_masked</code> (their names), <code>max_gradient</code> (all parameters) and
-<code>positive_hessian_full</code> (the full Hessian). When parameters are held, the check warns (class
+<code>positive_hessian_full</code> (the full Hessian). When the Hessian test that
+decides the check fails (or the estimability check cannot factorise the
+Hessian), the check also tests the BLAS library, since a faulty one gives
+wrong factorisations, and records the faults in <code>blas</code> (<code>character(0)</code>:
+none found; <code>NA</code>: the BLAS check itself failed); <code>blas</code> is absent when no
+test was needed, and a fault is named in a warning (the failure warning, or
+its own when the check passes). A factorisation that errors fails the test
+and is kept in <code>hessian_error</code>. When parameters are held, the check warns (class
 <code>opal_converged_at_bounds</code>) that Hessian-based uncertainty and
 estimability for them are unreliable, and <code><a href="opal_mcmc.html">opal_mcmc()</a></code> warns that their
 posteriors are truncated by the bounds. As SS3 users do, fix such a

@@ -94,7 +94,14 @@ before. The metrics give `status` (`"converged"`,
 `at_bounds` (a data frame of the held parameters: `parameter`, `value`,
 `bound`, `bound_value`, `gradient`), `kkt_masked` (their names),
 `max_gradient` (all parameters) and `positive_hessian_full` (the full
-Hessian). When parameters are held, the check warns (class
+Hessian). When the Hessian test that decides the check fails (or the
+estimability check cannot factorise the Hessian), the check also tests
+the BLAS library, since a faulty one gives wrong factorisations, and
+records the faults in `blas` (`character(0)`: none found; `NA`: the BLAS
+check itself failed); `blas` is absent when no test was needed, and a
+fault is named in a warning (the failure warning, or its own when the
+check passes). A factorisation that errors fails the test and is kept in
+`hessian_error`. When parameters are held, the check warns (class
 `opal_converged_at_bounds`) that Hessian-based uncertainty and
 estimability for them are unreliable, and
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md)

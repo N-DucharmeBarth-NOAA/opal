@@ -80,7 +80,6 @@ objective, the sum of the weighted terms (invariant 6).
 inputs <- opaka_quickstart_inputs()
 fit <- opal_fit(opal_obj(inputs$data, inputs$parameters, inputs$map))
 #> Warning: NA/NaN function evaluation
-#> All parameters are estimable
 #> Warning: The fit check failed; results are retained.
 opal_data_weights(fit)
 #> Data weights (objective 1832.4121):
