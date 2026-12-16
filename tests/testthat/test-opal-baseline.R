@@ -101,3 +101,37 @@ test_that("a quickstart refit with opal_baseline_bounds stays at the optimum and
   expect_lt(check$validation$fit$metrics$biology$metrics$max_relative_catch_error, 1e-6)
 })
 
+
+test_that("model = \"baseline\" keeps the SC22 map and bounds whatever the parameters' origin (F1)", {
+  free <- function(x) length(opal_rtmb(opal_build(x))$par)
+  same_bounds <- function(x) identical(unname(opal_build(x)$bounds$lower),
+                                       unname(opal_baseline_bounds$lower))
+  # (b) the bundled parameters supplied explicitly.
+  b <- opal_obj(opal_baseline_data, opal_baseline_parameters, model = "baseline")
+  expect_identical(free(b), 294L)
+  expect_true(same_bounds(b))
+  # (d) a new start through opal_update().
+  a <- opal_build(opal_obj(opal_baseline_data, model = "baseline"))
+  p2 <- opal_baseline_parameters
+  p2$log_B0 <- p2$log_B0 + 0.01
+  d <- opal_update(a, parameters = p2)
+  expect_identical(free(d), 294L)
+  expect_true(same_bounds(d))
+  # (e) bounds = NULL re-derives the default, which is the bundled bounds.
+  e <- opal_update(a, bounds = NULL)
+  expect_identical(free(e), 294L)
+  expect_true(same_bounds(e))
+  # Anything supplied wins: a map, and bounds.
+  m <- opal_obj(opal_baseline_data, opal_baseline_parameters,
+                get_map(opal_baseline_parameters), model = "baseline")
+  expect_lt(free(m), 294L)
+  expect_false(same_bounds(m))
+  b2 <- opal_baseline_bounds
+  b2$lower[["log_B0"]] <- 13
+  expect_identical(opal_build(opal_obj(opal_baseline_data, model = "baseline",
+                                       bounds = b2))$bounds$lower[[1L]], 13)
+  # Parameters of another layout do not get the bundled map.
+  q <- opal_baseline_parameters
+  q$log_cpue_q <- q$log_cpue_q[1L]
+  expect_false(.opal_has_baseline_shape(q))
+})

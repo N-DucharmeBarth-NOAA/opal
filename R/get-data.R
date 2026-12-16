@@ -14,8 +14,9 @@
 #' returned here: pass \code{bounds = opal_baseline_bounds}
 #' (see \code{\link{opal_baseline_bounds}}) to \code{\link{opal_obj}} or
 #' \code{\link{opal_update}} before \code{\link{opal_fit}}. Building it
-#' with \code{opal_obj(data, model = "baseline")} and no map or bounds uses
-#' \code{opal_baseline_map} and \code{opal_baseline_bounds}.
+#' with \code{opal_obj(data, model = "baseline")}, a map or bounds that are not
+#' supplied are \code{opal_baseline_map} and \code{opal_baseline_bounds}, also
+#' after \code{opal_update()} changes the parameters.
 #'
 #' @param include_parameters Logical; if \code{TRUE}, return a list with both
 #'   \code{data} and matching initial \code{parameters}.
@@ -121,6 +122,13 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
   env <- new.env(parent = emptyenv())
   utils::data(list = object, package = "opal", envir = env)
   env[[object]]
+}
+
+# Whether a parameter list has the layout of opal_baseline_parameters.
+.opal_has_baseline_shape <- function(parameters) {
+  bundled <- .load_bundled_object("opal_baseline_parameters")
+  is.list(parameters) && identical(names(parameters), names(bundled)) &&
+    identical(lengths(parameters), lengths(bundled))
 }
 
 # A bundled dataset by object name (opal_baseline_map, opal_baseline_bounds, ...).

@@ -31,13 +31,17 @@ configuration (\code{opal_obj(opal_setup(cfg))}), and \code{parameters}, \code{m
 
 \item{bounds}{A data frame with \code{lower} and \code{upper} columns, or a list of
 numeric \code{lower} and \code{upper} vectors in active RTMB parameter order.
-Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}}.}
+Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}} (for the bundled
+\code{model = "baseline"} with its bundled map, \link{opal_baseline_bounds}).}
 
 \item{control}{Optimiser controls.}
 
 \item{model}{Optional bundled configuration name for \code{\link[=get_parameters]{get_parameters()}}. With
-\code{model = "baseline"} and no \code{parameters}, \code{map} or \code{bounds}, the map and
-bounds are the bundled model's (\link{opal_baseline_map}, \link{opal_baseline_bounds}).}
+\code{model = "baseline"}, a \code{map} that is not supplied is \link{opal_baseline_map}
+and \code{bounds} that are not supplied are \link{opal_baseline_bounds} (when the map
+is that one), also after \code{\link[=opal_update]{opal_update()}} changes the parameters or sets
+\code{bounds = NULL}, as long as the parameters have the bundled layout. Anything
+supplied is used as given.}
 
 \item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.
 \code{func}, \code{parameters}, \code{map}, \code{random} and \code{silent} are set by opal and

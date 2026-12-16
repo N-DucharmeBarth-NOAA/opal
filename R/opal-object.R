@@ -320,11 +320,15 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param random Names of random-effect parameters.
 #' @param bounds A data frame with `lower` and `upper` columns, or a list of
 #'   numeric `lower` and `upper` vectors in active RTMB parameter order.
-#'   Use `NULL` to derive bounds with [get_bounds()].
+#'   Use `NULL` to derive bounds with [get_bounds()] (for the bundled
+#'   `model = "baseline"` with its bundled map, [opal_baseline_bounds]).
 #' @param control Optimiser controls.
 #' @param model Optional bundled configuration name for [get_parameters()]. With
-#'   `model = "baseline"` and no `parameters`, `map` or `bounds`, the map and
-#'   bounds are the bundled model's ([opal_baseline_map], [opal_baseline_bounds]).
+#'   `model = "baseline"`, a `map` that is not supplied is [opal_baseline_map]
+#'   and `bounds` that are not supplied are [opal_baseline_bounds] (when the map
+#'   is that one), also after [opal_update()] changes the parameters or sets
+#'   `bounds = NULL`, as long as the parameters have the bundled layout. Anything
+#'   supplied is used as given.
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #'   `func`, `parameters`, `map`, `random` and `silent` are set by opal and
 #'   cannot be supplied, abbreviated or not. `intern`, `integrate`, `profile` and
@@ -784,25 +788,29 @@ opal_build <- function(x, silent = TRUE) {
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
-  bundled_baseline <- FALSE
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {
       stop("Supply parameters or an explicit bundled `model` configuration.", call. = FALSE)
     }
     x$parameters <- get_parameters(data = x$data, model = x$configuration$model)
     x$configuration$origins$parameters <- "default"
-    bundled_baseline <- identical(
-      .resolve_bundled_model(model = x$configuration$model), "opal_baseline")
   }
+  # The bundled WCPO bigeye model (`model = "baseline"`) is its SC22
+  # configuration: a map or bounds that are not supplied are the bundled ones
+  # (21 selectivity slots estimated; SC22 bounds), whatever the origin of the
+  # parameters, as long as they have the bundled layout. Each is decided
+  # separately, and anything supplied wins.
+  baseline_model <- !is.null(x$configuration$model) &&
+    identical(tryCatch(.resolve_bundled_model(model = x$configuration$model),
+                       error = function(e) NA_character_), "opal_baseline") &&
+    .opal_has_baseline_shape(x$parameters)
   if (is.null(x$map)) {
-    # The bundled WCPO bigeye model is its SC22 configuration: its map (21
-    # selectivity slots estimated) and, below, its bounds.
-    x$map <- if (bundled_baseline) .load_bundled_object("opal_baseline_map") else
+    x$map <- if (baseline_model) .load_bundled_object("opal_baseline_map") else
       get_map(x$parameters)
     x$configuration$origins$map <- "default"
-  } else {
-    bundled_baseline <- FALSE
   }
+  bundled_baseline <- baseline_model &&
+    identical(x$map, .load_bundled_object("opal_baseline_map"))
   .opal_obj_parameters(x$parameters, x$map, x$random)
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
