@@ -74,7 +74,7 @@ test_that("a gradient pointing into the feasible range at a bound still fails (#
                  "The fit check failed")
   metrics <- failed$validation$fit$metrics
   expect_false(failed$validation$fit$passes)
-  expect_identical(metrics$status, "not converged")
+  expect_identical(metrics$status, "check failed")
   expect_identical(nrow(metrics$at_bounds), 0L)
   expect_gt(metrics$max_gradient_kkt, 1)
 })
@@ -89,8 +89,8 @@ test_that("a fit at a bound still fails on the other criteria (#288)", {
     invokeRestart("muffleWarning")
   })
   expect_false(failed$validation$fit$passes)
-  # A failed check is not converged; the parameter at its bound is still named.
-  expect_identical(failed$validation$fit$metrics$status, "not converged")
+  # A failed check reads "check failed"; the parameter at its bound is still named.
+  expect_identical(failed$validation$fit$metrics$status, "check failed")
   expect_identical(failed$validation$fit$metrics$at_bounds$parameter, "log_B0")
   expect_true("opal_converged_at_bounds" %in% warnings)
   expect_output(print(failed), "Fit check: failed \\(at bounds: log_B0\\)")
@@ -190,7 +190,7 @@ test_that("a weakly active parameter at a bound stays in the Hessian test (#288 
   expect_identical(metrics$at_bounds$parameter, "log_B0")
   expect_false(metrics$positive_hessian)
   expect_false(checked$validation$fit$passes)
-  expect_identical(metrics$status, "not converged")
+  expect_identical(metrics$status, "check failed")
 })
 
 test_that("long lists of parameters at bounds are shortened in messages (#288 review)", {
