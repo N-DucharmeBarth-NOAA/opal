@@ -25,9 +25,10 @@
   another BLAS library). `opal_check()` records the result in the fit metric
   `blas`.
 - A random-effect fit runs the start check once: `opal_fit()` no longer
-  repeats it on the optimiser and attach runtimes (3 checks per fit before,
-  `opal_profile()` with two values 4 before, now 2), and `opal_jitter()` on
-  a fitted object no longer evaluates the start (#279). Fits are unchanged.
+  repeats it on the optimiser and attach runtimes (a first fit: 3 before,
+  now 1; `opal_profile()` with two values, e.g. 6 before, now 2), and
+  `opal_jitter()` on a fitted object no longer evaluates the start (#279).
+  Fits are unchanged.
 - `opal_read()` of a file with an unsupported `makeadfun_args` value names
   how to recover its configuration (#279).
 - opal's runtime cache keeps at most `getOption("opal.runtime_cache_size", 4)`
@@ -41,13 +42,24 @@
 - `opal_check()` accepts a fit that converged at a parameter bound, as SS3
   does (#288): a parameter within a small tolerance of a bound (`1e-6` of the
   bound range, or `1e-8` of the bound's magnitude when the other bound is
-  infinite) with the gradient pointing out of the bounds is held, and the
-  gradient and positive-definite Hessian criteria use the other parameters.
-  The check warns (class `opal_converged_at_bounds`) and names them,
-  `print()` shows them, and `opal_mcmc()` warns that their posteriors are
-  truncated. Fix such parameters or change their bounds. New fit metrics
-  `status`, `at_bounds` and `positive_hessian_full`; `opal_profile()` judges
-  conditional fits the same way (new column `max_gradient_kkt`).
+  infinite) with the gradient pointing out of the bounds is held. The
+  gradient criterion uses the other parameters (`max_gradient_kkt`), and the
+  positive-definite Hessian test leaves out the held parameters whose
+  gradient exceeds `gradient_tolerance`. The check warns (class
+  `opal_converged_at_bounds`) and names them, `print()` shows them, and
+  `opal_mcmc()` warns that their posteriors are truncated. Fix such
+  parameters or change their bounds. New fit metrics `status`
+  (`"converged"`, `"converged at bounds"` or `"check failed"`, from the
+  check's result), `at_bounds` and `positive_hessian_full`; `opal_profile()`
+  judges conditional fits the same way (new column `max_gradient_kkt`).
+  `positive_hessian` is now the result of the Hessian test that decides the
+  check (as above, without the held parameters whose gradient exceeds
+  `gradient_tolerance`); the full Hessian's result is
+  `positive_hessian_full`. `opal_compare()` and `opal_multistart()` still
+  show `max_gradient` over all parameters, so a fit that converged at bounds
+  can show a large `max_gradient` with `check_passed` TRUE. Fit checks
+  stored by an earlier version keep their result; run `opal_check()` again
+  to apply this rule.
 
 ## Documentation and CI
 
