@@ -122,6 +122,25 @@ test_that("the Hessian criterion uses the parameters not held at a bound (#288)"
   expect_false(checked$validation$fit$passes)
 })
 
+test_that("a passing check at bounds does not probe the BLAS library (#288, #284)", {
+  fits <- quickstart_fits()
+  n <- length(fits$at_bound$fit$opt$par)
+  real <- opal:::.opal_hessian_pd
+  probes <- 0L
+  local_mocked_bindings(
+    .opal_hessian_pd = function(hessian) {
+      if (nrow(as.matrix(hessian)) == n) list(positive = FALSE, method = "none") else real(hessian)
+    },
+    .opal_blas_faulty = function() {
+      probes <<- probes + 1L
+      "Cholesky factorisation (n = 40)"
+    }, .package = "opal")
+  checked <- suppressWarnings(opal_check(fits$at_bound))
+  expect_true(checked$validation$fit$passes)
+  expect_identical(probes, 0L)
+  expect_false("blas" %in% names(checked$validation$fit$metrics))
+})
+
 test_that("at a bound means within 1e-6 of the bound range, gradient outward (#288)", {
   held <- opal:::.opal_kkt_held
   expect_equal(opal:::.opal_bound_tolerance(c(0, -Inf, 5), c(10, 3, Inf)),

@@ -727,7 +727,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' converged"`, from the check's result), `at_bounds` (a data frame of the
 #' held parameters: `parameter`, `value`, `bound`, `bound_value`, `gradient`),
 #' `kkt_masked` (their names), `max_gradient` (all parameters) and
-#' `positive_hessian_full` (the full Hessian). When parameters are held, the check warns (class
+#' `positive_hessian_full` (the full Hessian). When the Hessian test that
+#' decides the check fails (or the estimability check cannot factorise the
+#' Hessian), the check also tests the BLAS library, since a faulty one gives
+#' wrong factorisations, and records the faults in `blas` (`character(0)`:
+#' none found; `NA`: the BLAS check itself failed); `blas` is absent when no
+#' test was needed, and a fault is named in the failure warning. When parameters are held, the check warns (class
 #' `opal_converged_at_bounds`) that Hessian-based uncertainty and
 #' estimability for them are unreliable, and [opal_mcmc()] warns that their
 #' posteriors are truncated by the bounds. As SS3 users do, fix such a
@@ -802,9 +807,11 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         positive_hessian = positive, positive_hessian_full = positive_full,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
         valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
-      # A Hessian that fails its test, or an estimability check that cannot
-      # factorise it, may be a faulty BLAS library (#284): probed only then.
-      if (!positive || !positive_full || (inherits(estimability, "error") &&
+      # A Hessian that fails the test that decides the check, or an
+      # estimability check that cannot factorise it, may be a faulty BLAS
+      # library (#284): probed only then, not when a held parameter's block is
+      # left out of a passing check (#288).
+      if (!positive || (inherits(estimability, "error") &&
           !grepl("gradients are high", conditionMessage(estimability), fixed = TRUE))) {
         metrics$blas <- .opal_blas_check()
       }
@@ -869,9 +876,12 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   if (!record$passes) {
     message <- paste0("The ", scope, " check failed; results are retained.",
                       if (!is.null(record$error)) paste0(" ", record$error),
-                      if (length(record$metrics$blas)) {
+                      if (.opal_blas_found(record$metrics$blas)) {
                         paste0("\n", .opal_blas_advice(record$metrics$blas,
                                                        "the Hessian test fail"))
+                      } else if (anyNA(record$metrics$blas)) {
+                        paste0("\nThe BLAS check itself failed, so a faulty BLAS ",
+                               "library could not be ruled out.")
                       })
     if (stop_on_failure) stop(message, call. = FALSE)
     warning(message, call. = FALSE)

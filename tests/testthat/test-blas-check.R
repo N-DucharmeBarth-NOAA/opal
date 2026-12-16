@@ -6,34 +6,73 @@ test_that("the CI script and .opal_blas_faulty() make the same checks (#284)", {
   skip_if_not(file.exists(script), ".github/scripts/check-blas.R is not available")
   env <- new.env()
   sys.source(script, envir = env)
-  compare <- function(results) {
-    local_mocked_bindings(.opal_blas_results = results, .package = "opal")
-    from_script <- env$blas_faults(results)
-    kinds <- c(gemm = "matrix product", syrk = "cross product", chol = "Cholesky factorisation")
-    expected <- vapply(strsplit(from_script, " n="), function(p) {
+  kinds <- c(gemm = "matrix product", syrk = "cross product", chol = "Cholesky factorisation")
+  in_opal <- function(faults) {
+    vapply(strsplit(faults, " n="), function(p) {
       paste0(kinds[[p[1]]], " (n = ", p[2], ")")
     }, character(1))
-    expect_identical(opal:::.opal_blas_faulty(), expected)
-    from_script
+  }
+  # Runs both checks on the same results function; returns the faults of each
+  # and the matrices each passed to it.
+  run <- function(results) {
+    seen <- list(script = list(), opal = list())
+    record <- function(who) function(a, b) {
+      seen[[who]][[length(seen[[who]]) + 1L]] <<- list(a = a, b = b)
+      results(a, b)
+    }
+    from_script <- env$blas_faults(record("script"))
+    local_mocked_bindings(.opal_blas_results = record("opal"), .package = "opal")
+    list(script = from_script, opal = opal:::.opal_blas_faulty(), seen = seen)
   }
   true <- function(a, b) {
     s <- crossprod(a) + diag(ncol(a))
     list(ab = a %*% b, s = s, r = chol(s))
   }
-  expect_identical(compare(true), character())
-  # An error above the tolerance is a fault in both, one below is not.
-  expect_length(compare(function(a, b) {
-    out <- true(a, b); out$ab[1, 1] <- out$ab[1, 1] + 1e-5; out
-  }), 2L)
-  expect_identical(compare(function(a, b) {
-    out <- true(a, b); out$ab[1, 1] <- out$ab[1, 1] + 1e-12; out
-  }), character())
-  expect_length(compare(function(a, b) {
-    out <- true(a, b); out$s[1, 1] <- NA; out
-  }), 2L)
-  expect_length(compare(function(a, b) {
-    out <- true(a, b); out$r <- NULL; out
-  }), 2L)
+  # Matrices and sizes: the same inputs reach the results function.
+  healthy <- run(true)
+  expect_identical(healthy$script, character())
+  expect_identical(healthy$opal, character())
+  expect_length(healthy$seen$script, 2L)
+  expect_identical(healthy$seen$script, healthy$seen$opal)
+  # Tolerances: an error of half and twice each tolerance (relative to the
+  # largest reference element, which the true results equal to rounding) is
+  # found by both or neither.
+  perturb <- function(what, factor) function(a, b) {
+    out <- true(a, b)
+    tol <- 1e-8 * max(abs(out[[if (what == "ab") "ab" else "s"]]))
+    if (what == "r") {
+      r11 <- out$r[1, 1]
+      out$r[1, 1] <- sqrt(r11^2 + factor * tol)
+    } else {
+      out[[what]][1, 1] <- out[[what]][1, 1] + factor * tol
+    }
+    out
+  }
+  for (what in c("ab", "s", "r")) {
+    half <- run(perturb(what, 0.5))
+    expect_identical(half$script, character(), info = what)
+    expect_identical(half$opal, character(), info = what)
+    double <- run(perturb(what, 2))
+    expect_length(double$script, 2L)
+    expect_identical(in_opal(double$script), double$opal, info = what)
+  }
+  # Failure handling: NA, a missing Cholesky factor.
+  na <- run(function(a, b) { out <- true(a, b); out$s[1, 1] <- NA; out })
+  expect_length(na$script, 2L)
+  expect_identical(in_opal(na$script), na$opal)
+  none <- run(function(a, b) { out <- true(a, b); out$r <- NULL; out })
+  expect_length(none$script, 2L)
+  expect_identical(in_opal(none$script), none$opal)
+  # The results themselves: equal on this machine's BLAS, and both turn a
+  # failing chol() into NULL.
+  a <- matrix(sin(seq_len(16) * 0.7), 4)
+  b <- matrix(cos(seq_len(16) * 0.5), 4)
+  expect_identical(env$blas_results(a, b), opal:::.opal_blas_results(a, b))
+  env$chol <- function(...) stop("mocked chol() failure")
+  local_mocked_bindings(.opal_chol = function(...) stop("mocked chol() failure"),
+                        .package = "opal")
+  expect_null(env$blas_results(a, b)$r)
+  expect_null(opal:::.opal_blas_results(a, b)$r)
 })
 
 test_that("the advice names the faults, the library and the remedy (#284)", {
@@ -41,18 +80,10 @@ test_that("the advice names the faults, the library and the remedy (#284)", {
   expect_match(advice, "^The BLAS library gives wrong results on this machine \\(matrix product \\(n = 40\\)(; .*)?\\), which makes the inversion fail\\. With OpenBLAS, set the environment variable OPENBLAS_CORETYPE \\(e\\.g\\. to Haswell\\) before starting R, or use another BLAS library\\.$")
   local_mocked_bindings(.opal_blas_faulty = function() character(), .package = "opal")
   expect_identical(opal:::.opal_blas_note("x"), "")
+  # A check that fails is unknown, not healthy, and adds no advice.
   local_mocked_bindings(.opal_blas_faulty = function() stop("broke"), .package = "opal")
+  expect_identical(opal:::.opal_blas_check(), NA_character_)
   expect_identical(opal:::.opal_blas_note("x"), "")
-})
-
-test_that("the check runs once per memo (#284)", {
-  calls <- 0L
-  local_mocked_bindings(.opal_blas_faulty = function() { calls <<- calls + 1L; "chol" },
-                        .package = "opal")
-  memo <- new.env()
-  opal:::.opal_blas_check(memo); opal:::.opal_blas_check(memo)
-  opal:::.opal_blas_note("x", memo)
-  expect_identical(calls, 1L)
 })
 
 test_that("a Hessian that is not invertible names a faulty BLAS (#284)", {
@@ -112,6 +143,10 @@ test_that("opal_check() probes the BLAS library only when the Hessian test fails
                  "The fit check failed; results are retained\\.\nThe BLAS library gives wrong results.*makes the Hessian test fail")
   expect_identical(calls, 1L)
   expect_identical(checked$validation$fit$metrics$blas, "Cholesky factorisation (n = 40)")
+  # A probe that fails is recorded as unknown, and the warning says so.
+  local_mocked_bindings(.opal_blas_faulty = function() stop("broke"), .package = "opal")
+  expect_warning(checked <- opal_check(x), "The BLAS check itself failed")
+  expect_identical(checked$validation$fit$metrics$blas, NA_character_)
   # A healthy BLAS library is recorded as such, without advice.
   local_mocked_bindings(.opal_blas_faulty = function() character(), .package = "opal")
   w <- testthat::capture_warnings(checked <- opal_check(x))

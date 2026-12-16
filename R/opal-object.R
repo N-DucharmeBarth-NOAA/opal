@@ -542,7 +542,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   advice <- if (inner(first) && inner(retry)) {
     # The check must not replace the start check's error with its own.
     faults <- .opal_blas_check()
-    if (length(faults)) {
+    if (.opal_blas_found(faults)) {
       paste0("\n", .opal_blas_advice(faults, "the inner optimisation fail"))
     } else {
       paste0("\nStart from other values of the random effects or their ",
@@ -555,17 +555,17 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
        advice, call. = FALSE)
 }
 
-# The BLAS faults of this machine, for a failure path (#284): .opal_blas_faulty()
-# with an error of the check itself ignored (a failure path's own error must
-# not be replaced by it). `memo` (an environment) keeps the result, so a
-# function with several failure paths runs the check (~0.3 s) at most once.
-# Called only after a failure, never on success.
-.opal_blas_check <- function(memo = NULL) {
-  if (is.environment(memo) && !is.null(memo$faults)) return(memo$faults)
-  faults <- tryCatch(.opal_blas_faulty(), error = function(e) character())
-  if (is.environment(memo)) memo$faults <- faults
-  faults
+# The BLAS faults of this machine, for a failure path (#284): the result of
+# .opal_blas_faulty(), or NA_character_ when the check itself failed (a failure
+# path's own error must not be replaced by it, and a failed check is not a
+# healthy BLAS library). Called only after a failure, never on success; each
+# call takes ~0.3 s.
+.opal_blas_check <- function() {
+  tryCatch(.opal_blas_faulty(), error = function(e) NA_character_)
 }
+
+# TRUE when `faults` (from .opal_blas_check()) names at least one fault.
+.opal_blas_found <- function(faults) length(faults) > 0L && !anyNA(faults)
 
 # The sentence every failure path uses when the BLAS library is faulty (#274,
 # #284): the faults, the BLAS library when R can name it, what they make
@@ -580,10 +580,10 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 }
 
 # The advice to append to a failure path's message: "" when the BLAS library
-# is healthy, else a line break and the advice.
-.opal_blas_note <- function(what, memo = NULL) {
-  faults <- .opal_blas_check(memo)
-  if (length(faults)) paste0("\n", .opal_blas_advice(faults, what)) else ""
+# is healthy (or the check failed), else a line break and the advice.
+.opal_blas_note <- function(what) {
+  faults <- .opal_blas_check()
+  if (.opal_blas_found(faults)) paste0("\n", .opal_blas_advice(faults, what)) else ""
 }
 
 # The BLAS and LAPACK operations that give wrong results, or character(0)
@@ -626,7 +626,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # fails).
 .opal_blas_results <- function(a, b) {
   s <- crossprod(a) + diag(ncol(a))
-  list(ab = a %*% b, s = s, r = tryCatch(chol(s), error = function(e) NULL))
+  list(ab = a %*% b, s = s, r = tryCatch(.opal_chol(s), error = function(e) NULL))
 }
 
 # Describes a failed start attempt; `detail = TRUE` gives only the inner
