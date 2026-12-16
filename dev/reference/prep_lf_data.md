@@ -14,7 +14,7 @@ prep_lf_data(
   data,
   lf_wide,
   lf_keep_fisheries = NULL,
-  lf_switch = 1L,
+  lf_switch = "multinomial",
   lf_minbin = NULL,
   lf_maxbin = NULL,
   lf_var_adjust = NULL,
@@ -50,9 +50,15 @@ prep_lf_data(
 
 - lf_switch:
 
-  integer likelihood type selector passed straight through to
-  `data$lf_switch` (1 = multinomial, 2 = Dirichlet, 3 =
-  Dirichlet-multinomial). Default `1L`.
+  likelihood distribution of the length compositions: `"multinomial"`
+  (default), `"dirichlet"` or `"dirichlet_multinomial"`. The engine's
+  integer code (1, 2, 3) is stored in `data$lf_switch`. The integers 1,
+  2 and 3 are still accepted and warn
+  (`opal_fn_integer_code_deprecated`); they will be removed in a later
+  release. The data list stores the integer code; to prepare again with
+  the same setting, map it to its name, e.g.
+  `c("multinomial", "dirichlet", "dirichlet_multinomial")[data$lf_switch]`
+  for a non-zero code; pass 0 (off) as it is.
 
 - lf_minbin:
 
@@ -189,17 +195,17 @@ The input `data` list with the following elements appended or updated:
 - `lf_obs_flat`:
 
   Flattened numeric vector of unrounded counts (for multinomial,
-  `lf_switch = 1`).
+  `data$lf_switch` 1).
 
 - `lf_obs_ints`:
 
   Flattened integer counts that sum to `lf_n_int` per observation (for
-  Dirichlet-multinomial, `lf_switch = 3`).
+  Dirichlet-multinomial, `data$lf_switch` 3).
 
 - `lf_obs_prop`:
 
   Flattened numeric vector of normalised proportions (for Dirichlet,
-  `lf_switch = 2`).
+  `data$lf_switch` 2).
 
 - `lf_addtocomp`:
 

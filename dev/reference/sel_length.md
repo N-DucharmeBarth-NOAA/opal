@@ -22,8 +22,10 @@ sel_length(len, par, sel_type)
 
 - sel_type:
 
-  Selectivity type: 1 = logistic, 2 = double-normal, 3 = double
-  Richards.
+  Selectivity form: `"logistic"`, `"double_normal"` or
+  `"double_richards"`. The integer codes 1, 2 and 3 of earlier versions
+  still work and warn (`opal_fn_integer_code_deprecated`); they will be
+  removed in a later release.
 
 ## Value
 

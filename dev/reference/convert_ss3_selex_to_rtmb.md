@@ -27,8 +27,11 @@ convert_ss3_selex_to_rtmb(
 
 - sel_type_f:
 
-  Integer vector (length n_fishery). 1 = logistic, 2 = double-normal, 3
-  = double Richards.
+  Character vector (length n_fishery) of selectivity forms:
+  `"logistic"`, `"double_normal"` or `"double_richards"`. The integer
+  codes 1, 2 and 3 of earlier versions still work and warn
+  (`opal_fn_integer_code_deprecated`); they will be removed in a later
+  release.
 
 - sel_lengths:
 

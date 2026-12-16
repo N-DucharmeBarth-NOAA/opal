@@ -16,7 +16,9 @@ get_bias_adj_vector(years, do_rec_bias_ramp, bias_years, max_bias_adj)
 
 - do_rec_bias_ramp:
 
-  Integer flag (0 = off, 1 = on).
+  Logical: `TRUE` applies the ramp, `FALSE` or `NULL` returns all 1. The
+  integer flag 0 / 1 of earlier versions still works and warns
+  (`opal_fn_integer_code_deprecated`).
 
 - bias_years:
 

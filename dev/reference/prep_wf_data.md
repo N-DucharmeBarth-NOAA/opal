@@ -12,7 +12,7 @@ prep_wf_data(
   data,
   wf_wide,
   wf_keep_fisheries = NULL,
-  wf_switch = 1L,
+  wf_switch = "multinomial",
   wf_minbin = NULL,
   wf_maxbin = NULL,
   wf_var_adjust = NULL,
@@ -47,8 +47,14 @@ prep_wf_data(
 
 - wf_switch:
 
-  integer likelihood type (1=multinomial, 2=Dirichlet,
-  3=Dirichlet-multinomial). Default 1L.
+  likelihood distribution of the weight compositions: `"multinomial"`
+  (default), `"dirichlet"` or `"dirichlet_multinomial"`. The engine's
+  integer code is stored in `data$wf_switch`. The integers 1, 2 and 3
+  are still accepted and warn (`opal_fn_integer_code_deprecated`); they
+  will be removed in a later release. The data list stores the integer
+  code; to prepare again with the same setting, map it to its name, e.g.
+  `c("multinomial", "dirichlet", "dirichlet_multinomial")[data$wf_switch]`
+  for a non-zero code; pass 0 (off) as it is.
 
 - wf_minbin:
 
@@ -132,17 +138,17 @@ data list with the following weight composition elements appended:
 - `wf_obs_flat`:
 
   Flattened numeric vector of unrounded counts (for multinomial,
-  `wf_switch = 1`).
+  `data$wf_switch` 1).
 
 - `wf_obs_ints`:
 
   Flattened integer counts that sum to `wf_n_int` per observation (for
-  Dirichlet-multinomial, `wf_switch = 3`).
+  Dirichlet-multinomial, `data$wf_switch` 3).
 
 - `wf_obs_prop`:
 
   Flattened numeric vector of normalised proportions (for Dirichlet,
-  `wf_switch = 2`).
+  `data$wf_switch` 2).
 
 - `wf_addtocomp`:
 

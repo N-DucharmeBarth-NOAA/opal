@@ -76,8 +76,8 @@ round-trip conversion and reporting parameter values in natural units.</p>
 
 
 <dt id="arg-sel-type-f">sel_type_f<a class="anchor" aria-label="anchor" href="#arg-sel-type-f"></a></dt>
-<dd><p>Integer vector (1 = logistic, 2 = double-normal, 3 =
-double Richards).</p></dd>
+<dd><p>Character vector of selectivity forms, as in
+<code><a href="convert_ss3_selex_to_rtmb.html">convert_ss3_selex_to_rtmb()</a></code>; integer codes are deprecated.</p></dd>
 
 
 <dt id="arg-sel-lengths">sel_lengths<a class="anchor" aria-label="anchor" href="#arg-sel-lengths"></a></dt>
@@ -98,7 +98,8 @@ when any fishery has <code>basis = "age"</code>.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>Data.frame with SS3-scale parameter values per fishery. Double
+    <p>Data.frame with SS3-scale parameter values per fishery; <code>type</code>
+holds the form name of each fishery. Double
 Richards rows retain <code>NA</code> parameter values because there is no SS3
 equivalent. Age-based rows correspond to SS3 <code>age_selex</code> patterns 12
 and 20.</p>

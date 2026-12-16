@@ -23,7 +23,9 @@ convert_rtmb_selex_to_ss3(
 
 - sel_type_f:
 
-  Integer vector (1 = logistic, 2 = double-normal, 3 = double Richards).
+  Character vector of selectivity forms, as in
+  [`convert_ss3_selex_to_rtmb()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/convert_ss3_selex_to_rtmb.md);
+  integer codes are deprecated.
 
 - sel_lengths:
 
@@ -43,6 +45,7 @@ convert_rtmb_selex_to_ss3(
 
 ## Value
 
-Data.frame with SS3-scale parameter values per fishery. Double Richards
-rows retain `NA` parameter values because there is no SS3 equivalent.
-Age-based rows correspond to SS3 `age_selex` patterns 12 and 20.
+Data.frame with SS3-scale parameter values per fishery; `type` holds the
+form name of each fishery. Double Richards rows retain `NA` parameter
+values because there is no SS3 equivalent. Age-based rows correspond to
+SS3 `age_selex` patterns 12 and 20.

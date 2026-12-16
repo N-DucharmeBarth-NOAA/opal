@@ -68,7 +68,7 @@ length compositions to weight compositions.</p>
 <span>  <span class="va">data</span>,</span>
 <span>  <span class="va">wf_wide</span>,</span>
 <span>  wf_keep_fisheries <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  wf_switch <span class="op">=</span> <span class="fl">1L</span>,</span>
+<span>  wf_switch <span class="op">=</span> <span class="st">"multinomial"</span>,</span>
 <span>  wf_minbin <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  wf_maxbin <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  wf_var_adjust <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -105,8 +105,16 @@ and optionally <code>source</code>; calendar metadata is taken from the first ro
 
 
 <dt id="arg-wf-switch">wf_switch<a class="anchor" aria-label="anchor" href="#arg-wf-switch"></a></dt>
-<dd><p>integer likelihood type (1=multinomial, 2=Dirichlet,
-3=Dirichlet-multinomial). Default 1L.</p></dd>
+<dd><p>likelihood distribution of the weight compositions:
+<code>"multinomial"</code> (default), <code>"dirichlet"</code> or
+<code>"dirichlet_multinomial"</code>. The engine's integer code is stored in
+<code>data$wf_switch</code>. The integers 1, 2 and 3 are still accepted and
+warn (<code>opal_fn_integer_code_deprecated</code>); they will be removed in a
+later release.
+The data list stores the integer code; to prepare again with the same
+setting, map it to its name, e.g.
+<code>c("multinomial", "dirichlet", "dirichlet_multinomial")[data$wf_switch]</code> for a
+non-zero code; pass 0 (off) as it is.</p></dd>
 
 
 <dt id="arg-wf-minbin">wf_minbin<a class="anchor" aria-label="anchor" href="#arg-wf-minbin"></a></dt>
@@ -183,16 +191,16 @@ a list of row vectors. Native input has <code>n_wt</code> columns.</p></dd>
 
 <dt><code>wf_obs_flat</code></dt>
 <dd><p>Flattened numeric vector of unrounded counts (for
-multinomial, <code>wf_switch = 1</code>).</p></dd>
+multinomial, <code>data$wf_switch</code> 1).</p></dd>
 
 <dt><code>wf_obs_ints</code></dt>
 <dd><p>Flattened integer counts that sum to
 <code>wf_n_int</code> per observation (for Dirichlet-multinomial,
-<code>wf_switch = 3</code>).</p></dd>
+<code>data$wf_switch</code> 3).</p></dd>
 
 <dt><code>wf_obs_prop</code></dt>
 <dd><p>Flattened numeric vector of normalised
-proportions (for Dirichlet, <code>wf_switch = 2</code>).</p></dd>
+proportions (for Dirichlet, <code>data$wf_switch</code> 2).</p></dd>
 
 <dt><code>wf_addtocomp</code></dt>
 <dd><p>Stored value of the add-to-composition
