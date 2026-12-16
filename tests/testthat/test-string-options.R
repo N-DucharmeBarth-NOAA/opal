@@ -227,3 +227,10 @@ test_that("unknown option names are a classed error", {
   expect_error(convert_ss3_selex_to_rtmb(matrix(0, 1, 6), "spline", len), class = "opal_fn_option")
   expect_identical(sel_length(len, rep(0, 6), factor("logistic")), sel_logistic(len, rep(0, 6)))
 })
+
+test_that("get_selectivity() checks one form per fishery (review F4)", {
+  len <- seq(20, 180, by = 4)
+  data <- list(n_fishery = 2L, n_year = 1L, n_age = length(len), sel_type_f = c(1L, 2L, 1L))
+  expect_error(get_selectivity(data, matrix(0, 2, 6), diag(length(len)), len),
+               class = "opal_fn_option_length")
+})

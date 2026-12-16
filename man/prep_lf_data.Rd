@@ -43,7 +43,8 @@ accepted and warn (\code{opal_fn_integer_code_deprecated}); they will be
 removed in a later release.
 The data list stores the integer code; to prepare again with the same
 setting, map it to its name, e.g.
-\code{c("multinomial", "dirichlet", "dirichlet_multinomial")[data$lf_switch]}.}
+\code{c("multinomial", "dirichlet", "dirichlet_multinomial")[data$lf_switch]} for a
+non-zero code; pass 0 (off) as it is.}
 
 \item{lf_minbin}{integer vector length \code{n_fishery} giving the minimum
 bin index (1-based) used for each fishery.  Defaults to

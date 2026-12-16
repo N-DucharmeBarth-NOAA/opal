@@ -345,9 +345,7 @@ get_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
       e$message <- paste0("Unknown sel_type: ", conditionMessage(e))
       stop(e)
     })
-  if (length(sel_forms) != n_fishery) {
-    stop("'sel_type_f' must have length n_fishery (", n_fishery, ").", call. = FALSE)
-  }
+  .opal_check_form_count(sel_forms, n_fishery, "get_selectivity", "sel_type_f", "n_fishery")
   if (is.null(age_a)) {
     min_age <- if (is.null(data$min_age)) 1L else data$min_age
     age_a <- seq(min_age, by = 1, length.out = n_age)

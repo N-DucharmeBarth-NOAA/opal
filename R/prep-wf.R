@@ -24,7 +24,8 @@
 #'   later release.
 #'   The data list stores the integer code; to prepare again with the same
 #'   setting, map it to its name, e.g.
-#'   \code{c("multinomial", "dirichlet", "dirichlet_multinomial")[data$wf_switch]}.
+#'   \code{c("multinomial", "dirichlet", "dirichlet_multinomial")[data$wf_switch]} for a
+#'   non-zero code; pass 0 (off) as it is.
 #' @param wf_minbin integer vector (length n_fishery) min weight bin index.
 #'   Defaults to rep(1L, n_fishery).
 #' @param wf_maxbin integer vector (length n_fishery) max weight bin index.
