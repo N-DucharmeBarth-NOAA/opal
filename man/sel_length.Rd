@@ -12,8 +12,10 @@ age-based fishery (\code{sel_basis_f = 2}); see \code{\link[=get_selectivity]{ge
 
 \item{par}{Numeric vector of length 6 containing selectivity parameters.}
 
-\item{sel_type}{Selectivity type: 1 = logistic, 2 = double-normal, 3 =
-double Richards.}
+\item{sel_type}{Selectivity form: \code{"logistic"}, \code{"double_normal"} or
+\code{"double_richards"}. The integer codes 1, 2 and 3 of earlier versions
+still work and warn (\code{opal_fn_integer_code_deprecated}); they will be
+removed in a later release.}
 }
 \value{
 Numeric vector of selectivity values.

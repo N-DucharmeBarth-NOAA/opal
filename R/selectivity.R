@@ -133,18 +133,21 @@ double_richards_natural <- function(len, par) {
 #' @param len Numeric vector of length-bin midpoints, or of ages for an
 #'   age-based fishery (`sel_basis_f = 2`); see [get_selectivity()].
 #' @param par Numeric vector of length 6 containing selectivity parameters.
-#' @param sel_type Selectivity type: 1 = logistic, 2 = double-normal, 3 =
-#'   double Richards.
+#' @param sel_type Selectivity form: `"logistic"`, `"double_normal"` or
+#'   `"double_richards"`. The integer codes 1, 2 and 3 of earlier versions
+#'   still work and warn (`opal_fn_integer_code_deprecated`); they will be
+#'   removed in a later release.
 #' @return Numeric vector of selectivity values.
 #' @export
 sel_length <- function(len, par, sel_type) {
-  switch(as.character(sel_type),
-    "1" = sel_logistic(len, par),
-    "2" = sel_double_normal(len, par),
-    "3" = sel_double_richards(len, par),
-    stop("Unknown sel_type: ", sel_type,
-         ". Supported: 1 (logistic), 2 (double-normal), 3 (double Richards).")
-  )
+  if (length(sel_type) != 1L) stop("Unknown sel_type: `sel_type` must be a single form.")
+  sel_type <- tryCatch(.opal_option_names(sel_type, "sel_type_f", "sel_length", "sel_type"),
+                       error = function(e) stop("Unknown sel_type: ", conditionMessage(e),
+                                                call. = FALSE))
+  switch(sel_type,
+    logistic = sel_logistic(len, par),
+    double_normal = sel_double_normal(len, par),
+    double_richards = sel_double_richards(len, par))
 }
 
 #' Double-normal selectivity as a function of length (SS3 pattern 24, full form)
@@ -328,6 +331,16 @@ get_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
   n_year <- data$n_year
   n_age <- data$n_age
   sel_basis_f <- .validate_sel_basis(data$sel_basis_f, n_fishery)
+  # The data list keeps integer codes (engine contract); resolve them to
+  # names once, silently, so sel_length() inside the objective never reaches
+  # the deprecation path.
+  sel_forms <- tryCatch(
+    .opal_option_names(data$sel_type_f, "sel_type_f", "get_selectivity", "sel_type_f",
+                       warn = FALSE),
+    error = function(e) stop("Unknown sel_type: ", conditionMessage(e), call. = FALSE))
+  if (length(sel_forms) != n_fishery) {
+    stop("'sel_type_f' must have length n_fishery (", n_fishery, ").", call. = FALSE)
+  }
   if (is.null(age_a)) {
     min_age <- if (is.null(data$min_age)) 1L else data$min_age
     age_a <- seq(min_age, by = 1, length.out = n_age)
@@ -339,9 +352,9 @@ get_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
     par_f <- par_sel[f, ]
     if (sel_basis_f[f] == 2L) {
       # Age-based: evaluate the curve directly on age
-      sel_at_age <- sel_length(age_a, par_f, data$sel_type_f[f])
+      sel_at_age <- sel_length(age_a, par_f, sel_forms[f])
     } else {
-      sel_at_length <- sel_length(len_mid, par_f, data$sel_type_f[f])
+      sel_at_length <- sel_length(len_mid, par_f, sel_forms[f])
       # Convert to selectivity-at-age via PLA
       sel_at_age <- c(t(pla) %*% sel_at_length)
     }
@@ -405,8 +418,11 @@ get_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
 #'   double-normal (pattern 24 or 20): columns are peak, top_logit,
 #'   ascend_se, descend_se, start_logit, end_logit. For logistic (pattern 1
 #'   or 12): columns are inflection, width.
-#' @param sel_type_f Integer vector (length n_fishery). 1 = logistic, 2 =
-#'   double-normal, 3 = double Richards.
+#' @param sel_type_f Character vector (length n_fishery) of selectivity
+#'   forms: `"logistic"`, `"double_normal"` or `"double_richards"`. The
+#'   integer codes 1, 2 and 3 of earlier versions still work and warn
+#'   (`opal_fn_integer_code_deprecated`); they will be removed in a later
+#'   release.
 #' @param sel_lengths Numeric vector of selectivity length-bin midpoints
 #'   (same vector that will be passed to sel_logistic/sel_double_normal).
 #'   Used for length-based fisheries.
@@ -420,6 +436,7 @@ get_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
 #'
 convert_ss3_selex_to_rtmb <- function(ss3_pars, sel_type_f, sel_lengths,
                                       basis = "length", sel_ages = NULL) {
+  sel_type_f <- .opal_option_names(sel_type_f, "sel_type_f", "convert_ss3_selex_to_rtmb")
   n_fishery <- length(sel_type_f)
   x_f <- .selex_scale_vectors(basis, n_fishery, sel_lengths, sel_ages)
   par_sel <- matrix(0, nrow = n_fishery, ncol = 6)
@@ -427,14 +444,14 @@ convert_ss3_selex_to_rtmb <- function(ss3_pars, sel_type_f, sel_lengths,
   for (f in seq_len(n_fishery)) {
     mu_len <- mean(x_f[[f]])
     sd_len <- sd(x_f[[f]])
-    if (sel_type_f[f] == 1L) {
+    if (sel_type_f[f] == "logistic") {
       # Logistic (SS3 pattern 1 or 12): inflection, width
       ss3_inflection <- ss3_pars[f, 1]
       ss3_width <- ss3_pars[f, 2]
       par_sel[f, 1] <- (ss3_inflection - mu_len) / sd_len
       par_sel[f, 2] <- log(ss3_width / sd_len)
       # par_sel[f, 3:6] remain 0 (unused)
-    } else if (sel_type_f[f] == 2L) {
+    } else if (sel_type_f[f] == "double_normal") {
       # Double-normal (SS3 pattern 24 or 20): peak, top_logit, ascend_se, descend_se, start_logit, end_logit
       ss3_peak        <- ss3_pars[f, 1]
       ss3_top_logit   <- ss3_pars[f, 2]
@@ -461,10 +478,8 @@ convert_ss3_selex_to_rtmb <- function(ss3_pars, sel_type_f, sel_lengths,
       } else {
         par_sel[f, 6] <- ss3_end_logit                       # f: final selectivity
       }
-    } else if (sel_type_f[f] == 3L) {
-      stop("sel_type_f = 3 (double Richards) has no SS3 equivalent; supply par_sel directly for these fisheries.")
     } else {
-      stop("Unknown sel_type_f: ", sel_type_f[f])
+      stop("sel_type_f = \"double_richards\" has no SS3 equivalent; supply par_sel directly for these fisheries.")
     }
   }
   return(par_sel)
@@ -476,12 +491,13 @@ convert_ss3_selex_to_rtmb <- function(ss3_pars, sel_type_f, sel_lengths,
 #' round-trip conversion and reporting parameter values in natural units.
 #'
 #' @param par_sel Numeric matrix `[n_fishery, 6]` of RTMB real-line parameters.
-#' @param sel_type_f Integer vector (1 = logistic, 2 = double-normal, 3 =
-#'   double Richards).
+#' @param sel_type_f Character vector of selectivity forms, as in
+#'   [convert_ss3_selex_to_rtmb()]; integer codes are deprecated.
 #' @param sel_lengths Numeric vector of selectivity length-bin midpoints.
 #'   Used for length-based fisheries.
 #' @inheritParams convert_ss3_selex_to_rtmb
-#' @return Data.frame with SS3-scale parameter values per fishery. Double
+#' @return Data.frame with SS3-scale parameter values per fishery; `type`
+#'   holds the form name of each fishery. Double
 #'   Richards rows retain `NA` parameter values because there is no SS3
 #'   equivalent. Age-based rows correspond to SS3 `age_selex` patterns 12
 #'   and 20.
@@ -489,11 +505,12 @@ convert_ss3_selex_to_rtmb <- function(ss3_pars, sel_type_f, sel_lengths,
 #'
 convert_rtmb_selex_to_ss3 <- function(par_sel, sel_type_f, sel_lengths,
                                       basis = "length", sel_ages = NULL) {
+  sel_names <- .opal_option_names(sel_type_f, "sel_type_f", "convert_rtmb_selex_to_ss3")
   n_fishery <- nrow(par_sel)
   x_f <- .selex_scale_vectors(basis, n_fishery, sel_lengths, sel_ages)
   result <- data.frame(
     fleet = 1:n_fishery,
-    type = sel_type_f,
+    type = sel_names,
     peak_or_inflection = NA_real_,
     top_logit_or_width = NA_real_,
     ascend_se = NA_real_,
@@ -504,18 +521,16 @@ convert_rtmb_selex_to_ss3 <- function(par_sel, sel_type_f, sel_lengths,
   for (f in seq_len(n_fishery)) {
     mu_len <- mean(x_f[[f]])
     sd_len <- sd(x_f[[f]])
-    if (sel_type_f[f] == 1L) {
+    if (sel_names[f] == "logistic") {
       result$peak_or_inflection[f] <- mu_len + par_sel[f, 1] * sd_len
       result$top_logit_or_width[f] <- exp(par_sel[f, 2]) * sd_len
-    } else if (sel_type_f[f] == 2L) {
+    } else if (sel_names[f] == "double_normal") {
       result$peak_or_inflection[f] <- mu_len + par_sel[f, 1] * sd_len
       result$top_logit_or_width[f] <- par_sel[f, 2]
       result$ascend_se[f]  <- par_sel[f, 3] + 2 * log(sd_len)
       result$descend_se[f] <- par_sel[f, 4] + 2 * log(sd_len)
       result$start_logit[f] <- par_sel[f, 5]
       result$end_logit[f] <- par_sel[f, 6]
-    } else if (sel_type_f[f] != 3L) {
-      stop("Unknown sel_type_f: ", sel_type_f[f])
     }
   }
   return(result)

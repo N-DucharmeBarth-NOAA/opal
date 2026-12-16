@@ -16,8 +16,12 @@
 #'   and optionally \code{source}; calendar metadata is taken from the first row.
 #' @param wf_keep_fisheries integer vector of fishery indices to retain
 #'   (NULL = keep all).
-#' @param wf_switch integer likelihood type (1=multinomial, 2=Dirichlet,
-#'   3=Dirichlet-multinomial). Default 1L.
+#' @param wf_switch likelihood distribution of the weight compositions:
+#'   \code{"multinomial"} (default), \code{"dirichlet"} or
+#'   \code{"dirichlet_multinomial"}. The engine's integer code is stored in
+#'   \code{data$wf_switch}. The integers 1, 2 and 3 are still accepted and
+#'   warn (\code{opal_fn_integer_code_deprecated}); they will be removed in a
+#'   later release.
 #' @param wf_minbin integer vector (length n_fishery) min weight bin index.
 #'   Defaults to rep(1L, n_fishery).
 #' @param wf_maxbin integer vector (length n_fishery) max weight bin index.
@@ -110,7 +114,7 @@
 #' @seealso \code{\link{prep_lf_data}}, \code{\link{opal_model}}
 #' @export
 prep_wf_data <- function(data, wf_wide, wf_keep_fisheries = NULL,
-                         wf_switch = 1L, wf_minbin = NULL,
+                         wf_switch = "multinomial", wf_minbin = NULL,
                          wf_maxbin = NULL, wf_var_adjust = NULL,
                          wf_cap = NULL,
                          wf_addtocomp = 1e-08,
@@ -118,6 +122,7 @@ prep_wf_data <- function(data, wf_wide, wf_keep_fisheries = NULL,
                          wf_tails = c("accumulate", "truncate"),
                          wf_edge_tol = 1e-8 * data$wt_bin_width) {
 
+  wf_switch <- .opal_composition_switch(wf_switch, "prep_wf_data", "wf_switch")
   wf_tails <- match.arg(wf_tails)
   if (length(wf_edge_tol) != 1L || !is.finite(wf_edge_tol) || wf_edge_tol < 0)
     stop("wf_edge_tol must be finite and nonnegative.", call. = FALSE)

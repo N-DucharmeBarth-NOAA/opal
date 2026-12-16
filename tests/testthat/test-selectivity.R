@@ -110,8 +110,8 @@ test_that("SS3 to RTMB conversion round-trips correctly for double-normal", {
   ss3_pars <- matrix(c(120, -5, 3, 4, -9, 9), nrow = 1)
   sel_type_f <- 2L
 
-  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_type_f, sel_lengths)
-  ss3_back <- convert_rtmb_selex_to_ss3(rtmb_pars, sel_type_f, sel_lengths)
+  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_form_names(sel_type_f), sel_lengths)
+  ss3_back <- convert_rtmb_selex_to_ss3(rtmb_pars, sel_form_names(sel_type_f), sel_lengths)
 
   expect_equal(ss3_back$peak_or_inflection, 120, tolerance = 1e-6)
   expect_equal(ss3_back$top_logit_or_width, -5, tolerance = 1e-6)
@@ -128,8 +128,8 @@ test_that("SS3 to RTMB conversion round-trips correctly for logistic", {
   ss3_pars <- matrix(c(100, 10), nrow = 1)
   sel_type_f <- 1L
 
-  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_type_f, sel_lengths)
-  ss3_back <- convert_rtmb_selex_to_ss3(rtmb_pars, sel_type_f, sel_lengths)
+  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_form_names(sel_type_f), sel_lengths)
+  ss3_back <- convert_rtmb_selex_to_ss3(rtmb_pars, sel_form_names(sel_type_f), sel_lengths)
 
   expect_equal(ss3_back$peak_or_inflection, 100, tolerance = 1e-6)
   expect_equal(ss3_back$top_logit_or_width, 10, tolerance = 1e-6)
@@ -140,7 +140,7 @@ test_that("SS3 start_logit = -999 converts to RTMB e = -9", {
   ss3_pars <- matrix(c(100, -5, 3, 4, -999, -9), nrow = 1)
   sel_type_f <- 2L
 
-  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_type_f, sel_lengths)
+  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_form_names(sel_type_f), sel_lengths)
   expect_equal(rtmb_pars[1, 5], -9)
 })
 
@@ -155,7 +155,7 @@ test_that("Converted SS3 parameters produce valid selectivity curves", {
   ss3_pars <- matrix(c(100, -5, 0, 0, -999, 9), nrow = 1)
   sel_type_f <- 2L
 
-  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_type_f, sel_lengths)
+  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_form_names(sel_type_f), sel_lengths)
 
   data <- list(
     n_fishery = 1, n_year = 5, n_age = 40,
@@ -177,7 +177,7 @@ test_that("Mixed logistic and double-normal fisheries convert correctly", {
   ss3_pars[3, ] <- c(40, -5, 0, 0, -999, -9)
   sel_type_f <- c(2L, 1L, 2L)
 
-  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_type_f, sel_lengths)
+  rtmb_pars <- convert_ss3_selex_to_rtmb(ss3_pars, sel_form_names(sel_type_f), sel_lengths)
 
   expect_equal(nrow(rtmb_pars), 3)
   expect_equal(ncol(rtmb_pars), 6)
@@ -205,12 +205,12 @@ test_that("SS3 converters explicitly handle double Richards", {
   ss3 <- matrix(c(100, 10, NA, NA, NA, NA,
                   100, -5, 3, 4, -9, 9,
                   NA, NA, NA, NA, NA, NA), nrow = 3, byrow = TRUE)
-  expect_error(convert_ss3_selex_to_rtmb(ss3, c(1L, 2L, 3L), len),
+  expect_error(convert_ss3_selex_to_rtmb(ss3, sel_form_names(1:3), len),
                "no SS3 equivalent")
   par_sel <- rbind(c(0, 0, 0, 0, 0, 0),
                    c(0, -5, 3, 4, -9, 9),
                    c(1, 2, 3, 4, 5, 6))
-  converted <- convert_rtmb_selex_to_ss3(par_sel, c(1L, 2L, 3L), len)
+  converted <- convert_rtmb_selex_to_ss3(par_sel, sel_form_names(1:3), len)
   expect_true(all(is.na(converted[3, -(1:2)])))
   expect_equal(converted$peak_or_inflection[1], mean(len))
   expect_equal(converted$top_logit_or_width[2], -5)

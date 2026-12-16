@@ -180,6 +180,66 @@
 .opal_reserved_outputs <- c("fishing_mortality_apical", "fishing_mortality_average",
                             "vulnerable_biomass")
 
+# Option names of the 0.2.0 integer codes (CONFIG-SPEC section 7.1, #245). The
+# engine's data list keeps the integer codes; this is the one place that maps
+# a code to its name and back, for the adapter and for the exported functions
+# that accept either. Add a new named form here and to `.opal_forms`.
+.opal_option_codes <- list(
+  sel_type_f = c("logistic", "double_normal", "double_richards"),
+  sel_basis_f = c("length", "age"),
+  distribution = c("multinomial", "dirichlet", "dirichlet_multinomial"))
+
+# Resolve an option argument to names. Names are checked against the codes'
+# names; integer codes (the 0.2.0 interface) map to their names, with the
+# classed warning `opal_fn_integer_code_deprecated` unless `warn = FALSE`
+# (the engine's own data list, which keeps integer codes). `fn` and `arg`
+# name the function and argument in the message. A value that is neither is
+# an error, or is returned unchanged when `passthrough` (integers outside
+# the codes, which 0.2.0 handled itself).
+.opal_option_names <- function(x, option, fn, arg = option, warn = TRUE,
+                               passthrough = FALSE) {
+  choices <- .opal_option_codes[[option]]
+  if (is.character(x)) {
+    bad <- !is.na(x) & !(x %in% choices)
+    if (any(is.na(x)) || any(bad)) {
+      stop(sprintf("%s(): `%s` must be %s; got %s.", fn, arg,
+                   .opal_enumerate(dQuote(choices, FALSE), conjunction = "or"),
+                   .opal_enumerate(x[is.na(x) | bad], quote = TRUE)), call. = FALSE)
+    }
+    return(x)
+  }
+  if (is.numeric(x) && length(x) && all(!is.na(x) & x == round(x))) {
+    known <- x %in% seq_along(choices)
+    if (all(known)) {
+      out <- choices[x]
+      if (warn) {
+        shown <- unique(out)
+        .opal_warn("fn_integer_code_deprecated", sprintf(
+          "%s(): integer %s codes are deprecated; use %s.", fn, arg,
+          if (length(x) == 1L) dQuote(shown, FALSE) else
+            paste0("c(", paste(dQuote(out, FALSE), collapse = ", "), ")")))
+      }
+      return(out)
+    }
+    if (passthrough) return(x)
+  }
+  stop(sprintf("%s(): `%s` must be %s; got %s.", fn, arg,
+               .opal_enumerate(dQuote(choices, FALSE), conjunction = "or"),
+               .opal_enumerate(x, quote = is.character(x))), call. = FALSE)
+}
+
+# The composition likelihood argument of prep_lf_data() and prep_wf_data():
+# a distribution name, resolved to the engine's integer code for the data
+# list. Integers 1-3 are deprecated; other integers (0 skips the likelihood)
+# pass through as in 0.2.0.
+.opal_composition_switch <- function(x, fn, arg) {
+  if (is.character(x) && length(x) != 1L) {
+    stop(sprintf("%s(): `%s` must be a single distribution name.", fn, arg), call. = FALSE)
+  }
+  x <- .opal_option_names(x, "distribution", fn, arg, passthrough = TRUE)
+  if (is.character(x)) match(x, .opal_option_codes$distribution) else x
+}
+
 # The forms of a quantity, every form the registry holds (reserved ones
 # included), or NULL for a quantity it does not know.
 .opal_form_names <- function(quantity) names(.opal_forms[[quantity]])

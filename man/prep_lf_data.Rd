@@ -8,7 +8,7 @@ prep_lf_data(
   data,
   lf_wide,
   lf_keep_fisheries = NULL,
-  lf_switch = 1L,
+  lf_switch = "multinomial",
   lf_minbin = NULL,
   lf_maxbin = NULL,
   lf_var_adjust = NULL,
@@ -35,9 +35,12 @@ and optionally \code{source}; calendar metadata is taken from the first row.}
 \item{lf_keep_fisheries}{integer vector of fishery indices to retain.  Pass
 \code{NULL} (the default) to keep all fisheries present in \code{lf_wide}.}
 
-\item{lf_switch}{integer likelihood type selector passed straight through to
-\code{data$lf_switch} (1 = multinomial, 2 = Dirichlet, 3
-= Dirichlet-multinomial).  Default \code{1L}.}
+\item{lf_switch}{likelihood distribution of the length compositions:
+\code{"multinomial"} (default), \code{"dirichlet"} or
+\code{"dirichlet_multinomial"}. The engine's integer code (1, 2, 3) is
+stored in \code{data$lf_switch}. The integers 1, 2 and 3 are still
+accepted and warn (\code{opal_fn_integer_code_deprecated}); they will be
+removed in a later release.}
 
 \item{lf_minbin}{integer vector length \code{n_fishery} giving the minimum
 bin index (1-based) used for each fishery.  Defaults to

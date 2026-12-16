@@ -103,11 +103,11 @@ cat("Small subset (F8+9):", lf_fish_small, "\n")
 #| label: prep-lf
 d_small <- prep_lf_data(base_data, lf_wide,
                         lf_keep_fisheries = lf_fish_small,
-                        lf_switch         = 1L)
+                        lf_switch         = "multinomial")
 
 d_full  <- prep_lf_data(base_data, lf_wide,
                         lf_keep_fisheries = lf_fish_all,
-                        lf_switch         = 1L)
+                        lf_switch         = "multinomial")
 
 cat("Small: n_lf =", d_small$n_lf, "obs-rows,",
     length(d_small$lf_fishery_f), "fisheries\n")

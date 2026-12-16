@@ -47,9 +47,12 @@
 #'   and optionally \code{source}; calendar metadata is taken from the first row.
 #' @param lf_keep_fisheries integer vector of fishery indices to retain.  Pass
 #'   \code{NULL} (the default) to keep all fisheries present in \code{lf_wide}.
-#' @param lf_switch integer likelihood type selector passed straight through to
-#'   \code{data$lf_switch} (1 = multinomial, 2 = Dirichlet, 3
-#'   = Dirichlet-multinomial).  Default \code{1L}.
+#' @param lf_switch likelihood distribution of the length compositions:
+#'   \code{"multinomial"} (default), \code{"dirichlet"} or
+#'   \code{"dirichlet_multinomial"}. The engine's integer code (1, 2, 3) is
+#'   stored in \code{data$lf_switch}. The integers 1, 2 and 3 are still
+#'   accepted and warn (\code{opal_fn_integer_code_deprecated}); they will be
+#'   removed in a later release.
 #' @param lf_minbin integer vector length \code{n_fishery} giving the minimum
 #'   bin index (1-based) used for each fishery.  Defaults to
 #'   \code{rep(1L, n_fishery)}.
@@ -163,7 +166,7 @@
 prep_lf_data <- function(data,
                          lf_wide,
                          lf_keep_fisheries = NULL,
-                         lf_switch         = 1L,
+                         lf_switch         = "multinomial",
                          lf_minbin         = NULL,
                          lf_maxbin         = NULL,
                          lf_var_adjust     = NULL,
@@ -174,6 +177,7 @@ prep_lf_data <- function(data,
                          lf_edge_tol       = 1e-8 * data$len_bin_width,
                          lf_allow_misaligned = FALSE) {
 
+  lf_switch <- .opal_composition_switch(lf_switch, "prep_lf_data", "lf_switch")
   lf_tails <- match.arg(lf_tails)
   if (length(lf_edge_tol) != 1L || !is.finite(lf_edge_tol) || lf_edge_tol < 0)
     stop("lf_edge_tol must be finite and nonnegative.", call. = FALSE)

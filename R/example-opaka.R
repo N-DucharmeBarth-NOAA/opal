@@ -41,13 +41,13 @@ opaka_quickstart_inputs <- function() {
   bias_years <- c(1931, 1974, 2021.88, 2022.43)
   model_data$init_bias_adj_a <- get_bias_adj_vector(
     years = 1949 - (model_data$age_a - 1),
-    do_rec_bias_ramp = 1,
+    do_rec_bias_ramp = TRUE,
     bias_years = bias_years,
     max_bias_adj = 0.869
   )
   model_data$bias_adj_y <- get_bias_adj_vector(
     years = (1949 - 1) + model_data$years,
-    do_rec_bias_ramp = 1,
+    do_rec_bias_ramp = TRUE,
     bias_years = bias_years,
     max_bias_adj = 0.869
   )
@@ -67,7 +67,9 @@ opaka_quickstart_inputs <- function() {
     log_CV1 = as.numeric(opaka_parameters$log_CV1),
     log_CV2 = as.numeric(opaka_parameters$log_CV2),
     par_sel = convert_ss3_selex_to_rtmb(
-      as.matrix(opaka_parameters$par_sel), model_data$sel_type_f, model_data$len_mid
+      as.matrix(opaka_parameters$par_sel),
+      .opal_option_names(model_data$sel_type_f, "sel_type_f", "opal_example", warn = FALSE),
+      model_data$len_mid
     ),
     log_init_F_f = c(log(0.0119122), rep(log(1e-8), model_data$n_fishery - 1L)),
     rdev_y = c(opaka_parameters$rdev_y[-1], 0),

@@ -262,7 +262,7 @@ ss3_pars <- t(vapply(ss3_fleet, function(fl) {
 d_age <- io_yft_data
 d_age$sel_basis_f <- rep(2L, d_age$n_fishery)
 p_age <- io_yft_parameters
-p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, d_age$sel_type_f,
+p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, c("logistic", "double_normal", "double_richards")[d_age$sel_type_f],
                                            sel_lengths = d_age$len_mid,
                                            basis = "age", sel_ages = d_age$age_a)
 ```

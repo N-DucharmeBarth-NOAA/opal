@@ -1,3 +1,5 @@
+dist_names <- c("multinomial", "dirichlet", "dirichlet_multinomial")
+
 scheme_like_fixture <- function(prefix, type, scheme = c(1L, 2L, 3L, 2L)) {
   fx <- comp_fixture()
   coarse <- matrix(0, 3, fx$n_len)
@@ -247,8 +249,8 @@ test_that("prepared mixed observations remain aligned across fisheries", {
     d$wt_bin_start <- 0
     d$wt_bin_width <- 0.1
     d$n_wt <- 15L
-    d <- prep_lf_data(d, lf, lf_switch = type)
-    d <- prep_wf_data(d, wf, wf_switch = type)
+    d <- prep_lf_data(d, lf, lf_switch = dist_names[type])
+    d <- prep_wf_data(d, wf, wf_switch = dist_names[type])
     obj <- synth_obj(d)
     rpt <- obj$report()
     expect_true(is.finite(obj$fn()))
@@ -283,11 +285,11 @@ test_that("prepared native min/max schemes retain the legacy two-stage mapping",
     d$wt_bin_start <- 0
     d$wt_bin_width <- 0.1
     d$n_wt <- 15L
-    d <- prep_lf_data(d, make_wide(d$len_lower), lf_switch = type,
+    d <- prep_lf_data(d, make_wide(d$len_lower), lf_switch = dist_names[type],
                       lf_minbin = c(3L, 2L), lf_maxbin = c(12L, 10L))
     expect_warning(
       d <- prep_wf_data(d, make_wide(seq(0, by = 0.1, length.out = d$n_wt)),
-                        wf_switch = type, wf_minbin = c(2L, 3L),
+                        wf_switch = dist_names[type], wf_minbin = c(2L, 3L),
                         wf_maxbin = c(11L, 10L)),
       "narrower"
     )

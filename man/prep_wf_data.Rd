@@ -8,7 +8,7 @@ prep_wf_data(
   data,
   wf_wide,
   wf_keep_fisheries = NULL,
-  wf_switch = 1L,
+  wf_switch = "multinomial",
   wf_minbin = NULL,
   wf_maxbin = NULL,
   wf_var_adjust = NULL,
@@ -34,8 +34,12 @@ and optionally \code{source}; calendar metadata is taken from the first row.}
 \item{wf_keep_fisheries}{integer vector of fishery indices to retain
 (NULL = keep all).}
 
-\item{wf_switch}{integer likelihood type (1=multinomial, 2=Dirichlet,
-3=Dirichlet-multinomial). Default 1L.}
+\item{wf_switch}{likelihood distribution of the weight compositions:
+\code{"multinomial"} (default), \code{"dirichlet"} or
+\code{"dirichlet_multinomial"}. The engine's integer code is stored in
+\code{data$wf_switch}. The integers 1, 2 and 3 are still accepted and
+warn (\code{opal_fn_integer_code_deprecated}); they will be removed in a
+later release.}
 
 \item{wf_minbin}{integer vector (length n_fishery) min weight bin index.
 Defaults to rep(1L, n_fishery).}

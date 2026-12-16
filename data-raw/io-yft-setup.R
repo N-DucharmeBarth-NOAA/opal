@@ -80,7 +80,7 @@ io_yft_inputs <- function() {
   d_age <- d
   d_age$sel_basis_f <- rep(2L, d$n_fishery)
   p_age <- p
-  p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, d$sel_type_f,
+  p_age$par_sel <- convert_ss3_selex_to_rtmb(ss3_pars, c("logistic", "double_normal", "double_richards")[d$sel_type_f],
                                              sel_lengths = d$len_mid,
                                              basis = "age", sel_ages = d$age_a)
   # SS3's final selectivity of -999 ("no adjustment") becomes -9 above.

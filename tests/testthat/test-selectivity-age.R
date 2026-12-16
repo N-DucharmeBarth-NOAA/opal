@@ -29,7 +29,7 @@ test_that("age-based selectivity evaluates each curve family on age", {
   sel <- get_selectivity(data, par_sel, x$pla, x$len_mid, age_a = x$ages)
   expect_equal(dim(sel), c(3, 4, length(x$ages)))
   for (f in 1:3) {
-    expected <- sel_length(x$ages, par_sel[f, ], data$sel_type_f[f])
+    expected <- sel_length(x$ages, par_sel[f, ], sel_form_names(data$sel_type_f[f]))
     for (y in 1:4) expect_equal(sel[f, y, ], expected)
   }
   expect_true(all(sel >= 0 & sel <= 1))
@@ -182,7 +182,7 @@ test_that("SS3 converters handle age-based patterns 12 and 20", {
                c(100, 10, NA, NA, NA, NA))
   type <- c(1L, 2L, 1L)
   basis <- c("age", "age", "length")
-  par_sel <- convert_ss3_selex_to_rtmb(ss3, type, len, basis = basis,
+  par_sel <- convert_ss3_selex_to_rtmb(ss3, sel_form_names(type), len, basis = basis,
                                        sel_ages = ages)
   expect_equal(par_sel[1, 1:2],
                c((4.5 - mean(ages)) / sd(ages), log(2.5 / sd(ages))))
@@ -194,7 +194,7 @@ test_that("SS3 converters handle age-based patterns 12 and 20", {
   expect_equal(sel_logistic(ages, par_sel[1, ]),
                1 / (1 + exp(-log(19) * (ages - 4.5) / 2.5)))
 
-  back <- convert_rtmb_selex_to_ss3(par_sel, type, len, basis = basis,
+  back <- convert_rtmb_selex_to_ss3(par_sel, sel_form_names(type), len, basis = basis,
                                     sel_ages = ages)
   expect_equal(back$peak_or_inflection, ss3[, 1])
   expect_equal(back$top_logit_or_width, ss3[, 2])
@@ -202,14 +202,14 @@ test_that("SS3 converters handle age-based patterns 12 and 20", {
   expect_equal(back$descend_se[2], 2.5)
 
   # Default basis is unchanged
-  expect_identical(convert_ss3_selex_to_rtmb(ss3[3, , drop = FALSE], 1L, len),
-                   convert_ss3_selex_to_rtmb(ss3[3, , drop = FALSE], 1L, len,
+  expect_identical(convert_ss3_selex_to_rtmb(ss3[3, , drop = FALSE], "logistic", len),
+                   convert_ss3_selex_to_rtmb(ss3[3, , drop = FALSE], "logistic", len,
                                              basis = "length"))
-  expect_error(convert_ss3_selex_to_rtmb(ss3, type, len, basis = basis),
+  expect_error(convert_ss3_selex_to_rtmb(ss3, sel_form_names(type), len, basis = basis),
                "'sel_ages' must be supplied")
-  expect_error(convert_ss3_selex_to_rtmb(ss3, type, len, basis = "weight"),
+  expect_error(convert_ss3_selex_to_rtmb(ss3, sel_form_names(type), len, basis = "weight"),
                "'basis' must be")
-  expect_error(convert_ss3_selex_to_rtmb(ss3, type, len, basis = c("age", "length"),
+  expect_error(convert_ss3_selex_to_rtmb(ss3, sel_form_names(type), len, basis = c("age", "length"),
                                          sel_ages = ages),
                "'basis' must have length 1 or n_fishery")
 })

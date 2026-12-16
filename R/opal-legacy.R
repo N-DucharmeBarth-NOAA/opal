@@ -34,10 +34,10 @@
                           fecundity = "fecundity", sex_ratio = "sex_ratio", weight = "weight",
                           spawning_potential = "spawning_potential")
 
-.opal_legacy_sel_forms <- c("logistic", "double_normal", "double_richards")
+.opal_legacy_sel_forms <- .opal_option_codes$sel_type_f
 .opal_legacy_growth_forms <- c(vonB = "von_bertalanffy", richards = "richards",
                                cessation = "cessation")
-.opal_legacy_distributions <- c("multinomial", "dirichlet", "dirichlet_multinomial")
+.opal_legacy_distributions <- .opal_option_codes$distribution
 
 # Names (CONFIG-SPEC 8.2).
 .opal_legacy_fleet_names <- function(n) sprintf("fleet_%0*d", nchar(n), seq_len(n))
