@@ -123,8 +123,9 @@ version (as
 does); under the default preset the new rows get opal 0.2.0's default
 priors, centred on their starts. Forms the engine does not run yet
 (fixed selectivity, two active selectivity components, analytic
-catchability) are kept; `opal_setup()` (#243) reports the stage that
-adds them.
+catchability) are kept;
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) reports the stage that adds them.
 
 ## See also
 

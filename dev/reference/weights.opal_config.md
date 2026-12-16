@@ -139,7 +139,8 @@ the same distribution again) is kept as it is. Change it with
 
 On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 `tails` take one value per composition component (equal across fleets);
-`opal_setup()` (#243) rejects unequal values.
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) rejects unequal values.
 
 ## See also
 

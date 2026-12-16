@@ -86,7 +86,10 @@ stocks; <code>model</code> identifies a bundled parameter configuration when nee
 
 
 <dl><dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>Named model data list.</p></dd>
+<dd><p>Named model data list, or an <code><a href="opal_setup.html">opal_setup()</a></code> object: then the
+data, parameters, map, random effects, bounds and phases come from the
+configuration (<code>opal_obj(opal_setup(cfg))</code>), and <code>parameters</code>, <code>map</code>,
+<code>random</code>, <code>bounds</code> and <code>phases</code> are not given.</p></dd>
 
 
 <dt id="arg-parameters">parameters<a class="anchor" aria-label="anchor" href="#arg-parameters"></a></dt>

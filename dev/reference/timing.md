@@ -83,8 +83,9 @@ The configuration, with its `timing` rows changed.
 
 Only `"harvest_rate"` timing (every catch and observation at the start
 of its step, spawning at `f = 1`) runs on this version of the engine;
-other fractions are kept and `opal_setup()` (#243) reports the stage
-that adds them.
+other fractions are kept and
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) reports the stage that adds them.
 
 Direct edit: change or add the rows of `cfg$timing` above (`fraction`,
 `fraction_end`, `share`, `origin = "user"`).

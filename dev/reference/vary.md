@@ -91,8 +91,9 @@ is a direct edit of `version_map`.
 
 On this version of the engine a quantity has one version per target and
 no deviations (except mirrors, which run); other patterns are kept and
-`opal_setup()` (#243) reports the stage that adds them (stage 5
-selectivity, stage 8 catchability, growth and M).
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) reports the stage that adds them (stage 5 selectivity, stage 8
+catchability, growth and M).
 
 ## See also
 

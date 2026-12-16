@@ -73,11 +73,14 @@ The configuration.
 
 A new pool also needs a settlement row: call
 [`recruitment()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/recruitment.md)
-for it, or `opal_setup()` (#243) reports the pool (`setup_reference`).
+for it, or
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) reports the pool (`setup_reference`).
 
-The shares of a group sum to 1 over pools; `opal_setup()` (#243) checks
-them. Several pools and spawning fractions other than 1 run from stage
-7.
+The shares of a group sum to 1 over pools;
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) checks them. Several pools and spawning fractions other than 1
+run from stage 7.
 
 ## See also
 

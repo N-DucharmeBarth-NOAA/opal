@@ -28,7 +28,11 @@ opal_obj(
 
 - data:
 
-  Named model data list.
+  Named model data list, or an
+  [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  object: then the data, parameters, map, random effects, bounds and
+  phases come from the configuration (`opal_obj(opal_setup(cfg))`), and
+  `parameters`, `map`, `random`, `bounds` and `phases` are not given.
 
 - parameters:
 

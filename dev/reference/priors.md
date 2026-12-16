@@ -78,7 +78,9 @@ Priors are in table units (fishery terms): normal (mean, SD), lognormal
 (median, SD of log), student (location, scale; 3 df) or beta (mean,
 precision). A log-transformed parameter (e.g. `catchability`, `B0`,
 growth rates) takes only a lognormal prior (a normal prior on its
-estimation scale); `opal_setup()` (#243) rejects other combinations.
+estimation scale);
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) rejects other combinations.
 
 **Rows written:** `parameters`: `prior`, `prior_par1`, `prior_par2`,
 `prior_lambda` and `origin = "user"` of the matched rows.

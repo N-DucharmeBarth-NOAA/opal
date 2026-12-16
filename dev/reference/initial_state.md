@@ -78,8 +78,9 @@ Rows are fixed (`estimate = FALSE`, as opal 0.2.0's
 use
 [`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
 to estimate them. Only `"equilibrium"` runs on this version of the
-engine; other methods are kept and `opal_setup()` (#243) reports the
-stage that adds them (stage 9).
+engine; other methods are kept and
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) reports the stage that adds them (stage 9).
 
 ## See also
 

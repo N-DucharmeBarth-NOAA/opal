@@ -41,7 +41,9 @@ With `value`, the configuration; without, the setting's value.
 **Rows written:** `settings`: the row of (`name`, `target`), replaced or
 added (`value` a length-one value of the setting's type; whole numbers
 are stored as integers for integer settings). The settings are then
-checked as `opal_setup()` (#243) checks them (`setup_setting`).
+checked as
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) checks them (`setup_setting`).
 
 The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and

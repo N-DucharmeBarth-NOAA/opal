@@ -50,7 +50,8 @@ The configuration.
   one group per level, named by the level (e.g. `"female"`, `"north"`),
   holding the partitions with that level.
 
-Rows of other tables that name groups are not changed; `opal_setup()`
+Rows of other tables that name groups are not changed;
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
 (#243) checks them. Sex partitions run from stage 11a, areas from 11b,
 morphs are not scheduled.
 

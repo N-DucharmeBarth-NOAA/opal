@@ -74,7 +74,8 @@ The configuration.
 
 On this version of the engine only the default (settlement at the
 spawning event, `"per_step"`) runs; other rows are kept and
-`opal_setup()` (#243) reports the stage that adds them (stage 7).
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) reports the stage that adds them (stage 7).
 
 ## See also
 

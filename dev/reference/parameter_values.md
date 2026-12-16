@@ -83,7 +83,8 @@ The configuration.
 
 **Rows written:** `parameters`: the columns given, and
 `origin = "user"`, of the matched rows. Values are checked by
-`opal_setup()` (#243) (e.g. `init` inside its bounds).
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(#243) (e.g. `init` inside its bounds).
 
 ## See also
 

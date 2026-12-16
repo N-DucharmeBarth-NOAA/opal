@@ -159,6 +159,9 @@ the data.
   : Import an opal 0.2.0 model as a configuration
 - [`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)
   : Starting values from a fit
+- [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  [`print(`*`<opal_setup>`*`)`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  : Check a configuration and build the model's inputs
 
 ## Configuration verbs
 
