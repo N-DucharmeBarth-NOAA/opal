@@ -10,7 +10,8 @@
 #   (and the catch passed to the engine is the catch of the data).
 #
 # Anything else is a finding: an unclassed error, a NaN/Inf, an opal_obj()
-# error after setup passed, or silent loss of catch.
+# error after setup passed, silent loss of catch, or setup's safety net (an
+# ordinary R error after classed problems, reported as "A later check ...").
 #
 # The cases are fixed (set.seed(fuzz_seed), `fuzz_n_cases`), and each carries a
 # description naming the model, table, row, column and edit.
@@ -249,6 +250,13 @@ fuzz_check_ <- function(e, note) {
   setup <- tryCatch(suppressMessages(suppressWarnings(opal_setup(cfg))),
                     error = function(err) err)
   if (inherits(setup, "error")) {
+    # A safety-net problem (an ordinary R error after classed problems,
+    # reported as setup_errors "A later check ...") is a finding too.
+    if (fuzz_is_opal_error(setup) && !is.null(setup$problems) &&
+        any(startsWith(setup$problems$text, "A later check"))) {
+      note("safety net")
+      return(sprintf("safety net fired: %s", conditionMessage(setup)))
+    }
     if (fuzz_is_opal_error(setup)) { note("classed error"); return(NULL) }
     note("unclassed error")
     return(sprintf("unclassed error [%s]: %s", paste(class(setup), collapse = "/"),

@@ -752,6 +752,12 @@ test_that("C7: weight-composition min_size and max_size are on the weight grid",
   expect_setup_error(cfg, "setup_likelihood", "weight bin")
   cfg$likelihood$min_size[j] <- -100
   expect_setup_error(cfg, "setup_likelihood", "weight bin")
+  # Both on the grid, min above max (fix check 2, G2).
+  start <- .opal_setting(cfg, "weight_bin_start")
+  width <- .opal_setting(cfg, "weight_bin_width")
+  cfg$likelihood$min_size[j] <- start + 2 * width
+  cfg$likelihood$max_size[j] <- start + width
+  expect_setup_error(cfg, "setup_likelihood", "is above max_size")
 })
 
 test_that("C8: an estimated element held in the last phase is setup_phases", {
@@ -856,6 +862,18 @@ test_that("C17: values on a log scale are not negative", {
   i <- which(cfg$parameters$parameter == "B0")
   cfg$parameters$lower[i] <- -1
   expect_setup_error(cfg, "setup_parameter_value", "negative")
+  # 0 on a log scale: a value only where the engine takes -Inf (G1).
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "growth_L1")
+  cfg$parameters$estimate[i] <- FALSE
+  cfg$parameters$init[i] <- 0
+  expect_setup_error(cfg, "setup_parameter_value", "0 on its log scale")
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "index_extra_sd")
+  cfg$parameters$estimate[i] <- FALSE
+  cfg$parameters$init[i] <- 0
+  setup <- setup_quiet(cfg)
+  expect_true(is.infinite(setup$inputs$parameters$log_cpue_tau[1]))
 })
 
 test_that("C18: an estimated row with transform NA keeps its option problem", {

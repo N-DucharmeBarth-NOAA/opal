@@ -33,7 +33,9 @@
 #' engine, inputs). Every problem of a phase is reported together (except
 #' in the format and structure phases, whose checks stop at their first
 #' problem in this version, and for composition bins and duplicated keys,
-#' where the first failing sample or key of a table is reported),
+#' where the first failing sample or key of a table is reported; an
+#' ordinary R error in a check after problems were found in its phase is
+#' reported with them, as `setup_errors`),
 #' in one error of class `opal_setup_errors` that also carries the class of
 #' each problem (`opal_setup_reference`, `opal_stage_sex`, ...), the
 #' problems (`problems`, a data frame of `id` and `text`) and the messages
@@ -752,6 +754,10 @@ print.opal_setup <- function(x, ...) {
 
 # Phase "values" ---------------------------------------------------------------------
 
+# Log-scale parameters whose value may be 0: the engine takes log 0 = -Inf
+# as a value (0.2.0's log_cpue_tau = -Inf: no added SD).
+.opal_setup_log_zero_ok <- "index_extra_sd"
+
 # init, bounds, transform, estimate and random of every row.
 .opal_setup_check_parameter_values <- function(cfg, issue) {
   pt <- cfg$parameters
@@ -811,16 +817,24 @@ print.opal_setup <- function(x, ...) {
       problem(sprintf("%s; give a finite init", if (is.na(x)) "missing (init NA)" else "not finite"))
       next
     }
-    # A log scale (C17): values >= 0 (0 is the -Inf of the log scale: an
-    # unbounded lower limit, or a fixed zero such as no added index SD).
-    if (identical(spec$transform, "log") && (x < 0 || isTRUE(lo < 0) || isTRUE(hi < 0))) {
-      problem(sprintf("negative on its log scale (init %s, bounds %s to %s); use values >= 0",
+    # A log scale (C17): bounds >= 0 (a lower bound of 0 is the log scale's
+    # -Inf, no limit). The value itself is > 0, except where the engine
+    # takes -Inf as a value (`index_extra_sd` 0: no added SD; G1).
+    log_scale <- identical(spec$transform, "log")
+    if (log_scale && (x < 0 || isTRUE(lo < 0) || isTRUE(hi < 0))) {
+      problem(sprintf("negative on its log scale (init %s, bounds %s to %s); use values >= 0 (a lower bound of 0 means no limit)",
                       format(x), format(lo), format(hi)))
       next
     }
+    if (log_scale && x == 0 && !(pt$parameter[i] %in% .opal_setup_log_zero_ok)) {
+      problem(sprintf("0 on its log scale, which the engine cannot use as a value (log 0 = -Inf); give a positive init%s",
+                      if (isTRUE(pt$estimate[i])) "" else " (it is fixed)"))
+      next
+    }
     if (is.na(lo) || is.na(hi) || lo > hi) {
-      problem(sprintf("given bounds %s to %s; use lower <= upper (-Inf and Inf for none)",
-                      format(lo), format(hi)))
+      problem(sprintf("given bounds %s to %s; use lower <= upper (%s for none)",
+                      format(lo), format(hi),
+                      if (log_scale) "0 and Inf on this log scale" else "-Inf and Inf"))
       next
     }
     # The engine bounds estimated elements only (a fixed element may lie
@@ -977,6 +991,11 @@ print.opal_setup <- function(x, ...) {
                              column, format(x), format(w_start),
                              format(w_start + w_count * w_width), format(w_width)))
         }
+      }
+      if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) &&
+          lik$min_size[i] > lik$max_size[i]) {
+        problem(i, sprintf("min_size %s is above max_size %s", format(lik$min_size[i]),
+                           format(lik$max_size[i])))
       }
     }
     if (comp == "length_composition" && !is.null(grid)) {

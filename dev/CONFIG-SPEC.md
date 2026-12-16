@@ -1757,13 +1757,19 @@ that raises them. Kinds: E error,
 W warning, M message. Text uses `{...}` for values; messages name tables,
 rows, fleets and indices, never array positions.
 
-`opal_setup()` collects the errors of each check phase (section 6.1; the
-format and structure phases stop at their first problem in stage 1a) into
-one condition of class `opal_setup_errors` (id `setup_errors`), which also
+`opal_setup()` collects the errors of each check phase (section 6.1; in
+stage 1a the format and structure phases stop at their first problem,
+`setup_bins` reports the first failing composition sample and
+`setup_duplicate` the first duplicated key of each table) into one
+condition of class `opal_setup_errors` (id `setup_errors`), which also
 carries the class of each problem's id, so a test or caller can catch one
 problem by id as before. Its text is the problem's text when there is one,
 else "opal_setup() found {n} problems ({phase} checks):" followed by one
-line per problem.
+line per problem. An ordinary R error in a check after problems were found
+in its phase becomes one more problem with id `setup_errors` ("A later
+check of this phase could not run ({error}); fix the problems above
+first."). The fuzz test (`tests/testthat/test-opal-setup-fuzz.R`) treats
+such a problem as a finding.
 
 ### 9.1 `opal_data()` and `opal_units()`
 
