@@ -531,9 +531,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   warningCondition(paste0(message, "\nAs in SS3, fix ",
     if (one) "the parameter" else "the parameters", " or change ",
     if (one) "its" else "their", " bounds: widen the bounds (opal_update(x, ",
-    "bounds = ...), or lower/upper in parameter_values()) or fix ",
-    if (one) "it" else "them", " (map to NA, or parameter_values(..., ",
-    "estimate = FALSE))."),
+    "bounds = ...)) or fix ", if (one) "it" else "them", " (map to NA)."),
     class = if (identical(context, "fit")) "opal_converged_at_bounds" else
       "opal_posterior_at_bounds", call = NULL)
 }
@@ -738,9 +736,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' `opal_converged_at_bounds`) that Hessian-based uncertainty and
 #' estimability for them are unreliable, and [opal_mcmc()] warns that their
 #' posteriors are truncated by the bounds. As SS3 users do, fix such a
-#' parameter or change its bounds: widen them (`opal_update(x, bounds = ...)`,
-#' or `lower`/`upper` in [parameter_values()]) or fix it (map it to `NA`, or
-#' `parameter_values(..., estimate = FALSE)`).
+#' parameter or change its bounds: widen them (`opal_update(x, bounds = ...)`)
+#' or fix it (map it to `NA`).
 #'
 #' Fit checks also warn when a zero likelihood lambda leaves an estimated
 #' parameter unidentified (for example `log_cpue_q` for an index with
