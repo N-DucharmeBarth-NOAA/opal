@@ -169,3 +169,32 @@ test_that("a Newton polish that stops on a Hessian that is not positive definite
   expect_no_message(opal:::.opal_optimise_polish(indefinite, opt, list(lower = c(-5, -5),
                                                                        upper = c(5, 5)), 2L, verbose = 0L))
 })
+
+test_that("a factorisation error in the Hessian test fails the check and is probed (#284)", {
+  x <- opal_fit(small_opal_object(FALSE), check = FALSE)
+  local_mocked_bindings(.opal_hessian_pd = function(hessian) stop("mocked LAPACK failure"),
+                        .opal_blas_faulty = function() "Cholesky factorisation (n = 40)",
+                        .package = "opal")
+  expect_warning(checked <- opal_check(x),
+                 "The fit check failed; results are retained\\. The Hessian test failed: mocked LAPACK failure\nThe BLAS library gives wrong results")
+  record <- checked$validation$fit
+  expect_false(record$passes)
+  expect_null(record$error)
+  expect_false(record$metrics$positive_hessian)
+  expect_identical(record$metrics$blas, "Cholesky factorisation (n = 40)")
+  expect_identical(record$metrics$hessian_error, "mocked LAPACK failure")
+})
+
+test_that("faults found from an estimability error are warned about when the check passes (#284)", {
+  x <- opal_fit(small_opal_object(FALSE), check = FALSE)
+  local_mocked_bindings(check_estimability = function(...) stop("mocked dpotrf failure"),
+                        .opal_blas_faulty = function() "Cholesky factorisation (n = 40)",
+                        .package = "opal")
+  expect_warning(checked <- opal_check(x),
+                 "The BLAS library gives wrong results.*makes the estimability check fail")
+  expect_true(checked$validation$fit$passes)
+  expect_identical(checked$validation$fit$metrics$blas, "Cholesky factorisation (n = 40)")
+  # A healthy library: no warning.
+  local_mocked_bindings(.opal_blas_faulty = function() character(), .package = "opal")
+  expect_no_warning(opal_check(x))
+})

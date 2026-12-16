@@ -76,7 +76,9 @@ decides the check fails (or the estimability check cannot factorise the
 Hessian), the check also tests the BLAS library, since a faulty one gives
 wrong factorisations, and records the faults in \code{blas} (\code{character(0)}:
 none found; \code{NA}: the BLAS check itself failed); \code{blas} is absent when no
-test was needed, and a fault is named in the failure warning. When parameters are held, the check warns (class
+test was needed, and a fault is named in a warning (the failure warning, or
+its own when the check passes). A factorisation that errors fails the test
+and is kept in \code{hessian_error}. When parameters are held, the check warns (class
 \code{opal_converged_at_bounds}) that Hessian-based uncertainty and
 estimability for them are unreliable, and \code{\link[=opal_mcmc]{opal_mcmc()}} warns that their
 posteriors are truncated by the bounds. As SS3 users do, fix such a
