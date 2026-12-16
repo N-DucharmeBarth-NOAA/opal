@@ -928,3 +928,201 @@ test_that("an unclassed error after collected problems keeps the problems", {
   expect_s3_class(e, "opal_setup_reference")
   expect_match(conditionMessage(e), "could not run")
 })
+
+# Copilot's re-review of PR 313 (R1-R16) ------------------------------------------------
+
+test_that("R1: catch, index and composition fractions are validated before their stage", {
+  for (process in c("catch", "index", "composition")) {
+    for (bad in c(NA, -0.2, 1.5, 1)) {
+      cfg <- opaka()
+      i <- which(cfg$timing$process == process)[1]
+      cfg$timing$fraction[i] <- bad
+      expect_setup_error(cfg, "setup_fraction", "fraction")
+    }
+  }
+  # An interval end must be finite, above the start and at most 1.
+  for (end in c(Inf, 0, -0.5, 1.5)) {
+    cfg <- opaka()
+    i <- which(cfg$timing$process == "catch")[1]
+    cfg$timing$fraction_end[i] <- end
+    expect_setup_error(cfg, "setup_fraction", "interval")
+  }
+  # A valid interval is still a stage message, not a format problem.
+  cfg <- opaka()
+  i <- which(cfg$timing$process == "catch")[1]
+  cfg$timing$fraction_end[i] <- 0.5
+  expect_setup_error(cfg, "stage_catch_interval", "until stage 10")
+})
+
+test_that("R2: observed indices and composition fleets need a likelihood row", {
+  cfg <- opaka()
+  cfg$likelihood <- cfg$likelihood[cfg$likelihood$component != "index", ]
+  e <- expect_setup_error(cfg, "setup_likelihood", "Likelihood for index of 'index_1'")
+  expect_match(conditionMessage(e), "index_2", fixed = TRUE)
+  cfg <- opaka()
+  cfg$likelihood <- cfg$likelihood[!(cfg$likelihood$component == "length_composition" &
+                                       cfg$likelihood$target == "fleet_1"), ]
+  expect_setup_error(cfg, "setup_likelihood", "length_composition of 'fleet_1'")
+  # use = FALSE leaves the observations out on purpose.
+  cfg <- opaka()
+  cfg$likelihood$use[cfg$likelihood$component == "index"] <- FALSE
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+})
+
+test_that("R3: the recruitment deviation series is required", {
+  cfg <- opaka()
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "recruitment_deviation", ]
+  expect_setup_error(cfg, "setup_parameter_value", "'recruitment_deviation' has no rows")
+})
+
+test_that("R4: a single value has one row, element 1", {
+  for (p in c("B0", "growth_L1", "length_weight_a")) {
+    cfg <- opaka()
+    i <- which(cfg$parameters$parameter == p)
+    cfg$parameters$index[i] <- 2L
+    expect_setup_error(cfg, "setup_parameter_value", sprintf("Parameter '%s'", p))
+    cfg <- opaka()
+    cfg$parameters <- rbind(cfg$parameters, transform(cfg$parameters[i, ], index = 2L))
+    expect_setup_error(cfg, "setup_parameter_value", "outside 1-1")
+  }
+})
+
+test_that("R5: a timing row without a step, or a step for a dropped observation", {
+  cfg <- opaka()
+  i <- which(cfg$timing$process == "index" & cfg$timing$target == "index_1")[3]
+  cfg$timing$step[i] <- NA_integer_
+  expect_setup_error(cfg, "setup_timing_missing", "has no step")
+  # An observation outside the calendar keeps no step.
+  cfg <- opaka()
+  cfg$data$indices$year[cfg$data$indices$index == "index_1"][1] <- 1900L
+  i <- which(cfg$timing$process == "index" & cfg$timing$target == "index_1" &
+               cfg$timing$year == cfg$data$indices$year[cfg$data$indices$index == "index_1"][2])
+  cfg$timing$year[i] <- 1900L
+  cfg$timing$step[i] <- 3L
+  expect_setup_error(cfg, "setup_calendar", "outside the calendar")
+})
+
+test_that("R6: a fecundity version is required", {
+  cfg <- opaka()
+  cfg$versions <- cfg$versions[cfg$versions$quantity != "fecundity", ]
+  cfg$version_map <- cfg$version_map[cfg$version_map$quantity != "fecundity", ]
+  cfg$parameters <- cfg$parameters[cfg$parameters$quantity != "fecundity", ]
+  expect_setup_error(cfg, "setup_no_version", "fecundity")
+})
+
+test_that("R7: natural mortality at the terminal age is positive", {
+  cfg <- opaka()
+  n_age <- .opal_setting(cfg, "n_age")
+  i <- which(cfg$parameters$parameter == "natural_mortality" & cfg$parameters$index == n_age)
+  cfg$parameters$init[i] <- 0
+  cfg$parameters$estimate[i] <- FALSE
+  expect_setup_error(cfg, "setup_parameter_value", "terminal age")
+})
+
+test_that("R8: growth reference ages differ and Richards' exponent is nonzero", {
+  cfg <- opaka()
+  a1 <- cfg$parameters$init[cfg$parameters$parameter == "growth_ref_age_1"]
+  cfg$parameters$init[cfg$parameters$parameter == "growth_ref_age_2"] <- a1
+  expect_setup_error(cfg, "setup_parameter_value", "same reference age")
+  cfg <- opaka()
+  cfg$versions$form[cfg$versions$quantity == "growth"] <- "richards"
+  cfg$parameters <- rbind(cfg$parameters, data.frame(
+    quantity = "growth", parameter = "growth_richards_b", version = "base", target = NA_character_,
+    group = "all", index = 1L, init = 0, lower = -Inf, upper = Inf, transform = "none",
+    estimate = FALSE, random = FALSE, share = NA_character_, phase = NA_integer_,
+    prior = "none", prior_par1 = NA_real_, prior_par2 = NA_real_, prior_lambda = 1,
+    origin = "user"))
+  expect_setup_error(cfg, "setup_parameter_value", "growth_richards_b = 0")
+})
+
+test_that("R9: one share label across age and length selectivity is a conflict", {
+  cfg <- opaka()
+  fleet <- cfg$data$fleets$fleet[1]
+  cfg$versions$form[cfg$versions$quantity == "selectivity_age" & cfg$versions$version == fleet] <-
+    "logistic"
+  sel <- cfg$parameters[cfg$parameters$quantity == "selectivity_length" &
+                          cfg$parameters$version == fleet, ]
+  sel$quantity <- "selectivity_age"
+  sel$estimate <- TRUE
+  cfg$parameters$share[cfg$parameters$quantity == "selectivity_length" &
+                         cfg$parameters$version == fleet & cfg$parameters$index == 1L] <- "tie"
+  sel$share <- ifelse(sel$index == 1L, "tie", NA_character_)
+  cfg$parameters <- rbind(cfg$parameters, sel)
+  expect_setup_error(cfg, "setup_share_conflict", "'tie' is used by")
+})
+
+test_that("R10: weight samples keep the overlap check with the weight grid", {
+  cfg <- setup_legacy_config("opal_baseline")
+  expect_true(any(cfg$data$compositions$type == "weight"))
+  expect_false(is.null(.opal_setup_length_weight(cfg)))
+  i <- which(cfg$data$compositions$type == "weight")
+  cfg$data$compositions$bin_lower[i] <- 1e9 + seq_along(i)
+  cfg$data$compositions$bin_upper[i] <- 1e9 + seq_along(i) + 0.5
+  expect_setup_error(cfg, "setup_bins", "no overlap")
+})
+
+test_that("R11: a phases table with an empty phase is setup_phases", {
+  cfg <- opaka()
+  est <- cfg$parameters[cfg$parameters$estimate, ]
+  ph <- data.frame(
+    phase = rep(1:2, each = nrow(est)), quantity = rep(est$quantity, 2),
+    parameter = rep(est$parameter, 2), version = rep(est$version, 2),
+    target = rep(est$target, 2), group = rep(est$group, 2), index = rep(est$index, 2),
+    free = rep(c(FALSE, TRUE), each = nrow(est)))
+  cfg$phases <- ph
+  expect_setup_error(cfg, "setup_phases", "Phase 1: no parameter is free")
+})
+
+test_that("R12: a weight version satisfies the length-weight requirement", {
+  skip_if_not(exists("biology", mode = "function"), "needs biology() (#246)")
+  bio <- biology(natural_mortality = 0.8, growth = c(Linf = 170, k = 0.3, t0 = -0.5),
+                 growth_cv = 0.1, maturity = c(length_50 = 100, length_95 = 130),
+                 length_weight = NULL, weight = rep(50, 41), steepness = 0.8, n_age = 41)
+  cfg <- suppressMessages(suppressWarnings(
+    opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio)))
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+})
+
+test_that("R13: initial_f = 0 (unfished equilibrium) is allowed", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "initial_f")
+  expect_true(length(i) > 0L)
+  cfg$parameters$estimate[i] <- FALSE
+  cfg$parameters$init[i] <- 0
+  setup <- setup_quiet(cfg)
+  expect_true(all(is.infinite(setup$inputs$parameters$log_init_F_f)))
+  # An estimated row still needs a finite start.
+  cfg$parameters$estimate[i[1]] <- TRUE
+  expect_setup_error(cfg, "setup_parameter_value", "initial_f")
+  # The bundled models import and set up.
+  for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
+    expect_s3_class(setup_quiet(setup_legacy_config(model)), "opal_setup")
+  }
+})
+
+test_that("R14: composition rows not used still need var_adjust and add_to_comp", {
+  cfg <- opaka()
+  j <- which(cfg$likelihood$component == "length_composition")[1]
+  cfg$likelihood$use[j] <- FALSE
+  cfg$likelihood$var_adjust[j] <- NA_real_
+  expect_setup_error(cfg, "setup_likelihood", "var_adjust is missing")
+  cfg <- opaka()
+  cfg$likelihood$use[j] <- FALSE
+  cfg$likelihood$add_to_comp[j] <- NA_real_
+  expect_setup_error(cfg, "setup_likelihood", "add_to_comp is missing")
+})
+
+test_that("R15: missing tails is setup_option", {
+  cfg <- opaka()
+  j <- which(cfg$likelihood$component == "length_composition")[1]
+  cfg$likelihood$tails[j] <- NA_character_
+  expect_setup_error(cfg, "setup_option", "`likelihood`$tails")
+})
+
+test_that("the index observation terms are required for every index (fuzz F206)", {
+  for (p in c("index_extra_sd", "index_hyperstability")) {
+    cfg <- opaka()
+    cfg$parameters <- cfg$parameters[cfg$parameters$parameter != p, ]
+    expect_setup_error(cfg, "setup_parameter_value", sprintf("Parameter '%s' has no rows", p))
+  }
+})

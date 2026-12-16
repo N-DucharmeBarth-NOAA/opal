@@ -561,6 +561,22 @@
   .opal_check_fraction(tm$fraction, "spawning", tm$target, one = TRUE)
   bad <- !is.na(tm$step) & (tm$step < 1L | tm$step > n_step)
   if (any(bad)) reference("timing", .opal_row_key(tm, which(bad)[1]), "step", tm$step[bad][1])
+  # Catch, index and composition timing (R1): a fraction in [0, 1) and an
+  # interval end finite, after its start and at most 1; whether the engine
+  # runs the timing is the stage checks' question, asked of valid rows only.
+  for (process in c("catch", "index", "composition")) {
+    tp <- cfg$timing[cfg$timing$process == process, , drop = FALSE]
+    if (!nrow(tp)) next
+    .opal_check_fraction(tp$fraction, process, tp$target)
+    end <- tp$fraction_end
+    bad <- !is.na(end) & (!is.finite(end) | end <= tp$fraction | end > 1)
+    if (any(bad)) {
+      .opal_abort("setup_fraction", sprintf(
+        "%s of '%s' has an interval from %s to %s; the end must be a number above the start and at most 1.",
+        .opal_capitalise(process), tp$target[bad][1], format(tp$fraction[bad][1]),
+        format(end[bad][1])))
+    }
+  }
   # Each pool needs a row with step NA (every step not listed) or rows for
   # every step.
   for (p in sp$pool) {

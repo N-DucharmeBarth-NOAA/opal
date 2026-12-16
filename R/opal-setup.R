@@ -87,12 +87,14 @@ opal_setup <- function(cfg) {
   # Row counts after references: a row whose version or target is unknown
   # would otherwise also count as missing from its version.
   phase("counts", list(.opal_setup_check_row_counts,
+                       .opal_setup_check_likelihood_rows,
                        .opal_setup_check_required_parameters,
                        .opal_setup_check_observation_timing,
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_biology))
   phase("values", list(.opal_setup_check_parameter_values,
+                       .opal_setup_check_growth_values,
                        .opal_setup_check_shares,
                        .opal_setup_check_priors))
   phase("likelihood", list(.opal_setup_check_likelihood_values,
@@ -108,7 +110,8 @@ opal_setup <- function(cfg) {
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"))
   }))
   state$inputs <- inputs
-  phase("diagnostics", list(function(cfg, issue) .opal_setup_message_grid_short(cfg, inputs),
+  phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(cfg, inputs, issue),
+                            function(cfg, issue) .opal_setup_message_grid_short(cfg, inputs),
                             .opal_setup_message_defaults))
 
   structure(list(config = cfg, inputs = inputs, messages = state$messages, engine = "0.2.0"),
@@ -453,6 +456,31 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
+# Every observed index and composition fleet has a likelihood row (R2),
+# after the references phase so that a row with a wrong target is not also
+# reported as missing.
+.opal_setup_check_likelihood_rows <- function(cfg, issue) {
+  lik <- cfg$likelihood
+  nm <- .opal_setup_names(cfg)
+  # without one the adapter leaves the observations out silently. A row with
+  # use = FALSE leaves them out on purpose.
+  rows_of <- function(component) lik$target[lik$component == component]
+  for (index in setdiff(nm$index, rows_of("index"))) {
+    issue("setup_likelihood", sprintf(
+      "Likelihood for index of '%s': there is no row, but the data has observations of it; add the row (use = FALSE leaves the observations out on purpose).",
+      index))
+  }
+  comps <- cfg$data$compositions
+  for (type in c("length", "weight")) {
+    fleets <- unique(comps$fleet[comps$type == type])
+    for (fleet in setdiff(fleets, rows_of(paste0(type, "_composition")))) {
+      issue("setup_likelihood", sprintf(
+        "Likelihood for %s_composition of '%s': there is no row, but the data has %s compositions of it; add the row (use = FALSE leaves the observations out on purpose).",
+        type, fleet, type))
+    }
+  }
+}
+
 # Each `phases` row names a parameters row.
 .opal_setup_check_phase_references <- function(cfg, issue) {
   ph <- cfg$phases
@@ -524,9 +552,27 @@ print.opal_setup <- function(x, ...) {
   per <- if (identical(maps, "per_step")) list(n_step, "steps") else
     if (identical(maps, "per_year")) list(n_year, "model years") else NULL
   if (!is.null(per)) {
+    dev_rows <- pt$quantity == "recruitment_deviation" & pt$parameter == "recruitment_deviation"
+    # The whole series is needed, fixed at 0 when deviations are off (R3);
+    # rows keyed by pool or group are another stage's (stage_recruitment).
+    if (!any(dev_rows)) {
+      issue("setup_parameter_value", sprintf(
+        "Parameter 'recruitment_deviation' has no rows; the model needs one per %s (%d), fixed at 0 when recruitment has no deviations (recruitment() writes them).",
+        sub("s$", "", per[[2]]), as.integer(per[[1]])))
+    }
     for (rows in groups(pt$quantity == "recruitment_deviation" & is.na(pt$target) & base)) {
       check(rows, per[[1]], per[[2]])
     }
+  }
+  # Single values: one row, element 1 (R4); the adapter reads element 1 only.
+  scalar <- c("B0", "steepness", "sigma_r", "index_creep", "index_extra_sd",
+              "index_hyperstability", "length_comp_theta", "weight_comp_theta", "initial_f",
+              "growth_L1", "growth_L2", "growth_L0", "growth_k", "growth_rmax",
+              "growth_k_cessation", "growth_t50", "growth_age_offset", "growth_ref_age_1",
+              "growth_ref_age_2", "growth_richards_b", "growth_cv_1", "growth_cv_2",
+              "growth_sd_1", "growth_sd_2", "length_weight_a", "length_weight_b")
+  for (rows in groups(pt$parameter %in% scalar)) {
+    check(rows, 1L, "a single value", complete = FALSE, one = "value")
   }
   # Deviations of a versioned quantity, per step (`<quantity>_deviation`
   # only: initial_deviation is per age class).
@@ -606,6 +652,16 @@ print.opal_setup <- function(x, ...) {
         p, v$version[k], v$quantity[k], v$form[k]))
     }
   }
+  # The index observation terms the engine takes for every index (found by
+  # the fuzz test: without them opal_obj() fails on a missing parameter).
+  if (nrow(cfg$data$indices)) {
+    for (p in c("index_extra_sd", "index_hyperstability")) {
+      if (!any(pt$parameter == p)) {
+        issue("setup_parameter_value", sprintf(
+          "Parameter '%s' has no rows; the model needs one per index (opal_config() writes them).", p))
+      }
+    }
+  }
 }
 
 # Index and composition observations inside the calendar have their timing
@@ -636,6 +692,25 @@ print.opal_setup <- function(x, ...) {
         "No timing for %s of '%s' in %s%s; add its `timing` row (or rebuild with opal_config()).",
         process, target[i], .opal_setup_data_time(d, i),
         if (length(missing) > 1L) sprintf(" (and %d more observation times)", length(missing) - 1L) else ""))
+    }
+    # A matched row without a step drops an observation inside the calendar
+    # (R5); a step on an observation outside it pulls the observation in.
+    unstepped <- which(inside & !is.na(j) & is.na(rows$step[j]))
+    if (length(unstepped)) {
+      i <- unstepped[1]
+      issue("setup_timing_missing", sprintf(
+        "The timing row of %s '%s' for %s has no step (NA), but under the current calendar the observation falls in step %d%s; give its step (or rebuild with opal_config()).",
+        process, target[i], .opal_setup_data_time(d, i), step[i],
+        if (length(unstepped) > 1L) sprintf(" (and %d more)", length(unstepped) - 1L) else ""))
+    }
+    pulled <- which(!inside & !is.na(j) & !is.na(rows$step[j]))
+    if (length(pulled)) {
+      i <- pulled[1]
+      issue("setup_calendar", sprintf(
+        "The timing row of %s '%s' for %s names step %d, but the observation lies outside the calendar (model years %d-%d)%s; remove the row (or rebuild with opal_config()).",
+        process, target[i], .opal_setup_data_time(d, i), rows$step[j[i]],
+        .opal_setting(cfg, "first_year"), .opal_setting(cfg, "last_year"),
+        if (length(pulled) > 1L) sprintf(" (and %d more)", length(pulled) - 1L) else ""))
     }
     stale <- which(inside & !is.na(j) & !is.na(rows$step[j]) & rows$step[j] != step)
     if (length(stale)) {
@@ -681,11 +756,18 @@ print.opal_setup <- function(x, ...) {
 # opal_config(biology = biology())): versions of growth, its variability,
 # M, maturity and length-weight, and the setting n_age.
 .opal_setup_biology_quantities <- c("growth", "growth_variability", "natural_mortality",
-                                    "maturity", "length_weight")
+                                    "maturity", "fecundity", "length_weight")
 
 .opal_setup_check_biology <- function(cfg, issue) {
   have <- unique(cfg$version_map$quantity[is.na(cfg$version_map$target)])
   missing <- setdiff(.opal_setup_biology_quantities, have)
+  # A weight version replaces the length-weight relationship (R12), unless
+  # weight compositions need it to map their bins to the length grid.
+  if ("weight" %in% have) {
+    comps <- cfg$data$compositions
+    needs_mapping <- any(comps$type == "weight") && is.null(.opal_setting(cfg, "weight_bin_width"))
+    if (!needs_mapping) missing <- setdiff(missing, "length_weight")
+  }
   if (length(missing)) {
     issue("setup_no_version", sprintf(
       "No %s version applies to the population in %d-%d; give the stock's biology with opal_config(biology = biology(...)), or add versions and their parameter rows.",
@@ -755,8 +837,9 @@ print.opal_setup <- function(x, ...) {
 # Phase "values" ---------------------------------------------------------------------
 
 # Log-scale parameters whose value may be 0: the engine takes log 0 = -Inf
-# as a value (0.2.0's log_cpue_tau = -Inf: no added SD).
-.opal_setup_log_zero_ok <- "index_extra_sd"
+# as a value (0.2.0's log_cpue_tau = -Inf: no added SD; initial F of -Inf:
+# unfished equilibrium, R13). An estimated row still needs a finite start.
+.opal_setup_log_zero_ok <- c("index_extra_sd", "initial_f")
 
 # init, bounds, transform, estimate and random of every row.
 .opal_setup_check_parameter_values <- function(cfg, issue) {
@@ -852,6 +935,69 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
+# Growth values the curves divide by (R8): the two reference ages of the
+# von Bertalanffy and Richards forms differ, and Richards' exponent is not 0.
+.opal_setup_check_growth_values <- function(cfg, issue) {
+  pt <- cfg$parameters
+  v <- cfg$versions
+  value <- function(version, parameter) {
+    x <- pt$init[pt$quantity == "growth" & pt$version %in% version & pt$parameter == parameter &
+                   pt$index %in% 1L]
+    if (length(x) == 1L) x else NA_real_
+  }
+  for (k in which(v$quantity == "growth" & v$form %in% c("von_bertalanffy", "richards"))) {
+    version <- v$version[k]
+    a1 <- value(version, "growth_ref_age_1")
+    a2 <- value(version, "growth_ref_age_2")
+    if (!is.na(a1) && !is.na(a2) && a1 == a2) {
+      issue("setup_parameter_value", sprintf(
+        "Growth version '%s' has the same reference age twice (growth_ref_age_1 = growth_ref_age_2 = %s); the curve divides by their difference, so give two different ages.",
+        version, format(a1)))
+    }
+    if (identical(v$form[k], "richards")) {
+      b <- value(version, "growth_richards_b")
+      if (!is.na(b) && b == 0) {
+        issue("setup_parameter_value", sprintf(
+          "Growth version '%s' (form \"richards\") has growth_richards_b = 0; the exponent must be nonzero (use form \"von_bertalanffy\" for the limiting case).",
+          version))
+      }
+    }
+  }
+}
+
+# The plus group divides by 1 - exp(-M) at the terminal age (R7): natural
+# mortality there, after the engine resolves a vector at length to age
+# classes, is positive.
+.opal_setup_check_terminal_mortality <- function(cfg, inputs, issue) {
+  if (is.null(inputs)) return(invisible(NULL))
+  data <- inputs$data
+  m <- data$M
+  n_age <- data$n_age
+  n_len <- data$n_len
+  if (is.null(m) || is.null(n_age) || !is.numeric(m)) return(invisible(NULL))
+  terminal <- if (length(m) == n_age) {
+    m[n_age]
+  } else if (!is.null(n_len) && length(m) == n_len) {
+    # A vector at length: the engine averages it over each age's length
+    # distribution (the probability of length given age).
+    tryCatch({
+      g <- .opal_setup_growth_at_age(inputs)
+      lower <- data$len_lower %||%
+        (data$len_bin_start + (seq_len(n_len) - 1) * data$len_bin_width)
+      upper <- data$len_upper %||% (lower + data$len_bin_width)
+      pla <- get_pla(lower, upper, g$mu, g$sd)
+      c(t(pla) %*% m)[n_age]
+    }, error = function(e) NA_real_)
+  } else {
+    NA_real_
+  }
+  if (!is.na(terminal) && !(is.finite(terminal) && terminal > 0)) {
+    issue("setup_parameter_value", sprintf(
+      "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",
+      format(terminal)))
+  }
+}
+
 # Elements sharing a level (0.2.0 map levels) agree in what makes them one
 # parameter.
 .opal_setup_check_shares <- function(cfg, issue) {
@@ -877,6 +1023,21 @@ print.opal_setup <- function(x, ...) {
       issue("setup_share_conflict", sprintf(
         "Parameter '%s' elements sharing '%s' differ in %s.", r$parameter[1], r$share[1],
         .opal_enumerate(what)))
+    }
+  }
+  # One label on estimated rows of different quantities that the engine keeps
+  # in one parameter (age and length selectivity are both `par_sel`): the
+  # adapter would tie them silently (R9).
+  est <- s[s$estimate %in% TRUE, , drop = FALSE]
+  engine <- .opal_parameter_spec$engine[match(est$parameter, .opal_parameter_spec$parameter)]
+  unit <- ifelse(is.na(engine), paste(est$quantity, est$parameter), engine)
+  for (k in unique(paste(unit, est$share, sep = "\r"))) {
+    r <- est[paste(unit, est$share, sep = "\r") == k, , drop = FALSE]
+    kinds <- unique(paste(r$quantity, r$parameter))
+    if (length(kinds) > 1L) {
+      issue("setup_share_conflict", sprintf(
+        "The share label '%s' is used by %s; on this engine these are one parameter, so the label would tie them together. Give each quantity its own label.",
+        r$share[1], .opal_enumerate(unique(r$quantity), quote = TRUE)))
     }
   }
 }
@@ -959,10 +1120,14 @@ print.opal_setup <- function(x, ...) {
       option("distribution", d, spec$distributions)
     }
     if (!grepl("composition$", comp)) next
-    # This engine needs both on every composition row (C19).
-    if (lik$use[i] %in% TRUE) {
-      if (is.na(lik$var_adjust[i])) problem(i, "var_adjust is missing; use a number > 0 (1 for no adjustment)")
-      if (is.na(lik$add_to_comp[i])) problem(i, "add_to_comp is missing; use a number >= 0 (1e-8 by default)")
+    # This engine needs both on every composition row (C19), also on rows
+    # not used: data preparation validates every row before it drops the
+    # unused ones (R14).
+    if (is.na(lik$var_adjust[i])) problem(i, "var_adjust is missing; use a number > 0 (1 for no adjustment)")
+    if (is.na(lik$add_to_comp[i])) problem(i, "add_to_comp is missing; use a number >= 0 (1e-8 by default)")
+    # tails must be given too (R15): a missing value would reach match.arg().
+    if (is.na(lik$tails[i])) {
+      option("tails", NA_character_, .opal_likelihood_options$tails)
     }
     va <- lik$var_adjust[i]
     if (!is.na(va) && (!is.finite(va) || va <= 0)) problem(i, sprintf("var_adjust %s; use a number > 0", format(va)))
@@ -1037,11 +1202,10 @@ print.opal_setup <- function(x, ...) {
   lw <- .opal_setup_length_weight(cfg)
   local <- cfg
   if (any(comps$type == "weight") && is.null(lw)) {
-    # Without length-weight rows the weight samples cannot be mapped here;
-    # the legacy preset's two-stage weight grid maps them in the adapter.
-    local$data$compositions <- comps[comps$type != "weight", , drop = FALSE]
-  }
-  if (any(comps$type == "weight") && !is.null(.opal_setting(cfg, "weight_bin_width"))) {
+    # Without length-weight rows the weight samples cannot be mapped here
+    # (a weight version, or the legacy preset's two-stage weight grid, maps
+    # them in the adapter); with them, every sample keeps its overlap check
+    # against the converted length grid (R10).
     local$data$compositions <- comps[comps$type != "weight", , drop = FALSE]
   }
   if (!nrow(local$data$compositions)) return(invisible(NULL))
@@ -1195,6 +1359,11 @@ print.opal_setup <- function(x, ...) {
           last, .opal_setup_row_label(pt, i)))
       }
     }
+    # Every phase frees at least one element (R11), as opal_obj() requires.
+    for (k in which(colSums(free) == 0L)) {
+      issue("setup_phases", sprintf(
+        "Phase %d: no parameter is free in it; every phase frees at least one element (renumber the phases, or free one here).", k))
+    }
     .opal_setup_check_random_hyperparameters(cfg, issue)
     return(invisible(NULL))
   }
@@ -1284,36 +1453,42 @@ print.opal_setup <- function(x, ...) {
 # model uses (opal_model(), module 1-2), at the start values. 0.2.0
 # renormalises each age's length distribution over the grid (no plus bin;
 # spec section 10 question 6), so the message names the grid's top.
+.opal_setup_growth_at_age <- function(inputs) {
+  data <- inputs$data
+  x <- c(inputs$parameters, data[setdiff(names(data), names(inputs$parameters))])
+  model <- x$growth_model %||% "vonB"
+  if (identical(model, "cessation")) {
+    mu <- get_growth(x$n_age, x$A1, x$A2, growth_model = "cessation",
+                     L0 = exp(x$log_L0), log_rmax = x$log_rmax, log_k_gc = x$log_k_gc,
+                     t50 = x$t50_gc, age_offset = x$growth_age_offset %||% 0)
+    l1 <- mu[x$A1]
+    l2 <- mu[x$A2]
+  } else {
+    l1 <- exp(x$log_L1)
+    l2 <- exp(x$log_L2)
+    mu <- get_growth(x$n_age, x$A1, x$A2, l1, l2, x$log_k, log_k_mult = x$log_k_mult,
+                     k_mult_ages = x$k_mult_ages,
+                     plus_group_adjust = isTRUE(x$growth_plus_group_adjust),
+                     growth_model = model,
+                     b = if (identical(model, "richards")) x$richards_b else NULL)
+  }
+  sd <- if (identical(x$growth_sd_model, "sd")) {
+    get_sd_at_age(mu, l1, l2, sd_model = "sd", log_SD1 = x$log_SD1, log_SD2 = x$log_SD2,
+                  A1 = x$A1, A2 = x$A2)
+  } else {
+    get_sd_at_age(mu, l1, l2, x$log_CV1, x$log_CV2)
+  }
+  list(mu = mu, sd = sd)
+}
+
 .opal_setup_message_grid_short <- function(cfg, inputs) {
   if (is.null(inputs)) return(invisible(NULL))
   data <- inputs$data
-  x <- c(inputs$parameters, data[setdiff(names(data), names(inputs$parameters))])
-  has <- function(name) !is.null(x[[name]])
+  has <- function(name) !is.null(data[[name]])
   top_length <- tryCatch({
-    model <- x$growth_model %||% "vonB"
-    if (identical(model, "cessation")) {
-      mu <- get_growth(x$n_age, x$A1, x$A2, growth_model = "cessation",
-                       L0 = exp(x$log_L0), log_rmax = x$log_rmax, log_k_gc = x$log_k_gc,
-                       t50 = x$t50_gc, age_offset = x$growth_age_offset %||% 0)
-      l1 <- mu[x$A1]
-      l2 <- mu[x$A2]
-    } else {
-      l1 <- exp(x$log_L1)
-      l2 <- exp(x$log_L2)
-      mu <- get_growth(x$n_age, x$A1, x$A2, l1, l2, x$log_k, log_k_mult = x$log_k_mult,
-                       k_mult_ages = x$k_mult_ages,
-                       plus_group_adjust = isTRUE(x$growth_plus_group_adjust),
-                       growth_model = model,
-                       b = if (identical(model, "richards")) x$richards_b else NULL)
-    }
-    sd <- if (identical(x$growth_sd_model, "sd")) {
-      get_sd_at_age(mu, l1, l2, sd_model = "sd", log_SD1 = x$log_SD1, log_SD2 = x$log_SD2,
-                    A1 = x$A1, A2 = x$A2)
-    } else {
-      get_sd_at_age(mu, l1, l2, x$log_CV1, x$log_CV2)
-    }
-    n <- length(mu)
-    as.numeric(mu[n] + 2 * sd[n])
+    g <- .opal_setup_growth_at_age(inputs)
+    n <- length(g$mu)
+    as.numeric(g$mu[n] + 2 * g$sd[n])
   }, error = function(e) NA_real_)
   if (!has("len_bin_start") || !has("n_len") || is.na(top_length)) return(invisible(NULL))
   top_grid <- data$len_bin_start + data$n_len * data$len_bin_width
