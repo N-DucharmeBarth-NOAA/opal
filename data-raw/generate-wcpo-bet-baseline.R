@@ -184,7 +184,7 @@ data$wt_bin_start <- 1
 data$wt_bin_width <- 1
 data$n_wt <- 200L
 data <- prep_wf_data(data, wide(opal::wcpo_bet_wf), wf_keep_fisheries = wf_fisheries,
-                     wf_var_adjust = wf_var_adjust, wf_switch = 1L)
+                     wf_var_adjust = wf_var_adjust, wf_switch = "multinomial")
 data$priors <- list()  # no priors, as in SC22
 
 # MFCL's missing-catch code (-1) is no catch.
