@@ -99,4 +99,4 @@ synth_obj <- function(d, parameters = NULL, map = NULL) {
   ))
 }
 # Selectivity form names of 0.2.0's integer codes (the exported functions take names).
-sel_form_names <- function(code) c("logistic", "double_normal", "double_richards")[code]
+sel_form_names <- function(code) .opal_option_codes$sel_type_f[code]

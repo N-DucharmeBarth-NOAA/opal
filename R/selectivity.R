@@ -140,10 +140,14 @@ double_richards_natural <- function(len, par) {
 #' @return Numeric vector of selectivity values.
 #' @export
 sel_length <- function(len, par, sel_type) {
-  if (length(sel_type) != 1L) stop("Unknown sel_type: `sel_type` must be a single form.")
+  if (length(sel_type) != 1L) {
+    .opal_abort("fn_option", "Unknown sel_type: sel_length(): `sel_type` must be a single form.")
+  }
   sel_type <- tryCatch(.opal_option_names(sel_type, "sel_type_f", "sel_length", "sel_type"),
-                       error = function(e) stop("Unknown sel_type: ", conditionMessage(e),
-                                                call. = FALSE))
+                       opal_fn_option = function(e) {
+                         e$message <- paste0("Unknown sel_type: ", conditionMessage(e))
+                         stop(e)
+                       })
   switch(sel_type,
     logistic = sel_logistic(len, par),
     double_normal = sel_double_normal(len, par),
@@ -337,7 +341,10 @@ get_selectivity <- function(data, par_sel, pla, len_mid, age_a = NULL) {
   sel_forms <- tryCatch(
     .opal_option_names(data$sel_type_f, "sel_type_f", "get_selectivity", "sel_type_f",
                        warn = FALSE),
-    error = function(e) stop("Unknown sel_type: ", conditionMessage(e), call. = FALSE))
+    opal_fn_option = function(e) {
+      e$message <- paste0("Unknown sel_type: ", conditionMessage(e))
+      stop(e)
+    })
   if (length(sel_forms) != n_fishery) {
     stop("'sel_type_f' must have length n_fishery (", n_fishery, ").", call. = FALSE)
   }
@@ -438,6 +445,8 @@ convert_ss3_selex_to_rtmb <- function(ss3_pars, sel_type_f, sel_lengths,
                                       basis = "length", sel_ages = NULL) {
   sel_type_f <- .opal_option_names(sel_type_f, "sel_type_f", "convert_ss3_selex_to_rtmb")
   n_fishery <- length(sel_type_f)
+  .opal_check_form_count(sel_type_f, nrow(ss3_pars), "convert_ss3_selex_to_rtmb",
+                         "sel_type_f", "ss3_pars")
   x_f <- .selex_scale_vectors(basis, n_fishery, sel_lengths, sel_ages)
   par_sel <- matrix(0, nrow = n_fishery, ncol = 6)
 
@@ -507,6 +516,8 @@ convert_rtmb_selex_to_ss3 <- function(par_sel, sel_type_f, sel_lengths,
                                       basis = "length", sel_ages = NULL) {
   sel_names <- .opal_option_names(sel_type_f, "sel_type_f", "convert_rtmb_selex_to_ss3")
   n_fishery <- nrow(par_sel)
+  .opal_check_form_count(sel_names, n_fishery, "convert_rtmb_selex_to_ss3",
+                         "sel_type_f", "par_sel")
   x_f <- .selex_scale_vectors(basis, n_fishery, sel_lengths, sel_ages)
   result <- data.frame(
     fleet = 1:n_fishery,

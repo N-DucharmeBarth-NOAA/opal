@@ -1555,8 +1555,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
         "Likelihood for %s of '%s': one distribution per composition component on this engine.",
         component, r$target[1]))
     }
-    switch_value <- if (length(dist)) match(dist[1], .opal_legacy_distributions) else 0L
-    active[[type]] <- switch_value > 0L
+    # The distribution's name: the prep functions take names, not codes (#245).
+    switch_value <- if (length(dist)) dist[1] else 0L
+    active[[type]] <- length(dist) > 0L
     # A fleet unused here but used in the other component is left out.
     other_component <- lik[lik$component == setdiff(c("length_composition",
                                                        "weight_composition"), component), ,

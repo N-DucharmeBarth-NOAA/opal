@@ -40,7 +40,10 @@ and optionally \code{source}; calendar metadata is taken from the first row.}
 \code{"dirichlet_multinomial"}. The engine's integer code (1, 2, 3) is
 stored in \code{data$lf_switch}. The integers 1, 2 and 3 are still
 accepted and warn (\code{opal_fn_integer_code_deprecated}); they will be
-removed in a later release.}
+removed in a later release.
+The data list stores the integer code; to prepare again with the same
+setting, map it to its name, e.g.
+\code{c("multinomial", "dirichlet", "dirichlet_multinomial")[data$lf_switch]}.}
 
 \item{lf_minbin}{integer vector length \code{n_fishery} giving the minimum
 bin index (1-based) used for each fishery.  Defaults to
@@ -117,12 +120,12 @@ removal flags (all 0).}
 \item{\code{lf_obs_data}}{Named list \code{list(obs = lf_obs_list)} for
 plain-R access in \code{get_length_like}.}
 \item{\code{lf_obs_flat}}{Flattened numeric vector of unrounded counts (for
-multinomial, \code{lf_switch = 1}).}
+multinomial, \code{data$lf_switch} 1).}
 \item{\code{lf_obs_ints}}{Flattened integer counts that sum to
 \code{lf_n_int} per observation (for Dirichlet-multinomial,
-\code{lf_switch = 3}).}
+\code{data$lf_switch} 3).}
 \item{\code{lf_obs_prop}}{Flattened numeric vector of normalised
-proportions (for Dirichlet, \code{lf_switch = 2}).}
+proportions (for Dirichlet, \code{data$lf_switch} 2).}
 \item{\code{lf_addtocomp}}{Stored value of the add-to-composition
 constant used to robustify observed composition bins.}
 \item{\code{lf_nbins}}{Legacy scalar bin count for the first observation

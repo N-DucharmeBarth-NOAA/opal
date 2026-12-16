@@ -39,7 +39,10 @@ and optionally \code{source}; calendar metadata is taken from the first row.}
 \code{"dirichlet_multinomial"}. The engine's integer code is stored in
 \code{data$wf_switch}. The integers 1, 2 and 3 are still accepted and
 warn (\code{opal_fn_integer_code_deprecated}); they will be removed in a
-later release.}
+later release.
+The data list stores the integer code; to prepare again with the same
+setting, map it to its name, e.g.
+\code{c("multinomial", "dirichlet", "dirichlet_multinomial")[data$wf_switch]}.}
 
 \item{wf_minbin}{integer vector (length n_fishery) min weight bin index.
 Defaults to rep(1L, n_fishery).}
@@ -87,12 +90,12 @@ for converting predicted length compositions to weight compositions.}
 a matrix with one row per observation when bin counts agree, otherwise
 a list of row vectors. Native input has \code{n_wt} columns.}
 \item{\code{wf_obs_flat}}{Flattened numeric vector of unrounded counts (for
-multinomial, \code{wf_switch = 1}).}
+multinomial, \code{data$wf_switch} 1).}
 \item{\code{wf_obs_ints}}{Flattened integer counts that sum to
 \code{wf_n_int} per observation (for Dirichlet-multinomial,
-\code{wf_switch = 3}).}
+\code{data$wf_switch} 3).}
 \item{\code{wf_obs_prop}}{Flattened numeric vector of normalised
-proportions (for Dirichlet, \code{wf_switch = 2}).}
+proportions (for Dirichlet, \code{data$wf_switch} 2).}
 \item{\code{wf_addtocomp}}{Stored value of the add-to-composition
 constant used to robustify observed composition bins.}
 \item{\code{wf_n}}{Numeric vector of sample sizes per observation row.}

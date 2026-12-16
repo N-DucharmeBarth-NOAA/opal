@@ -46,7 +46,7 @@ test_that("convert_*_selex take names; integer codes warn once per call", {
   expect_code_deprecated(convert_rtmb_selex_to_ss3(by_name, 1:2, len), "convert_rtmb_selex_to_ss3()")
   expect_identical(suppressWarnings(convert_rtmb_selex_to_ss3(by_name, 1:2, len)), back)
   expect_error(convert_ss3_selex_to_rtmb(ss3, c("logistic", "spline"), len), "must be")
-  expect_error(convert_ss3_selex_to_rtmb(ss3, "double_richards", len), "no SS3 equivalent")
+  expect_error(convert_ss3_selex_to_rtmb(ss3[2, , drop = FALSE], "double_richards", len), "no SS3 equivalent")
 })
 
 test_that("get_bias_adj_vector() takes a logical; 0 and 1 warn", {
@@ -170,4 +170,60 @@ test_that("every reserved name in the form registry reaches its stage message", 
     cfg$likelihood <- rbind(cfg$likelihood, extra)
     expect_s3_class(setup_error(cfg), paste0("opal_", .opal_reserved_components[[component]]$id))
   }
+})
+
+test_that("opal_setup() prepares compositions without a deprecation warning (review B1)", {
+  skip_on_cran()
+  for (model in c("opakapaka", "io_yft")) {
+    cfg <- setup_legacy_config(model)
+    cfg$legacy <- NULL  # no record: the adapter prepares the compositions again
+    warned <- character()
+    setup <- withCallingHandlers(
+      suppressMessages(opal_setup(cfg)),
+      warning = function(w) {
+        warned <<- c(warned, class(w)[1])
+        invokeRestart("muffleWarning")
+      })
+    expect_false("opal_fn_integer_code_deprecated" %in% warned, info = model)
+    expect_false("fn_integer_code_deprecated" %in% setup$messages$id, info = model)
+    expect_gt(setup$inputs$data$lf_switch, 0L)
+    obj <- suppressWarnings(opal_rtmb(opal_obj(setup)))
+    expect_warning(obj$fn(obj$par), NA)
+  }
+})
+
+test_that("the prep functions accept only valid codes and one value (review S1)", {
+  d <- synth_data()
+  lf <- make_wide(d$len_lower)
+  for (bad in list(4L, -1L, 99, c(1L, 1L), c(1L, 0L), c(0L, 0L), NA, 1.5, TRUE, NULL, "",
+                   "Multinomial", character(0), c("multinomial", "dirichlet"))) {
+    expect_error(prep_lf_data(d, lf, lf_switch = bad), class = "opal_fn_option",
+                 info = deparse(bad))
+  }
+  expect_error(prep_lf_data(d, lf, lf_switch = 4L), "must be")
+  # 0 is "off", with no warning; a factor is read as its label.
+  expect_no_warning(off <- prep_lf_data(d, lf, lf_switch = 0L))
+  expect_identical(off$lf_switch, 0L)
+  expect_identical(prep_lf_data(d, lf, lf_switch = factor("dirichlet"))$lf_switch, 2L)
+})
+
+test_that("the converters check one form per row (review S3)", {
+  len <- seq(20, 180, by = 2)
+  ss3 <- rbind(c(100, 10, NA, NA, NA, NA), c(100, -5, 3, 4, -9, 9))
+  expect_error(convert_ss3_selex_to_rtmb(ss3, c("logistic", "double_normal", "logistic"), len),
+               class = "opal_fn_option_length")
+  expect_error(convert_ss3_selex_to_rtmb(ss3, "logistic", len), "one form per row")
+  par_sel <- rbind(c(0, 0, 0, 0, 0, 0), c(0, -5, 3, 4, -9, 9))
+  expect_error(convert_rtmb_selex_to_ss3(par_sel, "double_normal", len),
+               class = "opal_fn_option_length")
+  expect_error(convert_rtmb_selex_to_ss3(par_sel, c("logistic", "logistic", "logistic"), len),
+               "one form per row")
+})
+
+test_that("unknown option names are a classed error", {
+  len <- seq(20, 180, by = 4)
+  expect_error(sel_length(len, rep(0, 6), "spline"), class = "opal_fn_option")
+  expect_error(sel_length(len, rep(0, 6), c("logistic", "logistic")), class = "opal_fn_option")
+  expect_error(convert_ss3_selex_to_rtmb(matrix(0, 1, 6), "spline", len), class = "opal_fn_option")
+  expect_identical(sel_length(len, rep(0, 6), factor("logistic")), sel_logistic(len, rep(0, 6)))
 })

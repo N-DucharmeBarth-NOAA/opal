@@ -56,6 +56,7 @@ opal_globals <- function() {
     .opal_option_codes = .opal_option_codes,
     .opal_enumerate = .opal_enumerate,
     .opal_warn = .opal_warn,
+    .opal_abort = .opal_abort,
     .opal_condition = .opal_condition,
     sel_logistic = sel_logistic,
     sel_double_normal = sel_double_normal,

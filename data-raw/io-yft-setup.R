@@ -112,7 +112,7 @@ io_yft_inputs <- function() {
   d_sf <- prep_lf_data(
     d_age,
     list(io_yft_lf_wide(d_age), io_yft_sizefreq_wide(ref)),
-    lf_switch     = d_age$lf_switch,
+    lf_switch     = c("multinomial", "dirichlet", "dirichlet_multinomial")[d_age$lf_switch],
     lf_minbin     = d_age$lf_minbin,
     lf_maxbin     = d_age$lf_maxbin,
     lf_var_adjust = d_age$lf_var_adjust,

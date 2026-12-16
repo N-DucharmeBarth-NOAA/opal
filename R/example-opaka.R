@@ -68,7 +68,7 @@ opaka_quickstart_inputs <- function() {
     log_CV2 = as.numeric(opaka_parameters$log_CV2),
     par_sel = convert_ss3_selex_to_rtmb(
       as.matrix(opaka_parameters$par_sel),
-      .opal_option_names(model_data$sel_type_f, "sel_type_f", "opal_example", warn = FALSE),
+      .opal_option_codes$sel_type_f[model_data$sel_type_f],
       model_data$len_mid
     ),
     log_init_F_f = c(log(0.0119122), rep(log(1e-8), model_data$n_fishery - 1L)),

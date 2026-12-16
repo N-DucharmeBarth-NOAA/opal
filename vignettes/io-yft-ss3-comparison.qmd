@@ -378,7 +378,7 @@ top <- d_age$len_bin_start + d_age$n_len * d_age$len_bin_width
 d_sf <- prep_lf_data(
   d_age,
   list(lf_wide(d_age), sizefreq_wide(ref)),
-  lf_switch     = d_age$lf_switch,
+  lf_switch     = c("multinomial", "dirichlet", "dirichlet_multinomial")[d_age$lf_switch],
   lf_minbin     = d_age$lf_minbin,
   lf_maxbin     = d_age$lf_maxbin,
   lf_var_adjust = d_age$lf_var_adjust,

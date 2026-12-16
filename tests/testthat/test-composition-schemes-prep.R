@@ -221,7 +221,7 @@ test_that("filtering interleaved rows retains grouped sizes and DM allocations",
             scheme_wide(2L, ts = 12L),
             scheme_wide(1L, counts = c(0, 0), ts = 13L))
   d <- prep_lf_data(scheme_prep_data(), x, lf_upper_edge = 8,
-                    lf_var_adjust = c(2, 4), lf_addtocomp = 0, lf_switch = 3L)
+                    lf_var_adjust = c(2, 4), lf_addtocomp = 0, lf_switch = "dirichlet_multinomial")
   expect_equal(d$lf_n_int, c(3L, 3L, 3L))
   expect_equal(d$lf_obs_ints, c(1L, 1L, 1L, 1L, 2L, 1L, 2L))
   expect_equal(d$lf_nbins_i, c(3L, 2L, 2L))
