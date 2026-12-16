@@ -327,7 +327,8 @@ validate_opal_obj <- function(x, results = FALSE) {
 #'   `model = "baseline"`, a `map` that is not supplied is [opal_baseline_map]
 #'   and `bounds` that are not supplied are [opal_baseline_bounds] (when the map
 #'   is that one), also after [opal_update()] changes the parameters or sets
-#'   `bounds = NULL`, as long as the parameters have the bundled layout. Anything
+#'   `bounds = NULL`, as long as the parameters have the bundled layout; with
+#'   random effects the bounds of the random blocks are left out. Anything
 #'   supplied is used as given.
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #'   `func`, `parameters`, `map`, `random` and `silent` are set by opal and

@@ -20,12 +20,15 @@ The SC22 bounds of the bundled WCPO bigeye tuna model: a list with \code{lower} 
 bound per selectivity slot). Three selectivity slots end on their bounds.
 }
 \details{
-\code{opal_obj(opal_baseline_data, model = "baseline")} already uses these bounds
-(and \link{opal_baseline_map}) when you supply neither. For an object you build from
-the bundled lists yourself, set them with
-\code{opal_update(x, bounds = opal_baseline_bounds)}; \code{opal_fit()} takes no
-\code{bounds} argument for an \code{opal_obj}. The bounds belong to the bundled map: with
-another map of different estimated parameters, supply bounds of that layout.
+\code{opal_obj(opal_baseline_data, model = "baseline")} uses these bounds when you
+supply none and the map is the bundled one (minus any random-effect blocks);
+with another map, the defaults of \code{\link[=get_bounds]{get_bounds()}} apply unless you supply
+bounds of that layout. For an object you build from the bundled lists
+yourself, set them with \code{opal_update(x, bounds = opal_baseline_bounds)};
+\code{opal_fit()} takes no \code{bounds} argument for an \code{opal_obj}. With random
+effects, drop the random blocks' entries, for example
+\code{keep <- !names(opal_baseline_bounds$lower) \%in\% random}, or let
+\code{model = "baseline"} set the bounds.
 }
 \examples{
 \dontrun{

@@ -40,7 +40,8 @@ Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}} (f
 \code{model = "baseline"}, a \code{map} that is not supplied is \link{opal_baseline_map}
 and \code{bounds} that are not supplied are \link{opal_baseline_bounds} (when the map
 is that one), also after \code{\link[=opal_update]{opal_update()}} changes the parameters or sets
-\code{bounds = NULL}, as long as the parameters have the bundled layout. Anything
+\code{bounds = NULL}, as long as the parameters have the bundled layout; with
+random effects the bounds of the random blocks are left out. Anything
 supplied is used as given.}
 
 \item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.

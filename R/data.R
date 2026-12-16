@@ -413,12 +413,15 @@
 #' (`log_B0` 12 to 22, `log_cpue_q` log(0.1) to log(10), `rdev_y` -5 to 5, and a
 #' bound per selectivity slot). Three selectivity slots end on their bounds.
 #'
-#' `opal_obj(opal_baseline_data, model = "baseline")` already uses these bounds
-#' (and [opal_baseline_map]) when you supply neither. For an object you build from
-#' the bundled lists yourself, set them with
-#' `opal_update(x, bounds = opal_baseline_bounds)`; `opal_fit()` takes no
-#' `bounds` argument for an `opal_obj`. The bounds belong to the bundled map: with
-#' another map of different estimated parameters, supply bounds of that layout.
+#' `opal_obj(opal_baseline_data, model = "baseline")` uses these bounds when you
+#' supply none and the map is the bundled one (minus any random-effect blocks);
+#' with another map, the defaults of [get_bounds()] apply unless you supply
+#' bounds of that layout. For an object you build from the bundled lists
+#' yourself, set them with `opal_update(x, bounds = opal_baseline_bounds)`;
+#' `opal_fit()` takes no `bounds` argument for an `opal_obj`. With random
+#' effects, drop the random blocks' entries, for example
+#' `keep <- !names(opal_baseline_bounds$lower) %in% random`, or let
+#' `model = "baseline"` set the bounds.
 #'
 #' @examples
 #' \dontrun{

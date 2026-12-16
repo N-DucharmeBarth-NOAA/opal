@@ -15,7 +15,10 @@
 #' with \code{opal_obj(data, model = "baseline")}, a map or bounds that are not
 #' supplied are \code{opal_baseline_map} and \code{opal_baseline_bounds}, also
 #' after \code{opal_update()} changes the parameters. For an object built from the
-#' lists, set the bounds with \code{opal_update(x, bounds = opal_baseline_bounds)}.
+#' lists, set the bounds with \code{opal_update(x, bounds = opal_baseline_bounds)};
+#' with random effects, drop the random blocks' entries from the bounds first
+#' (for example \code{!names(opal_baseline_bounds$lower) \%in\% random}), or let
+#' \code{model = "baseline"} set them.
 #'
 #' @param include_parameters Logical; if \code{TRUE}, return a list with both
 #'   \code{data} and matching initial \code{parameters}.
