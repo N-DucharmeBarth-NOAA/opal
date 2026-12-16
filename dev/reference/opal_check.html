@@ -139,7 +139,8 @@ parameters, except those held with a gradient within <code>gradient_tolerance</c
 (weakly active: their curvature is still tested). A parameter at a bound
 whose gradient points into the feasible region is not held, so its
 gradient still counts. Every other criterion decides as before. The
-metrics give <code>status</code> (<code>"converged"</code>, <code>"converged at bounds"</code> or <code>"not converged"</code>, from the check's result), <code>at_bounds</code> (a data frame of the
+metrics give <code>status</code> (<code>"converged"</code>, <code>"converged at bounds"</code> or <code>"check failed"</code>, from the check's result: a failed check reads <code>"check failed"</code>
+whichever criterion failed), <code>at_bounds</code> (a data frame of the
 held parameters: <code>parameter</code>, <code>value</code>, <code>bound</code>, <code>bound_value</code>, <code>gradient</code>),
 <code>kkt_masked</code> (their names), <code>max_gradient</code> (all parameters) and
 <code>positive_hessian_full</code> (the full Hessian). When the Hessian test that

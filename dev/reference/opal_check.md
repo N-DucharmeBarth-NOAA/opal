@@ -90,7 +90,8 @@ of those parameters, except those held with a gradient within
 parameter at a bound whose gradient points into the feasible region is
 not held, so its gradient still counts. Every other criterion decides as
 before. The metrics give `status` (`"converged"`,
-`"converged at bounds"` or `"not converged"`, from the check's result),
+`"converged at bounds"` or `"check failed"`, from the check's result: a
+failed check reads `"check failed"` whichever criterion failed),
 `at_bounds` (a data frame of the held parameters: `parameter`, `value`,
 `bound`, `bound_value`, `gradient`), `kkt_masked` (their names),
 `max_gradient` (all parameters) and `positive_hessian_full` (the full

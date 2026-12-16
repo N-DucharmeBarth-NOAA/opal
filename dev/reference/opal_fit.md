@@ -386,7 +386,7 @@ assessment$validation$fit
 #> 
 #> 
 #> $metrics$status
-#> [1] "not converged"
+#> [1] "check failed"
 #> 
 #> 
 #> $error
@@ -421,10 +421,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-16 17:12:50 UTC"
+#> [1] "2026-12-16 17:23:52 UTC"
 #> 
 #> $payload_id
-#> [1] "8e535ffded2faea0e9b36fe79bde6a1c"
+#> [1] "0fa85e87d04f897251971969679d5ce2"
 #> 
 # }
 ```
