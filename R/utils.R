@@ -335,7 +335,8 @@ get_cor_pairs <- function(obj,
     error = function(e) {
       stop(paste0(
         "Hessian is singular and cannot be inverted. ",
-        "Run check_estimability() to diagnose non-estimable parameters."
+        "Run check_estimability() to diagnose non-estimable parameters.",
+        .opal_blas_note("the inversion fail")
       ))
     }
   )
