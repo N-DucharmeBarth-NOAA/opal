@@ -8,12 +8,16 @@
 An object of class \code{list} of length 16.
 }
 \source{
-\code{dev/vignettes/baseline.qmd}
+\code{data-raw/generate-wcpo-bet-baseline.R}
 }
 \usage{
 opal_baseline_parameters
 }
 \description{
-The full parameter list used for testing in the opal baseline model.
+The parameter list of the bundled WCPO bigeye tuna model: the \strong{stored SC22
+estimates} (\code{log_B0}, four \code{log_cpue_q}, 21 selectivity slots and 268
+recruitment deviations), not start values, with the fixed parameters of the
+SC22 model. A refit from them converges at once. At them the objective is
+4087.164083.
 }
 \keyword{datasets}

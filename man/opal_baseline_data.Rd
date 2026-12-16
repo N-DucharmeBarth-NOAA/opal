@@ -5,15 +5,40 @@
 \alias{opal_baseline_data}
 \title{Opal Baseline Data}
 \format{
-An object of class \code{list} of length 68.
+An object of class \code{list} of length 102.
 }
 \source{
-\code{dev/vignettes/baseline.qmd}
+\code{data-raw/generate-wcpo-bet-baseline.R}, from the WCPFC SC22 diagnostic
+model results (opal-documentation).
 }
 \usage{
 opal_baseline_data
 }
 \description{
-The full data list used for testing in the opal baseline model.
+The data list of the bundled WCPO bigeye tuna model: the retained
+15-fishery diagnostic model presented to WCPFC SC22 ("directional_moderate"),
+rebuilt from \link{wcpo_bet_data}, \link{wcpo_bet_lf} and \link{wcpo_bet_wf}.
+}
+\details{
+It uses the same catch, CPUE, biology and 15 fleets as \link{wcpo_bet_data}. The
+settings are those of the SC22 model:
+\itemize{
+\item length compositions of fleets 8-14 and weight compositions of fleets
+1-4, 6, 7 and 15, with input sample sizes divided by \code{var_adjust}
+(length 400, fleet 8 25000, fleet 10 1600; weight 10000, fleets 3, 6 and
+7 40000);
+\item four seasonal CPUE indices (one per quarter), each with its own
+catchability;
+\item no priors (\code{priors} is empty).
+}
+MFCL's missing-catch code \code{-1} (fleet 12, step 265, 2018 Q1), which
+\link{wcpo_bet_data} still holds, is set to 0 here. The engine fishes it as zero, so
+the objective does not change, but \code{\link[=opal_check]{opal_check()}} no longer reports an invalid
+observed catch.
+
+Use it with \link{opal_baseline_parameters}, \link{opal_baseline_map} and
+\link{opal_baseline_bounds}. The refit needs the bounds: under opal's default
+bounds one selectivity slot moves past the SC22 bound and the refit fails the
+harvest-penalty check.
 }
 \keyword{datasets}

@@ -8,6 +8,12 @@
 #'   \code{"opal_baseline"}, \code{"opakapaka"}, and \code{"wcpo_bet"}.
 #'   Aliases \code{"baseline"}, \code{"opaka"}, and \code{"bet"} are also
 #'   accepted.
+#' @details
+#' \code{"opal_baseline"} is the WCPFC SC22 retained bigeye model. Its parameters
+#' are the stored estimates, and its refit needs the SC22 bounds, which are not
+#' returned here: pass \code{bounds = opal_baseline_bounds}
+#' (see \code{\link{opal_baseline_bounds}}) to \code{\link{opal_fit}}.
+#'
 #' @param include_parameters Logical; if \code{TRUE}, return a list with both
 #'   \code{data} and matching initial \code{parameters}.
 #'

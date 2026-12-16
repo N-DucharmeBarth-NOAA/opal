@@ -14,8 +14,8 @@ legacy_observation_tables <- function(data, first_year, steps_per_year,
   }
   units <- c("weight", "numbers")
 
-  # Positive entries only: wcpo_bet and opal_baseline hold -1 (MFCL's
-  # missing-catch code) for fleet 12 in step 265, which the 0.2.0 engine
+  # Positive entries only: wcpo_bet holds -1 (MFCL's missing-catch code;
+  # opal_baseline has it set to 0 since #321) for fleet 12 in step 265, which the 0.2.0 engine
   # treats as no catch (it removes catch only where catch_obs_ysf > 0).
   # which(arr.ind = TRUE) keeps the dimensions with one step or one fishery.
   where <- which(data$catch_obs_ysf > 0, arr.ind = TRUE)

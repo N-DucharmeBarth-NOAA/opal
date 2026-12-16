@@ -124,21 +124,10 @@ that the AD tape only records selectivity and likelihood operations.
 ```{r}
 #| label: baseline-build
 #| message: false
-# Guard missing fields (opal_baseline_data may pre-date n_index)
+# The bundled SC22 model is complete: four indices, estimated selectivity.
 bld <- opal_baseline_data
-if (is.null(bld$n_index))         bld$n_index <- 1L
-if (is.null(bld$cpue_data$index)) bld$cpue_data$index <- rep(1L, nrow(bld$cpue_data))
-
 base_pars <- opal_baseline_parameters
-base_pars$log_cpue_q     <- rep(as.numeric(base_pars$log_cpue_q),     bld$n_index)
-base_pars$cpue_creep     <- rep(as.numeric(base_pars$cpue_creep),     bld$n_index)
-base_pars$log_cpue_tau   <- rep(as.numeric(base_pars$log_cpue_tau),   bld$n_index)
-base_pars$log_cpue_omega <- rep(as.numeric(base_pars$log_cpue_omega), bld$n_index)
-
 base_map <- opal_baseline_map
-base_map$cpue_creep     <- factor(rep(NA, bld$n_index))
-base_map$log_cpue_tau   <- factor(rep(NA, bld$n_index))
-base_map$log_cpue_omega <- factor(rep(NA, bld$n_index))
 
 assessment_base <- opal_obj(data = bld, parameters = base_pars,
                       map        = base_map)

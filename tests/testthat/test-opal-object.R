@@ -408,15 +408,23 @@ test_that("maps and random effects can be specified before parameters resolve", 
 })
 
 test_that("bundled defaults retain valid fixed zero-variance parameters", {
-  # The baseline encodes an exactly zero CPUE variance using a fixed -Inf.
+  # The baseline (the SC22 model since #321) fixes each index's CPUE variance at
+  # 1e-8 (log -18.42), where the earlier fixture encoded an exactly zero variance
+  # with a fixed -Inf. The fixed -Inf is still retained and validated: see below.
   data <- get_data("baseline")
   parameters <- get_parameters("baseline")
-  expect_identical(parameters$log_cpue_tau, -Inf)
+  expect_identical(parameters$log_cpue_tau, rep(log(1e-8), 4L))
   x <- opal_build(opal_obj(data, model = "baseline"))
   expect_identical(x$parameters, parameters)
   expect_identical(x$configuration$origins$parameters, "default")
   expect_true(is.finite(opal_rtmb(x)$fn()))
-  expect_error(opal_obj(data, parameters, list()), "must be fixed")
+  # The fixed -Inf, on a copy of the bundled parameters.
+  zero <- parameters
+  zero$log_cpue_tau[] <- -Inf
+  expect_error(opal_obj(data, zero, list()), "must be fixed")
+  y <- opal_build(opal_obj(data, zero, opal_baseline_map))
+  expect_identical(y$parameters$log_cpue_tau, rep(-Inf, 4L))
+  expect_true(is.finite(opal_rtmb(y)$fn()))
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path), add = TRUE)
   opal_save(x, path)

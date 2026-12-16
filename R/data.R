@@ -106,6 +106,10 @@
 #' @format A list with 25 named elements combining dimensions, biological parameters,
 #' observed data (catch and CPUE), and Bayesian priors for RTMB model initialization.
 #'
+#' @note These are the raw MFCL inputs. `catch_obs_ysf` holds MFCL's missing-catch
+#' code `-1` for fleet 12 in step 265 (2018 Q1); the engine fishes it as zero.
+#' [opal_baseline_data] has it set to 0.
+#'
 #' @source Prepared from MFCL (Multifan-CL) model outputs and frequency files,
 #'   with biological parameters and priors derived from assessment modeling.
 #'
@@ -302,16 +306,21 @@
 
 #' `opal` model regression baseline
 #'
-#' A saved reference run for the WCPO bigeye tuna assessment that documents the
-#' objective, gradient, and RTMB report output used by the
-#' `dev/vignettes/baseline.qmd` workflow to detect numerical regressions and timing
-#' changes before and after refactors.
+#' A saved reference run of the bundled WCPO bigeye tuna model (the WCPFC SC22
+#' retained 15-fishery diagnostic model, see [opal_baseline_data]) at its stored
+#' estimates. It documents the objective (4087.164083), gradient, and RTMB report
+#' output used by the `dev/vignettes/baseline.qmd` workflow to detect numerical
+#' regressions and timing changes before and after refactors.
+#'
+#' Before this change the baseline was a profiling fixture, not an assessment
+#' (selectivities fixed at start values, unweighted compositions). It is now the
+#' SC22 model and is written by `data-raw/generate-wcpo-bet-baseline.R`.
 #'
 #' @details
 #' ## Baseline contents
 #' \describe{
 #'   \item{timestamp}{Time when the baseline was created.}
-#'   \item{description}{Free-form label ("Pre-refactoring baseline" by default).}
+#'   \item{description}{Free-form label ("WCPO bigeye, SC22 retained model (directional_moderate)").}
 #'   \item{opal_version}{Version string of the installed `opal` package.}
 #'   \item{dimensions}{Named list with `n_year`, `n_age`, `n_fishery`, `n_season`,
 #'     `n_len`, `n_lf`, `n_wt`, and `n_wf` from the model inputs.}
@@ -332,8 +341,9 @@
 #' @format A named list accessible via `data(opal_baseline)` and
 #'   packaged as `data/opal_baseline.rda`.
 #'
-#' @source `dev/vignettes/baseline.qmd` (the "Save or compare" chunk) which
-#'   reproduces the reference run saved to `data/opal_baseline.rda`.
+#' @source `data-raw/generate-wcpo-bet-baseline.R`, which writes the reference run
+#'   saved to `data/opal_baseline.rda`; `dev/vignettes/baseline.qmd` compares a
+#'   build against it.
 #'
 #' @examples
 #' \dontrun{
@@ -346,24 +356,65 @@
 
 #' Opal Baseline Data
 #'
-#' The full data list used for testing in the opal baseline model.
+#' The data list of the bundled WCPO bigeye tuna model: the retained
+#' 15-fishery diagnostic model presented to WCPFC SC22 ("directional_moderate"),
+#' rebuilt from [wcpo_bet_data], [wcpo_bet_lf] and [wcpo_bet_wf].
 #'
-#' @source \code{dev/vignettes/baseline.qmd}
+#' @details
+#' It uses the same catch, CPUE, biology and 15 fleets as [wcpo_bet_data]. The
+#' settings are those of the SC22 model:
+#' \itemize{
+#'   \item length compositions of fleets 8-14 and weight compositions of fleets
+#'     1-4, 6, 7 and 15, with input sample sizes divided by `var_adjust`
+#'     (length 400, fleet 8 25000, fleet 10 1600; weight 10000, fleets 3, 6 and
+#'     7 40000);
+#'   \item four seasonal CPUE indices (one per quarter), each with its own
+#'     catchability;
+#'   \item no priors (`priors` is empty).
+#' }
+#' MFCL's missing-catch code `-1` (fleet 12, step 265, 2018 Q1), which
+#' [wcpo_bet_data] still holds, is set to 0 here. The engine fishes it as zero, so
+#' the objective does not change, but [opal_check()] no longer reports an invalid
+#' observed catch.
+#'
+#' Use it with [opal_baseline_parameters], [opal_baseline_map] and
+#' [opal_baseline_bounds]. The refit needs the bounds: under opal's default
+#' bounds one selectivity slot moves past the SC22 bound and the refit fails the
+#' harvest-penalty check.
+#'
+#' @source `data-raw/generate-wcpo-bet-baseline.R`, from the WCPFC SC22 diagnostic
+#'   model results (opal-documentation).
 "opal_baseline_data"
 
 #' Opal Baseline Parameters
 #'
-#' The full parameter list used for testing in the opal baseline model.
+#' The parameter list of the bundled WCPO bigeye tuna model: the **stored SC22
+#' estimates** (`log_B0`, four `log_cpue_q`, 21 selectivity slots and 268
+#' recruitment deviations), not start values, with the fixed parameters of the
+#' SC22 model. A refit from them converges at once. At them the objective is
+#' 4087.164083.
 #'
-#' @source \code{dev/vignettes/baseline.qmd}
+#' @source `data-raw/generate-wcpo-bet-baseline.R`
 "opal_baseline_parameters"
 
 #' Opal Baseline Map
 #'
-#' The parameter map used for testing in the opal baseline model.
+#' The parameter map of the bundled WCPO bigeye tuna model: `log_B0`, the four
+#' `log_cpue_q`, 21 of the `par_sel` slots and the 268 `rdev_y` are estimated.
 #'
-#' @source \code{dev/vignettes/baseline.qmd}
+#' @source `data-raw/generate-wcpo-bet-baseline.R`
 "opal_baseline_map"
+
+#' Opal Baseline Bounds
+#'
+#' The SC22 bounds of the bundled WCPO bigeye tuna model: a list with `lower` and
+#' `upper`, each a named vector in the order of the estimated parameters
+#' (`log_B0` 12 to 22, `log_cpue_q` log(0.1) to log(10), `rdev_y` -5 to 5, and a
+#' bound per selectivity slot). Pass it to [opal_fit()] as
+#' `bounds = opal_baseline_bounds`. Three selectivity slots end on their bounds.
+#'
+#' @source `data-raw/generate-wcpo-bet-baseline.R`
+"opal_baseline_bounds"
 
 #' 'Opakapaka Stock Assessment Data
 #'

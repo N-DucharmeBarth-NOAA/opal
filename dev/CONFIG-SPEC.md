@@ -1486,7 +1486,7 @@ parameter rows exist.
 
 | Model | Source lists | Calendar argument |
 |---|---|---|
-| `opal_baseline` | `opal_baseline_data`, `opal_baseline_parameters`, `opal_baseline_map` | `list(first_year = 1952, dt = 0.25)` |
+| `opal_baseline` | `opal_baseline_data`, `opal_baseline_parameters`, `opal_baseline_map` (the WCPFC SC22 retained 15-fishery bigeye model at its stored estimates, #321; its bounds, `opal_baseline_bounds`, are not an adapter source: pass them to `opal_fit()`) | `list(first_year = 1952, dt = 0.25)` |
 | `opakapaka` | `opaka_quickstart_inputs()` (the golden model) | `list(first_year = 1949, dt = 1)` |
 | `wcpo_bet` | `get_data("wcpo_bet", include_parameters = TRUE)`, map `get_map(parameters)` | `list(first_year = 1952, dt = 0.25)` |
 | `io_yft` | `io_yft_data`, `io_yft_parameters`, `io_yft_map` | `list(first_year = 1, dt = 0.25)`: the simulated data have no calendar years (model years 1-64); #247 may set real years |
@@ -1504,7 +1504,7 @@ between seasons.
 |---|---|
 | Names | fleets `"fleet_01"`, `"fleet_02"`, ... (zero-padded to the widest number); indices `"index_1"`, ...; pool `"stock"`; selectivity versions = fleet names; catchability versions = index names; other versions `"base"` |
 | Fleets | every 0.2.0 fishery is a `"fishery"` with `units` from `catch_units_f`, including fleets with no catch (0.2.0 treats them as surveys in the composition prediction, which `form = "auto"` reproduces) |
-| Catch rows | positive entries of `catch_obs_ysf` only (0.2.0 removes catch only where `catch_obs_ysf > 0`; `wcpo_bet_data` and `opal_baseline_data` hold MFCL's missing-catch code -1 for fleet 12 in step 265, which is no catch and which `opal_data()` rejects; #242 restores it from the legacy record, section 8.4, so the round trip stays bit-exact) |
+| Catch rows | positive entries of `catch_obs_ysf` only (0.2.0 removes catch only where `catch_obs_ysf > 0`; `wcpo_bet_data` holds MFCL's missing-catch code -1 for fleet 12 in step 265, which is no catch and which `opal_data()` rejects; #242 restores it from the legacy record, section 8.4, so the round trip stays bit-exact. `opal_baseline_data` has it set to 0 (#321), so no record is needed there) |
 | Index rows | at the step of `ts` and the month `cpue_data$month` when it lies in that step's months, else the step's first month (`legacy_month_outside_step`); in source order |
 | Composition rows | `count = obs_in * n * var_adjust` (the effective counts: 0.2.0 does not store the cap, so `n_cap` is NA on import), at the sample's step, month = the step's first month; two samples of one fleet and type in one step are an error (`legacy_sample_collision`; none in the bundled models) |
 | `lambdas$cpue` of 0 | `lambda = 0`, `use = TRUE` |
@@ -1742,8 +1742,8 @@ Known exceptions of the recompute path (checked against the installed
 | Model | Fields | Difference | Reason |
 |---|---|---|---|
 | `opakapaka`, `wcpo_bet` | none | | parameters round-trip bit-for-bit; Opakapaka compositions identical |
-| `opal_baseline` | `lf_obs_flat`, `lf_obs_prop`, `lf_obs_data`, `wf_obs_flat`, `wf_obs_prop` | mean relative 1.4e-6 to 2.6e-6 | prepared by an earlier `prep_lf_data()`/`prep_wf_data()` |
-| `opal_baseline`, `io_yft` | `lf_obs_ints` (B, Y), `lf_n_int`, `lf_n_int_fi` (Y) | integer counts differ by 1 where the effective n is a half-integer (15 of 1114 `io_yft` samples; 15 of 43446 cells of its `lf_obs_ints`) | effective n recomputed from counts differs by ~1e-15, crossing a half-up rounding boundary; read only by the Dirichlet-multinomial likelihood, which these models do not use |
+| `opal_baseline` | `lf_var_adjust`, `wf_var_adjust` of fleets with no composition sample (400 and 10000 in the SC22 model, 1 recomputed); `cpue_data` row order (grouped by index, then step, against the source's interleaving of its four indices) | 1 against 400/10000; order | the tables hold `var_adjust` per sample and the index table is grouped by index; neither enters the objective |
+| `io_yft` | `lf_obs_ints`, `lf_n_int`, `lf_n_int_fi` | integer counts differ by 1 where the effective n is a half-integer (15 of 1114 `io_yft` samples; 15 of 43446 cells of its `lf_obs_ints`) | effective n recomputed from counts differs by ~1e-15, crossing a half-up rounding boundary; read only by the Dirichlet-multinomial likelihood, which these models do not use |
 | all | `cpue_data$year`, `$month`, `$metric`; storage modes | defaults | engine-unused or shape-only record entries |
 
 Parameter lists: with selectivity in engine slots, every conversion of

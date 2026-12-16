@@ -5,15 +5,16 @@
 \alias{opal_baseline_map}
 \title{Opal Baseline Map}
 \format{
-An object of class \code{list} of length 13.
+An object of class \code{list} of length 15.
 }
 \source{
-\code{dev/vignettes/baseline.qmd}
+\code{data-raw/generate-wcpo-bet-baseline.R}
 }
 \usage{
 opal_baseline_map
 }
 \description{
-The parameter map used for testing in the opal baseline model.
+The parameter map of the bundled WCPO bigeye tuna model: \code{log_B0}, the four
+\code{log_cpue_q}, 21 of the \code{par_sel} slots and the 268 \code{rdev_y} are estimated.
 }
 \keyword{datasets}

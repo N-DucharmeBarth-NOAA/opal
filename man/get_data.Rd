@@ -28,3 +28,9 @@ Loads one of the packaged opal model data objects. This replaces the legacy
 data-construction helper, which depended on historical raw inputs that are no
 longer bundled with the package.
 }
+\details{
+\code{"opal_baseline"} is the WCPFC SC22 retained bigeye model. Its parameters
+are the stored estimates, and its refit needs the SC22 bounds, which are not
+returned here: pass \code{bounds = opal_baseline_bounds}
+(see \code{\link{opal_baseline_bounds}}) to \code{\link{opal_fit}}.
+}
