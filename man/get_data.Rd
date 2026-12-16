@@ -31,10 +31,9 @@ longer bundled with the package.
 \details{
 \code{"opal_baseline"} is the WCPFC SC22 retained bigeye model. Its parameters
 are the stored estimates, and its refit needs the SC22 bounds, which are not
-returned here: pass \code{bounds = opal_baseline_bounds}
-(see \code{\link{opal_baseline_bounds}}) to \code{\link{opal_obj}} or
-\code{\link{opal_update}} before \code{\link{opal_fit}}. Building it
+returned here (see \code{\link{opal_baseline_bounds}}). Building it
 with \code{opal_obj(data, model = "baseline")}, a map or bounds that are not
 supplied are \code{opal_baseline_map} and \code{opal_baseline_bounds}, also
-after \code{opal_update()} changes the parameters.
+after \code{opal_update()} changes the parameters. For an object built from the
+lists, set the bounds with \code{opal_update(x, bounds = opal_baseline_bounds)}.
 }

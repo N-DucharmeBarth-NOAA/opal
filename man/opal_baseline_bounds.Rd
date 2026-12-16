@@ -17,7 +17,25 @@ opal_baseline_bounds
 The SC22 bounds of the bundled WCPO bigeye tuna model: a list with \code{lower} and
 \code{upper}, each a named vector in the order of the estimated parameters
 (\code{log_B0} 12 to 22, \code{log_cpue_q} log(0.1) to log(10), \code{rdev_y} -5 to 5, and a
-bound per selectivity slot). Pass it to \code{\link[=opal_fit]{opal_fit()}} as
-\code{bounds = opal_baseline_bounds}. Three selectivity slots end on their bounds.
+bound per selectivity slot). Three selectivity slots end on their bounds.
+}
+\details{
+\code{opal_obj(opal_baseline_data, model = "baseline")} already uses these bounds
+(and \link{opal_baseline_map}) when you supply neither. For an object you build from
+the bundled lists yourself, set them with
+\code{opal_update(x, bounds = opal_baseline_bounds)}; \code{opal_fit()} takes no
+\code{bounds} argument for an \code{opal_obj}. The bounds belong to the bundled map: with
+another map of different estimated parameters, supply bounds of that layout.
+}
+\examples{
+\dontrun{
+  # The bundled model with its map and bounds (294 estimated parameters):
+  x <- opal_obj(opal_baseline_data, model = "baseline")
+  # Or built from the lists, with the bounds set explicitly:
+  x <- opal_obj(opal_baseline_data, opal_baseline_parameters, opal_baseline_map)
+  x <- opal_update(x, bounds = opal_baseline_bounds)
+  fit <- opal_fit(x, newton_steps = 5L)
+}
+
 }
 \keyword{datasets}

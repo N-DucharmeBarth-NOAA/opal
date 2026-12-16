@@ -411,8 +411,24 @@
 #' The SC22 bounds of the bundled WCPO bigeye tuna model: a list with `lower` and
 #' `upper`, each a named vector in the order of the estimated parameters
 #' (`log_B0` 12 to 22, `log_cpue_q` log(0.1) to log(10), `rdev_y` -5 to 5, and a
-#' bound per selectivity slot). Pass it to [opal_fit()] as
-#' `bounds = opal_baseline_bounds`. Three selectivity slots end on their bounds.
+#' bound per selectivity slot). Three selectivity slots end on their bounds.
+#'
+#' `opal_obj(opal_baseline_data, model = "baseline")` already uses these bounds
+#' (and [opal_baseline_map]) when you supply neither. For an object you build from
+#' the bundled lists yourself, set them with
+#' `opal_update(x, bounds = opal_baseline_bounds)`; `opal_fit()` takes no
+#' `bounds` argument for an `opal_obj`. The bounds belong to the bundled map: with
+#' another map of different estimated parameters, supply bounds of that layout.
+#'
+#' @examples
+#' \dontrun{
+#'   # The bundled model with its map and bounds (294 estimated parameters):
+#'   x <- opal_obj(opal_baseline_data, model = "baseline")
+#'   # Or built from the lists, with the bounds set explicitly:
+#'   x <- opal_obj(opal_baseline_data, opal_baseline_parameters, opal_baseline_map)
+#'   x <- opal_update(x, bounds = opal_baseline_bounds)
+#'   fit <- opal_fit(x, newton_steps = 5L)
+#' }
 #'
 #' @source `data-raw/generate-wcpo-bet-baseline.R`
 "opal_baseline_bounds"

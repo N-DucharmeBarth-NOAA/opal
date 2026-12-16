@@ -135,3 +135,27 @@ test_that("model = \"baseline\" keeps the SC22 map and bounds whatever the param
   q$log_cpue_q <- q$log_cpue_q[1L]
   expect_false(.opal_has_baseline_shape(q))
 })
+
+test_that("a random-effect baseline keeps the bundled bounds of the fixed blocks (Copilot)", {
+  # A random block is not in object$par, so its bundled bounds are dropped.
+  # (log_cpue_q: a random rdev_y needs more memory than a small runner has.)
+  fixed <- function(x) {
+    keep <- !grepl("^log_cpue_q", names(opal_baseline_bounds$lower))
+    list(lower = unname(opal_baseline_bounds$lower[keep]),
+         upper = unname(opal_baseline_bounds$upper[keep]))
+  }
+  x <- opal_build(opal_obj(opal_baseline_data, model = "baseline", random = "log_cpue_q"))
+  expect_length(x$bounds$lower, 290L)
+  expect_identical(unname(x$bounds$lower), fixed(x)$lower)
+  expect_identical(unname(x$bounds$upper), fixed(x)$upper)
+  expect_false(any(grepl("^log_cpue_q", names(x$bounds$lower))))
+  # The same through opal_update().
+  a <- opal_build(opal_obj(opal_baseline_data, model = "baseline"))
+  y <- opal_build(opal_update(a, random = "log_cpue_q"))
+  expect_identical(unname(y$bounds$lower), fixed(y)$lower)
+  expect_identical(unname(y$bounds$upper), fixed(y)$upper)
+  # The fixed-effect path keeps all 294 bounds, unchanged.
+  expect_identical(unname(a$bounds$lower), unname(opal_baseline_bounds$lower))
+  expect_identical(.opal_bundled_baseline_bounds(names(opal_baseline_bounds$lower)),
+                   list(lower = opal_baseline_bounds$lower, upper = opal_baseline_bounds$upper))
+})

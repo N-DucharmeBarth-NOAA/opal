@@ -11,12 +11,11 @@
 #' @details
 #' \code{"opal_baseline"} is the WCPFC SC22 retained bigeye model. Its parameters
 #' are the stored estimates, and its refit needs the SC22 bounds, which are not
-#' returned here: pass \code{bounds = opal_baseline_bounds}
-#' (see \code{\link{opal_baseline_bounds}}) to \code{\link{opal_obj}} or
-#' \code{\link{opal_update}} before \code{\link{opal_fit}}. Building it
+#' returned here (see \code{\link{opal_baseline_bounds}}). Building it
 #' with \code{opal_obj(data, model = "baseline")}, a map or bounds that are not
 #' supplied are \code{opal_baseline_map} and \code{opal_baseline_bounds}, also
-#' after \code{opal_update()} changes the parameters.
+#' after \code{opal_update()} changes the parameters. For an object built from the
+#' lists, set the bounds with \code{opal_update(x, bounds = opal_baseline_bounds)}.
 #'
 #' @param include_parameters Logical; if \code{TRUE}, return a list with both
 #'   \code{data} and matching initial \code{parameters}.
@@ -129,6 +128,14 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
   bundled <- .load_bundled_object("opal_baseline_parameters")
   is.list(parameters) && identical(names(parameters), names(bundled)) &&
     identical(lengths(parameters), lengths(bundled))
+}
+
+# The SC22 bounds of the parameter blocks in `par_names` (the names of the
+# runtime's object$par: a block made random is absent), in the bounds' order.
+.opal_bundled_baseline_bounds <- function(par_names) {
+  bounds <- .load_bundled_object("opal_baseline_bounds")
+  keep <- names(bounds$lower) %in% par_names
+  list(lower = bounds$lower[keep], upper = bounds$upper[keep])
 }
 
 # A bundled dataset by object name (opal_baseline_map, opal_baseline_bounds, ...).

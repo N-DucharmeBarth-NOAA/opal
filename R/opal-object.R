@@ -815,8 +815,11 @@ opal_build <- function(x, silent = TRUE) {
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
   if (is.null(x$bounds)) {
-    x$bounds <- if (bundled_baseline) .load_bundled_object("opal_baseline_bounds") else
-      get_bounds(object, x$parameters)
+    x$bounds <- if (bundled_baseline) {
+      # A random-effect parameter block is not in object$par: keep the bundled
+      # bounds of the blocks that are.
+      .opal_bundled_baseline_bounds(names(object$par))
+    } else get_bounds(object, x$parameters)
     x$configuration$origins$bounds <- "default"
   }
   x$bounds <- .opal_normalize_bounds(x$bounds, object$par)

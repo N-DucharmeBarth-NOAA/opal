@@ -1489,7 +1489,7 @@ parameter rows exist.
 
 | Model | Source lists | Calendar argument |
 |---|---|---|
-| `opal_baseline` | `opal_baseline_data`, `opal_baseline_parameters`, `opal_baseline_map` (the WCPFC SC22 retained 15-fishery bigeye model at its stored estimates, #321; its bounds, `opal_baseline_bounds`, are not an adapter source: pass them to `opal_fit()`) | `list(first_year = 1952, dt = 0.25)` |
+| `opal_baseline` | `opal_baseline_data`, `opal_baseline_parameters`, `opal_baseline_map` (the WCPFC SC22 retained 15-fishery bigeye model at its stored estimates, #321; its bounds, `opal_baseline_bounds`, are not an adapter source: `opal_obj(model = "baseline")` uses them by default, otherwise `opal_update(x, bounds = opal_baseline_bounds)`) | `list(first_year = 1952, dt = 0.25)` |
 | `opakapaka` | `opaka_quickstart_inputs()` (the golden model) | `list(first_year = 1949, dt = 1)` |
 | `wcpo_bet` | `get_data("wcpo_bet", include_parameters = TRUE)`, map `get_map(parameters)` | `list(first_year = 1952, dt = 0.25)` |
 | `io_yft` | `io_yft_data`, `io_yft_parameters`, `io_yft_map` | `list(first_year = 1, dt = 0.25)`: the simulated data have no calendar years (model years 1-64); #247 may set real years |
