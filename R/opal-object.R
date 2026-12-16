@@ -541,14 +541,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     (identical(a$stage, "gradient") && !nzchar(a$error))
   advice <- if (inner(first) && inner(retry)) {
     # The check must not replace the start check's error with its own.
-    faults <- tryCatch(.opal_blas_faulty(), error = function(e) character())
-    if (length(faults)) {
-      blas <- extSoftVersion()[["BLAS"]]
-      paste0("\nThe BLAS library gives wrong results on this machine (",
-             paste(faults, collapse = ", "), if (nzchar(blas)) paste0("; ", blas),
-             "), which makes the inner optimisation fail. With OpenBLAS, set ",
-             "the environment variable OPENBLAS_CORETYPE (e.g. to Haswell) ",
-             "before starting R, or use another BLAS library.")
+    faults <- .opal_blas_check()
+    if (.opal_blas_found(faults)) {
+      paste0("\n", .opal_blas_advice(faults, "the inner optimisation fail"))
     } else {
       paste0("\nStart from other values of the random effects or their ",
              "hyperparameters, e.g. the estimates of a fit with the random ",
@@ -560,14 +555,47 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
        advice, call. = FALSE)
 }
 
+# The BLAS faults of this machine, for a failure path (#284): the result of
+# .opal_blas_faulty(), or NA_character_ when the check itself failed (a failure
+# path's own error must not be replaced by it, and a failed check is not a
+# healthy BLAS library). Called only after a failure, never on success; each
+# call takes ~0.3 s.
+.opal_blas_check <- function() {
+  tryCatch(.opal_blas_faulty(), error = function(e) NA_character_)
+}
+
+# TRUE when `faults` (from .opal_blas_check()) names at least one fault.
+.opal_blas_found <- function(faults) length(faults) > 0L && !anyNA(faults)
+
+# The sentence every failure path uses when the BLAS library is faulty (#274,
+# #284): the faults, the BLAS library when R can name it, what they make
+# fail, and the remedy. `what` completes "which makes ...".
+.opal_blas_advice <- function(faults, what) {
+  blas <- extSoftVersion()[["BLAS"]]
+  paste0("The BLAS library gives wrong results on this machine (",
+         paste(faults, collapse = ", "), if (nzchar(blas)) paste0("; ", blas),
+         "), which makes ", what, ". With OpenBLAS, set the environment ",
+         "variable OPENBLAS_CORETYPE (e.g. to Haswell) before starting R, or ",
+         "use another BLAS library.")
+}
+
+# The advice to append to a failure path's message: "" when the BLAS library
+# is healthy (or the check failed), else a line break and the advice.
+.opal_blas_note <- function(what) {
+  faults <- .opal_blas_check()
+  if (.opal_blas_found(faults)) paste0("\n", .opal_blas_advice(faults, what)) else ""
+}
+
 # The BLAS and LAPACK operations that give wrong results, or character(0)
 # (#274): a matrix product, a cross product and a Cholesky factorisation, each
 # compared with a calculation that does not use BLAS. On some CPUs the
 # kernels some OpenBLAS versions select fail these (on an Intel Xeon 6973P-C,
 # those of Ubuntu 22.04's OpenBLAS 0.3.20 factorise positive definite matrices
 # as indefinite), and TMB's inner Newton then fails at every start. The CI's
-# .github/scripts/check-blas.R makes the same checks. Takes well under a
-# second, and runs only when a start check has failed.
+# .github/scripts/check-blas.R makes the same checks, with the same matrices
+# and tolerances: change both together (a test compares them, #284). Takes well
+# under a second, and runs only after a failure (the start check, a Hessian
+# that is not positive definite or not invertible, a non-finite objective).
 .opal_blas_faulty <- function() {
   # A non-finite result (NaN, NA) is a fault too, not an error of the check.
   bad <- function(error, tol) !isTRUE(error <= tol)
@@ -598,7 +626,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # fails).
 .opal_blas_results <- function(a, b) {
   s <- crossprod(a) + diag(ncol(a))
-  list(ab = a %*% b, s = s, r = tryCatch(chol(s), error = function(e) NULL))
+  list(ab = a %*% b, s = s, r = tryCatch(.opal_chol(s), error = function(e) NULL))
 }
 
 # Describes a failed start attempt; `detail = TRUE` gives only the inner

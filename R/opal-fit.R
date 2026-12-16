@@ -670,7 +670,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     active_random <- unique(names(obj$env$par[obj$env$random]))
     stop("`obj` returned a non-finite objective at `opt$par`; with random ",
          "effects (", paste(active_random, collapse = ", "), ") this usually means ",
-         "the inner optimisation failed there.", call. = FALSE)
+         "the inner optimisation failed there.",
+         .opal_blas_note("the inner optimisation fail"), call. = FALSE)
   }
   if (length(objective) != 1L || !is.finite(objective) ||
       !isTRUE(all.equal(objective, as.numeric(opt$objective), tolerance = 1e-6))) {
