@@ -41,6 +41,18 @@
   stock_recruit = list(target = "pool", forms = "beverton_holt"),
   survival = list(target = NA, forms = "none"),
   movement = list(target = NA, forms = "matrix"))
+# The quantities of the structure check: every quantity and form of the
+# form registry, reserved ones included, with the kind of target their
+# version_map rows name.
+.opal_structure_quantities <- function() {
+  out <- lapply(names(.opal_forms), function(q) {
+    target <- .opal_form_targets[[q]]
+    list(target = if (is.na(target)) NA else target, forms = names(.opal_forms[[q]]))
+  })
+  names(out) <- names(.opal_forms)
+  out
+}
+
 .opal_structure_options <- list(
   sex = c("female", "male"),
   basis = c("length", "age"),
@@ -534,7 +546,12 @@
       rec$pool[bad][1], format(rec$delay[bad][1])))
   }
   .opal_check_fraction(rec$fraction, "settlement", rec$pool, one = TRUE)
-  .opal_check_shares(rec$share, rec$pool, "recruitment", "pool")
+  # A pool whose split is a recruitment_distribution version (R5, stage 11b)
+  # has its shares in that version's rows, and NA here.
+  by_version <- unique(cfg$version_map$target[cfg$version_map$quantity ==
+                                                 "recruitment_distribution"])
+  fixed <- !(rec$pool %in% by_version)
+  .opal_check_shares(rec$share[fixed], rec$pool[fixed], "recruitment", "pool")
 
   # Spawning timing: one fraction per pool (and step), f = 1 allowed.
   tm <- cfg$timing[cfg$timing$process == "spawning", , drop = FALSE]
@@ -544,6 +561,22 @@
   .opal_check_fraction(tm$fraction, "spawning", tm$target, one = TRUE)
   bad <- !is.na(tm$step) & (tm$step < 1L | tm$step > n_step)
   if (any(bad)) reference("timing", .opal_row_key(tm, which(bad)[1]), "step", tm$step[bad][1])
+  # Catch, index and composition timing (R1): a fraction in [0, 1) and an
+  # interval end finite, after its start and at most 1; whether the engine
+  # runs the timing is the stage checks' question, asked of valid rows only.
+  for (process in c("catch", "index", "composition")) {
+    tp <- cfg$timing[cfg$timing$process == process, , drop = FALSE]
+    if (!nrow(tp)) next
+    .opal_check_fraction(tp$fraction, process, tp$target)
+    end <- tp$fraction_end
+    bad <- !is.na(end) & (!is.finite(end) | end <= tp$fraction | end > 1)
+    if (any(bad)) {
+      .opal_abort("setup_fraction", sprintf(
+        "%s of '%s' has an interval from %s to %s; the end must be a number above the start and at most 1.",
+        .opal_capitalise(process), tp$target[bad][1], format(tp$fraction[bad][1]),
+        format(end[bad][1])))
+    }
+  }
   # Each pool needs a row with step NA (every step not listed) or rows for
   # every step.
   for (p in sp$pool) {
@@ -560,23 +593,27 @@
   # Versions and the version map.
   v <- cfg$versions
   .opal_check_keys(v, "versions", c("quantity", "version"))
-  check_options("versions", "quantity", v$quantity, names(.opal_quantities))
+  # Quantities and forms from the form registry (R/opal-forms.R): forms a
+  # later stage adds are valid content; opal_setup() reports their stage.
+  quantities <- .opal_structure_quantities()
+  check_options("versions", "quantity", v$quantity, names(quantities))
   for (q in unique(v$quantity)) {
     i <- v$quantity == q
-    check_options("versions", "form", v$form[i], .opal_quantities[[q]]$forms)
+    check_options("versions", "form", v$form[i], quantities[[q]]$forms)
   }
   check_options("versions", "basis", v$basis, .opal_structure_options$basis, na_ok = TRUE)
   check_options("versions", "deviation", v$deviation, .opal_structure_options$deviation)
   check_options("versions", "effect", v$effect, .opal_structure_options$effect)
   vm <- cfg$version_map
   .opal_check_keys(vm, "version_map", c("quantity", "target", "step", "month", "group"))
-  check_options("version_map", "quantity", vm$quantity, names(.opal_quantities))
+  check_options("version_map", "quantity", vm$quantity, names(quantities))
   check_group("version_map", vm)
   known <- paste(v$quantity, v$version, sep = "\r")
   bad <- !(paste(vm$quantity, vm$version, sep = "\r") %in% known)
   if (any(bad)) reference("version_map", .opal_row_key(vm, which(bad)[1]),
                           paste(vm$quantity[bad][1], "version"), vm$version[bad][1])
-  bad <- !is.na(vm$step) & (vm$step < 1L | vm$step > n_step)
+  # Step 0 is the initial equilibrium cycle (reservation R12, stage 9).
+  bad <- !is.na(vm$step) & (vm$step < 0L | vm$step > n_step)
   if (any(bad)) reference("version_map", .opal_row_key(vm, which(bad)[1]), "step",
                           vm$step[bad][1])
   # A month (reservation R4: versions within a step, stage 5) is a calendar
@@ -587,7 +624,7 @@
   targets <- list(fleet = fleets, index = indices, pool = sp$pool)
   for (q in unique(vm$quantity)) {
     i <- which(vm$quantity == q)
-    kind <- .opal_quantities[[q]]$target
+    kind <- quantities[[q]]$target
     allowed <- if (is.na(kind)) NA_character_ else targets[[kind]]
     bad <- i[!(vm$target[i] %in% allowed)]
     if (length(bad) && is.na(kind)) {
@@ -602,8 +639,10 @@
   # fleet, catchability per index, stock-recruit per pool), and for the
   # biology quantities once they have versions.
   required <- c("selectivity_length", "selectivity_age", "catchability", "stock_recruit")
-  for (q in union(required, unique(v$quantity))) {
-    kind <- .opal_quantities[[q]]$target
+  # Quantities reserved for later stages (per-fleet retention, ageing error
+  # of some fleets) need not cover every target; setup reports their stage.
+  for (q in union(required, setdiff(unique(v$quantity), .opal_reserved_quantities))) {
+    kind <- quantities[[q]]$target
     for (target in if (is.na(kind)) NA_character_ else targets[[kind]]) {
       .opal_version_lookup(cfg, q, target)
     }
@@ -618,7 +657,8 @@
   # Outputs.
   out <- cfg$outputs
   .opal_check_keys(out, "outputs", c("quantity", "target", "age_lower", "age_upper"))
-  check_options("outputs", "quantity", out$quantity, .opal_structure_options$outputs)
+  check_options("outputs", "quantity", out$quantity,
+                c(.opal_structure_options$outputs, .opal_reserved_outputs))
   # target: NA (the population) or a fleet or index (R8); an age range in
   # years, NA = all ages. opal_setup() (#243) says which run on this engine.
   bad <- !is.na(out$target) & !(out$target %in% c(fleets, indices))
@@ -757,13 +797,14 @@
 # rows with `month` NA.
 .opal_version_lookup <- function(cfg, quantity, target) {
   vm <- cfg$version_map
-  bad <- !is.na(vm$step) & (vm$step < 1L | vm$step > nrow(cfg$calendar))
+  bad <- !is.na(vm$step) & (vm$step < 0L | vm$step > nrow(cfg$calendar))
   if (any(bad)) {
     .opal_abort("setup_reference", sprintf(
       "`version_map` row %s refers to step '%d', which does not exist.",
       .opal_row_key(vm, which(bad)[1]), vm$step[bad][1]))
   }
-  rows <- vm[vm$quantity == quantity & is.na(vm$month) &
+  # Step-0 rows (the initial cycle, R12) are not steps of the calendar.
+  rows <- vm[vm$quantity == quantity & is.na(vm$month) & !(vm$step %in% 0L) &
                (if (is.na(target)) is.na(vm$target) else (!is.na(vm$target) & vm$target == target)),
              , drop = FALSE]
   members <- .opal_group_members(cfg)

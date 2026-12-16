@@ -1059,9 +1059,13 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   pool <- .opal_default_pool
   stock_version <- one_version("stock_recruit", cfg$spawning$pool[1])
   base_version <- list()
+  # Quantities reserved for later stages are not written: opal_setup() rejects
+  # them by stage, except retention "none" (all retained), which is 0.2.0's
+  # model and has per-fleet versions (#243, C10).
   for (q in unique(versions$quantity[!(versions$quantity %in%
                                          c("selectivity_length", "selectivity_age",
-                                           "catchability", "stock_recruit"))])) {
+                                           "catchability", "stock_recruit",
+                                           .opal_reserved_quantities))])) {
     base_version[[q]] <- one_version(q, NA_character_)
   }
   n_age <- .opal_setting(cfg, "n_age")

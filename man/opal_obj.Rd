@@ -18,7 +18,10 @@ opal_obj(
 )
 }
 \arguments{
-\item{data}{Named model data list.}
+\item{data}{Named model data list, or an \code{\link[=opal_setup]{opal_setup()}} object: then the
+data, parameters, map, random effects, bounds and phases come from the
+configuration (\code{opal_obj(opal_setup(cfg))}), and \code{parameters}, \code{map},
+\code{random}, \code{bounds} and \code{phases} are not given.}
 
 \item{parameters}{Named initial parameter list, or NULL for bundled defaults.}
 

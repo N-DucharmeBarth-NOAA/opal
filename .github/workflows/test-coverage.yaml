@@ -18,6 +18,9 @@ jobs:
       id-token: write
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      # The source tree, for tests that read dev/CONFIG-SPEC.md and R/ (the
+      # setup-message catalogue test, #243): dev/ is not in the built package.
+      OPAL_SOURCE_ROOT: ${{ github.workspace }}
 
     steps:
       - uses: actions/checkout@v4
