@@ -63,6 +63,10 @@ test_that("get_bias_adj_vector() takes a logical; 0 and 1 warn", {
   expect_identical(suppressWarnings(do.call(get_bias_adj_vector, c(args, list(do_rec_bias_ramp = 1)))), on)
   expect_error(do.call(get_bias_adj_vector, c(args, list(do_rec_bias_ramp = "yes"))),
                "TRUE or FALSE")
+  for (bad in list(2, NA, "1", c(TRUE, TRUE), logical(0))) {
+    expect_error(do.call(get_bias_adj_vector, c(args, list(do_rec_bias_ramp = bad))),
+                 class = "opal_fn_option", info = deparse(bad))
+  }
 })
 
 # The synthetic weight data has bins narrower than the source bins, which

@@ -56,7 +56,7 @@ get_bias_adj_vector <- function(years, do_rec_bias_ramp, bias_years, max_bias_ad
   if (!is.null(do_rec_bias_ramp) &&
       !(is.logical(do_rec_bias_ramp) && length(do_rec_bias_ramp) == 1L &&
         !is.na(do_rec_bias_ramp))) {
-    stop("get_bias_adj_vector(): `do_rec_bias_ramp` must be TRUE or FALSE.", call. = FALSE)
+    .opal_abort("fn_option", "get_bias_adj_vector(): `do_rec_bias_ramp` must be TRUE or FALSE.")
   }
   if (is.null(do_rec_bias_ramp) || !do_rec_bias_ramp) {
     return(rep(1.0, length(years)))
