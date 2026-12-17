@@ -71,6 +71,15 @@ Copilot reads its thin setup-workflow wrapper from the default branch, `main`, b
 - Run `devtools::test()` before opening a pull request. Heavy end-to-end tests (for example the full refit of the bundled WCPO bigeye model) run only with `OPAL_EXTENDED_TESTS=true`, which the test-coverage workflow sets, so every pull request runs them once; set it locally to run them. Run `devtools::check()` for changes that affect exports, dependencies, or documentation.
 - Prefer small, targeted changes. Refactors that touch several files or array dimensions should be proposed in an issue first, with their effect on test fixtures described.
 
+## Test-time budget
+
+The release `R CMD check` job should stay under about 15 minutes. Its test run records per-file times (`tests/testthat.R`, when `OPAL_TEST_TIMES_FILE` is set), and the job summary lists the 15 slowest files with the change against `tests/testthat/_test-times.csv`. The `test-times` artifact holds the full CSV.
+
+- A warning annotation (the check never fails) appears when the suite total grows by more than about 25% against the baseline, or a new or changed test file takes more than about 60 s. Put a one-line `Test-time rationale:` in the PR text when it does, as `Performance rationale:` is used for timing.
+- Put heavy end-to-end tests behind `skip_unless_extended()` (`OPAL_EXTENDED_TESTS=true`, which only the test-coverage job sets), so every PR still runs them once.
+- Prefer cached builds, direct tests of decision helpers and the smaller bundled models (opakapaka, io_yft) unless the test is about a large fixture's structure.
+- Refresh the baseline after an intended change: take `test-times.csv` from a dev push run's `test-times` artifact (or a release-leg run of a `tmp-*` branch at the dev tip), keep the `#` header lines of `_test-times.csv` and update the run ID and date in them.
+
 ## Code guidelines
 
 ### AD safety

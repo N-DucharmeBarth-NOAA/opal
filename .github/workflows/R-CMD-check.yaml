@@ -37,6 +37,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+          # Two commits, so a pull request's merge commit has its base as
+          # parent (the changed-test-files list for the test-time report).
+          fetch-depth: 2
 
       - uses: ./.github/actions/setup-opal-env
         with:
@@ -50,8 +53,34 @@ jobs:
         shell: Rscript {0}
 
       - uses: r-lib/actions/check-r-package@v2
+        env:
+          # The release leg records per-file test times (tests/testthat.R);
+          # the report step below reads them. Empty elsewhere.
+          OPAL_TEST_TIMES_FILE: ${{ matrix.config.r == 'release' && format('{0}/test-times.csv', runner.temp) || '' }}
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual", "--no-build-vignettes")'
           args: 'c("--no-manual", "--ignore-vignettes")'
           error-on: '"error"'
+
+      # Test-time report (#329): the same test run as the check, never a
+      # second one. It warns and never fails; see .github/CONTRIBUTING.md.
+      - name: Test-time report
+        if: always() && matrix.config.r == 'release'
+        continue-on-error: true
+        run: |
+          list="${RUNNER_TEMP}/changed-tests.txt"
+          rm -f "$list"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only HEAD^1 HEAD -- tests/testthat > "$list" 2>/dev/null || rm -f "$list"
+          fi
+          Rscript dev/test-times-report.R "${RUNNER_TEMP}/test-times.csv" "$list" || true
+
+      - name: Upload test times
+        if: always() && matrix.config.r == 'release'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-times
+          path: ${{ runner.temp }}/test-times.csv
+          if-no-files-found: ignore
