@@ -503,6 +503,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (n > 5L) paste0(names, " and ", n - 5L, " more") else names
 }
 
+# The test a BLAS fault breaks, for the advice: the Hessian test when it
+# failed, else the estimability check.
+.opal_blas_test <- function(metrics) {
+  if (isFALSE(metrics$positive_hessian)) "the Hessian test fail" else
+    "the estimability check fail"
+}
+
 # The warning of a fit converged at bounds (#288), classed
 # "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
 # or changes their bounds.
@@ -740,7 +747,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' none found; `NA`: the BLAS check itself failed); `blas` is absent when no
 #' test was needed, and a fault is named in a warning (the failure warning, or
 #' its own when the check passes). A factorisation that errors fails the test
-#' and is kept in `hessian_error`. When parameters are held, the check warns (class
+#' and is kept in `hessian_error` (only the error of the test that decides
+#' the check; `status` is also `"check failed"` when the check itself
+#' errors). When parameters are held, the check warns (class
 #' `opal_converged_at_bounds`) that Hessian-based uncertainty and
 #' estimability for them are unreliable, and [opal_mcmc()] warns that their
 #' posteriors are truncated by the bounds. As SS3 users do, fix such a
@@ -762,13 +771,6 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' assessment <- opal_check(assessment, scope = "fit")
 #' assessment$validation$fit$metrics
 #' @export
-# The test a BLAS fault breaks, for the advice: the Hessian test when it
-# failed, else the estimability check.
-.opal_blas_test <- function(metrics) {
-  if (isFALSE(metrics$positive_hessian)) "the Hessian test fail" else
-    "the estimability check fail"
-}
-
 opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                        max_rhat = 1.01, min_ess = 100, stop_on_failure = FALSE,
                        penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {

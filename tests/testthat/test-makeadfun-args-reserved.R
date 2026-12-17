@@ -212,6 +212,7 @@ test_that("opal_read() advice reaches legacy fits and builds for altered layouts
   # A legacy opal_fit file gets the advice, before conversion.
   fit <- make_opal_fit_fixture()
   fit$makeadfun_args <- list(intern = TRUE)
+  fit$runtime_id <- opal:::.opal_fit_runtime_id(fit)
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path), add = TRUE)
   saveRDS(fit, path)
@@ -220,6 +221,7 @@ test_that("opal_read() advice reaches legacy fits and builds for altered layouts
   file <- path
   expect_s3_class(opal_build(recover(message)), "opal_obj")
   fit$makeadfun_args <- list(profile = "log_B0")
+  fit$runtime_id <- opal:::.opal_fit_runtime_id(fit)
   saveRDS(fit, path)
   message <- conditionMessage(expect_error(opal_read(path), "cannot set profile"))
   expect_false(grepl("bounds = y$bounds", message, fixed = TRUE))
