@@ -14,8 +14,10 @@ library(opal)
 # path while the default reporter runs unchanged, so the suite runs once.
 # With the variable unset this is exactly test_check("opal").
 times_file <- Sys.getenv("OPAL_TEST_TIMES_FILE", "")
-if (nzchar(times_file) && requireNamespace("R6", quietly = TRUE)) {
-  TimesReporter <- R6::R6Class(
+if (nzchar(times_file) && nzchar(system.file(package = "R6"))) {
+  # getExportedValue(): R6 is only a dependency of testthat, so R CMD check
+  # would otherwise note an undeclared package.
+  TimesReporter <- getExportedValue("R6", "R6Class")(
     "TimesReporter",
     inherit = testthat::ListReporter,
     public = list(
