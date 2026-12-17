@@ -124,7 +124,7 @@ and IO YFT, and `opal_setup()` for both (`opaka_setup`, `io_yft_setup`). BET tim
 construction, reports, repeated fits, trajectories and Hessians
 remain in the full weekly suite and the unchanged memory suite. In hosted validation the PR
 timing measurement step took 11–16 minutes (7–11 before the setup cases; the range is runner speed, since the setup cases add about 40% to it), within its
-20-minute PR timeout; setup and uncached dependency restoration add to the job time.
+30-minute PR timeout (raised from 20 minutes in #319, since slow runners reached 16 minutes); setup and uncached dependency restoration add to the job time.
 
 The R-side pipeline before `MakeADFun()` has its own cases (#319):
 `io_yft_{data,config,legacy,setup,build}` and `opaka_{legacy,setup,build}`
@@ -379,7 +379,7 @@ branch on R 4.6.2.
   exceeds 1.10. Five rounds reliably catch about 15% on the Opakapaka cases,
   but on the noisier IO YFT cases only slowdowns of roughly 20–25% or more.
   Doubling the rounds would narrow intervals by about 30%: still short of
-  reliable 15% detection for IO YFT, and over the 20-minute PR step limit.
+  reliable 15% detection for IO YFT, and over the 30-minute PR step limit.
   Smaller slowdowns are caught by the instruction counts, which run daily
   (below).
 - **Peak RSS against the committed baseline.** Peak RSS of the same tree
@@ -402,7 +402,7 @@ branch on R 4.6.2.
   doubling its ~6 minutes of measurement and repeating `timing-ab`'s BASE
   selection) or add an RSS-only pass over the non-smoke cases to the smoke
   profile of `timing-ab` (reusing its libraries and waiver, but within the
-  20-minute PR step limit; the step now takes 11–16 minutes). Before choosing
+  30-minute PR step limit; the step now takes 11–16 minutes). Before choosing
   its limit, measure each case's single-run HEAD/BASE spread in BASE=HEAD
   hosted runs: one run per side may be too noisy for 10% on the smaller cases
   (Opakapaka medians of five rounds reached 1.07). Revisit it if an RSS
