@@ -451,6 +451,9 @@ The two are close but not the same model, deliberately:
 * The compositions are rebinned, not relabelled: the 198 cm edge of SS3's last
   bins is off the 5 cm grid (the developer article measures that change alone:
   `B0` moves by 24 t).
+* The initial state is 0.2.0's with fixed deviations and an initial fishing
+  mortality of 1e-8 on each fishery; the refined model has the defaults. The
+  constant added to compositions before the likelihood is 1e-8, against 1e-10.
 * The index is not scaled per quarter, which changes only the scale of the
   catchabilities and where their prior sits.
 

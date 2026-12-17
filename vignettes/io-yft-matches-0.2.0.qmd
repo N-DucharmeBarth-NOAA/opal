@@ -147,10 +147,7 @@ logistic default stays for the index. Nine parameters the length data do not
 inform are fixed at their starting values (the plateau and descending width of
 fisheries 4, 5, 7 and 13 and the descending width of fishery 9, which are
 `io_yft_map`'s `NA` entries); fisheries 15 and 16 share the parameters of
-fishery 14, written as a `share` label on the rows, as 0.2.0's map levels are. The `share` label
-is for 0.2.0's map levels, which count a shared parameter's prior once per fleet;
-`by_mirror()` removes the mirrored fleet's own rows and their priors, so it counts
-them once. A new model writes `by_mirror()` (see the user article).
+fishery 14, written as a `share` label on the rows, as 0.2.0's map levels are.
 
 ```{r}
 #| label: c2-selectivity
@@ -178,8 +175,9 @@ cfg2$parameters[cfg2$parameters$parameter == "selectivity" &
                 c("version", "index", "estimate", "share")]
 ```
 
-Fisheries 15 and 16 share by a `share` label on each estimated slot, which
-keeps one prior per row, as 0.2.0 counts it, so that C2's estimates stay the
+Fisheries 15 and 16 share by a `share` label on each estimated slot. The label
+is for 0.2.0's map levels, which count a shared parameter's prior once per fleet;
+it keeps one prior per row, as 0.2.0 counts it, so that C2's estimates stay the
 optimum. A new model would write `vary(cfg, "selectivity_length", "fishing_trol_2",
 by = by_mirror("fishing_trol_1"))` instead, which removes the mirrored fleet's own
 rows and their priors.
@@ -318,8 +316,8 @@ print(objectives, digits = 12)
 unname(objectives["new"] + tau_prior - objectives["legacy_reference"])
 ```
 
-The remainder, `new + unused_tau_priors - legacy_reference`, is of the order of
-1e-12, and `stored_C2` is the reference plus the initial-F term. The likelihood
+The remainder, `new + unused_tau_priors - legacy_reference`, is zero to
+printing precision (below 1e-10), and `stored_C2` is the reference plus the initial-F term. The likelihood
 terms are equal term by term:
 
 ```{r}
@@ -327,8 +325,9 @@ terms are equal term by term:
 r_new <- obj2$report(); r_leg <- legacy$report()
 terms <- c("lp_cpue", "lp_lf", "lp_rec", "lp_init_rec", "lp_penalty")
 rbind(new = sapply(terms, function(n) sum(r_new[[n]])),
-      legacy_reference = sapply(terms, function(n) sum(r_leg[[n]])),
-      abs_difference = signif(abs(sapply(terms, function(n) sum(r_new[[n]]) - sum(r_leg[[n]]))), 2))
+      legacy_reference = sapply(terms, function(n) sum(r_leg[[n]])))
+# absolute differences
+signif(abs(sapply(terms, function(n) sum(r_new[[n]]) - sum(r_leg[[n]]))), 2)
 ```
 
 ## A refit stays
