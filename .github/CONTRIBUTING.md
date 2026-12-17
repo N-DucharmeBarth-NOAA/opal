@@ -73,12 +73,13 @@ Copilot reads its thin setup-workflow wrapper from the default branch, `main`, b
 
 ## Test-time budget
 
-The release `R CMD check` job should stay under about 15 minutes. Its test run records per-file times (`tests/testthat.R`, when `OPAL_TEST_TIMES_FILE` is set), and the job summary lists the 15 slowest files with the change against `tests/testthat/_test-times.csv`. The `test-times` artifact holds the full CSV.
+The release `R CMD check` job should stay under about 15 minutes. At the time of writing the dev tip is already above that (about 16 minutes of tests, about 24 for the job), so the aim for a PR is: do not make it worse. The release job's test run records per-file times (`tests/testthat.R`, when `OPAL_TEST_TIMES_FILE` is set), and the job summary lists the 15 slowest files with the change against `tests/testthat/_test-times.csv`. The `test-times` artifact holds the full CSV.
 
-- A warning annotation (the check never fails) appears when the suite total grows by more than about 25% against the baseline, or a new or changed test file takes more than about 60 s. Put a one-line `Test-time rationale:` in the PR text when it does, as `Performance rationale:` is used for timing.
-- Put heavy end-to-end tests behind `skip_unless_extended()` (`OPAL_EXTENDED_TESTS=true`, which only the test-coverage job sets), so every PR still runs them once.
+- Hosted runners vary by about 25% in speed, uniformly across files. The report estimates the runner's speed from the unchanged files and compares the speed-adjusted times with the baseline.
+- A warning annotation (the check never fails) appears when the adjusted suite total is more than 25% above the baseline (or the raw total more than 60%), when a file the PR adds takes more than 60 s, or when a file the PR changes takes more than 60 s and grew by more than 15 s and 25%. Put a one-line `Test-time rationale:` in the PR text when it does, as `Performance rationale:` is used for timing.
+- Heavy end-to-end tests go behind `skip_unless_extended()` (see above), so every PR still runs them once.
 - Prefer cached builds, direct tests of decision helpers and the smaller bundled models (opakapaka, io_yft) unless the test is about a large fixture's structure.
-- Refresh the baseline after an intended change: take `test-times.csv` from a dev push run's `test-times` artifact (or a release-leg run of a `tmp-*` branch at the dev tip), keep the `#` header lines of `_test-times.csv` and update the run ID and date in them.
+- Refreshing `_test-times.csv`: the maintainer does it with the end-of-milestone benchmark baseline refresh, and a PR that adds or removes test files updates its own rows from its `test-times` artifact (its release-leg run). Keep the `#` header lines and update the run ID and date in them. A stale baseline only means new files are compared with nothing; the report flags only the files in the PR's diff.
 
 ## Code guidelines
 

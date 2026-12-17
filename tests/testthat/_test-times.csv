@@ -1,7 +1,7 @@
 # Per-file test times (seconds) of the release R CMD check leg, tests/testthat.R reporter (#329).
 # Source: hosted run 50012900256 (fork tmp-329-baseline, ubuntu-22.04 GitHub-hosted runner, R release) at dev 80a27ec, 2026-12-17.
 # Refresh: see "Test-time budget" in .github/CONTRIBUTING.md.
-"file","seconds","tests"
+"file","seconds","expectations"
 "test-assessment-regressions.R",0.13,16
 "test-assessment-tools.R",12.32,76
 "test-atomic-matmul.R",60.19,105

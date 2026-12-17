@@ -74,7 +74,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff --name-only HEAD^1 HEAD -- tests/testthat > "$list" 2>/dev/null || rm -f "$list"
           fi
-          Rscript dev/test-times-report.R "${RUNNER_TEMP}/test-times.csv" "$list" || true
+          Rscript --no-init-file dev/test-times-report.R "${RUNNER_TEMP}/test-times.csv" "$list" || true
 
       - name: Upload test times
         if: always() && matrix.config.r == 'release'

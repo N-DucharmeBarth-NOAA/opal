@@ -9,11 +9,16 @@
 # Usage (CI): Rscript dev/test-times-report.R <current.csv> [<changed-files.txt>]
 # Output goes to $GITHUB_STEP_SUMMARY (stdout if unset); the warnings go to
 # stdout. <changed-files.txt> lists the test files changed in the PR, one
-# file name per line; if it is missing or unreadable, only new files
-# (absent from the baseline) are treated as changed.
+# path per line; if it is missing, only files absent from the baseline are
+# treated as new and changed files are not flagged.
 
-TOTAL_GROWTH_WARN <- 0.25 # suite total, against the baseline
-FILE_SECONDS_WARN <- 60   # one new or changed file
+TOTAL_GROWTH_WARN <- 0.25 # normalised suite total, against the baseline
+TOTAL_RAW_WARN <- 0.60    # raw suite total: backstop for a uniform slowdown
+FILE_SECONDS_WARN <- 60   # one new or changed file (normalised seconds)
+FILE_GROWTH_MIN_S <- 15   # a changed file must also grow by this many seconds
+FILE_GROWTH_MIN_REL <- 0.25 # ... and by this fraction, whichever is larger
+SPEED_MIN_REF_FILES <- 8  # reference files needed to estimate runner speed
+SPEED_MIN_REF_SECONDS <- 5
 TOP_N <- 15
 
 read_times <- function(path) {
@@ -26,7 +31,42 @@ read_times <- function(path) {
   x[, c("file", "seconds")]
 }
 
+# Drops rows with a missing or non-numeric time and repeated files (the
+# first row is kept); returns the cleaned table and notes about what went.
+clean_times <- function(x, what) {
+  notes <- character()
+  x$seconds <- suppressWarnings(as.numeric(x$seconds))
+  bad <- is.na(x$seconds) | is.na(x$file)
+  if (any(bad)) {
+    notes <- c(notes, sprintf("%d %s row(s) with a missing or non-numeric time were ignored.", sum(bad), what))
+    x <- x[!bad, ]
+  }
+  dup <- duplicated(x$file)
+  if (any(dup)) {
+    notes <- c(notes, sprintf("%d repeated %s row(s) were ignored.", sum(dup), what))
+    x <- x[!dup, ]
+  }
+  list(data = x, notes = notes)
+}
+
+# GitHub workflow-command escaping for annotation text, and Markdown table cells.
+esc_annotation <- function(x) {
+  x <- gsub("%", "%25", x, fixed = TRUE)
+  x <- gsub("\r", "%0D", x, fixed = TRUE)
+  gsub("\n", "%0A", x, fixed = TRUE)
+}
+esc_cell <- function(x) gsub("|", "\\|", x, fixed = TRUE)
+
 # Returns list(summary = <markdown lines>, warnings = <annotation lines>).
+#
+# `changed` is the list of test files changed in the PR (NULL when there is no
+# PR diff: push runs, or the diff failed). With it, only those files count as
+# new or changed; without it, files absent from the baseline count as new.
+#
+# Runner speed varies by about +-25% between hosted runs and affects every
+# file alike, so times are normalised by `speed`, the median current/baseline
+# ratio over reference files (in both, not new or changed, at least 5 s in the
+# baseline; at least 8 of them, else speed is 1).
 test_times_report <- function(current, baseline = NULL, changed = NULL) {
   notes <- character()
   warnings <- character()
@@ -36,47 +76,84 @@ test_times_report <- function(current, baseline = NULL, changed = NULL) {
       warnings = character()
     ))
   }
+  cl <- clean_times(current, "current")
+  current <- cl$data
+  notes <- c(notes, cl$notes)
   if (is.null(baseline)) {
     notes <- c(notes, "No baseline (`tests/testthat/_test-times.csv`) was readable; changes are not shown.")
     baseline <- data.frame(file = character(), seconds = numeric())
+  } else {
+    bl <- clean_times(baseline, "baseline")
+    baseline <- bl$data
+    notes <- c(notes, bl$notes)
   }
-  if (is.null(changed)) {
-    notes <- c(notes, "The list of changed test files was not available; only new files count as changed.")
+  have_diff <- !is.null(changed)
+  if (!have_diff) {
+    notes <- c(notes, "No PR diff is available (a push run, or the diff failed): files absent from the baseline count as new, changed files are not flagged.")
     changed <- character()
   }
-  cur_total <- sum(current$seconds)
-  base_total <- sum(baseline$seconds)
-  base_s <- baseline$seconds[match(current$file, baseline$file)]
-  current$base <- base_s
-  current$delta <- current$seconds - base_s
-  is_new <- is.na(base_s) & nrow(baseline) > 0
-  current$flagged <- is_new | current$file %in% changed
+  has_baseline <- nrow(baseline) > 0
+  current$base <- baseline$seconds[match(current$file, baseline$file)]
+  current$delta <- current$seconds - current$base
+  is_new <- is.na(current$base) & has_baseline
+  current$flagged <- if (have_diff) current$file %in% changed else is_new
 
-  if (base_total > 0 && cur_total > base_total * (1 + TOTAL_GROWTH_WARN)) {
+  ref <- !is.na(current$base) & !current$flagged & current$base >= SPEED_MIN_REF_SECONDS
+  speed <- 1
+  if (sum(ref) >= SPEED_MIN_REF_FILES) {
+    speed <- stats::median(current$seconds[ref] / current$base[ref])
+  } else if (has_baseline) {
+    notes <- c(notes, sprintf("Fewer than %d reference files, so runner speed is not estimated (factor 1).", SPEED_MIN_REF_FILES))
+  }
+  if (!is.finite(speed) || speed <= 0) speed <- 1
+  current$norm <- current$seconds / speed
+
+  cur_total <- sum(current$seconds)
+  norm_total <- cur_total / speed
+  # Baseline files with no time in this run (a failed or partial run, or
+  # removed files) are left out of the baseline total.
+  base_total <- sum(baseline$seconds[baseline$file %in% current$file])
+  missing_n <- sum(!baseline$file %in% current$file)
+  if (missing_n > 0) {
+    notes <- c(notes, sprintf("%d baseline file(s) have no time in this run (failed, skipped or removed) and are left out of the baseline total.", missing_n))
+  }
+  if (base_total > 0 && norm_total > base_total * (1 + TOTAL_GROWTH_WARN)) {
     warnings <- c(warnings, sprintf(
-      "::warning title=Test time::Test suite total %.0f s is %.0f%% above the dev baseline (%.0f s). Add a `Test-time rationale:` line to the PR text.",
+      "::warning title=Test time::Test suite total %.0f s (%.0f s after adjusting for runner speed %.2f) is %.0f%% above the dev baseline (%.0f s). Add a `Test-time rationale:` line to the PR text.",
+      cur_total, norm_total, speed, 100 * (norm_total / base_total - 1), base_total
+    ))
+  } else if (base_total > 0 && cur_total > base_total * (1 + TOTAL_RAW_WARN)) {
+    warnings <- c(warnings, sprintf(
+      "::warning title=Test time::Test suite total %.0f s is %.0f%% above the dev baseline (%.0f s), more than a runner-speed difference explains. Add a `Test-time rationale:` line to the PR text.",
       cur_total, 100 * (cur_total / base_total - 1), base_total
     ))
   }
-  slow <- current[current$flagged & current$seconds > FILE_SECONDS_WARN, ]
+  new_slow <- current$flagged & is.na(current$base) & current$norm > FILE_SECONDS_WARN
+  chg_slow <- current$flagged & !is.na(current$base) & current$norm > FILE_SECONDS_WARN &
+    (current$norm - current$base) > pmax(FILE_GROWTH_MIN_S, FILE_GROWTH_MIN_REL * current$base)
+  slow <- current[new_slow | chg_slow, ]
   for (i in seq_len(nrow(slow))) {
     warnings <- c(warnings, sprintf(
-      "::warning title=Test time::%s took %.0f s (over %d s) and is new or changed in this PR. Add a `Test-time rationale:` line to the PR text.",
-      slow$file[i], slow$seconds[i], FILE_SECONDS_WARN
+      "::warning title=Test time::%s took %.0f s (%.0f s adjusted; over %d s) and is %s in this PR. Add a `Test-time rationale:` line to the PR text.",
+      esc_annotation(slow$file[i]), slow$seconds[i], slow$norm[i], FILE_SECONDS_WARN,
+      if (is.na(slow$base[i])) "new" else sprintf("%.0f s above its baseline", slow$norm[i] - slow$base[i])
     ))
   }
 
   top <- utils::head(current[order(-current$seconds), ], TOP_N)
-  fmt <- function(x, digits = 1) ifelse(is.na(x), "new", formatC(x, format = "f", digits = digits))
+  fmt <- function(x, digits = 1) formatC(x, format = "f", digits = digits)
   rows <- sprintf(
-    "| %s | %s | %s | %s |", top$file, fmt(top$seconds),
+    "| %s | %s | %s | %s |", esc_cell(top$file), fmt(top$seconds),
     ifelse(is.na(top$base), "-", fmt(top$base)),
-    ifelse(is.na(top$delta), if (nrow(baseline)) "new" else "-", sprintf("%+.1f", top$delta))
+    ifelse(is.na(top$delta), if (has_baseline) "new" else "-", sprintf("%+.1f", top$delta))
   )
-  pct <- if (base_total > 0) sprintf(" (%+.0f%% against the baseline's %.0f s)", 100 * (cur_total / base_total - 1), base_total) else ""
+  pct <- if (base_total > 0) {
+    sprintf(" The baseline's %.0f s: raw %+.0f%%, adjusted for runner speed (%.2f) %+.0f%%.",
+            base_total, 100 * (cur_total / base_total - 1), speed, 100 * (norm_total / base_total - 1))
+  } else ""
   summary <- c(
     "## Test times", "",
-    sprintf("Suite total: %.0f s over %d files%s.", cur_total, nrow(current), pct), "",
+    sprintf("Suite total: %.0f s over %d files.%s", cur_total, nrow(current), pct), "",
     sprintf("The %d slowest files:", nrow(top)), "",
     "| File | Seconds | Baseline | Change (s) |", "|---|---:|---:|---:|", rows, ""
   )
