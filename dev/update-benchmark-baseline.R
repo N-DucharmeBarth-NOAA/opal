@@ -6,7 +6,8 @@ args <- commandArgs(trailingOnly = TRUE)
 iterations <- if (length(args)) as.integer(args[[1L]]) else 20L
 library <- Sys.getenv("OPAL_BENCHMARK_LIBRARY", "")
 if (!nzchar(library)) library <- NULL
-results <- run_benchmarks(library = library, iterations = iterations)
+results <- run_benchmarks(cases = benchmark_script_cases(), library = library,
+                         iterations = iterations)
 metadata <- attr(results, "benchmark_metadata")
 metadata$iterations <- iterations
 metadata$idle_hwm_bytes <- attr(results, "idle_hwm_bytes")
@@ -14,15 +15,16 @@ metadata$library <- library
 path <- file.path(root, "tests/testthat/_benchmark/baseline.rds")
 dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
 previous <- NULL
+subset <- !setequal(unique(results$case),
+                    setdiff(benchmark_full_case_set(), benchmark_r_side_cases()))
 if (file.exists(path)) {
   previous <- readRDS(path)
   key <- function(x) paste(x$case, x$metric, sep = "\r")
   retained <- previous$results[!key(previous$results) %in% key(results), ]
   results <- rbind(retained, results)
-  history <- previous$metadata$measurement_runs
-  if (is.null(history)) history <- list(previous$metadata)
-  metadata$measurement_runs <- c(history, list(metadata))
 }
+metadata <- benchmark_updated_metadata(if (is.null(previous)) NULL else previous$metadata,
+                                       metadata, subset)
 instructions_path <- if (length(args) > 1L) args[[2L]] else
   Sys.getenv("OPAL_BENCHMARK_INSTRUCTIONS", "")
 metadata <- benchmark_retain_instruction_metadata(

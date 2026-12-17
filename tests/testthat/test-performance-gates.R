@@ -10,7 +10,7 @@ test_that("benchmark tolerance rejects invalid input", {
   expect_equal(benchmark_tolerance(), 0.1)
 })
 
-test_that("PR timing smoke covers only Opakapaka and IO YFT objectives and gradients", {
+test_that("PR timing smoke covers Opakapaka and IO YFT objectives, gradients and setup", {
   old <- Sys.getenv(c("OPAL_BENCHMARK_CASES", "OPAL_BENCHMARK_FULL_FITS"), unset = NA_character_)
   on.exit({
     for (name in names(old)) {
@@ -20,9 +20,9 @@ test_that("PR timing smoke covers only Opakapaka and IO YFT objectives and gradi
   })
   Sys.unsetenv(c("OPAL_BENCHMARK_CASES", "OPAL_BENCHMARK_FULL_FITS"))
   smoke <- benchmark_timing_cases("smoke")
-  expect_setequal(smoke, c("opaka_fn", "opaka_gr",
-                          "io_yft_fn", "io_yft_gr"))
-  expect_length(benchmark_timing_cases("full"), 17L)
+  expect_setequal(smoke, c("opaka_fn", "opaka_gr", "io_yft_fn", "io_yft_gr",
+                          "io_yft_setup", "opaka_setup"))
+  expect_length(benchmark_timing_cases("full"), 25L)
   expect_true(all(smoke %in% benchmark_timing_cases("full")))
   expect_false(any(grepl("_(fit|fit_evals|sdreport|trajectory)$", smoke)))
   expect_true(all(c("bet_fn", "bet_gr") %in% benchmark_timing_cases("full")))

@@ -190,7 +190,7 @@ jobs:
           R CMD INSTALL --library="$OPAL_BENCHMARK_BASE_LIBRARY" base/
           R CMD INSTALL --library="$OPAL_BENCHMARK_HEAD_LIBRARY" .
       - name: Measure interleaved BASE and HEAD timing
-        timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 350 }}
+        timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 350 }}
         run: Rscript dev/run-benchmark-ab.R
       - name: Publish summary
         if: always()

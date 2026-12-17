@@ -1,6 +1,9 @@
 # The head checkout supplies the harness for both installed package versions.
 benchmark_ab_main <- function() {
   root <- normalizePath(Sys.getenv("OPAL_BENCHMARK_ROOT", "."))
+  # The measured children skip the R-side allocation probe and io_yft_setup's
+  # warm-up in this layer; the child reads the layer from the environment.
+  Sys.setenv(OPAL_BENCHMARK_LAYER = "timing-ab")
   source(file.path(root, "tests/testthat/helper-benchmark.R"))
   source(file.path(root, "tests/testthat/helper-performance.R"))
   libraries <- c(base = Sys.getenv("OPAL_BENCHMARK_BASE_LIBRARY"),
@@ -12,14 +15,17 @@ benchmark_ab_main <- function() {
   count_cases <- benchmark_count_cases()
   # A case is compared only when both libraries have its data sets; BASE can
   # predate them. Skipped cases are listed in the summary.
-  skipped <- benchmark_missing_datasets(union(timing_cases, count_cases), libraries)
+  # Only BASE may lack them: the harness is HEAD's, so a HEAD without a case's
+  # data sets or functions stops the run instead of dropping the case.
+  skipped <- benchmark_base_skips(
+    benchmark_missing_datasets(union(timing_cases, count_cases), libraries))
   if (nrow(skipped)) {
-    message("Skipping benchmark cases without their data sets in both libraries: ",
+    message("Skipping benchmark cases without their data sets or functions in both libraries: ",
             paste(unique(skipped$case), collapse = ", "))
   }
   timing_cases <- setdiff(timing_cases, skipped$case)
   count_cases <- setdiff(count_cases, skipped$case)
-  if (!length(timing_cases)) stop("No timing case has its data sets in both libraries")
+  if (!length(timing_cases)) stop("No timing case has its data sets or functions in both libraries")
   out <- Sys.getenv("OPAL_BENCHMARK_OUT", file.path(root, "benchmark-out"))
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
   measurements <- list()
@@ -48,12 +54,12 @@ benchmark_ab_main <- function() {
               row.names = FALSE)
   }
   for (case in timing_cases) {
-    for (round in seq_len(rounds)) {
+    for (round in seq_len(benchmark_case_rounds(case, rounds))) {
       # Alternate which revision runs first so within-pair drift cancels.
       order <- if (round %% 2L) names(libraries) else rev(names(libraries))
       for (position in seq_along(order)) {
-        measure(case, order[[position]], if (grepl("_fit$", case)) 1L else 20L,
-                round, position)
+        single <- grepl("_fit$", case) || case %in% benchmark_single_run_cases()
+        measure(case, order[[position]], if (single) 1L else 20L, round, position)
       }
     }
   }
@@ -97,12 +103,30 @@ benchmark_ab_main <- function() {
     }
     results[[length(results) + 1L]] <- row
   }
+  not_comparable <- character()
   for (case in unique(raw$case)) {
     values <- raw[raw$case == case, ]
+    lost <- setdiff(values$metric[values$version == "base" &
+                                    values$metric %in% benchmark_split_metrics()],
+                    values$metric[values$version == "head"])
+    if (length(lost)) {
+      warning(case, ": HEAD has no adapter timing (", paste(lost, collapse = ", "),
+              ") but BASE has; was the internal adapter renamed or removed?")
+      not_comparable <- c(not_comparable, paste(case, lost))
+    }
     for (metric in unique(values$metric)) {
       x <- values[values$metric == metric, ]
       base <- x$value[x$version == "base"]
       head <- x$value[x$version == "head"]
+      # The setup split is reported, never gated, and is NA on a BASE without
+      # the internal adapter. R-side cases skip the allocation probe here (the
+      # memory job measures it), so their allocation is NA.
+      if (benchmark_ab_skips_metric(case, metric, base, head)) {
+        if (metric %in% benchmark_split_metrics()) {
+          not_comparable <- c(not_comparable, paste(case, metric))
+        }
+        next
+      }
       if (metric == "median_seconds") {
         ci <- benchmark_ratio_ci(base, head)
         pass <- ci[["lower"]] <= 1 + tolerance
@@ -126,7 +150,7 @@ benchmark_ab_main <- function() {
         row$lower <- NA_real_
         row$upper <- NA_real_
       }
-      row$enforced <- TRUE
+      row$enforced <- !metric %in% benchmark_split_metrics()
       results[[length(results) + 1L]] <- row
     }
   }
@@ -148,12 +172,13 @@ benchmark_ab_main <- function() {
   metadata$opaka_extra_starts_seconds <- extra_count_elapsed
   metadata$round_order <- "BASE first in odd rounds, HEAD first in even rounds"
   attr(results, "benchmark_metadata") <- metadata
+  attr(results, "not_comparable") <- unique(not_comparable)
   write_benchmark_results(results, out)
   if (nrow(skipped)) {
     note <- c("", "## Skipped cases", "",
-              paste("Not compared: a library lacks the data sets these cases load",
+              paste("Not compared: a library lacks the data sets or functions these cases use",
                     "(e.g. a BASE release that predates them)."), "",
-              "| case | library | missing data sets |", "| --- | --- | --- |",
+              "| case | library | missing data sets or functions |", "| --- | --- | --- |",
               paste0("| ", skipped$case, " | ", toupper(skipped$version), " | ",
                      skipped$missing, " |"))
     cat(paste(note, collapse = "\n"), "\n",
