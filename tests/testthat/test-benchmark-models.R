@@ -938,6 +938,10 @@ test_that("the baseline script leaves out the R-side cases and refuses them by n
   on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_CASES") else
     Sys.setenv(OPAL_BENCHMARK_CASES = old), add = TRUE)
   Sys.unsetenv("OPAL_BENCHMARK_CASES")
+  full <- Sys.getenv("OPAL_BENCHMARK_FULL_FITS", unset = NA_character_)
+  on.exit(if (is.na(full)) Sys.unsetenv("OPAL_BENCHMARK_FULL_FITS") else
+    Sys.setenv(OPAL_BENCHMARK_FULL_FITS = full), add = TRUE)
+  Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "true")
   expect_message(cases <- benchmark_script_cases(), "leaves out the R-side cases")
   expect_false(any(benchmark_r_side_cases() %in% cases))
   expect_true(all(c("opaka_fn", "io_yft_fit_evals") %in% cases))
