@@ -65,6 +65,7 @@ articles:
   - title: Case studies
     navbar: ~
     contents:
+      - io-yft-new-interface
       - io-yft-ss3-comparison
 
 reference:

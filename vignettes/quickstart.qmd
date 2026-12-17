@@ -189,6 +189,14 @@ with future catch, recruitment, selectivity, and saved projection provenance.
 These calls are unchanged in 0.2.0; saved fits from 0.1.1 (contract v5) must be
 rebuilt first, as described in the [seasonal CPUE article](seasonal-cpue-impact.html).
 
+## Configuring a new stock
+
+This guide builds the model with the legacy preset's inputs
+(`opaka_quickstart_inputs()`). A new stock is configured with the stage 1a
+interface (`opal_data()`, `opal_config()`, the verbs and `opal_setup()`); the
+[Indian Ocean yellowfin article](io-yft-new-interface.html) walks through it
+from the defaults and then reproduces a model that exists in the 0.2.0 form.
+
 ## Assessment diagnostics and sensitivities
 
 The [assessment-tools guide](assessment-tools.html) demonstrates biological

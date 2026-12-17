@@ -66,6 +66,11 @@ a single-region assessment recovers a spatially structured stock. The
 differences between opal and SS3 that remain after matching their settings
 are described in @tbl-differences and @tbl-estimation.
 
+The data are configured here from opal 0.2.0's input lists. The
+[companion article](io-yft-new-interface.html) builds an opal model of the
+same data, and reproduces fit LEN (formerly C2) of this article, with the stage 1a
+configuration interface.
+
 Both the simulated data and the SS3 model come from the Spatial Stock
 Assessment Simulation Experiment, an international, blinded experiment in
 which analyst teams assessed data simulated from spatially explicit
