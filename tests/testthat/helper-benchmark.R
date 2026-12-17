@@ -589,7 +589,12 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
   memory <- !(benchmark_is_r_side(case) && identical(Sys.getenv("OPAL_BENCHMARK_LAYER"), "timing-ab"))
   adapter_trace <- if (grepl("_setup$", case)) benchmark_trace_adapter()
   # The allocation probe already warms long fits and tape construction.
-  if (!grepl("_(makeadfun|fit|fit_evals)$", case)) measured_run()
+  # No warm-up run for io_yft_setup in the PR timing A/B: it costs a full
+  # 7 s run per measure, and the first call's one-time costs are the same on
+  # BASE and HEAD.
+  warm <- !grepl("_(makeadfun|fit|fit_evals)$", case) &&
+    !(identical(case, "io_yft_setup") && !memory)
+  if (warm) measured_run()
   gc()
   if (grepl("_fit_evals$", case)) {
     # Count-only fits run once, not once for allocation plus N timing repeats.
