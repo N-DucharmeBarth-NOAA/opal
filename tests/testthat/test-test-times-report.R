@@ -213,6 +213,23 @@ test_that("read_times() reads the committed baseline and rejects shifted columns
   expect_equal(e$read_times(g)$file, "test-a.R")
 })
 
+test_that("an unreadable baseline says why in the summary", {
+  e <- source_report()
+  dir <- withr::local_tempdir()
+  utils::write.csv(data.frame(file = "test-a.R", seconds = 5), file.path(dir, "cur.csv"), row.names = FALSE)
+  writeLines(c('"file","seconds","tests"', '"test-a.R",1.5,3,9'), file.path(dir, "shifted.csv"))
+  writeLines(c('"a","b"', '1,2'), file.path(dir, "wrongcols.csv"))
+  note <- function(baseline) {
+    withr::local_envvar(GITHUB_STEP_SUMMARY = file.path(dir, "s.md"), OPAL_TEST_TIMES_BASELINE = baseline)
+    unlink(file.path(dir, "s.md"))
+    utils::capture.output(e$main(file.path(dir, "cur.csv")))
+    paste(readLines(file.path(dir, "s.md")), collapse = "\n")
+  }
+  expect_match(note(file.path(dir, "nope.csv")), "was readable (file not found)", fixed = TRUE)
+  expect_match(note(file.path(dir, "shifted.csv")), "column-count mismatch", fixed = TRUE)
+  expect_match(note(file.path(dir, "wrongcols.csv")), "missing `file` or `seconds` column", fixed = TRUE)
+})
+
 test_that("changed_test_files() keeps direct test files only", {
   e <- source_report()
   expect_equal(

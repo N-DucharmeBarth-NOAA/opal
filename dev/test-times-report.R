@@ -39,6 +39,20 @@ read_times <- function(path) {
   x[, c("file", "seconds")]
 }
 
+# Why read_times(path) returned NULL, for the summary note.
+times_problem <- function(path) {
+  if (is.null(path) || !nzchar(path) || !file.exists(path)) return("file not found")
+  n <- tryCatch(utils::count.fields(path, sep = ",", quote = "\"", comment.char = "#", blank.lines.skip = TRUE),
+                error = function(e) NULL)
+  if (is.null(n)) return("file unreadable")
+  if (!length(n)) return("file empty")
+  if (any(n != n[1])) return("column-count mismatch: rows have a different number of fields than the header")
+  x <- tryCatch(utils::read.csv(path, comment.char = "#", stringsAsFactors = FALSE, row.names = NULL),
+                error = function(e) NULL)
+  if (is.null(x)) return("file unreadable")
+  "missing `file` or `seconds` column"
+}
+
 # Drops rows with a missing or non-numeric time and repeated files (the
 # first row is kept); returns the cleaned table and notes about what went.
 clean_times <- function(x, what) {
@@ -86,7 +100,8 @@ esc_cell <- function(x) gsub("|", "\\|", x, fixed = TRUE)
 # renamed by the PR and stays in the baseline total (so a split is not
 # growth); one that is still there did not run (a failed or partial run) and
 # is left out. NULL means unknown: all such files are treated as not run.
-test_times_report <- function(current, baseline = NULL, changed = NULL, existing = NULL) {
+test_times_report <- function(current, baseline = NULL, changed = NULL, existing = NULL,
+                              baseline_problem = NULL) {
   notes <- character()
   warnings <- character()
   if (is.null(current) || !nrow(current)) {
@@ -106,7 +121,8 @@ test_times_report <- function(current, baseline = NULL, changed = NULL, existing
     ))
   }
   if (is.null(baseline)) {
-    notes <- c(notes, "No baseline (`tests/testthat/_test-times.csv`) was readable; changes are not shown.")
+    notes <- c(notes, paste0("No baseline (`tests/testthat/_test-times.csv`) was readable",
+      if (!is.null(baseline_problem)) paste0(" (", baseline_problem, ")"), "; changes are not shown."))
     baseline <- data.frame(file = character(), seconds = numeric())
   } else {
     bl <- clean_times(baseline, "baseline")
@@ -212,13 +228,15 @@ changed_test_files <- function(paths) {
 main <- function(args = commandArgs(TRUE)) {
   out <- tryCatch({
     current <- read_times(args[1])
-    baseline <- read_times(Sys.getenv("OPAL_TEST_TIMES_BASELINE", "tests/testthat/_test-times.csv"))
+    baseline_path <- Sys.getenv("OPAL_TEST_TIMES_BASELINE", "tests/testthat/_test-times.csv")
+    baseline <- read_times(baseline_path)
+    problem <- if (is.null(baseline)) times_problem(baseline_path)
     changed <- if (length(args) >= 2 && file.exists(args[2])) {
       changed_test_files(readLines(args[2], warn = FALSE))
     } else NULL
     test_dir <- Sys.getenv("OPAL_TEST_DIR", "tests/testthat")
     existing <- if (dir.exists(test_dir)) list.files(test_dir) else NULL
-    test_times_report(current, baseline, changed, existing)
+    test_times_report(current, baseline, changed, existing, problem)
   }, error = function(e) {
     list(summary = c("## Test times", "", paste("The report could not be produced:", conditionMessage(e))),
          warnings = character())
