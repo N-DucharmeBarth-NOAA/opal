@@ -322,3 +322,111 @@ test_that("a specific gradient-side error is kept, without starting-value advice
                paste0("\\(the inner optimisation of the gradient evaluation failed\\)\\.\n",
                       "Start from other values"))
 })
+
+test_that("a start check that fails on a faulty BLAS library says so (#274)", {
+  # This machine's BLAS is correct. Deliberately strict: on a machine with a
+  # faulty BLAS (e.g. a Xeon 6973P-C without OPENBLAS_CORETYPE) the suite
+  # should fail here, where the cause is named, as well as in the fits.
+  expect_identical(opal:::.opal_blas_faulty(), character())
+  x <- small_opal_object(TRUE)
+  # A gradient limit no inner gradient meets stands in for the Newton dropout
+  # that a faulty BLAS causes (Ubuntu 22.04's OpenBLAS 0.3.20 on an Intel Xeon
+  # 6973P-C); the BLAS check is mocked.
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  local_mocked_bindings(.opal_blas_faulty = function() "Cholesky factorisation (n = 40)",
+                        .package = "opal")
+  err <- expect_error(opal_build(failing),
+                      paste0("failed, even when retried \\(Newton dropout because inner ",
+                             "gradient too steep\\)\\.\nThe BLAS library gives wrong results ",
+                             "on this machine \\(Cholesky factorisation \\(n = 40\\)(; .*)?\\), which ",
+                             "makes the inner optimisation fail\\. With OpenBLAS, set the ",
+                             "environment variable OPENBLAS_CORETYPE"))
+  expect_false(grepl("Start from other values", conditionMessage(err), fixed = TRUE))
+})
+
+test_that("a non-finite BLAS result is a fault, not an error of the check (#274)", {
+  nan <- function(n) matrix(NaN, n, n)
+  local_mocked_bindings(.opal_blas_results = function(a, b) {
+    list(ab = nan(nrow(a)), s = nan(nrow(a)), r = nan(nrow(a)))
+  }, .package = "opal")
+  faults <- expect_no_error(opal:::.opal_blas_faulty())
+  expect_identical(faults, c(
+    "matrix product (n = 40)", "cross product (n = 40)", "Cholesky factorisation (n = 40)",
+    "matrix product (n = 120)", "cross product (n = 120)", "Cholesky factorisation (n = 120)"))
+  # Through the start check: the Newton failure and the BLAS remedy are
+  # reported, not an error of the check.
+  x <- small_opal_object(TRUE)
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  expect_error(opal_build(failing),
+               paste0("Newton dropout because inner gradient too steep\\)\\.\n",
+                      "The BLAS library gives wrong results on this machine ",
+                      "\\(matrix product \\(n = 40\\), cross product"))
+})
+
+test_that("an error inside the BLAS check does not replace the start check's error (#274)", {
+  x <- small_opal_object(TRUE)
+  failing <- opal_obj(x$data, x$parameters, x$map, random = "rdev_y", bounds = x$bounds,
+                      makeadfun_args = list(inner.control = list(mgcmax = 1e-12)))
+  local_mocked_bindings(.opal_blas_faulty = function() stop("BLAS check broke"),
+                        .package = "opal")
+  err <- expect_error(opal_build(failing), "Newton dropout because inner gradient too steep")
+  expect_false(grepl("BLAS check broke", conditionMessage(err), fixed = TRUE))
+  expect_match(conditionMessage(err), "Start from other values")
+})
+
+# Counts the start checks (#267) run while `expr` is evaluated.
+count_start_checks <- function(expr) {
+  real <- opal:::.opal_runtime_start_check
+  n <- 0L
+  local_mocked_bindings(.opal_runtime_start_check = function(object) {
+    n <<- n + 1L
+    real(object)
+  }, .package = "opal")
+  force(expr)
+  n
+}
+
+test_that("a first random-effect fit runs the start check once (#279)", {
+  x <- small_opal_object(TRUE)
+  # opal_build() checks the start; the optimiser and attach runtimes do not.
+  n <- count_start_checks(fit <- opal_fit(x, check = FALSE))
+  expect_identical(n, 1L)
+  # A fit of a built object reuses its check.
+  built <- opal_build(x)
+  expect_identical(count_start_checks(refit <- opal_fit(built, check = FALSE)), 0L)
+  expect_identical(refit$fit$opt$objective, fit$fit$opt$objective)
+  expect_identical(refit$fit$last_par_best, fit$fit$last_par_best)
+  # The fit equals one on runtimes that each ran the check (0.2.1).
+  real <- opal:::.opal_refit_runtime
+  local_mocked_bindings(.opal_refit_runtime = function(x) {
+    if (is.null(x$fit$opt)) opal_rtmb(x, fresh = TRUE) else real(x)
+  }, .package = "opal")
+  checked <- opal_fit(built, check = FALSE)
+  expect_identical(checked$fit$opt$objective, fit$fit$opt$objective)
+  expect_identical(checked$fit$last_par_best, fit$fit$last_par_best)
+})
+
+test_that("a two-phase random-effect fit runs the start check once (#279)", {
+  n <- count_start_checks({
+    x <- opal_build(small_opal_object(TRUE))
+    phased <- opal_update(x, phases = opal_phases(x, rdev_y = 2))
+    fit <- opal_fit(phased, check = FALSE)
+  })
+  expect_identical(n, 1L)
+  expect_s3_class(fit, "opal_obj")
+})
+
+test_that("opal_jitter() around a fitted random-effect start evaluates nothing (#279)", {
+  x <- small_opal_object(TRUE)
+  fit <- opal_fit(x, check = FALSE)
+  expected <- opal_rtmb(opal_build(x), fresh = TRUE)$par
+  # A configured start that fails the start check does not stop the jitter.
+  local_mocked_bindings(.opal_runtime_start_check = function(object) {
+    stop("the start check must not run", call. = FALSE)
+  }, .package = "opal")
+  jitters <- opal_jitter(fit, 2, seed = 1)
+  expect_identical(jitters$start, expected)
+  expect_length(jitters, 3L)
+})

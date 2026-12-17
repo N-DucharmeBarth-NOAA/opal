@@ -49,7 +49,10 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   if (!is.null(x$mcmc)) out <- opal_attach_mcmc(out, x$mcmc, x$mcmc$settings, check = FALSE)
   out$derived <- x$derived
   out <- .opal_obj_seal(out)
-  assign(.opal_obj_runtime_id(out), runtime, .opal_obj_cache)
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(out), runtime)
+  # The runtime was rebuilt and verified against the fit: opal_build() of the
+  # converted object need not rebuild it (#270).
+  .opal_cache_record_checked(.opal_obj_runtime_id(out))
   out
 }
 
@@ -77,6 +80,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' Use `rebuild = TRUE` to verify runtime reconstruction immediately. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
+#' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -130,6 +134,39 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     stop("Invalid or modified Opal file payload.", call. = FALSE)
   }
   x <- saved$object
+  # An object saved with an unsupported makeadfun_args value (e.g. before
+  # 0.2.1, #265) cannot be read; say how to recover its configuration (#279).
+  if (is.list(x)) {
+    .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(supplied, resolved,
+                                                                   unsupported) {
+      # Abbreviated names are renamed to their full argument names first:
+      # an abbreviation that resolves only while another entry is present
+      # (int = NULL beside intern = TRUE) would be ambiguous once that entry
+      # is dropped (#279). An entry that matched no argument (it went to
+      # `...`, inert) but is a prefix of a dropped argument (inter beside
+      # intern = TRUE) would match it once it is dropped, so it is dropped
+      # too.
+      formal <- names(formals(RTMB::MakeADFun))
+      formal <- formal[seq_len(match("...", formal) - 1L)]
+      drop <- union(unsupported, which(!resolved %in% formal & vapply(
+        resolved, function(name) any(startsWith(resolved[unsupported], name)), logical(1))))
+      quote <- function(x) encodeString(x, quote = "\"")
+      rename <- if (!identical(supplied, resolved) && length(drop) < length(resolved)) {
+        paste0("names(args) <- c(", paste(quote(resolved), collapse = ", "), "); ")
+      }
+      paste0("The file cannot be read with opal_read(); recover its ",
+             "configuration with readRDS(), drop ",
+             if (length(drop) > 1L) "the entries" else "the entry",
+             " from `makeadfun_args`, and rebuild it with opal_obj(), e.g. ",
+             "`y <- readRDS(file)$object; args <- y$makeadfun_args; ", rename,
+             paste0("args[[", quote(if (is.null(rename)) supplied[drop] else resolved[drop]),
+                    "]] <- NULL; ", collapse = ""),
+             "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
+             "bounds = y$bounds, control = y$control, ",
+             "model = y$configuration$model, makeadfun_args = args, ",
+             "metadata = y$provenance$metadata, phases = y$phases)`.")
+    })
+  }
   validate_opal_obj(x, results = TRUE)
   migrated <- .opal_obj_migrate(x, payloads = TRUE)
   if (!identical(migrated, x)) x <- validate_opal_obj(migrated, results = TRUE)
@@ -138,6 +175,12 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     if (strict || rebuild) stop(conditionMessage(compatible), call. = FALSE)
     warning(conditionMessage(compatible), call. = FALSE)
   }
-  if (rebuild) x <- opal_build(x)
+  if (rebuild) {
+    # An unresolved object is built (and its runtime cached). A built one's
+    # runtime is taken from the cache or rebuilt and checked by opal_rtmb():
+    # opal_build() would skip an object checked earlier in this session, and
+    # at a cache size of 0 the two would each build it (#270).
+    if (is.null(x$build)) x <- opal_build(x) else opal_rtmb(x)
+  }
   x
 }

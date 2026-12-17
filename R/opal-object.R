@@ -307,8 +307,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' Create a portable Opal assessment object
 #'
 #' Creates an S3 object before fitting. Configuration, fitted results, and
-#' posterior samples remain ordinary R data. RTMB objectives are cached only
-#' within the current session. Explicit inputs are recommended for custom
+#' posterior samples remain ordinary R data. RTMB objectives are cached within
+#' the current session, a bounded number of them (see [opal_clear_cache()]).
+#' Explicit inputs are recommended for custom
 #' stocks; `model` identifies a bundled parameter configuration when needed.
 #' @param data Named model data list.
 #' @param parameters Named initial parameter list, or NULL for bundled defaults.
@@ -405,12 +406,13 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # * fitted `x` (stored-fit branch; opal_rtmb(), opal_check(), opal_read()):
 #   evaluates the stored optimum, checks that it reproduces the stored fit,
 #   and leaves the stored state in place;
-# * unfitted `x` (opal_build(), opal_rtmb(), a first fit's runtimes): checks
-#   that the start is finite (#267) and that it matches the build, then
-#   resets the inner start to the configured random effects (#232);
-# * unfitted `x` with `check = FALSE` (.opal_refit_runtime(), #261): tapes
-#   the random-effect Hessian, so that a taping failure is reported as such,
-#   and evaluates nothing; the runtime is a newly constructed one.
+# * unfitted `x` (opal_build(), opal_rtmb()): checks that the start is
+#   finite (#267) and that it matches the build, then resets the inner start
+#   to the configured random effects (#232);
+# * unfitted `x` with `check = FALSE` (.opal_refit_runtime(): a random-effect
+#   fit's runtimes, #261, #279; .opal_jitter_centre()): tapes the
+#   random-effect Hessian, so that a taping failure is reported as such, and
+#   evaluates nothing; the runtime is a newly constructed one.
 .opal_obj_make_runtime <- function(x, silent = TRUE, check = TRUE) {
   .opal_obj_compatible(x)
   if (is.null(x$parameters) || is.null(x$map)) {
@@ -533,16 +535,98 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
            .opal_start_failure(retry), ")")
   }
   # Other starting values help when the inner optimisation itself failed, not
-  # when another error stopped the evaluation.
+  # when another error stopped the evaluation, nor when the BLAS library gives
+  # wrong results (#274), which makes every inner optimisation fail.
   inner <- function(a) identical(a$stage, "inner") ||
     (identical(a$stage, "gradient") && !nzchar(a$error))
+  advice <- if (inner(first) && inner(retry)) {
+    # The check must not replace the start check's error with its own.
+    faults <- .opal_blas_check()
+    if (.opal_blas_found(faults)) {
+      paste0("\n", .opal_blas_advice(faults, "the inner optimisation fail"))
+    } else {
+      paste0("\nStart from other values of the random effects or their ",
+             "hyperparameters, e.g. the estimates of a fit with the random ",
+             "effects fixed.")
+    }
+  }
   stop("Initial objective or gradient is not finite: the start evaluation of ",
        "the random effects (", effects, ") failed, even when retried", reason, ".",
-       if (inner(first) && inner(retry)) {
-         paste0("\nStart from other values of the random effects or their ",
-                "hyperparameters, e.g. the estimates of a fit with the random ",
-                "effects fixed.")
-       }, call. = FALSE)
+       advice, call. = FALSE)
+}
+
+# The BLAS faults of this machine, for a failure path (#284): the result of
+# .opal_blas_faulty(), or NA_character_ when the check itself failed (a failure
+# path's own error must not be replaced by it, and a failed check is not a
+# healthy BLAS library). Called only after a failure, never on success; each
+# call takes ~0.3 s.
+.opal_blas_check <- function() {
+  tryCatch(.opal_blas_faulty(), error = function(e) NA_character_)
+}
+
+# TRUE when `faults` (from .opal_blas_check()) names at least one fault.
+.opal_blas_found <- function(faults) length(faults) > 0L && !anyNA(faults)
+
+# The sentence every failure path uses when the BLAS library is faulty (#274,
+# #284): the faults, the BLAS library when R can name it, what they make
+# fail, and the remedy. `what` completes "which makes ...".
+.opal_blas_advice <- function(faults, what) {
+  blas <- extSoftVersion()[["BLAS"]]
+  paste0("The BLAS library gives wrong results on this machine (",
+         paste(faults, collapse = ", "), if (nzchar(blas)) paste0("; ", blas),
+         "), which makes ", what, ". With OpenBLAS, set the environment ",
+         "variable OPENBLAS_CORETYPE (e.g. to Haswell) before starting R, or ",
+         "use another BLAS library.")
+}
+
+# The advice to append to a failure path's message: "" when the BLAS library
+# is healthy (or the check failed), else a line break and the advice.
+.opal_blas_note <- function(what) {
+  faults <- .opal_blas_check()
+  if (.opal_blas_found(faults)) paste0("\n", .opal_blas_advice(faults, what)) else ""
+}
+
+# The BLAS and LAPACK operations that give wrong results, or character(0)
+# (#274): a matrix product, a cross product and a Cholesky factorisation, each
+# compared with a calculation that does not use BLAS. On some CPUs the
+# kernels some OpenBLAS versions select fail these (on an Intel Xeon 6973P-C,
+# those of Ubuntu 22.04's OpenBLAS 0.3.20 factorise positive definite matrices
+# as indefinite), and TMB's inner Newton then fails at every start. The CI's
+# .github/scripts/check-blas.R makes the same checks, with the same matrices
+# and tolerances: change both together (a test compares them, #284). Takes well
+# under a second, and runs only after a failure (the start check, a Hessian
+# that is not positive definite or not invertible, a non-finite objective).
+.opal_blas_faulty <- function() {
+  # A non-finite result (NaN, NA) is a fault too, not an error of the check.
+  bad <- function(error, tol) !isTRUE(error <= tol)
+  faults <- character()
+  for (n in c(40L, 120L)) {
+    i <- seq_len(n * n)
+    a <- matrix(sin(i * 0.7) + cos(i * 0.31), n)
+    b <- matrix(cos(i * 0.53) - sin(i * 0.17), n)
+    ab <- vapply(seq_len(n), function(j) colSums(t(a) * b[, j]), numeric(n))
+    ss <- vapply(seq_len(n), function(j) colSums(a * a[, j]), numeric(n)) + diag(n)
+    tol <- 1e-8 * max(abs(ss))
+    out <- .opal_blas_results(a, b)
+    if (bad(max(abs(out$ab - ab)), 1e-8 * max(abs(ab)))) {
+      faults <- c(faults, paste0("matrix product (n = ", n, ")"))
+    }
+    if (bad(max(abs(out$s - ss)), tol)) {
+      faults <- c(faults, paste0("cross product (n = ", n, ")"))
+    }
+    if (is.null(out$r) || bad(max(abs(crossprod(out$r) - ss)), tol)) {
+      faults <- c(faults, paste0("Cholesky factorisation (n = ", n, ")"))
+    }
+  }
+  faults
+}
+
+# The BLAS and LAPACK results .opal_blas_faulty() checks: a matrix product, a
+# cross product plus the identity, and its Cholesky factor (NULL if chol()
+# fails).
+.opal_blas_results <- function(a, b) {
+  s <- crossprod(a) + diag(ncol(a))
+  list(ab = a %*% b, s = s, r = tryCatch(.opal_chol(s), error = function(e) NULL))
 }
 
 # Describes a failed start attempt; `detail = TRUE` gives only the inner
@@ -657,6 +741,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' Use `opal_rtmb(assessment, fresh = TRUE)` for external optimisation,
 #' simulation, profiling, or other work that mutates RTMB state. The runtime is
 #' transient; save the assessment with [opal_save()], not the RTMB object.
+#' `opal_build()` checks an object's start once per session.
+#' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -667,8 +753,13 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 opal_build <- function(x, silent = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
+  # An invalid cache option errors here, before any fit's optimisation.
+  .opal_cache_limit()
   if (!is.null(x$build)) {
-    opal_rtmb(x)
+    # An object checked in this session (an unfitted start, or a fit attached
+    # or verified) is not checked again, even if its runtime has left the
+    # cache (#270); otherwise rebuild, check and cache.
+    if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
   if (is.null(x$parameters)) {
@@ -700,25 +791,44 @@ opal_build <- function(x, silent = TRUE) {
                                            as.numeric(object$fn(object$par))))
   attr(object, "opal_start_objective") <- NULL
   x <- .opal_obj_seal(x)
-  assign(.opal_obj_runtime_id(x), object, envir = .opal_obj_cache)
+  .opal_cache_record_checked(.opal_obj_runtime_id(x))
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
   x
 }
 
 #' @rdname opal_build
-#' @param fresh Build an isolated objective instead of accessing the cache.
+#' @param fresh Build an isolated objective instead of accessing the cache
+#'   (which keeps a bounded number of runtimes; see [opal_clear_cache()]).
 #' @export
 opal_rtmb <- function(x, fresh = FALSE) {
   validate_opal_obj(x)
   .opal_obj_flag(fresh, "fresh")
   .opal_obj_compatible(x)
   id <- .opal_obj_runtime_id(x)
-  if (!fresh && exists(id, .opal_obj_cache, inherits = FALSE)) {
-    return(get(id, .opal_obj_cache, inherits = FALSE))
+  if (!fresh) {
+    cached <- .opal_cache_get(.opal_obj_cache, id)
+    if (!is.null(cached)) return(cached)
   }
-  object <- .opal_obj_make_runtime(x)
+  # An unfitted random-effect object whose start was checked in this session
+  # is rebuilt without checking it again (#270): its runtime may have left the
+  # cache. The runtime is a newly constructed one either way (#232).
+  unfitted <- is.null(x$fit$opt)
+  recheck <- !(unfitted && .opal_obj_has_random(x) && .opal_cache_checked(id))
+  object <- .opal_obj_make_runtime(x, check = recheck)
   attr(object, "opal_start_objective") <- NULL
-  if (!fresh) assign(id, object, envir = .opal_obj_cache)
+  # Checked: an unfitted start (#267), or a stored fit rebuilt and compared.
+  if (recheck) .opal_cache_record_checked(id)
+  if (!fresh) .opal_cache_put(.opal_obj_cache, id, object)
   object
+}
+
+# Whether `x` has random effects that are estimated: a random block whose map
+# fixes every element gives a fixed-effect runtime (TMB drops it from
+# `random`), which keeps the fixed-effect start check.
+.opal_obj_has_random <- function(x) {
+  any(vapply(x$random, function(name) {
+    is.null(x$map[[name]]) || any(!is.na(x$map[[name]]))
+  }, logical(1)))
 }
 
 #' Report a configured or fitted Opal model
@@ -752,6 +862,13 @@ summary.opal_obj <- function(object, ...) {
     if (!.opal_validation_current(object, scope)) return("stale")
     if (isTRUE(record$passes)) "passed" else "failed"
   })
+  # Parameters the current fit check found at a bound (#288); printed with the
+  # check's result, which stays "passed"/"failed" for programs (opal_grid()).
+  fit_record <- object$validation$fit
+  at_bounds <- if (!is.null(fit_record) && .opal_validation_current(object, "fit") &&
+                   is.data.frame(fit_record$metrics$at_bounds)) {
+    fit_record$metrics$at_bounds$parameter
+  } else character()
   structure(list(stage = .opal_obj_stage(object),
     scientific_version = object$model$scientific_version,
     parameters = if (is.null(object$build)) NA_integer_ else length(object$build$active_names),
@@ -759,6 +876,7 @@ summary.opal_obj <- function(object, ...) {
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
+    at_bounds = at_bounds,
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
     class = c("summary.opal_obj", "list"))
@@ -770,7 +888,12 @@ print.summary.opal_obj <- function(x, ...) {
   cat("<opal_obj> ", x$stage, "\n", sep = "")
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
-  cat("Fit check:", x$checks$fit, " | MCMC check:", x$checks$mcmc, "\n")
+  fit <- x$checks$fit
+  if (length(x$at_bounds)) {
+    fit <- paste0(fit, " (at bounds: ",
+                  .opal_at_bounds_names(data.frame(parameter = x$at_bounds)), ")")
+  }
+  cat("Fit check:", fit, " | MCMC check:", x$checks$mcmc, "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
     cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")

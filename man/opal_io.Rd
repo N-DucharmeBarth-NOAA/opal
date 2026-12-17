@@ -59,6 +59,8 @@ summary(restored)
 unlink(path)
 }
 \seealso{
+\code{\link[=opal_clear_cache]{opal_clear_cache()}} for the cache of rebuilt runtimes.
+
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},

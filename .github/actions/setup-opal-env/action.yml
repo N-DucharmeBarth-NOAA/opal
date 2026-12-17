@@ -61,6 +61,24 @@ runs:
         r-version: ${{ inputs.r-version }}
         use-public-rspm: true
 
+    # On some hosted runners' CPUs (Intel Xeon 6973P-C), the kernels Ubuntu
+    # 22.04's OpenBLAS 0.3.20 selects give wrong results, which breaks
+    # random-effect fits (#274). On such a runner, use OpenBLAS's Haswell
+    # kernels for every later step; other runners are left unchanged.
+    - name: Check BLAS
+      shell: bash
+      run: |
+        status=0
+        Rscript --vanilla .github/scripts/check-blas.R || status=$?
+        if [ "$status" -eq 2 ]; then
+          cpu=$(lscpu | sed -n 's/^Model name: *//p')
+          echo "::warning::OpenBLAS gives wrong results on this runner ($cpu); setting OPENBLAS_CORETYPE=Haswell"
+          OPENBLAS_CORETYPE=Haswell Rscript --vanilla .github/scripts/check-blas.R
+          echo "OPENBLAS_CORETYPE=Haswell" >> "$GITHUB_ENV"
+        elif [ "$status" -ne 0 ]; then
+          exit "$status"
+        fi
+
     # Key on the installed version, not the 'release' label. Include the real
     # runner OS/image so binaries from different Ubuntu releases never mix.
     - name: Cache renv packages

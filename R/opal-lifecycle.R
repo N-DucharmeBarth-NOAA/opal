@@ -124,9 +124,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   # evaluation. RTMB's best-so-far state must not silently substitute a point.
   object$env$value.best <- Inf
   # Reuse the legacy constructor's layout, bounds, and objective checks.
-  captured <- opal_fit(data = x$data, obj = object, opt = opt,
-                       bounds = x$bounds, control = x$control,
-                       makeadfun_args = x$makeadfun_args)
+  # The constructor would cache the runtime under the discarded fit's id, and
+  # at the limit evict another runtime; the object's own entry below is the
+  # one that is used, so the constructor does not cache (#270).
+  captured <- .opal_cache_suspended(opal_fit(data = x$data, obj = object, opt = opt,
+                                             bounds = x$bounds, control = x$control,
+                                             makeadfun_args = x$makeadfun_args))
   x$fit <- list(opt = captured$fit$opt, parameters = captured$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)
@@ -135,26 +138,36 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x$derived <- list()
   x$validation$fit <- NULL
   x <- .opal_obj_seal(x)
-  assign(.opal_obj_runtime_id(x), object, .opal_obj_cache)
+  .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
+  # The point was just verified: opal_build() of this fit need not rebuild it.
+  .opal_cache_record_checked(.opal_obj_runtime_id(x))
   if (check) x <- .opal_run_check(x, "fit", check_args)
   x
 }
 
 # The runtime a fit is optimised and attached on (opal_fit()'s object path,
-# opal_attach_fit()). For a fitted random-effect object it is built from an
-# unfitted copy, without evaluating the configured start (#261): a fitted
-# object's runtime starts each Laplace inner optimisation from the stored fit's
-# random effects, so a refit (opal_fit(x, start = ...), opal_multistart() around
-# a fit, opal_attach_fit() on a fitted object) would solve the inner problems
-# at its new points from the old fit's random effects, which may be far from
-# theirs, and the inner solve can fail. Here the inner start is the configured
-# random effects, as for a first fit. The default start stays the fitted
-# optimum. Fixed-effect objects keep the fitted runtime: without random
-# effects an evaluation does not depend on earlier ones.
+# opal_attach_fit()). Precondition: called after opal_build(x), which checked
+# the start (or returned a runtime checked when it was cached); on an unbuilt
+# object the start check would be skipped. For a random-effect object it is built
+# without evaluating the configured start, from an unfitted copy if `x` is
+# fitted:
+# * a fitted object's runtime starts each Laplace inner optimisation from the
+#   stored fit's random effects (#261), so a refit (opal_fit(x, start = ...),
+#   opal_multistart() around a fit, opal_attach_fit() on a fitted object)
+#   would solve the inner problems at its new points from the old fit's random
+#   effects, which may be far from theirs, and the inner solve can fail. Here
+#   the inner start is the configured random effects, as for a first fit. The
+#   default start stays the fitted optimum;
+# * for an unfitted object, opal_build() has checked the start (the
+#   precondition), so a first fit runs the start check once, not once per
+#   runtime (#279). The
+#   runtime is a newly constructed one, as after the check's reset.
+# Fixed-effect objects keep opal_rtmb(): without random effects an evaluation
+# does not depend on earlier ones, and its start check is one evaluation.
 .opal_refit_runtime <- function(x) {
-  if (is.null(x$fit$opt) || !length(x$random)) return(opal_rtmb(x, fresh = TRUE))
+  if (!length(x$random)) return(opal_rtmb(x, fresh = TRUE))
   object <- .opal_obj_make_runtime(.opal_obj_unfitted(x), check = FALSE)
-  object$par <- x$fit$opt$par
+  if (!is.null(x$fit$opt)) object$par <- x$fit$opt$par
   object
 }
 
@@ -361,6 +374,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                    ", max gradient ", .opal_format_gradient(newton$max_gradient_before),
                    " -> ", .opal_format_gradient(newton$max_gradient_after),
                    ", stopped: ", .opal_newton_stop_reason(newton$stopped))
+    if (identical(newton$stopped, "not_pd")) {
+      note <- .opal_blas_note("the Hessian test fail")
+      if (nzchar(note)) .opal_progress(sub("^\n", "", note))
+    }
   }
   list(opt = opt, newton = newton)
 }
@@ -416,28 +433,107 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   result <- if (!check) {
     "check not run (check = FALSE)"
   } else if (isTRUE(record$passes)) {
-    paste0("check passed (max gradient ",
-           .opal_format_gradient(record$metrics$max_gradient), ")")
+    at_bounds <- record$metrics$at_bounds
+    if (is.data.frame(at_bounds) && nrow(at_bounds)) {
+      # The gradient that decided (#288); the held parameters are named.
+      paste0("check passed, converged at bounds (max gradient of the free ",
+             "parameters ", .opal_format_gradient(record$metrics$max_gradient_kkt),
+             "; at bounds: ", .opal_at_bounds_names(at_bounds), ")")
+    } else {
+      paste0("check passed (max gradient ",
+             .opal_format_gradient(record$metrics$max_gradient), ")")
+    }
   } else {
+    # The deciding gradient: that of the parameters not held at a bound.
     paste0("check failed (max gradient ",
-           .opal_format_gradient(record$metrics$max_gradient), "); see the warning")
+           .opal_format_gradient(.opal_fit_or(record$metrics$max_gradient_kkt,
+                                              record$metrics$max_gradient)),
+           "); see the warning")
   }
   .opal_progress("done in ", .opal_format_seconds(elapsed), "; ", result)
+}
+
+# How close to a bound a parameter counts as at it (#288): 1e-6 of the bound
+# range when both bounds are finite, else 1e-8 of the bound's magnitude (at
+# least 1e-8). nlminb() leaves an active parameter on its bound, so this only
+# keeps wide ranges from needing an exact hit.
+.opal_bound_tolerance <- function(lower, upper) {
+  range <- upper - lower
+  ifelse(is.finite(range), 1e-6 * range,
+         1e-8 * pmax(1, ifelse(is.finite(lower), abs(lower),
+                               ifelse(is.finite(upper), abs(upper), 1))))
 }
 
 # Parameters held at a bound by the Karush-Kuhn-Tucker conditions: within
 # `tolerance` of a bound with the gradient of the minimised objective pointing
 # out of the feasible region (at the lower bound g > 0, at the upper g < 0).
 # Shared by the Newton polish and the masked gradient (issue #183).
+# `tolerance` NULL uses .opal_bound_tolerance() (#288).
 .opal_kkt_held <- function(par, gradient, lower = NULL, upper = NULL,
-                           tolerance = 1e-8) {
+                           tolerance = NULL) {
   n <- length(par)
   lower <- if (is.null(lower)) rep(-Inf, n) else rep_len(as.numeric(lower), n)
   upper <- if (is.null(upper)) rep(Inf, n) else rep_len(as.numeric(upper), n)
+  if (is.null(tolerance)) tolerance <- .opal_bound_tolerance(lower, upper)
   gradient <- as.vector(gradient)
   held <- (par - lower <= tolerance & gradient > 0) |
     (upper - par <= tolerance & gradient < 0)
   held & !is.na(held)
+}
+
+# The parameters held at a bound (#288): a data frame with the expanded name,
+# the value, which bound ("lower" or "upper"), the bound's value and the
+# gradient; no rows when none is held.
+.opal_at_bounds <- function(par, gradient, lower, upper, held, labels) {
+  n <- length(par)
+  lower <- rep_len(as.numeric(lower), n)
+  upper <- rep_len(as.numeric(upper), n)
+  gradient <- as.vector(gradient)
+  side <- ifelse(gradient > 0, "lower", "upper")
+  data.frame(parameter = labels[held], value = unname(par[held]), bound = side[held],
+             bound_value = ifelse(side == "lower", lower, upper)[held],
+             gradient = gradient[held], stringsAsFactors = FALSE)
+}
+
+# The names of the parameters at bounds for one-line messages: the first five,
+# then "and k more" (#288).
+.opal_at_bounds_names <- function(at_bounds) {
+  n <- nrow(at_bounds)
+  names <- paste(at_bounds$parameter[seq_len(min(n, 5L))], collapse = ", ")
+  if (n > 5L) paste0(names, " and ", n - 5L, " more") else names
+}
+
+# The warning of a fit converged at bounds (#288), classed
+# "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
+# or changes their bounds.
+.opal_at_bounds_warning <- function(at_bounds, context = "fit", passed = TRUE) {
+  n <- nrow(at_bounds)
+  shown <- seq_len(min(n, 5L))
+  where <- paste0(paste0(at_bounds$parameter[shown], " at its ", at_bounds$bound[shown],
+                         " bound (", vapply(at_bounds$bound_value[shown], format,
+                                            character(1), digits = 6), ")"),
+                  collapse = ", ")
+  if (n > 5L) where <- paste0(where, " and ", n - 5L, " more (see metrics$at_bounds)")
+  one <- n == 1L
+  message <- if (identical(context, "fit")) {
+    # A failed check claims no convergence (the check's own warning says why).
+    paste0(if (isTRUE(passed)) "The fit converged at bounds: " else
+             "The fit has parameters at bounds: ", where, ". ",
+           if (one) "Its gradient points" else "Their gradients point",
+           " out of the bounds", if (isTRUE(passed)) ", so this is a constrained optimum",
+           ": Hessian-based uncertainty and estimability for ",
+           if (one) "this parameter" else "these parameters", " are unreliable.")
+  } else {
+    paste0("The fit check lists parameters at bounds: ", where, ". The ",
+           "posterior of ", if (one) "this parameter" else "these parameters",
+           " is truncated by the bounds and unreliable.")
+  }
+  warningCondition(paste0(message, "\nAs in SS3, fix ",
+    if (one) "the parameter" else "the parameters", " or change ",
+    if (one) "its" else "their", " bounds: widen the bounds (opal_update(x, ",
+    "bounds = ...)) or fix ", if (one) "it" else "them", " (map to NA)."),
+    class = if (identical(context, "fit")) "opal_converged_at_bounds" else
+      "opal_posterior_at_bounds", call = NULL)
 }
 
 # Raw and KKT-masked maximum absolute gradient, and the expanded names
@@ -446,7 +542,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # the names derived from `par` (a phase's free elements, named as in the full
 # layout).
 .opal_kkt_gradient <- function(par, gradient, lower = NULL, upper = NULL,
-                               tolerance = 1e-8, labels = NULL) {
+                               tolerance = NULL, labels = NULL) {
   gradient <- as.vector(gradient)
   held <- .opal_kkt_held(par, gradient, lower, upper, tolerance)
   free <- abs(gradient[!held])
@@ -589,7 +685,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' stage. Short MCMC smoke tests are not evidence of convergence.
 #' @param x An `opal_obj`.
 #' @param scope Check the fitted optimum or MCMC.
-#' @param gradient_tolerance Maximum absolute fitting gradient.
+#' @param gradient_tolerance Maximum absolute fitting gradient over the parameters
+#'   not held at a bound (see Details).
 #' @param max_rhat Maximum rank-normalised R-hat.
 #' @param min_ess Minimum bulk and tail effective sample sizes.
 #' @param stop_on_failure Stop rather than warn when a check fails.
@@ -610,13 +707,39 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' sample sizes within the thresholds, known sampler diagnostics, no
 #' divergences, and no maximum-tree-depth hits. Missing sampler diagnostics
 #' prevent a passing MCMC check, even if imported parameter draws are usable.
-#' Fit metrics also report `max_gradient_kkt`, the maximum absolute gradient
-#' over the parameters not held at a bound, and `kkt_masked`, the names of the
-#' held parameters: those within `1e-8` of a bound with the gradient pointing
-#' out of the feasible region (positive at a lower bound, negative at an upper
-#' bound), where the optimum satisfies the Karush-Kuhn-Tucker conditions
-#' although the gradient is not zero. These are reported only: the check
-#' still passes or fails on `max_gradient`.
+#'
+#' **Convergence at bounds.** A parameter is held at a bound when it lies
+#' within a small tolerance of the bound (`1e-6` of the bound range, or
+#' `1e-8` of the bound's magnitude when the other bound is infinite) and its
+#' gradient points out of the feasible region (positive at a lower bound,
+#' negative at an upper bound). Such an optimum satisfies the
+#' Karush-Kuhn-Tucker conditions although the gradient is not zero, and, as
+#' SS3 does, the check accepts it: the gradient criterion uses
+#' `max_gradient_kkt`, the maximum absolute gradient over the parameters not
+#' held, and the positive-definite Hessian criterion uses the Hessian of those
+#' parameters, except those held with a gradient within `gradient_tolerance`
+#' (weakly active: their curvature is still tested). A parameter at a bound
+#' whose gradient points into the feasible region is not held, so its
+#' gradient still counts. Every other criterion decides as before. The
+#' metrics give `status` (`"converged"`, `"converged at bounds"` or `"check
+#' failed"`, from the check's result: a failed check reads `"check failed"`
+#' whichever criterion failed), `at_bounds` (a data frame of the
+#' held parameters: `parameter`, `value`, `bound`, `bound_value`, `gradient`),
+#' `kkt_masked` (their names), `max_gradient` (all parameters) and
+#' `positive_hessian_full` (the full Hessian). When the Hessian test that
+#' decides the check fails (or the estimability check cannot factorise the
+#' Hessian), the check also tests the BLAS library, since a faulty one gives
+#' wrong factorisations, and records the faults in `blas` (`character(0)`:
+#' none found; `NA`: the BLAS check itself failed); `blas` is absent when no
+#' test was needed, and a fault is named in a warning (the failure warning, or
+#' its own when the check passes). A factorisation that errors fails the test
+#' and is kept in `hessian_error`. When parameters are held, the check warns (class
+#' `opal_converged_at_bounds`) that Hessian-based uncertainty and
+#' estimability for them are unreliable, and [opal_mcmc()] warns that their
+#' posteriors are truncated by the bounds. As SS3 users do, fix such a
+#' parameter or change its bounds: widen them (`opal_update(x, bounds = ...)`)
+#' or fix it (map it to `NA`).
+#'
 #' Fit checks also warn when a zero likelihood lambda leaves an estimated
 #' parameter unidentified (for example `log_cpue_q` for an index with
 #' `lambdas$cpue = 0`), and list those cases in `metrics$lambda_identifiability`;
@@ -658,7 +781,25 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       hessian <- if (!length(object$env$random) && is.function(object$he)) {
         object$he(par)
       } else stats::optimHess(par, object$fn, object$gr)
-      positive <- .opal_hessian_pd(hessian)$positive
+      # Parameters held at a bound (#288): a constrained optimum. The gradient
+      # and the positive-definite Hessian are judged on the free parameters
+      # (second-order KKT conditions), as SS3 accepts convergence at bounds.
+      # Every held parameter is at a bound (reported, warned about). Only the
+      # strictly active ones (gradient above the tolerance: a clearly non-zero
+      # multiplier) leave the Hessian test; a weakly active one (gradient about
+      # zero) stays in it, so a flat parameter parked at a bound still faces it.
+      held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
+      active <- held & abs(as.vector(gradient)) > gradient_tolerance
+      # A factorisation that errors (a LAPACK failure in the eigen() fallback)
+      # fails the test and is recorded, so the probe below still runs (#284).
+      hessian_error <- NULL
+      hessian_positive <- function(h) tryCatch(.opal_hessian_pd(h)$positive, error = function(e) {
+        hessian_error <<- conditionMessage(e)
+        FALSE
+      })
+      positive_full <- hessian_positive(hessian)
+      positive <- if (!any(active)) positive_full else if (all(active)) TRUE else
+        hessian_positive(as.matrix(hessian)[!active, !active, drop = FALSE])
       report <- object$report(x$fit$last_par_best)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- tryCatch(check_estimability(object, hessian), error = identity)
@@ -667,15 +808,33 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       kkt <- .opal_kkt_gradient(par, gradient, x$bounds$lower, x$bounds$upper)
       metrics <- list(convergence = x$fit$opt$convergence,
         max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
-        kkt_masked = kkt$kkt_masked, positive_hessian = positive,
+        kkt_masked = kkt$kkt_masked,
+        at_bounds = .opal_at_bounds(par, gradient, x$bounds$lower, x$bounds$upper,
+                                    held, .opal_expand_parameter_names(names(par))),
+        positive_hessian = positive, positive_hessian_full = positive_full,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
         valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
+      # A Hessian that fails the test that decides the check, or an
+      # estimability check that cannot factorise it, may be a faulty BLAS
+      # library (#284): probed only then, not when a held parameter's block is
+      # left out of a passing check (#288).
+      if (!positive || (inherits(estimability, "error") &&
+          !grepl("gradients are high", conditionMessage(estimability), fixed = TRUE))) {
+        metrics$blas <- .opal_blas_check()
+      }
+      if (!is.null(hessian_error)) metrics$hessian_error <- hessian_error
       metrics$lambda_identifiability <- lambda_issues
       metrics$biology <- .opal_diagnose_report(x$data, x$fit$parameters, report,
         penalty_tolerance, catch_tolerance)
+      # Every other criterion decides as before.
       passes <- identical(as.integer(metrics$convergence), 0L) &&
-        is.finite(metrics$max_gradient) && metrics$max_gradient <= gradient_tolerance &&
+        is.finite(metrics$max_gradient) && is.finite(metrics$max_gradient_kkt) &&
+        metrics$max_gradient_kkt <= gradient_tolerance &&
         positive && metrics$inside_bounds && metrics$valid_population && metrics$biology$passes
+      # From the result: a failed check reads "check failed" whichever
+      # criterion failed (optimiser, bounds, population or biology).
+      metrics$status <- if (!isTRUE(passes)) "check failed" else
+        if (any(held)) "converged at bounds" else "converged"
     } else {
       if (!requireNamespace("posterior", quietly = TRUE)) {
         stop("Install the suggested posterior package to check MCMC.")
@@ -719,9 +878,29 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   record$payload_id <- .opal_obj_hash(record)
   x$validation[[scope]] <- record
   x <- .opal_obj_seal(x)
+  at_bounds <- record$metrics$at_bounds
+  if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
+    warning(.opal_at_bounds_warning(at_bounds, passed = record$passes))
+  }
+  # Faults found while the check passes (an estimability error): the check
+  # failing says so in its own warning below.
+  if (record$passes && .opal_blas_found(record$metrics$blas)) {
+    warning(.opal_blas_advice(record$metrics$blas, "the estimability check fail"),
+            call. = FALSE)
+  }
   if (!record$passes) {
     message <- paste0("The ", scope, " check failed; results are retained.",
-                      if (!is.null(record$error)) paste0(" ", record$error))
+                      if (!is.null(record$error)) paste0(" ", record$error),
+                      if (!is.null(record$metrics$hessian_error)) {
+                        paste0(" The Hessian test failed: ", record$metrics$hessian_error)
+                      },
+                      if (.opal_blas_found(record$metrics$blas)) {
+                        paste0("\n", .opal_blas_advice(record$metrics$blas,
+                                                       "the Hessian test fail"))
+                      } else if (anyNA(record$metrics$blas)) {
+                        paste0("\nThe BLAS check itself failed, so a faulty BLAS ",
+                               "library could not be ruled out.")
+                      })
     if (stop_on_failure) stop(message, call. = FALSE)
     warning(message, call. = FALSE)
   }
