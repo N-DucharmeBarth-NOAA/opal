@@ -364,6 +364,12 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' It is checked against the parameters and map once both are resolved.
 #' [opal_fit()] fits the phases in turn, with random effects in the last
 #' phase only; see its Details.
+#'
+#' Observed catch (`data$catch_obs_ysf`) that is NA, NaN or infinite (a logical
+#' array such as `array(NA, dim)` too) is rejected with an error of class
+#' `opal_data_catch_invalid` (id `data_catch_invalid`) naming the cells, with
+#' `year` and `season` as 1-based indices into the array. A negative value is
+#' accepted and treated as 0 by the model; see [opal_diagnose()].
 #' @family assessment workflow
 #' @export
 #' @examples
@@ -374,6 +380,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                      bounds = NULL, control = NULL, model = NULL,
                      makeadfun_args = list(), metadata = list(), phases = NULL) {
   data <- .opal_sanitize_tables(data)
+  .opal_validate_catch_observations(data)
   if (get_lambdas(data)$penalty < 1) {
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
   }
