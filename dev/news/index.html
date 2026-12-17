@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.1</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -48,6 +48,28 @@
 
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.2" id="opal-022">opal 0.2.2<a class="anchor" aria-label="anchor" href="#opal-022"></a></h2>
+<ul><li>2026/12/16: Maintenance release (bug fixes) on top of 0.2.1. There is no change to the scientific model contract: it stays <code>opal_model_contract_v6</code>, and fits saved with 0.2.0 or 0.2.1 read unchanged. The fixes below are from the “0.2.2 maintenance” milestone. No fitted values change; <code><a href="../reference/opal_check.html">opal_check()</a></code> now accepts fits that converged at a parameter bound (#288), and the start check of random-effect fits runs fewer times (#279).</li>
+</ul><div class="section level3">
+<h3 id="bug-fixes-0-2-2">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-2-2"></a></h3>
+<ul><li>On some CPUs, notably the Intel Xeon 6973P-C of some GitHub-hosted runners, the kernels Ubuntu 22.04’s OpenBLAS 0.3.20 selects give wrong results, which made the random-effect start check fail with a Newton dropout (#274). When the start check fails in the inner optimisation (also when retried), opal now checks the BLAS library and, if it is faulty, says so and names the remedy (e.g. <code>OPENBLAS_CORETYPE=Haswell</code>).</li>
+<li>A faulty BLAS library is now also diagnosed beyond the random-effect start check (#284). When <code><a href="../reference/opal_check.html">opal_check()</a></code>’s Hessian test fails, a Hessian cannot be inverted (<code><a href="../reference/get_cor_pairs.html">get_cor_pairs()</a></code>, the MVN projection), or a random-effect fit’s objective is not finite at attach, opal runs its BLAS check (under a second, only after the failure) and, if the library gives wrong results, names the faults and the remedy (<code>OPENBLAS_CORETYPE</code>, e.g. Haswell, or another BLAS library). <code><a href="../reference/opal_check.html">opal_check()</a></code> records the result in the fit metric <code>blas</code>.</li>
+<li>A random-effect fit runs the start check once: <code><a href="../reference/opal_fit.html">opal_fit()</a></code> no longer repeats it on the optimiser and attach runtimes (a first fit: 3 before, now 1; <code><a href="../reference/opal_profile.html">opal_profile()</a></code> with two values, e.g. 6 before, now 2), and <code><a href="../reference/opal_jitter.html">opal_jitter()</a></code> on a fitted object no longer evaluates the start (#279). Fits are unchanged.</li>
+<li>
+<code><a href="../reference/opal_io.html">opal_read()</a></code> of a file with an unsupported <code>makeadfun_args</code> value names how to recover its configuration (#279).</li>
+<li>opal’s runtime cache keeps at most <code>getOption("opal.runtime_cache_size", 4)</code> RTMB runtimes and drops the least recently used first. It kept every runtime before, which in a long random-effect session could take several GB (#270). A dropped runtime is rebuilt from the same object when needed. New <code><a href="../reference/opal_clear_cache.html">opal_clear_cache()</a></code> drops them all.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="behaviour-changes-0-2-2">Behaviour changes<a class="anchor" aria-label="anchor" href="#behaviour-changes-0-2-2"></a></h3>
+<ul><li>
+<code><a href="../reference/opal_check.html">opal_check()</a></code> accepts a fit that converged at a parameter bound, as SS3 does (#288): a parameter within a small tolerance of a bound (<code>1e-6</code> of the bound range, or <code>1e-8</code> of the bound’s magnitude when the other bound is infinite) with the gradient pointing out of the bounds is held. The gradient criterion uses the other parameters (<code>max_gradient_kkt</code>), and the positive-definite Hessian test leaves out the held parameters whose gradient exceeds <code>gradient_tolerance</code>. The check warns (class <code>opal_converged_at_bounds</code>) and names them, <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows them, and <code><a href="../reference/opal_mcmc.html">opal_mcmc()</a></code> warns that their posteriors are truncated. Fix such parameters or change their bounds. New fit metrics <code>status</code> (<code>"converged"</code>, <code>"converged at bounds"</code> or <code>"check failed"</code>, from the check’s result), <code>at_bounds</code> and <code>positive_hessian_full</code>; <code><a href="../reference/opal_profile.html">opal_profile()</a></code> judges conditional fits the same way (new column <code>max_gradient_kkt</code>). <code>positive_hessian</code> is now the result of the Hessian test that decides the check (as above, without the held parameters whose gradient exceeds <code>gradient_tolerance</code>); the full Hessian’s result is <code>positive_hessian_full</code>. <code><a href="../reference/opal_compare.html">opal_compare()</a></code> and <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> still show <code>max_gradient</code> over all parameters, so a fit that converged at bounds can show a large <code>max_gradient</code> with <code>check_passed</code> TRUE. Fit checks stored by an earlier version keep their result; run <code><a href="../reference/opal_check.html">opal_check()</a></code> again to apply this rule.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="documentation-and-ci-0-2-2">Documentation and CI<a class="anchor" aria-label="anchor" href="#documentation-and-ci-0-2-2"></a></h3>
+<ul><li>opal’s CI setup (<code>setup-opal-env</code>) checks the runner’s BLAS library and, where OpenBLAS gives wrong results, sets <code>OPENBLAS_CORETYPE=Haswell</code> for the later steps (#274).</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.1" id="opal-021">opal 0.2.1<a class="anchor" aria-label="anchor" href="#opal-021"></a></h2>
 <ul><li>2026/12/13: Maintenance release (bug fixes) on top of 0.2.0. There is no change to the scientific model contract: it stays <code>opal_model_contract_v6</code>, and fits saved with 0.2.0 read unchanged. The fixes below are from the “0.2.1 maintenance” milestone. Two of them change numbers or results in the cases described: the default <code>log_SD1</code> and <code>log_SD2</code> for cessation growth with SD-linear variability (#222), and the reports, plots and MCMC start of an unfitted random-effect object (#232).</li>

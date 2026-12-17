@@ -74,7 +74,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.1.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.2.
 opal_catchability(assessment)
 #>   index fishery rows log_q_centred   centre            q
 #> 1     1       1   75   0.001766851 7.943353 0.0003556419
