@@ -123,6 +123,10 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
 # recover its configuration (#279, #328). `source` is the code that reads the
 # stored object back from `file`.
 .opal_read_check_args <- function(x, source) {
+  # Only a list is checked, its names first (as the object's own validation
+  # does), so a malformed value keeps the usual error (#328).
+  if (!is.list(x$makeadfun_args)) return(invisible(NULL))
+  .opal_validate_named_list(x$makeadfun_args, "makeadfun_args")
   .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(supplied, resolved,
                                                                  unsupported) {
     # Abbreviated names are renamed to their full argument names first:
@@ -145,6 +149,13 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
     # object; the default bounds are rebuilt instead (#328).
     layout <- any(resolved[drop] %in% c("profile", "integrate")) &&
       !is.null(x$bounds)
+    # A legacy fit built with intern or integrate and random effects stored
+    # `parameters` from parList() of the altered layout: the blocks after the
+    # random one are shifted and padded with NA, so they are not offered; the
+    # user supplies their own starting `parameters` (#328).
+    unreliable <- inherits(x, "opal_fit") &&
+      (anyNA(unlist(x$parameters, use.names = FALSE)) ||
+         (any(resolved[drop] %in% c("intern", "integrate")) && length(x$random) > 0L))
     paste0("The file cannot be read with opal_read(); recover its ",
            "configuration with readRDS(), drop ",
            if (length(drop) > 1L) "the entries" else "the entry",
@@ -152,16 +163,23 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
            if (layout) paste0(" (its stored bounds belong to the altered layout, so the ",
                               "example leaves them out and the default bounds apply; ",
                               "reapply custom bounds with opal_update())"),
+           if (unreliable) paste0(
+             "; the parameters stored by such a fit are unreliable (the altered layout ",
+             "shifted them), so the example takes your own starting `parameters` (a list, ",
+             "such as get_parameters() or the one that made the fit) instead of ",
+             "`y$parameters`"),
            ", e.g. ",
            "`y <- ", source, "; args <- y$makeadfun_args; ",
            "m <- y$configuration$model; ",
-           "bundled <- c(\"opal_baseline\", \"baseline\", \"opal\", \"opakapaka\", ",
-           "\"opaka\", \"wcpo_bet\", \"bet\"); ", rename,
+           "bundled <- c(", paste(quote(names(.opal_bundled_model_aliases())), collapse = ", "),
+           "); ", rename,
            paste0("args[[", quote(if (is.null(rename)) supplied[drop] else resolved[drop]),
                   "]] <- NULL; ", collapse = ""),
-           "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
+           "x <- opal_obj(y$data, ", if (unreliable) "parameters" else "y$parameters",
+           ", y$map, random = y$random, ",
            if (!layout) "bounds = y$bounds, ", "control = y$control, ",
-           "model = if (is.character(m) && length(m) == 1L && m %in% bundled) m, ",
+           "model = if (is.character(m) && length(m) == 1L && !is.na(m) && ",
+           "tolower(gsub(\"-\", \"_\", m, fixed = TRUE)) %in% bundled) m, ",
            "makeadfun_args = args, ",
            "metadata = y$provenance$metadata, phases = y$phases)`.")
   })

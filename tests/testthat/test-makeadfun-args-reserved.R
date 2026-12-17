@@ -227,3 +227,136 @@ test_that("opal_read() advice reaches legacy fits and builds for altered layouts
   expect_false(grepl("bounds = y$bounds", message, fixed = TRUE))
   expect_s3_class(opal_build(recover(message)), "opal_obj")
 })
+
+# A legacy opal_fit as an earlier version made it with `intern` or `integrate`
+# and random effects: MakeADFun() really built `obj` that way, and the stored
+# `parameters` are parList() of its altered layout (#328).
+legacy_random_fit <- function(arg) {
+  base <- small_opal_object(FALSE)
+  d <- base$data
+  p <- base$parameters
+  m <- base$map
+  m$log_cpue_q <- NULL
+  m$rdev_y <- NULL
+  extra <- switch(arg, intern = list(intern = TRUE),
+                  integrate = list(integrate = list(log_cpue_q = list(method = "laplace"))))
+  obj <- do.call(RTMB::MakeADFun, c(list(cmb(opal_model, d), p, map = m, random = "log_cpue_q",
+                                         silent = TRUE), extra))
+  opt <- list(par = obj$par, objective = obj$fn(obj$par), convergence = 0L, message = "")
+  # opal_fit() now refuses the argument, so the record is made without it.
+  fit <- opal_fit(data = d, obj = obj, opt = opt,
+                  bounds = list(lower = stats::setNames(rep(-Inf, length(obj$par)), names(obj$par)),
+                                upper = stats::setNames(rep(Inf, length(obj$par)), names(obj$par))))
+  fit$makeadfun_args <- extra
+  fit$runtime_id <- opal:::.opal_fit_runtime_id(fit)
+  list(fit = fit, parameters = p)
+}
+
+test_that("a legacy fit with random effects and intern/integrate is not advised to reuse its parameters (#328)", {
+  for (arg in c("intern", "integrate")) {
+    legacy <- legacy_random_fit(arg)
+    stored <- legacy$fit$parameters
+    # The fixture is the damage the review found: the block after log_cpue_q
+    # is shifted and padded with NA.
+    expect_true(anyNA(unlist(stored)), info = arg)
+    expect_false(identical(stored$log_cpue_q, legacy$parameters$log_cpue_q) &&
+                   identical(stored$rdev_y, legacy$parameters$rdev_y), info = arg)
+    path <- tempfile(fileext = ".rds")
+    saveRDS(legacy$fit, path)
+    message <- conditionMessage(expect_error(opal_read(path), paste0("cannot set ", arg)))
+    expect_match(message, "parameters stored by such a fit are unreliable", fixed = TRUE, info = arg)
+    # The printed example, verbatim, with the user's own `parameters`.
+    code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+    expect_false(identical(code, message), info = arg)
+    expect_false(grepl("y$parameters", code, fixed = TRUE), info = arg)
+    env <- new.env()
+    env$file <- path
+    env$parameters <- legacy$parameters
+    eval(parse(text = code), envir = env)
+    expect_s3_class(env$x, "opal_obj")
+    expect_s3_class(opal_build(env$x), "opal_obj")
+    expect_identical(env$x$random, "log_cpue_q", info = arg)
+    expect_length(env$x$makeadfun_args, 0L)
+    # The stored parameters cannot build it, which is why they are not offered.
+    broken <- env
+    broken$parameters <- stored
+    expect_error(eval(parse(text = code), envir = broken), "NA")
+    unlink(path)
+  }
+  # A legacy fit without random effects keeps y$parameters.
+  fit <- make_opal_fit_fixture()
+  fit$makeadfun_args <- list(intern = TRUE)
+  fit$runtime_id <- opal:::.opal_fit_runtime_id(fit)
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path), add = TRUE)
+  saveRDS(fit, path)
+  message <- conditionMessage(expect_error(opal_read(path), "cannot set intern"))
+  expect_match(message, "opal_obj(y$data, y$parameters,", fixed = TRUE)
+  expect_false(grepl("unreliable", message, fixed = TRUE))
+})
+
+test_that("the example keeps `model` when opal_obj() accepts it as a bundled alias (#328)", {
+  write_old <- function(x, args, file) {
+    y <- unclass(x)
+    y$makeadfun_args <- args
+    y$identity <- opal:::.opal_obj_identity(y)
+    y <- structure(y, class = class(x))
+    saveRDS(list(format = "opal_obj", version = 1L, object = y,
+                 checksum = opal:::.opal_obj_hash(y)), file)
+  }
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  # Every alias, as .resolve_bundled_model() reads it (case, "-" for "_").
+  for (alias in c("opal-baseline", "Baseline", "OPAKA", "Opal_Baseline", "bet", "WCPO-BET")) {
+    x <- opal_obj(get_data("baseline"), model = "baseline")
+    x$configuration$model <- alias
+    write_old(x, list(intern = TRUE), file)
+    message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
+    code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+    env <- new.env()
+    env$file <- file
+    # Not rebuilt here (the model name is not the data's): only what the
+    # example passes to opal_obj().
+    env$opal_obj <- function(..., model) model
+    eval(parse(text = code), envir = env)
+    expect_identical(env$x, alias, info = alias)
+  }
+  # Unknown, NA and longer labels are left out.
+  for (label in list("nonsense", NA_character_, c("baseline", "opaka"), 1L)) {
+    x <- opal_obj(get_data("baseline"), model = "baseline")
+    x$configuration$model <- label
+    write_old(x, list(intern = TRUE), file)
+    message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
+    code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+    env <- new.env()
+    env$file <- file
+    env$opal_obj <- function(..., model) model
+    eval(parse(text = code), envir = env)
+    expect_null(env$x)
+  }
+  # The alias list the example embeds is the resolver's own.
+  expect_identical(names(opal:::.opal_bundled_model_aliases()),
+                   c("opal_baseline", "baseline", "opal", "opakapaka", "opaka",
+                     "wcpo_bet", "bet"))
+  for (alias in names(opal:::.opal_bundled_model_aliases())) {
+    expect_identical(opal:::.resolve_bundled_model(model = alias),
+                     opal:::.opal_bundled_model_aliases()[[alias]])
+  }
+})
+
+test_that("opal_read() validates makeadfun_args names of a legacy fit before advising (#328)", {
+  fit <- make_opal_fit_fixture()
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path), add = TRUE)
+  fit$makeadfun_args <- list(TRUE, intern = TRUE)
+  saveRDS(fit, path)
+  expect_error(opal_read(path), "non-empty, unique names")
+  fit$makeadfun_args <- list(intern = TRUE, intern = FALSE)
+  saveRDS(fit, path)
+  expect_error(opal_read(path), "non-empty, unique names")
+  # A value that is not a list is left to the later validation.
+  fit$makeadfun_args <- "intern"
+  saveRDS(fit, path)
+  expect_error(opal_read(path), "makeadfun_args")
+  expect_false(inherits(try(opal_read(path), silent = TRUE), "opal_obj"))
+})

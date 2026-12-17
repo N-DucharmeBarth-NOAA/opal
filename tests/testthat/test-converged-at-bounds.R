@@ -202,6 +202,16 @@ test_that("long lists of parameters at bounds are shortened in messages (#288 re
   message <- conditionMessage(opal:::.opal_at_bounds_warning(at_bounds))
   expect_match(message, "p[1] at its upper bound (1), p[2]", fixed = TRUE)
   expect_match(message, "and 2 more (see metrics$at_bounds)", fixed = TRUE)
+  # Without a fit check that holds the list, the pointer is left out (#328).
+  message <- conditionMessage(opal:::.opal_at_bounds_warning(at_bounds, context = "posterior",
+                                                             listed = FALSE))
+  expect_match(message, "The fitted point has parameters at bounds: p[1] at its upper bound (1)",
+               fixed = TRUE)
+  expect_match(message, "and 2 more.", fixed = TRUE)
+  expect_false(grepl("metrics$at_bounds", message, fixed = TRUE))
+  message <- conditionMessage(opal:::.opal_at_bounds_warning(at_bounds, context = "posterior"))
+  expect_match(message, "The fit check lists parameters at bounds: p[1]", fixed = TRUE)
+  expect_match(message, "and 2 more (see metrics$at_bounds)", fixed = TRUE)
 })
 
 test_that("opal_profile() judges conditional fits on the free parameters (#288 review)", {
@@ -286,8 +296,7 @@ test_that("the posterior warning does not cite a fit check that does not exist (
   fits <- quickstart_fits()
   expect_null(fits$at_bound$validation$fit)
   w <- testthat::capture_warnings(
-    opal_mcmc(fits$at_bound, sampler = mock_opal_sampler, check = FALSE),
-    )
+    opal_mcmc(fits$at_bound, sampler = mock_opal_sampler, check = FALSE))
   w <- grep("posterior", w, value = TRUE)
   expect_length(w, 1L)
   expect_match(w, "The fitted point has parameters at bounds: log_B0", fixed = TRUE)
@@ -299,6 +308,27 @@ test_that("the posterior warning does not cite a fit check that does not exist (
     opal_mcmc(checked, sampler = mock_opal_sampler, check = FALSE))
   expect_match(grep("posterior", w, value = TRUE), "The fit check lists parameters at bounds",
                fixed = TRUE)
+  # A stale fit check (the fit changed since) and one that errored hold no list
+  # to point to (#328).
+  posterior_warning <- function(x) {
+    w <- testthat::capture_warnings(
+      opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE))
+    grep("posterior", w, value = TRUE)
+  }
+  stale <- checked
+  stale$validation$fit$identity <- "stale"
+  expect_false(opal:::.opal_validation_current(stale, "fit"))
+  w <- posterior_warning(stale)
+  expect_match(w, "The fitted point has parameters at bounds: log_B0", fixed = TRUE)
+  expect_false(grepl("metrics$at_bounds", w, fixed = TRUE))
+  errored <- testthat::with_mocked_bindings(
+    suppressWarnings(opal_check(fits$at_bound)),
+    .opal_kkt_held = function(...) stop("mocked gradient failure"), .package = "opal")
+  expect_identical(errored$validation$fit$error, "mocked gradient failure")
+  expect_true(opal:::.opal_validation_current(errored, "fit"))
+  w <- posterior_warning(errored)
+  expect_match(w, "The fitted point has parameters at bounds: log_B0", fixed = TRUE)
+  expect_false(grepl("fit check", w, fixed = TRUE))
   # The warning comes after the argument checks: an invalid setting errors first.
   warned <- FALSE
   expect_error(withCallingHandlers(
@@ -312,7 +342,6 @@ test_that("the posterior warning does not cite a fit check that does not exist (
 })
 
 test_that("a full-Hessian error does not describe a reduced-Hessian test that passes (#328)", {
-  skip_if_not_installed("posterior")
   fits <- quickstart_fits()
   x <- fits$at_bound
   n_par <- length(x$fit$opt$par)

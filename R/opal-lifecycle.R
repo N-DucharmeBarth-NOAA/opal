@@ -852,7 +852,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         metrics$max_gradient_kkt <= gradient_tolerance &&
         positive && metrics$inside_bounds && metrics$valid_population && metrics$biology$passes
       # From the result: a failed check reads "check failed" whichever
-      # criterion failed (optimiser, bounds, population or biology).
+      # criterion failed (optimiser, gradient, Hessian, estimability, bounds,
+      # population or biology).
       metrics$status <- if (!isTRUE(passes)) "check failed" else
         if (any(held)) "converged at bounds" else "converged"
     } else {

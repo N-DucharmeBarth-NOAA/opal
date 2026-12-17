@@ -223,3 +223,16 @@ test_that("a fit check that catches an evaluation error has the status check fai
   expect_identical(record$error, "mocked gradient failure")
   expect_identical(record$metrics$status, "check failed")
 })
+
+test_that("an errored MCMC check keeps its metrics empty; only a fit check reads check failed (#328)", {
+  skip_if_not_installed("posterior")
+  x <- opal_fit(small_opal_object(FALSE), check = FALSE)
+  sampled <- opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE)
+  local_mocked_bindings(.opal_check_draws = function(...) stop("mocked draws failure"),
+                        .package = "opal")
+  expect_warning(failed <- opal_check(sampled, scope = "mcmc"), "The mcmc check failed")
+  record <- failed$validation$mcmc
+  expect_false(record$passes)
+  expect_identical(record$error, "mocked draws failure")
+  expect_identical(record$metrics, list())
+})
