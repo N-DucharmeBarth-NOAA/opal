@@ -583,6 +583,10 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     result <<- run()
     invisible(result)
   }
+  # The allocation probe of an R-side case costs several times its run (it
+  # profiles gigabytes for io_yft_setup), so the PR timing A/B skips it: the
+  # memory job gates allocation against the baseline.
+  memory <- !(benchmark_is_r_side(case) && identical(Sys.getenv("OPAL_BENCHMARK_LAYER"), "timing-ab"))
   adapter_trace <- if (grepl("_setup$", case)) benchmark_trace_adapter()
   # The allocation probe already warms long fits and tape construction.
   if (!grepl("_(makeadfun|fit|fit_evals)$", case)) measured_run()
@@ -603,7 +607,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     }
     measured <- bench::mark(measured_run(), iterations = fixed_iterations,
                             min_iterations = max(20L, iterations), min_time = 1,
-                            check = FALSE, filter_gc = TRUE, memory = TRUE)
+                            check = FALSE, filter_gc = TRUE, memory = memory)
   }
   if (!is.null(adapter_trace)) adapter_trace$stop()
   peak <- benchmark_hwm()
@@ -611,7 +615,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
   obj <- state$obj
   if (grepl("_makeadfun$", case)) obj <- result
   values <- c(median_seconds = as.numeric(measured$median),
-              mem_alloc_bytes = as.numeric(measured$mem_alloc),
+              mem_alloc_bytes = if (memory) as.numeric(measured$mem_alloc) else NA_real_,
               structural_bytes = as.numeric(utils::object.size(result)),
               peak_rss_bytes = peak)
   if (grepl("_setup$", case)) {

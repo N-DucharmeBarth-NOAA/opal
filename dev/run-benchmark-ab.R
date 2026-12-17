@@ -104,8 +104,10 @@ benchmark_ab_main <- function() {
       base <- x$value[x$version == "base"]
       head <- x$value[x$version == "head"]
       # The setup split is reported, never gated, and is NA on a BASE without
-      # the internal adapter.
-      if (metric %in% benchmark_split_metrics() && anyNA(c(base, head))) next
+      # the internal adapter. R-side cases skip the allocation probe here (the
+      # memory job measures it), so their allocation is NA.
+      if (anyNA(c(base, head)) && (metric %in% benchmark_split_metrics() ||
+                                   (benchmark_is_r_side(case) && metric == "mem_alloc_bytes"))) next
       if (metric == "median_seconds") {
         ci <- benchmark_ratio_ci(base, head)
         pass <- ci[["lower"]] <= 1 + tolerance
