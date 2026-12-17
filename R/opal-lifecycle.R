@@ -885,6 +885,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
     warning(.opal_at_bounds_warning(at_bounds, passed = record$passes))
   }
+  # Negative observed catch (fished as zero) warns, whatever the check decides.
+  catch_warning <- record$metrics$biology$warnings
+  if (length(catch_warning)) warning(catch_warning, call. = FALSE)
   # Faults found while the check passes (an estimability error): the check
   # failing says so in its own warning below.
   if (record$passes && .opal_blas_found(record$metrics$blas)) {

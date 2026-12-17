@@ -16,11 +16,19 @@
 #' @param x A configured or fitted `opal_obj`.
 #' @param penalty_tolerance Maximum allowed positive continuation penalty.
 #' @param catch_tolerance Maximum catch error divided by `pmax(1, observed)`.
-#' @return A list with `passes`, named logical `checks`, and numerical `metrics`.
+#' @return A list with `passes`, named logical `checks`, numerical `metrics`,
+#'   `warnings` (character; items that do not fail the check) and `invalid_catch`
+#'   (a data frame of the invalid observed catch cells).
 #' @details Zero abundance is allowed, but unfished spawning output must be
 #'   positive. Catch is conditioned on, so its difference is a reconstruction
 #'   check, not an observation residual. Checks use the reported, draw-specific
 #'   biology. They do not assess identifiability or scientific model adequacy.
+#'
+#'   Invalid observed catch is reported by cell (`invalid_catch`: fleet, year,
+#'   season, step, value). A negative value (such as MFCL's missing-catch code
+#'   `-1`) is fished as zero by the model, so it only warns; NA, NaN and Inf
+#'   cannot be evaluated and fail `catch_observations_valid`.
+#'   `max_relative_catch_error` uses the valid cells only.
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
@@ -53,17 +61,63 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
       valid(report$spawning_biomass0_y, TRUE),
     harvest = valid(report$hrate_ysa) && all(report$hrate_ysa <= 1),
     depletion = valid(report$static_depletion_y) && valid(report$dynamic_depletion_y))
+  issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
+  checks <- c(checks, catch_observations_valid = !any(issues$kind == "non-finite"))
+  # Catch reconstruction is judged on the valid observed cells only (finite and
+  # non-negative), so one invalid cell is reported by name above and does not
+  # turn the maximum error into Inf. Without a valid cell it stays Inf.
   catch_error <- Inf
-  if (identical(dim(report$catch_pred_ysf), dim(data$catch_obs_ysf)) &&
-      valid(report$catch_pred_ysf) && valid(data$catch_obs_ysf)) {
-    catch_error <- max(abs(report$catch_pred_ysf - data$catch_obs_ysf) /
-                         pmax(1, data$catch_obs_ysf))
+  obs <- data$catch_obs_ysf
+  if (is.numeric(obs) && identical(dim(report$catch_pred_ysf), dim(obs))) {
+    ok <- is.finite(obs) & obs >= 0
+    if (any(ok) && valid(report$catch_pred_ysf[ok])) {
+      catch_error <- max(abs(report$catch_pred_ysf[ok] - obs[ok]) / pmax(1, obs[ok]))
+    }
   }
   checks <- c(checks, catch_reconstruction = is.finite(catch_error) && catch_error <= catch_tolerance)
-  list(passes = all(checks), checks = checks, metrics = list(
+  # Negative observed catch does not fail the check: the engine removes catch
+  # only where it is > 0, so it is fished as zero. It is reported as a warning.
+  list(passes = all(checks), checks = checks,
+    warnings = .opal_catch_observation_warning(issues),
+    invalid_catch = issues, metrics = list(
     initial_penalty = report$lp_init_penalty, total_penalty = report$lp_penalty,
     max_harvest = if (valid(report$hrate_ysa)) max(report$hrate_ysa) else NA_real_,
     max_relative_catch_error = catch_error))
+}
+
+# Invalid cells of the observed catch array (year x season x fleet): negative,
+# NA, NaN or infinite. `step` counts seasons from the start, as the engine
+# loops over them. The engine (R/dynamics.R) removes catch only where
+# `catch_obs_ysf > 0`: a negative value is fished as zero, but NA and NaN stop
+# the evaluation ("missing value where TRUE/FALSE needed") and Inf makes the
+# objective non-finite, so only negative values are "negative"; the rest are
+# "non-finite" and fail `catch_observations_valid`.
+.opal_catch_observation_issues <- function(catch_obs_ysf) {
+  empty <- data.frame(fleet = integer(), year = integer(), season = integer(),
+                      step = integer(), value = numeric(), kind = character())
+  if (!is.numeric(catch_obs_ysf) || length(dim(catch_obs_ysf)) != 3L) return(empty)
+  bad <- which(!is.finite(catch_obs_ysf) | catch_obs_ysf < 0, arr.ind = TRUE)
+  if (!nrow(bad)) return(empty)
+  value <- catch_obs_ysf[bad]
+  out <- data.frame(fleet = bad[, 3L], year = bad[, 1L], season = bad[, 2L],
+    step = (bad[, 1L] - 1L) * dim(catch_obs_ysf)[2L] + bad[, 2L], value = value,
+    kind = ifelse(is.finite(value), "negative", "non-finite"))
+  out[order(out$fleet, out$step), , drop = FALSE]
+}
+
+# Warning text for negative observed catch (the cells the engine fishes as
+# zero); character(0) when there is none.
+.opal_catch_observation_warning <- function(issues) {
+  negative <- issues[issues$kind == "negative", , drop = FALSE]
+  if (!nrow(negative)) return(character())
+  shown <- utils::head(negative, 10L)
+  cells <- sprintf("fleet %d, step %d (year %d, season %d): %s", shown$fleet,
+                   shown$step, shown$year, shown$season, format(shown$value))
+  paste0("Observed catch is negative in ", nrow(negative), " cell(s): ",
+    paste(cells, collapse = "; "), if (nrow(negative) > nrow(shown)) "; ..." else "", ". ",
+    if (any(negative$value == -1)) "-1 is MFCL's missing-catch code. " else "",
+    "The model fishes a negative catch as zero (catch is removed only where it is > 0); ",
+    "set these cells to 0.")
 }
 
 # All posterior consumers share one draw order and require sampled latent states.
@@ -107,6 +161,10 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   }
   failed <- do.call(rbind, failures)
   if (is.null(failed)) failed <- cbind(context$ids[FALSE, ], reason = character())
+  # The data do not change between draws: warnings come from the data once.
+  issues <- .opal_catch_observation_issues(x$data$catch_obs_ysf)
   list(passes = nrow(failed) == 0L, checked = nrow(context$values), failures = failed,
-       scope = "all retained joint draws")
+       scope = "all retained joint draws",
+       warnings = .opal_catch_observation_warning(issues),
+       invalid_catch = issues)
 }

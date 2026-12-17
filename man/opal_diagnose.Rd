@@ -14,7 +14,9 @@ opal_diagnose(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-06)
 \item{catch_tolerance}{Maximum catch error divided by \code{pmax(1, observed)}.}
 }
 \value{
-A list with \code{passes}, named logical \code{checks}, and numerical \code{metrics}.
+A list with \code{passes}, named logical \code{checks}, numerical \code{metrics},
+\code{warnings} (character; items that do not fail the check) and \code{invalid_catch}
+(a data frame of the invalid observed catch cells).
 }
 \description{
 Checks the initial-equilibrium and harvest penalties, population states,
@@ -26,6 +28,12 @@ Zero abundance is allowed, but unfished spawning output must be
 positive. Catch is conditioned on, so its difference is a reconstruction
 check, not an observation residual. Checks use the reported, draw-specific
 biology. They do not assess identifiability or scientific model adequacy.
+
+Invalid observed catch is reported by cell (\code{invalid_catch}: fleet, year,
+season, step, value). A negative value (such as MFCL's missing-catch code
+\code{-1}) is fished as zero by the model, so it only warns; NA, NaN and Inf
+cannot be evaluated and fail \code{catch_observations_valid}.
+\code{max_relative_catch_error} uses the valid cells only.
 }
 \seealso{
 Other assessment diagnostics:
