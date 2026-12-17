@@ -806,9 +806,7 @@ opal_build <- function(x, silent = TRUE) {
   # (21 selectivity slots estimated; SC22 bounds), whatever the origin of the
   # parameters, as long as they have the bundled layout. Each is decided
   # separately, and anything supplied wins.
-  baseline_model <- !is.null(x$configuration$model) &&
-    identical(.opal_stored_model(x$configuration$model), "opal_baseline") &&
-    .opal_has_baseline_shape(x$parameters)
+  baseline_model <- .opal_baseline_model_p(x$configuration$model, x$parameters)
   if (is.null(x$map)) {
     x$map <- if (baseline_model) .load_bundled_object("opal_baseline_map") else
       get_map(x$parameters)

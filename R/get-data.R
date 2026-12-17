@@ -144,6 +144,13 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
     identical(lapply(parameters, dim), lapply(bundled, dim))
 }
 
+# Whether a (stored) `model` label and the parameters make the bundled baseline
+# model: the label names it and the parameters have its layout.
+.opal_baseline_model_p <- function(model, parameters) {
+  !is.null(model) && identical(.opal_stored_model(model), "opal_baseline") &&
+    .opal_has_baseline_shape(parameters)
+}
+
 # A map block as integer codes and levels, whatever its dims; a missing entry
 # estimates every element (factor(seq_along(...))).
 .opal_canonical_map <- function(map, parameters) {

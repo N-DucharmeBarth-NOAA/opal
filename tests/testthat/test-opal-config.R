@@ -98,8 +98,11 @@ test_that("an opal_config round-trips through opal_config() unchanged", {
 test_that("calendars for annual, half-yearly and quarterly steps on the bundled data", {
   # Opakapaka: annual steps from 1949; quarterly-step models from 1952.
   opaka <- suppressMessages(do.call(opal_data, legacy_observation_tables(opaka_data, 1949, 1)))
+  # The quarterly-from-1952 model is wcpo_bet (the raw bigeye input: the same catch and
+  # index timing as opal_baseline, without its compositions, which only slowed the
+  # opal_data() build); Opakapaka keeps the compositions in this loop.
   base <- suppressMessages(do.call(opal_data, legacy_observation_tables(
-    opal_baseline_data, 1952, 4)))
+    wcpo_bet_data, 1952, 4)))
   for (dt in c(1, 1 / 2, 1 / 4)) {
     cfg <- quiet_config(opaka, dt = dt, catch_method = "harvest_rate")
     per_year <- round(1 / dt)
