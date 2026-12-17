@@ -1329,7 +1329,7 @@ init_from(cfg, fit)
   `messages`, `engine`) that `opal_obj()` accepts:
   `opal_obj(setup, control = , makeadfun_args = , metadata = )` (gap A10).
   The model's data, parameters, map, random effects, bounds and phases come
-  from the setup, and giving any of them, or a bundled `model`, as well is
+  from the setup, and giving any of them, or any `model`, as well is
   `setup_argument`; the
   fit options stay arguments, and `opal_obj()`'s 0.2.0 form is unchanged.
   The checks read one form registry (`R/opal-forms.R`: per quantity and

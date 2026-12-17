@@ -40,7 +40,7 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
     stop("`include_parameters` must be a single logical value.", call. = FALSE)
   }
 
-  model <- .resolve_bundled_model(model = model)
+  model <- .resolve_bundled_model(model = model, fn = "get_data")
   data <- .load_bundled_data(model)
 
   if (isTRUE(include_parameters)) {
@@ -50,7 +50,10 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
   data
 }
 
-.resolve_bundled_model <- function(model = NULL, data = NULL) {
+.resolve_bundled_model <- function(model = NULL, data = NULL, fn = NULL) {
+  bad_model <- function() .opal_abort("fn_option", paste0(
+    if (!is.null(fn)) paste0(fn, "(): "),
+    "`model` must be one of: opal_baseline, opakapaka, wcpo_bet."))
   aliases <- c(
     opal_baseline = "opal_baseline",
     baseline = "opal_baseline",
@@ -66,14 +69,11 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
       model <- match.arg(model, choices = c("opal_baseline", "opakapaka", "wcpo_bet"))
     }
     if (!is.character(model) || !length(model) || is.na(model[[1L]])) {
-      stop("`model` must be one of: opal_baseline, opakapaka, wcpo_bet.", call. = FALSE)
+      bad_model()
     }
     model <- tolower(gsub("-", "_", as.character(model[[1L]]), fixed = TRUE))
     if (!model %in% names(aliases)) {
-      stop(
-        "`model` must be one of: opal_baseline, opakapaka, wcpo_bet.",
-        call. = FALSE
-      )
+      bad_model()
     }
     return(unname(aliases[[model]]))
   }
@@ -127,6 +127,13 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
   env <- new.env(parent = emptyenv())
   utils::data(list = object, package = "opal", envir = env)
   env[[object]]
+}
+
+# The bundled model a stored `model` label names, or NA: an object saved by an
+# earlier version may carry any label (opal_obj() now validates new ones), and an
+# unknown label means "not the bundled baseline" (generic map and bounds).
+.opal_stored_model <- function(model) {
+  tryCatch(.resolve_bundled_model(model = model), error = function(e) NA_character_)
 }
 
 # Whether a parameter list has the layout of opal_baseline_parameters.

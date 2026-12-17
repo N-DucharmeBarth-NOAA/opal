@@ -57,7 +57,7 @@ get_parameters <- function(data = NULL, model = NULL) {
     data <- NULL
   }
 
-  model <- .resolve_bundled_model(model = model, data = data)
+  model <- .resolve_bundled_model(model = model, data = data, fn = "get_parameters")
   parameters <- .load_bundled_parameters(model)
   if (length(data$k_mult_ages)) {
     parameters$log_k_mult <- rep(0, length(data$k_mult_ages))

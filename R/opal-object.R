@@ -404,7 +404,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
   # model.
-  if (!is.null(model)) .resolve_bundled_model(model = model)
+  if (!is.null(model)) .resolve_bundled_model(model = model, fn = "opal_obj")
   data <- .opal_sanitize_tables(data)
   if (get_lambdas(data)$penalty < 1) {
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
@@ -807,7 +807,7 @@ opal_build <- function(x, silent = TRUE) {
   # parameters, as long as they have the bundled layout. Each is decided
   # separately, and anything supplied wins.
   baseline_model <- !is.null(x$configuration$model) &&
-    identical(.resolve_bundled_model(model = x$configuration$model), "opal_baseline") &&
+    identical(.opal_stored_model(x$configuration$model), "opal_baseline") &&
     .opal_has_baseline_shape(x$parameters)
   if (is.null(x$map)) {
     x$map <- if (baseline_model) .load_bundled_object("opal_baseline_map") else

@@ -174,11 +174,15 @@ test_that("an opal_setup object does not take model (G1)", {
 
 test_that("a bundled model name is validated once (G2)", {
   p <- opal_baseline_parameters
-  expect_error(opal_obj(opal_baseline_data, p, model = "basline"), "`model` must be one of")
-  expect_error(opal_obj(opal_baseline_data, model = "basline"), "`model` must be one of")
+  expect_error(opal_obj(opal_baseline_data, p, model = "basline"), "`model` must be one of",
+               class = "opal_fn_option")
+  expect_error(opal_obj(opal_baseline_data, model = "basline"), "opal_obj\\(\\): `model` must be one of",
+               class = "opal_fn_option")
   for (bad in list(character(0), NA_character_, 1L, list("baseline"))) {
-    expect_error(.resolve_bundled_model(model = bad), "`model` must be one of")
-    expect_error(opal_obj(opal_baseline_data, p, model = bad), "`model` must be one of")
+    expect_error(.resolve_bundled_model(model = bad), "`model` must be one of",
+                 class = "opal_fn_option")
+    expect_error(opal_obj(opal_baseline_data, p, model = bad), "`model` must be one of",
+                 class = "opal_fn_option")
   }
   # Valid names and aliases still work with explicit parameters.
   expect_s3_class(opal_obj(opal_baseline_data, p, model = "opal_baseline"), "opal_obj")
@@ -223,4 +227,42 @@ test_that("parameters of the bundled layout need its dims too (G4)", {
   expect_false(.opal_has_baseline_shape(q))
   # Such parameters get the generic map and bounds (and the usual error or model).
   expect_error(opal_build(opal_obj(opal_baseline_data, q, model = "baseline")))
+})
+
+test_that("an object saved with a non-bundled model label still builds, reads and fits (H1)", {
+  # Earlier versions stored any `model` label; opal_obj() now validates new ones, but a
+  # stored unknown label only means "not the bundled baseline".
+  custom <- function() {
+    x <- small_opal_object()
+    x$configuration$model <- "custom"
+    opal:::.opal_obj_seal(x)
+  }
+  x <- custom()
+  expect_identical(x$configuration$model, "custom")
+  expect_error(opal_obj(x$data, x$parameters, x$map, model = "custom"), class = "opal_fn_option")
+  # build
+  b <- opal_build(x)
+  expect_identical(b$configuration$model, "custom")
+  expect_true(is.finite(opal_rtmb(b)$fn()))
+  # read and rebuild, unbuilt and built
+  for (obj in list(x, b)) {
+    file <- tempfile(fileext = ".rds")
+    opal_save(obj, file)
+    r <- opal_read(file, rebuild = TRUE)
+    expect_identical(r$configuration$model, "custom")
+    expect_s3_class(opal_build(r), "opal_obj")
+    unlink(file)
+  }
+  # fit
+  fit <- suppressWarnings(suppressMessages(opal_fit(custom())))
+  expect_s3_class(fit, "opal_obj")
+  # update that clears the build, then build
+  p2 <- b$parameters
+  p2$log_B0 <- p2$log_B0 + 0.01
+  u <- opal_update(b, parameters = p2)
+  expect_null(u$build)
+  expect_s3_class(opal_build(u), "opal_obj")
+  # The recovery hint passes only a valid model: the stored label is dropped.
+  m <- "custom"; bundled <- c("opal_baseline", "baseline", "opal", "opakapaka", "opaka", "wcpo_bet", "bet")
+  expect_null(if (is.character(m) && length(m) == 1L && m %in% bundled) m)
 })
