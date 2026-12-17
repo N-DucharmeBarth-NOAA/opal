@@ -114,6 +114,15 @@
 <li>Prefer small, targeted changes. Refactors that touch several files or array dimensions should be proposed in an issue first, with their effect on test fixtures described.</li>
 </ul></div>
 <div class="section level2">
+<h2 id="test-time-budget">Test-time budget<a class="anchor" aria-label="anchor" href="#test-time-budget"></a></h2>
+<p>The release <code>R CMD check</code> job should stay under about 15 minutes. At the time of writing the dev tip is already above that (about 16 minutes of tests, about 24 for the job), so the aim for a PR is: do not make it worse. The release job’s test run records per-file times (<code>tests/testthat.R</code>, when <code>OPAL_TEST_TIMES_FILE</code> is set), and the job summary lists the 15 slowest files with the change against <code>tests/testthat/_test-times.csv</code>. The <code>test-times</code> artifact holds the full CSV.</p>
+<ul><li>Hosted runners vary by about 25% in speed, uniformly across files. The report estimates the runner’s speed from the unchanged files and compares the speed-adjusted times with the baseline.</li>
+<li>A warning annotation (the check never fails) appears when the adjusted suite total is more than 25% above the baseline (or the raw total more than 60%), when a file the PR adds takes more than 60 s, or when a file the PR changes takes more than 60 s and grew by more than 15 s and 25%. Put a one-line <code>Test-time rationale:</code> in the PR text when it does, as <code>Performance rationale:</code> is used for timing.</li>
+<li>Heavy end-to-end tests go behind <code>skip_unless_extended()</code> (see above), so every PR still runs them once.</li>
+<li>Prefer cached builds, direct tests of decision helpers and the smaller bundled models (opakapaka, io_yft) unless the test is about a large fixture’s structure.</li>
+<li>Refreshing <code>_test-times.csv</code>: the maintainer does it with the end-of-milestone benchmark baseline refresh, from the <code>test-times</code> artifact of the latest dev push run or of the weekly scheduled run on dev (both upload it), and a PR that adds or removes test files updates its own rows from its <code>test-times</code> artifact (its release-leg run). The file has the artifact’s four columns (<code>file</code>, <code>seconds</code>, <code>test_seconds</code>, <code>expectations</code>) after the <code>#</code> header lines; keep those lines and update the run ID and date in them. The report refuses a file whose rows do not all have the header’s number of fields. A stale baseline only means new files are compared with nothing; the report flags only the files in the PR’s diff. The extended tests (<code>OPAL_EXTENDED_TESTS</code>) are skipped in the release leg, so the baseline does not measure the test-coverage job.</li>
+</ul></div>
+<div class="section level2">
 <h2 id="code-guidelines">Code guidelines<a class="anchor" aria-label="anchor" href="#code-guidelines"></a></h2>
 <div class="section level3">
 <h3 id="ad-safety">AD safety<a class="anchor" aria-label="anchor" href="#ad-safety"></a></h3>
