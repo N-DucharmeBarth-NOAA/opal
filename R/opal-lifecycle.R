@@ -33,7 +33,10 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
     value <- get(name, inherits = FALSE)
-    if (name == "data") value <- .opal_sanitize_tables(value)
+    if (name == "data") {
+      value <- .opal_sanitize_tables(value)
+      .opal_validate_catch_observations(value)
+    }
     x[name] <- list(value)
     if (name %in% c("parameters", "map", "bounds")) {
       x$configuration$origins[[name]] <- if (is.null(value)) "unresolved" else "supplied"
@@ -747,6 +750,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' parameter unidentified (for example `log_cpue_q` for an index with
 #' `lambdas$cpue = 0`), and list those cases in `metrics$lambda_identifiability`;
 #' this does not fail the check.
+#'
+#' The biology check also warns about negative observed catch (such as MFCL's
+#' `-1` code) in `metrics$biology$warnings`, with the cells in
+#' `metrics$biology$invalid_catch`. It fails the check only when the negative
+#' cells change whether the model treats a fleet as having catch (see
+#' [opal_diagnose()]). A record stored by an earlier version that failed only
+#' for a negative catch stays failed until `opal_check()` is run again.
 #' The record is stored in `x$validation[[scope]]`, including metrics, settings,
 #' and the identity of the checked result. These checks do not establish
 #' scientific adequacy of a model or projection scenario.
@@ -885,7 +895,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
     warning(.opal_at_bounds_warning(at_bounds, passed = record$passes))
   }
-  # Negative observed catch (fished as zero) warns, whatever the check decides.
+  # Invalid observed catch warns, whatever the check decides.
   catch_warning <- record$metrics$biology$warnings
   if (length(catch_warning)) warning(catch_warning, call. = FALSE)
   # Faults found while the check passes (an estimability error): the check
