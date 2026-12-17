@@ -79,6 +79,8 @@ test_that("a partial run, bad rows and odd file names degrade to notes", {
   r <- e$test_times_report(b[1:6, ], b, character())
   expect_equal(length(r$warnings), 0)
   expect_match(paste(r$summary, collapse = "\n"), "have no time in this run")
+  # compared over the files present in both: raw +0%, not -60%
+  expect_match(paste(r$summary, collapse = "\n"), "raw +0%", fixed = TRUE)
   bad <- b
   bad$seconds <- as.character(bad$seconds)
   bad$seconds[2] <- "oops"
@@ -90,6 +92,25 @@ test_that("a partial run, bad rows and odd file names degrade to notes", {
   r <- e$test_times_report(odd, b, "test-a|b%.R")
   expect_match(r$warnings[grep("took", r$warnings)], "test-a|b%25.R", fixed = TRUE)
   expect_match(paste(r$summary, collapse = "\n"), "test-a\\|b%.R", fixed = TRUE)
+})
+
+test_that("a stale baseline does not make unchanged files warn", {
+  e <- source_report()
+  b <- base_times()
+  # a heavy file merged earlier without a baseline refresh: in the head, in
+  # neither the baseline nor this PR's diff
+  head <- rbind(b, data.frame(file = "test-merged-earlier.R", seconds = 90))
+  r <- e$test_times_report(head, b, "test-r01.R")
+  expect_equal(n_warn(r, "took"), 0)
+})
+
+test_that("a row without a file name is reported as such", {
+  e <- source_report()
+  b <- base_times()
+  cur <- rbind(b, data.frame(file = NA_character_, seconds = 3))
+  r <- e$test_times_report(cur, b, character())
+  expect_match(paste(r$summary, collapse = "\n"), "missing file name")
+  expect_no_match(paste(r$summary, collapse = "\n"), "non-numeric")
 })
 
 test_that("without a baseline or a current table it still reports", {

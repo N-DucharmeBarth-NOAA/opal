@@ -36,11 +36,15 @@ read_times <- function(path) {
 clean_times <- function(x, what) {
   notes <- character()
   x$seconds <- suppressWarnings(as.numeric(x$seconds))
-  bad <- is.na(x$seconds) | is.na(x$file)
-  if (any(bad)) {
-    notes <- c(notes, sprintf("%d %s row(s) with a missing or non-numeric time were ignored.", sum(bad), what))
-    x <- x[!bad, ]
+  no_file <- is.na(x$file) | !nzchar(trimws(as.character(x$file)))
+  no_time <- is.na(x$seconds) & !no_file
+  if (any(no_file)) {
+    notes <- c(notes, sprintf("%d %s row(s) with a missing file name were ignored.", sum(no_file), what))
   }
+  if (any(no_time)) {
+    notes <- c(notes, sprintf("%d %s row(s) with a missing or non-numeric time were ignored.", sum(no_time), what))
+  }
+  x <- x[!(no_file | no_time), ]
   dup <- duplicated(x$file)
   if (any(dup)) {
     notes <- c(notes, sprintf("%d repeated %s row(s) were ignored.", sum(dup), what))
