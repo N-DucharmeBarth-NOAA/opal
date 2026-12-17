@@ -13,12 +13,39 @@ benchmark_root <- function() {
   }
 }
 
+# The R-side pipeline before MakeADFun() (#319): data, configuration, legacy
+# conversion, setup and the opal_obj() build. Opakapaka has no long tables, so
+# it has only the legacy, setup and build cases; IO yellowfin has all five.
+benchmark_r_side_operations <- function() c("data", "config", "legacy", "setup", "build")
+
+benchmark_r_side_cases <- function() {
+  c(paste0("io_yft_", benchmark_r_side_operations()),
+    paste0("opaka_", c("legacy", "setup", "build")))
+}
+
+# The engine operations, and every operation a case name can end in.
+benchmark_engine_operations <- function() {
+  c("makeadfun", "fn", "gr", "trajectory", "fit", "report", "sdreport", "fit_evals")
+}
+
+benchmark_operation_pattern <- function() {
+  paste0("_(", paste(c(benchmark_engine_operations(), benchmark_r_side_operations()),
+                     collapse = "|"), ")$")
+}
+
+benchmark_is_r_side <- function(case) case %in% benchmark_r_side_cases()
+
+# Reported with the total setup time, never gated: the adapter is the
+# "inputs" phase of opal_setup(), validation is the rest.
+benchmark_split_metrics <- function() c("adapter_seconds", "validation_seconds")
+
 benchmark_case_names <- function() {
   c(
     paste0("opaka_", c("makeadfun", "fn", "gr", "fit", "report", "sdreport")),
     paste0("bet_", c("makeadfun", "fn", "gr", "trajectory", "fit", "sdreport")),
     paste0("io_yft_", c("makeadfun", "fn", "gr", "trajectory", "fit_evals")),
-    "opal_model_plain"
+    "opal_model_plain",
+    benchmark_r_side_cases()
   )
 }
 
@@ -52,7 +79,8 @@ benchmark_timing_cases <- function(profile = Sys.getenv("OPAL_BENCHMARK_TIMING_P
   cases <- setdiff(benchmark_cases(), "io_yft_fit_evals")
   if (profile == "smoke") {
     cases <- intersect(cases, c("opaka_fn", "opaka_gr",
-                                "io_yft_fn", "io_yft_gr"))
+                                "io_yft_fn", "io_yft_gr",
+                                "io_yft_setup", "opaka_setup"))
   }
   if (!length(cases)) stop("No timing cases selected for this profile.")
   cases
@@ -93,7 +121,38 @@ benchmark_model_datasets <- function(model) {
 
 benchmark_case_model <- function(case) {
   if (identical(case, "opal_model_plain")) return("opaka")
-  sub("_(makeadfun|fn|gr|trajectory|fit|report|sdreport|fit_evals)$", "", case)
+  sub(benchmark_operation_pattern(), "", case)
+}
+
+# The exported functions a case calls. BASE can predate them (opal_setup() is
+# 0.2.2); the harness runs from HEAD, so such a case is skipped, not failed.
+benchmark_case_exports <- function(case) {
+  if (!benchmark_is_r_side(case)) return(character())
+  operation <- substring(case, nchar(benchmark_case_model(case)) + 2L)
+  config <- if (benchmark_case_model(case) == "io_yft") c("opal_config", "biology") else
+    "opal_from_legacy"
+  switch(operation,
+         data = "opal_data",
+         config = config,
+         legacy = "opal_from_legacy",
+         setup = c(config, "opal_setup"),
+         build = c(config, "opal_setup", "opal_obj"))
+}
+
+# Data sets a case needs beyond its model's (the long tables).
+benchmark_case_datasets <- function(case) {
+  model <- benchmark_case_model(case)
+  needed <- benchmark_model_datasets(model)
+  if (benchmark_is_r_side(case) && model == "io_yft") needed <- c(needed, "io_yft_obs")
+  needed
+}
+
+# Exports of an installed library, read from its NAMESPACE file.
+benchmark_library_exports <- function(library) {
+  path <- file.path(library, "opal", "NAMESPACE")
+  if (!file.exists(path)) return(character())
+  lines <- readLines(path, warn = FALSE)
+  sub("\\)$", "", sub("^export\\(", "", grep("^export\\(", lines, value = TRUE)))
 }
 
 # Cases whose data sets an installed library lacks, one row per case and
@@ -104,11 +163,13 @@ benchmark_missing_datasets <- function(cases, libraries) {
     items <- utils::data(package = "opal", lib.loc = library)$results[, "Item"]
     sub(" .*", "", items)
   })
+  exports <- lapply(libraries, benchmark_library_exports)
   rows <- list()
   for (case in cases) {
-    needed <- benchmark_model_datasets(benchmark_case_model(case))
+    needed <- benchmark_case_datasets(case)
     for (version in names(libraries)) {
-      missing <- setdiff(needed, installed[[version]])
+      missing <- c(setdiff(needed, installed[[version]]),
+                   setdiff(benchmark_case_exports(case), exports[[version]]))
       if (length(missing)) {
         rows[[length(rows) + 1L]] <- data.frame(
           case = case, version = version, missing = paste(missing, collapse = ", "),
@@ -119,6 +180,82 @@ benchmark_missing_datasets <- function(cases, libraries) {
   if (length(rows)) do.call(rbind, rows) else
     data.frame(case = character(), version = character(), missing = character(),
                stringsAsFactors = FALSE)
+}
+
+# Inputs of the R-side cases: the long tables and calendar of the model.
+benchmark_r_side_inputs <- function(model) {
+  if (identical(model, "opaka")) {
+    quick <- opal::opaka_quickstart_inputs()
+    return(list(data = quick$data, parameters = quick$parameters, map = quick$map,
+                calendar = list(first_year = 1949, dt = 1)))
+  }
+  env <- new.env()
+  for (name in benchmark_case_datasets("io_yft_data")) {
+    utils::data(list = name, package = "opal", envir = env)
+  }
+  list(obs = env$io_yft_obs, data = env$io_yft_data, parameters = env$io_yft_parameters,
+       map = env$io_yft_map, calendar = list(first_year = 1, dt = 0.25),
+       biology = opal::biology(
+         natural_mortality = 0.8, growth = c(Linf = 170, k = 0.3, t0 = -0.5),
+         growth_cv = 0.1, maturity = c(length_50 = 100, length_95 = 130),
+         length_weight = c(a = 2e-5, b = 3), steepness = 0.8))
+}
+
+# The operation of an R-side case. Everything before the timed step is built
+# here, outside the measurement; messages and warnings are muffled.
+benchmark_r_side_operation <- function(model, operation) {
+  quiet <- function(x) suppressMessages(suppressWarnings(x))
+  inputs <- benchmark_r_side_inputs(model)
+  config <- function() {
+    if (identical(model, "opaka")) {
+      quiet(opal::opal_from_legacy(inputs$data, inputs$calendar, inputs$parameters,
+                                   inputs$map))
+    } else {
+      quiet(opal::opal_config(inputs$obs, dt = 0.25, catch_method = "harvest_rate",
+                              biology = inputs$biology))
+    }
+  }
+  cfg <- if (operation %in% c("setup", "build")) config() else NULL
+  setup <- if (operation == "build") quiet(opal::opal_setup(cfg)) else NULL
+  run <- switch(operation,
+    data = function() quiet(opal::opal_data(inputs$obs)),
+    config = function() config(),
+    legacy = function() quiet(opal::opal_from_legacy(
+      inputs$data, inputs$calendar, inputs$parameters, inputs$map)),
+    setup = function() quiet(opal::opal_setup(cfg)),
+    build = function() quiet(opal::opal_obj(setup)))
+  attr(run, "benchmark_state") <- function() list(obj = NULL, fit = NULL, inputs = inputs)
+  run
+}
+
+# Times every call of opal's internal adapter (the "inputs" phase of
+# opal_setup()) while the measured runs execute, so the split costs no extra
+# run. Returns NULL when the library has no such function (a BASE that
+# predates it); the split is then NA.
+benchmark_trace_adapter <- function() {
+  ns <- asNamespace("opal")
+  if (!exists(".opal_setup_inputs", envir = ns, inherits = FALSE)) return(NULL)
+  log <- new.env()
+  log$seconds <- numeric()
+  suppressMessages(trace(".opal_setup_inputs", where = ns, print = FALSE,
+    tracer = bquote(assign("start", proc.time()[["elapsed"]], envir = .(log))),
+    exit = bquote(assign("seconds", c(get("seconds", envir = .(log)),
+                                      proc.time()[["elapsed"]] - get("start", envir = .(log))),
+                         envir = .(log)))))
+  list(log = log, stop = function() {
+    suppressMessages(untrace(".opal_setup_inputs", where = ns))
+  })
+}
+
+# Adapter and validation seconds from the traced calls and the measured total.
+# The last `n` calls are the timed iterations (the warm-up and the allocation
+# probe, which profiles memory and runs slower, come first).
+benchmark_setup_split <- function(trace, total, n = 1L) {
+  if (is.null(trace) || !length(trace$log$seconds)) {
+    return(c(adapter_seconds = NA_real_, validation_seconds = NA_real_))
+  }
+  adapter <- stats::median(utils::tail(trace$log$seconds, n))
+  c(adapter_seconds = adapter, validation_seconds = max(0, total - adapter))
 }
 
 benchmark_inputs <- function(model) {
@@ -362,12 +499,13 @@ benchmark_validate_trajectory <- function(trajectory) {
 benchmark_operation <- function(case, trajectory_dir =
                                   file.path(benchmark_root(), "tests/testthat/_benchmark/trajectories")) {
   plain <- identical(case, "opal_model_plain")
-  model <- if (plain) "opaka" else sub("_(makeadfun|fn|gr|trajectory|fit|report|sdreport|fit_evals)$", "", case)
+  model <- if (plain) "opaka" else sub(benchmark_operation_pattern(), "", case)
   operation <- if (plain) "plain" else substring(case, nchar(model) + 2L)
-  if (!operation %in% c("makeadfun", "fn", "gr", "trajectory", "fit",
-                        "report", "sdreport", "fit_evals", "plain")) {
+  if (!operation %in% c(benchmark_engine_operations(), benchmark_r_side_operations(),
+                        "plain")) {
     stop("Unknown benchmark case: ", case)
   }
+  if (benchmark_is_r_side(case)) return(benchmark_r_side_operation(model, operation))
   inputs <- benchmark_inputs(model)
   obj <- NULL
   fit <- NULL
@@ -445,6 +583,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     result <<- run()
     invisible(result)
   }
+  adapter_trace <- if (grepl("_setup$", case)) benchmark_trace_adapter()
   # The allocation probe already warms long fits and tape construction.
   if (!grepl("_(makeadfun|fit|fit_evals)$", case)) measured_run()
   gc()
@@ -456,7 +595,8 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
                      mem_alloc = sum(allocation$bytes, na.rm = TRUE))
   } else {
     # bench runs a memory allocation probe and timed iterations separately.
-    fixed_iterations <- if (grepl("_(makeadfun|fit|trajectory|sdreport)$", case)) {
+    fixed_iterations <- if (grepl("_(makeadfun|fit|trajectory|sdreport)$", case) ||
+                            benchmark_is_r_side(case)) {
       min(iterations, 3L)
     } else {
       NULL
@@ -465,6 +605,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
                             min_iterations = max(20L, iterations), min_time = 1,
                             check = FALSE, filter_gc = TRUE, memory = TRUE)
   }
+  if (!is.null(adapter_trace)) adapter_trace$stop()
   peak <- benchmark_hwm()
   state <- attr(run, "benchmark_state")()
   obj <- state$obj
@@ -473,6 +614,10 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
               mem_alloc_bytes = as.numeric(measured$mem_alloc),
               structural_bytes = as.numeric(utils::object.size(result)),
               peak_rss_bytes = peak)
+  if (grepl("_setup$", case)) {
+    values <- c(values, benchmark_setup_split(adapter_trace, values[["median_seconds"]],
+                                                length(measured$time[[1L]])))
+  }
   if (!is.null(obj)) {
     # RTMB exposes these native counters; object.size omits external tape memory.
     info <- .Call(get("InfoADFunObject", asNamespace("RTMB")), obj$env$ADFun$ptr)
@@ -493,7 +638,8 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     values <- c(values, counts)
   }
   units <- ifelse(grepl("_bytes$", names(values)), "bytes",
-                  ifelse(names(values) == "median_seconds", "seconds", "count"))
+                  ifelse(names(values) %in% c("median_seconds", benchmark_split_metrics()),
+                         "seconds", "count"))
   result <- data.frame(case = case, metric = names(values), value = unname(values),
                        units = units, stringsAsFactors = FALSE)
   attr(result, "fit_starts") <- starts
@@ -591,7 +737,7 @@ compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolera
   result$limit <- if (same_runner) rep(tolerance, nrow(result)) else
     ifelse(peak, max(tolerance, rss_tolerance), tolerance)
   peak_noise <- peak & result$observed - result$baseline < 5 * 1024^2
-  recorded <- result$metric == "median_seconds" |
+  recorded <- result$metric %in% c("median_seconds", benchmark_split_metrics()) |
     (!same_runner & benchmark_path_metric(result$case, result$metric))
   result$pass <- valid & (recorded |
                            peak_noise |
@@ -668,6 +814,19 @@ benchmark_merge_instructions <- function(results, metadata, instructions, source
   results <- rbind(results[results$metric != "instructions", required], x[required])
   metadata$instruction_measurement <- c(source, list(metadata = instructions$metadata))
   list(results = results, metadata = metadata)
+}
+
+# Metadata of a baseline updated by a run. A full run replaces the top-level
+# metadata; a run of a subset of the cases (`subset`) leaves it as it was, since
+# it describes the rows the run did not measure, and is recorded only under
+# `measurement_runs`, with the cases it measured (as #321 did by hand, 0c32ea4).
+benchmark_updated_metadata <- function(previous, run, subset) {
+  if (is.null(previous)) return(run)
+  history <- previous$measurement_runs
+  if (is.null(history)) history <- list(previous)
+  top <- if (subset) previous else run
+  top$measurement_runs <- c(history, list(run))
+  top
 }
 
 benchmark_check_baseline <- function(results) {

@@ -14,7 +14,7 @@ benchmark_ab_main <- function() {
   # predate them. Skipped cases are listed in the summary.
   skipped <- benchmark_missing_datasets(union(timing_cases, count_cases), libraries)
   if (nrow(skipped)) {
-    message("Skipping benchmark cases without their data sets in both libraries: ",
+    message("Skipping benchmark cases without their data sets or functions in both libraries: ",
             paste(unique(skipped$case), collapse = ", "))
   }
   timing_cases <- setdiff(timing_cases, skipped$case)
@@ -52,7 +52,7 @@ benchmark_ab_main <- function() {
       # Alternate which revision runs first so within-pair drift cancels.
       order <- if (round %% 2L) names(libraries) else rev(names(libraries))
       for (position in seq_along(order)) {
-        measure(case, order[[position]], if (grepl("_fit$", case)) 1L else 20L,
+        measure(case, order[[position]], if (grepl("_fit$", case) || identical(case, "io_yft_setup")) 1L else 20L,
                 round, position)
       }
     }
@@ -103,6 +103,9 @@ benchmark_ab_main <- function() {
       x <- values[values$metric == metric, ]
       base <- x$value[x$version == "base"]
       head <- x$value[x$version == "head"]
+      # The setup split is reported, never gated, and is NA on a BASE without
+      # the internal adapter.
+      if (metric %in% benchmark_split_metrics() && anyNA(c(base, head))) next
       if (metric == "median_seconds") {
         ci <- benchmark_ratio_ci(base, head)
         pass <- ci[["lower"]] <= 1 + tolerance
@@ -126,7 +129,7 @@ benchmark_ab_main <- function() {
         row$lower <- NA_real_
         row$upper <- NA_real_
       }
-      row$enforced <- TRUE
+      row$enforced <- !metric %in% benchmark_split_metrics()
       results[[length(results) + 1L]] <- row
     }
   }
@@ -151,9 +154,9 @@ benchmark_ab_main <- function() {
   write_benchmark_results(results, out)
   if (nrow(skipped)) {
     note <- c("", "## Skipped cases", "",
-              paste("Not compared: a library lacks the data sets these cases load",
+              paste("Not compared: a library lacks the data sets or functions these cases use",
                     "(e.g. a BASE release that predates them)."), "",
-              "| case | library | missing data sets |", "| --- | --- | --- |",
+              "| case | library | missing data sets or functions |", "| --- | --- | --- |",
               paste0("| ", skipped$case, " | ", toupper(skipped$version), " | ",
                      skipped$missing, " |"))
     cat(paste(note, collapse = "\n"), "\n",

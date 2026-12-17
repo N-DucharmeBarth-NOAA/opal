@@ -14,15 +14,15 @@ metadata$library <- library
 path <- file.path(root, "tests/testthat/_benchmark/baseline.rds")
 dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
 previous <- NULL
+subset <- !setequal(unique(results$case), benchmark_case_names())
 if (file.exists(path)) {
   previous <- readRDS(path)
   key <- function(x) paste(x$case, x$metric, sep = "\r")
   retained <- previous$results[!key(previous$results) %in% key(results), ]
   results <- rbind(retained, results)
-  history <- previous$metadata$measurement_runs
-  if (is.null(history)) history <- list(previous$metadata)
-  metadata$measurement_runs <- c(history, list(metadata))
 }
+metadata <- benchmark_updated_metadata(if (is.null(previous)) NULL else previous$metadata,
+                                       metadata, subset)
 instructions_path <- if (length(args) > 1L) args[[2L]] else
   Sys.getenv("OPAL_BENCHMARK_INSTRUCTIONS", "")
 metadata <- benchmark_retain_instruction_metadata(
