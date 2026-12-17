@@ -37,7 +37,7 @@ io_yft_part1_direct_config <- function() {
                  length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
   cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
                                       biology = bio))
-  weights(cfg, "length_composition", "llcpue", tails = "accumulate")
+  cfg
 }
 
 io_yft_article_cache <- function() {
@@ -71,7 +71,7 @@ io_yft_terminal_depletion <- function(report) {
 # The article's Part 1 configuration (default preset, Dirichlet-multinomial).
 io_yft_part1_config <- function() {
   env <- new.env(parent = globalenv())
-  suppressMessages(io_yft_eval_chunks(c("biology", "config", "weights-tails"), env))
+  suppressMessages(io_yft_eval_chunks(c("biology", "config"), env))
   env$cfg1
 }
 
@@ -79,8 +79,7 @@ io_yft_part1_config <- function() {
 # chunk on its Dirichlet-multinomial configuration.
 io_yft_part1_multinomial_config <- function() {
   env <- new.env(parent = globalenv())
-  suppressMessages(io_yft_eval_chunks(c("biology", "config", "weights-tails",
-                                        "switch-multinomial"), env))
+  suppressMessages(io_yft_eval_chunks(c("biology", "config", "switch-multinomial"), env))
   env$cfg1_mn
 }
 

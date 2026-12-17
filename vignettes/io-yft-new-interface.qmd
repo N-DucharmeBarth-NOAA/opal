@@ -33,14 +33,14 @@ the model twice.
 * **A refined model** then changes the defaults one verb at a time, the way an
   assessor moves towards a Stock Synthesis (SS3) model: SS3's biology at age,
   its composition weights, a catchability for each quarter, selectivity by
-  fishery. It is the model of opal 0.2.0's fit C2, written without the
-  constraint of reproducing it to the last digit, and its fit is compared with
-  C2's.
+  fishery. It is close to the model opal 0.2.0 fitted for this stock, written
+  without the constraint of reproducing that fit to the last digit, and its fit
+  is compared with it at the end.
 
 Every wrapper is shown next to the rows it writes: a verb is a convenience for
 an edit of the tables in `cfg`, and the tables are the model. What the
 interface does not run yet is listed at the end. The exact term-by-term
-reproduction of C2 is in the [developer article](io-yft-matches-0.2.0.html).
+reproduction of fit C2 of opal 0.2.0 is in the [developer article](io-yft-matches-0.2.0.html).
 
 ```{r}
 #| label: setup
@@ -62,8 +62,6 @@ the refined model's, each from the default starting values by one
 results with `opal_attach_fit()`, which runs the fit checks again; tests check
 that they are still the optimum of the models built here.
 :::
-
-What the configuration interface does not run yet is listed in the last section.
 
 # A first model from the defaults
 
@@ -138,38 +136,15 @@ The messages name four defaults that matter for this stock:
 summary(cfg1)
 ```
 
-### A verb and the rows it writes
+### The rows behind the defaults
 
-The index fleet's size compositions are SS3's generalised size compositions:
-their first bin is SS3's "-30", which collects every fish below 30 cm, and
-their last is a plus bin from 160 cm (to the top of the grid at 205 cm, so it
-is 45 cm wide: it looks tall in a plot of density per cm). The model predicts
-proportions in every 5 cm bin from 10 cm, so the predicted proportions below
-30 cm and above 160 cm must be pooled into the first and last observed bins
-to mean what SS3's bins mean. That is `tails = "accumulate"` in the
-`likelihood` table (`"truncate"` would drop them), and it is the default for
-every fleet. `weights()` writes it explicitly:
-
-```{r}
-#| label: weights-tails
-cfg1 <- weights(cfg1, "length_composition", "llcpue", tails = "accumulate")
-lk <- cfg1$likelihood
-lk[which(lk$target == "llcpue"),
-   c("component", "target", "distribution", "tails", "add_to_comp", "origin")]
-```
-
-The row's `origin` is `"user"` because a verb wrote it. The edit
-`i <- cfg1$likelihood$component == "length_composition" & cfg1$likelihood$target == "llcpue"`,
-then `cfg1$likelihood$tails[i] <- "accumulate"` and
-`cfg1$likelihood$origin[i] <- "user"`, gives an `identical()` configuration: a
-verb is a shortcut for the edit, never a different model.
-Every parameter has such a row too:
+Every parameter has a row in the `parameters` table, with its starting value,
+bounds, prior and where the value came from (`origin`):
 
 ```{r}
 #| label: parameter-rows
-pt <- cfg1$parameters
-pt[pt$quantity == "stock_recruit",
-   c("parameter", "init", "lower", "upper", "estimate", "prior", "prior_par1", "origin")]
+subset(cfg1$parameters, quantity == "stock_recruit",
+       select = c(parameter, init, lower, upper, estimate, prior, prior_par1, origin))
 ```
 
 ## The setup messages
@@ -215,13 +190,6 @@ opal_check(fit1)
 ```
 
 ```{r}
-#| label: fit1-metrics
-m <- fit1$validation$fit$metrics
-c(objective = fit1$fit$opt$objective, max_gradient = m$max_gradient,
-  positive_hessian = m$positive_hessian)
-```
-
-```{r}
 #| label: fit1-plots
 plot_biomass_spawning(fit1)
 plot_cpue(fit1)
@@ -249,11 +217,17 @@ opal_data_weights(fit1, cfg1)
 The effective sample sizes are below the nominal ones for most fleets (the
 `input_n` and `effective_n` columns). The multinomial, 0.2.0's choice and the
 legacy preset's, takes `n` at face value, and `weights()` switches to it in
-one line (it also removes the `theta` rows the Dirichlet-multinomial needs):
+one line, which writes the `distribution` column of every length-composition
+row (`origin` becomes `"user"`) and removes the `theta` rows the
+Dirichlet-multinomial needs. Editing the table by hand the same way gives an
+`identical()` configuration: a verb is a shortcut for the edit, never a
+different model.
 
 ```{r}
 #| label: switch-multinomial
 cfg1_mn <- weights(cfg1, "length_composition", distribution = "multinomial")
+subset(cfg1_mn$likelihood, component == "length_composition",
+       select = c(target, distribution, origin))[1:3, ]
 table(cfg1$likelihood$distribution[cfg1$likelihood$component == "length_composition"])
 table(cfg1_mn$likelihood$distribution[cfg1_mn$likelihood$component == "length_composition"])
 c(theta_rows_dirichlet = sum(cfg1$parameters$quantity == "composition_dispersion"),
@@ -276,15 +250,20 @@ The multinomial fit has the stock `r sprintf("%.2f", cache$part1$multinomial$ter
 Neither is "the" answer: the weighting is a modelling choice the interface now
 makes explicit, and part of the sensitivity analysis of a real assessment. The
 linear parameterisation (concentration `n * theta` times the predicted
-proportions, SS3's `CompError 1`) is not offered yet.
+proportions, SS3's `CompError 1`) is not offered yet. One more column of the `likelihood` table is worth
+knowing: `tails = "accumulate"`, the default, pools the model's predicted
+proportions outside a composition's observed range into its end bins, which is
+what SS3's open first bin ("below 30 cm") and plus bin of the index fleet's size
+compositions mean.
 
 # A refined model, one verb at a time
 
 The first model used round-number biology and the defaults. An assessor moving
 towards an SS3 model changes them step by step. Each step below is one call,
-followed by the rows it writes. The model is the one opal 0.2.0 fitted as C2
-(SS3's biology and selectivity patterns); the exact reproduction of that fit
-is in the [developer article](io-yft-matches-0.2.0.html).
+followed by the rows it writes. The model is close to the one opal 0.2.0 fitted for this
+stock (SS3's biology and selectivity patterns); the comparison with that fit is
+at the end of the section, and its exact reproduction is in the
+[developer article](io-yft-matches-0.2.0.html).
 
 ## SS3's biology
 
@@ -294,17 +273,16 @@ mortality is per year, SS3's per-quarter value times four):
 
 ```{r}
 #| label: r-biology
-d <- io_yft_data                      # SS3's biology at age, as stored by opal 0.2.0
-p <- io_yft_parameters
+d <- io_yft_data                      # SS3's biology at the 28 quarterly age classes
 bio_ss3 <- biology(
-  natural_mortality = d$M * 4,        # io_yft_data's M is per quarter; biology() takes per year
-  growth = c(L1 = exp(p$log_L1), L2 = exp(p$log_L2), k = exp(p$log_k) * 4,
-             A1 = 0.25, A2 = 7),      # mean length at the first and last age class, K per year
-  growth_cv = exp(p$log_CV1),         # SS3's CV of length at age (default: no default, required)
+  natural_mortality = d$M * 4,        # SS3's value per quarter; biology() takes it per year
+  growth = c(L1 = 22, L2 = 145, k = 0.455, A1 = 0.25, A2 = 7),   # mean length (cm) at the first
+                                      # and last age class, K per year, ages in years
+  growth_cv = 0.1,                    # CV of length at age (required: no default)
   maturity = d$maturity, fecundity = d$fecundity, weight = d$weight,
   spawning_potential = d$spawning_potential,   # SS3's maturity x fecundity at age
   length_weight = c(a = d$lw_a, b = d$lw_b),
-  steepness = 0.8, sigma_r = exp(p$log_sigma_r))   # SS3: h = 0.8, sigma_R = 0.6
+  steepness = 0.8, sigma_r = 0.6)     # SS3: h = 0.8, sigma_R = 0.6
 cfg_r <- opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio_ss3)
 ```
 
@@ -350,8 +328,9 @@ subset(cfg_r$versions, quantity == "catchability")[, c("quantity", "version", "f
 
 The default is a logistic (asymptotic) selectivity for every fleet, started
 from its length compositions. SS3 used dome-shaped (double normal) curves for
-most fisheries. `form()` takes a vector of fleets; the four fisheries whose
-curves C2 made asymptotic by fixing parameters keep the logistic default. The parameters are
+most fisheries. `form()` takes a vector of fleets; three longline fisheries
+and one purse seine fishery, which catch mostly large fish and whose catch shows
+no decline at the largest lengths, keep the logistic default. The parameters are
 numbered slots on the estimation scale (slot 1 the peak, 2 the plateau width,
 3 the ascending width, 4 the descending width, 5 and 6 the end levels), so
 fixing one is written by number. The length data of `fishing_other_4` do not
@@ -452,14 +431,12 @@ the priors differ):
 
 ```{r}
 #| label: r-compare
-rep_r <- opal_report(fit_r)
-terminal <- function(rep) rep$static_depletion_y[length(rep$static_depletion_y) - 1L]
-terms <- c("lp_cpue", "lp_lf", "lp_rec")
-rbind(`C2 (opal 0.2.0)` = c(B0 = cache$c2$refit$B0,
-                             terminal_depletion = cache$c2$refit$terminal_depletion,
-                             cache$c2$terms[terms]),
-      `refined model` = c(B0 = rep_r$B0, terminal_depletion = terminal(rep_r),
-                          sapply(terms, function(n) sum(rep_r[[n]]))))
+cache$refined$comparison
+```
+
+```{r}
+#| label: r-plot
+plot_biomass_spawning(fit_r)
 ```
 
 The two are close but not the same model, deliberately:
@@ -516,11 +493,7 @@ run is shown for Pope's catch method:
 ```{r}
 #| label: not-run
 #| message: true
-bio_demo <- biology(natural_mortality = 0.6,
-                    growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
-                    growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
-                    length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
-cfg_pope <- opal_config(io_yft_obs, dt = 0.25, catch_method = "pope", biology = bio_demo)
+cfg_pope <- opal_config(io_yft_obs, dt = 0.25, catch_method = "pope", biology = bio)
 tryCatch(opal_setup(cfg_pope), error = function(e) cat(conditionMessage(e), "\n"))
 ```
 

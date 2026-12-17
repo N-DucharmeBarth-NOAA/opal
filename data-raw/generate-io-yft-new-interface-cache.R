@@ -25,7 +25,7 @@
 #             starting values by one `opal_fit(newton_steps = 5L)` call) as
 #             parameter lists with their optimiser result, objective and
 #             terminal depletion. The configuration is the article's own: the
-#             `biology`, `config` and `weights-tails` chunks are run (read from
+#             `biology` and `config` chunks are run (read from
 #             the .qmd), so the article, the test and the cache cannot drift.
 #             tests/testthat/test-io-yft-new-interface-part1.R checks that the
 #             estimates are still the optimum of the article's model. The
@@ -96,6 +96,8 @@ refit_c2 <- function(relabel) {
        objective = fit$fit$opt$objective, passes = isTRUE(fit$validation$fit$passes))
 }
 c2_refit <- refit_c2(TRUE)
+c2_B0 <- c2_refit$B0
+c2_depletion <- c2_refit$terminal_depletion
 c2_refit_unchanged <- refit_c2(FALSE)
 # the refits pass the fit check; the relabelled one stays at C2's estimates
 stopifnot(c2_refit$passes, c2_refit_unchanged$passes,
@@ -104,7 +106,7 @@ stopifnot(c2_refit$passes, c2_refit_unchanged$passes,
 
 # Part 1 -----------------------------------------------------------------------
 env1 <- new.env(parent = globalenv())
-for (label in c("biology", "config", "weights-tails")) {
+for (label in c("biology", "config")) {
   suppressMessages(eval(parse(text = chunk_code(label)), env1))
 }
 cfg <- env1$cfg1
@@ -115,7 +117,8 @@ fit_part1 <- function(cfg) {
   rep <- opal_report(fit)
   list(parameters = flat(fit$fit$parameters), opt = fit$fit$opt,
        objective = fit$fit$opt$objective,
-       terminal_depletion = terminal_depletion(rep))
+       terminal_depletion = terminal_depletion(rep), B0 = rep$B0,
+       terms = vapply(c("lp_cpue", "lp_lf", "lp_rec"), function(n) sum(rep[[n]]), numeric(1)))
 }
 # the refined model of the article's second half: its chunks, from the default
 # starting values (about 3 minutes)
@@ -125,6 +128,13 @@ suppressMessages(invisible(lapply(c("data", "r-biology", "r-weights", "r-q", "r-
                                   function(label) eval(parse(text = chunk_code(label)), envr))))
 refined <- fit_part1(envr$cfg_r)
 stopifnot(length(refined$opt$par) == 310L)
+# the article's comparison table: C2 (the legacy path at the stored estimates)
+# against the refined model
+refined$comparison <- data.frame(
+  row.names = c("C2 (opal 0.2.0)", "refined model"),
+  B0 = c(c2_B0, refined$B0),
+  terminal_depletion = c(c2_depletion, refined$terminal_depletion),
+  rbind(c2_terms, refined$terms))
 
 dm <- fit_part1(cfg)
 suppressMessages(eval(parse(text = chunk_code("switch-multinomial")), env1))
