@@ -204,9 +204,15 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
-  .opal_abort("data_catch_invalid", sprintf(
-    "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite: %s. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch.",
-    nrow(d), .opal_catch_cells(d, 5L)))
+  # The condition has the class vector and fields of dev's `.opal_abort()`
+  # (release-only: 0.2.x has no conditions.R), so code that catches
+  # `opal_data_catch_invalid` works on later versions too.
+  stop(structure(
+    list(message = sprintf(
+      "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite: %s. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch.",
+      nrow(d), .opal_catch_cells(d, 5L)),
+      call = NULL, id = "data_catch_invalid"),
+    class = c("opal_data_catch_invalid", "opal_condition", "error", "condition")))
 }
 
 # All posterior consumers share one draw order and require sampled latent states.
