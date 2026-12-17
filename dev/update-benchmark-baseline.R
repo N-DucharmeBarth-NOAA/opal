@@ -14,7 +14,7 @@ metadata$library <- library
 path <- file.path(root, "tests/testthat/_benchmark/baseline.rds")
 dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
 previous <- NULL
-subset <- !setequal(unique(results$case), benchmark_case_names())
+subset <- !setequal(unique(results$case), benchmark_full_case_set())
 if (file.exists(path)) {
   previous <- readRDS(path)
   key <- function(x) paste(x$case, x$metric, sep = "\r")

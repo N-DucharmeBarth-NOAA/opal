@@ -504,16 +504,65 @@ test_that("the R-side cases are named per model and smoke gates the setup cases"
   smoke <- benchmark_timing_cases("smoke")
   expect_true(all(c("io_yft_setup", "opaka_setup") %in% smoke))
   expect_false(any(c("io_yft_build", "io_yft_config", "opaka_legacy") %in% smoke))
-  expect_identical(benchmark_case_exports("opaka_build"),
-                   c("opal_from_legacy", "opal_setup", "opal_obj"))
-  expect_identical(benchmark_case_exports("io_yft_data"), "opal_data")
+  # What each case calls, listed (the table is also the harness's own
+  # source: the inputs load exactly these data sets).
+  expected <- list(
+    io_yft_data = list(c("opal_data"), "io_yft_obs"),
+    io_yft_config = list(c("opal_config", "biology"), "io_yft_obs"),
+    io_yft_legacy = list("opal_from_legacy",
+                         c("io_yft_data", "io_yft_parameters", "io_yft_map")),
+    io_yft_setup = list(c("opal_config", "biology", "opal_setup"), "io_yft_obs"),
+    io_yft_build = list(c("opal_config", "biology", "opal_setup", "opal_obj"), "io_yft_obs"),
+    opaka_legacy = list(c("opaka_quickstart_inputs", "opal_from_legacy"), character()),
+    opaka_setup = list(c("opaka_quickstart_inputs", "opal_from_legacy", "opal_setup"),
+                       character()),
+    opaka_build = list(c("opaka_quickstart_inputs", "opal_from_legacy", "opal_setup",
+                         "opal_obj"), character()))
+  for (case in names(expected)) {
+    expect_identical(benchmark_case_exports(case), expected[[case]][[1L]], info = case)
+    expect_identical(benchmark_case_datasets(case), expected[[case]][[2L]], info = case)
+  }
   expect_identical(benchmark_case_exports("opaka_fn"), character())
+  expect_identical(benchmark_case_datasets("io_yft_fn"), benchmark_model_datasets("io_yft"))
+  expect_identical(benchmark_single_run_cases(), "io_yft_setup")
   # Setup split: NA without the internal adapter, never a failure.
   expect_identical(unname(benchmark_setup_split(NULL, 1)), c(NA_real_, NA_real_))
+  # Validation is the median of each kept iteration's total minus its adapter;
+  # the last n calls are the timed ones (earlier: warm-up and probe).
   log <- new.env()
-  log$seconds <- c(9, 2, 3, 4)
-  split <- benchmark_setup_split(list(log = log), total = 10, n = 2L)
-  expect_equal(unname(split), c(3.5, 6.5))
+  log$adapter <- c(9, 8, 2, 3, 4)
+  log$total <- c(20, 18, 10, 11, 20)
+  split <- benchmark_setup_split(list(log = log), n = 3L)
+  expect_equal(unname(split), c(3, median(c(8, 8, 16))))
+  # An iteration with a collection is left out, as in bench's median.
+  split <- benchmark_setup_split(list(log = log), n = 3L, keep = c(TRUE, TRUE, FALSE))
+  expect_equal(unname(split), c(2.5, 8))
+  # When every iteration had a collection, bench does not filter: all count.
+  all_gc <- benchmark_setup_split(list(log = log), n = 3L, keep = rep(FALSE, 3L))
+  expect_equal(unname(all_gc), unname(benchmark_setup_split(list(log = log), n = 3L)))
+  # Short logs (the traced function never ran) are not comparable.
+  expect_identical(unname(benchmark_setup_split(list(log = log), n = 9L)),
+                   c(NA_real_, NA_real_))
+})
+
+test_that("a split metric without an adapter timing is recorded, not failed", {
+  base <- data.frame(case = "opaka_setup",
+                     metric = c("median_seconds", "adapter_seconds", "validation_seconds"),
+                     value = c(0.2, 0.087, 0.15), units = "seconds")
+  observed <- base
+  observed$value[2:3] <- NA_real_
+  expect_message(comparison <- compare_to_baseline(observed, base), "Not comparable")
+  expect_true(all(comparison$pass))
+  expect_identical(attr(comparison, "not_comparable"),
+                   c("opaka_setup adapter_seconds", "opaka_setup validation_seconds"))
+  # Other NA values still fail, and a measured split is compared as recorded.
+  observed$value[1L] <- NA_real_
+  expect_false(suppressMessages(compare_to_baseline(observed, base))$pass[1L])
+  out <- tempfile()
+  on.exit(unlink(out, recursive = TRUE), add = TRUE)
+  write_benchmark_results(comparison, out)
+  expect_match(paste(readLines(file.path(out, "summary.md")), collapse = "\n"),
+               "Not comparable.*opaka_setup adapter_seconds")
 })
 
 test_that("A/B runs skip R-side cases whose functions a library lacks", {
@@ -530,7 +579,7 @@ test_that("A/B runs skip R-side cases whose functions a library lacks", {
     library
   }
   data_sets <- c(benchmark_case_datasets("io_yft_data"), benchmark_model_datasets("bet"))
-  old <- c("opal_obj", "opal_from_legacy")
+  old <- c("opal_obj", "opal_from_legacy", "opaka_quickstart_inputs")
   new <- c(old, "opal_setup", "opal_config", "opal_data", "biology")
   libraries <- c(base = fake_library(old, data_sets), head = fake_library(new, data_sets))
   on.exit(unlink(libraries, recursive = TRUE), add = TRUE)
@@ -541,9 +590,44 @@ test_that("A/B runs skip R-side cases whose functions a library lacks", {
   expect_true(all(skipped$version == "base"))
   expect_identical(skipped$missing[[1L]], "opal_setup")
   expect_identical(skipped$missing[[2L]], "opal_data")
-  expect_identical(skipped$missing[[3L]], "opal_config, biology, opal_setup")
+  expect_identical(skipped$missing[[3L]],
+                   "opal_config, biology, opal_setup")
+  # Only BASE may lack them: the same rows pass for BASE and stop for HEAD.
+  expect_identical(benchmark_base_skips(skipped), skipped)
+  swapped <- benchmark_missing_datasets(cases, libraries[c("head", "base")] |>
+                                          stats::setNames(c("base", "head")))
+  expect_true(all(swapped$version == "head"))
+  expect_error(benchmark_base_skips(swapped), "HEAD library lacks.*opaka_setup \\(opal_setup\\)")
+  # A HEAD that lost a data set stops too, not only a missing export.
+  no_data <- fake_library(new, benchmark_model_datasets("bet"))
+  on.exit(unlink(no_data, recursive = TRUE), add = TRUE)
+  lost <- benchmark_missing_datasets("io_yft_data", c(base = libraries[["head"]], head = no_data))
+  expect_error(benchmark_base_skips(lost), "io_yft_obs")
   libraries[["base"]] <- libraries[["head"]]
   expect_identical(nrow(benchmark_missing_datasets(cases, libraries)), 0L)
+})
+
+test_that("a BASE with opal_from_legacy but no biology skips only the biology cases", {
+  fake <- function(exports) {
+    library <- tempfile()
+    dir.create(file.path(library, "opal", "Meta"), recursive = TRUE)
+    dir.create(file.path(library, "opal", "data"))
+    writeLines(c("Package: opal", "Version: 0.2.1", "Built: R 4.6.2; ; 2026-12-08; unix"),
+               file.path(library, "opal", "DESCRIPTION"))
+    writeLines(paste0("export(", exports, ")"), file.path(library, "opal", "NAMESPACE"))
+    items <- unique(unlist(lapply(benchmark_r_side_cases(), benchmark_case_datasets)))
+    saveRDS(cbind(items, items), file.path(library, "opal", "Meta", "data.rds"))
+    library
+  }
+  libraries <- c(base = fake(c("opal_data", "opal_from_legacy", "opal_obj", "opal_config",
+                               "opaka_quickstart_inputs")),
+                 head = fake(c("opal_data", "opal_from_legacy", "opal_obj", "opal_config",
+                               "opaka_quickstart_inputs", "biology", "opal_setup")))
+  on.exit(unlink(libraries, recursive = TRUE), add = TRUE)
+  skipped <- benchmark_missing_datasets(benchmark_r_side_cases(), libraries)
+  # io_yft_data and io_yft_legacy do not call biology(): they stay compared.
+  expect_false(any(c("io_yft_data", "io_yft_legacy", "opaka_legacy") %in% skipped$case))
+  expect_true(all(c("io_yft_config", "io_yft_setup", "io_yft_build") %in% skipped$case))
 })
 
 test_that("a baseline update by a subset of cases keeps the top-level metadata", {
@@ -559,6 +643,19 @@ test_that("a baseline update by a subset of cases keeps the top-level metadata",
   expect_identical(replaced$git_sha, "subset")
   expect_identical(vapply(replaced$measurement_runs, `[[`, "", "git_sha"),
                    c("older", "subset"))
+  # A subset run's hosted run joins the baseline's provenance.
+  hosted <- benchmark_updated_metadata(
+    list(git_sha = "full", hosted_artifacts = "run-1"),
+    list(git_sha = "subset", workflow = list(run_url = "run-2")), subset = TRUE)
+  expect_identical(hosted$hosted_artifacts, c("run-1", "run-2"))
+  # A refresh without the full IO yellowfin fits is still a full refresh.
+  old <- Sys.getenv("OPAL_BENCHMARK_FULL_FITS", unset = NA_character_)
+  on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_FULL_FITS") else
+    Sys.setenv(OPAL_BENCHMARK_FULL_FITS = old), add = TRUE)
+  Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "false")
+  expect_false("io_yft_fit_evals" %in% benchmark_full_case_set())
+  Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "true")
+  expect_setequal(benchmark_full_case_set(), benchmark_case_names())
   # A first run has no history; a baseline without one starts it from itself.
   expect_identical(benchmark_updated_metadata(NULL, run, TRUE), run)
   fresh <- benchmark_updated_metadata(list(git_sha = "full"), run, TRUE)

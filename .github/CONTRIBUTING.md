@@ -119,11 +119,27 @@ simulation tests. Its `memory` job runs on every pull request to `dev` or
 `main`, weekly against `dev`, and on manual dispatch. The PR `timing-ab`
 job installs the exact PR BASE and HEAD in separate libraries outside the
 checkouts and measures them interleaved on the same runner. PR timing uses five
-paired rounds of four indicative cases: objectives and gradients for Opakapaka
-and IO YFT. BET timing, tape construction, reports, repeated fits, trajectories and Hessians
+paired rounds of six indicative cases: objectives and gradients for Opakapaka
+and IO YFT, and `opal_setup()` for both (`opaka_setup`, `io_yft_setup`). BET timing, tape
+construction, reports, repeated fits, trajectories and Hessians
 remain in the full weekly suite and the unchanged memory suite. In hosted validation the PR
-timing measurement step took 7–11 minutes, within its 20-minute PR timeout;
-setup and uncached dependency restoration add to the job time.
+timing measurement step took 11–13 minutes (7–11 before the setup cases), within its
+20-minute PR timeout; setup and uncached dependency restoration add to the job time.
+
+The R-side pipeline before `MakeADFun()` has its own cases (#319):
+`io_yft_{data,config,legacy,setup,build}` and `opaka_{legacy,setup,build}`
+(Opakapaka has no long tables, so no data or configuration case). They run in
+the `memory` job and the weekly suite; only the two `*_setup` cases are in the
+PR profile. `*_setup` also reports `adapter_seconds` (the internal adapter) and
+`validation_seconds` (setup minus adapter); they are recorded, never gated, and
+not comparable (NA) in a library without the adapter. In the PR `timing-ab`
+`io_yft_setup` is one cold run per round (no warm-up run; the memory job and
+the baseline measure it warm, so a one-time cost added by a PR is gated in
+`timing-ab` only) and the R-side cases skip the allocation probe: the `memory`
+job gates their allocation. The harness runs from HEAD for both libraries, so
+a case whose exported functions or data sets only a BASE lacks (a release
+before `opal_setup()`) is skipped and listed under "Skipped cases" in the
+summary; a HEAD that lacks them fails the step.
 Each measured case/round still runs in a fresh subprocess. A/B reuses one
 separate, fresh idle reference per installed library across the job, rather
 than reloading the same idle package before every round; this matches how the
@@ -165,7 +181,7 @@ baseline records these metrics as trends (Opakapaka counts as medians over
 the eight starts); it still gates the fit cases' peak RSS (at +20%, below)
 and structural size, which do not depend on the path.
 
-Weekly `timing-ab` retains the full 17-case, ten-round suite, comparing two
+Weekly `timing-ab` retains the full 25-case, ten-round suite, comparing two
 separately installed copies of the same exact `dev` SHA. This checks
 same-runner stability, not cumulative timing creep; daily instruction counts
 provide the committed-baseline creep gate. Manual dispatch also compares
@@ -365,9 +381,10 @@ branch on R 4.6.2.
   differs by about ±10% between hosted runners (the IO YFT cases, about
   180–200 MiB since #172, read 1.00–1.12 × one baseline in #177), so the
   `memory` job fails peak RSS only when it exceeds the committed baseline by
-  both 5 MiB and 20%: a creep check, not a 10% gate. The four smoke cases
-  (`opaka_fn`, `opaka_gr`, `io_yft_fn`, `io_yft_gr`) are still gated at 10%
-  by the same-runner A/B (median of five rounds). Other cases (BET, tape
+  both 5 MiB and 20%: a creep check, not a 10% gate. The six smoke cases
+  (`opaka_fn`, `opaka_gr`, `io_yft_fn`, `io_yft_gr`, `io_yft_setup`,
+  `opaka_setup`) are still gated at 10% by the same-runner A/B (median of
+  five rounds). Other cases (BET, tape
   construction, reports, `sdreport`, trajectories) can rise 10–20% unnoticed,
   and a baseline refresh resets the reference. Structural size, and allocation
   outside the fit cases, still gate them at 10%. For a PR likely to change
@@ -380,7 +397,7 @@ branch on R 4.6.2.
   doubling its ~6 minutes of measurement and repeating `timing-ab`'s BASE
   selection) or add an RSS-only pass over the non-smoke cases to the smoke
   profile of `timing-ab` (reusing its libraries and waiver, but within the
-  20-minute PR step limit; the step now takes 7–11 minutes). Before choosing
+  20-minute PR step limit; the step now takes 11–13 minutes). Before choosing
   its limit, measure each case's single-run HEAD/BASE spread in BASE=HEAD
   hosted runs: one run per side may be too noisy for 10% on the smaller cases
   (Opakapaka medians of five rounds reached 1.07). Revisit it if an RSS

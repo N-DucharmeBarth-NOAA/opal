@@ -12,7 +12,10 @@ benchmark_ab_main <- function() {
   count_cases <- benchmark_count_cases()
   # A case is compared only when both libraries have its data sets; BASE can
   # predate them. Skipped cases are listed in the summary.
-  skipped <- benchmark_missing_datasets(union(timing_cases, count_cases), libraries)
+  # Only BASE may lack them: the harness is HEAD's, so a HEAD without a case's
+  # data sets or functions stops the run instead of dropping the case.
+  skipped <- benchmark_base_skips(
+    benchmark_missing_datasets(union(timing_cases, count_cases), libraries))
   if (nrow(skipped)) {
     message("Skipping benchmark cases without their data sets or functions in both libraries: ",
             paste(unique(skipped$case), collapse = ", "))
@@ -52,8 +55,8 @@ benchmark_ab_main <- function() {
       # Alternate which revision runs first so within-pair drift cancels.
       order <- if (round %% 2L) names(libraries) else rev(names(libraries))
       for (position in seq_along(order)) {
-        measure(case, order[[position]], if (grepl("_fit$", case) || identical(case, "io_yft_setup")) 1L else 20L,
-                round, position)
+        single <- grepl("_fit$", case) || case %in% benchmark_single_run_cases()
+        measure(case, order[[position]], if (single) 1L else 20L, round, position)
       }
     }
   }
@@ -97,6 +100,7 @@ benchmark_ab_main <- function() {
     }
     results[[length(results) + 1L]] <- row
   }
+  not_comparable <- character()
   for (case in unique(raw$case)) {
     values <- raw[raw$case == case, ]
     for (metric in unique(values$metric)) {
@@ -107,7 +111,12 @@ benchmark_ab_main <- function() {
       # the internal adapter. R-side cases skip the allocation probe here (the
       # memory job measures it), so their allocation is NA.
       if (anyNA(c(base, head)) && (metric %in% benchmark_split_metrics() ||
-                                   (benchmark_is_r_side(case) && metric == "mem_alloc_bytes"))) next
+                                   (benchmark_is_r_side(case) && metric == "mem_alloc_bytes"))) {
+        if (metric %in% benchmark_split_metrics()) {
+          not_comparable <- c(not_comparable, paste(case, metric))
+        }
+        next
+      }
       if (metric == "median_seconds") {
         ci <- benchmark_ratio_ci(base, head)
         pass <- ci[["lower"]] <= 1 + tolerance
@@ -153,6 +162,7 @@ benchmark_ab_main <- function() {
   metadata$opaka_extra_starts_seconds <- extra_count_elapsed
   metadata$round_order <- "BASE first in odd rounds, HEAD first in even rounds"
   attr(results, "benchmark_metadata") <- metadata
+  attr(results, "not_comparable") <- not_comparable
   write_benchmark_results(results, out)
   if (nrow(skipped)) {
     note <- c("", "## Skipped cases", "",
