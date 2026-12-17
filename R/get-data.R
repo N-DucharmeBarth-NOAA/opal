@@ -38,16 +38,21 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
   data
 }
 
-.resolve_bundled_model <- function(model = NULL, data = NULL) {
-  aliases <- c(
-    opal_baseline = "opal_baseline",
+# The names `model` accepts for the bundled parameter sets (case-insensitive,
+# "-" read as "_"), each with the model it names. The one source of the
+# aliases: opal_read()'s recovery example lists them too (#328).
+.opal_bundled_model_aliases <- function() {
+  c(opal_baseline = "opal_baseline",
     baseline = "opal_baseline",
     opal = "opal_baseline",
     opakapaka = "opakapaka",
     opaka = "opakapaka",
     wcpo_bet = "wcpo_bet",
-    bet = "wcpo_bet"
-  )
+    bet = "wcpo_bet")
+}
+
+.resolve_bundled_model <- function(model = NULL, data = NULL) {
+  aliases <- .opal_bundled_model_aliases()
 
   if (!is.null(model)) {
     if (length(model) > 1L) {
