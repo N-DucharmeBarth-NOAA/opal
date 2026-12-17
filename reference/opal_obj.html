@@ -6,11 +6,13 @@
     }
   };
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.5.0/font.css" rel="stylesheet"><link href="../deps/Fira_Code-0.5.0/font.css" rel="stylesheet"><link href="../deps/Montserrat-0.5.0/font.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Create a portable Opal assessment object — opal_obj"><meta name="description" content="Creates an S3 object before fitting. Configuration, fitted results, and
-posterior samples remain ordinary R data. RTMB objectives are cached only
-within the current session. Explicit inputs are recommended for custom
+posterior samples remain ordinary R data. RTMB objectives are cached within
+the current session, a bounded number of them (see opal_clear_cache()).
+Explicit inputs are recommended for custom
 stocks; model identifies a bundled parameter configuration when needed."><meta property="og:description" content="Creates an S3 object before fitting. Configuration, fitted results, and
-posterior samples remain ordinary R data. RTMB objectives are cached only
-within the current session. Explicit inputs are recommended for custom
+posterior samples remain ordinary R data. RTMB objectives are cached within
+the current session, a bounded number of them (see opal_clear_cache()).
+Explicit inputs are recommended for custom
 stocks; model identifies a bundled parameter configuration when needed."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
@@ -19,7 +21,7 @@ stocks; model identifies a bundled parameter configuration when needed."><meta p
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,8 +59,9 @@ stocks; model identifies a bundled parameter configuration when needed."><meta p
 
     <div class="ref-description section level2">
     <p>Creates an S3 object before fitting. Configuration, fitted results, and
-posterior samples remain ordinary R data. RTMB objectives are cached only
-within the current session. Explicit inputs are recommended for custom
+posterior samples remain ordinary R data. RTMB objectives are cached within
+the current session, a bounded number of them (see <code><a href="opal_clear_cache.html">opal_clear_cache()</a></code>).
+Explicit inputs are recommended for custom
 stocks; <code>model</code> identifies a bundled parameter configuration when needed.</p>
     </div>
 

@@ -2,9 +2,10 @@
 
 Creates an S3 object before fitting. Configuration, fitted results, and
 posterior samples remain ordinary R data. RTMB objectives are cached
-only within the current session. Explicit inputs are recommended for
-custom stocks; `model` identifies a bundled parameter configuration when
-needed.
+within the current session, a bounded number of them (see
+[`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_clear_cache.md)).
+Explicit inputs are recommended for custom stocks; `model` identifies a
+bundled parameter configuration when needed.
 
 ## Usage
 

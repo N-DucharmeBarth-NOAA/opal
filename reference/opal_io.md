@@ -67,6 +67,9 @@ same path.
 
 ## See also
 
+[`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_clear_cache.md)
+for the cache of rebuilt runtimes.
+
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),

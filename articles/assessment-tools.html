@@ -32,7 +32,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.2</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -685,11 +685,21 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_derived.html">opal_derived</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="st">"profile"</span><span class="op">)</span><span class="op">$</span><span class="va">table</span>, digits <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <table class="table caption-top">
+<colgroup>
+<col style="width: 10%">
+<col style="width: 15%">
+<col style="width: 9%">
+<col style="width: 19%">
+<col style="width: 25%">
+<col style="width: 10%">
+<col style="width: 9%">
+</colgroup>
 <thead><tr class="header">
 <th style="text-align: right;">value</th>
 <th style="text-align: right;">objective</th>
 <th style="text-align: right;">delta</th>
 <th style="text-align: right;">max_gradient</th>
+<th style="text-align: right;">max_gradient_kkt</th>
 <th style="text-align: left;">passes</th>
 <th style="text-align: left;">error</th>
 </tr></thead>
@@ -699,6 +709,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">241.965</td>
 <td style="text-align: right;">1.586</td>
 <td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
 </tr>
@@ -706,6 +717,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">11.085</td>
 <td style="text-align: right;">241.251</td>
 <td style="text-align: right;">0.873</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
@@ -715,6 +727,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">240.759</td>
 <td style="text-align: right;">0.381</td>
 <td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
 </tr>
@@ -722,6 +735,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">11.335</td>
 <td style="text-align: right;">240.472</td>
 <td style="text-align: right;">0.094</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
@@ -731,6 +745,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">240.378</td>
 <td style="text-align: right;">0.000</td>
 <td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
 </tr>
@@ -738,6 +753,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">11.585</td>
 <td style="text-align: right;">240.470</td>
 <td style="text-align: right;">0.091</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
@@ -747,6 +763,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">240.740</td>
 <td style="text-align: right;">0.362</td>
 <td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
 </tr>
@@ -755,6 +772,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">241.186</td>
 <td style="text-align: right;">0.807</td>
 <td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>
 </tr>
@@ -762,6 +780,7 @@ Figure 5: Specified log-spawning-output prior and the simulated example’s pos
 <td style="text-align: right;">11.960</td>
 <td style="text-align: right;">241.803</td>
 <td style="text-align: right;">1.425</td>
+<td style="text-align: right;">0</td>
 <td style="text-align: right;">0</td>
 <td style="text-align: left;">TRUE</td>
 <td style="text-align: left;">NA</td>

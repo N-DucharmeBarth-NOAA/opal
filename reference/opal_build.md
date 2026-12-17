@@ -28,7 +28,9 @@ opal_rtmb(x, fresh = FALSE)
 
 - fresh:
 
-  Build an isolated objective instead of accessing the cache.
+  Build an isolated objective instead of accessing the cache (which
+  keeps a bounded number of runtimes; see
+  [`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_clear_cache.md)).
 
 ## Value
 
@@ -42,9 +44,13 @@ object. Use `opal_rtmb(assessment, fresh = TRUE)` for external
 optimisation, simulation, profiling, or other work that mutates RTMB
 state. The runtime is transient; save the assessment with
 [`opal_save()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md),
-not the RTMB object.
+not the RTMB object. `opal_build()` checks an object's start once per
+session.
 
 ## See also
+
+[`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_clear_cache.md)
+for the cache of runtimes.
 
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
