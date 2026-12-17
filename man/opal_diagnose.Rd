@@ -41,7 +41,7 @@ catch is positive but its total is not), the model differs from the one
 with zeros, and \code{catch_observations_valid} fails
 (\code{kind = "negative-changes-fleet"}). NA, NaN and Inf cannot be evaluated
 and fail it too; \code{\link[=opal_obj]{opal_obj()}} and \code{\link[=opal_update]{opal_update()}} reject them with an
-error of class \code{opal_catch_invalid}, so the check meets them only in a
+error of class \code{opal_data_catch_invalid}, so the check meets them only in a
 stored or hand-edited object. \code{max_relative_catch_error} uses the valid
 cells only.
 }

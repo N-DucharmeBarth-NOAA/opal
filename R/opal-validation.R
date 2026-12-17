@@ -36,7 +36,7 @@
 #'   with zeros, and `catch_observations_valid` fails
 #'   (`kind = "negative-changes-fleet"`). NA, NaN and Inf cannot be evaluated
 #'   and fail it too; [opal_obj()] and [opal_update()] reject them with an
-#'   error of class `opal_catch_invalid`, so the check meets them only in a
+#'   error of class `opal_data_catch_invalid`, so the check meets them only in a
 #'   stored or hand-edited object. `max_relative_catch_error` uses the valid
 #'   cells only.
 #' @family assessment diagnostics
@@ -174,7 +174,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
   shown <- utils::head(d, 5L)
-  .opal_abort("catch_invalid", sprintf(
+  .opal_abort("data_catch_invalid", sprintf(
     "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite: %s%s. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch.",
     nrow(d), paste(sprintf("fleet %d, year %d, season %d, step %d: %s", shown$fleet,
       shown$year, shown$season, shown$step, format(shown$value, trim = TRUE)), collapse = "; "),

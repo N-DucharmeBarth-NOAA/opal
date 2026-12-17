@@ -164,7 +164,7 @@ test_that("NA, NaN and Inf observed catch fail the validity check by cell", {
 
 test_that("opal_obj() and opal_update() reject non-finite observed catch with a classed error", {
   for (value in c(NA, NaN, Inf)) {
-    expect_error(catch_edit_object(value, c(2L, 1L, 2L)), class = "opal_catch_invalid")
+    expect_error(catch_edit_object(value, c(2L, 1L, 2L)), class = "opal_data_catch_invalid")
   }
   expect_error(catch_edit_object(NA, c(2L, 1L, 2L)),
                "fleet 2, year 2, season 1, step 2: NA")
@@ -172,7 +172,7 @@ test_that("opal_obj() and opal_update() reject non-finite observed catch with a 
   data <- x$data
   data$catch_obs_ysf[1:2, 1, 1] <- c(Inf, NA)
   err <- tryCatch(opal_update(x, data = data), error = identity)
-  expect_s3_class(err, "opal_catch_invalid")
+  expect_s3_class(err, "opal_data_catch_invalid")
   expect_match(conditionMessage(err), "fleet 1, year 1, season 1, step 1: Inf")
   expect_match(conditionMessage(err), "fleet 1, year 2, season 1, step 2: NA")
   # A negative value is not rejected.
@@ -206,4 +206,59 @@ test_that("opal_check warns about negative catch and draw checks ignore it", {
   biology <- y$validation$mcmc$metrics$biology
   expect_equal(nrow(biology$failures), 0L)
   expect_match(biology$warnings, "fleet 1, step 2")
+})
+
+# Bundled models (#322): the bundled wcpo_bet data keep MFCL's missing-catch
+# code (-1) at fleet 12, step 265. It is a warning, not a failure. The
+# diagnosis is of the configured object at its stored parameters (no fit;
+# log_B0 = 15 as in dev/vignettes/bet.qmd, because the likelihoods are not
+# finite from the bundled start of 12). The bundled data list needs its length
+# compositions attached to be a runnable model.
+wcpo_bet_runnable_object <- function() {
+  w <- get_data("wcpo_bet", include_parameters = TRUE)
+  lf_wide <- wcpo_bet_lf |>
+    tidyr::pivot_wider(id_cols = c(fishery, year, month, ts), names_from = bin,
+                       values_from = value, values_fill = 0) |>
+    dplyr::arrange(fishery, ts)
+  data <- suppressMessages(prep_lf_data(w$data, lf_wide, lf_keep_fisheries = c(8, 9)))
+  p <- w$parameters
+  p$log_B0 <- 15
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(data, list(first_year = 1952, dt = 0.25), p, get_map(p))))
+  suppressMessages(suppressWarnings(opal_obj(opal_setup(cfg))))
+}
+
+test_that("wcpo_bet's missing-catch -1 is a warning naming fleet 12 (observed catch only)", {
+  skip_if_not_installed("tidyr")
+  x <- wcpo_bet_runnable_object()
+  issues <- opal:::.opal_catch_observation_issues(x$data$catch_obs_ysf)
+  expect_identical(issues$fleet, 12L)
+  expect_identical(issues$step, 265L)
+  expect_identical(issues$kind, "negative")
+  expect_match(opal:::.opal_catch_observation_warning(issues), "fleet 12", fixed = TRUE)
+})
+
+# Slow (about 40 s: two evaluations of the wcpo_bet model and a diagnosis of
+# both bundled models), so skipped on CRAN like the package's other heavy tests.
+test_that("wcpo_bet's -1 passes the biology check with a warning; opal_baseline passes too", {
+  skip_on_cran()
+  skip_if_not_installed("tidyr")
+  d <- opal_diagnose(wcpo_bet_runnable_object())
+  expect_true(d$passes)
+  expect_true(d$checks[["catch_observations_valid"]])
+  expect_true(d$checks[["catch_reconstruction"]])
+  expect_identical(d$invalid_catch$fleet, 12L)
+  expect_length(d$warnings, 1L)
+  expect_match(d$warnings, "fleet 12", fixed = TRUE)
+
+  b <- opal_diagnose(opal_obj(opal_baseline_data, opal_baseline_parameters,
+                              opal_baseline_map))
+  # opal_baseline holds the same -1 (fleet 12, step 265): a warning too.
+  expect_identical(b$invalid_catch$kind, "negative")
+  expect_identical(b$invalid_catch$fleet, 12L)
+  expect_identical(b$invalid_catch$step, 265L)
+  expect_length(b$warnings, 1L)
+  expect_true(b$checks[["catch_observations_valid"]])
+  expect_true(b$checks[["catch_reconstruction"]])
+  expect_true(b$passes)
 })
