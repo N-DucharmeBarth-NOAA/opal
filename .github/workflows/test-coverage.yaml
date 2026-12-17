@@ -24,6 +24,8 @@ jobs:
       # The extended (heavy end-to-end) tests run here only: the quickstart refit of
       # the bundled WCPO bigeye model (tests/testthat/helper-skip.R).
       OPAL_EXTENDED_TESTS: true
+      # skip_on_cran() tests run only where NOT_CRAN is true (setup-r also sets it).
+      NOT_CRAN: true
 
     steps:
       - uses: actions/checkout@v4

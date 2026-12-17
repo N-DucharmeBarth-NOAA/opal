@@ -132,10 +132,13 @@ test_that("the bundled defaults follow the model, whatever the parameters' origi
   db <- opal_build(d)
   expect_length(opal_rtmb(db)$par, 294L)
   expect_identical(unname(db$bounds$lower), unname(opal_baseline_bounds$lower))
-  # Supplied bounds win.
+  # Supplied bounds win at the build (not just as stored): a build of the cached
+  # object with new bounds keeps them.
   b2 <- opal_baseline_bounds
   b2$lower[["log_B0"]] <- 13
-  expect_identical(opal_obj(opal_baseline_data, model = "baseline", bounds = b2)$bounds$lower[[1L]], 13)
+  sb <- opal_build(opal_update(a, bounds = b2))
+  expect_identical(sb$bounds$lower[[1L]], 13)
+  expect_identical(sb$configuration$origins$bounds, "supplied")
 })
 
 test_that("a random-effect baseline keeps the bundled bounds of the fixed blocks (Copilot)", {
@@ -210,6 +213,19 @@ test_that("an equivalent map keeps the bundled bounds, a different one does not 
   expect_false(.opal_is_baseline_map(other, p))
   expect_false(.opal_is_baseline_map(c(m, list(not_a_block = factor(1))), p))
   expect_false(.opal_is_baseline_map(get_map(p), p))
+  # A map that estimates a different par_sel set (one extra slot) is not the bundled
+  # one: end to end it has 295 active parameters and the get_bounds() defaults, not
+  # the SC22 bounds (which would not even fit its layout).
+  lab <- as.character(m$par_sel)
+  lab[which(is.na(m$par_sel))[1L]] <- "22"
+  extra <- m
+  extra$par_sel <- factor(lab, levels = as.character(1:22))
+  expect_false(.opal_is_baseline_map(extra, p))
+  y <- opal_build(opal_obj(opal_baseline_data, p, extra, model = "baseline"))
+  expect_length(opal_rtmb(y)$par, 295L)
+  expect_true(all(y$bounds$lower[grepl("^par_sel", names(y$bounds$lower))] == -7))
+  expect_identical(unname(y$bounds$lower[["log_B0"]]), 0)
+  expect_identical(y$configuration$origins$bounds, "default")
   # End to end for one variant (get_map() plus the bundled par_sel): the same 294
   # active parameters and the SC22 bounds, so the helper matches what RTMB builds.
   x <- opal_build(opal_obj(opal_baseline_data, p, v1, model = "baseline"))

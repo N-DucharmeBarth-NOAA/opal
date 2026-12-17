@@ -98,11 +98,20 @@ test_that("an opal_config round-trips through opal_config() unchanged", {
 test_that("calendars for annual, half-yearly and quarterly steps on the bundled data", {
   # Opakapaka: annual steps from 1949; quarterly-step models from 1952.
   opaka <- suppressMessages(do.call(opal_data, legacy_observation_tables(opaka_data, 1949, 1)))
-  # The quarterly-from-1952 model is wcpo_bet (the raw bigeye input: the same catch and
-  # index timing as opal_baseline, without its compositions, which only slowed the
-  # opal_data() build); Opakapaka keeps the compositions in this loop.
-  base <- suppressMessages(do.call(opal_data, legacy_observation_tables(
-    wcpo_bet_data, 1952, 4)))
+  # The quarterly-from-1952 model is opal_baseline's: its four seasonal indices and
+  # catch, and a slice of its compositions (one length and one weight fleet, three
+  # years each, quarterly samples), which keeps every timing path of the full data
+  # at about 1 s instead of the 8 s the 290,000 composition rows cost.
+  tables <- legacy_observation_tables(opal_baseline_data, 1952, 4)
+  comp <- tables$compositions
+  tables$compositions <- comp[(comp$type == "length" & comp$fleet == "fleet_08" &
+                                 comp$year %in% 1988:1990) |
+                                (comp$type == "weight" & comp$fleet == "fleet_01" &
+                                   comp$year %in% 1957:1959), ]
+  expect_setequal(unique(tables$compositions$type), c("length", "weight"))
+  expect_setequal(unique(tables$compositions$month), c(1, 4, 7, 10))
+  expect_length(unique(tables$indices$index), 4L)
+  base <- suppressMessages(do.call(opal_data, tables))
   for (dt in c(1, 1 / 2, 1 / 4)) {
     cfg <- quiet_config(opaka, dt = dt, catch_method = "harvest_rate")
     per_year <- round(1 / dt)
