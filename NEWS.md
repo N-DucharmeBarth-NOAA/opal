@@ -3,8 +3,9 @@
 - 2026/12/17: Maintenance release (bug fixes) on top of 0.2.2. There is no
   change to the scientific model contract: it stays
   `opal_model_contract_v6`, and fits saved with 0.2.0, 0.2.1 or 0.2.2 read
-  unchanged. No fitted value changes. The fixes below are from the "0.2.3
-  maintenance" milestone: the biology check of invalid observed catch (#322)
+  unchanged (except a legacy `opal_fit` file with `-Inf` catch; see below).
+  No fitted value changes. The fixes below are from the "0.2.3 maintenance"
+  milestone: the biology check of invalid observed catch (#322)
   and the failure-path messages of `opal_check()`, `opal_read()` and
   `opal_mcmc()` (#328).
 
@@ -22,17 +23,20 @@
   positive), the new `catch_observations_valid` check fails and the message
   says why. `opal_obj()` and `opal_update(data = )` now stop with an
   `opal_data_catch_invalid` error for NA, NaN or infinite catch, naming the
-  cells. NA, NaN and `+Inf` failed before with the engine's unclassed error
-  at the first evaluation; `-Inf`, which the model treated as no catch for
-  its whole fleet, is now rejected too. `opal_read()` of a legacy `opal_fit`
-  file runs the check (it goes through `opal_obj()`); `opal_read(rebuild =
-  TRUE)` of an `opal_obj` file does not: it rebuilds through
-  `opal_build()`/`opal_rtmb()`, so a stored object with non-finite catch
-  still fails there with the engine's error. `max_relative_catch_error` uses
-  the valid cells and compares negative cells with 0. Stored validation
-  records, and `opal_grid(resume = TRUE)` checkpoints, that failed only for a
-  negative catch stay failed until `opal_check()` is re-run. Reference points
-  and sensitivity runs of data with only such a warning no longer stop on the
+  cells. NA and NaN failed before with the engine's unclassed error, and
+  `+Inf` gave a non-finite objective that stopped `opal_build()`'s start
+  check; `-Inf`, which the model treated as no catch for its whole fleet, is
+  now rejected too. `opal_read()` of a legacy `opal_fit` file runs the check
+  (it goes through `opal_obj()`), so such a file with `-Inf` catch, which
+  read before, now stops there. `opal_read()` of an `opal_obj` file does not
+  run it: a stored object with NA, NaN or `+Inf` catch still fails when it is
+  built, and one with `-Inf` reads and builds, and `opal_diagnose()` and
+  `opal_check()` then fail `catch_observations_valid`.
+  `max_relative_catch_error` uses the valid cells and compares warning-only
+  negative cells with 0. Stored validation records, and
+  `opal_grid(resume = TRUE)` checkpoints, that failed only for a negative
+  catch stay failed until `opal_check()` is re-run. Reference points and
+  sensitivity runs of data with only such a warning no longer fail the
   biology check.
 - `opal_check()` and `opal_read()`: failure-path messages are accurate (#328).
   `hessian_error` and the BLAS advice describe the test that decided;
