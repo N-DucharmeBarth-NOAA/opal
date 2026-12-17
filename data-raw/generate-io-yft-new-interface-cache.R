@@ -1,6 +1,6 @@
 # Writes inst/extdata/io_yft_new_interface_cache.rds: the fitted estimates the
-# article "io-yft-new-interface" starts from, so that it renders in about a
-# minute instead of refitting (opal issue #248).
+# article "io-yft-new-interface" starts from, so that it renders in about three
+# minutes instead of refitting (opal issue #248).
 #
 #   c2        the estimates of fit C2 ("LEN" of io_yft_data) as a 0.2.0
 #             parameter list (the layout of io_yft_parameters, 20 fisheries),
@@ -16,10 +16,13 @@
 #             data unchanged (the article's last section). The models are
 #             built by running the article's own chunks (read from the .qmd).
 #   part1     the two fits of Part 1 (default configuration; Dirichlet-
-#             multinomial and multinomial compositions) as parameter lists
-#             with their objective and terminal depletion. The configuration
-#             repeats the article's Part 1 chunk: change both together;
-#             tests/testthat/test-io-yft-new-interface.R checks that the
+#             multinomial and multinomial compositions, each from the default
+#             starting values by one `opal_fit(newton_steps = 5L)` call) as
+#             parameter lists with their optimiser result, objective and
+#             terminal depletion. The configuration is the article's own: the
+#             `biology`, `config` and `weights-tails` chunks are run (read from
+#             the .qmd), so the article, the test and the cache cannot drift.
+#             tests/testthat/test-io-yft-new-interface-part1.R checks that the
 #             estimates are still the optimum of the article's model.
 #
 # Run from the repository root (R without the repository's .Rprofile, which
@@ -27,11 +30,14 @@
 # stored fit:
 #   Rscript --no-init-file data-raw/generate-io-yft-new-interface-cache.R \
 #     /path/to/opal-sandbox/case-studies/io-yft/vignettes/data/io-yft-workflow-fit.rds
-# The fits take about 6 minutes.
+# The fits take about 8 minutes.
 
 pkgload::load_all(quiet = TRUE)
 stored <- commandArgs(trailingOnly = TRUE)[1]
 stopifnot(!is.na(stored), file.exists(stored))
+sandbox_commit <- tryCatch(system2("git", c("-C", dirname(stored), "log", "-1", "--format=%h",
+                                              "--", basename(stored)), stdout = TRUE),
+                           error = function(e) NA_character_)
 
 # Static depletion (spawning biomass / B0) at the start of the last step; the
 # report holds one more element, the step after the end.
@@ -80,12 +86,11 @@ c2_refit <- refit_c2(TRUE)
 c2_refit_unchanged <- refit_c2(FALSE)
 
 # Part 1 -----------------------------------------------------------------------
-bio <- biology(natural_mortality = 0.6,
-               growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
-               growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
-               length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
-cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
-                                    biology = bio))
+env1 <- new.env(parent = globalenv())
+for (label in c("biology", "config", "weights-tails")) {
+  suppressMessages(eval(parse(text = chunk_code(label)), env1))
+}
+cfg <- env1$cfg1
 fit_part1 <- function(cfg) {
   obj <- suppressMessages(suppressWarnings(opal_obj(opal_setup(cfg))))
   fit <- suppressWarnings(opal_fit(obj, newton_steps = 5L))
@@ -96,13 +101,13 @@ fit_part1 <- function(cfg) {
        terminal_depletion = terminal_depletion(rep))
 }
 dm <- fit_part1(cfg)
-mn_cfg <- suppressMessages(init_from(weights(cfg, "length_composition",
-                                             distribution = "multinomial"), dm$parameters))
-mn <- fit_part1(mn_cfg)
+mn <- fit_part1(weights(cfg, "length_composition", distribution = "multinomial"))
 
 saveRDS(list(
   created = format(Sys.time(), tz = "UTC", usetz = TRUE),
   source = list(c2 = "opal-sandbox case-studies/io-yft/vignettes/data/io-yft-workflow-fit.rds",
+                md5 = unname(tools::md5sum(stored)),
+                sandbox_commit_of_file = sandbox_commit[1],
                 opal = "0.2.0 02a0ad2 (contract v6)"),
   c2 = list(parameters = c2, objective = c2_objective, refit = c2_refit,
             refit_unchanged = c2_refit_unchanged),
