@@ -22,14 +22,18 @@
   positive), the new `catch_observations_valid` check fails and the message
   says why. `opal_obj()` and `opal_update(data = )` now stop with an
   `opal_data_catch_invalid` error for NA, NaN or infinite catch, naming the
-  cells; such data failed before with the engine's unclassed error at the
-  first evaluation, so nothing that worked is newly rejected.
-  `opal_read(rebuild = TRUE)` does not run this check: it rebuilds through
+  cells. NA, NaN and `+Inf` failed before with the engine's unclassed error
+  at the first evaluation; `-Inf`, which the model treated as no catch for
+  its whole fleet, is now rejected too. `opal_read()` of a legacy `opal_fit`
+  file runs the check (it goes through `opal_obj()`); `opal_read(rebuild =
+  TRUE)` of an `opal_obj` file does not: it rebuilds through
   `opal_build()`/`opal_rtmb()`, so a stored object with non-finite catch
   still fails there with the engine's error. `max_relative_catch_error` uses
   the valid cells and compares negative cells with 0. Stored validation
   records, and `opal_grid(resume = TRUE)` checkpoints, that failed only for a
-  negative catch stay failed until `opal_check()` is re-run.
+  negative catch stay failed until `opal_check()` is re-run. Reference points
+  and sensitivity runs of data with only such a warning no longer stop on the
+  biology check.
 - `opal_check()` and `opal_read()`: failure-path messages are accurate (#328).
   `hessian_error` and the BLAS advice describe the test that decided;
   `opal_read()` advice for unsupported `makeadfun_args` also covers legacy
