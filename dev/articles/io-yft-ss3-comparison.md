@@ -49,6 +49,14 @@ structured stock. The differences between opal and SS3 that remain after
 matching their settings are described in [Table 1](#tbl-differences) and
 [Table 2](#tbl-estimation).
 
+The data are configured here from opal 0.2.0’s input lists. The
+[companion
+article](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/io-yft-new-interface.md)
+builds an opal model of the same data with the stage 1a configuration
+interface, and a [developer
+article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd)
+reproduces fit LEN (formerly C2) of this article with it.
+
 Both the simulated data and the SS3 model come from the Spatial Stock
 Assessment Simulation Experiment, an international, blinded experiment
 in which analyst teams assessed data simulated from spatially explicit

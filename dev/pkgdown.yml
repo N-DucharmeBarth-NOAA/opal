@@ -3,13 +3,14 @@ pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   assessment-tools: assessment-tools.html
+  io-yft-new-interface: io-yft-new-interface.html
   io-yft-ss3-comparison: io-yft-ss3-comparison.html
   opakapaka-fit-review: opakapaka-fit-review.html
   phased-estimation: phased-estimation.html
   projections: projections.html
   quickstart: quickstart.html
   seasonal-cpue-impact: seasonal-cpue-impact.html
-last_built: 2026-12-17T22:27Z
+last_built: 2026-12-17T23:12Z
 urls:
   reference: https://n-ducharmebarth-noaa.github.io/opal/reference
   article: https://n-ducharmebarth-noaa.github.io/opal/articles

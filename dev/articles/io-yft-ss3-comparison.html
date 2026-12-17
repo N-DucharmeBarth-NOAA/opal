@@ -52,6 +52,7 @@
     <li><a class="dropdown-item" href="../articles/phased-estimation.html">Phased Estimation</a></li>
     <li><a class="dropdown-item" href="../articles/seasonal-cpue-impact.html">Seasonal CPUE correction: impact and rebuilding saved fits</a></li>
     <li><a class="dropdown-item" href="../articles/projections.html">Project a saved assessment</a></li>
+    <li><a class="dropdown-item" href="../articles/io-yft-new-interface.html">Indian Ocean yellowfin tuna with the configuration interface</a></li>
     <li><a class="dropdown-item" href="../articles/io-yft-ss3-comparison.html">Indian Ocean yellowfin tuna: Cross model comparison with simulated truth and Stock Synthesis estimation model</a></li>
   </ul>
 </li>
@@ -120,6 +121,7 @@
 </details>
 </div>
 <p>This article compares three views of one simulated Indian Ocean yellowfin tuna stock: the <strong>simulated truth</strong> from the spatial operating model that generated the data, the <strong>Stock Synthesis 3 (SS3)</strong> assessment of those data developed by the IATTC analyst team, and <strong>opal AGE-SF</strong>, an opal model of the same data configured to match that SS3 model as closely as opal can while every estimated parameter stays identified. How far opal AGE-SF is from SS3 measures how well opal reproduces an established assessment; how far either is from the truth measures how well a single-region assessment recovers a spatially structured stock. The differences between opal and SS3 that remain after matching their settings are described in <a href="#tbl-differences" class="quarto-xref">Table 1</a> and <a href="#tbl-estimation" class="quarto-xref">Table 2</a>.</p>
+<p>The data are configured here from opal 0.2.0’s input lists. The <a href="io-yft-new-interface.html">companion article</a> builds an opal model of the same data with the stage 1a configuration interface, and a <a href="https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd" class="external-link">developer article</a> reproduces fit LEN (formerly C2) of this article with it.</p>
 <p>Both the simulated data and the SS3 model come from the Spatial Stock Assessment Simulation Experiment, an international, blinded experiment in which analyst teams assessed data simulated from spatially explicit operating models without knowing the truth (<a href="https://doi.org/10.1111/faf.12819" class="external-link">Goethel et al. 2024</a>). The IATTC team’s SS3 model was one of the assessments submitted to it.</p>
 <div class="cell">
 <details class="code-fold"><summary>Show code</summary><div class="sourceCode cell-code" id="cb2"><pre class="downlit sourceCode r">
