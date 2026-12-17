@@ -120,16 +120,23 @@ fit$validation$fit$metrics
 #> [1] TRUE
 #> 
 #> $biology$checks
-#>  initial_equilibrium      harvest_penalty           population 
-#>                 TRUE                 TRUE                 TRUE 
-#>            mortality             maturity   spawning_potential 
-#>                 TRUE                 TRUE                 TRUE 
-#>               weight          selectivity            steepness 
-#>                 TRUE                 TRUE                 TRUE 
-#>          recruitment      spawning_output              harvest 
-#>                 TRUE                 TRUE                 TRUE 
-#>            depletion catch_reconstruction 
-#>                 TRUE                 TRUE 
+#>      initial_equilibrium          harvest_penalty               population 
+#>                     TRUE                     TRUE                     TRUE 
+#>                mortality                 maturity       spawning_potential 
+#>                     TRUE                     TRUE                     TRUE 
+#>                   weight              selectivity                steepness 
+#>                     TRUE                     TRUE                     TRUE 
+#>              recruitment          spawning_output                  harvest 
+#>                     TRUE                     TRUE                     TRUE 
+#>                depletion catch_observations_valid     catch_reconstruction 
+#>                     TRUE                     TRUE                     TRUE 
+#> 
+#> $biology$warnings
+#> character(0)
+#> 
+#> $biology$invalid_catch
+#> [1] fleet  year   season step   value  kind  
+#> <0 rows> (or 0-length row.names)
 #> 
 #> $biology$metrics
 #> $biology$metrics$initial_penalty

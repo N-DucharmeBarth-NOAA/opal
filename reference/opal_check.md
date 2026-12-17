@@ -102,9 +102,11 @@ records the faults in `blas` (`character(0)`: none found; `NA`: the BLAS
 check itself failed); `blas` is absent when no test was needed, and a
 fault is named in a warning (the failure warning, or its own when the
 check passes). A factorisation that errors fails the test and is kept in
-`hessian_error`. When parameters are held, the check warns (class
-`opal_converged_at_bounds`) that Hessian-based uncertainty and
-estimability for them are unreliable, and
+`hessian_error` (only the error of the test that decides the check;
+`status` is also `"check failed"` when the check itself errors). When
+parameters are held, the check warns (class `opal_converged_at_bounds`)
+that Hessian-based uncertainty and estimability for them are unreliable,
+and
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md)
 warns that their posteriors are truncated by the bounds. As SS3 users
 do, fix such a parameter or change its bounds: widen them
@@ -113,10 +115,19 @@ do, fix such a parameter or change its bounds: widen them
 Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example `log_cpue_q` for an index with
 `lambdas$cpue = 0`), and list those cases in
-`metrics$lambda_identifiability`; this does not fail the check. The
-record is stored in `x$validation[[scope]]`, including metrics,
-settings, and the identity of the checked result. These checks do not
-establish scientific adequacy of a model or projection scenario.
+`metrics$lambda_identifiability`; this does not fail the check.
+
+The biology check also warns about negative observed catch (such as
+MFCL's `-1` code) in `metrics$biology$warnings`, with the cells in
+`metrics$biology$invalid_catch`. It fails the check only when the
+negative cells change whether the model treats a fleet as having catch
+(see
+[`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_diagnose.md)).
+A record stored by an earlier version that failed only for a negative
+catch stays failed until `opal_check()` is run again. The record is
+stored in `x$validation[[scope]]`, including metrics, settings, and the
+identity of the checked result. These checks do not establish scientific
+adequacy of a model or projection scenario.
 
 ## See also
 
@@ -147,7 +158,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.2.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.3.
 assessment <- opal_check(assessment, scope = "fit")
 #> All parameters are estimable
 assessment$validation$fit$metrics
@@ -187,16 +198,23 @@ assessment$validation$fit$metrics
 #> [1] TRUE
 #> 
 #> $biology$checks
-#>  initial_equilibrium      harvest_penalty           population 
-#>                 TRUE                 TRUE                 TRUE 
-#>            mortality             maturity   spawning_potential 
-#>                 TRUE                 TRUE                 TRUE 
-#>               weight          selectivity            steepness 
-#>                 TRUE                 TRUE                 TRUE 
-#>          recruitment      spawning_output              harvest 
-#>                 TRUE                 TRUE                 TRUE 
-#>            depletion catch_reconstruction 
-#>                 TRUE                 TRUE 
+#>      initial_equilibrium          harvest_penalty               population 
+#>                     TRUE                     TRUE                     TRUE 
+#>                mortality                 maturity       spawning_potential 
+#>                     TRUE                     TRUE                     TRUE 
+#>                   weight              selectivity                steepness 
+#>                     TRUE                     TRUE                     TRUE 
+#>              recruitment          spawning_output                  harvest 
+#>                     TRUE                     TRUE                     TRUE 
+#>                depletion catch_observations_valid     catch_reconstruction 
+#>                     TRUE                     TRUE                     TRUE 
+#> 
+#> $biology$warnings
+#> character(0)
+#> 
+#> $biology$invalid_catch
+#> [1] fleet  year   season step   value  kind  
+#> <0 rows> (or 0-length row.names)
 #> 
 #> $biology$metrics
 #> $biology$metrics$initial_penalty

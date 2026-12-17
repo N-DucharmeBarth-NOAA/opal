@@ -17,7 +17,7 @@ stage. Short MCMC smoke tests are not evidence of convergence."><meta property="
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -150,7 +150,9 @@ wrong factorisations, and records the faults in <code>blas</code> (<code>charact
 none found; <code>NA</code>: the BLAS check itself failed); <code>blas</code> is absent when no
 test was needed, and a fault is named in a warning (the failure warning, or
 its own when the check passes). A factorisation that errors fails the test
-and is kept in <code>hessian_error</code>. When parameters are held, the check warns (class
+and is kept in <code>hessian_error</code> (only the error of the test that decides
+the check; <code>status</code> is also <code>"check failed"</code> when the check itself
+errors). When parameters are held, the check warns (class
 <code>opal_converged_at_bounds</code>) that Hessian-based uncertainty and
 estimability for them are unreliable, and <code><a href="opal_mcmc.html">opal_mcmc()</a></code> warns that their
 posteriors are truncated by the bounds. As SS3 users do, fix such a
@@ -159,7 +161,13 @@ or fix it (map it to <code>NA</code>).</p>
 <p>Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example <code>log_cpue_q</code> for an index with
 <code>lambdas$cpue = 0</code>), and list those cases in <code>metrics$lambda_identifiability</code>;
-this does not fail the check.
+this does not fail the check.</p>
+<p>The biology check also warns about negative observed catch (such as MFCL's
+<code>-1</code> code) in <code>metrics$biology$warnings</code>, with the cells in
+<code>metrics$biology$invalid_catch</code>. It fails the check only when the negative
+cells change whether the model treats a fleet as having catch (see
+<code><a href="opal_diagnose.html">opal_diagnose()</a></code>). A record stored by an earlier version that failed only
+for a negative catch stays failed until <code>opal_check()</code> is run again.
 The record is stored in <code>x$validation[[scope]]</code>, including metrics, settings,
 and the identity of the checked result. These checks do not establish
 scientific adequacy of a model or projection scenario.</p>
@@ -193,7 +201,7 @@ scientific adequacy of a model or projection scenario.</p>
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_io.html">opal_read</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"opaka_quickstart_fit.rds"</span>,</span></span>
 <span class="r-in"><span>                                   package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The saved fit used opal 0.1.5; the current version is 0.2.2.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The saved fit used opal 0.1.5; the current version is 0.2.3.</span>
 <span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu">opal_check</span><span class="op">(</span><span class="va">assessment</span>, scope <span class="op">=</span> <span class="st">"fit"</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
 <span class="r-in"><span><span class="va">assessment</span><span class="op">$</span><span class="va">validation</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">metrics</span></span></span>
@@ -233,16 +241,23 @@ scientific adequacy of a model or projection scenario.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $biology$checks</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  initial_equilibrium      harvest_penalty           population </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            mortality             maturity   spawning_potential </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>               weight          selectivity            steepness </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>          recruitment      spawning_output              harvest </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            depletion catch_reconstruction </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      initial_equilibrium          harvest_penalty               population </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                mortality                 maturity       spawning_potential </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                   weight              selectivity                steepness </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>              recruitment          spawning_output                  harvest </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                depletion catch_observations_valid     catch_reconstruction </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $biology$warnings</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> character(0)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $biology$invalid_catch</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] fleet  year   season step   value  kind  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $biology$metrics</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $biology$metrics$initial_penalty</span>

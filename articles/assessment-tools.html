@@ -32,7 +32,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -246,16 +246,23 @@ Fit check: passed  | MCMC check: not run </code></pre>
 [1] TRUE
 
 $checks
- initial_equilibrium      harvest_penalty           population
-                TRUE                 TRUE                 TRUE
-           mortality             maturity   spawning_potential
-                TRUE                 TRUE                 TRUE
-              weight          selectivity            steepness
-                TRUE                 TRUE                 TRUE
-         recruitment      spawning_output              harvest
-                TRUE                 TRUE                 TRUE
-           depletion catch_reconstruction
-                TRUE                 TRUE
+     initial_equilibrium          harvest_penalty               population
+                    TRUE                     TRUE                     TRUE
+               mortality                 maturity       spawning_potential
+                    TRUE                     TRUE                     TRUE
+                  weight              selectivity                steepness
+                    TRUE                     TRUE                     TRUE
+             recruitment          spawning_output                  harvest
+                    TRUE                     TRUE                     TRUE
+               depletion catch_observations_valid     catch_reconstruction
+                    TRUE                     TRUE                     TRUE
+
+$warnings
+character(0)
+
+$invalid_catch
+[1] fleet  year   season step   value  kind
+&lt;0 rows&gt; (or 0-length row.names)
 
 $metrics
 $metrics$initial_penalty

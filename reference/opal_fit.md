@@ -358,16 +358,23 @@ assessment$validation$fit
 #> [1] TRUE
 #> 
 #> $metrics$biology$checks
-#>  initial_equilibrium      harvest_penalty           population 
-#>                 TRUE                 TRUE                 TRUE 
-#>            mortality             maturity   spawning_potential 
-#>                 TRUE                 TRUE                 TRUE 
-#>               weight          selectivity            steepness 
-#>                 TRUE                 TRUE                 TRUE 
-#>          recruitment      spawning_output              harvest 
-#>                 TRUE                 TRUE                 TRUE 
-#>            depletion catch_reconstruction 
-#>                 TRUE                 TRUE 
+#>      initial_equilibrium          harvest_penalty               population 
+#>                     TRUE                     TRUE                     TRUE 
+#>                mortality                 maturity       spawning_potential 
+#>                     TRUE                     TRUE                     TRUE 
+#>                   weight              selectivity                steepness 
+#>                     TRUE                     TRUE                     TRUE 
+#>              recruitment          spawning_output                  harvest 
+#>                     TRUE                     TRUE                     TRUE 
+#>                depletion catch_observations_valid     catch_reconstruction 
+#>                     TRUE                     TRUE                     TRUE 
+#> 
+#> $metrics$biology$warnings
+#> character(0)
+#> 
+#> $metrics$biology$invalid_catch
+#> [1] fleet  year   season step   value  kind  
+#> <0 rows> (or 0-length row.names)
 #> 
 #> $metrics$biology$metrics
 #> $metrics$biology$metrics$initial_penalty
@@ -420,10 +427,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-17 02:01:19 UTC"
+#> [1] "2026-12-17 21:38:53 UTC"
 #> 
 #> $payload_id
-#> [1] "d7947df7a60dae9bdd2fd139e0ae6770"
+#> [1] "addf471051259610bb4192a8a27dcf7e"
 #> 
 # }
 ```
