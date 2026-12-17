@@ -56,7 +56,7 @@ jobs:
         env:
           # The release leg records per-file test times (tests/testthat.R);
           # the report step below reads them. Empty elsewhere.
-          OPAL_TEST_TIMES_FILE: ${{ matrix.config.r == 'release' && format('{0}/test-times.csv', runner.temp) || '' }}
+          OPAL_TEST_TIMES_FILE: ${{ matrix.config.r == 'release' && startsWith(matrix.config.os, 'ubuntu') && format('{0}/test-times.csv', runner.temp) || '' }}
         with:
           upload-snapshots: true
           build_args: 'c("--no-manual", "--no-build-vignettes")'
@@ -66,18 +66,18 @@ jobs:
       # Test-time report (#329): the same test run as the check, never a
       # second one. It warns and never fails; see .github/CONTRIBUTING.md.
       - name: Test-time report
-        if: always() && matrix.config.r == 'release'
+        if: always() && matrix.config.r == 'release' && startsWith(matrix.config.os, 'ubuntu')
         continue-on-error: true
         run: |
           list="${RUNNER_TEMP}/changed-tests.txt"
           rm -f "$list"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git diff --name-only HEAD^1 HEAD -- tests/testthat > "$list" 2>/dev/null || rm -f "$list"
+            git -c core.quotepath=false diff --name-only HEAD^1 HEAD -- tests/testthat > "$list" 2>/dev/null || rm -f "$list"
           fi
           Rscript --no-init-file dev/test-times-report.R "${RUNNER_TEMP}/test-times.csv" "$list" || true
 
       - name: Upload test times
-        if: always() && matrix.config.r == 'release'
+        if: always() && matrix.config.r == 'release' && startsWith(matrix.config.os, 'ubuntu')
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:

@@ -1,12 +1,18 @@
 # The PR test-time report (#329): dev/test-times-report.R is in the source
-# tree, not in the installed package, so this runs only where the source tree
-# is available (OPAL_SOURCE_ROOT).
+# tree, not in the installed package, so this runs where the source tree is
+# available (the checkout, or OPAL_SOURCE_ROOT as in CI). The reporter in
+# tests/testthat.R is exercised in a subprocess.
+# The source tree: OPAL_SOURCE_ROOT (CI), else the checkout the tests run from.
+report_root <- function() {
+  root <- Sys.getenv("OPAL_SOURCE_ROOT")
+  if (!nzchar(root)) root <- test_path("..", "..")
+  if (file.exists(file.path(root, "dev", "test-times-report.R"))) root else NULL
+}
 source_report <- function() {
-  root <- Sys.getenv("OPAL_SOURCE_ROOT", "")
-  path <- file.path(root, "dev", "test-times-report.R")
-  skip_if(!nzchar(root) || !file.exists(path), "source tree not available")
+  root <- report_root()
+  skip_if(is.null(root), "source tree not available")
   env <- new.env()
-  sys.source(path, env)
+  sys.source(file.path(root, "dev", "test-times-report.R"), env)
   env
 }
 
@@ -84,7 +90,7 @@ test_that("a partial run, bad rows and odd file names degrade to notes", {
   bad <- b
   bad$seconds <- as.character(bad$seconds)
   bad$seconds[2] <- "oops"
-  bad <- rbind(bad, bad[1, ])
+  bad <- rbind(bad, bad[1, ], data.frame(file = "test-inf.R", seconds = "Inf"))
   r <- e$test_times_report(bad, b, character())
   expect_match(paste(r$summary, collapse = "\n"), "non-numeric")
   expect_match(paste(r$summary, collapse = "\n"), "repeated")
@@ -107,7 +113,7 @@ test_that("a stale baseline does not make unchanged files warn", {
 test_that("a row without a file name is reported as such", {
   e <- source_report()
   b <- base_times()
-  cur <- rbind(b, data.frame(file = NA_character_, seconds = 3))
+  cur <- rbind(b, data.frame(file = "", seconds = NA_real_))
   r <- e$test_times_report(cur, b, character())
   expect_match(paste(r$summary, collapse = "\n"), "missing file name")
   expect_no_match(paste(r$summary, collapse = "\n"), "non-numeric")
@@ -126,4 +132,152 @@ test_that("the summary lists at most 15 files", {
   cur <- data.frame(file = sprintf("f%02d.R", 1:20), seconds = 1:20)
   s <- e$test_times_report(cur, cur, character())$summary
   expect_equal(sum(grepl("^\\| f", s)), 15)
+})
+
+test_that("the changed-file thresholds hold at their boundaries", {
+  e <- source_report()
+  b <- rbind(base_times(), data.frame(file = "test-mid.R", seconds = 50))
+  head_with <- function(file, seconds) {
+    x <- b
+    x$seconds[x$file == file] <- seconds
+    e$test_times_report(x, b, file)
+  }
+  # 137 s: the relative branch (25% = 34 s) decides
+  expect_equal(n_warn(head_with("test-heavy.R", 160), "took"), 0)
+  expect_equal(n_warn(head_with("test-heavy.R", 175), "took"), 1)
+  # 50 s: the absolute branch (15 s) decides; 63 s is over 60 s
+  expect_equal(n_warn(head_with("test-mid.R", 63), "took"), 0)
+  expect_equal(n_warn(head_with("test-mid.R", 66), "took"), 1)
+  # growth that stays under 60 s never warns
+  expect_equal(n_warn(head_with("test-mid.R", 58), "took"), 0)
+})
+
+test_that("a fast runner does not hide growth: normalised, not raw", {
+  e <- source_report()
+  b <- base_times()
+  # references run at 0.75x; the new 150 s file makes the raw total only +7%
+  cur <- rbind(scaled(b, 0.75), data.frame(file = "test-new.R", seconds = 150))
+  raw_growth <- sum(cur$seconds) / sum(b$seconds) - 1
+  expect_lt(raw_growth, 0.25)
+  r <- e$test_times_report(cur, b, "test-new.R")
+  expect_equal(n_warn(r, "Test suite total"), 1)
+})
+
+test_that("removed baseline files stay in the baseline total, run-less ones do not", {
+  e <- source_report()
+  b <- base_times()
+  # test-heavy.R (137 s) was split into two new 70 s files
+  cur <- rbind(b[b$file != "test-heavy.R", ],
+               data.frame(file = c("test-heavy-a.R", "test-heavy-b.R"), seconds = c(70, 70)))
+  existing <- setdiff(cur$file, c("test-heavy-a.R", "test-heavy-b.R"))
+  existing <- c(existing, "test-heavy-a.R", "test-heavy-b.R")
+  r <- e$test_times_report(cur, b, c("test-heavy-a.R", "test-heavy-b.R"), existing)
+  expect_equal(n_warn(r, "Test suite total"), 0)
+  expect_match(paste(r$summary, collapse = "\n"), "no longer in tests/testthat")
+  # still present but without a time: a partial run, left out
+  r2 <- e$test_times_report(b[1:6, ], b, character(), existing = b$file)
+  expect_match(paste(r2$summary, collapse = "\n"), "failed or skipped")
+  expect_match(paste(r2$summary, collapse = "\n"), "raw +0%", fixed = TRUE)
+})
+
+test_that("push runs name no PR and ask for no rationale", {
+  e <- source_report()
+  b <- base_times()
+  r <- e$test_times_report(rbind(b, data.frame(file = "test-new.R", seconds = 70)), b, NULL)
+  expect_no_match(r$warnings, "in this PR")
+  expect_no_match(r$warnings, "Test-time rationale")
+  expect_no_match(paste(r$summary, collapse = "\n"), "Test-time rationale")
+})
+
+test_that("an all-bad current table reports no times", {
+  e <- source_report()
+  r <- e$test_times_report(data.frame(file = "a.R", seconds = c(-1)), base_times(), NULL)
+  expect_match(paste(r$summary, collapse = "\n"), "No per-file test times")
+})
+
+test_that("read_times() reads the committed baseline and rejects shifted columns", {
+  e <- source_report()
+  root <- report_root()
+  x <- e$read_times(file.path(root, "tests", "testthat", "_test-times.csv"))
+  expect_false(is.null(x))
+  expect_named(x, c("file", "seconds"))
+  expect_true(all(grepl("^test-.*\\.R$", x$file)))
+  expect_false(anyNA(x$seconds))
+  expect_gt(nrow(x), 70)
+  # a 4-field row under a 3-column header is refused, not silently shifted
+  f <- withr::local_tempfile(fileext = ".csv")
+  writeLines(c('"file","seconds","tests"', '"test-a.R",1.5,3,9'), f)
+  expect_null(e$read_times(f))
+  g <- withr::local_tempfile(fileext = ".csv")
+  writeLines(c("# comment", '"file","seconds","test_seconds","expectations"', '"test-a.R",1.5,1.4,3'), g)
+  expect_equal(e$read_times(g)$file, "test-a.R")
+})
+
+test_that("changed_test_files() keeps direct test files only", {
+  e <- source_report()
+  expect_equal(
+    e$changed_test_files(c("tests/testthat/test-a.R", "tests/testthat/_snaps/test-a.md",
+                           "tests/testthat\\test-b.R", "tests/testthat/_fixtures/test-a.R", "")),
+    c("test-a.R", "test-b.R")
+  )
+})
+
+test_that("main() writes the summary file, reads the baseline and the changed list", {
+  e <- source_report()
+  b <- base_times()
+  dir <- withr::local_tempdir()
+  utils::write.csv(b, file.path(dir, "base.csv"), row.names = FALSE)
+  utils::write.csv(rbind(b, data.frame(file = "test-new.R", seconds = 70)),
+                   file.path(dir, "cur.csv"), row.names = FALSE)
+  writeLines("tests/testthat/test-new.R", file.path(dir, "changed.txt"))
+  withr::local_envvar(
+    GITHUB_STEP_SUMMARY = file.path(dir, "summary.md"),
+    OPAL_TEST_TIMES_BASELINE = file.path(dir, "base.csv"),
+    OPAL_TEST_DIR = file.path(dir, "none")
+  )
+  out <- utils::capture.output(e$main(c(file.path(dir, "cur.csv"), file.path(dir, "changed.txt"))))
+  expect_match(out, "test-new.R took 70 s", fixed = TRUE)
+  expect_match(paste(readLines(file.path(dir, "summary.md")), collapse = "\n"), "## Test times")
+  # an unreadable current file is a note, never an error
+  out <- utils::capture.output(e$main(file.path(dir, "missing.csv")))
+  expect_length(out, 0)
+  expect_match(paste(readLines(file.path(dir, "summary.md")), collapse = "\n"), "No per-file test times")
+})
+
+test_that("the timing reporter records file-level time, sums repeats, and is not parallel", {
+  skip_on_cran()
+  root <- report_root()
+  skip_if(is.null(root) || !file.exists(file.path(root, "tests", "testthat.R")), "source tree not available")
+  dir <- withr::local_tempdir()
+  tdir <- file.path(dir, "t")
+  dir.create(tdir)
+  writeLines(c("Sys.sleep(1)", 'test_that("fast", expect_true(TRUE))'), file.path(tdir, "test-slow-setup.R"))
+  out <- file.path(dir, "times.csv")
+  script <- file.path(dir, "run.R")
+  writeLines(c(
+    "library(testthat)",
+    sprintf("txt <- readLines(%s)", deparse(file.path(root, "tests", "testthat.R"))),
+    # skip library(opal); capture the reporter instead of running test_check()
+    'txt <- sub("^library[(]opal[)]", "", txt)',
+    "test_check <- function(package, reporter, ...) reporter_used <<- reporter",
+    "eval(parse(text = txt))",
+    "stopifnot(isFALSE(reporter_used$capabilities$parallel_support))",
+    sprintf("test_dir(%s, reporter = reporter_used, stop_on_failure = FALSE)", deparse(tdir)),
+    # a file run twice: both wall times are summed into one row
+    sprintf("times_file <- %s", deparse(file.path(dir, "twice.csv"))),
+    "r <- TimesReporter$new()",
+    'r$start_file("test-twice.R"); Sys.sleep(0.5); r$end_file()',
+    'r$start_file("test-twice.R"); Sys.sleep(0.5); r$end_file()',
+    "r$end_reporter()"
+  ), script)
+  res <- system2(file.path(R.home("bin"), "Rscript"), c("--no-init-file", shQuote(script)),
+                 env = paste0("OPAL_TEST_TIMES_FILE=", out), stdout = TRUE, stderr = TRUE)
+  expect_null(attr(res, "status"), info = paste(res, collapse = "\n"))
+  x <- utils::read.csv(out)
+  expect_equal(x$file, "test-slow-setup.R")
+  expect_gte(x$seconds, 0.95) # the file-level sleep counts
+  expect_lt(x$test_seconds, 0.5) # but is outside test_that()
+  y <- utils::read.csv(file.path(dir, "twice.csv"))
+  expect_equal(nrow(y), 1)
+  expect_gte(y$seconds, 0.95)
 })

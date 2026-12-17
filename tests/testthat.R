@@ -18,7 +18,10 @@ library(opal)
 # With the variable unset this is exactly test_check("opal"). (With it set the
 # default reporter is CheckReporter, as test_check() uses unless the option
 # testthat.default_check_reporter says otherwise.)
+# Resolved now, while the working directory is tests/: testthat changes it
+# to tests/testthat before the reporter writes.
 times_file <- Sys.getenv("OPAL_TEST_TIMES_FILE", "")
+if (nzchar(times_file)) times_file <- normalizePath(times_file, mustWork = FALSE)
 if (nzchar(times_file) && nzchar(system.file(package = "R6"))) {
   # getExportedValue(): R6 is only a dependency of testthat, so R CMD check
   # would otherwise note an undeclared package.
@@ -43,10 +46,12 @@ if (nzchar(times_file) && nzchar(system.file(package = "R6"))) {
           res <- as.data.frame(self$get_results())
           secs <- tapply(res$real, res$file, sum)
           n <- tapply(res$nb, res$file, sum)
-          files <- names(self$wall)
+          # a file run twice has two wall times: sum them, first-seen order
+          files <- unique(names(self$wall))
+          wall <- vapply(files, function(f) sum(self$wall[names(self$wall) == f]), numeric(1))
           out <- data.frame(
             file = files,
-            seconds = round(as.numeric(self$wall), 2),
+            seconds = round(unname(wall), 2),
             test_seconds = round(as.numeric(secs[files]), 2),
             expectations = as.integer(n[files])
           )
@@ -55,9 +60,13 @@ if (nzchar(times_file) && nzchar(system.file(package = "R6"))) {
       }
     )
   )
-  test_check("opal", reporter = testthat::MultiReporter$new(
+  reporter <- testthat::MultiReporter$new(
     list(testthat::CheckReporter$new(), TimesReporter$new())
-  ))
+  )
+  # MultiReporter claims parallel support, but TimesReporter keeps scalar
+  # per-file state: do not let testthat run it in parallel workers.
+  reporter$capabilities$parallel_support <- FALSE
+  test_check("opal", reporter = reporter)
 } else {
   test_check("opal")
 }

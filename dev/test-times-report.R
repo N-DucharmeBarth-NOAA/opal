@@ -1,7 +1,7 @@
 # Per-file test-time report for pull requests (#329).
 #
 # Reads the CSV that tests/testthat.R writes when OPAL_TEST_TIMES_FILE is set
-# (file, seconds, tests), compares it with the committed baseline
+# (file, seconds, test_seconds, expectations; `seconds` is the file's wall time), compares it with the committed baseline
 # tests/testthat/_test-times.csv and writes a Markdown summary plus GitHub
 # `::warning::` annotations. It never fails: problems become notes in the
 # summary.
@@ -9,8 +9,11 @@
 # Usage (CI): Rscript dev/test-times-report.R <current.csv> [<changed-files.txt>]
 # Output goes to $GITHUB_STEP_SUMMARY (stdout if unset); the warnings go to
 # stdout. <changed-files.txt> lists the test files changed in the PR, one
-# path per line; if it is missing, only files absent from the baseline are
-# treated as new and changed files are not flagged.
+# path per line (only direct tests/testthat/<file> entries count); if it is
+# missing, only files absent from the baseline are treated as new and changed
+# files are not flagged. $OPAL_TEST_TIMES_BASELINE and $OPAL_TEST_DIR (the
+# directory of the test files, for removed-file detection) default to
+# tests/testthat/_test-times.csv and tests/testthat.
 
 TOTAL_GROWTH_WARN <- 0.25 # normalised suite total, against the baseline
 TOTAL_RAW_WARN <- 0.60    # raw suite total: backstop for a uniform slowdown
@@ -23,8 +26,13 @@ TOP_N <- 15
 
 read_times <- function(path) {
   if (is.null(path) || !nzchar(path) || !file.exists(path)) return(NULL)
+  # Every line must have as many fields as the header: a row pasted from a
+  # 4-column artifact into a 3-column file is refused, not shifted.
+  n <- tryCatch(utils::count.fields(path, sep = ",", quote = "\"", comment.char = "#", blank.lines.skip = TRUE),
+                error = function(e) NULL)
+  if (is.null(n) || !length(n) || any(n != n[1])) return(NULL)
   x <- tryCatch(
-    utils::read.csv(path, comment.char = "#", stringsAsFactors = FALSE),
+    utils::read.csv(path, comment.char = "#", stringsAsFactors = FALSE, row.names = NULL),
     error = function(e) NULL
   )
   if (is.null(x) || !all(c("file", "seconds") %in% names(x))) return(NULL)
@@ -37,12 +45,13 @@ clean_times <- function(x, what) {
   notes <- character()
   x$seconds <- suppressWarnings(as.numeric(x$seconds))
   no_file <- is.na(x$file) | !nzchar(trimws(as.character(x$file)))
+  x$seconds[!is.finite(x$seconds) | x$seconds < 0] <- NA
   no_time <- is.na(x$seconds) & !no_file
   if (any(no_file)) {
     notes <- c(notes, sprintf("%d %s row(s) with a missing file name were ignored.", sum(no_file), what))
   }
   if (any(no_time)) {
-    notes <- c(notes, sprintf("%d %s row(s) with a missing or non-numeric time were ignored.", sum(no_time), what))
+    notes <- c(notes, sprintf("%d %s row(s) with a missing, non-numeric or negative time were ignored.", sum(no_time), what))
   }
   x <- x[!(no_file | no_time), ]
   dup <- duplicated(x$file)
@@ -71,7 +80,13 @@ esc_cell <- function(x) gsub("|", "\\|", x, fixed = TRUE)
 # file alike, so times are normalised by `speed`, the median current/baseline
 # ratio over reference files (in both, not new or changed, at least 5 s in the
 # baseline; at least 8 of them, else speed is 1).
-test_times_report <- function(current, baseline = NULL, changed = NULL) {
+#
+# `existing` lists the test files present in the checkout. A baseline file
+# with no time in this run that is no longer there was removed, split or
+# renamed by the PR and stays in the baseline total (so a split is not
+# growth); one that is still there did not run (a failed or partial run) and
+# is left out. NULL means unknown: all such files are treated as not run.
+test_times_report <- function(current, baseline = NULL, changed = NULL, existing = NULL) {
   notes <- character()
   warnings <- character()
   if (is.null(current) || !nrow(current)) {
@@ -83,6 +98,13 @@ test_times_report <- function(current, baseline = NULL, changed = NULL) {
   cl <- clean_times(current, "current")
   current <- cl$data
   notes <- c(notes, cl$notes)
+  if (!nrow(current)) {
+    return(list(
+      summary = c("## Test times", "", "No per-file test times were recorded.",
+                  if (length(notes)) c("", paste0("_", notes, "_")), ""),
+      warnings = character()
+    ))
+  }
   if (is.null(baseline)) {
     notes <- c(notes, "No baseline (`tests/testthat/_test-times.csv`) was readable; changes are not shown.")
     baseline <- data.frame(file = character(), seconds = numeric())
@@ -116,20 +138,26 @@ test_times_report <- function(current, baseline = NULL, changed = NULL) {
   norm_total <- cur_total / speed
   # Baseline files with no time in this run (a failed or partial run, or
   # removed files) are left out of the baseline total.
-  base_total <- sum(baseline$seconds[baseline$file %in% current$file])
-  missing_n <- sum(!baseline$file %in% current$file)
-  if (missing_n > 0) {
-    notes <- c(notes, sprintf("%d baseline file(s) have no time in this run (failed, skipped or removed) and are left out of the baseline total.", missing_n))
+  absent <- !baseline$file %in% current$file
+  removed <- absent & !is.null(existing) & !baseline$file %in% existing
+  base_total <- sum(baseline$seconds[!absent | removed])
+  if (any(removed)) {
+    notes <- c(notes, sprintf("%d baseline file(s) are no longer in tests/testthat (removed, split or renamed); they stay in the baseline total.", sum(removed)))
   }
+  if (any(absent & !removed)) {
+    notes <- c(notes, sprintf("%d baseline file(s) have no time in this run (failed or skipped) and are left out of the baseline total.", sum(absent & !removed)))
+  }
+  ask <- if (have_diff) " Add a `Test-time rationale:` line to the PR text." else ""
+  where <- if (have_diff) "in this PR" else "in the baseline"
   if (base_total > 0 && norm_total > base_total * (1 + TOTAL_GROWTH_WARN)) {
     warnings <- c(warnings, sprintf(
-      "::warning title=Test time::Test suite total %.0f s (%.0f s after adjusting for runner speed %.2f) is %.0f%% above the dev baseline (%.0f s). Add a `Test-time rationale:` line to the PR text.",
-      cur_total, norm_total, speed, 100 * (norm_total / base_total - 1), base_total
+      "::warning title=Test time::Test suite total %.0f s (%.0f s after adjusting for runner speed %.2f) is %.0f%% above the dev baseline (%.0f s).%s",
+      cur_total, norm_total, speed, 100 * (norm_total / base_total - 1), base_total, ask
     ))
   } else if (base_total > 0 && cur_total > base_total * (1 + TOTAL_RAW_WARN)) {
     warnings <- c(warnings, sprintf(
-      "::warning title=Test time::Test suite total %.0f s is %.0f%% above the dev baseline (%.0f s), more than a runner-speed difference explains. Add a `Test-time rationale:` line to the PR text.",
-      cur_total, 100 * (cur_total / base_total - 1), base_total
+      "::warning title=Test time::Test suite total %.0f s is %.0f%% above the dev baseline (%.0f s), more than a runner-speed difference explains.%s",
+      cur_total, 100 * (cur_total / base_total - 1), base_total, ask
     ))
   }
   new_slow <- current$flagged & is.na(current$base) & current$norm > FILE_SECONDS_WARN
@@ -138,9 +166,11 @@ test_times_report <- function(current, baseline = NULL, changed = NULL) {
   slow <- current[new_slow | chg_slow, ]
   for (i in seq_len(nrow(slow))) {
     warnings <- c(warnings, sprintf(
-      "::warning title=Test time::%s took %.0f s (%.0f s adjusted; over %d s) and is %s in this PR. Add a `Test-time rationale:` line to the PR text.",
+      "::warning title=Test time::%s took %.0f s (%.0f s adjusted; over %d s) and is %s.%s",
       esc_annotation(slow$file[i]), slow$seconds[i], slow$norm[i], FILE_SECONDS_WARN,
-      if (is.na(slow$base[i])) "new" else sprintf("%.0f s above its baseline", slow$norm[i] - slow$base[i])
+      if (is.na(slow$base[i])) paste("new", if (have_diff) "in this PR" else "(not in the baseline)")
+      else sprintf("%.0f s above its baseline", slow$norm[i] - slow$base[i]),
+      ask
     ))
   }
 
@@ -149,7 +179,7 @@ test_times_report <- function(current, baseline = NULL, changed = NULL) {
   rows <- sprintf(
     "| %s | %s | %s | %s |", esc_cell(top$file), fmt(top$seconds),
     ifelse(is.na(top$base), "-", fmt(top$base)),
-    ifelse(is.na(top$delta), if (has_baseline) "new" else "-", sprintf("%+.1f", top$delta))
+    ifelse(is.na(top$base), if (has_baseline) "new" else "-", sprintf("%+.1f", top$norm - top$base))
   )
   pct <- if (base_total > 0) {
     sprintf(" The baseline's %.0f s: raw %+.0f%%, adjusted for runner speed (%.2f) %+.0f%%.",
@@ -159,13 +189,24 @@ test_times_report <- function(current, baseline = NULL, changed = NULL) {
     "## Test times", "",
     sprintf("Suite total: %.0f s over %d files.%s", cur_total, nrow(current), pct), "",
     sprintf("The %d slowest files:", nrow(top)), "",
-    "| File | Seconds | Baseline | Change (s) |", "|---|---:|---:|---:|", rows, ""
+    "| File | Seconds | Baseline | Change (s, runner-adjusted) |", "|---|---:|---:|---:|", rows, ""
   )
   if (length(warnings)) {
-    summary <- c(summary, "**A warning was raised (the check still passes).** Explain it with a `Test-time rationale:` line in the PR text.", "")
+    summary <- c(summary, sprintf("**%s (the check still passes).**%s",
+      if (length(warnings) > 1) "Warnings were raised" else "A warning was raised",
+      if (have_diff) " Explain with a `Test-time rationale:` line in the PR text." else ""), "")
   }
   if (length(notes)) summary <- c(summary, paste0("_", notes, "_"), "")
   list(summary = summary, warnings = warnings)
+}
+
+# Direct tests/testthat/<file> entries of a changed-files list, as file names
+# (subdirectories such as _snaps/ and other paths are not test files).
+changed_test_files <- function(paths) {
+  paths <- gsub("\\", "/", trimws(paths), fixed = TRUE)
+  paths <- paths[nzchar(paths)]
+  keep <- !grepl("/", paths, fixed = TRUE) | grepl("^tests/testthat/[^/]+$", paths)
+  basename(paths[keep])
 }
 
 main <- function(args = commandArgs(TRUE)) {
@@ -173,9 +214,11 @@ main <- function(args = commandArgs(TRUE)) {
     current <- read_times(args[1])
     baseline <- read_times(Sys.getenv("OPAL_TEST_TIMES_BASELINE", "tests/testthat/_test-times.csv"))
     changed <- if (length(args) >= 2 && file.exists(args[2])) {
-      trimws(readLines(args[2], warn = FALSE))
+      changed_test_files(readLines(args[2], warn = FALSE))
     } else NULL
-    test_times_report(current, baseline, if (!is.null(changed)) basename(changed))
+    test_dir <- Sys.getenv("OPAL_TEST_DIR", "tests/testthat")
+    existing <- if (dir.exists(test_dir)) list.files(test_dir) else NULL
+    test_times_report(current, baseline, changed, existing)
   }, error = function(e) {
     list(summary = c("## Test times", "", paste("The report could not be produced:", conditionMessage(e))),
          warnings = character())
