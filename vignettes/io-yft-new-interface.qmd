@@ -1,0 +1,508 @@
+---
+title: "Indian Ocean yellowfin tuna with the configuration interface"
+format:
+  html:
+    toc: true
+    code-fold: false
+execute:
+  eval: true
+  warning: false
+  message: false
+vignette: >
+  %\VignetteIndexEntry{Indian Ocean yellowfin tuna with the configuration interface}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 8, fig.height = 4.5)
+options(width = 100)
+```
+
+This article builds an assessment of the simulated Indian Ocean yellowfin tuna
+stock (the data of the [cross-model article](io-yft-ss3-comparison.html)) with
+the stage 1a configuration interface only: `opal_data()`, `opal_config()`, the
+verbs, direct edits of the configuration tables and `opal_setup()`. It builds
+the model twice.
+
+* **A first model from the defaults** is the path of a new user: the
+  observations as long tables, a configuration with the stock's biological
+  inputs, a look at what was written, a fit and its diagnostics. Nothing is
+  tuned by hand.
+* **A refined model** then changes the defaults one verb at a time, the way an
+  assessor moves towards a Stock Synthesis (SS3) model: SS3's biology at age,
+  its composition weights, a catchability for each quarter, selectivity by
+  fishery. It is close to the model opal 0.2.0 fitted for this stock, written
+  without the constraint of reproducing that fit to the last digit, and its fit
+  is compared with it at the end.
+
+Every wrapper is shown next to the rows it writes: a verb is a convenience for
+an edit of the tables in `cfg`, and the tables are the model. What the
+interface does not run yet is listed at the end. The exact term-by-term
+reproduction of fit C2 of opal 0.2.0 is in the [developer article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd).
+
+```{r}
+#| label: setup
+library(opal)
+library(ggplot2)
+theme_set(theme_bw(base_size = 11) + theme(panel.grid.minor = element_blank()))
+
+cache <- readRDS(system.file("extdata", "io_yft_new_interface_cache.rds", package = "opal"))
+```
+
+::: {.callout-note}
+## Cached fits
+
+The fits take minutes, so the article starts from estimates stored in
+`inst/extdata/io_yft_new_interface_cache.rds`, made by
+`data-raw/generate-io-yft-new-interface-cache.R`: the first model's fits and
+the refined model's, each from the default starting values by one
+`opal_fit(newton_steps = 5L)` call. The article attaches the stored optimiser
+results with `opal_attach_fit()`, which runs the fit checks again; tests check
+that they are still the optimum of the models built here.
+:::
+
+# A first model from the defaults
+
+## The observations
+
+`io_yft_obs` holds the observations of `io_yft_data` as `opal_data()`'s long
+tables, in calendar time: the catch of 16 fisheries, one longline abundance
+index, and length compositions (15 of the 16 fisheries; `fishing_trol_2` has none) and the size compositions of the index fleet.
+
+```{r}
+#| label: data
+obs <- opal_data(io_yft_obs)
+summary(obs)
+```
+
+```{r}
+#| label: data-plot
+#| fig-height: 6
+plot(obs)
+```
+
+The tables are plain data frames. A fleet's catch rows, for example:
+
+```{r}
+#| label: data-rows
+head(obs$catch, 3)
+head(obs$compositions[obs$compositions$fleet == "llcpue", ], 3)
+```
+
+## The configuration
+
+`biology()` collects what fishery data cannot estimate: natural mortality,
+growth, its variability, maturity, the length-weight relationship and
+steepness. The values here are round numbers close to the simulation's, not
+tuned.
+
+```{r}
+#| label: biology
+bio <- biology(natural_mortality = 0.6,
+               growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
+               growth_cv = 0.1,
+               maturity = c(length_50 = 75, length_95 = 100),
+               length_weight = c(a = 2.459e-05, b = 2.9667),
+               steepness = 0.8)
+bio
+```
+
+`opal_config()` takes the data, the model step (a quarter, `dt = 0.25`), the
+catch method the engine runs and the biology. Its messages say what it
+derived from the data; they are shown here once.
+
+```{r}
+#| label: config
+#| message: true
+cfg1 <- opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio)
+cfg1
+```
+
+The messages name four defaults that matter for this stock:
+
+* **The length grid** is 10-205 cm by 5 cm, from the data's bin edges.
+* **Compositions** are Dirichlet-multinomial, with the dispersion estimated
+  per fleet (see "Composition weighting" below).
+* **Starting values** come from the data: the biomass scale from the catch,
+  catchability from the index, selectivity from the compositions.
+* **Priors** are opal 0.2.0's types and widths, centred on the starting values.
+
+`summary()` shows what the configuration means per fleet and index:
+
+```{r}
+#| label: config-summary
+summary(cfg1)
+```
+
+### The rows behind the defaults
+
+Every parameter has a row in the `parameters` table, with its starting value,
+bounds, prior and where the value came from (`origin`):
+
+```{r}
+#| label: parameter-rows
+subset(cfg1$parameters, quantity == "stock_recruit",
+       select = c(parameter, init, lower, upper, estimate, prior, prior_par1, origin))
+```
+
+## The setup messages
+
+`opal_setup()` validates the configuration and prepares the engine's inputs.
+Its messages are kept in the result, with the phase that raised them:
+
+```{r}
+#| label: setup1
+setup1 <- opal_setup(cfg1)
+setup1
+setup1$messages[, c("phase", "kind", "id")]
+```
+
+The engine warning is about the same bins: SS3's 195-198 cm bin is 3 cm wide,
+narrower than the 5 cm grid, and the rebinning handles it. The first message is
+the one to read for these data. The fishery compositions use SS3's data bins,
+whose upper edge 198 cm is the one edge that does not fall on the 5 cm grid
+(it ends the bin 195-198 and starts the plus bin 198-205, in the 1114 fishery
+samples), so `opal_setup()` rebins those samples by fractional overlap and says
+so. Setting `composition_require_aligned = TRUE` would make it an error
+instead. The developer article measures what the rebinning does to the fit.
+
+## Fit
+
+The fit is one call from the default starting values:
+
+```r
+fit1 <- opal_fit(opal_obj(setup1), newton_steps = 5L)
+```
+
+`newton_steps = 5L` is the setting the quickstart uses: Newton steps with
+RTMB's exact Hessian after the optimiser stops, which brings the maximum
+gradient from about 8e-3 to 1e-10 here. No parameter, bound or prior was
+changed, and the fit passes `opal_check()`. It takes about 1.5 minutes, so the
+article attaches the optimiser result of that call, stored in the cache, to the
+setup with `opal_attach_fit()`; the checks run again.
+
+```{r}
+#| label: fit1
+fit1 <- opal_attach_fit(opal_obj(setup1), cache$part1$dirichlet_multinomial$opt)
+opal_check(fit1)
+```
+
+```{r}
+#| label: fit1-plots
+plot_biomass_spawning(fit1)
+plot_cpue(fit1)
+```
+
+## Composition weighting
+
+The default composition likelihood is the Dirichlet-multinomial in its
+saturating parameterisation (SS3's `CompError 2`, Thorson et al. 2017): its
+concentration is `theta` times the predicted proportions, whatever the sample
+size. Each fleet has a dispersion parameter `theta` (`length_comp_theta`); a
+sample of input size `n` counts as an effective `n (1 + theta) / (n + theta)`,
+which cannot exceed `1 + theta` however large `n` is. A fleet whose
+compositions are more variable than a multinomial of size `n` allows (because
+samples are not independent draws of fish) is down-weighted by what the data
+say, instead of by a number set by hand. `opal_data_weights()`
+shows the result for every data set after a fit: the share of the objective,
+the input and effective sample sizes, and `theta`.
+
+```{r}
+#| label: data-weights
+opal_data_weights(fit1, cfg1)
+```
+
+The effective sample sizes are below the nominal ones for most fleets (the
+`input_n` and `effective_n` columns). The multinomial, 0.2.0's choice and the
+legacy preset's, takes `n` at face value, and `weights()` switches to it in
+one line, which writes the `distribution` column of every length-composition
+row (`origin` becomes `"user"`) and removes the `theta` rows the
+Dirichlet-multinomial needs. Editing the table by hand the same way gives an
+`identical()` configuration: a verb is a shortcut for the edit, never a
+different model.
+
+```{r}
+#| label: switch-multinomial
+cfg1_mn <- weights(cfg1, "length_composition", distribution = "multinomial")
+subset(cfg1_mn$likelihood, component == "length_composition",
+       select = c(target, distribution, origin))[1:3, ]
+table(cfg1$likelihood$distribution[cfg1$likelihood$component == "length_composition"])
+table(cfg1_mn$likelihood$distribution[cfg1_mn$likelihood$component == "length_composition"])
+c(theta_rows_dirichlet = sum(cfg1$parameters$quantity == "composition_dispersion"),
+  theta_rows_multinomial = sum(cfg1_mn$parameters$quantity == "composition_dispersion"))
+```
+
+The two weightings give different pictures of the stock. The multinomial fit
+(stored in the cache, made like the first, from the default starting values) ends at a different depletion
+(spawning biomass over `B0` at the start of the last quarter):
+
+```{r}
+#| label: weighting-depletion
+data.frame(
+  composition_likelihood = c("Dirichlet-multinomial (default)", "multinomial"),
+  terminal_depletion = c(cache$part1$dirichlet_multinomial$terminal_depletion,
+                         cache$part1$multinomial$terminal_depletion))
+```
+
+The multinomial fit has the stock `r sprintf("%.2f", cache$part1$multinomial$terminal_depletion)` of unfished, the default `r sprintf("%.2f", cache$part1$dirichlet_multinomial$terminal_depletion)`.
+Neither is "the" answer: the weighting is a modelling choice the interface now
+makes explicit, and part of the sensitivity analysis of a real assessment. The
+linear parameterisation (concentration `n * theta` times the predicted
+proportions, SS3's `CompError 1`) is not offered yet. One more column of the `likelihood` table is worth
+knowing: `tails = "accumulate"`, the default, pools the model's predicted
+proportions outside a composition's observed range into its end bins, which is
+what SS3's open first bin ("below 30 cm") and plus bin of the index fleet's size
+compositions mean.
+
+# A refined model, one verb at a time
+
+The first model used round-number biology and the defaults. An assessor moving
+towards an SS3 model changes them step by step. Each step below is one call,
+followed by the rows it writes. The model is close to the one opal 0.2.0 fitted for this
+stock (SS3's biology and selectivity patterns); the comparison with that fit is
+at the end of the section, and its exact reproduction is in the
+[developer article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd).
+
+## SS3's biology
+
+SS3's biology is stored in `io_yft_data` as vectors at the 28 quarterly age
+classes. `biology()` takes them in place of the round numbers (natural
+mortality is per year, SS3's per-quarter value times four):
+
+```{r}
+#| label: r-biology
+d <- io_yft_data                      # SS3's biology at the 28 quarterly age classes
+bio_ss3 <- biology(
+  natural_mortality = d$M * 4,        # SS3's value per quarter; biology() takes it per year
+  growth = c(L1 = 22, L2 = 145, k = 0.455, A1 = 0.25, A2 = 7),   # mean length (cm) at the first
+                                      # and last age class, K per year, ages in years
+  growth_cv = 0.1,                    # CV of length at age (required: no default)
+  maturity = d$maturity, fecundity = d$fecundity, weight = d$weight,
+  spawning_potential = d$spawning_potential,   # SS3's maturity x fecundity at age
+  length_weight = c(a = d$lw_a, b = d$lw_b),
+  steepness = 0.8, sigma_r = 0.6)     # SS3: h = 0.8, sigma_R = 0.6
+cfg_r <- opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio_ss3)
+```
+
+## Composition weights from SS3
+
+The first model let the data weight each fleet's length compositions
+(Dirichlet-multinomial, `theta` estimated). The SS3 model instead used the
+multinomial with a variance adjustment per fleet (SS3's `mult_by_lencomp_N`),
+and no size compositions for the longline index. `weights()` writes both, one
+likelihood row at a time; until `weights()` takes one value per fleet, the
+adjustments go in a loop:
+
+```{r}
+#| label: r-weights
+fisheries <- obs$fleets$fleet[obs$fleets$type == "fishery"]
+var_adjust <- setNames(d$lf_var_adjust[1:16], fisheries)   # SS3's variance adjustment per fleet
+# multinomial for every fleet (default: Dirichlet-multinomial); this also drops the theta rows
+cfg_r <- weights(cfg_r, "length_composition", distribution = "multinomial")
+for (f in intersect(fisheries, obs$compositions$fleet)) {   # the 15 fleets with compositions
+  cfg_r <- weights(cfg_r, "length_composition", f, var_adjust = var_adjust[[f]])
+}
+# the index's size compositions are not fitted here (default: fitted, tails accumulated)
+cfg_r <- weights(cfg_r, "length_composition", "llcpue", use = FALSE)
+subset(cfg_r$likelihood, component == "length_composition")[1:3,
+       c("target", "use", "distribution", "var_adjust")]
+```
+
+## A catchability for each quarter
+
+The 0.2.0 model split the longline index into four quarterly series, each with
+its own catchability, so that a seasonal pattern in what the index sees does
+not bias the biomass scale (the default is one catchability). `vary()` with `by_seasons()` writes
+one catchability version for each quarter of the year, and the `version_map`
+row of each step:
+
+```{r}
+#| label: r-q
+cfg_r <- vary(cfg_r, "catchability", "llcpue", by = by_seasons())
+subset(cfg_r$versions, quantity == "catchability")[, c("quantity", "version", "form")]
+```
+
+## Selectivity by fishery
+
+The default is a logistic (asymptotic) selectivity for every fleet, started
+from its length compositions. SS3 used dome-shaped (double normal) curves for
+most fisheries. `form()` takes a vector of fleets; three longline fisheries
+and one purse seine fishery, which catch mostly large fish and whose catch shows
+no decline at the largest lengths, keep the logistic default. The parameters are
+numbered slots on the estimation scale (slot 1 the peak, 2 the plateau width,
+3 the ascending width, 4 the descending width, 5 and 6 the end levels), so
+fixing one is written by number. The length data of `fishing_other_4` do not
+inform its descending width, so slot 4 is fixed at its starting value (the
+default would estimate it):
+
+```{r}
+#| label: r-selectivity
+asymptotic <- c("fishing_ll_1", "fishing_ll_2", "fishing_ll_4", "fishing_ps_4")
+cfg_r <- form(cfg_r, "selectivity_length", setdiff(fisheries, asymptotic),
+              form = "double_normal")
+cfg_r <- parameter_values(cfg_r, "selectivity", version = "fishing_other_4", index = 4,
+                          estimate = FALSE)
+subset(cfg_r$parameters, parameter == "selectivity" & version == "fishing_other_4" &
+         index <= 4)[, c("version", "index", "init", "estimate")]
+```
+
+The three troll fisheries have one selectivity in SS3 (its pattern 15, a
+mirror). `by_mirror()` points the second and third at the first and removes
+their own parameters, so the shared curve is estimated once:
+
+```{r}
+#| label: r-mirror
+cfg_r <- vary(cfg_r, "selectivity_length", "fishing_trol_2", by = by_mirror("fishing_trol_1"))
+cfg_r <- vary(cfg_r, "selectivity_length", "fishing_trol_4", by = by_mirror("fishing_trol_1"))
+subset(cfg_r$version_map, quantity == "selectivity_length" &
+         target %in% c("fishing_trol_1", "fishing_trol_2", "fishing_trol_4"))[
+  , c("target", "version")]
+```
+
+`by_mirror()` removes the mirrored fleets' rows and with them their priors, so
+the shared curve carries one prior. The developer article writes the same
+sharing as `share` labels on the rows, which keeps one prior per fleet: that
+is how opal 0.2.0's parameter map counts it, and it is needed there only to
+reproduce 0.2.0's objective.
+
+## Growth: SS3's age-specific K
+
+SS3's growth model 3 gives the age classes 2-10 a multiplier on K, and
+approximates the plus group. No verb or `biology()` argument writes the
+multipliers yet, so this step is a direct edit of the `parameters` table: the
+rows are copies of the `growth_k` row with the multiplier as `init`, fixed (the
+default has no multipliers, i.e. von Bertalanffy). The plus-group
+approximation is a setting:
+
+```{r}
+#| label: r-growth
+k_mult <- cfg_r$parameters[cfg_r$parameters$parameter == "growth_k", ][rep(1, 9), ]
+k_mult$parameter <- "growth_k_multiplier"
+k_mult$index <- 2:10                                    # age classes with a multiplier
+k_mult$init <- c(0.5, 0.75, 1, 1, 1, 1.8, 1.8, 1.2, 1.2)  # SS3's K multipliers
+k_mult$prior <- "none"; k_mult$prior_par1 <- k_mult$prior_par2 <- NA_real_
+k_mult$origin <- "user"
+cfg_r$parameters <- rbind(cfg_r$parameters, k_mult)
+rownames(cfg_r$parameters) <- NULL
+cfg_r <- setting(cfg_r, "growth_plus_group", "ss3_approximation")
+subset(cfg_r$parameters, parameter == "growth_k_multiplier")[1:3,
+       c("parameter", "index", "init", "estimate")]
+```
+
+## Recruitment bias adjustment
+
+SS3 ramps its bias adjustment of the recruitment deviations up over the years
+with informative data and back down at the end. `get_bias_adj_vector()` makes
+the ramp from its four break points (in model steps) and its maximum; the
+default is no adjustment (all ones). The vector goes into the
+`recruitment_bias_adjustment` rows:
+
+```{r}
+#| label: r-bias
+ramp <- get_bias_adj_vector(1:256, do_rec_bias_ramp = TRUE,
+                            bias_years = c(-29.7273, 156.6903, 246.8297, 253.2922),
+                            max_bias_adj = 0.7107)
+cfg_r <- parameter_values(cfg_r, "recruitment_bias_adjustment", init = ramp)
+```
+
+## Setup, fit and comparison with C2
+
+```{r}
+#| label: r-setup
+setup_r <- opal_setup(cfg_r)
+```
+
+The refined model fits from the default starting values in one call,
+`opal_fit(opal_obj(setup_r), newton_steps = 5L)`, which passes `opal_check()`
+(about 3 minutes, so stored; `opal_attach_fit()` attaches the result and runs the
+checks):
+
+```{r}
+#| label: r-fit
+fit_r <- opal_attach_fit(opal_obj(setup_r), cache$refined$opt)
+opal_check(fit_r)
+```
+
+The refined model has the 310 free parameters of C2. Its likelihood terms,
+`B0` and depletion are comparable with C2's (the objectives are not, because
+the priors differ):
+
+```{r}
+#| label: r-compare
+cache$refined$comparison
+```
+
+```{r}
+#| label: r-plot
+plot_biomass_spawning(fit_r)
+```
+
+The two are close but not the same model, deliberately:
+
+* The default priors are centred on the data-derived starting values; opal
+  0.2.0 centres the selectivity priors on 0 and catchability on 1.
+* The mirrored troll fisheries' selectivity prior counts once, not three
+  times; the index selectivity prior counts once, not four times (0.2.0's four
+  quarterly index fisheries each carried it).
+* Four fisheries have a logistic selectivity, where C2 made double normal
+  curves asymptotic by fixing parameters.
+* The compositions are rebinned, not relabelled: the 198 cm edge of SS3's last
+  bins is off the 5 cm grid (the developer article measures that change alone:
+  `B0` moves by 24 t).
+* The initial state is 0.2.0's with fixed deviations and an initial fishing
+  mortality of 1e-8 on each fishery; the refined model has the defaults. The
+  constant added to compositions before the likelihood is 1e-8, against 1e-10.
+* The index is not scaled per quarter, which changes only the scale of the
+  catchabilities and where their prior sits.
+
+The point of the comparison is that the interface expresses a C2-like model in
+the calls above, and that the result is in C2's neighbourhood.
+
+# What stage 1a runs
+
+`opal_config()` writes the whole configuration, but the engine that runs it is
+still opal 0.2.0's, and `opal_setup()` says so when a configuration asks for
+more. A configuration is never changed to fit the engine: the rows stay and
+run when the stage that adds them is built. In stage 1a:
+
+| Not run in stage 1a | Stage that adds it |
+|---|---|
+| Catch methods other than `"harvest_rate"` (`"pope"`, `"continuous"`) | 6 (Pope), 10 (continuous F) |
+| Catch and observation timing other than the start of the step (event fractions other than 0 within a step; several catch pulses) | 6 |
+| Selectivity that varies in time (`by_blocks()`, `by_seasons()` on selectivity) and the `"fixed"` selectivity form | 5 |
+| Catchability with `form = "analytic"`, with month-level versions, or with `index_creep` across versions; natural mortality, growth or stock-recruit versions that change over time (step-level catchability versions, `by_seasons()` or `by_blocks()`, do run: the refined model uses `by_seasons()`) | 8 |
+| Deviations in the configuration tables (other than recruitment's), for example on catchability | 5 |
+| Catch-weighted composition forms | 6 |
+| Piecewise-constant fishing mortality (`fraction_end`) | 10 |
+| Outputs other than the default rows, a year starting after January with annual data | 1b |
+| Spawning fractions other than 1, several pools, other recruitment layouts | 7 |
+| Initial states other than equilibrium | 9 |
+| Sex and area partitions, movement | 11a (sex), 11b (areas) |
+| Random effects on part of a parameter's elements, or `effect = "random"` on versions | not scheduled |
+| Random effects freed before the last estimation phase | 1b |
+
+Random effects on a whole deviation vector run: `random = TRUE` on every
+`recruitment_deviation` row (`opal_setup()` accepts it and the object's random
+effects are `rdev_y`). `opal_obj(setup, random = )` is an error, because the
+random effects come from the configuration.
+
+Observations are evaluated at the start of the step (`f = 0`) here, which for
+this quarterly model is the start of the quarter; stage 6 moves them to the
+quarter's midpoint. The current setup message for a request the engine cannot
+run is shown for Pope's catch method:
+
+```{r}
+#| label: not-run
+#| message: true
+cfg_pope <- opal_config(io_yft_obs, dt = 0.25, catch_method = "pope", biology = bio)
+tryCatch(opal_setup(cfg_pope), error = function(e) cat(conditionMessage(e), "\n"))
+```
+
+# Where next
+
+The [cross-model article](io-yft-ss3-comparison.html) compares opal with the
+SS3 model and the simulated truth; the
+[developer article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd) reproduces opal 0.2.0's fit C2
+term by term with this interface.

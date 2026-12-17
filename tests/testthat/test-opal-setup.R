@@ -622,20 +622,6 @@ test_that("reserved quantities, forms, outputs and step 0 reach their stage", {
   expect_setup_error(cfg, "stage_initial_state", "initial cycle (step 0)")
 })
 
-test_that("the default preset sets up and builds on io_yft_obs", {
-  skip_on_cran()
-  bio <- biology(natural_mortality = 0.8, growth = c(Linf = 170, k = 0.3, t0 = -0.5),
-                 growth_cv = 0.1, maturity = c(length_50 = 100, length_95 = 130),
-                 length_weight = c(a = 2e-5, b = 3), steepness = 0.8)
-  cfg <- suppressMessages(suppressWarnings(
-    opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio)))
-  setup <- NULL
-  expect_message(setup <- suppressWarnings(opal_setup(cfg)), class = "opal_setup_bins_rebinned")
-  expect_true(all(c("setup_bins_rebinned", "setup_defaults") %in% setup$messages$id))
-  obj <- suppressWarnings(opal_rtmb(opal_obj(setup)))
-  expect_true(is.finite(obj$fn(obj$par)))
-})
-
 test_that("phased random effects are found with a `phases` table too (R1)", {
   cfg <- opaka()
   rd <- cfg$parameters$parameter == "recruitment_deviation" & cfg$parameters$estimate
