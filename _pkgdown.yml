@@ -66,6 +66,7 @@ articles:
     navbar: ~
     contents:
       - io-yft-new-interface
+      - io-yft-matches-0.2.0
       - io-yft-ss3-comparison
 
 reference:
