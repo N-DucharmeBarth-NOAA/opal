@@ -527,22 +527,64 @@ test_that("the R-side cases are named per model and smoke gates the setup cases"
   expect_identical(benchmark_single_run_cases(), "io_yft_setup")
   # Setup split: NA without the internal adapter, never a failure.
   expect_identical(unname(benchmark_setup_split(NULL, 1)), c(NA_real_, NA_real_))
-  # Validation is the median of each kept iteration's total minus its adapter;
-  # the last n calls are the timed ones (earlier: warm-up and probe).
+  # Validation is the median of each kept iteration's total minus its adapter
+  # (not the difference of medians); the last n calls are the timed ones
+  # (earlier: warm-up and probe).
   log <- new.env()
-  log$adapter <- c(9, 8, 2, 3, 4)
-  log$total <- c(20, 18, 10, 11, 20)
+  log$adapter <- c(9, 8, 1, 5, 6)
+  log$total <- c(20, 18, 10, 12, 30)
   split <- benchmark_setup_split(list(log = log), n = 3L)
-  expect_equal(unname(split), c(3, median(c(8, 8, 16))))
+  expect_equal(unname(split), c(5, 9))
+  expect_false(median(c(10, 12, 30)) - median(c(1, 5, 6)) == 9)
   # An iteration with a collection is left out, as in bench's median.
-  split <- benchmark_setup_split(list(log = log), n = 3L, keep = c(TRUE, TRUE, FALSE))
-  expect_equal(unname(split), c(2.5, 8))
+  split <- benchmark_setup_split(list(log = log), n = 3L, keep = c(TRUE, FALSE, TRUE))
+  expect_equal(unname(split), c(3.5, 16.5))
   # When every iteration had a collection, bench does not filter: all count.
   all_gc <- benchmark_setup_split(list(log = log), n = 3L, keep = rep(FALSE, 3L))
   expect_equal(unname(all_gc), unname(benchmark_setup_split(list(log = log), n = 3L)))
   # Short logs (the traced function never ran) are not comparable.
   expect_identical(unname(benchmark_setup_split(list(log = log), n = 9L)),
                    c(NA_real_, NA_real_))
+})
+
+test_that("the iterations bench kept are the ones without a collection", {
+  gc <- function(...) data.frame(level0 = c(...), level1 = 0L, level2 = 0L)
+  measured <- list(time = list(c(1, 2, 3)), gc = list(gc(0L, 1L, 0L)))
+  kept <- benchmark_kept_iterations(measured)
+  expect_identical(kept$n, 3L)
+  expect_identical(kept$keep, c(TRUE, FALSE, TRUE))
+  measured$gc <- list(data.frame(level0 = 0L, level1 = c(0L, 0L, 2L), level2 = c(0L, 1L, 0L)))
+  expect_identical(benchmark_kept_iterations(measured)$keep, c(TRUE, FALSE, FALSE))
+  # Every iteration collected: bench does not filter, so the split uses all.
+  measured$gc <- list(gc(1L, 2L, 1L))
+  expect_false(any(benchmark_kept_iterations(measured)$keep))
+  expect_equal(unname(benchmark_setup_split(
+    list(log = list2env(list(adapter = c(1, 2, 4), total = c(3, 6, 9)))), kept$n,
+    benchmark_kept_iterations(measured)$keep)), c(2, 4))
+  # No usable gc table: all iterations count.
+  expect_identical(benchmark_kept_iterations(list(time = list(1:2), gc = list(NULL)))$keep,
+                   c(TRUE, TRUE))
+})
+
+test_that("the A/B comparison drops only unmeasurable split and R-side allocation rows", {
+  expect_true(benchmark_ab_skips_metric("opaka_setup", "adapter_seconds", NA_real_, 0.1))
+  expect_true(benchmark_ab_skips_metric("io_yft_setup", "validation_seconds", 1, NA_real_))
+  expect_true(benchmark_ab_skips_metric("io_yft_setup", "mem_alloc_bytes", NA_real_, NA_real_))
+  # Measured on both sides: compared.
+  expect_false(benchmark_ab_skips_metric("opaka_setup", "adapter_seconds", 0.1, 0.1))
+  # Any other NA is an error, not a skip.
+  expect_false(benchmark_ab_skips_metric("opaka_setup", "median_seconds", NA_real_, 1))
+  expect_false(benchmark_ab_skips_metric("opaka_fn", "mem_alloc_bytes", NA_real_, 1))
+})
+
+test_that("only the operations that use biology() call it", {
+  testthat::local_mocked_bindings(biology = function(...) stop("biology() was called"),
+                                  .package = "opal")
+  expect_error(benchmark_io_yft_biology(), "biology\\(\\) was called")
+  expect_no_error(benchmark_r_side_operation("io_yft", "data")())
+  expect_no_error(benchmark_r_side_operation("io_yft", "legacy")())
+  expect_error(benchmark_r_side_operation("io_yft", "config")(), "biology\\(\\) was called")
+  expect_error(benchmark_r_side_operation("io_yft", "setup"), "biology\\(\\) was called")
 })
 
 test_that("a split metric without an adapter timing is recorded, not failed", {

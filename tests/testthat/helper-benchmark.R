@@ -310,6 +310,14 @@ benchmark_setup_split <- function(trace, n = 1L, keep = rep(TRUE, n)) {
     validation_seconds = stats::median((total - adapter)[keep]))
 }
 
+# Whether the A/B comparison drops a metric: the setup split (NA on a BASE
+# without the adapter) and an R-side case's allocation (NA, the timing A/B skips
+# its probe) when either side is NA. Any other NA stays an error.
+benchmark_ab_skips_metric <- function(case, metric, base, head) {
+  anyNA(c(base, head)) && (metric %in% benchmark_split_metrics() ||
+                             (benchmark_is_r_side(case) && metric == "mem_alloc_bytes"))
+}
+
 # The timed iterations of a bench result that its median covers.
 benchmark_kept_iterations <- function(measured) {
   n <- length(measured$time[[1L]])

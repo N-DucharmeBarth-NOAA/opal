@@ -123,7 +123,7 @@ paired rounds of six indicative cases: objectives and gradients for Opakapaka
 and IO YFT, and `opal_setup()` for both (`opaka_setup`, `io_yft_setup`). BET timing, tape
 construction, reports, repeated fits, trajectories and Hessians
 remain in the full weekly suite and the unchanged memory suite. In hosted validation the PR
-timing measurement step took 11–13 minutes (7–11 before the setup cases), within its
+timing measurement step took 11–16 minutes (7–11 before the setup cases; the range is runner speed, since the setup cases add about 40% to it), within its
 20-minute PR timeout; setup and uncached dependency restoration add to the job time.
 
 The R-side pipeline before `MakeADFun()` has its own cases (#319):
@@ -140,6 +140,11 @@ job gates their allocation. The harness runs from HEAD for both libraries, so
 a case whose exported functions or data sets only a BASE lacks (a release
 before `opal_setup()`) is skipped and listed under "Skipped cases" in the
 summary; a HEAD that lacks them fails the step.
+A deliberate-slowdown gate check must put its delay in `R/` (for example a
+`Sys.sleep()` in `opal_setup()`), on a throwaway branch. The harness already
+wraps `opal_setup()` and `.opal_setup_inputs()` with `trace()` to time the
+setup split, so a second trace-based delay from the harness would interact
+with that wrapper, and only a package change is what a PR would really ship.
 Each measured case/round still runs in a fresh subprocess. A/B reuses one
 separate, fresh idle reference per installed library across the job, rather
 than reloading the same idle package before every round; this matches how the
@@ -397,7 +402,7 @@ branch on R 4.6.2.
   doubling its ~6 minutes of measurement and repeating `timing-ab`'s BASE
   selection) or add an RSS-only pass over the non-smoke cases to the smoke
   profile of `timing-ab` (reusing its libraries and waiver, but within the
-  20-minute PR step limit; the step now takes 11–13 minutes). Before choosing
+  20-minute PR step limit; the step now takes 11–16 minutes). Before choosing
   its limit, measure each case's single-run HEAD/BASE spread in BASE=HEAD
   hosted runs: one run per side may be too noisy for 10% on the smaller cases
   (Opakapaka medians of five rounds reached 1.07). Revisit it if an RSS

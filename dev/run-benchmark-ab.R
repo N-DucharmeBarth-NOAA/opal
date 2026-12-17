@@ -110,8 +110,7 @@ benchmark_ab_main <- function() {
       # The setup split is reported, never gated, and is NA on a BASE without
       # the internal adapter. R-side cases skip the allocation probe here (the
       # memory job measures it), so their allocation is NA.
-      if (anyNA(c(base, head)) && (metric %in% benchmark_split_metrics() ||
-                                   (benchmark_is_r_side(case) && metric == "mem_alloc_bytes"))) {
+      if (benchmark_ab_skips_metric(case, metric, base, head)) {
         if (metric %in% benchmark_split_metrics()) {
           not_comparable <- c(not_comparable, paste(case, metric))
         }
