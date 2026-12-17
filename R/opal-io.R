@@ -119,6 +119,54 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
   invisible(normalizePath(file))
 }
 
+# Rejects an unsupported `makeadfun_args` of a stored object with the way to
+# recover its configuration (#279, #328). `source` is the code that reads the
+# stored object back from `file`.
+.opal_read_check_args <- function(x, source) {
+  .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(supplied, resolved,
+                                                                 unsupported) {
+    # Abbreviated names are renamed to their full argument names first:
+    # an abbreviation that resolves only while another entry is present
+    # (int = NULL beside intern = TRUE) would be ambiguous once that entry
+    # is dropped (#279). An entry that matched no argument (it went to
+    # `...`, inert) but is a prefix of a dropped argument (inter beside
+    # intern = TRUE) would match it once it is dropped, so it is dropped
+    # too.
+    formal <- names(formals(RTMB::MakeADFun))
+    formal <- formal[seq_len(match("...", formal) - 1L)]
+    drop <- union(unsupported, which(!resolved %in% formal & vapply(
+      resolved, function(name) any(startsWith(resolved[unsupported], name)), logical(1))))
+    quote <- function(x) encodeString(x, quote = "\"")
+    rename <- if (!identical(supplied, resolved) && length(drop) < length(resolved)) {
+      paste0("names(args) <- c(", paste(quote(resolved), collapse = ", "), "); ")
+    }
+    # Dropping profile or integrate changes the layout of the parameters, so
+    # the stored bounds (of the altered layout) no longer match the rebuilt
+    # object; the default bounds are rebuilt instead (#328).
+    layout <- any(resolved[drop] %in% c("profile", "integrate")) &&
+      !is.null(x$bounds)
+    paste0("The file cannot be read with opal_read(); recover its ",
+           "configuration with readRDS(), drop ",
+           if (length(drop) > 1L) "the entries" else "the entry",
+           " from `makeadfun_args`, and rebuild it with opal_obj()",
+           if (layout) paste0(" (its stored bounds belong to the altered layout, so the ",
+                              "example leaves them out and the default bounds apply; ",
+                              "reapply custom bounds with opal_update())"),
+           ", e.g. ",
+           "`y <- ", source, "; args <- y$makeadfun_args; ",
+           "m <- y$configuration$model; ",
+           "bundled <- c(\"opal_baseline\", \"baseline\", \"opal\", \"opakapaka\", ",
+           "\"opaka\", \"wcpo_bet\", \"bet\"); ", rename,
+           paste0("args[[", quote(if (is.null(rename)) supplied[drop] else resolved[drop]),
+                  "]] <- NULL; ", collapse = ""),
+           "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
+           if (!layout) "bounds = y$bounds, ", "control = y$control, ",
+           "model = if (is.character(m) && length(m) == 1L && m %in% bundled) m, ",
+           "makeadfun_args = args, ",
+           "metadata = y$provenance$metadata, phases = y$phases)`.")
+  })
+}
+
 #' @rdname opal_io
 #' @export
 opal_read <- function(file, rebuild = FALSE, strict = TRUE,
@@ -127,7 +175,12 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   .opal_obj_flag(strict, "strict")
   integrity <- match.arg(integrity)
   saved <- readRDS(file)
-  if (inherits(saved, "opal_fit")) return(opal_from_fit(saved, integrity))
+  if (inherits(saved, "opal_fit")) {
+    # Legacy fits are checked before conversion, which would fail without the
+    # advice (#328).
+    .opal_read_check_args(saved, "readRDS(file)")
+    return(opal_from_fit(saved, integrity))
+  }
   if (!is.list(saved) || !identical(saved$format, "opal_obj") ||
       !identical(saved$version, 1L) ||
       !.opal_obj_hash_matches(saved$checksum, saved$object)) {
@@ -136,41 +189,7 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   x <- saved$object
   # An object saved with an unsupported makeadfun_args value (e.g. before
   # 0.2.1, #265) cannot be read; say how to recover its configuration (#279).
-  if (is.list(x)) {
-    .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(supplied, resolved,
-                                                                   unsupported) {
-      # Abbreviated names are renamed to their full argument names first:
-      # an abbreviation that resolves only while another entry is present
-      # (int = NULL beside intern = TRUE) would be ambiguous once that entry
-      # is dropped (#279). An entry that matched no argument (it went to
-      # `...`, inert) but is a prefix of a dropped argument (inter beside
-      # intern = TRUE) would match it once it is dropped, so it is dropped
-      # too.
-      formal <- names(formals(RTMB::MakeADFun))
-      formal <- formal[seq_len(match("...", formal) - 1L)]
-      drop <- union(unsupported, which(!resolved %in% formal & vapply(
-        resolved, function(name) any(startsWith(resolved[unsupported], name)), logical(1))))
-      quote <- function(x) encodeString(x, quote = "\"")
-      rename <- if (!identical(supplied, resolved) && length(drop) < length(resolved)) {
-        paste0("names(args) <- c(", paste(quote(resolved), collapse = ", "), "); ")
-      }
-      paste0("The file cannot be read with opal_read(); recover its ",
-             "configuration with readRDS(), drop ",
-             if (length(drop) > 1L) "the entries" else "the entry",
-             " from `makeadfun_args`, and rebuild it with opal_obj(), e.g. ",
-             "`y <- readRDS(file)$object; args <- y$makeadfun_args; ",
-             "m <- y$configuration$model; ",
-             "bundled <- c(\"opal_baseline\", \"baseline\", \"opal\", \"opakapaka\", ",
-             "\"opaka\", \"wcpo_bet\", \"bet\"); ", rename,
-             paste0("args[[", quote(if (is.null(rename)) supplied[drop] else resolved[drop]),
-                    "]] <- NULL; ", collapse = ""),
-             "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
-             "bounds = y$bounds, control = y$control, ",
-             "model = if (is.character(m) && length(m) == 1L && m %in% bundled) m, ",
-             "makeadfun_args = args, ",
-             "metadata = y$provenance$metadata, phases = y$phases)`.")
-    })
-  }
+  if (is.list(x)) .opal_read_check_args(x, "readRDS(file)$object")
   validate_opal_obj(x, results = TRUE)
   migrated <- .opal_obj_migrate(x, payloads = TRUE)
   if (!identical(migrated, x)) x <- validate_opal_obj(migrated, results = TRUE)

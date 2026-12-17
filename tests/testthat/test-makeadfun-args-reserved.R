@@ -171,3 +171,57 @@ test_that("opal_read() names how to recover a file with an unsupported value (#2
   expect_error(small_opal_object_with(list(intern = TRUE)),
                "Rebuild the object without it\\.$")
 })
+
+test_that("opal_read() advice reaches legacy fits and builds for altered layouts (#328)", {
+  write_old <- function(x, args, file) {
+    y <- unclass(x)
+    y$makeadfun_args <- args
+    y$identity <- opal:::.opal_obj_identity(y)
+    y <- structure(y, class = class(x))
+    saveRDS(list(format = "opal_obj", version = 1L, object = y,
+                 checksum = opal:::.opal_obj_hash(y)), file)
+  }
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  recover <- function(message) {
+    code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
+    expect_false(identical(code, message))
+    env <- new.env()
+    env$file <- file
+    eval(parse(text = code), envir = env)
+    env$x
+  }
+  # A built object saved with profile or integrate: the stored bounds belong to
+  # the altered layout (here without log_B0) and must not be reused.
+  x <- opal_build(small_opal_object())
+  keep <- names(x$bounds$lower)[-1L]
+  altered <- x
+  altered$bounds$lower <- x$bounds$lower[keep]
+  altered$bounds$upper <- x$bounds$upper[keep]
+  for (args in list(list(integrate = TRUE), list(profile = "log_B0"))) {
+    write_old(altered, args, file)
+    message <- conditionMessage(expect_error(opal_read(file), "cannot set"))
+    expect_false(grepl("bounds = y$bounds", message, fixed = TRUE))
+    expect_match(message, "default bounds apply", fixed = TRUE)
+    expect_s3_class(opal_build(recover(message)), "opal_obj")
+  }
+  # Another dropped entry keeps the stored bounds.
+  write_old(x, list(intern = TRUE), file)
+  message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
+  expect_match(message, "bounds = y$bounds", fixed = TRUE)
+  # A legacy opal_fit file gets the advice, before conversion.
+  fit <- make_opal_fit_fixture()
+  fit$makeadfun_args <- list(intern = TRUE)
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(path), add = TRUE)
+  saveRDS(fit, path)
+  message <- conditionMessage(expect_error(opal_read(path), "cannot set intern"))
+  expect_match(message, "The file cannot be read with opal_read()", fixed = TRUE)
+  file <- path
+  expect_s3_class(opal_build(recover(message)), "opal_obj")
+  fit$makeadfun_args <- list(profile = "log_B0")
+  saveRDS(fit, path)
+  message <- conditionMessage(expect_error(opal_read(path), "cannot set profile"))
+  expect_false(grepl("bounds = y$bounds", message, fixed = TRUE))
+  expect_s3_class(opal_build(recover(message)), "opal_obj")
+})

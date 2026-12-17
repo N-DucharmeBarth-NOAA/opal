@@ -280,3 +280,61 @@ test_that("opal_grid() counts a fit converged at a bound as passing (Copilot, PR
                                              chains = 2))
   expect_false(is.null(sampled$models$base$mcmc))
 })
+
+test_that("the posterior warning does not cite a fit check that does not exist (#328)", {
+  skip_if_not_installed("posterior")
+  fits <- quickstart_fits()
+  expect_null(fits$at_bound$validation$fit)
+  w <- testthat::capture_warnings(
+    opal_mcmc(fits$at_bound, sampler = mock_opal_sampler, check = FALSE),
+    )
+  w <- grep("posterior", w, value = TRUE)
+  expect_length(w, 1L)
+  expect_match(w, "The fitted point has parameters at bounds: log_B0", fixed = TRUE)
+  expect_false(grepl("fit check", w, fixed = TRUE))
+  expect_false(grepl("metrics$at_bounds", w, fixed = TRUE))
+  # With a current fit check the pointer stays.
+  checked <- suppressWarnings(opal_check(fits$at_bound))
+  w <- testthat::capture_warnings(
+    opal_mcmc(checked, sampler = mock_opal_sampler, check = FALSE))
+  expect_match(grep("posterior", w, value = TRUE), "The fit check lists parameters at bounds",
+               fixed = TRUE)
+  # The warning comes after the argument checks: an invalid setting errors first.
+  warned <- FALSE
+  expect_error(withCallingHandlers(
+    opal_mcmc(fits$at_bound, sampler = mock_opal_sampler, check = FALSE,
+              extra = function() 1),
+    warning = function(w) {
+      if (inherits(w, "opal_posterior_at_bounds")) warned <<- TRUE
+      invokeRestart("muffleWarning")
+    }))
+  expect_false(warned)
+})
+
+test_that("a full-Hessian error does not describe a reduced-Hessian test that passes (#328)", {
+  skip_if_not_installed("posterior")
+  fits <- quickstart_fits()
+  x <- fits$at_bound
+  n_par <- length(x$fit$opt$par)
+  # LAPACK fails on the full Hessian only; the reduced Hessian (the deciding
+  # test, parameters at bounds) factorises. A tight gradient tolerance fails
+  # the check on another criterion.
+  real_pd <- opal:::.opal_hessian_pd
+  local_mocked_bindings(.opal_hessian_pd = function(hessian) {
+    if (nrow(hessian) == n_par) stop("mocked LAPACK failure") else real_pd(hessian)
+  }, .opal_blas_faulty = function() "Cholesky factorisation (n = 40)", .package = "opal")
+  w <- testthat::capture_warnings(checked <- opal_check(x, gradient_tolerance = 1e-14))
+  record <- checked$validation$fit
+  expect_false(record$passes)
+  expect_true(record$metrics$positive_hessian)
+  expect_false(record$metrics$positive_hessian_full)
+  expect_null(record$metrics$hessian_error)
+  failed <- grep("The fit check failed", w, value = TRUE)
+  expect_length(failed, 1L)
+  expect_false(grepl("The Hessian test failed", failed, fixed = TRUE))
+  # A deciding test that errors is still recorded.
+  local_mocked_bindings(.opal_hessian_pd = function(hessian) stop("mocked LAPACK failure"),
+                        .package = "opal")
+  suppressWarnings(checked <- opal_check(x))
+  expect_identical(checked$validation$fit$metrics$hessian_error, "mocked LAPACK failure")
+})
