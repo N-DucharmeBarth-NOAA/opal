@@ -47,4 +47,5 @@ URL: https://n-ducharmebarth-noaa.github.io/opal/
 Depends: 
     R (>= 3.5)
 LazyData: true
+LazyDataCompression: xz
 Config/roxygen2/version: 8.1.1

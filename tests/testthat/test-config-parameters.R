@@ -259,7 +259,14 @@ test_that("the tables hold every parameter, map, prior and lambda of the bundled
         model$data[[field]]
       rebuilt <- legacy_engine_value(rows, field, model)
       # Storage mode (A1, A2 integer) is shape, restored by the legacy record.
-      expect_identical(as.double(rebuilt), as.double(source), info = paste(name, field))
+      if (name == "opal_baseline" && field == "log_cpue_q") {
+        # The tables hold q = exp(log_cpue_q): the estimated value comes back as
+        # log(exp(source)), exact but a few ulps from the source (#321).
+        expect_identical(as.double(rebuilt), log(exp(as.double(source))),
+                         info = paste(name, field))
+      } else {
+        expect_identical(as.double(rebuilt), as.double(source), info = paste(name, field))
+      }
     }
     # Map: estimate and share give the source map's levels per element.
     for (field in names(model$map)) {

@@ -314,15 +314,24 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param data Named model data list, or an [opal_setup()] object: then the
 #'   data, parameters, map, random effects, bounds and phases come from the
 #'   configuration (`opal_obj(opal_setup(cfg))`), and `parameters`, `map`,
-#'   `random`, `bounds` and `phases` are not given.
+#'   `random`, `bounds`, `model` and `phases` are not given.
 #' @param parameters Named initial parameter list, or NULL for bundled defaults.
 #' @param map RTMB map. NULL resolves defaults; `list()` explicitly frees all parameters.
 #' @param random Names of random-effect parameters.
 #' @param bounds A data frame with `lower` and `upper` columns, or a list of
 #'   numeric `lower` and `upper` vectors in active RTMB parameter order.
-#'   Use `NULL` to derive bounds with [get_bounds()].
+#'   Use `NULL` to derive bounds with [get_bounds()] (for the bundled
+#'   `model = "baseline"` with its bundled map, [opal_baseline_bounds]).
 #' @param control Optimiser controls.
-#' @param model Optional bundled configuration name for [get_parameters()].
+#' @param model Optional bundled configuration name for [get_parameters()]; an
+#'   unknown name is an error, and so is `model` with an [opal_setup()] object
+#'   (`setup_argument`: everything comes from the configuration). With
+#'   `model = "baseline"`, a `map` that is not supplied is [opal_baseline_map]
+#'   and `bounds` that are not supplied are [opal_baseline_bounds] (when the map
+#'   is that one), also after [opal_update()] changes the parameters or sets
+#'   `bounds = NULL`, as long as the parameters have the bundled layout; with
+#'   random effects the bounds of the random blocks are left out. Anything
+#'   supplied is used as given.
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #'   `func`, `parameters`, `map`, `random` and `silent` are set by opal and
 #'   cannot be supplied, abbreviated or not. `intern`, `integrate`, `profile` and
@@ -381,7 +390,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   if (inherits(data, "opal_setup")) {
     given <- c(parameters = !missing(parameters), map = !missing(map),
                random = !missing(random), bounds = !missing(bounds),
-               phases = !missing(phases))
+               model = !missing(model), phases = !missing(phases))
     if (any(given)) {
       .opal_abort("setup_argument", sprintf(
         "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.",
@@ -390,9 +399,12 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     inputs <- data$inputs
     return(opal_obj(inputs$data, parameters = inputs$parameters, map = inputs$map,
                     random = inputs$random %||% character(), bounds = inputs$bounds,
-                    control = control, model = model, makeadfun_args = makeadfun_args,
+                    control = control, makeadfun_args = makeadfun_args,
                     metadata = metadata, phases = inputs$phases))
   }
+  # A bundled `model` is validated once, here: a typo is an error, not a different
+  # model.
+  if (!is.null(model)) .resolve_bundled_model(model = model, fn = "opal_obj")
   data <- .opal_sanitize_tables(data)
   if (get_lambdas(data)$penalty < 1) {
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
@@ -789,15 +801,27 @@ opal_build <- function(x, silent = TRUE) {
     x$parameters <- get_parameters(data = x$data, model = x$configuration$model)
     x$configuration$origins$parameters <- "default"
   }
+  # The bundled WCPO bigeye model (`model = "baseline"`) is its SC22
+  # configuration: a map or bounds that are not supplied are the bundled ones
+  # (21 selectivity slots estimated; SC22 bounds), whatever the origin of the
+  # parameters, as long as they have the bundled layout. Each is decided
+  # separately, and anything supplied wins.
+  baseline_model <- .opal_baseline_model_p(x$configuration$model, x$parameters)
   if (is.null(x$map)) {
-    x$map <- get_map(x$parameters)
+    x$map <- if (baseline_model) .load_bundled_object("opal_baseline_map") else
+      get_map(x$parameters)
     x$configuration$origins$map <- "default"
   }
+  bundled_baseline <- baseline_model && .opal_is_baseline_map(x$map, x$parameters)
   .opal_obj_parameters(x$parameters, x$map, x$random)
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
   if (is.null(x$bounds)) {
-    x$bounds <- get_bounds(object, x$parameters)
+    x$bounds <- if (bundled_baseline) {
+      # A random-effect parameter block is not in object$par: keep the bundled
+      # bounds of the blocks that are.
+      .opal_bundled_baseline_bounds(names(object$par))
+    } else get_bounds(object, x$parameters)
     x$configuration$origins$bounds <- "default"
   }
   x$bounds <- .opal_normalize_bounds(x$bounds, object$par)

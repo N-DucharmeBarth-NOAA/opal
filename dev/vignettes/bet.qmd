@@ -39,6 +39,14 @@ bundled data from the western and central Pacific Ocean (WCPO) bigeye tuna (BET)
 stock assessment. This vignette demonstrates model setup, fitting, and
 diagnostics using those data.
 
+This vignette builds a model from the raw MFCL inputs (`wcpo_bet_*`), which keep
+MFCL's missing-catch code `-1` for fleet 12 in step 265 (the engine fishes it as
+zero). The bundled `opal_baseline_*` model is a different, assessment-grade
+build of the same inputs: the WCPFC SC22 retained 15-fishery model, with the
+`-1` set to 0, estimated selectivity, weighted compositions, four CPUE indices
+and its own bounds, `opal_baseline_bounds`. It is built by
+`data-raw/generate-wcpo-bet-baseline.R`.
+
 # Load inputs
 
 Load the `opal` package and the `RTMB` dependency. The `ggplot2` package is

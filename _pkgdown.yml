@@ -230,6 +230,7 @@ reference:
       - io_yft_parameters
       - io_yft_reference
       - opal_baseline
+      - opal_baseline_bounds
       - opal_baseline_data
       - opal_baseline_map
       - opal_baseline_parameters

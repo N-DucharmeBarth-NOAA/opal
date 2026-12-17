@@ -9,24 +9,29 @@ A named list accessible via \code{data(opal_baseline)} and
 packaged as \code{data/opal_baseline.rda}.
 }
 \source{
-\code{dev/vignettes/baseline.qmd} (the "Save or compare" chunk) which
-reproduces the reference run saved to \code{data/opal_baseline.rda}.
+\code{data-raw/generate-wcpo-bet-baseline.R}, which writes the reference run
+saved to \code{data/opal_baseline.rda}; \code{dev/vignettes/baseline.qmd} compares a
+build against it.
 }
 \usage{
 opal_baseline
 }
 \description{
-A saved reference run for the WCPO bigeye tuna assessment that documents the
-objective, gradient, and RTMB report output used by the
-\code{dev/vignettes/baseline.qmd} workflow to detect numerical regressions and timing
-changes before and after refactors.
+A saved reference run of the bundled WCPO bigeye tuna model (the WCPFC SC22
+retained 15-fishery diagnostic model, see \link{opal_baseline_data}) at its stored
+estimates. It documents the objective (4087.164083), gradient, and RTMB report
+output used by the \code{dev/vignettes/baseline.qmd} workflow to detect numerical
+regressions and timing changes before and after refactors.
 }
 \details{
+Before this change the baseline was a profiling fixture, not an assessment
+(selectivities fixed at start values, unweighted compositions). It is now the
+SC22 model and is written by \code{data-raw/generate-wcpo-bet-baseline.R}.
 \subsection{Baseline contents}{
 
 \describe{
 \item{timestamp}{Time when the baseline was created.}
-\item{description}{Free-form label ("Pre-refactoring baseline" by default).}
+\item{description}{Free-form label ("WCPO bigeye, SC22 retained model (directional_moderate)").}
 \item{opal_version}{Version string of the installed \code{opal} package.}
 \item{dimensions}{Named list with \code{n_year}, \code{n_age}, \code{n_fishery}, \code{n_season},
 \code{n_len}, \code{n_lf}, \code{n_wt}, and \code{n_wf} from the model inputs.}

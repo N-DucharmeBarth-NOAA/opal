@@ -29,6 +29,12 @@ legacy_config <- function(model) {
   .opal_test_cache[[key]]
 }
 
+# Row order of the recomputed index table: by index, then step.
+legacy_index_order <- function(cpue) {
+  index <- if ("index" %in% names(cpue)) cpue[["index"]] else rep(1L, nrow(cpue))
+  order(index, cpue$ts)
+}
+
 legacy_objective <- function(x) {
   suppressWarnings(RTMB::MakeADFun(func = cmb(opal_model, x$data), parameters = x$parameters,
                                    map = x$map, silent = TRUE))
@@ -36,8 +42,7 @@ legacy_objective <- function(x) {
 
 # Fields of the recompute path that differ from the source (CONFIG-SPEC 8.5).
 legacy_recompute_exceptions <- list(
-  opal_baseline = c("lf_obs_flat", "lf_obs_prop", "lf_obs_data", "wf_obs_flat", "wf_obs_prop",
-                    "lf_obs_ints"),
+  opal_baseline = character(),
   opakapaka = character(),
   wcpo_bet = character(),
   io_yft = c("lf_obs_ints", "lf_n_int", "lf_n_int_fi"))
@@ -69,6 +74,20 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
     catch <- src$data$catch_obs_ysf
     catch[catch < 0] <- 0
     expect_equal(out$data$catch_obs_ysf, catch, ignore_attr = TRUE, tolerance = 0)
+    # The tables hold var_adjust per composition sample, so a fleet without samples
+    # comes back as 1 (the bundled SC22 model sets 400 and 10000 on fleets with none).
+    sampled <- list(lf_var_adjust = unique(src$data$lf_fishery),
+                    wf_var_adjust = unique(src$data$wf_fishery))
+    for (field in intersect(names(sampled), names(src$data))) {
+      keep <- seq_along(src$data[[field]]) %in% sampled[[field]]
+      expect_equal(out$data[[field]][keep], src$data[[field]][keep], ignore_attr = TRUE,
+                   tolerance = 1e-12, label = paste0(model, " data$", field))
+      expect_true(all(out$data[[field]][!keep] == 1), label = paste(model, field, "unsampled"))
+      if (model != "opal_baseline") {
+        expect_true(all(src$data[[field]][!keep] == 1), label = paste(model, field, "source"))
+      }
+    }
+    skip_fields <- c(skip_fields, names(sampled))
     for (field in setdiff(names(src$data), skip_fields)) {
       expect_true(field %in% names(out$data), label = field)
       expect_equal(out$data[[field]], src$data[[field]], ignore_attr = TRUE,
@@ -86,13 +105,18 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
         expect_equal(a, b, tolerance = 1e-5, label = paste0(model, " data$", field))
       }
     }
+    # The index table is grouped by index (then step); a source with several
+    # indices interleaves them by step (bundled SC22 bigeye: four seasonal indices).
     columns <- c("ts", "fishery", "units", "value", "se")
-    expect_equal(as.data.frame(out$data$cpue_data)[columns],
-                 as.data.frame(src$data$cpue_data)[columns], ignore_attr = TRUE)
+    src_cpue <- as.data.frame(src$data$cpue_data)
+    src_cpue <- src_cpue[legacy_index_order(src_cpue), ]
+    expect_equal(as.data.frame(out$data$cpue_data)[columns], src_cpue[columns],
+                 ignore_attr = TRUE)
     # Priors: types, indices and values (par1 shapes come from the record).
     # Without the record the parameter list is in the adapter's order, so
     # entries are compared by name and their index by the name it points to.
-    expect_setequal(names(out$data$priors), names(src$data$priors))
+    # opal_baseline has no priors (names() of an empty list is NULL).
+    expect_setequal(names(out$data$priors) %||% character(), names(src$data$priors) %||% character())
     for (name in names(src$data$priors)) {
       a <- out$data$priors[[name]]
       b <- src$data$priors[[name]]
@@ -104,7 +128,15 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
       expect_equal(rep_len(a$par2, n), rep_len(b$par2, n), tolerance = 1e-14)
     }
     # Parameter list and map have no recompute exception.
-    expect_identical(out$parameters[names(src$parameters)], src$parameters)
+    # The tables hold q = exp(log_cpue_q), so opal_baseline's estimated log_cpue_q is
+    # rebuilt as log(exp(source)): exact, but up to a few ulps from the source for a
+    # value that is not round (#321).
+    par_names <- names(src$parameters)
+    if (model == "opal_baseline") {
+      expect_identical(out$parameters$log_cpue_q, log(exp(src$parameters$log_cpue_q)))
+      par_names <- setdiff(par_names, "log_cpue_q")
+    }
+    expect_identical(out$parameters[par_names], src$parameters[par_names])
     for (name in names(src$map)) {
       expect_identical(as.integer(out$map[[name]]), as.integer(src$map[[name]]),
                        label = paste(model, "map", name))
@@ -307,9 +339,11 @@ test_that("a mirror written as version_map rows shares the version's map levels 
   m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
   expect_identical(m[2, ], m[1, ])
   expect_false(anyNA(m[1, 1:2]))
-  # The mirror's levels are those of fleet 1 only: two estimated slots.
+  # The mirror's levels are those of fleet 1 only: its two estimated slots, plus
+  # the slots the source estimates on the other fleets (SC22 bigeye estimates 19).
+  others <- matrix(as.character(src$map$par_sel), length(fleets), 6)[-(1:2), , drop = FALSE]
   obj <- legacy_objective(out)
-  expect_identical(sum(names(obj$par) == "par_sel"), 2L)
+  expect_identical(sum(names(obj$par) == "par_sel"), 2L + sum(!is.na(others)))
   expect_true(is.finite(obj$fn(obj$par)))
 })
 
@@ -415,7 +449,8 @@ test_that("an index row keeps its own month inside a multi-month step", {
   expect_identical(cfg$data$indices$month, as.integer(base$data$cpue_data$month))
   cfg$legacy <- NULL
   out <- suppressWarnings(.opal_adapter(cfg))
-  expect_identical(out$data$cpue_data$month, as.numeric(base$data$cpue_data$month))
+  # The table is grouped by index, then step.
+  expect_identical(out$data$cpue_data$month, as.numeric(base$data$cpue_data$month[legacy_index_order(base$data$cpue_data)]))
 })
 
 test_that("missing-catch codes are not restored after the catch table changes", {

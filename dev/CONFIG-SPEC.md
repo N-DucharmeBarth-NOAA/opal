@@ -1212,10 +1212,13 @@ The data object is never changed: conversion happens in setup, and the
 configuration's tables keep the data as recorded (invariant 8). An index's
 units reach the engine as weight (mass) or numbers (count) only.
 
-Products with `dt` are exact for `dt` = 1, 1/2, 1/4; for the four bundled
-models every conversion above round-trips bit-for-bit (checked for this
-specification), but identity of the adapter does not rely on it (section
-8.4).
+Products with `dt` are exact for `dt` = 1, 1/2, 1/4. For the four bundled
+models every conversion above round-trips bit-for-bit, except the
+catchability of `opal_baseline`: the tables hold `q = exp(log_cpue_q)` and the
+recompute path returns `log(exp(log_cpue_q))`, which for its four estimated
+values is up to 6 ulps (8e-17) from the source. Identity of the adapter does
+not rely on these conversions: the legacy record restores the lists bit for bit
+(section 8.4).
 
 ### 5.13 Defaults that follow the engine
 
@@ -1326,7 +1329,8 @@ init_from(cfg, fit)
   `messages`, `engine`) that `opal_obj()` accepts:
   `opal_obj(setup, control = , makeadfun_args = , metadata = )` (gap A10).
   The model's data, parameters, map, random effects, bounds and phases come
-  from the setup, and giving any of them as well is `setup_argument`; the
+  from the setup, and giving any of them, or any `model`, as well is
+  `setup_argument`; the
   fit options stay arguments, and `opal_obj()`'s 0.2.0 form is unchanged.
   The checks read one form registry (`R/opal-forms.R`: per quantity and
   form, its parameters, slot count, option rows, estimated slots and the
@@ -1486,7 +1490,7 @@ parameter rows exist.
 
 | Model | Source lists | Calendar argument |
 |---|---|---|
-| `opal_baseline` | `opal_baseline_data`, `opal_baseline_parameters`, `opal_baseline_map` | `list(first_year = 1952, dt = 0.25)` |
+| `opal_baseline` | `opal_baseline_data`, `opal_baseline_parameters`, `opal_baseline_map` (the WCPFC SC22 retained 15-fishery bigeye model at its stored estimates, #321; its bounds, `opal_baseline_bounds`, are not an adapter source: `opal_obj(opal_baseline_data, model = "baseline")` uses them by default, otherwise `opal_update(x, bounds = opal_baseline_bounds)`) | `list(first_year = 1952, dt = 0.25)` |
 | `opakapaka` | `opaka_quickstart_inputs()` (the golden model) | `list(first_year = 1949, dt = 1)` |
 | `wcpo_bet` | `get_data("wcpo_bet", include_parameters = TRUE)`, map `get_map(parameters)` | `list(first_year = 1952, dt = 0.25)` |
 | `io_yft` | `io_yft_data`, `io_yft_parameters`, `io_yft_map` | `list(first_year = 1, dt = 0.25)`: the simulated data have no calendar years (model years 1-64); #247 may set real years |
@@ -1504,7 +1508,7 @@ between seasons.
 |---|---|
 | Names | fleets `"fleet_01"`, `"fleet_02"`, ... (zero-padded to the widest number); indices `"index_1"`, ...; pool `"stock"`; selectivity versions = fleet names; catchability versions = index names; other versions `"base"` |
 | Fleets | every 0.2.0 fishery is a `"fishery"` with `units` from `catch_units_f`, including fleets with no catch (0.2.0 treats them as surveys in the composition prediction, which `form = "auto"` reproduces) |
-| Catch rows | positive entries of `catch_obs_ysf` only (0.2.0 removes catch only where `catch_obs_ysf > 0`; `wcpo_bet_data` and `opal_baseline_data` hold MFCL's missing-catch code -1 for fleet 12 in step 265, which is no catch and which `opal_data()` rejects; #242 restores it from the legacy record, section 8.4, so the round trip stays bit-exact) |
+| Catch rows | positive entries of `catch_obs_ysf` only (0.2.0 removes catch only where `catch_obs_ysf > 0`; `wcpo_bet_data` holds MFCL's missing-catch code -1 for fleet 12 in step 265, which is no catch and which `opal_data()` rejects; #242 restores it from the legacy record, section 8.4, so the round trip stays bit-exact. `opal_baseline_data` has it set to 0 (#321), so no record is needed there) |
 | Index rows | at the step of `ts` and the month `cpue_data$month` when it lies in that step's months, else the step's first month (`legacy_month_outside_step`); in source order |
 | Composition rows | `count = obs_in * n * var_adjust` (the effective counts: 0.2.0 does not store the cap, so `n_cap` is NA on import), at the sample's step, month = the step's first month; two samples of one fleet and type in one step are an error (`legacy_sample_collision`; none in the bundled models) |
 | `lambdas$cpue` of 0 | `lambda = 0`, `use = TRUE` |
@@ -1597,7 +1601,7 @@ has rows, else the cumulative form for the parameters with a `phase` above
 | `n_age` | B O W Y | `settings.n_age` |
 | `min_age` | O Y | `settings.min_age / dt` |
 | `age_a` | B O W Y | `seq(min_age / dt, by = 1, length.out = n_age)` |
-| `n_index` | O Y | number of index names |
+| `n_index` | B O Y | number of index names |
 | `len_bin_start`, `len_bin_width`, `n_len` | B O W Y | `settings.length_bin_*` |
 | `len_lower`, `len_upper`, `len_mid` | B O Y | derived from the length settings |
 | `wt_bin_start`, `wt_bin_width`, `n_wt` | B | `settings.weight_bin_*` |
@@ -1610,8 +1614,8 @@ has rows, else the cumulative form for the parameters with a `phase` above
 | `catch_units_f` | B O W Y | `fleets.units` (`"weight"` 1, `"numbers"` 2) |
 | `catch_obs_ysf` | B O W Y | `catch` summed per step, season (catch fraction) and fleet; 0 elsewhere |
 | `cpue_switch` | B O W Y | 1 if any index `likelihood` row has `use = TRUE` and there are index rows, else 0; an index with `use = FALSE` among used ones gets `lambdas$cpue` 0 |
-| `cpue_data` rows | B O W Y | `indices` rows, ordered by index and then time (the order `index_creep` counts in; the bundled sources are in this order) |
-| `cpue_data$ts`, `$fishery`, `$index`, `$units`, `$value`, `$se` | B O W Y (`$index` O Y) | step (`(y - 1) * n_season + s`), position of `indices.fleet`, position of the index name, `indices.units` (1, 2), `value`, `sd_log` |
+| `cpue_data` rows | B O W Y | `indices` rows, ordered by index and then time (the order `index_creep` counts in; the bundled sources are in this order except `opal_baseline`, whose four seasonal indices are interleaved by step) |
+| `cpue_data$ts`, `$fishery`, `$index`, `$units`, `$value`, `$se` | B O W Y (`$index` B O Y) | step (`(y - 1) * n_season + s`), position of `indices.fleet`, position of the index name, `indices.units` (1, 2), `value`, `sd_log` |
 | `cpue_data$year`, `$month`, `$metric` | B O W Y | record (not read by the engine; `io_yft` holds the step in `year`); default calendar year, month, `"cpue"` |
 
 An index whose `catchability` versions differ by step (gap U1; e.g. one
@@ -1660,16 +1664,16 @@ the parameter list holds them; `versions.basis` from the vector length,
 | `lf_switch`, `wf_switch` | B O Y; B | `distribution` (section 7.1) |
 | `lf_minbin`, `lf_maxbin`, `wf_minbin`, `wf_maxbin` | B O Y; B | `min_size`, `max_size` as model bin numbers |
 | `lf_var_adjust`, `wf_var_adjust` | B O Y; B | `var_adjust` |
-| `lf_addtocomp` | O Y | `add_to_comp` |
-| `lf_tails`, `lf_edge_tol` | O | `tails`, `settings.length_edge_tol` |
-| `wf_addtocomp`, `wf_tails`, `wf_edge_tol` | API | `add_to_comp`, `tails`, `settings.weight_edge_tol` (gap A11) |
+| `lf_addtocomp` | B O Y | `add_to_comp` |
+| `lf_tails`, `lf_edge_tol` | B O | `tails`, `settings.length_edge_tol` |
+| `wf_addtocomp`, `wf_tails`, `wf_edge_tol` | B; API | `add_to_comp`, `tails`, `settings.weight_edge_tol` (gap A11) |
 | `prep_*_data(lf_cap, wf_cap)` | API | `n_cap` (one value per component on this engine, NA counting as a value, so some fleets capped and others not is `setup_likelihood`; NA = no cap) |
 | `prep_*_data(lf_upper_edge, wf_upper_edge)` | API | not used: the long rows give each sample's upper edge |
 | `prep_lf_data(lf_allow_misaligned)` | API | `!composition_require_aligned`: off-grid samples are rebinned (`opal_setup()` reports them with `setup_bins_rebinned` from the mapping of section 5.2, and does not pass on `prep_lf_data()`'s warning about the same edges) or rejected |
 | `removal_switch_f` | B O Y | 1 for a fleet whose every composition component with data has `use = FALSE`, else 0 |
 | keep lists | | a fleet with `use = FALSE` for one composition component and `TRUE` for another is left out of that component's `prep_*_data()` call (`lf_keep_fisheries`, `wf_keep_fisheries`) |
 | `lf_obs_in`, `lf_n`, `lf_n_int`, `lf_fishery`, `lf_fishery_f`, `lf_n_f`, `lf_year`, `lf_season`, `lf_n_fi`, `lf_n_int_fi`, `lf_year_fi`, `lf_row_fi`, `n_lf`, `lf_obs_data`, `lf_obs_flat`, `lf_obs_ints`, `lf_obs_prop`, `lf_nbins`, `lf_dm_zero_n_f`, `lf_dm_zero_weight_f`, `lf_scheme_edges`, `lf_rebin_s`, `lf_scheme`, `lf_native_i`, `lf_nbins_i` | as present | derived (`prep_lf_data()`; `lf_year` is the step) |
-| `wf_obs_in`, `wf_n`, `wf_fishery`, `wf_fishery_f`, `wf_n_f`, `wf_year`, `n_wf`, `wf_obs_flat`, `wf_obs_ints`, `wf_obs_prop`, `wf_rebin_matrix` | B | derived (`prep_wf_data()`; `wf_rebin_matrix` from the length-weight edges) |
+| `wf_obs_in`, `wf_n`, `wf_n_int`, `wf_fishery`, `wf_fishery_f`, `wf_n_f`, `wf_year`, `wf_season`, `wf_n_fi`, `wf_n_int_fi`, `wf_year_fi`, `wf_row_fi`, `n_wf`, `wf_obs_data`, `wf_obs_flat`, `wf_obs_ints`, `wf_obs_prop`, `wf_nbins`, `wf_dm_zero_n_f`, `wf_dm_zero_weight_f`, `wf_scheme_edges`, `wf_rebin_s`, `wf_scheme`, `wf_native_i`, `wf_nbins_i`, `wf_rebin_matrix` | B | derived (`prep_wf_data()`; `wf_rebin_matrix` from the length-weight edges) |
 
 ### 8.4 The legacy record (`cfg$legacy`; internal, temporary)
 
@@ -1742,13 +1746,16 @@ Known exceptions of the recompute path (checked against the installed
 | Model | Fields | Difference | Reason |
 |---|---|---|---|
 | `opakapaka`, `wcpo_bet` | none | | parameters round-trip bit-for-bit; Opakapaka compositions identical |
-| `opal_baseline` | `lf_obs_flat`, `lf_obs_prop`, `lf_obs_data`, `wf_obs_flat`, `wf_obs_prop` | mean relative 1.4e-6 to 2.6e-6 | prepared by an earlier `prep_lf_data()`/`prep_wf_data()` |
-| `opal_baseline`, `io_yft` | `lf_obs_ints` (B, Y), `lf_n_int`, `lf_n_int_fi` (Y) | integer counts differ by 1 where the effective n is a half-integer (15 of 1114 `io_yft` samples; 15 of 43446 cells of its `lf_obs_ints`) | effective n recomputed from counts differs by ~1e-15, crossing a half-up rounding boundary; read only by the Dirichlet-multinomial likelihood, which these models do not use |
+| `opal_baseline` | `lf_var_adjust`, `wf_var_adjust` of fleets with no composition sample (400 and 10000 in the SC22 model, 1 recomputed); `cpue_data` row order (grouped by index, then step, against the source's interleaving of its four indices) | 1 against 400/10000; order | the tables hold `var_adjust` per sample and the index table is grouped by index; neither enters the objective |
+| `opal_baseline` | parameters: `log_cpue_q` | up to 6 ulps | `exp()`/`log()` of an estimated q |
+| `io_yft` | `lf_obs_ints`, `lf_n_int`, `lf_n_int_fi` | integer counts differ by 1 where the effective n is a half-integer (15 of 1114 `io_yft` samples; 15 of 43446 cells of its `lf_obs_ints`) | effective n recomputed from counts differs by ~1e-15, crossing a half-up rounding boundary; read only by the Dirichlet-multinomial likelihood, which these models do not use |
 | all | `cpue_data$year`, `$month`, `$metric`; storage modes | defaults | engine-unused or shape-only record entries |
 
 Parameter lists: with selectivity in engine slots, every conversion of
-section 5.12 round-trips bit-for-bit for the four models, so the parameter
-list and map have no recompute exception.
+section 5.12 round-trips bit-for-bit for the four models except
+`opal_baseline`'s `log_cpue_q`, which the recompute path returns as
+`log(exp(log_cpue_q))` (up to 6 ulps off; the objective agrees to 1e-12). The
+map has no recompute exception.
 
 ## 9. Setup-message catalogue
 
@@ -1897,7 +1904,7 @@ issues `config_catch_method_stage` (section 9.2).
 |---|---|---|---|
 | `setup_reference` | E | a table names an unknown fleet, index, pool, group, version, step or parameter; a `spawning` pool with no `recruitment` row, no `spawning` rows, a name column NA or "" (`partition_groups$group`, `spawning$pool`, `recruitment$pool`, `versions$version`), or a target on a population quantity (#241) | "`{table}` row {key} refers to {kind} '{name}', which does not exist." / "`spawning` pool '{pool}' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it." / "`{table}` row {key} has no {column} (NA or \"\")." / "`spawning` has no rows; the model needs at least one spawning pool." / "`version_map` row {key} gives target '{target}' for {quantity}, a population quantity; its target must be NA." |
 | `setup_integer_code` | E | integer in an option column | "`{table}`${column} takes a name ({names}), not the integer code {code}." |
-| `setup_argument` * | E | `opal_setup()` given something other than an `opal_config`; `opal_obj()` given `parameters`, `map`, `random`, `bounds` or `phases` with an `opal_setup` | "opal_setup(): `cfg` must be an opal_config object (see opal_config()), not {class}." / "opal_obj(): {arguments} come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again." |
+| `setup_argument` * | E | `opal_setup()` given something other than an `opal_config`; `opal_obj()` given `parameters`, `map`, `random`, `bounds`, `model` or `phases` with an `opal_setup` | "opal_setup(): `cfg` must be an opal_config object (see opal_config()), not {class}." / "opal_obj(): {arguments} come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again." |
 | `setup_errors` * | E | the errors of one check phase, collected (section 9 intro) | "opal_setup() found {n} problems ({phase} checks):\n* {text}\n* ..." |
 | `setup_config_format` * | E | `config_format` above the package's (reservation R1) | "This configuration's tables are in format {n}, written by a newer version of opal; this version reads format {m}. Update opal to use it." |
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |

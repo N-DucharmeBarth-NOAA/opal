@@ -407,20 +407,43 @@ test_that("maps and random effects can be specified before parameters resolve", 
   expect_error(opal_obj(ready$data, map = list(rdev_y = 1)), "factors")
 })
 
-test_that("bundled defaults retain valid fixed zero-variance parameters", {
-  # The baseline encodes an exactly zero CPUE variance using a fixed -Inf.
+test_that("the bundled baseline and a fixed -Inf parameter are retained and validated", {
+  # The baseline (the SC22 model since #321) fixes each index's extra CPUE SD at
+  # 1e-8 (log -18.42), where the earlier fixture encoded an exactly zero SD with a
+  # fixed -Inf. The bundled default build is checked on the cached runtime.
   data <- get_data("baseline")
   parameters <- get_parameters("baseline")
-  expect_identical(parameters$log_cpue_tau, -Inf)
-  x <- opal_build(opal_obj(data, model = "baseline"))
+  expect_identical(parameters$log_cpue_tau, rep(log(1e-8), 4L))
+  x <- baseline_built()
   expect_identical(x$parameters, parameters)
   expect_identical(x$configuration$origins$parameters, "default")
-  expect_true(is.finite(opal_rtmb(x)$fn()))
-  expect_error(opal_obj(data, parameters, list()), "must be fixed")
+  expect_true(is.finite(baseline_runtime()$fn()))
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path), add = TRUE)
   opal_save(x, path)
   expect_equal(opal_read(path, rebuild = TRUE)$identity, x$identity)
+})
+
+test_that("a fixed -Inf parameter is retained, validated, saved and read", {
+  # Not about the bigeye model, so on Opakapaka (the same code path: a fixed -Inf
+  # log_cpue_tau, as the earlier bigeye fixture had).
+  inputs <- opaka_quickstart_inputs()
+  zero <- inputs$parameters
+  zero$log_cpue_tau[] <- -Inf
+  expect_error(opal_obj(inputs$data, zero, list()), "must be fixed")
+  # On the default-map path, as the earlier fixture's zero SD was, and with the
+  # quickstart map.
+  for (y in list(opal_build(opal_obj(inputs$data, zero, inputs$map)),
+                 opal_build(opal_obj(inputs$data, zero)))) {
+    expect_true(all(y$parameters$log_cpue_tau == -Inf))
+    expect_true(is.finite(opal_rtmb(y)$fn()))
+    local({
+      path_y <- tempfile(fileext = ".rds")
+      on.exit(unlink(path_y), add = TRUE)
+      opal_save(y, path_y)
+      expect_equal(opal_read(path_y, rebuild = TRUE)$identity, y$identity)
+    })
+  }
 })
 
 test_that("posterior recruitment projections keep dynamics draw order", {

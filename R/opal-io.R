@@ -158,12 +158,16 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
              "configuration with readRDS(), drop ",
              if (length(drop) > 1L) "the entries" else "the entry",
              " from `makeadfun_args`, and rebuild it with opal_obj(), e.g. ",
-             "`y <- readRDS(file)$object; args <- y$makeadfun_args; ", rename,
+             "`y <- readRDS(file)$object; args <- y$makeadfun_args; ",
+             "m <- y$configuration$model; ",
+             "bundled <- c(\"opal_baseline\", \"baseline\", \"opal\", \"opakapaka\", ",
+             "\"opaka\", \"wcpo_bet\", \"bet\"); ", rename,
              paste0("args[[", quote(if (is.null(rename)) supplied[drop] else resolved[drop]),
                     "]] <- NULL; ", collapse = ""),
              "x <- opal_obj(y$data, y$parameters, y$map, random = y$random, ",
              "bounds = y$bounds, control = y$control, ",
-             "model = y$configuration$model, makeadfun_args = args, ",
+             "model = if (is.character(m) && length(m) == 1L && m %in% bundled) m, ",
+             "makeadfun_args = args, ",
              "metadata = y$provenance$metadata, phases = y$phases)`.")
     })
   }

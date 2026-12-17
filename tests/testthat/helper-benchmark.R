@@ -86,7 +86,8 @@ benchmark_model_datasets <- function(model) {
   switch(model,
          opaka = character(),
          io_yft = c("io_yft_data", "io_yft_parameters", "io_yft_map"),
-         bet = c("opal_baseline_data", "opal_baseline_parameters", "opal_baseline_map"),
+         bet = c("opal_baseline_data", "opal_baseline_parameters", "opal_baseline_map",
+                 "opal_baseline_bounds"),
          stop("Unknown benchmark model: ", model))
 }
 
@@ -136,7 +137,7 @@ benchmark_inputs <- function(model) {
     utils::data(list = name, package = "opal", envir = env)
   }
   list(data = env$opal_baseline_data, parameters = env$opal_baseline_parameters,
-       map = env$opal_baseline_map)
+       map = env$opal_baseline_map, bounds = env$opal_baseline_bounds)
 }
 
 benchmark_objective <- function(inputs) {
@@ -146,9 +147,11 @@ benchmark_objective <- function(inputs) {
   ))
 }
 
+# `bounds` is a list with `lower` and `upper` (the bundled bigeye model ships its
+# SC22 bounds, #321); NULL uses get_bounds()'s defaults.
 benchmark_fit <- function(obj, parameters, record = FALSE, start = obj$par,
-                          allow_nonconvergence = FALSE) {
-  bounds <- opal::get_bounds(obj, parameters)
+                          allow_nonconvergence = FALSE, bounds = NULL) {
+  if (is.null(bounds)) bounds <- opal::get_bounds(obj, parameters)
   counts <- c(fn_evals = 0L, gr_evals = 0L, iterations = 0L)
   events <- list()
   wrap <- function(kind) {
@@ -204,8 +207,8 @@ benchmark_fit <- function(obj, parameters, record = FALSE, start = obj$par,
   list(opt = opt, counts = counts, passes = passes, events = events)
 }
 
-benchmark_fit_starts <- function(obj, parameters, first = NULL) {
-  bounds <- opal::get_bounds(obj, parameters)
+benchmark_fit_starts <- function(obj, parameters, first = NULL, bounds = NULL) {
+  if (is.null(bounds)) bounds <- opal::get_bounds(obj, parameters)
   old_seed <- if (exists(".Random.seed", .GlobalEnv)) .GlobalEnv$.Random.seed else NULL
   on.exit({
     if (is.null(old_seed)) {
@@ -221,7 +224,8 @@ benchmark_fit_starts <- function(obj, parameters, first = NULL) {
   }))
   fits <- lapply(seq_along(starts), function(i) {
     if (i == 1L && !is.null(first)) return(first)
-    benchmark_fit(obj, parameters, start = starts[[i]], allow_nonconvergence = TRUE)
+    benchmark_fit(obj, parameters, start = starts[[i]], allow_nonconvergence = TRUE,
+                  bounds = bounds)
   })
   result <- data.frame(start = seq_along(fits) - 1L,
                        do.call(rbind, lapply(fits, `[[`, "counts")),
@@ -384,11 +388,11 @@ benchmark_operation <- function(case, trajectory_dir =
     fn = function() obj$fn(next_par()),
     gr = function() obj$gr(next_par()),
     fit = function() {
-      fit <<- benchmark_fit(obj, inputs$parameters)
+      fit <<- benchmark_fit(obj, inputs$parameters, bounds = inputs$bounds)
       fit$opt
     },
     fit_evals = function() {
-      fit <<- benchmark_fit(obj, inputs$parameters)
+      fit <<- benchmark_fit(obj, inputs$parameters, bounds = inputs$bounds)
       fit$counts
     },
     report = function() obj$report(trajectory$opt$par),
@@ -481,7 +485,8 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     counts <- state$fit$counts
     if (case == "opaka_fit" && count_starts) {
       elapsed <- system.time(starts <- benchmark_fit_starts(
-        obj, state$inputs$parameters, first = state$fit))
+        obj, state$inputs$parameters, first = state$fit,
+        bounds = state$inputs$bounds))
       extra_elapsed <- elapsed[["elapsed"]]
       counts <- vapply(starts[benchmark_count_metrics()], median, numeric(1))
     }

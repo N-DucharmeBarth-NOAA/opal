@@ -120,6 +120,11 @@ into bin \code{lf_maxbin[f]}. Default is n_len (no aggregation).}
 }
 }
 }
+\note{
+These are the raw MFCL inputs. \code{catch_obs_ysf} holds MFCL's missing-catch
+code \code{-1} for fleet 12 in step 265 (2018 Q1); the engine fishes it as zero.
+\link{opal_baseline_data} has it set to 0.
+}
 \examples{
 \dontrun{
   data(wcpo_bet_data)

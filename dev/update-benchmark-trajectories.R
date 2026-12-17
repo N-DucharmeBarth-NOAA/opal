@@ -27,7 +27,7 @@ for (model in models) {
         file.path(root, "tests/testthat/_benchmark/trajectories"), inputs)
     } else {
       obj <- benchmark_objective(inputs)
-      fit <- benchmark_fit(obj, inputs$parameters, record = TRUE)
+      fit <- benchmark_fit(obj, inputs$parameters, record = TRUE, bounds = inputs$bounds)
       trajectory <- c(list(model = model, inputs = inputs, metadata = benchmark_metadata()), fit)
     }
     trajectory <- benchmark_sample_trajectory(trajectory)
