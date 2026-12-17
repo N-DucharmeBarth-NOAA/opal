@@ -65,6 +65,9 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
     if (length(model) > 1L) {
       model <- match.arg(model, choices = c("opal_baseline", "opakapaka", "wcpo_bet"))
     }
+    if (!is.character(model) || !length(model) || is.na(model[[1L]])) {
+      stop("`model` must be one of: opal_baseline, opakapaka, wcpo_bet.", call. = FALSE)
+    }
     model <- tolower(gsub("-", "_", as.character(model[[1L]]), fixed = TRUE))
     if (!model %in% names(aliases)) {
       stop(
@@ -130,7 +133,29 @@ get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
 .opal_has_baseline_shape <- function(parameters) {
   bundled <- .load_bundled_object("opal_baseline_parameters")
   is.list(parameters) && identical(names(parameters), names(bundled)) &&
-    identical(lengths(parameters), lengths(bundled))
+    identical(lengths(parameters), lengths(bundled)) &&
+    identical(lapply(parameters, dim), lapply(bundled, dim))
+}
+
+# A map block as integer codes and levels, whatever its dims; a missing entry
+# estimates every element (factor(seq_along(...))).
+.opal_canonical_map <- function(map, parameters) {
+  blocks <- sort(names(parameters))
+  stats::setNames(lapply(blocks, function(name) {
+    f <- map[[name]]
+    if (is.null(f)) f <- factor(seq_along(parameters[[name]]))
+    list(codes = as.integer(f), levels = levels(f))
+  }), blocks)
+}
+
+# Whether `map` is the bundled map for `parameters` (bundled layout), as a
+# configuration: the same estimated parameters and sharing, whatever the order
+# of its entries, its dims or the blocks it leaves out as all estimated.
+.opal_is_baseline_map <- function(map, parameters) {
+  bundled <- .load_bundled_object("opal_baseline_map")
+  is.list(map) && all(names(map) %in% names(parameters)) &&
+    identical(.opal_canonical_map(map, parameters),
+              .opal_canonical_map(bundled, parameters))
 }
 
 # The SC22 bounds of the parameter blocks in `par_names` (the names of the

@@ -485,7 +485,8 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     counts <- state$fit$counts
     if (case == "opaka_fit" && count_starts) {
       elapsed <- system.time(starts <- benchmark_fit_starts(
-        obj, state$inputs$parameters, first = state$fit))
+        obj, state$inputs$parameters, first = state$fit,
+        bounds = state$inputs$bounds))
       extra_elapsed <- elapsed[["elapsed"]]
       counts <- vapply(starts[benchmark_count_metrics()], median, numeric(1))
     }

@@ -84,10 +84,16 @@ bm[, c("expression", "min", "median", "itr/sec")]
 ```{r}
 #| label: compare
 #| echo: true
+# The saved reference run: the checkout's data/opal_baseline.rda when there is one
+# (a regenerated file), else the installed package's dataset.
 baseline_file <- here::here("data", "opal_baseline.rda")
-stopifnot(file.exists(baseline_file))
-data(opal_baseline)
-old <- opal_baseline
+baseline_env <- new.env()
+if (file.exists(baseline_file)) {
+  load(baseline_file, envir = baseline_env)
+} else {
+  data(opal_baseline, package = "opal", envir = baseline_env)
+}
+old <- baseline_env$opal_baseline
 
 cat("Baseline from:", format(old$timestamp), "\n")
 cat("  Description:", old$description, "\n")

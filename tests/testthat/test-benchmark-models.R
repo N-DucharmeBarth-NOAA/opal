@@ -285,6 +285,31 @@ test_that("fit starts are deterministic and preserve the caller's random state",
                unname(single$counts))
 })
 
+test_that("benchmark fits and starts keep to the supplied bounds (#321)", {
+  # An objective whose unconstrained optimum (2, 2) lies outside the bounds [0, 1].
+  obj <- list(par = c(a = 0.5, b = 0.5))
+  obj$fn <- function(x) sum((x - 2)^2)
+  obj$gr <- function(x) 2 * (x - 2)
+  bounds <- list(lower = c(0, 0), upper = c(1, 1))
+  fit <- benchmark_fit(obj, list(a = 0.5, b = 0.5), bounds = bounds)
+  expect_equal(unname(fit$opt$par), c(1, 1))
+  expect_equal(unname(benchmark_fit(obj, list(a = 0.5, b = 0.5))$opt$par), c(2, 2))
+  starts <- benchmark_fit_starts(obj, list(a = 0.5, b = 0.5), bounds = bounds)
+  for (s in attr(starts, "parameters")) {
+    expect_true(all(s >= bounds$lower & s <= bounds$upper))
+  }
+  expect_equal(starts$objective, rep(2, 8), tolerance = 1e-8)
+  # The memory/timing child passes the model's bounds to the multi-start fits.
+  expect_match(paste(deparse(benchmark_child), collapse = " "),
+               "bounds = state\\$inputs\\$bounds", perl = TRUE)
+  # A start outside the bounds is clipped to them: perturbations of a start on the
+  # bound would otherwise leave it.
+  edge <- list(par = c(a = 1, b = 1), fn = obj$fn, gr = obj$gr)
+  for (s in attr(benchmark_fit_starts(edge, list(a = 1, b = 1), bounds = bounds), "parameters")) {
+    expect_true(all(s <= 1))
+  }
+})
+
 test_that("trajectory sampling preserves exact ordered reference evaluations", {
   events <- lapply(seq_len(20L), function(i) {
     list(kind = if (i %% 2L) "fn" else "gr", par = i, value = i)

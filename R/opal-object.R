@@ -314,7 +314,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param data Named model data list, or an [opal_setup()] object: then the
 #'   data, parameters, map, random effects, bounds and phases come from the
 #'   configuration (`opal_obj(opal_setup(cfg))`), and `parameters`, `map`,
-#'   `random`, `bounds` and `phases` are not given.
+#'   `random`, `bounds`, `model` and `phases` are not given.
 #' @param parameters Named initial parameter list, or NULL for bundled defaults.
 #' @param map RTMB map. NULL resolves defaults; `list()` explicitly frees all parameters.
 #' @param random Names of random-effect parameters.
@@ -323,7 +323,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #'   Use `NULL` to derive bounds with [get_bounds()] (for the bundled
 #'   `model = "baseline"` with its bundled map, [opal_baseline_bounds]).
 #' @param control Optimiser controls.
-#' @param model Optional bundled configuration name for [get_parameters()]. With
+#' @param model Optional bundled configuration name for [get_parameters()]; an
+#'   unknown name is an error, and so is `model` with an [opal_setup()] object
+#'   (`setup_argument`: everything comes from the configuration). With
 #'   `model = "baseline"`, a `map` that is not supplied is [opal_baseline_map]
 #'   and `bounds` that are not supplied are [opal_baseline_bounds] (when the map
 #'   is that one), also after [opal_update()] changes the parameters or sets
@@ -388,7 +390,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   if (inherits(data, "opal_setup")) {
     given <- c(parameters = !missing(parameters), map = !missing(map),
                random = !missing(random), bounds = !missing(bounds),
-               phases = !missing(phases))
+               model = !missing(model), phases = !missing(phases))
     if (any(given)) {
       .opal_abort("setup_argument", sprintf(
         "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.",
@@ -397,9 +399,12 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     inputs <- data$inputs
     return(opal_obj(inputs$data, parameters = inputs$parameters, map = inputs$map,
                     random = inputs$random %||% character(), bounds = inputs$bounds,
-                    control = control, model = model, makeadfun_args = makeadfun_args,
+                    control = control, makeadfun_args = makeadfun_args,
                     metadata = metadata, phases = inputs$phases))
   }
+  # A bundled `model` is validated once, here: a typo is an error, not a different
+  # model.
+  if (!is.null(model)) .resolve_bundled_model(model = model)
   data <- .opal_sanitize_tables(data)
   if (get_lambdas(data)$penalty < 1) {
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
@@ -802,16 +807,14 @@ opal_build <- function(x, silent = TRUE) {
   # parameters, as long as they have the bundled layout. Each is decided
   # separately, and anything supplied wins.
   baseline_model <- !is.null(x$configuration$model) &&
-    identical(tryCatch(.resolve_bundled_model(model = x$configuration$model),
-                       error = function(e) NA_character_), "opal_baseline") &&
+    identical(.resolve_bundled_model(model = x$configuration$model), "opal_baseline") &&
     .opal_has_baseline_shape(x$parameters)
   if (is.null(x$map)) {
     x$map <- if (baseline_model) .load_bundled_object("opal_baseline_map") else
       get_map(x$parameters)
     x$configuration$origins$map <- "default"
   }
-  bundled_baseline <- baseline_model &&
-    identical(x$map, .load_bundled_object("opal_baseline_map"))
+  bundled_baseline <- baseline_model && .opal_is_baseline_map(x$map, x$parameters)
   .opal_obj_parameters(x$parameters, x$map, x$random)
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)

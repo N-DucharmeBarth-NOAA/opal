@@ -408,8 +408,8 @@ test_that("maps and random effects can be specified before parameters resolve", 
 })
 
 test_that("the bundled baseline and a fixed -Inf parameter are retained and validated", {
-  # The baseline (the SC22 model since #321) fixes each index's CPUE variance at
-  # 1e-8 (log -18.42), where the earlier fixture encoded an exactly zero variance
+  # The baseline (the SC22 model since #321) fixes each index's extra CPUE SD at
+  # 1e-8 (log -18.42), where the earlier fixture encoded an exactly zero SD
   # with a fixed -Inf. The fixed -Inf is still retained and validated: see below.
   data <- get_data("baseline")
   parameters <- get_parameters("baseline")
@@ -422,16 +422,18 @@ test_that("the bundled baseline and a fixed -Inf parameter are retained and vali
   zero <- parameters
   zero$log_cpue_tau[] <- -Inf
   expect_error(opal_obj(data, zero, list()), "must be fixed")
-  # On the default-map path, as the earlier fixture's zero variance was, and with
+  # On the default-map path, as the earlier fixture's zero SD was, and with
   # the bundled map.
   for (y in list(opal_build(opal_obj(data, zero)),
                  opal_build(opal_obj(data, zero, opal_baseline_map)))) {
     expect_identical(y$parameters$log_cpue_tau, rep(-Inf, 4L))
     expect_true(is.finite(opal_rtmb(y)$fn()))
-    path_y <- tempfile(fileext = ".rds")
-    opal_save(y, path_y)
-    expect_equal(opal_read(path_y, rebuild = TRUE)$identity, y$identity)
-    unlink(path_y)
+    local({
+      path_y <- tempfile(fileext = ".rds")
+      on.exit(unlink(path_y), add = TRUE)
+      opal_save(y, path_y)
+      expect_equal(opal_read(path_y, rebuild = TRUE)$identity, y$identity)
+    })
   }
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path), add = TRUE)

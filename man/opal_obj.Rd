@@ -21,7 +21,7 @@ opal_obj(
 \item{data}{Named model data list, or an \code{\link[=opal_setup]{opal_setup()}} object: then the
 data, parameters, map, random effects, bounds and phases come from the
 configuration (\code{opal_obj(opal_setup(cfg))}), and \code{parameters}, \code{map},
-\code{random}, \code{bounds} and \code{phases} are not given.}
+\code{random}, \code{bounds}, \code{model} and \code{phases} are not given.}
 
 \item{parameters}{Named initial parameter list, or NULL for bundled defaults.}
 
@@ -36,7 +36,9 @@ Use \code{NULL} to derive bounds with \code{\link[=get_bounds]{get_bounds()}} (f
 
 \item{control}{Optimiser controls.}
 
-\item{model}{Optional bundled configuration name for \code{\link[=get_parameters]{get_parameters()}}. With
+\item{model}{Optional bundled configuration name for \code{\link[=get_parameters]{get_parameters()}}; an
+unknown name is an error, and so is \code{model} with an \code{\link[=opal_setup]{opal_setup()}} object
+(\code{setup_argument}: everything comes from the configuration). With
 \code{model = "baseline"}, a \code{map} that is not supplied is \link{opal_baseline_map}
 and \code{bounds} that are not supplied are \link{opal_baseline_bounds} (when the map
 is that one), also after \code{\link[=opal_update]{opal_update()}} changes the parameters or sets

@@ -159,3 +159,68 @@ test_that("a random-effect baseline keeps the bundled bounds of the fixed blocks
   expect_identical(.opal_bundled_baseline_bounds(names(opal_baseline_bounds$lower)),
                    list(lower = opal_baseline_bounds$lower, upper = opal_baseline_bounds$upper))
 })
+
+test_that("an opal_setup object does not take model (G1)", {
+  cfg <- suppressMessages(opal_from_legacy(
+    opal_baseline_data, list(first_year = 1952, dt = 0.25),
+    opal_baseline_parameters, opal_baseline_map))
+  setup <- suppressMessages(opal_setup(cfg))
+  expect_error(opal_obj(setup, model = "baseline"), class = "opal_setup_argument")
+  expect_error(opal_obj(setup, model = "baseline", map = list()), "`map` and `model`",
+               class = "opal_setup_argument")
+  # Without model the setup builds with its own (default) bounds.
+  expect_s3_class(opal_obj(setup), "opal_obj")
+})
+
+test_that("a bundled model name is validated once (G2)", {
+  p <- opal_baseline_parameters
+  expect_error(opal_obj(opal_baseline_data, p, model = "basline"), "`model` must be one of")
+  expect_error(opal_obj(opal_baseline_data, model = "basline"), "`model` must be one of")
+  for (bad in list(character(0), NA_character_, 1L, list("baseline"))) {
+    expect_error(.resolve_bundled_model(model = bad), "`model` must be one of")
+    expect_error(opal_obj(opal_baseline_data, p, model = bad), "`model` must be one of")
+  }
+  # Valid names and aliases still work with explicit parameters.
+  expect_s3_class(opal_obj(opal_baseline_data, p, model = "opal_baseline"), "opal_obj")
+  expect_s3_class(opal_obj(opal_baseline_data, p, model = "baseline"), "opal_obj")
+})
+
+test_that("an equivalent map keeps the bundled bounds, a different one does not (G3)", {
+  bounds_lower <- function(map) {
+    x <- opal_build(opal_obj(opal_baseline_data, opal_baseline_parameters, map,
+                             model = "baseline"))
+    unname(x$bounds$lower)
+  }
+  sc22 <- unname(opal_baseline_bounds$lower)
+  m <- opal_baseline_map
+  v1 <- get_map(opal_baseline_parameters)
+  v1$par_sel <- m$par_sel
+  v1$log_cpue_q <- factor(1:4)
+  v1$rdev_y <- factor(1:268)
+  v3 <- m
+  v3$log_B0 <- factor(1L)
+  v4 <- m
+  dim(v4$par_sel) <- c(15L, 6L)
+  for (v in list(v1, m[rev(names(m))], v3, v4)) {
+    expect_true(.opal_is_baseline_map(v, opal_baseline_parameters))
+    expect_identical(bounds_lower(v), sc22)
+  }
+  # A map that estimates another set does not.
+  other <- m
+  other$par_sel <- factor(rep(NA, 90))
+  expect_false(.opal_is_baseline_map(other, opal_baseline_parameters))
+  expect_false(.opal_is_baseline_map(c(m, list(not_a_block = factor(1))),
+                                     opal_baseline_parameters))
+  expect_false(identical(bounds_lower(other), sc22))
+})
+
+test_that("parameters of the bundled layout need its dims too (G4)", {
+  q <- opal_baseline_parameters
+  expect_true(.opal_has_baseline_shape(q))
+  q$par_sel <- as.vector(q$par_sel)
+  expect_false(.opal_has_baseline_shape(q))
+  q$par_sel <- matrix(as.vector(opal_baseline_parameters$par_sel), 6, 15)
+  expect_false(.opal_has_baseline_shape(q))
+  # Such parameters get the generic map and bounds (and the usual error or model).
+  expect_error(opal_build(opal_obj(opal_baseline_data, q, model = "baseline")))
+})
