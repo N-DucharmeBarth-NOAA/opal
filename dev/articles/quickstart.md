@@ -85,10 +85,10 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -117,16 +117,23 @@ fit$validation$fit
 #> [1] TRUE
 #> 
 #> $metrics$biology$checks
-#>  initial_equilibrium      harvest_penalty           population 
-#>                 TRUE                 TRUE                 TRUE 
-#>            mortality             maturity   spawning_potential 
-#>                 TRUE                 TRUE                 TRUE 
-#>               weight          selectivity            steepness 
-#>                 TRUE                 TRUE                 TRUE 
-#>          recruitment      spawning_output              harvest 
-#>                 TRUE                 TRUE                 TRUE 
-#>            depletion catch_reconstruction 
-#>                 TRUE                 TRUE 
+#>      initial_equilibrium          harvest_penalty               population 
+#>                     TRUE                     TRUE                     TRUE 
+#>                mortality                 maturity       spawning_potential 
+#>                     TRUE                     TRUE                     TRUE 
+#>                   weight              selectivity                steepness 
+#>                     TRUE                     TRUE                     TRUE 
+#>              recruitment          spawning_output                  harvest 
+#>                     TRUE                     TRUE                     TRUE 
+#>                depletion catch_observations_valid     catch_reconstruction 
+#>                     TRUE                     TRUE                     TRUE 
+#> 
+#> $metrics$biology$warnings
+#> character(0)
+#> 
+#> $metrics$biology$invalid_catch
+#> [1] fleet  year   season step   value  kind  
+#> <0 rows> (or 0-length row.names)
 #> 
 #> $metrics$biology$metrics
 #> $metrics$biology$metrics$initial_penalty
@@ -139,7 +146,7 @@ fit$validation$fit
 #> [1] 0.09746108
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704801e-10
 #> 
 #> 
 #> 
@@ -155,7 +162,7 @@ fit$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "b77459af55613d533bb83e3e6b1a97d6"
+#> [1] "b27cb86adf1d7ced43584eb963989392"
 #> 
 #> 
 #> $version
@@ -179,10 +186,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-17 08:15:05 UTC"
+#> [1] "2026-12-17 18:10:15 UTC"
 #> 
 #> $payload_id
-#> [1] "cb3b1e0eb04f993d63a3b52fe5ad2b20"
+#> [1] "c4a23f1c54954a6e98356e9c2435e4f4"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -193,10 +200,10 @@ fit$fit$diagnostics$optimisation$newton[
 #> [1] "target"
 #> 
 #> $max_gradient_before
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $max_gradient_after
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 ```
 
 Inspect the recorded metrics. The Newton steps should leave a maximum

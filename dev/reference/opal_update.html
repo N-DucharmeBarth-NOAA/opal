@@ -116,7 +116,9 @@ in <code><a href="opal_obj.html">opal_obj()</a></code>; <code>NULL</code> remove
 construction settings clear dependent fits, posteriors, diagnostics, and
 projections. Metadata is merged, and optimiser controls and <code>phases</code> can
 change without invalidating results. A supplied map is retained unless explicitly replaced;
-check its dimensions when changing parameter structure.</p>
+check its dimensions when changing parameter structure. A replacement
+<code>data$catch_obs_ysf</code> with NA, NaN or infinite values is rejected with an
+error of class <code>opal_data_catch_invalid</code>, as in <code><a href="opal_obj.html">opal_obj()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

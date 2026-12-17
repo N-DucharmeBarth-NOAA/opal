@@ -148,6 +148,13 @@ resolved.
 fits the phases in turn, with random effects in the last phase only; see
 its Details.
 
+Observed catch (`data$catch_obs_ysf`) that is NA, NaN or infinite (a
+logical array such as `array(NA, dim)` too) is rejected with an error of
+class `opal_data_catch_invalid` (id `data_catch_invalid`) naming the
+cells, with `year` and `season` as 1-based indices into the array. A
+negative value is accepted and treated as 0 by the model; see
+[`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md).
+
 ## See also
 
 Other assessment workflow:

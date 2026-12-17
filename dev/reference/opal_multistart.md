@@ -168,13 +168,13 @@ result
 #> 
 #> Starts:
 #>     start objective convergence max_gradient positive_hessian check_passed
-#>     start   1832.41           0  7.32764e-12             TRUE         TRUE
-#>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE
-#>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE
+#>     start   1832.41           0  2.61280e-12             TRUE         TRUE
+#>  jitter_1   1832.41           0  2.46127e-12             TRUE         TRUE
+#>  jitter_2   1832.41           0  7.48535e-12             TRUE         TRUE
 #>  elapsed minimum  log_B0
-#>    1.805       1 8.41163
-#>    1.835       1 8.41163
-#>    1.827       1 8.41163
+#>    2.313       1 8.41163
+#>    1.879       1 8.41163
+#>    2.243       1 8.41163
 #> 
 #> Selected fit: start jitter_2 (passes opal_check()) 
 summary(result$fit)

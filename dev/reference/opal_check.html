@@ -160,7 +160,13 @@ or <code>lower</code>/<code>upper</code> in <code><a href="parameter_values.html
 <p>Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example <code>log_cpue_q</code> for an index with
 <code>lambdas$cpue = 0</code>), and list those cases in <code>metrics$lambda_identifiability</code>;
-this does not fail the check.
+this does not fail the check.</p>
+<p>The biology check also warns about negative observed catch (such as MFCL's
+<code>-1</code> code) in <code>metrics$biology$warnings</code>, with the cells in
+<code>metrics$biology$invalid_catch</code>. It fails the check only when the negative
+cells change whether the model treats a fleet as having catch (see
+<code><a href="opal_diagnose.html">opal_diagnose()</a></code>). A record stored by an earlier version that failed only
+for a negative catch stays failed until <code>opal_check()</code> is run again.
 The record is stored in <code>x$validation[[scope]]</code>, including metrics, settings,
 and the identity of the checked result. These checks do not establish
 scientific adequacy of a model or projection scenario.</p>
@@ -235,16 +241,23 @@ scientific adequacy of a model or projection scenario.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $biology$checks</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  initial_equilibrium      harvest_penalty           population </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            mortality             maturity   spawning_potential </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>               weight          selectivity            steepness </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>          recruitment      spawning_output              harvest </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE                 TRUE </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>            depletion catch_reconstruction </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 TRUE                 TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      initial_equilibrium          harvest_penalty               population </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                mortality                 maturity       spawning_potential </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                   weight              selectivity                steepness </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>              recruitment          spawning_output                  harvest </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                depletion catch_observations_valid     catch_reconstruction </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                     TRUE                     TRUE                     TRUE </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $biology$warnings</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> character(0)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $biology$invalid_catch</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] fleet  year   season step   value  kind  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $biology$metrics</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $biology$metrics$initial_penalty</span>

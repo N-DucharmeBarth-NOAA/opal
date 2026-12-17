@@ -82,7 +82,10 @@ optimum alone does not imply that these checks pass.</p>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A list with <code>passes</code>, named logical <code>checks</code>, and numerical <code>metrics</code>.</p>
+    <p>A list with <code>passes</code>, named logical <code>checks</code>, numerical <code>metrics</code>,
+<code>warnings</code> (character; messages about invalid observed catch, some of which
+fail the check as the text says) and <code>invalid_catch</code> (a data frame of the
+invalid observed catch cells, with <code>kind</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -90,6 +93,24 @@ optimum alone does not imply that these checks pass.</p>
 positive. Catch is conditioned on, so its difference is a reconstruction
 check, not an observation residual. Checks use the reported, draw-specific
 biology. They do not assess identifiability or scientific model adequacy.</p>
+<p>Invalid observed catch is reported by cell (<code>invalid_catch</code>: fleet, year,
+season, step, value, kind). The model removes catch only where it is
+positive, so a negative value (such as MFCL's missing-catch code <code>-1</code>)
+is removed as zero; it also lowers its fleet's total catch, and a fleet
+whose total is zero or less is predicted without its catch. A negative
+value only warns when setting the fleet's negative cells to 0 would not
+change that (<code>kind = "negative"</code>). When it would (the fleet's positive
+catch is positive but its total is not), the model differs from the one
+with zeros, and <code>catch_observations_valid</code> fails
+(<code>kind = "negative-changes-fleet"</code>). NA, NaN and infinite values (also a logical or other non-numeric array, whose
+cells are all NA) cannot be evaluated and fail it too; <code><a href="opal_obj.html">opal_obj()</a></code> and
+<code><a href="opal_update.html">opal_update()</a></code> reject them with an error of class
+<code>opal_data_catch_invalid</code>, so the check meets them only in a stored or
+hand-edited object. <code>year</code> and <code>season</code> in <code>invalid_catch</code> are 1-based
+indices into <code>catch_obs_ysf</code>. <code>max_relative_catch_error</code> compares the
+finite non-negative cells with the prediction, and the negative cells of
+kind <code>negative</code> with 0 (the catch the model removes there); it is <code>Inf</code>
+only when no cell can be compared.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

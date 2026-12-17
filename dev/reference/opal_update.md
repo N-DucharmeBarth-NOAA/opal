@@ -64,7 +64,10 @@ bounds, or RTMB construction settings clear dependent fits, posteriors,
 diagnostics, and projections. Metadata is merged, and optimiser controls
 and `phases` can change without invalidating results. A supplied map is
 retained unless explicitly replaced; check its dimensions when changing
-parameter structure.
+parameter structure. A replacement `data$catch_obs_ysf` with NA, NaN or
+infinite values is rejected with an error of class
+`opal_data_catch_invalid`, as in
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
 
 ## See also
 
