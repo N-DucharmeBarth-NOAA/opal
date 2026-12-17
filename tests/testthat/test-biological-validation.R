@@ -240,7 +240,7 @@ test_that("wcpo_bet's missing-catch -1 is a warning naming fleet 12 (observed ca
 
 # Slow (about 40 s: two evaluations of the wcpo_bet model and a diagnosis of
 # both bundled models), so skipped on CRAN like the package's other heavy tests.
-test_that("wcpo_bet's -1 passes the biology check with a warning; opal_baseline passes too", {
+test_that("wcpo_bet's -1 passes the biology check with a warning; opal_baseline has none", {
   skip_on_cran()
   skip_if_not_installed("tidyr")
   d <- opal_diagnose(wcpo_bet_runnable_object())
@@ -251,13 +251,10 @@ test_that("wcpo_bet's -1 passes the biology check with a warning; opal_baseline 
   expect_length(d$warnings, 1L)
   expect_match(d$warnings, "fleet 12", fixed = TRUE)
 
-  b <- opal_diagnose(opal_obj(opal_baseline_data, opal_baseline_parameters,
-                              opal_baseline_map))
-  # opal_baseline holds the same -1 (fleet 12, step 265): a warning too.
-  expect_identical(b$invalid_catch$kind, "negative")
-  expect_identical(b$invalid_catch$fleet, 12L)
-  expect_identical(b$invalid_catch$step, 265L)
-  expect_length(b$warnings, 1L)
+  # opal_baseline has 0 at fleet 12, step 265 (#324): no invalid catch, no warning.
+  b <- opal_diagnose(baseline_obj())
+  expect_equal(nrow(b$invalid_catch), 0L)
+  expect_length(b$warnings, 0L)
   expect_true(b$checks[["catch_observations_valid"]])
   expect_true(b$checks[["catch_reconstruction"]])
   expect_true(b$passes)
