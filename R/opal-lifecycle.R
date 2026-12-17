@@ -16,7 +16,9 @@
 #' construction settings clear dependent fits, posteriors, diagnostics, and
 #' projections. Metadata is merged, and optimiser controls and `phases` can
 #' change without invalidating results. A supplied map is retained unless explicitly replaced;
-#' check its dimensions when changing parameter structure.
+#' check its dimensions when changing parameter structure. A replacement
+#' `data$catch_obs_ysf` with NA, NaN or infinite values is rejected with an
+#' error of class `opal_data_catch_invalid`, as in [opal_obj()].
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -897,7 +899,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   }
   # Invalid observed catch warns, whatever the check decides.
   catch_warning <- record$metrics$biology$warnings
-  if (length(catch_warning)) warning(catch_warning, call. = FALSE)
+  for (message in catch_warning) warning(message, call. = FALSE)
   # Faults found while the check passes (an estimability error): the check
   # failing says so in its own warning below.
   if (record$passes && .opal_blas_found(record$metrics$blas)) {

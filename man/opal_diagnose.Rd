@@ -39,11 +39,15 @@ value only warns when setting the fleet's negative cells to 0 would not
 change that (\code{kind = "negative"}). When it would (the fleet's positive
 catch is positive but its total is not), the model differs from the one
 with zeros, and \code{catch_observations_valid} fails
-(\code{kind = "negative-changes-fleet"}). NA, NaN and Inf cannot be evaluated
-and fail it too; \code{\link[=opal_obj]{opal_obj()}} and \code{\link[=opal_update]{opal_update()}} reject them with an
-error of class \code{opal_data_catch_invalid}, so the check meets them only in a
-stored or hand-edited object. \code{max_relative_catch_error} uses the valid
-cells only.
+(\code{kind = "negative-changes-fleet"}). NA, NaN and infinite values (also a logical or other non-numeric array, whose
+cells are all NA) cannot be evaluated and fail it too; \code{\link[=opal_obj]{opal_obj()}} and
+\code{\link[=opal_update]{opal_update()}} reject them with an error of class
+\code{opal_data_catch_invalid}, so the check meets them only in a stored or
+hand-edited object. \code{year} and \code{season} in \code{invalid_catch} are 1-based
+indices into \code{catch_obs_ysf}. \code{max_relative_catch_error} compares the
+finite non-negative cells with the prediction, and the negative cells of
+kind \code{negative} with 0 (the catch the model removes there); it is \code{Inf}
+only when no cell can be compared.
 }
 \seealso{
 Other assessment diagnostics:

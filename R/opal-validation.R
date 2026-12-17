@@ -34,11 +34,15 @@
 #'   change that (`kind = "negative"`). When it would (the fleet's positive
 #'   catch is positive but its total is not), the model differs from the one
 #'   with zeros, and `catch_observations_valid` fails
-#'   (`kind = "negative-changes-fleet"`). NA, NaN and Inf cannot be evaluated
-#'   and fail it too; [opal_obj()] and [opal_update()] reject them with an
-#'   error of class `opal_data_catch_invalid`, so the check meets them only in a
-#'   stored or hand-edited object. `max_relative_catch_error` uses the valid
-#'   cells only.
+#'   (`kind = "negative-changes-fleet"`). NA, NaN and infinite values (also a logical or other non-numeric array, whose
+#'   cells are all NA) cannot be evaluated and fail it too; [opal_obj()] and
+#'   [opal_update()] reject them with an error of class
+#'   `opal_data_catch_invalid`, so the check meets them only in a stored or
+#'   hand-edited object. `year` and `season` in `invalid_catch` are 1-based
+#'   indices into `catch_obs_ysf`. `max_relative_catch_error` compares the
+#'   finite non-negative cells with the prediction, and the negative cells of
+#'   kind `negative` with 0 (the catch the model removes there); it is `Inf`
+#'   only when no cell can be compared.
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
@@ -77,11 +81,16 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   # non-negative), so one invalid cell is reported by name above and does not
   # turn the maximum error into Inf. Without a valid cell it stays Inf.
   catch_error <- Inf
-  obs <- data$catch_obs_ysf
-  if (is.numeric(obs) && identical(dim(report$catch_pred_ysf), dim(obs))) {
-    ok <- is.finite(obs) & obs >= 0
+  obs <- .opal_catch_numeric(data$catch_obs_ysf)
+  if (identical(dim(report$catch_pred_ysf), dim(obs))) {
+    # The model removes catch only where it is > 0: a negative cell of kind
+    # "negative" is compared with 0 (a positive or NaN prediction there fails).
+    target <- obs
+    neg <- issues[issues$kind == "negative", , drop = FALSE]
+    if (nrow(neg)) target[cbind(neg$year, neg$season, neg$fleet)] <- 0
+    ok <- is.finite(target) & target >= 0
     if (any(ok) && valid(report$catch_pred_ysf[ok])) {
-      catch_error <- max(abs(report$catch_pred_ysf[ok] - obs[ok]) / pmax(1, obs[ok]))
+      catch_error <- max(abs(report$catch_pred_ysf[ok] - target[ok]) / pmax(1, target[ok]))
     }
   }
   checks <- c(checks, catch_reconstruction = is.finite(catch_error) && catch_error <= catch_tolerance)
@@ -93,6 +102,26 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     initial_penalty = report$lp_init_penalty, total_penalty = report$lp_penalty,
     max_harvest = if (valid(report$hrate_ysa)) max(report$hrate_ysa) else NA_real_,
     max_relative_catch_error = catch_error))
+}
+
+# The catch array as numbers: a logical array (such as array(NA, dim)) is
+# converted, any other non-numeric array has no usable cell (all NA).
+.opal_catch_numeric <- function(x) {
+  if (is.numeric(x) || is.null(dim(x))) return(x)
+  if (is.logical(x)) {
+    storage.mode(x) <- "double"
+    return(x)
+  }
+  array(NA_real_, dim(x))
+}
+
+# "fleet f, year y, season s, step t: value" for up to `n` cells, then
+# " and k more": one format in the warnings and in the error.
+.opal_catch_cells <- function(d, n = 10L) {
+  shown <- utils::head(d, n)
+  paste0(paste(sprintf("fleet %d, year %d, season %d, step %d: %s", shown$fleet,
+    shown$year, shown$season, shown$step, format(shown$value, trim = TRUE)), collapse = "; "),
+    if (nrow(d) > nrow(shown)) sprintf(" and %d more", nrow(d) - nrow(shown)) else "")
 }
 
 # Invalid cells of the observed catch array (year x season x fleet): negative,
@@ -109,8 +138,10 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 #   TRUE/FALSE needed") and Inf makes the objective non-finite (fails).
 .opal_catch_observation_issues <- function(catch_obs_ysf) {
   empty <- data.frame(fleet = integer(), year = integer(), season = integer(),
-                      step = integer(), value = numeric(), kind = character())
-  if (!is.numeric(catch_obs_ysf) || length(dim(catch_obs_ysf)) != 3L) return(empty)
+                      step = integer(), value = numeric(), kind = character(),
+                      stringsAsFactors = FALSE)
+  if (length(dim(catch_obs_ysf)) != 3L) return(empty)
+  catch_obs_ysf <- .opal_catch_numeric(catch_obs_ysf)
   bad <- which(!is.finite(catch_obs_ysf) | catch_obs_ysf < 0, arr.ind = TRUE)
   if (!nrow(bad)) return(empty)
   value <- catch_obs_ysf[bad]
@@ -124,7 +155,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   }
   out <- data.frame(fleet = bad[, 3L], year = bad[, 1L], season = bad[, 2L],
     step = (bad[, 1L] - 1L) * dim(catch_obs_ysf)[2L] + bad[, 2L], value = value,
-    kind = kind)
+    kind = kind, stringsAsFactors = FALSE)
   out <- out[order(out$fleet, out$step), , drop = FALSE]
   rownames(out) <- NULL
   out
@@ -134,35 +165,35 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 # when there is none). The first is a warning only; the others say that the
 # check fails and why.
 .opal_catch_observation_warning <- function(issues) {
-  cells <- function(d) {
-    shown <- utils::head(d, 10L)
-    paste0(paste(sprintf("fleet %d, step %d (year %d, season %d): %s", shown$fleet,
-      shown$step, shown$year, shown$season, format(shown$value, trim = TRUE)), collapse = "; "),
-      if (nrow(d) > nrow(shown)) sprintf(" and %d more", nrow(d) - nrow(shown)) else "")
-  }
+  cells <- .opal_catch_cells
+  n_cells <- function(d) sprintf("%d %s", nrow(d), if (nrow(d) == 1L) "cell" else "cells")
   out <- character()
   d <- issues[issues$kind == "negative", , drop = FALSE]
   if (nrow(d)) {
-    out <- c(out, paste0("Observed catch is negative in ", nrow(d), " cell(s): ", cells(d), ". ",
+    out <- c(out, paste0("Observed catch is negative in ", n_cells(d), ": ", cells(d), ". ",
       if (any(d$value == -1)) "-1 is MFCL's missing-catch code. " else "",
-      "The model removes catch only where it is > 0, and setting these cells to 0 would not ",
-      "change the model's treatment of their fleets; set them to 0."))
+      "The model removes catch only where it is > 0, and setting ", if (nrow(d) == 1L) "this cell" else "these cells", " to 0 would not ",
+      "change the model's treatment of ", if (length(unique(d$fleet)) == 1L) "its fleet" else "their fleets", "; set ", if (nrow(d) == 1L) "it" else "them", " to 0."))
   }
   d <- issues[issues$kind == "negative-changes-fleet", , drop = FALSE]
   if (nrow(d)) {
-    out <- c(out, paste0("Observed catch is negative in ", nrow(d), " cell(s): ", cells(d), ". ",
+    out <- c(out, paste0("Observed catch is negative in ", n_cells(d), ": ", cells(d), ". ",
       if (any(d$value == -1)) "-1 is MFCL's missing-catch code. " else "",
-      "The negative values make the total catch of fleet(s) ",
-      paste(unique(d$fleet), collapse = ", "), " zero or less although its other cells ",
-      "are positive, so the model treats the fleet as having no catch and predicts its ",
-      "compositions differently from the model with these cells at 0. This fails ",
-      "`catch_observations_valid`; set the cells to 0."))
+      if (nrow(d) == 1L) "The negative value makes" else "The negative values make",
+      " the total catch of ", if (length(unique(d$fleet)) == 1L) "fleet " else "fleets ",
+      paste(unique(d$fleet), collapse = ", "), " zero or less although ",
+      if (length(unique(d$fleet)) == 1L) "its other cells are" else "their other cells are",
+      " positive, so the model treats ", if (length(unique(d$fleet)) == 1L) "the fleet as having" else "the fleets as having",
+      " no catch and predicts ", if (length(unique(d$fleet)) == 1L) "its" else "their",
+      " compositions differently from the model with ", if (nrow(d) == 1L) "this cell" else "these cells",
+      " at 0. This fails `catch_observations_valid`; set ", if (nrow(d) == 1L) "it" else "the cells", " to 0."))
   }
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
   if (nrow(d)) {
-    out <- c(out, paste0("Observed catch is NA, NaN or infinite in ", nrow(d), " cell(s): ",
-      cells(d), ". The model cannot be evaluated with these values. This fails ",
-      "`catch_observations_valid`; give the cells a finite catch, or 0 for no catch."))
+    out <- c(out, paste0("Observed catch is NA, NaN or infinite in ", n_cells(d), ": ",
+      cells(d), ". The model cannot be evaluated with ", if (nrow(d) == 1L) "this value" else "these values",
+      ". This fails `catch_observations_valid`; give ", if (nrow(d) == 1L) "the cell" else "the cells",
+      " a finite catch, or 0 for no catch."))
   }
   out
 }
@@ -173,12 +204,9 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
-  shown <- utils::head(d, 5L)
   .opal_abort("data_catch_invalid", sprintf(
-    "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite: %s%s. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch.",
-    nrow(d), paste(sprintf("fleet %d, year %d, season %d, step %d: %s", shown$fleet,
-      shown$year, shown$season, shown$step, format(shown$value, trim = TRUE)), collapse = "; "),
-    if (nrow(d) > nrow(shown)) sprintf(" and %d more", nrow(d) - nrow(shown)) else ""))
+    "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite: %s. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch.",
+    nrow(d), .opal_catch_cells(d, 5L)))
 }
 
 # All posterior consumers share one draw order and require sampled latent states.
