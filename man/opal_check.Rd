@@ -91,6 +91,13 @@ Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example \code{log_cpue_q} for an index with
 \code{lambdas$cpue = 0}), and list those cases in \code{metrics$lambda_identifiability};
 this does not fail the check.
+
+The biology check also warns about negative observed catch (such as MFCL's
+\code{-1} code) in \code{metrics$biology$warnings}, with the cells in
+\code{metrics$biology$invalid_catch}. It fails the check only when the negative
+cells change whether the model treats a fleet as having catch (see
+\code{\link[=opal_diagnose]{opal_diagnose()}}). A record stored by an earlier version that failed only
+for a negative catch stays failed until \code{opal_check()} is run again.
 The record is stored in \code{x$validation[[scope]]}, including metrics, settings,
 and the identity of the checked result. These checks do not establish
 scientific adequacy of a model or projection scenario.

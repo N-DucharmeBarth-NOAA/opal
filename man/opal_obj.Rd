@@ -104,6 +104,12 @@ of the model's identity, and changing it with \code{\link[=opal_update]{opal_upd
 It is checked against the parameters and map once both are resolved.
 \code{\link[=opal_fit]{opal_fit()}} fits the phases in turn, with random effects in the last
 phase only; see its Details.
+
+Observed catch (\code{data$catch_obs_ysf}) that is NA, NaN or infinite (a logical
+array such as \code{array(NA, dim)} too) is rejected with an error of class
+\code{opal_data_catch_invalid} (id \code{data_catch_invalid}) naming the cells, with
+\code{year} and \code{season} as 1-based indices into the array. A negative value is
+accepted and treated as 0 by the model; see \code{\link[=opal_diagnose]{opal_diagnose()}}.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
