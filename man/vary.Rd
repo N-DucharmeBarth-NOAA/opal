@@ -13,7 +13,9 @@ vary(cfg, quantity, target = NULL, by)
 \code{"selectivity_length"}, \code{"catchability"}, \code{"natural_mortality"}.}
 
 \item{target}{The fleet (selectivity), index series (catchability) or
-pool (stock-recruit); \code{NULL} for population quantities.}
+pool (stock-recruit); \code{NULL} for population quantities. With
+\code{by_mirror()} several targets may be given: each mirrors \code{of}, as
+repeated calls do.}
 
 \item{by}{A pattern: \code{\link[=by_blocks]{by_blocks()}}, \code{\link[=by_seasons]{by_seasons()}}, \code{\link[=by_devs]{by_devs()}}, \code{\link[=by_mirror]{by_mirror()}} or
 \code{\link[=by_partitions]{by_partitions()}}.}
@@ -84,6 +86,13 @@ cfg$versions[cfg$versions$quantity == "catchability", ]
 # The purse seine uses the longline's selectivity.
 cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 cfg$version_map[cfg$version_map$quantity == "selectivity_length", ]
+# Several fleets mirror one.
+dat3 <- opal_data(
+  catch = data.frame(fleet = rep(c("a", "b", "c"), each = 3), year = rep(2001:2003, 3),
+                     value = c(120, 135, 110, 50, 60, 55, 30, 20, 25), units = "t"))
+cfg3 <- opal_config(dat3, dt = 1, catch_method = "harvest_rate")
+cfg3 <- vary(cfg3, "selectivity_length", c("b", "c"), by = by_mirror("a"))
+cfg3$version_map[cfg3$version_map$quantity == "selectivity_length", ]
 }
 \seealso{
 Other configuration verbs:

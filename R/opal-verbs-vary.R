@@ -147,7 +147,9 @@ print.opal_by <- function(x, ...) {
 #' @param quantity A versioned quantity (CONFIG-SPEC section 7.2), e.g.
 #'   `"selectivity_length"`, `"catchability"`, `"natural_mortality"`.
 #' @param target The fleet (selectivity), index series (catchability) or
-#'   pool (stock-recruit); `NULL` for population quantities.
+#'   pool (stock-recruit); `NULL` for population quantities. With
+#'   `by_mirror()` several targets may be given: each mirrors `of`, as
+#'   repeated calls do.
 #' @param by A pattern: [by_blocks()], [by_seasons()], [by_devs()], [by_mirror()] or
 #'   [by_partitions()].
 #' @return The configuration.
@@ -169,6 +171,13 @@ print.opal_by <- function(x, ...) {
 #' # The purse seine uses the longline's selectivity.
 #' cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 #' cfg$version_map[cfg$version_map$quantity == "selectivity_length", ]
+#' # Several fleets mirror one.
+#' dat3 <- opal_data(
+#'   catch = data.frame(fleet = rep(c("a", "b", "c"), each = 3), year = rep(2001:2003, 3),
+#'                      value = c(120, 135, 110, 50, 60, 55, 30, 20, 25), units = "t"))
+#' cfg3 <- opal_config(dat3, dt = 1, catch_method = "harvest_rate")
+#' cfg3 <- vary(cfg3, "selectivity_length", c("b", "c"), by = by_mirror("a"))
+#' cfg3$version_map[cfg3$version_map$quantity == "selectivity_length", ]
 #' @export
 vary <- function(cfg, quantity, target = NULL, by) {
   verb <- "vary"
@@ -178,6 +187,22 @@ vary <- function(cfg, quantity, target = NULL, by) {
     .opal_abort("verb_by", "vary(): `by` must be by_blocks(), by_seasons(), by_devs(), by_mirror() or by_partitions().")
   }
   kind <- .opal_quantities[[quantity]]$target
+  # Several targets: a mirror of one target, applied to each in turn (the
+  # same configuration as repeated calls). Other patterns copy one target's
+  # versions and are written per target.
+  if (length(target) > 1L) {
+    if (by$type != "mirror") {
+      .opal_verb_value(verb, "target", sprintf(
+        "one %s name for by_%s(); several targets take by_mirror() only (call vary() for each)",
+        if (is.na(kind)) "target" else c(fleet = "fleet", index = "index series", pool = "spawning pool")[[kind]],
+        by$type))
+    }
+    if (!is.na(kind) && is.character(target) && anyDuplicated(target)) {
+      .opal_verb_value(verb, "target", "distinct targets")
+    }
+    for (one in target) cfg <- vary(cfg, quantity, one, by)
+    return(cfg)
+  }
   if (is.na(kind)) {
     if (!is.null(target)) .opal_verb_value(verb, "target", sprintf("NULL for %s, a population quantity", quantity))
     target <- NA_character_

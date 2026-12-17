@@ -1097,6 +1097,24 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                                          rep(1, length(missing)), ctx$dt, target = missing,
                                          origin = "preset"))
   }
+  # Initial F: a fleet without catch needs no row (the verb writes the
+  # fisheries'); the engine's own value (1e-8, fixed) fills it. A fleet with
+  # catch and no row stays missing and is reported.
+  has <- pt$parameter == "initial_f"
+  if (any(has)) {
+    caught <- unique(cfg$data$catch$fleet)
+    missing <- setdiff(ctx$fleets, pt$target[has])
+    missing <- missing[!missing %in% caught]
+    if (length(missing)) {
+      pt <- rbind(pt, .opal_parameter_rows(
+        "initial_state", "initial_f",
+        .opal_parameter_from_engine(rep(log(1e-8), length(missing)), "initial_f", ctx$dt), ctx$dt,
+        target = missing, origin = "preset"))
+    }
+  }
+  # A dispersion row of a fleet whose likelihood rows are all use = FALSE is
+  # not estimated (setup_dispersion_unused).
+  pt$estimate[.opal_setup_unused_dispersion(cfg)] <- FALSE
   row.names(pt) <- NULL
   pt
 }
@@ -1109,6 +1127,16 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   k <- match(name, shape$attributes$names)
   if (is.na(k)) return(NULL)
   as.integer(shape$children[[k]]$length)
+}
+
+# The number of elements of a 0.2.0 parameter for a configuration.
+.opal_legacy_size <- function(name, ctx) {
+  switch(name,
+         log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = nrow(ctx$index_split),
+         log_lf_tau = , log_wf_tau = , log_init_F_f = ctx$n_fishery,
+         rdev_y = ctx$n_year, init_rdev_a = ctx$n_age,
+         par_sel = ctx$n_fishery * 6L,
+         log_k_mult = length(ctx$k_mult_ages), 1L)
 }
 
 # Parameter list, map, bounds, random effects and phases from the table.
@@ -1135,14 +1163,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   order <- record$layout$parameters$attributes$names
   if (!is.null(order) && setequal(order, names_present)) names_present <- order
   n_index <- nrow(ctx$index_split)
-  size <- function(name) {
-    switch(name,
-           log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = n_index,
-           log_lf_tau = , log_wf_tau = , log_init_F_f = ctx$n_fishery,
-           rdev_y = ctx$n_year, init_rdev_a = ctx$n_age,
-           par_sel = ctx$n_fishery * 6L,
-           log_k_mult = length(ctx$k_mult_ages), 1L)
-  }
+  size <- function(name) .opal_legacy_size(name, ctx)
   parameters <- map <- list()
   lower <- upper <- list()
   random <- character()
@@ -1578,13 +1599,18 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     var_adjust <- rep(1, length(fleets))
     var_adjust[match(r$target, fleets)] <- r$var_adjust
     # One cap per component on this engine; NA (no cap) counts as a value.
-    cap <- unique(r$n_cap)
-    add <- unique(r$add_to_comp)
-    tails <- unique(r$tails)
+    # Only the fleets fitted (use = TRUE) must agree; a disabled fleet's
+    # values are not read (all rows when no fleet is fitted).
+    fitted <- if (any(r$use)) r[r$use, , drop = FALSE] else r
+    cap <- unique(fitted$n_cap)
+    add <- unique(fitted$add_to_comp)
+    tails <- unique(fitted$tails)
     if (length(add) > 1L || length(tails) > 1L || length(cap) > 1L) {
+      what <- c(n_cap = length(cap), add_to_comp = length(add), tails = length(tails))
       .opal_abort("setup_likelihood", sprintf(
-        "Likelihood for %s of '%s': add_to_comp, n_cap and tails take one value per composition component on this engine.",
-        component, r$target[1]))
+        "Likelihood for %s of %s: %s take one value per composition component on this engine (they differ between fleets).",
+        component, .opal_enumerate(fitted$target, quote = TRUE),
+        .opal_enumerate(names(what)[what > 1L])))
     }
     args <- list(data, long,
                  switch_value, bin_of(r$min_size, 1L), bin_of(r$max_size, n_bin),
@@ -1676,7 +1702,23 @@ init_from <- function(cfg, fit) {
   }
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
-    value <- as.vector(values[[name]])
+    given <- values[[name]]
+    value <- as.vector(given)
+    # An element of another size than the configuration's writes into the
+    # wrong rows: stop (a single value is recycled, below).
+    expected <- .opal_legacy_size(name, ctx)
+    if (length(value) != 1L && length(value) != expected) {
+      shape <- function(n) if (name == "par_sel") sprintf("%d rows (fleets) x 6", n %/% 6L) else
+        sprintf("%d value%s", n, if (n == 1L) "" else "s")
+      got <- if (!is.null(dim(given)) && name == "par_sel") sprintf("%d rows (fleets) x %d", nrow(given), ncol(given)) else
+        shape(length(value))
+      .opal_abort("legacy_shape", sprintf(
+        "init_from(): `%s` has %s, but the configuration needs %s (%d %s). The fit came from a configuration with another set of %s; rebuild it from this one.",
+        name, got, shape(expected), expected,
+        if (name == "par_sel") "values, 6 per fleet" else "values",
+        if (name %in% c("log_cpue_q", "cpue_creep", "log_cpue_tau", "log_cpue_omega"))
+          "index series" else "fleets, ages or years"))
+    }
     # One value recycled over the indices goes to every index (the import's
     # rule).
     value <- rep_len(value, .opal_legacy_count(name, value, ctx))

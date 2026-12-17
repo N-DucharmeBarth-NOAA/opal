@@ -100,7 +100,8 @@ opal_setup <- function(cfg) {
   phase("likelihood", list(.opal_setup_check_likelihood_values,
                            .opal_setup_check_composition_bins,
                            .opal_setup_message_units,
-                           .opal_setup_message_composition_n))
+                           .opal_setup_message_composition_n,
+                           .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
                     list(.opal_setup_message_catchability,
@@ -1191,6 +1192,36 @@ print.opal_setup <- function(x, ...) {
         comp, .opal_enumerate(r$target, quote = TRUE), .opal_enumerate(what)))
     }
   }
+}
+
+# The rows of `cfg$parameters` that are estimated dispersion parameters
+# (length_comp_theta, weight_comp_theta) of a fleet whose likelihood rows for
+# that component are all use = FALSE: the fleet's data are left out, so the
+# parameter has a zero likelihood gradient and only its prior holds it.
+.opal_setup_unused_dispersion <- function(cfg) {
+  pt <- cfg$parameters
+  lik <- cfg$likelihood
+  out <- rep(FALSE, nrow(pt))
+  for (type in c("length", "weight")) {
+    parameter <- paste0(type, "_comp_theta")
+    r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+    off <- setdiff(r$target[!r$use %in% TRUE], r$target[r$use %in% TRUE])
+    out <- out | (pt$parameter == parameter & pt$estimate & !is.na(pt$target) &
+                    pt$target %in% off)
+  }
+  out
+}
+
+# setup_dispersion_unused: estimated dispersion rows of fleets left out.
+.opal_setup_message_dispersion_unused <- function(cfg, issue) {
+  rows <- which(.opal_setup_unused_dispersion(cfg))
+  if (!length(rows)) return(invisible(NULL))
+  pt <- cfg$parameters
+  items <- sprintf("%s of '%s'", pt$parameter[rows], pt$target[rows])
+  .opal_inform("setup_dispersion_unused", sprintf(
+    "Dispersion %s %s not estimated: the fleet's compositions are left out (use = FALSE), so the likelihood does not depend on %s. It is held at its start value; set use = TRUE to estimate it again.",
+    if (length(rows) == 1L) "parameter" else "parameters", .opal_enumerate(items),
+    if (length(rows) == 1L) "it" else "them"))
 }
 
 # Composition bins onto the model grid (#241's rule): setup_bins errors and

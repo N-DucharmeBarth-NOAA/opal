@@ -596,6 +596,22 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' as it is. Change it with `parameter_values(cfg, "length_comp_theta",
 #' target = , estimate = )` and [priors()].
 #'
+#' **One value per target.** `lambda`, `var_adjust` and `n_cap` take a single
+#' value (every target), a vector the length of `target` (in its order), or
+#' a vector named by target. A named vector sets those targets only and
+#' leaves the others as they are; its names must be in `target`, or, with
+#' `target = NULL`, may be any fleet (index series), which then gets a row
+#' when it has none. The result is the configuration the same calls for each
+#' target in a loop give. An unknown name, or a vector of another length,
+#' stops with the known targets or both sizes.
+#'
+#' **Leaving a fleet out.** `use = FALSE` also leaves the fleet's
+#' dispersion parameter (`length_comp_theta`, `weight_comp_theta`) out of
+#' the fit: the table keeps the row as it is, and `opal_setup()` does not
+#' estimate it while every likelihood row of the fleet's component is
+#' `use = FALSE` (message `setup_dispersion_unused`); `use = TRUE` estimates
+#' it again, with no further edit.
+#'
 #' On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 #' `tails` take one value per composition component (equal across fleets);
 #' `opal_setup()` (#243) rejects unequal values.
@@ -608,10 +624,13 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   every row of the component and group. Must be `NULL` for the scalar
 #'   components.
 #' @param group Partition group whose data the rows cover.
-#' @param lambda Likelihood weight, `>= 0`.
-#' @param var_adjust Compositions: effective sample size divisor, `> 0`.
+#' @param lambda Likelihood weight, `>= 0`: one value for every target, one
+#'   per target (in `target` order), or a vector named by target (see
+#'   below).
+#' @param var_adjust Compositions: effective sample size divisor, `> 0`; one
+#'   value per target as for `lambda`.
 #' @param n_cap Compositions: cap on the sample size before `var_adjust`
-#'   (`NA` for none).
+#'   (`NA` for none); one value per target as for `lambda`.
 #' @param distribution Index `"lognormal"`; compositions `"multinomial"`,
 #'   `"dirichlet"` or `"dirichlet_multinomial"`.
 #' @param use `FALSE` leaves the target's data out of the likelihood.
@@ -637,6 +656,20 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'                distribution = "dirichlet_multinomial")
 #' cfg$likelihood[1, c("target", "distribution", "var_adjust")]
 #' cfg$parameters[cfg$parameters$quantity == "composition_dispersion", 1:7]
+#' # One value per fleet: by name, or in `target` order.
+#' dat2 <- opal_data(
+#'   catch = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+#'                      year = rep(2001:2003, 2), value = c(120, 135, 110, 50, 60, 55),
+#'                      units = "t"),
+#'   compositions = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+#'                             type = "length", year = 2002,
+#'                             bin_lower = rep(c(50, 60, 70), 2),
+#'                             bin_upper = rep(c(60, 70, 80), 2),
+#'                             count = c(5, 12, 4, 6, 9, 3)))
+#' cfg2 <- opal_config(dat2, dt = 1, catch_method = "harvest_rate")
+#' cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
+#' cfg2$likelihood[cfg2$likelihood$component == "length_composition",
+#'                 c("target", "var_adjust")]
 #' @export
 weights.opal_config <- function(object, component, target = NULL, group = "all", lambda = NULL,
                                 var_adjust = NULL, n_cap = NULL, distribution = NULL,
@@ -698,10 +731,56 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     if (!is.null(x) && !is.na(x) && !ok(x)) .opal_verb_value(verb, name, rule)
     x
   }
-  given$lambda <- num(lambda, "lambda", function(x) x >= 0, "one number >= 0")
-  given$var_adjust <- num(var_adjust, "var_adjust", function(x) x > 0, "one number > 0")
-  given$n_cap <- num(n_cap, "n_cap", function(x) x > 0, "one number > 0, or NA for no cap",
+  # lambda, var_adjust and n_cap take one value per target: one value (all
+  # targets), one per target in `targets` order, or a vector named by target.
+  vec <- function(x, name, ok, rule, na_ok = FALSE) {
+    if (is.null(x)) return(NULL)
+    nm <- names(x)
+    if (!is.null(nm) && (anyNA(nm) || any(!nzchar(nm)) || anyDuplicated(nm))) {
+      .opal_verb_value(verb, name, sprintf("%s, one value per target (a vector named by distinct targets, or unnamed)",
+                                           rule))
+    }
+    y <- .opal_verb_numeric(verb, unname(x), name, n = length(x), na_ok = na_ok, rule = rule)
+    if (any(!is.na(y) & !ok(y))) .opal_verb_value(verb, name, rule)
+    names(y) <- nm
+    y
+  }
+  given$lambda <- vec(lambda, "lambda", function(x) x >= 0, "numbers >= 0")
+  given$var_adjust <- vec(var_adjust, "var_adjust", function(x) x > 0, "numbers > 0")
+  given$n_cap <- vec(n_cap, "n_cap", function(x) x > 0, "numbers > 0, or NA for no cap",
                      na_ok = TRUE)
+  per_target <- intersect(c("lambda", "var_adjust", "n_cap"), names(given))
+  # Resolve each per-target argument to one value (or none) for every target.
+  # A named vector names fleets (index series) of `target`; with no `target`
+  # it may also name others, which get rows.
+  values <- list()
+  for (name in per_target) {
+    x <- given[[name]]
+    if (!is.null(names(x))) {
+      if (is.na(spec$target)) .opal_verb_value(verb, name, sprintf("one unnamed number for %s", component))
+      known_targets <- if (spec$target == "index") .opal_config_indices(cfg) else .opal_config_fleets(cfg)
+      kind <- if (spec$target == "index") "index series" else "fleet"
+      if (is.null(target)) {
+        .opal_verb_targets(verb, names(x), kind, known_targets)
+        targets <- union(targets, names(x))
+      } else if (length(bad <- setdiff(names(x), targets))) {
+        .opal_abort("verb_unknown_target", sprintf(
+          "%s(): `%s` names '%s', which is not in `target`; `target`: %s.", verb, name, bad[1],
+          .opal_enumerate(targets, max = 20L, quote = TRUE)))
+      }
+      values[[name]] <- as.list(x)
+    } else if (length(x) == 1L) {
+      values[[name]] <- NULL
+    } else {
+      if (length(x) != length(targets)) {
+        .opal_abort("verb_value", sprintf(
+          "%s(): `%s` has %d values but there %s %d target%s (%s); give one value, one per target in order, or a vector named by target.",
+          verb, name, length(x), if (length(targets) == 1L) "is" else "are", length(targets),
+          if (length(targets) == 1L) "" else "s", .opal_enumerate(targets, max = 20L, quote = TRUE)))
+      }
+      values[[name]] <- as.list(stats::setNames(unname(x), targets))
+    }
+  }
   given$add_to_comp <- num(add_to_comp, "add_to_comp", function(x) x >= 0, "one number >= 0")
   given$min_size <- num(min_size, "min_size", function(x) x >= 0,
                         "one number >= 0, or NA for the grid's first bin", na_ok = TRUE)
@@ -725,7 +804,15 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       i <- lk$component == component & lk$group == group &
         (if (is.na(t)) is.na(lk$target) else (!is.na(lk$target) & lk$target == t))
     }
-    for (name in names(given)) lk[[name]][i] <- given[[name]]
+    written <- FALSE
+    for (name in names(given)) {
+      v <- if (name %in% names(values)) values[[name]][[t]] else given[[name]]
+      if (!is.null(v)) {
+        lk[[name]][i] <- v
+        written <- TRUE
+      }
+    }
+    if (!written) next
     if (any(!is.na(lk$min_size[i]) & !is.na(lk$max_size[i]) & lk$min_size[i] > lk$max_size[i])) {
       .opal_verb_value(verb, "min_size", "at most max_size")
     }
