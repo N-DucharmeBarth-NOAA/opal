@@ -4,12 +4,14 @@
 #
 #   c2        the estimates of fit C2 ("LEN" of io_yft_data) as a 0.2.0
 #             parameter list (the layout of io_yft_parameters, 20 fisheries),
-#             extracted from opal-sandbox's
-#             case-studies/io-yft/vignettes/data/io-yft-workflow-fit.rds
-#             (an opal_obj stored with save_opal_fit(), opal 0.2.0 at
-#             02a0ad2, contract v6; `fit$fit$parameters`, lists of one
-#             element flattened). Its objective through the legacy path is
-#             14406.5848092 with the package's io_yft_data.
+#             read from the bundled inst/extdata/io_yft_multistart.rds
+#             (`models$LEN$optima$minimum_1$parameters`, the Newton-polished
+#             optimum of the cross-model article's LEN fit; lists of one
+#             element flattened), so the script needs no outside file. Its
+#             objective through the legacy path is 14406.5847983, the stored
+#             one, and the script stops if it is not. `objective_reference`:
+#             the same model with the initial F of the three mirrored index
+#             fisheries (18-20) removed, the reference of the tests.
 #             `refit` and `refit_unchanged`: B0, terminal depletion and
 #             objective of `opal_fit(newton_steps = 5L)` from those estimates
 #             on the article's Part 2 model, and on the same model with the
@@ -23,18 +25,18 @@
 #             `biology`, `config` and `weights-tails` chunks are run (read from
 #             the .qmd), so the article, the test and the cache cannot drift.
 #             tests/testthat/test-io-yft-new-interface-part1.R checks that the
-#             estimates are still the optimum of the article's model.
+#             estimates are still the optimum of the article's model. The
+#             multinomial configuration is the article's `switch-multinomial`
+#             chunk, run on the Dirichlet-multinomial one.
 #
 # Run from the repository root (R without the repository's .Rprofile, which
-# activates renv: `Rscript --no-init-file`), giving the path to the sandbox's
-# stored fit:
-#   Rscript --no-init-file data-raw/generate-io-yft-new-interface-cache.R \
-#     /path/to/opal-sandbox/case-studies/io-yft/vignettes/data/io-yft-workflow-fit.rds
+# activates renv: `Rscript --no-init-file`):
+#   Rscript --no-init-file data-raw/generate-io-yft-new-interface-cache.R
 # The fits take about 8 minutes.
 
 pkgload::load_all(quiet = TRUE)
-stored <- commandArgs(trailingOnly = TRUE)[1]
-stopifnot(!is.na(stored), file.exists(stored))
+multistart_file <- "inst/extdata/io_yft_multistart.rds"
+stopifnot(file.exists(multistart_file))
 
 # Static depletion (spawning biomass / B0) at the start of the last step; the
 # report holds one more element, the step after the end.
@@ -45,8 +47,8 @@ terminal_depletion <- function(rep) {
 flat <- function(pl) lapply(pl, function(x) if (is.list(x)) unlist(x) else x)
 
 # C2 ---------------------------------------------------------------------------
-f <- opal_read(stored)
-c2 <- flat(f$fit$parameters)
+len_optimum <- readRDS(multistart_file)$models$LEN$optima$minimum_1
+c2 <- flat(len_optimum$parameters)
 stopifnot(identical(names(c2), names(io_yft_parameters)))
 chk <- suppressWarnings(opal_rtmb(opal_obj(io_yft_data, c2, io_yft_map)))
 c2_objective <- chk$fn(chk$par)
@@ -56,7 +58,7 @@ est_ref <- c2
 est_ref$log_init_F_f[18:20] <- -Inf
 ref <- suppressWarnings(opal_rtmb(opal_obj(io_yft_data, est_ref, io_yft_map)))
 c2_objective_reference <- ref$fn(ref$par)
-stopifnot(abs(c2_objective - f$fit$opt$objective) < 1e-6, length(chk$par) == 310L)
+stopifnot(abs(c2_objective - len_optimum$objective) < 1e-6, length(chk$par) == 310L)
 
 # The article's Part 2 chunks, run on `obs2` ----------------------------------
 qmd <- readLines("vignettes/io-yft-new-interface.qmd")
@@ -72,10 +74,11 @@ steps <- c("c2-biology", "c2-weights", "c2-q", "c2-selectivity", "c2-growth", "c
 cache <- list(c2 = list(parameters = c2))
 env0 <- list2env(list(d = io_yft_data, p = io_yft_parameters, est = c2, cache = cache),
                  parent = globalenv())
-eval(parse(text = chunk_code("c2-data")), env0)           # defines prepare()
+eval(parse(text = chunk_code("c2-data")), env0)           # defines prepare() and obs2
 refit_c2 <- function(relabel) {
   env <- list2env(as.list(env0), parent = globalenv())
-  env$obs2 <- env0$prepare(io_yft_obs, relabel = relabel)
+  # the chunk's own obs2 (relabelled); the unchanged data only for relabel = FALSE
+  if (!relabel) env$obs2 <- env0$prepare(io_yft_obs, relabel = FALSE)
   for (s in steps) eval(parse(text = chunk_code(s)), env)
   obj <- suppressMessages(suppressWarnings(opal_obj(opal_setup(env$cfg2))))
   at_c2 <- suppressWarnings(opal_rtmb(obj))
@@ -87,6 +90,10 @@ refit_c2 <- function(relabel) {
 }
 c2_refit <- refit_c2(TRUE)
 c2_refit_unchanged <- refit_c2(FALSE)
+# the refits pass the fit check; the relabelled one stays at C2's estimates
+stopifnot(c2_refit$passes, c2_refit_unchanged$passes,
+          abs(c2_refit$objective - c2_refit$at_c2_estimates$objective) < 1e-5,
+          c2_refit_unchanged$objective <= c2_refit_unchanged$at_c2_estimates$objective + 1e-8)
 
 # Part 1 -----------------------------------------------------------------------
 env1 <- new.env(parent = globalenv())
@@ -104,13 +111,13 @@ fit_part1 <- function(cfg) {
        terminal_depletion = terminal_depletion(rep))
 }
 dm <- fit_part1(cfg)
-mn <- fit_part1(weights(cfg, "length_composition", distribution = "multinomial"))
+suppressMessages(eval(parse(text = chunk_code("switch-multinomial")), env1))
+mn <- fit_part1(env1$cfg1_mn)
 
 saveRDS(list(
   created = format(Sys.time(), tz = "UTC", usetz = TRUE),
-  source = list(c2 = "opal-sandbox case-studies/io-yft/vignettes/data/io-yft-workflow-fit.rds",
-                md5 = unname(tools::md5sum(stored)),
-                opal = "0.2.0 02a0ad2 (contract v6)"),
+  source = list(c2 = "inst/extdata/io_yft_multistart.rds, models$LEN$optima$minimum_1",
+                md5 = unname(tools::md5sum(multistart_file))),
   c2 = list(parameters = c2, objective = c2_objective,
             objective_reference = c2_objective_reference, refit = c2_refit,
             refit_unchanged = c2_refit_unchanged),

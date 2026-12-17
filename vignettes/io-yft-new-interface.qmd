@@ -21,7 +21,7 @@ options(width = 100)
 ```
 
 This article builds an assessment of the simulated Indian Ocean yellowfin tuna
-stock (the data of `vignette("io-yft-ss3-comparison", package = "opal")`)
+stock (the data of the [cross-model article](io-yft-ss3-comparison.html))
 with the stage 1a configuration interface only: `opal_data()`,
 `opal_config()`, the verbs, direct edits of the configuration tables and
 `opal_setup()`. It has two parts.
@@ -31,7 +31,8 @@ with the stage 1a configuration interface only: `opal_data()`,
   was written, a fit and its diagnostics. Nothing is tuned by hand.
 * **Part 2** reproduces fit C2, the model behind `io_yft_data`, from the same
   data with verbs and direct table edits, and shows that its objective equals
-  the stored fit's, apart from one constant it lists.
+  the stored fit's, apart from the 0.2.0 terms it lists: two are computed and
+  one is written into the configuration.
 
 Every wrapper is shown next to the rows it writes: a verb is a convenience
 for an edit of the tables in `cfg`, and the tables are the model.
@@ -69,17 +70,22 @@ run when the stage that adds them is built. In stage 1a:
 |---|---|
 | Catch methods other than `"harvest_rate"` (`"pope"`, `"continuous"`) | 6 (Pope), 10 (continuous F) |
 | Catch and observation timing other than the start of the step (event fractions other than 0 within a step; several catch pulses) | 6 |
-| Biology at other fractions of the step, interpolated biology | 5 |
-| Selectivity that varies in time (blocks, `by_seasons()` on selectivity) | 5 |
-| Catchability, growth or natural mortality that varies over time in other ways than `by_seasons()` on catchability, which runs in stage 1a (Part 2 uses it) | 8 |
-| Deviations in the configuration tables (other than recruitment's) | 5 |
+| Selectivity that varies in time (`by_blocks()`, `by_seasons()` on selectivity) and the `"fixed"` selectivity form | 5 |
+| Catchability with `form = "analytic"`, with month-level versions, or with `index_creep` across versions; natural mortality, growth or stock-recruit versions that change over time (step-level catchability versions, `by_seasons()` or `by_blocks()`, do run: Part 2 uses `by_seasons()`) | 8 |
+| Deviations in the configuration tables (other than recruitment's), for example on catchability | 5 |
 | Catch-weighted composition forms | 6 |
 | Piecewise-constant fishing mortality (`fraction_end`) | 10 |
 | Outputs other than the default rows, a year starting after January with annual data | 1b |
 | Spawning fractions other than 1, several pools, other recruitment layouts | 7 |
 | Initial states other than equilibrium | 9 |
 | Sex and area partitions, movement | 11a (sex), 11b (areas) |
-| Random effects in the configuration tables | not scheduled (`opal_obj(random = )` on deviations still works) |
+| Random effects on part of a parameter's elements, or `effect = "random"` on versions | not scheduled |
+| Random effects freed before the last estimation phase | 1b |
+
+Random effects on a whole deviation vector run: `random = TRUE` on every
+`recruitment_deviation` row (`opal_setup()` accepts it and the object's random
+effects are `rdev_y`). `opal_obj(setup, random = )` is an error, because the
+random effects come from the configuration.
 
 Observations are evaluated at the start of the step (`f = 0`) here, which for
 this quarterly model is the start of the quarter; stage 6 moves them to the
@@ -103,8 +109,7 @@ tryCatch(opal_setup(cfg_pope), error = function(e) cat(conditionMessage(e), "\n"
 
 `io_yft_obs` holds the observations of `io_yft_data` as `opal_data()`'s long
 tables, in calendar time: the catch of 16 fisheries, one longline abundance
-index, and length compositions (the 16 fisheries and size compositions of the
-index fleet).
+index, and length compositions (15 of the 16 fisheries; `fishing_trol_2` has none) and the size compositions of the index fleet.
 
 ```{r}
 #| label: data
@@ -212,16 +217,17 @@ Its messages are kept in the result, with the phase that raised them:
 
 ```{r}
 #| label: setup1
-#| message: true
 setup1 <- opal_setup(cfg1)
 setup1
+setup1$messages[, c("phase", "kind", "id")]
 ```
 
 The engine warning is about the same bins: SS3's 195-198 cm bin is 3 cm wide,
 narrower than the 5 cm grid, and the rebinning handles it. The first message is
-the one to read for these data. The compositions use
-SS3's data bins, whose last two edges (195-198 and 198+) do not fall on the 5
-cm grid, so `opal_setup()` rebins those samples by fractional overlap and says
+the one to read for these data. The fishery compositions use SS3's data bins,
+whose upper edge 198 cm is the one edge that does not fall on the 5 cm grid
+(it ends the bin 195-198 and starts the plus bin 198-205, in the 1114 fishery
+samples), so `opal_setup()` rebins those samples by fractional overlap and says
 so. Setting `composition_require_aligned = TRUE` would make it an error
 instead. Part 2 shows what the rebinning does to the fit.
 
@@ -261,12 +267,15 @@ plot_cpue(fit1)
 
 ## Composition weighting
 
-The default composition likelihood is the linear Dirichlet-multinomial. Each
-fleet has a dispersion parameter `theta` (`length_comp_theta`); a sample of
-input size `n` counts as an effective `n (1 + theta) / (n + theta)`, so a
-fleet whose compositions are more variable than a multinomial of size `n`
-allows (because samples are not independent draws of fish) is down-weighted by
-what the data say, instead of by a number set by hand. `opal_data_weights()`
+The default composition likelihood is the Dirichlet-multinomial in its
+saturating parameterisation (SS3's `CompError 2`, Thorson et al. 2017): its
+concentration is `theta` times the predicted proportions, whatever the sample
+size. Each fleet has a dispersion parameter `theta` (`length_comp_theta`); a
+sample of input size `n` counts as an effective `n (1 + theta) / (n + theta)`,
+which cannot exceed `1 + theta` however large `n` is. A fleet whose
+compositions are more variable than a multinomial of size `n` allows (because
+samples are not independent draws of fish) is down-weighted by what the data
+say, instead of by a number set by hand. `opal_data_weights()`
 shows the result for every data set after a fit: the share of the objective,
 the input and effective sample sizes, and `theta`.
 
@@ -303,10 +312,9 @@ data.frame(
 
 The multinomial fit has the stock `r sprintf("%.2f", cache$part1$multinomial$terminal_depletion)` of unfished, the default `r sprintf("%.2f", cache$part1$dirichlet_multinomial$terminal_depletion)`.
 Neither is "the" answer: the weighting is a modelling choice the interface now
-makes explicit, and part of the sensitivity analysis of a real assessment. A
-saturating form of the Dirichlet-multinomial (SS3's `CompError 2`) is
-reserved as the distribution name `"dirichlet_multinomial_saturating"`; the
-engine does not run it yet.
+makes explicit, and part of the sensitivity analysis of a real assessment. The
+linear parameterisation (concentration `n * theta` times the predicted
+proportions, SS3's `CompError 1`) is not offered yet.
 
 # Part 2: matching fit C2
 
@@ -318,11 +326,12 @@ stored parameter list of `cache$c2` (310 of its values are free). The model is b
 `io_yft_obs` tables with verbs and direct edits, then compared with the
 0.2.0 inputs.
 
-## Data preparation: two lines
+## Data preparation
 
 C2 read SS3's last two length bins, 195-198 and 198+, as 195-200 and 200-205
-cm, so the data are prepared as C2 saw them. These are the only edits of the
-observations:
+cm, and scaled each quarter's longline index to mean one, so the data are
+prepared as C2 saw them. Two edits of the observations, nothing else; the
+unchanged-data section below keeps the index scaling and drops the relabelling:
 
 ```{r}
 #| label: c2-data
@@ -344,9 +353,9 @@ prepare <- function(obs, relabel = TRUE) {
 obs2 <- prepare(io_yft_obs)
 ```
 
-The relabelling changes 2 of the 40 bin edges of each sample and is not a measurement
-change: it lets the samples fall on the 5 cm grid, exactly as the 0.2.0 model
-used them. A later section uses the data unchanged.
+The relabelling moves the one off-grid edge, 198 cm, to 200 cm in the two rows
+of each fishery sample that carry it. It is not a measurement change: it lets
+the samples fall on the 5 cm grid, exactly as the 0.2.0 model used them. A later section uses the data unchanged.
 
 ## The configuration, table by table
 
@@ -438,6 +447,12 @@ cfg2$parameters[cfg2$parameters$parameter == "selectivity" &
                   cfg2$parameters$index <= 2,
                 c("version", "index", "estimate", "share")]
 ```
+
+Fisheries 15 and 16 share by a `share` label on each estimated slot, which
+keeps one prior per row, as 0.2.0 counts it, so that C2's estimates stay the
+optimum. A new model would write `vary(cfg, "selectivity_length", "fishing_trol_2",
+by = by_mirror("fishing_trol_1"))` instead, which removes the mirrored fleet's own
+rows and their priors.
 
 **Growth** uses SS3's age-specific K (GrowthModel 3): K multipliers at age
 classes 2-10 and SS3's approximation for the plus group. The multipliers are

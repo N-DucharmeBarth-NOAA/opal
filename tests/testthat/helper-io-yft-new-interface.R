@@ -3,11 +3,25 @@
 # which the tests run so that article, cache and tests cannot drift apart.
 
 # The article's source: under OPAL_SOURCE_ROOT when set (CI runs the tests from
-# the installed package, as R CMD check and covr do), else the checkout.
+# the installed package, as R CMD check and covr do), else the checkout. Where
+# a source tree is meant to exist (OPAL_SOURCE_ROOT set, or a vignettes/
+# directory next to tests/) the article must be there: a missing or renamed
+# file fails the tests instead of skipping them. An installed package with
+# neither skips.
 io_yft_article_path <- function() {
   root <- Sys.getenv("OPAL_SOURCE_ROOT")
   if (!nzchar(root)) root <- test_path("..", "..")
   file.path(root, "vignettes", "io-yft-new-interface.qmd")
+}
+
+io_yft_require_article <- function() {
+  path <- io_yft_article_path()
+  has_sources <- nzchar(Sys.getenv("OPAL_SOURCE_ROOT")) ||
+    dir.exists(dirname(path))
+  if (!has_sources) testthat::skip("package sources not available")
+  testthat::expect_true(file.exists(path), info = paste("the article is missing:", path))
+  if (!file.exists(path)) testthat::skip("the article is missing (reported above)")
+  invisible(path)
 }
 
 # Part 1's default configuration written out, so that the tests that need no
@@ -25,7 +39,8 @@ io_yft_part1_direct_config <- function() {
 
 io_yft_article_cache <- function() {
   file <- system.file("extdata", "io_yft_new_interface_cache.rds", package = "opal")
-  testthat::skip_if_not(nzchar(file), "the article's cache is not installed")
+  testthat::expect_true(nzchar(file), info = "the article's cache is not installed")
+  if (!nzchar(file)) testthat::skip("the cache is missing (reported above)")
   readRDS(file)
 }
 
@@ -56,14 +71,24 @@ io_yft_part1_config <- function() {
   env$cfg1
 }
 
+# Part 1's multinomial configuration: the article's own `switch-multinomial`
+# chunk on its Dirichlet-multinomial configuration.
+io_yft_part1_multinomial_config <- function() {
+  env <- new.env(parent = globalenv())
+  suppressMessages(io_yft_eval_chunks(c("biology", "config", "weights-tails",
+                                        "switch-multinomial"), env))
+  env$cfg1_mn
+}
+
 # The article's Part 2 configuration up to the priors, on `relabel`led or
 # unchanged data, with C2's estimates placed (chunk "c2-init").
 io_yft_part2_config <- function(cache, relabel = TRUE) {
   env <- list2env(list(d = io_yft_data, p = io_yft_parameters, cache = cache,
                        est = cache$c2$parameters), parent = globalenv())
   suppressMessages(suppressWarnings({
-    eval(parse(text = io_yft_chunk_code("c2-data")), env)
-    env$obs2 <- env$prepare(io_yft_obs, relabel = relabel)
+    eval(parse(text = io_yft_chunk_code("c2-data")), env)   # defines prepare() and obs2
+    # the chunk's own obs2 for relabelled data; unchanged data only on request
+    if (!relabel) env$obs2 <- env$prepare(io_yft_obs, relabel = FALSE)
     io_yft_eval_chunks(c("c2-biology", "c2-weights", "c2-q", "c2-selectivity", "c2-growth",
                          "c2-bias", "c2-initial", "c2-priors", "c2-init"), env)
   }))

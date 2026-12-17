@@ -7,7 +7,7 @@
 
 test_that("Part 2's configuration gives C2's objective up to the computed legacy terms", {
   skip_on_cran()
-  skip_if_not(file.exists(io_yft_article_path()), "package sources not available")
+  io_yft_require_article()
   cache <- io_yft_article_cache()
   est <- cache$c2$parameters
   new <- suppressWarnings(opal_rtmb(opal_obj(suppressMessages(suppressWarnings(
@@ -39,6 +39,9 @@ test_that("Part 2's configuration gives C2's objective up to the computed legacy
   expect_equal(cache$c2$refit$objective, new$fn(new$par), tolerance = 1e-6)
   expect_equal(io_yft_terminal_depletion(rn), cache$c2$refit$terminal_depletion,
                tolerance = 1e-6)
+  # the refits pass the fit check (the generator asserts it when storing them)
+  expect_true(cache$c2$refit$passes)
+  expect_true(cache$c2$refit_unchanged$passes)
   # the number the article prints for the relabelled data
   expect_equal(sum(rn$lp_lf), cache$c2$refit$at_c2_estimates$lp_lf, tolerance = 1e-10)
   expect_equal(new$fn(new$par), cache$c2$refit$at_c2_estimates$objective, tolerance = 1e-10)
@@ -47,7 +50,7 @@ test_that("Part 2's configuration gives C2's objective up to the computed legacy
 test_that("Part 2 on the unchanged data and a fresh refit reproduce the stored numbers (extended)", {
   skip_on_cran()
   skip_unless_extended()
-  skip_if_not(file.exists(io_yft_article_path()), "package sources not available")
+  io_yft_require_article()
   cache <- io_yft_article_cache()
   for (relabel in c(TRUE, FALSE)) {
     stored <- if (relabel) cache$c2$refit else cache$c2$refit_unchanged
@@ -60,6 +63,9 @@ test_that("Part 2 on the unchanged data and a fresh refit reproduce the stored n
                  info = paste("relabel", relabel))
     fit <- suppressWarnings(opal_fit(obj, newton_steps = 5L))
     rep <- opal_report(fit)
+    expect_true(isTRUE(fit$validation$fit$passes), info = paste("relabel", relabel))
+    expect_equal(fit$fit$opt$objective, stored$objective, tolerance = 1e-6,
+                 info = paste("relabel", relabel))
     expect_equal(rep$B0, stored$B0, tolerance = 1e-6, info = paste("relabel", relabel))
     expect_equal(io_yft_terminal_depletion(rep), stored$terminal_depletion, tolerance = 1e-6,
                  info = paste("relabel", relabel))
