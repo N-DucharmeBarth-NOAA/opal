@@ -21,7 +21,9 @@ library(opal)
 # Resolved now, while the working directory is tests/: testthat changes it
 # to tests/testthat before the reporter writes.
 times_file <- Sys.getenv("OPAL_TEST_TIMES_FILE", "")
-if (nzchar(times_file)) times_file <- normalizePath(times_file, mustWork = FALSE)
+if (nzchar(times_file) && !grepl("^([/~]|[A-Za-z]:)", times_file)) {
+  times_file <- file.path(getwd(), times_file)
+}
 if (nzchar(times_file) && nzchar(system.file(package = "R6"))) {
   # getExportedValue(): R6 is only a dependency of testthat, so R CMD check
   # would otherwise note an undeclared package.
