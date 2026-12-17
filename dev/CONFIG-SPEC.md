@@ -1791,7 +1791,7 @@ after the first draft of this section: by #238 and its reviews,
 `data_units_dimension`, `data_comp_bin_units_mixed`, `data_units_missing`
 and `units_argument` by #255 (named units; `data_units_missing` replaces
 #238's unreleased `data_default_units` message, which defaulted to
-`"weight"`), and `data_seasons_noncontiguous` by #239.
+`"weight"`), `data_seasons_noncontiguous` by #239 and `data_catch_invalid` by #322.
 
 | Id | Kind | Condition | Text |
 |---|---|---|---|
@@ -1816,6 +1816,7 @@ and `units_argument` by #255 (named units; `data_units_missing` replaces
 | `data_unknown_fleet` | E | fleet not in `fleets` | "`{table}` rows {rows} name fleet '{fleet}', which is not in `fleets`." |
 | `data_survey_catch` | E | catch rows for a survey | "Fleet '{fleet}' is a survey but has catch rows; make it a fishery or remove the catch." |
 | `data_catch_negative` | E | value < 0, NA or not finite | "Catch for fleet '{fleet}' is negative or missing in {years}." (one line per fleet) |
+| `data_catch_invalid` * | E | `catch_obs_ysf` (the array in a data list given to `opal_obj()` or `opal_update(data = )`, not an `opal_data()` table) holds NA, NaN or an infinite value; a negative value is allowed (#322) | "`catch_obs_ysf` has {n} cell(s) that are NA, NaN or infinite: fleet {f}, year {y}, season {s}, step {t}: {value}; ... and {m} more. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch." (first 5 cells) |
 | `data_units` | E | a unit name not in the catalogue (section 3), or a model-unit name or unknown name as `bin_units` | "Units '{units}' are not allowed; use \"weight\" or \"numbers\" (the model's units) or a unit name: t, kg, lb (mass), n, 1000s (count)." / "Units '{units}' are not allowed as bin units; use cm, mm, in (lengths), t, kg, lb (weights), or NA for the model's units." |
 | `data_units_dimension` * | E | a catch, fleet or index unit that is a length; a bin unit of the wrong dimension for the composition type | "`{table}` rows {rows} have units '{unit}', a {dimension}; {catch, index} units are a mass or a count." / "The {type} composition for fleet '{fleet}' in {time} has bin units '{unit}', a {dimension}; {type} bins take {units}." |
 | `data_units_mixed` | E | more than one catch unit for a fleet, or `fleets` and `catch` disagree | "Fleet '{fleet}' has catch in {both a and b, or a, b and c}; use one unit per fleet." / "Fleet '{fleet}' has units \"{a}\" in `fleets` but catch in \"{b}\"; use one unit per fleet." |
