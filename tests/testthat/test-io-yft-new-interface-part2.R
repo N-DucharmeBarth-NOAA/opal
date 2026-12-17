@@ -27,11 +27,12 @@ test_that("Part 2's configuration gives C2's objective up to the computed legacy
   # (a constant), are the only other difference
   tau <- sum(-dnorm(est$log_lf_tau, 0, 2, log = TRUE))
   expect_lt(abs(new$fn(new$par) + tau - legacy$fn(legacy$par)), 1e-8)
-  # the stored objective is the reference plus the initial F of the mirrored
-  # series (the generator checks it against the stored fit); it is positive and small
-  mirrored <- cache$c2$objective - legacy$fn(legacy$par)
-  expect_gt(abs(mirrored), 0)
-  expect_lt(abs(mirrored), 1e-5)
+  # the reference is the value the generator stored; the stored objective of C2
+  # (checked against the stored fit by the generator) is the reference plus the
+  # initial F of the mirrored series
+  expect_lt(abs(legacy$fn(legacy$par) - cache$c2$objective_reference), 1e-8)
+  expect_gt(cache$c2$objective - cache$c2$objective_reference, 0)
+  expect_lt(cache$c2$objective - cache$c2$objective_reference, 1e-5)
   # the gradients agree, so a refit stays at the estimates (cached refit)
   expect_lt(max(abs(new$gr(new$par))), 1e-3)
   expect_equal(cache$c2$refit$B0, exp(est$log_B0), tolerance = 1e-6)

@@ -2,8 +2,25 @@
 # fits of vignettes/io-yft-new-interface.qmd and the article's own chunks,
 # which the tests run so that article, cache and tests cannot drift apart.
 
+# The article's source: under OPAL_SOURCE_ROOT when set (CI runs the tests from
+# the installed package, as R CMD check and covr do), else the checkout.
 io_yft_article_path <- function() {
-  test_path("..", "..", "vignettes", "io-yft-new-interface.qmd")
+  root <- Sys.getenv("OPAL_SOURCE_ROOT")
+  if (!nzchar(root)) root <- test_path("..", "..")
+  file.path(root, "vignettes", "io-yft-new-interface.qmd")
+}
+
+# Part 1's default configuration written out, so that the tests that need no
+# article source use it; test-io-yft-new-interface-part1.R checks that it is
+# identical to the article's own chunks where the source is available.
+io_yft_part1_direct_config <- function() {
+  bio <- biology(natural_mortality = 0.6,
+                 growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
+                 growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
+                 length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
+  cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
+                                      biology = bio))
+  weights(cfg, "length_composition", "llcpue", tails = "accumulate")
 }
 
 io_yft_article_cache <- function() {

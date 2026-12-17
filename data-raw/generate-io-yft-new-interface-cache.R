@@ -35,9 +35,6 @@
 pkgload::load_all(quiet = TRUE)
 stored <- commandArgs(trailingOnly = TRUE)[1]
 stopifnot(!is.na(stored), file.exists(stored))
-sandbox_commit <- tryCatch(system2("git", c("-C", dirname(stored), "log", "-1", "--format=%h",
-                                              "--", basename(stored)), stdout = TRUE),
-                           error = function(e) NA_character_)
 
 # Static depletion (spawning biomass / B0) at the start of the last step; the
 # report holds one more element, the step after the end.
@@ -53,6 +50,12 @@ c2 <- flat(f$fit$parameters)
 stopifnot(identical(names(c2), names(io_yft_parameters)))
 chk <- suppressWarnings(opal_rtmb(opal_obj(io_yft_data, c2, io_yft_map)))
 c2_objective <- chk$fn(chk$par)
+# the reference of the tests: the same model with the initial F of the three
+# mirrored index fisheries (18-20) removed (the configuration has one index fleet)
+est_ref <- c2
+est_ref$log_init_F_f[18:20] <- -Inf
+ref <- suppressWarnings(opal_rtmb(opal_obj(io_yft_data, est_ref, io_yft_map)))
+c2_objective_reference <- ref$fn(ref$par)
 stopifnot(abs(c2_objective - f$fit$opt$objective) < 1e-6, length(chk$par) == 310L)
 
 # The article's Part 2 chunks, run on `obs2` ----------------------------------
@@ -107,9 +110,9 @@ saveRDS(list(
   created = format(Sys.time(), tz = "UTC", usetz = TRUE),
   source = list(c2 = "opal-sandbox case-studies/io-yft/vignettes/data/io-yft-workflow-fit.rds",
                 md5 = unname(tools::md5sum(stored)),
-                sandbox_commit_of_file = sandbox_commit[1],
                 opal = "0.2.0 02a0ad2 (contract v6)"),
-  c2 = list(parameters = c2, objective = c2_objective, refit = c2_refit,
+  c2 = list(parameters = c2, objective = c2_objective,
+            objective_reference = c2_objective_reference, refit = c2_refit,
             refit_unchanged = c2_refit_unchanged),
   part1 = list(dirichlet_multinomial = dm, multinomial = mn)),
   "inst/extdata/io_yft_new_interface_cache.rds", compress = "xz", version = 3L)

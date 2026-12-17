@@ -590,8 +590,8 @@ rbind(new = sapply(terms, function(n) sum(r_new[[n]])),
 
 A refit from C2's estimates (`opal_fit(opal_obj(setup2), newton_steps = 5L)`,
 about a minute, so stored in the cache with the other fits) stays at them: the
-objectives differ only by constants, so the gradient of the two models is the
-same.
+objectives differ by the constant priors and by the initial-F term (7e-7 of the
+objective), so their gradients agree to well within the fit's tolerance.
 
 ```{r}
 #| label: c2-refit
