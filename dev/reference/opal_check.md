@@ -102,9 +102,11 @@ records the faults in `blas` (`character(0)`: none found; `NA`: the BLAS
 check itself failed); `blas` is absent when no test was needed, and a
 fault is named in a warning (the failure warning, or its own when the
 check passes). A factorisation that errors fails the test and is kept in
-`hessian_error`. When parameters are held, the check warns (class
-`opal_converged_at_bounds`) that Hessian-based uncertainty and
-estimability for them are unreliable, and
+`hessian_error` (only the error of the test that decides the check;
+`status` is also `"check failed"` when the check itself errors). When
+parameters are held, the check warns (class `opal_converged_at_bounds`)
+that Hessian-based uncertainty and estimability for them are unreliable,
+and
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md)
 warns that their posteriors are truncated by the bounds. As SS3 users
 do, fix such a parameter or change its bounds: widen them
