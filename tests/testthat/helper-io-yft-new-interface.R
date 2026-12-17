@@ -8,20 +8,23 @@
 # directory next to tests/) the article must be there: a missing or renamed
 # file fails the tests instead of skipping them. An installed package with
 # neither skips.
-io_yft_article_path <- function() {
+io_yft_article_path <- function(which = c("user", "dev")) {
+  which <- match.arg(which)
   root <- Sys.getenv("OPAL_SOURCE_ROOT")
   if (!nzchar(root)) root <- test_path("..", "..")
-  file.path(root, "vignettes", "io-yft-new-interface.qmd")
+  file.path(root, "vignettes",
+            c(user = "io-yft-new-interface.qmd", dev = "io-yft-matches-0.2.0.qmd")[[which]])
 }
 
 io_yft_require_article <- function() {
-  path <- io_yft_article_path()
-  has_sources <- nzchar(Sys.getenv("OPAL_SOURCE_ROOT")) ||
-    dir.exists(dirname(path))
+  paths <- c(io_yft_article_path("user"), io_yft_article_path("dev"))
+  has_sources <- nzchar(Sys.getenv("OPAL_SOURCE_ROOT")) || dir.exists(dirname(paths[1]))
   if (!has_sources) testthat::skip("package sources not available")
-  testthat::expect_true(file.exists(path), info = paste("the article is missing:", path))
-  if (!file.exists(path)) testthat::skip("the article is missing (reported above)")
-  invisible(path)
+  for (path in paths) {
+    testthat::expect_true(file.exists(path), info = paste("the article is missing:", path))
+  }
+  if (!all(file.exists(paths))) testthat::skip("an article is missing (reported above)")
+  invisible(paths)
 }
 
 # Part 1's default configuration written out, so that the tests that need no
@@ -45,7 +48,8 @@ io_yft_article_cache <- function() {
 }
 
 io_yft_chunk_code <- function(label) {
-  qmd <- readLines(io_yft_article_path())
+  # the chunks of both articles; labels are unique across them
+  qmd <- c(readLines(io_yft_article_path("user")), readLines(io_yft_article_path("dev")))
   start <- which(qmd == paste0("#| label: ", label))
   stopifnot(length(start) == 1L)
   end <- start + which(qmd[-seq_len(start)] == "```")[1]
@@ -96,3 +100,13 @@ io_yft_part2_config <- function(cache, relabel = TRUE) {
 }
 
 opal_setup_quiet <- function(cfg) suppressMessages(suppressWarnings(opal_setup(cfg)))
+
+# The refined model of the user article (chunks r-*), from the default
+# starting values.
+io_yft_refined_config <- function() {
+  env <- new.env(parent = globalenv())
+  suppressMessages(suppressWarnings(io_yft_eval_chunks(
+    c("data", "r-biology", "r-weights", "r-q", "r-selectivity", "r-mirror", "r-growth",
+      "r-bias"), env)))
+  env$cfg_r
+}

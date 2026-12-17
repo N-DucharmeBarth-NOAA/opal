@@ -1,12 +1,13 @@
-# Part 2 of vignettes/io-yft-new-interface.qmd (#248): the configuration built
+# vignettes/io-yft-matches-0.2.0.qmd (#248), the developer article: the configuration built
 # with verbs and edits gives fit C2's objective. The article's own chunks run.
 # The 0.2.0 reference has the initial F of the three mirrored index fisheries
 # (18-20) set to zero: the configuration has one index fleet. The terms that
 # are constants or cannot be written are computed from the legacy priors and
 # the stored objective. Skips when the package sources are not available.
 
-test_that("Part 2's configuration gives C2's objective up to the computed legacy terms", {
+test_that("the replication gives C2's objective up to the computed legacy terms (extended)", {
   skip_on_cran()
+  skip_unless_extended()
   io_yft_require_article()
   cache <- io_yft_article_cache()
   est <- cache$c2$parameters
@@ -47,7 +48,7 @@ test_that("Part 2's configuration gives C2's objective up to the computed legacy
   expect_equal(new$fn(new$par), cache$c2$refit$at_c2_estimates$objective, tolerance = 1e-10)
 })
 
-test_that("Part 2 on the unchanged data and a fresh refit reproduce the stored numbers (extended)", {
+test_that("the replication on the unchanged data and a fresh refit reproduce the stored numbers (extended)", {
   skip_on_cran()
   skip_unless_extended()
   io_yft_require_article()

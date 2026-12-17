@@ -17,6 +17,9 @@
 #             on the article's Part 2 model, and on the same model with the
 #             data unchanged (the article's last section). The models are
 #             built by running the article's own chunks (read from the .qmd).
+#   refined   the refined model of the article's second half (its `r-*` chunks),
+#             fitted from the default starting values by one
+#             `opal_fit(newton_steps = 5L)` call; same fields as `part1`.
 #   part1     the two fits of Part 1 (default configuration; Dirichlet-
 #             multinomial and multinomial compositions, each from the default
 #             starting values by one `opal_fit(newton_steps = 5L)` call) as
@@ -52,6 +55,8 @@ c2 <- flat(len_optimum$parameters)
 stopifnot(identical(names(c2), names(io_yft_parameters)))
 chk <- suppressWarnings(opal_rtmb(opal_obj(io_yft_data, c2, io_yft_map)))
 c2_objective <- chk$fn(chk$par)
+c2_terms <- vapply(c("lp_cpue", "lp_lf", "lp_rec"), function(n) sum(chk$report()[[n]]),
+                   numeric(1))
 # the reference of the tests: the same model with the initial F of the three
 # mirrored index fisheries (18-20) removed (the configuration has one index fleet)
 est_ref <- c2
@@ -61,7 +66,9 @@ c2_objective_reference <- ref$fn(ref$par)
 stopifnot(abs(c2_objective - len_optimum$objective) < 1e-6, length(chk$par) == 310L)
 
 # The article's Part 2 chunks, run on `obs2` ----------------------------------
-qmd <- readLines("vignettes/io-yft-new-interface.qmd")
+# the chunks of both articles (labels are unique across them)
+qmd <- c(readLines("vignettes/io-yft-new-interface.qmd"),
+         readLines("vignettes/io-yft-matches-0.2.0.qmd"))
 chunk_code <- function(label) {
   start <- which(qmd == paste0("#| label: ", label))
   stopifnot(length(start) == 1L)
@@ -110,6 +117,15 @@ fit_part1 <- function(cfg) {
        objective = fit$fit$opt$objective,
        terminal_depletion = terminal_depletion(rep))
 }
+# the refined model of the article's second half: its chunks, from the default
+# starting values (about 3 minutes)
+envr <- new.env(parent = globalenv())
+suppressMessages(invisible(lapply(c("data", "r-biology", "r-weights", "r-q", "r-selectivity",
+                                    "r-mirror", "r-growth", "r-bias"),
+                                  function(label) eval(parse(text = chunk_code(label)), envr))))
+refined <- fit_part1(envr$cfg_r)
+stopifnot(length(refined$opt$par) == 310L)
+
 dm <- fit_part1(cfg)
 suppressMessages(eval(parse(text = chunk_code("switch-multinomial")), env1))
 mn <- fit_part1(env1$cfg1_mn)
@@ -118,8 +134,9 @@ saveRDS(list(
   created = format(Sys.time(), tz = "UTC", usetz = TRUE),
   source = list(c2 = "inst/extdata/io_yft_multistart.rds, models$LEN$optima$minimum_1",
                 md5 = unname(tools::md5sum(multistart_file))),
-  c2 = list(parameters = c2, objective = c2_objective,
+  c2 = list(parameters = c2, objective = c2_objective, terms = c2_terms,
             objective_reference = c2_objective_reference, refit = c2_refit,
             refit_unchanged = c2_refit_unchanged),
-  part1 = list(dirichlet_multinomial = dm, multinomial = mn)),
+  part1 = list(dirichlet_multinomial = dm, multinomial = mn),
+  refined = refined),
   "inst/extdata/io_yft_new_interface_cache.rds", compress = "xz", version = 3L)
