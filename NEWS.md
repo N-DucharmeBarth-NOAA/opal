@@ -1,3 +1,72 @@
+# opal 0.2.2
+
+- 2026/12/16: Maintenance release (bug fixes) on top of 0.2.1. There is no
+  change to the scientific model contract: it stays
+  `opal_model_contract_v6`, and fits saved with 0.2.0 or 0.2.1 read
+  unchanged. The fixes below are from the "0.2.2 maintenance" milestone. No
+  fitted values change; `opal_check()` now accepts fits that converged at a
+  parameter bound (#288), and the start check of random-effect fits runs
+  fewer times (#279).
+
+## Bug fixes
+
+- On some CPUs, notably the Intel Xeon 6973P-C of some GitHub-hosted
+  runners, the kernels Ubuntu 22.04's OpenBLAS 0.3.20 selects give wrong
+  results, which made the random-effect start check fail with a Newton
+  dropout (#274). When the start check fails in the inner optimisation (also
+  when retried), opal now checks the BLAS library and, if it is faulty, says
+  so and names the remedy (e.g. `OPENBLAS_CORETYPE=Haswell`).
+- A faulty BLAS library is now also diagnosed beyond the random-effect start
+  check (#284). When `opal_check()`'s Hessian test fails, a Hessian cannot be
+  inverted (`get_cor_pairs()`, the MVN projection), or a random-effect fit's
+  objective is not finite at attach, opal runs its BLAS check (under a
+  second, only after the failure) and, if the library gives wrong results,
+  names the faults and the remedy (`OPENBLAS_CORETYPE`, e.g. Haswell, or
+  another BLAS library). `opal_check()` records the result in the fit metric
+  `blas`.
+- A random-effect fit runs the start check once: `opal_fit()` no longer
+  repeats it on the optimiser and attach runtimes (a first fit: 3 before,
+  now 1; `opal_profile()` with two values, e.g. 6 before, now 2), and
+  `opal_jitter()` on a fitted object no longer evaluates the start (#279).
+  Fits are unchanged.
+- `opal_read()` of a file with an unsupported `makeadfun_args` value names
+  how to recover its configuration (#279).
+- opal's runtime cache keeps at most `getOption("opal.runtime_cache_size", 4)`
+  RTMB runtimes and drops the least recently used first. It kept every
+  runtime before, which in a long random-effect session could take several
+  GB (#270). A dropped runtime is rebuilt from the same object when needed.
+  New `opal_clear_cache()` drops them all.
+
+## Behaviour changes
+
+- `opal_check()` accepts a fit that converged at a parameter bound, as SS3
+  does (#288): a parameter within a small tolerance of a bound (`1e-6` of the
+  bound range, or `1e-8` of the bound's magnitude when the other bound is
+  infinite) with the gradient pointing out of the bounds is held. The
+  gradient criterion uses the other parameters (`max_gradient_kkt`), and the
+  positive-definite Hessian test leaves out the held parameters whose
+  gradient exceeds `gradient_tolerance`. The check warns (class
+  `opal_converged_at_bounds`) and names them, `print()` shows them, and
+  `opal_mcmc()` warns that their posteriors are truncated. Fix such
+  parameters or change their bounds. New fit metrics `status`
+  (`"converged"`, `"converged at bounds"` or `"check failed"`, from the
+  check's result), `at_bounds` and `positive_hessian_full`; `opal_profile()`
+  judges conditional fits the same way (new column `max_gradient_kkt`).
+  `positive_hessian` is now the result of the Hessian test that decides the
+  check (as above, without the held parameters whose gradient exceeds
+  `gradient_tolerance`); the full Hessian's result is
+  `positive_hessian_full`. `opal_compare()` and `opal_multistart()` still
+  show `max_gradient` over all parameters, so a fit that converged at bounds
+  can show a large `max_gradient` with `check_passed` TRUE. Fit checks
+  stored by an earlier version keep their result; run `opal_check()` again
+  to apply this rule.
+
+## Documentation and CI
+
+- opal's CI setup (`setup-opal-env`) checks the runner's BLAS library and,
+  where OpenBLAS gives wrong results, sets `OPENBLAS_CORETYPE=Haswell` for
+  the later steps (#274).
+
 # opal 0.2.1
 
 - 2026/12/13: Maintenance release (bug fixes) on top of 0.2.0. There is no
