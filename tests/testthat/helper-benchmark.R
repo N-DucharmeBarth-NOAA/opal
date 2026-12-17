@@ -126,7 +126,7 @@ benchmark_case_model <- function(case) {
 
 # What an R-side case calls: the exported functions and data sets of its
 # operation, and nothing else (`benchmark_r_side_inputs()` loads exactly the
-# data sets listed here). BASE can predate them (opal_setup() is 0.2.2); the
+# data sets listed here). BASE can predate them (opal_setup() is newer than 0.2.1); the
 # harness runs from HEAD, so a BASE that lacks one skips the case, while a HEAD
 # that lacks one is an error.
 benchmark_r_side_requirements <- function(case) {
@@ -204,8 +204,15 @@ benchmark_base_skips <- function(skipped) {
   skipped
 }
 
+# Rounds of a case in the timing A/B: io_yft_setup is one cold run per round
+# and the slowest case, so it gets more rounds (a noisy pair cannot mask a
+# regression with five).
+benchmark_case_rounds <- function(case, rounds) {
+  if (case %in% benchmark_single_run_cases()) max(rounds, 7L) else rounds
+}
+
 # Cases measured as one run per round (a slow R-side step): no warm-up run in
-# the PR timing A/B.
+# the timing A/B (every profile).
 benchmark_single_run_cases <- function() "io_yft_setup"
 
 # Inputs of the R-side cases: only the data sets of the case's operation.
@@ -263,8 +270,7 @@ benchmark_r_side_operation <- function(model, operation) {
 # phase) while the measured runs execute, so the split costs no extra run.
 # Returns NULL when the library has no such adapter (a BASE that predates it);
 # the split is then NA.
-benchmark_trace_adapter <- function() {
-  ns <- asNamespace("opal")
+benchmark_trace_adapter <- function(ns = asNamespace("opal")) {
   if (!exists(".opal_setup_inputs", envir = ns, inherits = FALSE)) return(NULL)
   log <- new.env()
   log$adapter <- numeric()
@@ -286,9 +292,11 @@ benchmark_trace_adapter <- function() {
   })
   list(log = log, stop = function() {
     suppressMessages({
-      untrace(".opal_setup_inputs", where = ns)
-      untrace("opal_setup", where = ns)
+      for (name in c(".opal_setup_inputs", "opal_setup")) {
+        if (inherits(get(name, envir = ns), "functionWithTrace")) untrace(name, where = ns)
+      }
     })
+    invisible(NULL)
   })
 }
 
@@ -307,20 +315,25 @@ benchmark_setup_split <- function(trace, n = 1L, keep = rep(TRUE, n)) {
   if (length(adapter) != n || length(total) != n || length(keep) != n) return(missing)
   if (!any(keep)) keep <- rep(TRUE, n)
   c(adapter_seconds = stats::median(adapter[keep]),
-    validation_seconds = stats::median((total - adapter)[keep]))
+    validation_seconds = stats::median(pmax(0, total - adapter)[keep]))
 }
 
 # Whether the A/B comparison drops a metric: the setup split (NA on a BASE
 # without the adapter) and an R-side case's allocation (NA, the timing A/B skips
 # its probe) when either side is NA. Any other NA stays an error.
 benchmark_ab_skips_metric <- function(case, metric, base, head) {
-  anyNA(c(base, head)) && (metric %in% benchmark_split_metrics() ||
-                             (benchmark_is_r_side(case) && metric == "mem_alloc_bytes"))
+  split <- metric %in% benchmark_split_metrics()
+  unmeasured <- anyNA(c(base, head))
+  # A split row is absent on a side whose library has no adapter.
+  (split && (unmeasured || !length(base) || !length(head))) ||
+    (unmeasured && benchmark_is_r_side(case) && metric == "mem_alloc_bytes")
 }
 
-# The timed iterations of a bench result that its median covers.
-benchmark_kept_iterations <- function(measured) {
+# The timed iterations of a bench result that its median covers (`filtered`:
+# bench ran with filter_gc, which the R-side cases do not use).
+benchmark_kept_iterations <- function(measured, filtered = TRUE) {
   n <- length(measured$time[[1L]])
+  if (!filtered) return(list(n = n, keep = rep(TRUE, n)))
   gc <- measured$gc[[1L]]
   keep <- if (is.data.frame(gc) && nrow(gc) == n) {
     rowSums(as.data.frame(gc)[intersect(c("level0", "level1", "level2"), names(gc))]) == 0
@@ -654,12 +667,14 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     invisible(result)
   }
   # The allocation probe of an R-side case costs several times its run (it
-  # profiles gigabytes for io_yft_setup), so the PR timing A/B skips it: the
+  # profiles gigabytes for io_yft_setup), so the timing A/B (every profile) skips it: the
   # memory job gates allocation against the baseline.
   memory <- !(benchmark_is_r_side(case) && identical(Sys.getenv("OPAL_BENCHMARK_LAYER"), "timing-ab"))
   adapter_trace <- if (grepl("_setup$", case)) benchmark_trace_adapter()
+  # An error in a measured run must not leave the library traced.
+  if (!is.null(adapter_trace)) on.exit(adapter_trace$stop(), add = TRUE)
   # The allocation probe already warms long fits and tape construction.
-  # No warm-up run for io_yft_setup in the PR timing A/B: it costs a full
+  # No warm-up run for io_yft_setup in the timing A/B (every profile): it costs a full
   # 7 s run per measure, and the first call's one-time costs are the same on
   # BASE and HEAD.
   warm <- !grepl("_(makeadfun|fit|fit_evals)$", case) &&
@@ -682,7 +697,8 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
     }
     measured <- bench::mark(measured_run(), iterations = fixed_iterations,
                             min_iterations = max(20L, iterations), min_time = 1,
-                            check = FALSE, filter_gc = TRUE, memory = memory)
+                            check = FALSE, filter_gc = !benchmark_is_r_side(case),
+                            memory = memory)
   }
   if (!is.null(adapter_trace)) adapter_trace$stop()
   peak <- benchmark_hwm()
@@ -693,8 +709,10 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
               mem_alloc_bytes = if (memory) as.numeric(measured$mem_alloc) else NA_real_,
               structural_bytes = as.numeric(utils::object.size(result)),
               peak_rss_bytes = peak)
-  if (grepl("_setup$", case)) {
-    kept <- benchmark_kept_iterations(measured)
+  if (grepl("_setup$", case) && !is.null(adapter_trace)) {
+    # Without the adapter (a library that lacks or renamed it) there are no
+    # split rows, and benchmark_check_baseline() and the A/B comparison say so.
+    kept <- benchmark_kept_iterations(measured, filtered = !benchmark_is_r_side(case))
     values <- c(values, benchmark_setup_split(adapter_trace, kept$n, kept$keep))
   }
   if (!is.null(obj)) {
@@ -837,7 +855,17 @@ compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolera
                   collapse = ", "))
   }
   out <- result[c("case", "metric", "baseline", "observed", "ratio", "limit", "pass")]
-  attr(out, "not_comparable") <- paste(result$case[split_na], result$metric[split_na])
+  # Split rows the baseline has for a measured case but the run did not produce
+  # (a library without the adapter) are listed too, never silent.
+  stored <- baseline[baseline$metric %in% benchmark_split_metrics() &
+                       baseline$case %in% observed$case, c("case", "metric")]
+  lost <- stored[!paste(stored$case, stored$metric) %in% paste(observed$case, observed$metric), ]
+  if (nrow(lost)) {
+    message("Not measured (no adapter timing in this library): ",
+            paste(lost$case, lost$metric, collapse = ", "))
+  }
+  attr(out, "not_comparable") <- c(paste(result$case[split_na], result$metric[split_na]),
+                                   paste(lost$case, lost$metric))
   out
 }
 
@@ -915,11 +943,38 @@ benchmark_updated_metadata <- function(previous, run, subset) {
   if (is.null(history)) history <- list(previous)
   top <- if (subset) previous else run
   # A subset run's hosted run joins the baseline's provenance (as in 0c32ea4).
-  if (subset && !is.null(run$workflow$run_url)) {
-    top$hosted_artifacts <- unique(c(top$hosted_artifacts, run$workflow$run_url))
+  url <- run$workflow$run_url
+  if (subset && is.character(url) && length(url) == 1L && !is.na(url) && nzchar(url)) {
+    top$hosted_artifacts <- unique(c(top$hosted_artifacts, url))
+  }
+  # A subset run that measured opaka_fit also measured its eight starts.
+  if (subset && "opaka_fit" %in% run$cases && !is.null(run$opaka_count_measurement)) {
+    top$opaka_count_measurement <- run$opaka_count_measurement
   }
   top$measurement_runs <- c(history, list(run))
   top
+}
+
+# The cases dev/update-benchmark-baseline.R measures. It runs the harness as a
+# plain script, and the R-side cases' peak RSS then differs from the memory
+# job's (the test run), so it never measures them: they are left out of its
+# default selection and refused when named.
+benchmark_script_cases <- function() {
+  cases <- benchmark_cases()
+  r_side <- intersect(cases, benchmark_r_side_cases())
+  if (!length(r_side)) return(cases)
+  if (nzchar(Sys.getenv("OPAL_BENCHMARK_CASES"))) {
+    stop("dev/update-benchmark-baseline.R does not measure the R-side cases (",
+         paste(r_side, collapse = ", "), "): run as a script, their peak RSS differs from ",
+         "the memory job's. Measure them with the memory job in update mode ",
+         "(OPAL_BENCHMARK_UPDATE=true testthat::test_local(filter = \"benchmark-models\"), ",
+         "or dispatch benchmark.yaml with update_baseline) and merge those rows.",
+         call. = FALSE)
+  }
+  message("dev/update-benchmark-baseline.R leaves out the R-side cases (",
+          paste(r_side, collapse = ", "), "); measure them with the memory job in ",
+          "update mode.")
+  setdiff(cases, r_side)
 }
 
 # The cases a full baseline refresh measures: every case, except the full IO
@@ -934,8 +989,11 @@ benchmark_full_case_set <- function() {
 
 benchmark_check_baseline <- function(results) {
   cases <- benchmark_case_names()
+  # The setup split is optional: absent, or NA when the adapter could not be
+  # timed. Every other row must be finite.
+  optional <- results$metric %in% benchmark_split_metrics() & is.na(results$value)
   if (!is.data.frame(results) || anyDuplicated(results[c("case", "metric")]) ||
-      any(!is.finite(results$value) | results$value < 0)) {
+      any((!is.finite(results$value) & !optional) | results$value < 0, na.rm = TRUE)) {
     stop("Baseline rows must be unique, finite and non-negative.")
   }
   unknown <- setdiff(results$case, cases)

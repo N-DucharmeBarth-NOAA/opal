@@ -492,6 +492,10 @@ test_that("A/B runs skip cases whose data sets a library lacks", {
 })
 
 test_that("the R-side cases are named per model and smoke gates the setup cases", {
+  old_cases <- Sys.getenv("OPAL_BENCHMARK_CASES", unset = NA_character_)
+  on.exit(if (is.na(old_cases)) Sys.unsetenv("OPAL_BENCHMARK_CASES") else
+    Sys.setenv(OPAL_BENCHMARK_CASES = old_cases), add = TRUE)
+  Sys.unsetenv("OPAL_BENCHMARK_CASES")
   cases <- benchmark_case_names()
   expect_true(all(c("io_yft_data", "io_yft_config", "io_yft_legacy", "io_yft_setup",
                     "io_yft_build", "opaka_legacy", "opaka_setup", "opaka_build") %in% cases))
@@ -542,6 +546,11 @@ test_that("the R-side cases are named per model and smoke gates the setup cases"
   # When every iteration had a collection, bench does not filter: all count.
   all_gc <- benchmark_setup_split(list(log = log), n = 3L, keep = rep(FALSE, 3L))
   expect_equal(unname(all_gc), unname(benchmark_setup_split(list(log = log), n = 3L)))
+  # A noisy iteration whose adapter exceeds its total counts as 0, not negative.
+  noisy <- new.env()
+  noisy$adapter <- c(5, 1)
+  noisy$total <- c(4, 3)
+  expect_equal(unname(benchmark_setup_split(list(log = noisy), n = 2L))[2L], 1)
   # Short logs (the traced function never ran) are not comparable.
   expect_identical(unname(benchmark_setup_split(list(log = log), n = 9L)),
                    c(NA_real_, NA_real_))
@@ -561,6 +570,9 @@ test_that("the iterations bench kept are the ones without a collection", {
   expect_equal(unname(benchmark_setup_split(
     list(log = list2env(list(adapter = c(1, 2, 4), total = c(3, 6, 9)))), kept$n,
     benchmark_kept_iterations(measured)$keep)), c(2, 4))
+  # bench ran unfiltered (the R-side cases): every iteration counts.
+  expect_identical(benchmark_kept_iterations(
+    list(time = list(1:3), gc = list(gc(1L, 0L, 1L))), filtered = FALSE)$keep, rep(TRUE, 3L))
   # No usable gc table: all iterations count.
   expect_identical(benchmark_kept_iterations(list(time = list(1:2), gc = list(NULL)))$keep,
                    c(TRUE, TRUE))
@@ -577,14 +589,211 @@ test_that("the A/B comparison drops only unmeasurable split and R-side allocatio
   expect_false(benchmark_ab_skips_metric("opaka_fn", "mem_alloc_bytes", NA_real_, 1))
 })
 
+# Mocks of the opal functions the R-side operations call, with a call log.
+mock_r_side_opal <- function(env = parent.frame()) {
+  calls <- new.env()
+  calls$log <- character()
+  note <- function(name, value) {
+    force(name)
+    function(...) {
+      calls$log <- c(calls$log, name)
+      value
+    }
+  }
+  testthat::local_mocked_bindings(
+    biology = note("biology", structure(list(), class = "opal_biology")),
+    opal_data = note("opal_data", structure(list(), class = "opal_data")),
+    opal_from_legacy = note("opal_from_legacy", structure(list(), class = "opal_config")),
+    opal_config = function(data, ..., biology = NULL) {
+      calls$log <- c(calls$log, "opal_config")
+      force(biology)
+      structure(list(), class = "opal_config")
+    },
+    opal_setup = note("opal_setup", structure(list(), class = "opal_setup")),
+    opal_obj = note("opal_obj", structure(list(), class = "opal_obj")),
+    opaka_quickstart_inputs = function() list(data = list(), parameters = list(), map = list()),
+    .package = "opal", .env = env)
+  calls
+  # The long tables are not the contract under test: skip loading them.
+  testthat::local_mocked_bindings(
+    data = function(..., list = character(), envir = parent.frame()) {
+      for (name in list) assign(name, list(), envir = envir)
+      invisible(list)
+    }, .package = "utils", .env = env)
+  calls
+}
+
 test_that("only the operations that use biology() call it", {
-  testthat::local_mocked_bindings(biology = function(...) stop("biology() was called"),
-                                  .package = "opal")
-  expect_error(benchmark_io_yft_biology(), "biology\\(\\) was called")
-  expect_no_error(benchmark_r_side_operation("io_yft", "data")())
-  expect_no_error(benchmark_r_side_operation("io_yft", "legacy")())
-  expect_error(benchmark_r_side_operation("io_yft", "config")(), "biology\\(\\) was called")
-  expect_error(benchmark_r_side_operation("io_yft", "setup"), "biology\\(\\) was called")
+  calls <- mock_r_side_opal()
+  # operation -> the opal calls made while building it, and while running it.
+  for (op in c("data", "legacy")) {
+    run <- benchmark_r_side_operation("io_yft", op)
+    expect_false("biology" %in% calls$log, info = op)
+    run()
+    expect_false("biology" %in% calls$log, info = op)
+    calls$log <- character()
+  }
+  run <- benchmark_r_side_operation("io_yft", "config")
+  expect_identical(calls$log, character())
+  run()
+  expect_identical(calls$log, c("opal_config", "biology"))
+  calls$log <- character()
+  run <- benchmark_r_side_operation("io_yft", "setup")
+  expect_identical(calls$log, c("opal_config", "biology"))
+  run()
+  expect_identical(calls$log, c("opal_config", "biology", "opal_setup"))
+  calls$log <- character()
+  run <- benchmark_r_side_operation("io_yft", "build")
+  expect_identical(calls$log, c("opal_config", "biology", "opal_setup"))
+  run()
+  expect_identical(calls$log, c("opal_config", "biology", "opal_setup", "opal_obj"))
+  # Opakapaka goes through the legacy conversion and never needs biology().
+  for (op in c("legacy", "setup", "build")) {
+    calls$log <- character()
+    benchmark_r_side_operation("opaka", op)()
+    expect_false("biology" %in% calls$log, info = op)
+    expect_true("opal_from_legacy" %in% calls$log, info = op)
+  }
+})
+
+test_that("the adapter trace records both timings and restores both bindings", {
+  ns <- asNamespace("opal")
+  testthat::local_mocked_bindings(
+    .opal_setup_inputs = function(cfg, ...) "inputs",
+    opal_setup = function(cfg) get(".opal_setup_inputs", envir = ns)(cfg),
+    .package = "opal")
+  traced <- function(name) inherits(get(name, envir = ns), "functionWithTrace")
+  expect_false(traced("opal_setup") || traced(".opal_setup_inputs"))
+  trace <- benchmark_trace_adapter()
+  expect_true(traced("opal_setup") && traced(".opal_setup_inputs"))
+  expect_identical(get("opal_setup", envir = ns)(NULL), "inputs")
+  get("opal_setup", envir = ns)(NULL)
+  expect_length(trace$log$adapter, 2L)
+  expect_length(trace$log$total, 2L)
+  expect_true(all(trace$log$total >= trace$log$adapter))
+  trace$stop()
+  expect_false(traced("opal_setup") || traced(".opal_setup_inputs"))
+  trace$stop()  # idempotent
+  expect_false(traced("opal_setup") || traced(".opal_setup_inputs"))
+})
+
+test_that("a library without the internal adapter is not traced", {
+  # A renamed or removed adapter: no trace, so no split rows.
+  expect_null(benchmark_trace_adapter(new.env()))
+})
+
+# Runs benchmark_child() on a fake case with its heavy parts mocked, and
+# returns what it did: runs of the case, and the arguments given to bench::mark().
+benchmark_child_layers <- function(case, layer, trace = NULL) {
+  runs <- 0L
+  marks <- list()
+  old <- Sys.getenv("OPAL_BENCHMARK_LAYER", unset = NA_character_)
+  if (is.na(layer)) Sys.unsetenv("OPAL_BENCHMARK_LAYER") else
+    Sys.setenv(OPAL_BENCHMARK_LAYER = layer)
+  on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_LAYER") else
+    Sys.setenv(OPAL_BENCHMARK_LAYER = old))
+  fake_run <- function() {
+    runs <<- runs + 1L
+    structure(list(), class = "fake")
+  }
+  attr(fake_run, "benchmark_state") <- function() list(obj = NULL, fit = NULL, inputs = NULL)
+  # benchmark_operation() lives in the helper environment, which
+  # local_mocked_bindings() does not reach: swap it by hand.
+  helper_env <- environment(benchmark_child)
+  original <- get("benchmark_operation", envir = helper_env)
+  assign("benchmark_operation", function(case, ...) fake_run, envir = helper_env)
+  # The collections of benchmark_child() are slow in a large test session.
+  assign("gc", function(...) invisible(NULL), envir = helper_env)
+  on.exit({
+    assign("benchmark_operation", original, envir = helper_env)
+    rm("gc", envir = helper_env)
+  }, add = TRUE)
+  if (!is.null(trace)) {
+    original_trace <- get("benchmark_trace_adapter", envir = helper_env)
+    assign("benchmark_trace_adapter", trace, envir = helper_env)
+    on.exit(assign("benchmark_trace_adapter", original_trace, envir = helper_env), add = TRUE)
+  }
+  testthat::local_mocked_bindings(
+    mark = function(expr, ..., iterations = NULL, memory = TRUE, filter_gc = TRUE) {
+      force(expr)
+      marks[[length(marks) + 1L]] <<- list(iterations = iterations, memory = memory,
+                                           filter_gc = filter_gc)
+      data.frame(median = 1, mem_alloc = if (memory) 1 else NA_real_,
+                 time = I(list(1)), gc = I(list(NULL)))
+    }, .package = "bench")
+  result <- benchmark_child(case, NULL, 20L)
+  list(runs = runs, mark = marks[[1L]], result = result)
+}
+
+test_that("benchmark_child() skips the allocation probe and the io_yft_setup warm-up only in timing-ab", {
+  skip_if_not_installed("bench")
+  # Memory layer: the probe and the warm-up run, bench's gc filter off for R-side cases.
+  out <- benchmark_child_layers("io_yft_setup", "memory")
+  expect_true(out$mark$memory)
+  expect_identical(out$runs, 2L)
+  expect_false(out$mark$filter_gc)
+  expect_false(is.na(out$result$value[out$result$metric == "mem_alloc_bytes"]))
+  # Split rows exist when the adapter was traced.
+  expect_true(all(benchmark_split_metrics() %in% out$result$metric))
+  # timing-ab: no probe, and no warm-up for the one-run case.
+  out <- benchmark_child_layers("io_yft_setup", "timing-ab")
+  expect_false(out$mark$memory)
+  expect_identical(out$runs, 1L)
+  expect_true(is.na(out$result$value[out$result$metric == "mem_alloc_bytes"]))
+  # Other R-side cases keep their warm-up but skip the probe.
+  out <- benchmark_child_layers("opaka_setup", "timing-ab")
+  expect_false(out$mark$memory)
+  expect_identical(out$runs, 2L)
+  expect_identical(out$mark$iterations, 3L)
+  # Engine cases are untouched by the layer, and keep bench's gc filter.
+  out <- benchmark_child_layers("opaka_fn", "timing-ab")
+  expect_true(out$mark$memory)
+  expect_true(out$mark$filter_gc)
+  expect_identical(out$runs, 2L)
+  # No adapter (renamed): no split rows.
+  out <- benchmark_child_layers("opaka_setup", "memory", trace = function() NULL)
+  expect_false(any(benchmark_split_metrics() %in% out$result$metric))
+  # The adapter trace is removed after the case, also for setup cases.
+  expect_false(inherits(get("opal_setup", envir = asNamespace("opal")), "functionWithTrace"))
+})
+
+test_that("A/B rounds: io_yft_setup alone gets more", {
+  expect_identical(benchmark_case_rounds("io_yft_setup", 5L), 7L)
+  expect_identical(benchmark_case_rounds("io_yft_setup", 10L), 10L)
+  expect_identical(benchmark_case_rounds("opaka_setup", 5L), 5L)
+  expect_identical(benchmark_case_rounds("io_yft_fn", 5L), 5L)
+})
+
+test_that("a library whose adapter was renamed is visible through the baseline tools", {
+  baseline <- readRDS(test_path("_benchmark", "baseline.rds"))$results
+  # The HEAD run measured opaka_setup without the split rows.
+  observed <- baseline[baseline$case == "opaka_setup" &
+                         !baseline$metric %in% benchmark_split_metrics(), ]
+  expect_message(comparison <- compare_to_baseline(observed, baseline), "Not measured")
+  expect_true(all(comparison$pass))
+  expect_setequal(attr(comparison, "not_comparable"),
+                  paste("opaka_setup", benchmark_split_metrics()))
+  out <- tempfile()
+  on.exit(unlink(out, recursive = TRUE), add = TRUE)
+  write_benchmark_results(comparison, out)
+  expect_match(paste(readLines(file.path(out, "summary.md")), collapse = "\n"),
+               "Not comparable.*opaka_setup adapter_seconds")
+  # A baseline without the split rows, or with NA ones, is still complete.
+  without <- baseline[!baseline$metric %in% benchmark_split_metrics(), ]
+  expect_no_error(benchmark_check_baseline(without))
+  na_split <- baseline
+  na_split$value[na_split$metric %in% benchmark_split_metrics()] <- NA_real_
+  expect_no_error(benchmark_check_baseline(na_split))
+  # Other missing or non-finite rows are not.
+  broken <- baseline
+  broken$value[1L] <- NA_real_
+  expect_error(benchmark_check_baseline(broken), "finite")
+  expect_error(benchmark_check_baseline(baseline[baseline$metric != "peak_rss_bytes", ]),
+               "missing")
+  # The A/B runner drops a split row one side lacks, and warns elsewhere.
+  expect_true(benchmark_ab_skips_metric("opaka_setup", "adapter_seconds", 0.1, numeric()))
+  expect_true(benchmark_ab_skips_metric("opaka_setup", "validation_seconds", numeric(), 0.1))
+  expect_false(benchmark_ab_skips_metric("opaka_setup", "median_seconds", 0.1, numeric()))
 })
 
 test_that("a split metric without an adapter timing is recorded, not failed", {
@@ -685,6 +894,26 @@ test_that("a baseline update by a subset of cases keeps the top-level metadata",
   expect_identical(replaced$git_sha, "subset")
   expect_identical(vapply(replaced$measurement_runs, `[[`, "", "git_sha"),
                    c("older", "subset"))
+  # An NA or empty run URL is not provenance; an absent workflow is fine.
+  for (bad in list(NA_character_, "", character(), NULL)) {
+    guarded <- benchmark_updated_metadata(
+      list(git_sha = "full", hosted_artifacts = "run-1"),
+      list(git_sha = "subset", workflow = list(run_url = bad)), subset = TRUE)
+    expect_identical(guarded$hosted_artifacts, "run-1")
+  }
+  # A subset run that includes opaka_fit replaces the recorded Opakapaka starts.
+  starts <- benchmark_updated_metadata(
+    list(git_sha = "full", opaka_count_measurement = list(measured = "old")),
+    list(git_sha = "subset", cases = c("opaka_fit", "io_yft_setup"),
+         workflow = list(run_url = "run-3"),
+         opaka_count_measurement = list(measured = "new")), subset = TRUE)
+  expect_identical(starts$opaka_count_measurement$measured, "new")
+  expect_identical(starts$git_sha, "full")
+  other <- benchmark_updated_metadata(
+    list(git_sha = "full", opaka_count_measurement = list(measured = "old")),
+    list(git_sha = "subset", cases = "io_yft_setup", workflow = list(run_url = "run-3")),
+    subset = TRUE)
+  expect_identical(other$opaka_count_measurement$measured, "old")
   # A subset run's hosted run joins the baseline's provenance.
   hosted <- benchmark_updated_metadata(
     list(git_sha = "full", hosted_artifacts = "run-1"),
@@ -702,4 +931,18 @@ test_that("a baseline update by a subset of cases keeps the top-level metadata",
   expect_identical(benchmark_updated_metadata(NULL, run, TRUE), run)
   fresh <- benchmark_updated_metadata(list(git_sha = "full"), run, TRUE)
   expect_identical(vapply(fresh$measurement_runs, `[[`, "", "git_sha"), c("full", "subset"))
+})
+
+test_that("the baseline script leaves out the R-side cases and refuses them by name", {
+  old <- Sys.getenv("OPAL_BENCHMARK_CASES", unset = NA_character_)
+  on.exit(if (is.na(old)) Sys.unsetenv("OPAL_BENCHMARK_CASES") else
+    Sys.setenv(OPAL_BENCHMARK_CASES = old), add = TRUE)
+  Sys.unsetenv("OPAL_BENCHMARK_CASES")
+  expect_message(cases <- benchmark_script_cases(), "leaves out the R-side cases")
+  expect_false(any(benchmark_r_side_cases() %in% cases))
+  expect_true(all(c("opaka_fn", "io_yft_fit_evals") %in% cases))
+  Sys.setenv(OPAL_BENCHMARK_CASES = "opaka_fn,io_yft_setup")
+  expect_error(benchmark_script_cases(), "memory job in update mode")
+  Sys.setenv(OPAL_BENCHMARK_CASES = "opaka_fn,bet_fn")
+  expect_identical(benchmark_script_cases(), c("opaka_fn", "bet_fn"))
 })

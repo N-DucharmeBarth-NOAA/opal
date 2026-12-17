@@ -1,6 +1,9 @@
 # The head checkout supplies the harness for both installed package versions.
 benchmark_ab_main <- function() {
   root <- normalizePath(Sys.getenv("OPAL_BENCHMARK_ROOT", "."))
+  # The measured children skip the R-side allocation probe and io_yft_setup's
+  # warm-up in this layer; the child reads the layer from the environment.
+  Sys.setenv(OPAL_BENCHMARK_LAYER = "timing-ab")
   source(file.path(root, "tests/testthat/helper-benchmark.R"))
   source(file.path(root, "tests/testthat/helper-performance.R"))
   libraries <- c(base = Sys.getenv("OPAL_BENCHMARK_BASE_LIBRARY"),
@@ -22,7 +25,7 @@ benchmark_ab_main <- function() {
   }
   timing_cases <- setdiff(timing_cases, skipped$case)
   count_cases <- setdiff(count_cases, skipped$case)
-  if (!length(timing_cases)) stop("No timing case has its data sets in both libraries")
+  if (!length(timing_cases)) stop("No timing case has its data sets or functions in both libraries")
   out <- Sys.getenv("OPAL_BENCHMARK_OUT", file.path(root, "benchmark-out"))
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
   measurements <- list()
@@ -51,7 +54,7 @@ benchmark_ab_main <- function() {
               row.names = FALSE)
   }
   for (case in timing_cases) {
-    for (round in seq_len(rounds)) {
+    for (round in seq_len(benchmark_case_rounds(case, rounds))) {
       # Alternate which revision runs first so within-pair drift cancels.
       order <- if (round %% 2L) names(libraries) else rev(names(libraries))
       for (position in seq_along(order)) {
@@ -103,6 +106,14 @@ benchmark_ab_main <- function() {
   not_comparable <- character()
   for (case in unique(raw$case)) {
     values <- raw[raw$case == case, ]
+    lost <- setdiff(values$metric[values$version == "base" &
+                                    values$metric %in% benchmark_split_metrics()],
+                    values$metric[values$version == "head"])
+    if (length(lost)) {
+      warning(case, ": HEAD has no adapter timing (", paste(lost, collapse = ", "),
+              ") but BASE has; was the internal adapter renamed or removed?")
+      not_comparable <- c(not_comparable, paste(case, lost))
+    }
     for (metric in unique(values$metric)) {
       x <- values[values$metric == metric, ]
       base <- x$value[x$version == "base"]
@@ -161,7 +172,7 @@ benchmark_ab_main <- function() {
   metadata$opaka_extra_starts_seconds <- extra_count_elapsed
   metadata$round_order <- "BASE first in odd rounds, HEAD first in even rounds"
   attr(results, "benchmark_metadata") <- metadata
-  attr(results, "not_comparable") <- not_comparable
+  attr(results, "not_comparable") <- unique(not_comparable)
   write_benchmark_results(results, out)
   if (nrow(skipped)) {
     note <- c("", "## Skipped cases", "",

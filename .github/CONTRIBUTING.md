@@ -122,7 +122,7 @@ checkouts and measures them interleaved on the same runner. PR timing uses five
 paired rounds of six indicative cases: objectives and gradients for Opakapaka
 and IO YFT, and `opal_setup()` for both (`opaka_setup`, `io_yft_setup`). BET timing, tape
 construction, reports, repeated fits, trajectories and Hessians
-remain in the full weekly suite and the unchanged memory suite. In hosted validation the PR
+remain in the full weekly suite and the memory suite (26 cases, 172 baseline rows with the R-side cases). In hosted validation the PR
 timing measurement step took 11–16 minutes (7–11 before the setup cases; the range is runner speed, since the setup cases add about 40% to it), within its
 30-minute PR timeout (raised from 20 minutes in #319, since slow runners reached 16 minutes); setup and uncached dependency restoration add to the job time.
 
@@ -132,7 +132,7 @@ The R-side pipeline before `MakeADFun()` has its own cases (#319):
 the `memory` job and the weekly suite; only the two `*_setup` cases are in the
 PR profile. `*_setup` also reports `adapter_seconds` (the internal adapter) and
 `validation_seconds` (setup minus adapter); they are recorded, never gated, and
-not comparable (NA) in a library without the adapter. In the PR `timing-ab`
+absent (no rows) in a library without the adapter. In every `timing-ab` profile
 `io_yft_setup` is one cold run per round (no warm-up run; the memory job and
 the baseline measure it warm, so a one-time cost added by a PR is gated in
 `timing-ab` only) and the R-side cases skip the allocation probe: the `memory`
@@ -225,7 +225,9 @@ For instruction counts, install Valgrind and run
 with the same environment. To reproduce PR timing, install BASE and HEAD in
 separate libraries, set `OPAL_BENCHMARK_BASE_LIBRARY` and
 `OPAL_BENCHMARK_HEAD_LIBRARY` to their absolute paths, and run
-`OPAL_BENCHMARK_TIMING_PROFILE=smoke OPAL_BENCHMARK_ROUNDS=5 Rscript dev/run-benchmark-ab.R`.
+`OPAL_BENCHMARK_LAYER=timing-ab OPAL_BENCHMARK_TIMING_PROFILE=smoke OPAL_BENCHMARK_ROUNDS=5 Rscript dev/run-benchmark-ab.R`
+(the script sets the layer itself; without it, the R-side cases would run
+the allocation probe and `io_yft_setup` its warm-up run).
 For the full suite use `OPAL_BENCHMARK_TIMING_PROFILE=full` and
 `OPAL_BENCHMARK_ROUNDS=10`. Both retain the 10% threshold and fail timing only
 when the lower 95% ratio confidence bound exceeds 1.10. Do not reuse a loaded package between
@@ -253,7 +255,8 @@ Do not treat measurements from another machine as calibrated hosted baselines.
 With the same environment as above, explicit regeneration commands are:
 
 ``` sh
-# Regenerate measured baselines (20 timing samples for applicable cases).
+# Regenerate measured baselines (20 timing samples for the engine cases; the
+# script leaves out the R-side cases, see below).
 OPAL_BENCHMARK_FULL_FITS=true Rscript dev/update-benchmark-baseline.R 20
 # Regenerate deterministic replay trajectories after reviewing model changes.
 Rscript dev/update-benchmark-trajectories.R opaka bet io_yft
@@ -264,6 +267,18 @@ OPAL_BENCHMARK_UPDATE=true OPAL_BENCHMARK_LAYER=instructions \
 OPAL_BENCHMARK_FULL_FITS=true \
   Rscript dev/update-benchmark-baseline.R 20 benchmark-out/instructions.rds
 ```
+
+`dev/update-benchmark-baseline.R` runs the harness as a plain script, and the
+R-side cases (`io_yft_{data,config,legacy,setup,build}`,
+`opaka_{legacy,setup,build}`) then measure a different peak RSS from the one
+the `memory` job measures through `testthat::test_local()` (for example
+`opaka_build` 1.2e7 against 1.2e8 bytes), so rows measured by the script fail
+the +20% limit in CI. The script therefore leaves them out of its default
+selection and refuses them when named in `OPAL_BENCHMARK_CASES`. Take their
+rows from the `memory` job in update mode (dispatch with `update_baseline`, or
+`OPAL_BENCHMARK_UPDATE=true Rscript -e 'testthat::test_local(filter =
+"benchmark-models")'` on a hosted-like runner with all cases) and merge only
+those rows, keeping the others as they are.
 
 For a dispatched update, extract the reviewed `benchmark-memory` and
 `benchmark-instructions` artifacts, then explicitly combine them, recording the
@@ -380,8 +395,12 @@ branch on R 4.6.2.
   but on the noisier IO YFT cases only slowdowns of roughly 20–25% or more.
   Doubling the rounds would narrow intervals by about 30%: still short of
   reliable 15% detection for IO YFT, and over the 30-minute PR step limit.
-  Smaller slowdowns are caught by the instruction counts, which run daily
-  (below).
+  Smaller slowdowns of the `fn` and `gr` cases are caught by the instruction
+  counts, which run daily (below). The instruction counts cover only those
+  four cases, not the setup cases: creep in `opal_setup()` shows only at a
+  baseline refresh or in a manual `base_ref` A/B run. `io_yft_setup` has seven
+  rounds in `timing-ab` (not five): with five, one noisy pair can mask a +27%
+  slowdown (simulated detection 90% at 5% and 56% at 8% run-to-run noise).
 - **Peak RSS against the committed baseline.** Peak RSS of the same tree
   differs by about ±10% between hosted runners (the IO YFT cases, about
   180–200 MiB since #172, read 1.00–1.12 × one baseline in #177), so the
