@@ -14,7 +14,10 @@ opal_diagnose(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-06)
 \item{catch_tolerance}{Maximum catch error divided by \code{pmax(1, observed)}.}
 }
 \value{
-A list with \code{passes}, named logical \code{checks}, and numerical \code{metrics}.
+A list with \code{passes}, named logical \code{checks}, numerical \code{metrics},
+\code{warnings} (character; messages about invalid observed catch, some of which
+fail the check as the text says) and \code{invalid_catch} (a data frame of the
+invalid observed catch cells, with \code{kind}).
 }
 \description{
 Checks the initial-equilibrium and harvest penalties, population states,
@@ -26,6 +29,25 @@ Zero abundance is allowed, but unfished spawning output must be
 positive. Catch is conditioned on, so its difference is a reconstruction
 check, not an observation residual. Checks use the reported, draw-specific
 biology. They do not assess identifiability or scientific model adequacy.
+
+Invalid observed catch is reported by cell (\code{invalid_catch}: fleet, year,
+season, step, value, kind). The model removes catch only where it is
+positive, so a negative value (such as MFCL's missing-catch code \code{-1})
+is removed as zero; it also lowers its fleet's total catch, and a fleet
+whose total is zero or less is predicted without its catch. A negative
+value only warns when setting the fleet's negative cells to 0 would not
+change that (\code{kind = "negative"}). When it would (the fleet's positive
+catch is positive but its total is not), the model differs from the one
+with zeros, and \code{catch_observations_valid} fails
+(\code{kind = "negative-changes-fleet"}). NA, NaN and infinite values (also a logical or other non-numeric array, whose
+cells are all NA) cannot be evaluated and fail it too; \code{\link[=opal_obj]{opal_obj()}} and
+\code{\link[=opal_update]{opal_update()}} reject them with an error of class
+\code{opal_data_catch_invalid}, so the check meets them only in a stored or
+hand-edited object. \code{year} and \code{season} in \code{invalid_catch} are 1-based
+indices into \code{catch_obs_ysf}. \code{max_relative_catch_error} compares the
+finite non-negative cells with the prediction, and the negative cells of
+kind \code{negative} with 0 (the catch the model removes there); it is \code{Inf}
+only when no cell can be compared.
 }
 \seealso{
 Other assessment diagnostics:

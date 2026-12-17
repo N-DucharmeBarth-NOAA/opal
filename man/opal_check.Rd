@@ -79,7 +79,9 @@ wrong factorisations, and records the faults in \code{blas} (\code{character(0)}
 none found; \code{NA}: the BLAS check itself failed); \code{blas} is absent when no
 test was needed, and a fault is named in a warning (the failure warning, or
 its own when the check passes). A factorisation that errors fails the test
-and is kept in \code{hessian_error}. When parameters are held, the check warns (class
+and is kept in \code{hessian_error} (only the error of the test that decides
+the check; \code{status} is also \code{"check failed"} when the check itself
+errors). When parameters are held, the check warns (class
 \code{opal_converged_at_bounds}) that Hessian-based uncertainty and
 estimability for them are unreliable, and \code{\link[=opal_mcmc]{opal_mcmc()}} warns that their
 posteriors are truncated by the bounds. As SS3 users do, fix such a
@@ -90,6 +92,13 @@ Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example \code{log_cpue_q} for an index with
 \code{lambdas$cpue = 0}), and list those cases in \code{metrics$lambda_identifiability};
 this does not fail the check.
+
+The biology check also warns about negative observed catch (such as MFCL's
+\code{-1} code) in \code{metrics$biology$warnings}, with the cells in
+\code{metrics$biology$invalid_catch}. It fails the check only when the negative
+cells change whether the model treats a fleet as having catch (see
+\code{\link[=opal_diagnose]{opal_diagnose()}}). A record stored by an earlier version that failed only
+for a negative catch stays failed until \code{opal_check()} is run again.
 The record is stored in \code{x$validation[[scope]]}, including metrics, settings,
 and the identity of the checked result. These checks do not establish
 scientific adequacy of a model or projection scenario.

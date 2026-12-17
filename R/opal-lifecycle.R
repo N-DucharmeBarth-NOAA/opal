@@ -16,7 +16,9 @@
 #' construction settings clear dependent fits, posteriors, diagnostics, and
 #' projections. Metadata is merged, and optimiser controls and `phases` can
 #' change without invalidating results. A supplied map is retained unless explicitly replaced;
-#' check its dimensions when changing parameter structure.
+#' check its dimensions when changing parameter structure. A replacement
+#' `data$catch_obs_ysf` with NA, NaN or infinite values is rejected with an
+#' error of class `opal_data_catch_invalid`, as in [opal_obj()].
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -33,7 +35,10 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
     value <- get(name, inherits = FALSE)
-    if (name == "data") value <- .opal_sanitize_tables(value)
+    if (name == "data") {
+      value <- .opal_sanitize_tables(value)
+      .opal_validate_catch_observations(value)
+    }
     x[name] <- list(value)
     if (name %in% c("parameters", "map", "bounds")) {
       x$configuration$origins[[name]] <- if (is.null(value)) "unresolved" else "supplied"
@@ -503,17 +508,26 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (n > 5L) paste0(names, " and ", n - 5L, " more") else names
 }
 
+# The test a BLAS fault breaks, for the advice: the Hessian test when it
+# failed, else the estimability check.
+.opal_blas_test <- function(metrics) {
+  if (isFALSE(metrics$positive_hessian)) "the Hessian test fail" else
+    "the estimability check fail"
+}
+
 # The warning of a fit converged at bounds (#288), classed
 # "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
 # or changes their bounds.
-.opal_at_bounds_warning <- function(at_bounds, context = "fit", passed = TRUE) {
+.opal_at_bounds_warning <- function(at_bounds, context = "fit", passed = TRUE,
+                                  listed = TRUE) {
   n <- nrow(at_bounds)
   shown <- seq_len(min(n, 5L))
   where <- paste0(paste0(at_bounds$parameter[shown], " at its ", at_bounds$bound[shown],
                          " bound (", vapply(at_bounds$bound_value[shown], format,
                                             character(1), digits = 6), ")"),
                   collapse = ", ")
-  if (n > 5L) where <- paste0(where, " and ", n - 5L, " more (see metrics$at_bounds)")
+  if (n > 5L) where <- paste0(where, " and ", n - 5L, " more",
+                              if (listed) " (see metrics$at_bounds)")
   one <- n == 1L
   message <- if (identical(context, "fit")) {
     # A failed check claims no convergence (the check's own warning says why).
@@ -524,7 +538,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
            ": Hessian-based uncertainty and estimability for ",
            if (one) "this parameter" else "these parameters", " are unreliable.")
   } else {
-    paste0("The fit check lists parameters at bounds: ", where, ". The ",
+    # `listed`: a current fit check holds the list (metrics$at_bounds); else
+    # the parameters were found from the fitted point (#328).
+    paste0(if (listed) "The fit check lists parameters at bounds: " else
+             "The fitted point has parameters at bounds: ", where, ". The ",
            "posterior of ", if (one) "this parameter" else "these parameters",
            " is truncated by the bounds and unreliable.")
   }
@@ -733,7 +750,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' none found; `NA`: the BLAS check itself failed); `blas` is absent when no
 #' test was needed, and a fault is named in a warning (the failure warning, or
 #' its own when the check passes). A factorisation that errors fails the test
-#' and is kept in `hessian_error`. When parameters are held, the check warns (class
+#' and is kept in `hessian_error` (only the error of the test that decides
+#' the check; `status` is also `"check failed"` when the check itself
+#' errors). When parameters are held, the check warns (class
 #' `opal_converged_at_bounds`) that Hessian-based uncertainty and
 #' estimability for them are unreliable, and [opal_mcmc()] warns that their
 #' posteriors are truncated by the bounds. As SS3 users do, fix such a
@@ -744,6 +763,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' parameter unidentified (for example `log_cpue_q` for an index with
 #' `lambdas$cpue = 0`), and list those cases in `metrics$lambda_identifiability`;
 #' this does not fail the check.
+#'
+#' The biology check also warns about negative observed catch (such as MFCL's
+#' `-1` code) in `metrics$biology$warnings`, with the cells in
+#' `metrics$biology$invalid_catch`. It fails the check only when the negative
+#' cells change whether the model treats a fleet as having catch (see
+#' [opal_diagnose()]). A record stored by an earlier version that failed only
+#' for a negative catch stays failed until `opal_check()` is run again.
 #' The record is stored in `x$validation[[scope]]`, including metrics, settings,
 #' and the identity of the checked result. These checks do not establish
 #' scientific adequacy of a model or projection scenario.
@@ -798,6 +824,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         FALSE
       })
       positive_full <- hessian_positive(hessian)
+      # The error recorded is that of the test that decides: a full-Hessian
+      # error is dropped when the reduced Hessian decides (#328).
+      if (any(active)) hessian_error <- NULL
       positive <- if (!any(active)) positive_full else if (all(active)) TRUE else
         hessian_positive(as.matrix(hessian)[!active, !active, drop = FALSE])
       report <- object$report(x$fit$last_par_best)
@@ -832,7 +861,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         metrics$max_gradient_kkt <= gradient_tolerance &&
         positive && metrics$inside_bounds && metrics$valid_population && metrics$biology$passes
       # From the result: a failed check reads "check failed" whichever
-      # criterion failed (optimiser, bounds, population or biology).
+      # criterion failed (optimiser, gradient, Hessian, estimability, bounds,
+      # population or biology).
       metrics$status <- if (!isTRUE(passes)) "check failed" else
         if (any(held)) "converged at bounds" else "converged"
     } else {
@@ -869,7 +899,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
         metrics$biology$passes
     }
     list(passes = isTRUE(passes), metrics = metrics, error = NULL)
-  }, error = function(e) list(passes = FALSE, metrics = list(), error = conditionMessage(e)))
+  }, error = function(e) list(passes = FALSE,
+    metrics = if (scope == "fit") list(status = "check failed") else list(),
+    error = conditionMessage(e)))
   record <- c(result, list(identity = .opal_check_identity(x, scope),
     version = .opal_validation_version,
     settings = list(gradient_tolerance = gradient_tolerance, max_rhat = max_rhat, min_ess = min_ess,
@@ -882,10 +914,13 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
     warning(.opal_at_bounds_warning(at_bounds, passed = record$passes))
   }
+  # Invalid observed catch warns, whatever the check decides.
+  catch_warning <- record$metrics$biology$warnings
+  for (message in catch_warning) warning(message, call. = FALSE)
   # Faults found while the check passes (an estimability error): the check
   # failing says so in its own warning below.
   if (record$passes && .opal_blas_found(record$metrics$blas)) {
-    warning(.opal_blas_advice(record$metrics$blas, "the estimability check fail"),
+    warning(.opal_blas_advice(record$metrics$blas, .opal_blas_test(record$metrics)),
             call. = FALSE)
   }
   if (!record$passes) {
@@ -896,7 +931,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                       },
                       if (.opal_blas_found(record$metrics$blas)) {
                         paste0("\n", .opal_blas_advice(record$metrics$blas,
-                                                       "the Hessian test fail"))
+                                                       .opal_blas_test(record$metrics)))
                       } else if (anyNA(record$metrics$blas)) {
                         paste0("\nThe BLAS check itself failed, so a faulty BLAS ",
                                "library could not be ruled out.")

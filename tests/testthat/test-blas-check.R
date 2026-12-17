@@ -198,3 +198,41 @@ test_that("faults found from an estimability error are warned about when the che
   local_mocked_bindings(.opal_blas_faulty = function() character(), .package = "opal")
   expect_no_warning(opal_check(x))
 })
+
+test_that("BLAS advice names the test that failed (#328)", {
+  x <- opal_fit(small_opal_object(FALSE), check = FALSE)
+  local_mocked_bindings(check_estimability = function(...) stop("mocked dpotrf failure"),
+                        .opal_blas_faulty = function() "Cholesky factorisation (n = 40)",
+                        .package = "opal")
+  # The Hessian test passes but another criterion fails: the estimability check.
+  w <- testthat::capture_warnings(checked <- opal_check(x, gradient_tolerance = 1e-14))
+  record <- checked$validation$fit
+  expect_false(record$passes)
+  expect_true(record$metrics$positive_hessian)
+  failed <- grep("The fit check failed", w, value = TRUE)
+  expect_match(failed, "makes the estimability check fail", fixed = TRUE)
+  expect_false(grepl("makes the Hessian test fail", failed, fixed = TRUE))
+})
+
+test_that("a fit check that catches an evaluation error has the status check failed (#328)", {
+  x <- opal_fit(small_opal_object(FALSE), check = FALSE)
+  local_mocked_bindings(.opal_kkt_held = function(...) stop("mocked gradient failure"),
+                        .package = "opal")
+  expect_warning(checked <- opal_check(x), "mocked gradient failure")
+  record <- checked$validation$fit
+  expect_identical(record$error, "mocked gradient failure")
+  expect_identical(record$metrics$status, "check failed")
+})
+
+test_that("an errored MCMC check keeps its metrics empty; only a fit check reads check failed (#328)", {
+  skip_if_not_installed("posterior")
+  x <- opal_fit(small_opal_object(FALSE), check = FALSE)
+  sampled <- opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE)
+  local_mocked_bindings(.opal_check_draws = function(...) stop("mocked draws failure"),
+                        .package = "opal")
+  expect_warning(failed <- opal_check(sampled, scope = "mcmc"), "The mcmc check failed")
+  record <- failed$validation$mcmc
+  expect_false(record$passes)
+  expect_identical(record$error, "mocked draws failure")
+  expect_identical(record$metrics, list())
+})
