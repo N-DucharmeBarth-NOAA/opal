@@ -89,7 +89,7 @@ stocks; <code>model</code> identifies a bundled parameter configuration when nee
 <dd><p>Named model data list, or an <code><a href="opal_setup.html">opal_setup()</a></code> object: then the
 data, parameters, map, random effects, bounds and phases come from the
 configuration (<code>opal_obj(opal_setup(cfg))</code>), and <code>parameters</code>, <code>map</code>,
-<code>random</code>, <code>bounds</code> and <code>phases</code> are not given.</p></dd>
+<code>random</code>, <code>bounds</code>, <code>model</code> and <code>phases</code> are not given.</p></dd>
 
 
 <dt id="arg-parameters">parameters<a class="anchor" aria-label="anchor" href="#arg-parameters"></a></dt>
@@ -107,7 +107,8 @@ configuration (<code>opal_obj(opal_setup(cfg))</code>), and <code>parameters</co
 <dt id="arg-bounds">bounds<a class="anchor" aria-label="anchor" href="#arg-bounds"></a></dt>
 <dd><p>A data frame with <code>lower</code> and <code>upper</code> columns, or a list of
 numeric <code>lower</code> and <code>upper</code> vectors in active RTMB parameter order.
-Use <code>NULL</code> to derive bounds with <code><a href="get_bounds.html">get_bounds()</a></code>.</p></dd>
+Use <code>NULL</code> to derive bounds with <code><a href="get_bounds.html">get_bounds()</a></code> (for the bundled
+<code>model = "baseline"</code> with its bundled map, <a href="opal_baseline_bounds.html">opal_baseline_bounds</a>).</p></dd>
 
 
 <dt id="arg-control">control<a class="anchor" aria-label="anchor" href="#arg-control"></a></dt>
@@ -115,7 +116,15 @@ Use <code>NULL</code> to derive bounds with <code><a href="get_bounds.html">get_
 
 
 <dt id="arg-model">model<a class="anchor" aria-label="anchor" href="#arg-model"></a></dt>
-<dd><p>Optional bundled configuration name for <code><a href="get_parameters.html">get_parameters()</a></code>.</p></dd>
+<dd><p>Optional bundled configuration name for <code><a href="get_parameters.html">get_parameters()</a></code>; an
+unknown name is an error, and so is <code>model</code> with an <code><a href="opal_setup.html">opal_setup()</a></code> object
+(<code>setup_argument</code>: everything comes from the configuration). With
+<code>model = "baseline"</code>, a <code>map</code> that is not supplied is <a href="opal_baseline_map.html">opal_baseline_map</a>
+and <code>bounds</code> that are not supplied are <a href="opal_baseline_bounds.html">opal_baseline_bounds</a> (when the map
+is that one), also after <code><a href="opal_update.html">opal_update()</a></code> changes the parameters or sets
+<code>bounds = NULL</code>, as long as the parameters have the bundled layout; with
+random effects the bounds of the random blocks are left out. Anything
+supplied is used as given.</p></dd>
 
 
 <dt id="arg-makeadfun-args">makeadfun_args<a class="anchor" aria-label="anchor" href="#arg-makeadfun-args"></a></dt>

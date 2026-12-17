@@ -665,6 +665,9 @@ Example inputs and numerical baseline datasets.
 
   `opal` model regression baseline
 
+- [`opal_baseline_bounds`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_bounds.md)
+  : Opal Baseline Bounds
+
 - [`opal_baseline_data`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_data.md)
   : Opal Baseline Data
 

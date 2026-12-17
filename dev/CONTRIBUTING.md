@@ -127,7 +127,10 @@ check that a dev-based Copilot task restores the cache.
   continuing work on a branch.
 - Run
   [`devtools::test()`](https://devtools.r-lib.org/reference/test.html)
-  before opening a pull request. Run
+  before opening a pull request. Heavy end-to-end tests (for example the
+  full refit of the bundled WCPO bigeye model) run only with
+  `OPAL_EXTENDED_TESTS=true`, which the test-coverage workflow sets, so
+  every pull request runs them once; set it locally to run them. Run
   [`devtools::check()`](https://devtools.r-lib.org/reference/check.html)
   for changes that affect exports, dependencies, or documentation.
 - Prefer small, targeted changes. Refactors that touch several files or

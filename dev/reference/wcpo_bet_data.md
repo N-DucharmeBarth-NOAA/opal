@@ -201,6 +201,14 @@ biological parameters and priors derived from assessment modeling.
   upper-tail aggregation. Bins from `lf_maxbin[f]` to n_len are summed
   into bin `lf_maxbin[f]`. Default is n_len (no aggregation).
 
+## Note
+
+These are the raw MFCL inputs. `catch_obs_ysf` holds MFCL's
+missing-catch code `-1` for fleet 12 in step 265 (2018 Q1); the engine
+fishes it as zero.
+[opal_baseline_data](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_data.md)
+has it set to 0.
+
 ## Examples
 
 ``` r

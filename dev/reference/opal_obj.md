@@ -32,7 +32,8 @@ opal_obj(
   [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
   object: then the data, parameters, map, random effects, bounds and
   phases come from the configuration (`opal_obj(opal_setup(cfg))`), and
-  `parameters`, `map`, `random`, `bounds` and `phases` are not given.
+  `parameters`, `map`, `random`, `bounds`, `model` and `phases` are not
+  given.
 
 - parameters:
 
@@ -53,7 +54,9 @@ opal_obj(
   A data frame with `lower` and `upper` columns, or a list of numeric
   `lower` and `upper` vectors in active RTMB parameter order. Use `NULL`
   to derive bounds with
-  [`get_bounds()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_bounds.md).
+  [`get_bounds()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_bounds.md)
+  (for the bundled `model = "baseline"` with its bundled map,
+  [opal_baseline_bounds](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_bounds.md)).
 
 - control:
 
@@ -62,7 +65,19 @@ opal_obj(
 - model:
 
   Optional bundled configuration name for
-  [`get_parameters()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_parameters.md).
+  [`get_parameters()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_parameters.md);
+  an unknown name is an error, and so is `model` with an
+  [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  object (`setup_argument`: everything comes from the configuration).
+  With `model = "baseline"`, a `map` that is not supplied is
+  [opal_baseline_map](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_map.md)
+  and `bounds` that are not supplied are
+  [opal_baseline_bounds](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_bounds.md)
+  (when the map is that one), also after
+  [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
+  changes the parameters or sets `bounds = NULL`, as long as the
+  parameters have the bundled layout; with random effects the bounds of
+  the random blocks are left out. Anything supplied is used as given.
 
 - makeadfun_args:
 

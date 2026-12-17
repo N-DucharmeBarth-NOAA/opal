@@ -1,7 +1,10 @@
 # `opal` model regression baseline
 
-A saved reference run for the WCPO bigeye tuna assessment that documents
-the objective, gradient, and RTMB report output used by the
+A saved reference run of the bundled WCPO bigeye tuna model (the WCPFC
+SC22 retained 15-fishery diagnostic model, see
+[opal_baseline_data](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_data.md))
+at its stored estimates. It documents the objective (4087.164083),
+gradient, and RTMB report output used by the
 `dev/vignettes/baseline.qmd` workflow to detect numerical regressions
 and timing changes before and after refactors.
 
@@ -18,10 +21,16 @@ A named list accessible via `data(opal_baseline)` and packaged as
 
 ## Source
 
-`dev/vignettes/baseline.qmd` (the "Save or compare" chunk) which
-reproduces the reference run saved to `data/opal_baseline.rda`.
+`data-raw/generate-wcpo-bet-baseline.R`, which writes the reference run
+saved to `data/opal_baseline.rda`; `dev/vignettes/baseline.qmd` compares
+a build against it.
 
 ## Details
+
+Before this change the baseline was a profiling fixture, not an
+assessment (selectivities fixed at start values, unweighted
+compositions). It is now the SC22 model and is written by
+`data-raw/generate-wcpo-bet-baseline.R`.
 
 ### Baseline contents
 
@@ -31,7 +40,8 @@ reproduces the reference run saved to `data/opal_baseline.rda`.
 
 - description:
 
-  Free-form label ("Pre-refactoring baseline" by default).
+  Free-form label ("WCPO bigeye, SC22 retained model
+  (directional_moderate)").
 
 - opal_version:
 

@@ -1,6 +1,8 @@
 # Opal Baseline Map
 
-The parameter map used for testing in the opal baseline model.
+The parameter map of the bundled WCPO bigeye tuna model: `log_B0`, the
+four `log_cpue_q`, 21 of the `par_sel` slots and the 268 `rdev_y` are
+estimated.
 
 ## Usage
 
@@ -10,8 +12,8 @@ opal_baseline_map
 
 ## Format
 
-An object of class `list` of length 13.
+An object of class `list` of length 15.
 
 ## Source
 
-`dev/vignettes/baseline.qmd`
+`data-raw/generate-wcpo-bet-baseline.R`
