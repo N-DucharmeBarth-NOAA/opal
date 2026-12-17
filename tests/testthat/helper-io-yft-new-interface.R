@@ -1,4 +1,4 @@
-# Shared by test-io-yft-new-interface-part1.R and -part2.R (#248): the stored
+# Shared by the test-io-yft-*.R files of the articles (#248): the stored
 # fits of vignettes/io-yft-new-interface.qmd and the article's own chunks,
 # which the tests run so that article, cache and tests cannot drift apart.
 
@@ -12,8 +12,11 @@ io_yft_article_path <- function(which = c("user", "dev")) {
   which <- match.arg(which)
   root <- Sys.getenv("OPAL_SOURCE_ROOT")
   if (!nzchar(root)) root <- test_path("..", "..")
-  file.path(root, "vignettes",
-            c(user = "io-yft-new-interface.qmd", dev = "io-yft-matches-0.2.0.qmd")[[which]])
+  if (which == "user") {
+    file.path(root, "vignettes", "io-yft-new-interface.qmd")
+  } else {
+    file.path(root, "dev", "vignettes", "io-yft-matches-0.2.0.qmd")
+  }
 }
 
 io_yft_require_article <- function() {

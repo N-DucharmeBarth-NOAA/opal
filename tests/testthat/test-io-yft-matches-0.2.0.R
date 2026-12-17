@@ -1,4 +1,4 @@
-# vignettes/io-yft-matches-0.2.0.qmd (#248), the developer article: the configuration built
+# dev/vignettes/io-yft-matches-0.2.0.qmd (#248), the developer article: the configuration built
 # with verbs and edits gives fit C2's objective. The article's own chunks run.
 # The 0.2.0 reference has the initial F of the three mirrored index fisheries
 # (18-20) set to zero: the configuration has one index fleet. The terms that

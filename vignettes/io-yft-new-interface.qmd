@@ -40,7 +40,7 @@ the model twice.
 Every wrapper is shown next to the rows it writes: a verb is a convenience for
 an edit of the tables in `cfg`, and the tables are the model. What the
 interface does not run yet is listed at the end. The exact term-by-term
-reproduction of fit C2 of opal 0.2.0 is in the [developer article](io-yft-matches-0.2.0.html).
+reproduction of fit C2 of opal 0.2.0 is in the [developer article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd).
 
 ```{r}
 #| label: setup
@@ -263,7 +263,7 @@ towards an SS3 model changes them step by step. Each step below is one call,
 followed by the rows it writes. The model is close to the one opal 0.2.0 fitted for this
 stock (SS3's biology and selectivity patterns); the comparison with that fit is
 at the end of the section, and its exact reproduction is in the
-[developer article](io-yft-matches-0.2.0.html).
+[developer article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd).
 
 ## SS3's biology
 
@@ -504,5 +504,5 @@ tryCatch(opal_setup(cfg_pope), error = function(e) cat(conditionMessage(e), "\n"
 
 The [cross-model article](io-yft-ss3-comparison.html) compares opal with the
 SS3 model and the simulated truth; the
-[developer article](io-yft-matches-0.2.0.html) reproduces opal 0.2.0's fit C2
+[developer article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd) reproduces opal 0.2.0's fit C2
 term by term with this interface.

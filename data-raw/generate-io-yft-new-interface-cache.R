@@ -68,7 +68,7 @@ stopifnot(abs(c2_objective - len_optimum$objective) < 1e-6, length(chk$par) == 3
 # The article's Part 2 chunks, run on `obs2` ----------------------------------
 # the chunks of both articles (labels are unique across them)
 qmd <- c(readLines("vignettes/io-yft-new-interface.qmd"),
-         readLines("vignettes/io-yft-matches-0.2.0.qmd"))
+         readLines("dev/vignettes/io-yft-matches-0.2.0.qmd"))
 chunk_code <- function(label) {
   start <- which(qmd == paste0("#| label: ", label))
   stopifnot(length(start) == 1L)

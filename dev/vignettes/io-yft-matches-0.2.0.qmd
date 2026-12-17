@@ -30,14 +30,16 @@ cache <- readRDS(system.file("extdata", "io_yft_new_interface_cache.rds", packag
 This article is for developers and reviewers. It shows that the stage 1a
 interface expresses opal 0.2.0's fit C2 of the simulated Indian Ocean
 yellowfin tuna stock (the fit called "LEN" in the
-[cross-model article](io-yft-ss3-comparison.html)) term by term: the same
+[cross-model article](../../vignettes/io-yft-ss3-comparison.qmd)) term by term: the same
 data, configured with verbs and direct edits of the configuration tables,
 gives the likelihood terms of the stored 0.2.0 fit exactly, and its objective
 up to three 0.2.0 artefacts that are listed. It is the exact replication; the
-[user article](io-yft-new-interface.html) builds a comparable model the way a
+[user article](../../vignettes/io-yft-new-interface.qmd) builds a comparable model the way a
 new assessment would, without these constraints.
 
-The fits take minutes, so the article starts from the estimates stored in
+This is a development article, run deliberately from the repository
+(`quarto render dev/vignettes/io-yft-matches-0.2.0.qmd`); it is not built
+with the package or by pkgdown. The fits take minutes, so the article starts from the estimates stored in
 `inst/extdata/io_yft_new_interface_cache.rds`, made by
 `data-raw/generate-io-yft-new-interface-cache.R`; tests
 (`test-io-yft-matches-0.2.0.R`) check that a fresh build reproduces the

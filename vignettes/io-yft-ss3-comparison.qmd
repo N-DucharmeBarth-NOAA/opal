@@ -68,8 +68,9 @@ are described in @tbl-differences and @tbl-estimation.
 
 The data are configured here from opal 0.2.0's input lists. The
 [companion article](io-yft-new-interface.html) builds an opal model of the
-same data, and reproduces fit LEN (formerly C2) of this article, with the stage 1a
-configuration interface.
+same data with the stage 1a configuration interface, and a
+[developer article](https://github.com/N-DucharmeBarth-NOAA/opal/blob/dev/dev/vignettes/io-yft-matches-0.2.0.qmd) reproduces fit LEN (formerly C2) of this
+article with it.
 
 Both the simulated data and the SS3 model come from the Spatial Stock
 Assessment Simulation Experiment, an international, blinded experiment in
