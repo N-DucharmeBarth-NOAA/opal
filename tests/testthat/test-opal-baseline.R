@@ -76,6 +76,7 @@ test_that("the bounds contain the stored estimates and are valid", {
 
 test_that("a quickstart refit with opal_baseline_bounds stays at the optimum and passes opal_check()", {
   skip_on_cran()
+  skip_unless_extended()
   # Three selectivity slots end on their bounds, which opal_check() accepts with a
   # warning (#288); count it instead of letting it through.
   at_bounds <- 0L

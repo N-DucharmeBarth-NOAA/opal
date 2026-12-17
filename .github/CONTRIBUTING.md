@@ -68,7 +68,7 @@ Copilot reads its thin setup-workflow wrapper from the default branch, `main`, b
 
 - Load the package with `devtools::load_all()` rather than `source()`.
 - After editing roxygen comments, run `devtools::document()`. The `document.yaml` workflow also regenerates `man/` and `NAMESPACE` on pushes that touch `R/`, and commits the result, so pull before continuing work on a branch.
-- Run `devtools::test()` before opening a pull request. Run `devtools::check()` for changes that affect exports, dependencies, or documentation.
+- Run `devtools::test()` before opening a pull request. Heavy end-to-end tests (for example the full refit of the bundled WCPO bigeye model) run only with `OPAL_EXTENDED_TESTS=true`, which the test-coverage workflow sets, so every pull request runs them once; set it locally to run them. Run `devtools::check()` for changes that affect exports, dependencies, or documentation.
 - Prefer small, targeted changes. Refactors that touch several files or array dimensions should be proposed in an issue first, with their effect on test fixtures described.
 
 ## Code guidelines
