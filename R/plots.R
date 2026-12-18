@@ -193,9 +193,11 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
       index <- meta$indices$label[cpue$index]
       step_in_year <- meta$calendar$step_in_year[cpue$ts]
       cpue$panel <- if (meta$per_year > 1L) paste(index, meta$slots[step_in_year], sep = " | ") else index
-      # Models that split an index differently still share panels: the base
-      # index and the step in the year identify one.
-      cpue$key <- paste(meta$indices$index[cpue$index], step_in_year)
+      # Models that name or split an index differently (a 0.2.0 model's
+      # quarterly fisheries) still share panels: the step, and the order of
+      # the series within it, identify an observation.
+      rank <- stats::ave(seq_len(nrow(cpue)), cpue$ts, FUN = function(i) rank(cpue$fishery[i] * 1e3 + cpue$index[i], ties.method = "first"))
+      cpue$key <- paste(cpue$ts, rank)
       cpue$panel_order <- order(order(cpue$index, step_in_year))
     }
     cpue$pred <- report$cpue_pred

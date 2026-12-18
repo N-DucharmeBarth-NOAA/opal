@@ -103,6 +103,7 @@ test_that("models keep their label and colour across plots, whatever the order",
   for (lab in labels) {
     expect_equal(one(plot_cpue(list(x), labels = lab), 3), one(plot_recruitment(list(x), labels = lab), 2))
   }
+  expect_false(anyNA(cp$data$panel))
   expect_equal(one(plot_cpue(models[1:2], labels = labels[1:2]), 3)[1:2], unname(expected[1:2]))
   # The recruitment mean is a dotted line in the model's colour.
   expect_equal(unique(ggplot2::ggplot_build(r)$data[[1]]$linetype), "dotted")
