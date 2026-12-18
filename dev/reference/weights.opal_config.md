@@ -208,7 +208,7 @@ cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 #> Defaults derived from the data: length bins from 50 cm (the smallest lower edge), width 10 cm (the bins of every length sample's most common width fall on it), 3 bins (to 80 cm, the largest upper edge).
 #> Compositions: Dirichlet-multinomial for 'longline', with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
 #> Defaults derived from the data: selectivity of 'longline' from its compositions (50% at the lengths where the pooled composition is half its mode, full at the mode).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2, length_comp_theta lognormal SD 2 (of the log). Change them with priors().
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 cfg <- weights(cfg, "length_composition", "longline", var_adjust = 2,
                distribution = "dirichlet_multinomial")
 cfg$likelihood[1, c("target", "distribution", "var_adjust")]
@@ -231,7 +231,7 @@ cfg2 <- opal_config(dat2, dt = 1, catch_method = "harvest_rate")
 #> Defaults derived from the data: length bins from 50 cm (the smallest lower edge), width 10 cm (the bins of every length sample's most common width fall on it), 3 bins (to 80 cm, the largest upper edge).
 #> Compositions: Dirichlet-multinomial for 'longline' and 'seine', with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
 #> Defaults derived from the data: selectivity of 'longline' and 'seine' from their compositions (50% at the lengths where the pooled composition is half its mode, full at the mode).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2, length_comp_theta lognormal SD 2 (of the log). Change them with priors().
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
 cfg2$likelihood[cfg2$likelihood$component == "length_composition",
                 c("target", "var_adjust")]

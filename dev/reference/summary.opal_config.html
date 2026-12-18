@@ -103,7 +103,9 @@ count once); the settings changed from
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>: a <code>summary.opal_config</code> list with <code>fleets</code>,
-<code>indices</code> (data frames), <code>n_estimated</code> (fixed effects), <code>n_random</code>
+<code>indices</code>, <code>selectivity</code> (one row per version with parametric
+selectivity: its slots by name in natural units, estimated ones starred,
+with priors, and the derived quantity such as <code>L95</code> or <code>peak2</code>) (data frames), <code>n_estimated</code> (fixed effects), <code>n_random</code>
 (random effects), <code>settings</code> (a data frame of the
 non-default settings), <code>calendar</code> and <code>length_grid</code> (text).</p>
     </div>
@@ -123,8 +125,8 @@ non-default settings), <code>calendar</code> and <code>length_grid</code> (text)
 <span class="r-in"><span>  indices <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>index <span class="op">=</span> <span class="st">"longline_cpue"</span>, fleet <span class="op">=</span> <span class="st">"longline"</span>,</span></span>
 <span class="r-in"><span>                       year <span class="op">=</span> <span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>, value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1.2</span>, <span class="fl">1</span>, <span class="fl">0.9</span><span class="op">)</span>, sd_log <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">dat</span>, dt <span class="op">=</span> <span class="fl">1</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' and 'purse_seine' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="vary.html">vary</a></span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"selectivity_length"</span>, <span class="st">"purse_seine"</span>, by <span class="op">=</span> <span class="fu"><a href="vary-patterns.html">by_mirror</a></span><span class="op">(</span><span class="st">"longline"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">cfg</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_config&gt; summary</span>
@@ -143,7 +145,7 @@ non-default settings), <code>calendar</code> and <code>length_grid</code> (text)
 <span class="r-out co"><span class="r-pr">#&gt;</span>          index    fleet catchability      versions          likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  longline_cpue longline    estimated longline_cpue lambda 1, lognormal</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Estimated parameters: 6 fixed effects, 0 random effects</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Estimated parameters: 4 fixed effects, 0 random effects</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Settings changed from the defaults: none</span>
 </code></pre></div>
     </div>

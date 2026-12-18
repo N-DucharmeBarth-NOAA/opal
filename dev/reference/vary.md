@@ -128,8 +128,8 @@ dat <- opal_data(
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
 #> Catch of 'longline' and 'purse_seine' is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this.
-#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' and 'purse_seine' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 # Quarterly catchability of the longline index.
 cfg <- vary(cfg, "catchability", "longline_cpue", by = by_seasons())
 cfg$versions[cfg$versions$quantity == "catchability", ]
@@ -149,7 +149,7 @@ dat3 <- opal_data(
   catch = data.frame(fleet = rep(c("a", "b", "c"), each = 3), year = rep(2001:2003, 3),
                      value = c(120, 135, 110, 50, 60, 55, 30, 20, 25), units = "t"))
 cfg3 <- opal_config(dat3, dt = 1, catch_method = "harvest_rate")
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: no selectivity rows for 'a', 'b' and 'c' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
 cfg3 <- vary(cfg3, "selectivity_length", c("b", "c"), by = by_mirror("a"))
 cfg3$version_map[cfg3$version_map$quantity == "selectivity_length", ]
 #>             quantity target step month group version  origin

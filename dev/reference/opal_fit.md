@@ -288,6 +288,7 @@ Other assessment workflow:
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md),
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
 [`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_example_inputs.md),
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_fit.md),
 [`opal_io`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_io.md),
@@ -327,10 +328,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -385,10 +386,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746117
+#> [1] 0.09746106
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704807e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -404,7 +405,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
+#> [1] "2285177b8c676f79af109ab2140b069c"
 #> 
 #> 
 #> $version
@@ -428,10 +429,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-18 17:19:04 UTC"
+#> [1] "2026-12-18 22:10:35 UTC"
 #> 
 #> $payload_id
-#> [1] "576b6eaa0c46b7bcd1437a7ed7680f4d"
+#> [1] "e53c54435b791251bfcc74d09e82ca4d"
 #> 
 # }
 ```

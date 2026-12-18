@@ -39,10 +39,12 @@ print(x, ...)
 ## Value
 
 [`summary()`](https://rdrr.io/r/base/summary.html): a
-`summary.opal_config` list with `fleets`, `indices` (data frames),
-`n_estimated` (fixed effects), `n_random` (random effects), `settings`
-(a data frame of the non-default settings), `calendar` and `length_grid`
-(text).
+`summary.opal_config` list with `fleets`, `indices`, `selectivity` (one
+row per version with parametric selectivity: its slots by name in
+natural units, estimated ones starred, with priors, and the derived
+quantity such as `L95` or `peak2`) (data frames), `n_estimated` (fixed
+effects), `n_random` (random effects), `settings` (a data frame of the
+non-default settings), `calendar` and `length_grid` (text).
 
 ## See also
 
@@ -60,8 +62,8 @@ dat <- opal_data(
   indices = data.frame(index = "longline_cpue", fleet = "longline",
                        year = 2001:2003, value = c(1.2, 1, 0.9), sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
-#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' and 'purse_seine' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 cfg <- vary(cfg, "selectivity_length", "purse_seine", by = by_mirror("longline"))
 summary(cfg)
 #> <opal_config> summary
@@ -80,6 +82,6 @@ summary(cfg)
 #>          index    fleet catchability      versions          likelihood
 #>  longline_cpue longline    estimated longline_cpue lambda 1, lognormal
 #> 
-#> Estimated parameters: 6 fixed effects, 0 random effects
+#> Estimated parameters: 4 fixed effects, 0 random effects
 #> Settings changed from the defaults: none
 ```

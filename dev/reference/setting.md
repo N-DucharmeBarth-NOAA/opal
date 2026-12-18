@@ -81,7 +81,7 @@ dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
 setting(cfg, "growth_plus_group")
 #> [1] "none"
 cfg <- setting(cfg, "growth_plus_group", "ss3_approximation")

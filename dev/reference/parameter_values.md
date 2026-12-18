@@ -24,7 +24,8 @@ parameter_values(
   phase = NULL,
   index = NULL,
   quantity = NULL,
-  group = NULL
+  group = NULL,
+  slot = NULL
 )
 ```
 
@@ -75,6 +76,16 @@ parameter_values(
 
   Partition group; `NULL` matches any.
 
+- slot:
+
+  Selectivity slot names of the version's form (e.g. `"peak"`,
+  `c("peak", "plateau_fraction")`; case-sensitive, no duplicates),
+  instead of `index`. Values given with several names are matched to the
+  names in the order given. A name must exist in the form of every
+  matched version. The values are in the slot's natural unit (a length
+  in `length_units`, an age in years, a width, a shape or a
+  probability); see `dev/CONFIG-SPEC.md` section 5.12a.
+
 ## Value
 
 The configuration.
@@ -113,12 +124,12 @@ dat <- opal_data(
                        year = 2001:2003, value = c(1.2, 1, 0.9),
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
-#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5)
 cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
-#>     parameter  version index init lower upper estimate
-#> 1 selectivity longline     1    0    -7     7     TRUE
-#> 2 selectivity longline     2    0    -7     7     TRUE
+#>      parameter       version index init lower upper estimate
+#> 1 catchability longline_cpue     1  0.5  0.01     5     TRUE
+#> 2  index_creep          <NA>     1  0.0  -Inf   Inf    FALSE
 ```

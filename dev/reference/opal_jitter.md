@@ -103,6 +103,7 @@ Other assessment workflow:
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md),
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
 [`opal_example_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_example_inputs.md),
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md),
 [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_fit.md),
@@ -131,7 +132,7 @@ starts$jitter_1[["log_B0"]] - starts$start[["log_B0"]]
 #> [1] -0.2344913
 # \donttest{
 fit <- opal_fit(assessment, start = starts["jitter_1"])
-#> All parameters are estimable
+#> Warning: NA/NaN function evaluation
 #> Warning: The fit check failed; results are retained.
 fit$fit$diagnostics$optimisation$start$label
 #> [1] "jitter_1"

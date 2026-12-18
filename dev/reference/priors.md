@@ -20,7 +20,8 @@ priors(
   lambda = 1,
   index = NULL,
   quantity = NULL,
-  group = NULL
+  group = NULL,
+  slot = NULL
 )
 ```
 
@@ -44,7 +45,11 @@ priors(
 
 - prior:
 
-  `"none"`, `"normal"`, `"lognormal"`, `"student"` or `"beta"`.
+  `"none"`, `"normal"`, `"lognormal"`, `"logitnormal"` (a probability on
+  its logit scale: `par1` in (0, 1), `par2` the SD on the logit scale),
+  `"student"` or `"beta"`. Selectivity takes `"normal"` (locations),
+  `"lognormal"` (widths, offsets, shapes) and `"logitnormal"`
+  (probabilities); Student and beta are reserved for it.
 
 - par1, par2:
 
@@ -67,6 +72,16 @@ priors(
 - group:
 
   Partition group; `NULL` matches any.
+
+- slot:
+
+  Selectivity slot names of the version's form (e.g. `"peak"`,
+  `c("peak", "plateau_fraction")`; case-sensitive, no duplicates),
+  instead of `index`. Values given with several names are matched to the
+  names in the order given. A name must exist in the form of every
+  matched version. The values are in the slot's natural unit (a length
+  in `length_units`, an age in years, a width, a shape or a
+  probability); see `dev/CONFIG-SPEC.md` section 5.12a.
 
 ## Value
 
@@ -113,12 +128,12 @@ dat <- opal_data(
                        year = 2001:2003, value = c(1.2, 1, 0.9),
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
-#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 # opal 0.2.0's default prior on q: normal on log(q), SD 1.5, centred on
 # the start value.
 cfg <- priors(cfg, "catchability", prior = "lognormal", par1 = "init", par2 = 1.5)
 cfg$parameters[1, c("parameter", "init", "prior", "prior_par1", "prior_par2")]
-#>     parameter init  prior prior_par1 prior_par2
-#> 1 selectivity    0 normal          0          2
+#>      parameter     init     prior prior_par1 prior_par2
+#> 1 catchability 1.025986 lognormal   1.025986        1.5
 ```

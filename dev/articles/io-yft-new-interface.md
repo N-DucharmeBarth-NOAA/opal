@@ -167,7 +167,7 @@ cfg1 <- opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biolog
 #> Compositions: Dirichlet-multinomial for 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2', 'fishing_ll_3', 'fishing_ll_4', 'fishing_other_1', 'fishing_other_4', 'fishing_bb_1' and 6 more, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
 #> Defaults from the biological inputs: n_age 31 (age classes to 7.75 years, where 1% of an unfished cohort survives M = 0.6); fecundity as weight at length (spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
 #> Defaults derived from the data: catchability llcpue 42280 (the geometric mean of the index; bounds 0.001 to 10 times it); selectivity of 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2' and 11 more from their compositions (50% at the lengths where the pooled composition is half its mode, full at the mode); selectivity of 'fishing_trol_2', without compositions of its own, from the compositions of all fleets; B0 15010000 (the spawning output of an unfished population of 20 times the largest annual catch, 852200 t in 2014, a multiple calibrated on the bundled models; catch in numbers weighed at the unfished mean weight).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2, growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 cfg1
 #> <opal_config>
 #> Calendar: model years 1952-2015, 4 steps per year (dt = 0.25), 256 steps
@@ -235,6 +235,25 @@ summary(cfg1)
 #>                             <NA>               <NA>
 #>  lambda 1, dirichlet_multinomial               <NA>
 #>  lambda 1, dirichlet_multinomial               <NA>
+#> 
+#> Selectivity (natural units; * estimated)
+#>   fishing_gi_1 (logistic; fishing_gi_1): l50 65.61 cm* [normal 65.61 +- 114 cm], l95_minus_l50 6.891 cm* [lognormal 6.891 x/ 7.389]; L95 72.5 cm
+#>   fishing_gi_4 (logistic; fishing_gi_4): l50 57.04 cm* [normal 57.04 +- 114 cm], l95_minus_l50 10.46 cm* [lognormal 10.46 x/ 7.389]; L95 67.5 cm
+#>   fishing_hd_1 (logistic; fishing_hd_1): l50 56.38 cm* [normal 56.38 +- 114 cm], l95_minus_l50 11.12 cm* [lognormal 11.12 x/ 7.389]; L95 67.5 cm
+#>   fishing_ll_1 (logistic; fishing_ll_1): l50 52.85 cm* [normal 52.85 +- 114 cm], l95_minus_l50 79.65 cm* [lognormal 79.65 x/ 7.389]; L95 132.5 cm
+#>   fishing_ll_2 (logistic; fishing_ll_2): l50 98.79 cm* [normal 98.79 +- 114 cm], l95_minus_l50 33.71 cm* [lognormal 33.71 x/ 7.389]; L95 132.5 cm
+#>   fishing_ll_3 (logistic; fishing_ll_3): l50 84.25 cm* [normal 84.25 +- 114 cm], l95_minus_l50 8.255 cm* [lognormal 8.255 x/ 7.389]; L95 92.5 cm
+#>   fishing_ll_4 (logistic; fishing_ll_4): l50 78.16 cm* [normal 78.16 +- 114 cm], l95_minus_l50 39.34 cm* [lognormal 39.34 x/ 7.389]; L95 117.5 cm
+#>   fishing_other_1 (logistic; fishing_other_1): l50 50 cm* [normal 50 +- 114 cm], l95_minus_l50 12.5 cm* [lognormal 12.5 x/ 7.389]; L95 62.5 cm
+#>   fishing_other_4 (logistic; fishing_other_4): l50 46.8 cm* [normal 46.8 +- 114 cm], l95_minus_l50 10.7 cm* [lognormal 10.7 x/ 7.389]; L95 57.5 cm
+#>   fishing_bb_1 (logistic; fishing_bb_1): l50 44.08 cm* [normal 44.08 +- 114 cm], l95_minus_l50 8.423 cm* [lognormal 8.423 x/ 7.389]; L95 52.5 cm
+#>   fishing_ps_1 (logistic; fishing_ps_1): l50 52.3 cm* [normal 52.3 +- 114 cm], l95_minus_l50 15.2 cm* [lognormal 15.2 x/ 7.389]; L95 67.5 cm
+#>   fishing_ps_2 (logistic; fishing_ps_2): l50 51.7 cm* [normal 51.7 +- 114 cm], l95_minus_l50 10.8 cm* [lognormal 10.8 x/ 7.389]; L95 62.5 cm
+#>   fishing_ps_4 (logistic; fishing_ps_4): l50 52.14 cm* [normal 52.14 +- 114 cm], l95_minus_l50 10.36 cm* [lognormal 10.36 x/ 7.389]; L95 62.5 cm
+#>   fishing_trol_1 (logistic; fishing_trol_1): l50 47.5 cm* [normal 47.5 +- 114 cm], l95_minus_l50 5 cm* [lognormal 5 x/ 7.389]; L95 52.5 cm
+#>   fishing_trol_2 (logistic; fishing_trol_2): l50 50 cm* [normal 50 +- 114 cm], l95_minus_l50 12.5 cm* [lognormal 12.5 x/ 7.389]; L95 62.5 cm
+#>   fishing_trol_4 (logistic; fishing_trol_4): l50 50.16 cm* [normal 50.16 +- 114 cm], l95_minus_l50 12.34 cm* [lognormal 12.34 x/ 7.389]; L95 62.5 cm
+#>   llcpue (logistic; llcpue): l50 51.64 cm* [normal 51.64 +- 114 cm], l95_minus_l50 65.86 cm* [lognormal 65.86 x/ 7.389]; L95 117.5 cm
 #> 
 #> Indices
 #>   index  fleet catchability versions          likelihood
@@ -565,27 +584,45 @@ normal) curves for most fisheries.
 takes a vector of fleets; three longline fisheries and one purse seine
 fishery, which catch mostly large fish and whose catch shows no decline
 at the largest lengths, keep the logistic default. The parameters are
-numbered slots on the estimation scale (slot 1 the peak, 2 the plateau
-width, 3 the ascending width, 4 the descending width, 5 and 6 the end
-levels), so fixing one is written by number. The length data of
-`fishing_other_4` do not inform its descending width, so slot 4 is fixed
-at its starting value (the default would estimate it):
+named slots in the units of the fishery (centimetres, a proportion, a
+shape): the double normal’s `peak` (cm), `plateau_fraction`,
+`ascending_width` and `descending_width` (cm; a half-width of the
+descending limb, measured from the end of the plateau) and the end
+levels `start` and `end` (rows 1 to 6 of the table, in that order), so a
+slot is chosen by name with `slot =`. The length data of
+`fishing_other_4` do not inform its descending width, so that slot is
+fixed at its starting value (the default would estimate it):
 
 ``` r
 
 asymptotic <- c("fishing_ll_1", "fishing_ll_2", "fishing_ll_4", "fishing_ps_4")
 cfg_r <- form(cfg_r, "selectivity_length", setdiff(fisheries, asymptotic),
               form = "double_normal")
-cfg_r <- parameter_values(cfg_r, "selectivity", version = "fishing_other_4", index = 4,
-                          estimate = FALSE)
+cfg_r <- parameter_values(cfg_r, "selectivity", version = "fishing_other_4",
+                          slot = "descending_width", estimate = FALSE)
 subset(cfg_r$parameters, parameter == "selectivity" & version == "fishing_other_4" &
          index <= 4)[, c("version", "index", "init", "estimate")]
-#>             version index      init estimate
-#> 201 fishing_other_4     1 -0.877058     TRUE
-#> 202 fishing_other_4     2 -4.000000     TRUE
-#> 203 fishing_other_4     3 -2.978837     TRUE
-#> 204 fishing_other_4     4 -4.140076    FALSE
+#>             version index        init estimate
+#> 201 fishing_other_4     1 57.50000000     TRUE
+#> 202 fishing_other_4     2  0.01798621     TRUE
+#> 203 fishing_other_4     3 10.70306464     TRUE
+#> 204 fishing_other_4     4  5.98891876    FALSE
+summary(cfg_r)$selectivity[summary(cfg_r)$selectivity$version == "fishing_other_4",
+                           c("version", "form", "slots", "derived")]
+#>           version          form
+#> 9 fishing_other_4 double_normal
+#>                                                                                                                                                                                                                                                                                                                     slots
+#> 9 peak 57.5 cm* [normal 57.5 +- 114 cm], plateau_fraction 0.01799* [logitnormal 0.01799 +- 2 (logit)], ascending_width 10.7 cm* [lognormal 10.7 x/ 2.718], descending_width 5.989 cm [lognormal 5.989 x/ 2.718], start 0.0001234 [logitnormal 0.0001234 +- 2 (logit)], end 0.0001234 [logitnormal 0.0001234 +- 2 (logit)]
+#>          derived
+#> 9 peak2 64.98 cm
 ```
+
+The values are in centimetres, so a prior is too: the default prior on a
+location such as `peak` is normal with a standard deviation of twice the
+standard deviation of the length grid (114 cm here), centred on the
+starting value, which is nearly flat. It keeps opal 0.2.0’s objective;
+choose a narrower one with `priors(slot = "peak", ...)` if the
+compositions are not enough, until the default priors are revisited.
 
 The three troll fisheries have one selectivity in SS3 (its pattern 15, a
 mirror).
@@ -805,7 +842,7 @@ cfg_pope <- opal_config(io_yft_obs, dt = 0.25, catch_method = "pope", biology = 
 #> Compositions: Dirichlet-multinomial for 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2', 'fishing_ll_3', 'fishing_ll_4', 'fishing_other_1', 'fishing_other_4', 'fishing_bb_1' and 6 more, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
 #> Defaults from the biological inputs: n_age 31 (age classes to 7.75 years, where 1% of an unfished cohort survives M = 0.6); fecundity as weight at length (spawning output is mature biomass); sex ratio 1 at every age (all spawning output counted).
 #> Defaults derived from the data: catchability llcpue 42280 (the geometric mean of the index; bounds 0.001 to 10 times it); selectivity of 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1', 'fishing_ll_2' and 11 more from their compositions (50% at the lengths where the pooled composition is half its mode, full at the mode); selectivity of 'fishing_trol_2', without compositions of its own, from the compositions of all fleets; B0 15010000 (the spawning output of an unfished population of 20 times the largest annual catch, 852200 t in 2014, a multiple calibrated on the bundled models; catch in numbers weighed at the unfished mean weight).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2, growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): B0 lognormal SD 1 (of the log), catchability lognormal SD 1.5 (of the log), selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities), growth_L1 lognormal SD 0.1 (of the log), growth_L2 lognormal SD 0.2 (of the log), growth_k lognormal SD 0.3 (of the log), growth_cv_1 lognormal SD 0.3 (of the log), growth_cv_2 lognormal SD 0.3 (of the log), length_comp_theta lognormal SD 2 (of the log). Change them with priors().
 tryCatch(opal_setup(cfg_pope), error = function(e) cat(conditionMessage(e), "\n"))
 #> 1114 length samples of 'fishing_bb_1', 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1' and 10 more have bin edges off the model grid (width 5 cm from 10) and are rebinned by fractional overlap, uniform within a model bin (first: length bins of 'fishing_bb_1' in year 1983, season 1); largest share of a model bin split off: 0.4. 2 distinct bin mappings in all. Set composition_require_aligned = TRUE to make this an error.
 #> catch_method "pope" is not available on this engine until stage 6 (Pope's approximation with data-driven pulses); the configuration is kept and will run then.

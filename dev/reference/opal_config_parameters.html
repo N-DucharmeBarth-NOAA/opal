@@ -79,20 +79,27 @@ quantity without versions, such as <code>length_comp_theta</code> or <code>index
 (the partition group, <code>"all"</code> unless the population is split by sex or
 area) and <code>index</code> (the element: age class, length bin, step, or slot).
 The other columns are <code>init</code> (the value), <code>transform</code> (the scale the
-parameter is estimated on, <code>"log"</code> or <code>"none"</code>, fixed per parameter in
-this version), <code>lower</code> and <code>upper</code> (bounds), <code>estimate</code> (<code>TRUE</code> to
+parameter is estimated on, <code>"log"</code>, <code>"logit"</code> or <code>"none"</code>, fixed per parameter
+in this version, and per slot for selectivity), <code>lower</code> and <code>upper</code> (bounds), <code>estimate</code> (<code>TRUE</code> to
 estimate), <code>share</code> (elements with the same <code>share</code> label within a
 parameter are estimated as one), <code>phase</code> (the first estimation phase in
 which the element is free; <code>NA</code> is phase 1), <code>random</code> (integrated out as a
-random effect), <code>prior</code> (<code>"none"</code>, <code>"normal"</code>, <code>"lognormal"</code>, <code>"student"</code>
-or <code>"beta"</code>), <code>prior_par1</code> and <code>prior_par2</code> (normal: mean and SD;
-lognormal: median and SD of the log; student: location and scale, 3
-degrees of freedom; beta: mean and precision) and <code>prior_lambda</code> (the
+random effect), <code>prior</code> (<code>"none"</code>, <code>"normal"</code>, <code>"lognormal"</code>,
+<code>"logitnormal"</code>, <code>"student"</code> or <code>"beta"</code>), <code>prior_par1</code> and <code>prior_par2</code>
+(normal: mean and SD; lognormal: median and SD of the log; logitnormal:
+centre as a probability and SD on the logit scale; student: location and
+scale, 3 degrees of freedom; beta: mean and precision) and <code>prior_lambda</code> (the
 weight of the prior), and <code>origin</code> (who wrote the row: <code>"default"</code>,
 <code>"data"</code>, <code>"preset"</code> or <code>"user"</code>; informational, as in <code>cfg$timing</code>).</p>
 <p><strong>Units.</strong> Natural mortality, growth rates and initial fishing mortality
 are annual; reference ages are in years; catchability is relative to the
 index's centred prediction; recruitment deviations are on the log scale.
+<strong>Selectivity</strong> is in the natural unit of each named slot of its form (a
+length in <code>length_units</code> or an age in years for <code>l50</code>, <code>peak</code> and the
+widths, a proportion for <code>plateau_fraction</code>, <code>start</code> and <code>end</code>, a shape),
+independent of the length grid; <code><a href="opal_setup.html">opal_setup()</a></code> converts it to the engine's
+slots (CONFIG-SPEC section 5.12a). Choose a slot with <code>slot =</code> in
+<code><a href="parameter_values.html">parameter_values()</a></code> and <code><a href="priors.html">priors()</a></code>.
 A log-transformed parameter takes a <code>"lognormal"</code> prior on its value
 (a normal prior on the estimation scale).</p>
 <p><strong>Defaults.</strong> <code><a href="opal_config.html">opal_config()</a></code> writes, from the data:</p><ul><li><p>for each index series, <code>catchability</code> (estimated, with the index name
@@ -139,7 +146,10 @@ scaled by it. Rows set this way have origin <code>"data"</code>.</p>
 <p><strong>Default priors.</strong> Under the default preset, opal 0.2.0's prior types
 and SDs (<code><a href="get_priors.html">get_priors()</a></code>), centred on the starting values (0.2.0 centres
 selectivity on 0): <code>B0</code> lognormal with SD 1
-(of the log), <code>catchability</code> lognormal 1.5, <code>selectivity</code> normal 2,
+(of the log), <code>catchability</code> lognormal 1.5, <code>selectivity</code> the same prior
+on each slot's estimation scale, in natural units (a location: normal, SD
+twice the grid's SD; a width, offset or shape: lognormal, SD 2 of the log, 1
+for the double normal's widths; a probability: logit-normal, SD 2),
 growth lognormal (<code>growth_L1</code> 0.1, <code>growth_L2</code> 0.2, <code>growth_k</code> 0.3, ...),
 composition dispersion (<code>length_comp_theta</code>, <code>weight_comp_theta</code>)
 lognormal 2. A <code>B0</code> the catch rule cannot derive (no positive catch)
@@ -170,44 +180,32 @@ bounds, estimation, phases), <code><a href="priors.html">priors()</a></code>, <c
 <span class="r-in"><span>                       year <span class="op">=</span> <span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>, value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1.2</span>, <span class="fl">1</span>, <span class="fl">0.9</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                       sd_log <span class="op">=</span> <span class="fl">0.2</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">dat</span>, dt <span class="op">=</span> <span class="fl">1</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().</span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"quantity"</span>, <span class="st">"parameter"</span>, <span class="st">"version"</span>, <span class="st">"index"</span>, <span class="st">"init"</span>,</span></span>
 <span class="r-in"><span>                   <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"estimate"</span><span class="op">)</span><span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 quantity                   parameter       version index</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     selectivity_length                 selectivity      longline     1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2     selectivity_length                 selectivity      longline     2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3     selectivity_length                 selectivity      longline     3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4     selectivity_length                 selectivity      longline     4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5     selectivity_length                 selectivity      longline     5</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6     selectivity_length                 selectivity      longline     6</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7           catchability                catchability longline_cpue     1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8      index_observation                 index_creep          &lt;NA&gt;     1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9      index_observation              index_extra_sd          &lt;NA&gt;     1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10     index_observation        index_hyperstability          &lt;NA&gt;     1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11 recruitment_deviation       recruitment_deviation          &lt;NA&gt;     1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12 recruitment_deviation       recruitment_deviation          &lt;NA&gt;     2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13 recruitment_deviation       recruitment_deviation          &lt;NA&gt;     3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14 recruitment_deviation recruitment_bias_adjustment          &lt;NA&gt;     1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15 recruitment_deviation recruitment_bias_adjustment          &lt;NA&gt;     2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16 recruitment_deviation recruitment_bias_adjustment          &lt;NA&gt;     3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           catchability                catchability longline_cpue     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      index_observation                 index_creep          &lt;NA&gt;     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3      index_observation              index_extra_sd          &lt;NA&gt;     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4      index_observation        index_hyperstability          &lt;NA&gt;     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5  recruitment_deviation       recruitment_deviation          &lt;NA&gt;     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6  recruitment_deviation       recruitment_deviation          &lt;NA&gt;     2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7  recruitment_deviation       recruitment_deviation          &lt;NA&gt;     3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8  recruitment_deviation recruitment_bias_adjustment          &lt;NA&gt;     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9  recruitment_deviation recruitment_bias_adjustment          &lt;NA&gt;     2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10 recruitment_deviation recruitment_bias_adjustment          &lt;NA&gt;     3</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        init        lower    upper estimate</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  0.000000 -7.000000000  7.00000     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2  0.000000 -7.000000000  7.00000     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3  0.000000 -7.000000000  7.00000    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4  0.000000 -7.000000000  7.00000    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5  0.000000 -7.000000000  7.00000    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  0.000000 -7.000000000  7.00000    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7  1.025986  0.001025986 10.25986     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8  0.000000         -Inf      Inf    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9  0.000000  0.000000000      Inf    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10 1.000000  0.000000000      Inf    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11 0.000000 -5.000000000  5.00000     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12 0.000000 -5.000000000  5.00000     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13 0.000000 -5.000000000  5.00000     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14 1.000000         -Inf      Inf    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15 1.000000         -Inf      Inf    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16 1.000000         -Inf      Inf    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  1.025986  0.001025986 10.25986     TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2  0.000000         -Inf      Inf    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3  0.000000  0.000000000      Inf    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4  1.000000  0.000000000      Inf    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5  0.000000 -5.000000000  5.00000     TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6  0.000000 -5.000000000  5.00000     TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7  0.000000 -5.000000000  5.00000     TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8  1.000000         -Inf      Inf    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9  1.000000         -Inf      Inf    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10 1.000000         -Inf      Inf    FALSE</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

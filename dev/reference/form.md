@@ -59,17 +59,31 @@ The configuration.
   defaults:
 
   - selectivity (`selectivity_length`, `selectivity_age`):
-    `selectivity`, `index` 1-6 (the engine's slots), `init` 0 (double
-    normal: slots 5-6 at -9, with bounds -10 to 7 so the start is
-    inside), estimated: logistic slots 1-2, double normal 1-4, double
-    Richards 1, 2, 4 and 5; `"fixed"` (values given): one
-    `selectivity_at_age` row per age class (setting `n_age`), or one
-    `selectivity_at_length` row per model length bin (the length grid),
-    `init` 1, fixed, when that setting exists; `"none"`: no rows. A form
-    other than `"none"` also sets the other selectivity component to
-    `"none"` (when it is active), and removes its rows, for the target
-    and every fleet sharing the changed version (stage 1a runs one
-    component per fleet; the same rule applies after
+    `selectivity`, `index` 1-6 (the slots of the form, by name: `slot =`
+    of
+    [`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
+    and
+    [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md)),
+    with `init`, `lower`, `upper` and the prior in the natural unit of
+    each slot (a length in `length_units`, an age in years, a width, a
+    shape or a probability; CONFIG-SPEC section 5.12a), which
+    [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+    converts to the engine's slots. The starts are opal 0.2.0's,
+    expressed in natural units (the double normal's `start` and `end` at
+    0.000123). Estimated: logistic `l50` and `l95_minus_l50`; double
+    normal `peak`, `plateau_fraction` and the two widths; double
+    Richards `ascending_l50`, `ascending_l95_minus_l50`,
+    `descending_offset` and `descending_l05_minus_l50`. Without a length
+    grid (`opal_config(length_bins = )`) or, for age selectivity,
+    without `n_age` (`biology(n_age = )`), no rows are written, with a
+    message. `"fixed"` (values given): one `selectivity_at_age` row per
+    age class (setting `n_age`), or one `selectivity_at_length` row per
+    model length bin (the length grid), `init` 1, fixed, when that
+    setting exists; `"none"`: no rows. A form other than `"none"` also
+    sets the other selectivity component to `"none"` (when it is
+    active), and removes its rows, for the target and every fleet
+    sharing the changed version (stage 1a runs one component per fleet;
+    the same rule applies after
     [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)
     with
     [`by_mirror()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)).
@@ -154,9 +168,11 @@ dat <- opal_data(
                      year = rep(2001:2003, 2),
                      value = c(120, 135, 110, 50, 60, 55), units = "t"))
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: no selectivity rows for 'longline' and 'purse_seine' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
 cfg <- form(cfg, "selectivity_length", "longline", "double_normal")
+#> form(): selectivity version 'longline' needs the length bins to convert natural units; give them with opal_config(length_bins = ).
 cfg <- form(cfg, "selectivity_age", "purse_seine", "logistic")
+#> form(): selectivity version 'purse_seine' needs the age classes to convert natural units; give them with biology(n_age = ).
 cfg$versions[1:4, ]
 #>             quantity     version          form basis deviation effect  origin
 #> 1 selectivity_length    longline double_normal  <NA>      none  fixed    user
@@ -165,17 +181,6 @@ cfg$versions[1:4, ]
 #> 4    selectivity_age purse_seine      logistic  <NA>      none  fixed    user
 cfg$parameters[cfg$parameters$parameter == "selectivity",
                c("quantity", "version", "index", "init", "estimate")]
-#>              quantity     version index init estimate
-#> 1  selectivity_length    longline     1    0     TRUE
-#> 2  selectivity_length    longline     2    0     TRUE
-#> 3  selectivity_length    longline     3    0     TRUE
-#> 4  selectivity_length    longline     4    0     TRUE
-#> 5  selectivity_length    longline     5   -9    FALSE
-#> 6  selectivity_length    longline     6   -9    FALSE
-#> 13    selectivity_age purse_seine     1    0     TRUE
-#> 14    selectivity_age purse_seine     2    0     TRUE
-#> 15    selectivity_age purse_seine     3    0    FALSE
-#> 16    selectivity_age purse_seine     4    0    FALSE
-#> 17    selectivity_age purse_seine     5    0    FALSE
-#> 18    selectivity_age purse_seine     6    0    FALSE
+#> [1] quantity version  index    init     estimate
+#> <0 rows> (or 0-length row.names)
 ```

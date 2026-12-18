@@ -132,7 +132,7 @@ in opal 0.2.0; later stages default to the data's own times.
 (`"cm"`), `mass_units` (`"kg"`) and `count_units` (`"1000s"`), so the
 model's biomass is in tonnes. Observations in other named units are
 converted to these when the model is set up. `config_format` records the
-format of the tables (1 in this version; read-only): a configuration
+format of the tables (2 in this version; read-only): a configuration
 saved now can be told apart from, and upgraded to, a later format.
 
 **Catch method.** `"harvest_rate"` (opal 0.2.0's method), `"pope"` and
@@ -216,15 +216,15 @@ dat <- opal_data(
                        sd_log = 0.2))
 cfg <- opal_config(dat, dt = 0.25, catch_method = "harvest_rate")
 #> Catch of 'longline' is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this.
-#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it).
-#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log), selectivity normal SD 2. Change them with priors().
+#> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 cfg
 #> <opal_config>
 #> Calendar: model years 2001-2003, 4 steps per year (dt = 0.25), 12 steps
 #> Catch method: harvest_rate
 #> Model units: lengths cm, masses kg, numbers 1000s (biomass t)
 #> Data: 1 fleet, 3 catch rows, 1 index series, 0 composition rows
-#> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 34, likelihood 5, outputs 6, phases 0 
+#> Tables (rows): calendar 12, settings 22, partitions 1, partition_groups 1, timing 17, versions 4, version_map 4, recruitment 1, spawning 1, parameters 28, likelihood 5, outputs 6, phases 0 
 cfg$calendar[1:5, ]
 #>   step year step_in_year t_start   dt
 #> 1    1 2001            1 2001.00 0.25

@@ -111,9 +111,19 @@ several versions (blocks, seasons) or shares one with other targets
 without versions gets version <code>"base"</code> and its <code>version_map</code> row.</p></li>
 <li><p><code>parameters</code>: the rows of those versions are replaced by the form's
 defaults:</p><ul><li><p>selectivity (<code>selectivity_length</code>, <code>selectivity_age</code>): <code>selectivity</code>,
-<code>index</code> 1-6 (the engine's slots), <code>init</code> 0 (double normal: slots 5-6
-at -9, with bounds -10 to 7 so the start is inside), estimated: logistic slots 1-2, double normal 1-4, double
-Richards 1, 2, 4 and 5; <code>"fixed"</code> (values given): one
+<code>index</code> 1-6 (the slots of the form, by name: <code>slot =</code> of
+<code><a href="parameter_values.html">parameter_values()</a></code> and <code><a href="priors.html">priors()</a></code>), with <code>init</code>, <code>lower</code>, <code>upper</code> and
+the prior in the natural unit of each slot (a length in <code>length_units</code>,
+an age in years, a width, a shape or a probability; CONFIG-SPEC section
+5.12a), which <code><a href="opal_setup.html">opal_setup()</a></code> converts to the engine's slots. The
+starts are opal 0.2.0's, expressed in natural units (the double
+normal's <code>start</code> and <code>end</code> at 0.000123). Estimated: logistic <code>l50</code> and
+<code>l95_minus_l50</code>; double normal <code>peak</code>, <code>plateau_fraction</code> and the two
+widths; double Richards <code>ascending_l50</code>, <code>ascending_l95_minus_l50</code>,
+<code>descending_offset</code> and <code>descending_l05_minus_l50</code>. Without a length grid
+(<code>opal_config(length_bins = )</code>) or, for age selectivity, without <code>n_age</code>
+(<code>biology(n_age = )</code>), no rows are written, with a message.
+<code>"fixed"</code> (values given): one
 <code>selectivity_at_age</code> row per age class (setting <code>n_age</code>), or one
 <code>selectivity_at_length</code> row per model length bin (the length grid),
 <code>init</code> 1, fixed, when that setting exists; <code>"none"</code>: no rows. A form other than <code>"none"</code>
@@ -189,9 +199,11 @@ adds them.</p>
 <span class="r-in"><span>                     year <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>, <span class="fl">2</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                     value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">135</span>, <span class="fl">110</span>, <span class="fl">50</span>, <span class="fl">60</span>, <span class="fl">55</span><span class="op">)</span>, units <span class="op">=</span> <span class="st">"t"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">dat</span>, dt <span class="op">=</span> <span class="fl">1</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: no selectivity rows for 'longline' and 'purse_seine' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">form</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"selectivity_length"</span>, <span class="st">"longline"</span>, <span class="st">"double_normal"</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> form(): selectivity version 'longline' needs the length bins to convert natural units; give them with opal_config(length_bins = ).</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">form</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"selectivity_age"</span>, <span class="st">"purse_seine"</span>, <span class="st">"logistic"</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> form(): selectivity version 'purse_seine' needs the age classes to convert natural units; give them with biology(n_age = ).</span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">versions</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             quantity     version          form basis deviation effect  origin</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 selectivity_length    longline double_normal  &lt;NA&gt;      none  fixed    user</span>
@@ -200,19 +212,8 @@ adds them.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4    selectivity_age purse_seine      logistic  &lt;NA&gt;      none  fixed    user</span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">parameter</span> <span class="op">==</span> <span class="st">"selectivity"</span>,</span></span>
 <span class="r-in"><span>               <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"quantity"</span>, <span class="st">"version"</span>, <span class="st">"index"</span>, <span class="st">"init"</span>, <span class="st">"estimate"</span><span class="op">)</span><span class="op">]</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>              quantity     version index init estimate</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  selectivity_length    longline     1    0     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2  selectivity_length    longline     2    0     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3  selectivity_length    longline     3    0     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4  selectivity_length    longline     4    0     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5  selectivity_length    longline     5   -9    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  selectivity_length    longline     6   -9    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13    selectivity_age purse_seine     1    0     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14    selectivity_age purse_seine     2    0     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15    selectivity_age purse_seine     3    0    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16    selectivity_age purse_seine     4    0    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17    selectivity_age purse_seine     5    0    FALSE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18    selectivity_age purse_seine     6    0    FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] quantity version  index    init     estimate</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
