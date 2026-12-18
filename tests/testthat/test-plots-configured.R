@@ -1,0 +1,119 @@
+# Plots of configured models (#342): calendar time, seasons and names.
+
+plots_configured_obj <- function() {
+  if (is.null(.opal_test_cache$plots_configured)) {
+    years <- 2001:2006
+    yr <- rep(years, each = 4)
+    q <- rep(1:4, length(years))
+    bio <- biology(natural_mortality = 0.4, growth = c(L1 = 45, L2 = 150, k = 0.3, A1 = 1, A2 = 10),
+                   growth_cv = c(0.15, 0.08), maturity = c(length_50 = 100, length_95 = 120),
+                   length_weight = c(a = 2e-5, b = 3), steepness = 0.8, n_age = 12)
+    d <- opal_data(
+      fleets = data.frame(fleet = c("longline", "survey"), type = c("fishery", "survey"),
+                          units = c("t", NA)),
+      catch = data.frame(fleet = "longline", year = yr, season = q, value = 1000, units = "t"),
+      indices = data.frame(index = "ll_cpue", fleet = "longline", year = yr, season = q,
+                           value = 1 + 0.2 * (q - 2.5), sd_log = 0.2),
+      seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10)))
+    cfg <- suppressMessages(opal_config(d, dt = 0.25, catch_method = "harvest_rate", biology = bio))
+    setup <- suppressWarnings(suppressMessages(opal_setup(cfg)))
+    .opal_test_cache$plots_configured <- opal_obj(setup)
+  }
+  .opal_test_cache$plots_configured
+}
+
+test_that("a configured object keeps the tables that name its steps, fleets and indices", {
+  x <- plots_configured_obj()
+  meta <- .opal_plot_meta(x)
+  expect_equal(meta$fleets, c("longline", "survey"))
+  expect_equal(meta$indices$label, "ll_cpue")
+  expect_equal(meta$per_year, 4L)
+  expect_equal(meta$slots[c(1, 4)], c("Season 1 (Jan-Mar)", "Season 4 (Oct-Dec)"))
+  expect_equal(.opal_plot_time(meta)[1:5], c(2001, 2001.25, 2001.5, 2001.75, 2002))
+  expect_equal(length(.opal_plot_time(meta, nrow(meta$calendar) + 1L)), nrow(meta$calendar) + 1L)
+  # Not part of the model identity: the object still validates.
+  expect_silent(validate_opal_obj(x))
+})
+
+test_that("the plot tables survive opal_save() and opal_read()", {
+  x <- plots_configured_obj()
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file))
+  suppressMessages(opal_save(x, file))
+  y <- suppressMessages(opal_read(file))
+  expect_identical(.opal_plot_meta(y), .opal_plot_meta(x))
+})
+
+test_that("spawning biomass and recruitment are drawn in calendar time", {
+  x <- plots_configured_obj()
+  p <- plot_biomass_spawning(x)
+  expect_equal(range(p$data$year), c(2001, 2007))
+  expect_equal(nrow(p$data), 25L)
+  expect_equal(p$data$year[1:3], c(2001, 2001.25, 2001.5))
+  r <- plot_recruitment(x)
+  expect_equal(range(r$data$year), c(2001, 2007))
+  # Overlaying two models keeps the labels.
+  p2 <- plot_biomass_spawning(list(x, x), labels = c("a", "b"))
+  expect_equal(levels(p2$data$Model), c("a", "b"))
+  expect_equal(range(p2$data$year), c(2001, 2007))
+})
+
+test_that("plot_cpue has one named panel per season, with the line within each", {
+  x <- plots_configured_obj()
+  p <- plot_cpue(x)
+  expect_equal(levels(p$data$panel), sprintf("ll_cpue | Season %d (%s)", 1:4,
+                                             c("Jan-Mar", "Apr-Jun", "Jul-Sep", "Oct-Dec")))
+  expect_equal(range(p$data$time), c(2001, 2006.75))
+  # Each panel has one observation a year, at that season's time.
+  per_panel <- split(p$data$time, p$data$panel)
+  expect_equal(lengths(per_panel, use.names = FALSE), rep(6L, 4))
+  expect_equal(per_panel[[2]], 2001:2006 + 0.25)
+  expect_true(all(vapply(per_panel, function(t) !is.unsorted(t), logical(1))))
+  expect_s3_class(p$facet, "FacetWrap")
+  expect_equal(names(p$facet$params$facets), "panel")
+  line <- p$layers[[3]]
+  expect_equal(rlang::as_label(line$mapping$group), "panel")
+})
+
+test_that("catch, harvest rate and initial numbers use names and calendar time", {
+  x <- plots_configured_obj()
+  p <- suppressMessages(plot_catch(x))
+  expect_equal(levels(p$data$fishery)[1], "longline (weight units)")
+  expect_equal(range(p$data$year), c(2001, 2006.75))
+  expect_false(any(grepl("Season:", names(p$facet$params$facets))))
+  h <- plot_hrate(x)
+  expect_equal(range(h$data$year), c(2001, 2006.75))
+  expect_equal(h$labels$x, "Age (years)")
+  expect_equal(max(h$data$age), 3)
+  i <- plot_initial_numbers(x)
+  expect_equal(i$labels$x, "Age (years)")
+  expect_equal(max(i$data$age), 3)
+})
+
+test_that("a one-step-a-year configured model has one panel per index", {
+  meta <- .opal_plot_meta(plots_configured_obj())
+  annual <- list(calendar = data.frame(step = 1:3, year = 2001:2003, step_in_year = 1L,
+                                       t_start = 2001:2003, dt = 1),
+                 dt = 1, per_year = 1L, slots = "Season 1 (Jan-Dec)", fleets = "f",
+                 indices = data.frame(index = "i", version = "v", label = "i (v)"))
+  cpue <- data.frame(ts = 1:3, fishery = 1L, index = 1L, value = c(1, 2, 3))
+  p <- .opal_plot_cpue_configured(cpue, list(cpue_pred = c(1, 2, 3), cpue_sigma = rep(.1, 3)), annual)
+  expect_equal(levels(p$data$panel), "i (v)")
+  expect_equal(p$data$time, 2001:2003)
+  expect_true(is.list(meta))
+})
+
+test_that("0.2.0 objects plot as before", {
+  inputs <- opaka_quickstart_inputs()
+  x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  expect_null(.opal_plot_meta(x))
+  d <- x$data
+  p <- plot_biomass_spawning(x)
+  expect_equal(unique(p$data$year), d$first_yr:(d$last_yr + 1))
+  expect_equal(p$labels$x, "Year")
+  r <- plot_recruitment(x)
+  expect_equal(r$data$year, d$first_yr:(d$last_yr + 1))
+  c0 <- suppressWarnings(plot_cpue(x))
+  expect_false("panel" %in% names(c0$data))
+  expect_equal(names(c0$facet$params$facets), c("season", "fishery", "index"))
+})
