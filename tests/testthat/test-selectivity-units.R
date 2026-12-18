@@ -216,3 +216,32 @@ test_that("summary() of a format-1 configuration does not label engine slots as 
   cfg$settings$value[[which(cfg$settings$setting == "config_format")]] <- 1L
   expect_identical(nrow(summary(cfg)$selectivity), 0L)
 })
+
+test_that("opal_estimates() errors when the age classes differ from the fit's (N5)", {
+  ctx <- list(fleets = "a", sel_quantity = "selectivity_age", sel_form = "logistic", n_age = 10L,
+              min_age = 1L)
+  data <- list(n_fishery = 1L, sel_type_f = "logistic", sel_basis_f = 2L, n_age = 10L,
+               age_a = 1:10)
+  fit <- list(data = data)
+  expect_no_error(.opal_estimates_check(list(), ctx, fit))
+  # The same number of classes, starting one class later.
+  fit$data$age_a <- 2:11
+  expect_error(.opal_estimates_check(list(), ctx, fit), class = "opal_estimates_config",
+               regexp = "age classes")
+})
+
+test_that("a fixed l50 with an estimated width past the grid gets the width message (N6)", {
+  quick <- opaka_quickstart_inputs()
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  # l50 is a configuration value (not estimated); only the width is in the fit.
+  cfg <- parameter_values(cfg, "selectivity", version = "fleet_1", slot = "l50",
+                          init = grid$xmax - 5, estimate = FALSE)
+  estimates <- data.frame(label = "fleet_1:l95_minus_l50", version = "fleet_1",
+                          slot = "l95_minus_l50", unit = "cm", estimate = 30, se = 1,
+                          engine_name = "par_sel[1]", stringsAsFactors = FALSE)
+  ctx <- .opal_adapter_context(cfg)
+  expect_message(.opal_estimates_width_guard(cfg, estimates, ctx),
+                 class = "opal_setup_selectivity_implausible_width")
+})
