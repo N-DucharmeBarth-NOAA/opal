@@ -77,6 +77,7 @@ estimation scale); \code{opal_setup()} (#243) rejects other combinations.
 sets \code{prior_par1} and \code{prior_par2} to \code{NA}.
 }
 \examples{
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"),

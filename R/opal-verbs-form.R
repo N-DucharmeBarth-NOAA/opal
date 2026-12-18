@@ -127,6 +127,7 @@
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   fleets = data.frame(fleet = c("longline", "purse_seine"),
 #'                       type = "fishery", units = "t"),

@@ -49,7 +49,11 @@ unequal caps within a component set up only when the other fleets are
 \code{use = FALSE} (\code{opal_setup()} reports the rest).}
 
 \item{distribution}{Index \code{"lognormal"}; compositions \code{"multinomial"},
-\code{"dirichlet"} or \code{"dirichlet_multinomial"}.}
+\code{"dirichlet"} or \code{"dirichlet_multinomial"}, the saturating
+Dirichlet-multinomial (SS3 \verb{CompError 2}: concentration theta x the
+predicted proportions, effective sample size n (1 + theta) / (n + theta),
+at most 1 + theta). The linear form (SS3 \verb{CompError 1}) is reserved as
+\code{"dirichlet_multinomial_linear"} and is not available yet.}
 
 \item{use}{\code{FALSE} leaves the target's data out of the likelihood.}
 
@@ -95,7 +99,8 @@ The row added depends on the preset. Under the default preset it is
 estimated with the default prior (lognormal, median 1, SD 2 of the log:
 opal 0.2.0's normal(0, 2) on log theta), for the Dirichlet and the
 Dirichlet-multinomial alike: the row \code{\link[=opal_config]{opal_config()}} writes for its
-default Dirichlet-multinomial, so \code{weights(distribution = "multinomial")}
+default Dirichlet-multinomial (the saturating form, \code{"dirichlet_multinomial"}),
+so \code{weights(distribution = "multinomial")}
 and back restores the default model. Under the legacy preset it is fixed
 at 1 with no prior, as opal 0.2.0's \code{log_lf_tau} and \code{log_wf_tau} (0 on
 the log scale, fixed by \code{\link[=get_map]{get_map()}}). An existing row (a change between
@@ -135,6 +140,7 @@ On this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_co
 \code{opal_setup()} (#243) rejects unequal values.
 }
 \examples{
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"),

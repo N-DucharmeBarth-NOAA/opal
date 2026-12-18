@@ -111,8 +111,8 @@
 
 # Compositions (default preset) ----------------------------------------------------------
 
-# The Dirichlet-multinomial for every composition row (opal 0.2.0's linear
-# form: concentration theta x the predicted proportions), with one
+# The Dirichlet-multinomial for every composition row (opal 0.2.0's saturating
+# form, SS3 CompError 2: concentration theta x the predicted proportions), with one
 # dispersion row per fleet and composition type, theta 1, estimated (its
 # default prior, 0.2.0's normal(0, 2) on log theta, comes with the others).
 # The data then weigh themselves: a sample of n has effective size

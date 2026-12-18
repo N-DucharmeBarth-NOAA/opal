@@ -59,6 +59,7 @@ spawning event, \code{"per_step"}) runs; other rows are kept and
 \code{opal_setup()} (#243) reports the stage that adds them (stage 7).
 }
 \examples{
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))

@@ -1008,7 +1008,8 @@ on index and scalar rows; `distribution` on scalar rows) are NA.
 **Dirichlet-multinomial by default** (default preset; #246, project lead
 2026-12-15). Under the default preset `opal_config()` then sets every
 composition row's `distribution` to `"dirichlet_multinomial"` (0.2.0's
-linear form: concentration theta x the predicted proportions) and writes,
+saturating form, SS3 CompError 2: concentration theta x the predicted
+proportions) and writes,
 per fleet and composition type, its dispersion row (`length_comp_theta`
 or `weight_comp_theta`, `target` the fleet, `init` 1, estimated, origin
 `"default"`, prior lognormal median 1 SD 2 of the log: 0.2.0's normal(0,
@@ -1043,7 +1044,10 @@ the components `"age_composition"` and `"conditional_age_at_length"` (R10,
 `stage_age_data`), `"discard"` and `"retained_composition"` (R13,
 `stage_retention`), `"initial_catch"` (R12, `stage_initial_state`) and
 `"catch"` (R15, `stage_catch_likelihood`); the distribution
-`"dirichlet_multinomial_saturating"` (SS3 CompError 2, `stage_distribution`).
+`"dirichlet_multinomial_linear"` (SS3 CompError 1, `stage_distribution`: concentration
+n x theta x p, effective n = (1 + n theta) / (1 + theta)). `"dirichlet_multinomial"` is
+the saturating form (SS3 CompError 2: concentration theta x p, effective n =
+n (1 + theta) / (n + theta)); it is not renamed.
 Composition rows with large input sample sizes under the multinomial are
 listed by `setup_composition_n` (median above 1000 fish per sample).
 
@@ -2078,7 +2082,7 @@ the only place positions exist). Element order is R's vector order
 | `log_B0`, `log_h`, `log_sigma_r` | B O W Y | `B0`, `steepness`, `sigma_r` | version `"stock"` | 1 |
 | `log_cpue_q` | B O W Y | `catchability` | version = index | 1 (a single value recycled over indices is written per index; the record restores the length) |
 | `cpue_creep`, `log_cpue_tau`, `log_cpue_omega` | B O W Y | `index_creep`, `index_extra_sd`, `index_hyperstability` (quantity `index_observation`) | target = index | 1 (recycled as `log_cpue_q`) |
-| `log_lf_tau`, `log_wf_tau` | B O Y; B | `length_comp_theta`, `weight_comp_theta` | target = fleet | 1 |
+| `log_lf_tau`, `log_wf_tau` | B O Y; B | `length_comp_theta`, `weight_comp_theta` | target = fleet | 1 (a fleet with compositions but no row, as after `weights(distribution = "multinomial")`, is written as 0, fixed, with no prior; its prior terms leave the objective, a constant, so the objective's level is lower than the source's by the source's prior terms on those fixed elements, while estimates and the Hessian are unchanged) |
 | `rdev_y` | B O W Y | `recruitment_deviation` | | step |
 | `init_rdev_a` | O Y | `initial_deviation` | | age class |
 | `log_init_F_f` | O Y | `initial_f` | target = fleet | 1 |
@@ -2260,8 +2264,11 @@ of a 0.2.0 parameter) are rejected with the section 9.5 ids. Composition
 catch and observation at fraction 0, one pulse per fleet and step,
 `"catch_weighted"`, `"pulse"` and `"interpolated"` give 0.2.0's
 expectations (biology at the step start), so they are equivalent on this
-engine. Fields restored from the record are restored by name, never by
-position, and only under a hash: a verb that adds or removes a data field,
+engine. Fields restored from the record are restored by name, and only under
+a hash (unnamed lists, such as `lf_obs_data$obs`, `lf_scheme_edges` and
+`lf_rebin_s`, are shaped by position when their lengths agree, and the
+`dimnames` of arrays when their size agrees; both are labels or derived
+fields): a verb that adds or removes a data field,
 prior or parameter leaves the others in place, and the engine-unused
 `cpue_data` columns come from the tables once the index rows, their timing
 or the catchability `version_map` change.
@@ -2342,7 +2349,7 @@ after the first draft of this section: by #238 and its reviews,
 `data_units_dimension`, `data_comp_bin_units_mixed`, `data_units_missing`
 and `units_argument` by #255 (named units; `data_units_missing` replaces
 #238's unreleased `data_default_units` message, which defaulted to
-`"weight"`), `data_seasons_noncontiguous` by #239 and `data_catch_invalid` by #322.
+`"weight"`), `data_seasons_noncontiguous` by #239, `data_catch_invalid` by #322, and `obj_index_q_length` and `bounds_layout` by #338.
 
 | Id | Kind | Condition | Text |
 |---|---|---|---|
@@ -2367,7 +2374,9 @@ and `units_argument` by #255 (named units; `data_units_missing` replaces
 | `data_unknown_fleet` | E | fleet not in `fleets` | "`{table}` rows {rows} name fleet '{fleet}', which is not in `fleets`." |
 | `data_survey_catch` | E | catch rows for a survey | "Fleet '{fleet}' is a survey but has catch rows; make it a fishery or remove the catch." |
 | `data_catch_negative` | E | value < 0, NA or not finite | "Catch for fleet '{fleet}' is negative or missing in {years}." (one line per fleet) |
-| `data_catch_invalid` * | E | `catch_obs_ysf` (the array in a data list given to `opal_obj()` or `opal_update(data = )`, not an `opal_data()` table) holds NA, NaN or an infinite value; a negative value is allowed (#322) | "`catch_obs_ysf` has {n} cell(s) that are NA, NaN or infinite: fleet {f}, year {y}, season {s}, step {t}: {value}; ... and {m} more. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch." (first 5 cells) |
+| `data_catch_invalid` * | E | `catch_obs_ysf` (the array in a data list given to `opal_obj()` or `opal_update(data = )`, not an `opal_data()` table) holds NA, NaN or an infinite value; a negative value is allowed (#322). Also raised for the data a built or stored object holds (#338). **Refusing** (they build or evaluate new values): `opal_build()` and so `opal_fit()`, `opal_mcmc()`, `opal_jitter()`, `opal_multistart()`, `opal_grid()` (which records the error per scenario: `passes = FALSE` and the message in `error`) and `opal_project()`; `opal_profile()` (once, before any point); `opal_read(rebuild = TRUE)`; for a legacy `opal_fit`, `opal_read()`, `opal_from_fit()` and `opal_save()`. **Not refusing** (inspection): `opal_read(rebuild = FALSE)`, `opal_diagnose()`, `opal_check()`, `opal_report()`, `opal_rtmb()`, `opal_osa()`, `opal_catchability()`, `opal_data_weights()`, `summary()`, the `plot_*()` functions, `project_selectivity()` (selectivity only) and `opal_update(priors = , lambdas = , control = , metadata = )` (#338) | "`catch_obs_ysf` has {n} cell(s) that are NA, NaN or infinite. {n1} NA, NaN or +Inf: fleet {f}, year {y}, season {s}, step {t}: {value}; ... and {m} more. The model cannot be evaluated with these values. {n2} -Inf: ... -Inf is treated as no catch for the whole fleet, which changes the model. Give each a finite catch, or 0 for no catch{remedy}." (first 5 cells of each group; a group is left out when empty). {remedy}: none for `opal_obj()` and `opal_update(data = )`; " (for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`)" for an `opal_obj`; " (for a legacy fit, where `x` is `readRDS(file)` when `opal_read(file)` found it, whose estimates belong to the invalid catch and cannot be kept, set the cells in `x$data$catch_obs_ysf`, rebuild the model unfitted, e.g. `obj <- opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, control = x$control, makeadfun_args = x$makeadfun_args, metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj))" for a legacy `opal_fit` |
+| `obj_index_q_length` * | E | `opal_obj()`, or `opal_update(data = , parameters = )`, is given `parameters$log_cpue_q` of a length that is neither 1 (recycled) nor the index count, `data$n_index` or the largest CPUE index when that is higher, as the engine counts them (#338). Default parameters resolved at `opal_build()` are sized to the index count instead; a supplied `map$log_cpue_q` of another length then raises this class naming the map | "`parameters$log_cpue_q` has length {k} but `data$n_index` is {n}; give one value per index (or a single value for all)." (when the CPUE data go higher: "... but the model has {c} indices (`data$n_index` is {n}, and the CPUE data go up to index {c}); ...") |
+| `bounds_layout` * | E | supplied `bounds` whose `lower` or `upper` length is not the number of estimated parameters, or `lower` or `upper` names in another order (a data frame in another order); raised when the object is built (`opal_build()` and so `opal_fit()`), not by `opal_obj()` or `opal_update()`, which need the built layout to know it (#338) | "The `bounds` have {a} lower and {b} upper values but the model has {n} estimated parameters ({names}). Give bounds for exactly these parameters, in this order (see get_bounds()); a random-effect block is not one of them." / "The `bounds` are not ordered like the estimated parameters ({names}). Give them in this order (see get_bounds())." |
 | `data_units` | E | a unit name not in the catalogue (section 3), or a model-unit name or unknown name as `bin_units` | "Units '{units}' are not allowed; use \"weight\" or \"numbers\" (the model's units) or a unit name: t, kg, lb (mass), n, 1000s (count)." / "Units '{units}' are not allowed as bin units; use cm, mm, in (lengths), t, kg, lb (weights), or NA for the model's units." |
 | `data_units_dimension` * | E | a catch, fleet or index unit that is a length; a bin unit of the wrong dimension for the composition type | "`{table}` rows {rows} have units '{unit}', a {dimension}; {catch, index} units are a mass or a count." / "The {type} composition for fleet '{fleet}' in {time} has bin units '{unit}', a {dimension}; {type} bins take {units}." |
 | `data_units_mixed` | E | more than one catch unit for a fleet, or `fleets` and `catch` disagree | "Fleet '{fleet}' has catch in {both a and b, or a, b and c}; use one unit per fleet." / "Fleet '{fleet}' has units \"{a}\" in `fleets` but catch in \"{b}\"; use one unit per fleet." |
@@ -2553,7 +2562,7 @@ stage a configuration needs is reported at once (one phase).
 | `stage_year_start` | `year_start_month != 1` with data in a split model year (annual data rows, which fall in two model years) | 1b |
 | `stage_age_data` * | the quantity `ageing_error`; the components `"age_composition"`, `"conditional_age_at_length"` (R10) | not scheduled |
 | `stage_retention` * | the quantities `retention` (form other than `"none"`) and `discard_mortality`; the components `"discard"`, `"retained_composition"` (R13) | not scheduled |
-| `stage_distribution` * | the composition distribution `"dirichlet_multinomial_saturating"` | not scheduled |
+| `stage_distribution` * | the composition distribution `"dirichlet_multinomial_linear"` | not scheduled |
 | `stage_vector_basis` * | biology vectors at length while the grid has as many bins as age classes (0.2.0 tells them apart by length) | 1b |
 
 Ids marked * were added by #243, which also extends: `stage_deviations`

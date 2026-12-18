@@ -136,7 +136,11 @@
   upper <- as.numeric(bounds$upper)
   if (length(lower) != length(opt_par) ||
       length(upper) != length(opt_par)) {
-    stop("Stored bounds do not match `opt$par`.", call. = FALSE)
+    expected <- .opal_expand_parameter_names(names(opt_par))
+    .opal_abort("bounds_layout", sprintf(
+      "The `bounds` have %d lower and %d upper values but the model has %d estimated parameters%s. Give bounds for exactly these parameters, in this order (see get_bounds()); a random-effect block is not one of them.",
+      length(lower), length(upper), length(opt_par),
+      if (length(expected)) paste0(" (", .opal_enumerate(expected), ")") else ""))
   }
   if (anyNA(lower) || anyNA(upper) || any(lower > upper)) {
     stop("Stored bounds are invalid.", call. = FALSE)
@@ -149,10 +153,14 @@
   if (is.null(supplied_names) && !is.null(names(bounds$lower))) {
     supplied_names <- names(bounds$lower)
   }
-  if (!is.null(supplied_names) &&
-      !identical(as.character(supplied_names), raw_names) &&
-      !identical(as.character(supplied_names), active_names)) {
-    stop("Stored bounds are not ordered like `opt$par`.", call. = FALSE)
+  # The names of `upper` are checked as well as those of `lower`: reversed
+  # upper bounds would otherwise be relabelled silently (#338).
+  misordered <- function(nm) !is.null(nm) && !identical(as.character(nm), raw_names) &&
+    !identical(as.character(nm), active_names)
+  if (misordered(supplied_names) || misordered(names(bounds$upper))) {
+    .opal_abort("bounds_layout", paste0(
+      "The `bounds` are not ordered like the estimated parameters (",
+      .opal_enumerate(active_names), "). Give them in this order (see get_bounds())."))
   }
 
   list(
@@ -436,6 +444,8 @@
 #' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
 #' Refitting an unchanged target preserves its posterior with the provenance
 #' of the fit that originally supplied it. Failed checks warn and retain results.
+#' Observed catch that is NA, NaN or infinite is an error of class
+#' `opal_data_catch_invalid` (see [opal_build()]).
 #'
 #' The legacy call `opal_fit(data, obj, opt, ...)` remains available to capture
 #' an already fitted RTMB model. Arguments marked legacy below apply only to
@@ -1467,6 +1477,13 @@ print.opal_mcmc <- function(x, ...) {
 .opal_makeadfun_core_args <- c("func", "parameters", "map", "random", "silent")
 .opal_makeadfun_unsupported_args <- c("intern", "integrate", "profile", "ADreport")
 
+# The formals of `RTMB::MakeADFun()` before `...`: the names that match
+# arguments; anything else goes to `...`.
+.opal_makeadfun_formals <- function() {
+  formal <- names(formals(RTMB::MakeADFun))
+  formal[seq_len(match("...", formal) - 1L)]
+}
+
 # Each supplied name resolved as do.call() resolves it against
 # `RTMB::MakeADFun()`'s formals before `...`: formals matched exactly (by the
 # other supplied names and by the arguments opal injects itself) are taken
@@ -1474,8 +1491,7 @@ print.opal_mcmc <- function(x, ...) {
 # remaining formals by unique abbreviation. Names matching nothing stay as
 # they are (they go to `...`); an ambiguous abbreviation is an error.
 .opal_makeadfun_resolve_names <- function(supplied) {
-  formal <- names(formals(RTMB::MakeADFun))
-  formal <- formal[seq_len(match("...", formal) - 1L)]
+  formal <- .opal_makeadfun_formals()
   open <- setdiff(formal, c(.opal_makeadfun_core_args, supplied))
   vapply(supplied, function(name) {
     if (is.na(name) || !nzchar(name) || name %in% formal) return(name)
@@ -1493,7 +1509,7 @@ print.opal_mcmc <- function(x, ...) {
 # supplied, the names as resolved (full argument names) and the positions of
 # the unsupported entries: by default, rebuild the object; opal_read() names
 # how to recover a file (#279).
-.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL) {
+.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL, duplicates = FALSE) {
   if (!length(makeadfun_args)) return(invisible(makeadfun_args))
   supplied <- names(makeadfun_args)
   resolved <- .opal_makeadfun_resolve_names(supplied)
@@ -1529,6 +1545,40 @@ print.opal_mcmc <- function(x, ...) {
            remedy(supplied, resolved, unsupported)
          },
          call. = FALSE)
+  }
+  # Two entries naming one supported argument (r and ri: ridge.correct) fail
+  # inside MakeADFun() at build. A stored object with them still reads, so the
+  # check here only warns with opal_read()'s recovery advice (`duplicates`);
+  # opal_obj() and opal_update() refuse new ones (#338).
+  if (duplicates && !is.null(remedy)) {
+    formal <- .opal_makeadfun_formals()
+    twice <- unique(resolved[duplicated(resolved) & resolved %in% formal])
+    if (length(twice)) {
+      warning("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+              " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+              "), which MakeADFun() cannot match. ",
+              remedy(supplied, resolved, integer(0)), call. = FALSE)
+    }
+  }
+  invisible(makeadfun_args)
+}
+
+# New `makeadfun_args` (opal_obj(), opal_update()) may not name one supported
+# argument twice (r and ri are both ridge.correct): MakeADFun() would fail at
+# build (#338). Object validation does not check it, so a stored object holding
+# them can still be read and inspected.
+.opal_check_makeadfun_duplicates <- function(makeadfun_args) {
+  if (!length(makeadfun_args) || !is.list(makeadfun_args) || is.null(names(makeadfun_args))) {
+    return(invisible(makeadfun_args))
+  }
+  supplied <- names(makeadfun_args)
+  resolved <- tryCatch(.opal_makeadfun_resolve_names(supplied), error = function(e) NULL)
+  if (is.null(resolved)) return(invisible(makeadfun_args))
+  twice <- unique(resolved[duplicated(resolved) & resolved %in% .opal_makeadfun_formals()])
+  if (length(twice)) {
+    stop("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+         " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+         "); give each argument once, by its full name.", call. = FALSE)
   }
   invisible(makeadfun_args)
 }

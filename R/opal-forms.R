@@ -191,8 +191,10 @@
   catch = list(id = "stage_catch_likelihood", stage = "not scheduled",
                title = "catch with error"))
 .opal_reserved_distributions <- list(
-  dirichlet_multinomial_saturating = list(id = "stage_distribution", stage = "not scheduled",
+  dirichlet_multinomial_linear = list(id = "stage_distribution", stage = "not scheduled",
                                           title = "composition likelihood options"))
+# `"dirichlet_multinomial"` is the saturating form (SS3 CompError 2, opal
+# 0.2.0's); the reservation is the linear form (SS3 CompError 1).
 
 # Transforms: those this engine estimates on, and those reserved (R11).
 .opal_transforms <- c("none", "log")

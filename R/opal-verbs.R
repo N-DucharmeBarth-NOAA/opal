@@ -275,6 +275,7 @@
 #' @family configuration verbs
 #' @seealso [opal_config()], CONFIG-SPEC section 5.4.
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"),
@@ -456,6 +457,7 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"))
@@ -564,6 +566,7 @@ recruitment <- function(cfg, pool = "stock", delay = 0L, fraction = NULL, group 
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"))
@@ -644,7 +647,8 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' estimated with the default prior (lognormal, median 1, SD 2 of the log:
 #' opal 0.2.0's normal(0, 2) on log theta), for the Dirichlet and the
 #' Dirichlet-multinomial alike: the row [opal_config()] writes for its
-#' default Dirichlet-multinomial, so `weights(distribution = "multinomial")`
+#' default Dirichlet-multinomial (the saturating form, `"dirichlet_multinomial"`),
+#' so `weights(distribution = "multinomial")`
 #' and back restores the default model. Under the legacy preset it is fixed
 #' at 1 with no prior, as opal 0.2.0's `log_lf_tau` and `log_wf_tau` (0 on
 #' the log scale, fixed by [get_map()]). An existing row (a change between
@@ -702,7 +706,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   unequal caps within a component set up only when the other fleets are
 #'   `use = FALSE` (`opal_setup()` reports the rest).
 #' @param distribution Index `"lognormal"`; compositions `"multinomial"`,
-#'   `"dirichlet"` or `"dirichlet_multinomial"`.
+#'   `"dirichlet"` or `"dirichlet_multinomial"`, the saturating
+#'   Dirichlet-multinomial (SS3 `CompError 2`: concentration theta x the
+#'   predicted proportions, effective sample size n (1 + theta) / (n + theta),
+#'   at most 1 + theta). The linear form (SS3 `CompError 1`) is reserved as
+#'   `"dirichlet_multinomial_linear"` and is not available yet.
 #' @param use `FALSE` leaves the target's data out of the likelihood.
 #' @param add_to_comp Compositions: constant added to proportions, `>= 0`.
 #' @param min_size,max_size Compositions: lower edges of the first and last
@@ -715,6 +723,7 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' @family configuration verbs
 #' @importFrom stats weights
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"),
@@ -1012,6 +1021,7 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"),
@@ -1094,6 +1104,7 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"),
@@ -1211,6 +1222,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' @return With `value`, the configuration; without, the setting's value.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"))
@@ -1314,6 +1326,7 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"))
@@ -1429,6 +1442,7 @@ initial_state <- function(cfg, method = "equilibrium", initial_f = NULL, deviati
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"))
@@ -1526,6 +1540,7 @@ partition <- function(cfg, sex = NULL, areas = NULL, morphs = NULL) {
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"))
@@ -1619,6 +1634,7 @@ move <- function(cfg, from, to, fraction = 1, by = NULL) {
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
+#' # `year` is the calendar year; timing within it is `month` or `season`.
 #' dat <- opal_data(
 #'   catch = data.frame(fleet = "longline", year = 2001:2003,
 #'                      value = c(120, 135, 110), units = "t"),

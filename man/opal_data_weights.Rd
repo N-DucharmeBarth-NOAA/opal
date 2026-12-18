@@ -38,7 +38,8 @@ its share, the median input sample size \code{n} (after \code{var_adjust} and
 \code{n_cap}), the median effective sample size, and \code{theta}:
 \itemize{
 \item multinomial: effective n = n;
-\item Dirichlet-multinomial (concentration \code{theta} times the predicted
+\item Dirichlet-multinomial, \code{"dirichlet_multinomial"}, the saturating form
+(SS3 \verb{CompError 2}; concentration \code{theta} times the predicted
 proportions): effective n = n (1 + theta) / (n + theta), at most
 \code{1 + theta};
 \item Dirichlet (concentration n x theta x the predicted proportions):

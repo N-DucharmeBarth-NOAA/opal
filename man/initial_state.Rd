@@ -67,6 +67,7 @@ version of the engine; other methods are kept and \code{opal_setup()} (#243) rep
 the stage that adds them (stage 9).
 }
 \examples{
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))

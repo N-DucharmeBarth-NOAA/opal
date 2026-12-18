@@ -79,6 +79,15 @@ from fit and MCMC checks. Results live in \verb{$fit}, \verb{$mcmc}, \verb{$vali
 \verb{$derived}; labels live in \verb{$provenance$metadata}. Use \code{\link[=opal_update]{opal_update()}} to
 change configuration rather than assigning directly to scientific fields.
 
+\code{parameters$log_cpue_q} must have one value per index (the count is
+\code{data$n_index}, or the largest CPUE index when that is higher), or a single
+value for all; any other length is an error of class \code{opal_obj_index_q_length}.
+Observed catch that is NA, NaN or infinite is an error of class
+\code{opal_data_catch_invalid}. A \code{bounds} that does not match the estimated
+parameters (its length, or the order of its names) is an error of class
+\code{opal_bounds_layout}, raised when the object is built (\code{\link[=opal_build]{opal_build()}}), not
+by \code{opal_obj()} or \code{opal_update()}.
+
 \code{phases} says in which estimation phases each element the map estimates is
 free, in one of two forms:
 \itemize{
