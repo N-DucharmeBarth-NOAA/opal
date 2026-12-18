@@ -108,7 +108,10 @@ leaves the others as they are; its names must be in \code{target}, or, with
 \code{target = NULL}, may be any fleet (index series), which then gets a row
 when it has none. The result is the configuration the same calls for each
 target in a loop give. An unknown name, or a vector of another length,
-stops with the known targets or both sizes.
+stops with the known targets or both sizes; so do an empty vector and a
+duplicated \code{target}. A target with no row gets one: a new composition row
+takes the distribution (and dispersion row) of the component's other rows,
+else the preset's default.
 
 \strong{Leaving a fleet out.} \code{use = FALSE} also leaves the fleet's
 dispersion parameter (\code{length_comp_theta}, \code{weight_comp_theta}) out of
