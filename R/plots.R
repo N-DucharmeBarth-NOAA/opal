@@ -466,7 +466,7 @@ plot_recruitment <- function(data, object = NULL, labels = NULL) {
 
   p <- ggplot(df, aes(x = .data$year, y = .data$value / 1e6, colour = .data$Model)) +
     geom_hline(aes(yintercept = .data$R0 / 1e6, colour = .data$Model), linetype = "dashed") +
-    geom_line(linetype = "dashed") +
+    geom_line() +
     .opal_scale_colour_labels(labels) +
     labs(x = "Year", y = "Recruitment (millions)") +
     scale_y_continuous(
