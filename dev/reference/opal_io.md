@@ -61,9 +61,19 @@ Save returns the path invisibly; read returns an `opal_obj`.
 
 Assign the return value of `opal_read()` to resume work in another
 session. Use `rebuild = TRUE` to verify runtime reconstruction
-immediately. Existing files are protected by default; set
-`overwrite = TRUE` deliberately when saving an updated assessment to the
-same path.
+immediately; it rejects observed catch that is NA, NaN or infinite with
+an error of class `opal_data_catch_invalid` (see
+[`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md)),
+which a plain read does not. A legacy `opal_fit` with such catch cannot
+be read or converted, and its estimates belong to the invalid catch, so
+they are not kept: set the cells in `x$data$catch_obs_ysf`, rebuild the
+model unfitted with
+`opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, control = x$control, makeadfun_args = x$makeadfun_args, metadata = x$provenance$metadata)`
+and fit it again with
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+(`x` is the fit; for a file, `readRDS(file)`). Existing files are
+protected by default; set `overwrite = TRUE` deliberately when saving an
+updated assessment to the same path.
 
 ## See also
 

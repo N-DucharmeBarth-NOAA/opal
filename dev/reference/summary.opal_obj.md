@@ -28,4 +28,8 @@ print(x, ...)
 ## Value
 
 [`summary()`](https://rdrr.io/r/base/summary.html) returns a compact
-list; print methods return invisibly.
+list (stage, scientific version, number of parameters, objective,
+`checks`, `mcmc`, `at_bounds`, `attempts`, `metadata` and `phases`).
+`at_bounds` is a character vector with the names of the parameters the
+current fit check found at a bound (empty when none, or when the check
+is missing or stale). Print methods return invisibly.

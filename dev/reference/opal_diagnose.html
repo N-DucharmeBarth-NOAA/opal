@@ -109,8 +109,8 @@ cells are all NA) cannot be evaluated and fail it too; <code><a href="opal_obj.h
 <code>opal_data_catch_invalid</code>, so the check meets them only in a stored or
 hand-edited object. <code>year</code> and <code>season</code> in <code>invalid_catch</code> are 1-based
 indices into <code>catch_obs_ysf</code>. <code>max_relative_catch_error</code> compares the
-finite non-negative cells with the prediction, and the negative cells of
-kind <code>negative</code> with 0 (the catch the model removes there); it is <code>Inf</code>
+finite non-negative cells with the prediction, and the negative cells (of
+either kind) with 0, the catch the model removes there; it is <code>Inf</code>
 only when no cell can be compared.</p>
     </div>
     <div class="section level2">

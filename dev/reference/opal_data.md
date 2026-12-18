@@ -31,15 +31,18 @@ opal_data(
 
 - catch:
 
-  Catch table, or `NULL` for no catch.
+  Catch table, or `NULL` for no catch. `year` is the integer calendar
+  year; within-year timing is `month` or `season` (`NA` for annual
+  catch), never a model step or a fractional year.
 
 - indices:
 
-  Index table, or `NULL` for no indices.
+  Index table, or `NULL` for no indices. Time columns as in `catch`.
 
 - compositions:
 
-  Length and weight composition table, or `NULL`.
+  Length and weight composition table, or `NULL`. Time columns as in
+  `catch`.
 
 - seasons:
 
@@ -65,9 +68,18 @@ stored as a `data.frame`), one row per observation, with the columns
 below in any order. Optional columns may be left out; unknown columns
 are an error. Every reference between tables is by name.
 
-**Time.** A row is dated by `year` (the calendar year) plus either
-`month` (1-12) or `season`, or neither for annual data. `month` and
-`season` may not both be set in one row. Seasons are defined by the
+**Time in opal.** `year` is the integer calendar year (2001), never a
+model step and never a fractional year (2001.25). Timing within the year
+is `month` (1-12) or `season` (a row of the `seasons` table), and `NA`
+for annual data. The data hold calendar time only:
+`opal_config(dt = , year_start_month = )` maps it to model steps and
+fractions of a step, so a quarterly catch is written with `season = 1:4`
+(or `month`) and the same table serves an annual or a quarterly model
+(`dt = 1` or `dt = 0.25`).
+
+**Time.** A row is dated by `year` (the calendar year, an integer) plus
+either `month` (1-12) or `season`, or neither for annual data. `month`
+and `season` may not both be set in one row. Seasons are defined by the
 `seasons` table; when a table uses seasons and none is given,
 `opal_data()` assumes `n` equal seasons of consecutive months from
 January, `n` the largest season number, and says so. A season is one run
@@ -89,14 +101,16 @@ fleet name); `area` (reserved for spatial models; `NA`, the only area).
 With `fleets = NULL`, the fleets are those named in `catch`, then
 `indices`, then `compositions`, in order of first appearance.
 
-**`catch`**: `fleet`, `year`, `month`, `season`, `value` (catch, `>= 0`;
-a zero row and a missing row both mean no catch) and `units` (a mass or
-count unit, one per fleet; default the fleet's `units`; required, in
-`catch` or `fleets`, for every fleet with catch rows).
+**`catch`**: `fleet`, `year` (the integer calendar year), `month`,
+`season` (within-year timing; `NA` for annual catch), `value` (catch,
+`>= 0`; a zero row and a missing row both mean no catch) and `units` (a
+mass or count unit, one per fleet; default the fleet's `units`;
+required, in `catch` or `fleets`, for every fleet with catch rows).
 
 **`indices`**: `index` (series name), `fleet` (the fleet that collected
-the series, whose selectivity the index uses by default), `year`,
-`month`, `season`, `value` (`> 0`), `sd_log` (standard deviation of
+the series, whose selectivity the index uses by default), `year` (the
+integer calendar year), `month`, `season` (within-year timing; `NA` for
+an annual index), `value` (`> 0`), `sd_log` (standard deviation of
 log(value), `> 0`) or instead `cv` (converted to
 `sd_log = sqrt(log(1 + cv^2))`, with a message), and `units` (a count
 unit, `"numbers"` by default, or a mass unit for a biomass index; only
@@ -104,12 +118,13 @@ the kind matters to the fit, since catchability absorbs the scale). A
 series has one fleet and one unit.
 
 **`compositions`**: length and weight compositions in long form, `fleet`
-(fishery or survey), `type` (`"length"` or `"weight"`), `year`, `month`,
-`season`, `sex` (reserved: `"female"`, `"male"`, or `NA` for sexes
-combined; the set is fixed until sex partitions arrive), `bin_lower`,
-`bin_upper` (bin edges), `count` (count or pseudo-count, `>= 0`) and
-optionally `bin_units` (the units of the bin edges, one per sample: a
-length unit for length compositions, a mass unit for weight
+(fishery or survey), `type` (`"length"` or `"weight"`), `year` (the
+integer calendar year), `month`, `season` (within-year timing; `NA` for
+annual samples), `sex` (reserved: `"female"`, `"male"`, or `NA` for
+sexes combined; the set is fixed until sex partitions arrive),
+`bin_lower`, `bin_upper` (bin edges), `count` (count or pseudo-count,
+`>= 0`) and optionally `bin_units` (the units of the bin edges, one per
+sample: a length unit for length compositions, a mass unit for weight
 compositions, `NA` for the model's units). A sample is the set of rows
 sharing fleet, type, time and sex. Each sample has its own bins
 (generalised size compositions): within a sample the bins must be
@@ -187,4 +202,28 @@ summary(dat)
 #> Indices
 #>          index    fleet   units rows     years mean_sd_log
 #>  longline_cpue longline numbers    3 2001-2003   0.1980422
+# Time is calendar time: `year` is the calendar year and `season` (or
+# `month`) the timing within it, never 2001.25 or a model step.
+quarterly <- data.frame(fleet = "longline", year = rep(2001:2002, each = 4),
+                        season = rep(1:4, 2), value = c(30, 28, 35, 27, 33, 31, 30, 29),
+                        units = "t")
+opal_data(catch = quarterly)
+#> No season table given: using 4 equal seasons from January (season 1 = Jan-Mar, season 2 = Apr-Jun, season 3 = Jul-Sep, season 4 = Oct-Dec).
+#> <opal_data>
+#> Fleets: 1 (1 fishery, 0 surveys)
+#> Catch: 8 rows, years 2001-2002 (seasonal)
+#> Indices: 0 series, 0 rows
+#> Compositions: none
+#> Seasons: 4 (season-to-month table)
+# opal_config() maps calendar time to model steps.
+# (`t_start` there is the model's internal step time, not a data column.)
+opal_config(opal_data(catch = quarterly), dt = 0.25)$calendar[1:4, ]
+#> No season table given: using 4 equal seasons from January (season 1 = Jan-Mar, season 2 = Apr-Jun, season 3 = Jul-Sep, season 4 = Oct-Dec).
+#> Catch method: "harvest_rate", the method this version of the engine runs. The default becomes "pope" at stage 6 and "continuous" at stage 10; set catch_method to keep a method.
+#> Defaults derived from the data: no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
+#>   step year step_in_year t_start   dt
+#> 1    1 2001            1 2001.00 0.25
+#> 2    2 2001            2 2001.25 0.25
+#> 3    3 2001            3 2001.50 0.25
+#> 4    4 2001            4 2001.75 0.25
 ```

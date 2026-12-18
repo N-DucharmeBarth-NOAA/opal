@@ -118,7 +118,14 @@ checksum, independently of this legacy option.</p></dd>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Assign the return value of <code>opal_read()</code> to resume work in another session.
-Use <code>rebuild = TRUE</code> to verify runtime reconstruction immediately. Existing
+Use <code>rebuild = TRUE</code> to verify runtime reconstruction immediately; it
+rejects observed catch that is NA, NaN or infinite with an error of class
+<code>opal_data_catch_invalid</code> (see <code><a href="opal_build.html">opal_build()</a></code>), which a plain read does not.
+A legacy <code>opal_fit</code> with such catch cannot be read or converted, and its
+estimates belong to the invalid catch, so they are not kept: set the cells
+in <code>x$data$catch_obs_ysf</code>, rebuild the model unfitted with
+<code>opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, control = x$control, makeadfun_args = x$makeadfun_args, metadata = x$provenance$metadata)</code> and fit it again with <code><a href="opal_fit.html">opal_fit()</a></code>
+(<code>x</code> is the fit; for a file, <code>readRDS(file)</code>). Existing
 files are protected by default; set <code>overwrite = TRUE</code> deliberately when
 saving an updated assessment to the same path.</p>
     </div>

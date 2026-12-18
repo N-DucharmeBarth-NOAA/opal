@@ -161,6 +161,14 @@ sample, report, and save. <code><a href="https://rdrr.io/r/base/summary.html" cl
 from fit and MCMC checks. Results live in <code>$fit</code>, <code>$mcmc</code>, <code>$validation</code>, and
 <code>$derived</code>; labels live in <code>$provenance$metadata</code>. Use <code><a href="opal_update.html">opal_update()</a></code> to
 change configuration rather than assigning directly to scientific fields.</p>
+<p><code>parameters$log_cpue_q</code> must have one value per index (the count is
+<code>data$n_index</code>, or the largest CPUE index when that is higher), or a single
+value for all; any other length is an error of class <code>opal_obj_index_q_length</code>.
+Observed catch that is NA, NaN or infinite is an error of class
+<code>opal_data_catch_invalid</code>. A <code>bounds</code> that does not match the estimated
+parameters (its length, or the order of its names) is an error of class
+<code>opal_bounds_layout</code>, raised when the object is built (<code><a href="opal_build.html">opal_build()</a></code>), not
+by <code>opal_obj()</code> or <code><a href="opal_update.html">opal_update()</a></code>.</p>
 <p><code>phases</code> says in which estimation phases each element the map estimates is
 free, in one of two forms:</p><ul><li><p>Cumulative (ADMB-style): a named list shaped like <code>map</code>, holding for each
 estimated element a positive whole number <code>k</code> (held at its current value

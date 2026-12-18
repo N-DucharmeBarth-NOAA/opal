@@ -95,15 +95,19 @@ again and returned unchanged, e.g. after editing one of its tables.</p></dd>
 
 
 <dt id="arg-catch">catch<a class="anchor" aria-label="anchor" href="#arg-catch"></a></dt>
-<dd><p>Catch table, or <code>NULL</code> for no catch.</p></dd>
+<dd><p>Catch table, or <code>NULL</code> for no catch. <code>year</code> is the integer
+calendar year; within-year timing is <code>month</code> or <code>season</code> (<code>NA</code> for annual
+catch), never a model step or a fractional year.</p></dd>
 
 
 <dt id="arg-indices">indices<a class="anchor" aria-label="anchor" href="#arg-indices"></a></dt>
-<dd><p>Index table, or <code>NULL</code> for no indices.</p></dd>
+<dd><p>Index table, or <code>NULL</code> for no indices. Time columns as in
+<code>catch</code>.</p></dd>
 
 
 <dt id="arg-compositions">compositions<a class="anchor" aria-label="anchor" href="#arg-compositions"></a></dt>
-<dd><p>Length and weight composition table, or <code>NULL</code>.</p></dd>
+<dd><p>Length and weight composition table, or <code>NULL</code>. Time
+columns as in <code>catch</code>.</p></dd>
 
 
 <dt id="arg-seasons">seasons<a class="anchor" aria-label="anchor" href="#arg-seasons"></a></dt>
@@ -129,8 +133,14 @@ every column in the order above (empty tables have zero rows);
 stored as a <code>data.frame</code>), one row per observation, with the columns below
 in any order. Optional columns may be left out; unknown columns are an
 error. Every reference between tables is by name.</p>
-<p><strong>Time.</strong> A row is dated by <code>year</code> (the calendar year) plus either <code>month</code>
-(1-12) or <code>season</code>, or neither for annual data. <code>month</code> and <code>season</code> may
+<p><strong>Time in opal.</strong> <code>year</code> is the integer calendar year (2001), never a model
+step and never a fractional year (2001.25). Timing within the year is
+<code>month</code> (1-12) or <code>season</code> (a row of the <code>seasons</code> table), and <code>NA</code> for
+annual data. The data hold calendar time only: <code>opal_config(dt = , year_start_month = )</code> maps it to model steps and fractions of a step, so a
+quarterly catch is written with <code>season = 1:4</code> (or <code>month</code>) and the same
+table serves an annual or a quarterly model (<code>dt = 1</code> or <code>dt = 0.25</code>).</p>
+<p><strong>Time.</strong> A row is dated by <code>year</code> (the calendar year, an integer) plus
+either <code>month</code> (1-12) or <code>season</code>, or neither for annual data. <code>month</code> and <code>season</code> may
 not both be set in one row. Seasons are defined by the <code>seasons</code> table;
 when a table uses seasons and none is given, <code>opal_data()</code> assumes <code>n</code>
 equal seasons of consecutive months from January, <code>n</code> the largest season
@@ -151,20 +161,23 @@ fleet without catch rows); <code>label</code> (long description; default the fle
 <code>area</code> (reserved for spatial models; <code>NA</code>, the only area). With
 <code>fleets = NULL</code>, the fleets are those named in <code>catch</code>, then <code>indices</code>,
 then <code>compositions</code>, in order of first appearance.</p>
-<p><strong><code>catch</code></strong>: <code>fleet</code>, <code>year</code>, <code>month</code>, <code>season</code>, <code>value</code> (catch, <code>&gt;= 0</code>; a
+<p><strong><code>catch</code></strong>: <code>fleet</code>, <code>year</code> (the integer calendar year), <code>month</code>, <code>season</code>
+(within-year timing; <code>NA</code> for annual catch), <code>value</code> (catch, <code>&gt;= 0</code>; a
 zero row and a missing row both mean no catch) and <code>units</code> (a mass or count
 unit, one per fleet; default the fleet's <code>units</code>; required, in <code>catch</code> or
 <code>fleets</code>, for every fleet with catch rows).</p>
 <p><strong><code>indices</code></strong>: <code>index</code> (series name), <code>fleet</code> (the fleet that collected the
-series, whose selectivity the index uses by default), <code>year</code>, <code>month</code>,
-<code>season</code>, <code>value</code> (<code>&gt; 0</code>), <code>sd_log</code> (standard deviation of log(value),
+series, whose selectivity the index uses by default), <code>year</code> (the integer
+calendar year), <code>month</code>, <code>season</code> (within-year timing; <code>NA</code> for an annual
+index), <code>value</code> (<code>&gt; 0</code>), <code>sd_log</code> (standard deviation of log(value),
 <code>&gt; 0</code>) or instead <code>cv</code> (converted to <code>sd_log = sqrt(log(1 + cv^2))</code>, with
 a message), and <code>units</code> (a count unit, <code>"numbers"</code> by default, or a mass
 unit for a biomass index; only the kind matters to the fit, since
 catchability absorbs the scale). A series has one fleet and one unit.</p>
 <p><strong><code>compositions</code></strong>: length and weight compositions in long form, <code>fleet</code>
-(fishery or survey), <code>type</code> (<code>"length"</code> or <code>"weight"</code>), <code>year</code>, <code>month</code>,
-<code>season</code>, <code>sex</code> (reserved: <code>"female"</code>, <code>"male"</code>, or <code>NA</code> for sexes
+(fishery or survey), <code>type</code> (<code>"length"</code> or <code>"weight"</code>), <code>year</code> (the
+integer calendar year), <code>month</code>, <code>season</code> (within-year timing; <code>NA</code> for
+annual samples), <code>sex</code> (reserved: <code>"female"</code>, <code>"male"</code>, or <code>NA</code> for sexes
 combined; the set is fixed until sex partitions arrive), <code>bin_lower</code>,
 <code>bin_upper</code> (bin edges), <code>count</code> (count or pseudo-count, <code>&gt;= 0</code>) and
 optionally <code>bin_units</code> (the units of the bin edges, one per sample: a
@@ -238,6 +251,30 @@ and <code>opal_condition</code>, where <code>&lt;id&gt;</code> is the message id
 <span class="r-out co"><span class="r-pr">#&gt;</span> Indices</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          index    fleet   units rows     years mean_sd_log</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  longline_cpue longline numbers    3 2001-2003   0.1980422</span>
+<span class="r-in"><span><span class="co"># Time is calendar time: `year` is the calendar year and `season` (or</span></span></span>
+<span class="r-in"><span><span class="co"># `month`) the timing within it, never 2001.25 or a model step.</span></span></span>
+<span class="r-in"><span><span class="va">quarterly</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fleet <span class="op">=</span> <span class="st">"longline"</span>, year <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">2001</span><span class="op">:</span><span class="fl">2002</span>, each <span class="op">=</span> <span class="fl">4</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                        season <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="fl">2</span><span class="op">)</span>, value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">30</span>, <span class="fl">28</span>, <span class="fl">35</span>, <span class="fl">27</span>, <span class="fl">33</span>, <span class="fl">31</span>, <span class="fl">30</span>, <span class="fl">29</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                        units <span class="op">=</span> <span class="st">"t"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">opal_data</span><span class="op">(</span>catch <span class="op">=</span> <span class="va">quarterly</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> No season table given: using 4 equal seasons from January (season 1 = Jan-Mar, season 2 = Apr-Jun, season 3 = Jul-Sep, season 4 = Oct-Dec).</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_data&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Fleets: 1 (1 fishery, 0 surveys)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Catch: 8 rows, years 2001-2002 (seasonal)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Indices: 0 series, 0 rows</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Compositions: none</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Seasons: 4 (season-to-month table)</span>
+<span class="r-in"><span><span class="co"># opal_config() maps calendar time to model steps.</span></span></span>
+<span class="r-in"><span><span class="co"># (`t_start` there is the model's internal step time, not a data column.)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="opal_config.html">opal_config</a></span><span class="op">(</span><span class="fu">opal_data</span><span class="op">(</span>catch <span class="op">=</span> <span class="va">quarterly</span><span class="op">)</span>, dt <span class="op">=</span> <span class="fl">0.25</span><span class="op">)</span><span class="op">$</span><span class="va">calendar</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="op">]</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> No season table given: using 4 equal seasons from January (season 1 = Jan-Mar, season 2 = Apr-Jun, season 3 = Jul-Sep, season 4 = Oct-Dec).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Catch method: "harvest_rate", the method this version of the engine runs. The default becomes "pope" at stage 6 and "continuous" at stage 10; set catch_method to keep a method.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   step year step_in_year t_start   dt</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    1 2001            1 2001.00 0.25</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    2 2001            2 2001.25 0.25</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3    3 2001            3 2001.50 0.25</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4    4 2001            4 2001.75 0.25</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

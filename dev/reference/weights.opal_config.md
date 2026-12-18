@@ -78,7 +78,11 @@ weights(
 - distribution:
 
   Index `"lognormal"`; compositions `"multinomial"`, `"dirichlet"` or
-  `"dirichlet_multinomial"`.
+  `"dirichlet_multinomial"`, the saturating Dirichlet-multinomial (SS3
+  `CompError 2`: concentration theta x the predicted proportions,
+  effective sample size n (1 + theta) / (n + theta), at most 1 + theta).
+  The linear form (SS3 `CompError 1`) is reserved as
+  `"dirichlet_multinomial_linear"` and is not available yet.
 
 - use:
 
@@ -133,10 +137,11 @@ estimated with the default prior (lognormal, median 1, SD 2 of the log:
 opal 0.2.0's normal(0, 2) on log theta), for the Dirichlet and the
 Dirichlet-multinomial alike: the row
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
-writes for its default Dirichlet-multinomial, so
-`weights(distribution = "multinomial")` and back restores the default
-model. Under the legacy preset it is fixed at 1 with no prior, as opal
-0.2.0's `log_lf_tau` and `log_wf_tau` (0 on the log scale, fixed by
+writes for its default Dirichlet-multinomial (the saturating form,
+`"dirichlet_multinomial"`), so `weights(distribution = "multinomial")`
+and back restores the default model. Under the legacy preset it is fixed
+at 1 with no prior, as opal 0.2.0's `log_lf_tau` and `log_wf_tau` (0 on
+the log scale, fixed by
 [`get_map()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_map.md)).
 An existing row (a change between the two Dirichlet distributions, or
 the same distribution again) is kept as it is. Change it with
@@ -198,6 +203,7 @@ Other configuration verbs:
 ## Examples
 
 ``` r
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"),

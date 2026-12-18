@@ -47,6 +47,31 @@ state. The runtime is transient; save the assessment with
 not the RTMB object. `opal_build()` checks an object's start once per
 session.
 
+`opal_build()` also rejects observed catch that is NA, NaN or infinite
+(a stored object from an earlier version can hold `-Inf`, which the
+model treats as no catch for the whole fleet) with an error of class
+`opal_data_catch_invalid`; correct the cells with
+`opal_update(x, data = )`. So do the functions that build:
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md),
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md),
+[`opal_grid()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_grid.md),
+[`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_profile.md),
+[`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_project.md)
+and `opal_read(rebuild = TRUE)`. Reading,
+[`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md),
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
+[`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md),
+`opal_rtmb()`, [`summary()`](https://rdrr.io/r/base/summary.html), the
+`plot_*()` functions,
+[`project_selectivity()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/project_selectivity.md)
+(it uses selectivity only) and `opal_update(priors = , lambdas = )` do
+not check it, so the stored object can still be inspected. A supplied
+`bounds` whose length is not the number of estimated parameters, or
+whose names (`lower` or `upper`) are in another order, is an error of
+class `opal_bounds_layout`, raised when the object is built.
+
 ## See also
 
 [`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_clear_cache.md)

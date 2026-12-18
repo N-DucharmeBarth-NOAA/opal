@@ -80,7 +80,11 @@
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> returns a compact list; print methods return invisibly.</p>
+    <p><code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> returns a compact list (stage, scientific version,
+number of parameters, objective, <code>checks</code>, <code>mcmc</code>, <code>at_bounds</code>, <code>attempts</code>,
+<code>metadata</code> and <code>phases</code>). <code>at_bounds</code> is a character vector with the names
+of the parameters the current fit check found at a bound (empty when none,
+or when the check is missing or stale). Print methods return invisibly.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -136,7 +136,11 @@ unequal caps within a component set up only when the other fleets are
 
 <dt id="arg-distribution">distribution<a class="anchor" aria-label="anchor" href="#arg-distribution"></a></dt>
 <dd><p>Index <code>"lognormal"</code>; compositions <code>"multinomial"</code>,
-<code>"dirichlet"</code> or <code>"dirichlet_multinomial"</code>.</p></dd>
+<code>"dirichlet"</code> or <code>"dirichlet_multinomial"</code>, the saturating
+Dirichlet-multinomial (SS3 <code>CompError 2</code>: concentration theta x the
+predicted proportions, effective sample size n (1 + theta) / (n + theta),
+at most 1 + theta). The linear form (SS3 <code>CompError 1</code>) is reserved as
+<code>"dirichlet_multinomial_linear"</code> and is not available yet.</p></dd>
 
 
 <dt id="arg-use">use<a class="anchor" aria-label="anchor" href="#arg-use"></a></dt>
@@ -187,7 +191,8 @@ the end of the table); <code>"multinomial"</code> removes it.</p></li>
 estimated with the default prior (lognormal, median 1, SD 2 of the log:
 opal 0.2.0's normal(0, 2) on log theta), for the Dirichlet and the
 Dirichlet-multinomial alike: the row <code><a href="opal_config.html">opal_config()</a></code> writes for its
-default Dirichlet-multinomial, so <code>weights(distribution = "multinomial")</code>
+default Dirichlet-multinomial (the saturating form, <code>"dirichlet_multinomial"</code>),
+so <code>weights(distribution = "multinomial")</code>
 and back restores the default model. Under the legacy preset it is fixed
 at 1 with no prior, as opal 0.2.0's <code>log_lf_tau</code> and <code>log_wf_tau</code> (0 on
 the log scale, fixed by <code><a href="get_map.html">get_map()</a></code>). An existing row (a change between
@@ -242,7 +247,8 @@ options below, set up on this engine only when the other fleets are
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">dat</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_data.html">opal_data</a></span><span class="op">(</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># `year` is the calendar year; timing within it is `month` or `season`.</span></span></span>
+<span class="r-in"><span><span class="va">dat</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_data.html">opal_data</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>  catch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fleet <span class="op">=</span> <span class="st">"longline"</span>, year <span class="op">=</span> <span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>,</span></span>
 <span class="r-in"><span>                     value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">135</span>, <span class="fl">110</span><span class="op">)</span>, units <span class="op">=</span> <span class="st">"t"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  compositions <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fleet <span class="op">=</span> <span class="st">"longline"</span>, type <span class="op">=</span> <span class="st">"length"</span>, year <span class="op">=</span> <span class="fl">2002</span>,</span></span>

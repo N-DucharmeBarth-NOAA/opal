@@ -208,6 +208,7 @@ for example `opal_config_dt_default` or `opal_config_catch_split`.
 ## Examples
 
 ``` r
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"),

@@ -118,6 +118,18 @@ stage separately from fit and MCMC checks. Results live in `$fit`,
 to change configuration rather than assigning directly to scientific
 fields.
 
+`parameters$log_cpue_q` must have one value per index (the count is
+`data$n_index`, or the largest CPUE index when that is higher), or a
+single value for all; any other length is an error of class
+`opal_obj_index_q_length`. Observed catch that is NA, NaN or infinite is
+an error of class `opal_data_catch_invalid`. A `bounds` that does not
+match the estimated parameters (its length, or the order of its names)
+is an error of class `opal_bounds_layout`, raised when the object is
+built
+([`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md)),
+not by `opal_obj()` or
+[`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md).
+
 `phases` says in which estimation phases each element the map estimates
 is free, in one of two forms:
 
