@@ -1103,9 +1103,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                                          rep(1, length(missing)), ctx$dt, target = missing,
                                          origin = "preset"))
   }
-  # Initial F: a fleet with no catch rows needs no row (the verb writes the
-  # fisheries'); the engine's own value (1e-8, fixed) fills it. A fleet with
-  # catch and no row stays missing and is reported.
+  # Initial F: a fleet with no positive catch in the model years needs no row
+  # (the verb writes the fisheries'); the engine's own value (1e-8, fixed)
+  # fills it. A fleet with catch and no row stays missing and is reported.
   has <- pt$parameter == "initial_f"
   if (any(has)) {
     caught <- .opal_setup_fished_fleets(cfg)
@@ -1145,6 +1145,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
            rdev_y = "steps", init_rdev_a = "age classes", log_k_mult = "multiplier ages",
            "values")
   }
+  bad <- vapply(values[intersect(names(values), .opal_legacy_parameter_order)], function(x) {
+    !is.numeric(x) || anyNA(x)
+  }, logical(1))
+  if (any(bad)) {
+    .opal_abort("legacy_argument", sprintf(
+      "init_from(): %s must be numbers without NA.",
+      .opal_enumerate(sprintf("`%s`", names(bad)[bad]))))
+  }
   problems <- character()
   dims <- function(x) paste(if (is.null(dim(x))) length(x) else dim(x), collapse = " x ")
   for (name in intersect(names(values), .opal_legacy_parameter_order)) {
@@ -1170,8 +1178,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       next
     }
     if (expected == 0L) {
-      problems <- c(problems, sprintf("`%s` has %s but the configuration has no %s", name,
-                                      dims(given), noun(name)))
+      if (n == 0L) next
+      problems <- c(problems, sprintf("`%s` has %s value%s but the configuration has no %s", name,
+                                      dims(given), if (n == 1L) "" else "s", noun(name)))
     } else if (n != 1L && n != expected) {
       problems <- c(problems, sprintf("`%s` has %s value%s but the configuration needs %d (%s)",
                                       name, dims(given), if (n == 1L) "" else "s", expected, noun(name)))

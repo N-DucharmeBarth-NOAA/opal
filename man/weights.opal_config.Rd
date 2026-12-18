@@ -107,11 +107,15 @@ must be named (the table's row order carries no meaning). A named vector sets th
 leaves the others as they are; its names must be in \code{target}, or, with
 \code{target = NULL}, may be any fleet (index series), which then gets a row
 when it has none. The result is the configuration the same calls for each
-target in a loop give. An unknown name, or a vector of another length,
+target in a loop give. With \code{target = NULL} and a named vector, every
+argument of the call (\code{use}, \code{distribution}, ...) applies to the named
+targets only; the others keep their rows as they are. An unknown name, or a vector of another length,
 stops with the known targets or both sizes; so do an empty vector and a
 duplicated \code{target}. A target with no row gets one: a new composition row
-takes the distribution (and dispersion row) of the component's other rows,
-else the preset's default.
+takes \code{distribution}, \code{n_cap}, \code{add_to_comp} and \code{tails} (one value per
+component on this engine) from the component's fitted rows, else from any
+row, else the preset's defaults, and with the distribution its dispersion
+row; values given in the call override them.
 
 \strong{Leaving a fleet out.} \code{use = FALSE} also leaves the fleet's
 dispersion parameter (\code{length_comp_theta}, \code{weight_comp_theta}) out of

@@ -33,6 +33,19 @@ gap_config <- function(dt = 1, gn = FALSE, ps_catch = c(50, 60, 55)) {
   gap_quiet(opal_config(data, dt = dt, catch_method = "harvest_rate", biology = bio))
 }
 
+# opal_setup() with every message and warning muffled; the classes of the
+# messages are returned as the attribute "messages".
+gap_setup_messages <- function(cfg) {
+  seen <- list()
+  value <- withCallingHandlers(suppressWarnings(opal_setup(cfg)), message = function(m) {
+    seen[[length(seen) + 1L]] <<- m
+    invokeRestart("muffleMessage")
+  })
+  attr(value, "messages") <- seen
+  value
+}
+gap_has_message <- function(x, class) any(vapply(attr(x, "messages"), inherits, logical(1), class))
+
 gap_setup_error <- function(cfg) {
   tryCatch(gap_quiet(opal_setup(cfg)), opal_setup_errors = function(e) e)
 }
@@ -148,7 +161,7 @@ test_that("a disabled fleet's dispersion parameter is not estimated, and is agai
     if (inherits(m, "opal_setup_dispersion_unused")) seen <<- c(seen, conditionMessage(m))
     invokeRestart("muffleMessage")
   })
-  expect_message(suppressWarnings(opal_setup(off)), class = "opal_setup_dispersion_unused")
+  expect_true(gap_has_message(gap_setup_messages(off), "opal_setup_dispersion_unused"))
   expect_length(seen, 1L)
   expect_match(seen, "Dispersion parameter length_comp_theta of 'ps' is not estimated")
   expect_match(seen, "the fleet are left out.*depend on it")
@@ -349,7 +362,8 @@ test_that("a share label keeps a dispersion estimated only within its own parame
   map$log_lf_tau <- factor(1:3)   # one level per fleet; other parameters use 1, 2, ... too
   cfg <- gap_quiet(opal_from_legacy(src$data, src$calendar, src$parameters, map))
   off <- weights(cfg, "length_composition", "fleet_3", use = FALSE)
-  expect_message(s <- suppressWarnings(opal_setup(off)), class = "opal_setup_dispersion_unused")
+  s <- gap_setup_messages(off)
+  expect_true(gap_has_message(s, "opal_setup_dispersion_unused"))
   expect_true(is.na(s$inputs$map$log_lf_tau[3]))
   expect_false(anyNA(s$inputs$map$log_lf_tau[1:2]))
 })
@@ -370,4 +384,62 @@ test_that("the unused-dispersion rule is keyed by (target, group)", {
   p <- cfg$parameters
   expect_identical(which(unused), which(p$parameter == "length_comp_theta" & p$target == "ps" &
                                           p$group == "all"))
+})
+
+# Round 2 -------------------------------------------------------------------------------------
+
+test_that("a new composition row takes the component's fitted rows' options (round 2 S1, S2)", {
+  cfg <- gap_config()
+  # S1: from the fitted rows, not from a disabled first row.
+  c1 <- weights(cfg, "length_composition", "ll", use = FALSE, distribution = "multinomial")
+  c1 <- weights(c1, "length_composition", var_adjust = c(survey = 0.5))
+  lk <- c1$likelihood[c1$likelihood$component == "length_composition", ]
+  expect_identical(lk$distribution[lk$target == "survey"], "dirichlet_multinomial")
+  expect_s3_class(gap_quiet(opal_setup(c1)), "opal_setup")
+  # S2: add_to_comp, n_cap and tails follow too; a value in the call overrides.
+  c2 <- weights(cfg, "length_composition", add_to_comp = 0.001, n_cap = 50, tails = "truncate")
+  c2 <- weights(c2, "length_composition", var_adjust = c(survey = 0.5))
+  lk <- c2$likelihood[c2$likelihood$component == "length_composition" & c2$likelihood$target == "survey", ]
+  expect_identical(c(lk$add_to_comp, lk$n_cap), c(0.001, 50))
+  expect_identical(lk$tails, "truncate")
+  expect_s3_class(gap_quiet(opal_setup(c2)), "opal_setup")
+})
+
+test_that("with target = NULL a named vector limits every argument to the named targets (round 2 S3)", {
+  cfg <- gap_config(gn = TRUE)
+  out <- weights(cfg, "length_composition", var_adjust = c(ps = 0.5), use = FALSE)
+  expect_identical(out, weights(cfg, "length_composition", "ps", var_adjust = 0.5, use = FALSE))
+  lk <- out$likelihood[out$likelihood$component == "length_composition", ]
+  expect_identical(lk$use[lk$target == "ll"], TRUE)
+  expect_identical(lk$use[lk$target == "ps"], FALSE)
+  # Without a named vector the call still covers the whole component.
+  all <- weights(cfg, "length_composition", use = FALSE)
+  expect_false(any(all$likelihood$use[all$likelihood$component == "length_composition"]))
+})
+
+test_that("round 2 nits: bounds of a left-out dispersion, summary count, init_from() elements", {
+  cfg <- gap_config()
+  off <- weights(cfg, "length_composition", "ps", use = FALSE)
+  off$parameters$init[off$parameters$parameter == "length_comp_theta" &
+                        off$parameters$target == "ps"] <- 1e5   # outside its bounds
+  expect_s3_class(gap_quiet(opal_setup(off)), "opal_setup")   # N1: not estimated, not checked
+  expect_error(gap_quiet(opal_setup(weights(off, "length_composition", "ps", use = TRUE))),
+               class = "opal_setup_parameter_value")
+  # N3: summary() counts what setup does.
+  on <- gap_quiet(opal_setup(cfg))
+  counted <- function(x) as.integer(sub("^Parameters: \\d+ rows, (\\d+) estimated.*", "\\1",
+                                        grep("^Parameters:", capture.output(print(x)), value = TRUE)))
+  expect_identical(summary(weights(cfg, "length_composition", "ps", use = FALSE))$n_estimated,
+                   counted(on) - 1L)
+  # N2: no constant-prior clause under prior_mapped_only.
+  mapped <- setting(off, "prior_mapped_only", TRUE)
+  mapped$parameters$init[mapped$parameters$parameter == "length_comp_theta"] <- 1
+  txt <- attr(gap_setup_messages(mapped), "messages")
+  txt <- vapply(txt, conditionMessage, "")[vapply(attr(gap_setup_messages(mapped), "messages"),
+                                                   inherits, logical(1), "opal_setup_dispersion_unused")]
+  expect_no_match(txt, "constant")
+  # N5, N6: an empty element the configuration lacks is skipped; non-numbers and NA are refused.
+  expect_s3_class(init_from(cfg, list(log_k_mult = numeric(0))), "opal_config")
+  expect_error(init_from(cfg, list(log_lf_tau = c("a", "b", "c"))), class = "opal_legacy_argument")
+  expect_error(init_from(cfg, list(log_lf_tau = c(NA, 0, 0))), class = "opal_legacy_argument")
 })

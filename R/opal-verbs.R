@@ -603,11 +603,15 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' leaves the others as they are; its names must be in `target`, or, with
 #' `target = NULL`, may be any fleet (index series), which then gets a row
 #' when it has none. The result is the configuration the same calls for each
-#' target in a loop give. An unknown name, or a vector of another length,
+#' target in a loop give. With `target = NULL` and a named vector, every
+#' argument of the call (`use`, `distribution`, ...) applies to the named
+#' targets only; the others keep their rows as they are. An unknown name, or a vector of another length,
 #' stops with the known targets or both sizes; so do an empty vector and a
 #' duplicated `target`. A target with no row gets one: a new composition row
-#' takes the distribution (and dispersion row) of the component's other rows,
-#' else the preset's default.
+#' takes `distribution`, `n_cap`, `add_to_comp` and `tails` (one value per
+#' component on this engine) from the component's fitted rows, else from any
+#' row, else the preset's defaults, and with the distribution its dispersion
+#' row; values given in the call override them.
 #'
 #' **Leaving a fleet out.** `use = FALSE` also leaves the fleet's
 #' dispersion parameter (`length_comp_theta`, `weight_comp_theta`) out of
@@ -814,6 +818,10 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
   }
   given <- given[!vapply(given, is.null, logical(1))]
 
+  only <- NULL
+  if (is.null(target) && !is.na(spec$target)) {
+    only <- unique(unlist(lapply(values, names)))
+  }
   for (t in targets) {
     lk <- cfg$likelihood
     i <- lk$component == component & lk$group == group &
@@ -821,19 +829,25 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     dist_t <- distribution
     if (!any(i)) {
       row <- .opal_likelihood_rows(component, t, group = group, origin = "user")
-      # A new composition row takes the distribution of the component's other
-      # rows (one distribution per component on this engine), and with it the
-      # dispersion row below; the preset's default when there are none.
-      others <- lk$distribution[lk$component == component & lk$group == group]
-      if (composition && is.null(distribution) && length(others)) {
-        dist_t <- others[1]
-        row$distribution <- dist_t
+      # A new composition row takes the component-wide columns (distribution,
+      # n_cap, add_to_comp, tails: one value per component on this engine)
+      # from the component's fitted (use = TRUE) rows, else from any row,
+      # else the preset's defaults; a value given in this call overrides it.
+      # With the distribution goes its dispersion row (below).
+      same <- which(lk$component == component & lk$group == group)
+      if (composition && length(same)) {
+        from <- if (any(lk$use[same] %in% TRUE)) same[lk$use[same] %in% TRUE][1] else same[1]
+        for (column in c("distribution", "n_cap", "add_to_comp", "tails")) row[[column]] <- lk[[column]][from]
+        if (is.null(distribution)) dist_t <- row$distribution
       }
       lk <- .opal_replace_rows(lk, rep(FALSE, nrow(lk)), row,
                                .opal_last_row(lk$component == component))
       i <- lk$component == component & lk$group == group &
         (if (is.na(t)) is.na(lk$target) else (!is.na(lk$target) & lk$target == t))
     }
+    # With `target = NULL` and a named vector, every argument applies to the
+    # named targets only: the others are left as they are.
+    if (!is.null(only) && !(t %in% only)) next
     written <- FALSE
     for (name in names(given)) {
       v <- if (name %in% names(values)) values[[name]][[t]] else given[[name]]
@@ -1160,9 +1174,10 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #'
 #' Each argument replaces all rows of its parameter: `initial_f = c(ps =
 #' 0.2)` leaves one `initial_f` row, for `ps`, and removes the other
-#' fisheries' rows (give every fishery to keep them). A fleet with no catch
-#' rows (an index fleet) needs no row: `opal_setup()` fills its slot with the
-#' engine's fixed 1e-8; a fishery with catch rows and no row is reported.
+#' fisheries' rows (give every fishery to keep them). A fleet with no
+#' positive catch in the model years (an index fleet) needs no row:
+#' `opal_setup()` fills its slot with the engine's fixed 1e-8; a fishery with
+#' positive catch in the model years and no row is reported.
 #'
 #' Rows are fixed (`estimate = FALSE`, as opal 0.2.0's [get_map()]); use
 #' [parameter_values()] to estimate them. Only `"equilibrium"` runs on this

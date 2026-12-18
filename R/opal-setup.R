@@ -882,6 +882,8 @@ print.opal_setup <- function(x, ...) {
       length(hidden[[key]]), if (length(hidden[[key]]) == 1L) "row" else "rows"))
   }, add = TRUE)
   i <- 0L
+  # Dispersion rows setup maps off are bounds-checked as fixed rows.
+  est <- .opal_setup_effective_estimate(cfg)
   for (i in seq_len(nrow(pt))) {
     spec <- .opal_setup_parameter_spec(pt$parameter[i])
     label <- .opal_setup_row_label(pt, i)
@@ -936,12 +938,12 @@ print.opal_setup <- function(x, ...) {
     }
     # The engine bounds estimated elements only (a fixed element may lie
     # outside, e.g. double-normal slots 5-6 at -9 in the bundled models).
-    if (isTRUE(pt$estimate[i]) && (x < lo || x > hi)) {
+    if (est[i] && (x < lo || x > hi)) {
       problem(sprintf("outside its bounds: init %s, bounds %s to %s", format(x), format(lo),
                       format(hi)))
       next
     }
-    if (isTRUE(pt$estimate[i]) && !isTRUE(spec$reserved) && isTRUE(tr == spec$transform) &&
+    if (est[i] && !isTRUE(spec$reserved) && isTRUE(tr == spec$transform) &&
         !is.finite(.opal_parameter_to_engine(x, pt$parameter[i], dt))) {
       problem(sprintf("estimated from init %s, which is not finite on its %s estimation scale; start it inside its bounds",
                       format(x), spec$transform))
@@ -1258,11 +1260,15 @@ print.opal_setup <- function(x, ...) {
   pt <- cfg$parameters
   items <- sprintf("%s of '%s'", pt$parameter[rows], pt$target[rows])
   one <- length(rows) == 1L
+  # The prior's constant stays in the objective, unless prior_mapped_only is set.
+  constant <- if (isTRUE(.opal_setting(cfg, "prior_mapped_only"))) "" else
+    if (one) " (its prior still adds a constant to the objective, which does not move the estimates)" else
+      " (their priors still add a constant to the objective, which does not move the estimates)"
   .opal_inform("setup_dispersion_unused", if (one) sprintf(
-    "Dispersion parameter %s is not estimated: the compositions of the fleet are left out (use = FALSE), so the likelihood does not depend on it. It is held at its start value (its prior still adds a constant to the objective, which does not move the estimates); set use = TRUE to estimate it again.",
-    items) else sprintf(
-    "Dispersion parameters %s are not estimated: the compositions of the fleets are left out (use = FALSE), so the likelihood does not depend on them. They are held at their start values (their priors still add a constant to the objective, which does not move the estimates); set use = TRUE to estimate them again.",
-    .opal_enumerate(items)))
+    "Dispersion parameter %s is not estimated: the compositions of the fleet are left out (use = FALSE), so the likelihood does not depend on it. It is held at its start value%s; set use = TRUE to estimate it again.",
+    items, constant) else sprintf(
+    "Dispersion parameters %s are not estimated: the compositions of the fleets are left out (use = FALSE), so the likelihood does not depend on them. They are held at their start values%s; set use = TRUE to estimate them again.",
+    .opal_enumerate(items), constant))
 }
 
 # Composition bins onto the model grid (#241's rule): setup_bins errors and
