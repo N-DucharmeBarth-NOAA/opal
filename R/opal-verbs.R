@@ -620,6 +620,10 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' `use = FALSE` (message `setup_dispersion_unused`); `use = TRUE` estimates
 #' it again, with no further edit.
 #'
+#' Unequal `n_cap` values within a component, like the other composition
+#' options below, set up on this engine only when the other fleets are
+#' `use = FALSE`; the table holds them as written.
+#'
 #' On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 #' `tails` take one value per composition component (equal across fleets);
 #' `opal_setup()` (#243) rejects unequal values.
@@ -638,7 +642,9 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' @param var_adjust Compositions: effective sample size divisor, `> 0`; one
 #'   value per target as for `lambda`.
 #' @param n_cap Compositions: cap on the sample size before `var_adjust`
-#'   (`NA` for none); one value per target as for `lambda`.
+#'   (`NA` for none); one value per target as for `lambda`. On this engine
+#'   unequal caps within a component set up only when the other fleets are
+#'   `use = FALSE` (`opal_setup()` reports the rest).
 #' @param distribution Index `"lognormal"`; compositions `"multinomial"`,
 #'   `"dirichlet"` or `"dirichlet_multinomial"`.
 #' @param use `FALSE` leaves the target's data out of the likelihood.

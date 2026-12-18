@@ -44,7 +44,9 @@ below).}
 value per target as for \code{lambda}.}
 
 \item{n_cap}{Compositions: cap on the sample size before \code{var_adjust}
-(\code{NA} for none); one value per target as for \code{lambda}.}
+(\code{NA} for none); one value per target as for \code{lambda}. On this engine
+unequal caps within a component set up only when the other fleets are
+\code{use = FALSE} (\code{opal_setup()} reports the rest).}
 
 \item{distribution}{Index \code{"lognormal"}; compositions \code{"multinomial"},
 \code{"dirichlet"} or \code{"dirichlet_multinomial"}.}
@@ -123,6 +125,10 @@ the fit: the table keeps the row as it is, and \code{opal_setup()} does not
 estimate it while every likelihood row of the fleet's component is
 \code{use = FALSE} (message \code{setup_dispersion_unused}); \code{use = TRUE} estimates
 it again, with no further edit.
+
+Unequal \code{n_cap} values within a component, like the other composition
+options below, set up on this engine only when the other fleets are
+\code{use = FALSE}; the table holds them as written.
 
 On this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_comp} and
 \code{tails} take one value per composition component (equal across fleets);
