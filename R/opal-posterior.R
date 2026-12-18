@@ -142,7 +142,7 @@ plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
       yend = .data$observed), alpha = 0.5) +
     ggplot2::facet_wrap(~fishery + year + row) +
     ggplot2::labs(x = if (type == "lf") "Length" else "Weight",
-      y = if (scale == "density") "Density" else "Proportion", caption = caption) + ggplot2::theme_bw()
+      y = if (scale == "density") "Density" else "Proportion", caption = caption) + .opal_theme()
 }
 
 #' Compare parameter priors and posterior distributions
@@ -205,5 +205,5 @@ plot_prior_posterior <- function(x, parameters = NULL) {
     ggplot2::geom_line(data = do.call(rbind, curves), ggplot2::aes(y = .data$density), colour = "#0072B2") +
     ggplot2::facet_wrap(~parameter, scales = "free") +
     ggplot2::labs(x = "Stored parameter scale", y = "Density", caption = "Posterior histogram; prior line") +
-    ggplot2::theme_bw()
+    .opal_theme()
 }

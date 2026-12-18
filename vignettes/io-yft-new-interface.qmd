@@ -453,18 +453,11 @@ labels <- c("First model", "Refined model", "C2 (opal 0.2.0)")
 plot_biomass_spawning(models, labels = labels)
 ```
 
-The recruitment of the three models, in calendar time:
+The recruitment of the three models, with the same labels and so the same colours:
 
 ```{r}
 #| label: r-recruitment
-#| fig-height: 5
-recruitment <- do.call(rbind, lapply(seq_along(models), function(j) {
-  p <- plot_recruitment(models[[j]])
-  data.frame(Model = factor(labels[j], levels = labels), year = p$data$year, value = p$data$value)
-}))
-ggplot(recruitment, aes(year, value / 1e6, colour = Model)) +
-  geom_line(linewidth = 0.4) +
-  labs(x = "Year", y = "Recruitment (millions)", colour = NULL)
+plot_recruitment(models, labels = labels)
 ```
 
 The two are close but not the same model, deliberately:

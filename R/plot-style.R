@@ -44,3 +44,21 @@
       strip.background = element_rect(fill = "white"),
       legend.key = element_rect(fill = "white", colour = "black"))
 }
+
+# Colours mapped by label (#342): a model keeps its colour in every plot that
+# is given the same `labels`, whatever the order or the subset of models
+# drawn. Brand colours up to six labels, turbo beyond. `extra` are fixed
+# colours for non-model entries, e.g. c(Observed = "grey20").
+.opal_label_colours <- function(labels) {
+  labels <- unique(as.character(labels))
+  values <- if (length(labels) <= length(.opal_discrete_colours)) {
+    .opal_palette(length(labels))
+  } else {
+    scales::viridis_pal(option = "H", begin = 0.1, end = 0.8)(length(labels))
+  }
+  stats::setNames(values, labels)
+}
+
+.opal_scale_colour_labels <- function(labels, extra = NULL, ...) {
+  scale_colour_manual(values = c(extra, .opal_label_colours(labels)), breaks = names(c(extra, .opal_label_colours(labels))), ...)
+}

@@ -10,6 +10,19 @@
   list(data = data, object = object, meta = NULL)
 }
 
+# TRUE for a list of Opal objects or legacy fits (several models to draw).
+.opal_plot_is_model_list <- function(x) {
+  is.list(x) && !inherits(x, c("opal_obj", "opal_fit")) && length(x) > 0L &&
+    all(vapply(x, inherits, logical(1), what = c("opal_obj", "opal_fit")))
+}
+
+# Labels of n models: given, else 1..n.
+.opal_plot_labels <- function(labels, n) {
+  if (is.null(labels)) return(as.character(seq_len(n)))
+  if (length(labels) != n) stop("`labels` must have one entry for each model.", call. = FALSE)
+  as.character(labels)
+}
+
 # The model's age classes: from min_age (1 when the data omit it) for n_age
 # classes; data lists that carry max_age agree.
 .opal_plot_age_classes <- function(data) {
@@ -110,12 +123,13 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 
   if (plot_resid) {
     p <- ggplot(df_pred, aes(x = .data$year, y = .data$resid)) +
-      geom_point(color = "red") +
+      geom_point(colour = .opal_colours[["coral"]]) +
       labs(x = "Year", y = "Catch difference (panel units)")
   } else {
     p <- ggplot(df_pred, aes(x = .data$year, y = .data$obs)) +
       geom_point(aes(color = .data$Type)) +
-      geom_line(aes(y = .data$pred), group = 1) +
+      geom_line(aes(y = .data$pred), group = 1, colour = .opal_discrete_colours[1]) +
+      scale_colour_manual(values = c(Observed = .opal_colours[["truth"]])) +
       labs(x = "Year", y = "Catch (panel units)", color = NULL) +
       scale_y_continuous(
         limits = c(0, NA),
@@ -123,6 +137,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
       )
   }
 
+  p <- p + .opal_theme()
   if (!is.null(meta)) return(p + facet_wrap(~fishery, scales = "free_y"))
   p + facet_wrap(season ~ fishery, scales = "free_y")
 }
@@ -138,6 +153,10 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list.
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
+#' @param labels Optional labels for several models, when `data` is a list of
+#'   Opal objects: the observations are drawn once, from the first model, and
+#'   each model's predicted line has its own colour (mapped by label). The
+#'   default is `"Predicted"` for one model.
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @import dplyr
@@ -148,72 +167,66 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' plot_cpue(assessment)
 #' @export
 #'
-plot_cpue <- function(data, object = NULL) {
-  input <- .opal_model_input(data, object)
-  data <- input$data
-  object <- input$object
-  meta <- input$meta
-
-  report <- object$report(object$env$last.par.best)
-  if (!is.null(meta)) return(.opal_plot_cpue_configured(data$cpue_data, report, meta))
-
-  cpue <- data$cpue_data
-  if (is.null(cpue$index)) cpue$index <- 1L
-  if (is.null(cpue$year)) cpue$year <- data$first_yr + (cpue$ts - 1L) %/% data$n_season
-  if (is.null(cpue$season)) cpue$season <- (cpue$ts - 1L) %% data$n_season + 1L
-  df <- cpue %>%
-    mutate(pred = report$cpue_pred, sigma = report$cpue_sigma)
-
-  ggplot(df, aes(x = .data$year, y = .data$value)) +
-    geom_point(aes(color = "Observed")) +
-    geom_linerange(aes(
-      ymin = exp(log(.data$value) - .data$sigma),
-      ymax = exp(log(.data$value) + .data$sigma),
-      color = "Observed"
-    )) +
-    geom_line(aes(y = .data$pred, color = "Predicted")) +
-    labs(x = "Year", y = "CPUE", color = NULL) +
-    scale_x_continuous(breaks = pretty_breaks()) +
-    scale_y_continuous(
-      limits = c(0, NA),
-      expand = expansion(mult = c(0, 0.05))
-    ) +
-    facet_wrap(season ~ fishery + index)
-}
-
-# CPUE of a configured model: calendar time, one panel per index and season
-# (per index when the model has one step a year), named strips, and the
-# predicted line drawn within each panel.
-.opal_plot_cpue_configured <- function(cpue, report, meta) {
-  cpue$pred <- report$cpue_pred
-  cpue$sigma <- report$cpue_sigma
-  cpue$time <- meta$calendar$t_start[cpue$ts]
-  index <- meta$indices$label[cpue$index]
-  if (meta$per_year > 1L) {
-    slot <- meta$slots[meta$calendar$step_in_year[cpue$ts]]
-    cpue$panel <- paste(index, slot, sep = " | ")
-  } else {
-    cpue$panel <- index
+plot_cpue <- function(data, object = NULL, labels = NULL) {
+  multi <- .opal_plot_is_model_list(data)
+  data_list <- if (multi) data else list(data)
+  inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
+  labels <- if (is.null(labels) && !multi) "Predicted" else .opal_plot_labels(labels, length(inputs))
+  metas <- lapply(inputs, `[[`, "meta")
+  if (length(unique(vapply(metas, is.null, logical(1)))) > 1L) {
+    stop("Plot configured and 0.2.0 models in separate calls.", call. = FALSE)
   }
-  levels <- unique(cpue$panel[order(cpue$index, meta$calendar$step_in_year[cpue$ts])])
-  cpue$panel <- factor(cpue$panel, levels = levels)
-  cpue <- cpue[order(cpue$panel, cpue$time), , drop = FALSE]
+  frames <- lapply(seq_along(inputs), function(j) {
+    in_j <- inputs[[j]]
+    report <- in_j$object$report(in_j$object$env$last.par.best)
+    cpue <- in_j$data$cpue_data
+    if (is.null(metas[[j]])) {
+      if (is.null(cpue$index)) cpue$index <- 1L
+      if (is.null(cpue$year)) cpue$year <- in_j$data$first_yr + (cpue$ts - 1L) %/% in_j$data$n_season
+      if (is.null(cpue$season)) cpue$season <- (cpue$ts - 1L) %% in_j$data$n_season + 1L
+      cpue$time <- cpue$year
+      cpue$panel <- paste(cpue$season, cpue$fishery, cpue$index, sep = " / ")
+      cpue$panel_order <- order(order(cpue$season, cpue$fishery, cpue$index))
+    } else {
+      meta <- metas[[j]]
+      cpue$time <- meta$calendar$t_start[cpue$ts]
+      index <- meta$indices$label[cpue$index]
+      step_in_year <- meta$calendar$step_in_year[cpue$ts]
+      cpue$panel <- if (meta$per_year > 1L) paste(index, meta$slots[step_in_year], sep = " | ") else index
+      cpue$panel_order <- order(order(cpue$index, step_in_year))
+    }
+    cpue$pred <- report$cpue_pred
+    cpue$sigma <- report$cpue_sigma
+    cpue$Model <- labels[j]
+    as.data.frame(cpue)
+  })
+  obs <- frames[[1]]
+  df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
+  levels <- unique(obs$panel[order(obs$panel_order)])
+  df$panel <- factor(df$panel, levels = levels)
+  obs$panel <- factor(obs$panel, levels = levels)
+  df <- df[order(df$Model, df$panel, df$time), , drop = FALSE]
+  df$Model <- factor(df$Model, levels = labels)
+  obs <- obs[order(obs$panel, obs$time), , drop = FALSE]
+  observed <- "Observed"
 
-  ggplot(cpue, aes(x = .data$time, y = .data$value)) +
-    geom_point(aes(color = "Observed")) +
-    geom_linerange(aes(
+  p <- ggplot(df, aes(x = .data$time, y = .data$value)) +
+    geom_point(data = obs, aes(colour = observed)) +
+    geom_linerange(data = obs, aes(
       ymin = exp(log(.data$value) - .data$sigma),
       ymax = exp(log(.data$value) + .data$sigma),
-      color = "Observed"
+      colour = observed
     )) +
-    geom_line(aes(y = .data$pred, color = "Predicted", group = .data$panel)) +
-    labs(x = "Year", y = "CPUE", color = NULL) +
+    geom_line(aes(y = .data$pred, colour = .data$Model, group = interaction(.data$Model, .data$panel))) +
+    .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]])) +
+    labs(x = "Year", y = "CPUE", colour = NULL) +
     scale_x_continuous(breaks = pretty_breaks()) +
     scale_y_continuous(
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
     ) +
-    facet_wrap(~panel)
+    .opal_theme()
+  p + facet_wrap(~panel)
 }
 
 #' Plot spawning biomass
@@ -229,7 +242,7 @@ plot_cpue <- function(data, object = NULL) {
 #' @param data_list An Opal object, list of Opal objects, or list of model data lists.
 #' @param object_list Omit for Opal objects. For legacy calls, a list of RTMB objectives.
 #' @param relative Logical; plot spawning biomass relative to unfished biomass.
-#' @param labels Optional labels for the model runs.
+#' @param labels Optional labels for the model runs. Colours are mapped by label, so the same  give a model the same colour in [plot_recruitment()] and [plot_cpue()].
 #' @param units Label for absolute spawning output. Fecundity-based spawning
 #'   output is not necessarily biomass; defaults to `"model units"`.
 #' @param scale Positive divisor for absolute spawning output, default one.
@@ -260,7 +273,7 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
   if (length(data_list) != length(object_list)) stop("Data and objective lists must have equal lengths.")
 
   n_model <- length(data_list)
-  if (is.null(labels)) labels <- seq_len(n_model)
+  labels <- .opal_plot_labels(labels, n_model)
 
   model_data <- vector("list", n_model)
   for (j in seq_len(n_model)) {
@@ -297,7 +310,9 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
     ) +
-    labs(x = "Year", y = ylab)
+    .opal_scale_colour_labels(labels) +
+    labs(x = "Year", y = ylab) +
+    .opal_theme()
 
   if (n_model == 1) p <- p + theme(legend.position = "none")
   p
@@ -332,6 +347,7 @@ plot_initial_numbers <- function(data, object = NULL) {
   ggplot(initial_numbers, aes(x = .data$age, y = .data$value / 1e6)) +
     geom_line(linetype = "dashed") +
     labs(x = if (is.null(input$meta)) "Age" else "Age (years)", y = "Initial numbers (millions)") +
+    .opal_theme() +
     scale_x_continuous(
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
@@ -399,8 +415,10 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
       alpha = 0.75,
       rel_min_height = 0,
       color = NA,
+      fill = .opal_discrete_colours[1],
       ...
     ) +
+    .opal_theme() +
     {if (is.null(meta)) facet_wrap(season ~ .)} +
     labs(x = if (is.null(meta)) "Age" else "Age (years)", y = "Year") +
     scale_x_continuous(
@@ -412,7 +430,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 
 #' Plot recruitment
 #'
-#' Plot recruitment by year.
+#' Plot recruitment by year, for one or several models.
 #'
 #' @details For a model built with [opal_setup()] the time axis is calendar
 #'   time (the configuration's start year and `dt`), and fleets and indices are
@@ -421,26 +439,41 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list.
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
+#' @param labels Optional labels for several models, when `data` is a list of
+#'   Opal objects. Colours are mapped by label, so the same `labels` give a
+#'   model the same colour as in [plot_biomass_spawning()].
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @export
 #'
-plot_recruitment <- function(data, object = NULL) {
-  input <- .opal_model_input(data, object)
-  data <- input$data
-  object <- input$object
+plot_recruitment <- function(data, object = NULL, labels = NULL) {
+  multi <- .opal_plot_is_model_list(data)
+  data_list <- if (multi) data else list(data)
+  inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
+  labels <- .opal_plot_labels(labels, length(inputs))
 
-  report <- object$report(object$env$last.par.best)
-  years <- data$first_yr:(data$last_yr + 1)
-  if (!is.null(input$meta)) years <- .opal_plot_time(input$meta, length(years))
-  recruitment <- data.frame(year = years, value = report$number_ysa[, 1, 1])
+  frames <- lapply(seq_along(inputs), function(j) {
+    object <- inputs[[j]]$object
+    data <- inputs[[j]]$data
+    report <- object$report(object$env$last.par.best)
+    years <- data$first_yr:(data$last_yr + 1)
+    if (!is.null(inputs[[j]]$meta)) years <- .opal_plot_time(inputs[[j]]$meta, length(years))
+    data.frame(Model = labels[j], year = years, value = report$number_ysa[, 1, 1],
+               R0 = report$R0)
+  })
+  df <- do.call(rbind, frames)
+  df$Model <- factor(df$Model, levels = labels)
 
-  ggplot(recruitment, aes(x = .data$year, y = .data$value / 1e6)) +
-    geom_hline(yintercept = report$R0 / 1e6, linetype = "dashed") +
+  p <- ggplot(df, aes(x = .data$year, y = .data$value / 1e6, colour = .data$Model)) +
+    geom_hline(aes(yintercept = .data$R0 / 1e6, colour = .data$Model), linetype = "dashed") +
     geom_line(linetype = "dashed") +
+    .opal_scale_colour_labels(labels) +
     labs(x = "Year", y = "Recruitment (millions)") +
     scale_y_continuous(
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
-    )
+    ) +
+    .opal_theme()
+  if (length(inputs) == 1L) p <- p + theme(legend.position = "none")
+  p
 }

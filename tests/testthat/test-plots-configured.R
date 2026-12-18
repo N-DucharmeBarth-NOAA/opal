@@ -71,8 +71,39 @@ test_that("plot_cpue has one named panel per season, with the line within each",
   expect_true(all(vapply(per_panel, function(t) !is.unsorted(t), logical(1))))
   expect_s3_class(p$facet, "FacetWrap")
   expect_equal(names(p$facet$params$facets), "panel")
-  line <- p$layers[[3]]
-  expect_equal(rlang::as_label(line$mapping$group), "panel")
+  # Observations are grey, the fit is the first brand colour.
+  scale <- p$scales$get_scales("colour")
+  expect_equal(unname(scale$palette(2)), unname(c(.opal_colours[["truth"]], .opal_discrete_colours[1])))
+  expect_equal(unique(as.character(p$data$Model)), "Predicted")
+})
+
+test_that("models keep their label and colour across plots, whatever the order", {
+  x <- plots_configured_obj()
+  labels <- c("First", "Second", "Third")
+  models <- list(x, x, x)
+  # Line colours by label, from the built layer (group = order of the labels).
+  line_colours <- function(p, layer, lab = labels) {
+    d <- ggplot2::ggplot_build(p)$data[[layer]]
+    d <- d[!duplicated(d$group), ]
+    stats::setNames(d$colour[order(d$group)][seq_along(lab)], lab)
+  }
+  expected <- .opal_label_colours(labels)
+  b <- plot_biomass_spawning(models, labels = labels)
+  r <- plot_recruitment(models, labels = labels)
+  cp <- plot_cpue(models, labels = labels)
+  expect_equal(levels(r$data$Model), labels)
+  expect_equal(levels(cp$data$Model), labels)
+  expect_equal(line_colours(b, 1), expected)
+  expect_equal(line_colours(r, 2), expected)
+  # The CPUE lines are the third layer; its groups run over model and panel.
+  d <- ggplot2::ggplot_build(cp)$data[[3]]
+  expect_setequal(unique(d$colour), unname(expected))
+  # The same label gives the same colour whatever the order it is drawn in.
+  b2 <- plot_biomass_spawning(models[3:1], labels = labels[3:1])
+  expect_equal(line_colours(b2, 1, labels[3:1])[["Third"]], .opal_label_colours(labels[3:1])[["Third"]])
+  # More than six models use turbo.
+  expect_length(unique(.opal_label_colours(paste("m", 1:8))), 8L)
+  expect_error(plot_recruitment(models, labels = "a"), "one entry")
 })
 
 test_that("catch, harvest rate and initial numbers use names and calendar time", {
@@ -90,17 +121,10 @@ test_that("catch, harvest rate and initial numbers use names and calendar time",
   expect_equal(max(i$data$age), 3)
 })
 
-test_that("a one-step-a-year configured model has one panel per index", {
-  meta <- .opal_plot_meta(plots_configured_obj())
-  annual <- list(calendar = data.frame(step = 1:3, year = 2001:2003, step_in_year = 1L,
-                                       t_start = 2001:2003, dt = 1),
-                 dt = 1, per_year = 1L, slots = "Season 1 (Jan-Dec)", fleets = "f",
-                 indices = data.frame(index = "i", version = "v", label = "i (v)"))
-  cpue <- data.frame(ts = 1:3, fishery = 1L, index = 1L, value = c(1, 2, 3))
-  p <- .opal_plot_cpue_configured(cpue, list(cpue_pred = c(1, 2, 3), cpue_sigma = rep(.1, 3)), annual)
-  expect_equal(levels(p$data$panel), "i (v)")
-  expect_equal(p$data$time, 2001:2003)
-  expect_true(is.list(meta))
+test_that("a model with one step a year has season labels that span the year", {
+  cal <- data.frame(step = 1:3, year = 2001:2003, step_in_year = 1L, t_start = 2001:2003, dt = 1)
+  expect_equal(.opal_plot_slot_labels(cal, NULL), "Jan-Dec")
+  expect_equal(.opal_plot_slot_labels(cal, data.frame(season = 1L, month = 1:12)), "Season 1 (Jan-Dec)")
 })
 
 test_that("0.2.0 objects plot as before", {
@@ -114,6 +138,6 @@ test_that("0.2.0 objects plot as before", {
   r <- plot_recruitment(x)
   expect_equal(r$data$year, d$first_yr:(d$last_yr + 1))
   c0 <- suppressWarnings(plot_cpue(x))
-  expect_false("panel" %in% names(c0$data))
-  expect_equal(names(c0$facet$params$facets), c("season", "fishery", "index"))
+  # The strips are the engine's numbers, as before: season / fishery / index.
+  expect_match(levels(c0$data$panel)[1], "^1 / [0-9]+ / [0-9]+$")
 })

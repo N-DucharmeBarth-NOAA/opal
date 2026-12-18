@@ -4,12 +4,17 @@
 \alias{plot_cpue}
 \title{Plot CPUE}
 \usage{
-plot_cpue(data, object = NULL)
+plot_cpue(data, object = NULL, labels = NULL)
 }
 \arguments{
 \item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list.}
 
 \item{object}{Optional for Opal objects. The AD object created using \code{MakeADFun}.}
+
+\item{labels}{Optional labels for several models, when \code{data} is a list of
+Opal objects: the observations are drawn once, from the first model, and
+each model's predicted line has its own colour (mapped by label). The
+default is \code{"Predicted"} for one model.}
 }
 \value{
 A \code{ggplot2} object.

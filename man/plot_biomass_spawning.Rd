@@ -20,7 +20,7 @@ plot_biomass_spawning(
 
 \item{relative}{Logical; plot spawning biomass relative to unfished biomass.}
 
-\item{labels}{Optional labels for the model runs.}
+\item{labels}{Optional labels for the model runs. Colours are mapped by label, so the same  give a model the same colour in \code{\link[=plot_recruitment]{plot_recruitment()}} and \code{\link[=plot_cpue]{plot_cpue()}}.}
 
 \item{units}{Label for absolute spawning output. Fecundity-based spawning
 output is not necessarily biomass; defaults to \code{"model units"}.}
