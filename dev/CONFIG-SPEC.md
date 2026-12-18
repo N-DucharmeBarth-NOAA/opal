@@ -770,8 +770,8 @@ fixed biology vectors (fixed inputs belong in the configuration, invariant 8).
 | `share` | chr | | yes | NA | Elements with the same non-NA `share` within a (`quantity`, `parameter`) are one estimated parameter (0.2.0's map levels); NA = its own |
 | `phase` | int | | yes | NA (= 1) | First phase in which the element is free (cumulative form) |
 | `random` | lgl | | no | FALSE | Integrated out as a random effect |
-| `prior` | chr | | no | `"none"`; the default preset's rules below (#246) | `"none"`, `"normal"`, `"lognormal"`, `"student"`, `"beta"` |
-| `prior_par1`, `prior_par2` | dbl | | yes | NA | Prior parameters in the table unit (normal: mean, SD; lognormal: median, SD of log; student: location, scale, 3 df, as 0.2.0's `dt2()`; beta: mean, precision, as 0.2.0's `dbeta2()`) |
+| `prior` | chr | | no | `"none"`; the default preset's rules below (#246) | `"none"`, `"normal"`, `"lognormal"`, `"logitnormal"` (logit rows; #337), `"student"`, `"beta"` |
+| `prior_par1`, `prior_par2` | dbl | | yes | NA | Prior parameters in the table unit (normal: mean, SD; lognormal: median, SD of log; logitnormal: centre as a probability, SD on the logit scale; student: location, scale, 3 df, as 0.2.0's `dt2()`; beta: mean, precision, as 0.2.0's `dbeta2()`) |
 | `prior_lambda` | dbl | | no | 1 | Prior weight |
 | `origin` | chr | | no | | `"default"`, `"data"`, `"preset"`, `"user"` (informational, as in `timing`) |
 
@@ -820,7 +820,7 @@ per fleet) take a `target`, and a target of the wrong kind is
   the estimation scale of the row's `transform`, with no Jacobian (as
   0.2.0): `"lognormal"` with `"log"`, `"normal"`, `"student"` and
   `"beta"` with `"none"`; (3) the transform `"logit"` (steepness, shares,
-  proportions; with a beta or logit-normal prior) is reserved and is
+  proportions; a logit-normal prior in selectivity from #337, beta reserved) is reserved and is
   `setup_transform` in stage 1a.
 * **Phased random effects** (reservation R1 of #281, option 1): a
   `random = TRUE` row whose phase is earlier than the last is free there as
@@ -1267,13 +1267,13 @@ conversions are:
 | | 2 | `plateau_fraction` | proportion in (0, 1) of the room `0.99 xmax - peak - bw` between `peak + bw` and the top of the grid; the plateau ends at `peak2 = peak + bw + plateau_fraction (0.99 xmax - peak - bw)` | `logit(v)` | `logit` | `expit(p)` |
 | | 3 | `ascending_width` | length / age, `> 0`: distance below `peak` at which the ascending Gaussian is 0.5 (half-width at half height) | `2 log(v / s) - log(log 2)` | `log` | `s sqrt(log(2) exp(p))` |
 | | 4 | `descending_width` | the same above `peak2` | as slot 3 | `log` | as slot 3 |
-| | 5 | `start` | probability in (0, 1): selectivity at the smallest bin before rescaling (SS3 initial) | `logit(v)` | `logit` | `expit(p)` |
+| | 5 | `start` | probability in (0, 1): selectivity at the smallest bin (SS3 initial) | `logit(v)` | `logit` | `expit(p)` |
 | | 6 | `end` | probability in (0, 1): selectivity at the largest bin (SS3 final) | `logit(v)` | `logit` | `expit(p)` |
 | double Richards | 1 | `ascending_l50` | length / age: 50% point of the ascending limb | `(v - mu) / s` | `none` | `mu + p s` |
-| | 2 | `ascending_width` | length / age, `> 0`: `log(19) / slope`; the 95%-minus-50% distance of the limb at shape 1 | `log(v / s)` | `log` | `exp(p) s` |
+| | 2 | `ascending_l95_minus_l50` | length / age, `> 0`: `log(19) / slope` of the ascending limb; the distance from its 50% point to its 95% point at shape 1 | `log(v / s)` | `log` | `exp(p) s` |
 | | 3 | `ascending_shape` | shape `gamma_1 > 0` (1 = logistic; no unit) | `log(v)` | `log` | `exp(p)` |
-| | 4 | `descending_offset` | length / age, `> 0`: descending 50% point minus `ascending_l50` | `log(v / s)` | `log` | `exp(p) s` |
-| | 5 | `descending_width` | as slot 2, descending limb | `log(v / s)` | `log` | `exp(p) s` |
+| | 4 | `descending_offset` | length / age, `> 0`: the 50% point of the descending limb minus `ascending_l50` | `log(v / s)` | `log` | `exp(p) s` |
+| | 5 | `descending_l05_minus_l50` | length / age, `> 0`: `log(19) / slope` of the descending limb; the distance from its 50% point down to its 5% point at shape 1 | `log(v / s)` | `log` | `exp(p) s` |
 | | 6 | `descending_shape` | shape `gamma_2 > 0` | `log(v)` | `log` | `exp(p)` |
 
 Choices that make bounds and priors independent of each other (each slot
@@ -1293,17 +1293,27 @@ means the same thing whatever the other slots are):
   Gaussian on each side is exactly 0.5 there; the curve's value at that
   length differs by the engine's rescaling terms for `start`, `end` and the
   grid ends (4e-4 on the IO yellowfin grid at the start values; `spec-check.R`).
-* Slots 3-6 of the logistic and `unused` slots hold the source value
-  (section 5.12) with transform `none`, no bound change and no prior. A
-  value written there is stored as is (`unused_k` is a legal `slot`).
+* Slots 3-6 of the logistic and other unused slots hold the source value
+  (section 5.12) with transform `none` and the engine's bounds. They keep
+  today's prior, `normal(init, 2)` on the slot (SD 2 in the slot's own
+  unit, which here is the engine unit): 0.2.0 writes a prior on all six
+  slots of every version and counts it in the objective (`lambdas$
+  prior_mapped_only` is `FALSE` by default), so dropping them would change
+  the objective by a constant and break the acceptance test. A value
+  written there is stored as is (`unused_k` is a legal `slot`).
 * Stage 5 forms (`cubic_spline`, `cubic_spline_monotone`, `fixed`) declare
   their own slot names, natural units and conversions in the registry; this
   section sets the pattern (a name, a unit, an affine or log/logit
   conversion on the version's grid) and nothing else.
 
-Natural values that have no slot: a width, offset or shape `<= 0`, a
-probability outside (0, 1), and a double normal `peak >= 0.99 xmax - bw` (no
-room for the plateau) are `setup_selectivity_value`. A natural bound of 0 on a
+Natural values that have no slot: a width, offset or shape `<= 0` and a
+probability outside (0, 1) are `setup_selectivity_value`. A double normal
+`peak >= 0.99 xmax - bw` has a slot, and the engine runs there (a peak of
+198 cm on the IO yellowfin grid, limit 195.5 cm, gives a finite curve): only
+`plateau_fraction` loses its meaning, because `peak2` falls below
+`peak + bw`. It is a message (`setup_selectivity_plateau`), so `init_from()`
+and an estimate near the default upper bound never write a value setup
+rejects; `peak2` is reported as computed. A natural bound of 0 on a
 log-transformed slot is the unbounded `-Inf` of the engine scale
 (section 5.9). `lower` and `upper` convert with the same function, so
 today's engine bounds, -7 to 7 on every slot and -10 to 7 on the double
@@ -1326,7 +1336,18 @@ other families:
 |---|---|---|---|---|
 | a location (`l50`, `peak`, `ascending_l50`) | `none` | `"normal"` | centre in the natural unit (cm, yr) | SD in the natural unit (cm, yr) |
 | a width, offset or shape | `log` | `"lognormal"` | median in the natural unit | SD of the log |
-| a probability or fraction (`plateau_fraction`, `start`, `end`) | `logit` | `"normal"` (a logit-normal prior) | centre as a probability | SD on the logit scale |
+| a probability or fraction (`plateau_fraction`, `start`, `end`) | `logit` | `"logitnormal"` | centre as a probability (`logit(par1)` on the estimation scale) | SD on the logit scale |
+
+`"logitnormal"` follows the `"lognormal"` pattern (`prior_par1` in the
+table unit, `prior_par2` on the transformed scale), so `par1` is in table
+units for every prior type. Student-t stays available on `none` rows
+(location slots; same slope), as in section 5.9. Beta is not available on
+`logit` rows (its density is not on the logit scale without a Jacobian);
+it stays reserved by R11 and is not part of step (b). The type check of
+`setup_prior` becomes: `none` rows `"normal"`, `"student"`, `"beta"` (as
+now), `log` rows `"lognormal"`, `logit` rows `"logitnormal"`; section 5.9's
+prior types gain `"logitnormal"` and R11 (3) reads "with a logit-normal
+prior; beta reserved".
 
 Setup maps the centre exactly (the conversion above) and the spread by the
 constant slope of the conversion of the slot: the SD of a location divides
@@ -1346,10 +1367,11 @@ row's start as now (section 5.9):
 | Slot | Default prior | On the IO yellowfin grid (SD) |
 |---|---|---|
 | `l50`, `peak`, `ascending_l50` | normal, centre = start, SD `2 s` | 114.0 cm |
-| `l95_minus_l50`, Richards widths, `descending_offset`, shapes | lognormal, median = start, SD of log 2 | factor e^2 = 7.4 |
+| `l95_minus_l50`, `ascending_l95_minus_l50`, `descending_l05_minus_l50`, `descending_offset`, shapes | lognormal, median = start, SD of log 2 | factor e^2 = 7.4 |
 | double normal `ascending_width`, `descending_width` | lognormal, median = start, SD of log 1 (engine SD 2 on `2 log width`) | factor e = 2.7 |
-| `plateau_fraction`, `start`, `end` | normal on logit, centre = start, SD 2 | |
-| fixed and unused slots | as today (0.2.0 writes the prior on every slot; step (b) checks that a prior on a fixed element adds no term, and keeps whatever the 0.2.0 objective counts) | |
+| `plateau_fraction`, `start`, `end` | logitnormal, centre = start, SD 2 on the logit scale | |
+| unused slots (`unused_3` ... `unused_6`) | normal, centre = source value, SD 2 (as today; it counts in the objective) | |
+| fixed slots of a used form (e.g. the double normal's `start` and `end` while fixed) | as the slot's kind above: kept, so the objective is the 0.2.0 one | |
 
 This default is deliberately the 0.2.0 objective, rewritten in fishery
 terms: the SD in cm is `2 s`, which is a very wide prior on a location
@@ -1364,12 +1386,14 @@ a default by `priors(cfg, "selectivity", version = "fishing_ll_1", slot =
 at 120 cm, SD 30 cm (the centre converted exactly, the SD by `1 / s`).
 Under the legacy preset the priors are the source's engine-slot priors
 (normal, centre `par1`, SD `par2`), converted the same way, exactly
-invertible: location `normal(mu + par1 s, par2 s)`, logistic and Richards widths `lognormal(s exp(par1), par2)`,
+invertible: location `normal(mu + par1 s, par2 s)`, logistic and Richards widths and offsets `lognormal(s exp(par1), par2)`,
 double normal widths `lognormal(s sqrt(log 2 exp(par1)), par2 / 2)`, shapes `lognormal(exp(par1), par2)`,
-logit slots `normal(expit(par1), par2)`.
+logit slots `logitnormal(expit(par1), par2)`.
 
-`setup_prior` checks the type against the row's transform as before:
-`"lognormal"` on `log` rows, `"normal"` on `none` and `logit` rows.
+`lp_prior` and any prior density a user computes in natural units differ
+from the objective's prior term by the constant `log` of the slot's slope
+(`log s` for a location, `log 2` for a double normal width), as for
+`growth_t50`; the documentation of `lp_prior` says so.
 
 #### The verbs
 
@@ -1380,11 +1404,15 @@ forms with named slots); `index` keeps its meaning (age class, length bin,
 step, or the slot number), so existing calls work. Rules:
 
 * `slot` and `index` together: an error (`verb_value`: "parameter_values():
-  give `slot` or `index`, not both.") unless they select the same rows.
+  give `slot` or `index`, not both."), always.
 * A name not in the form of a matched version: `verb_value` ("{verb}():
   '{name}' is not a slot of form \"{form}\" (version '{version}'); slots:
   {names}."); with several matched versions of different forms, every name
-  must exist in each, else the error names the version. `slot` on a
+  must exist in each, else the error names the version. A name means one
+  thing in every form that has it (`ascending_width` and `descending_width`
+  are the double normal's; the Richards widths have their own names), so a
+  call over versions of different forms cannot write different curves
+  under one name. `slot` on a
   quantity without named slots is `verb_value`.
 * `init`, `lower`, `upper` and the prior parameters of a call are read in
   the natural unit of the matched slot, with the row's unit (a length in
@@ -1399,8 +1427,9 @@ step, or the slot number), so existing calls work. Rules:
   version, the form's slots by name, the estimated ones starred, with
   value, unit and prior: `double_normal: peak 132.5 cm*, plateau_fraction
   0.018*, ascending_width 79.7 cm*, descending_width 10.2 cm*, start 0.0001,
-  end 0.0001`, then the derived `peak2 138.6 cm`, `L95` or `descending
-  L50` of the other forms. `opal_setup()`'s units message
+  end 0.0001`, then the derived `peak2 138.6 cm`, and for the other forms `L95` or `L50 of the descending limb`
+  (a limb's value, not the curve's: where the limbs overlap the curve is lower there).
+  A width is shown as a width, never as "50% at": the curve at `peak - ascending_width` is 0.5 only when `start` is near 0. `opal_setup()`'s units message
   (`setup_units_converted`) lists the grid used for the conversion.
 
 #### Data-derived starts in natural units
@@ -1413,9 +1442,9 @@ half-mode lengths, `mode` the mode, `step` the bin width in table units:
 * double normal: `peak = mode`, `plateau_fraction = expit(-4) = 0.018`,
   `ascending_width = mode - left`, `descending_width = max(right - peak2, step)`, `start = end =
   expit(-9) = 0.000123`;
-* double Richards: `ascending_l50 = left`, `ascending_width = mode - left`,
+* double Richards: `ascending_l50 = left`, `ascending_l95_minus_l50 = mode - left`,
   `ascending_shape = 1`, `descending_offset = right - left`,
-  `descending_width = max(right - mode, step)`, `descending_shape = 1`.
+  `descending_l05_minus_l50 = max(right - mode, step)`, `descending_shape = 1`.
 
 Age selectivity reads `left`, `mode` and `right` as ages through the mean
 length at age (years in the table). The natural starts are the engine
@@ -1430,7 +1459,7 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
 |---|---|
 | logistic | `l50` 52.85 cm, `l95_minus_l50` 79.65 cm (L95 = 132.5 cm, the mode) |
 | double normal | `peak` 132.5 cm, `plateau_fraction` 0.018 (`peak2` 138.6 cm), `ascending_width` 79.65 cm, `descending_width` 10.24 cm, `start`, `end` 0.000123 |
-| double Richards | `ascending_l50` 52.85 cm, `ascending_width` 79.65 cm, `ascending_shape` 1, `descending_offset` 96.02 cm, `descending_width` 16.37 cm, `descending_shape` 1 |
+| double Richards | `ascending_l50` 52.85 cm, `ascending_l95_minus_l50` 79.65 cm, `ascending_shape` 1, `descending_offset` 96.02 cm, `descending_l05_minus_l50` 16.37 cm, `descending_shape` 1 |
 
 #### `init_from()`, the adapter and the legacy record
 
@@ -1439,9 +1468,11 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   configuration's grid. A slot of a form the configuration does not use is
   written as is. The adapter (`opal_from_legacy()`) does the same for
   `par_sel`, bounds and priors. Natural to engine and back is exact to
-  rounding: at most 1.4e-15 relative on every slot of every form on the
-  IO yellowfin grid, a 2 cm grid, a non-uniform length grid (logistic and
-  double Richards) and age grids with `dt` 0.25 and 0.5. Objectives of the
+  rounding for engine slots within the representable range (below): at most
+  1.4e-15 relative on every slot of every form on the IO yellowfin grid, a
+  2 cm grid, a non-uniform length grid (logistic and double Richards) and
+  age grids with `dt` 0.25 and 0.5; on logit slots the error grows with
+  `|p|` (5e-14 at the engine bound 7, 1e-12 at 15 with the stable forms). Objectives of the
   bundled 0.2.0 fits (io_yft, opaka) are reproduced bit for bit through
   the legacy record (section 8.4: the record restores the lists), and by a
   configuration written in natural units to rounding of the slot
@@ -1449,6 +1480,23 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   1e-10 and the optimum's `par_sel` to 1e-8 absolute).
 * `opal_from_legacy()` writes natural values; the legacy record keeps the
   engine slots.
+* **Engine values that do not invert.** Logit and log slots convert with
+  the stable forms `logit(v) = log(v) - log1p(-v)` and `expit = plogis`.
+  The representable range is `|p| <= 15` on logit rows and `p >= -700` on
+  log rows (below it `exp()` underflows to 0). 0.2.0 allows sentinels
+  (`get_priors()` keeps slots `<= -100` as their own prior centre; SS3
+  conversions write `-999`), which fall outside it. One rule for
+  `init_from()` and the adapter: the row's table value is the natural value
+  of the slot clamped to the range (a log slot at `-999` reads as the width
+  of `p = -700`, a logit slot at `-999` as `expit(-15)`), with the message
+  `config_selectivity_clamped` ("{n} selectivity slots of {versions} lie
+  beyond the range their natural unit can express and were set to its
+  limit; the legacy record keeps the exact values"). The adapter's legacy
+  record restores the engine values for an unedited row, so the import
+  stays bit for bit (section 8.4); a row the user edits, or a configuration
+  not built from an import, is recomputed from the table, which differs for
+  a clamped slot by at most the limit (3e-7 in probability, a width of 0).
+  `spec-check.R` shows the errors and the clamp.
 
 #### Edge cases
 
@@ -1457,8 +1505,9 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   allow +-7 `s`, and a peak above the grid is a legitimate ascending-only
   curve. Setup issues `setup_selectivity_outside_grid` (message): "{slot}
   of '{version}' is {value} {unit}, outside the model grid ({lo}-{hi}
-  {unit}); the curve is monotone over the grid." Except the double normal
-  peak at or above `0.99 xmax - bw`, which is an error (above).
+  {unit}); the curve is monotone over the grid." The double normal
+  peak at or above `0.99 xmax - bw` has its own message
+  (`setup_selectivity_plateau`, above).
 * The double normal needs an equally spaced grid (`sel_double_normal()`
   uses `x[2] - x[1]` as the bin width). Stage 1a's length grid and the
   age grid are always equally spaced, so the condition never fires there; a
@@ -1484,24 +1533,52 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
 #### Contract and migration
 
 The tables' format changes: a stored `selectivity` row's `init`, bounds and
-prior parameters mean something else, so `config_format` becomes 2 (as the
-stage 1b catchability unit increments it, section 5.12). Rules:
+prior parameters mean something else, so `config_format` becomes 2. Stage
+1b's catchability unit (section 5.12) also increments it: whichever lands
+first takes 2 and the other 3. Rules:
 
 * `opal_setup()` of a `config_format` 1 configuration with selectivity rows
-  is `setup_config_format` with the text "This configuration stores
-  selectivity in engine slots (format 1); convert it with
-  opal_config_upgrade(), which is exact: it applies the conversions of
-  section 5.12a on the configuration's own grid." The conversion is
-  deterministic (the configuration holds its grid and `dt`), so migration is
-  a conversion, not a refit; `opal_config_upgrade()` writes a message
-  listing the converted versions.
+  is `setup_config_format` ("This configuration stores selectivity in engine
+  slots (format 1); rebuild it with this version of opal (opal_config(), or
+  init_from() a fit)."). There is no converter: no released opal has
+  `opal_config()`, so format 1 exists only in `dev` builds, and section 5.2
+  assigns migration functions to stage 4. If a converter is wanted it stays
+  internal, called by `opal_setup()` with a message.
 * The model contract (`check_opal_contract()`, now v6) is unchanged: the
-  engine, `par_sel` and every report are as before, so stored v6 fits remain
-  valid and need no refit; a configuration inside a stored fit is upgraded
-  on read with the same message. (Open question 1: the issue asks for a
-  bump; a bump to v7 would also make every v6 fit refit-only, as for v5,
-  for no change in what a fit contains.)
+  engine, `par_sel` and every report are as before. A stored fit holds no
+  configuration tables (its `configuration` field names the bundled model
+  and the origins), so stored v6 fits contain nothing that changes and need
+  neither a refit nor a conversion. (Open question 1: the issue asks for a
+  bump; a bump to v7 would make every v6 fit refit-only, as for v5, for no
+  change in what a fit contains.) The bundled
+  `io_yft_new_interface_cache.rds` is regenerated in step (b).
 * NEWS entries (step (b)): the config format and the new `slot` argument.
+
+#### Fit outputs
+
+Natural units reach what users read back. In step (b) the estimates table
+and summary of a fit, `opal_compare()`, `opal_par_index()` and the
+multistart report give selectivity by slot name in natural units (the
+engine name `par_sel[4]` stays available), with standard errors by the delta
+method: a constant slope for locations (`s`), `exp(p) s` for widths and
+offsets, `exp(p)` for shapes, `expit(p) (1 - expit(p))` for probabilities
+(`plateau_fraction`, `start`, `end`); the double normal widths use the
+derivative of `s sqrt(log 2 exp(p))`. Estimates in engine units are
+unchanged in the fit object.
+
+#### Deviations and fixed slots
+
+* **Deviations on named slots** (time-varying selectivity through versions
+  and a map, `<quantity>_deviation`, section 5.9) act on the slot's
+  estimation scale: cm or years for locations, log for widths, offsets and
+  shapes, logit for fractions and probabilities. A deviation SD on a
+  location is therefore in cm whatever the grid; engine-slot deviations would
+  differ by the grid's `s`.
+* **Six engine slots.** The six slots of `par_sel` stay fixed for the three
+  0.2.0 forms, and the logistic's four unused ones stay (objective
+  identity). A form of a later stage may declare fewer; dropping the unused
+  rows of the three forms is then a `config_format` step with its own
+  message, not part of this change.
 
 #### Check against DESIGN sections 2, 6 and 7
 
@@ -1517,6 +1594,13 @@ stage 1b catchability unit increments it, section 5.12). Rules:
   declare their slots, units, conversions and bounds in the registry through
   the same functions; no verb or table column is specific to a form; a
   new transform (`logit`) is enabled, not invented (reservation R11).
+* Independence from the engine's scaling (principle 2, engine
+  readability; section 6): the stored values no longer depend on the
+  engine's `mean`/`sd` scaling of `len_mid` or ages. A stage 5 engine can
+  drop that scaling, or change the double normal's internals, with only the
+  registry's conversion changing, not the stored configurations. Versions
+  per sex or morph share their quantity's grid, so the conversion is one
+  per quantity.
 
 #### Open questions
 
@@ -2240,10 +2324,12 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' is estimated on the {expected} scale in this version; transform '{value}' is not available." |
-| `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1), a double normal `peak` at or above `0.99 xmax - bin width` | "Selectivity '{slot}' of '{version}' is {value} {unit}; it must be {requirement}." |
+| `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1) | "Selectivity '{slot}' of '{version}' is {value} {unit}; it must be {requirement}." |
+| `setup_selectivity_plateau` | M | a double normal `peak` at or above `0.99 xmax - bin width` | "peak of '{version}' is {value} {unit}, at or above {limit} {unit}: plateau_fraction has no plateau meaning there; peak2 is {peak2} {unit}." |
+| `config_selectivity_clamped` | M | `init_from()` or the adapter met slots beyond the range their natural unit can express (logit rows `\|p\| > 15`, log rows `p < -700`, e.g. the sentinels `<= -100`) | "{n} selectivity slots of {versions} lie beyond the range their natural unit can express and were set to its limit; the legacy record keeps the exact values." |
 | `setup_selectivity_outside_grid` | M | `l50`, `peak` or `ascending_l50` outside the model grid | "{slot} of '{version}' is {value} {unit}, outside the model grid ({lo}-{hi} {unit}); the curve is monotone over the grid." |
 | `setup_selectivity_grid` | E | a double normal version whose grid is not equally spaced | "Selectivity version '{version}' (double normal) needs equally spaced {length bins / ages}; the grid has widths {min}-{max} {unit}. Use a logistic or double Richards form, or an equally spaced grid." |
-| `setup_config_format` (selectivity) | E | `config_format` 1 with selectivity rows | "This configuration stores selectivity in engine slots (format 1); convert it with opal_config_upgrade(), which is exact: it applies the conversions of section 5.12a on the configuration's own grid." |
+| `setup_config_format` (selectivity) | E | `config_format` 1 with selectivity rows | "This configuration stores selectivity in engine slots (format 1); rebuild it with this version of opal (opal_config(), or init_from() a fit)." |
 | `setup_calendar` | E | `calendar` edited so it no longer matches the settings | "The calendar does not match first_year, last_year, dt and year_start_month; change those settings instead of the calendar." |
 | `setup_no_version` | E | quantity has no version for a target and step (always checked for selectivity per fleet, catchability per index and stock-recruit per pool, even with no `versions` rows; biology quantities once they have versions; #241) | "No {quantity} version applies to '{target}' in {years}; add a version_map row." |
 | `setup_timing_missing` | E | event without a fraction (spawning: a pool with neither a `step = NA` row nor rows for every step; #241); an index or composition observation inside the calendar without its `timing` row, or whose row has no step | "No timing for {process} of '{target}' in {years}." |
