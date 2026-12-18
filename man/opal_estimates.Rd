@@ -4,13 +4,20 @@
 \alias{opal_estimates}
 \title{Selectivity estimates in natural units}
 \usage{
-opal_estimates(fit, cfg, sdreport = NULL)
+opal_estimates(fit, cfg = NULL, sdreport = NULL)
 }
 \arguments{
 \item{fit}{A fitted \code{opal_obj}.}
 
 \item{cfg}{The \code{\link[=opal_config]{opal_config()}} (or \code{\link[=opal_setup]{opal_setup()}} result) the fit was made
-from: it gives the versions, forms and grids.}
+from, or \code{NULL} (the default). Without it the versions, forms and grids
+come from the fit's own record (an \code{opal_obj} made from
+\code{opal_obj(opal_setup(cfg))} keeps each fleet's selectivity version, the
+length units and \code{dt}; the engine's data give the forms and grids). A
+fit without that record (made before this record existed, or from a
+data list) and no \code{cfg} return the engine's names (\code{par_sel[k]}) and
+values, with no unit. A \code{cfg} that is not the fit's is an error
+(\code{opal_estimates_config}).}
 
 \item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it.
 Standard errors are \code{NA} when it cannot be computed.}

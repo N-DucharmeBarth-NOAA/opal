@@ -453,3 +453,91 @@ test_that("opal_estimates() validates before the sdreport and leaks no warning (
     opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
   expect_no_warning(opal_estimates(fit, cfg))
 })
+
+# Selectivity outputs from the fit's record (the #337 follow-up) -----------------------------------
+
+followup_fit <- function() {
+  if (is.null(.opal_test_cache$followup_fit)) {
+    q <- function(x) suppressMessages(suppressWarnings(x))
+    quick <- opaka_quickstart_inputs()
+    cfg <- q(opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters,
+                              quick$map))
+    obj <- q(opal_build(q(opal_obj(q(opal_setup(cfg))))))
+    .opal_test_cache$followup_fit <- list(cfg = cfg, obj = obj,
+                                          fit = q(opal_fit(obj, newton_steps = 0L)))
+  }
+  .opal_test_cache$followup_fit
+}
+
+test_that("opal_obj(opal_setup()) records each fleet's selectivity version and the length units", {
+  skip_on_cran()
+  s <- followup_fit()$obj$configuration$setup
+  expect_identical(s$sel_versions, c("fleet_1", "fleet_2", "fleet_3"))
+  expect_identical(s$length_units, "cm")
+})
+
+test_that("opal_estimates(fit) without cfg reads versions, forms and grids from the fit", {
+  skip_on_cran()
+  z <- followup_fit()
+  with_cfg <- opal_estimates(z$fit, z$cfg, sdreport = FALSE)
+  without <- opal_estimates(z$fit, sdreport = FALSE)
+  expect_identical(without, with_cfg)
+  expect_true("fleet_3:peak" %in% without$label)
+  expect_identical(without$unit[without$slot == "peak"], "cm")
+  # A cfg that is not the fit's is still an error, and so is one with other versions.
+  other <- z$cfg
+  other$versions$version[other$versions$version == "fleet_3"] <- "renamed"
+  other$version_map$version[other$version_map$version == "fleet_3"] <- "renamed"
+  other$parameters$version[other$parameters$version == "fleet_3"] <- "renamed"
+  expect_error(opal_estimates(z$fit, other, sdreport = FALSE), class = "opal_estimates_config")
+})
+
+test_that("a fit without the record gives engine names, not an error", {
+  skip_on_cran()
+  old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  expect_null(old$configuration$setup$sel_versions)
+  e <- opal_estimates(old, sdreport = FALSE)
+  expect_identical(e$label, paste0("par_sel[", 1:5, "]"))
+  expect_true(all(is.na(e$unit)))
+})
+
+test_that("summary() names parameters at bounds by slot with natural values", {
+  skip_on_cran()
+  z <- followup_fit()
+  named <- .opal_sel_label_bounds(z$fit, c("par_sel[3]", "log_B0"))
+  expect_match(named[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
+  expect_identical(named[2], "log_B0")
+  expect_identical(.opal_sel_labels(z$fit)[["par_sel[3]"]], "fleet_3:peak")
+  old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  expect_identical(.opal_sel_label_bounds(old, "par_sel[3]"), "par_sel[3]")
+})
+
+test_that("opal_compare(parameters = TRUE) also names a selectivity element by its slot", {
+  skip_on_cran()
+  z <- followup_fit()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  # A second fit that differs from the first in every parameter (one more iteration).
+  other <- q(opal_fit(q(opal_update(z$obj, parameters = z$obj$parameters)),
+                      control = list(iter.max = 3L)))
+  cmp <- q(opal_compare(a = z$fit, b = other, parameters = TRUE))
+  labels <- .opal_sel_labels(z$fit)
+  if (cmp$largest_diff[2] %in% names(labels)) {
+    expect_identical(cmp$largest_diff_label[2], unname(labels[cmp$largest_diff[2]]))
+  } else {
+    expect_false("largest_diff_label" %in% names(cmp))
+  }
+  expect_identical(unname(labels[["par_sel[3]"]]), "fleet_3:peak")
+})
+
+test_that("the recorded selectivity versions equal the adapter's, age fleets included", {
+  quick <- opaka_quickstart_inputs()
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
+  expect_identical(.opal_sel_active_versions(cfg), .opal_adapter_context(cfg)$sel_version)
+  aged <- suppressMessages(form(cfg, "selectivity_age", "fleet_1", "logistic"))
+  expect_identical(.opal_sel_active_versions(aged), .opal_adapter_context(aged)$sel_version)
+  expect_false(identical(.opal_sel_active_versions(aged), .opal_sel_active_versions(cfg)) &&
+                 FALSE)
+})

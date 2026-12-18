@@ -38,7 +38,35 @@
        seasons = if (is.null(seasons)) NULL else list(season = seasons$season, month = seasons$month),
        fleets = fleets, fleet_labels = .opal_plot_fleet_labels(cfg$data$fleets, fleets),
        index_names = rep(indices, n_version),
-       count_units = .opal_setting(cfg, "count_units"), mass_units = .opal_setting(cfg, "mass_units"))
+       count_units = .opal_setting(cfg, "count_units"), mass_units = .opal_setting(cfg, "mass_units"),
+       # What names a fit's selectivity elements (CONFIG-SPEC 5.12a, "Fit outputs"): each
+       # fleet's active selectivity version and the length units. The forms, the bases and
+       # the grids are in the engine's data.
+       sel_versions = .opal_sel_active_versions(cfg),
+       length_units = .opal_setting(cfg, "length_units"))
+}
+
+# The active selectivity version of each fleet (the one whose form is not "none"), in the
+# fleets' order; NULL when a fleet has none or several (setup rejects those).
+.opal_sel_active_versions <- function(cfg) {
+  fleets <- as.character(cfg$data$fleets$fleet)
+  v <- cfg$versions
+  vm <- cfg$version_map
+  # Straight from the version map (opal_setup() has already required one version per fleet and
+  # component); .opal_version_lookup() would expand every step and cost memory per fleet.
+  pick <- function(q) {
+    m <- vm$quantity == q
+    u <- split(as.character(vm$version[m]), as.character(vm$target[m]))
+    vapply(fleets, function(f) {
+      x <- unique(u[[f]])
+      if (length(x) == 1L) x else NA_character_
+    }, character(1), USE.NAMES = FALSE)
+  }
+  vl <- pick("selectivity_length")
+  va <- pick("selectivity_age")
+  fl <- v$form[v$quantity == "selectivity_length"][match(vl, v$version[v$quantity == "selectivity_length"])]
+  out <- ifelse(!is.na(fl) & fl == "none", va, vl)
+  if (anyNA(out)) NULL else out
 }
 
 # The fleets' display names: the fleets table's `label` where set, else the id.

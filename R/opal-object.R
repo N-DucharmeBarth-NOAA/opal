@@ -1009,10 +1009,15 @@ opal_report <- function(x) {
 #' @param x,object An `opal_obj` or its summary.
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
-#'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`, `attempts`,
-#'   `metadata` and `phases`). `at_bounds` is a character vector with the names
-#'   of the parameters the current fit check found at a bound (empty when none,
-#'   or when the check is missing or stale). Print methods return invisibly.
+#'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
+#'   `at_bounds_labelled`, `attempts`, `metadata` and `phases`). `at_bounds` is
+#'   a character vector with the names of the parameters the current fit check
+#'   found at a bound (empty when none, or when the check is missing or stale).
+#'   For an object made from a configuration (`opal_obj(opal_setup(cfg))`),
+#'   `at_bounds_labelled` names a selectivity parameter at its bound by version
+#'   and slot with its value in natural units (`fleet_3:peak 195.3 cm
+#'   (par_sel[3])`); `at_bounds` keeps the engine names. Print methods return
+#'   invisibly.
 #' @export
 summary.opal_obj <- function(object, ...) {
   validate_opal_obj(object)
@@ -1036,7 +1041,7 @@ summary.opal_obj <- function(object, ...) {
     mcmc = if (is.null(object$mcmc)) NULL else list(chains = object$mcmc$chains,
       retained = object$mcmc$iter,
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
-    at_bounds = at_bounds,
+    at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
     class = c("summary.opal_obj", "list"))
@@ -1051,7 +1056,8 @@ print.summary.opal_obj <- function(x, ...) {
   fit <- x$checks$fit
   if (length(x$at_bounds)) {
     fit <- paste0(fit, " (at bounds: ",
-                  .opal_at_bounds_names(data.frame(parameter = x$at_bounds)), ")")
+                  .opal_at_bounds_names(data.frame(parameter = x$at_bounds_labelled %||%
+                                                     x$at_bounds)), ")")
   }
   cat("Fit check:", fit, " | MCMC check:", x$checks$mcmc, "\n")
   .opal_phases_print(x$phases)

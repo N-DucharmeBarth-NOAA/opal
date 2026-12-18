@@ -762,61 +762,6 @@ solution happens to reach AGE's best minimum. Only the full multi-start
 shows that AGE has a second minimum, and so that AGE-SF's result depends on
 which minimum AGE reaches.
 
-# Stock status
-
-```{r}
-#| label: trajectories
-#| fig-height: 7
-#| fig-cap: "Spawning biomass (top) and static depletion SSB / B0 (bottom): the simulated truth, SS3 and opal AGE-SF."
-traj <- rbind(
-  data.frame(truth, series = "Simulated truth"),
-  data.frame(ss3, series = "SS3"),
-  data.frame(opal_m$trajectory, series = "opal AGE-SF"))
-traj$series <- factor(traj$series, names(series_col))
-long <- rbind(data.frame(ts = traj$ts, series = traj$series, value = traj$ssb / 1e6,
-                         panel = "Spawning biomass (million t)"),
-              data.frame(ts = traj$ts, series = traj$series, value = traj$static_dep,
-                         panel = "SSB / B0"))
-ggplot(long, aes(ts, value, colour = series)) +
-  geom_line(linewidth = 0.7) +
-  facet_wrap(~ panel, ncol = 1, scales = "free_y") +
-  expand_limits(y = 0) +
-  scale_series +
-  labs(x = "Time step (quarter)", y = NULL)
-```
-
-```{r}
-#| label: status-table
-opal_tr <- opal_m$trajectory
-B0 <- c(ref$truth$b0, ref$ss3$ssb0, opal_m$B0)
-tab <- data.frame(
-  model = names(series_col),
-  B0 = B0 / 1e6,
-  B0_truth = B0 / ref$truth$b0,
-  terminal = c(last(truth, "static_dep"), last(ss3, "static_dep"),
-               last(opal_tr, "static_dep")),
-  pct_truth = c(NA, compare(ss3, truth)[["mean_pct"]], compare(opal_tr, truth)[["mean_pct"]]),
-  dep_truth = c(NA, compare(ss3, truth)[["max_dep"]], compare(opal_tr, truth)[["max_dep"]]),
-  pct_ss3 = c(NA, NA, compare(opal_tr, ss3)[["mean_pct"]]),
-  dep_ss3 = c(NA, NA, compare(opal_tr, ss3)[["max_dep"]]))
-knitr::kable(tab, digits = c(0, 2, 2, 3, 1, 3, 1, 3), row.names = FALSE,
-             col.names = c("Model", "B0 (million t)", "B0 / true B0", "Terminal SSB / B0",
-                           "SSB mean |% diff| from truth", "Max |depletion diff| from truth",
-                           "SSB mean |% diff| from SS3", "Max |depletion diff| from SS3"))
-```
-
-```{r}
-#| label: recruitment
-#| fig-height: 4
-#| fig-cap: "Recruitment deviations, opal AGE-SF against SS3. opal's deviation for time step t sets the age-1 recruits entering at t + 1. The truth's recruitment is not part of the bundled reference values."
-rd <- merge(data.frame(ts = seq_along(opal_m$rdev), opal = opal_m$rdev),
-            ref$ss3$recdevs, by = "ts")
-ggplot(rd, aes(recdev, opal)) +
-  geom_abline(colour = "grey60") +
-  geom_point(size = 0.8, alpha = 0.6, colour = series_col[["opal AGE-SF"]]) +
-  labs(x = "SS3 recruitment deviation", y = "opal recruitment deviation")
-```
-
 # Fits to the data
 
 The truth has no fits to the data, and its selectivity is defined by gear
@@ -943,6 +888,63 @@ Fisheries 15 and 16 mirror 14, and panel 17 stands for all four quarterly
 index series. The index reaches 50% selectivity at
 `r fmt(a50_opal, 1)` quarters in opal and `r fmt(a50_ss3, 1)` in SS3; SS3's
 estimate sits at its lower bound of 8 quarters, which opal does not impose.
+
+# Stock status
+
+The fits to the data above are the diagnostics of the model; the stock status it gives, and how it compares with SS3 and the simulated truth, follows.
+
+```{r}
+#| label: trajectories
+#| fig-height: 7
+#| fig-cap: "Spawning biomass (top) and static depletion SSB / B0 (bottom): the simulated truth, SS3 and opal AGE-SF."
+traj <- rbind(
+  data.frame(truth, series = "Simulated truth"),
+  data.frame(ss3, series = "SS3"),
+  data.frame(opal_m$trajectory, series = "opal AGE-SF"))
+traj$series <- factor(traj$series, names(series_col))
+long <- rbind(data.frame(ts = traj$ts, series = traj$series, value = traj$ssb / 1e6,
+                         panel = "Spawning biomass (million t)"),
+              data.frame(ts = traj$ts, series = traj$series, value = traj$static_dep,
+                         panel = "SSB / B0"))
+ggplot(long, aes(ts, value, colour = series)) +
+  geom_line(linewidth = 0.7) +
+  facet_wrap(~ panel, ncol = 1, scales = "free_y") +
+  expand_limits(y = 0) +
+  scale_series +
+  labs(x = "Time step (quarter)", y = NULL)
+```
+
+```{r}
+#| label: status-table
+opal_tr <- opal_m$trajectory
+B0 <- c(ref$truth$b0, ref$ss3$ssb0, opal_m$B0)
+tab <- data.frame(
+  model = names(series_col),
+  B0 = B0 / 1e6,
+  B0_truth = B0 / ref$truth$b0,
+  terminal = c(last(truth, "static_dep"), last(ss3, "static_dep"),
+               last(opal_tr, "static_dep")),
+  pct_truth = c(NA, compare(ss3, truth)[["mean_pct"]], compare(opal_tr, truth)[["mean_pct"]]),
+  dep_truth = c(NA, compare(ss3, truth)[["max_dep"]], compare(opal_tr, truth)[["max_dep"]]),
+  pct_ss3 = c(NA, NA, compare(opal_tr, ss3)[["mean_pct"]]),
+  dep_ss3 = c(NA, NA, compare(opal_tr, ss3)[["max_dep"]]))
+knitr::kable(tab, digits = c(0, 2, 2, 3, 1, 3, 1, 3), row.names = FALSE,
+             col.names = c("Model", "B0 (million t)", "B0 / true B0", "Terminal SSB / B0",
+                           "SSB mean |% diff| from truth", "Max |depletion diff| from truth",
+                           "SSB mean |% diff| from SS3", "Max |depletion diff| from SS3"))
+```
+
+```{r}
+#| label: recruitment
+#| fig-height: 4
+#| fig-cap: "Recruitment deviations, opal AGE-SF against SS3. opal's deviation for time step t sets the age-1 recruits entering at t + 1. The truth's recruitment is not part of the bundled reference values."
+rd <- merge(data.frame(ts = seq_along(opal_m$rdev), opal = opal_m$rdev),
+            ref$ss3$recdevs, by = "ts")
+ggplot(rd, aes(recdev, opal)) +
+  geom_abline(colour = "grey60") +
+  geom_point(size = 0.8, alpha = 0.6, colour = series_col[["opal AGE-SF"]]) +
+  labs(x = "SS3 recruitment deviation", y = "opal recruitment deviation")
+```
 
 # Summary
 

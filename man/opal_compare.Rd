@@ -65,7 +65,10 @@ without Newton steps or attached with \code{\link[=opal_attach_fit]{opal_attach_
 expanded name of the parameter that differs most, in the order of
 \code{fit$fit$opt$par} (e.g. \code{par_sel[2]} is its second estimated selectivity
 parameter; \code{NA} when nothing differs). \code{\link[=opal_par_index]{opal_par_index()}} converts it to
-array notation (e.g. \code{par_sel[1, 2]}).
+array notation (e.g. \code{par_sel[1, 2]}). When the reference fit was made
+from a configuration (\code{opal_obj(opal_setup(cfg))}), \code{largest_diff_label}
+also names a selectivity element by its slot (\code{fishing_ll_1:peak}); the
+differences stay on the engine scale.
 
 \code{"phases"} stacks \code{\link[=opal_phase_records]{opal_phase_records()}} of each fit, with a \code{fit} column.
 }
