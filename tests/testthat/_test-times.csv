@@ -9,7 +9,7 @@
 "test-benchmark-models.R",0.85,0.82,190
 "test-biological-validation.R",1.27,1.26,19
 "test-blas-check.R",0.96,0.94,32
-"test-cleanup-338.R",8.93,8.83,82
+"test-cleanup-338.R",11.73,11.6,99
 "test-composition-schemes-prep.R",0.61,0.57,167
 "test-composition-schemes-reporting.R",3.73,3.71,176
 "test-config-biology.R",36.59,36.52,232

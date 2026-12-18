@@ -285,3 +285,69 @@ test_that("a full baseline run names only its own CPU models (N5)", {
   full <- benchmark_updated_metadata(previous, list(git_sha = "new", cpu = "Intel"), subset = FALSE)
   expect_identical(full$cpu_models, "Intel")
 })
+
+test_that("a stored object or legacy fit with duplicate abbreviations still reads and gets the advice (round 3, F1)", {
+  # r and ri both name ridge.correct and no entry is unsupported: reading works
+  # (a warning carries the recovery advice), inspection works, the printed
+  # snippet runs; only a build would fail.
+  x <- small_opal_object()
+  y <- unclass(x)
+  y$makeadfun_args <- list(r = TRUE, ri = FALSE)
+  y$identity <- opal:::.opal_obj_identity(y)
+  y <- structure(y, class = class(x))
+  file <- tempfile(fileext = ".rds")
+  on.exit(unlink(file), add = TRUE)
+  saveRDS(list(format = "opal_obj", version = 1L, object = y,
+               checksum = opal:::.opal_obj_hash(y)), file)
+  warned <- character()
+  read <- withCallingHandlers(opal_read(file), warning = function(w) {
+    warned <<- c(warned, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  })
+  expect_s3_class(read, "opal_obj")
+  expect_s3_class(summary(read), "summary.opal_obj")
+  expect_length(warned, 1L)
+  expect_match(warned, "names `ridge.correct` more than once (r, ri)", fixed = TRUE)
+  expect_match(warned, "reads, but its runtime cannot be built", fixed = TRUE)
+  code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", warned)
+  expect_false(identical(code, warned))
+  env <- new.env()
+  env$file <- file
+  eval(parse(text = code), envir = env)
+  expect_s3_class(env$x, "opal_obj")
+  expect_false(any(c("r", "ri") %in% names(env$x$makeadfun_args)))
+  # A legacy fit is rebuilt on conversion, which fails as before: the advice
+  # comes first, as a warning, and its snippet runs.
+  fit <- make_opal_fit_fixture()
+  fit$makeadfun_args <- list(r = TRUE, ri = FALSE)
+  fit$runtime_id <- opal:::.opal_fit_runtime_id(fit)
+  warned <- character()
+  err <- withCallingHandlers(
+    expect_error(opal_from_fit(fit), "matched by multiple actual arguments"),
+    warning = function(w) {
+      warned <<- c(warned, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+  expect_length(warned, 1L)
+  expect_match(warned, "The fit cannot be converted with opal_from_fit()", fixed = TRUE)
+  code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", warned)
+  env <- new.env()
+  env$x <- fit
+  eval(parse(text = code), envir = env)
+  expect_s3_class(env$x, "opal_obj")
+  # New objects are still refused.
+  expect_error(opal_obj(x$data, x$parameters, x$map, makeadfun_args = list(r = TRUE, ri = FALSE)),
+               "more than once", fixed = TRUE)
+  expect_error(opal_update(x, makeadfun_args = list(r = TRUE, ri = FALSE)),
+               "more than once", fixed = TRUE)
+})
+
+test_that("a supplied map for default parameters sized to fewer indices is a classed error naming the map (round 3, F2)", {
+  d <- opal_baseline_data
+  d$cpue_data <- d$cpue_data[d$cpue_data$index == 1L, ]
+  d$n_index <- 1L
+  x <- opal_obj(d, map = opal_baseline_map, model = "baseline")
+  err <- expect_error(opal_build(x), class = "opal_obj_index_q_length")
+  expect_match(conditionMessage(err), "`map$log_cpue_q` has length", fixed = TRUE)
+  expect_match(conditionMessage(err), "sized to the model's 1 index", fixed = TRUE)
+})

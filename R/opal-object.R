@@ -430,6 +430,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
   }
   .opal_validate_named_list(metadata, "metadata")
+  if (is.list(makeadfun_args) && !isTRUE(.opal_dup_state$skip)) {
+    .opal_check_makeadfun_duplicates(makeadfun_args)
+  }
   .opal_validate_index_q_length(data, parameters)
   .validate_growth_values(data, parameters)
   x <- structure(list(
@@ -838,13 +841,24 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
+  resized <- FALSE
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {
       stop("Supply parameters or an explicit bundled `model` configuration.", call. = FALSE)
     }
-    x$parameters <- .opal_size_default_index_q(
-      x$data, get_parameters(data = x$data, model = x$configuration$model))
+    defaults <- get_parameters(data = x$data, model = x$configuration$model)
+    x$parameters <- .opal_size_default_index_q(x$data, defaults)
+    resized <- length(x$parameters$log_cpue_q) != length(defaults$log_cpue_q)
     x$configuration$origins$parameters <- "default"
+  }
+  # A supplied map for the default `log_cpue_q` of the old length: say so
+  # (the default map is sized with the parameters, #338).
+  if (resized && !is.null(x$map) && !is.null(x$map$log_cpue_q) &&
+      length(x$map$log_cpue_q) != length(x$parameters$log_cpue_q)) {
+    .opal_abort("obj_index_q_length", sprintf(
+      "`map$log_cpue_q` has length %d, but the default `parameters$log_cpue_q` was sized to the model's %d %s (`data$n_index`, or the largest CPUE index); give a `map` with one entry per index, leave `map` out, or supply your own `parameters`.",
+      length(x$map$log_cpue_q), length(x$parameters$log_cpue_q),
+      if (length(x$parameters$log_cpue_q) == 1L) "index" else "indices"))
   }
   # The bundled WCPO bigeye model (`model = "baseline"`) is its SC22
   # configuration: a map or bounds that are not supplied are the bundled ones

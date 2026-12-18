@@ -22,7 +22,14 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 
 # `read`: the fit was just read from a file by opal_read() (the recovery
 # advice names the file), else it is in memory (#338).
+.opal_dup_state <- new.env()
+
 .opal_from_fit <- function(x, integrity, read) {
+  # A legacy fit holding duplicate abbreviations converts as before (the
+  # advice is a warning); opal_obj() refuses new ones (#338).
+  previous <- .opal_dup_state$skip
+  .opal_dup_state$skip <- TRUE
+  on.exit(.opal_dup_state$skip <- previous, add = TRUE)
   # An unsupported makeadfun_args is explained before conversion fails
   # without the advice: for a fit given to opal_from_fit() and opal_save()
   # as for one read from a file (#328, #338).
@@ -149,8 +156,8 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
   # does), so a malformed value keeps the usual error (#328).
   if (!is.list(x$makeadfun_args)) return(invisible(NULL))
   .opal_validate_named_list(x$makeadfun_args, "makeadfun_args")
-  .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(supplied, resolved,
-                                                                 unsupported) {
+  .opal_check_makeadfun_args(x$makeadfun_args, duplicates = TRUE,
+                             remedy = function(supplied, resolved, unsupported) {
     # Abbreviated names are renamed to their full argument names first:
     # an abbreviation that resolves only while another entry is present
     # (int = NULL beside intern = TRUE) would be ambiguous once that entry
@@ -187,8 +194,16 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
     unreliable <- inherits(x, "opal_fit") &&
       (anyNA(unlist(x$parameters, use.names = FALSE)) ||
          (any(resolved[drop] %in% c("intern", "integrate")) && length(x$random) > 0L))
-    paste0(if (read) "The file cannot be read with opal_read(); recover its configuration with readRDS()" else
-             "The fit cannot be converted with opal_from_fit() or saved with opal_save(); recover its configuration from the fit `x`",
+    # Only duplicates (no unsupported entry) in an opal_obj: it reads, but cannot be built.
+    # A legacy fit is rebuilt on conversion, so duplicates stop it too.
+    cannot <- length(unsupported) > 0L || inherits(x, "opal_fit")
+    paste0(if (read) {
+             paste0("The file ", if (cannot) "cannot be read with opal_read()" else
+                      "reads, but its runtime cannot be built", "; recover its configuration with readRDS()")
+           } else {
+             paste0("The fit ", if (cannot) "cannot be converted with opal_from_fit() or saved with opal_save()" else
+                      "converts, but its runtime cannot be built", "; recover its configuration from the fit `x`")
+           },
            ", drop ",
            if (length(remove) > 1L) "the entries" else "the entry",
            " from `makeadfun_args`, and rebuild it with opal_obj()",

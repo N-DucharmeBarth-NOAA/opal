@@ -1509,7 +1509,7 @@ print.opal_mcmc <- function(x, ...) {
 # supplied, the names as resolved (full argument names) and the positions of
 # the unsupported entries: by default, rebuild the object; opal_read() names
 # how to recover a file (#279).
-.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL) {
+.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL, duplicates = FALSE) {
   if (!length(makeadfun_args)) return(invisible(makeadfun_args))
   supplied <- names(makeadfun_args)
   resolved <- .opal_makeadfun_resolve_names(supplied)
@@ -1547,13 +1547,37 @@ print.opal_mcmc <- function(x, ...) {
          call. = FALSE)
   }
   # Two entries naming one supported argument (r and ri: ridge.correct) fail
-  # inside MakeADFun() at build: refused here, with the names (#338).
-  formal <- .opal_makeadfun_formals()
-  twice <- unique(resolved[duplicated(resolved) & resolved %in% formal])
+  # inside MakeADFun() at build. A stored object with them still reads, so the
+  # check here only warns with opal_read()'s recovery advice (`duplicates`);
+  # opal_obj() and opal_update() refuse new ones (#338).
+  if (duplicates && !is.null(remedy)) {
+    formal <- .opal_makeadfun_formals()
+    twice <- unique(resolved[duplicated(resolved) & resolved %in% formal])
+    if (length(twice)) {
+      warning("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+              " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+              "), which MakeADFun() cannot match. ",
+              remedy(supplied, resolved, integer(0)), call. = FALSE)
+    }
+  }
+  invisible(makeadfun_args)
+}
+
+# New `makeadfun_args` (opal_obj(), opal_update()) may not name one supported
+# argument twice (r and ri are both ridge.correct): MakeADFun() would fail at
+# build (#338). Object validation does not check it, so a stored object holding
+# them can still be read and inspected.
+.opal_check_makeadfun_duplicates <- function(makeadfun_args) {
+  if (!length(makeadfun_args) || !is.list(makeadfun_args) || is.null(names(makeadfun_args))) {
+    return(invisible(makeadfun_args))
+  }
+  supplied <- names(makeadfun_args)
+  resolved <- tryCatch(.opal_makeadfun_resolve_names(supplied), error = function(e) NULL)
+  if (is.null(resolved)) return(invisible(makeadfun_args))
+  twice <- unique(resolved[duplicated(resolved) & resolved %in% .opal_makeadfun_formals()])
   if (length(twice)) {
     stop("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
-         " more than once (",
-         paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+         " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
          "); give each argument once, by its full name.", call. = FALSE)
   }
   invisible(makeadfun_args)

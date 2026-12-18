@@ -69,6 +69,9 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     x["parameters"] <- list(NULL)
     x$configuration$origins$parameters <- "unresolved"
   }
+  if ("makeadfun_args" %in% names(supplied) && is.list(makeadfun_args)) {
+    .opal_check_makeadfun_duplicates(makeadfun_args)
+  }
   # The same check as opal_obj() for the new data and the parameters that stay:
   # default parameters were just reset and are resolved again at build (#338).
   if (any(c("data", "parameters") %in% names(supplied))) {
