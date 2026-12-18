@@ -29,7 +29,9 @@
 #' @param x A `summary.opal_config` object.
 #' @param ... Unused.
 #' @return `summary()`: a `summary.opal_config` list with `fleets`,
-#'   `indices` (data frames), `n_estimated` (fixed effects), `n_random`
+#'   `indices`, `selectivity` (one row per version with parametric
+#'   selectivity: its slots by name in natural units, estimated ones starred,
+#'   with priors, and the derived quantity such as `L95` or `peak2`) (data frames), `n_estimated` (fixed effects), `n_random`
 #'   (random effects), `settings` (a data frame of the
 #'   non-default settings), `calendar` and `length_grid` (text).
 #' @seealso [opal_config()]
@@ -134,7 +136,7 @@ summary.opal_config <- function(object, ...) {
             setting("length_units"), format(setting("length_bin_width")),
             setting("length_bin_count"))
   structure(list(fleets = fleet_table, indices = index_table, n_estimated = n_estimated,
-                 n_random = n_random,
+                 n_random = n_random, selectivity = .opal_sel_describe(cfg),
                  settings = settings, calendar = calendar, length_grid = grid),
             class = "summary.opal_config")
 }
@@ -147,6 +149,14 @@ print.summary.opal_config <- function(x, ...) {
   cat(sprintf("Length grid: %s\n", x$length_grid))
   cat("\nFleets\n")
   if (nrow(x$fleets)) print(x$fleets, row.names = FALSE) else cat("  none\n")
+  if (!is.null(x$selectivity) && nrow(x$selectivity)) {
+    cat("\nSelectivity (natural units; * estimated)\n")
+    for (i in seq_len(nrow(x$selectivity))) {
+      s <- x$selectivity[i, ]
+      cat(sprintf("  %s (%s; %s): %s%s\n", s$version, s$form, s$fleets, s$slots,
+                  if (nzchar(s$derived)) paste0("; ", s$derived) else ""))
+    }
+  }
   cat("\nIndices\n")
   if (nrow(x$indices)) print(x$indices, row.names = FALSE) else cat("  none\n")
   cat(sprintf("\nEstimated parameters: %d fixed effects, %d random effects\n", x$n_estimated,

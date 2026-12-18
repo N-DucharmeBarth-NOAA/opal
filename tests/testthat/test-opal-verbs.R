@@ -33,8 +33,13 @@ reset <- function(x) {
 # compositions, with the default preset's priors), replacing the version's
 # rows in place, as the direct edit.
 with_selectivity <- function(cfg, quantity, version, form) {
-  rows <- .opal_form_priors(cfg, .opal_selectivity_rows(cfg, quantity, version, form,
-                                                        origin = "user")$rows)
+  # The priors are per slot kind, read from the version's form.
+  v <- cfg$versions
+  v$form[v$quantity == quantity & v$version == version] <- form
+  withform <- cfg
+  withform$versions <- v
+  rows <- .opal_form_priors(withform, .opal_selectivity_rows(withform, quantity, version, form,
+                                                             origin = "user")$rows)
   p <- cfg$parameters
   mine <- p$quantity == quantity & p$version %in% version
   .opal_replace_rows(p, mine, rows, .opal_last_row(p$quantity == quantity))
@@ -391,11 +396,16 @@ test_that("form() writes the form and its default rows", {
   expect_identical(out, expected)
   p <- out$parameters[out$parameters$version %in% "ll", ]
   expect_identical(p$estimate, c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE))
-  expect_identical(p$lower, c(-7, -7, -7, -7, -10, -10))
-  expect_identical(p$init[5:6], c(-9, -9))
+  # Natural units: the engine's bounds (-7 to 7; -10 on start and end) and
+  # starts (-9) as natural values of the slots.
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  kinds <- .opal_sel_slot_kinds("double_normal")
+  expect_equal(p$lower, .opal_sel_to_natural(c(-7, -7, -7, -7, -10, -10), kinds, grid$mu, grid$s))
+  expect_equal(p$upper, .opal_sel_to_natural(rep(7, 6), kinds, grid$mu, grid$s))
+  expect_equal(sel_engine(out, p)[5:6], c(-9, -9))
 
   # Switching to age-based selectivity turns the length component off.
-  age <- form(out, "selectivity_age", "ll", "logistic")
+  age <- form(setting(out, "n_age", 12L), "selectivity_age", "ll", "logistic")
   v <- age$versions
   expect_identical(v$form[v$version == "ll"], c("none", "logistic"))
   p <- age$parameters[age$parameters$parameter == "selectivity" &
@@ -598,7 +608,7 @@ test_that("timing() on catch twice keeps one split row per data row, step and pu
 })
 
 test_that("form() gives a fleet its own 'none' version when the other component is shared (S2)", {
-  cfg <- verb_config()
+  cfg <- setting(verb_config(), "n_age", 12L)
   m <- vary(cfg, "selectivity_length", "ps", by = by_mirror("ll"))
   expect_message(f <- form(m, "selectivity_age", "ps", "logistic"),
                  class = "opal_verb_form_shared")
@@ -741,7 +751,7 @@ test_that("form() double Richards and growth forms equal the direct edit (S4)", 
   expect_identical(out, expected)
   sel <- out$parameters[out$parameters$version %in% "ll", ]
   expect_identical(sel$estimate, c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE))
-  expect_identical(sel$init[c(3, 6)], c(0, 0))
+  expect_equal(sel_engine(out, sel)[c(3, 6)], c(0, 0))
 
   # Growth with n_age and CV rows: the cessation and SD starts by opal
   # 0.2.0's rules (legacy preset; the default preset's cessation start and
@@ -964,8 +974,10 @@ test_that("form() double normal starts lie inside their bounds", {
   p <- out$parameters[out$parameters$parameter == "selectivity" &
                         out$parameters$version == "ll", ]
   expect_true(all(p$init >= p$lower & p$init <= p$upper))
-  expect_identical(p$lower, c(-7, -7, -7, -7, -10, -10))
-  expect_identical(p$upper, rep(7, 6))
+  grid <- .opal_sel_grid(out, "selectivity_length")
+  kinds <- .opal_sel_slot_kinds("double_normal")
+  expect_equal(p$lower, .opal_sel_to_natural(c(-7, -7, -7, -7, -10, -10), kinds, grid$mu, grid$s))
+  expect_equal(p$upper, .opal_sel_to_natural(rep(7, 6), kinds, grid$mu, grid$s))
 })
 
 test_that("form() with the current growth form resets the form's own rows", {
@@ -1090,4 +1102,53 @@ test_that("growth inputs pair seasonal versions by name; cessation is per versio
     class = "opal_verb_form_values")
   p <- out$parameters[out$parameters$parameter == "growth_sd_1", ]
   expect_identical(p$version, paste0("base_s", c(1, 3, 4)))
+})
+
+# slot = on selectivity (#337; CONFIG-SPEC 5.12a) -------------------------------------------
+
+test_that("parameter_values() and priors() take slot names in natural units", {
+  cfg <- form(verb_config(), "selectivity_length", "ll", "double_normal")
+  rows <- function(x, slot) {
+    p <- x$parameters
+    p[p$parameter == "selectivity" & p$version == "ll" &
+        p$index == match(slot, .opal_selectivity_slots$double_normal$slot), ]
+  }
+  out <- parameter_values(cfg, "selectivity", version = "ll", slot = "peak", init = 65,
+                          lower = 40, upper = 90)
+  expect_equal(rows(out, "peak")[c("init", "lower", "upper")], 
+               data.frame(init = 65, lower = 40, upper = 90), ignore_attr = TRUE)
+  # The same rows by index.
+  by_index <- parameter_values(cfg, "selectivity", version = "ll", index = 1L, init = 65,
+                               lower = 40, upper = 90)
+  expect_identical(out$parameters, by_index$parameters)
+  # A vector of names is matched to the values in the order given.
+  two <- parameter_values(cfg, "selectivity", version = "ll",
+                          slot = c("start", "peak"), init = c(0.01, 70))
+  expect_equal(rows(two, "start")$init, 0.01)
+  expect_equal(rows(two, "peak")$init, 70)
+  # priors(): the logit-normal prior of a probability, a lognormal of a width.
+  pr <- priors(cfg, "selectivity", version = "ll", slot = "plateau_fraction",
+               prior = "logitnormal", par1 = 0.1, par2 = 1.5)
+  expect_identical(rows(pr, "plateau_fraction")$prior, "logitnormal")
+  pr <- priors(pr, "selectivity", version = "ll", slot = "peak", prior = "normal", par1 = 120,
+               par2 = 30)
+  expect_equal(rows(pr, "peak")[c("prior_par1", "prior_par2")], data.frame(prior_par1 = 120,
+                                                                             prior_par2 = 30),
+               ignore_attr = TRUE)
+  # Errors: both slot and index; a name not in the form; duplicates; no slots.
+  expect_error(parameter_values(cfg, "selectivity", version = "ll", slot = "peak", index = 1L,
+                                init = 1), class = "opal_verb_value", regexp = "slot")
+  expect_error(parameter_values(cfg, "selectivity", version = "ll", slot = "l50", init = 1),
+               class = "opal_verb_value", regexp = "'l50' is not a slot of form \"double_normal\"")
+  expect_error(parameter_values(cfg, "selectivity", version = "ll", slot = c("peak", "peak"),
+                                init = 1:2), class = "opal_verb_value", regexp = "duplicates")
+  expect_error(parameter_values(cfg, "B0", slot = "peak", init = 1), class = "opal_verb_value")
+  expect_error(priors(cfg, "selectivity", version = "ll", slot = "peak", prior = "student",
+                      par1 = 1, par2 = 1), class = "opal_verb_value")
+  expect_error(parameter_values(cfg, "selectivity", version = "ll", slot = "Peak", init = 1),
+               class = "opal_verb_value")
+  # Several versions of different forms: every name must exist in each.
+  both <- form(cfg, "selectivity_length", "ps", "logistic")
+  expect_error(parameter_values(both, "selectivity", slot = "peak", init = 1),
+               class = "opal_verb_value", regexp = "version 'ps'")
 })

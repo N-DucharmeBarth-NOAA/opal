@@ -90,7 +90,7 @@
       "Defaults derived from the data: %s.", paste(derived, collapse = "; ")))
   }
   if (preset == "default") {
-    p <- .opal_default_priors(cfg$parameters, .opal_setting(cfg, "dt"))
+    p <- .opal_default_priors(cfg$parameters, .opal_setting(cfg, "dt"), cfg)
     if (length(p$set)) {
       cfg$parameters <- p$rows
       .opal_inform("config_default_priors", sprintf(
@@ -145,13 +145,27 @@
 # Rows of `p` whose parameter has a 0.2.0 prior rule and no prior get it,
 # centred on `init`. Returns list(rows, set): the table and the parameters
 # that got priors.
-.opal_default_priors <- function(p, dt) {
+.opal_default_priors <- function(p, dt, cfg = NULL) {
   set <- character()
   for (parameter in names(.opal_default_prior_rules)) {
     i <- p$parameter == parameter & p$prior == "none"
     # A B0 the catch rule could not derive keeps no prior (it is a placeholder).
     if (parameter == "B0") i <- i & p$origin %in% c("data", "user")
     if (!any(i)) next
+    if (parameter == "selectivity") {
+      # Per slot kind, in natural units (CONFIG-SPEC 5.12a); rows without a
+      # grid to convert on keep none.
+      ctx <- .opal_sel_context(cfg, p[i, , drop = FALSE])
+      ok <- !is.na(ctx$kind) & !is.na(ctx$s)
+      if (!any(ok)) next
+      j <- which(i)[ok]
+      d <- .opal_sel_default_priors(p$init[j], ctx$kind[ok], ctx$s[ok])
+      p$prior[j] <- d$prior
+      p$prior_par1[j] <- d$par1
+      p$prior_par2[j] <- d$par2
+      set <- c(set, parameter)
+      next
+    }
     rule <- .opal_default_prior_rules[[parameter]]
     p$prior[i] <- rule$type
     p$prior_par1[i] <- p$init[i]
@@ -163,6 +177,9 @@
 
 .opal_prior_summary <- function(set, dt) {
   parts <- vapply(set, function(parameter) {
+    if (parameter == "selectivity") {
+      return("selectivity normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths), logitnormal SD 2 on the logit (probabilities)")
+    }
     rule <- .opal_default_prior_rules[[parameter]]
     sprintf("%s %s SD %s%s", parameter, rule$type,
             format(if (isTRUE(rule$age)) rule$sd * dt else rule$sd),
@@ -228,10 +245,15 @@
   from_data <- character()
   pooled <- character()
   none <- character()
+  no_grid <- character()
   for (k in which(sel)) {
     have <- cfg$parameters$quantity == v$quantity[k] & cfg$parameters$version %in% v$version[k]
     if (any(have)) next
     r <- .opal_selectivity_rows(cfg, v$quantity[k], v$version[k], v$form[k], origin = "default")
+    if (isTRUE(r$no_grid)) {
+      no_grid <- c(no_grid, v$version[k])
+      next
+    }
     rows[[length(rows) + 1L]] <- r$rows
     if (identical(r$source, "own")) from_data <- c(from_data, v$version[k])
     if (identical(r$source, "pooled")) pooled <- c(pooled, v$version[k])
@@ -256,6 +278,11 @@
       "selectivity of %s, without compositions of %s own, from the compositions of all fleets",
       .opal_enumerate(pooled, quote = TRUE), if (length(pooled) == 1L) "its" else "their"))
   }
+  if (length(no_grid)) {
+    derived <- c(derived, sprintf(
+      "no selectivity rows for %s yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist",
+      .opal_enumerate(no_grid, quote = TRUE)))
+  }
   list(cfg = cfg, derived = derived)
 }
 
@@ -267,12 +294,22 @@
 .opal_selectivity_rows <- function(cfg, quantity, version, form, origin) {
   dt <- .opal_setting(cfg, "dt")
   s <- .opal_selectivity_forms[[form]]
+  grid <- .opal_sel_grid(cfg, quantity)
+  # Without a grid there is nothing to convert natural units on (5.12a, B1).
+  if (is.null(grid)) return(list(rows = NULL, source = NULL, no_grid = TRUE))
   start <- .opal_selectivity_start(cfg, quantity, version, form)
-  init <- if (is.null(start)) s$init else start$init
-  rows <- .opal_parameter_rows(quantity, "selectivity", init, dt, version = version,
-                               index = 1:6, estimate = s$estimate, lower = s$lower,
+  engine <- if (is.null(start)) s$init else start$init
+  kind <- .opal_sel_slot_kinds(form)
+  natural <- function(p) .opal_sel_to_natural(p, kind, grid$mu, grid$s)
+  lower <- rep(-7, 6L)
+  if (!is.null(s$lower)) lower <- s$lower
+  rows <- .opal_parameter_rows(quantity, "selectivity", natural(engine), dt, version = version,
+                               index = 1:6, estimate = s$estimate,
+                               lower = natural(lower), upper = natural(rep(7, 6L)),
                                origin = if (is.null(start) || origin == "user") origin else "data")
-  list(rows = rows, source = start$source)
+  rows$transform <- vapply(kind, function(k) .opal_sel_kinds[[k]]$transform, character(1),
+                           USE.NAMES = FALSE)
+  list(rows = rows, source = start$source, no_grid = FALSE)
 }
 
 # Starting slots of a selectivity version from compositions: the pooled
@@ -315,8 +352,11 @@
       # first or last age.
       stats::approx(curve, ages, xout = l, rule = 2, ties = mean)$y
     }
-    shape <- lapply(shape, to_age)
-    x <- .opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt") + ages - 1
+    # to_age() gives positions among the age classes (1, 2, ...); the engine
+    # ages start at min_age / dt steps.
+    first <- .opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt")
+    shape <- lapply(shape, function(l) to_age(l) + first - 1)
+    x <- first + ages - 1
   }
   mu <- mean(x)
   sd <- stats::sd(x)

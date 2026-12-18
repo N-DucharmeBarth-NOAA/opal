@@ -279,21 +279,28 @@
 #' (the partition group, `"all"` unless the population is split by sex or
 #' area) and `index` (the element: age class, length bin, step, or slot).
 #' The other columns are `init` (the value), `transform` (the scale the
-#' parameter is estimated on, `"log"` or `"none"`, fixed per parameter in
-#' this version), `lower` and `upper` (bounds), `estimate` (`TRUE` to
+#' parameter is estimated on, `"log"`, `"logit"` or `"none"`, fixed per parameter
+#' in this version, and per slot for selectivity), `lower` and `upper` (bounds), `estimate` (`TRUE` to
 #' estimate), `share` (elements with the same `share` label within a
 #' parameter are estimated as one), `phase` (the first estimation phase in
 #' which the element is free; `NA` is phase 1), `random` (integrated out as a
-#' random effect), `prior` (`"none"`, `"normal"`, `"lognormal"`, `"student"`
-#' or `"beta"`), `prior_par1` and `prior_par2` (normal: mean and SD;
-#' lognormal: median and SD of the log; student: location and scale, 3
-#' degrees of freedom; beta: mean and precision) and `prior_lambda` (the
+#' random effect), `prior` (`"none"`, `"normal"`, `"lognormal"`,
+#' `"logitnormal"`, `"student"` or `"beta"`), `prior_par1` and `prior_par2`
+#' (normal: mean and SD; lognormal: median and SD of the log; logitnormal:
+#' centre as a probability and SD on the logit scale; student: location and
+#' scale, 3 degrees of freedom; beta: mean and precision) and `prior_lambda` (the
 #' weight of the prior), and `origin` (who wrote the row: `"default"`,
 #' `"data"`, `"preset"` or `"user"`; informational, as in `cfg$timing`).
 #'
 #' **Units.** Natural mortality, growth rates and initial fishing mortality
 #' are annual; reference ages are in years; catchability is relative to the
 #' index's centred prediction; recruitment deviations are on the log scale.
+#' **Selectivity** is in the natural unit of each named slot of its form (a
+#' length in `length_units` or an age in years for `l50`, `peak` and the
+#' widths, a proportion for `plateau_fraction`, `start` and `end`, a shape),
+#' independent of the length grid; `opal_setup()` converts it to the engine's
+#' slots (CONFIG-SPEC section 5.12a). Choose a slot with `slot =` in
+#' [parameter_values()] and [priors()].
 #' A log-transformed parameter takes a `"lognormal"` prior on its value
 #' (a normal prior on the estimation scale).
 #'
@@ -347,7 +354,10 @@
 #' **Default priors.** Under the default preset, opal 0.2.0's prior types
 #' and SDs ([get_priors()]), centred on the starting values (0.2.0 centres
 #' selectivity on 0): `B0` lognormal with SD 1
-#' (of the log), `catchability` lognormal 1.5, `selectivity` normal 2,
+#' (of the log), `catchability` lognormal 1.5, `selectivity` the same prior
+#' on each slot's estimation scale, in natural units (a location: normal, SD
+#' twice the grid's SD; a width, offset or shape: lognormal, SD 2 of the log, 1
+#' for the double normal's widths; a probability: logit-normal, SD 2),
 #' growth lognormal (`growth_L1` 0.1, `growth_L2` 0.2, `growth_k` 0.3, ...),
 #' composition dispersion (`length_comp_theta`, `weight_comp_theta`)
 #' lognormal 2. A `B0` the catch rule cannot derive (no positive catch)

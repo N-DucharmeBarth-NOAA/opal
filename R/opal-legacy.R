@@ -143,6 +143,27 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       "opal_from_legacy(): models with n_season > 1 are not imported in this version ",
       "(no bundled model has seasons within a step)."))
   }
+  length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
+                   count = data$n_len)
+  # Selectivity is written in natural units on the settings' uniform grid
+  # (CONFIG-SPEC 5.12a): a list whose own len_mid is another grid would be
+  # converted on the wrong lengths.
+  if (!is.null(data$len_mid)) {
+    if (anyNA(length_bins) || length(length_bins) != 3L) {
+      .opal_abort("legacy_not_imported", paste0(
+        "opal_from_legacy(): `len_mid` is given without `len_bin_start`, `len_bin_width` and `n_len`; ",
+        "selectivity is written in natural units on the uniform grid they define."))
+    }
+    uniform <- length_bins[["start"]] + (seq_len(length_bins[["count"]]) - 0.5) *
+      length_bins[["width"]]
+    if (length(data$len_mid) != length(uniform) ||
+        !isTRUE(all.equal(as.numeric(data$len_mid), uniform, tolerance = 1e-8))) {
+      .opal_abort("legacy_not_imported", paste0(
+        "opal_from_legacy(): `len_mid` is not the uniform grid of `len_bin_start`, ",
+        "`len_bin_width` and `n_len`; selectivity is written in natural units on that grid, ",
+        "so a model with other length bins is not imported in this version."))
+    }
+  }
   cal <- .opal_legacy_calendar(calendar, data$n_year)
   dt <- cal$dt[1]
   ctx <- .opal_legacy_context(data, parameters, cal)
@@ -150,8 +171,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   odata <- .opal_legacy_data(data, ctx)
   first_year <- cal$year[1]
   last_year <- cal$year[nrow(cal)]
-  length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
-                   count = data$n_len)
   cfg <- withCallingHandlers(
     opal_config(odata, dt = dt, catch_method = "harvest_rate", preset = "legacy",
                 year_start_month = ctx$year_start_month, first_year = first_year,
@@ -163,6 +182,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   cfg$settings <- .opal_legacy_settings(cfg$settings, data, ctx)
   cfg$versions <- .opal_legacy_versions(cfg$versions, data, ctx)
   cfg$version_map <- .opal_legacy_version_map(cfg$versions, cfg$version_map, ctx)
+  ctx$versions <- cfg$versions
+  ctx$sel_grids <- .opal_sel_grids(cfg)
   pt <- .opal_legacy_parameters(data, parameters, map, bounds, random, phases, ctx)
   cfg$parameters <- pt$parameters
   cfg$phases <- pt$phases
@@ -521,6 +542,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 .opal_legacy_parameters <- function(data, parameters, map, bounds, random, phases, ctx) {
   dt <- ctx$dt
   rows <- list()
+  clamped <- character()
+  off_n <- 0L
+  off_change <- 0
   # Bounds are per fixed-effect element of obj$par: random effects excluded.
   active <- .opal_legacy_active(parameters[!(names(parameters) %in% random)], map)
   if (!is.null(bounds)) {
@@ -547,27 +571,45 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     k <- .opal_legacy_count(name, value, ctx)
     v <- rep_len(as.vector(value), k)
     lay <- .opal_legacy_slots(name, k, ctx)
+    # Selectivity slots become natural values on their version's grid
+    # (CONFIG-SPEC 5.12a); the legacy record keeps the engine values.
+    sel <- if (name == "par_sel") {
+      .opal_import_selectivity(lay, ctx, v, lo, hi, prior, estimate = rep_len(estimate, k),
+                               lambdas = get_lambdas(data))
+    } else NULL
+    if (!is.null(sel)) {
+      clamped <<- c(clamped, sel$clamped)
+      off_n <<- off_n + sel$off_centre
+      off_change <<- off_change + sel$off_change
+      prior <- sel$prior
+    }
     r <- .opal_parameter_rows(lay$quantity[1], spec$parameter,
-                              .opal_parameter_from_engine(v, spec$parameter, dt), dt,
+                              if (is.null(sel)) .opal_parameter_from_engine(v, spec$parameter, dt) else sel$init,
+                              dt,
                               version = lay$version, target = lay$target, index = lay$index,
                               estimate = rep_len(estimate, k), origin = "preset")
     r$quantity <- lay$quantity
     r$share <- rep_len(share, k)
-    if (!is.null(lo)) {
+    if (!is.null(sel)) {
+      r$transform <- sel$transform
+      r$lower <- sel$lower
+      r$upper <- sel$upper
+    } else if (!is.null(lo)) {
       r$lower <- .opal_parameter_from_engine(rep_len(lo, k), spec$parameter, dt)
       r$upper <- .opal_parameter_from_engine(rep_len(hi, k), spec$parameter, dt)
     }
     if (!is.null(phase)) r$phase <- as.integer(rep_len(phase, k))
     r$random <- rep(is_random, k)
     if (!is.null(prior)) {
-      conv <- .opal_prior_from_engine(prior$type, rep_len(as.vector(prior$par1), k),
-                                      rep_len(as.vector(prior$par2), k), spec$parameter, dt)
+      conv <- if (!is.null(sel)) prior else
+        .opal_prior_from_engine(prior$type, rep_len(as.vector(prior$par1), k),
+                                rep_len(as.vector(prior$par2), k), spec$parameter, dt)
       if (is.null(conv)) {
         .opal_abort("legacy_not_imported", sprintf(
           "opal_from_legacy(): the %s prior on %s cannot be written in table units.",
           prior$type, name))
       }
-      r$prior <- rep(conv$prior, k)
+      r$prior <- if (is.null(sel)) rep(conv$prior, k) else conv$prior
       r$prior_par1 <- conv$par1
       r$prior_par2 <- conv$par2
       if (!is.null(prior$lambda)) r$prior_lambda <- rep_len(as.numeric(prior$lambda), k)
@@ -616,6 +658,18 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   for (name in intersect(.opal_legacy_data_fields, names(data))) {
     add(name, data[[name]], FALSE, NA_character_, NULL, NULL, FALSE, NULL, NULL)
+  }
+  if (length(clamped)) {
+    .opal_inform("config_selectivity_clamped", sprintf(
+      "%d selectivity %s of %s %s beyond the range %s natural unit can express and %s set to its limit; the legacy record keeps the exact values.%s",
+      length(clamped), if (length(clamped) == 1L) "slot" else "slots", .opal_enumerate(unique(sub("\r.*", "", clamped)), quote = TRUE, max = 10L),
+      if (length(clamped) == 1L) "lies" else "lie", if (length(clamped) == 1L) "its" else "their",
+      if (length(clamped) == 1L) "was" else "were",
+      if (off_n > 0L) sprintf(
+        " For %d of them the prior is not centred on the sentinel, so once the tables are recomputed (any edit of the configuration) the objective changes by %s.",
+        off_n, format(signif(off_change, 4))) else if (off_change != 0) sprintf(
+        " Once the tables are recomputed (any edit of the configuration) the objective changes by %s, as a prior centre was clamped.",
+        format(signif(off_change, 4))) else ""))
   }
   out <- do.call(rbind, rows)
   row.names(out) <- NULL
@@ -1082,7 +1136,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
        sel_quantity = sel_quantity, sel_version = sel_version, sel_form = sel_form,
        stock_version = stock_version, base_version = base_version,
        cal = cal, dt = dt, n_year = nrow(cal), n_age = n_age, min_age = min_age,
-       k_mult_ages = k_mult_ages)
+       k_mult_ages = k_mult_ages, sel_grids = .opal_sel_grids(cfg))
 }
 
 # The parameters table as the adapter reads it: 0.2.0 holds the composition
@@ -1252,7 +1306,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
         if (is.na(lay$target[j])) "" else paste0("target '", lay$target[j], "'"), lay$index[j]))
     }
     r <- pt[i, , drop = FALSE]
-    value <- .opal_parameter_to_engine(r$init, spec$parameter, dt)
+    # Selectivity rows are in natural units (CONFIG-SPEC 5.12a): converted
+    # on their version's grid, slot by slot.
+    sel <- if (name == "par_sel") .opal_adapter_selectivity(cfg, ctx, r) else NULL
+    value <- if (is.null(sel)) .opal_parameter_to_engine(r$init, spec$parameter, dt) else sel$init
     if (name == "par_sel") value <- matrix(value, ctx$n_fishery, 6L)
     parameters[[name]] <- value
     # Map: share labels, fresh labels per row, NA when fixed.
@@ -1298,8 +1355,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     }
     # Bounds per active (fixed-effect) element, engine scale: opal_obj()'s
     # bounds cover obj$par, which holds no random effects.
-    lo <- .opal_parameter_to_engine(r$lower, spec$parameter, dt)
-    hi <- .opal_parameter_to_engine(r$upper, spec$parameter, dt)
+    lo <- if (is.null(sel)) .opal_parameter_to_engine(r$lower, spec$parameter, dt) else sel$lower
+    hi <- if (is.null(sel)) .opal_parameter_to_engine(r$upper, spec$parameter, dt) else sel$upper
     act <- if (is.null(map[[name]])) seq_len(n) else
       match(levels(map[[name]]), as.character(map[[name]]))
     if (!any(r$random)) {
@@ -1516,6 +1573,106 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   out
 }
 
+# The engine slots of selectivity rows (`r`, one per element of par_sel):
+# list(init, lower, upper). Rows of a version without a grid are an error
+# (setup_selectivity_no_grid, reported by opal_setup()'s checks first).
+.opal_adapter_selectivity <- function(cfg, ctx, r) {
+  sc <- .opal_sel_context(cfg, r, ctx$sel_grids)
+  if (anyNA(sc$s) || anyNA(sc$kind)) {
+    .opal_abort("setup_selectivity_no_grid", sprintf(
+      "Selectivity version '%s' needs a grid to convert natural units (at least two model length bins, or the age classes).",
+      r$version[which(is.na(sc$s) | is.na(sc$kind))[1]]))
+  }
+  .opal_sel_rows_to_engine(r, sc)
+}
+
+# The engine prior of selectivity rows: list(type, par1, par2) on the slots,
+# the placeholder of rows without a prior being the first prior's.
+.opal_adapter_selectivity_priors <- function(cfg, ctx, r, has, first) {
+  sc <- .opal_sel_context(cfg, r, ctx$sel_grids)
+  cv <- .opal_sel_priors_to_engine(r, sc)
+  if (any(cv$bad)) {
+    j <- which(cv$bad)[1]
+    .opal_abort("setup_prior", sprintf(
+      "Prior on 'selectivity' is %s with no form for slot '%s' of version '%s' in stage 1a (use \"%s\").",
+      r$prior[j], sc$slot[j], r$version[j], cv$want[j]))
+  }
+  list(type = "normal", par1 = ifelse(has, cv$par1, cv$par1[first]),
+       par2 = ifelse(has, cv$par2, cv$par2[first]))
+}
+
+# The natural-unit rows of par_sel elements imported from the engine's
+# slots `v` (`lo`, `hi` and `prior` as the source gives them, or NULL):
+# list(init, lower, upper, transform, prior, clamped). Slots beyond the
+# range of their natural unit are clamped together with their bounds and
+# prior centre (CONFIG-SPEC 5.12a, "Engine values that do not invert"); a
+# slot clamped is named in `clamped`.
+.opal_import_selectivity <- function(lay, ctx, v, lo, hi, prior, estimate = rep(TRUE, length(v)),
+                                        lambdas = list(prior = 1, prior_mapped_only = FALSE)) {
+  k <- length(v)
+  rows <- data.frame(quantity = lay$quantity, version = lay$version, index = lay$index,
+                     stringsAsFactors = FALSE)
+  sc <- .opal_sel_context(list(versions = ctx$versions), rows, ctx$sel_grids)
+  if (anyNA(sc$s) || anyNA(sc$kind)) {
+    .opal_abort("legacy_not_imported", paste0(
+      "opal_from_legacy(): selectivity of '", lay$version[which(is.na(sc$s) | is.na(sc$kind))[1]],
+      "' needs a parametric form and at least two model length bins (or the age classes) to be ",
+      "written in natural units."))
+  }
+  nat <- function(x) .opal_sel_to_natural(rep_len(as.numeric(x), k), sc$kind, sc$mu, sc$s,
+                                          clamp = TRUE)
+  beyond <- .opal_sel_beyond(v, sc$kind)
+  out <- list(init = nat(v), transform = vapply(sc$kind, function(z) .opal_sel_kinds[[z]]$transform,
+                                                character(1), USE.NAMES = FALSE))
+  if (!is.null(lo)) {
+    lo <- rep_len(lo, k)
+    hi <- rep_len(hi, k)
+    beyond <- beyond | .opal_sel_beyond(lo, sc$kind) | .opal_sel_beyond(hi, sc$kind)
+    out$lower <- nat(lo)
+    out$upper <- nat(hi)
+  } else {
+    out$lower <- .opal_sel_to_natural(rep(-7, k), sc$kind, sc$mu, sc$s)
+    out$upper <- .opal_sel_to_natural(rep(7, k), sc$kind, sc$mu, sc$s)
+  }
+  out$prior <- NULL
+  if (!is.null(prior)) {
+    if (!identical(prior$type, "normal")) {
+      .opal_abort("legacy_not_imported", sprintf(
+        "opal_from_legacy(): the %s prior on par_sel cannot be written in natural units (stage 1a reads normal priors on selectivity).",
+        prior$type))
+    }
+    p1 <- rep_len(as.vector(prior$par1), k)
+    p2 <- rep_len(as.vector(prior$par2), k)
+    beyond <- beyond | .opal_sel_beyond(p1, sc$kind)
+    out$prior <- list(
+      prior = vapply(sc$kind, function(z) .opal_sel_kinds[[z]]$prior, character(1),
+                     USE.NAMES = FALSE),
+      par1 = nat(p1), par2 = p2 / .opal_sel_slope(sc$kind, sc$s), lambda = prior$lambda)
+  }
+  out$clamped <- paste(lay$version[beyond], lay$index[beyond], sep = "\r")
+  # The prior term changes once the tables are recomputed when a clamped
+  # slot's value moves and its prior does not move with it: the change in
+  # -log density (normal on the engine slot) over the elements whose prior
+  # counts (all of them, or the estimated ones under prior_mapped_only),
+  # times the prior's weight and lambdas$prior.
+  out$off_centre <- 0L
+  out$off_change <- 0
+  if (!is.null(prior)) {
+    c0 <- rep_len(as.vector(prior$par1), k)
+    s1 <- rep_len(as.vector(prior$par2), k)
+    w <- rep_len(as.numeric(prior$lambda %||% 1), k) * (lambdas$prior %||% 1)
+    counts <- if (isTRUE(lambdas$prior_mapped_only)) estimate %in% TRUE else rep(TRUE, k)
+    xc <- .opal_sel_clamp(v, sc$kind)
+    c1 <- .opal_sel_clamp(c0, sc$kind)
+    moved <- (.opal_sel_beyond(v, sc$kind) | .opal_sel_beyond(c0, sc$kind)) & counts
+    change <- w * (((xc - c1)^2 - (v - c0)^2) / (2 * s1^2))
+    off <- moved & !.opal_sel_beyond(c0, sc$kind) & .opal_sel_beyond(v, sc$kind)
+    out$off_centre <- sum(off)
+    out$off_change <- sum(change[moved])
+  }
+  out
+}
+
 # 0.2.0 prior entries from the prior columns: one per parameter with a prior,
 # in parameter-list order, `index` its position in the list.
 .opal_adapter_priors <- function(cfg, ctx, pars) {
@@ -1539,6 +1696,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     # 0, at the first prior element's parameters (a placeholder valid for it).
     has <- r$prior != "none"
     types <- unique(r$prior[has])
+    # Selectivity priors are of one family per slot kind, all normal on the
+    # engine slot.
+    if (name == "par_sel") types <- "normal"
     if (length(types) != 1L) {
       .opal_abort("setup_prior", sprintf(
         "Prior on '%s' is %s with different types across its elements; this engine takes one prior type per parameter.",
@@ -1548,7 +1708,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     par1_table <- ifelse(has, r$prior_par1, r$prior_par1[first])
     par2_table <- ifelse(has, r$prior_par2, r$prior_par2[first])
     lambda <- ifelse(has, r$prior_lambda, 0)
-    conv <- .opal_prior_to_engine(types, par1_table, par2_table, spec$parameter, dt)
+    conv <- if (name == "par_sel") {
+      .opal_adapter_selectivity_priors(cfg, ctx, r, has, first)
+    } else {
+      .opal_prior_to_engine(types, par1_table, par2_table, spec$parameter, dt)
+    }
     if (is.null(conv)) {
       .opal_abort("setup_prior", sprintf(
         "Prior on '%s' is %s with no form on its estimation scale.", spec$parameter, types))
@@ -1556,6 +1720,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     par1 <- conv$par1
     if (is.matrix(value)) par1 <- matrix(par1, nrow(value), ncol(value))
     par2 <- if (length(unique(conv$par2)) == 1L) conv$par2[1] else conv$par2
+    if (is.matrix(value) && length(par2) == length(value)) par2 <- matrix(par2, nrow(value), ncol(value))
     entry <- list(type = conv$type, par1 = par1, par2 = par2, index = k)
     if (any(lambda != 1)) {
       entry$lambda <- if (length(unique(lambda)) == 1L) lambda[1] else lambda
@@ -1809,7 +1974,26 @@ init_from <- function(cfg, fit) {
     lay <- .opal_legacy_slots(name, length(value), ctx)
     i <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), row_key)
     keep <- !is.na(i) & !duplicated(i)
-    new <- .opal_parameter_from_engine(value[keep], spec$parameter, ctx$dt)
+    new <- if (name == "par_sel") {
+      sc <- .opal_sel_context(cfg, pt[i[keep], , drop = FALSE], ctx$sel_grids)
+      ok <- !is.na(sc$kind) & !is.na(sc$s)
+      out <- value[keep]
+      if (any(ok)) {
+        out[ok] <- .opal_sel_to_natural(out[ok], sc$kind[ok], sc$mu[ok], sc$s[ok], clamp = TRUE)
+        beyond <- .opal_sel_beyond(value[keep][ok], sc$kind[ok])
+        if (any(beyond)) {
+          .opal_inform("config_selectivity_clamped", sprintf(
+            "%d selectivity %s of %s %s beyond the range %s natural unit can express and %s set to its limit.",
+            sum(beyond), if (sum(beyond) == 1L) "slot" else "slots",
+            .opal_enumerate(pt$version[i[keep]][ok][beyond], quote = TRUE, max = 10L),
+            if (sum(beyond) == 1L) "lies" else "lie", if (sum(beyond) == 1L) "its" else "their",
+            if (sum(beyond) == 1L) "was" else "were"))
+        }
+      }
+      out
+    } else {
+      .opal_parameter_from_engine(value[keep], spec$parameter, ctx$dt)
+    }
     changed <- !identical(pt$init[i[keep]], new)
     rows <- i[keep][pt$init[i[keep]] != new | is.na(pt$init[i[keep]])]
     pt$init[i[keep]] <- new

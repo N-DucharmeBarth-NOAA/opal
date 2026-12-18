@@ -150,6 +150,62 @@
   match
 }
 
+# `slot =` of parameter_values() and priors() (CONFIG-SPEC 5.12a): the rows
+# of a selectivity parameter whose slot name is in `slot`. Returns
+# list(i, slot): the matched rows (logical over the table) and the slot name
+# of each matched row, in table order. `slot` is the names of the form
+# registry, case-sensitive; every name must exist in the form of every
+# matched version; duplicated names are an error.
+.opal_parameter_match_slot <- function(cfg, verb, parameter, quantity, version, target, group,
+                                       index, slot) {
+  if (!is.null(index)) {
+    .opal_abort("verb_value", sprintf("%s(): give `slot` or `index`, not both.", verb))
+  }
+  if (!is.character(slot) || !length(slot) || anyNA(slot)) {
+    .opal_verb_value(verb, "slot", "one or more slot names")
+  }
+  if (anyDuplicated(slot)) .opal_verb_value(verb, "slot", "distinct slot names (no duplicates)")
+  parameter <- .opal_verb_string(verb, parameter, "parameter")
+  if (!identical(parameter, "selectivity")) {
+    .opal_verb_value(verb, "slot", sprintf(
+      "used with parameter \"selectivity\" only ('%s' has no named slots; use `index`)",
+      parameter))
+  }
+  all_rows <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, NULL)
+  p <- cfg$parameters
+  ctx <- .opal_sel_context(cfg, p[all_rows, , drop = FALSE], grids = list())
+  versions <- unique(data.frame(quantity = p$quantity[all_rows], version = p$version[all_rows],
+                                form = ctx$form, stringsAsFactors = FALSE))
+  for (k in seq_len(nrow(versions))) {
+    have <- .opal_selectivity_slots[[versions$form[k]]]$slot
+    miss <- setdiff(slot, have)
+    if (length(miss) && !length(have)) {
+      .opal_abort("verb_value", sprintf(
+        "%s(): version '%s' has form \"%s\", which has no named slots; use `index`.", verb,
+        versions$version[k], versions$form[k]))
+    }
+    if (length(miss)) {
+      .opal_abort("verb_value", sprintf(
+        "%s(): '%s' is not a slot of form \"%s\" (version '%s'); slots: %s.", verb, miss[1],
+        versions$form[k], versions$version[k], paste(have, collapse = ", ")))
+    }
+  }
+  i <- all_rows
+  i[all_rows] <- ctx$slot %in% slot
+  list(i = i, slot = ctx$slot[ctx$slot %in% slot])
+}
+
+# A value of a verb given per slot (length 1, or one value per name of
+# `slot` in the order given) as one value per matched row, in table order.
+.opal_slot_values <- function(verb, x, argument, matched, slot, rule) {
+  if (is.null(x) || length(x) == 1L) return(x)
+  if (length(x) != length(slot)) {
+    .opal_verb_value(verb, argument, sprintf("one value, or one per slot (%d: %s) in that order",
+                                             length(slot), paste(slot, collapse = ", ")))
+  }
+  x[match(matched$slot, slot)]
+}
+
 # Upserts global or targeted settings rows (`values` a named list).
 .opal_set_settings <- function(settings, values, target = NA_character_) {
   for (name in names(values)) {
@@ -933,7 +989,11 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #'   `"catchability"` or `"selectivity"`.
 #' @param target,version Keys of the rows (per-target or versioned
 #'   parameters); `NULL` matches any.
-#' @param prior `"none"`, `"normal"`, `"lognormal"`, `"student"` or `"beta"`.
+#' @param prior `"none"`, `"normal"`, `"lognormal"`, `"logitnormal"` (a
+#'   probability on its logit scale: `par1` in (0, 1), `par2` the SD on the
+#'   logit scale), `"student"` or `"beta"`. Selectivity takes `"normal"`
+#'   (locations), `"lognormal"` (widths, offsets, shapes) and `"logitnormal"`
+#'   (probabilities); Student and beta are reserved for it.
 #' @param par1,par2 Prior parameters in table units: one value, or one per
 #'   matched row. `par1 = "init"` centres each row's prior on its `init`.
 #' @param lambda Prior weight, `>= 0` (one, or one per matched row).
@@ -942,6 +1002,13 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #'   `"selectivity_age"`, which share the parameter name `"selectivity"`);
 #'   `NULL` matches any.
 #' @param group Partition group; `NULL` matches any.
+#' @param slot Selectivity slot names of the version's form (e.g.
+#'   `"peak"`, `c("peak", "plateau_fraction")`; case-sensitive, no
+#'   duplicates), instead of `index`. Values given with several names are
+#'   matched to the names in the order given. A name must exist in the form
+#'   of every matched version. The values are in the slot's natural unit
+#'   (a length in `length_units`, an age in years, a width, a shape or a
+#'   probability); see `dev/CONFIG-SPEC.md` section 5.12a.
 #' @return The configuration.
 #' @family configuration verbs
 #' @examples
@@ -958,14 +1025,32 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' cfg$parameters[1, c("parameter", "init", "prior", "prior_par1", "prior_par2")]
 #' @export
 priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = NULL,
-                   par2 = NULL, lambda = 1, index = NULL, quantity = NULL, group = NULL) {
+                   par2 = NULL, lambda = 1, index = NULL, quantity = NULL, group = NULL,
+                   slot = NULL) {
   verb <- "priors"
   .opal_verb_cfg(cfg, verb)
-  i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index)
+  matched <- NULL
+  if (is.null(slot)) {
+    i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index)
+  } else {
+    matched <- .opal_parameter_match_slot(cfg, verb, parameter, quantity, version, target, group,
+                                          index, slot)
+    i <- matched$i
+  }
   n <- sum(i)
   if (missing(prior)) .opal_verb_value(verb, "prior", "given")
-  prior <- .opal_verb_option(verb, prior, "prior", c("none", "normal", "lognormal", "student",
-                                                     "beta"))
+  prior <- .opal_verb_option(verb, prior, "prior", c("none", "normal", "lognormal", "logitnormal",
+                                                     "student", "beta"))
+  if (prior %in% c("student", "beta") && any(cfg$parameters$parameter[i] == "selectivity")) {
+    .opal_verb_value(verb, "prior", sprintf(
+      "\"normal\", \"lognormal\" or \"logitnormal\" for selectivity (\"%s\" is reserved until stage 1b)",
+      prior))
+  }
+  if (!is.null(matched)) {
+    if (!is.character(par1)) par1 <- .opal_slot_values(verb, par1, "par1", matched, slot)
+    par2 <- .opal_slot_values(verb, par2, "par2", matched, slot)
+    lambda <- .opal_slot_values(verb, lambda, "lambda", matched, slot)
+  }
   lambda <- .opal_verb_numeric(verb, lambda, "lambda", n, rule = "numbers >= 0")
   if (any(lambda < 0)) .opal_verb_value(verb, "lambda", "numbers >= 0")
   p <- cfg$parameters
@@ -1022,11 +1107,25 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' @export
 parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init = NULL,
                              lower = NULL, upper = NULL, estimate = NULL, phase = NULL,
-                             index = NULL, quantity = NULL, group = NULL) {
+                             index = NULL, quantity = NULL, group = NULL, slot = NULL) {
   verb <- "parameter_values"
   .opal_verb_cfg(cfg, verb)
-  i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index)
+  matched <- NULL
+  if (is.null(slot)) {
+    i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index)
+  } else {
+    matched <- .opal_parameter_match_slot(cfg, verb, parameter, quantity, version, target, group,
+                                          index, slot)
+    i <- matched$i
+  }
   n <- sum(i)
+  if (!is.null(matched)) {
+    init <- .opal_slot_values(verb, init, "init", matched, slot)
+    lower <- .opal_slot_values(verb, lower, "lower", matched, slot)
+    upper <- .opal_slot_values(verb, upper, "upper", matched, slot)
+    estimate <- .opal_slot_values(verb, estimate, "estimate", matched, slot)
+    phase <- .opal_slot_values(verb, phase, "phase", matched, slot)
+  }
   if (is.null(init) && is.null(lower) && is.null(upper) && is.null(estimate) && is.null(phase)) {
     .opal_verb_value(verb, "...", "at least one of init, lower, upper, estimate or phase")
   }

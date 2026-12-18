@@ -335,22 +335,33 @@ from its length compositions. SS3 used dome-shaped (double normal) curves for
 most fisheries. `form()` takes a vector of fleets; three longline fisheries
 and one purse seine fishery, which catch mostly large fish and whose catch shows
 no decline at the largest lengths, keep the logistic default. The parameters are
-numbered slots on the estimation scale (slot 1 the peak, 2 the plateau width,
-3 the ascending width, 4 the descending width, 5 and 6 the end levels), so
-fixing one is written by number. The length data of `fishing_other_4` do not
-inform its descending width, so slot 4 is fixed at its starting value (the
-default would estimate it):
+named slots in the units of the fishery (centimetres, a proportion, a shape):
+the double normal's `peak` (cm), `plateau_fraction`, `ascending_width` and
+`descending_width` (cm; a half-width of the descending limb, measured from the
+end of the plateau) and the end levels `start` and `end` (rows 1 to 6 of the table, in that
+order), so a slot is chosen by name with `slot =`. The length data of `fishing_other_4` do not inform its
+descending width, so that slot is fixed at its starting value (the default would
+estimate it):
 
 ```{r}
 #| label: r-selectivity
 asymptotic <- c("fishing_ll_1", "fishing_ll_2", "fishing_ll_4", "fishing_ps_4")
 cfg_r <- form(cfg_r, "selectivity_length", setdiff(fisheries, asymptotic),
               form = "double_normal")
-cfg_r <- parameter_values(cfg_r, "selectivity", version = "fishing_other_4", index = 4,
-                          estimate = FALSE)
+cfg_r <- parameter_values(cfg_r, "selectivity", version = "fishing_other_4",
+                          slot = "descending_width", estimate = FALSE)
 subset(cfg_r$parameters, parameter == "selectivity" & version == "fishing_other_4" &
          index <= 4)[, c("version", "index", "init", "estimate")]
+summary(cfg_r)$selectivity[summary(cfg_r)$selectivity$version == "fishing_other_4",
+                           c("version", "form", "slots", "derived")]
 ```
+
+The values are in centimetres, so a prior is too: the default prior on a
+location such as `peak` is normal with a standard deviation of twice the
+standard deviation of the length grid (114 cm here), centred on the starting
+value, which is nearly flat. It keeps opal 0.2.0's objective; choose a
+narrower one with `priors(slot = "peak", ...)` if the compositions are not
+enough, until the default priors are revisited.
 
 The three troll fisheries have one selectivity in SS3 (its pattern 15, a
 mirror). `by_mirror()` points the second and third at the first and removes

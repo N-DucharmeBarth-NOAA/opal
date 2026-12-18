@@ -15,7 +15,8 @@ priors(
   lambda = 1,
   index = NULL,
   quantity = NULL,
-  group = NULL
+  group = NULL,
+  slot = NULL
 )
 }
 \arguments{
@@ -27,7 +28,11 @@ priors(
 \item{target, version}{Keys of the rows (per-target or versioned
 parameters); \code{NULL} matches any.}
 
-\item{prior}{\code{"none"}, \code{"normal"}, \code{"lognormal"}, \code{"student"} or \code{"beta"}.}
+\item{prior}{\code{"none"}, \code{"normal"}, \code{"lognormal"}, \code{"logitnormal"} (a
+probability on its logit scale: \code{par1} in (0, 1), \code{par2} the SD on the
+logit scale), \code{"student"} or \code{"beta"}. Selectivity takes \code{"normal"}
+(locations), \code{"lognormal"} (widths, offsets, shapes) and \code{"logitnormal"}
+(probabilities); Student and beta are reserved for it.}
 
 \item{par1, par2}{Prior parameters in table units: one value, or one per
 matched row. \code{par1 = "init"} centres each row's prior on its \code{init}.}
@@ -41,6 +46,14 @@ matched row. \code{par1 = "init"} centres each row's prior on its \code{init}.}
 \code{NULL} matches any.}
 
 \item{group}{Partition group; \code{NULL} matches any.}
+
+\item{slot}{Selectivity slot names of the version's form (e.g.
+\code{"peak"}, \code{c("peak", "plateau_fraction")}; case-sensitive, no
+duplicates), instead of \code{index}. Values given with several names are
+matched to the names in the order given. A name must exist in the form
+of every matched version. The values are in the slot's natural unit
+(a length in \code{length_units}, an age in years, a width, a shape or a
+probability); see \code{dev/CONFIG-SPEC.md} section 5.12a.}
 }
 \value{
 The configuration.

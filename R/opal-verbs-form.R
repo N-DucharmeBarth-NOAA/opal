@@ -6,8 +6,10 @@
 # Selectivity has two components, of which stage 1a runs one: a form other
 # than "none" for one component switches the target's other component off.
 
-# Start values and estimated slots of the selectivity forms, in engine slots
-# 1-6 (CONFIG-SPEC section 5.12; sel_logistic(), sel_double_normal(),
+# Start values and estimated slots of the selectivity forms, in ENGINE slots
+# 1-6 (the rows of `parameters` hold their natural values, converted with the
+# version's grid in R/opal-selectivity-units.R; these engine values are the
+# starts and bounds that are converted) (CONFIG-SPEC section 5.12; sel_logistic(), sel_double_normal(),
 # sel_double_richards()). Starts: the curve centred on the mean of the
 # lengths (ages) with unit widths; the double normal's start and end
 # selectivity at -9 (logit, about 0), as SS3's -999 converts; the double
@@ -48,9 +50,19 @@
 #' * `parameters`: the rows of those versions are replaced by the form's
 #'   defaults:
 #'   * selectivity (`selectivity_length`, `selectivity_age`): `selectivity`,
-#'     `index` 1-6 (the engine's slots), `init` 0 (double normal: slots 5-6
-#'     at -9, with bounds -10 to 7 so the start is inside), estimated: logistic slots 1-2, double normal 1-4, double
-#'     Richards 1, 2, 4 and 5; `"fixed"` (values given): one
+#'     `index` 1-6 (the slots of the form, by name: `slot =` of
+#'     [parameter_values()] and [priors()]), with `init`, `lower`, `upper` and
+#'     the prior in the natural unit of each slot (a length in `length_units`,
+#'     an age in years, a width, a shape or a probability; CONFIG-SPEC section
+#'     5.12a), which [opal_setup()] converts to the engine's slots. The
+#'     starts are opal 0.2.0's, expressed in natural units (the double
+#'     normal's `start` and `end` at 0.000123). Estimated: logistic `l50` and
+#'     `l95_minus_l50`; double normal `peak`, `plateau_fraction` and the two
+#'     widths; double Richards `ascending_l50`, `ascending_l95_minus_l50`,
+#'     `descending_offset` and `descending_l05_minus_l50`. Without a length grid
+#'     (`opal_config(length_bins = )`) or, for age selectivity, without `n_age`
+#'     (`biology(n_age = )`), no rows are written, with a message.
+#'     `"fixed"` (values given): one
 #'     `selectivity_at_age` row per age class (setting `n_age`), or one
 #'     `selectivity_at_length` row per model length bin (the length grid),
 #'     `init` 1, fixed, when that setting exists; `"none"`: no rows. A form other than `"none"`
@@ -343,8 +355,15 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
       return(none)
     }
     # Started from the compositions of the fleets using the version (#246).
-    rows <- .opal_selectivity_rows(cfg, quantity, version, form, origin = "user")$rows
-    return(.opal_form_priors(cfg, rows))
+    made <- .opal_selectivity_rows(cfg, quantity, version, form, origin = "user")
+    if (isTRUE(made$no_grid)) {
+      .opal_inform("verb_form_values", sprintf(
+        "%s(): selectivity version '%s' needs the %s to convert natural units; give them with %s.",
+        verb, version, if (quantity == "selectivity_age") "age classes" else "length bins",
+        if (quantity == "selectivity_age") "biology(n_age = )" else "opal_config(length_bins = )"))
+      return(none)
+    }
+    return(.opal_form_priors(cfg, made$rows))
   }
   if (quantity == "catchability") {
     if (form == "analytic") return(none)
@@ -472,7 +491,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
 # (#246, gap U5; .opal_default_priors()); rows that have a prior keep it.
 .opal_form_priors <- function(cfg, rows) {
   if (!nrow(rows) || .opal_setting(cfg, "preset") != "default") return(rows)
-  .opal_default_priors(rows, .opal_setting(cfg, "dt"))$rows
+  .opal_default_priors(rows, .opal_setting(cfg, "dt"), cfg)$rows
 }
 
 # The cessation curve's lengths at A1 and A2 from a growth version's rows

@@ -67,7 +67,7 @@ test_that("default structure tables describe the 0.2.0 engine", {
   expect_true(is.integer(vm$month) && all(is.na(vm$month)))
   expect_true(all(is.na(cfg$outputs$target)) && all(is.na(cfg$outputs$age_lower)) &&
                 all(is.na(cfg$outputs$age_upper)))
-  expect_identical(.opal_setting(cfg, "config_format"), 1L)
+  expect_identical(.opal_setting(cfg, "config_format"), 2L)
   expect_identical(cfg$outputs$quantity, c("spawning_biomass",
                                            "dynamic_unfished_spawning_biomass",
                                            "static_depletion", "dynamic_depletion",

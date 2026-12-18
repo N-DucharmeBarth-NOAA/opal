@@ -776,7 +776,12 @@ test_that("C10: a retention version with form \"none\" is a no-op", {
   row$step <- NA_integer_
   cfg$version_map <- rbind(cfg$version_map, row)
   setup <- setup_quiet(cfg)
-  expect_identical(setup$inputs$parameters, setup_quiet(opaka())$inputs$parameters)
+  # Recomputed from the tables (the versions changed): selectivity equal to
+  # rounding of the natural-unit round trip.
+  base <- setup_quiet(opaka())$inputs$parameters
+  expect_identical(setup$inputs$parameters[setdiff(names(base), "par_sel")],
+                   base[setdiff(names(base), "par_sel")])
+  expect_equal(setup$inputs$parameters$par_sel, base$par_sel, tolerance = 1e-13)
 })
 
 test_that("C11: a malformed table stops the format phase with its own problem", {
@@ -1111,4 +1116,298 @@ test_that("the index observation terms are required for every index (fuzz F206)"
     cfg$parameters <- cfg$parameters[cfg$parameters$parameter != p, ]
     expect_setup_error(cfg, "setup_parameter_value", sprintf("Parameter '%s' has no rows", p))
   }
+})
+
+# Selectivity in natural units (#337; CONFIG-SPEC 5.12a) ------------------------------------
+
+# Set the natural value (or another column) of a slot of a selectivity version.
+sel_set <- function(cfg, version, slot, ..., form = NULL) {
+  v <- cfg$versions
+  form <- form %||% v$form[v$quantity == "selectivity_length" & v$version == version]
+  index <- match(slot, .opal_selectivity_slots[[form]]$slot)
+  i <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == version &
+               cfg$parameters$index == index)
+  values <- list(...)
+  for (column in names(values)) cfg$parameters[[column]][i] <- values[[column]]
+  cfg
+}
+
+test_that("setup_selectivity_value: a natural value without a slot", {
+  cfg <- opaka()
+  # fleet_3 is the double normal.
+  negative <- sel_set(cfg, "fleet_3", "ascending_width", init = -1)
+  expect_setup_error(negative, "setup_selectivity_value",
+                     "Selectivity 'ascending_width' of 'fleet_3' is -1 cm; it must be > 0")
+  one <- sel_set(cfg, "fleet_3", "plateau_fraction", init = 1)
+  expect_setup_error(one, "setup_selectivity_value", "use 1e-4 or 0.999, or the logistic form")
+  zero <- sel_set(cfg, "fleet_1", "l95_minus_l50", init = 0)
+  expect_setup_error(zero, "setup_selectivity_value", "must be > 0")
+  # The grid-edge singularity of the double normal: peak at the smallest bin.
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  edge <- sel_set(cfg, "fleet_3", "peak", init = grid$xmin)
+  expect_setup_error(edge, "setup_selectivity_value", "move the peak off the grid edge")
+  # Slots have their own transforms: a log row written with the engine's.
+  wrong <- sel_set(cfg, "fleet_1", "l95_minus_l50", transform = "none")
+  expect_setup_error(wrong, "setup_transform")
+})
+
+test_that("setup_selectivity_plateau, _outside_grid and _implausible_width are messages", {
+  cfg <- opaka()
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  limit <- 0.99 * grid$xmax - grid$bw
+  peak <- sel_set(cfg, "fleet_3", "peak", init = limit + 1)
+  expect_setup_message(peak, "setup_selectivity_plateau", "plateau_fraction has no plateau meaning")
+  above <- sel_set(cfg, "fleet_1", "l50", init = grid$xmax + 10)
+  expect_setup_message(above, "setup_selectivity_outside_grid",
+                       "the curve is monotone over the grid")
+  below <- sel_set(cfg, "fleet_3", "peak", init = grid$xmin - 10)
+  expect_setup_message(below, "setup_selectivity_outside_grid",
+                       "the curve has one limb over the grid")
+  # An estimated width the grid cannot inform; a fixed one is intentional.
+  wide <- sel_set(cfg, "fleet_1", "l95_minus_l50", init = 2 * grid$span, estimate = TRUE)
+  expect_setup_message(wide, "setup_selectivity_implausible_width",
+                       "lies above the largest grid value")
+  fixed <- sel_set(cfg, "fleet_1", "l95_minus_l50", init = 2 * grid$span, estimate = FALSE)
+  out <- suppressWarnings(suppressMessages(opal_setup(fixed)))
+  expect_false("setup_selectivity_implausible_width" %in% out$messages$id)
+  dn <- sel_set(cfg, "fleet_3", "ascending_width", init = 2 * grid$span, estimate = TRUE)
+  expect_setup_message(dn, "setup_selectivity_implausible_width",
+                       "the width exceeds the grid span")
+})
+
+test_that("setup_selectivity_no_grid and setup_selectivity_grid", {
+  cfg <- opaka()
+  # No grid: fewer than two model length bins, or age selectivity without
+  # age classes (the grid is read by the check; a configuration with one
+  # length bin fails the row-count checks first).
+  testthat::with_mocked_bindings(
+    {
+      e0 <- expect_setup_error(cfg, "setup_selectivity_no_grid",
+                               "Selectivity versions 'fleet_1', 'fleet_2' and 'fleet_3' need at least two model length bins to convert natural units")
+      # One problem for the quantity, not one per version.
+      expect_identical(sum(e0$problems$id == "setup_selectivity_no_grid"), 1L)
+    },
+    .opal_sel_grids = function(cfg) list(selectivity_length = NULL, selectivity_age = NULL))
+  # One model length bin: the row-count check reports it once, for all versions.
+  one <- cfg
+  one$settings$value[[which(one$settings$setting == "length_bin_count")]] <- 1L
+  one$parameters <- one$parameters[one$parameters$parameter != "selectivity", ]
+  e1 <- setup_error(one)
+  expect_true("setup_selectivity_no_grid" %in% e1$problems$id)
+  expect_match(paste(e1$problems$text, collapse = "\n"),
+               "Selectivity versions 'fleet_1', 'fleet_2' and 'fleet_3' need at least two model length bins",
+               fixed = TRUE)
+  # A double normal on an unequal grid cannot arise on this engine's
+  # configurations; the check itself is exercised with a grid it reports.
+  testthat::with_mocked_bindings(
+    expect_setup_error(cfg, "setup_selectivity_grid", "needs equally spaced length bins"),
+    .opal_sel_grids = function(cfg) {
+      g <- .opal_sel_grid_of(c(10, 14, 19, 25, 32, 40), "cm")
+      list(selectivity_length = g, selectivity_age = NULL)
+    })
+})
+
+test_that("setup converts selectivity rows and the engine bounds are recognised", {
+  cfg <- opaka()
+  out <- setup_quiet(cfg)
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  # Default bounds are 0.2.0's: no bounds written.
+  expect_null(out$inputs$bounds)
+  # A bound at the natural conversion of the engine bound is the engine bound (B4).
+  edited <- cfg
+  i <- which(edited$parameters$parameter == "selectivity" & edited$parameters$version == "fleet_3" &
+               edited$parameters$index == 2L)
+  edited$parameters$upper[i] <- plogis(7)
+  edited$parameters$init[i] <- plogis(7)
+  out2 <- setup_quiet(edited)
+  expect_identical(out2$inputs$parameters$par_sel[3, 2], 7)
+  # Infinite bounds stay infinite.
+  inf <- sel_set(cfg, "fleet_1", "l95_minus_l50", lower = 0, upper = Inf)
+  b <- setup_quiet(inf)$inputs$bounds
+  expect_true(any(is.infinite(b$lower)) && any(is.infinite(b$upper)))
+  # A prior family other than the slot's is a setup_prior problem.
+  bad <- sel_set(cfg, "fleet_3", "peak", prior = "student", prior_par1 = 50, prior_par2 = 10)
+  expect_setup_error(bad, "setup_prior", "reserved for selectivity")
+})
+
+# opakapaka in the default tier; io_yft and opal_baseline (about a minute more) are extended.
+natural_objective_identity <- function(models) {
+  for (model in models) {
+    cfg <- setup_legacy_config(model)
+    src <- setup_legacy_sources()[[model]]
+    recomputed <- cfg
+    recomputed$legacy <- NULL
+    obj_record <- suppressWarnings(opal_rtmb(opal_obj(setup_quiet(cfg))))
+    s_natural <- setup_quiet(recomputed)
+    obj_natural <- suppressWarnings(opal_rtmb(opal_obj(s_natural)))
+    # Each at its own start: recomputing from the tables lists the parameters in
+    # the adapter's order, so the vectors differ in layout, not in value.
+    expect_equal(obj_natural$fn(obj_natural$par), obj_record$fn(obj_record$par),
+                 tolerance = 1e-13)
+    expect_equal(s_natural$inputs$parameters$par_sel, src$parameters$par_sel, tolerance = 1e-13)
+  }
+}
+
+test_that("a configuration in natural units has the objective of the engine configuration", {
+  skip_on_cran()
+  natural_objective_identity("opakapaka")
+})
+
+test_that("natural-unit objective identity on io_yft and opal_baseline (extended)", {
+  skip_on_cran()
+  skip_unless_extended()
+  natural_objective_identity(c("io_yft", "opal_baseline"))
+})
+
+# Review fixes of #337 step (b) ------------------------------------------------------------
+
+test_that("selectivity rows sharing a label must be of the same slot kind (S1)", {
+  cfg <- opaka()
+  # A width and a double normal width: different kinds.
+  mixed <- sel_set(cfg, "fleet_1", "l95_minus_l50", share = "w", lower = 1, upper = 100,
+                   estimate = TRUE)
+  mixed <- sel_set(mixed, "fleet_3", "ascending_width", share = "w", lower = 1, upper = 100,
+                   estimate = TRUE)
+  e <- expect_setup_error(mixed, "setup_share_conflict", "different slot kinds")
+  expect_match(conditionMessage(e), "fleet_1:l95_minus_l50", fixed = TRUE)
+  # The same kind on the same grid keeps working: two locations.
+  same <- sel_set(cfg, "fleet_1", "l50", share = "loc", estimate = TRUE, lower = 0, upper = 300)
+  same <- sel_set(same, "fleet_2", "l50", share = "loc", estimate = TRUE, lower = 0, upper = 300)
+  out <- setup_quiet(same)
+  expect_s3_class(out, "opal_setup")
+})
+
+test_that("a logit-row bound outside [0, 1] is an error (S5)", {
+  cfg <- opaka()
+  bad <- sel_set(cfg, "fleet_3", "plateau_fraction", lower = -0.2, upper = 1.5)
+  expect_setup_error(bad, "setup_parameter_value", "outside [0, 1]")
+  ok <- sel_set(cfg, "fleet_3", "plateau_fraction", lower = 0, upper = 1)
+  expect_s3_class(setup_quiet(ok), "opal_setup")
+})
+
+test_that("a format-1 configuration is rejected with the rebuild message (S7)", {
+  cfg <- opaka()
+  cfg$settings$value[[which(cfg$settings$setting == "config_format")]] <- 1L
+  expect_setup_error(cfg, "setup_config_format", "rebuild it with opal_config()")
+})
+
+test_that("the engine prior spread follows the slope of each slot's conversion (S7)", {
+  cfg <- opaka()
+  cfg$legacy <- NULL
+  pr <- setup_quiet(cfg)$inputs$data$priors$par_sel
+  p <- cfg$parameters[cfg$parameters$parameter == "selectivity", ]
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  s2 <- matrix(rep_len(pr$par2, 18), 3)
+  # fleet_1 (logistic): a location divides by s, a width keeps its SD; fleet_3 (double
+  # normal): a width doubles.
+  nat <- function(v, i) p$prior_par2[p$version == v & p$index == i]
+  expect_equal(s2[1, 1], nat("fleet_1", 1) / grid$s)
+  expect_equal(s2[1, 2], nat("fleet_1", 2))
+  expect_equal(s2[3, 3], 2 * nat("fleet_3", 3))
+  expect_equal(s2[3, 2], nat("fleet_3", 2))
+})
+
+test_that("age selectivity converts on the grid in years (S7)", {
+  skip_on_cran()
+  bio <- biology(natural_mortality = 0.6, growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
+                 growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
+                 length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
+  cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
+                                      biology = bio))
+  cfg <- suppressMessages(form(cfg, "selectivity_age", "fishing_ll_1", "logistic"))
+  cfg <- parameter_values(cfg, "selectivity", quantity = "selectivity_age",
+                          version = "fishing_ll_1", slot = "l50", init = 3)
+  out <- suppressMessages(suppressWarnings(opal_setup(cfg)))
+  years <- out$inputs$data$age_a * 0.25
+  f <- match("fishing_ll_1", cfg$data$fleets$fleet)
+  expect_equal(out$inputs$parameters$par_sel[f, 1], (3 - mean(years)) / stats::sd(years),
+               tolerance = 1e-12)
+})
+
+# Round-2 review fixes ------------------------------------------------------------------------
+
+test_that("the default priors on a fresh double normal are 0.2.0's normal(., 2) on every engine slot", {
+  cfg <- setup_small_config(opal_data(
+    catch = data.frame(fleet = "ll", year = 2001:2010, value = 100, units = "t"),
+    compositions = data.frame(fleet = "ll", type = "length", year = 2002,
+                              bin_lower = c(50, 60, 70), bin_upper = c(60, 70, 80),
+                              count = c(5, 12, 4))))
+  cfg <- suppressMessages(form(cfg, "selectivity_length", "ll", "double_normal"))
+  p <- cfg$parameters[cfg$parameters$parameter == "selectivity", ]
+  ctx <- .opal_sel_context(cfg, p)
+  engine <- .opal_sel_priors_to_engine(p, ctx)
+  expect_equal(engine$par2, rep(2, 6))
+  expect_identical(p$prior_par2[3:4], c(1, 1))   # the double normal's widths: SD 1 of the log
+})
+
+test_that("a double normal whose plateau ends at the top of the grid is a value error", {
+  cfg <- opaka()
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  # peak above the plateau limit, plateau_fraction chosen so that peak2 is the top midpoint.
+  peak <- grid$xmax - 0.5 * grid$bw
+  room <- 0.99 * grid$xmax - peak - grid$bw
+  pf <- (grid$xmax - peak - grid$bw) / room
+  edge <- sel_set(cfg, "fleet_3", "peak", init = peak)
+  edge <- sel_set(edge, "fleet_3", "plateau_fraction", init = pf)
+  expect_setup_error(edge, "setup_selectivity_value", "Selectivity 'peak2' of 'fleet_3'")
+})
+
+test_that("the Richards descending offset past the span says the curve is still rising", {
+  cfg <- opaka()
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  cfg <- suppressMessages(form(cfg, "selectivity_length", "fleet_1", "double_richards"))
+  cfg$parameters$origin[1] <- "user"
+  long <- sel_set(cfg, "fleet_1", "descending_offset", init = 2 * grid$span, estimate = TRUE)
+  expect_setup_message(long, "setup_selectivity_implausible_width", "still rising")
+})
+
+test_that("setup_transform on a selectivity row names the slot and the version (N1)", {
+  cfg <- opaka()
+  wrong <- sel_set(cfg, "fleet_1", "l95_minus_l50", transform = "none")
+  expect_setup_error(wrong, "setup_transform", "(slot 'l95_minus_l50' of version 'fleet_1')")
+})
+
+# Gemini review fixes of #337 step (b)
+
+test_that("finite natural values that are not finite on the engine slot scale are errors (B3)", {
+  cfg <- opaka()
+  subnormal <- sel_set(cfg, "fleet_1", "l95_minus_l50", init = 5e-324, lower = 0, estimate = FALSE)
+  expect_setup_error(subnormal, "setup_parameter_value", "not finite on the engine's slot scale")
+  prior_tiny <- sel_set(cfg, "fleet_1", "l95_minus_l50", prior = "lognormal",
+                        prior_par1 = 5e-324, prior_par2 = 1)
+  expect_setup_error(prior_tiny, "setup_prior", "not finite on the engine's slot scale")
+  prior_huge <- sel_set(cfg, "fleet_3", "ascending_width", prior = "lognormal",
+                        prior_par1 = 20, prior_par2 = 1e308)
+  expect_setup_error(prior_huge, "setup_prior", "not finite on the engine's slot scale")
+})
+
+test_that("partition-group offset rows are not checked as natural values (DQ1)", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "fleet_3")
+  cfg$parameters$group[i] <- "female"
+  cfg$parameters$init[i[3]] <- -5   # a negative width, as an offset would be
+  problems <- character()
+  .opal_setup_check_selectivity(cfg, function(id, text) problems <<- c(problems, id))
+  expect_length(problems, 0L)
+  expect_false("fleet_3" %in% summary(cfg)$selectivity$version)
+})
+
+test_that("slot with a form that has no named slots says so (N2)", {
+  cfg <- opaka()
+  cfg$versions$form[cfg$versions$quantity == "selectivity_length" &
+                      cfg$versions$version == "fleet_1"] <- "cubic_spline"
+  expect_error(parameter_values(cfg, "selectivity", version = "fleet_1", slot = "l50", init = 1),
+               class = "opal_verb_value", regexp = "no named slots")
+})
+
+test_that("NA bounds on selectivity rows are reported alone and the later checks still run (FG2)", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "fleet_1")
+  cfg$parameters$lower[i[1]] <- NA_real_
+  cfg$parameters$upper[i[2]] <- NA_real_
+  e <- setup_error(cfg)
+  expect_s3_class(e, "opal_setup_errors")
+  expect_true(all(e$problems$id == "setup_parameter_value"))
+  expect_false(any(grepl("later check", e$problems$text, fixed = TRUE)))
+  expect_gte(nrow(e$problems), 2L)
 })

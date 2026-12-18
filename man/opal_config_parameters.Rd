@@ -21,21 +21,28 @@ quantity without versions, such as \code{length_comp_theta} or \code{index_creep
 (the partition group, \code{"all"} unless the population is split by sex or
 area) and \code{index} (the element: age class, length bin, step, or slot).
 The other columns are \code{init} (the value), \code{transform} (the scale the
-parameter is estimated on, \code{"log"} or \code{"none"}, fixed per parameter in
-this version), \code{lower} and \code{upper} (bounds), \code{estimate} (\code{TRUE} to
+parameter is estimated on, \code{"log"}, \code{"logit"} or \code{"none"}, fixed per parameter
+in this version, and per slot for selectivity), \code{lower} and \code{upper} (bounds), \code{estimate} (\code{TRUE} to
 estimate), \code{share} (elements with the same \code{share} label within a
 parameter are estimated as one), \code{phase} (the first estimation phase in
 which the element is free; \code{NA} is phase 1), \code{random} (integrated out as a
-random effect), \code{prior} (\code{"none"}, \code{"normal"}, \code{"lognormal"}, \code{"student"}
-or \code{"beta"}), \code{prior_par1} and \code{prior_par2} (normal: mean and SD;
-lognormal: median and SD of the log; student: location and scale, 3
-degrees of freedom; beta: mean and precision) and \code{prior_lambda} (the
+random effect), \code{prior} (\code{"none"}, \code{"normal"}, \code{"lognormal"},
+\code{"logitnormal"}, \code{"student"} or \code{"beta"}), \code{prior_par1} and \code{prior_par2}
+(normal: mean and SD; lognormal: median and SD of the log; logitnormal:
+centre as a probability and SD on the logit scale; student: location and
+scale, 3 degrees of freedom; beta: mean and precision) and \code{prior_lambda} (the
 weight of the prior), and \code{origin} (who wrote the row: \code{"default"},
 \code{"data"}, \code{"preset"} or \code{"user"}; informational, as in \code{cfg$timing}).
 
 \strong{Units.} Natural mortality, growth rates and initial fishing mortality
 are annual; reference ages are in years; catchability is relative to the
 index's centred prediction; recruitment deviations are on the log scale.
+\strong{Selectivity} is in the natural unit of each named slot of its form (a
+length in \code{length_units} or an age in years for \code{l50}, \code{peak} and the
+widths, a proportion for \code{plateau_fraction}, \code{start} and \code{end}, a shape),
+independent of the length grid; \code{opal_setup()} converts it to the engine's
+slots (CONFIG-SPEC section 5.12a). Choose a slot with \verb{slot =} in
+\code{\link[=parameter_values]{parameter_values()}} and \code{\link[=priors]{priors()}}.
 A log-transformed parameter takes a \code{"lognormal"} prior on its value
 (a normal prior on the estimation scale).
 
@@ -91,7 +98,10 @@ scaled by it. Rows set this way have origin \code{"data"}.
 \strong{Default priors.} Under the default preset, opal 0.2.0's prior types
 and SDs (\code{\link[=get_priors]{get_priors()}}), centred on the starting values (0.2.0 centres
 selectivity on 0): \code{B0} lognormal with SD 1
-(of the log), \code{catchability} lognormal 1.5, \code{selectivity} normal 2,
+(of the log), \code{catchability} lognormal 1.5, \code{selectivity} the same prior
+on each slot's estimation scale, in natural units (a location: normal, SD
+twice the grid's SD; a width, offset or shape: lognormal, SD 2 of the log, 1
+for the double normal's widths; a probability: logit-normal, SD 2),
 growth lognormal (\code{growth_L1} 0.1, \code{growth_L2} 0.2, \code{growth_k} 0.3, ...),
 composition dispersion (\code{length_comp_theta}, \code{weight_comp_theta})
 lognormal 2. A \code{B0} the catch rule cannot derive (no positive catch)

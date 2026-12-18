@@ -44,9 +44,19 @@ without versions gets version \code{"base"} and its \code{version_map} row.
 defaults:
 \itemize{
 \item selectivity (\code{selectivity_length}, \code{selectivity_age}): \code{selectivity},
-\code{index} 1-6 (the engine's slots), \code{init} 0 (double normal: slots 5-6
-at -9, with bounds -10 to 7 so the start is inside), estimated: logistic slots 1-2, double normal 1-4, double
-Richards 1, 2, 4 and 5; \code{"fixed"} (values given): one
+\code{index} 1-6 (the slots of the form, by name: \verb{slot =} of
+\code{\link[=parameter_values]{parameter_values()}} and \code{\link[=priors]{priors()}}), with \code{init}, \code{lower}, \code{upper} and
+the prior in the natural unit of each slot (a length in \code{length_units},
+an age in years, a width, a shape or a probability; CONFIG-SPEC section
+5.12a), which \code{\link[=opal_setup]{opal_setup()}} converts to the engine's slots. The
+starts are opal 0.2.0's, expressed in natural units (the double
+normal's \code{start} and \code{end} at 0.000123). Estimated: logistic \code{l50} and
+\code{l95_minus_l50}; double normal \code{peak}, \code{plateau_fraction} and the two
+widths; double Richards \code{ascending_l50}, \code{ascending_l95_minus_l50},
+\code{descending_offset} and \code{descending_l05_minus_l50}. Without a length grid
+(\code{opal_config(length_bins = )}) or, for age selectivity, without \code{n_age}
+(\code{biology(n_age = )}), no rows are written, with a message.
+\code{"fixed"} (values given): one
 \code{selectivity_at_age} row per age class (setting \code{n_age}), or one
 \code{selectivity_at_length} row per model length bin (the length grid),
 \code{init} 1, fixed, when that setting exists; \code{"none"}: no rows. A form other than \code{"none"}

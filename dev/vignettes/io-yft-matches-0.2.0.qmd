@@ -242,12 +242,31 @@ centre them on the starting values):
 #| label: c2-priors
 cfg2 <- priors(cfg2, "B0", prior = "lognormal", par1 = exp(p$log_B0), par2 = 1)
 cfg2 <- priors(cfg2, "catchability", prior = "lognormal", par1 = 1, par2 = 1.5)
-cfg2 <- priors(cfg2, "selectivity", prior = "normal", par1 = 0, par2 = 2)
+# 0.2.0's prior on selectivity is normal(0, 2) on the engine slot. The table
+# holds selectivity in natural units (CONFIG-SPEC 5.12a), so the same prior
+# is written per slot kind: the centre 0 of the engine slot converted to
+# natural units and its spread by the slope of the conversion (a location
+# normal, a width or shape lognormal, a probability logit-normal). This
+# developer article keeps the engine's view with the package's internal
+# conversion; a user states priors in natural units with `priors(slot = )`.
+engine_prior <- function(cfg, version = NULL, lambda = 1) {
+  p <- cfg$parameters
+  i <- p$parameter == "selectivity" & (is.null(version) | p$version %in% version)
+  ctx <- opal:::.opal_sel_context(cfg, p[i, , drop = FALSE])
+  p$prior[i] <- vapply(ctx$kind, function(k) opal:::.opal_sel_kinds[[k]]$prior, "")
+  p$prior_par1[i] <- opal:::.opal_sel_to_natural(rep(0, length(ctx$kind)), ctx$kind, ctx$mu,
+                                                  ctx$s)
+  p$prior_par2[i] <- 2 / opal:::.opal_sel_slope(ctx$kind, ctx$s)
+  p$prior_lambda[i] <- lambda
+  p$origin[i] <- "user"
+  cfg$parameters <- p
+  cfg
+}
+cfg2 <- engine_prior(cfg2)
 # 0.2.0's index is four mirrored fisheries (17-20), each carrying the
 # selectivity prior; the one llcpue row carries it with lambda = 4 so that C2's
 # estimates stay the optimum. A new model of this stock would leave lambda = 1.
-cfg2 <- priors(cfg2, "selectivity", version = "llcpue", prior = "normal", par1 = 0,
-               par2 = 2, lambda = 4)
+cfg2 <- engine_prior(cfg2, version = "llcpue", lambda = 4)
 ```
 
 ## The estimates and the objective

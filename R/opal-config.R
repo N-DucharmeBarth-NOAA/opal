@@ -92,7 +92,7 @@
 # 5.2, reservation R1): a new table, a new column or a change of what a key
 # means increments it. opal_setup() (#243) rejects a configuration of a
 # newer format; stage 4 upgrades older ones.
-.opal_config_format <- 1L
+.opal_config_format <- 2L
 
 # The stage that adds each catch method (CONFIG-SPEC section 9.5).
 .opal_catch_method_stage <- c(pope = "6 (Pope's approximation with data-driven pulses)",
@@ -142,7 +142,7 @@
 #' `mass_units` (`"kg"`) and `count_units` (`"1000s"`), so the model's
 #' biomass is in tonnes. Observations in other named units are converted to
 #' these when the model is set up. `config_format` records the format of the
-#' tables (1 in this version; read-only): a configuration saved now can be
+#' tables (2 in this version; read-only): a configuration saved now can be
 #' told apart from, and upgraded to, a later format.
 #'
 #' **Catch method.** `"harvest_rate"` (opal 0.2.0's method), `"pope"` and
