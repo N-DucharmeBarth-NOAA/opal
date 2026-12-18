@@ -365,7 +365,7 @@ plot_osa_sdnr <- function(x, name = "osa") {
     ggplot2::geom_point(size = 2.5) +
     ggplot2::labs(x = "SDNR of OSA residuals", y = "Dataset",
       caption = paste0(round(100 * result$conf), "% approximate intervals; reference SDNR = 1")) +
-    ggplot2::theme_bw()
+    .opal_theme()
 }
 
 #' Plot stored OSA residuals
@@ -388,5 +388,5 @@ plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
       ggplot2::geom_hline(yintercept = 0, colour = "grey60") + ggplot2::geom_point() +
       ggplot2::labs(x = "Model year", y = "OSA residual")
   }
-  p + ggplot2::facet_wrap(~dataset) + ggplot2::theme_bw()
+  p + ggplot2::facet_wrap(~dataset) + .opal_theme()
 }

@@ -403,10 +403,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
         .opal_enumerate(paste0("`", names(given)[given], "`"))))
     }
     inputs <- data$inputs
-    return(opal_obj(inputs$data, parameters = inputs$parameters, map = inputs$map,
-                    random = inputs$random %||% character(), bounds = inputs$bounds,
-                    control = control, makeadfun_args = makeadfun_args,
-                    metadata = metadata, phases = inputs$phases))
+    x <- opal_obj(inputs$data, parameters = inputs$parameters, map = inputs$map,
+                  random = inputs$random %||% character(), bounds = inputs$bounds,
+                  control = control, makeadfun_args = makeadfun_args,
+                  metadata = metadata, phases = inputs$phases)
+    # The tables that name the engine's steps, fleets and indices, for the
+    # plots (#342); not part of the model identity.
+    x$configuration$setup <- .opal_plot_tables(data$config)
+    return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
   # model.

@@ -10,7 +10,8 @@ plot_biomass_spawning(
   relative = TRUE,
   labels = NULL,
   units = "model units",
-  scale = 1
+  scale = 1,
+  colours = NULL
 )
 }
 \arguments{
@@ -20,12 +21,17 @@ plot_biomass_spawning(
 
 \item{relative}{Logical; plot spawning biomass relative to unfished biomass.}
 
-\item{labels}{Optional labels for the model runs.}
+\item{labels}{Optional labels for the model runs. Colours are mapped by label, so the same \code{labels} give a model the same colour in \code{\link[=plot_recruitment]{plot_recruitment()}} and \code{\link[=plot_cpue]{plot_cpue()}}.}
 
 \item{units}{Label for absolute spawning output. Fecundity-based spawning
-output is not necessarily biomass; defaults to \code{"model units"}.}
+output is not necessarily biomass; defaults to \code{"model units"}, or, for
+configured models that share one, the biomass unit of their mass and count
+units (e.g. \code{"t"}).}
 
 \item{scale}{Positive divisor for absolute spawning output, default one.}
+
+\item{colours}{Optional named vector of colours, labels to colours (see
+\code{\link[=plot_cpue]{plot_cpue()}}), to keep each model's colour when plotting a subset.}
 }
 \value{
 A \code{ggplot2} object.
@@ -33,6 +39,11 @@ A \code{ggplot2} object.
 \description{
 Plot spawning biomass or relative spawning biomass by year for one or more
 model runs.
+}
+\details{
+For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
+time (the configuration's start year and \code{dt}). Objects of opal 0.2.0 (and
+legacy fits) plot as before, with the engine's steps as years.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

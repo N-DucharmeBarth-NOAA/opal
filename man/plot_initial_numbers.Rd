@@ -17,3 +17,9 @@ A \code{ggplot2} object.
 \description{
 Plot initial population numbers by age.
 }
+\details{
+Numbers are shown in millions of fish; a configured model's count
+units (\code{count_units}, \code{"1000s"} by default) are converted. Age is in years
+for a model built with \code{\link[=opal_setup]{opal_setup()}}, in the engine's age classes for the
+others.
+}

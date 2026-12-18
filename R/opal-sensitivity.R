@@ -119,7 +119,7 @@ plot_opal_profile <- function(x, name = "profile") {
     ggplot2::geom_point(ggplot2::aes(shape = .data$passes), size = 2.5) +
     ggplot2::scale_shape_manual(values = c(`FALSE` = 4, `TRUE` = 16)) +
     ggplot2::labs(x = paste0(result$parameter, "[", result$element, "]"),
-      y = "Change in penalised objective", shape = "Checks pass") + ggplot2::theme_bw()
+      y = "Change in penalised objective", shape = "Checks pass") + .opal_theme()
 }
 
 #' Fit a reproducible grid of assessment scenarios

@@ -4,18 +4,56 @@
 \alias{plot_cpue}
 \title{Plot CPUE}
 \usage{
-plot_cpue(data, object = NULL)
+plot_cpue(data, object = NULL, labels = NULL, relative = NULL, colours = NULL)
 }
 \arguments{
-\item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list.}
+\item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list; or a list
+of \code{opal_obj}s or fits to compare (with \code{labels}).}
 
 \item{object}{Optional for Opal objects. The AD object created using \code{MakeADFun}.}
+
+\item{labels}{Optional labels for several models, when \code{data} is a list of
+Opal objects. Panels are one for each index and month of the year over the
+union of the models' indices and calendar times, so a model is drawn where
+it has values (partly overlapping years, or an index that only some models
+have, are fine, in any order); models of different step lengths stop with
+an error. A model whose index names all differ and that split the year
+(one index for each quarter, as a 0.2.0 model is imported) is drawn as the
+first model's series by month of the year, with a message; the first
+model's names are kept, so put the model whose names you want first. The
+observations are drawn once, from the first model that has them, and
+each model's predicted line has its own colour (mapped by label). The
+default is \code{"Predicted"} for one model.}
+
+\item{relative}{Show each series (index and season) relative to its mean:
+one divisor for each panel, the mean of its observed values over the union
+of the models' times, divides the observations and every model's
+predictions in it, so 1 is the average. Models that share the index name
+are taken to be in the same units and are never rescaled (a sensitivity run
+with a revised index keeps its level). A model whose series were mapped onto
+the index (a 0.2.0 model's quarterly indices) is put in the units of the
+models before it by the ratio of the observations at the times they share,
+and the message says so. The default is \code{TRUE} for several models and
+\code{FALSE} for one, in the data's units.}
+
+\item{colours}{Optional named vector of colours, labels to colours. The
+default maps the brand palette to the labels by position; give \code{colours}
+to keep each model's colour when plotting a subset of the models. Pass the
+same vector to \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}}, \code{\link[=plot_recruitment]{plot_recruitment()}} and
+\code{\link[=plot_cpue]{plot_cpue()}}.}
 }
 \value{
 A \code{ggplot2} object.
 }
 \description{
 Plot observed and predicted CPUE by season and fishery.
+}
+\details{
+For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
+time (the configuration's start year and \code{dt}) and the panels are named
+from the configuration's indices and seasons. Objects of opal 0.2.0 (and
+legacy fits) plot as before, with the engine's steps as years and numbered
+panels.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

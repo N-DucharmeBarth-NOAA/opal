@@ -18,6 +18,7 @@ plot_natural_mortality <- function(data, object) {
   ggplot(mortality, aes(x = .data$age, y = .data$value)) +
     geom_line(linetype = "dashed") +
     labs(x = "Age", y = "Natural mortality") +
+    .opal_theme() +
     scale_x_continuous(
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))

@@ -12,7 +12,8 @@ plot_hrate(data, object = NULL, years = NULL, ...)
 \item{object}{Optional for Opal objects. The AD object created using \code{MakeADFun}.}
 
 \item{years}{Optional years to show. The default plots every model year from
-the first catch year onwards.}
+the first catch year onwards. For a configured model the years are calendar
+years, and every step that starts in one of them is shown.}
 
 \item{...}{Options passed to \code{geom_density_ridges}.}
 }
@@ -21,4 +22,10 @@ A \code{ggplot2} object.
 }
 \description{
 Plot harvest rate by year, season, and age.
+}
+\details{
+For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
+time (the configuration's start year and \code{dt}) and age is in years. Objects
+of opal 0.2.0 (and legacy fits) plot as before, with the engine's steps as
+years and age classes.
 }

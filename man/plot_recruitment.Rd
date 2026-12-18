@@ -4,16 +4,29 @@
 \alias{plot_recruitment}
 \title{Plot recruitment}
 \usage{
-plot_recruitment(data, object = NULL)
+plot_recruitment(data, object = NULL, labels = NULL, colours = NULL)
 }
 \arguments{
-\item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list.}
+\item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list; or a list
+of \code{opal_obj}s or fits to compare (with \code{labels}).}
 
 \item{object}{Optional for Opal objects. The AD object created using \code{MakeADFun}.}
+
+\item{labels}{Optional labels for several models, when \code{data} is a list of
+Opal objects. Colours are mapped by label, so the same \code{labels} give a
+model the same colour as in \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}}.}
+
+\item{colours}{Optional named vector of colours, labels to colours (see
+\code{\link[=plot_cpue]{plot_cpue()}}).}
 }
 \value{
 A \code{ggplot2} object.
 }
 \description{
-Plot recruitment by year.
+Plot recruitment by year, for one or several models.
+}
+\details{
+For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
+time (the configuration's start year and \code{dt}). Objects of opal 0.2.0 (and
+legacy fits) plot as before, with the engine's steps as years.
 }

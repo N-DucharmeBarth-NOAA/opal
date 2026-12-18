@@ -15,11 +15,19 @@ plot_catch(data, obj = NULL, plot_resid = FALSE, weight_units = NULL)
 predicted catch.}
 
 \item{weight_units}{Label for weight catches, in the input data's units.
-Defaults to \code{data$catch_weight_units}, or \code{"weight units"} when unspecified.}
+Defaults to \code{data$catch_weight_units}; for a configured model the biomass
+unit of its mass and count units (e.g. \code{"t"}); else \code{"weight units"}.}
 }
 \value{
 A \code{ggplot2} object.
 }
 \description{
 Plot catch by year and fishery.
+}
+\details{
+For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
+time (the configuration's start year and \code{dt}) and fleets are named from
+the configuration; catch in numbers is labelled with the count unit and
+catch in weight with the biomass unit. Objects of opal 0.2.0 (and legacy
+fits) plot as before, with the engine's steps as years and numbered fleets.
 }
