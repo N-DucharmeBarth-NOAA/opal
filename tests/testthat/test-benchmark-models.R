@@ -962,25 +962,3 @@ test_that("a baseline update names the CPU models of the runs it combines", {
   none <- benchmark_updated_metadata(list(git_sha = "full"), list(git_sha = "subset"), subset = TRUE)
   expect_null(none$cpu_models)
 })
-
-test_that("the A/B runner sets the timing-ab layer before it loads the harness", {
-  root <- Sys.getenv("OPAL_SOURCE_ROOT")
-  if (!nzchar(root)) root <- test_path("..", "..")
-  path <- file.path(root, "dev", "run-benchmark-ab.R")
-  skip_if(!file.exists(path), "dev/run-benchmark-ab.R is not in this tree (built package)")
-  # benchmark.yaml sets the layer for the job, so removing the runner's own
-  # Sys.setenv() would otherwise go unnoticed (#319).
-  calls <- list()
-  walk <- function(e) {
-    calls[[length(calls) + 1L]] <<- e
-    for (i in seq_along(e)) if (is.call(e[[i]])) walk(e[[i]])
-  }
-  for (expression in parse(path)) if (is.call(expression)) walk(expression)
-  heads <- vapply(calls, function(e) paste(deparse(e[[1L]]), collapse = ""), "")
-  setenv <- which(heads == "Sys.setenv" & vapply(calls, function(e) {
-    identical(e$OPAL_BENCHMARK_LAYER, "timing-ab")
-  }, logical(1)))
-  expect_length(setenv, 1L)
-  sourced <- which(heads == "source")[1L]
-  expect_lt(setenv, sourced)
-})

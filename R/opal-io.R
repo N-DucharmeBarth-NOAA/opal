@@ -180,10 +180,15 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
            ", drop ",
            if (length(remove) > 1L) "the entries" else "the entry",
            " from `makeadfun_args`, and rebuild it with opal_obj()",
-           if (length(inert)) paste0(" (an entry that matched no argument of MakeADFun() and is ",
-                                     "inert now would match the dropped argument's name once ",
-                                     "that is gone, so it is dropped too)"),
-           if (length(again)) " (and the later entries that name an argument already named, which MakeADFun() cannot match)",
+           if (length(inert)) sprintf(
+             " (`%s` matched no argument of MakeADFun(), so it is inert now, but it would match %s once that is dropped; it is dropped too)",
+             paste(supplied[inert], collapse = "`, `"),
+             paste0("`", unique(resolved[unsupported]), "`", collapse = ", ")),
+           if (length(again)) paste0(vapply(again, function(i) {
+             first <- setdiff(which(resolved == resolved[[i]]), c(drop, again))[[1L]]
+             sprintf(" (`%s` names `%s`, which `%s` already names, and MakeADFun() cannot match one argument twice; `%s` is dropped and `%s` stays)",
+                     supplied[[i]], resolved[[i]], supplied[[first]], supplied[[i]], supplied[[first]])
+           }, character(1)), collapse = ""),
            if (layout) paste0(" (its stored bounds belong to the altered layout, so the ",
                               "example leaves them out and the default bounds apply; ",
                               "reapply custom bounds with opal_update())"),
