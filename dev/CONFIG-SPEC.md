@@ -1382,7 +1382,7 @@ is nearly flat, and the centre it has is the data-derived start. The IO
 yellowfin fit's sensitivity to that centre is a property of the model, not
 of the units; choosing another default (a different centre, a fixed
 SD in cm, or no location prior) changes the default model and the bundled
-fits, and is a separate decision (open question 2, below). A user changes
+fits, and is a separate decision (decision 2, below). A user changes
 a default by `priors(cfg, "selectivity", version = "fishing_ll_1", slot =
 "peak", prior = "normal", par1 = 120, par2 = 30)`: a peak prior centred
 at 120 cm, SD 30 cm (the centre converted exactly, the SD by `1 / s`).
@@ -1611,36 +1611,53 @@ unchanged in the fit object.
   per sex or morph share their quantity's grid, so the conversion is one
   per quantity.
 
-#### Open questions
+#### Plausibility guard for widths
 
-1. **Contract bump.** Bump `config_format` only (recommended): the engine and
-   fitted `par_sel` are unchanged, so v6 fits stay valid and the
-   configuration is rebuilt. Or bump the model contract to v7 as the
-   issue says: every stored v6 fit then errors with a refit message.
-2. **Default selectivity priors and their centre.** Recommended for this
-   change: keep today's default (SD 2 on the slot, centred on the data-derived
-   start; 114.0 cm for a location on the IO yellowfin grid, a factor 7.4 for a
-   logistic width), so the objective is unchanged and the bundled fits
-   reproduce. A change of default (centre at the grid midpoint,
-   a fixed SD in cm, or no location prior) changes the default model and
-   should be its own, reviewed PR with refits; the IO yellowfin sensitivity
-   to the centre is addressed there.
-3. **The `logit` table transform** for `plateau_fraction`, `start`, `end`
-   (reserved in 5.9, `setup_transform` in 1a). Recommended: enable it for
-   these three slots only, with a logit-normal prior as above. Otherwise they
-   stay on the logit scale as a "transformed scale" unit, with no natural
-   `start` or `end`.
-4. **Width definition of the double normal.** Recommended: the half-width at
-   half height (distance at which the raw Gaussian is 0.5), because "the
-   curve is half-selected 21 cm below the peak" is what a plot shows. The
-   alternative is the Gaussian SD: `half-width / sqrt(2 log 2)`, a constant
-   factor 1.177 smaller (fleet 4 of the bundled fit: 20.9 vs 17.7 cm
-   ascending, 7.1 vs 6.1 cm descending).
-5. **Second logistic slot and derived values.** Recommended: `l95_minus_l50`
-   (a width, independent of `l50`), with `L95`, `peak2` and the 50% point of the descending Richards limb (`ascending_l50 + descending_offset`)
-   reported, not stored. Alternative: `l95` absolute (readable, but its
-   bounds and prior then depend on `l50`, so the objective identity of a
-   bound change is lost).
+A width can be written, estimated or imported with a value the grid cannot
+inform. `opal_setup()` issues `setup_selectivity_implausible_width` (a
+message, never an error) for the `init` values of selectivity rows (typed,
+or written by `init_from()`), and step (b)'s fit outputs issue it for the
+estimates they report (section "Fit outputs"). With `xmin`, `xmax` and
+`span = xmax - xmin` in table units:
+
+* logistic: `l50 + l95_minus_l50 > xmax`: the curve never reaches 95% within
+  the grid;
+* double normal: `ascending_width > span` or `descending_width > span`: a
+  half-width wider than the whole grid, so the limb is flat across it;
+* double Richards: the ascending limb as the logistic (`ascending_l50 +
+  ascending_l95_minus_l50 > xmax`), and `descending_l05_minus_l50 > span`
+  for the descending limb (a limb that has not fallen to 5% by the top of the
+  grid is a legitimate asymptote, so only a width wider than the span is
+  flagged there).
+
+The default bounds are unchanged (today's engine bounds converted, section
+above), to keep today's objective; tightening them (for example a width at
+most the grid span) belongs with the default-priors PR (decision 2).
+
+#### Decisions (user, 2026-12-18)
+
+1. **Contract:** bump `config_format` only. The engine and fitted `par_sel`
+   are unchanged, so v6 fits stay valid and the configuration is rebuilt; no
+   model contract v7 (it would make every stored v6 fit refit-only for no
+   change in what a fit holds).
+2. **Default selectivity priors:** keep today's default (SD 2 on the slot,
+   centred on the data-derived start; 114.0 cm for a location on the IO
+   yellowfin grid, a factor 7.4 for a logistic width), so the objective and
+   the bundled fits are unchanged. Any change of default (centre at the grid
+   midpoint, a fixed SD in cm, no location prior, tighter bounds) changes
+   the default model and is its own PR with refits, where the IO yellowfin
+   sensitivity to the centre is addressed.
+3. **`logit` transform:** enabled for `plateau_fraction`, `start` and `end`
+   only, with a `"logitnormal"` prior (R11 (2), (3)).
+4. **Double normal width:** the half-width at half height (the distance at
+   which the raw Gaussian is 0.5), because "half selected 21 cm below the
+   peak" is what a plot shows. The Gaussian SD is a constant factor 1.177
+   smaller (fleet 4 of the bundled fit: 20.9 vs 17.7 cm ascending, 7.1 vs 6.1
+   cm descending).
+5. **Second logistic slot:** `l95_minus_l50`, a width independent of `l50`;
+   `L95`, `peak2` and the 50% point of the descending Richards limb are
+   reported, not stored (an absolute `l95` would make its bounds and prior
+   depend on `l50` and lose the objective identity of a bound change).
 
 ### 5.13 Defaults that follow the engine
 
@@ -2335,6 +2352,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' is estimated on the {expected} scale in this version; transform '{value}' is not available." |
 | `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1) | "Selectivity '{slot}' of '{version}' is {value} {unit}; it must be {requirement}." |
 | `setup_selectivity_plateau` | M | a double normal `peak` at or above `0.99 xmax - bin width` | "peak of '{version}' is {value} {unit}, at or above {limit} {unit}: plateau_fraction has no plateau meaning there; peak2 is {peak2} {unit}." |
+| `setup_selectivity_implausible_width` | M | a selectivity width the grid cannot inform: logistic or Richards ascending `L95` above the largest grid value; double normal `ascending_width` or `descending_width`, or Richards `descending_l05_minus_l50`, above the grid span (section 5.12a); for `init` at setup and for fit estimates reported by step (b)'s fit outputs | "{slot} of '{version}' is {value} {unit}: {L95 of {x} {unit} lies above the largest grid value, {xmax} {unit} / the width exceeds the grid span, {span} {unit}}; the curve is nearly {flat / still rising} over the grid. Check the value, or set bounds on it." |
 | `config_selectivity_clamped` | M | `init_from()` or the adapter met slots beyond the range their natural unit can express (logit rows `p < -700` or `p > 15`, log rows `\|p\| > 700`, e.g. a sentinel of `-999`) | "{n} selectivity slots of {versions} lie beyond the range their natural unit can express and were set to its limit; the legacy record keeps the exact values." |
 | `setup_selectivity_outside_grid` | M | `l50`, `peak` or `ascending_l50` outside the model grid | "{slot} of '{version}' is {value} {unit}, outside the model grid ({lo}-{hi} {unit}); the curve is monotone over the grid." |
 | `setup_selectivity_grid` | E | a double normal version whose grid is not equally spaced | "Selectivity version '{version}' (double normal) needs equally spaced {length bins / ages}; the grid has widths {min}-{max} {unit}. Use a logistic or double Richards form, or an equally spaced grid." |
