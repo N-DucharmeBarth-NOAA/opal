@@ -78,12 +78,21 @@ predicted catch.</p></dd>
 
 <dt id="arg-weight-units">weight_units<a class="anchor" aria-label="anchor" href="#arg-weight-units"></a></dt>
 <dd><p>Label for weight catches, in the input data's units.
-Defaults to <code>data$catch_weight_units</code>, or <code>"weight units"</code> when unspecified.</p></dd>
+Defaults to <code>data$catch_weight_units</code>; for a configured model the biomass
+unit of its mass and count units (e.g. <code>"t"</code>); else <code>"weight units"</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>ggplot2</code> object.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>For a model built with <code><a href="opal_setup.html">opal_setup()</a></code> the time axis is calendar
+time (the configuration's start year and <code>dt</code>) and fleets are named from
+the configuration; catch in numbers is labelled with the count unit and
+catch in weight with the biomass unit. Objects of opal 0.2.0 (and legacy
+fits) plot as before, with the engine's steps as years and numbered fleets.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

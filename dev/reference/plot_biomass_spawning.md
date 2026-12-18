@@ -12,7 +12,8 @@ plot_biomass_spawning(
   relative = TRUE,
   labels = NULL,
   units = "model units",
-  scale = 1
+  scale = 1,
+  colours = NULL
 )
 ```
 
@@ -32,20 +33,40 @@ plot_biomass_spawning(
 
 - labels:
 
-  Optional labels for the model runs.
+  Optional labels for the model runs. Colours are mapped by label, so
+  the same `labels` give a model the same colour in
+  [`plot_recruitment()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_recruitment.md)
+  and
+  [`plot_cpue()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_cpue.md).
 
 - units:
 
   Label for absolute spawning output. Fecundity-based spawning output is
-  not necessarily biomass; defaults to `"model units"`.
+  not necessarily biomass; defaults to `"model units"`, or, for
+  configured models that share one, the biomass unit of their mass and
+  count units (e.g. `"t"`).
 
 - scale:
 
   Positive divisor for absolute spawning output, default one.
 
+- colours:
+
+  Optional named vector of colours, labels to colours (see
+  [`plot_cpue()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_cpue.md)),
+  to keep each model's colour when plotting a subset.
+
 ## Value
 
 A `ggplot2` object.
+
+## Details
+
+For a model built with
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+the time axis is calendar time (the configuration's start year and
+`dt`). Objects of opal 0.2.0 (and legacy fits) plot as before, with the
+engine's steps as years.
 
 ## Examples
 

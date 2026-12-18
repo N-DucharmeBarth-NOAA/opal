@@ -73,7 +73,8 @@
 
 <dt id="arg-years">years<a class="anchor" aria-label="anchor" href="#arg-years"></a></dt>
 <dd><p>Optional years to show. The default plots every model year from
-the first catch year onwards.</p></dd>
+the first catch year onwards. For a configured model the years are calendar
+years, and every step that starts in one of them is shown.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -83,6 +84,13 @@ the first catch year onwards.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>ggplot2</code> object.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>For a model built with <code><a href="opal_setup.html">opal_setup()</a></code> the time axis is calendar
+time (the configuration's start year and <code>dt</code>) and age is in years. Objects
+of opal 0.2.0 (and legacy fits) plot as before, with the engine's steps as
+years and age classes.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

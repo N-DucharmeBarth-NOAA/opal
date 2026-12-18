@@ -354,6 +354,7 @@
 </div>
 </div>
 </div>
+<p>A model built from the configuration plots in calendar time (the simulated data start in 1952 by convention) with the fishery and index names. The CPUE plot has one panel for each index and quarter, named in its strip, with the predicted line drawn within the quarter.</p>
 </section><section class="level2"><h3 id="composition-weighting">Composition weighting<a class="anchor" aria-label="anchor" href="#composition-weighting"></a>
 </h3>
 <p>The default composition likelihood is the Dirichlet-multinomial in its saturating parameterisation (SS3’s <code>CompError 2</code>, Thorson et al. 2017): its concentration is <code>theta</code> times the predicted proportions, whatever the sample size. Each fleet has a dispersion parameter <code>theta</code> (<code>length_comp_theta</code>); a sample of input size <code>n</code> counts as an effective <code>n (1 + theta) / (n + theta)</code>, which cannot exceed <code>1 + theta</code> however large <code>n</code> is. A fleet whose compositions are more variable than a multinomial of size <code>n</code> allows (because samples are not independent draws of fish) is down-weighted by what the data say, instead of by a number set by hand. <code><a href="../reference/opal_data_weights.html">opal_data_weights()</a></code> shows the result for every data set after a fit: the share of the objective, the input and effective sample sizes, and <code>theta</code>.</p>
@@ -582,12 +583,41 @@
 <span><span class="co">#&gt; C2 (opal 0.2.0) 4095647          0.3071791 -240.2550 14054.76 136.2832</span></span>
 <span><span class="co">#&gt; refined model   4096941          0.3011388 -240.4205 14041.29 136.0804</span></span></code></pre></div>
 </div>
+<p>C2 is rebuilt here from its stored parameters and the 0.2.0 data, <code>io_yft_data</code>, as a configuration of the same calendar (<code><a href="../reference/opal_from_legacy.html">opal_from_legacy()</a></code>), with no fit: its <code>B0</code> is the one in the table. One call overlays the three models:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb27"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">fit_r</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">cfg_c2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_from_legacy.html">opal_from_legacy</a></span><span class="op">(</span><span class="va">io_yft_data</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>first_year <span class="op">=</span> <span class="fl">1952</span>, dt <span class="op">=</span> <span class="fl">0.25</span><span class="op">)</span>,</span>
+<span>                           <span class="va">cache</span><span class="op">$</span><span class="va">c2</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">io_yft_map</span><span class="op">)</span></span>
+<span><span class="va">c2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg_c2</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">models</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">fit1</span>, <span class="va">fit_r</span>, <span class="va">c2</span><span class="op">)</span></span>
+<span><span class="va">labels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"First model"</span>, <span class="st">"Refined model"</span>, <span class="st">"C2 (opal 0.2.0)"</span><span class="op">)</span></span>
+<span><span class="va">colours</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"First model"</span> <span class="op">=</span> <span class="st">"#27A7BE"</span>, <span class="st">"Refined model"</span> <span class="op">=</span> <span class="st">"#013282"</span>, <span class="st">"C2 (opal 0.2.0)"</span> <span class="op">=</span> <span class="st">"#D92208"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div>
 <figure><p><img src="io-yft-new-interface_files/figure-html/r-plot-1.png" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The refined model and C2 overlap almost everywhere, so the first model, the refined model and C2 show as two lines. The <code>colours</code> vector gives each model one colour in every plot, even when a plot shows only some of the models. The recruitment of the three models:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb28"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_recruitment.html">plot_recruitment</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
+<div class="cell-output-display">
+<div>
+<figure><p><img src="io-yft-new-interface_files/figure-html/r-recruitment-1.png" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The CPUE of the three models, on the observations of the first: each model is a coloured line with the same label and colour as above, and the observations are grey.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb29"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_cpue.html">plot_cpue</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
+<div class="cell-output-display">
+<div>
+<figure><p><img src="io-yft-new-interface_files/figure-html/r-cpue-1.png" width="768"></p>
 </figure>
 </div>
 </div>
@@ -672,7 +702,7 @@
 <p>Random effects on a whole deviation vector run: <code>random = TRUE</code> on every <code>recruitment_deviation</code> row (<code><a href="../reference/opal_setup.html">opal_setup()</a></code> accepts it and the object’s random effects are <code>rdev_y</code>). <code>opal_obj(setup, random = )</code> is an error, because the random effects come from the configuration.</p>
 <p>Observations are evaluated at the start of the step (<code>f = 0</code>) here, which for this quarterly model is the start of the quarter; stage 6 moves them to the quarter’s midpoint. The current setup message for a request the engine cannot run is shown for Pope’s catch method:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb30"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cfg_pope</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">io_yft_obs</span>, dt <span class="op">=</span> <span class="fl">0.25</span>, catch_method <span class="op">=</span> <span class="st">"pope"</span>, biology <span class="op">=</span> <span class="va">bio</span><span class="op">)</span></span>
 <span><span class="co">#&gt; catch_method "pope" is not available on this engine until stage 6 (Pope's approximation with data-driven pulses); the configuration is kept and will run then (opal_setup() stops until then).</span></span>
 <span><span class="co">#&gt; Defaults derived from the data: length bins from 10 cm (the smallest lower edge), width 5 cm (the bins of every length sample's most common width fall on it), 39 bins (to 205 cm, the largest upper edge). 1114 of 1241 length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE).</span></span>

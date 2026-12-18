@@ -65,7 +65,8 @@ model runs.</p>
 <span>  relative <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  labels <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  units <span class="op">=</span> <span class="st">"model units"</span>,</span>
-<span>  scale <span class="op">=</span> <span class="fl">1</span></span>
+<span>  scale <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  colours <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -86,21 +87,34 @@ model runs.</p>
 
 
 <dt id="arg-labels">labels<a class="anchor" aria-label="anchor" href="#arg-labels"></a></dt>
-<dd><p>Optional labels for the model runs.</p></dd>
+<dd><p>Optional labels for the model runs. Colours are mapped by label, so the same <code>labels</code> give a model the same colour in <code><a href="plot_recruitment.html">plot_recruitment()</a></code> and <code><a href="plot_cpue.html">plot_cpue()</a></code>.</p></dd>
 
 
 <dt id="arg-units">units<a class="anchor" aria-label="anchor" href="#arg-units"></a></dt>
 <dd><p>Label for absolute spawning output. Fecundity-based spawning
-output is not necessarily biomass; defaults to <code>"model units"</code>.</p></dd>
+output is not necessarily biomass; defaults to <code>"model units"</code>, or, for
+configured models that share one, the biomass unit of their mass and count
+units (e.g. <code>"t"</code>).</p></dd>
 
 
 <dt id="arg-scale">scale<a class="anchor" aria-label="anchor" href="#arg-scale"></a></dt>
 <dd><p>Positive divisor for absolute spawning output, default one.</p></dd>
 
+
+<dt id="arg-colours">colours<a class="anchor" aria-label="anchor" href="#arg-colours"></a></dt>
+<dd><p>Optional named vector of colours, labels to colours (see
+<code><a href="plot_cpue.html">plot_cpue()</a></code>), to keep each model's colour when plotting a subset.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>ggplot2</code> object.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>For a model built with <code><a href="opal_setup.html">opal_setup()</a></code> the time axis is calendar
+time (the configuration's start year and <code>dt</code>). Objects of opal 0.2.0 (and
+legacy fits) plot as before, with the engine's steps as years.</p>
     </div>
 
     <div class="section level2">

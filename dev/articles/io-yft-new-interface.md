@@ -340,6 +340,11 @@ plot_cpue(fit1)
 
 ![](io-yft-new-interface_files/figure-html/fit1-plots-2.png)
 
+A model built from the configuration plots in calendar time (the
+simulated data start in 1952 by convention) with the fishery and index
+names. The CPUE plot has one panel for each index and quarter, named in
+its strip, with the predicted line drawn within the quarter.
+
 ### Composition weighting
 
 The default composition likelihood is the Dirichlet-multinomial in its
@@ -690,12 +695,47 @@ cache$refined$comparison
 #> refined model   4096941          0.3011388 -240.4205 14041.29 136.0804
 ```
 
+C2 is rebuilt here from its stored parameters and the 0.2.0 data,
+`io_yft_data`, as a configuration of the same calendar
+([`opal_from_legacy()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.md)),
+with no fit: its `B0` is the one in the table. One call overlays the
+three models:
+
 ``` r
 
-plot_biomass_spawning(fit_r)
+cfg_c2 <- opal_from_legacy(io_yft_data, list(first_year = 1952, dt = 0.25),
+                           cache$c2$parameters, io_yft_map)
+c2 <- opal_obj(opal_setup(cfg_c2))
+models <- list(fit1, fit_r, c2)
+labels <- c("First model", "Refined model", "C2 (opal 0.2.0)")
+colours <- c("First model" = "#27A7BE", "Refined model" = "#013282", "C2 (opal 0.2.0)" = "#D92208")
+plot_biomass_spawning(models, labels = labels, colours = colours)
 ```
 
 ![](io-yft-new-interface_files/figure-html/r-plot-1.png)
+
+The refined model and C2 overlap almost everywhere, so the first model,
+the refined model and C2 show as two lines. The `colours` vector gives
+each model one colour in every plot, even when a plot shows only some of
+the models. The recruitment of the three models:
+
+``` r
+
+plot_recruitment(models, labels = labels, colours = colours)
+```
+
+![](io-yft-new-interface_files/figure-html/r-recruitment-1.png)
+
+The CPUE of the three models, on the observations of the first: each
+model is a coloured line with the same label and colour as above, and
+the observations are grey.
+
+``` r
+
+plot_cpue(models, labels = labels, colours = colours)
+```
+
+![](io-yft-new-interface_files/figure-html/r-cpue-1.png)
 
 The two are close but not the same model, deliberately:
 

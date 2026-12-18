@@ -56,7 +56,7 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">plot_cpue</span><span class="op">(</span><span class="va">data</span>, object <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">plot_cpue</span><span class="op">(</span><span class="va">data</span>, object <span class="op">=</span> <span class="cn">NULL</span>, labels <span class="op">=</span> <span class="cn">NULL</span>, relative <span class="op">=</span> <span class="cn">NULL</span>, colours <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -64,16 +64,61 @@
 
 
 <dl><dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>An <code>opal_obj</code>, legacy <code>opal_fit</code>, or model data list.</p></dd>
+<dd><p>An <code>opal_obj</code>, legacy <code>opal_fit</code>, or model data list; or a list
+of <code>opal_obj</code>s or fits to compare (with <code>labels</code>).</p></dd>
 
 
 <dt id="arg-object">object<a class="anchor" aria-label="anchor" href="#arg-object"></a></dt>
 <dd><p>Optional for Opal objects. The AD object created using <code>MakeADFun</code>.</p></dd>
 
+
+<dt id="arg-labels">labels<a class="anchor" aria-label="anchor" href="#arg-labels"></a></dt>
+<dd><p>Optional labels for several models, when <code>data</code> is a list of
+Opal objects. Panels are one for each index and month of the year over the
+union of the models' indices and calendar times, so a model is drawn where
+it has values (partly overlapping years, or an index that only some models
+have, are fine, in any order); models of different step lengths stop with
+an error. A model whose index names all differ and that split the year
+(one index for each quarter, as a 0.2.0 model is imported) is drawn as the
+first model's series by month of the year, with a message; the first
+model's names are kept, so put the model whose names you want first. The
+observations are drawn once, from the first model that has them, and
+each model's predicted line has its own colour (mapped by label). The
+default is <code>"Predicted"</code> for one model.</p></dd>
+
+
+<dt id="arg-relative">relative<a class="anchor" aria-label="anchor" href="#arg-relative"></a></dt>
+<dd><p>Show each series (index and season) relative to its mean:
+one divisor for each panel, the mean of its observed values over the union
+of the models' times, divides the observations and every model's
+predictions in it, so 1 is the average. Models that share the index name
+are taken to be in the same units and are never rescaled (a sensitivity run
+with a revised index keeps its level). A model whose series were mapped onto
+the index (a 0.2.0 model's quarterly indices) is put in the units of the
+models before it by the ratio of the observations at the times they share,
+and the message says so. The default is <code>TRUE</code> for several models and
+<code>FALSE</code> for one, in the data's units.</p></dd>
+
+
+<dt id="arg-colours">colours<a class="anchor" aria-label="anchor" href="#arg-colours"></a></dt>
+<dd><p>Optional named vector of colours, labels to colours. The
+default maps the brand palette to the labels by position; give <code>colours</code>
+to keep each model's colour when plotting a subset of the models. Pass the
+same vector to <code><a href="plot_biomass_spawning.html">plot_biomass_spawning()</a></code>, <code><a href="plot_recruitment.html">plot_recruitment()</a></code> and
+<code>plot_cpue()</code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>ggplot2</code> object.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>For a model built with <code><a href="opal_setup.html">opal_setup()</a></code> the time axis is calendar
+time (the configuration's start year and <code>dt</code>) and the panels are named
+from the configuration's indices and seasons. Objects of opal 0.2.0 (and
+legacy fits) plot as before, with the engine's steps as years and numbered
+panels.</p>
     </div>
 
     <div class="section level2">
