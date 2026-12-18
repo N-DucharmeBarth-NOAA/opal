@@ -343,8 +343,15 @@
   # subnormal width, a location of 1e308 on a small grid): the engine would
   # get -Inf or Inf.
   ctx <- .opal_sel_context(cfg, rows, grids)
-  has_grid <- !is.na(ctx$kind) & !is.na(ctx$s) & is.finite(rows$init)
-  conv <- .opal_sel_rows_to_engine(rows, ctx)
+  # Rows with missing bounds are the parameter-value check's (NA bounds): they are left out
+  # here so that it reports them alone and the later checks still run.
+  has_grid <- !is.na(ctx$kind) & !is.na(ctx$s) & is.finite(rows$init) &
+    !is.na(rows$lower) & !is.na(rows$upper)
+  conv <- list(init = rep(NA_real_, nrow(rows)))
+  if (any(has_grid)) {
+    sub <- lapply(ctx, function(x) x[has_grid])
+    conv$init[has_grid] <- .opal_sel_rows_to_engine(rows[has_grid, , drop = FALSE], sub)$init
+  }
   bad_init <- which(has_grid & !is.finite(suppressWarnings(conv$init)))
   for (i in utils::head(bad_init, 5L)) {
     issue("setup_parameter_value", sprintf(

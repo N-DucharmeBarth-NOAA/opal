@@ -1399,3 +1399,15 @@ test_that("slot with a form that has no named slots says so (N2)", {
   expect_error(parameter_values(cfg, "selectivity", version = "fleet_1", slot = "l50", init = 1),
                class = "opal_verb_value", regexp = "no named slots")
 })
+
+test_that("NA bounds on selectivity rows are reported alone and the later checks still run (FG2)", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "fleet_1")
+  cfg$parameters$lower[i[1]] <- NA_real_
+  cfg$parameters$upper[i[2]] <- NA_real_
+  e <- setup_error(cfg)
+  expect_s3_class(e, "opal_setup_errors")
+  expect_true(all(e$problems$id == "setup_parameter_value"))
+  expect_false(any(grepl("later check", e$problems$text, fixed = TRUE)))
+  expect_gte(nrow(e$problems), 2L)
+})

@@ -1050,3 +1050,28 @@ test_that("a len_mid without the length-bin fields is a classed error (N1)", {
   expect_error(opal_from_legacy(d, src$calendar, src$parameters, src$map),
                class = "opal_legacy_not_imported", regexp = "len_bin_start")
 })
+
+test_that("a prior centred on the sentinel claims no objective change (FG3: S2c)", {
+  src <- legacy_sources()$opakapaka
+  pars <- src$parameters
+  pars$par_sel[3, 5] <- -999
+  d <- src$data
+  pr <- d$priors$par_sel
+  pr$par1 <- matrix(rep_len(pr$par1, length(pars$par_sel)), nrow(pars$par_sel))
+  pr$par1[3, 5] <- -999   # as get_priors() centres a sentinel on itself
+  d$priors$par_sel <- pr
+  m <- NULL
+  cfg <- withCallingHandlers(
+    opal_from_legacy(d, src$calendar, pars, src$map),
+    opal_config_selectivity_clamped = function(c) {
+      m <<- conditionMessage(c)
+      invokeRestart("muffleMessage")
+    })
+  expect_no_match(m, "objective changes", fixed = TRUE)
+  obj <- function(x) suppressWarnings(opal_rtmb(opal_obj(setup_quiet(x))))
+  before <- obj(cfg)
+  edited <- cfg
+  edited$parameters$origin[1] <- "user"
+  after <- obj(edited)
+  expect_equal(after$fn(after$par), before$fn(before$par), tolerance = 1e-9)
+})

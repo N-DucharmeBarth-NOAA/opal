@@ -661,9 +661,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   if (length(clamped)) {
     .opal_inform("config_selectivity_clamped", sprintf(
-      "%d selectivity %s of %s %s beyond the range their natural unit can express and %s set to its limit; the legacy record keeps the exact values.%s",
+      "%d selectivity %s of %s %s beyond the range %s natural unit can express and %s set to its limit; the legacy record keeps the exact values.%s",
       length(clamped), if (length(clamped) == 1L) "slot" else "slots", .opal_enumerate(unique(sub("\r.*", "", clamped)), quote = TRUE, max = 10L),
-      if (length(clamped) == 1L) "lies" else "lie", if (length(clamped) == 1L) "was" else "were",
+      if (length(clamped) == 1L) "lies" else "lie", if (length(clamped) == 1L) "its" else "their",
+      if (length(clamped) == 1L) "was" else "were",
       if (off_n > 0L) sprintf(
         " For %d of them the prior is not centred on the sentinel, so once the tables are recomputed (any edit of the configuration) the objective changes by %s.",
         off_n, format(signif(off_change, 4))) else if (off_change != 0) sprintf(
@@ -1982,10 +1983,11 @@ init_from <- function(cfg, fit) {
         beyond <- .opal_sel_beyond(value[keep][ok], sc$kind[ok])
         if (any(beyond)) {
           .opal_inform("config_selectivity_clamped", sprintf(
-            "%d selectivity %s of %s %s beyond the range their natural unit can express and %s set to its limit.",
+            "%d selectivity %s of %s %s beyond the range %s natural unit can express and %s set to its limit.",
             sum(beyond), if (sum(beyond) == 1L) "slot" else "slots",
             .opal_enumerate(pt$version[i[keep]][ok][beyond], quote = TRUE, max = 10L),
-            if (sum(beyond) == 1L) "lies" else "lie", if (sum(beyond) == 1L) "was" else "were"))
+            if (sum(beyond) == 1L) "lies" else "lie", if (sum(beyond) == 1L) "its" else "their",
+            if (sum(beyond) == 1L) "was" else "were"))
         }
       }
       out
