@@ -40,7 +40,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
          "elements, which legacy fits do not resolve. Refit it with opal_obj() ",
          "and opal_fit(), or keep the legacy objective: set ",
          "`x$data$lambdas$prior_mapped_only <- FALSE`, save the fit with ",
-         "save_opal_fit() to refresh its runtime identity, and read it with ",
+         "save_opal_fit() (to a new path, or with overwrite = TRUE) to refresh its runtime identity, and read it with ",
          "opal_read().", call. = FALSE)
   }
   runtime <- opal_fit_object(x, fresh = TRUE, integrity = integrity)
@@ -93,7 +93,8 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' rejects observed catch that is NA, NaN or infinite with an error of class
 #' `opal_data_catch_invalid` (see [opal_build()]), which a plain read does not.
 #' A legacy `opal_fit` with such catch cannot be read or converted: set the
-#' cells in `x$data$catch_obs_ysf`, save the fit with [save_opal_fit()] and
+#' cells in `x$data$catch_obs_ysf`, save the fit with [save_opal_fit()] (to a
+#' new path, or with `overwrite = TRUE`) and
 #' read it again. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.

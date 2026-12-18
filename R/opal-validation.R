@@ -228,7 +228,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   none = "",
   object = "for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`",
   fit = paste0("for a legacy fit, set the cells in `x$data$catch_obs_ysf`, save the fit with ",
-               "save_opal_fit() to refresh its runtime identity, and read it with opal_read()"))
+               "save_opal_fit() (to a new path, or with overwrite = TRUE) to refresh its runtime identity, and read it with opal_read()"))
 .opal_catch_remedy <- .opal_catch_remedies[["object"]]
 .opal_catch_remedy_text <- function(remedy) {
   text <- .opal_catch_remedies[[match.arg(remedy, names(.opal_catch_remedies))]]

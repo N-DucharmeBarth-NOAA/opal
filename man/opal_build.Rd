@@ -40,7 +40,8 @@ treats as no catch for the whole fleet) with an error of class
 So do the functions that build: \code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_mcmc]{opal_mcmc()}}, \code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_multistart]{opal_multistart()}}, \code{\link[=opal_grid]{opal_grid()}}, \code{\link[=opal_profile]{opal_profile()}}, \code{\link[=opal_project]{opal_project()}} and
 \code{opal_read(rebuild = TRUE)}. Reading, \code{\link[=opal_diagnose]{opal_diagnose()}}, \code{\link[=opal_check]{opal_check()}},
-\code{\link[=opal_report]{opal_report()}}, \code{\link[=opal_rtmb]{opal_rtmb()}}, \code{summary()}, the \verb{plot_*()} functions and
+\code{\link[=opal_report]{opal_report()}}, \code{\link[=opal_rtmb]{opal_rtmb()}}, \code{summary()}, the \verb{plot_*()} functions,
+\code{\link[=project_selectivity]{project_selectivity()}} (it uses selectivity only) and
 \code{opal_update(priors = , lambdas = )} do not check it, so the stored object
 can still be inspected. A supplied \code{bounds} whose length is not the number of
 estimated parameters is an error of class \code{opal_bounds_layout}, raised when

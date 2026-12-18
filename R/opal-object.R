@@ -802,7 +802,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' So do the functions that build: [opal_fit()], [opal_mcmc()], [opal_jitter()],
 #' [opal_multistart()], [opal_grid()], [opal_profile()], [opal_project()] and
 #' `opal_read(rebuild = TRUE)`. Reading, [opal_diagnose()], [opal_check()],
-#' [opal_report()], [opal_rtmb()], `summary()`, the `plot_*()` functions and
+#' [opal_report()], [opal_rtmb()], `summary()`, the `plot_*()` functions,
+#' [project_selectivity()] (it uses selectivity only) and
 #' `opal_update(priors = , lambdas = )` do not check it, so the stored object
 #' can still be inspected. A supplied `bounds` whose length is not the number of
 #' estimated parameters is an error of class `opal_bounds_layout`, raised when

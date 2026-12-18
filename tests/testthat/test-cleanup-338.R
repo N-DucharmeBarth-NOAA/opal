@@ -95,6 +95,8 @@ test_that("the catch remedy names a route that works for the object (S2)", {
 test_that("plots of a stored -Inf fit work; builders, projections and jitter refuse (S3)", {
   x <- stored_inf_fit()
   expect_s3_class(plot_catch(x), "ggplot")
+  # project_selectivity() uses selectivity only: it does not refuse.
+  expect_true(is.array(project_selectivity(x)))
   expect_error(opal_jitter(x, 1), class = "opal_data_catch_invalid")
   expect_error(opal_project(x), class = "opal_data_catch_invalid")
   # Inspection keeps working.
