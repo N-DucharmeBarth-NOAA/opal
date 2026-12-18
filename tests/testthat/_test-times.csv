@@ -62,7 +62,7 @@
 "test-parameters.R",0.06,0.06,19
 "test-performance-gates.R",0.82,0.81,46
 "test-plot-opal-data.R",18.48,18.43,219
-"test-plots-configured.R",29,28.7,162
+"test-plots-configured.R",31.3,31.2,208
 "test-plots.R",0.14,0.13,15
 "test-posfun.R",0.01,0.01,5
 "test-prep-lf.R",5.57,5.52,486

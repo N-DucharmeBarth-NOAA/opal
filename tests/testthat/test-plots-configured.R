@@ -23,6 +23,24 @@ plots_configured_obj <- function(index_scale = 1) {
   .opal_test_cache[[key]]
 }
 
+# 0.2.0 objects, built once: the opaka quickstart, and a copy whose CPUE years are
+# shifted (the same panels at other times).
+plots_legacy_obj <- function(variant = c("opaka", "shifted")) {
+  variant <- match.arg(variant)
+  key <- paste0("plots_legacy_", variant)
+  if (is.null(.opal_test_cache[[key]])) {
+    inputs <- opaka_quickstart_inputs()
+    x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+    if (variant == "shifted") {
+      data <- x$data
+      data$cpue_data$year <- data$cpue_data$year + 100
+      x <- suppressWarnings(opal_update(x, data = data))
+    }
+    .opal_test_cache[[key]] <- opal_build(x)
+  }
+  .opal_test_cache[[key]]
+}
+
 test_that("a configured object keeps the tables that name its steps, fleets and indices", {
   x <- plots_configured_obj()
   meta <- .opal_plot_meta(x)
@@ -146,8 +164,7 @@ test_that("a model with one step a year has season labels that span the year", {
 })
 
 test_that("0.2.0 objects plot as before", {
-  inputs <- opaka_quickstart_inputs()
-  x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  x <- plots_legacy_obj()
   expect_null(.opal_plot_meta(x))
   d <- x$data
   p <- plot_biomass_spawning(x)
@@ -260,6 +277,7 @@ plots_model <- function(indices, catch_from = 2001L, fleets_label = NULL, years 
 two_series <- list(ll_cpue = list(fleet = "longline"), survey = list(fleet = "survey", scale = 3))
 
 test_that("several models share panels by index name and step (B1)", {
+  skip_unless_extended() # a combination: its rule has a default-tier test above or below
   a <- plots_model(two_series)
   b <- plots_model(two_series["survey"])
   p <- plot_cpue(list(a, b), labels = c("A", "B"), relative = FALSE)
@@ -297,6 +315,7 @@ test_that("panels are the union of the models' indices, in any order (N2)", {
 })
 
 test_that("a model with differently named quarterly series matches by step only when one series per step (B1)", {
+  skip_unless_extended() # a combination: its rule has a default-tier test above or below
   one <- plots_model(list(ll_cpue = list()))
   quarterly <- plots_model(setNames(lapply(1:4, function(q) list(quarters = q)), paste0("q", 1:4)))
   p <- suppressMessages(plot_cpue(list(one, quarterly), labels = c("one", "quarterly")))
@@ -317,8 +336,7 @@ test_that("a model with differently named quarterly series matches by step only 
 
 test_that("a mix of configured and 0.2.0 models stops with one error (S1)", {
   x <- plots_configured_obj()
-  inputs <- opaka_quickstart_inputs()
-  x0 <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  x0 <- plots_legacy_obj()
   for (f in list(function(l) plot_biomass_spawning(l, labels = c("a", "b")),
                  function(l) plot_recruitment(l, labels = c("a", "b")),
                  function(l) plot_cpue(l, labels = c("a", "b")))) {
@@ -408,6 +426,7 @@ test_that("numbers are shown in millions of fish in the model's count units (B1,
 })
 
 test_that("several models are matched on calendar time, not on step numbers (B2)", {
+  skip_unless_extended() # a combination: its rule has a default-tier test above or below
   a <- plots_model(two_series["ll_cpue"])
   # A model that starts a year later (its step 1 is 2002.0) ...
   later <- plots_model(two_series["ll_cpue"], years = 2002:2003)
@@ -573,8 +592,7 @@ test_that("catch in numbers is labelled with the count unit, and biomass with th
   # and 0.2.0 models keep "model units".
   expect_equal(plot_biomass_spawning(m, relative = FALSE)$labels$y, "Spawning output (t)")
   expect_equal(plot_biomass_spawning(m, relative = FALSE, units = "eggs")$labels$y, "Spawning output (eggs)")
-  inputs <- opaka_quickstart_inputs()
-  x0 <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  x0 <- plots_legacy_obj()
   expect_equal(plot_biomass_spawning(x0, relative = FALSE)$labels$y, "Spawning output (model units)")
 })
 
@@ -596,9 +614,8 @@ test_that("a mapped split-year model says so (F1)", {
 })
 
 test_that("0.2.0 models draw the observations of their own panels too (G1)", {
-  quick <- opaka_quickstart_inputs()
-  a <- opal_obj(quick$data, quick$parameters, quick$map)
-  b <- opal_obj(opal_baseline_data, opal_baseline_parameters, opal_baseline_map)
+  a <- plots_legacy_obj()
+  b <- plots_legacy_obj("shifted")
   cells <- function(x) {
     d <- as.data.frame(x$data$cpue_data)
     n_season <- x$data$n_season
@@ -638,6 +655,7 @@ test_that("relative scaling has one divisor for each panel when years partly ove
 })
 
 test_that("a split-year model maps by month of the year, whatever its years (N1, round 2)", {
+  skip_unless_extended() # a combination: its rule has a default-tier test above or below
   sa <- plots_model(list(spring = list(quarters = 2), autumn = list(quarters = 4)))
   sb <- plots_model(list(s2 = list(quarters = 2), s4 = list(quarters = 4)), years = 2003:2006)
   expect_message(p <- plot_cpue(list(sa, sb), labels = c("sa", "sb")), class = "opal_plot_series_mapped")
@@ -646,6 +664,7 @@ test_that("a split-year model maps by month of the year, whatever its years (N1,
 })
 
 test_that("annual models whose years start in different months get distinct strips (N3, round 2)", {
+  skip_unless_extended() # a combination: its rule has a default-tier test above or below
   jan <- plots_model(list(ll_cpue = list()), per_year = 1L)
   jul <- plots_model(list(ll_cpue = list()), per_year = 1L, year_start_month = 7L)
   p <- plot_cpue(list(jan, jul), labels = c("jan", "jul"), relative = FALSE)
@@ -656,6 +675,7 @@ test_that("annual models whose years start in different months get distinct stri
 })
 
 test_that("lines of several models differ in width so that overlaps stay visible (N5, round 2)", {
+  skip_unless_extended() # a combination: its rule has a default-tier test above or below
   x <- plots_configured_obj()
   models <- list(x, x, x)
   labels <- c("a", "b", "c")
