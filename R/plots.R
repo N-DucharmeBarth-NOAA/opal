@@ -242,7 +242,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
 #' @param data_list An Opal object, list of Opal objects, or list of model data lists.
 #' @param object_list Omit for Opal objects. For legacy calls, a list of RTMB objectives.
 #' @param relative Logical; plot spawning biomass relative to unfished biomass.
-#' @param labels Optional labels for the model runs. Colours are mapped by label, so the same  give a model the same colour in [plot_recruitment()] and [plot_cpue()].
+#' @param labels Optional labels for the model runs. Colours are mapped by label, so the same `labels` give a model the same colour in [plot_recruitment()] and [plot_cpue()].
 #' @param units Label for absolute spawning output. Fecundity-based spawning
 #'   output is not necessarily biomass; defaults to `"model units"`.
 #' @param scale Positive divisor for absolute spawning output, default one.
