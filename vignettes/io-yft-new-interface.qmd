@@ -353,8 +353,8 @@ their own parameters, so the shared curve is estimated once:
 
 ```{r}
 #| label: r-mirror
-cfg_r <- vary(cfg_r, "selectivity_length", "fishing_trol_2", by = by_mirror("fishing_trol_1"))
-cfg_r <- vary(cfg_r, "selectivity_length", "fishing_trol_4", by = by_mirror("fishing_trol_1"))
+cfg_r <- vary(cfg_r, "selectivity_length", c("fishing_trol_2", "fishing_trol_4"),
+              by = by_mirror("fishing_trol_1"))
 subset(cfg_r$version_map, quantity == "selectivity_length" &
          target %in% c("fishing_trol_1", "fishing_trol_2", "fishing_trol_4"))[
   , c("target", "version")]

@@ -191,10 +191,13 @@ vary <- function(cfg, quantity, target = NULL, by) {
   # same configuration as repeated calls). Other patterns copy one target's
   # versions and are written per target.
   if (length(target) > 1L) {
+    if (is.na(kind)) {
+      .opal_verb_value(verb, "target", sprintf("NULL for %s, a population quantity", quantity))
+    }
     if (by$type != "mirror") {
       .opal_verb_value(verb, "target", sprintf(
         "one %s name for by_%s(); several targets take by_mirror() only (call vary() for each)",
-        if (is.na(kind)) "target" else c(fleet = "fleet", index = "index series", pool = "spawning pool")[[kind]],
+        c(fleet = "fleet", index = "index series", pool = "spawning pool")[[kind]],
         by$type))
     }
     if (!is.na(kind) && is.character(target) && anyDuplicated(target)) {

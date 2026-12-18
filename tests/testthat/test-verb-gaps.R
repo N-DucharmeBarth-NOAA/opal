@@ -4,17 +4,26 @@
 gap_quiet <- function(expr) suppressWarnings(suppressMessages(expr))
 
 # Two fisheries with length compositions, and an index fleet ("survey").
-gap_config <- function(dt = 1) {
+gap_config <- function(dt = 1, gn = FALSE, ps_catch = c(50, 60, 55)) {
   edges <- data.frame(bin_lower = c(50, 60, 70), bin_upper = c(60, 70, 80))
   comps <- rbind(
     data.frame(fleet = "ll", type = "length", year = 2002, edges, count = c(5, 12, 4)),
     data.frame(fleet = "ps", type = "length", year = 2002, edges, count = c(6, 9, 3)))
+  catch <- rbind(
+    data.frame(fleet = "ll", year = 2001:2003, month = NA, value = c(120, 135, 110), units = "t"),
+    data.frame(fleet = "ps", year = 2001:2003, month = 5, value = ps_catch, units = "t"))
+  fleets <- data.frame(fleet = c("ll", "ps", "survey"), type = c("fishery", "fishery", "survey"),
+                       units = c("t", "t", NA))
+  if (gn) {   # a third fishery with compositions
+    comps <- rbind(comps, data.frame(fleet = "gn", type = "length", year = 2002, edges,
+                                     count = c(2, 8, 5)))
+    catch <- rbind(catch, data.frame(fleet = "gn", year = 2001:2003, month = 5,
+                                     value = c(20, 25, 30), units = "t"))
+    fleets <- rbind(fleets[1:2, ], data.frame(fleet = "gn", type = "fishery", units = "t"),
+                    fleets[3, ])
+  }
   data <- gap_quiet(opal_data(
-    fleets = data.frame(fleet = c("ll", "ps", "survey"),
-                        type = c("fishery", "fishery", "survey"), units = c("t", "t", NA)),
-    catch = rbind(
-      data.frame(fleet = "ll", year = 2001:2003, month = NA, value = c(120, 135, 110), units = "t"),
-      data.frame(fleet = "ps", year = 2001:2003, month = 5, value = c(50, 60, 55), units = "t")),
+    fleets = fleets, catch = catch,
     indices = data.frame(index = "cpue", fleet = "survey", year = 2001:2003, month = 5,
                          value = c(1.2, 1, 0.9), sd_log = 0.2),
     compositions = comps))
@@ -93,11 +102,11 @@ test_that("init_from() stops when an element's size does not match the configura
   # A fit of a model with one more fishery (an index series split into
   # mirrored fisheries): 4 rows of par_sel against 3 fleets.
   expect_error(init_from(cfg, list(par_sel = matrix(0.5, 4, 6))), class = "opal_legacy_shape",
-               regexp = "par_sel` has 4 rows.*needs 3 rows")
+               regexp = "par_sel` has 4 x 6.*matrix of 3 rows")
   expect_error(init_from(cfg, list(log_init_F_f = rep(-3, 4))), class = "opal_legacy_shape",
                regexp = "4 values but the configuration needs 3 \\(fleets\\)")
   expect_error(init_from(cfg, list(rdev_y = rep(0, 5))), class = "opal_legacy_shape",
-               regexp = "rdev_y.*5 values.*needs 3 \\(years\\)")
+               regexp = "rdev_y.*5 values.*needs 3 \\(steps\\)")
   # Every mismatched element is listed at once.
   e <- expect_error(init_from(cfg, list(par_sel = matrix(0.5, 4, 6), log_init_F_f = rep(-3, 4),
                                         log_lf_tau = rep(0, 4), rdev_y = 0)),
@@ -183,4 +192,145 @@ test_that("initial_state(initial_f =) sets up with an index fleet and evaluates"
   obj <- gap_quiet(opal_rtmb(x, fresh = TRUE))
   expect_true(is.finite(obj$fn(obj$par)))
   expect_true(all(is.finite(obj$gr(obj$par))))
+})
+
+# Gemini review of PR 341 -------------------------------------------------------------------
+
+test_that("a legacy-imported configuration follows use = FALSE for the dispersion map (B1)", {
+  src <- setup_legacy_sources()$opakapaka
+  map <- src$map
+  map$log_lf_tau <- NULL   # estimate every fleet's dispersion
+  cfg <- gap_quiet(opal_from_legacy(src$data, src$calendar, src$parameters, map))
+  off <- weights(cfg, "length_composition", "fleet_3", use = FALSE)
+  s <- gap_quiet(opal_setup(off))
+  expect_true(is.na(s$inputs$map$log_lf_tau[3]))
+  expect_false(anyNA(s$inputs$map$log_lf_tau[1:2]))
+  expect_identical(nlevels(gap_quiet(opal_obj(s))$map$log_lf_tau), 2L)
+})
+
+test_that("init_from() rejects a reshaped par_sel and a single value is recycled (B2, B3)", {
+  cfg <- gap_config()
+  for (shape in list(c(6, 3), c(9, 2), c(1, 18), c(3, 3, 2))) {
+    expect_error(init_from(cfg, list(par_sel = array(0.5, shape))), class = "opal_legacy_shape",
+                 info = paste(shape, collapse = "x"))
+  }
+  e <- expect_error(init_from(cfg, list(par_sel = array(0.5, c(3, 3, 2)))), class = "opal_legacy_shape")
+  expect_match(conditionMessage(e), "3 x 3 x 2")
+  # One value goes to every element, not to the first only.
+  out <- init_from(cfg, list(rdev_y = 5))
+  expect_true(all(out$parameters$init[out$parameters$parameter == "recruitment_deviation"] ==
+                    out$parameters$init[out$parameters$parameter == "recruitment_deviation"][1]))
+  expect_length(unique(out$parameters$init[out$parameters$parameter == "recruitment_deviation"]), 1L)
+  expect_false(identical(out$parameters$init[out$parameters$parameter == "recruitment_deviation"],
+                         cfg$parameters$init[cfg$parameters$parameter == "recruitment_deviation"]))
+  # No age classes set: a classed error, not an `if()` failure.
+  data <- gap_quiet(opal_data(
+    fleets = data.frame(fleet = "a", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "a", year = 2001:2003, value = 1, units = "t")))
+  bare <- gap_quiet(opal_config(data, dt = 1, catch_method = "harvest_rate"))
+  expect_error(init_from(bare, list(init_rdev_a = c(0, 0))), class = "opal_legacy_shape")
+  # An element the configuration has none of (no index series): even one value is refused.
+  expect_error(init_from(bare, list(cpue_creep = 0)), class = "opal_legacy_shape",
+               regexp = "no index series")
+})
+
+test_that("a dispersion row off through use = FALSE is not counted, scheduled or required (B4, S4)", {
+  cfg <- gap_config()
+  p <- cfg$parameters
+  p$phase[p$parameter == "length_comp_theta" & p$target == "ps"] <- 2L
+  cfg$parameters <- p
+  off <- weights(cfg, "length_composition", "ps", use = FALSE)
+  # Phase 2 would hold only the dispersion left out: setup accepts it and
+  # the objective builds.
+  s <- gap_quiet(opal_setup(off))
+  expect_s3_class(gap_quiet(opal_obj(s)), "opal_obj")
+  n_on <- function(x) as.integer(sub("^Parameters: \\d+ rows, (\\d+) estimated.*", "\\1",
+                                      grep("^Parameters:", capture.output(print(x)), value = TRUE)))
+  expect_identical(n_on(gap_quiet(opal_setup(weights(off, "length_composition", "ps", use = TRUE)))) -
+                     n_on(s), 1L)
+  # A shared dispersion stays estimated while a fleet sharing it is fitted.
+  q <- cfg$parameters
+  q$share[q$parameter == "length_comp_theta"] <- "th"
+  q$phase <- NA_integer_
+  shared <- cfg
+  shared$parameters <- q
+  s2 <- gap_quiet(opal_setup(weights(shared, "length_composition", "ps", use = FALSE)))
+  expect_false(anyNA(s2$inputs$map$log_lf_tau[1:2]))
+  expect_false("setup_dispersion_unused" %in% s2$messages$id)
+})
+
+test_that("weights() with names but no rows yet, and new rows follow the component (S1)", {
+  cfg <- gap_config()
+  # No length composition rows at all: names create them.
+  none <- cfg
+  none$likelihood <- none$likelihood[none$likelihood$component != "length_composition", ]
+  out <- weights(none, "length_composition", var_adjust = c(ll = 0.5, ps = 2))
+  expect_identical(out, weights(weights(none, "length_composition", "ll", var_adjust = 0.5),
+                                "length_composition", "ps", var_adjust = 2))
+  expect_error(weights(none, "length_composition", var_adjust = 2), class = "opal_verb_no_rows")
+  # A new row joins the component's distribution and gets its dispersion row.
+  part <- cfg
+  part$likelihood <- part$likelihood[!(part$likelihood$component == "length_composition" &
+                                         part$likelihood$target == "ps"), ]
+  part$parameters <- part$parameters[!(part$parameters$parameter == "length_comp_theta" &
+                                         part$parameters$target == "ps"), ]
+  added <- weights(part, "length_composition", var_adjust = c(ps = 2))
+  lk <- added$likelihood[added$likelihood$component == "length_composition", ]
+  expect_identical(lk$distribution, rep("dirichlet_multinomial", 2L))
+  expect_true("ps" %in% added$parameters$target[added$parameters$parameter == "length_comp_theta"])
+  expect_s3_class(gap_quiet(opal_setup(added)), "opal_setup")
+})
+
+test_that("weights() rejects empty vectors and duplicated targets (S2, S3)", {
+  cfg <- gap_config()
+  for (arg in c("lambda", "var_adjust", "n_cap")) {
+    args <- list(cfg, "length_composition", "ll")
+    args[[arg]] <- numeric(0)
+    expect_error(do.call(weights, args), class = "opal_verb_value", regexp = arg)
+  }
+  expect_error(weights(cfg, "length_composition", c("ll", "ll"), var_adjust = c(1, 2)),
+               class = "opal_verb_value", regexp = "distinct")
+  expect_error(weights(cfg, "length_composition", c("ll", "ll"), var_adjust = 1),
+               class = "opal_verb_value", regexp = "distinct")
+})
+
+test_that("initial_f: catch means positive catch in the calendar; every missing fleet is listed (S5)", {
+  # A fishery with all-zero catch is not fished: no initial_f row needed.
+  idle <- initial_state(gap_config(ps_catch = c(0, 0, 0)), "equilibrium", initial_f = c(ll = 0.05))
+  expect_s3_class(gap_quiet(opal_setup(idle)), "opal_setup")
+  # Missing fleets are found in setup (counts phase), all at once.
+  bare <- initial_state(gap_config(gn = TRUE), "equilibrium", initial_f = c(gn = 0.05))
+  e <- gap_setup_error(bare)
+  expect_s3_class(e, "opal_setup_errors")
+  expect_identical(e$phase, "counts")
+  expect_match(conditionMessage(e), "'ll' and 'ps'")
+  # 0 is the unfished equilibrium: allowed, fixed.
+  zero <- initial_state(gap_config(), "equilibrium", initial_f = 0)
+  expect_true(all(zero$parameters$init[zero$parameters$parameter == "initial_f"] == 0))
+  s <- gap_quiet(opal_setup(zero))
+  expect_identical(s$inputs$parameters$log_init_F_f[1:2], rep(-Inf, 2L))
+  expect_error(initial_state(gap_config(), "equilibrium", initial_f = -1), class = "opal_verb_value")
+})
+
+test_that("vary() with several targets of a population quantity says so (N1)", {
+  cfg <- gap_config()
+  expect_error(vary(cfg, "natural_mortality", c("a", "b"), by = by_mirror("ll")),
+               class = "opal_verb_value", regexp = "population quantity")
+})
+
+test_that("a composition option mismatch names the fitted fleets, not a disabled one (N3, N4)", {
+  cfg <- gap_config(gn = TRUE)
+  bad <- weights(weights(weights(cfg, "length_composition", "ll", add_to_comp = 1e-5),
+                         "length_composition", "ps", add_to_comp = 1e-6),
+                 "length_composition", "gn", use = FALSE, add_to_comp = 1e-7)
+  e <- gap_setup_error(bad)
+  expect_s3_class(e, "opal_setup_errors")
+  expect_match(conditionMessage(e), "'ll' and 'ps'")
+  expect_no_match(conditionMessage(e), "'gn'")
+  # The adapter's distribution check does the same.
+  mixed <- weights(weights(cfg, "length_composition", "ll", distribution = "multinomial"),
+                   "length_composition", "gn", use = FALSE, distribution = "dirichlet")
+  e2 <- tryCatch(gap_quiet(opal_setup(mixed)), error = function(e) e)
+  expect_match(conditionMessage(e2), "'ll' and 'ps'")
+  expect_no_match(conditionMessage(e2), "'gn'")
 })

@@ -696,13 +696,18 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     targets <- NA_character_
   } else if (is.null(target)) {
     targets <- unique(lk$target[lk$component == component & lk$group == group])
-    if (!length(targets)) {
+    # With no rows yet, the targets come from a named vector (below).
+    named <- any(vapply(list(lambda, var_adjust, n_cap), function(x) !is.null(names(x)), logical(1)))
+    if (!length(targets) && !named) {
       .opal_abort("verb_no_rows", sprintf(
-        "weights(): `likelihood` has no %s rows for group '%s'; name the targets.", component,
-        group))
+        "weights(): `likelihood` has no %s rows for group '%s'; name the targets (`target`, or values named by target).",
+        component, group))
     }
   } else {
     known <- if (spec$target == "index") .opal_config_indices(cfg) else .opal_config_fleets(cfg)
+    if (is.character(target) && anyDuplicated(target)) {
+      .opal_verb_value(verb, "target", "distinct targets (one value per target takes them by position)")
+    }
     targets <- unique(.opal_verb_targets(verb, target, if (spec$target == "index")
       "index series" else "fleet", known))
   }
@@ -736,6 +741,9 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
   # targets), one per target in `targets` order, or a vector named by target.
   vec <- function(x, name, ok, rule, na_ok = FALSE) {
     if (is.null(x)) return(NULL)
+    if (!length(x)) {
+      .opal_verb_value(verb, name, sprintf("%s, not empty (one value, one per target, or named by target)", rule))
+    }
     nm <- names(x)
     if (!is.null(nm) && (anyNA(nm) || any(!nzchar(nm)) || anyDuplicated(nm))) {
       .opal_verb_value(verb, name, sprintf("%s, one value per target (a vector named by distinct targets, or unnamed)",
@@ -807,8 +815,17 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     lk <- cfg$likelihood
     i <- lk$component == component & lk$group == group &
       (if (is.na(t)) is.na(lk$target) else (!is.na(lk$target) & lk$target == t))
+    dist_t <- distribution
     if (!any(i)) {
       row <- .opal_likelihood_rows(component, t, group = group, origin = "user")
+      # A new composition row takes the distribution of the component's other
+      # rows (one distribution per component on this engine), and with it the
+      # dispersion row below; the preset's default when there are none.
+      others <- lk$distribution[lk$component == component & lk$group == group]
+      if (composition && is.null(distribution) && length(others)) {
+        dist_t <- others[1]
+        row$distribution <- dist_t
+      }
       lk <- .opal_replace_rows(lk, rep(FALSE, nrow(lk)), row,
                                .opal_last_row(lk$component == component))
       i <- lk$component == component & lk$group == group &
@@ -830,7 +847,7 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     cfg$likelihood <- lk
 
     # Dispersion rows of the Dirichlet distributions.
-    if (composition && !is.null(distribution)) {
+    if (composition && !is.null(dist_t)) {
       parameter <- if (component == "length_composition") "length_comp_theta" else
         "weight_comp_theta"
       p <- cfg$parameters
@@ -841,7 +858,7 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       # under the legacy preset fixed with none. Only rows weights() adds are
       # written; an existing row (Dirichlet <-> Dirichlet-multinomial) is
       # kept as it is, so the user's parameter_values() edits survive.
-      if (distribution == "multinomial") {
+      if (dist_t == "multinomial") {
         if (any(have)) cfg$parameters <- .opal_replace_rows(p, have, p[0, , drop = FALSE])
       } else if (!any(have)) {
         cfg$parameters <- .opal_replace_rows(
@@ -1152,7 +1169,8 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #' @param cfg An [opal_config()] object.
 #' @param method `"equilibrium"`, `"equilibrium_catch"`, `"solve_initial_f"`,
 #'   `"depletion"` or `"spin_up"`.
-#' @param initial_f Annual initial fishing mortality, `> 0`: one value, one
+#' @param initial_f Annual initial fishing mortality, `>= 0` (0: the unfished
+#'   equilibrium; fixed, as `opal_setup()` allows): one value, one
 #'   per fishery (in `fleets` order), or a vector named by fishery; `NULL`
 #'   leaves the rows unchanged.
 #' @param deviations `TRUE`, `FALSE` or one value per age class (the
@@ -1187,9 +1205,9 @@ initial_state <- function(cfg, method = "equilibrium", initial_f = NULL, deviati
   }
   if (!is.null(initial_f)) {
     fisheries <- .opal_config_fisheries(cfg)
-    if (!is.numeric(initial_f) || anyNA(initial_f) || any(initial_f <= 0) ||
+    if (!is.numeric(initial_f) || anyNA(initial_f) || any(initial_f < 0) ||
         any(!is.finite(initial_f))) {
-      .opal_verb_value(verb, "initial_f", "annual fishing mortality > 0")
+      .opal_verb_value(verb, "initial_f", "annual fishing mortality >= 0")
     }
     if (!is.null(names(initial_f))) {
       .opal_verb_targets(verb, names(initial_f), "fishery", fisheries)

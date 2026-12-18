@@ -737,8 +737,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
                              "length_bin_start", "length_bin_width", "length_bin_count",
                              "growth_plus_group", "prior_mapped_only"), , drop = FALSE]
-  rlang::hash(list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
-                   cfg$data$fleets$fleet, unique(cfg$data$indices$index)))
+  # The dispersion rows setup maps off follow the likelihood's use flags.
+  parts <- list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
+                cfg$data$fleets$fleet, unique(cfg$data$indices$index))
+  unused <- .opal_setup_unused_dispersion(cfg)
+  # Added only when there is one, so the hashes of configurations without
+  # (every imported one) are unchanged.
+  if (any(unused)) parts <- c(parts, list(unused))
+  rlang::hash(parts)
 }
 
 .opal_legacy_hash_derived <- function(cfg) {
@@ -1102,7 +1108,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   # catch and no row stays missing and is reported.
   has <- pt$parameter == "initial_f"
   if (any(has)) {
-    caught <- unique(cfg$data$catch$fleet)
+    caught <- .opal_setup_fished_fleets(cfg)
     missing <- setdiff(ctx$fleets, pt$target[has])
     missing <- missing[!missing %in% caught]
     if (length(missing)) {
@@ -1114,7 +1120,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   # A dispersion row of a fleet whose likelihood rows are all use = FALSE is
   # not estimated (setup_dispersion_unused).
-  pt$estimate[.opal_setup_unused_dispersion(cfg)] <- FALSE
+  pt$estimate <- .opal_setup_effective_estimate(cfg, pt)
   row.names(pt) <- NULL
   pt
 }
@@ -1136,23 +1142,40 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     switch(name,
            log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = "index series",
            log_lf_tau = , log_wf_tau = , log_init_F_f = , par_sel = "fleets",
-           rdev_y = "years", init_rdev_a = "age classes", log_k_mult = "multiplier ages",
+           rdev_y = "steps", init_rdev_a = "age classes", log_k_mult = "multiplier ages",
            "values")
   }
   problems <- character()
+  dims <- function(x) paste(if (is.null(dim(x))) length(x) else dim(x), collapse = " x ")
   for (name in intersect(names(values), .opal_legacy_parameter_order)) {
     given <- values[[name]]
     n <- length(as.vector(given))
     expected <- .opal_legacy_size(name, ctx)
-    if (n == 1L || n == expected) next
-    problems <- c(problems, if (name == "par_sel") {
-      sprintf("`par_sel` has %s rows (fleets) x %s but the configuration needs %d rows (fleets) x 6 (%d values)",
-              if (is.null(dim(given))) sprintf("%d values, not", n) else nrow(given),
-              if (is.null(dim(given))) "6 per fleet" else ncol(given), expected %/% 6L, expected)
-    } else {
-      sprintf("`%s` has %d value%s but the configuration needs %d (%s)", name, n,
-              if (n == 1L) "" else "s", expected, noun(name))
-    })
+    if (length(expected) != 1L || is.na(expected)) {
+      problems <- c(problems, sprintf(
+        "`%s` cannot be placed: the configuration does not say how many %s it has (set it with biology() or setting())",
+        name, noun(name)))
+      next
+    }
+    if (name == "par_sel") {
+      # A matrix of fleets x 6 slots; a vector of the right length is read in
+      # that order. A transposed or reshaped array of the same size is not.
+      want <- c(ctx$n_fishery, 6L)
+      bad <- if (is.null(dim(given))) n != prod(want) && n != 1L else !identical(as.integer(dim(given)), want)
+      if (bad) {
+        problems <- c(problems, sprintf(
+          "`par_sel` has %s %s but the configuration needs a matrix of %d rows (fleets) x 6 (%d values)",
+          dims(given), if (is.null(dim(given))) "values" else "(rows x columns)", want[1], prod(want)))
+      }
+      next
+    }
+    if (expected == 0L) {
+      problems <- c(problems, sprintf("`%s` has %s but the configuration has no %s", name,
+                                      dims(given), noun(name)))
+    } else if (n != 1L && n != expected) {
+      problems <- c(problems, sprintf("`%s` has %s value%s but the configuration needs %d (%s)",
+                                      name, dims(given), if (n == 1L) "" else "s", expected, noun(name)))
+    }
   }
   if (length(problems)) {
     .opal_abort("legacy_shape", sprintf(
@@ -1606,8 +1629,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     dist <- unique(r$distribution[r$use])
     if (length(dist) > 1L) {
       .opal_abort("setup_likelihood", sprintf(
-        "Likelihood for %s of '%s': one distribution per composition component on this engine.",
-        component, r$target[1]))
+        "Likelihood for %s of %s: one distribution per composition component on this engine (the fitted fleets differ).",
+        component, .opal_enumerate(r$target[r$use], quote = TRUE)))
     }
     # The distribution's name: the prep functions take names, not codes (#245).
     switch_value <- if (length(dist)) dist[1] else 0L
@@ -1703,6 +1726,18 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   parameter names (`log_B0`, `par_sel`, ...). A form keyed by the
 #'   parameters table's columns follows with the stage 1b engine, whose
 #'   parameters have no 0.2.0 names.
+#'
+#'   **Sizes.** Each element must have the size the configuration gives it
+#'   (`par_sel` a matrix of fleets x 6; `log_lf_tau`, `log_wf_tau` and
+#'   `log_init_F_f` one value per fleet; `rdev_y` one per model step, which
+#'   is one per year only when `dt = 1`; `init_rdev_a` one per age class;
+#'   the per-index elements one per index series). A single value is
+#'   recycled to the element's whole size. Any other size, a reshaped
+#'   `par_sel`, or an element the configuration has none of stops with an
+#'   error of class `opal_legacy_shape` listing every such element, so a fit
+#'   from a model with another set of fleets (for example, one with an index
+#'   series split into mirrored fisheries) is sliced to the configuration
+#'   before it is placed, not placed into the wrong rows.
 #' @return `cfg` with `init` updated (and `origin` `"user"` on changed rows).
 #' @seealso [opal_from_legacy()], [opal_config_parameters]
 #' @examples
@@ -1744,7 +1779,7 @@ init_from <- function(cfg, fit) {
     value <- as.vector(given)
     # One value recycled over the indices goes to every index (the import's
     # rule).
-    value <- rep_len(value, .opal_legacy_count(name, value, ctx))
+    if (length(value) == 1L) value <- rep_len(value, .opal_legacy_size(name, ctx))
     lay <- .opal_legacy_slots(name, length(value), ctx)
     i <- match(key(lay$quantity, spec$parameter, lay$version, lay$target, lay$index), row_key)
     keep <- !is.na(i) & !duplicated(i)

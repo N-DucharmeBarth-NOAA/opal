@@ -33,6 +33,18 @@ The list form is the one of opal 0.2.0's engine, keyed by its
 parameter names (\code{log_B0}, \code{par_sel}, ...). A form keyed by the
 parameters table's columns follows with the stage 1b engine, whose
 parameters have no 0.2.0 names.
+
+\strong{Sizes.} Each element must have the size the configuration gives it
+(\code{par_sel} a matrix of fleets x 6; \code{log_lf_tau}, \code{log_wf_tau} and
+\code{log_init_F_f} one value per fleet; \code{rdev_y} one per model step, which
+is one per year only when \code{dt = 1}; \code{init_rdev_a} one per age class;
+the per-index elements one per index series). A single value is
+recycled to the element's whole size. Any other size, a reshaped
+\code{par_sel}, or an element the configuration has none of stops with an
+error of class \code{opal_legacy_shape} listing every such element, so a fit
+from a model with another set of fleets (for example, one with an index
+series split into mirrored fisheries) is sliced to the configuration
+before it is placed, not placed into the wrong rows.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

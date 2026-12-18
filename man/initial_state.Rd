@@ -18,7 +18,8 @@ initial_state(
 \item{method}{\code{"equilibrium"}, \code{"equilibrium_catch"}, \code{"solve_initial_f"},
 \code{"depletion"} or \code{"spin_up"}.}
 
-\item{initial_f}{Annual initial fishing mortality, \verb{> 0}: one value, one
+\item{initial_f}{Annual initial fishing mortality, \verb{>= 0} (0: the unfished
+equilibrium; fixed, as \code{opal_setup()} allows): one value, one
 per fishery (in \code{fleets} order), or a vector named by fishery; \code{NULL}
 leaves the rows unchanged.}
 
