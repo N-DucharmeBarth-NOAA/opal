@@ -819,8 +819,10 @@ per fleet) take a `target`, and a target of the wrong kind is
   transform never changes stored values; (2) a prior's density applies on
   the estimation scale of the row's `transform`, with no Jacobian (as
   0.2.0): `"lognormal"` with `"log"`, `"normal"`, `"student"` and
-  `"beta"` with `"none"`, and (#337) `"logitnormal"` with `"logit"`; (3) the
-  transform `"logit"` (steepness, shares, proportions; with a beta or
+  `"beta"` with `"none"` (selectivity rows: `"normal"` only in stage 1a;
+  Student-t and beta reserved until stage 1b, #337), and (#337)
+  `"logitnormal"` with `"logit"`; (3) the
+  transform `"logit"` (steepness, shares, proportions; with a
   logit-normal prior) is enabled by #337 in stage 1a for the double normal's
   `plateau_fraction`, `start` and `end` (logit-normal prior; beta reserved)
   and is reserved elsewhere, where it is `setup_transform` in stage 1a.
@@ -1334,19 +1336,26 @@ probability outside (0, 1) are `setup_selectivity_value`. A double normal
 and an estimate near the default upper bound never write a value setup
 rejects; `peak2` is reported as computed. Two places are singular in the
 double normal and are `setup_selectivity_value` (error), with the remedy
-"move the peak off the grid edge or widen the limb": a `peak` within
+"move the peak off the grid edge or narrow the limb": a `peak` within
 `1e-6 ascending_width` of the smallest grid value (the engine divides by
 `1 - exp(-d^2 / upselex)`, which is 0 at `d = 0` and loses every digit below
 `d / width` of about `1e-8`; `spec-check.R`: NaN at `xmin` and at
 `xmin + 1e-9 s`, finite at `xmin + 1e-4 width`), and a `peak2` within
 `1e-6 descending_width` of the largest grid value (the same division on the
 descending side; reachable only when `peak` is in the plateau message's
-zone). **Upper clamp:** the double normal gives NaN for width slots from
-`p` = 38 (`exp(p) s^2` swallows `exp(-d^2 / upselex)`; the same on a mm grid,
-since `d^2 / upselex` is scale-free). The range of log rows is therefore
-`-700 <= p <= 30` (a double normal width of `3e6` grid SDs, finite on the IO
-yellowfin grid and a mm grid, `spec-check.R`); the engine bounds (-7 to 7)
-are inside it. **Infinite bounds** convert to infinite bounds and are never
+zone). **The guard keeps the engine finite:** the double normal limb is NaN
+when `1 - exp(-d^2 / upselex)` rounds to 0, that is when `d / width` (`d`
+the distance from the peak to the first grid value, or from `peak2` to the
+last) is below about `1.3e-8`, at any width; the engine is finite wherever
+the guard passes (`d / width >= 1e-6`). **Upper clamp:** the range of log
+rows is `-700 <= p <= 30`, a backstop that keeps `exp()` finite (a double
+normal width of `3e6` grid SDs; for an interior peak the engine is finite to
+`p` = 37 and NaN from 38 on the IO yellowfin grid and a mm grid,
+`spec-check.R`, but NaN appears earlier for a peak near the edge, for example
+at `p` = 30 with the peak 0.01 `s` from `xmin`, which the guard catches). An
+import clamped to 30 on a double normal width therefore gets the guard error
+when its peak is near the grid edge, which is right for a sentinel. The
+engine bounds (-7 to 7) are inside the range. **Infinite bounds** convert to infinite bounds and are never
 clamped: `-Inf` and `Inf` map to `0` and `Inf` on log rows and to `0` and
 `1` on logit rows (a natural bound of 0 on a log slot is the unbounded
 `-Inf` of the engine scale, section 5.9; 0 and 1 are allowed as logit
@@ -1562,7 +1571,7 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   `get_bounds()` value is that value), and an `init` that is inside its
   bounds in table units is clamped into the engine bounds after conversion
   (`7.0000000000000462` becomes `7`). Selectivity round-trips to about
-  5e-14, not bit for bit (sections 5.9, 5.12 and 8.5 say so); the import is
+  5e-14, not bit for bit (sections 5.12 and 8.5 say so); the import is
   exact through the legacy record.
 
 #### Edge cases
@@ -1898,7 +1907,8 @@ values (section 9.3).
 
 `summary()` of an `opal_config` (`summary.opal_config()`) writes nothing:
 per fleet the selectivity component, form and versions and the fleets
-sharing them, and the composition likelihood use and weights; per index its
+sharing them, and per selectivity version its slots by name in natural units
+with their priors (section 5.12a), and the composition likelihood use and weights; per index its
 catchability form and versions and likelihood; the number of estimated
 parameters (a `share` level counts once); settings that differ from
 `opal_config()`'s defaults; the calendar and the length grid.
@@ -2429,7 +2439,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' (slot '{slot}' of version '{version}' for selectivity) is estimated on the {expected} scale in this version; transform '{value}' is not available." |
-| `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1); a double normal `peak` within `1e-6 ascending_width` of the smallest grid value or `peak2` within `1e-6 descending_width` of the largest (from stage 1a, #337 step b; not raised yet) | "Selectivity '{slot}' of '{version}' is {value}{ unit}; it must be {requirement}." (the unit is omitted when the slot has none; on a logit slot a value of 0 or 1 adds "use 1e-4 or 0.999, or the logistic form"; at the double normal's grid-edge singularities: "move the peak off the grid edge or widen the limb") |
+| `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1); a double normal `peak` within `1e-6 ascending_width` of the smallest grid value or `peak2` within `1e-6 descending_width` of the largest (from stage 1a, #337 step b; not raised yet) | "Selectivity '{slot}' of '{version}' is {value}{ unit}; it must be {requirement}." (the unit is omitted when the slot has none; on a logit slot a value of 0 or 1 adds "use 1e-4 or 0.999, or the logistic form"; at the double normal's grid-edge singularities: "move the peak off the grid edge or narrow the limb") |
 | `setup_selectivity_no_grid` | E | a selectivity version with rows and no grid for its conversion: fewer than two model length bins, or `selectivity_age` without `n_age` and `min_age` (section 5.12a) (from stage 1a, #337 step b; not raised yet) | "Selectivity version '{version}' needs {at least two model length bins / the age classes} to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = )." |
 | `setup_selectivity_plateau` | M | a double normal `peak` at or above `0.99 xmax - bin width` (from stage 1a, #337 step b; not raised yet) | "peak of '{version}' is {value} {unit}, at or above {limit} {unit}: plateau_fraction has no plateau meaning there; peak2 is {peak2} {unit}." |
 | `setup_selectivity_implausible_width` | M | an estimated selectivity width the grid cannot inform: logistic or Richards ascending `L95` above the largest grid value; double normal `ascending_width` or `descending_width`, or Richards `descending_l05_minus_l50` or `descending_offset`, above the grid span (section 5.12a); for `init` at setup and for fit estimates reported by step (b)'s fit outputs (from stage 1a, #337 step b; not raised yet) | "{slot} of '{version}' is {value} {unit}: {L95 of {x} {unit} lies above the largest grid value, {xmax} {unit} / the width exceeds the grid span, {span} {unit}}; the curve is nearly {flat / still rising} over the grid. Check the value, or set bounds on it." |
