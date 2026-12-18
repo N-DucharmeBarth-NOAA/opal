@@ -1469,10 +1469,10 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   written as is. The adapter (`opal_from_legacy()`) does the same for
   `par_sel`, bounds and priors. Natural to engine and back is exact to
   rounding for engine slots within the representable range (below): at most
-  1.4e-15 relative on every slot of every form on the IO yellowfin grid, a
+  1e-15 relative on every slot of every form on the IO yellowfin grid, a
   2 cm grid, a non-uniform length grid (logistic and double Richards) and
   age grids with `dt` 0.25 and 0.5; on logit slots the error grows with
-  `|p|` (5e-14 at the engine bound 7, 1e-12 at 15 with the stable forms). Objectives of the
+  `|p|` (5e-14 at the engine bound 7, 2e-10 at 15; the limit is the representation of a probability near 1, which the stable forms do not remove). Objectives of the
   bundled 0.2.0 fits (io_yft, opaka) are reproduced bit for bit through
   the legacy record (section 8.4: the record restores the lists), and by a
   configuration written in natural units to rounding of the slot
@@ -1495,7 +1495,7 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   record restores the engine values for an unedited row, so the import
   stays bit for bit (section 8.4); a row the user edits, or a configuration
   not built from an import, is recomputed from the table, which differs for
-  a clamped slot by at most the limit (3e-7 in probability, a width of 0).
+  a clamped slot by at most the limit (3e-7 in probability, a width of 1e-300 cm in place of an engine width of 0).
   `spec-check.R` shows the errors and the clamp.
 
 #### Edge cases
