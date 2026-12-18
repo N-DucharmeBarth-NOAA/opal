@@ -214,9 +214,10 @@ test_that("`colours` keeps each model's colour when a subset is plotted", {
 # `blocks` the first year of a second catchability version of the first index;
 # `count_units` the model's count units.
 plots_model <- function(indices, catch_from = 2001L, fleets_label = NULL, years = 2001:2004,
-                        per_year = 4L, blocks = NULL, count_units = NULL, year_start_month = 1L) {
+                        per_year = 4L, blocks = NULL, count_units = NULL, year_start_month = 1L,
+                        catch_unit = "t") {
   key <- paste0("plots_model_", paste(deparse(list(indices, catch_from, fleets_label, years, per_year,
-                                                  blocks, count_units, year_start_month)), collapse = ""))
+                                                  blocks, count_units, year_start_month, catch_unit)), collapse = ""))
   if (is.null(.opal_test_cache[[key]])) {
     quarters <- seq_len(per_year)
     rows <- do.call(rbind, lapply(names(indices), function(nm) {
@@ -224,10 +225,11 @@ plots_model <- function(indices, catch_from = 2001L, fleets_label = NULL, years 
       yr <- rep(i$years %||% years, each = length(i$quarters %||% quarters))
       q <- rep(i$quarters %||% quarters, length(i$years %||% years))
       data.frame(index = nm, fleet = i$fleet %||% "longline", year = yr, season = q,
-                 value = (i$scale %||% 1) * (1 + 0.1 * q + 0.05 * (yr - 2000)), sd_log = 0.2)
+                 value = (i$scale %||% 1) * (1 + 0.1 * q + if (isTRUE(i$flat)) 0 else 0.05 * (yr - 2000)) *
+                   (if (is.null(i$jump)) 1 else ifelse(yr >= i$jump[1], i$jump[2], 1)), sd_log = 0.2)
     }))
     fleets <- data.frame(fleet = c("longline", "survey"), type = c("fishery", "survey"),
-                         units = c("t", NA))
+                         units = c(catch_unit, NA))
     if (!is.null(fleets_label)) fleets$label <- fleets_label
     catch_years <- years[years >= catch_from]
     bio <- biology(natural_mortality = 0.4, growth = c(L1 = 45, L2 = 150, k = 0.3, A1 = 1, A2 = 10),
@@ -237,7 +239,7 @@ plots_model <- function(indices, catch_from = 2001L, fleets_label = NULL, years 
     d <- opal_data(
       fleets = fleets,
       catch = data.frame(fleet = "longline", year = rep(catch_years, each = per_year),
-                         season = rep(quarters, length(catch_years)), value = 1000, units = "t"),
+                         season = rep(quarters, length(catch_years)), value = 1000, units = catch_unit),
       indices = rows,
       seasons = data.frame(season = ((month - year_start_month) %% 12) %/% (12 / per_year) + 1,
                            month = month))
@@ -284,9 +286,9 @@ test_that("rows that cannot be matched stop with a classed error, never dropped 
   err <- tryCatch(plot_cpue(list(few, a), labels = c("C", "A")), error = identity)
   expect_match(conditionMessage(err), "Model 'A'")
   expect_match(conditionMessage(err), "'survey'")
-  # The same index name with a different set of steps is an error too.
+  # The same index with other years is not: it is drawn where it has values.
   later <- plots_model(list(ll_cpue = list(years = 2003:2004)))
-  expect_error(plot_cpue(list(few, later), labels = c("C", "D")), class = "opal_plot_series_unmatched")
+  expect_false(anyNA(plot_cpue(list(few, later), labels = c("C", "D"))$data$panel))
 })
 
 test_that("a model with differently named quarterly series matches by step only when one series per step (B1)", {
@@ -409,10 +411,8 @@ test_that("several models are matched on calendar time, not on step numbers (B2)
   panel_month <- function(panel) c(1, 4, 7, 10)[as.integer(sub("^ll_cpue \\| Season ([0-9]).*", "\\1", panel))]
   month <- round((d$time - floor(d$time)) * 12) + 1
   expect_equal(panel_month(as.character(d$panel)), month)
-  # Rows that the first model does not have at that time are an error, not a
-  # match to the same step number.
-  next_year <- plots_model(two_series["ll_cpue"], years = 2004:2005)
-  expect_error(plot_cpue(list(a, next_year), labels = c("A", "next")), class = "opal_plot_series_unmatched")
+  # A model that covers other years is drawn where it has values (see the union
+  # test below); only a series that no earlier model has is an error.
   # Different step lengths cannot share panels.
   half <- plots_model(two_series["ll_cpue"], per_year = 2L)
   err <- tryCatch(plot_cpue(list(a, half), labels = c("A", "half")), error = identity)
@@ -509,4 +509,63 @@ test_that("a missing model list and the report point (S4, N3)", {
   expect_error(plot_recruitment(list(plots_configured_obj(), plots_configured_obj()), labels = c("A", "A", "B")), "one entry")
   expect_error(plot_recruitment(list(plots_configured_obj(), plots_configured_obj()), labels = c("A", "A")),
                "'A' is given more than once")
+})
+
+test_that("models whose years partly overlap are drawn where each has values, in either order (R2)", {
+  early <- plots_model(two_series["ll_cpue"], years = 2001:2004)
+  late <- plots_model(two_series["ll_cpue"], years = 2003:2006)
+  for (models in list(list(early, late), list(late, early))) {
+    labels <- if (identical(models[[1]], early)) c("early", "late") else c("late", "early")
+    p <- plot_cpue(models, labels = labels, relative = FALSE)
+    d <- p$data
+    expect_false(anyNA(d$panel))
+    expect_equal(nlevels(d$panel), 4L)
+    expect_equal(range(d$time[d$Model == "early"]), c(2001, 2004.75))
+    expect_equal(range(d$time[d$Model == "late"]), c(2003, 2006.75))
+    # The observations are drawn once where the models coincide (2003-04), and
+    # where only one has them.
+    o <- ggplot2::ggplot_build(p)$data[[1]]
+    expect_equal(nrow(o), 6 * 4)
+    # Every row is in the panel of its own season.
+    month <- round((d$time - floor(d$time)) * 12) + 1
+    expect_equal(c(1, 4, 7, 10)[as.integer(sub("^ll_cpue \\| Season ([0-9]).*", "\\1", as.character(d$panel)))], month)
+  }
+  # An index that no earlier model has is still an error, naming it.
+  surveyed <- plots_model(two_series["survey"], years = 2003:2006)
+  err <- tryCatch(plot_cpue(list(early, surveyed), labels = c("early", "surveyed")), error = identity)
+  expect_s3_class(err, "opal_plot_series_unmatched")
+  expect_match(conditionMessage(err), "'survey'")
+  # Different step lengths still stop.
+  expect_error(plot_cpue(list(early, plots_model(two_series["ll_cpue"], per_year = 2L)), labels = c("a", "b")),
+               class = "opal_plot_dt_mismatch")
+})
+
+test_that("relative values are scaled by index and season, not by catchability block (R3)", {
+  # Two blocks whose levels differ by a factor of 3.
+  spec <- list(ll_cpue = list(flat = TRUE, jump = c(2003, 3)))
+  blocked <- plots_model(spec, blocks = 2003L)
+  p <- plot_cpue(blocked, relative = TRUE)
+  d <- p$data[p$data$panel == levels(p$data$panel)[1], ]
+  low <- d$value[d$time < 2003]
+  high <- d$value[d$time >= 2003]
+  # Scaled by the panel's mean: the blocks keep their ratio (3), instead of
+  # both being 1 as when each block is scaled by its own mean.
+  expect_equal(mean(high) / mean(low), 3)
+  expect_equal(mean(d$value), 1)
+  expect_false(isTRUE(all.equal(mean(low), 1)))
+})
+
+test_that("catch in numbers is labelled with the count unit, and biomass with the mass unit (R1)", {
+  m <- plots_model(two_series, catch_unit = "1000s")
+  expect_equal(levels(suppressMessages(plot_catch(m))$data$fishery)[1], "longline (1000s of fish)")
+  mn <- m
+  mn$configuration$setup$count_units <- "n"
+  expect_equal(levels(suppressMessages(plot_catch(mn))$data$fishery)[1], "longline (numbers)")
+  # Absolute spawning output takes the biomass unit; `units` still overrides it,
+  # and 0.2.0 models keep "model units".
+  expect_equal(plot_biomass_spawning(m, relative = FALSE)$labels$y, "Spawning output (t)")
+  expect_equal(plot_biomass_spawning(m, relative = FALSE, units = "eggs")$labels$y, "Spawning output (eggs)")
+  inputs <- opaka_quickstart_inputs()
+  x0 <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  expect_equal(plot_biomass_spawning(x0, relative = FALSE)$labels$y, "Spawning output (model units)")
 })

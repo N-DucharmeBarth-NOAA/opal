@@ -86,7 +86,7 @@
   cal <- as.data.frame(cal[c("step", "year", "step_in_year", "t_start", "dt")])
   seasons <- if (is.null(s$seasons)) NULL else as.data.frame(s$seasons)
   names <- as.character(s$index_names)
-  list(calendar = cal, dt = s$dt, per_year = per_year,
+  list(calendar = cal, dt = s$dt, per_year = per_year, year_start_month = s$year_start_month,
        slots = .opal_plot_slot_labels(cal, seasons), fleets = s$fleets,
        fleet_labels = s$fleet_labels, index_names = names,
        count_units = s$count_units, mass_units = s$mass_units,

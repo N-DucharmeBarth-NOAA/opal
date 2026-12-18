@@ -52,6 +52,11 @@
   if (is.null(par)) object$report() else object$report(par)
 }
 
+# The count unit as a label: "1000s of fish", or "numbers" for single fish.
+.opal_plot_count_label <- function(count_units) {
+  if (identical(count_units, "n")) "numbers" else paste(count_units, "of fish")
+}
+
 # The model's age classes: from min_age (1 when the data omit it) for n_age
 # classes; data lists that carry max_age agree.
 .opal_plot_age_classes <- function(data) {
@@ -103,7 +108,9 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   if (is.null(weight_units)) weight_units <- "weight units"
   units <- data$catch_units_f
   if (is.null(units)) units <- rep(1L, data$n_fishery)
-  unit_labels <- ifelse(units == 2L, "numbers", weight_units)
+  # Catch in numbers is in the model's count unit (1000s of fish by default).
+  count_label <- if (is.null(meta)) "numbers" else .opal_plot_count_label(meta$count_units)
+  unit_labels <- ifelse(units == 2L, count_label, weight_units)
   fisheries <- if (is.null(meta)) {
     paste0("Fishery: ", seq_len(data$n_fishery), " (", unit_labels, ")")
   } else {
@@ -170,34 +177,69 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   p + facet_wrap(season ~ fishery, scales = "free_y")
 }
 
-# The row of the first model's observations that each row of a later model
-# belongs to (so it is drawn in the same panel). Configured models match on the
-# index name and the calendar month the step starts in (not the step number:
-# models may start in other years or months). A model whose index names differ
-# (a 0.2.0 model's quarterly fisheries, as in opal_from_legacy()) matches on
-# the month alone, only when both models have one series per month. Anything
-# that cannot be matched stops with a classed error, so no row is dropped.
-.opal_plot_match_series <- function(obs, f, label) {
-  unmatched <- function(rows) {
-    what <- if (!is.null(f$series)) f$series else f$panel
-    .opal_abort("plot_series_unmatched", sprintf(
-      "Model '%s' has %d observation%s in series or steps that the first model does not have (%s), so they cannot share its panels. Put the model with the most series first, or plot the models in separate calls.",
-      label, length(rows), if (length(rows) == 1L) "" else "s",
-      .opal_enumerate(unique(what[rows]), quote = TRUE)))
+# Stops for rows that cannot be drawn in a panel, naming the model and what is
+# missing; never drops a row silently.
+.opal_plot_unmatched <- function(label, what, rows) {
+  .opal_abort("plot_series_unmatched", sprintf(
+    "Model '%s' has %d observation%s in series that no earlier model has (%s), so they cannot share panels. Put the model with the most series first, or plot the models in separate calls.",
+    label, sum(rows), if (sum(rows) == 1L) "" else "s", .opal_enumerate(unique(what), quote = TRUE)))
+}
+
+# Panels of the models of a configured list: one for each index and month of
+# the year, over the union of the models' calendar times, so each model is
+# drawn where it has values (partly overlapping years are fine). A model's
+# series must be known from an earlier model. The exception is a model whose
+# index names are all different (a 0.2.0 model's quarterly fisheries, as in
+# opal_from_legacy()): its rows take the series of the first model's
+# observations at the same month, or the first model's only series. Models
+# differ in their step lengths only by stopping earlier (plot_cpue()). The
+# observations drawn are the first model's, then those of later models at
+# times and series no earlier model has.
+.opal_plot_cpue_panels <- function(frames, labels, year_start_month) {
+  first <- frames[[1]]
+  known <- unique(first$series)
+  seen <- character()
+  for (j in seq_along(frames)) {
+    f <- frames[[j]]
+    if (j > 1L) {
+      unknown <- !(f$series %in% known)
+      if (any(unknown)) {
+        shared <- intersect(unique(f$series), known)
+        if (length(shared)) .opal_plot_unmatched(labels[j], f$series[unknown], unknown)
+        # No series in common. A model with several series that split the year
+        # between them (one for each quarter, as opal_from_legacy() writes a
+        # 0.2.0 model) takes the first model's series at the same month, or its
+        # only series. A single other series is a different index.
+        pairs <- unique(data.frame(series = f$series, moy = f$month %% 12L))
+        split_year <- length(unique(f$series)) > 1L && !anyDuplicated(pairs$moy) && !anyDuplicated(f$month)
+        if (split_year && length(known) == 1L) {
+          f$series <- known
+        } else if (split_year && !anyDuplicated(first$month) && all(f$month %in% first$month)) {
+          f$series <- first$series[match(f$month, first$month)]
+        } else {
+          .opal_plot_unmatched(labels[j], f$series, rep(TRUE, nrow(f)))
+        }
+      }
+      known <- union(known, f$series)
+    }
+    f$key <- paste(f$series, f$month %% 12L)
+    f$cell <- paste(f$series, f$month)
+    f$is_obs <- !(f$cell %in% seen)
+    seen <- union(seen, f$cell)
+    frames[[j]] <- f
   }
-  if (is.null(f$series)) {
-    k <- match(f$panel, obs$panel)
-    if (anyNA(k)) unmatched(which(is.na(k)))
-    return(k)
-  }
-  k <- match(paste(f$series, f$month), paste(obs$series, obs$month))
-  if (!anyNA(k)) return(k)
-  shared <- intersect(unique(f$series), unique(obs$series))
-  if (!length(shared) && !anyDuplicated(f$month) && !anyDuplicated(obs$month)) {
-    k <- match(f$month, obs$month)
-    if (!anyNA(k)) return(k)
-  }
-  unmatched(which(is.na(k)))
+  # Panel labels and order from the first model that has each one.
+  all <- do.call(rbind, lapply(frames, function(f) f[c("key", "series", "slot", "month")]))
+  all <- all[!duplicated(all$key), , drop = FALSE]
+  all$panel <- ifelse(is.na(all$slot), all$series, paste(all$series, all$slot, sep = " | "))
+  offset <- (all$month %% 12L - (year_start_month - 1L)) %% 12L
+  all$order <- order(order(match(all$series, known), offset))
+  lapply(frames, function(f) {
+    k <- match(f$key, all$key)
+    f$panel <- all$panel[k]
+    f$panel_order <- all$order[k]
+    f[setdiff(names(f), c("key", "cell", "slot", "series", "month"))]
+  })
 }
 
 #' Plot CPUE
@@ -213,7 +255,11 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #'   of `opal_obj`s or fits to compare (with `labels`).
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
 #' @param labels Optional labels for several models, when `data` is a list of
-#'   Opal objects: the observations are drawn once, from the first model, and
+#'   Opal objects. Panels are one for each index and month of the year over the
+#'   union of the models' calendar times, so a model is drawn where it has
+#'   values (partly overlapping years are fine); an index that no earlier model
+#'   has stops with an error, and so do models of different step lengths. The
+#'   observations are drawn once, from the first model that has them, and
 #'   each model's predicted line has its own colour (mapped by label). The
 #'   default is `"Predicted"` for one model.
 #' @param relative Show each series (index and season) relative to its own mean,
@@ -288,23 +334,27 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
       cpue$time <- meta$calendar$t_start[cpue$ts]
       # One panel for each index and season, whatever its catchability versions
       # (several engine indices of one index share it).
-      series <- meta$index_names[cpue$index]
-      step_in_year <- meta$calendar$step_in_year[cpue$ts]
-      cpue$series <- series
-      cpue$panel <- if (meta$per_year > 1L) paste(series, meta$slots[step_in_year], sep = " | ") else series
+      cpue$series <- meta$index_names[cpue$index]
+      cpue$slot <- if (meta$per_year > 1L) meta$slots[meta$calendar$step_in_year[cpue$ts]] else NA_character_
       cpue$month <- as.integer(round(cpue$time * 12))
-      cpue$panel_order <- order(order(match(series, unique(meta$index_names)), step_in_year))
     }
     cpue$pred <- report$cpue_pred
     cpue$sigma <- report$cpue_sigma
     cpue$Model <- labels[j]
     as.data.frame(cpue)
   })
-  obs <- frames[[1]]
-  for (j in seq_along(frames)[-1L]) {
-    k <- .opal_plot_match_series(obs, frames[[j]], labels[j])
-    frames[[j]]$panel <- obs$panel[k]
-    frames[[j]]$panel_order <- obs$panel_order[k]
+  if (is.null(metas[[1]])) {
+    # 0.2.0 models: the engine's numbers name the panels, which the first model's
+    # observations define.
+    obs <- frames[[1]]
+    for (j in seq_along(frames)[-1L]) {
+      k <- match(frames[[j]]$panel, obs$panel)
+      if (anyNA(k)) .opal_plot_unmatched(labels[j], frames[[j]]$panel[is.na(k)], is.na(k))
+      frames[[j]]$panel_order <- obs$panel_order[k]
+    }
+    frames <- lapply(frames, function(f) { f$is_obs <- f$Model == labels[1]; f })
+  } else {
+    frames <- .opal_plot_cpue_panels(frames, labels, metas[[1]]$year_start_month)
   }
   # Relative to each model's own mean of the series (index and season): the
   # index is multiplicative, so 1 is the average, and series fitted in other
@@ -316,10 +366,10 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
       f$pred <- f$pred / m
       f
     })
-    obs <- frames[[1]]
   }
   df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
-  levels <- unique(obs$panel[order(obs$panel_order)])
+  obs <- df[df$is_obs, , drop = FALSE]
+  levels <- unique(df$panel[order(df$panel_order)])
   df$panel <- factor(df$panel, levels = levels)
   obs$panel <- factor(obs$panel, levels = levels)
   df <- df[order(df$Model, df$panel, df$time), , drop = FALSE]
@@ -363,7 +413,9 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 #' @param colours Optional named vector of colours, labels to colours (see
 #'   [plot_cpue()]), to keep each model's colour when plotting a subset.
 #' @param units Label for absolute spawning output. Fecundity-based spawning
-#'   output is not necessarily biomass; defaults to `"model units"`.
+#'   output is not necessarily biomass; defaults to `"model units"`, or, for
+#'   configured models that share one, the biomass unit of their mass and count
+#'   units (e.g. `"t"`).
 #' @param scale Positive divisor for absolute spawning output, default one.
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
@@ -417,6 +469,12 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
     ylab <- "Relative spawning output"
   } else {
     df <- df %>% mutate(value = .data$value / scale)
+    # Configured models share a biomass unit (mass x count units), when it is
+    # the same for all of them; otherwise, and for 0.2.0 models, "model units".
+    if (missing(units) && !any(vapply(metas, is.null, logical(1)))) {
+      names <- unique(vapply(metas, function(m) .opal_biomass_unit_name(m$mass_units, m$count_units), character(1)))
+      if (length(names) == 1L) units <- names
+    }
     ylab <- paste0("Spawning output (", units,
                    if (scale != 1) paste0(" / ", format(scale, scientific = FALSE)), ")")
   }

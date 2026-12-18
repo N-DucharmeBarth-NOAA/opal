@@ -24,7 +24,9 @@ plot_biomass_spawning(
 \item{labels}{Optional labels for the model runs. Colours are mapped by label, so the same \code{labels} give a model the same colour in \code{\link[=plot_recruitment]{plot_recruitment()}} and \code{\link[=plot_cpue]{plot_cpue()}}.}
 
 \item{units}{Label for absolute spawning output. Fecundity-based spawning
-output is not necessarily biomass; defaults to \code{"model units"}.}
+output is not necessarily biomass; defaults to \code{"model units"}, or, for
+configured models that share one, the biomass unit of their mass and count
+units (e.g. \code{"t"}).}
 
 \item{scale}{Positive divisor for absolute spawning output, default one.}
 
