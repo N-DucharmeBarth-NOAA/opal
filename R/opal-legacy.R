@@ -1302,24 +1302,26 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     hi <- .opal_parameter_to_engine(r$upper, spec$parameter, dt)
     act <- if (is.null(map[[name]])) seq_len(n) else
       match(levels(map[[name]]), as.character(map[[name]]))
-    if (!any(r$random)) {
-      lower[[name]] <- lo[act]
-      upper[[name]] <- hi[act]
-    } else if (any(lo != spec$engine_lower | hi != spec$engine_upper)) {
-      .opal_inform("setup_legacy_random_bounds", sprintf(
-        "Bounds of '%s' are not used: it is a random effect, and the engine bounds fixed effects only.",
+    # A random flag on a fixed row is ignored when estimated rows exist (#338);
+    # a parameter fixed throughout and flagged random still goes to `random`.
+    # Decided once, before the bounds: a fixed-effect parameter keeps its bounds.
+    flagged <- r$random[r$estimate]
+    if (any(r$random) && length(flagged) && any(flagged) && !all(flagged)) {
+      .opal_abort("stage_random_effects", sprintf(
+        "Random effects on some elements of '%s' only are not available on this engine (not scheduled; 0.2.0 integrates out whole parameters); the configuration is kept.",
         spec$parameter))
     }
-    if (any(r$random)) {
-      # A flag on a fixed row is ignored when estimated rows exist (#338); a
-      # parameter fixed throughout and flagged random still goes to `random`.
-      flagged <- r$random[r$estimate]
-      if (length(flagged) && any(flagged) && !all(flagged)) {
-        .opal_abort("stage_random_effects", sprintf(
-          "Random effects on some elements of '%s' only are not available on this engine (not scheduled; 0.2.0 integrates out whole parameters); the configuration is kept.",
+    is_random <- any(r$random) && (!length(flagged) || any(flagged))
+    if (!is_random) {
+      lower[[name]] <- lo[act]
+      upper[[name]] <- hi[act]
+    } else {
+      if (any(lo != spec$engine_lower | hi != spec$engine_upper)) {
+        .opal_inform("setup_legacy_random_bounds", sprintf(
+          "Bounds of '%s' are not used: it is a random effect, and the engine bounds fixed effects only.",
           spec$parameter))
       }
-      if (!length(flagged) || any(flagged)) random <- c(random, name)
+      random <- c(random, name)
     }
     if (any(!is.na(r$phase) & r$phase > 1L)) {
       ph <- ifelse(!r$estimate, NA_integer_, ifelse(is.na(r$phase), 1L, r$phase))

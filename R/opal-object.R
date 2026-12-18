@@ -358,8 +358,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' value for all; any other length is an error of class `opal_obj_index_q_length`.
 #' Observed catch that is NA, NaN or infinite is an error of class
 #' `opal_data_catch_invalid`. A `bounds` that does not match the estimated
-#' parameters is an error of class `opal_bounds_layout`, raised when the object
-#' is built ([opal_build()]).
+#' parameters (its length, or the order of its names) is an error of class
+#' `opal_bounds_layout`, raised when the object is built ([opal_build()]), not
+#' by `opal_obj()` or `opal_update()`.
 #'
 #' `phases` says in which estimation phases each element the map estimates is
 #' free, in one of two forms:
@@ -806,8 +807,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' [project_selectivity()] (it uses selectivity only) and
 #' `opal_update(priors = , lambdas = )` do not check it, so the stored object
 #' can still be inspected. A supplied `bounds` whose length is not the number of
-#' estimated parameters is an error of class `opal_bounds_layout`, raised when
-#' the object is built.
+#' estimated parameters, or whose names (`lower` or `upper`) are in another
+#' order, is an error of class `opal_bounds_layout`, raised when the object is
+#' built.
 #' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples
@@ -818,8 +820,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' @export
 opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 
-# `catch = FALSE` skips the catch check: the plots show a stored object and
-# are inspection, like opal_report() (#338).
+# `catch = FALSE` lets a stored -Inf catch through (the plots show a stored
+# object and are inspection, like opal_report()); NA, NaN and +Inf can never
+# be evaluated and are still refused (#338).
 .opal_build <- function(x, silent = TRUE, catch = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
@@ -827,7 +830,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   .opal_cache_limit()
   # A stored object can hold -Inf catch (an earlier version built it): every
   # path that evaluates the model with the stored data rejects it (#338).
-  if (catch) .opal_validate_catch_observations(x$data, "object")
+  .opal_validate_catch_observations(x$data, "object", minus_inf = catch)
   if (!is.null(x$build)) {
     # An object checked in this session (an unfitted start, or a fit attached
     # or verified) is not checked again, even if its runtime has left the
@@ -839,7 +842,8 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     if (is.null(x$configuration$model)) {
       stop("Supply parameters or an explicit bundled `model` configuration.", call. = FALSE)
     }
-    x$parameters <- get_parameters(data = x$data, model = x$configuration$model)
+    x$parameters <- .opal_size_default_index_q(
+      x$data, get_parameters(data = x$data, model = x$configuration$model))
     x$configuration$origins$parameters <- "default"
   }
   # The bundled WCPO bigeye model (`model = "baseline"`) is its SC22
@@ -881,30 +885,57 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   x
 }
 
+# The engine's index count (get_cpue_like(), R/lambdas.R): `n_index` (1 when
+# absent), or the largest CPUE index when that is higher. A `n_index` that is
+# not a single finite number is left to get_lambdas(), which rejects it: NA.
+.opal_index_count <- function(data) {
+  n <- data$n_index
+  if (!is.null(n) && !(is.numeric(n) && length(n) == 1L && is.finite(n))) return(NA_integer_)
+  index <- if (is.data.frame(data$cpue_data) && "index" %in% names(data$cpue_data)) {
+    data$cpue_data$index
+  } else numeric()
+  index <- index[is.finite(index) & index == floor(index) & index >= 1L]
+  as.integer(max(c(n, index, 1L)))
+}
+
 # `parameters$log_cpue_q` has one value per index (a single value is recycled
 # by the likelihood): any other length would end in "Initial objective or
-# gradient is not finite" (#338). The count is the engine's: `n_index`, or the
-# largest CPUE index when that is higher (get_cpue_like(), R/lambdas.R), so a
-# list whose `n_index` is advisory and lower still builds.
+# gradient is not finite", or in values the model never uses (#338). The
+# count is the engine's, so a list whose `n_index` is advisory and lower still
+# builds.
 .opal_validate_index_q_length <- function(data, parameters) {
   q <- parameters$log_cpue_q
   if (is.null(q)) return(invisible(NULL))
+  count <- .opal_index_count(data)
+  if (is.na(count) || length(q) %in% c(1L, count)) return(invisible(NULL))
   n <- data$n_index
-  n <- if (is.numeric(n) && length(n) == 1L && is.finite(n)) as.integer(n) else NA_integer_
   index <- if (is.data.frame(data$cpue_data) && "index" %in% names(data$cpue_data)) {
     data$cpue_data$index
   } else numeric()
   index <- index[is.finite(index) & index == floor(index) & index >= 1L]
   highest <- if (length(index)) as.integer(max(index)) else NA_integer_
-  count <- suppressWarnings(max(c(n, highest), na.rm = TRUE))
-  if (!is.finite(count) || count < 1L || length(q) %in% c(1L, count)) return(invisible(NULL))
-  detail <- if (!is.na(highest) && highest > max(c(n, 0L), na.rm = TRUE)) {
-    sprintf("the model has %d indices (`data$n_index` is %s, and the CPUE data go up to index %d)",
-            count, if (is.na(n)) "not set" else n, highest)
+  detail <- if (!is.na(highest) && !is.null(n) && highest > n) {
+    sprintf("the model has %d %s (`data$n_index` is %s, and the CPUE data go up to index %d)",
+            count, if (count == 1L) "index" else "indices",
+            if (is.null(n)) "not set" else n, highest)
+  } else if (is.null(n)) {
+    sprintf("the model has %d %s (`data$n_index` is not set)", count,
+            if (count == 1L) "index" else "indices")
   } else sprintf("`data$n_index` is %d", count)
   .opal_abort("obj_index_q_length", sprintf(
     "`parameters$log_cpue_q` has length %d but %s; give one value per index (or a single value for all).",
     length(q), detail))
+}
+
+# Default parameters (resolved at build from a bundled model or the data) are
+# sized to the data: `log_cpue_q` to the engine's index count, recycling its
+# first value, so an index count that changed leaves no unused values (#338).
+.opal_size_default_index_q <- function(data, parameters) {
+  q <- parameters$log_cpue_q
+  count <- .opal_index_count(data)
+  if (is.null(q) || !length(q) || is.na(count) || length(q) == count) return(parameters)
+  parameters$log_cpue_q <- rep(q[[1L]], count)
+  parameters
 }
 
 #' @rdname opal_build

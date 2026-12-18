@@ -194,8 +194,9 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
            " from `makeadfun_args`, and rebuild it with opal_obj()",
            if (length(inert)) paste0(vapply(inert, function(i) {
              target <- unique(resolved[unsupported][startsWith(resolved[unsupported], resolved[[i]])])
-             sprintf(" (`%s` matched no argument of MakeADFun(), so it is inert now, but it would match %s once that is dropped; it is dropped too)",
-                     supplied[[i]], paste0("`", target, "`", collapse = ", "))
+             sprintf(" (`%s` matched no argument of MakeADFun(), so it is inert now, but it would match %s once %s dropped; it is dropped too)",
+                     supplied[[i]], paste0("`", target, "`", collapse = ", "),
+                     if (length(target) > 1L) "those are" else "that is")
            }, character(1)), collapse = ""),
            if (length(again)) paste0(vapply(again, function(i) {
              first <- setdiff(which(resolved == resolved[[i]]), c(drop, again))[[1L]]

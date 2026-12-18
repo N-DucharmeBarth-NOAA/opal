@@ -8,29 +8,37 @@ index_cases <- function() {
   list(opakapaka = list(data = inputs$data, parameters = inputs$parameters, map = inputs$map),
        io_yft = list(data = io_yft_data, parameters = io_yft_parameters, map = io_yft_map),
        opal_baseline = list(data = opal_baseline_data, parameters = opal_baseline_parameters,
-                            map = opal_baseline_map))
+                            map = opal_baseline_map),
+       wcpo_bet = list(data = wcpo_bet_data, parameters = wcpo_bet_parameters,
+                       map = get_map(wcpo_bet_parameters)))
 }
 
 test_that("C: log_cpue_q of the wrong length is a classed error on every bundled model", {
   for (name in names(index_cases())) {
     case <- index_cases()[[name]]
-    n <- case$data$n_index
+    n <- opal:::.opal_index_count(case$data)
     expect_gte(n, 1L)
     p <- case$parameters
     for (k in setdiff(c(0L, 2L, 3L, n + 1L, 2L * n), c(1L, n))) {
       p$log_cpue_q <- rep(-4, k)
-      err <- tryCatch(opal_obj(case$data, p, case$map), error = identity)
+      err <- tryCatch(suppressMessages(suppressWarnings(opal_obj(case$data, p, case$map))),
+                      error = identity)
       expect_s3_class(err, "opal_obj_index_q_length")
+      # wcpo_bet's data list has no n_index: the engine counts one index per CPUE index.
       expect_match(conditionMessage(err),
-                   sprintf("`parameters$log_cpue_q` has length %d but `data$n_index` is %d", k, n),
+                   if (is.null(case$data$n_index)) {
+                     sprintf("`parameters$log_cpue_q` has length %d but the model has %d", k, n)
+                   } else {
+                     sprintf("`parameters$log_cpue_q` has length %d but `data$n_index` is %d", k, n)
+                   },
                    fixed = TRUE, info = paste(name, k))
       expect_match(conditionMessage(err), "give one value per index", fixed = TRUE)
     }
     # The right length is accepted, and so is a single value (recycled).
     p$log_cpue_q <- rep(-4, n)
-    expect_s3_class(opal_obj(case$data, p, case$map), "opal_obj")
+    expect_s3_class(suppressMessages(suppressWarnings(opal_obj(case$data, p, case$map))), "opal_obj")
     p$log_cpue_q <- -4
-    err <- tryCatch(opal_obj(case$data, p), error = identity)
+    err <- tryCatch(suppressMessages(suppressWarnings(opal_obj(case$data, p))), error = identity)
     expect_false(inherits(err, "opal_obj_index_q_length"), info = name)
   }
 })

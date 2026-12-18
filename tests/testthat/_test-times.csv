@@ -9,7 +9,7 @@
 "test-benchmark-models.R",0.85,0.82,190
 "test-biological-validation.R",1.27,1.26,19
 "test-blas-check.R",0.96,0.94,32
-"test-cleanup-338.R",1.85,1.78,9
+"test-cleanup-338.R",8.93,8.83,82
 "test-composition-schemes-prep.R",0.61,0.57,167
 "test-composition-schemes-reporting.R",3.73,3.71,176
 "test-config-biology.R",36.59,36.52,232
@@ -80,11 +80,11 @@
 "test-selectivity.R",0.13,0.1,29
 "test-selftest-opaka.R",0.01,0.01,2
 "test-sex-ratio.R",2,1.99,6
-"test-spec-338-catch.R",6.19,6.11,137
-"test-spec-338-docs.R",3.29,3.24,26
-"test-spec-338-errors.R",10.67,10.61,151
-"test-spec-338-makeadfun-args.R",0.9,0.84,60
-"test-spec-338-rename.R",4.41,4.35,96
+"test-spec-338-catch.R",3.91,3.84,137
+"test-spec-338-docs.R",3.21,3.17,26
+"test-spec-338-errors.R",10.48,10.42,163
+"test-spec-338-makeadfun-args.R",0.83,0.76,60
+"test-spec-338-rename.R",4.11,4.05,97
 "test-string-options.R",23.76,23.73,145
 "test-test-times-report.R",3.62,3.59,61
 "test-utils.R",0.07,0.06,13

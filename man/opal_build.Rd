@@ -44,8 +44,9 @@ So do the functions that build: \code{\link[=opal_fit]{opal_fit()}}, \code{\link
 \code{\link[=project_selectivity]{project_selectivity()}} (it uses selectivity only) and
 \code{opal_update(priors = , lambdas = )} do not check it, so the stored object
 can still be inspected. A supplied \code{bounds} whose length is not the number of
-estimated parameters is an error of class \code{opal_bounds_layout}, raised when
-the object is built.
+estimated parameters, or whose names (\code{lower} or \code{upper}) are in another
+order, is an error of class \code{opal_bounds_layout}, raised when the object is
+built.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

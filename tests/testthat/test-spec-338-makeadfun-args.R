@@ -14,7 +14,6 @@ test_that("A2: the printed snippet runs for both duplicate-abbreviation reproduc
   x <- small_opal_object()
   file <- tempfile(fileext = ".rds")
   on.exit(unlink(file), add = TRUE)
-  formal <- names(formals(RTMB::MakeADFun))
   for (args in list(list(p = NULL, prof = "log_B0"),
                     list(r = TRUE, ri = FALSE, intern = TRUE))) {
     spec338_write_args(x, args, file)

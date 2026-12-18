@@ -663,7 +663,7 @@ test_that("random effects on some elements of a 0.2.0 parameter are rejected", {
   expect_identical(suppressMessages(.opal_adapter(cfg))$random, "rdev_y")
 })
 
-test_that("a random flag on a fixed row only is ignored (#242 review 3, N3)", {
+test_that("a random flag on a fixed row only is ignored, and the bounds stay (#242 review 3, N3; Gemini B1)", {
   cfg <- legacy_config("opakapaka")
   rd <- which(cfg$parameters$parameter == "recruitment_deviation")
   expect_true(all(cfg$parameters$estimate[rd]))
@@ -671,6 +671,17 @@ test_that("a random flag on a fixed row only is ignored (#242 review 3, N3)", {
   cfg$parameters$random[rd[1]] <- TRUE
   out <- suppressMessages(suppressWarnings(.opal_adapter(cfg)))
   expect_false("rdev_y" %in% out$random)
+  # A non-default bound makes the adapter return bounds: they cover every
+  # fixed-effect element, rdev_y included, and the model builds.
+  b0 <- which(cfg$parameters$parameter == "B0")
+  cfg$parameters$lower[b0[1]] <- cfg$parameters$lower[b0[1]] + 0.5
+  out <- suppressMessages(suppressWarnings(.opal_adapter(cfg)))
+  expect_false("rdev_y" %in% out$random)
+  expect_false(is.null(out$bounds))
+  built <- suppressMessages(suppressWarnings(opal_build(opal_obj(
+    out$data, out$parameters, out$map, out$random, out$bounds))))
+  expect_s3_class(built, "opal_obj")
+  expect_gt(length(built$bounds$lower), 100L)
 })
 
 test_that("parameter_values(phase = ) says when the phases table replaces it", {

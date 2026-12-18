@@ -928,7 +928,9 @@ test_that("a baseline update by a subset of cases keeps the top-level metadata",
   Sys.setenv(OPAL_BENCHMARK_FULL_FITS = "true")
   expect_setequal(benchmark_full_case_set(), benchmark_case_names())
   # A first run has no history; a baseline without one starts it from itself.
-  expect_identical(benchmark_updated_metadata(NULL, run, TRUE), run)
+  first <- benchmark_updated_metadata(NULL, run, TRUE)
+  expect_identical(first[setdiff(names(first), "measurement_runs")], run)
+  expect_identical(first$measurement_runs, list(run))
   fresh <- benchmark_updated_metadata(list(git_sha = "full"), run, TRUE)
   expect_identical(vapply(fresh$measurement_runs, `[[`, "", "git_sha"), c("full", "subset"))
 })

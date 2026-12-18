@@ -938,7 +938,12 @@ benchmark_merge_instructions <- function(results, metadata, instructions, source
 # it describes the rows the run did not measure, and is recorded only under
 # `measurement_runs`, with the cases it measured (as #321 did by hand, 0c32ea4).
 benchmark_updated_metadata <- function(previous, run, subset) {
-  if (is.null(previous)) return(run)
+  if (is.null(previous)) {
+    # A first run starts its own history and names its CPU, as a later update does.
+    run$measurement_runs <- list(run)
+    if (length(run$cpu) && !all(is.na(run$cpu))) run$cpu_models <- unique(run$cpu[!is.na(run$cpu)])
+    return(run)
+  }
   history <- previous$measurement_runs
   if (is.null(history)) history <- list(previous)
   top <- if (subset) previous else run

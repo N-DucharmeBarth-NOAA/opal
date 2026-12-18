@@ -223,7 +223,9 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 # How to correct a cell, by what holds it: "none" (data given to opal_obj() or
 # opal_update(): give them again), "object" (an opal_obj, built or stored:
 # opal_update(x, data = )) or "fit" (a legacy opal_fit, which opal_update()
-# does not take: edit it, save it to refresh its identity, read it back).
+# does not take, and whose estimates belong to the invalid catch: correct the
+# cells, rebuild unfitted with opal_obj(), refit; "fit_file" when `x` is what
+# opal_read(file) found).
 .opal_catch_remedies <- c(
   none = "",
   object = "for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`",
@@ -231,13 +233,15 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
                "set the cells in `x$data$catch_obs_ysf`, rebuild the model unfitted, e.g. `obj <- ",
                "opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, ",
                "control = x$control, makeadfun_args = x$makeadfun_args, ",
-               "metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj)"),
+               "metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj) (x$parameters are ",
+               "the estimates under the invalid catch; use your own starting parameters if you prefer)"),
   # The same, when opal_read(file) found the fit: `x` is what readRDS() gives.
   fit_file = paste0("for a legacy fit, where `x` is `readRDS(file)`, ", "whose estimates belong to the invalid catch and cannot be kept, ",
                "set the cells in `x$data$catch_obs_ysf`, rebuild the model unfitted, e.g. `obj <- ",
                "opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, ",
                "control = x$control, makeadfun_args = x$makeadfun_args, ",
-               "metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj)"))
+               "metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj) (x$parameters are ",
+               "the estimates under the invalid catch; use your own starting parameters if you prefer)"))
 .opal_catch_remedy_text <- function(remedy) {
   text <- .opal_catch_remedies[[match.arg(remedy, names(.opal_catch_remedies))]]
   if (nzchar(text)) paste0(" (", text, ")") else ""
@@ -248,9 +252,12 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 # profiled or read back with `rebuild = TRUE` (a stored 0.2.x object can hold
 # -Inf): the engine would fail later with a bare message or, for -Inf, fit a
 # different model.
-.opal_validate_catch_observations <- function(data, remedy = "none") {
+.opal_validate_catch_observations <- function(data, remedy = "none", minus_inf = TRUE) {
   issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
+  # Inspection (the plots) accepts -Inf, which the model evaluates, as no catch
+  # for the whole fleet; NA, NaN and +Inf can never be evaluated (#338).
+  if (!minus_inf) d <- d[!(d$value %in% -Inf), , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
   groups <- .opal_catch_nonfinite_groups(d)
   detail <- vapply(groups, function(g) paste0(nrow(g$cells), " ",

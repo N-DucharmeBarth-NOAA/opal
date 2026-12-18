@@ -84,8 +84,9 @@ change configuration rather than assigning directly to scientific fields.
 value for all; any other length is an error of class \code{opal_obj_index_q_length}.
 Observed catch that is NA, NaN or infinite is an error of class
 \code{opal_data_catch_invalid}. A \code{bounds} that does not match the estimated
-parameters is an error of class \code{opal_bounds_layout}, raised when the object
-is built (\code{\link[=opal_build]{opal_build()}}).
+parameters (its length, or the order of its names) is an error of class
+\code{opal_bounds_layout}, raised when the object is built (\code{\link[=opal_build]{opal_build()}}), not
+by \code{opal_obj()} or \code{opal_update()}.
 
 \code{phases} says in which estimation phases each element the map estimates is
 free, in one of two forms:

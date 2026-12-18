@@ -23,6 +23,8 @@ if (file.exists(path)) {
   retained <- previous$results[!key(previous$results) %in% key(results), ]
   results <- rbind(retained, results)
 }
+# `cpu_models` lists the CPUs of the runs behind the baseline; after repeated subset
+# runs it is an upper bound (a CPU of a replaced case may stay listed).
 metadata <- benchmark_updated_metadata(if (is.null(previous)) NULL else previous$metadata,
                                        metadata, subset)
 instructions_path <- if (length(args) > 1L) args[[2L]] else

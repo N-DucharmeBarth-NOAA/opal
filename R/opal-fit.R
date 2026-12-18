@@ -138,8 +138,9 @@
       length(upper) != length(opt_par)) {
     expected <- .opal_expand_parameter_names(names(opt_par))
     .opal_abort("bounds_layout", sprintf(
-      "The `bounds` have %d lower and %d upper values but the model has %d estimated parameters (%s). Give bounds for exactly these parameters, in this order (see get_bounds()); a random-effect block is not one of them.",
-      length(lower), length(upper), length(opt_par), .opal_enumerate(expected)))
+      "The `bounds` have %d lower and %d upper values but the model has %d estimated parameters%s. Give bounds for exactly these parameters, in this order (see get_bounds()); a random-effect block is not one of them.",
+      length(lower), length(upper), length(opt_par),
+      if (length(expected)) paste0(" (", .opal_enumerate(expected), ")") else ""))
   }
   if (anyNA(lower) || anyNA(upper) || any(lower > upper)) {
     stop("Stored bounds are invalid.", call. = FALSE)
@@ -152,9 +153,11 @@
   if (is.null(supplied_names) && !is.null(names(bounds$lower))) {
     supplied_names <- names(bounds$lower)
   }
-  if (!is.null(supplied_names) &&
-      !identical(as.character(supplied_names), raw_names) &&
-      !identical(as.character(supplied_names), active_names)) {
+  # The names of `upper` are checked as well as those of `lower`: reversed
+  # upper bounds would otherwise be relabelled silently (#338).
+  misordered <- function(nm) !is.null(nm) && !identical(as.character(nm), raw_names) &&
+    !identical(as.character(nm), active_names)
+  if (misordered(supplied_names) || misordered(names(bounds$upper))) {
     .opal_abort("bounds_layout", paste0(
       "The `bounds` are not ordered like the estimated parameters (",
       .opal_enumerate(active_names), "). Give them in this order (see get_bounds())."))
@@ -1542,6 +1545,16 @@ print.opal_mcmc <- function(x, ...) {
            remedy(supplied, resolved, unsupported)
          },
          call. = FALSE)
+  }
+  # Two entries naming one supported argument (r and ri: ridge.correct) fail
+  # inside MakeADFun() at build: refused here, with the names (#338).
+  formal <- .opal_makeadfun_formals()
+  twice <- unique(resolved[duplicated(resolved) & resolved %in% formal])
+  if (length(twice)) {
+    stop("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+         " more than once (",
+         paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+         "); give each argument once, by its full name.", call. = FALSE)
   }
   invisible(makeadfun_args)
 }
