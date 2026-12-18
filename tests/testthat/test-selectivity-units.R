@@ -221,11 +221,11 @@ test_that("opal_estimates() errors when the age classes differ from the fit's (N
   ctx <- list(fleets = "a", sel_quantity = "selectivity_age", sel_form = "logistic", n_age = 10L,
               min_age = 1L)
   data <- list(n_fishery = 1L, sel_type_f = "logistic", sel_basis_f = 2L, n_age = 10L,
-               age_a = 1:10)
+               min_age = 1L)
   fit <- list(data = data)
   expect_no_error(.opal_estimates_check(list(), ctx, fit))
   # The same number of classes, starting one class later.
-  fit$data$age_a <- 2:11
+  fit$data$min_age <- 2L
   expect_error(.opal_estimates_check(list(), ctx, fit), class = "opal_estimates_config",
                regexp = "age classes")
 })
