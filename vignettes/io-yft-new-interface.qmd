@@ -460,6 +460,15 @@ The recruitment of the three models, with the same labels and so the same colour
 plot_recruitment(models, labels = labels)
 ```
 
+The CPUE of the three models, on the observations of the first: each model is a
+coloured line with the same label and colour as above, and the observations are
+grey.
+
+```{r}
+#| label: r-cpue
+plot_cpue(models, labels = labels)
+```
+
 The two are close but not the same model, deliberately:
 
 * The default priors are centred on the data-derived starting values; opal

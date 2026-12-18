@@ -95,9 +95,18 @@ test_that("models keep their label and colour across plots, whatever the order",
   expect_equal(levels(cp$data$Model), labels)
   expect_equal(line_colours(b, 1), expected)
   expect_equal(line_colours(r, 2), expected)
-  # The CPUE lines are the third layer; its groups run over model and panel.
+  # plot_cpue() and plot_recruitment() map the same labels to the same colours,
+  # and the legend names the models.
   d <- ggplot2::ggplot_build(cp)$data[[3]]
   expect_setequal(unique(d$colour), unname(expected))
+  one <- function(p, layer) unique(ggplot2::ggplot_build(p)$data[[layer]]$colour)
+  for (lab in labels) {
+    expect_equal(one(plot_cpue(list(x), labels = lab), 3), one(plot_recruitment(list(x), labels = lab), 2))
+  }
+  expect_equal(one(plot_cpue(models[1:2], labels = labels[1:2]), 3)[1:2], unname(expected[1:2]))
+  # The recruitment mean is a dotted line in the model's colour.
+  expect_equal(unique(ggplot2::ggplot_build(r)$data[[1]]$linetype), "dotted")
+  expect_equal(unique(ggplot2::ggplot_build(r)$data[[2]]$linetype), 1)
   # The same label gives the same colour whatever the order it is drawn in.
   b2 <- plot_biomass_spawning(models[3:1], labels = labels[3:1])
   expect_equal(line_colours(b2, 1, labels[3:1])[["Third"]], .opal_label_colours(labels[3:1])[["Third"]])

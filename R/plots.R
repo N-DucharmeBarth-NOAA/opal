@@ -193,6 +193,9 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
       index <- meta$indices$label[cpue$index]
       step_in_year <- meta$calendar$step_in_year[cpue$ts]
       cpue$panel <- if (meta$per_year > 1L) paste(index, meta$slots[step_in_year], sep = " | ") else index
+      # Models that split an index differently still share panels: the base
+      # index and the step in the year identify one.
+      cpue$key <- paste(meta$indices$index[cpue$index], step_in_year)
       cpue$panel_order <- order(order(cpue$index, step_in_year))
     }
     cpue$pred <- report$cpue_pred
@@ -201,6 +204,12 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
     as.data.frame(cpue)
   })
   obs <- frames[[1]]
+  if (!is.null(obs$key)) {
+    for (j in seq_along(frames)[-1L]) {
+      frames[[j]]$panel <- obs$panel[match(frames[[j]]$key, obs$key)]
+      frames[[j]]$panel_order <- obs$panel_order[match(frames[[j]]$key, obs$key)]
+    }
+  }
   df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
   levels <- unique(obs$panel[order(obs$panel_order)])
   df$panel <- factor(df$panel, levels = levels)
@@ -465,7 +474,7 @@ plot_recruitment <- function(data, object = NULL, labels = NULL) {
   df$Model <- factor(df$Model, levels = labels)
 
   p <- ggplot(df, aes(x = .data$year, y = .data$value / 1e6, colour = .data$Model)) +
-    geom_hline(aes(yintercept = .data$R0 / 1e6, colour = .data$Model), linetype = "dashed") +
+    geom_hline(aes(yintercept = .data$R0 / 1e6, colour = .data$Model), linetype = "dotted") +
     geom_line() +
     .opal_scale_colour_labels(labels) +
     labs(x = "Year", y = "Recruitment (millions)") +
