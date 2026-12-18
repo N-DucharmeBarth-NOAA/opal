@@ -1097,7 +1097,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
                                          rep(1, length(missing)), ctx$dt, target = missing,
                                          origin = "preset"))
   }
-  # Initial F: a fleet without catch needs no row (the verb writes the
+  # Initial F: a fleet with no catch rows needs no row (the verb writes the
   # fisheries'); the engine's own value (1e-8, fixed) fills it. A fleet with
   # catch and no row stays missing and is reported.
   has <- pt$parameter == "initial_f"
@@ -1127,6 +1127,39 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   k <- match(name, shape$attributes$names)
   if (is.na(k)) return(NULL)
   as.integer(shape$children[[k]]$length)
+}
+
+# init_from()'s size check (legacy_shape): every element of `values` with
+# another size than the configuration's, in one error.
+.opal_legacy_check_shapes <- function(values, ctx) {
+  noun <- function(name) {
+    switch(name,
+           log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = "index series",
+           log_lf_tau = , log_wf_tau = , log_init_F_f = , par_sel = "fleets",
+           rdev_y = "years", init_rdev_a = "age classes", log_k_mult = "multiplier ages",
+           "values")
+  }
+  problems <- character()
+  for (name in intersect(names(values), .opal_legacy_parameter_order)) {
+    given <- values[[name]]
+    n <- length(as.vector(given))
+    expected <- .opal_legacy_size(name, ctx)
+    if (n == 1L || n == expected) next
+    problems <- c(problems, if (name == "par_sel") {
+      sprintf("`par_sel` has %s rows (fleets) x %s but the configuration needs %d rows (fleets) x 6 (%d values)",
+              if (is.null(dim(given))) sprintf("%d values, not", n) else nrow(given),
+              if (is.null(dim(given))) "6 per fleet" else ncol(given), expected %/% 6L, expected)
+    } else {
+      sprintf("`%s` has %d value%s but the configuration needs %d (%s)", name, n,
+              if (n == 1L) "" else "s", expected, noun(name))
+    })
+  }
+  if (length(problems)) {
+    .opal_abort("legacy_shape", sprintf(
+      "init_from(): %s. The fit came from a configuration of another size; rebuild it from this one, or slice the elements to it.",
+      paste(problems, collapse = "; ")))
+  }
+  invisible(NULL)
 }
 
 # The number of elements of a 0.2.0 parameter for a configuration.
@@ -1600,8 +1633,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     var_adjust[match(r$target, fleets)] <- r$var_adjust
     # One cap per component on this engine; NA (no cap) counts as a value.
     # Only the fleets fitted (use = TRUE) must agree; a disabled fleet's
-    # values are not read (all rows when no fleet is fitted).
-    fitted <- if (any(r$use)) r[r$use, , drop = FALSE] else r
+    # values are not read (with no fleet fitted the component is not read,
+    # as in opal_setup(): the first row's values stand in).
+    fitted <- if (any(r$use)) r[r$use, , drop = FALSE] else r[1L, , drop = FALSE]
     cap <- unique(fitted$n_cap)
     add <- unique(fitted$add_to_comp)
     tails <- unique(fitted$tails)
@@ -1700,25 +1734,14 @@ init_from <- function(cfg, fit) {
     .opal_abort("legacy_argument", sprintf("init_from(): unknown parameter(s) %s.",
                                            paste(unknown, collapse = ", ")))
   }
+  # An element of another size than the configuration's writes into the
+  # wrong rows: stop, listing every such element (a single value is
+  # recycled, below).
+  .opal_legacy_check_shapes(values, ctx)
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     given <- values[[name]]
     value <- as.vector(given)
-    # An element of another size than the configuration's writes into the
-    # wrong rows: stop (a single value is recycled, below).
-    expected <- .opal_legacy_size(name, ctx)
-    if (length(value) != 1L && length(value) != expected) {
-      shape <- function(n) if (name == "par_sel") sprintf("%d rows (fleets) x 6", n %/% 6L) else
-        sprintf("%d value%s", n, if (n == 1L) "" else "s")
-      got <- if (!is.null(dim(given)) && name == "par_sel") sprintf("%d rows (fleets) x %d", nrow(given), ncol(given)) else
-        shape(length(value))
-      .opal_abort("legacy_shape", sprintf(
-        "init_from(): `%s` has %s, but the configuration needs %s (%d %s). The fit came from a configuration with another set of %s; rebuild it from this one.",
-        name, got, shape(expected), expected,
-        if (name == "par_sel") "values, 6 per fleet" else "values",
-        if (name %in% c("log_cpue_q", "cpue_creep", "log_cpue_tau", "log_cpue_omega"))
-          "index series" else "fleets, ages or years"))
-    }
     # One value recycled over the indices goes to every index (the import's
     # rule).
     value <- rep_len(value, .opal_legacy_count(name, value, ctx))

@@ -598,7 +598,8 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'
 #' **One value per target.** `lambda`, `var_adjust` and `n_cap` take a single
 #' value (every target), a vector the length of `target` (in its order), or
-#' a vector named by target. A named vector sets those targets only and
+#' a vector named by target. With `target = NULL` a vector of several values
+#' must be named (the table's row order carries no meaning). A named vector sets those targets only and
 #' leaves the others as they are; its names must be in `target`, or, with
 #' `target = NULL`, may be any fleet (index series), which then gets a row
 #' when it has none. The result is the configuration the same calls for each
@@ -772,6 +773,15 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     } else if (length(x) == 1L) {
       values[[name]] <- NULL
     } else {
+      if (is.na(spec$target)) {
+        .opal_verb_value(verb, name, sprintf("one number for %s", component))
+      }
+      if (is.null(target)) {
+        .opal_verb_value(verb, name, sprintf(
+          "one number, or named by %s when `target` is NULL (rows have no order of their own); name the values (e.g. `c(%s = %s)`) or give `target`",
+          if (spec$target == "index") "index series" else "fleet",
+          targets[1], format(x[1])))
+      }
       if (length(x) != length(targets)) {
         .opal_abort("verb_value", sprintf(
           "%s(): `%s` has %d values but there %s %d target%s (%s); give one value, one per target in order, or a vector named by target.",
@@ -1130,7 +1140,9 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #'
 #' Each argument replaces all rows of its parameter: `initial_f = c(ps =
 #' 0.2)` leaves one `initial_f` row, for `ps`, and removes the other
-#' fisheries' rows (give every fishery to keep them).
+#' fisheries' rows (give every fishery to keep them). A fleet with no catch
+#' rows (an index fleet) needs no row: `opal_setup()` fills its slot with the
+#' engine's fixed 1e-8; a fishery with catch rows and no row is reported.
 #'
 #' Rows are fixed (`estimate = FALSE`, as opal 0.2.0's [get_map()]); use
 #' [parameter_values()] to estimate them. Only `"equilibrium"` runs on this

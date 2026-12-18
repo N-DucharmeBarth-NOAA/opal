@@ -58,8 +58,15 @@ test_that("weights() reports unknown names and wrong lengths", {
                class = "opal_verb_unknown_target", regexp = "'zz' is not a fleet")
   expect_error(weights(cfg, "length_composition", "ll", var_adjust = c(ps = 1)),
                class = "opal_verb_unknown_target", regexp = "not in `target`")
-  expect_error(weights(cfg, "length_composition", var_adjust = c(1, 2, 3)),
+  expect_error(weights(cfg, "length_composition", c("ll", "ps"), var_adjust = c(1, 2, 3)),
                class = "opal_verb_value", regexp = "3 values but there are 2 targets")
+  # Without `target`, several values must be named: row order means nothing.
+  expect_error(weights(cfg, "length_composition", var_adjust = c(1, 2)),
+               class = "opal_verb_value", regexp = "named by fleet when `target` is NULL")
+  expect_error(weights(cfg, "index", lambda = c(1, 2)), class = "opal_verb_value",
+               regexp = "named by index series")
+  expect_error(weights(cfg, "recruitment", lambda = c(1, 2)), class = "opal_verb_value",
+               regexp = "one number for recruitment")
   expect_error(weights(cfg, "length_composition", var_adjust = c(1, -1)),
                class = "opal_verb_value", regexp = "var_adjust")
   expect_error(weights(cfg, "length_composition", var_adjust = c(a = 1, a = 2)),
@@ -86,11 +93,17 @@ test_that("init_from() stops when an element's size does not match the configura
   # A fit of a model with one more fishery (an index series split into
   # mirrored fisheries): 4 rows of par_sel against 3 fleets.
   expect_error(init_from(cfg, list(par_sel = matrix(0.5, 4, 6))), class = "opal_legacy_shape",
-               regexp = "par_sel.*4 rows.*3 rows")
+               regexp = "par_sel` has 4 rows.*needs 3 rows")
   expect_error(init_from(cfg, list(log_init_F_f = rep(-3, 4))), class = "opal_legacy_shape",
-               regexp = "4 values.*3 values")
+               regexp = "4 values but the configuration needs 3 \\(fleets\\)")
   expect_error(init_from(cfg, list(rdev_y = rep(0, 5))), class = "opal_legacy_shape",
-               regexp = "rdev_y")
+               regexp = "rdev_y.*5 values.*needs 3 \\(years\\)")
+  # Every mismatched element is listed at once.
+  e <- expect_error(init_from(cfg, list(par_sel = matrix(0.5, 4, 6), log_init_F_f = rep(-3, 4),
+                                        log_lf_tau = rep(0, 4), rdev_y = 0)),
+                    class = "opal_legacy_shape")
+  expect_match(conditionMessage(e), "par_sel.*log_init_F_f.*log_lf_tau")
+  expect_no_match(conditionMessage(e), "rdev_y")
   # The matching sizes, and one value recycled, still work.
   expect_s3_class(init_from(cfg, list(par_sel = matrix(0.5, 3, 6), rdev_y = 0)), "opal_config")
 })
@@ -103,6 +116,11 @@ test_that("a fleet with use = FALSE need not match the fitted fleets' compositio
   both <- weights(weights(cfg, "length_composition", "ll", add_to_comp = 1e-5),
                   "length_composition", "ps", use = FALSE)
   expect_s3_class(gap_quiet(opal_setup(both)), "opal_setup")
+  # Every fleet disabled, with differing options: the component is not read,
+  # so setup and the adapter agree (no error).
+  all_off <- weights(weights(cfg, "length_composition", "ll", use = FALSE, tails = "truncate"),
+                     "length_composition", "ps", use = FALSE)
+  expect_s3_class(gap_quiet(opal_setup(all_off)), "opal_setup")
   three <- cfg
   three <- weights(three, "length_composition", "ll", n_cap = 50)
   e <- gap_setup_error(weights(three, "length_composition", "ps", n_cap = 60))
@@ -116,8 +134,25 @@ test_that("a disabled fleet's dispersion parameter is not estimated, and is agai
   theta <- function(x) x$parameters[x$parameters$parameter == "length_comp_theta", ]
   expect_true(all(theta(off)$estimate))   # the table is unchanged
   expect_identical(off$parameters, cfg$parameters)
-  expect_message(s <- suppressWarnings(opal_setup(off)), class = "opal_setup_dispersion_unused",
-                 regexp = "length_comp_theta of 'ps'")
+  seen <- character()
+  s <- withCallingHandlers(suppressWarnings(opal_setup(off)), message = function(m) {
+    if (inherits(m, "opal_setup_dispersion_unused")) seen <<- c(seen, conditionMessage(m))
+    invokeRestart("muffleMessage")
+  })
+  expect_message(suppressWarnings(opal_setup(off)), class = "opal_setup_dispersion_unused")
+  expect_length(seen, 1L)
+  expect_match(seen, "Dispersion parameter length_comp_theta of 'ps' is not estimated")
+  expect_match(seen, "the fleet are left out.*depend on it")
+  # Two fleets: plural wording, and setup_defaults counts the estimated rows only.
+  both <- weights(off, "length_composition", "ll", use = FALSE)
+  seen2 <- character()
+  s3 <- withCallingHandlers(suppressWarnings(opal_setup(both)), message = function(m) {
+    if (inherits(m, "opal_setup_dispersion_unused")) seen2 <<- c(seen2, conditionMessage(m))
+    invokeRestart("muffleMessage")
+  })
+  expect_match(seen2, "parameters .* are not estimated.*the fleets are left out.*on them")
+  expect_false(any(grepl("composition_dispersion", s3$messages$text[s3$messages$id == "setup_defaults"])))
+  expect_match(s$messages$text[s$messages$id == "setup_defaults"], "composition_dispersion 1")
   expect_identical(s$inputs$map$log_lf_tau[2], factor(NA, levels = levels(s$inputs$map$log_lf_tau)))
   expect_false(is.na(s$inputs$map$log_lf_tau[1]))
   # Back on: estimated again, no message.
@@ -139,13 +174,13 @@ test_that("initial_state(initial_f =) sets up with an index fleet and evaluates"
   expect_length(s$inputs$parameters$log_init_F_f, 3L)
   expect_true(is.na(s$inputs$map$log_init_F_f[3]))
   expect_true(is.finite(s$inputs$parameters$log_init_F_f[3]))
+  # A fishery with catch and no row is still reported.
+  partial <- initial_state(gap_config(), "equilibrium", initial_f = c(ps = 0.05))
+  expect_error(gap_quiet(opal_setup(partial)), class = "opal_setup_parameter_value",
+               regexp = "initial_f.*'ll'")
   skip_on_cran()
   x <- gap_quiet(opal_build(opal_obj(s)))
   obj <- gap_quiet(opal_rtmb(x, fresh = TRUE))
   expect_true(is.finite(obj$fn(obj$par)))
   expect_true(all(is.finite(obj$gr(obj$par))))
-  # A fishery with catch and no row is still reported.
-  partial <- initial_state(gap_config(), "equilibrium", initial_f = c(ps = 0.05))
-  expect_error(gap_quiet(opal_setup(partial)), class = "opal_setup_parameter_value",
-               regexp = "initial_f.*'ll'")
 })

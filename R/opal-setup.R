@@ -1218,10 +1218,12 @@ print.opal_setup <- function(x, ...) {
   if (!length(rows)) return(invisible(NULL))
   pt <- cfg$parameters
   items <- sprintf("%s of '%s'", pt$parameter[rows], pt$target[rows])
-  .opal_inform("setup_dispersion_unused", sprintf(
-    "Dispersion %s %s not estimated: the fleet's compositions are left out (use = FALSE), so the likelihood does not depend on %s. It is held at its start value; set use = TRUE to estimate it again.",
-    if (length(rows) == 1L) "parameter" else "parameters", .opal_enumerate(items),
-    if (length(rows) == 1L) "it" else "them"))
+  one <- length(rows) == 1L
+  .opal_inform("setup_dispersion_unused", if (one) sprintf(
+    "Dispersion parameter %s is not estimated: the compositions of the fleet are left out (use = FALSE), so the likelihood does not depend on it. It is held at its start value; set use = TRUE to estimate it again.",
+    items) else sprintf(
+    "Dispersion parameters %s are not estimated: the compositions of the fleets are left out (use = FALSE), so the likelihood does not depend on them. They are held at their start values; set use = TRUE to estimate them again.",
+    .opal_enumerate(items)))
 }
 
 # Composition bins onto the model grid (#241's rule): setup_bins errors and
@@ -1601,7 +1603,9 @@ print.opal_setup <- function(x, ...) {
 # message counting them by quantity; print() lists the origins.
 .opal_setup_message_defaults <- function(cfg, issue) {
   pt <- cfg$parameters
-  d <- pt[pt$origin %in% c("default", "data") & pt$estimate %in% TRUE, , drop = FALSE]
+  # Dispersion rows setup maps off (setup_dispersion_unused) are not estimated.
+  est <- pt$estimate %in% TRUE & !.opal_setup_unused_dispersion(cfg)
+  d <- pt[pt$origin %in% c("default", "data") & est, , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
   counts <- table(factor(d$quantity, levels = unique(d$quantity)))
   .opal_inform("setup_defaults", sprintf(

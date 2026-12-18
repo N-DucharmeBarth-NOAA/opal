@@ -102,7 +102,8 @@ as it is. Change it with \code{parameter_values(cfg, "length_comp_theta", target
 
 \strong{One value per target.} \code{lambda}, \code{var_adjust} and \code{n_cap} take a single
 value (every target), a vector the length of \code{target} (in its order), or
-a vector named by target. A named vector sets those targets only and
+a vector named by target. With \code{target = NULL} a vector of several values
+must be named (the table's row order carries no meaning). A named vector sets those targets only and
 leaves the others as they are; its names must be in \code{target}, or, with
 \code{target = NULL}, may be any fleet (index series), which then gets a row
 when it has none. The result is the configuration the same calls for each
