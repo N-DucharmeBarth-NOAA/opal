@@ -29,7 +29,9 @@ vary(cfg, quantity, target = NULL, by)
 - target:
 
   The fleet (selectivity), index series (catchability) or pool
-  (stock-recruit); `NULL` for population quantities.
+  (stock-recruit); `NULL` for population quantities. With
+  [`by_mirror()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)
+  several targets may be given: each mirrors `of`, as repeated calls do.
 
 - by:
 
@@ -142,4 +144,16 @@ cfg$version_map[cfg$version_map$quantity == "selectivity_length", ]
 #>             quantity      target step month group  version  origin
 #> 1 selectivity_length    longline   NA    NA   all longline default
 #> 2 selectivity_length purse_seine   NA    NA   all longline    user
+# Several fleets mirror one.
+dat3 <- opal_data(
+  catch = data.frame(fleet = rep(c("a", "b", "c"), each = 3), year = rep(2001:2003, 3),
+                     value = c(120, 135, 110, 50, 60, 55, 30, 20, 25), units = "t"))
+cfg3 <- opal_config(dat3, dt = 1, catch_method = "harvest_rate")
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().
+cfg3 <- vary(cfg3, "selectivity_length", c("b", "c"), by = by_mirror("a"))
+cfg3$version_map[cfg3$version_map$quantity == "selectivity_length", ]
+#>             quantity target step month group version  origin
+#> 1 selectivity_length      a   NA    NA   all       a default
+#> 2 selectivity_length      b   NA    NA   all       a    user
+#> 3 selectivity_length      c   NA    NA   all       a    user
 ```

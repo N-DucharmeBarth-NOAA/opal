@@ -88,7 +88,8 @@ per age class, and the initial depletion.</p>
 
 
 <dt id="arg-initial-f">initial_f<a class="anchor" aria-label="anchor" href="#arg-initial-f"></a></dt>
-<dd><p>Annual initial fishing mortality, <code>&gt; 0</code>: one value, one
+<dd><p>Annual initial fishing mortality, <code>&gt;= 0</code> (0: the unfished
+equilibrium; fixed, as <code><a href="opal_setup.html">opal_setup()</a></code> allows): one value, one
 per fishery (in <code>fleets</code> order), or a vector named by fishery; <code>NULL</code>
 leaves the rows unchanged.</p></dd>
 
@@ -120,7 +121,10 @@ removes them;</p></li>
 given, one row.</p></li>
 </ul></li>
 </ul><p>Each argument replaces all rows of its parameter: <code>initial_f = c(ps = 0.2)</code> leaves one <code>initial_f</code> row, for <code>ps</code>, and removes the other
-fisheries' rows (give every fishery to keep them).</p>
+fisheries' rows (give every fishery to keep them). A fleet with no
+positive catch in the model years (an index fleet) needs no row:
+<code><a href="opal_setup.html">opal_setup()</a></code> fills its slot with the engine's fixed 1e-8; a fishery with
+positive catch in the model years and no row is reported.</p>
 <p>Rows are fixed (<code>estimate = FALSE</code>, as opal 0.2.0's <code><a href="get_map.html">get_map()</a></code>); use
 <code><a href="parameter_values.html">parameter_values()</a></code> to estimate them. Only <code>"equilibrium"</code> runs on this
 version of the engine; other methods are kept and <code><a href="opal_setup.html">opal_setup()</a></code> (#243) reports

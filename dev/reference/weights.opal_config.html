@@ -117,16 +117,21 @@ components.</p></dd>
 
 
 <dt id="arg-lambda">lambda<a class="anchor" aria-label="anchor" href="#arg-lambda"></a></dt>
-<dd><p>Likelihood weight, <code>&gt;= 0</code>.</p></dd>
+<dd><p>Likelihood weight, <code>&gt;= 0</code>: one value for every target, one
+per target (in <code>target</code> order), or a vector named by target (see
+below).</p></dd>
 
 
 <dt id="arg-var-adjust">var_adjust<a class="anchor" aria-label="anchor" href="#arg-var-adjust"></a></dt>
-<dd><p>Compositions: effective sample size divisor, <code>&gt; 0</code>.</p></dd>
+<dd><p>Compositions: effective sample size divisor, <code>&gt; 0</code>; one
+value per target as for <code>lambda</code>.</p></dd>
 
 
 <dt id="arg-n-cap">n_cap<a class="anchor" aria-label="anchor" href="#arg-n-cap"></a></dt>
 <dd><p>Compositions: cap on the sample size before <code>var_adjust</code>
-(<code>NA</code> for none).</p></dd>
+(<code>NA</code> for none); one value per target as for <code>lambda</code>. On this engine
+unequal caps within a component set up only when the other fleets are
+<code>use = FALSE</code> (<code><a href="opal_setup.html">opal_setup()</a></code> reports the rest).</p></dd>
 
 
 <dt id="arg-distribution">distribution<a class="anchor" aria-label="anchor" href="#arg-distribution"></a></dt>
@@ -188,6 +193,31 @@ at 1 with no prior, as opal 0.2.0's <code>log_lf_tau</code> and <code>log_wf_tau
 the log scale, fixed by <code><a href="get_map.html">get_map()</a></code>). An existing row (a change between
 the two Dirichlet distributions, or the same distribution again) is kept
 as it is. Change it with <code>parameter_values(cfg, "length_comp_theta", target = , estimate = )</code> and <code><a href="priors.html">priors()</a></code>.</p>
+<p><strong>One value per target.</strong> <code>lambda</code>, <code>var_adjust</code> and <code>n_cap</code> take a single
+value (every target), a vector the length of <code>target</code> (in its order), or
+a vector named by target. With <code>target = NULL</code> a vector of several values
+must be named (the table's row order carries no meaning). A named vector sets those targets only and
+leaves the others as they are; its names must be in <code>target</code>, or, with
+<code>target = NULL</code>, may be any fleet (index series), which then gets a row
+when it has none. The result is the configuration the same calls for each
+target in a loop give. With <code>target = NULL</code> and a named vector, every
+argument of the call (<code>use</code>, <code>distribution</code>, ...) applies to the named
+targets only; the others keep their rows as they are. An unknown name, or a vector of another length,
+stops with the known targets or both sizes; so do an empty vector and a
+duplicated <code>target</code>. A target with no row gets one: a new composition row
+takes <code>distribution</code>, <code>n_cap</code>, <code>add_to_comp</code> and <code>tails</code> (one value per
+component on this engine) from the component's fitted rows, else from any
+row, else the preset's defaults, and with the distribution its dispersion
+row; values given in the call override them.</p>
+<p><strong>Leaving a fleet out.</strong> <code>use = FALSE</code> also leaves the fleet's
+dispersion parameter (<code>length_comp_theta</code>, <code>weight_comp_theta</code>) out of
+the fit: the table keeps the row as it is, and <code><a href="opal_setup.html">opal_setup()</a></code> does not
+estimate it while every likelihood row of the fleet's component is
+<code>use = FALSE</code> (message <code>setup_dispersion_unused</code>); <code>use = TRUE</code> estimates
+it again, with no further edit.</p>
+<p>Unequal <code>n_cap</code> values within a component, like the other composition
+options below, set up on this engine only when the other fleets are
+<code>use = FALSE</code>; the table holds them as written.</p>
 <p>On this version of the engine <code>distribution</code>, <code>n_cap</code>, <code>add_to_comp</code> and
 <code>tails</code> take one value per composition component (equal across fleets);
 <code><a href="opal_setup.html">opal_setup()</a></code> (#243) rejects unequal values.</p>
@@ -231,6 +261,27 @@ as it is. Change it with <code>parameter_values(cfg, "length_comp_theta", target
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">quantity</span> <span class="op">==</span> <span class="st">"composition_dispersion"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">7</span><span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                  quantity         parameter version   target group index init</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 13 composition_dispersion length_comp_theta    &lt;NA&gt; longline   all     1    1</span>
+<span class="r-in"><span><span class="co"># One value per fleet: by name, or in `target` order.</span></span></span>
+<span class="r-in"><span><span class="va">dat2</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_data.html">opal_data</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  catch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fleet <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"longline"</span>, <span class="st">"seine"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">3</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                     year <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>, <span class="fl">2</span><span class="op">)</span>, value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">135</span>, <span class="fl">110</span>, <span class="fl">50</span>, <span class="fl">60</span>, <span class="fl">55</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                     units <span class="op">=</span> <span class="st">"t"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  compositions <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fleet <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"longline"</span>, <span class="st">"seine"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">3</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                            type <span class="op">=</span> <span class="st">"length"</span>, year <span class="op">=</span> <span class="fl">2002</span>,</span></span>
+<span class="r-in"><span>                            bin_lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">50</span>, <span class="fl">60</span>, <span class="fl">70</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                            bin_upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">60</span>, <span class="fl">70</span>, <span class="fl">80</span><span class="op">)</span>, <span class="fl">2</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                            count <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>, <span class="fl">12</span>, <span class="fl">4</span>, <span class="fl">6</span>, <span class="fl">9</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">cfg2</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">dat2</span>, dt <span class="op">=</span> <span class="fl">1</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: length bins from 50 cm (the smallest lower edge), width 10 cm (the bins of every length sample's most common width fall on it), 3 bins (to 80 cm, the largest upper edge).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Compositions: Dirichlet-multinomial for 'longline' and 'seine', with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: selectivity of 'longline' and 'seine' from their compositions (50% at the lengths where the pooled composition is half its mode, full at the mode).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2, length_comp_theta lognormal SD 2 (of the log). Change them with priors().</span>
+<span class="r-in"><span><span class="va">cfg2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/weights.html" class="external-link">weights</a></span><span class="op">(</span><span class="va">cfg2</span>, <span class="st">"length_composition"</span>, var_adjust <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>longline <span class="op">=</span> <span class="fl">0.4</span>, seine <span class="op">=</span> <span class="fl">1.1</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">cfg2</span><span class="op">$</span><span class="va">likelihood</span><span class="op">[</span><span class="va">cfg2</span><span class="op">$</span><span class="va">likelihood</span><span class="op">$</span><span class="va">component</span> <span class="op">==</span> <span class="st">"length_composition"</span>,</span></span>
+<span class="r-in"><span>                <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"target"</span>, <span class="st">"var_adjust"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     target var_adjust</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 longline        0.4</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    seine        1.1</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

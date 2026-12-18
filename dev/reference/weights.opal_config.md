@@ -58,16 +58,22 @@ weights(
 
 - lambda:
 
-  Likelihood weight, `>= 0`.
+  Likelihood weight, `>= 0`: one value for every target, one per target
+  (in `target` order), or a vector named by target (see below).
 
 - var_adjust:
 
-  Compositions: effective sample size divisor, `> 0`.
+  Compositions: effective sample size divisor, `> 0`; one value per
+  target as for `lambda`.
 
 - n_cap:
 
   Compositions: cap on the sample size before `var_adjust` (`NA` for
-  none).
+  none); one value per target as for `lambda`. On this engine unequal
+  caps within a component set up only when the other fleets are
+  `use = FALSE`
+  ([`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  reports the rest).
 
 - distribution:
 
@@ -137,6 +143,36 @@ the same distribution again) is kept as it is. Change it with
 `parameter_values(cfg, "length_comp_theta", target = , estimate = )` and
 [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md).
 
+**One value per target.** `lambda`, `var_adjust` and `n_cap` take a
+single value (every target), a vector the length of `target` (in its
+order), or a vector named by target. With `target = NULL` a vector of
+several values must be named (the table's row order carries no meaning).
+A named vector sets those targets only and leaves the others as they
+are; its names must be in `target`, or, with `target = NULL`, may be any
+fleet (index series), which then gets a row when it has none. The result
+is the configuration the same calls for each target in a loop give. With
+`target = NULL` and a named vector, every argument of the call (`use`,
+`distribution`, ...) applies to the named targets only; the others keep
+their rows as they are. An unknown name, or a vector of another length,
+stops with the known targets or both sizes; so do an empty vector and a
+duplicated `target`. A target with no row gets one: a new composition
+row takes `distribution`, `n_cap`, `add_to_comp` and `tails` (one value
+per component on this engine) from the component's fitted rows, else
+from any row, else the preset's defaults, and with the distribution its
+dispersion row; values given in the call override them.
+
+**Leaving a fleet out.** `use = FALSE` also leaves the fleet's
+dispersion parameter (`length_comp_theta`, `weight_comp_theta`) out of
+the fit: the table keeps the row as it is, and
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+does not estimate it while every likelihood row of the fleet's component
+is `use = FALSE` (message `setup_dispersion_unused`); `use = TRUE`
+estimates it again, with no further edit.
+
+Unequal `n_cap` values within a component, like the other composition
+options below, set up on this engine only when the other fleets are
+`use = FALSE`; the table holds them as written.
+
 On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 `tails` take one value per composition component (equal across fleets);
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
@@ -181,4 +217,25 @@ cfg$likelihood[1, c("target", "distribution", "var_adjust")]
 cfg$parameters[cfg$parameters$quantity == "composition_dispersion", 1:7]
 #>                  quantity         parameter version   target group index init
 #> 13 composition_dispersion length_comp_theta    <NA> longline   all     1    1
+# One value per fleet: by name, or in `target` order.
+dat2 <- opal_data(
+  catch = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+                     year = rep(2001:2003, 2), value = c(120, 135, 110, 50, 60, 55),
+                     units = "t"),
+  compositions = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+                            type = "length", year = 2002,
+                            bin_lower = rep(c(50, 60, 70), 2),
+                            bin_upper = rep(c(60, 70, 80), 2),
+                            count = c(5, 12, 4, 6, 9, 3)))
+cfg2 <- opal_config(dat2, dt = 1, catch_method = "harvest_rate")
+#> Defaults derived from the data: length bins from 50 cm (the smallest lower edge), width 10 cm (the bins of every length sample's most common width fall on it), 3 bins (to 80 cm, the largest upper edge).
+#> Compositions: Dirichlet-multinomial for 'longline' and 'seine', with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = "multinomial") restores the multinomial.
+#> Defaults derived from the data: selectivity of 'longline' and 'seine' from their compositions (50% at the lengths where the pooled composition is half its mode, full at the mode).
+#> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2, length_comp_theta lognormal SD 2 (of the log). Change them with priors().
+cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
+cfg2$likelihood[cfg2$likelihood$component == "length_composition",
+                c("target", "var_adjust")]
+#>     target var_adjust
+#> 1 longline        0.4
+#> 2    seine        1.1
 ```

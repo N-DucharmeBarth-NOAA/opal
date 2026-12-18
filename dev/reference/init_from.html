@@ -97,6 +97,20 @@ copy the values of the version they come from).</p>
 parameter names (<code>log_B0</code>, <code>par_sel</code>, ...). A form keyed by the
 parameters table's columns follows with the stage 1b engine, whose
 parameters have no 0.2.0 names.</p>
+<p><strong>Sizes.</strong> Each element must have the size the configuration gives it
+(<code>par_sel</code> a matrix of fleets x 6, or a vector of that many values read
+in column order, all fleets' first slot first; <code>log_lf_tau</code>, <code>log_wf_tau</code> and
+<code>log_init_F_f</code> one value per fleet; <code>rdev_y</code> one per model step, which
+is one per year only when <code>dt = 1</code>; <code>init_rdev_a</code> one per age class;
+the per-index elements one per catchability version, which is one per
+index series unless <code><a href="vary.html">vary()</a></code> split it by season or block). The other
+elements are plain vectors, not matrices. A single value is
+recycled to the element's whole size. Any other size, a reshaped
+<code>par_sel</code>, or an element the configuration has none of stops with an
+error of class <code>opal_legacy_shape</code> listing every such element, so a fit
+from a model with another set of fleets (for example, one with an index
+series split into mirrored fisheries) is sliced to the configuration
+before it is placed, not placed into the wrong rows.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

@@ -32,9 +32,11 @@ initial_state(
 
 - initial_f:
 
-  Annual initial fishing mortality, `> 0`: one value, one per fishery
-  (in `fleets` order), or a vector named by fishery; `NULL` leaves the
-  rows unchanged.
+  Annual initial fishing mortality, `>= 0` (0: the unfished equilibrium;
+  fixed, as
+  [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  allows): one value, one per fishery (in `fleets` order), or a vector
+  named by fishery; `NULL` leaves the rows unchanged.
 
 - deviations:
 
@@ -71,7 +73,12 @@ The configuration.
 
 Each argument replaces all rows of its parameter:
 `initial_f = c(ps = 0.2)` leaves one `initial_f` row, for `ps`, and
-removes the other fisheries' rows (give every fishery to keep them).
+removes the other fisheries' rows (give every fishery to keep them). A
+fleet with no positive catch in the model years (an index fleet) needs
+no row:
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+fills its slot with the engine's fixed 1e-8; a fishery with positive
+catch in the model years and no row is reported.
 
 Rows are fixed (`estimate = FALSE`, as opal 0.2.0's
 [`get_map()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_map.md));

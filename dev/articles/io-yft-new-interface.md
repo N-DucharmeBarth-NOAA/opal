@@ -506,10 +506,8 @@ The first model let the data weight each fleet’s length compositions
 (Dirichlet-multinomial, `theta` estimated). The SS3 model instead used
 the multinomial with a variance adjustment per fleet (SS3’s
 `mult_by_lencomp_N`), and no size compositions for the longline index.
-[`weights()`](https://rdrr.io/r/stats/weights.html) writes both, one
-likelihood row at a time; until
-[`weights()`](https://rdrr.io/r/stats/weights.html) takes one value per
-fleet, the adjustments go in a loop:
+[`weights()`](https://rdrr.io/r/stats/weights.html) writes both; its
+variance adjustment takes one value per fleet, named by fleet:
 
 ``` r
 
@@ -517,9 +515,9 @@ fisheries <- obs$fleets$fleet[obs$fleets$type == "fishery"]
 var_adjust <- setNames(d$lf_var_adjust[1:16], fisheries)   # SS3's variance adjustment per fleet
 # multinomial for every fleet (default: Dirichlet-multinomial); this also drops the theta rows
 cfg_r <- weights(cfg_r, "length_composition", distribution = "multinomial")
-for (f in intersect(fisheries, obs$compositions$fleet)) {   # the 15 fleets with compositions
-  cfg_r <- weights(cfg_r, "length_composition", f, var_adjust = var_adjust[[f]])
-}
+# one value per fleet: the 15 fleets with compositions
+cfg_r <- weights(cfg_r, "length_composition",
+                 var_adjust = var_adjust[intersect(fisheries, obs$compositions$fleet)])
 # the index's size compositions are not fitted here (default: fitted, tails accumulated)
 cfg_r <- weights(cfg_r, "length_composition", "llcpue", use = FALSE)
 subset(cfg_r$likelihood, component == "length_composition")[1:3,
@@ -592,8 +590,8 @@ parameters, so the shared curve is estimated once:
 
 ``` r
 
-cfg_r <- vary(cfg_r, "selectivity_length", "fishing_trol_2", by = by_mirror("fishing_trol_1"))
-cfg_r <- vary(cfg_r, "selectivity_length", "fishing_trol_4", by = by_mirror("fishing_trol_1"))
+cfg_r <- vary(cfg_r, "selectivity_length", c("fishing_trol_2", "fishing_trol_4"),
+              by = by_mirror("fishing_trol_1"))
 subset(cfg_r$version_map, quantity == "selectivity_length" &
          target %in% c("fishing_trol_1", "fishing_trol_2", "fishing_trol_4"))[
   , c("target", "version")]

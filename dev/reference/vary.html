@@ -89,7 +89,9 @@ also be edited directly.</p>
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
 <dd><p>The fleet (selectivity), index series (catchability) or
-pool (stock-recruit); <code>NULL</code> for population quantities.</p></dd>
+pool (stock-recruit); <code>NULL</code> for population quantities. With
+<code><a href="vary-patterns.html">by_mirror()</a></code> several targets may be given: each mirrors <code>of</code>, as
+repeated calls do.</p></dd>
 
 
 <dt id="arg-by">by<a class="anchor" aria-label="anchor" href="#arg-by"></a></dt>
@@ -183,6 +185,18 @@ stage 8 catchability, growth and M).</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             quantity      target step month group  version  origin</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 selectivity_length    longline   NA    NA   all longline default</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2 selectivity_length purse_seine   NA    NA   all longline    user</span>
+<span class="r-in"><span><span class="co"># Several fleets mirror one.</span></span></span>
+<span class="r-in"><span><span class="va">dat3</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_data.html">opal_data</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  catch <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>fleet <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"a"</span>, <span class="st">"b"</span>, <span class="st">"c"</span><span class="op">)</span>, each <span class="op">=</span> <span class="fl">3</span><span class="op">)</span>, year <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">2001</span><span class="op">:</span><span class="fl">2003</span>, <span class="fl">3</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                     value <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">120</span>, <span class="fl">135</span>, <span class="fl">110</span>, <span class="fl">50</span>, <span class="fl">60</span>, <span class="fl">55</span>, <span class="fl">30</span>, <span class="fl">20</span>, <span class="fl">25</span><span class="op">)</span>, units <span class="op">=</span> <span class="st">"t"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">cfg3</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">dat3</span>, dt <span class="op">=</span> <span class="fl">1</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): selectivity normal SD 2. Change them with priors().</span>
+<span class="r-in"><span><span class="va">cfg3</span> <span class="op">&lt;-</span> <span class="fu">vary</span><span class="op">(</span><span class="va">cfg3</span>, <span class="st">"selectivity_length"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"b"</span>, <span class="st">"c"</span><span class="op">)</span>, by <span class="op">=</span> <span class="fu"><a href="vary-patterns.html">by_mirror</a></span><span class="op">(</span><span class="st">"a"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">cfg3</span><span class="op">$</span><span class="va">version_map</span><span class="op">[</span><span class="va">cfg3</span><span class="op">$</span><span class="va">version_map</span><span class="op">$</span><span class="va">quantity</span> <span class="op">==</span> <span class="st">"selectivity_length"</span>, <span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             quantity target step month group version  origin</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 selectivity_length      a   NA    NA   all       a default</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 selectivity_length      b   NA    NA   all       a    user</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 selectivity_length      c   NA    NA   all       a    user</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
