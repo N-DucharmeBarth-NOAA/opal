@@ -87,6 +87,6 @@
 # One model keeps the default width.
 .opal_scale_linewidth_labels <- function(labels) {
   labels <- unique(as.character(labels))
-  width <- if (length(labels) == 1L) 0.5 else seq(1.6, 0.5, length.out = length(labels))
+  width <- if (length(labels) == 1L) 0.5 else seq(1.1, 0.4, length.out = length(labels))
   scale_linewidth_manual(values = stats::setNames(width, labels), guide = "none")
 }
