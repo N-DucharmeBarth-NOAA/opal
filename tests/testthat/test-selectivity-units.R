@@ -136,3 +136,19 @@ test_that("summary() of a configuration names the slots in natural units with de
   expect_match(s$selectivity$derived[s$selectivity$version == "fleet_1"], "^L95 ")
   expect_output(print(s), "Selectivity (natural units; * estimated)", fixed = TRUE)
 })
+
+test_that("explicit length bins give a grid and selectivity rows without compositions", {
+  dat <- opal_data(catch = data.frame(fleet = "ll", year = 2001:2010, value = 100, units = "t"))
+  cfg <- suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate",
+                                      length_bins = c(start = 20, width = 5, count = 30)))
+  s <- cfg$parameters[cfg$parameters$parameter == "selectivity", ]
+  expect_identical(nrow(s), 6L)
+  expect_identical(s$transform, c("none", "log", "none", "none", "none", "none"))
+  # Without any grid, no rows.
+  none <- suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate"))
+  expect_false(any(none$parameters$parameter == "selectivity"))
+  # Age selectivity gets rows once n_age exists.
+  age <- suppressMessages(form(setting(cfg, "n_age", 12L), "selectivity_age", "ll", "logistic"))
+  expect_identical(sum(age$parameters$parameter == "selectivity" &
+                         age$parameters$quantity == "selectivity_age"), 6L)
+})

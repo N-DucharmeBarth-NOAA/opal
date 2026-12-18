@@ -781,7 +781,7 @@ test_that("C10: a retention version with form \"none\" is a no-op", {
   base <- setup_quiet(opaka())$inputs$parameters
   expect_identical(setup$inputs$parameters[setdiff(names(base), "par_sel")],
                    base[setdiff(names(base), "par_sel")])
-  expect_equal(setup$inputs$parameters$par_sel, base$par_sel, tolerance = 1e-12)
+  expect_equal(setup$inputs$parameters$par_sel, base$par_sel, tolerance = 1e-13)
 })
 
 test_that("C11: a malformed table stops the format phase with its own problem", {
@@ -1219,7 +1219,7 @@ test_that("setup converts selectivity rows and the engine bounds are recognised"
 
 test_that("a configuration in natural units has the objective of the engine configuration", {
   skip_on_cran()
-  for (model in c("opakapaka", "io_yft")) {
+  for (model in c("opakapaka", "io_yft", "opal_baseline")) {
     cfg <- setup_legacy_config(model)
     src <- setup_legacy_sources()[[model]]
     recomputed <- cfg
@@ -1231,6 +1231,6 @@ test_that("a configuration in natural units has the objective of the engine conf
     expect_equal(obj_natural$fn(obj_natural$par), obj_record$fn(obj_record$par),
                  tolerance = 1e-10)
     expect_equal(setup_quiet(recomputed)$inputs$parameters$par_sel, src$parameters$par_sel,
-                 tolerance = 1e-12)
+                 tolerance = 1e-13)
   }
 })

@@ -142,7 +142,7 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
     expect_identical(out$parameters[setdiff(par_names, sel_names)],
                      src$parameters[setdiff(par_names, sel_names)])
     for (name in sel_names) {
-      expect_equal(out$parameters[[name]], src$parameters[[name]], tolerance = 1e-12)
+      expect_equal(out$parameters[[name]], src$parameters[[name]], tolerance = 1e-13)
     }
     for (name in names(src$map)) {
       expect_identical(as.integer(out$map[[name]]), as.integer(src$map[[name]]),
@@ -499,12 +499,12 @@ test_that("verbs keep the legacy record, and their edits reach the adapter", {
   expect_equal(out$parameters$par_sel[2, ],
                .opal_sel_to_engine(
                  p$init[p$quantity == "selectivity_length" & p$version %in% fleets[2]],
-                 .opal_sel_slot_kinds("double_normal"), grid$mu, grid$s), tolerance = 1e-12)
-  expect_equal(out$parameters$par_sel[2, 5:6], c(-9, -9), tolerance = 1e-12)
+                 .opal_sel_slot_kinds("double_normal"), grid$mu, grid$s), tolerance = 1e-13)
+  expect_equal(out$parameters$par_sel[2, 5:6], c(-9, -9), tolerance = 1e-13)
   m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
   expect_false(anyNA(m[2, 1:4]))
   expect_true(all(is.na(m[2, 5:6])))
-  expect_equal(out$parameters$par_sel[-2, ], src$parameters$par_sel[-2, ], tolerance = 1e-12)
+  expect_equal(out$parameters$par_sel[-2, ], src$parameters$par_sel[-2, ], tolerance = 1e-13)
   expect_true(is.finite(legacy_objective(out)$fn()))
   # Its reset rows have no prior: weight 0 in the 0.2.0 prior on par_sel.
   pr <- out$data$priors$par_sel
@@ -918,7 +918,7 @@ test_that("init_from() writes natural values, clamps init only and reproduces th
   for (f in seq_along(fleets)) {
     j <- p$version == fleets[f]
     expect_equal(engine[j][order(p$index[j])], unname(src$parameters$par_sel[f, ]),
-                 tolerance = 1e-12)
+                 tolerance = 1e-13)
   }
   # A sentinel in a fit: init only is clamped, with the message without the record clause.
   start <- src$parameters
