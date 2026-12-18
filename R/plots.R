@@ -181,26 +181,17 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 # Each panel (index and season) gets one divisor, the mean of its observed
 # values over the union of the models' times, applied to the observations and to
 # every model's predictions in it, so 1 is the average and the fits stay
-# comparable with the observations (the index is multiplicative). A model fitted
-# to the same index in other units (0.2.0 scales the index of each quarter) is
-# first put in the units of the panel's first model by the ratio of the two
-# models' observations at the times they share; without shared times the units
-# are taken as the same.
+# comparable with the observations (the index is multiplicative). Models that
+# share the index name are taken to be in the same units. A model whose series
+# were mapped onto the index (a 0.2.0 model's quarterly indices) is first put in
+# the units of the models before it by the ratio in `unit` (see
+# .opal_plot_cpue_panels()).
 .opal_plot_relative_cpue <- function(df) {
+  unit <- ifelse(is.na(df$unit), 1, df$unit)
+  df$value <- df$value / unit
+  df$pred <- df$pred / unit
   for (panel in unique(df$panel)) {
     i <- which(df$panel == panel)
-    ref <- min(df$model_index[i])
-    iref <- i[df$model_index[i] == ref]
-    for (j in setdiff(unique(df$model_index[i]), ref)) {
-      ij <- i[df$model_index[i] == j]
-      shared <- match(df$time[ij], df$time[iref])
-      ok <- !is.na(shared)
-      if (any(ok)) {
-        unit <- mean(df$value[ij][ok], na.rm = TRUE) / mean(df$value[iref][shared[ok]], na.rm = TRUE)
-        df$value[ij] <- df$value[ij] / unit
-        df$pred[ij] <- df$pred[ij] / unit
-      }
-    }
     divisor <- mean(df$value[i][df$is_obs[i]], na.rm = TRUE)
     df$value[i] <- df$value[i] / divisor
     df$pred[i] <- df$pred[i] / divisor
@@ -223,6 +214,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   first <- frames[[1]]
   known <- unique(first$series)
   seen <- character()
+  mapped <- list()
   for (j in seq_along(frames)) {
     f <- frames[[j]]
     if (j > 1L && !any(f$series %in% known)) {
@@ -240,10 +232,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
         }
       }
       if (!identical(from, f$series)) {
-        .opal_inform("plot_series_mapped", sprintf(
-          "Model '%s': series %s are drawn as %s, by month of the year, because they split the year between them. If they are different indices, plot the model in a separate call.",
-          labels[j], .opal_enumerate(unique(from), quote = TRUE),
-          .opal_enumerate(unique(f$series), quote = TRUE)))
+        mapped[[as.character(j)]] <- list(from = unique(from), to = unique(f$series))
       }
     }
     known <- union(known, f$series)
@@ -265,12 +254,50 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   all$panel <- ifelse(is.na(all$slot), all$series, paste(all$series, all$slot, sep = " | "))
   offset <- (all$month %% 12L - (year_start_month - 1L)) %% 12L
   all$order <- order(order(match(all$series, known), offset))
-  lapply(frames, function(f) {
+  frames <- lapply(frames, function(f) {
     k <- match(f$key, all$key)
     f$panel <- all$panel[k]
     f$panel_order <- all$order[k]
+    f$unit <- NA_real_
     f[setdiff(names(f), c("key", "cell", "slot", "series", "month"))]
   })
+  # A model whose series were mapped may be in other units (0.2.0 scales the
+  # index of each quarter): its ratio to the observations already placed in each
+  # panel, from all the earlier models, at the times they share. Models that
+  # share the index name are assumed to be in the same units and are never
+  # rescaled.
+  placed <- frames[[1]][c("panel", "time", "value")]
+  for (j in seq_along(frames)[-1L]) {
+    f <- frames[[j]]
+    info <- mapped[[as.character(j)]]
+    if (!is.null(info)) {
+      ratios <- numeric()
+      for (panel in unique(f$panel)) {
+        i <- which(f$panel == panel)
+        at <- placed[placed$panel == panel, , drop = FALSE]
+        shared <- match(f$time[i], at$time)
+        ok <- !is.na(shared)
+        if (any(ok)) {
+          mean_at <- tapply(at$value, at$time, mean)
+          ratio <- mean(f$value[i][ok], na.rm = TRUE) / mean(mean_at[as.character(f$time[i][ok])], na.rm = TRUE)
+          f$unit[i] <- ratio
+          ratios[panel] <- ratio
+        }
+      }
+      n_none <- length(unique(f$panel)) - length(ratios)
+      .opal_inform("plot_series_mapped", paste0(sprintf(
+        "Model '%s': series %s are drawn as %s, by month of the year, because they split the year between them. If they are different indices, plot the model in a separate call.",
+        labels[j], .opal_enumerate(info$from, quote = TRUE), .opal_enumerate(info$to, quote = TRUE)),
+        if (length(ratios)) sprintf(" Its observations are on a scale of about %s times those of the earlier models (median over panels); with relative = TRUE they are divided by it.",
+                                    format(signif(stats::median(ratios), 3))),
+        if (n_none > 0L) sprintf(" In %s it shares no times with the earlier models, so its units are assumed to be equal there.",
+                                 if (!length(ratios)) "all panels" else paste(n_none, "of its panels"))))
+      frames[[j]] <- f
+    }
+    value <- f$value / ifelse(is.na(f$unit), 1, f$unit)
+    placed <- rbind(placed, data.frame(panel = f$panel, time = f$time, value = value))
+  }
+  frames
 }
 
 #' Plot CPUE
@@ -301,10 +328,13 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' @param relative Show each series (index and season) relative to its mean:
 #'   one divisor for each panel, the mean of its observed values over the union
 #'   of the models' times, divides the observations and every model's
-#'   predictions in it, so 1 is the average. Models fitted to the same index in
-#'   other units (0.2.0 scales the index of each quarter) then coincide. The
-#'   default is `TRUE` for several models and `FALSE` for one, in the data's
-#'   units.
+#'   predictions in it, so 1 is the average. Models that share the index name
+#'   are taken to be in the same units and are never rescaled (a sensitivity run
+#'   with a revised index keeps its level). A model whose series were mapped onto
+#'   the index (a 0.2.0 model's quarterly indices) is put in the units of the
+#'   models before it by the ratio of the observations at the times they share,
+#'   and the message says so. The default is `TRUE` for several models and
+#'   `FALSE` for one, in the data's units.
 #' @param colours Optional named vector of colours, labels to colours. The
 #'   default maps the brand palette to the labels by position; give `colours`
 #'   to keep each model's colour when plotting a subset of the models. Pass the
@@ -392,6 +422,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     # no earlier model has, as for configured models.
     seen <- character()
     frames <- lapply(frames, function(f) {
+      f$unit <- NA_real_
       f$panel_order <- match(f$panel, levels_all)
       cell <- paste(f$panel, f$time)
       f$is_obs <- !(cell %in% seen)
@@ -401,13 +432,9 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   } else {
     frames <- .opal_plot_cpue_panels(frames, labels, metas[[1]]$year_start_month)
   }
-  df <- do.call(rbind, lapply(seq_along(frames), function(j) {
-    f <- frames[[j]][names(frames[[1]])]
-    f$model_index <- j
-    f
-  }))
+  df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
   if (relative) df <- .opal_plot_relative_cpue(df)
-  df$model_index <- NULL
+  df$unit <- NULL
   obs <- df[df$is_obs, , drop = FALSE]
   levels <- unique(df$panel[order(df$panel_order)])
   df$panel <- factor(df$panel, levels = levels)

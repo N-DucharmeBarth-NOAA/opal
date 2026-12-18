@@ -28,10 +28,13 @@ default is \code{"Predicted"} for one model.}
 \item{relative}{Show each series (index and season) relative to its mean:
 one divisor for each panel, the mean of its observed values over the union
 of the models' times, divides the observations and every model's
-predictions in it, so 1 is the average. Models fitted to the same index in
-other units (0.2.0 scales the index of each quarter) then coincide. The
-default is \code{TRUE} for several models and \code{FALSE} for one, in the data's
-units.}
+predictions in it, so 1 is the average. Models that share the index name
+are taken to be in the same units and are never rescaled (a sensitivity run
+with a revised index keeps its level). A model whose series were mapped onto
+the index (a 0.2.0 model's quarterly indices) is put in the units of the
+models before it by the ratio of the observations at the times they share,
+and the message says so. The default is \code{TRUE} for several models and
+\code{FALSE} for one, in the data's units.}
 
 \item{colours}{Optional named vector of colours, labels to colours. The
 default maps the brand palette to the labels by position; give \code{colours}

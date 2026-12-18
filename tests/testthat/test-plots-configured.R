@@ -160,30 +160,30 @@ test_that("0.2.0 objects plot as before", {
   expect_match(levels(c0$data$panel)[1], "^1 / [0-9]+ / [0-9]+$")
 })
 
-test_that("plot_cpue(relative = TRUE) puts models fitted in other units on one scale", {
+test_that("models that share the index name are never rescaled; relative = TRUE keeps what the data say (D4)", {
   x <- plots_configured_obj()
-  # A model that differs by a constant factor in the index and in q.
+  # A model fitted to a revised index: the same name, values 1000 times larger.
   y <- plots_configured_obj(1000)
-  p <- plot_cpue(list(x, y), labels = c("raw", "scaled"))
-  expect_equal(p$labels$y, "CPUE (relative to series mean)")
-  d <- p$data
-  mean_by_panel <- tapply(d$value[d$Model == "raw"], d$panel[d$Model == "raw"], mean)
-  expect_equal(as.numeric(mean_by_panel), rep(1, 4))
-  # The observations coincide after scaling.
-  expect_equal(d$value[d$Model == "raw"], d$value[d$Model == "scaled"])
-  # Predictions are on the same scale: both models start from catchabilities
-  # centred on their series, so relative predictions agree to a few per cent
-  # (raw, they would differ by the factor 1000).
-  raw <- d$pred[d$Model == "raw"]
-  scaled <- d$pred[d$Model == "scaled"]
-  expect_lt(max(abs(scaled / raw - 1)), 0.1)
-  expect_gt(min(raw), 0.5)
+  for (models in list(list(x, y), list(y, x))) {
+    labels <- if (identical(models[[1]], x)) c("raw", "revised") else c("revised", "raw")
+    p <- plot_cpue(models, labels = labels)
+    expect_equal(p$labels$y, "CPUE (relative to series mean)")
+    d <- p$data
+    # One divisor for the panel (the first model's observations): the revised
+    # model's line stays 1000 times the other's, not moved onto it.
+    ratio <- mean(d$pred[d$Model == "revised"]) / mean(d$pred[d$Model == "raw"])
+    expect_equal(ratio, 1000, tolerance = 0.1)
+    # The panel's observations are the first model's: mean 1.
+    o <- ggplot2::ggplot_build(p)$data[[1]]
+    expect_equal(tapply(o$y, o$PANEL, mean)[[1]], 1)
+  }
   # One model stays in raw units unless asked; either way can be set.
   expect_equal(plot_cpue(x)$labels$y, "CPUE")
   expect_equal(plot_cpue(x, relative = TRUE)$labels$y, "CPUE (relative to series mean)")
   expect_equal(plot_cpue(list(x, y), relative = FALSE)$labels$y, "CPUE")
   expect_error(plot_cpue(x, relative = NA), "relative")
 })
+
 
 test_that("`colours` keeps each model's colour when a subset is plotted", {
   x <- plots_configured_obj()
@@ -666,4 +666,39 @@ test_that("lines of several models differ in width so that overlaps stay visible
   expect_length(widths(plot_biomass_spawning(list(x), labels = "a"), 1), 1L)
   # The legend is titled Model in all three plots.
   expect_equal(plot_cpue(models, labels = labels)$labels$colour, "Model")
+})
+
+test_that("a mapped model in other units is rescaled against all the models before it (F1, F2)", {
+  a <- plots_model(list(ll_cpue = list()), years = 2001:2002)
+  names_of <- function(prefix) paste0(prefix, 1:4)
+  split <- function(prefix, years, scale) {
+    plots_model(setNames(lapply(1:4, function(q) list(quarters = q, scale = scale)), names_of(prefix)),
+                years = years)
+  }
+  b <- split("q", 2001:2006, 1000)
+  c <- split("r", 2005:2008, 1000)
+  # C shares times with B but not with A: its units come from B, which comes from A.
+  p <- suppressMessages(plot_cpue(list(a, b, c), labels = c("A", "B", "C")))
+  o <- ggplot2::ggplot_build(p)$data[[1]]
+  expect_lt(max(o$y), 2)
+  expect_gt(min(o$y), 0.5)
+  d <- p$data
+  expect_lt(max(d$pred[d$Model == "C"]), 2)
+  # The ratio is in the message.
+  msgs <- character()
+  classes <- character()
+  withCallingHandlers(plot_cpue(list(a, b, c), labels = c("A", "B", "C")),
+                      message = function(m) { msgs <<- c(msgs, conditionMessage(m)); classes <<- c(classes, class(m)[1]); invokeRestart("muffleMessage") })
+  expect_equal(classes, rep("opal_plot_series_mapped", 2))
+  expect_length(msgs, 2L)
+  expect_match(msgs[1], "Model 'B'")
+  expect_match(msgs[1], "scale of about 1000 times")
+  expect_match(msgs[2], "Model 'C'")
+  expect_match(msgs[2], "scale of about 1000 times")
+  # A mapped model that shares no times with the models before it says its
+  # units are assumed equal.
+  far <- split("f", 2005:2008, 1000)
+  msg <- tryCatch(plot_cpue(list(a, far), labels = c("A", "far")), message = function(m) conditionMessage(m))
+  expect_match(msg, "Model 'far'")
+  expect_match(msg, "all panels it shares no times")
 })
