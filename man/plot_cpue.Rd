@@ -4,7 +4,7 @@
 \alias{plot_cpue}
 \title{Plot CPUE}
 \usage{
-plot_cpue(data, object = NULL, labels = NULL, relative = NULL)
+plot_cpue(data, object = NULL, labels = NULL, relative = NULL, colours = NULL)
 }
 \arguments{
 \item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list.}
@@ -21,8 +21,13 @@ dividing the observations and each model's predictions by that model's mean
 observed value, so 1 is the average. Models fitted to the same index in
 other units (0.2.0 scales the index of each quarter) then coincide. The
 default is \code{TRUE} for several models and \code{FALSE} for one, in the data's
-units; with \code{FALSE} and several models, predictions of the later models
-are drawn in the first model's units (the ratio of the observations).}
+units.}
+
+\item{colours}{Optional named vector of colours, labels to colours. The
+default maps the brand palette to the labels by position; give \code{colours}
+to keep each model's colour when plotting a subset of the models. Pass the
+same vector to \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}}, \code{\link[=plot_recruitment]{plot_recruitment()}} and
+\code{\link[=plot_cpue]{plot_cpue()}}.}
 }
 \value{
 A \code{ggplot2} object.

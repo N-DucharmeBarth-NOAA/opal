@@ -4,7 +4,7 @@
 \alias{plot_recruitment}
 \title{Plot recruitment}
 \usage{
-plot_recruitment(data, object = NULL, labels = NULL)
+plot_recruitment(data, object = NULL, labels = NULL, colours = NULL)
 }
 \arguments{
 \item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list.}
@@ -14,6 +14,9 @@ plot_recruitment(data, object = NULL, labels = NULL)
 \item{labels}{Optional labels for several models, when \code{data} is a list of
 Opal objects. Colours are mapped by label, so the same \code{labels} give a
 model the same colour as in \code{\link[=plot_biomass_spawning]{plot_biomass_spawning()}}.}
+
+\item{colours}{Optional named vector of colours, labels to colours (see
+\code{\link[=plot_cpue]{plot_cpue()}}).}
 }
 \value{
 A \code{ggplot2} object.

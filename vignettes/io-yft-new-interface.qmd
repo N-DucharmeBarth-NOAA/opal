@@ -450,14 +450,16 @@ cfg_c2 <- opal_from_legacy(io_yft_data, list(first_year = 1952, dt = 0.25),
 c2 <- opal_obj(opal_setup(cfg_c2))
 models <- list(fit1, fit_r, c2)
 labels <- c("First model", "Refined model", "C2 (opal 0.2.0)")
-plot_biomass_spawning(models, labels = labels)
+colours <- c("First model" = "#27A7BE", "Refined model" = "#013282", "C2 (opal 0.2.0)" = "#D92208")
+plot_biomass_spawning(models, labels = labels, colours = colours)
 ```
 
-The recruitment of the three models, with the same labels and so the same colours:
+The `colours` vector gives each model one colour in every plot, even when a plot
+shows only some of the models. The recruitment of the three models:
 
 ```{r}
 #| label: r-recruitment
-plot_recruitment(models, labels = labels)
+plot_recruitment(models, labels = labels, colours = colours)
 ```
 
 The CPUE of the three models, on the observations of the first: each model is a
@@ -466,7 +468,7 @@ grey.
 
 ```{r}
 #| label: r-cpue
-plot_cpue(models, labels = labels)
+plot_cpue(models, labels = labels, colours = colours)
 ```
 
 The two are close but not the same model, deliberately:

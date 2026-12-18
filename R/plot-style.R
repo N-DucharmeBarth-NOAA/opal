@@ -59,6 +59,18 @@
   stats::setNames(values, labels)
 }
 
-.opal_scale_colour_labels <- function(labels, extra = NULL, ...) {
-  scale_colour_manual(values = c(extra, .opal_label_colours(labels)), breaks = names(c(extra, .opal_label_colours(labels))), ...)
+.opal_scale_colour_labels <- function(labels, extra = NULL, colours = NULL, ...) {
+  values <- .opal_label_colours(labels)
+  if (!is.null(colours)) {
+    if (is.null(names(colours)) || anyNA(names(colours))) {
+      stop("`colours` must be a named vector: labels to colours.", call. = FALSE)
+    }
+    missing <- setdiff(names(values), names(colours))
+    if (length(missing)) {
+      stop("`colours` has no colour for: ", paste(missing, collapse = ", "), ".", call. = FALSE)
+    }
+    values <- colours[names(values)]
+  }
+  all <- c(extra, values)
+  scale_colour_manual(values = all, breaks = names(all), ...)
 }

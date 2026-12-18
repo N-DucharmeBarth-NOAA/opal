@@ -10,7 +10,8 @@ plot_biomass_spawning(
   relative = TRUE,
   labels = NULL,
   units = "model units",
-  scale = 1
+  scale = 1,
+  colours = NULL
 )
 }
 \arguments{
@@ -26,6 +27,9 @@ plot_biomass_spawning(
 output is not necessarily biomass; defaults to \code{"model units"}.}
 
 \item{scale}{Positive divisor for absolute spawning output, default one.}
+
+\item{colours}{Optional named vector of colours, labels to colours (see
+\code{\link[=plot_cpue]{plot_cpue()}}), to keep each model's colour when plotting a subset.}
 }
 \value{
 A \code{ggplot2} object.

@@ -162,8 +162,12 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #'   observed value, so 1 is the average. Models fitted to the same index in
 #'   other units (0.2.0 scales the index of each quarter) then coincide. The
 #'   default is `TRUE` for several models and `FALSE` for one, in the data's
-#'   units; with `FALSE` and several models, predictions of the later models
-#'   are drawn in the first model's units (the ratio of the observations).
+#'   units.
+#' @param colours Optional named vector of colours, labels to colours. The
+#'   default maps the brand palette to the labels by position; give `colours`
+#'   to keep each model's colour when plotting a subset of the models. Pass the
+#'   same vector to [plot_biomass_spawning()], [plot_recruitment()] and
+#'   [plot_cpue()].
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @import dplyr
@@ -174,7 +178,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' plot_cpue(assessment)
 #' @export
 #'
-plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL) {
+plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colours = NULL) {
   multi <- .opal_plot_is_model_list(data)
   data_list <- if (multi) data else list(data)
   inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
@@ -222,11 +226,6 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL) {
       k <- match(frames[[j]]$key, obs$key)
       frames[[j]]$panel <- obs$panel[k]
       frames[[j]]$panel_order <- obs$panel_order[k]
-      # A model fitted to the same series in other units (a 0.2.0 model scales
-      # each series) is drawn in the first model's units: the ratio of the
-      # two models' observations rescales its prediction.
-      if (!relative) frames[[j]]$pred <- frames[[j]]$pred * obs$value[k] / frames[[j]]$value
-      frames[[j]]$sigma <- frames[[j]]$sigma
     }
   }
   # Relative to each model's own mean of the series: the index is
@@ -258,7 +257,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL) {
       colour = observed
     )) +
     geom_line(aes(y = .data$pred, colour = .data$Model, group = interaction(.data$Model, .data$panel))) +
-    .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]])) +
+    .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]]), colours = colours) +
     labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = NULL) +
     scale_x_continuous(breaks = pretty_breaks()) +
     scale_y_continuous(
@@ -283,6 +282,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL) {
 #' @param object_list Omit for Opal objects. For legacy calls, a list of RTMB objectives.
 #' @param relative Logical; plot spawning biomass relative to unfished biomass.
 #' @param labels Optional labels for the model runs. Colours are mapped by label, so the same `labels` give a model the same colour in [plot_recruitment()] and [plot_cpue()].
+#' @param colours Optional named vector of colours, labels to colours (see
+#'   [plot_cpue()]), to keep each model's colour when plotting a subset.
 #' @param units Label for absolute spawning output. Fecundity-based spawning
 #'   output is not necessarily biomass; defaults to `"model units"`.
 #' @param scale Positive divisor for absolute spawning output, default one.
@@ -297,7 +298,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL) {
 #' @export
 #'
 plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE,
-                                  labels = NULL, units = "model units", scale = 1) {
+                                  labels = NULL, units = "model units", scale = 1,
+                                  colours = NULL) {
   if (length(scale) != 1L || !is.finite(scale) || scale <= 0) {
     stop("`scale` must be a positive finite scalar.", call. = FALSE)
   }
@@ -350,7 +352,7 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
       limits = c(0, NA),
       expand = expansion(mult = c(0, 0.05))
     ) +
-    .opal_scale_colour_labels(labels) +
+    .opal_scale_colour_labels(labels, colours = colours) +
     labs(x = "Year", y = ylab) +
     .opal_theme()
 
@@ -482,11 +484,13 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 #' @param labels Optional labels for several models, when `data` is a list of
 #'   Opal objects. Colours are mapped by label, so the same `labels` give a
 #'   model the same colour as in [plot_biomass_spawning()].
+#' @param colours Optional named vector of colours, labels to colours (see
+#'   [plot_cpue()]).
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @export
 #'
-plot_recruitment <- function(data, object = NULL, labels = NULL) {
+plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL) {
   multi <- .opal_plot_is_model_list(data)
   data_list <- if (multi) data else list(data)
   inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
@@ -507,7 +511,7 @@ plot_recruitment <- function(data, object = NULL, labels = NULL) {
   p <- ggplot(df, aes(x = .data$year, y = .data$value / 1e6, colour = .data$Model)) +
     geom_hline(aes(yintercept = .data$R0 / 1e6, colour = .data$Model), linetype = "dotted") +
     geom_line() +
-    .opal_scale_colour_labels(labels) +
+    .opal_scale_colour_labels(labels, colours = colours) +
     labs(x = "Year", y = "Recruitment (millions)") +
     scale_y_continuous(
       limits = c(0, NA),

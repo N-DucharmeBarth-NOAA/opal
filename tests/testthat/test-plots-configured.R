@@ -177,3 +177,25 @@ test_that("plot_cpue(relative = TRUE) puts models fitted in other units on one s
   expect_equal(plot_cpue(list(x, y), relative = FALSE)$labels$y, "CPUE")
   expect_error(plot_cpue(x, relative = NA), "relative")
 })
+
+test_that("`colours` keeps each model's colour when a subset is plotted", {
+  x <- plots_configured_obj()
+  all_labels <- c("First", "Second", "Third")
+  colours <- .opal_label_colours(all_labels)
+  line_colour <- function(p, layer) unique(ggplot2::ggplot_build(p)$data[[layer]]$colour)
+  # Without `colours` the colour follows the position in `labels` ...
+  expect_equal(line_colour(plot_recruitment(list(x), labels = "Third"), 2), unname(.opal_label_colours("Third")))
+  expect_false(identical(unname(.opal_label_colours("Third")), unname(colours[["Third"]])))
+  # ... with it, a subset keeps the colour of the full set, in all three plots.
+  expect_equal(line_colour(plot_biomass_spawning(list(x), labels = "Third", colours = colours), 1),
+               unname(colours[["Third"]]))
+  expect_equal(line_colour(plot_recruitment(list(x), labels = "Third", colours = colours), 2),
+               unname(colours[["Third"]]))
+  expect_equal(line_colour(plot_cpue(list(x), labels = "Third", colours = colours), 3),
+               unname(colours[["Third"]]))
+  both <- plot_cpue(list(x, x), labels = c("Third", "First"), colours = colours)
+  expect_setequal(line_colour(both, 3), unname(colours[c("Third", "First")]))
+  # Errors name the problem.
+  expect_error(plot_recruitment(list(x), labels = "Fourth", colours = colours), "no colour for: Fourth")
+  expect_error(plot_recruitment(list(x), labels = "Third", colours = unname(colours)), "named vector")
+})
