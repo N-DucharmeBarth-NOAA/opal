@@ -722,3 +722,21 @@ test_that("a mapped model in other units is rescaled against all the models befo
   expect_match(msg, "Model 'far'")
   expect_match(msg, "all panels it shares no times")
 })
+
+test_that("plots of a configured model with stored -Inf catch are inspection and do not refuse (#338)", {
+  x <- plots_configured_obj()
+  y <- unclass(x)
+  y$data$catch_obs_ysf[3, 1, 1] <- -Inf
+  y$identity <- opal:::.opal_obj_identity(y)
+  stored <- structure(y, class = class(x))
+  # Stored as an earlier version left it: its build record is that of the -Inf data.
+  runtime <- opal:::.opal_obj_make_runtime(stored, check = FALSE)
+  y$build$objective <- as.numeric(runtime$fn(runtime$par))
+  y$identity <- opal:::.opal_obj_identity(y)
+  stored <- structure(y, class = class(x))
+  expect_error(opal_build(stored), class = "opal_data_catch_invalid")
+  expect_false(opal_diagnose(stored)$checks[["catch_observations_valid"]])
+  for (plot in list(plot_cpue, plot_biomass_spawning, plot_recruitment)) {
+    expect_s3_class(suppressWarnings(suppressMessages(plot(stored))), "ggplot")
+  }
+})
