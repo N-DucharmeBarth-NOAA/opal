@@ -173,7 +173,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     list(object = object, captured = captured)
   }
   attached <- if (is.null(random_start)) attach_runtime() else {
-    tryCatch(attach_runtime(), error = function(e) attach_runtime(random_start))
+    tryCatch(attach_runtime(), error = function(e) {
+      message("The final attach from the configured random effects failed (",
+              conditionMessage(e), "); retrying from the fitted random effects.")
+      attach_runtime(random_start)
+    })
   }
   object <- attached$object
   captured <- attached$captured

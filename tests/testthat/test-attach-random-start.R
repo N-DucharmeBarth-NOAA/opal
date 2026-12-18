@@ -23,8 +23,10 @@ test_that("opal_fit's attach starts its inner optimisations from the fitted mode
     },
     .package = "opal"
   )
-  expect_error(opal:::.opal_attach_fit(x, opt, check = FALSE,
-                                       random_start = modes), "mock")
+  expect_message(
+    expect_error(opal:::.opal_attach_fit(x, opt, check = FALSE,
+                                         random_start = modes), "mock"),
+    "retrying from the fitted random effects")
   expect_length(starts, 2L)
   expect_equal(starts[[1]], rep(0, length(random)))
   expect_equal(starts[[2]], modes)
