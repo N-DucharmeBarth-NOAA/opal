@@ -167,7 +167,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
     what <- if (!is.null(f$series)) f$series else f$panel
     names <- unique(what[rows])
     .opal_abort("plot_series_unmatched", sprintf(
-      "Model '%s' has %d observation%s in series that the first model does not have (%s), so they cannot share its panels. Put the model with the most series first, or plot the models in separate calls.",
+      "Model '%s' has %d observation%s in series or steps that the first model does not have (%s), so they cannot share its panels. Put the model with the most series first, or plot the models in separate calls.",
       label, length(rows), if (length(rows) == 1L) "" else "s", .opal_enumerate(names, quote = TRUE)))
   }
   if (is.null(f$series)) {
@@ -474,7 +474,10 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
     model_years <- .opal_plot_time(meta, length(model_years))
     ages <- ages * meta$dt
   }
-  if (is.null(years)) years <- model_years
+  # Only a `years` argument is read as calendar years (every step that starts in
+  # one); the default keeps every step, whatever month the model year starts in.
+  years_given <- !is.null(years)
+  if (!years_given) years <- model_years
 
   df <- object$report()$hrate_ysa %>%
     melt() %>%
@@ -483,7 +486,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
       season = .data$Var2,
       age = ages[.data$Var3]
     ) %>%
-    filter(if (is.null(meta)) .data$year %in% years else floor(.data$year + 1e-9) %in% years,
+    filter(if (is.null(meta) || !years_given) .data$year %in% years else floor(.data$year + 1e-9) %in% years,
            .data$year >= if (is.null(meta)) data$first_yr_catch else model_years[data$first_yr_catch])
 
   ggplot(df, aes(

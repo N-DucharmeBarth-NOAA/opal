@@ -316,6 +316,22 @@ test_that("plot_hrate() shows steps from the first catch on, and takes calendar 
   h <- plot_hrate(m)
   expect_gte(min(h$data$year), 2003)
   expect_equal(max(h$data$year), 2004.75)
+  # The default keeps every step, also when the model year starts in October:
+  # the first step starts in 1951.75.
+  oct <- suppressWarnings(suppressMessages(opal_obj(opal_setup(opal_config(
+    opal_data(fleets = data.frame(fleet = "longline", type = "fishery", units = "t"),
+              catch = data.frame(fleet = "longline", year = rep(2001:2003, each = 4), season = rep(1:4, 3),
+                                 value = 1000, units = "t"),
+              indices = data.frame(index = "ll", fleet = "longline", year = rep(2001:2003, each = 4),
+                                   season = rep(1:4, 3), value = 1, sd_log = 0.2),
+              seasons = data.frame(season = 1:4, month = c(10, 1, 4, 7))),
+    dt = 0.25, catch_method = "harvest_rate", year_start_month = 10L,
+    biology = biology(natural_mortality = 0.4, growth = c(L1 = 45, L2 = 150, k = 0.3, A1 = 1, A2 = 10),
+                      growth_cv = c(0.15, 0.08), maturity = c(length_50 = 100, length_95 = 120),
+                      length_weight = c(a = 2e-5, b = 3), steepness = 0.8, n_age = 12))))))
+  times <- .opal_plot_time(.opal_plot_meta(oct))
+  expect_false(isTRUE(all.equal(times[1], floor(times[1]))))
+  expect_equal(min(plot_hrate(oct)$data$year), times[1])
   # `years` are calendar years: every quarter of them is shown.
   all_years <- plot_hrate(plots_model(two_series), years = 2002:2003)
   expect_equal(sort(unique(all_years$data$year)), seq(2002, 2003.75, by = 0.25))
