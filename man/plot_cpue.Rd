@@ -19,14 +19,16 @@ it has values (partly overlapping years, or an index that only some models
 have, are fine, in any order); models of different step lengths stop with
 an error. A model whose index names all differ and that split the year
 (one index for each quarter, as a 0.2.0 model is imported) is drawn as the
-first model's series by month of the year, with a message. The
+first model's series by month of the year, with a message; the first
+model's names are kept, so put the model whose names you want first. The
 observations are drawn once, from the first model that has them, and
 each model's predicted line has its own colour (mapped by label). The
 default is \code{"Predicted"} for one model.}
 
-\item{relative}{Show each series (index and season) relative to its own mean,
-dividing the observations and each model's predictions by that model's mean
-observed value, so 1 is the average. Models fitted to the same index in
+\item{relative}{Show each series (index and season) relative to its mean:
+one divisor for each panel, the mean of its observed values over the union
+of the models' times, divides the observations and every model's
+predictions in it, so 1 is the average. Models fitted to the same index in
 other units (0.2.0 scales the index of each quarter) then coincide. The
 default is \code{TRUE} for several models and \code{FALSE} for one, in the data's
 units.}
@@ -45,9 +47,10 @@ Plot observed and predicted CPUE by season and fishery.
 }
 \details{
 For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
-time (the configuration's start year and \code{dt}), and fleets and indices are
-named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-as before, with the engine's steps as years and numbered fleets.
+time (the configuration's start year and \code{dt}) and the panels are named
+from the configuration's indices and seasons. Objects of opal 0.2.0 (and
+legacy fits) plot as before, with the engine's steps as years and numbered
+panels.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

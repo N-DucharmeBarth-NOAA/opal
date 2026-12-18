@@ -50,7 +50,9 @@ test_that("the article's overlays of the first model, the refined model and C2 d
   p_bio <- suppressWarnings(plot_biomass_spawning(env$models, labels = env$labels, colours = env$colours))
   expect_equal(range(p_bio$data$year), c(1952, 2016))
   expect_equal(levels(p_bio$data$Model), env$labels)
-  p_cpue <- suppressWarnings(plot_cpue(env$models, labels = env$labels, colours = env$colours))
+  # C2's quarterly indices are drawn as the first model's series, and it says so.
+  expect_message(p_cpue <- suppressWarnings(plot_cpue(env$models, labels = env$labels, colours = env$colours)),
+                 class = "opal_plot_series_mapped")
   expect_false(anyNA(p_cpue$data$panel))
   expect_equal(nlevels(p_cpue$data$panel), 4L)
   expect_equal(as.numeric(table(p_cpue$data$Model)), rep(176, 3))

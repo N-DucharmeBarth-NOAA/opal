@@ -18,11 +18,8 @@ A \code{ggplot2} object.
 Plot initial population numbers by age.
 }
 \details{
-For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
-time (the configuration's start year and \code{dt}), and fleets and indices are
-named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-as before, with the engine's steps as years and numbered fleets.
-
 Numbers are shown in millions of fish; a configured model's count
-units (\code{count_units}, \code{"1000s"} by default) are converted. Age is in years.
+units (\code{count_units}, \code{"1000s"} by default) are converted. Age is in years
+for a model built with \code{\link[=opal_setup]{opal_setup()}}, in the engine's age classes for the
+others.
 }

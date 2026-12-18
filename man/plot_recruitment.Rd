@@ -27,7 +27,6 @@ Plot recruitment by year, for one or several models.
 }
 \details{
 For a model built with \code{\link[=opal_setup]{opal_setup()}} the time axis is calendar
-time (the configuration's start year and \code{dt}), and fleets and indices are
-named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-as before, with the engine's steps as years and numbered fleets.
+time (the configuration's start year and \code{dt}). Objects of opal 0.2.0 (and
+legacy fits) plot as before, with the engine's steps as years.
 }

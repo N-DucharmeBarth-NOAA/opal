@@ -81,3 +81,12 @@
   all <- c(extra, values)
   scale_colour_manual(values = all, breaks = names(all), ...)
 }
+
+# Line widths by label, so that lines that overlap stay distinguishable: the
+# first model is the widest and drawn first, the last the thinnest and on top.
+# One model keeps the default width.
+.opal_scale_linewidth_labels <- function(labels) {
+  labels <- unique(as.character(labels))
+  width <- if (length(labels) == 1L) 0.5 else seq(1.6, 0.5, length.out = length(labels))
+  scale_linewidth_manual(values = stats::setNames(width, labels), guide = "none")
+}

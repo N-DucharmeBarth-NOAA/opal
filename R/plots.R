@@ -70,9 +70,10 @@
 #' Plot catch by year and fishery.
 #'
 #' @details For a model built with [opal_setup()] the time axis is calendar
-#'   time (the configuration's start year and `dt`), and fleets and indices are
-#'   named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-#'   as before, with the engine's steps as years and numbered fleets.
+#'   time (the configuration's start year and `dt`) and fleets are named from
+#'   the configuration; catch in numbers is labelled with the count unit and
+#'   catch in weight with the biomass unit. Objects of opal 0.2.0 (and legacy
+#'   fits) plot as before, with the engine's steps as years and numbered fleets.
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list.
 #' @param obj Optional for Opal objects. The AD object created using \code{MakeADFun}.
@@ -177,6 +178,36 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   p + facet_wrap(season ~ fishery, scales = "free_y")
 }
 
+# Each panel (index and season) gets one divisor, the mean of its observed
+# values over the union of the models' times, applied to the observations and to
+# every model's predictions in it, so 1 is the average and the fits stay
+# comparable with the observations (the index is multiplicative). A model fitted
+# to the same index in other units (0.2.0 scales the index of each quarter) is
+# first put in the units of the panel's first model by the ratio of the two
+# models' observations at the times they share; without shared times the units
+# are taken as the same.
+.opal_plot_relative_cpue <- function(df) {
+  for (panel in unique(df$panel)) {
+    i <- which(df$panel == panel)
+    ref <- min(df$model_index[i])
+    iref <- i[df$model_index[i] == ref]
+    for (j in setdiff(unique(df$model_index[i]), ref)) {
+      ij <- i[df$model_index[i] == j]
+      shared <- match(df$time[ij], df$time[iref])
+      ok <- !is.na(shared)
+      if (any(ok)) {
+        unit <- mean(df$value[ij][ok], na.rm = TRUE) / mean(df$value[iref][shared[ok]], na.rm = TRUE)
+        df$value[ij] <- df$value[ij] / unit
+        df$pred[ij] <- df$pred[ij] / unit
+      }
+    }
+    divisor <- mean(df$value[i][df$is_obs[i]], na.rm = TRUE)
+    df$value[i] <- df$value[i] / divisor
+    df$pred[i] <- df$pred[i] / divisor
+  }
+  df
+}
+
 # Panels of the models of a configured list: one for each index and month of
 # the year, over the union of the models' indices and calendar times, so each
 # model is drawn where it has values (partly overlapping years are fine, and a
@@ -200,8 +231,13 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
       from <- f$series
       if (split_year && length(known) == 1L) {
         f$series <- known
-      } else if (split_year && !anyDuplicated(first$month) && all(f$month %in% first$month)) {
-        f$series <- first$series[match(f$month, first$month)]
+      } else if (split_year) {
+        # The first model's series of each month of the year, when it has one
+        # series for each.
+        by_month <- unique(data.frame(series = first$series, moy = first$month %% 12L))
+        if (!anyDuplicated(by_month$moy) && all(f$month %% 12L %in% by_month$moy)) {
+          f$series <- by_month$series[match(f$month %% 12L, by_month$moy)]
+        }
       }
       if (!identical(from, f$series)) {
         .opal_inform("plot_series_mapped", sprintf(
@@ -220,6 +256,12 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   # Panel labels and order from the first model that has each one.
   all <- do.call(rbind, lapply(frames, function(f) f[c("key", "series", "slot", "month")]))
   all <- all[!duplicated(all$key), , drop = FALSE]
+  # A model with one step a year has no season in its strip; when models'
+  # years start in different months, the months of the year name the panels.
+  annual <- is.na(all$slot)
+  multi_start <- annual & stats::ave(all$month, all$series, FUN = function(m) length(unique(m %% 12L))) > 1L
+  all$slot[multi_start] <- paste0(month.abb[all$month[multi_start] %% 12L + 1L], "-",
+                                   month.abb[(all$month[multi_start] %% 12L + 11L) %% 12L + 1L])
   all$panel <- ifelse(is.na(all$slot), all$series, paste(all$series, all$slot, sep = " | "))
   offset <- (all$month %% 12L - (year_start_month - 1L)) %% 12L
   all$order <- order(order(match(all$series, known), offset))
@@ -236,9 +278,10 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' Plot observed and predicted CPUE by season and fishery.
 #'
 #' @details For a model built with [opal_setup()] the time axis is calendar
-#'   time (the configuration's start year and `dt`), and fleets and indices are
-#'   named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-#'   as before, with the engine's steps as years and numbered fleets.
+#'   time (the configuration's start year and `dt`) and the panels are named
+#'   from the configuration's indices and seasons. Objects of opal 0.2.0 (and
+#'   legacy fits) plot as before, with the engine's steps as years and numbered
+#'   panels.
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list; or a list
 #'   of `opal_obj`s or fits to compare (with `labels`).
@@ -250,13 +293,15 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #'   have, are fine, in any order); models of different step lengths stop with
 #'   an error. A model whose index names all differ and that split the year
 #'   (one index for each quarter, as a 0.2.0 model is imported) is drawn as the
-#'   first model's series by month of the year, with a message. The
+#'   first model's series by month of the year, with a message; the first
+#'   model's names are kept, so put the model whose names you want first. The
 #'   observations are drawn once, from the first model that has them, and
 #'   each model's predicted line has its own colour (mapped by label). The
 #'   default is `"Predicted"` for one model.
-#' @param relative Show each series (index and season) relative to its own mean,
-#'   dividing the observations and each model's predictions by that model's mean
-#'   observed value, so 1 is the average. Models fitted to the same index in
+#' @param relative Show each series (index and season) relative to its mean:
+#'   one divisor for each panel, the mean of its observed values over the union
+#'   of the models' times, divides the observations and every model's
+#'   predictions in it, so 1 is the average. Models fitted to the same index in
 #'   other units (0.2.0 scales the index of each quarter) then coincide. The
 #'   default is `TRUE` for several models and `FALSE` for one, in the data's
 #'   units.
@@ -356,18 +401,13 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   } else {
     frames <- .opal_plot_cpue_panels(frames, labels, metas[[1]]$year_start_month)
   }
-  # Relative to each model's own mean of the series (index and season): the
-  # index is multiplicative, so 1 is the average, and series fitted in other
-  # units (0.2.0 scales the index of each quarter) coincide.
-  if (relative) {
-    frames <- lapply(frames, function(f) {
-      m <- stats::ave(f$value, f$panel, FUN = function(v) mean(v, na.rm = TRUE))
-      f$value <- f$value / m
-      f$pred <- f$pred / m
-      f
-    })
-  }
-  df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
+  df <- do.call(rbind, lapply(seq_along(frames), function(j) {
+    f <- frames[[j]][names(frames[[1]])]
+    f$model_index <- j
+    f
+  }))
+  if (relative) df <- .opal_plot_relative_cpue(df)
+  df$model_index <- NULL
   obs <- df[df$is_obs, , drop = FALSE]
   levels <- unique(df$panel[order(df$panel_order)])
   df$panel <- factor(df$panel, levels = levels)
@@ -384,9 +424,11 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
       ymax = exp(log(.data$value) + .data$sigma),
       colour = observed
     )) +
-    geom_line(aes(y = .data$pred, colour = .data$Model, group = interaction(.data$Model, .data$panel))) +
+    geom_line(aes(y = .data$pred, colour = .data$Model, linewidth = .data$Model,
+                  group = interaction(.data$Model, .data$panel))) +
+    .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]]), colours = colours) +
-    labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = NULL) +
+    labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = "Model") +
     scale_x_continuous(breaks = pretty_breaks()) +
     scale_y_continuous(
       limits = c(0, NA),
@@ -402,9 +444,8 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 #' model runs.
 #'
 #' @details For a model built with [opal_setup()] the time axis is calendar
-#'   time (the configuration's start year and `dt`), and fleets and indices are
-#'   named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-#'   as before, with the engine's steps as years and numbered fleets.
+#'   time (the configuration's start year and `dt`). Objects of opal 0.2.0 (and
+#'   legacy fits) plot as before, with the engine's steps as years.
 #'
 #' @param data_list An Opal object, list of Opal objects, or list of model data lists.
 #' @param object_list Omit for Opal objects. For legacy calls, a list of RTMB objectives.
@@ -482,9 +523,11 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
   p <- ggplot(df, aes(
     x = .data$year,
     y = .data$value,
-    color = .data$Model
+    color = .data$Model,
+    linewidth = .data$Model
   )) +
     geom_line() +
+    .opal_scale_linewidth_labels(labels) +
     scale_x_continuous(breaks = pretty_breaks()) +
     scale_y_continuous(
       limits = c(0, NA),
@@ -502,13 +545,10 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
 #'
 #' Plot initial population numbers by age.
 #'
-#' @details For a model built with [opal_setup()] the time axis is calendar
-#'   time (the configuration's start year and `dt`), and fleets and indices are
-#'   named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-#'   as before, with the engine's steps as years and numbered fleets.
-#'
 #' @details Numbers are shown in millions of fish; a configured model's count
-#'   units (`count_units`, `"1000s"` by default) are converted. Age is in years.
+#'   units (`count_units`, `"1000s"` by default) are converted. Age is in years
+#'   for a model built with [opal_setup()], in the engine's age classes for the
+#'   others.
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list.
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
@@ -549,9 +589,9 @@ plot_initial_numbers <- function(data, object = NULL) {
 #' Plot harvest rate by year, season, and age.
 #'
 #' @details For a model built with [opal_setup()] the time axis is calendar
-#'   time (the configuration's start year and `dt`), and fleets and indices are
-#'   named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-#'   as before, with the engine's steps as years and numbered fleets.
+#'   time (the configuration's start year and `dt`) and age is in years. Objects
+#'   of opal 0.2.0 (and legacy fits) plot as before, with the engine's steps as
+#'   years and age classes.
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list.
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
@@ -629,9 +669,8 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 #' Plot recruitment by year, for one or several models.
 #'
 #' @details For a model built with [opal_setup()] the time axis is calendar
-#'   time (the configuration's start year and `dt`), and fleets and indices are
-#'   named from the configuration. Objects of opal 0.2.0 (and legacy fits) plot
-#'   as before, with the engine's steps as years and numbered fleets.
+#'   time (the configuration's start year and `dt`). Objects of opal 0.2.0 (and
+#'   legacy fits) plot as before, with the engine's steps as years.
 #'
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list; or a list
 #'   of `opal_obj`s or fits to compare (with `labels`).
@@ -671,7 +710,8 @@ plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL)
 
   p <- ggplot(df, aes(x = .data$year, y = .data$value, colour = .data$Model)) +
     geom_hline(aes(yintercept = .data$R0, colour = .data$Model), linetype = "dotted") +
-    geom_line() +
+    geom_line(aes(linewidth = .data$Model)) +
+    .opal_scale_linewidth_labels(labels) +
     .opal_scale_colour_labels(labels, colours = colours) +
     labs(x = "Year", y = "Recruitment (millions)") +
     scale_x_continuous(breaks = pretty_breaks()) +

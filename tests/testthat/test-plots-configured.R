@@ -303,10 +303,10 @@ test_that("a model with differently named quarterly series matches by step only 
   expect_false(anyNA(p$data$panel))
   expect_equal(nlevels(p$data$panel), 4L)
   expect_equal(as.numeric(table(p$data$Model)), c(16, 16))
-  # Observations coincide after scaling by series means (the data differ by the
-  # quarter's own level only through the quarters' own means).
-  expect_equal(suppressMessages(plot_cpue(list(one, quarterly), labels = c("one", "quarterly")))$labels$y,
-               "CPUE (relative to series mean)")
+  # The two models' observations are the same numbers, so they coincide after
+  # scaling, and the y label says what the axis is.
+  expect_equal(p$labels$y, "CPUE (relative to series mean)")
+  expect_equal(sort(p$data$value[p$data$Model == "one"]), sort(p$data$value[p$data$Model == "quarterly"]))
   # With two series in a month on the first model the month alone is ambiguous:
   # nothing is mapped, and the quarterly series have their own panels.
   two <- plots_model(two_series)
@@ -441,7 +441,6 @@ test_that("panels are one for each index and season, whatever the catchability v
   expect_equal(.opal_plot_meta(blocked)$index_names, c("ll_cpue", "ll_cpue"))
   p <- plot_cpue(blocked)
   expect_equal(nlevels(p$data$panel), 4L)
-  expect_false(any(grepl("\\(", levels(p$data$panel)[grepl("^ll_cpue \\| Season", levels(p$data$panel))] == FALSE)))
   expect_equal(levels(p$data$panel), levels(plot_cpue(single)$data$panel))
   # Relative scaling is by index and season, not by version block, and does not
   # depend on the order of the models.
@@ -618,4 +617,53 @@ test_that("0.2.0 models draw the observations of their own panels too (G1)", {
     own <- lapply(seq_along(models), function(j) unique(as.character(p$data$panel[p$data$Model == c("one", "two")[j]])))
     expect_equal(nlevels(p$data$panel), length(unique(unlist(own))))
   }
+})
+
+test_that("relative scaling has one divisor for each panel when years partly overlap (S1, round 2)", {
+  early <- plots_model(two_series["ll_cpue"], years = 2001:2004)
+  late <- plots_model(two_series["ll_cpue"], years = 2003:2006)
+  p <- plot_cpue(list(early, late), labels = c("early", "late"))
+  o <- ggplot2::ggplot_build(p)$data[[1]]
+  first_panel <- o[o$PANEL == 1, ]
+  first_panel <- first_panel[order(first_panel$x), ]
+  # Season 1 observations: 1 + 0.1 + 0.05 (year - 2000), one series 2001-06,
+  # divided by its mean over the union of the times.
+  raw <- 1.1 + 0.05 * (2001:2006 - 2000)
+  expect_equal(first_panel$x, 2001:2006)
+  expect_equal(first_panel$y, raw / mean(raw))
+  # Each model's predictions are divided by the same number: the means of the
+  # two lines differ from 1 by how the models differ, not by their own means.
+  d <- p$data[p$data$panel == levels(p$data$panel)[1], ]
+  expect_false(isTRUE(all.equal(mean(d$pred[d$Model == "early"]), 1)))
+})
+
+test_that("a split-year model maps by month of the year, whatever its years (N1, round 2)", {
+  sa <- plots_model(list(spring = list(quarters = 2), autumn = list(quarters = 4)))
+  sb <- plots_model(list(s2 = list(quarters = 2), s4 = list(quarters = 4)), years = 2003:2006)
+  expect_message(p <- plot_cpue(list(sa, sb), labels = c("sa", "sb")), class = "opal_plot_series_mapped")
+  expect_equal(nlevels(p$data$panel), 2L)
+  expect_false(anyNA(p$data$panel))
+})
+
+test_that("annual models whose years start in different months get distinct strips (N3, round 2)", {
+  jan <- plots_model(list(ll_cpue = list()), per_year = 1L)
+  jul <- plots_model(list(ll_cpue = list()), per_year = 1L, year_start_month = 7L)
+  p <- plot_cpue(list(jan, jul), labels = c("jan", "jul"), relative = FALSE)
+  expect_equal(nlevels(p$data$panel), 2L)
+  expect_true(any(grepl("Jul-Jun", levels(p$data$panel))))
+  # One annual model keeps the plain strip.
+  expect_equal(levels(plot_cpue(jan)$data$panel), "ll_cpue")
+})
+
+test_that("lines of several models differ in width so that overlaps stay visible (N5, round 2)", {
+  x <- plots_configured_obj()
+  models <- list(x, x, x)
+  labels <- c("a", "b", "c")
+  widths <- function(p, layer) sort(unique(ggplot2::ggplot_build(p)$data[[layer]]$linewidth), decreasing = TRUE)
+  expect_length(widths(plot_biomass_spawning(models, labels = labels), 1), 3L)
+  expect_length(widths(plot_recruitment(models, labels = labels), 2), 3L)
+  expect_length(widths(plot_cpue(models, labels = labels), 3), 3L)
+  expect_length(widths(plot_biomass_spawning(list(x), labels = "a"), 1), 1L)
+  # The legend is titled Model in all three plots.
+  expect_equal(plot_cpue(models, labels = labels)$labels$colour, "Model")
 })
