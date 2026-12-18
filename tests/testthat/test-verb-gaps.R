@@ -45,6 +45,11 @@ gap_setup_messages <- function(cfg) {
   value
 }
 gap_has_message <- function(x, class) any(vapply(attr(x, "messages"), inherits, logical(1), class))
+# The first message of a class, or NULL.
+gap_message <- function(x, class) {
+  m <- Filter(function(m) inherits(m, class), attr(x, "messages"))
+  if (length(m)) m[[1]] else NULL
+}
 
 gap_setup_error <- function(cfg) {
   tryCatch(gap_quiet(opal_setup(cfg)), opal_setup_errors = function(e) e)
@@ -161,7 +166,8 @@ test_that("a disabled fleet's dispersion parameter is not estimated, and is agai
     if (inherits(m, "opal_setup_dispersion_unused")) seen <<- c(seen, conditionMessage(m))
     invokeRestart("muffleMessage")
   })
-  expect_true(gap_has_message(gap_setup_messages(off), "opal_setup_dispersion_unused"))
+  unused_message <- gap_message(gap_setup_messages(off), "opal_setup_dispersion_unused")
+  expect_s3_class(unused_message, "opal_setup_dispersion_unused")
   expect_length(seen, 1L)
   expect_match(seen, "Dispersion parameter length_comp_theta of 'ps' is not estimated")
   expect_match(seen, "the fleet are left out.*depend on it")
