@@ -658,7 +658,7 @@ print.opal_setup <- function(x, ...) {
   # engine's fixed default). All missing fleets are listed.
   have <- pt$target[pt$parameter == "initial_f"]
   if (length(have)) {
-    missing <- setdiff(.opal_setup_fished_fleets(cfg), have)
+    missing <- .opal_setup_fished_fleets(cfg, setdiff(cfg$data$fleets$fleet, have))
     if (length(missing)) {
       issue("setup_parameter_value", sprintf(
         "Parameter 'initial_f' has rows for %s but not for %s, which %s catch; write a row for every fleet with catch (initial_state(initial_f = ) takes one value per fishery).",
@@ -1218,9 +1218,14 @@ print.opal_setup <- function(x, ...) {
 # group), as partitions will be. A parameter shared by a label (`share`; labels
 # are scoped per parameter) stays estimated while any row of the label is.
 .opal_setup_unused_dispersion <- function(cfg, pt = cfg$parameters) {
+  out <- rep(FALSE, nrow(pt))
+  # Nothing to do without an estimated dispersion row (the legacy preset
+  # fixes them), which keeps the common case cheap.
+  if (!any(pt$parameter %in% c("length_comp_theta", "weight_comp_theta") & pt$estimate %in% TRUE)) {
+    return(out)
+  }
   lik <- cfg$likelihood
   key <- function(x) paste(x$target, x$group, sep = "\r")
-  out <- rep(FALSE, nrow(pt))
   for (type in c("length", "weight")) {
     parameter <- paste0(type, "_comp_theta")
     r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
@@ -1245,13 +1250,18 @@ print.opal_setup <- function(x, ...) {
   pt$estimate %in% TRUE & !.opal_setup_unused_dispersion(cfg, pt)
 }
 
-# Fleets with catch: positive catch on a calendar step (the catch rows placed
-# on model steps by their month and the year start, as the model reads them).
-.opal_setup_fished_fleets <- function(cfg) {
+# Fleets of `fleets` with catch: positive catch on a calendar step (the catch
+# rows placed on model steps by their month and the year start, as the model
+# reads them). Only the rows of `fleets` are placed, so asking about the few
+# fleets that lack an initial_f row costs little.
+.opal_setup_fished_fleets <- function(cfg, fleets = cfg$data$fleets$fleet) {
+  catch <- cfg$data$catch
+  catch <- catch[catch$fleet %in% fleets & !is.na(catch$value) & catch$value > 0, , drop = FALSE]
+  if (!nrow(catch)) return(character())
+  cfg$data$catch <- catch
   tryCatch(unique(.opal_catch_steps(cfg)$fleet), error = function(e) {
     # A timing problem the checks report on their own: fall back to the rows.
-    catch <- cfg$data$catch
-    unique(catch$fleet[!is.na(catch$value) & catch$value > 0])
+    unique(catch$fleet)
   })
 }
 

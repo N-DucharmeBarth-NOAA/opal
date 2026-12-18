@@ -1107,9 +1107,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   # fills it. A fleet with catch and no row stays missing and is reported.
   has <- pt$parameter == "initial_f"
   if (any(has)) {
-    caught <- .opal_setup_fished_fleets(cfg)
     missing <- setdiff(ctx$fleets, pt$target[has])
-    missing <- missing[!missing %in% caught]
+    missing <- setdiff(missing, .opal_setup_fished_fleets(cfg, missing))
     if (length(missing)) {
       pt <- rbind(pt, .opal_parameter_rows(
         "initial_state", "initial_f",
