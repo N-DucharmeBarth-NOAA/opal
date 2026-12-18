@@ -942,12 +942,63 @@ test_that("init_from() on bundled 0.2.0 fits reproduces their objective from the
   cfg <- init_from(cfg, fit)
   cfg$legacy <- NULL   # recomputed from the natural-unit tables
   obj <- suppressWarnings(opal_rtmb(opal_obj(quiet(opal_setup(cfg)))))
-  expect_equal(obj$fn(obj$par), fit$fit$opt$objective, tolerance = 1e-10)
+  expect_equal(obj$fn(obj$par), fit$fit$opt$objective, tolerance = 1e-13)
   # io_yft: fit C2 of the cross-model article (objective 14406.5847983).
   cache <- readRDS(system.file("extdata", "io_yft_new_interface_cache.rds", package = "opal"))
   cfg <- legacy_config("io_yft")
   cfg <- init_from(cfg, cache$c2$parameters)
   cfg$legacy <- NULL
   obj <- suppressWarnings(opal_rtmb(opal_obj(quiet(opal_setup(cfg)))))
-  expect_equal(obj$fn(obj$par), cache$c2$objective, tolerance = 1e-10)
+  expect_equal(obj$fn(obj$par), cache$c2$objective, tolerance = 1e-13)
+})
+
+# Review fixes of #337 step (b) ------------------------------------------------------------
+
+test_that("a legacy list whose len_mid is not the uniform grid is not imported (S4)", {
+  src <- legacy_sources()$opakapaka
+  d <- src$data
+  mids <- d$len_bin_start + (seq_len(d$n_len) - 0.5) * d$len_bin_width
+  d$len_mid <- mids
+  expect_no_error(suppressMessages(suppressWarnings(
+    opal_from_legacy(d, src$calendar, src$parameters, src$map))))
+  d$len_mid[d$n_len] <- d$len_mid[d$n_len] + 3
+  expect_error(opal_from_legacy(d, src$calendar, src$parameters, src$map),
+               class = "opal_legacy_not_imported", regexp = "uniform grid")
+})
+
+test_that("config_selectivity_clamped reports the objective change of an off-centre prior (S6)", {
+  src <- legacy_sources()$opakapaka
+  pars <- src$parameters
+  pars$par_sel[3, 5] <- -999   # fleet_3 start, fixed; the prior stays normal(0, 2)
+  m <- NULL
+  cfg <- withCallingHandlers(
+    opal_from_legacy(src$data, src$calendar, pars, src$map),
+    opal_config_selectivity_clamped = function(c) {
+      m <<- conditionMessage(c)
+      invokeRestart("muffleMessage")
+    })
+  expect_match(m, "prior is not centred on the sentinel", fixed = TRUE)
+  claimed <- as.numeric(sub(".*objective changes by (-?[0-9.e+]+)\\..*", "\\1", m))
+  obj <- function(x) suppressWarnings(opal_rtmb(opal_obj(setup_quiet(x))))
+  before <- obj(cfg)
+  edited <- cfg
+  edited$parameters$origin[1] <- "user"   # any edit: the record no longer applies
+  after <- obj(edited)
+  expect_equal(after$fn(after$par) - before$fn(before$par), claimed, tolerance = 1e-3)
+})
+
+test_that("init_from() clamps a logit slot beyond the range and says so (S7)", {
+  src <- legacy_sources()$opakapaka
+  cfg <- legacy_config("opakapaka")
+  start <- src$parameters
+  start$par_sel[3, 5] <- 20
+  m <- NULL
+  out <- withCallingHandlers(init_from(cfg, start), opal_config_selectivity_clamped = function(c) {
+    m <<- conditionMessage(c)
+    invokeRestart("muffleMessage")
+  })
+  p <- out$parameters
+  expect_equal(p$init[p$parameter == "selectivity" & p$version == "fleet_3" & p$index == 5L],
+               plogis(15))
+  expect_match(m, "1 selectivity slots of 'fleet_3'", fixed = TRUE)
 })

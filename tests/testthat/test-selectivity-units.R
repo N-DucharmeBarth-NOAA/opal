@@ -152,3 +152,41 @@ test_that("explicit length bins give a grid and selectivity rows without composi
   expect_identical(sum(age$parameters$parameter == "selectivity" &
                          age$parameters$quantity == "selectivity_age"), 6L)
 })
+
+test_that("the representable range of each kind is pinned (S7)", {
+  expect_identical(.opal_sel_beyond(c(15, 16, -700, -701), "prob"), c(FALSE, TRUE, FALSE, TRUE))
+  expect_identical(.opal_sel_beyond(c(30, 31, -700, -701), "width"), c(FALSE, TRUE, FALSE, TRUE))
+  expect_identical(.opal_sel_beyond(c(1e6, -1e6), "loc"), c(FALSE, FALSE))
+  expect_equal(.opal_sel_to_natural(20, "prob", 0, 1, clamp = TRUE), plogis(15))
+  expect_equal(.opal_sel_to_natural(40, "shape", 0, 1, clamp = TRUE), exp(30))
+})
+
+test_that("opal_estimates() gives one row per element and checks the configuration (S2, S3)", {
+  skip_on_cran()
+  fit <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  quick <- opaka_quickstart_inputs()
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
+  par <- fit$fit$opt$par
+  par <- stats::setNames(unname(par[names(par) == "par_sel"]), paste0("par_sel[", 1:5, "]"))
+  se <- stats::setNames(rep(1, 5), names(par))
+  # An element shared by two fleets is one row.
+  testthat::with_mocked_bindings(
+    {
+      e <- .opal_estimates_table(cfg, par, se, fit)
+      expect_identical(anyDuplicated(e$engine_name), 0L)
+      expect_identical(e$label[1], "fleet_1:l50")
+      expect_identical(nrow(e), 5L)
+    },
+    opal_par_index = function(x, names, to) {
+      out <- stats::setNames(as.list(sub("par_sel\\[(\\d)\\]", "par_sel[1, \\1]", names)), names)
+      out[["par_sel[1]"]] <- c("par_sel[1, 1]", "par_sel[2, 1]")
+      out
+    })
+  # A configuration that is not the fit's: other fleets, or another form.
+  other_forms <- suppressMessages(form(cfg, "selectivity_length", "fleet_1", "double_normal"))
+  expect_error(.opal_estimates_table(other_forms, par, se, fit), class = "opal_estimates_config")
+  io <- setup_legacy_config("io_yft")
+  expect_error(.opal_estimates_table(io, par, se, fit), class = "opal_estimates_config")
+})

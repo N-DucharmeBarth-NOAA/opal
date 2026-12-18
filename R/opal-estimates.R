@@ -70,8 +70,9 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
                       unit = character(), estimate = numeric(), se = numeric(),
                       engine_name = character(), stringsAsFactors = FALSE)
   if (!length(names_sel)) return(empty)
-  arrays <- opal_par_index(fit, names_sel, to = "array")
   ctx <- .opal_adapter_context(cfg)
+  .opal_estimates_check(cfg, ctx, fit)
+  arrays <- opal_par_index(fit, names_sel, to = "array")
   grids <- ctx$sel_grids
   rows <- lapply(names_sel, function(name) {
     cells <- arrays[[name]]
@@ -100,9 +101,49 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
   })
   out <- do.call(rbind, rows)
   if (is.null(out)) return(empty)
+  # One row per estimated element: a mirrored or shared element is one row,
+  # labelled by the first version that uses it.
+  out <- out[!duplicated(out$engine_name), , drop = FALSE]
   row.names(out) <- NULL
   .opal_estimates_width_guard(cfg, out, ctx)
   out
+}
+
+# The configuration must be the fit's: the same fleets, selectivity forms,
+# bases and grids, else the slots would be named and converted wrongly
+# (`estimates_config`). Taking them from the fit waits for #342's metadata.
+.opal_estimates_check <- function(cfg, ctx, fit) {
+  data <- fit$data
+  fail <- function(what) {
+    .opal_abort("estimates_config", sprintf(
+      "opal_estimates(): `cfg` is not the configuration of this fit (%s).", what))
+  }
+  if (!identical(as.integer(length(ctx$fleets)), as.integer(data$n_fishery))) {
+    fail(sprintf("%d fleets in `cfg`, %d in the fit", length(ctx$fleets),
+                 as.integer(data$n_fishery)))
+  }
+  forms <- tryCatch(.opal_option_names(data$sel_type_f, "sel_type_f", "opal_estimates",
+                                       "sel_type_f", warn = FALSE), error = function(e) NULL)
+  if (!is.null(forms) && !identical(unname(as.character(forms)), unname(ctx$sel_form))) {
+    fail("the selectivity forms differ")
+  }
+  basis <- data$sel_basis_f %||% rep(1L, length(ctx$fleets))
+  if (!identical(unname(ifelse(rep_len(basis, length(ctx$fleets)) == 2, "selectivity_age",
+                               "selectivity_length")), unname(ctx$sel_quantity))) {
+    fail("the length and age selectivity of the fleets differ")
+  }
+  if (any(ctx$sel_quantity == "selectivity_length")) {
+    mids <- .opal_grid_mids(cfg)
+    if (is.null(mids) || length(mids) != length(data$len_mid) ||
+        !isTRUE(all.equal(unname(mids), unname(data$len_mid), tolerance = 1e-8))) {
+      fail("the length bins differ")
+    }
+  }
+  if (any(ctx$sel_quantity == "selectivity_age") &&
+      !identical(as.integer(ctx$n_age), as.integer(data$n_age))) {
+    fail("the number of age classes differs")
+  }
+  invisible(NULL)
 }
 
 # The width guard on the estimated rows (setup_selectivity_implausible_width,
@@ -114,18 +155,21 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
     grid <- ctx$sel_grids[[ctx$sel_quantity[f]]]
     if (is.null(grid)) next
     v <- stats::setNames(e$estimate, e$slot)
-    flag <- function(slot, text) {
+    flag <- function(slot, text, never95 = FALSE) {
       if (!(slot %in% e$slot)) return()
       .opal_inform("setup_selectivity_implausible_width", sprintf(
-        "%s of '%s' is %s %s: %s; the curve is nearly flat over the grid. Check the value, or set bounds on it.",
-        slot, version, format(signif(v[[slot]], 6)), grid$unit, text))
+        "%s of '%s' is %s %s: %s; %s. Check the value, or set bounds on it.",
+        slot, version, format(signif(v[[slot]], 6)), grid$unit, text,
+        if (never95) "the curve never reaches 95% within the grid" else
+          "the curve is nearly flat over the grid"))
     }
     form <- ctx$sel_form[f]
     if (form == "logistic" && all(c("l50", "l95_minus_l50") %in% e$slot) &&
         v[["l50"]] + v[["l95_minus_l50"]] > grid$xmax) {
       flag("l95_minus_l50", sprintf("L95 of %s %s lies above the largest grid value, %s %s",
                                     format(signif(v[["l50"]] + v[["l95_minus_l50"]], 6)),
-                                    grid$unit, format(signif(grid$xmax, 6)), grid$unit))
+                                    grid$unit, format(signif(grid$xmax, 6)), grid$unit),
+           never95 = TRUE)
     }
     if (form == "double_normal") {
       for (slot in c("ascending_width", "descending_width")) {
@@ -141,7 +185,7 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
         flag("ascending_l95_minus_l50", sprintf(
           "L95 of %s %s lies above the largest grid value, %s %s",
           format(signif(v[["ascending_l50"]] + v[["ascending_l95_minus_l50"]], 6)), grid$unit,
-          format(signif(grid$xmax, 6)), grid$unit))
+          format(signif(grid$xmax, 6)), grid$unit), never95 = TRUE)
       }
       for (slot in c("descending_l05_minus_l50", "descending_offset")) {
         if (slot %in% e$slot && v[[slot]] > grid$span) {

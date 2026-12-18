@@ -315,8 +315,10 @@
     }
     wide <- function(slot, value, text, shape) {
       .opal_inform("setup_selectivity_implausible_width", sprintf(
-        "%s of '%s' is %s %s: %s; the curve is nearly %s over the grid. Check the value, or set bounds on it.",
-        slot, version, shown(value), unit, text, shape))
+        "%s of '%s' is %s %s: %s; %s. Check the value, or set bounds on it.",
+        slot, version, shown(value), unit, text,
+        if (identical(shape, "never95")) "the curve never reaches 95% within the grid" else
+          sprintf("the curve is nearly %s over the grid", shape)))
     }
     span <- grid$span
     if (form == "logistic") {
@@ -325,7 +327,7 @@
       if (estimated[2L] && l95 > grid$xmax) {
         wide("l95_minus_l50", named[["l95_minus_l50"]], sprintf(
           "L95 of %s %s lies above the largest grid value, %s %s", shown(l95), unit,
-          shown(grid$xmax), unit), "flat")
+          shown(grid$xmax), unit), "never95")
       }
     } else if (form == "double_normal") {
       outside("peak", "the curve has one limb over the grid")
@@ -360,7 +362,7 @@
       if (estimated[2L] && l95 > grid$xmax) {
         wide("ascending_l95_minus_l50", named[["ascending_l95_minus_l50"]], sprintf(
           "L95 of %s %s lies above the largest grid value, %s %s", shown(l95), unit,
-          shown(grid$xmax), unit), "flat")
+          shown(grid$xmax), unit), "never95")
       }
       for (slot in c("descending_l05_minus_l50", "descending_offset")) {
         j <- match(slot, tab$slot)

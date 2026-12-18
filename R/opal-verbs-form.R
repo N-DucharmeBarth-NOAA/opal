@@ -54,7 +54,7 @@
 #'     an age in years, a width, a shape or a probability; CONFIG-SPEC section
 #'     5.12a), which [opal_setup()] converts to the engine's slots. The
 #'     starts are opal 0.2.0's, expressed in natural units (the double
-#'     normal's `start` and `end` at 0.0001). Estimated: logistic `l50` and
+#'     normal's `start` and `end` at 0.000123). Estimated: logistic `l50` and
 #'     `l95_minus_l50`; double normal `peak`, `plateau_fraction` and the two
 #'     widths; double Richards `ascending_l50`, `ascending_l95_minus_l50`,
 #'     `descending_offset` and `descending_l05_minus_l50`. Without a length grid

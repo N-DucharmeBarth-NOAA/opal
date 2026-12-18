@@ -50,7 +50,7 @@ the prior in the natural unit of each slot (a length in \code{length_units},
 an age in years, a width, a shape or a probability; CONFIG-SPEC section
 5.12a), which \code{\link[=opal_setup]{opal_setup()}} converts to the engine's slots. The
 starts are opal 0.2.0's, expressed in natural units (the double
-normal's \code{start} and \code{end} at 0.0001). Estimated: logistic \code{l50} and
+normal's \code{start} and \code{end} at 0.000123). Estimated: logistic \code{l50} and
 \code{l95_minus_l50}; double normal \code{peak}, \code{plateau_fraction} and the two
 widths; double Richards \code{ascending_l50}, \code{ascending_l95_minus_l50},
 \code{descending_offset} and \code{descending_l05_minus_l50}. Without a length grid

@@ -159,7 +159,7 @@
 .opal_parameter_match_slot <- function(cfg, verb, parameter, quantity, version, target, group,
                                        index, slot) {
   if (!is.null(index)) {
-    .opal_verb_value(verb, "slot", "given without `index` (give `slot` or `index`, not both)")
+    .opal_abort("verb_value", sprintf("%s(): give `slot` or `index`, not both.", verb))
   }
   if (!is.character(slot) || !length(slot) || anyNA(slot)) {
     .opal_verb_value(verb, "slot", "one or more slot names")

@@ -767,7 +767,7 @@ fixed biology vectors (fixed inputs belong in the configuration, invariant 8).
 | `transform` | chr | | no | from section 5.12 | Estimation transform: `"none"` or `"log"`; fixed per parameter in stage 1a (`setup_transform`); `"logit"` for selectivity's `plateau_fraction`, `start` and `end` only (fixed per form and slot, section 5.12a) |
 | `lower`, `upper` | dbl | | no | 0.2.0's `get_bounds()` values converted to table units, else unbounded (`-Inf`, `Inf`; `0`, `Inf` for a log-transformed parameter) | Bounds in the table unit |
 | `estimate` | lgl | | no | FALSE | Estimated? |
-| `share` | chr | | yes | NA | Elements with the same non-NA `share` within a (`quantity`, `parameter`) are one estimated parameter (0.2.0's map levels); NA = its own |
+| `share` | chr | | yes | NA | Elements with the same non-NA `share` within a (`quantity`, `parameter`) are one estimated parameter (0.2.0's map levels); NA = its own. For selectivity the rows must be of the same slot kind on the same grid (section 5.12a) |
 | `phase` | int | | yes | NA (= 1) | First phase in which the element is free (cumulative form) |
 | `random` | lgl | | no | FALSE | Integrated out as a random effect |
 | `prior` | chr | | no | `"none"`; the default preset's rules below (#246) | `"none"`, `"normal"`, `"lognormal"`, `"logitnormal"` (logit rows; #337), `"student"`, `"beta"` |
@@ -1310,6 +1310,15 @@ means the same thing whatever the other slots are):
   prior_mapped_only` is `FALSE` by default), so dropping them would change
   the objective by a constant and break the acceptance test. A value
   written there is stored as is (`unused_k` is a legal `slot`).
+* **Sharing.** A `share` label ties engine slots, and the table holds natural
+  values, so rows of different slot kinds (a location and a width, a width
+  and a probability), or of different quantities (length and age grids),
+  would share one engine value while their natural values differ: the
+  second row's `init` would be replaced and the fitted values would no
+  longer be equal in cm. Such a label is a `setup_share_conflict` naming the
+  slots; slots of the same kind on the same grid (two locations, two widths,
+  two of the double normal's widths) share as before, and the value written
+  is the one the shared estimate starts from.
 * Stage 5 forms (`cubic_spline`, `cubic_spline_monotone`, `fixed`) declare
   their own slot names, natural units and conversions in the registry; this
   section sets the pattern (a name, a unit, an affine or log/logit
@@ -1552,7 +1561,10 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   clamped to the range (a log slot at `-999` reads as the width of
   `p = -700`, a logit slot at `-999` as `expit(-700)`; its prior is centred
   on that same value, so a sentinel's prior keeps a valid centre and, with
-  value and centre both clamped, its term is the constant it was), with the
+  value and centre both clamped, its term is the constant it was; when the
+  source's prior is centred elsewhere, as 0.2.0's `normal(0, 2)` is on every
+  slot, only the value moves and the prior term changes once the tables are
+  recomputed, which the message reports as a size), with the
   message `config_selectivity_clamped` ("{n} selectivity slots of {versions}
   lie beyond the range their natural unit can express and were set to its
   limit; the legacy record keeps the exact values"). `init_from()` clamps
@@ -2449,7 +2461,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1); a double normal `peak` within `1e-6 ascending_width` of the smallest grid value or `peak2` within `1e-6 descending_width` of the largest | "Selectivity '{slot}' of '{version}' is {value}{ unit}; it must be {requirement}." (the unit is omitted when the slot has none; on a logit slot a value of 0 or 1 adds "use 1e-4 or 0.999, or the logistic form"; at the double normal's grid-edge singularities: "move the peak off the grid edge or narrow the limb") |
 | `setup_selectivity_no_grid` | E | a selectivity version with rows and no grid for its conversion: fewer than two model length bins, or `selectivity_age` without `n_age` and `min_age` (section 5.12a) | "Selectivity version '{version}' needs {at least two model length bins / the age classes} to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = )." |
 | `setup_selectivity_plateau` | M | a double normal `peak` at or above `0.99 xmax - bin width` | "peak of '{version}' is {value} {unit}, at or above {limit} {unit}: plateau_fraction has no plateau meaning there; peak2 is {peak2} {unit}." |
-| `setup_selectivity_implausible_width` | M | an estimated selectivity width the grid cannot inform: logistic or Richards ascending `L95` above the largest grid value; double normal `ascending_width` or `descending_width`, or Richards `descending_l05_minus_l50` or `descending_offset`, above the grid span (section 5.12a); for `init` at setup and for fit estimates reported by step (b)'s fit outputs | "{slot} of '{version}' is {value} {unit}: {L95 of {x} {unit} lies above the largest grid value, {xmax} {unit} / the width exceeds the grid span, {span} {unit}}; the curve is nearly {flat / still rising} over the grid. Check the value, or set bounds on it." |
+| `setup_selectivity_implausible_width` | M | an estimated selectivity width the grid cannot inform: logistic or Richards ascending `L95` above the largest grid value; double normal `ascending_width` or `descending_width`, or Richards `descending_l05_minus_l50` or `descending_offset`, above the grid span (section 5.12a); for `init` at setup and for fit estimates reported by step (b)'s fit outputs | "{slot} of '{version}' is {value} {unit}: {L95 of {x} {unit} lies above the largest grid value, {xmax} {unit} / the width exceeds the grid span, {span} {unit}}; {the curve never reaches 95% within the grid (L95 cases) / the curve is nearly flat / still rising over the grid}. Check the value, or set bounds on it." |
 | `config_selectivity_clamped` | M | `init_from()` or the adapter met slots beyond the range their natural unit can express (logit rows `p < -700` or `p > 15`, log rows `p < -700` or `p > 30`, e.g. a sentinel of `-999`) | "{n} selectivity slots of {versions} lie beyond the range their natural unit can express and were set to its limit{; the legacy record keeps the exact values (opal_from_legacy() only)}." |
 | `setup_selectivity_outside_grid` | M | `l50`, `peak` or `ascending_l50` outside the model grid | "{slot} of '{version}' is {value} {unit}, outside the range of the model grid's bin midpoints ({lo}-{hi} {unit}); {the curve is monotone over the grid (logistic) / the curve has one limb over the grid (two-limb forms)}." |
 | `setup_selectivity_grid` | E | a double normal version whose grid is not equally spaced | "Selectivity version '{version}' (double normal) needs equally spaced {length bins / ages}; the grid has widths {min}-{max} {unit}. Use a logistic or double Richards form, or an equally spaced grid." |

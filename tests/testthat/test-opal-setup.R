@@ -1229,8 +1229,73 @@ test_that("a configuration in natural units has the objective of the engine conf
     # Each at its own start: recomputing from the tables lists the parameters in
     # the adapter's order, so the vectors differ in layout, not in value.
     expect_equal(obj_natural$fn(obj_natural$par), obj_record$fn(obj_record$par),
-                 tolerance = 1e-10)
+                 tolerance = 1e-13)
     expect_equal(setup_quiet(recomputed)$inputs$parameters$par_sel, src$parameters$par_sel,
                  tolerance = 1e-13)
   }
+})
+
+# Review fixes of #337 step (b) ------------------------------------------------------------
+
+test_that("selectivity rows sharing a label must be of the same slot kind (S1)", {
+  cfg <- opaka()
+  # A width and a double normal width: different kinds.
+  mixed <- sel_set(cfg, "fleet_1", "l95_minus_l50", share = "w", lower = 1, upper = 100,
+                   estimate = TRUE)
+  mixed <- sel_set(mixed, "fleet_3", "ascending_width", share = "w", lower = 1, upper = 100,
+                   estimate = TRUE)
+  e <- expect_setup_error(mixed, "setup_share_conflict", "different slot kinds")
+  expect_match(conditionMessage(e), "fleet_1:l95_minus_l50", fixed = TRUE)
+  # The same kind on the same grid keeps working: two locations.
+  same <- sel_set(cfg, "fleet_1", "l50", share = "loc", estimate = TRUE, lower = 0, upper = 300)
+  same <- sel_set(same, "fleet_2", "l50", share = "loc", estimate = TRUE, lower = 0, upper = 300)
+  out <- setup_quiet(same)
+  expect_s3_class(out, "opal_setup")
+})
+
+test_that("a logit-row bound outside [0, 1] is an error (S5)", {
+  cfg <- opaka()
+  bad <- sel_set(cfg, "fleet_3", "plateau_fraction", lower = -0.2, upper = 1.5)
+  expect_setup_error(bad, "setup_parameter_value", "outside [0, 1]")
+  ok <- sel_set(cfg, "fleet_3", "plateau_fraction", lower = 0, upper = 1)
+  expect_s3_class(setup_quiet(ok), "opal_setup")
+})
+
+test_that("a format-1 configuration is rejected with the rebuild message (S7)", {
+  cfg <- opaka()
+  cfg$settings$value[[which(cfg$settings$setting == "config_format")]] <- 1L
+  expect_setup_error(cfg, "setup_config_format", "rebuild it with opal_config()")
+})
+
+test_that("the engine prior spread follows the slope of each slot's conversion (S7)", {
+  cfg <- opaka()
+  cfg$legacy <- NULL
+  pr <- setup_quiet(cfg)$inputs$data$priors$par_sel
+  p <- cfg$parameters[cfg$parameters$parameter == "selectivity", ]
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  s2 <- matrix(rep_len(pr$par2, 18), 3)
+  # fleet_1 (logistic): a location divides by s, a width keeps its SD; fleet_3 (double
+  # normal): a width doubles.
+  nat <- function(v, i) p$prior_par2[p$version == v & p$index == i]
+  expect_equal(s2[1, 1], nat("fleet_1", 1) / grid$s)
+  expect_equal(s2[1, 2], nat("fleet_1", 2))
+  expect_equal(s2[3, 3], 2 * nat("fleet_3", 3))
+  expect_equal(s2[3, 2], nat("fleet_3", 2))
+})
+
+test_that("age selectivity converts on the grid in years (S7)", {
+  skip_on_cran()
+  bio <- biology(natural_mortality = 0.6, growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
+                 growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
+                 length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
+  cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
+                                      biology = bio))
+  cfg <- suppressMessages(form(cfg, "selectivity_age", "fishing_ll_1", "logistic"))
+  cfg <- parameter_values(cfg, "selectivity", quantity = "selectivity_age",
+                          version = "fishing_ll_1", slot = "l50", init = 3)
+  out <- suppressMessages(suppressWarnings(opal_setup(cfg)))
+  years <- out$inputs$data$age_a * 0.25
+  f <- match("fishing_ll_1", cfg$data$fleets$fleet)
+  expect_equal(out$inputs$parameters$par_sel[f, 1], (3 - mean(years)) / stats::sd(years),
+               tolerance = 1e-12)
 })

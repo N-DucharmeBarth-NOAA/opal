@@ -152,6 +152,20 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   last_year <- cal$year[nrow(cal)]
   length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
                    count = data$n_len)
+  # Selectivity is written in natural units on the settings' uniform grid
+  # (CONFIG-SPEC 5.12a): a list whose own len_mid is another grid would be
+  # converted on the wrong lengths.
+  if (!is.null(data$len_mid)) {
+    uniform <- length_bins[["start"]] + (seq_len(length_bins[["count"]]) - 0.5) *
+      length_bins[["width"]]
+    if (length(data$len_mid) != length(uniform) ||
+        !isTRUE(all.equal(as.numeric(data$len_mid), uniform, tolerance = 1e-8))) {
+      .opal_abort("legacy_not_imported", paste0(
+        "opal_from_legacy(): `len_mid` is not the uniform grid of `len_bin_start`, ",
+        "`len_bin_width` and `n_len`; selectivity is written in natural units on that grid, ",
+        "so a model with other length bins is not imported in this version."))
+    }
+  }
   cfg <- withCallingHandlers(
     opal_config(odata, dt = dt, catch_method = "harvest_rate", preset = "legacy",
                 year_start_month = ctx$year_start_month, first_year = first_year,
@@ -524,6 +538,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   dt <- ctx$dt
   rows <- list()
   clamped <- character()
+  off_n <- 0L
+  off_change <- 0
   # Bounds are per fixed-effect element of obj$par: random effects excluded.
   active <- .opal_legacy_active(parameters[!(names(parameters) %in% random)], map)
   if (!is.null(bounds)) {
@@ -555,6 +571,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     sel <- if (name == "par_sel") .opal_import_selectivity(lay, ctx, v, lo, hi, prior) else NULL
     if (!is.null(sel)) {
       clamped <<- c(clamped, sel$clamped)
+      off_n <<- off_n + sel$off_centre
+      off_change <<- off_change + sel$off_change
       prior <- sel$prior
     }
     r <- .opal_parameter_rows(lay$quantity[1], spec$parameter,
@@ -635,8 +653,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   if (length(clamped)) {
     .opal_inform("config_selectivity_clamped", sprintf(
-      "%d selectivity slots of %s lie beyond the range their natural unit can express and were set to its limit; the legacy record keeps the exact values.",
-      length(clamped), .opal_enumerate(unique(sub("\r.*", "", clamped)), quote = TRUE, max = 10L)))
+      "%d selectivity slots of %s lie beyond the range their natural unit can express and were set to its limit; the legacy record keeps the exact values.%s",
+      length(clamped), .opal_enumerate(unique(sub("\r.*", "", clamped)), quote = TRUE, max = 10L),
+      if (off_n > 0L) sprintf(
+        " For %d of them the prior is not centred on the sentinel, so once the tables are recomputed (any edit of the configuration) the objective changes by %s.",
+        off_n, format(signif(off_change, 4))) else ""))
   }
   out <- do.call(rbind, rows)
   row.names(out) <- NULL
@@ -1616,6 +1637,22 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       par1 = nat(p1), par2 = p2 / .opal_sel_slope(sc$kind, sc$s), lambda = prior$lambda)
   }
   out$clamped <- paste(lay$version[beyond], lay$index[beyond], sep = "\r")
+  # A clamped slot whose prior is not centred on the sentinel changes the
+  # prior term once the tables are recomputed: -log density at the clamped
+  # value minus at the exact one, times the prior's weight.
+  out$off_centre <- 0L
+  out$off_change <- 0
+  if (!is.null(prior)) {
+    off <- .opal_sel_beyond(v, sc$kind) & !.opal_sel_beyond(rep_len(as.vector(prior$par1), k), sc$kind)
+    if (any(off)) {
+      c1 <- rep_len(as.vector(prior$par1), k)[off]
+      s1 <- rep_len(as.vector(prior$par2), k)[off]
+      w <- rep_len(as.numeric(prior$lambda %||% 1), k)[off]
+      xc <- .opal_sel_clamp(v, sc$kind)[off]
+      out$off_centre <- sum(off)
+      out$off_change <- sum(w * ((xc - c1)^2 - (v[off] - c1)^2) / (2 * s1^2))
+    }
+  }
   out
 }
 

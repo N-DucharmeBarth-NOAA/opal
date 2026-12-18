@@ -621,6 +621,8 @@ print.opal_setup <- function(x, ...) {
   # Slots of the form (selectivity's engine slots, catchability).
   # Forms a later stage adds (movement between areas, ...) are counted with
   # that stage: their rows may be keyed by group (C16).
+  grids <- .opal_sel_grids(cfg)
+  no_grid <- character()
   for (k in seq_len(nrow(v))) {
     entry <- .opal_form(v$quantity[k], v$form[k])
     if (is.null(entry) || !is.numeric(entry$slots) || is.na(entry$slots) ||
@@ -628,6 +630,12 @@ print.opal_setup <- function(x, ...) {
     for (parameter in entry$parameters) {
       rows <- which(pt$quantity == v$quantity[k] & pt$version == v$version[k] &
                       pt$parameter == parameter & base)
+      if (!length(rows) && identical(parameter, "selectivity") &&
+          v$quantity[k] %in% names(grids) && is.null(grids[[v$quantity[k]]])) {
+        # No grid, so form() cannot write the rows either: one message.
+        no_grid <- c(no_grid, v$quantity[k])
+        next
+      }
       if (!length(rows)) {
         issue("setup_parameter_value", sprintf(
           "Parameter '%s' (version '%s', form \"%s\") has no rows; form \"%s\" needs %d (form() writes them).",
@@ -637,6 +645,13 @@ print.opal_setup <- function(x, ...) {
               one = sprintf("slot of form \"%s\"", v$form[k]))
       }
     }
+  }
+  for (q in unique(no_grid)) {
+    versions <- v$version[v$quantity == q & v$form %in% names(.opal_selectivity_slots)]
+    issue("setup_selectivity_no_grid", sprintf(
+      "Selectivity version %s needs %s to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = ).",
+      .opal_enumerate(versions, quote = TRUE, max = 6L),
+      if (q == "selectivity_age") "the age classes" else "at least two model length bins"))
   }
 }
 
@@ -948,6 +963,12 @@ print.opal_setup <- function(x, ...) {
                       if (isTRUE(pt$estimate[i])) "" else " (it is fixed)"))
       next
     }
+    if (identical(kind, "prob") && ((is.finite(lo) && (lo < 0 || lo > 1)) ||
+                                     (is.finite(hi) && (hi < 0 || hi > 1)))) {
+      problem(sprintf("outside [0, 1] on its logit scale (bounds %s to %s); use values in [0, 1] (0 and 1, or -Inf and Inf, mean no limit)",
+                      format(lo), format(hi)))
+      next
+    }
     if (is.na(lo) || is.na(hi) || lo > hi) {
       problem(sprintf("given bounds %s to %s; use lower <= upper (%s for none)",
                       format(lo), format(hi),
@@ -1058,6 +1079,19 @@ print.opal_setup <- function(x, ...) {
         "Parameter '%s' elements sharing '%s' differ in %s.", r$parameter[1], r$share[1],
         .opal_enumerate(what)))
     }
+    # Selectivity rows hold natural values: rows of different slot kinds (a
+    # location and a width, a width and a probability) map to different
+    # engine values, so one shared estimate would not be the value written
+    # in each (CONFIG-SPEC 5.9, 5.12a).
+    if (identical(r$parameter[1], "selectivity") && nrow(r) > 1L) {
+      sc <- .opal_sel_context(cfg, r)
+      kinds <- unique(sc$kind[!is.na(sc$kind)])
+      if (length(kinds) > 1L) {
+        issue("setup_share_conflict", sprintf(
+          "Selectivity rows sharing '%s' are of different slot kinds (%s); their natural values map to different engine values, so the shared estimate would not be the value written in each. Share slots of the same kind only (for example two widths).",
+          r$share[1], .opal_enumerate(paste0(r$version, ":", sc$slot), quote = TRUE)))
+      }
+    }
   }
   # One label on estimated rows of different quantities that the engine keeps
   # in one parameter (age and length selectivity are both `par_sel`): the
@@ -1100,8 +1134,11 @@ print.opal_setup <- function(x, ...) {
     if (type == "none") next
     p1 <- pt$prior_par1[i]
     p2 <- pt$prior_par2[i]
-    problem <- function(text) issue("setup_prior", sprintf("Prior on '%s' is %s with %s.",
-                                                           pt$parameter[i], type, text))
+    where <- if (is_sel[i] && !is.na(sel_ctx$slot[sel_row[i]])) {
+      sprintf(" (slot '%s' of version '%s')", sel_ctx$slot[sel_row[i]], pt$version[i])
+    } else ""
+    problem <- function(text) issue("setup_prior", sprintf("Prior on '%s'%s is %s with %s.",
+                                                           pt$parameter[i], where, type, text))
     if (is.na(p1) || is.na(p2) || !is.finite(p1) || !is.finite(p2)) {
       problem("missing or non-finite parameters (prior_par1, prior_par2)")
       next
@@ -1126,8 +1163,8 @@ print.opal_setup <- function(x, ...) {
       if (!is.na(kind)) {
         family <- .opal_sel_kinds[[kind]]$prior
         if (type != family) {
-          problem(sprintf("no form for slot '%s' of version '%s' in stage 1a (use \"%s\"; \"student\" and \"beta\" are reserved for selectivity until stage 1b)",
-                          sel_ctx$slot[sel_row[i]], pt$version[i], family))
+          problem(sprintf("no form for a slot of this kind in stage 1a (use \"%s\"; \"student\" and \"beta\" are reserved for selectivity until stage 1b)",
+                          family))
         } else if (type == "logitnormal" && (p1 <= 0 || p1 >= 1)) {
           problem(sprintf("centre %s; a logit-normal centre must be in (0, 1)", format(p1)))
         }
