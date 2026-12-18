@@ -32,6 +32,12 @@ test_that("a configured object keeps the tables that name its steps, fleets and 
   expect_equal(meta$slots[c(1, 4)], c("Season 1 (Jan-Mar)", "Season 4 (Oct-Dec)"))
   expect_equal(.opal_plot_time(meta)[1:5], c(2001, 2001.25, 2001.5, 2001.75, 2002))
   expect_equal(length(.opal_plot_time(meta, nrow(meta$calendar) + 1L)), nrow(meta$calendar) + 1L)
+  # Only raw scalars and short vectors are stored (the memory gate): the
+  # calendar is derived when a plot needs it, and no table is kept.
+  s <- x$configuration$setup
+  expect_false(any(vapply(s, is.data.frame, logical(1))))
+  expect_null(s$calendar)
+  expect_equal(s[c("first_year", "dt", "year_start_month")], list(first_year = 2001L, dt = 0.25, year_start_month = 1L))
   # Not part of the model identity: the object still validates.
   expect_silent(validate_opal_obj(x))
 })

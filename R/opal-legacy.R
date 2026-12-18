@@ -906,7 +906,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       pars$map <- pars$map[record$layout$map_names]
   }
   pars$data <- data
-  pars[c("data", "parameters", "map", "bounds", "random", "phases")]
+  out <- pars[c("data", "parameters", "map", "bounds", "random", "phases")]
+  # What the plots need to name steps, fleets and indices (#342), from the
+  # context already built here: raw scalars and short vectors, no tables.
+  attr(out, "plot_tables") <- .opal_plot_tables(cfg, ctx)
+  out
 }
 
 # Optional 0.2.0 fields the source did not have, dropped when they hold the

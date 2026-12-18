@@ -8,19 +8,19 @@
 # derive their time axis, seasons and labels from it; an object without it
 # (a 0.2.0 object, a legacy fit, a data list) plots as before.
 
-.opal_setup_plot_tables <- function(setup) {
-  cfg <- setup$config
-  ctx <- .opal_adapter_context(cfg)
+.opal_plot_tables <- function(cfg, ctx) {
   split <- ctx$index_split
   n_of <- table(split$index)
   label <- ifelse(n_of[split$index] > 1L, paste0(split$index, " (", split$version, ")"),
                   split$index)
-  list(calendar = as.data.frame(cfg$calendar[c("step", "year", "step_in_year", "t_start", "dt")]),
-       seasons = if (is.null(cfg$data$seasons)) NULL else as.data.frame(cfg$data$seasons),
+  seasons <- cfg$data$seasons
+  list(first_year = .opal_setting(cfg, "first_year"), dt = ctx$dt,
+       year_start_month = .opal_setting(cfg, "year_start_month"),
+       seasons = if (is.null(seasons)) NULL else list(season = seasons$season, month = seasons$month),
        fleets = as.character(ctx$fleets),
        fleet_labels = .opal_plot_fleet_labels(cfg$data$fleets, ctx$fleets),
-       indices = data.frame(index = split$index, version = split$version,
-                            label = as.character(label), stringsAsFactors = FALSE))
+       indices = list(index = as.character(split$index), version = as.character(split$version),
+                      label = as.character(label)))
 }
 
 # The fleets' display names: the fleets table's `label` where set, else the id.
@@ -57,8 +57,20 @@
 .opal_plot_meta <- function(x) {
   if (!inherits(x, "opal_obj")) return(NULL)
   s <- x$configuration$setup
-  if (is.null(s) || is.null(s$calendar) || !nrow(s$calendar)) return(NULL)
+  if (is.null(s)) return(NULL)
+  # The calendar is derived here, not stored (a table copy in every object).
   cal <- s$calendar
+  if (is.null(cal)) {
+    per_year <- as.integer(round(1 / s$dt))
+    n_step <- x$data$n_year
+    if (is.null(n_step) || !length(n_step)) return(NULL)
+    cal <- .opal_calendar(s$first_year, s$first_year + ceiling(n_step / per_year) - 1L, s$dt,
+                          s$year_start_month)
+    cal <- as.data.frame(cal[c("step", "year", "step_in_year", "t_start", "dt")])
+  }
+  if (!nrow(cal)) return(NULL)
+  s$seasons <- if (is.null(s$seasons)) NULL else as.data.frame(s$seasons)
+  s$indices <- as.data.frame(s$indices, stringsAsFactors = FALSE)
   list(calendar = cal, dt = cal$dt[1], per_year = max(cal$step_in_year),
        slots = .opal_plot_slot_labels(cal, s$seasons), fleets = s$fleets,
        fleet_labels = if (is.null(s$fleet_labels)) s$fleets else s$fleet_labels,
