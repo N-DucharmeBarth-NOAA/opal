@@ -343,9 +343,14 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     # line in it.
     ordered <- unlist(lapply(frames, function(f) unique(f$panel[order(f$panel_order)])))
     levels_all <- unique(ordered)
+    # Observations: the first model's, then a later model's at panels and times
+    # no earlier model has, as for configured models.
+    seen <- character()
     frames <- lapply(frames, function(f) {
       f$panel_order <- match(f$panel, levels_all)
-      f$is_obs <- f$Model == labels[1]
+      cell <- paste(f$panel, f$time)
+      f$is_obs <- !(cell %in% seen)
+      seen <<- union(seen, cell)
       f
     })
   } else {

@@ -595,3 +595,27 @@ test_that("a mapped split-year model says so (F1)", {
   # Models that share an index name map nothing: no message.
   expect_silent(plot_cpue(list(a, a), labels = c("A", "B")))
 })
+
+test_that("0.2.0 models draw the observations of their own panels too (G1)", {
+  quick <- opaka_quickstart_inputs()
+  a <- opal_obj(quick$data, quick$parameters, quick$map)
+  b <- opal_obj(opal_baseline_data, opal_baseline_parameters, opal_baseline_map)
+  cells <- function(x) {
+    d <- as.data.frame(x$data$cpue_data)
+    n_season <- x$data$n_season
+    season <- if ("season" %in% names(d)) d$season else (d$ts - 1L) %% n_season + 1L
+    year <- if ("year" %in% names(d)) d$year else x$data$first_yr + (d$ts - 1L) %/% n_season
+    index <- if ("index" %in% names(d)) d$index else 1L
+    paste(paste(season, d$fishery, index, sep = " / "), year)
+  }
+  for (models in list(list(a, b), list(b, a))) {
+    p <- suppressWarnings(plot_cpue(models, labels = c("one", "two"), relative = FALSE))
+    expect_false(anyNA(p$data$panel))
+    # Every (panel, time) of either model has an observation point, once.
+    obs <- ggplot2::ggplot_build(p)$data[[1]]
+    expect_equal(nrow(obs), length(unique(unlist(lapply(models, cells)))))
+    # The panels are the union, and each model has lines in its own.
+    own <- lapply(seq_along(models), function(j) unique(as.character(p$data$panel[p$data$Model == c("one", "two")[j]])))
+    expect_equal(nlevels(p$data$panel), length(unique(unlist(own))))
+  }
+})
