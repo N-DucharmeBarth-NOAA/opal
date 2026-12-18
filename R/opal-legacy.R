@@ -1311,12 +1311,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
         spec$parameter))
     }
     if (any(r$random)) {
-      if (!all(r$random[r$estimate])) {
+      # A flag on a fixed row is ignored when estimated rows exist (#338); a
+      # parameter fixed throughout and flagged random still goes to `random`.
+      flagged <- r$random[r$estimate]
+      if (length(flagged) && any(flagged) && !all(flagged)) {
         .opal_abort("stage_random_effects", sprintf(
           "Random effects on some elements of '%s' only are not available on this engine (not scheduled; 0.2.0 integrates out whole parameters); the configuration is kept.",
           spec$parameter))
       }
-      random <- c(random, name)
+      if (!length(flagged) || any(flagged)) random <- c(random, name)
     }
     if (any(!is.na(r$phase) & r$phase > 1L)) {
       ph <- ifelse(!r$estimate, NA_integer_, ifelse(is.na(r$phase), 1L, r$phase))

@@ -28,6 +28,9 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   # as for one read from a file (#328, #338).
   if (inherits(x, "opal_fit")) .opal_read_check_args(x, if (read) "readRDS(file)" else "x", read = read)
   validate_opal_fit(x)
+  # opal_obj() below would refuse the data without a way out for a fit,
+  # which opal_update() does not take (#338).
+  .opal_validate_catch_observations(x$data, "fit")
   # Legacy objectives are rebuilt without resolving prior_mapped_only, but the
   # staged workflow resolves it, so the saved objective could not be verified.
   if (.opal_prior_mapped_only_changes(x$data, x$map, x$parameters)) {
@@ -86,7 +89,12 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' @name opal_io
 #' @details
 #' Assign the return value of `opal_read()` to resume work in another session.
-#' Use `rebuild = TRUE` to verify runtime reconstruction immediately. Existing
+#' Use `rebuild = TRUE` to verify runtime reconstruction immediately; it
+#' rejects observed catch that is NA, NaN or infinite with an error of class
+#' `opal_data_catch_invalid` (see [opal_build()]), which a plain read does not.
+#' A legacy `opal_fit` with such catch cannot be read or converted: set the
+#' cells in `x$data$catch_obs_ysf`, save the fit with [save_opal_fit()] and
+#' read it again. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
 #' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
@@ -245,7 +253,7 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   }
   # A built stored object is not validated by opal_build() when its runtime is
   # taken from the cache below, so the catch is checked first (#338).
-  if (rebuild) .opal_validate_catch_observations(x$data)
+  if (rebuild) .opal_validate_catch_observations(x$data, "object")
   if (rebuild) {
     # An unresolved object is built (and its runtime cached). A built one's
     # runtime is taken from the cache or rebuilt and checked by opal_rtmb():

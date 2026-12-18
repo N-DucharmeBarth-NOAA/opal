@@ -461,9 +461,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   } else {
     # The deciding gradient: that of the parameters not held at a bound, named
     # as on the passed line (#338).
-    paste0("check failed (max gradient of the free parameters ",
-           .opal_format_gradient(.opal_fit_or(record$metrics$max_gradient_kkt,
-                                              record$metrics$max_gradient)),
+    kkt <- record$metrics$max_gradient_kkt
+    paste0("check failed (max gradient ",
+           if (!is.null(kkt)) "of the free parameters ",
+           .opal_format_gradient(.opal_fit_or(kkt, record$metrics$max_gradient)),
            "); see the warning")
   }
   .opal_progress("done in ", .opal_format_seconds(elapsed), "; ", result)

@@ -166,6 +166,7 @@ quarterly <- data.frame(fleet = "longline", year = rep(2001:2002, each = 4),
                         units = "t")
 opal_data(catch = quarterly)
 # opal_config() maps calendar time to model steps.
+# (`t_start` there is the model's internal step time, not a data column.)
 opal_config(opal_data(catch = quarterly), dt = 0.25)$calendar[1:4, ]
 }
 \seealso{

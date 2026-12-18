@@ -353,6 +353,14 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' `$derived`; labels live in `$provenance$metadata`. Use [opal_update()] to
 #' change configuration rather than assigning directly to scientific fields.
 #'
+#' `parameters$log_cpue_q` must have one value per index (the count is
+#' `data$n_index`, or the largest CPUE index when that is higher), or a single
+#' value for all; any other length is an error of class `opal_obj_index_q_length`.
+#' Observed catch that is NA, NaN or infinite is an error of class
+#' `opal_data_catch_invalid`. A `bounds` that does not match the estimated
+#' parameters is an error of class `opal_bounds_layout`, raised when the object
+#' is built ([opal_build()]).
+#'
 #' `phases` says in which estimation phases each element the map estimates is
 #' free, in one of two forms:
 #' * Cumulative (ADMB-style): a named list shaped like `map`, holding for each
@@ -786,6 +794,19 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' simulation, profiling, or other work that mutates RTMB state. The runtime is
 #' transient; save the assessment with [opal_save()], not the RTMB object.
 #' `opal_build()` checks an object's start once per session.
+#'
+#' `opal_build()` also rejects observed catch that is NA, NaN or infinite (a
+#' stored object from an earlier version can hold `-Inf`, which the model
+#' treats as no catch for the whole fleet) with an error of class
+#' `opal_data_catch_invalid`; correct the cells with `opal_update(x, data = )`.
+#' So do the functions that build: [opal_fit()], [opal_mcmc()], [opal_jitter()],
+#' [opal_multistart()], [opal_grid()], [opal_profile()], [opal_project()] and
+#' `opal_read(rebuild = TRUE)`. Reading, [opal_diagnose()], [opal_check()],
+#' [opal_report()], [opal_rtmb()], `summary()`, the `plot_*()` functions and
+#' `opal_update(priors = , lambdas = )` do not check it, so the stored object
+#' can still be inspected. A supplied `bounds` whose length is not the number of
+#' estimated parameters is an error of class `opal_bounds_layout`, raised when
+#' the object is built.
 #' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples
@@ -794,14 +815,18 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' runtime <- opal_rtmb(assessment, fresh = TRUE)
 #' runtime$fn(runtime$par)
 #' @export
-opal_build <- function(x, silent = TRUE) {
+opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
+
+# `catch = FALSE` skips the catch check: the plots show a stored object and
+# are inspection, like opal_report() (#338).
+.opal_build <- function(x, silent = TRUE, catch = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
   .opal_cache_limit()
   # A stored object can hold -Inf catch (an earlier version built it): every
   # path that evaluates the model with the stored data rejects it (#338).
-  .opal_validate_catch_observations(x$data)
+  if (catch) .opal_validate_catch_observations(x$data, "object")
   if (!is.null(x$build)) {
     # An object checked in this session (an unfitted start, or a fit attached
     # or verified) is not checked again, even if its runtime has left the
@@ -857,15 +882,28 @@ opal_build <- function(x, silent = TRUE) {
 
 # `parameters$log_cpue_q` has one value per index (a single value is recycled
 # by the likelihood): any other length would end in "Initial objective or
-# gradient is not finite" (#338).
+# gradient is not finite" (#338). The count is the engine's: `n_index`, or the
+# largest CPUE index when that is higher (get_cpue_like(), R/lambdas.R), so a
+# list whose `n_index` is advisory and lower still builds.
 .opal_validate_index_q_length <- function(data, parameters) {
   q <- parameters$log_cpue_q
+  if (is.null(q)) return(invisible(NULL))
   n <- data$n_index
-  if (is.null(q) || !is.numeric(n) || length(n) != 1L || is.na(n) || n < 1L ||
-      length(q) %in% c(1L, n)) return(invisible(NULL))
+  n <- if (is.numeric(n) && length(n) == 1L && is.finite(n)) as.integer(n) else NA_integer_
+  index <- if (is.data.frame(data$cpue_data) && "index" %in% names(data$cpue_data)) {
+    data$cpue_data$index
+  } else numeric()
+  index <- index[is.finite(index) & index == floor(index) & index >= 1L]
+  highest <- if (length(index)) as.integer(max(index)) else NA_integer_
+  count <- suppressWarnings(max(c(n, highest), na.rm = TRUE))
+  if (!is.finite(count) || count < 1L || length(q) %in% c(1L, count)) return(invisible(NULL))
+  detail <- if (!is.na(highest) && highest > max(c(n, 0L), na.rm = TRUE)) {
+    sprintf("the model has %d indices (`data$n_index` is %s, and the CPUE data go up to index %d)",
+            count, if (is.na(n)) "not set" else n, highest)
+  } else sprintf("`data$n_index` is %d", count)
   .opal_abort("obj_index_q_length", sprintf(
-    "`parameters$log_cpue_q` has length %d but `data$n_index` is %d; give one value per index (or a single value for all).",
-    length(q), as.integer(n)))
+    "`parameters$log_cpue_q` has length %d but %s; give one value per index (or a single value for all).",
+    length(q), detail))
 }
 
 #' @rdname opal_build

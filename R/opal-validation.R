@@ -195,7 +195,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     out <- c(out, paste0("Observed catch is ", g$what, " in ", n_cells(g$cells), ": ",
       cells(g$cells), ". ", g$reason, " This fails `catch_observations_valid`; give ",
       if (nrow(g$cells) == 1L) "the cell" else "the cells",
-      " a finite catch, or 0 for no catch (", .opal_catch_remedy, ")."))
+      " a finite catch, or 0 for no catch", .opal_catch_remedy_text("object"), "."))
   }
   out
 }
@@ -220,15 +220,27 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   groups
 }
 
-# How to correct a cell, for an object that is already built or stored.
-.opal_catch_remedy <- "for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`"
+# How to correct a cell, by what holds it: "none" (data given to opal_obj() or
+# opal_update(): give them again), "object" (an opal_obj, built or stored:
+# opal_update(x, data = )) or "fit" (a legacy opal_fit, which opal_update()
+# does not take: edit it, save it to refresh its identity, read it back).
+.opal_catch_remedies <- c(
+  none = "",
+  object = "for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`",
+  fit = paste0("for a legacy fit, set the cells in `x$data$catch_obs_ysf`, save the fit with ",
+               "save_opal_fit() to refresh its runtime identity, and read it with opal_read()"))
+.opal_catch_remedy <- .opal_catch_remedies[["object"]]
+.opal_catch_remedy_text <- function(remedy) {
+  text <- .opal_catch_remedies[[match.arg(remedy, names(.opal_catch_remedies))]]
+  if (nzchar(text)) paste0(" (", text, ")") else ""
+}
 
 # The error for NA, NaN and infinite observed catch in data given to
 # opal_obj() or opal_update(), or held by an object that is built, fitted,
 # profiled or read back with `rebuild = TRUE` (a stored 0.2.x object can hold
 # -Inf): the engine would fail later with a bare message or, for -Inf, fit a
 # different model.
-.opal_validate_catch_observations <- function(data) {
+.opal_validate_catch_observations <- function(data, remedy = "none") {
   issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
@@ -237,8 +249,8 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     if (g$what == "-Inf") "-Inf" else g$what, ": ", .opal_catch_cells(g$cells, 5L), ". ", g$reason),
     character(1))
   .opal_abort("data_catch_invalid", sprintf(
-    "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite. %s Give each a finite catch, or 0 for no catch (%s).",
-    nrow(d), paste(detail, collapse = " "), .opal_catch_remedy))
+    "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite. %s Give each a finite catch, or 0 for no catch%s.",
+    nrow(d), paste(detail, collapse = " "), .opal_catch_remedy_text(remedy)))
 }
 
 # All posterior consumers share one draw order and require sampled latent states.

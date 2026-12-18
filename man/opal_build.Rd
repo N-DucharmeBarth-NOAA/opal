@@ -32,6 +32,19 @@ Use \code{opal_rtmb(assessment, fresh = TRUE)} for external optimisation,
 simulation, profiling, or other work that mutates RTMB state. The runtime is
 transient; save the assessment with \code{\link[=opal_save]{opal_save()}}, not the RTMB object.
 \code{opal_build()} checks an object's start once per session.
+
+\code{opal_build()} also rejects observed catch that is NA, NaN or infinite (a
+stored object from an earlier version can hold \code{-Inf}, which the model
+treats as no catch for the whole fleet) with an error of class
+\code{opal_data_catch_invalid}; correct the cells with \code{opal_update(x, data = )}.
+So do the functions that build: \code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_mcmc]{opal_mcmc()}}, \code{\link[=opal_jitter]{opal_jitter()}},
+\code{\link[=opal_multistart]{opal_multistart()}}, \code{\link[=opal_grid]{opal_grid()}}, \code{\link[=opal_profile]{opal_profile()}}, \code{\link[=opal_project]{opal_project()}} and
+\code{opal_read(rebuild = TRUE)}. Reading, \code{\link[=opal_diagnose]{opal_diagnose()}}, \code{\link[=opal_check]{opal_check()}},
+\code{\link[=opal_report]{opal_report()}}, \code{\link[=opal_rtmb]{opal_rtmb()}}, \code{summary()}, the \verb{plot_*()} functions and
+\code{opal_update(priors = , lambdas = )} do not check it, so the stored object
+can still be inspected. A supplied \code{bounds} whose length is not the number of
+estimated parameters is an error of class \code{opal_bounds_layout}, raised when
+the object is built.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

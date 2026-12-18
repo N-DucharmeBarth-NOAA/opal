@@ -138,7 +138,7 @@
       length(upper) != length(opt_par)) {
     expected <- .opal_expand_parameter_names(names(opt_par))
     .opal_abort("bounds_layout", sprintf(
-      "Supplied `bounds` have %d lower and %d upper values but the model has %d estimated parameters (%s). Give bounds for exactly these parameters, in this order (see get_bounds()); a random-effect block is not one of them.",
+      "The `bounds` have %d lower and %d upper values but the model has %d estimated parameters (%s). Give bounds for exactly these parameters, in this order (see get_bounds()); a random-effect block is not one of them.",
       length(lower), length(upper), length(opt_par), .opal_enumerate(expected)))
   }
   if (anyNA(lower) || anyNA(upper) || any(lower > upper)) {
@@ -155,7 +155,9 @@
   if (!is.null(supplied_names) &&
       !identical(as.character(supplied_names), raw_names) &&
       !identical(as.character(supplied_names), active_names)) {
-    stop("Stored bounds are not ordered like `opt$par`.", call. = FALSE)
+    .opal_abort("bounds_layout", paste0(
+      "The `bounds` are not ordered like the estimated parameters (",
+      .opal_enumerate(active_names), "). Give them in this order (see get_bounds())."))
   }
 
   list(
@@ -439,6 +441,8 @@
 #' [opal_update()]. Omitting `control` uses the stored controls, or the Opal defaults.
 #' Refitting an unchanged target preserves its posterior with the provenance
 #' of the fit that originally supplied it. Failed checks warn and retain results.
+#' Observed catch that is NA, NaN or infinite is an error of class
+#' `opal_data_catch_invalid` (see [opal_build()]).
 #'
 #' The legacy call `opal_fit(data, obj, opt, ...)` remains available to capture
 #' an already fitted RTMB model. Arguments marked legacy below apply only to

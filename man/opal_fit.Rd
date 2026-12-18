@@ -94,6 +94,8 @@ Configuration comes from the object; change bounds, maps, or metadata with
 \code{\link[=opal_update]{opal_update()}}. Omitting \code{control} uses the stored controls, or the Opal defaults.
 Refitting an unchanged target preserves its posterior with the provenance
 of the fit that originally supplied it. Failed checks warn and retain results.
+Observed catch that is NA, NaN or infinite is an error of class
+\code{opal_data_catch_invalid} (see \code{\link[=opal_build]{opal_build()}}).
 
 The legacy call \code{opal_fit(data, obj, opt, ...)} remains available to capture
 an already fitted RTMB model. Arguments marked legacy below apply only to

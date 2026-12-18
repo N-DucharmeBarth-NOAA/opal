@@ -3,7 +3,8 @@
   if (inherits(data, "opal_obj")) {
     if (!is.null(object)) stop("Do not supply a separate objective with an opal_obj.", call. = FALSE)
     meta <- .opal_plot_meta(data)
-    data <- opal_build(data)
+    # Plots show the stored object, as opal_report() does: no catch check (#338).
+    data <- .opal_build(data, catch = FALSE)
     return(list(data = data$data, object = opal_rtmb(data, fresh = TRUE), meta = meta))
   }
   if (is.null(object)) stop("Supply an Opal object or both model data and an RTMB objective.", call. = FALSE)

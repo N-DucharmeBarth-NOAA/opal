@@ -955,7 +955,9 @@ benchmark_updated_metadata <- function(previous, run, subset) {
   # The CPU models of the runs that make up the baseline (hosted runners mix
   # AMD and Intel, whose fit counts and timings differ; #321): named once at
   # the top, whichever run measured which case.
-  cpus <- unique(unlist(lapply(top$measurement_runs, function(r) r$cpu), use.names = FALSE))
+  # A full run replaces every row, so only it names its own CPUs.
+  runs <- if (subset) top$measurement_runs else list(run)
+  cpus <- unique(unlist(lapply(runs, function(r) r$cpu), use.names = FALSE))
   cpus <- cpus[!is.na(cpus)]
   if (length(cpus)) top$cpu_models <- cpus
   top

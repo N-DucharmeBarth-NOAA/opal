@@ -663,6 +663,16 @@ test_that("random effects on some elements of a 0.2.0 parameter are rejected", {
   expect_identical(suppressMessages(.opal_adapter(cfg))$random, "rdev_y")
 })
 
+test_that("a random flag on a fixed row only is ignored (#242 review 3, N3)", {
+  cfg <- legacy_config("opakapaka")
+  rd <- which(cfg$parameters$parameter == "recruitment_deviation")
+  expect_true(all(cfg$parameters$estimate[rd]))
+  cfg$parameters$estimate[rd[1]] <- FALSE
+  cfg$parameters$random[rd[1]] <- TRUE
+  out <- suppressMessages(suppressWarnings(.opal_adapter(cfg)))
+  expect_false("rdev_y" %in% out$random)
+})
+
 test_that("parameter_values(phase = ) says when the phases table replaces it", {
   src <- legacy_sources()$opakapaka
   cfg <- opal_from_legacy(src$data, src$calendar, src$parameters, src$map,

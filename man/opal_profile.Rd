@@ -41,6 +41,9 @@ are absent. Fixed effects can be profiled in a Laplace model, but random
 effect blocks cannot. Shared map elements are fixed together. The
 original fit is the reference; a negative objective difference indicates
 that a conditional fit improved on it. Failed points are never interpolated.
+Observed catch that is NA, NaN or infinite in \code{x} is an error of class
+\code{opal_data_catch_invalid}, raised once before any point (see
+\code{\link[=opal_build]{opal_build()}}).
 
 The conditional fits are comparable with the original fit:
 \itemize{
