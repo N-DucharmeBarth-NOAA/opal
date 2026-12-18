@@ -13,7 +13,8 @@ plot_cpue(data, object = NULL, labels = NULL)
 
 \item{labels}{Optional labels for several models, when \code{data} is a list of
 Opal objects: the observations are drawn once, from the first model, and
-each model's predicted line has its own colour (mapped by label). The
+each model's predicted line has its own colour (mapped by label), drawn
+in the first model's units when a model fitted the same series scaled. The
 default is \code{"Predicted"} for one model.}
 }
 \value{

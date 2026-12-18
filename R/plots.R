@@ -155,7 +155,8 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
 #' @param labels Optional labels for several models, when `data` is a list of
 #'   Opal objects: the observations are drawn once, from the first model, and
-#'   each model's predicted line has its own colour (mapped by label). The
+#'   each model's predicted line has its own colour (mapped by label), drawn
+#'   in the first model's units when a model fitted the same series scaled. The
 #'   default is `"Predicted"` for one model.
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
@@ -208,8 +209,14 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
   obs <- frames[[1]]
   if (!is.null(obs$key)) {
     for (j in seq_along(frames)[-1L]) {
-      frames[[j]]$panel <- obs$panel[match(frames[[j]]$key, obs$key)]
-      frames[[j]]$panel_order <- obs$panel_order[match(frames[[j]]$key, obs$key)]
+      k <- match(frames[[j]]$key, obs$key)
+      frames[[j]]$panel <- obs$panel[k]
+      frames[[j]]$panel_order <- obs$panel_order[k]
+      # A model fitted to the same series in other units (a 0.2.0 model scales
+      # each series) is drawn in the first model's units: the ratio of the
+      # two models' observations rescales its prediction.
+      frames[[j]]$pred <- frames[[j]]$pred * obs$value[k] / frames[[j]]$value
+      frames[[j]]$sigma <- frames[[j]]$sigma
     }
   }
   df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
