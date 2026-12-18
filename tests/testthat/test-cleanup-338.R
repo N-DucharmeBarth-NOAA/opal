@@ -96,6 +96,9 @@ test_that("the catch remedy names a route that works for the object (S2)", {
     expect_false(grepl("opal_update(x, data", message, fixed = TRUE))
     expect_false(grepl("save_opal_fit", message, fixed = TRUE))
     expect_match(message, "estimates belong to the invalid catch", fixed = TRUE)
+    # From a file, `x` is what readRDS() gives.
+    expect_identical(grepl("where `x` is `readRDS(file)`", message, fixed = TRUE),
+                     identical(call, quote(opal_read(file))))
   }
   # The printed code runs on the fit with the cell corrected (not to its old
   # value: a different catch), and the model fits again.

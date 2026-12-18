@@ -227,7 +227,13 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 .opal_catch_remedies <- c(
   none = "",
   object = "for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`",
-  fit = paste0("for a legacy fit, whose estimates belong to the invalid catch and cannot be kept, ",
+  fit = paste0("for a legacy fit, ", "whose estimates belong to the invalid catch and cannot be kept, ",
+               "set the cells in `x$data$catch_obs_ysf`, rebuild the model unfitted, e.g. `obj <- ",
+               "opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, ",
+               "control = x$control, makeadfun_args = x$makeadfun_args, ",
+               "metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj)"),
+  # The same, when opal_read(file) found the fit: `x` is what readRDS() gives.
+  fit_file = paste0("for a legacy fit, where `x` is `readRDS(file)`, ", "whose estimates belong to the invalid catch and cannot be kept, ",
                "set the cells in `x$data$catch_obs_ysf`, rebuild the model unfitted, e.g. `obj <- ",
                "opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, ",
                "control = x$control, makeadfun_args = x$makeadfun_args, ",

@@ -30,7 +30,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   validate_opal_fit(x)
   # opal_obj() below would refuse the data without a way out for a fit,
   # which opal_update() does not take (#338).
-  .opal_validate_catch_observations(x$data, "fit")
+  .opal_validate_catch_observations(x$data, if (read) "fit_file" else "fit")
   # Legacy objectives are rebuilt without resolving prior_mapped_only, but the
   # staged workflow resolves it, so the saved objective could not be verified.
   if (.opal_prior_mapped_only_changes(x$data, x$map, x$parameters)) {
@@ -96,7 +96,9 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' estimates belong to the invalid catch, so they are not kept: set the cells
 #' in `x$data$catch_obs_ysf`, rebuild the model unfitted with
 #' `opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds,
-#' control = x$control)` and fit it again with [opal_fit()]. Existing
+#' control = x$control, makeadfun_args = x$makeadfun_args,
+#' metadata = x$provenance$metadata)` and fit it again with [opal_fit()]
+#' (`x` is the fit; for a file, `readRDS(file)`). Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
 #' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.

@@ -51,7 +51,8 @@ rejects observed catch that is NA, NaN or infinite with an error of class
 A legacy \code{opal_fit} with such catch cannot be read or converted, and its
 estimates belong to the invalid catch, so they are not kept: set the cells
 in \code{x$data$catch_obs_ysf}, rebuild the model unfitted with
-\code{opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, control = x$control)} and fit it again with \code{\link[=opal_fit]{opal_fit()}}. Existing
+\code{opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, control = x$control, makeadfun_args = x$makeadfun_args, metadata = x$provenance$metadata)} and fit it again with \code{\link[=opal_fit]{opal_fit()}}
+(\code{x} is the fit; for a file, \code{readRDS(file)}). Existing
 files are protected by default; set \code{overwrite = TRUE} deliberately when
 saving an updated assessment to the same path.
 }
