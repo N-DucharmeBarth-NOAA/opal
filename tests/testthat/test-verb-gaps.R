@@ -139,7 +139,7 @@ test_that("a fleet with use = FALSE need not match the fitted fleets' compositio
   cfg <- gap_config()
   off <- weights(cfg, "length_composition", "ps", use = FALSE, add_to_comp = 1e-5, tails = "truncate")
   expect_s3_class(gap_quiet(opal_setup(off)), "opal_setup")
-  # Fitted fleets that differ are still reported, naming them, not the disabled one.
+  # A disabled fleet that differs from a fitted one is not reported.
   both <- weights(weights(cfg, "length_composition", "ll", add_to_comp = 1e-5),
                   "length_composition", "ps", use = FALSE)
   expect_s3_class(gap_quiet(opal_setup(both)), "opal_setup")
@@ -440,12 +440,115 @@ test_that("round 2 nits: bounds of a left-out dispersion, summary count, init_fr
   # N2: no constant-prior clause under prior_mapped_only.
   mapped <- setting(off, "prior_mapped_only", TRUE)
   mapped$parameters$init[mapped$parameters$parameter == "length_comp_theta"] <- 1
-  txt <- attr(gap_setup_messages(mapped), "messages")
-  txt <- vapply(txt, conditionMessage, "")[vapply(attr(gap_setup_messages(mapped), "messages"),
-                                                   inherits, logical(1), "opal_setup_dispersion_unused")]
+  sm <- gap_setup_messages(mapped)
+  txt <- conditionMessage(gap_message(sm, "opal_setup_dispersion_unused"))
   expect_no_match(txt, "constant")
   # N5, N6: an empty element the configuration lacks is skipped; non-numbers and NA are refused.
   expect_s3_class(init_from(cfg, list(log_k_mult = numeric(0))), "opal_config")
   expect_error(init_from(cfg, list(log_lf_tau = c("a", "b", "c"))), class = "opal_legacy_argument")
   expect_error(init_from(cfg, list(log_lf_tau = c(NA, 0, 0))), class = "opal_legacy_argument")
+})
+
+# Round 3 -------------------------------------------------------------------------------------
+
+test_that("a legacy import with a fleet already left out maps its dispersion off (round 3 B2)", {
+  src <- setup_legacy_sources()$opakapaka
+  data <- src$data
+  data$removal_switch_f <- c(0L, 0L, 1L)   # fleet_3's compositions are left out
+  map <- src$map
+  map$log_lf_tau <- NULL
+  cfg <- gap_quiet(opal_from_legacy(data, src$calendar, src$parameters, map))
+  s <- gap_setup_messages(cfg)
+  expect_true(gap_has_message(s, "opal_setup_dispersion_unused"))
+  expect_true(is.na(s$inputs$map$log_lf_tau[3]))
+  expect_false(anyNA(s$inputs$map$log_lf_tau[1:2]))
+})
+
+test_that("a fleet is fished when it has positive catch on a model step (round 3 B3)", {
+  # Model years run October-September and are named by the year they end in:
+  # 2001 is October 2000 - September 2001.
+  data <- gap_quiet(opal_data(
+    fleets = data.frame(fleet = c("x", "a", "b", "z"), type = "fishery", units = "t"),
+    catch = rbind(
+      data.frame(fleet = "x", year = 2001:2003, month = 5, value = 10, units = "t"),
+      data.frame(fleet = "a", year = 2000, month = 11, value = 5, units = "t"),   # model year 2001
+      data.frame(fleet = "b", year = 2003, month = 11, value = 5, units = "t"),   # model year 2004
+      data.frame(fleet = "z", year = 2002, month = 5, value = 0, units = "t"))))
+  cfg <- gap_quiet(opal_config(data, dt = 1, catch_method = "harvest_rate", year_start_month = 10L,
+                               first_year = 2001L, last_year = 2003L))
+  expect_setequal(.opal_setup_fished_fleets(cfg), c("x", "a"))
+})
+
+test_that("a first composition row takes the preset's distribution, whatever the order (round 3 S1)", {
+  cfg <- gap_config()
+  none <- cfg
+  none$likelihood <- none$likelihood[none$likelihood$component != "length_composition", ]
+  none$parameters <- none$parameters[none$parameters$parameter != "length_comp_theta", ]
+  a <- weights(none, "length_composition", var_adjust = c(ll = 1, ps = 2))
+  b <- weights(none, "length_composition", var_adjust = c(ps = 2, ll = 1))
+  tab <- function(x) {
+    lk <- x$likelihood[x$likelihood$component == "length_composition", ]
+    th <- x$parameters[x$parameters$parameter == "length_comp_theta", ]
+    list(lk = lk[order(lk$target), c("target", "distribution", "var_adjust")],
+         th = th[order(th$target), c("target", "estimate")])
+  }
+  expect_identical(lapply(tab(a), `rownames<-`, NULL), lapply(tab(b), `rownames<-`, NULL))
+  expect_identical(tab(a)$lk$distribution, rep("dirichlet_multinomial", 2L))
+  expect_identical(tab(a)$th$target, c("ll", "ps"))
+  expect_s3_class(gap_quiet(opal_setup(a)), "opal_setup")
+})
+
+test_that("the setup_dispersion_unused text claims a constant prior term only when there is one (round 3 S2)", {
+  cfg <- gap_config()
+  text <- function(x) conditionMessage(gap_message(gap_setup_messages(x), "opal_setup_dispersion_unused"))
+  off <- weights(cfg, "length_composition", "ps", use = FALSE)
+  expect_match(text(off), "prior still adds a constant")   # the default prior is active
+  none <- off
+  none$parameters$prior[none$parameters$parameter == "length_comp_theta"] <- "none"
+  expect_no_match(text(none), "constant")
+  zero <- off
+  zero$parameters$prior_lambda[zero$parameters$parameter == "length_comp_theta"] <- 0
+  expect_no_match(text(zero), "constant")
+  noterm <- weights(off, "prior", use = FALSE)
+  expect_no_match(text(noterm), "constant")
+})
+
+test_that("the message names the group of a row that is off (round 3 DQ1a)", {
+  cfg <- gap_config()
+  cfg <- suppressMessages(partition(cfg, sex = c("female", "male")))
+  lk <- cfg$likelihood[cfg$likelihood$component == "length_composition" & cfg$likelihood$target == "ps", ]
+  lk$group <- "female"
+  cfg$likelihood <- rbind(cfg$likelihood, lk)
+  th <- cfg$parameters[cfg$parameters$parameter == "length_comp_theta" & cfg$parameters$target == "ps", ]
+  th$group <- "female"
+  cfg$parameters <- rbind(cfg$parameters, th)
+  cfg$likelihood$use[cfg$likelihood$component == "length_composition" & cfg$likelihood$target == "ps" &
+                       cfg$likelihood$group == "female"] <- FALSE
+  msg <- NULL
+  withCallingHandlers(.opal_setup_message_dispersion_unused(cfg, function(...) NULL),
+                      opal_setup_dispersion_unused = function(m) {
+                        msg <<- conditionMessage(m)
+                        invokeRestart("muffleMessage")
+                      })
+  expect_match(msg, "length_comp_theta of 'ps' in group 'female' is not estimated")
+  expect_match(msg, "the fleet in that group")
+})
+
+test_that("round 3 nits: vector checks, unnamed-vector hint, init_from() names and old fits", {
+  cfg <- gap_config()
+  e <- expect_error(weights(cfg, "length_composition", lambda = c(-1, 2)), class = "opal_verb_value")
+  expect_no_match(conditionMessage(e), "matched row")
+  expect_error(weights(cfg, "length_composition", lambda = "a"), class = "opal_verb_value")
+  e <- expect_error(weights(cfg, "length_composition", var_adjust = c(1, 2)), class = "opal_verb_value")
+  expect_no_match(conditionMessage(e), "NA")
+  expect_match(conditionMessage(e), "c\\(ll = 1\\)")
+  expect_error(init_from(cfg, structure(list(1, 2), names = c("rdev_y", "rdev_y"))),
+               class = "opal_legacy_argument", regexp = "duplicated")
+  expect_error(init_from(cfg, structure(list(1, 2), names = c("rdev_y", ""))),
+               class = "opal_legacy_argument", regexp = "duplicated")
+  old <- structure(list(parameters = list(rdev_y = 0)), class = c("opal_fit", "list"))
+  expect_error(init_from(cfg, old), class = "opal_legacy_argument", regexp = "opal_read")
+  expect_error(init_from(cfg, list(rdev_y = matrix(0, 3, 1))), class = "opal_legacy_shape",
+               regexp = "dimensions 3 x 1")
+  expect_s3_class(init_from(cfg, list(par_sel = rep(0.5, 18))), "opal_config")   # a vector is read in order
 })

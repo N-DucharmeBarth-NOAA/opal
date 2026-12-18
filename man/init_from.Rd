@@ -35,10 +35,13 @@ parameters table's columns follows with the stage 1b engine, whose
 parameters have no 0.2.0 names.
 
 \strong{Sizes.} Each element must have the size the configuration gives it
-(\code{par_sel} a matrix of fleets x 6; \code{log_lf_tau}, \code{log_wf_tau} and
+(\code{par_sel} a matrix of fleets x 6, or a vector of that many values read
+in column order, all fleets' first slot first; \code{log_lf_tau}, \code{log_wf_tau} and
 \code{log_init_F_f} one value per fleet; \code{rdev_y} one per model step, which
 is one per year only when \code{dt = 1}; \code{init_rdev_a} one per age class;
-the per-index elements one per index series). A single value is
+the per-index elements one per catchability version, which is one per
+index series unless \code{\link[=vary]{vary()}} split it by season or block). The other
+elements are plain vectors, not matrices. A single value is
 recycled to the element's whole size. Any other size, a reshaped
 \code{par_sel}, or an element the configuration has none of stops with an
 error of class \code{opal_legacy_shape} listing every such element, so a fit

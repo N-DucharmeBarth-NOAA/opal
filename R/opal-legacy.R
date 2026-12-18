@@ -737,14 +737,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
                              "length_bin_start", "length_bin_width", "length_bin_count",
                              "growth_plus_group", "prior_mapped_only"), , drop = FALSE]
-  # The dispersion rows setup maps off follow the likelihood's use flags.
-  parts <- list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
-                cfg$data$fleets$fleet, unique(cfg$data$indices$index))
-  unused <- .opal_setup_unused_dispersion(cfg)
-  # Added only when there is one, so the hashes of configurations without
-  # (every imported one) are unchanged.
-  if (any(unused)) parts <- c(parts, list(unused))
-  rlang::hash(parts)
+  rlang::hash(list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
+                   cfg$data$fleets$fleet, unique(cfg$data$indices$index)))
 }
 
 .opal_legacy_hash_derived <- function(cfg) {
@@ -854,11 +848,16 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (!is.null(record)) {
     if (identical(record$values$hash, .opal_legacy_hash_values(cfg))) {
       v <- record$values
-      pars$parameters <- v$parameters
-      pars$map <- v$map
-      pars$bounds <- v$bounds
-      pars$random <- v$random
-      pars$phases <- v$phases
+      # The recorded map is the source's. A dispersion row setup maps off
+      # (a fleet left out through `use`, at import or since) is not in it, so
+      # the parameters are then built from the table, as when it changed.
+      if (!any(.opal_setup_unused_dispersion(cfg))) {
+        pars$parameters <- v$parameters
+        pars$map <- v$map
+        pars$bounds <- v$bounds
+        pars$random <- v$random
+        pars$phases <- v$phases
+      }
       data[names(v$data)] <- v$data
     } else {
       recomputed <- c(recomputed, "parameters")
@@ -1140,7 +1139,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 .opal_legacy_check_shapes <- function(values, ctx) {
   noun <- function(name) {
     switch(name,
-           log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = "index series",
+           log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega =
+             "index series (one per catchability version after a seasonal or block split)",
            log_lf_tau = , log_wf_tau = , log_init_F_f = , par_sel = "fleets",
            rdev_y = "steps", init_rdev_a = "age classes", log_k_mult = "multiplier ages",
            "values")
@@ -1175,6 +1175,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
           "`par_sel` has %s %s but the configuration needs a matrix of %d rows (fleets) x 6 (%d values)",
           dims(given), if (is.null(dim(given))) "values" else "(rows x columns)", want[1], prod(want)))
       }
+      next
+    }
+    if (length(dim(given)) > 1L) {
+      problems <- c(problems, sprintf(
+        "`%s` has dimensions %s but is a vector of %d (%s)", name, dims(given), expected, noun(name)))
       next
     }
     if (expected == 0L) {
@@ -1737,10 +1742,13 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   parameters have no 0.2.0 names.
 #'
 #'   **Sizes.** Each element must have the size the configuration gives it
-#'   (`par_sel` a matrix of fleets x 6; `log_lf_tau`, `log_wf_tau` and
+#'   (`par_sel` a matrix of fleets x 6, or a vector of that many values read
+#'   in column order, all fleets' first slot first; `log_lf_tau`, `log_wf_tau` and
 #'   `log_init_F_f` one value per fleet; `rdev_y` one per model step, which
 #'   is one per year only when `dt = 1`; `init_rdev_a` one per age class;
-#'   the per-index elements one per index series). A single value is
+#'   the per-index elements one per catchability version, which is one per
+#'   index series unless [vary()] split it by season or block). The other
+#'   elements are plain vectors, not matrices. A single value is
 #'   recycled to the element's whole size. Any other size, a reshaped
 #'   `par_sel`, or an element the configuration has none of stops with an
 #'   error of class `opal_legacy_shape` listing every such element, so a fit
@@ -1762,6 +1770,11 @@ init_from <- function(cfg, fit) {
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
+  if (inherits(fit, "opal_fit") && !inherits(fit, "opal_obj")) {
+    .opal_abort("legacy_argument", paste0(
+      "init_from(): `fit` is an old opal_fit object; read it with opal_read() (which migrates it) ",
+      "and pass the opal_obj, or pass its parameter list (`fit$parameters`)."))
+  }
   values <- if (inherits(fit, "opal_obj")) .opal_init_parameter_list(fit) else fit
   if (!is.list(values) || is.null(names(values))) {
     .opal_abort("legacy_argument",
@@ -1773,6 +1786,11 @@ init_from <- function(cfg, fit) {
     paste(quantity, parameter, version, target, index, sep = "\r")
   }
   row_key <- key(pt$quantity, pt$parameter, pt$version, pt$target, pt$index)
+  if (anyNA(names(values)) || any(!nzchar(names(values))) || anyDuplicated(names(values))) {
+    .opal_abort("legacy_argument", paste0(
+      "init_from(): every element of `fit` needs its own parameter name (no empty or duplicated ",
+      "names)."))
+  }
   unknown <- setdiff(names(values), .opal_legacy_parameter_order)
   if (length(unknown)) {
     .opal_abort("legacy_argument", sprintf("init_from(): unknown parameter(s) %s.",

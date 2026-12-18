@@ -762,8 +762,12 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       .opal_verb_value(verb, name, sprintf("%s, one value per target (a vector named by distinct targets, or unnamed)",
                                            rule))
     }
-    y <- .opal_verb_numeric(verb, unname(x), name, n = length(x), na_ok = na_ok, rule = rule)
-    if (any(!is.na(y) & !ok(y))) .opal_verb_value(verb, name, rule)
+    if (na_ok && is.logical(x) && all(is.na(x))) x <- as.numeric(x)
+    if (!is.numeric(x) || (!na_ok && anyNA(x)) || any(!is.finite(x[!is.na(x)])) ||
+        any(!is.na(x) & !ok(x))) {
+      .opal_verb_value(verb, name, rule)
+    }
+    y <- as.numeric(x)
     names(y) <- nm
     y
   }
@@ -801,7 +805,9 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
         .opal_verb_value(verb, name, sprintf(
           "one number, or named by %s when `target` is NULL (rows have no order of their own); name the values (e.g. `c(%s = %s)`) or give `target`",
           if (spec$target == "index") "index series" else "fleet",
-          targets[1], format(x[1])))
+          if (length(targets) && !is.na(targets[1])) targets[1] else
+            (if (spec$target == "index") .opal_config_indices(cfg) else .opal_config_fleets(cfg))[1],
+          format(x[1])))
       }
       if (length(x) != length(targets)) {
         .opal_abort("verb_value", sprintf(
@@ -844,8 +850,13 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       if (composition && length(same)) {
         from <- if (any(lk$use[same] %in% TRUE)) same[lk$use[same] %in% TRUE][1] else same[1]
         for (column in c("distribution", "n_cap", "add_to_comp", "tails")) row[[column]] <- lk[[column]][from]
-        if (is.null(distribution)) dist_t <- row$distribution
+      } else if (composition) {
+        # No sibling: the preset's default, as opal_config() writes it
+        # (Dirichlet-multinomial under the default preset), whatever the order
+        # the targets come in.
+        if (.opal_setting(cfg, "preset") == "default") row$distribution <- "dirichlet_multinomial"
       }
+      if (composition && is.null(distribution)) dist_t <- row$distribution
       lk <- .opal_replace_rows(lk, rep(FALSE, nrow(lk)), row,
                                .opal_last_row(lk$component == component))
       i <- lk$component == component & lk$group == group &

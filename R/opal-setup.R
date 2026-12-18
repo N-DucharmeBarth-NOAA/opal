@@ -1245,12 +1245,14 @@ print.opal_setup <- function(x, ...) {
   pt$estimate %in% TRUE & !.opal_setup_unused_dispersion(cfg, pt)
 }
 
-# Fleets with catch: positive catch inside the calendar's years.
+# Fleets with catch: positive catch on a calendar step (the catch rows placed
+# on model steps by their month and the year start, as the model reads them).
 .opal_setup_fished_fleets <- function(cfg) {
-  catch <- cfg$data$catch
-  years <- cfg$calendar$year
-  unique(catch$fleet[!is.na(catch$value) & catch$value > 0 & catch$year >= min(years) &
-                       catch$year <= max(years)])
+  tryCatch(unique(.opal_catch_steps(cfg)$fleet), error = function(e) {
+    # A timing problem the checks report on their own: fall back to the rows.
+    catch <- cfg$data$catch
+    unique(catch$fleet[!is.na(catch$value) & catch$value > 0])
+  })
 }
 
 # setup_dispersion_unused: estimated dispersion rows of fleets left out.
@@ -1258,17 +1260,27 @@ print.opal_setup <- function(x, ...) {
   rows <- which(.opal_setup_unused_dispersion(cfg))
   if (!length(rows)) return(invisible(NULL))
   pt <- cfg$parameters
-  items <- sprintf("%s of '%s'", pt$parameter[rows], pt$target[rows])
+  grouped <- pt$group[rows] != .opal_default_group
+  items <- sprintf("%s of '%s'%s", pt$parameter[rows], pt$target[rows],
+                   ifelse(grouped, sprintf(" in group '%s'", pt$group[rows]), ""))
   one <- length(rows) == 1L
-  # The prior's constant stays in the objective, unless prior_mapped_only is set.
-  constant <- if (isTRUE(.opal_setting(cfg, "prior_mapped_only"))) "" else
-    if (one) " (its prior still adds a constant to the objective, which does not move the estimates)" else
-      " (their priors still add a constant to the objective, which does not move the estimates)"
+  # The prior's constant stays in the objective while a prior on a row is
+  # active: not "none", weight above 0, the prior term used, and not
+  # prior_mapped_only (which drops the priors of mapped-off rows).
+  prior_row <- cfg$likelihood[cfg$likelihood$component == "prior", , drop = FALSE]
+  prior_on <- !isTRUE(.opal_setting(cfg, "prior_mapped_only")) &&
+    (!nrow(prior_row) || any(prior_row$use %in% TRUE & prior_row$lambda > 0)) &&
+    any(pt$prior[rows] != "none" & pt$prior_lambda[rows] > 0)
+  constant <- if (!prior_on) "" else if (one)
+    " (its prior still adds a constant to the objective, which does not move the estimates)" else
+    " (their priors still add a constant to the objective, which does not move the estimates)"
+  what <- sprintf("the compositions of %s%s", if (one) "the fleet" else "the fleets",
+                  if (!any(grouped)) "" else if (one) " in that group" else " in those groups")
   .opal_inform("setup_dispersion_unused", if (one) sprintf(
-    "Dispersion parameter %s is not estimated: the compositions of the fleet are left out (use = FALSE), so the likelihood does not depend on it. It is held at its start value%s; set use = TRUE to estimate it again.",
-    items, constant) else sprintf(
-    "Dispersion parameters %s are not estimated: the compositions of the fleets are left out (use = FALSE), so the likelihood does not depend on them. They are held at their start values%s; set use = TRUE to estimate them again.",
-    .opal_enumerate(items), constant))
+    "Dispersion parameter %s is not estimated: %s are left out (use = FALSE), so the likelihood does not depend on it. It is held at its start value%s; set use = TRUE to estimate it again.",
+    items, what, constant) else sprintf(
+    "Dispersion parameters %s are not estimated: %s are left out (use = FALSE), so the likelihood does not depend on them. They are held at their start values%s; set use = TRUE to estimate them again.",
+    .opal_enumerate(items), what, constant))
 }
 
 # Composition bins onto the model grid (#241's rule): setup_bins errors and
