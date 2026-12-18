@@ -179,6 +179,11 @@
   for (k in seq_len(nrow(versions))) {
     have <- .opal_selectivity_slots[[versions$form[k]]]$slot
     miss <- setdiff(slot, have)
+    if (length(miss) && !length(have)) {
+      .opal_abort("verb_value", sprintf(
+        "%s(): version '%s' has form \"%s\", which has no named slots; use `index`.", verb,
+        versions$version[k], versions$form[k]))
+    }
     if (length(miss)) {
       .opal_abort("verb_value", sprintf(
         "%s(): '%s' is not a slot of form \"%s\" (version '%s'); slots: %s.", verb, miss[1],

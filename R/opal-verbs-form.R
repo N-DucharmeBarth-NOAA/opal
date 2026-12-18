@@ -6,8 +6,10 @@
 # Selectivity has two components, of which stage 1a runs one: a form other
 # than "none" for one component switches the target's other component off.
 
-# Start values and estimated slots of the selectivity forms, in engine slots
-# 1-6 (CONFIG-SPEC section 5.12; sel_logistic(), sel_double_normal(),
+# Start values and estimated slots of the selectivity forms, in ENGINE slots
+# 1-6 (the rows of `parameters` hold their natural values, converted with the
+# version's grid in R/opal-selectivity-units.R; these engine values are the
+# starts and bounds that are converted) (CONFIG-SPEC section 5.12; sel_logistic(), sel_double_normal(),
 # sel_double_richards()). Starts: the curve centred on the mean of the
 # lengths (ages) with unit widths; the double normal's start and end
 # selectivity at -9 (logit, about 0), as SS3's -999 converts; the double

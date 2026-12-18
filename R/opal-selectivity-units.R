@@ -223,16 +223,21 @@
 .opal_sel_priors_to_engine <- function(rows, ctx) {
   n <- nrow(rows)
   par1 <- par2 <- rep(NA_real_, n)
-  has <- rows$prior != "none" & !is.na(ctx$kind) & !is.na(ctx$s)
+  has <- !is.na(rows$prior) & rows$prior != "none" & !is.na(ctx$kind) & !is.na(ctx$s)
   want <- vapply(ctx$kind, function(k) if (is.na(k)) NA_character_ else .opal_sel_kinds[[k]]$prior,
                  character(1), USE.NAMES = FALSE)
   bad <- has & rows$prior != want
-  use <- has & !bad
+  # Only priors whose parameters the prior check accepts are converted.
+  centre_ok <- is.finite(rows$prior_par1) &
+    ifelse(!is.na(want) & want %in% c("lognormal"), rows$prior_par1 > 0,
+           ifelse(!is.na(want) & want == "logitnormal",
+                  rows$prior_par1 > 0 & rows$prior_par1 < 1, TRUE))
+  use <- has & !bad & centre_ok & is.finite(rows$prior_par2) & rows$prior_par2 > 0
   if (any(use)) {
     par1[use] <- .opal_sel_to_engine(rows$prior_par1[use], ctx$kind[use], ctx$mu[use], ctx$s[use])
     par2[use] <- rows$prior_par2[use] * .opal_sel_slope(ctx$kind[use], ctx$s[use])
   }
-  list(par1 = par1, par2 = par2, bad = bad, want = want)
+  list(par1 = par1, par2 = par2, bad = bad, want = want, used = use)
 }
 
 # Setup checks (CONFIG-SPEC 5.12a, 9.4) -------------------------------------------------
@@ -271,17 +276,88 @@
     if (quantity == "selectivity_age") "the age classes" else "at least two model length bins")
 }
 
+# The width findings of a version (CONFIG-SPEC 9.4 setup_selectivity_implausible_width),
+# shared by opal_setup() and opal_estimates(): `named` the six natural values by
+# slot name, `estimated` a named logical, `grid` the version's grid. Returns a list
+# of list(slot, value, text, shape); only estimated slots are reported.
+.opal_sel_width_findings <- function(form, named, estimated, grid, quantity) {
+  out <- list()
+  shown <- function(x) format(signif(x, 6))
+  unit <- grid$unit
+  a95 <- if (identical(quantity, "selectivity_age")) "A95" else "L95"
+  add <- function(slot, text, shape) {
+    if (isTRUE(estimated[[slot]])) {
+      out[[length(out) + 1L]] <<- list(slot = slot, value = named[[slot]], text = text,
+                                       shape = shape)
+    }
+  }
+  upper95 <- function(l50, width) {
+    x <- named[[l50]] + named[[width]]
+    if (x > grid$xmax) {
+      add(width, sprintf("%s of %s %s lies above the largest grid value, %s %s", a95, shown(x),
+                         unit, shown(grid$xmax), unit), "never95")
+    }
+  }
+  too_wide <- function(slot, shape) {
+    if (named[[slot]] > grid$span) {
+      add(slot, sprintf("the width exceeds the grid span, %s %s", shown(grid$span), unit), shape)
+    }
+  }
+  switch(form,
+         logistic = upper95("l50", "l95_minus_l50"),
+         double_normal = {
+           too_wide("ascending_width", "flat")
+           too_wide("descending_width", "flat")
+         },
+         double_richards = {
+           upper95("ascending_l50", "ascending_l95_minus_l50")
+           too_wide("descending_l05_minus_l50", "flat")
+           too_wide("descending_offset", "rising")
+         })
+  out
+}
+
+# The message of one width finding.
+.opal_sel_width_message <- function(version, finding, grid) {
+  sprintf("%s of '%s' is %s %s: %s; %s. Check the value, or set bounds on it.",
+          finding$slot, version, format(signif(finding$value, 6)), grid$unit, finding$text,
+          switch(finding$shape,
+                 never95 = "the curve never reaches 95% within the grid",
+                 flat = "the curve is nearly flat over the grid",
+                 rising = "the curve is still rising over the grid"))
+}
+
 # The version-level checks of the selectivity rows: no grid, a double
 # normal on an unequal grid, a double normal peak or plateau near the grid
 # edge, a location outside the grid, a width the grid cannot inform.
 .opal_setup_check_selectivity <- function(cfg, issue) {
   p <- cfg$parameters
   v <- cfg$versions
-  rows <- p[p$parameter == "selectivity", , drop = FALSE]
+  # Rows of partition groups other than "all" are offsets (stage 11a), not natural values.
+  rows <- p[p$parameter == "selectivity" & p$group == .opal_default_group, , drop = FALSE]
   if (!nrow(rows)) return(invisible(NULL))
   grids <- .opal_sel_grids(cfg)
   keys <- unique(rows[c("quantity", "version")])
   no_grid <- list()
+  # Finite natural values that are not finite on the engine's slot scale (a
+  # subnormal width, a location of 1e308 on a small grid): the engine would
+  # get -Inf or Inf.
+  ctx <- .opal_sel_context(cfg, rows, grids)
+  has_grid <- !is.na(ctx$kind) & !is.na(ctx$s) & is.finite(rows$init)
+  conv <- .opal_sel_rows_to_engine(rows, ctx)
+  bad_init <- which(has_grid & !is.finite(suppressWarnings(conv$init)))
+  for (i in utils::head(bad_init, 5L)) {
+    issue("setup_parameter_value", sprintf(
+      "Parameter 'selectivity' (slot '%s' of version '%s') is %s, which is not finite on the engine's slot scale; use a value the grid and the engine can represent.",
+      ctx$slot[i], rows$version[i], format(rows$init[i])))
+  }
+  pri <- suppressWarnings(.opal_sel_priors_to_engine(rows, ctx))
+  bad_prior <- which(pri$used & (!is.finite(pri$par1) | !is.finite(pri$par2)))
+  for (i in utils::head(bad_prior, 5L)) {
+    issue("setup_prior", sprintf(
+      "Prior on 'selectivity' (slot '%s' of version '%s') has centre %s and spread %s, which are not finite on the engine's slot scale; use values the grid and the engine can represent.",
+      ctx$slot[i], rows$version[i], format(rows$prior_par1[i]), format(rows$prior_par2[i])))
+  }
   for (k in seq_len(nrow(keys))) {
     q <- keys$quantity[k]
     version <- keys$version[k]
@@ -322,22 +398,8 @@
           slot, version, shown(x), unit, shown(grid$xmin), shown(grid$xmax), unit, what))
       }
     }
-    wide <- function(slot, value, text, shape) {
-      .opal_inform("setup_selectivity_implausible_width", sprintf(
-        "%s of '%s' is %s %s: %s; %s. Check the value, or set bounds on it.",
-        slot, version, shown(value), unit, text,
-        if (identical(shape, "never95")) "the curve never reaches 95% within the grid" else
-          sprintf("the curve is nearly %s over the grid", shape)))
-    }
-    span <- grid$span
     if (form == "logistic") {
       outside("l50", "the curve is monotone over the grid")
-      l95 <- named[["l50"]] + named[["l95_minus_l50"]]
-      if (estimated[2L] && l95 > grid$xmax) {
-        wide("l95_minus_l50", named[["l95_minus_l50"]], sprintf(
-          "L95 of %s %s lies above the largest grid value, %s %s", shown(l95), unit,
-          shown(grid$xmax), unit), "never95")
-      }
     } else if (form == "double_normal") {
       outside("peak", "the curve has one limb over the grid")
       peak <- named[["peak"]]
@@ -358,29 +420,13 @@
       }
       if (abs(peak - grid$xmin) < 1e-6 * aw) edge("peak", peak)
       if (abs(peak2 - grid$xmax) < 1e-6 * dw) edge("peak2", peak2)
-      for (slot in c("ascending_width", "descending_width")) {
-        j <- match(slot, tab$slot)
-        if (estimated[j] && named[[slot]] > span) {
-          wide(slot, named[[slot]], sprintf("the width exceeds the grid span, %s %s",
-                                            shown(span), unit), "flat")
-        }
-      }
     } else if (form == "double_richards") {
       outside("ascending_l50", "the curve has one limb over the grid")
-      l95 <- named[["ascending_l50"]] + named[["ascending_l95_minus_l50"]]
-      if (estimated[2L] && l95 > grid$xmax) {
-        wide("ascending_l95_minus_l50", named[["ascending_l95_minus_l50"]], sprintf(
-          "L95 of %s %s lies above the largest grid value, %s %s", shown(l95), unit,
-          shown(grid$xmax), unit), "never95")
-      }
-      for (slot in c("descending_l05_minus_l50", "descending_offset")) {
-        j <- match(slot, tab$slot)
-        if (estimated[j] && named[[slot]] > span) {
-          wide(slot, named[[slot]], sprintf("the width exceeds the grid span, %s %s",
-                                            shown(span), unit),
-               if (slot == "descending_offset") "still rising" else "flat")
-        }
-      }
+    }
+    for (finding in .opal_sel_width_findings(form, named, stats::setNames(estimated, tab$slot),
+                                             grid, q)) {
+      .opal_inform("setup_selectivity_implausible_width",
+                   .opal_sel_width_message(version, finding, grid))
     }
   }
   # No grid: one problem per quantity, naming its versions.
@@ -399,7 +445,7 @@
   p <- cfg$parameters
   v <- cfg$versions
   vm <- cfg$version_map
-  rows <- p[p$parameter == "selectivity", , drop = FALSE]
+  rows <- p[p$parameter == "selectivity" & p$group == .opal_default_group, , drop = FALSE]
   # A configuration of format 1 holds engine slots, not natural values.
   if (isTRUE(.opal_setting(cfg, "config_format") < 2L)) rows <- rows[0, , drop = FALSE]
   if (!nrow(rows)) return(.opal_data_frame(list(version = character(), quantity = character(),

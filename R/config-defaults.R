@@ -352,8 +352,11 @@
       # first or last age.
       stats::approx(curve, ages, xout = l, rule = 2, ties = mean)$y
     }
-    shape <- lapply(shape, to_age)
-    x <- .opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt") + ages - 1
+    # to_age() gives positions among the age classes (1, 2, ...); the engine
+    # ages start at min_age / dt steps.
+    first <- .opal_setting(cfg, "min_age") / .opal_setting(cfg, "dt")
+    shape <- lapply(shape, function(l) to_age(l) + first - 1)
+    x <- first + ages - 1
   }
   mu <- mean(x)
   sd <- stats::sd(x)

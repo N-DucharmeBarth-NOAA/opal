@@ -142,7 +142,7 @@
 #' `mass_units` (`"kg"`) and `count_units` (`"1000s"`), so the model's
 #' biomass is in tonnes. Observations in other named units are converted to
 #' these when the model is set up. `config_format` records the format of the
-#' tables (1 in this version; read-only): a configuration saved now can be
+#' tables (2 in this version; read-only): a configuration saved now can be
 #' told apart from, and upgraded to, a later format.
 #'
 #' **Catch method.** `"harvest_rate"` (opal 0.2.0's method), `"pope"` and

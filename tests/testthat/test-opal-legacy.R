@@ -943,6 +943,12 @@ test_that("init_from() on bundled 0.2.0 fits reproduces their objective from the
   cfg$legacy <- NULL   # recomputed from the natural-unit tables
   obj <- suppressWarnings(opal_rtmb(opal_obj(quiet(opal_setup(cfg)))))
   expect_equal(obj$fn(obj$par), fit$fit$opt$objective, tolerance = 1e-13)
+})
+
+test_that("init_from() on the io_yft fit C2 reproduces its objective from the tables (extended)", {
+  skip_on_cran()
+  skip_unless_extended()
+  quiet <- function(expr) suppressMessages(suppressWarnings(expr))
   # io_yft: fit C2 of the cross-model article (objective 14406.5847983).
   cache <- readRDS(system.file("extdata", "io_yft_new_interface_cache.rds", package = "opal"))
   cfg <- legacy_config("io_yft")
@@ -1000,5 +1006,47 @@ test_that("init_from() clamps a logit slot beyond the range and says so (S7)", {
   p <- out$parameters
   expect_equal(p$init[p$parameter == "selectivity" & p$version == "fleet_3" & p$index == 5L],
                plogis(15))
-  expect_match(m, "1 selectivity slots of 'fleet_3'", fixed = TRUE)
+  expect_match(m, "1 selectivity slot of 'fleet_3' lies beyond", fixed = TRUE)
+})
+
+# Gemini review fixes of #337 step (b) ------------------------------------------------------
+
+clamp_objective_change <- function(lambdas) {
+  src <- legacy_sources()$opakapaka
+  d <- src$data
+  d$lambdas <- lambdas
+  pars <- src$parameters
+  pars$par_sel[3, 5] <- -999   # fleet_3 start: fixed, prior normal(0, 2)
+  m <- NULL
+  cfg <- withCallingHandlers(
+    opal_from_legacy(d, src$calendar, pars, src$map),
+    opal_config_selectivity_clamped = function(c) {
+      m <<- conditionMessage(c)
+      invokeRestart("muffleMessage")
+    })
+  obj <- function(x) suppressWarnings(opal_rtmb(opal_obj(setup_quiet(x))))
+  before <- obj(cfg)
+  edited <- cfg
+  edited$parameters$origin[1] <- "user"
+  after <- obj(edited)
+  list(message = m, measured = after$fn(after$par) - before$fn(before$par))
+}
+
+test_that("the clamp message's objective change includes lambdas$prior and prior_mapped_only (S2)", {
+  weighted <- clamp_objective_change(list(prior = 2))
+  claimed <- as.numeric(sub(".*objective changes by (-?[0-9.e+]+)\\..*", "\\1", weighted$message))
+  expect_equal(claimed, weighted$measured, tolerance = 1e-3)
+  # Under prior_mapped_only the fixed slot's prior does not count: no change is claimed.
+  mapped <- clamp_objective_change(list(prior = 1, prior_mapped_only = TRUE))
+  expect_no_match(mapped$message, "objective changes", fixed = TRUE)
+  expect_equal(mapped$measured, 0, tolerance = 1e-6)
+})
+
+test_that("a len_mid without the length-bin fields is a classed error (N1)", {
+  src <- legacy_sources()$opakapaka
+  d <- src$data
+  d$len_mid <- d$len_bin_start + (seq_len(d$n_len) - 0.5) * d$len_bin_width
+  d$len_bin_start <- NULL
+  expect_error(opal_from_legacy(d, src$calendar, src$parameters, src$map),
+               class = "opal_legacy_not_imported", regexp = "len_bin_start")
 })

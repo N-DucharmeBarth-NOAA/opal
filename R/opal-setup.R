@@ -947,7 +947,7 @@ print.opal_setup <- function(x, ...) {
       problem(sprintf("%s; give a finite init", if (is.na(x)) "missing (init NA)" else "not finite"))
       next
     }
-    if (!is.na(kind) && .opal_setup_selectivity_value(
+    if (!is.na(kind) && pt$group[i] == .opal_default_group && .opal_setup_selectivity_value(
         issue, kind, sel_ctx$slot[sel_row[i]], pt$version[i], x, cfg, pt$quantity[i])) next
     # A log scale (C17): bounds >= 0 (a lower bound of 0 is the log scale's
     # -Inf, no limit). The value itself is > 0, except where the engine

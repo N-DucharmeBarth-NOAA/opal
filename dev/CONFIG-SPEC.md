@@ -386,7 +386,7 @@ One row per scalar setting. `target` is NA for a global setting.
 
 | Setting | Type | Default | Allowed |
 |---|---|---|---|
-| `config_format` | int | 1 (written by `opal_config()` and `opal_from_legacy()`; read-only) | the format of the tables (below; #285, reservation R1) |
+| `config_format` | int | 2 (written by `opal_config()` and `opal_from_legacy()`; read-only) | the format of the tables (below; #285, reservation R1) |
 | `preset` | chr | `"default"` (`opal_config(preset)`) | `"default"`, `"legacy"` (#239; recorded for #242) |
 | `dt` | dbl | 1 (`config_dt_default`) | `1/dt`, `12*dt` whole |
 | `year_start_month` | int | 1 | 1-12 |
@@ -434,7 +434,7 @@ will name its target kind in the settings registry.
 **The configuration format** (`config_format`; #285, reservation R1).
 A saved model is its configuration, so the configuration records the
 format of its tables. Any new table, new column or change of what a key
-or value means increments it (a package constant, 1 in stage 1a); new
+or value means increments it (a package constant, 2 in stage 1a: selectivity in natural units, #337); new
 rows or options of an existing column do not. `setting()` never changes it
 (`verb_setting_read_only`). `opal_setup()` rejects a value above the
 package's (made by a newer opal; #243's `setup_config_format`); stage 4
@@ -1648,7 +1648,11 @@ first takes 2 and the other 3. Rules:
 #### Fit outputs
 
 Natural units reach what users read back, without changing the fit object's
-identity or its engine side. In step (b):
+identity or its engine side. Step (b) delivers `opal_estimates(fit, cfg,
+sdreport = NULL)` with `cfg` given explicitly (checked against the fit); the
+metadata, the `cfg = NULL` form, the `summary.opal_obj()` names and the
+`opal_compare()` relabel follow in the #342 follow-up, which builds them on
+the minimum metadata #342 keeps under `configuration$setup`. In full:
 
 * `opal_obj(setup)` stores display metadata under `x$configuration` (not
   hashed, so the identity hash of `x$data` is unchanged): `dt`,
@@ -2411,7 +2415,7 @@ Ids marked * were added by #239, ** by #241.
 | `config_biology_missing` | E | a required input of `biology()` absent (#246) | "biology(): a new stock needs {inputs}; give them." |
 | `config_biology` | E | a `biology()` input of the wrong type, length or range; cessation reference ages not ages of age classes; `c(Linf, k, t0)` giving a length <= 0 at the first age class | "biology(): `{argument}` must be {rule}." |
 | `config_biology_default` | M | a rule fills a biological value not given (#246): `n_age` from M, the length grid from growth, the growth SDs, the cessation start, fecundity as weight, sex ratio 1 | "Defaults from the biological inputs: {list of value (rule)}." |
-| `config_default_priors` | M | the default preset gives rows 0.2.0's priors (#246) | "Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): {parameter type SD, ...}. Change them with priors(). For selectivity the SDs are in the slot's units: {slot kind SD}." |
+| `config_default_priors` | M | the default preset gives rows 0.2.0's priors (#246) | "Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): {parameter type SD, ...}. Change them with priors(). For selectivity: normal SD 2 grid SDs (locations), lognormal SD 2 of the log (widths, shapes; 1 for the double normal's widths) and logitnormal SD 2 on the logit scale (probabilities)." |
 | `config_default_likelihood` | M | the default preset writes the Dirichlet-multinomial for compositions (#246) | "Compositions: Dirichlet-multinomial for {fleets}, with the dispersion (theta) estimated per fleet from 1, so each fleet's samples are weighted by the data (effective n = n (1 + theta) / (n + theta)). After a fit, opal_data_weights() shows each data set's weight; weights(distribution = \"multinomial\") restores the multinomial." |
 | `config_b0_not_derived` | M | `biology` given, but the catch rule cannot set B0: no positive catch in the model years, or spawning output or biomass per recruit not positive (#246) | "B0 is not derived from the data: {reason}. It starts at 1; set it with parameter_values(cfg, \"B0\", init = )." |
 | `weights_fit` | E | `opal_data_weights()` given something other than a fitted model, a fit with random effects, or a fit whose weighted terms do not sum to its objective or are not finite (#246) | "opal_data_weights(): `fit` must be a fitted model from opal_fit()." / "opal_data_weights(): fits with random effects ({names}) are not supported yet; the weights of the joint terms at the fitted random effects are not the Laplace objective." / "opal_data_weights(): the weighted terms sum to {total}, not the objective {objective}; the diagnostic does not know every term of this model." / "opal_data_weights(): the objective or its weighted terms are not finite at the fitted values (objective {objective}, terms {total})." |
@@ -2440,7 +2444,7 @@ opal_config()), not {class}.").
 | `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row; on `config_format` always ("setting(): 'config_format' records the format the configuration's tables were written in ({n} in this version of opal); it is not changed by hand.") | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by opal_config(biology = ); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
 | `verb_form_shared` | M | `form()` on a target that uses several versions or shares one; or a shared, active other selectivity component | "form(): {quantity} of '{target}' uses versions {versions}, also used by {targets}; the change applies to each." / "form(): {quantity} version '{version}' of '{target}' is also used by {targets}; '{target}' gets its own version '{own}' with form \"none\" and they keep '{version}'." |
 | `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability) |
-| `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid; a parametric selectivity whose natural units need a grid with at least two length bins or `n_age`, section 5.12a) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or give the biological inputs with opal_config(biology = biology(...)))." |
+| `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid; a parametric selectivity whose natural units need a grid with at least two length bins or `n_age`, section 5.12a) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or give the biological inputs with opal_config(biology = biology(...)))." / "form(): selectivity version '{version}' needs the {length bins / age classes} to convert natural units; give them with {opal_config(length_bins = ) / biology(n_age = )}." |
 | `verb_phase_table` | M | `parameter_values(phase = )` while `phases` has rows (it replaces the `phase` column, section 5.14; #242's import writes it for explicit 0.2.0 phases) | "parameter_values(): `phase` written, but `cfg$phases` has rows and replaces the phase column; edit `cfg$phases` (or empty it) for the phases to change." |
 
 `setting()` changing `catch_method` to `"pope"` or `"continuous"` also
@@ -2580,6 +2584,7 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `legacy_shape` | E | an element of the list given to `init_from()` has another size than the configuration's: a count other than the configuration's (a single value is recycled to the whole element; an empty element the configuration also lacks is skipped), a `par_sel` that is neither a matrix of fleets x 6 nor a vector of that many values (read in column order), an element that is a matrix although the parameter is a vector,  an element the configuration has none of, or one it cannot size (e.g. no `n_age`); every such element is listed in one error (#336) | "init_from(): `{element}` has {n} value(s) but the configuration needs {m} ({fleets\|steps\|age classes\|index series (one per catchability version, so more after a seasonal or block split)\|multiplier ages}); `par_sel` has {dims} but the configuration needs a matrix of {m} rows (fleets) x 6 ({k} values); `{element}` has {dims} but the configuration has no {noun}; ... The fit came from a configuration of another size; rebuild it from this one, or slice the elements to it." (`rdev_y` has one value per model step: model years when `dt = 1`) |
 | `legacy_not_imported` | E | a 0.2.0 feature the import does not write (#242; section 8.2) | "opal_from_legacy(): models with n_season > 1 are not imported in this version (no bundled model has seasons within a step)." / "... fixed selectivity at age (`sel_fa_external`) is not imported in this version." / "... the {type} prior on {parameter} cannot be written in table units." / "... `len_mid` is not the uniform grid of `len_bin_start`, `len_bin_width` and `n_len`; selectivity is written in natural units on that grid, so a model with other length bins is not imported in this version." |
 | `estimates_config` | E | `opal_estimates()` was given a configuration that is not the fit's: another number of fleets, other selectivity forms or length/age bases, other length bins or age classes (section 5.12a, "Fit outputs") | "opal_estimates(): `cfg` is not the configuration of this fit ({what})." |
+| `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, or a `fit` without a fit | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `fit` has no fit; run opal_fit() first." |
 | `setup_legacy_random_bounds` | M | bounds other than 0.2.0's on rows of a random-effect parameter (#242; the engine bounds fixed effects only) | "Bounds of '{parameter}' are not used: it is a random effect, and the engine bounds fixed effects only." |
 | `fn_integer_code_deprecated` | W | integer code passed to an exported function (#245) | "{fn}(): integer {arg} codes are deprecated; use \"{name}\"." |
 | `fn_option` | E | unknown option value passed to an exported function (#245) | "{fn}(): `{arg}` must be {names}; got {value}." |

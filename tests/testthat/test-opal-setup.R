@@ -1366,3 +1366,36 @@ test_that("setup_transform on a selectivity row names the slot and the version (
   wrong <- sel_set(cfg, "fleet_1", "l95_minus_l50", transform = "none")
   expect_setup_error(wrong, "setup_transform", "(slot 'l95_minus_l50' of version 'fleet_1')")
 })
+
+# Gemini review fixes of #337 step (b)
+
+test_that("finite natural values that are not finite on the engine slot scale are errors (B3)", {
+  cfg <- opaka()
+  subnormal <- sel_set(cfg, "fleet_1", "l95_minus_l50", init = 5e-324, lower = 0, estimate = FALSE)
+  expect_setup_error(subnormal, "setup_parameter_value", "not finite on the engine's slot scale")
+  prior_tiny <- sel_set(cfg, "fleet_1", "l95_minus_l50", prior = "lognormal",
+                        prior_par1 = 5e-324, prior_par2 = 1)
+  expect_setup_error(prior_tiny, "setup_prior", "not finite on the engine's slot scale")
+  prior_huge <- sel_set(cfg, "fleet_3", "ascending_width", prior = "lognormal",
+                        prior_par1 = 20, prior_par2 = 1e308)
+  expect_setup_error(prior_huge, "setup_prior", "not finite on the engine's slot scale")
+})
+
+test_that("partition-group offset rows are not checked as natural values (DQ1)", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "fleet_3")
+  cfg$parameters$group[i] <- "female"
+  cfg$parameters$init[i[3]] <- -5   # a negative width, as an offset would be
+  problems <- character()
+  .opal_setup_check_selectivity(cfg, function(id, text) problems <<- c(problems, id))
+  expect_length(problems, 0L)
+  expect_false("fleet_3" %in% summary(cfg)$selectivity$version)
+})
+
+test_that("slot with a form that has no named slots says so (N2)", {
+  cfg <- opaka()
+  cfg$versions$form[cfg$versions$quantity == "selectivity_length" &
+                      cfg$versions$version == "fleet_1"] <- "cubic_spline"
+  expect_error(parameter_values(cfg, "selectivity", version = "fleet_1", slot = "l50", init = 1),
+               class = "opal_verb_value", regexp = "no named slots")
+})

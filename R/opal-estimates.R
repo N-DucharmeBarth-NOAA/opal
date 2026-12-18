@@ -36,23 +36,31 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!inherits(cfg, "opal_config")) {
-    .opal_abort("legacy_argument", "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object.")
+    .opal_abort("estimates_argument",
+                "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object.")
+  }
+  if (!(is.null(sdreport) || isFALSE(sdreport) || inherits(sdreport, "sdreport"))) {
+    .opal_abort("estimates_argument", paste0(
+      "opal_estimates(): `sdreport` must be NULL (computed), FALSE (no standard errors) or an ",
+      "RTMB::sdreport() object."))
   }
   opt <- fit$fit$opt
   if (is.null(opt$par)) {
-    .opal_abort("legacy_argument", "opal_estimates(): `fit` has no fit; run opal_fit() first.")
+    .opal_abort("estimates_argument", "opal_estimates(): `fit` has no fit; run opal_fit() first.")
   }
+  # The configuration must be the fit's before anything expensive runs.
+  .opal_estimates_check(cfg, .opal_adapter_context(cfg), fit)
   par <- opt$par
   se <- stats::setNames(rep(NA_real_, length(par)), names(par))
-  if (is.null(sdreport)) {
-    sdreport <- tryCatch(suppressWarnings(RTMB::sdreport(opal_rtmb(fit))),
-                         error = function(e) NULL)
-  }
-  if (!is.null(sdreport)) {
-    est <- tryCatch(summary(sdreport, "fixed"), error = function(e) NULL)
+  if (!isFALSE(sdreport) && any(names(par) == "par_sel")) {
+    if (is.null(sdreport)) {
+      sdreport <- tryCatch(suppressWarnings(RTMB::sdreport(opal_rtmb(fit))),
+                           error = function(e) NULL)
+    }
+    est <- tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
     if (!is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
   }
-  .opal_estimates_table(cfg, par, se, fit)
+  suppressWarnings(.opal_estimates_table(cfg, par, se, fit))
 }
 
 # The table behind opal_estimates(): `par` the fit's estimated engine
@@ -91,7 +99,8 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
       nat <- .opal_sel_to_natural(p, kind, grid$mu, grid$s)
       slope <- switch(kind, loc = grid$s, width = , shape = nat, dnwidth = nat / 2,
                       prob = nat * (1 - nat), 1)
-      data.frame(label = sprintf("%s:%s", version[k], tab$slot[j[k]]), version = version[k],
+      data.frame(fleet = f[k], label = sprintf("%s:%s", version[k], tab$slot[j[k]]),
+                 version = version[k],
                  slot = tab$slot[j[k]],
                  unit = if (.opal_sel_kinds[[kind]]$unit) grid$unit else NA_character_,
                  estimate = nat, se = se[[name]] * slope, engine_name = name,
@@ -99,13 +108,17 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
     })
     do.call(rbind, out)
   })
-  out <- do.call(rbind, rows)
-  if (is.null(out)) return(empty)
+  cells <- do.call(rbind, rows)
+  if (is.null(cells)) return(empty)
+  # The width guard looks at every version that uses an estimated element,
+  # shared or mirrored ones included, with the fit's values for the slots it
+  # does not estimate.
+  .opal_estimates_width_guard(cfg, cells, ctx, par_sel = fit$fit$parameters$par_sel)
   # One row per estimated element: a mirrored or shared element is one row,
   # labelled by the first version that uses it.
-  out <- out[!duplicated(out$engine_name), , drop = FALSE]
+  out <- cells[!duplicated(cells$engine_name), , drop = FALSE]
+  out$fleet <- NULL
   row.names(out) <- NULL
-  .opal_estimates_width_guard(cfg, out, ctx)
   out
 }
 
@@ -140,70 +153,48 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
     }
   }
   if (any(ctx$sel_quantity == "selectivity_age")) {
-    ages <- ctx$min_age + seq_len(ctx$n_age) - 1
-    if (!identical(as.integer(ctx$n_age), as.integer(data$n_age)) ||
-        (!is.null(data$age_a) && !isTRUE(all.equal(as.numeric(data$age_a), as.numeric(ages))))) {
+    if (is.null(ctx$n_age) || is.null(ctx$min_age)) {
+      fail("`cfg` has no age classes (n_age and min_age) for its age selectivity")
+    }
+    # The engine evaluates age selectivity at seq(min_age %||% 1, length n_age).
+    fit_ages <- seq(data$min_age %||% 1L, by = 1, length.out = data$n_age)
+    cfg_ages <- seq(ctx$min_age, by = 1, length.out = ctx$n_age)
+    if (!isTRUE(all.equal(as.numeric(fit_ages), as.numeric(cfg_ages)))) {
       fail("the age classes differ (the fit does not record dt, so check it yourself)")
     }
   }
   invisible(NULL)
 }
 
-# The width guard on the estimated rows (setup_selectivity_implausible_width,
-# a message): the rows are checked as setup checks the estimated `init`s.
-.opal_estimates_width_guard <- function(cfg, estimates, ctx) {
+# The width guard on the estimated slots (setup_selectivity_implausible_width, a
+# message), with the same findings as opal_setup()'s: one pass per version over
+# every cell that uses an estimated element (before de-duplication), the slots
+# the fit does not estimate taken from the fit's own engine values (`par_sel`,
+# a matrix of fleets by slots) or, without them, the configuration's `init`.
+.opal_estimates_width_guard <- function(cfg, estimates, ctx, par_sel = NULL) {
   for (version in unique(estimates$version)) {
-    e <- estimates[estimates$version == version, , drop = FALSE]
     f <- match(version, ctx$sel_version)
-    grid <- ctx$sel_grids[[ctx$sel_quantity[f]]]
-    if (is.null(grid)) next
-    v <- stats::setNames(e$estimate, e$slot)
-    # A slot that is not estimated keeps the configuration's value.
     q <- ctx$sel_quantity[f]
-    tab <- .opal_selectivity_slots[[ctx$sel_form[f]]]
-    cp <- cfg$parameters
-    cp <- cp[cp$parameter == "selectivity" & cp$quantity == q & cp$version == version, ,
-             drop = FALSE]
-    fixed <- setdiff(tab$slot, e$slot)
-    v[fixed] <- cp$init[match(match(fixed, tab$slot), cp$index)]
-    flag <- function(slot, text, never95 = FALSE) {
-      if (!(slot %in% e$slot)) return()
-      .opal_inform("setup_selectivity_implausible_width", sprintf(
-        "%s of '%s' is %s %s: %s; %s. Check the value, or set bounds on it.",
-        slot, version, format(signif(v[[slot]], 6)), grid$unit, text,
-        if (never95) "the curve never reaches 95% within the grid" else
-          "the curve is nearly flat over the grid"))
-    }
     form <- ctx$sel_form[f]
-    if (form == "logistic" && "l95_minus_l50" %in% e$slot &&
-        v[["l50"]] + v[["l95_minus_l50"]] > grid$xmax) {
-      flag("l95_minus_l50", sprintf("L95 of %s %s lies above the largest grid value, %s %s",
-                                    format(signif(v[["l50"]] + v[["l95_minus_l50"]], 6)),
-                                    grid$unit, format(signif(grid$xmax, 6)), grid$unit),
-           never95 = TRUE)
+    grid <- ctx$sel_grids[[q]]
+    tab <- .opal_selectivity_slots[[form]]
+    if (is.null(grid) || is.null(tab)) next
+    e <- estimates[estimates$version == version, , drop = FALSE]
+    value <- stats::setNames(rep(NA_real_, 6L), tab$slot)
+    cp <- cfg$parameters
+    cp <- cp[cp$parameter == "selectivity" & cp$quantity == q & cp$version == version &
+               cp$group == .opal_default_group, , drop = FALSE]
+    value[] <- cp$init[match(seq_len(6L), cp$index)]
+    if (is.matrix(par_sel) && f <= nrow(par_sel) && ncol(par_sel) == 6L) {
+      value[] <- .opal_sel_to_natural(unname(par_sel[f, ]), tab$kind, grid$mu, grid$s)
     }
-    if (form == "double_normal") {
-      for (slot in c("ascending_width", "descending_width")) {
-        if (slot %in% e$slot && v[[slot]] > grid$span) {
-          flag(slot, sprintf("the width exceeds the grid span, %s %s",
-                             format(signif(grid$span, 6)), grid$unit))
-        }
-      }
-    }
-    if (form == "double_richards") {
-      if ("ascending_l95_minus_l50" %in% e$slot &&
-          v[["ascending_l50"]] + v[["ascending_l95_minus_l50"]] > grid$xmax) {
-        flag("ascending_l95_minus_l50", sprintf(
-          "L95 of %s %s lies above the largest grid value, %s %s",
-          format(signif(v[["ascending_l50"]] + v[["ascending_l95_minus_l50"]], 6)), grid$unit,
-          format(signif(grid$xmax, 6)), grid$unit), never95 = TRUE)
-      }
-      for (slot in c("descending_l05_minus_l50", "descending_offset")) {
-        if (slot %in% e$slot && v[[slot]] > grid$span) {
-          flag(slot, sprintf("the width exceeds the grid span, %s %s",
-                             format(signif(grid$span, 6)), grid$unit))
-        }
-      }
+    u <- e[!duplicated(e$slot), , drop = FALSE]
+    value[u$slot] <- u$estimate
+    estimated <- stats::setNames(tab$slot %in% e$slot, tab$slot)
+    if (anyNA(value)) next
+    for (finding in .opal_sel_width_findings(form, value, estimated, grid, q)) {
+      .opal_inform("setup_selectivity_implausible_width",
+                   .opal_sel_width_message(version, finding, grid))
     }
   }
   invisible(NULL)

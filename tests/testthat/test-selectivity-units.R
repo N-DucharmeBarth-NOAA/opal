@@ -245,3 +245,157 @@ test_that("a fixed l50 with an estimated width past the grid gets the width mess
   expect_message(.opal_estimates_width_guard(cfg, estimates, ctx),
                  class = "opal_setup_selectivity_implausible_width")
 })
+
+# Gemini review fixes of #337 step (b) ---------------------------------------------------------
+
+test_that("opal_estimates() works on a legacy age-selectivity fit of the same configuration (B1, S1)", {
+  skip_on_cran()
+  fit <- suppressWarnings(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds",
+                                                package = "opal")))
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(fit$data, list(first_year = 1, dt = 0.25), fit$parameters, fit$map)))
+  e <- opal_estimates(fit, cfg, sdreport = FALSE)
+  expect_gt(nrow(e), 0L)
+  expect_true(all(e$unit[!is.na(e$unit)] == "yr"))
+  expect_true(all(is.na(e$se)))
+  # The engine evaluates age selectivity at seq(min_age, length n_age): another min_age is an error.
+  shifted <- cfg
+  shifted$settings$value[[which(shifted$settings$setting == "min_age")]] <- 0.5
+  expect_error(opal_estimates(fit, shifted, sdreport = FALSE), class = "opal_estimates_config")
+  # A configuration without age classes is a classed error, not a crash.
+  no_age <- cfg
+  no_age$settings <- no_age$settings[no_age$settings$setting != "n_age", ]
+  expect_error(opal_estimates(fit, no_age, sdreport = FALSE), class = "opal_estimates_config")
+})
+
+test_that("opal_estimates() on real fits: standard errors, sdreport = FALSE, invalid arguments (S1)", {
+  skip_on_cran()
+  fit <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  quick <- opaka_quickstart_inputs()
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
+  e <- opal_estimates(fit, cfg)
+  expect_identical(nrow(e), 5L)
+  expect_true(all(is.finite(e$se)))
+  expect_identical(names(e), c("label", "version", "slot", "unit", "estimate", "se", "engine_name"))
+  none <- opal_estimates(fit, cfg, sdreport = FALSE)
+  expect_true(all(is.na(none$se)))
+  expect_equal(none$estimate, e$estimate)
+  expect_error(opal_estimates(fit, cfg, sdreport = "yes"), class = "opal_estimates_argument")
+  expect_error(opal_estimates(fit, list()), class = "opal_estimates_argument")
+  # A configuration that is not the fit's is rejected before the sdreport runs.
+  expect_error(opal_estimates(fit, setup_legacy_config("io_yft")), class = "opal_estimates_config")
+})
+
+test_that("opal_estimates() on a double Richards fit names the Richards slots (S1)", {
+  skip_on_cran()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  quick <- opaka_quickstart_inputs()
+  cfg <- q(opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters,
+                            quick$map))
+  cfg <- q(form(cfg, "selectivity_length", "fleet_1", "double_richards"))
+  fit <- q(opal_fit(q(opal_build(q(opal_obj(q(opal_setup(cfg)))))), newton_steps = 0L))
+  e <- q(opal_estimates(fit, cfg, sdreport = FALSE))
+  expect_true(all(c("fleet_1:ascending_l50", "fleet_1:descending_offset") %in% e$label))
+})
+
+test_that("a single estimated par_sel element is named (S1)", {
+  skip_on_cran()
+  fit <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  quick <- opaka_quickstart_inputs()
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
+  testthat::with_mocked_bindings(
+    {
+      e <- .opal_estimates_table(cfg, c(par_sel = 0.1), c(par_sel = 1), fit)
+      expect_identical(e$engine_name, "par_sel")
+      expect_identical(e$label, "fleet_1:l50")
+    },
+    opal_par_index = function(x, names, to) list(par_sel = "par_sel[1, 1]"))
+})
+
+test_that("the width guard looks at every version, shared elements included (B2)", {
+  quick <- opaka_quickstart_inputs()
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
+  ctx <- .opal_adapter_context(cfg)
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  cells <- data.frame(
+    version = c("fleet_1", "fleet_2"), slot = "l95_minus_l50", unit = "cm",
+    estimate = 3 * grid$span, se = NA_real_, engine_name = "par_sel[2]",
+    stringsAsFactors = FALSE)
+  msgs <- character()
+  withCallingHandlers(
+    .opal_estimates_width_guard(cfg, cells, ctx),
+    opal_setup_selectivity_implausible_width = function(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    })
+  expect_length(msgs, 2L)
+  expect_match(msgs[1], "'fleet_1'", fixed = TRUE)
+  expect_match(msgs[2], "'fleet_2'", fixed = TRUE)
+  # A fixed slot comes from the fit's own engine values when they are given.
+  par_sel <- matrix(0, 3, 6)
+  par_sel[1, 1] <- 20   # l50 far above the grid: l50 + the width passes xmax
+  one <- cells[1, ]
+  one$estimate <- 5
+  msgs <- character()
+  withCallingHandlers(
+    .opal_estimates_width_guard(cfg, one, ctx, par_sel = par_sel),
+    opal_setup_selectivity_implausible_width = function(m) {
+      msgs <<- c(msgs, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    })
+  expect_length(msgs, 1L)
+  expect_match(msgs, "never reaches 95%", fixed = TRUE)
+})
+
+test_that("width findings use the right wording for each form and age (B2, N4)", {
+  grid <- .opal_sel_grid_of(1:40 * 0.25, "yr", 0.25)
+  est <- function(...) c(...)
+  f <- .opal_sel_width_findings(
+    "logistic", c(l50 = 9, l95_minus_l50 = 3, unused_3 = 0, unused_4 = 0, unused_5 = 0, unused_6 = 0),
+    c(l50 = FALSE, l95_minus_l50 = TRUE, unused_3 = FALSE, unused_4 = FALSE, unused_5 = FALSE,
+      unused_6 = FALSE), grid, "selectivity_age")
+  expect_length(f, 1L)
+  expect_match(.opal_sel_width_message("v", f[[1]], grid), "A95 of 12 yr", fixed = TRUE)
+  rich <- c(ascending_l50 = 5, ascending_l95_minus_l50 = 20, ascending_shape = 1,
+            descending_offset = 20, descending_l05_minus_l50 = 20, descending_shape = 1)
+  f <- .opal_sel_width_findings("double_richards", rich, rep(TRUE, 6) |> stats::setNames(names(rich)),
+                                grid, "selectivity_length")
+  slots <- vapply(f, `[[`, "", "slot")
+  expect_setequal(slots, c("ascending_l95_minus_l50", "descending_offset", "descending_l05_minus_l50"))
+  text <- vapply(f, function(x) .opal_sel_width_message("v", x, grid), "")
+  expect_true(any(grepl("the curve is still rising over the grid", text, fixed = TRUE)))
+  expect_false(any(grepl("nearly still", text, fixed = TRUE)))
+  expect_true(any(grepl("the curve is nearly flat over the grid", text, fixed = TRUE)))
+  dn <- c(peak = 5, plateau_fraction = 0.1, ascending_width = 20, descending_width = 20,
+          start = 0.1, end = 0.1)
+  f <- .opal_sel_width_findings("double_normal", dn, rep(TRUE, 6) |> stats::setNames(names(dn)),
+                                grid, "selectivity_length")
+  expect_setequal(vapply(f, `[[`, "", "slot"), c("ascending_width", "descending_width"))
+})
+
+
+
+test_that("the age-selectivity data-derived starts use the engine ages (N3)", {
+  skip_on_cran()
+  bio <- biology(natural_mortality = 0.6, growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
+                 growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
+                 length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
+  cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
+                                      biology = bio))
+  base <- .opal_selectivity_start(cfg, "selectivity_age", "fishing_ll_1", "logistic")
+  # Age classes starting two steps later: every age is two steps (0.5 yr) later.
+  later <- cfg
+  later$settings$value[[which(later$settings$setting == "min_age")]] <- 0.75
+  moved <- .opal_selectivity_start(later, "selectivity_age", "fishing_ll_1", "logistic")
+  g0 <- .opal_sel_grid(cfg, "selectivity_age")
+  g1 <- .opal_sel_grid(later, "selectivity_age")
+  kind <- .opal_sel_slot_kinds("logistic")
+  l50_0 <- .opal_sel_to_natural(base$init, kind, g0$mu, g0$s)[1]
+  l50_1 <- .opal_sel_to_natural(moved$init, kind, g1$mu, g1$s)[1]
+  expect_equal(l50_1 - l50_0, 0.5, tolerance = 1e-8)
+})
