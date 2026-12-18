@@ -12,7 +12,8 @@ plot_hrate(data, object = NULL, years = NULL, ...)
 \item{object}{Optional for Opal objects. The AD object created using \code{MakeADFun}.}
 
 \item{years}{Optional years to show. The default plots every model year from
-the first catch year onwards.}
+the first catch year onwards. For a configured model the years are calendar
+years, and every step that starts in one of them is shown.}
 
 \item{...}{Options passed to \code{geom_density_ridges}.}
 }

@@ -18,8 +18,18 @@
   list(calendar = as.data.frame(cfg$calendar[c("step", "year", "step_in_year", "t_start", "dt")]),
        seasons = if (is.null(cfg$data$seasons)) NULL else as.data.frame(cfg$data$seasons),
        fleets = as.character(ctx$fleets),
+       fleet_labels = .opal_plot_fleet_labels(cfg$data$fleets, ctx$fleets),
        indices = data.frame(index = split$index, version = split$version,
                             label = as.character(label), stringsAsFactors = FALSE))
+}
+
+# The fleets' display names: the fleets table's `label` where set, else the id.
+# Labels that are not unique fall back to the ids, so strips stay distinct.
+.opal_plot_fleet_labels <- function(fleets, ids) {
+  label <- as.character(fleets$label[match(ids, fleets$fleet)])
+  label[is.na(label) | !nzchar(label)] <- as.character(ids)[is.na(label) | !nzchar(label)]
+  if (anyDuplicated(label)) label <- as.character(ids)
+  label
 }
 
 # Season label of each step of the year: the months the step starts in, with
@@ -51,6 +61,7 @@
   cal <- s$calendar
   list(calendar = cal, dt = cal$dt[1], per_year = max(cal$step_in_year),
        slots = .opal_plot_slot_labels(cal, s$seasons), fleets = s$fleets,
+       fleet_labels = if (is.null(s$fleet_labels)) s$fleets else s$fleet_labels,
        indices = s$indices)
 }
 

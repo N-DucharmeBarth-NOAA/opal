@@ -20,7 +20,27 @@
 .opal_plot_labels <- function(labels, n) {
   if (is.null(labels)) return(as.character(seq_len(n)))
   if (length(labels) != n) stop("`labels` must have one entry for each model.", call. = FALSE)
+  if (anyNA(labels) || any(!nzchar(as.character(labels)))) {
+    stop("`labels` must not contain missing or empty values.", call. = FALSE)
+  }
+  if (anyDuplicated(labels)) {
+    stop("`labels` must be unique: ", .opal_enumerate(labels[duplicated(labels)], quote = TRUE),
+         " is given twice.", call. = FALSE)
+  }
   as.character(labels)
+}
+
+# Models of one list share a time axis and names only when all are configured
+# or none is.
+.opal_plot_check_kinds <- function(metas) {
+  null <- vapply(metas, is.null, logical(1))
+  if (length(unique(null)) > 1L) {
+    .opal_abort("plot_model_mix", paste0(
+      "The models are a mix of configured models (from opal_setup()) and opal 0.2.0 models, ",
+      "which plot on different time axes. Convert the 0.2.0 models with opal_from_legacy() ",
+      "and opal_setup() (see the IO yellowfin article), or plot them in separate calls."))
+  }
+  invisible(TRUE)
 }
 
 # The model's age classes: from min_age (1 when the data omit it) for n_age
@@ -29,12 +49,6 @@
   first <- if (is.null(data$min_age)) 1L else data$min_age
   last <- if (is.null(data$max_age)) first + data$n_age - 1L else data$max_age
   first:last
-}
-
-# Fleet names for the strips: a configured model names them, the others
-# number them as before.
-.opal_plot_fleets <- function(meta, n_fishery) {
-  if (is.null(meta)) paste0("Fishery: ", seq_len(n_fishery)) else meta$fleets
 }
 
 #' Plot catch
@@ -79,7 +93,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   fisheries <- if (is.null(meta)) {
     paste0("Fishery: ", seq_len(data$n_fishery), " (", unit_labels, ")")
   } else {
-    paste0(meta$fleets, " (", unit_labels, ")")
+    paste0(meta$fleet_labels, " (", unit_labels, ")")
   }
 
   catch_obs <- data$catch_obs_ysf
@@ -142,6 +156,35 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   p + facet_wrap(season ~ fishery, scales = "free_y")
 }
 
+# The row of the first model's observations that each row of a later model
+# belongs to (so it is drawn in the same panel). Configured models match on
+# the index name and the step. A model whose index names differ (a 0.2.0
+# model's quarterly fisheries, as in opal_from_legacy()) matches on the step
+# alone, only when both models have one series per step. Anything that cannot
+# be matched stops with a classed error, so no row is dropped silently.
+.opal_plot_match_series <- function(obs, f, label) {
+  unmatched <- function(rows) {
+    what <- if (!is.null(f$series)) f$series else f$panel
+    names <- unique(what[rows])
+    .opal_abort("plot_series_unmatched", sprintf(
+      "Model '%s' has %d observation%s in series that the first model does not have (%s), so they cannot share its panels. Put the model with the most series first, or plot the models in separate calls.",
+      label, length(rows), if (length(rows) == 1L) "" else "s", .opal_enumerate(names, quote = TRUE)))
+  }
+  if (is.null(f$series)) {
+    k <- match(f$panel, obs$panel)
+    if (anyNA(k)) unmatched(which(is.na(k)))
+    return(k)
+  }
+  k <- match(paste(f$series, f$ts), paste(obs$series, obs$ts))
+  if (!anyNA(k)) return(k)
+  shared <- intersect(unique(f$series), unique(obs$series))
+  if (!length(shared) && !anyDuplicated(f$ts) && !anyDuplicated(obs$ts)) {
+    k <- match(f$ts, obs$ts)
+    if (!anyNA(k)) return(k)
+  }
+  unmatched(which(is.na(k)))
+}
+
 #' Plot CPUE
 #'
 #' Plot observed and predicted CPUE by season and fishery.
@@ -187,10 +230,11 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   if (!is.logical(relative) || length(relative) != 1L || is.na(relative)) {
     stop("`relative` must be TRUE, FALSE or NULL.", call. = FALSE)
   }
-  metas <- lapply(inputs, `[[`, "meta")
-  if (length(unique(vapply(metas, is.null, logical(1)))) > 1L) {
-    stop("Plot configured and 0.2.0 models in separate calls.", call. = FALSE)
+  if ("Observed" %in% labels) {
+    stop("`labels` must not contain \"Observed\": it names the observations.", call. = FALSE)
   }
+  metas <- lapply(inputs, `[[`, "meta")
+  .opal_plot_check_kinds(metas)
   frames <- lapply(seq_along(inputs), function(j) {
     in_j <- inputs[[j]]
     report <- in_j$object$report(in_j$object$env$last.par.best)
@@ -208,11 +252,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
       index <- meta$indices$label[cpue$index]
       step_in_year <- meta$calendar$step_in_year[cpue$ts]
       cpue$panel <- if (meta$per_year > 1L) paste(index, meta$slots[step_in_year], sep = " | ") else index
-      # Models that name or split an index differently (a 0.2.0 model's
-      # quarterly fisheries) still share panels: the step, and the order of
-      # the series within it, identify an observation.
-      rank <- stats::ave(seq_len(nrow(cpue)), cpue$ts, FUN = function(i) rank(cpue$fishery[i] * 1e3 + cpue$index[i], ties.method = "first"))
-      cpue$key <- paste(cpue$ts, rank)
+      cpue$series <- meta$indices$index[cpue$index]
       cpue$panel_order <- order(order(cpue$index, step_in_year))
     }
     cpue$pred <- report$cpue_pred
@@ -221,12 +261,10 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
     as.data.frame(cpue)
   })
   obs <- frames[[1]]
-  if (!is.null(obs$key) && length(frames) > 1L) {
-    for (j in seq_along(frames)[-1L]) {
-      k <- match(frames[[j]]$key, obs$key)
-      frames[[j]]$panel <- obs$panel[k]
-      frames[[j]]$panel_order <- obs$panel_order[k]
-    }
+  for (j in seq_along(frames)[-1L]) {
+    k <- .opal_plot_match_series(obs, frames[[j]], labels[j])
+    frames[[j]]$panel <- obs$panel[k]
+    frames[[j]]$panel_order <- obs$panel_order[k]
   }
   # Relative to each model's own mean of the series: the index is
   # multiplicative, so 1 is the average, and series fitted in other units
@@ -310,6 +348,7 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
     data_list <- lapply(inputs, `[[`, "data")
     object_list <- lapply(inputs, `[[`, "object")
     metas <- lapply(inputs, `[[`, "meta")
+    .opal_plot_check_kinds(metas)
   }
   if (is.null(metas)) metas <- vector("list", length(data_list))
   if (length(data_list) != length(object_list)) stop("Data and objective lists must have equal lengths.")
@@ -412,7 +451,8 @@ plot_initial_numbers <- function(data, object = NULL) {
 #' @param data An `opal_obj`, legacy `opal_fit`, or model data list.
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
 #' @param years Optional years to show. The default plots every model year from
-#'   the first catch year onwards.
+#'   the first catch year onwards. For a configured model the years are calendar
+#'   years, and every step that starts in one of them is shown.
 #' @param ... Options passed to \code{geom_density_ridges}.
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
@@ -443,7 +483,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
       season = .data$Var2,
       age = ages[.data$Var3]
     ) %>%
-    filter(.data$year %in% years,
+    filter(if (is.null(meta)) .data$year %in% years else floor(.data$year + 1e-9) %in% years,
            .data$year >= if (is.null(meta)) data$first_yr_catch else model_years[data$first_yr_catch])
 
   ggplot(df, aes(
@@ -495,6 +535,7 @@ plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL)
   data_list <- if (multi) data else list(data)
   inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
   labels <- .opal_plot_labels(labels, length(inputs))
+  .opal_plot_check_kinds(lapply(inputs, `[[`, "meta"))
 
   frames <- lapply(seq_along(inputs), function(j) {
     object <- inputs[[j]]$object

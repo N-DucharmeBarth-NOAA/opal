@@ -40,6 +40,10 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
       .opal_validate_catch_observations(value)
     }
     x[name] <- list(value)
+    # The plot tables of a configured object describe its steps and series: a
+    # changed data list may no longer fit them, so they are dropped (plots then
+    # use the engine's numbers; run opal_setup() again to keep the names).
+    if (name == "data" && !identical(old$data, value)) x$configuration$setup <- NULL
     if (name %in% c("parameters", "map", "bounds")) {
       x$configuration$origins[[name]] <- if (is.null(value)) "unresolved" else "supplied"
     }
