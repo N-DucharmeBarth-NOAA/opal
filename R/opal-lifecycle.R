@@ -135,21 +135,48 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @export
 opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                             diagnostics = list()) {
+  .opal_attach_fit(x, opt, check = check, check_args = check_args,
+                   diagnostics = diagnostics)
+}
+
+# `random_start`: the random-effect values (length of the runtime's random
+# vector) to retry from when the attach, started from the configured random
+# effects as for any first fit (#261), fails because the inner optimisation
+# does not converge at `opt$par`. opal_fit() passes the conditional modes of the
+# runtime it has just optimised: from rdev = 0 the final attach of an io-yft fit
+# gave a non-finite objective after nlminb had converged. The result of an
+# attach that does not fail is unchanged (it does not depend on the fit's path).
+.opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
+                             diagnostics = list(), random_start = NULL) {
   .opal_validate_named_list(diagnostics, "diagnostics")
   .opal_obj_portable(diagnostics, "diagnostics")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
-  object <- .opal_refit_runtime(x)
-  # Capture exactly the supplied point, even when it is worse than an earlier
-  # evaluation. RTMB's best-so-far state must not silently substitute a point.
-  object$env$value.best <- Inf
-  # Reuse the legacy constructor's layout, bounds, and objective checks.
-  # The constructor would cache the runtime under the discarded fit's id, and
-  # at the limit evict another runtime; the object's own entry below is the
-  # one that is used, so the constructor does not cache (#270).
-  captured <- .opal_cache_suspended(opal_fit(data = x$data, obj = object, opt = opt,
-                                             bounds = x$bounds, control = x$control,
-                                             makeadfun_args = x$makeadfun_args))
+  attach_runtime <- function(start = NULL) {
+    object <- .opal_refit_runtime(x)
+    if (!is.null(start)) {
+      random <- object$env$random
+      stopifnot(length(start) == length(random))
+      object$env$last.par.best[random] <- start
+      object$env$last.par[random] <- start
+    }
+    # Capture exactly the supplied point, even when it is worse than an earlier
+    # evaluation. RTMB's best-so-far state must not silently substitute a point.
+    object$env$value.best <- Inf
+    # Reuse the legacy constructor's layout, bounds, and objective checks.
+    # The constructor would cache the runtime under the discarded fit's id, and
+    # at the limit evict another runtime; the object's own entry below is the
+    # one that is used, so the constructor does not cache (#270).
+    captured <- .opal_cache_suspended(opal_fit(data = x$data, obj = object, opt = opt,
+                                               bounds = x$bounds, control = x$control,
+                                               makeadfun_args = x$makeadfun_args))
+    list(object = object, captured = captured)
+  }
+  attached <- if (is.null(random_start)) attach_runtime() else {
+    tryCatch(attach_runtime(), error = function(e) attach_runtime(random_start))
+  }
+  object <- attached$object
+  captured <- attached$captured
   x$fit <- list(opt = captured$fit$opt, parameters = captured$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)
@@ -440,8 +467,13 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")]
   }
   if (!is.null(elapsed)) optimisation$elapsed <- elapsed
-  x <- opal_attach_fit(x, opt, check = FALSE,
-                       diagnostics = list(optimisation = optimisation))
+  # The attach runtime starts its inner optimisations from the modes found
+  # here, not from the configured random effects.
+  x <- .opal_attach_fit(x, opt, check = FALSE,
+                        diagnostics = list(optimisation = optimisation),
+                        random_start = if (length(object$env$random)) {
+                          object$env$last.par.best[object$env$random]
+                        })
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)
 }
