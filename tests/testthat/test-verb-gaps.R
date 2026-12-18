@@ -248,6 +248,14 @@ test_that("a dispersion row off through use = FALSE is not counted, scheduled or
                                       grep("^Parameters:", capture.output(print(x)), value = TRUE)))
   expect_identical(n_on(gap_quiet(opal_setup(weights(off, "length_composition", "ps", use = TRUE)))) -
                      n_on(s), 1L)
+  # With the ll dispersion in phase 3 as well, phase 2 would hold nothing once
+  # ps is off: setup reports it (before, setup passed and opal_obj() failed).
+  late <- cfg
+  late$parameters$phase[late$parameters$parameter == "length_comp_theta" &
+                          late$parameters$target == "ll"] <- 3L
+  expect_s3_class(gap_setup_error(weights(late, "length_composition", "ps", use = FALSE)),
+                  "opal_setup_phases")
+  expect_s3_class(gap_quiet(opal_setup(late)), "opal_setup")   # fitted, phases 1-3 hold
   # A shared dispersion stays estimated while a fleet sharing it is fitted.
   q <- cfg$parameters
   q$share[q$parameter == "length_comp_theta"] <- "th"
@@ -333,4 +341,33 @@ test_that("a composition option mismatch names the fitted fleets, not a disabled
   e2 <- tryCatch(gap_quiet(opal_setup(mixed)), error = function(e) e)
   expect_match(conditionMessage(e2), "'ll' and 'ps'")
   expect_no_match(conditionMessage(e2), "'gn'")
+})
+
+test_that("a share label keeps a dispersion estimated only within its own parameter (F1)", {
+  src <- setup_legacy_sources()$opakapaka
+  map <- src$map
+  map$log_lf_tau <- factor(1:3)   # one level per fleet; other parameters use 1, 2, ... too
+  cfg <- gap_quiet(opal_from_legacy(src$data, src$calendar, src$parameters, map))
+  off <- weights(cfg, "length_composition", "fleet_3", use = FALSE)
+  expect_message(s <- suppressWarnings(opal_setup(off)), class = "opal_setup_dispersion_unused")
+  expect_true(is.na(s$inputs$map$log_lf_tau[3]))
+  expect_false(anyNA(s$inputs$map$log_lf_tau[1:2]))
+})
+
+test_that("the unused-dispersion rule is keyed by (target, group)", {
+  cfg <- gap_config()
+  cfg <- suppressMessages(partition(cfg, sex = c("female", "male")))
+  lk <- cfg$likelihood
+  ps <- lk[lk$component == "length_composition" & lk$target == "ps", ]
+  ps$group <- "female"
+  cfg$likelihood <- rbind(cfg$likelihood, ps)
+  th <- cfg$parameters[cfg$parameters$parameter == "length_comp_theta" &
+                         cfg$parameters$target == "ps", ]
+  th$group <- "female"
+  cfg$parameters <- rbind(cfg$parameters, th)
+  cfg <- weights(cfg, "length_composition", "ps", use = FALSE)   # group "all" only
+  unused <- .opal_setup_unused_dispersion(cfg)
+  p <- cfg$parameters
+  expect_identical(which(unused), which(p$parameter == "length_comp_theta" & p$target == "ps" &
+                                          p$group == "all"))
 })

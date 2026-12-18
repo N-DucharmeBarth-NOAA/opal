@@ -1213,8 +1213,8 @@ print.opal_setup <- function(x, ...) {
 # data are left out, so the parameter has a zero likelihood gradient and only
 # its prior holds it (the prior's constant term stays in the objective, as for
 # any fixed slot; point estimates are unaffected). Rows are keyed by (target,
-# group), as partitions will be. A parameter shared by a label (`share`) stays
-# estimated while any row of the label is.
+# group), as partitions will be. A parameter shared by a label (`share`; labels
+# are scoped per parameter) stays estimated while any row of the label is.
 .opal_setup_unused_dispersion <- function(cfg, pt = cfg$parameters) {
   lik <- cfg$likelihood
   key <- function(x) paste(x$target, x$group, sep = "\r")
@@ -1227,8 +1227,11 @@ print.opal_setup <- function(x, ...) {
                     key(pt) %in% off)
   }
   if (any(out)) {
-    kept <- unique(pt$share[!out & pt$estimate %in% TRUE & !is.na(pt$share)])
-    out <- out & !(!is.na(pt$share) & pt$share %in% kept)
+    # Labels are scoped per (quantity, parameter): a legacy import numbers the
+    # levels of every parameter 1, 2, 3.
+    label <- paste(pt$quantity, pt$parameter, pt$share, sep = "\r")
+    kept <- unique(label[!out & pt$estimate %in% TRUE & !is.na(pt$share)])
+    out <- out & !(!is.na(pt$share) & label %in% kept)
   }
   out
 }
