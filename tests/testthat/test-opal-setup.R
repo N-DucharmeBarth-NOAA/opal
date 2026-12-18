@@ -1226,7 +1226,10 @@ test_that("a configuration in natural units has the objective of the engine conf
     recomputed$legacy <- NULL
     obj_record <- suppressWarnings(opal_rtmb(opal_obj(setup_quiet(cfg))))
     obj_natural <- suppressWarnings(opal_rtmb(opal_obj(setup_quiet(recomputed))))
-    expect_equal(obj_natural$fn(obj_record$par), obj_record$fn(obj_record$par), tolerance = 1e-10)
+    # Each at its own start: recomputing from the tables lists the parameters in
+    # the adapter's order, so the vectors differ in layout, not in value.
+    expect_equal(obj_natural$fn(obj_natural$par), obj_record$fn(obj_record$par),
+                 tolerance = 1e-10)
     expect_equal(setup_quiet(recomputed)$inputs$parameters$par_sel, src$parameters$par_sel,
                  tolerance = 1e-12)
   }

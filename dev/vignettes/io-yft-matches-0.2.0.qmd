@@ -254,7 +254,8 @@ engine_prior <- function(cfg, version = NULL, lambda = 1) {
   i <- p$parameter == "selectivity" & (is.null(version) | p$version %in% version)
   ctx <- opal:::.opal_sel_context(cfg, p[i, , drop = FALSE])
   p$prior[i] <- vapply(ctx$kind, function(k) opal:::.opal_sel_kinds[[k]]$prior, "")
-  p$prior_par1[i] <- opal:::.opal_sel_to_natural(0, ctx$kind, ctx$mu, ctx$s)
+  p$prior_par1[i] <- opal:::.opal_sel_to_natural(rep(0, length(ctx$kind)), ctx$kind, ctx$mu,
+                                                  ctx$s)
   p$prior_par2[i] <- 2 / opal:::.opal_sel_slope(ctx$kind, ctx$s)
   p$prior_lambda[i] <- lambda
   p$origin[i] <- "user"

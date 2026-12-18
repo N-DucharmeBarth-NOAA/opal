@@ -245,10 +245,15 @@
   from_data <- character()
   pooled <- character()
   none <- character()
+  no_grid <- character()
   for (k in which(sel)) {
     have <- cfg$parameters$quantity == v$quantity[k] & cfg$parameters$version %in% v$version[k]
     if (any(have)) next
     r <- .opal_selectivity_rows(cfg, v$quantity[k], v$version[k], v$form[k], origin = "default")
+    if (isTRUE(r$no_grid)) {
+      no_grid <- c(no_grid, v$version[k])
+      next
+    }
     rows[[length(rows) + 1L]] <- r$rows
     if (identical(r$source, "own")) from_data <- c(from_data, v$version[k])
     if (identical(r$source, "pooled")) pooled <- c(pooled, v$version[k])
@@ -272,6 +277,11 @@
     derived <- c(derived, sprintf(
       "selectivity of %s, without compositions of %s own, from the compositions of all fleets",
       .opal_enumerate(pooled, quote = TRUE), if (length(pooled) == 1L) "its" else "their"))
+  }
+  if (length(no_grid)) {
+    derived <- c(derived, sprintf(
+      "no selectivity rows for %s yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist",
+      .opal_enumerate(no_grid, quote = TRUE)))
   }
   list(cfg = cfg, derived = derived)
 }
