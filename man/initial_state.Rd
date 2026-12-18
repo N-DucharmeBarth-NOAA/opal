@@ -18,7 +18,8 @@ initial_state(
 \item{method}{\code{"equilibrium"}, \code{"equilibrium_catch"}, \code{"solve_initial_f"},
 \code{"depletion"} or \code{"spin_up"}.}
 
-\item{initial_f}{Annual initial fishing mortality, \verb{> 0}: one value, one
+\item{initial_f}{Annual initial fishing mortality, \verb{>= 0} (0: the unfished
+equilibrium; fixed, as \code{opal_setup()} allows): one value, one
 per fishery (in \code{fleets} order), or a vector named by fishery; \code{NULL}
 leaves the rows unchanged.}
 
@@ -55,7 +56,10 @@ given, one row.
 }
 
 Each argument replaces all rows of its parameter: \code{initial_f = c(ps = 0.2)} leaves one \code{initial_f} row, for \code{ps}, and removes the other
-fisheries' rows (give every fishery to keep them).
+fisheries' rows (give every fishery to keep them). A fleet with no
+positive catch in the model years (an index fleet) needs no row:
+\code{opal_setup()} fills its slot with the engine's fixed 1e-8; a fishery with
+positive catch in the model years and no row is reported.
 
 Rows are fixed (\code{estimate = FALSE}, as opal 0.2.0's \code{\link[=get_map]{get_map()}}); use
 \code{\link[=parameter_values]{parameter_values()}} to estimate them. Only \code{"equilibrium"} runs on this

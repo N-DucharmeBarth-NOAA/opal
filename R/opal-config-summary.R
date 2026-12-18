@@ -109,8 +109,9 @@ summary.opal_config <- function(object, ...) {
     sum(is.na(est$share)) +
       nrow(unique(est[!is.na(est$share), c("quantity", "parameter", "share"), drop = FALSE]))
   }
-  n_estimated <- count(p[p$estimate & !p$random, , drop = FALSE])
-  n_random <- count(p[p$estimate & p$random, , drop = FALSE])
+  est <- .opal_setup_effective_estimate(cfg)   # as opal_setup() counts them
+  n_estimated <- count(p[est & !p$random, , drop = FALSE])
+  n_random <- count(p[est & p$random, , drop = FALSE])
   s <- cfg$settings
   changed <- vapply(seq_len(nrow(s)), function(i) {
     d <- .opal_settings_defaults[[s$setting[i]]]

@@ -36,12 +36,17 @@ components.}
 
 \item{group}{Partition group whose data the rows cover.}
 
-\item{lambda}{Likelihood weight, \verb{>= 0}.}
+\item{lambda}{Likelihood weight, \verb{>= 0}: one value for every target, one
+per target (in \code{target} order), or a vector named by target (see
+below).}
 
-\item{var_adjust}{Compositions: effective sample size divisor, \verb{> 0}.}
+\item{var_adjust}{Compositions: effective sample size divisor, \verb{> 0}; one
+value per target as for \code{lambda}.}
 
 \item{n_cap}{Compositions: cap on the sample size before \code{var_adjust}
-(\code{NA} for none).}
+(\code{NA} for none); one value per target as for \code{lambda}. On this engine
+unequal caps within a component set up only when the other fleets are
+\code{use = FALSE} (\code{opal_setup()} reports the rest).}
 
 \item{distribution}{Index \code{"lognormal"}; compositions \code{"multinomial"},
 \code{"dirichlet"} or \code{"dirichlet_multinomial"}.}
@@ -97,6 +102,34 @@ the log scale, fixed by \code{\link[=get_map]{get_map()}}). An existing row (a c
 the two Dirichlet distributions, or the same distribution again) is kept
 as it is. Change it with \code{parameter_values(cfg, "length_comp_theta", target = , estimate = )} and \code{\link[=priors]{priors()}}.
 
+\strong{One value per target.} \code{lambda}, \code{var_adjust} and \code{n_cap} take a single
+value (every target), a vector the length of \code{target} (in its order), or
+a vector named by target. With \code{target = NULL} a vector of several values
+must be named (the table's row order carries no meaning). A named vector sets those targets only and
+leaves the others as they are; its names must be in \code{target}, or, with
+\code{target = NULL}, may be any fleet (index series), which then gets a row
+when it has none. The result is the configuration the same calls for each
+target in a loop give. With \code{target = NULL} and a named vector, every
+argument of the call (\code{use}, \code{distribution}, ...) applies to the named
+targets only; the others keep their rows as they are. An unknown name, or a vector of another length,
+stops with the known targets or both sizes; so do an empty vector and a
+duplicated \code{target}. A target with no row gets one: a new composition row
+takes \code{distribution}, \code{n_cap}, \code{add_to_comp} and \code{tails} (one value per
+component on this engine) from the component's fitted rows, else from any
+row, else the preset's defaults, and with the distribution its dispersion
+row; values given in the call override them.
+
+\strong{Leaving a fleet out.} \code{use = FALSE} also leaves the fleet's
+dispersion parameter (\code{length_comp_theta}, \code{weight_comp_theta}) out of
+the fit: the table keeps the row as it is, and \code{opal_setup()} does not
+estimate it while every likelihood row of the fleet's component is
+\code{use = FALSE} (message \code{setup_dispersion_unused}); \code{use = TRUE} estimates
+it again, with no further edit.
+
+Unequal \code{n_cap} values within a component, like the other composition
+options below, set up on this engine only when the other fleets are
+\code{use = FALSE}; the table holds them as written.
+
 On this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_comp} and
 \code{tails} take one value per composition component (equal across fleets);
 \code{opal_setup()} (#243) rejects unequal values.
@@ -113,6 +146,20 @@ cfg <- weights(cfg, "length_composition", "longline", var_adjust = 2,
                distribution = "dirichlet_multinomial")
 cfg$likelihood[1, c("target", "distribution", "var_adjust")]
 cfg$parameters[cfg$parameters$quantity == "composition_dispersion", 1:7]
+# One value per fleet: by name, or in `target` order.
+dat2 <- opal_data(
+  catch = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+                     year = rep(2001:2003, 2), value = c(120, 135, 110, 50, 60, 55),
+                     units = "t"),
+  compositions = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+                            type = "length", year = 2002,
+                            bin_lower = rep(c(50, 60, 70), 2),
+                            bin_upper = rep(c(60, 70, 80), 2),
+                            count = c(5, 12, 4, 6, 9, 3)))
+cfg2 <- opal_config(dat2, dt = 1, catch_method = "harvest_rate")
+cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
+cfg2$likelihood[cfg2$likelihood$component == "length_composition",
+                c("target", "var_adjust")]
 }
 \seealso{
 Other configuration verbs:

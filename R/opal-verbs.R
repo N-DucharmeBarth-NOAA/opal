@@ -596,6 +596,34 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' as it is. Change it with `parameter_values(cfg, "length_comp_theta",
 #' target = , estimate = )` and [priors()].
 #'
+#' **One value per target.** `lambda`, `var_adjust` and `n_cap` take a single
+#' value (every target), a vector the length of `target` (in its order), or
+#' a vector named by target. With `target = NULL` a vector of several values
+#' must be named (the table's row order carries no meaning). A named vector sets those targets only and
+#' leaves the others as they are; its names must be in `target`, or, with
+#' `target = NULL`, may be any fleet (index series), which then gets a row
+#' when it has none. The result is the configuration the same calls for each
+#' target in a loop give. With `target = NULL` and a named vector, every
+#' argument of the call (`use`, `distribution`, ...) applies to the named
+#' targets only; the others keep their rows as they are. An unknown name, or a vector of another length,
+#' stops with the known targets or both sizes; so do an empty vector and a
+#' duplicated `target`. A target with no row gets one: a new composition row
+#' takes `distribution`, `n_cap`, `add_to_comp` and `tails` (one value per
+#' component on this engine) from the component's fitted rows, else from any
+#' row, else the preset's defaults, and with the distribution its dispersion
+#' row; values given in the call override them.
+#'
+#' **Leaving a fleet out.** `use = FALSE` also leaves the fleet's
+#' dispersion parameter (`length_comp_theta`, `weight_comp_theta`) out of
+#' the fit: the table keeps the row as it is, and `opal_setup()` does not
+#' estimate it while every likelihood row of the fleet's component is
+#' `use = FALSE` (message `setup_dispersion_unused`); `use = TRUE` estimates
+#' it again, with no further edit.
+#'
+#' Unequal `n_cap` values within a component, like the other composition
+#' options below, set up on this engine only when the other fleets are
+#' `use = FALSE`; the table holds them as written.
+#'
 #' On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 #' `tails` take one value per composition component (equal across fleets);
 #' `opal_setup()` (#243) rejects unequal values.
@@ -608,10 +636,15 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   every row of the component and group. Must be `NULL` for the scalar
 #'   components.
 #' @param group Partition group whose data the rows cover.
-#' @param lambda Likelihood weight, `>= 0`.
-#' @param var_adjust Compositions: effective sample size divisor, `> 0`.
+#' @param lambda Likelihood weight, `>= 0`: one value for every target, one
+#'   per target (in `target` order), or a vector named by target (see
+#'   below).
+#' @param var_adjust Compositions: effective sample size divisor, `> 0`; one
+#'   value per target as for `lambda`.
 #' @param n_cap Compositions: cap on the sample size before `var_adjust`
-#'   (`NA` for none).
+#'   (`NA` for none); one value per target as for `lambda`. On this engine
+#'   unequal caps within a component set up only when the other fleets are
+#'   `use = FALSE` (`opal_setup()` reports the rest).
 #' @param distribution Index `"lognormal"`; compositions `"multinomial"`,
 #'   `"dirichlet"` or `"dirichlet_multinomial"`.
 #' @param use `FALSE` leaves the target's data out of the likelihood.
@@ -637,6 +670,20 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'                distribution = "dirichlet_multinomial")
 #' cfg$likelihood[1, c("target", "distribution", "var_adjust")]
 #' cfg$parameters[cfg$parameters$quantity == "composition_dispersion", 1:7]
+#' # One value per fleet: by name, or in `target` order.
+#' dat2 <- opal_data(
+#'   catch = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+#'                      year = rep(2001:2003, 2), value = c(120, 135, 110, 50, 60, 55),
+#'                      units = "t"),
+#'   compositions = data.frame(fleet = rep(c("longline", "seine"), each = 3),
+#'                             type = "length", year = 2002,
+#'                             bin_lower = rep(c(50, 60, 70), 2),
+#'                             bin_upper = rep(c(60, 70, 80), 2),
+#'                             count = c(5, 12, 4, 6, 9, 3)))
+#' cfg2 <- opal_config(dat2, dt = 1, catch_method = "harvest_rate")
+#' cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
+#' cfg2$likelihood[cfg2$likelihood$component == "length_composition",
+#'                 c("target", "var_adjust")]
 #' @export
 weights.opal_config <- function(object, component, target = NULL, group = "all", lambda = NULL,
                                 var_adjust = NULL, n_cap = NULL, distribution = NULL,
@@ -662,13 +709,18 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     targets <- NA_character_
   } else if (is.null(target)) {
     targets <- unique(lk$target[lk$component == component & lk$group == group])
-    if (!length(targets)) {
+    # With no rows yet, the targets come from a named vector (below).
+    named <- any(vapply(list(lambda, var_adjust, n_cap), function(x) !is.null(names(x)), logical(1)))
+    if (!length(targets) && !named) {
       .opal_abort("verb_no_rows", sprintf(
-        "weights(): `likelihood` has no %s rows for group '%s'; name the targets.", component,
-        group))
+        "weights(): `likelihood` has no %s rows for group '%s'; name the targets (`target`, or values named by target).",
+        component, group))
     }
   } else {
     known <- if (spec$target == "index") .opal_config_indices(cfg) else .opal_config_fleets(cfg)
+    if (is.character(target) && anyDuplicated(target)) {
+      .opal_verb_value(verb, "target", "distinct targets (one value per target takes them by position)")
+    }
     targets <- unique(.opal_verb_targets(verb, target, if (spec$target == "index")
       "index series" else "fleet", known))
   }
@@ -698,10 +750,74 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     if (!is.null(x) && !is.na(x) && !ok(x)) .opal_verb_value(verb, name, rule)
     x
   }
-  given$lambda <- num(lambda, "lambda", function(x) x >= 0, "one number >= 0")
-  given$var_adjust <- num(var_adjust, "var_adjust", function(x) x > 0, "one number > 0")
-  given$n_cap <- num(n_cap, "n_cap", function(x) x > 0, "one number > 0, or NA for no cap",
+  # lambda, var_adjust and n_cap take one value per target: one value (all
+  # targets), one per target in `targets` order, or a vector named by target.
+  vec <- function(x, name, ok, rule, na_ok = FALSE) {
+    if (is.null(x)) return(NULL)
+    if (!length(x)) {
+      .opal_verb_value(verb, name, sprintf("%s, not empty (one value, one per target, or named by target)", rule))
+    }
+    nm <- names(x)
+    if (!is.null(nm) && (anyNA(nm) || any(!nzchar(nm)) || anyDuplicated(nm))) {
+      .opal_verb_value(verb, name, sprintf("%s, one value per target (a vector named by distinct targets, or unnamed)",
+                                           rule))
+    }
+    if (na_ok && is.logical(x) && all(is.na(x))) x <- as.numeric(x)
+    if (!is.numeric(x) || (!na_ok && anyNA(x)) || any(!is.finite(x[!is.na(x)])) ||
+        any(!is.na(x) & !ok(x))) {
+      .opal_verb_value(verb, name, rule)
+    }
+    y <- as.numeric(x)
+    names(y) <- nm
+    y
+  }
+  given$lambda <- vec(lambda, "lambda", function(x) x >= 0, "numbers >= 0")
+  given$var_adjust <- vec(var_adjust, "var_adjust", function(x) x > 0, "numbers > 0")
+  given$n_cap <- vec(n_cap, "n_cap", function(x) x > 0, "numbers > 0, or NA for no cap",
                      na_ok = TRUE)
+  per_target <- intersect(c("lambda", "var_adjust", "n_cap"), names(given))
+  # Resolve each per-target argument to one value (or none) for every target.
+  # A named vector names fleets (index series) of `target`; with no `target`
+  # it may also name others, which get rows.
+  values <- list()
+  for (name in per_target) {
+    x <- given[[name]]
+    if (!is.null(names(x))) {
+      if (is.na(spec$target)) .opal_verb_value(verb, name, sprintf("one unnamed number for %s", component))
+      known_targets <- if (spec$target == "index") .opal_config_indices(cfg) else .opal_config_fleets(cfg)
+      kind <- if (spec$target == "index") "index series" else "fleet"
+      if (is.null(target)) {
+        .opal_verb_targets(verb, names(x), kind, known_targets)
+        targets <- union(targets, names(x))
+      } else if (length(bad <- setdiff(names(x), targets))) {
+        .opal_abort("verb_unknown_target", sprintf(
+          "%s(): `%s` names '%s', which is not in `target`; `target`: %s.", verb, name, bad[1],
+          .opal_enumerate(targets, max = 20L, quote = TRUE)))
+      }
+      values[[name]] <- as.list(x)
+    } else if (length(x) == 1L) {
+      values[[name]] <- NULL
+    } else {
+      if (is.na(spec$target)) {
+        .opal_verb_value(verb, name, sprintf("one number for %s", component))
+      }
+      if (is.null(target)) {
+        .opal_verb_value(verb, name, sprintf(
+          "one number, or named by %s when `target` is NULL (rows have no order of their own); name the values (e.g. `c(%s = %s)`) or give `target`",
+          if (spec$target == "index") "index series" else "fleet",
+          if (length(targets) && !is.na(targets[1])) targets[1] else
+            (if (spec$target == "index") .opal_config_indices(cfg) else .opal_config_fleets(cfg))[1],
+          format(x[1])))
+      }
+      if (length(x) != length(targets)) {
+        .opal_abort("verb_value", sprintf(
+          "%s(): `%s` has %d values but there %s %d target%s (%s); give one value, one per target in order, or a vector named by target.",
+          verb, name, length(x), if (length(targets) == 1L) "is" else "are", length(targets),
+          if (length(targets) == 1L) "" else "s", .opal_enumerate(targets, max = 20L, quote = TRUE)))
+      }
+      values[[name]] <- as.list(stats::setNames(unname(x), targets))
+    }
+  }
   given$add_to_comp <- num(add_to_comp, "add_to_comp", function(x) x >= 0, "one number >= 0")
   given$min_size <- num(min_size, "min_size", function(x) x >= 0,
                         "one number >= 0, or NA for the grid's first bin", na_ok = TRUE)
@@ -714,18 +830,50 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
   }
   given <- given[!vapply(given, is.null, logical(1))]
 
+  only <- NULL
+  if (is.null(target) && !is.na(spec$target)) {
+    only <- unique(unlist(lapply(values, names)))
+  }
   for (t in targets) {
     lk <- cfg$likelihood
     i <- lk$component == component & lk$group == group &
       (if (is.na(t)) is.na(lk$target) else (!is.na(lk$target) & lk$target == t))
+    dist_t <- distribution
     if (!any(i)) {
       row <- .opal_likelihood_rows(component, t, group = group, origin = "user")
+      # A new composition row takes the component-wide columns (distribution,
+      # n_cap, add_to_comp, tails: one value per component on this engine)
+      # from the component's fitted (use = TRUE) rows, else from any row,
+      # else the preset's defaults; a value given in this call overrides it.
+      # With the distribution goes its dispersion row (below).
+      same <- which(lk$component == component & lk$group == group)
+      if (composition && length(same)) {
+        from <- if (any(lk$use[same] %in% TRUE)) same[lk$use[same] %in% TRUE][1] else same[1]
+        for (column in c("distribution", "n_cap", "add_to_comp", "tails")) row[[column]] <- lk[[column]][from]
+      } else if (composition) {
+        # No sibling: the preset's default, as opal_config() writes it
+        # (Dirichlet-multinomial under the default preset), whatever the order
+        # the targets come in.
+        if (.opal_setting(cfg, "preset") == "default") row$distribution <- "dirichlet_multinomial"
+      }
+      if (composition && is.null(distribution)) dist_t <- row$distribution
       lk <- .opal_replace_rows(lk, rep(FALSE, nrow(lk)), row,
                                .opal_last_row(lk$component == component))
       i <- lk$component == component & lk$group == group &
         (if (is.na(t)) is.na(lk$target) else (!is.na(lk$target) & lk$target == t))
     }
-    for (name in names(given)) lk[[name]][i] <- given[[name]]
+    # With `target = NULL` and a named vector, every argument applies to the
+    # named targets only: the others are left as they are.
+    if (!is.null(only) && !(t %in% only)) next
+    written <- FALSE
+    for (name in names(given)) {
+      v <- if (name %in% names(values)) values[[name]][[t]] else given[[name]]
+      if (!is.null(v)) {
+        lk[[name]][i] <- v
+        written <- TRUE
+      }
+    }
+    if (!written) next
     if (any(!is.na(lk$min_size[i]) & !is.na(lk$max_size[i]) & lk$min_size[i] > lk$max_size[i])) {
       .opal_verb_value(verb, "min_size", "at most max_size")
     }
@@ -733,7 +881,7 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     cfg$likelihood <- lk
 
     # Dispersion rows of the Dirichlet distributions.
-    if (composition && !is.null(distribution)) {
+    if (composition && !is.null(dist_t)) {
       parameter <- if (component == "length_composition") "length_comp_theta" else
         "weight_comp_theta"
       p <- cfg$parameters
@@ -744,7 +892,7 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
       # under the legacy preset fixed with none. Only rows weights() adds are
       # written; an existing row (Dirichlet <-> Dirichlet-multinomial) is
       # kept as it is, so the user's parameter_values() edits survive.
-      if (distribution == "multinomial") {
+      if (dist_t == "multinomial") {
         if (any(have)) cfg$parameters <- .opal_replace_rows(p, have, p[0, , drop = FALSE])
       } else if (!any(have)) {
         cfg$parameters <- .opal_replace_rows(
@@ -1043,7 +1191,10 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #'
 #' Each argument replaces all rows of its parameter: `initial_f = c(ps =
 #' 0.2)` leaves one `initial_f` row, for `ps`, and removes the other
-#' fisheries' rows (give every fishery to keep them).
+#' fisheries' rows (give every fishery to keep them). A fleet with no
+#' positive catch in the model years (an index fleet) needs no row:
+#' `opal_setup()` fills its slot with the engine's fixed 1e-8; a fishery with
+#' positive catch in the model years and no row is reported.
 #'
 #' Rows are fixed (`estimate = FALSE`, as opal 0.2.0's [get_map()]); use
 #' [parameter_values()] to estimate them. Only `"equilibrium"` runs on this
@@ -1053,7 +1204,8 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #' @param cfg An [opal_config()] object.
 #' @param method `"equilibrium"`, `"equilibrium_catch"`, `"solve_initial_f"`,
 #'   `"depletion"` or `"spin_up"`.
-#' @param initial_f Annual initial fishing mortality, `> 0`: one value, one
+#' @param initial_f Annual initial fishing mortality, `>= 0` (0: the unfished
+#'   equilibrium; fixed, as `opal_setup()` allows): one value, one
 #'   per fishery (in `fleets` order), or a vector named by fishery; `NULL`
 #'   leaves the rows unchanged.
 #' @param deviations `TRUE`, `FALSE` or one value per age class (the
@@ -1088,9 +1240,9 @@ initial_state <- function(cfg, method = "equilibrium", initial_f = NULL, deviati
   }
   if (!is.null(initial_f)) {
     fisheries <- .opal_config_fisheries(cfg)
-    if (!is.numeric(initial_f) || anyNA(initial_f) || any(initial_f <= 0) ||
+    if (!is.numeric(initial_f) || anyNA(initial_f) || any(initial_f < 0) ||
         any(!is.finite(initial_f))) {
-      .opal_verb_value(verb, "initial_f", "annual fishing mortality > 0")
+      .opal_verb_value(verb, "initial_f", "annual fishing mortality >= 0")
     }
     if (!is.null(names(initial_f))) {
       .opal_verb_targets(verb, names(initial_f), "fishery", fisheries)

@@ -100,7 +100,8 @@ opal_setup <- function(cfg) {
   phase("likelihood", list(.opal_setup_check_likelihood_values,
                            .opal_setup_check_composition_bins,
                            .opal_setup_message_units,
-                           .opal_setup_message_composition_n))
+                           .opal_setup_message_composition_n,
+                           .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
                     list(.opal_setup_message_catchability,
@@ -133,7 +134,7 @@ print.opal_setup <- function(x, ...) {
   indices <- unique(cfg$data$indices$index)
   if (length(indices)) cat(sprintf("Indices: %s\n", .opal_enumerate(indices, max = 10L)))
   pt <- cfg$parameters
-  est <- pt[pt$estimate, , drop = FALSE]
+  est <- pt[.opal_setup_effective_estimate(cfg), , drop = FALSE]
   n_est <- sum(is.na(est$share)) +
     nrow(unique(est[!is.na(est$share), c("quantity", "parameter", "share"), drop = FALSE]))
   cat(sprintf("Parameters: %d rows, %d estimated (a shared element counts once)\n", nrow(pt),
@@ -652,6 +653,19 @@ print.opal_setup <- function(x, ...) {
         p, v$version[k], v$quantity[k], v$form[k]))
     }
   }
+  # Initial F: when any fleet has an `initial_f` row, every fleet with catch
+  # needs one (a fleet with no catch rows, an index fleet, is filled with the
+  # engine's fixed default). All missing fleets are listed.
+  have <- pt$target[pt$parameter == "initial_f"]
+  if (length(have)) {
+    missing <- .opal_setup_fished_fleets(cfg, setdiff(cfg$data$fleets$fleet, have))
+    if (length(missing)) {
+      issue("setup_parameter_value", sprintf(
+        "Parameter 'initial_f' has rows for %s but not for %s, which %s catch; write a row for every fleet with catch (initial_state(initial_f = ) takes one value per fishery).",
+        .opal_enumerate(have, quote = TRUE), .opal_enumerate(missing, quote = TRUE),
+        if (length(missing) == 1L) "has" else "have"))
+    }
+  }
   # The index observation terms the engine takes for every index (found by
   # the fuzz test: without them opal_obj() fails on a missing parameter).
   if (nrow(cfg$data$indices)) {
@@ -868,6 +882,8 @@ print.opal_setup <- function(x, ...) {
       length(hidden[[key]]), if (length(hidden[[key]]) == 1L) "row" else "rows"))
   }, add = TRUE)
   i <- 0L
+  # Dispersion rows setup maps off are bounds-checked as fixed rows.
+  est <- .opal_setup_effective_estimate(cfg)
   for (i in seq_len(nrow(pt))) {
     spec <- .opal_setup_parameter_spec(pt$parameter[i])
     label <- .opal_setup_row_label(pt, i)
@@ -922,12 +938,12 @@ print.opal_setup <- function(x, ...) {
     }
     # The engine bounds estimated elements only (a fixed element may lie
     # outside, e.g. double-normal slots 5-6 at -9 in the bundled models).
-    if (isTRUE(pt$estimate[i]) && (x < lo || x > hi)) {
+    if (est[i] && (x < lo || x > hi)) {
       problem(sprintf("outside its bounds: init %s, bounds %s to %s", format(x), format(lo),
                       format(hi)))
       next
     }
-    if (isTRUE(pt$estimate[i]) && !isTRUE(spec$reserved) && isTRUE(tr == spec$transform) &&
+    if (est[i] && !isTRUE(spec$reserved) && isTRUE(tr == spec$transform) &&
         !is.finite(.opal_parameter_to_engine(x, pt$parameter[i], dt))) {
       problem(sprintf("estimated from init %s, which is not finite on its %s estimation scale; start it inside its bounds",
                       format(x), spec$transform))
@@ -1193,6 +1209,90 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
+# The rows of `pt` (default `cfg$parameters`) that are estimated dispersion
+# parameters (length_comp_theta, weight_comp_theta) of a fleet and partition
+# group whose likelihood rows for that component are all use = FALSE: the
+# data are left out, so the parameter has a zero likelihood gradient and only
+# its prior holds it (the prior's constant term stays in the objective, as for
+# any fixed slot; point estimates are unaffected). Rows are keyed by (target,
+# group), as partitions will be. A parameter shared by a label (`share`; labels
+# are scoped per parameter) stays estimated while any row of the label is.
+.opal_setup_unused_dispersion <- function(cfg, pt = cfg$parameters) {
+  out <- rep(FALSE, nrow(pt))
+  # Nothing to do without an estimated dispersion row (the legacy preset
+  # fixes them), which keeps the common case cheap.
+  if (!any(pt$parameter %in% c("length_comp_theta", "weight_comp_theta") & pt$estimate %in% TRUE)) {
+    return(out)
+  }
+  lik <- cfg$likelihood
+  key <- function(x) paste(x$target, x$group, sep = "\r")
+  for (type in c("length", "weight")) {
+    parameter <- paste0(type, "_comp_theta")
+    r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+    off <- setdiff(key(r)[!r$use %in% TRUE], key(r)[r$use %in% TRUE])
+    out <- out | (pt$parameter == parameter & pt$estimate %in% TRUE & !is.na(pt$target) &
+                    key(pt) %in% off)
+  }
+  if (any(out)) {
+    # Labels are scoped per (quantity, parameter): a legacy import numbers the
+    # levels of every parameter 1, 2, 3.
+    label <- paste(pt$quantity, pt$parameter, pt$share, sep = "\r")
+    kept <- unique(label[!out & pt$estimate %in% TRUE & !is.na(pt$share)])
+    out <- out & !(!is.na(pt$share) & label %in% kept)
+  }
+  out
+}
+
+# The estimate flag setup, the phase checks, the summary and the adapter act
+# on: `estimate`, except for the dispersion rows left out (above). Required
+# rows and phases are checked against this flag, not the table's.
+.opal_setup_effective_estimate <- function(cfg, pt = cfg$parameters) {
+  pt$estimate %in% TRUE & !.opal_setup_unused_dispersion(cfg, pt)
+}
+
+# Fleets of `fleets` with catch: positive catch on a calendar step (the catch
+# rows placed on model steps by their month and the year start, as the model
+# reads them). Only the rows of `fleets` are placed, so asking about the few
+# fleets that lack an initial_f row costs little.
+.opal_setup_fished_fleets <- function(cfg, fleets = cfg$data$fleets$fleet) {
+  catch <- cfg$data$catch
+  catch <- catch[catch$fleet %in% fleets & !is.na(catch$value) & catch$value > 0, , drop = FALSE]
+  if (!nrow(catch)) return(character())
+  cfg$data$catch <- catch
+  tryCatch(unique(.opal_catch_steps(cfg)$fleet), error = function(e) {
+    # A timing problem the checks report on their own: fall back to the rows.
+    unique(catch$fleet)
+  })
+}
+
+# setup_dispersion_unused: estimated dispersion rows of fleets left out.
+.opal_setup_message_dispersion_unused <- function(cfg, issue) {
+  rows <- which(.opal_setup_unused_dispersion(cfg))
+  if (!length(rows)) return(invisible(NULL))
+  pt <- cfg$parameters
+  grouped <- pt$group[rows] != .opal_default_group
+  items <- sprintf("%s of '%s'%s", pt$parameter[rows], pt$target[rows],
+                   ifelse(grouped, sprintf(" in group '%s'", pt$group[rows]), ""))
+  one <- length(rows) == 1L
+  # The prior's constant stays in the objective while a prior on a row is
+  # active: not "none", weight above 0, the prior term used, and not
+  # prior_mapped_only (which drops the priors of mapped-off rows).
+  prior_row <- cfg$likelihood[cfg$likelihood$component == "prior", , drop = FALSE]
+  prior_on <- !isTRUE(.opal_setting(cfg, "prior_mapped_only")) &&
+    (!nrow(prior_row) || any(prior_row$use %in% TRUE & prior_row$lambda > 0)) &&
+    any(pt$prior[rows] != "none" & pt$prior_lambda[rows] > 0)
+  constant <- if (!prior_on) "" else if (one)
+    " (its prior still adds a constant to the objective, which does not move the estimates)" else
+    " (their priors still add a constant to the objective, which does not move the estimates)"
+  what <- sprintf("the compositions of %s%s", if (one) "the fleet" else "the fleets",
+                  if (!any(grouped)) "" else if (one) " in that group" else " in those groups")
+  .opal_inform("setup_dispersion_unused", if (one) sprintf(
+    "Dispersion parameter %s is not estimated: %s are left out (use = FALSE), so the likelihood does not depend on it. It is held at its start value%s; set use = TRUE to estimate it again.",
+    items, what, constant) else sprintf(
+    "Dispersion parameters %s are not estimated: %s are left out (use = FALSE), so the likelihood does not depend on them. They are held at their start values%s; set use = TRUE to estimate them again.",
+    .opal_enumerate(items), what, constant))
+}
+
 # Composition bins onto the model grid (#241's rule): setup_bins errors and
 # the setup_bins_rebinned message. Weight samples map through the
 # length-weight rows (version in use) when the configuration has them.
@@ -1308,7 +1408,7 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_check_phases <- function(cfg, issue) {
   pt <- cfg$parameters
   ph <- cfg$phases
-  est <- pt$estimate %in% TRUE
+  est <- .opal_setup_effective_estimate(cfg)
   given <- !is.na(pt$phase)
   low <- given & pt$phase < 1L
   if (any(low)) {
@@ -1388,7 +1488,7 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_free_phases <- function(cfg) {
   pt <- cfg$parameters
   ph <- cfg$phases
-  est <- pt$estimate %in% TRUE
+  est <- .opal_setup_effective_estimate(cfg)
   if (nrow(ph)) {
     k <- max(c(1L, ph$phase[!is.na(ph$phase)]))
     free <- matrix(TRUE, nrow(pt), k)
@@ -1413,8 +1513,9 @@ print.opal_setup <- function(x, ...) {
   pt <- cfg$parameters
   free <- .opal_setup_free_phases(cfg)
   last <- ncol(free)
-  for (q in unique(pt$quantity[pt$random %in% TRUE & pt$estimate %in% TRUE])) {
-    re <- which(pt$random %in% TRUE & pt$estimate %in% TRUE & pt$quantity == q)
+  est <- .opal_setup_effective_estimate(cfg)
+  for (q in unique(pt$quantity[pt$random %in% TRUE & est])) {
+    re <- which(pt$random %in% TRUE & est & pt$quantity == q)
     starts <- apply(free[re, , drop = FALSE], 1, function(z) if (any(z)) which(z)[1] else last)
     start <- min(starts)
     if (start >= last) next
@@ -1570,7 +1671,9 @@ print.opal_setup <- function(x, ...) {
 # message counting them by quantity; print() lists the origins.
 .opal_setup_message_defaults <- function(cfg, issue) {
   pt <- cfg$parameters
-  d <- pt[pt$origin %in% c("default", "data") & pt$estimate %in% TRUE, , drop = FALSE]
+  # Dispersion rows setup maps off (setup_dispersion_unused) are not estimated.
+  est <- .opal_setup_effective_estimate(cfg)
+  d <- pt[pt$origin %in% c("default", "data") & est, , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
   counts <- table(factor(d$quantity, levels = unique(d$quantity)))
   .opal_inform("setup_defaults", sprintf(
