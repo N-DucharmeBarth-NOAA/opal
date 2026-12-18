@@ -155,9 +155,15 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
 #' @param labels Optional labels for several models, when `data` is a list of
 #'   Opal objects: the observations are drawn once, from the first model, and
-#'   each model's predicted line has its own colour (mapped by label), drawn
-#'   in the first model's units when a model fitted the same series scaled. The
+#'   each model's predicted line has its own colour (mapped by label). The
 #'   default is `"Predicted"` for one model.
+#' @param relative Show each series (index and season) relative to its own mean,
+#'   dividing the observations and each model's predictions by that model's mean
+#'   observed value, so 1 is the average. Models fitted to the same index in
+#'   other units (0.2.0 scales the index of each quarter) then coincide. The
+#'   default is `TRUE` for several models and `FALSE` for one, in the data's
+#'   units; with `FALSE` and several models, predictions of the later models
+#'   are drawn in the first model's units (the ratio of the observations).
 #' @return A \code{ggplot2} object.
 #' @import ggplot2
 #' @import dplyr
@@ -168,11 +174,15 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' plot_cpue(assessment)
 #' @export
 #'
-plot_cpue <- function(data, object = NULL, labels = NULL) {
+plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL) {
   multi <- .opal_plot_is_model_list(data)
   data_list <- if (multi) data else list(data)
   inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
   labels <- if (is.null(labels) && !multi) "Predicted" else .opal_plot_labels(labels, length(inputs))
+  if (is.null(relative)) relative <- length(inputs) > 1L
+  if (!is.logical(relative) || length(relative) != 1L || is.na(relative)) {
+    stop("`relative` must be TRUE, FALSE or NULL.", call. = FALSE)
+  }
   metas <- lapply(inputs, `[[`, "meta")
   if (length(unique(vapply(metas, is.null, logical(1)))) > 1L) {
     stop("Plot configured and 0.2.0 models in separate calls.", call. = FALSE)
@@ -207,7 +217,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
     as.data.frame(cpue)
   })
   obs <- frames[[1]]
-  if (!is.null(obs$key)) {
+  if (!is.null(obs$key) && length(frames) > 1L) {
     for (j in seq_along(frames)[-1L]) {
       k <- match(frames[[j]]$key, obs$key)
       frames[[j]]$panel <- obs$panel[k]
@@ -215,9 +225,21 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
       # A model fitted to the same series in other units (a 0.2.0 model scales
       # each series) is drawn in the first model's units: the ratio of the
       # two models' observations rescales its prediction.
-      frames[[j]]$pred <- frames[[j]]$pred * obs$value[k] / frames[[j]]$value
+      if (!relative) frames[[j]]$pred <- frames[[j]]$pred * obs$value[k] / frames[[j]]$value
       frames[[j]]$sigma <- frames[[j]]$sigma
     }
+  }
+  # Relative to each model's own mean of the series: the index is
+  # multiplicative, so 1 is the average, and series fitted in other units
+  # (0.2.0 scales the index of each quarter) coincide.
+  if (relative) {
+    frames <- lapply(frames, function(f) {
+      m <- stats::ave(f$value, f$panel, FUN = function(v) mean(v, na.rm = TRUE))
+      f$value <- f$value / m
+      f$pred <- f$pred / m
+      f
+    })
+    obs <- frames[[1]]
   }
   df <- do.call(rbind, lapply(frames, function(f) f[names(frames[[1]])]))
   levels <- unique(obs$panel[order(obs$panel_order)])
@@ -237,7 +259,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL) {
     )) +
     geom_line(aes(y = .data$pred, colour = .data$Model, group = interaction(.data$Model, .data$panel))) +
     .opal_scale_colour_labels(labels, extra = c(Observed = .opal_colours[["truth"]])) +
-    labs(x = "Year", y = "CPUE", colour = NULL) +
+    labs(x = "Year", y = if (relative) "CPUE (relative to series mean)" else "CPUE", colour = NULL) +
     scale_x_continuous(breaks = pretty_breaks()) +
     scale_y_continuous(
       limits = c(0, NA),

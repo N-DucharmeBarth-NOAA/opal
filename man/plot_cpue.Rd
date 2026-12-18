@@ -4,7 +4,7 @@
 \alias{plot_cpue}
 \title{Plot CPUE}
 \usage{
-plot_cpue(data, object = NULL, labels = NULL)
+plot_cpue(data, object = NULL, labels = NULL, relative = NULL)
 }
 \arguments{
 \item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list.}
@@ -13,9 +13,16 @@ plot_cpue(data, object = NULL, labels = NULL)
 
 \item{labels}{Optional labels for several models, when \code{data} is a list of
 Opal objects: the observations are drawn once, from the first model, and
-each model's predicted line has its own colour (mapped by label), drawn
-in the first model's units when a model fitted the same series scaled. The
+each model's predicted line has its own colour (mapped by label). The
 default is \code{"Predicted"} for one model.}
+
+\item{relative}{Show each series (index and season) relative to its own mean,
+dividing the observations and each model's predictions by that model's mean
+observed value, so 1 is the average. Models fitted to the same index in
+other units (0.2.0 scales the index of each quarter) then coincide. The
+default is \code{TRUE} for several models and \code{FALSE} for one, in the data's
+units; with \code{FALSE} and several models, predictions of the later models
+are drawn in the first model's units (the ratio of the observations).}
 }
 \value{
 A \code{ggplot2} object.

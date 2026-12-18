@@ -1,7 +1,8 @@
 # Plots of configured models (#342): calendar time, seasons and names.
 
-plots_configured_obj <- function() {
-  if (is.null(.opal_test_cache$plots_configured)) {
+plots_configured_obj <- function(index_scale = 1) {
+  key <- paste0("plots_configured_", index_scale)
+  if (is.null(.opal_test_cache[[key]])) {
     years <- 2001:2006
     yr <- rep(years, each = 4)
     q <- rep(1:4, length(years))
@@ -13,13 +14,13 @@ plots_configured_obj <- function() {
                           units = c("t", NA)),
       catch = data.frame(fleet = "longline", year = yr, season = q, value = 1000, units = "t"),
       indices = data.frame(index = "ll_cpue", fleet = "longline", year = yr, season = q,
-                           value = 1 + 0.2 * (q - 2.5), sd_log = 0.2),
+                           value = index_scale * (1 + 0.2 * (q - 2.5)), sd_log = 0.2),
       seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10)))
     cfg <- suppressMessages(opal_config(d, dt = 0.25, catch_method = "harvest_rate", biology = bio))
     setup <- suppressWarnings(suppressMessages(opal_setup(cfg)))
-    .opal_test_cache$plots_configured <- opal_obj(setup)
+    .opal_test_cache[[key]] <- opal_obj(setup)
   }
-  .opal_test_cache$plots_configured
+  .opal_test_cache[[key]]
 }
 
 test_that("a configured object keeps the tables that name its steps, fleets and indices", {
@@ -150,4 +151,29 @@ test_that("0.2.0 objects plot as before", {
   c0 <- suppressWarnings(plot_cpue(x))
   # The strips are the engine's numbers, as before: season / fishery / index.
   expect_match(levels(c0$data$panel)[1], "^1 / [0-9]+ / [0-9]+$")
+})
+
+test_that("plot_cpue(relative = TRUE) puts models fitted in other units on one scale", {
+  x <- plots_configured_obj()
+  # A model that differs by a constant factor in the index and in q.
+  y <- plots_configured_obj(1000)
+  p <- plot_cpue(list(x, y), labels = c("raw", "scaled"))
+  expect_equal(p$labels$y, "CPUE (relative to series mean)")
+  d <- p$data
+  mean_by_panel <- tapply(d$value[d$Model == "raw"], d$panel[d$Model == "raw"], mean)
+  expect_equal(as.numeric(mean_by_panel), rep(1, 4))
+  # The observations coincide after scaling.
+  expect_equal(d$value[d$Model == "raw"], d$value[d$Model == "scaled"])
+  # Predictions are on the same scale: both models start from catchabilities
+  # centred on their series, so relative predictions agree to a few per cent
+  # (raw, they would differ by the factor 1000).
+  raw <- d$pred[d$Model == "raw"]
+  scaled <- d$pred[d$Model == "scaled"]
+  expect_lt(max(abs(scaled / raw - 1)), 0.1)
+  expect_gt(min(raw), 0.5)
+  # One model stays in raw units unless asked; either way can be set.
+  expect_equal(plot_cpue(x)$labels$y, "CPUE")
+  expect_equal(plot_cpue(x, relative = TRUE)$labels$y, "CPUE (relative to series mean)")
+  expect_equal(plot_cpue(list(x, y), relative = FALSE)$labels$y, "CPUE")
+  expect_error(plot_cpue(x, relative = NA), "relative")
 })
