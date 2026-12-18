@@ -15,10 +15,10 @@ plots_configured_obj <- function(index_scale = 1) {
       catch = data.frame(fleet = "longline", year = yr, season = q, value = 1000, units = "t"),
       indices = data.frame(index = "ll_cpue", fleet = "longline", year = yr, season = q,
                            value = index_scale * (1 + 0.2 * (q - 2.5)), sd_log = 0.2),
-      seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10)))
+      seasons = data.frame(season = rep(1:4, each = 3), month = 1:12))
     cfg <- suppressMessages(opal_config(d, dt = 0.25, catch_method = "harvest_rate", biology = bio))
     setup <- suppressWarnings(suppressMessages(opal_setup(cfg)))
-    .opal_test_cache[[key]] <- opal_obj(setup)
+    .opal_test_cache[[key]] <- opal_build(opal_obj(setup))
   }
   .opal_test_cache[[key]]
 }
@@ -27,7 +27,7 @@ test_that("a configured object keeps the tables that name its steps, fleets and 
   x <- plots_configured_obj()
   meta <- .opal_plot_meta(x)
   expect_equal(meta$fleets, c("longline", "survey"))
-  expect_equal(meta$indices$label, "ll_cpue")
+  expect_equal(meta$index_names, "ll_cpue")
   expect_equal(meta$per_year, 4L)
   expect_equal(meta$slots[c(1, 4)], c("Season 1 (Jan-Mar)", "Season 4 (Oct-Dec)"))
   expect_equal(.opal_plot_time(meta)[1:5], c(2001, 2001.25, 2001.5, 2001.75, 2002))
@@ -115,9 +115,10 @@ test_that("models keep their label and colour across plots, whatever the order",
   # The recruitment mean is a dotted line in the model's colour.
   expect_equal(unique(ggplot2::ggplot_build(r)$data[[1]]$linetype), "dotted")
   expect_equal(unique(ggplot2::ggplot_build(r)$data[[2]]$linetype), 1)
-  # The same label gives the same colour whatever the order it is drawn in.
-  b2 <- plot_biomass_spawning(models[3:1], labels = labels[3:1])
-  expect_equal(line_colours(b2, 1, labels[3:1])[["Third"]], .opal_label_colours(labels[3:1])[["Third"]])
+  # The same label gives the same colour whatever the order it is drawn in,
+  # when the colours are given by label.
+  b2 <- plot_biomass_spawning(models[3:1], labels = labels[3:1], colours = expected)
+  expect_equal(line_colours(b2, 1, labels[3:1]), expected[labels[3:1]])
   # More than six models use turbo.
   expect_length(unique(.opal_label_colours(paste("m", 1:8))), 8L)
   expect_error(plot_recruitment(models, labels = "a"), "one entry")
@@ -126,7 +127,7 @@ test_that("models keep their label and colour across plots, whatever the order",
 test_that("catch, harvest rate and initial numbers use names and calendar time", {
   x <- plots_configured_obj()
   p <- suppressMessages(plot_catch(x))
-  expect_equal(levels(p$data$fishery)[1], "longline (weight units)")
+  expect_equal(levels(p$data$fishery)[1], "longline (t)")
   expect_equal(range(p$data$year), c(2001, 2006.75))
   expect_false(any(grepl("Season:", names(p$facet$params$facets))))
   h <- plot_hrate(x)
@@ -203,20 +204,25 @@ test_that("`colours` keeps each model's colour when a subset is plotted", {
   expect_setequal(line_colour(both, 3), unname(colours[c("Third", "First")]))
   # Errors name the problem.
   expect_error(plot_recruitment(list(x), labels = "Fourth", colours = colours), "no colour for: Fourth")
-  expect_error(plot_recruitment(list(x), labels = "Third", colours = unname(colours)), "named vector")
+  expect_error(plot_recruitment(list(x), labels = "Third", colours = unname(colours)), "character vector")
 })
 
 # Small configured models with chosen index series (#342 review) ---------------------
 
 # `indices`: a named list, one entry per index: fleet, quarters, years, scale.
-plots_model <- function(indices, catch_from = 2001L, fleets_label = NULL) {
-  key <- paste0("plots_model_", paste(deparse(list(indices, catch_from, fleets_label)), collapse = ""))
+# `years` are the model's catch years; `per_year` steps (and seasons) a year;
+# `blocks` the first year of a second catchability version of the first index;
+# `count_units` the model's count units.
+plots_model <- function(indices, catch_from = 2001L, fleets_label = NULL, years = 2001:2004,
+                        per_year = 4L, blocks = NULL, count_units = NULL, year_start_month = 1L) {
+  key <- paste0("plots_model_", paste(deparse(list(indices, catch_from, fleets_label, years, per_year,
+                                                  blocks, count_units, year_start_month)), collapse = ""))
   if (is.null(.opal_test_cache[[key]])) {
-    years <- 2001:2004
+    quarters <- seq_len(per_year)
     rows <- do.call(rbind, lapply(names(indices), function(nm) {
       i <- indices[[nm]]
-      yr <- rep(i$years %||% years, each = length(i$quarters %||% 1:4))
-      q <- rep(i$quarters %||% 1:4, length(i$years %||% years))
+      yr <- rep(i$years %||% years, each = length(i$quarters %||% quarters))
+      q <- rep(i$quarters %||% quarters, length(i$years %||% years))
       data.frame(index = nm, fleet = i$fleet %||% "longline", year = yr, season = q,
                  value = (i$scale %||% 1) * (1 + 0.1 * q + 0.05 * (yr - 2000)), sd_log = 0.2)
     }))
@@ -227,15 +233,24 @@ plots_model <- function(indices, catch_from = 2001L, fleets_label = NULL) {
     bio <- biology(natural_mortality = 0.4, growth = c(L1 = 45, L2 = 150, k = 0.3, A1 = 1, A2 = 10),
                    growth_cv = c(0.15, 0.08), maturity = c(length_50 = 100, length_95 = 120),
                    length_weight = c(a = 2e-5, b = 3), steepness = 0.8, n_age = 12)
+    month <- 1:12
     d <- opal_data(
       fleets = fleets,
-      catch = data.frame(fleet = "longline", year = rep(catch_years, each = 4), season = rep(1:4, length(catch_years)),
-                         value = 1000, units = "t"),
-      indices = rows, seasons = data.frame(season = 1:4, month = c(1, 4, 7, 10)))
-    cfg <- suppressMessages(opal_config(d, dt = 0.25, catch_method = "harvest_rate", biology = bio))
-    if (catch_from > 2001L) cfg <- suppressMessages(setting(cfg, "first_catch_step", (catch_from - 2001L) * 4L + 1L))
+      catch = data.frame(fleet = "longline", year = rep(catch_years, each = per_year),
+                         season = rep(quarters, length(catch_years)), value = 1000, units = "t"),
+      indices = rows,
+      seasons = data.frame(season = ((month - year_start_month) %% 12) %/% (12 / per_year) + 1,
+                           month = month))
+    cfg <- suppressMessages(opal_config(d, dt = 1 / per_year, catch_method = "harvest_rate", biology = bio,
+                                        year_start_month = year_start_month))
+    if (catch_from > years[1]) {
+      cfg <- suppressMessages(setting(cfg, "first_catch_step", (catch_from - years[1]) * per_year + 1L))
+    }
+    if (!is.null(count_units)) cfg <- suppressMessages(setting(cfg, "count_units", count_units))
+    if (!is.null(blocks)) cfg <- suppressMessages(vary(cfg, "catchability", names(indices)[1], by_blocks(blocks)))
     setup <- suppressWarnings(suppressMessages(opal_setup(cfg)))
-    .opal_test_cache[[key]] <- opal_obj(setup)
+    # Built once: the plots take the built object (opal_build() keeps the record).
+    .opal_test_cache[[key]] <- opal_build(opal_obj(setup))
   }
   .opal_test_cache[[key]]
 }
@@ -310,7 +325,7 @@ test_that("strips use the fleets table's label, falling back to the id (S2)", {
   expect_equal(.opal_plot_meta(m)$fleet_labels, c("Longline, area 1", "Survey"))
   expect_equal(.opal_plot_meta(m)$fleets, c("longline", "survey"))
   p <- suppressMessages(plot_catch(m))
-  expect_equal(levels(p$data$fishery)[1], "Longline, area 1 (weight units)")
+  expect_equal(levels(p$data$fishery)[1], "Longline, area 1 (t)")
   # No label set: the id. Duplicate labels fall back to the ids.
   expect_equal(.opal_plot_meta(plots_configured_obj())$fleet_labels, c("longline", "survey"))
   expect_equal(.opal_plot_fleet_labels(data.frame(fleet = c("a", "b"), label = c("x", "x")), c("a", "b")),
@@ -330,7 +345,7 @@ test_that("plot_hrate() shows steps from the first catch on, and takes calendar 
                                  value = 1000, units = "t"),
               indices = data.frame(index = "ll", fleet = "longline", year = rep(2001:2003, each = 4),
                                    season = rep(1:4, 3), value = 1, sd_log = 0.2),
-              seasons = data.frame(season = 1:4, month = c(10, 1, 4, 7))),
+              seasons = data.frame(season = ((1:12 - 10) %% 12) %/% 3 + 1, month = 1:12)),
     dt = 0.25, catch_method = "harvest_rate", year_start_month = 10L,
     biology = biology(natural_mortality = 0.4, growth = c(L1 = 45, L2 = 150, k = 0.3, A1 = 1, A2 = 10),
                       growth_cv = c(0.15, 0.08), maturity = c(length_50 = 100, length_95 = 120),
@@ -359,4 +374,139 @@ test_that("changing the data of a configured object drops its plot tables (N7)",
   changed <- suppressWarnings(opal_update(x, data = data))
   expect_null(.opal_plot_meta(changed))
   expect_s3_class(suppressWarnings(plot_cpue(changed)), "ggplot")
+})
+
+test_that("numbers are shown in millions of fish in the model's count units (B1, Gemini)", {
+  m <- plots_model(two_series)
+  report <- opal_report(m)
+  for (units in c("1000s", "n")) {
+    mu <- m
+    mu$configuration$setup$count_units <- units
+    factor <- if (units == "n") 1 else 1000
+    expect_equal(.opal_plot_meta(mu)$count_factor, factor)
+    r <- plot_recruitment(mu)
+    expect_equal(r$data$value, report$number_ysa[, 1, 1] * factor / 1e6)
+    expect_equal(unique(r$data$R0), report$R0 * factor / 1e6)
+    i <- plot_initial_numbers(mu)
+    expect_equal(i$data$value, report$number_ysa[1, 1, ] * factor / 1e6)
+  }
+  # The catch label follows the mass and count units: kg x 1000s is tonnes,
+  # kg x n is kilograms.
+  expect_equal(levels(suppressMessages(plot_catch(m))$data$fishery)[1], "longline (t)")
+  mn <- m
+  mn$configuration$setup$count_units <- "n"
+  expect_equal(levels(suppressMessages(plot_catch(mn))$data$fishery)[1], "longline (kg)")
+})
+
+test_that("several models are matched on calendar time, not on step numbers (B2)", {
+  a <- plots_model(two_series["ll_cpue"])
+  # A model that starts a year later (its step 1 is 2002.0) ...
+  later <- plots_model(two_series["ll_cpue"], years = 2002:2003)
+  p <- plot_cpue(list(a, later), labels = c("A", "late"), relative = FALSE)
+  d <- p$data
+  # ... draws its rows at its own times, in the panel of the same season.
+  expect_equal(sort(unique(d$time[d$Model == "late"])), seq(2002, 2003.75, by = 0.25))
+  panel_month <- function(panel) c(1, 4, 7, 10)[as.integer(sub("^ll_cpue \\| Season ([0-9]).*", "\\1", panel))]
+  month <- round((d$time - floor(d$time)) * 12) + 1
+  expect_equal(panel_month(as.character(d$panel)), month)
+  # Rows that the first model does not have at that time are an error, not a
+  # match to the same step number.
+  next_year <- plots_model(two_series["ll_cpue"], years = 2004:2005)
+  expect_error(plot_cpue(list(a, next_year), labels = c("A", "next")), class = "opal_plot_series_unmatched")
+  # Different step lengths cannot share panels.
+  half <- plots_model(two_series["ll_cpue"], per_year = 2L)
+  err <- tryCatch(plot_cpue(list(a, half), labels = c("A", "half")), error = identity)
+  expect_s3_class(err, "opal_plot_dt_mismatch")
+  expect_match(conditionMessage(err), "'half'")
+  # The same observations in a model year that starts in October are matched to
+  # the same calendar months.
+  oct <- plots_model(two_series["ll_cpue"], year_start_month = 10L)
+  po <- plot_cpue(list(a, oct), labels = c("A", "oct"), relative = FALSE)
+  d <- po$data
+  month <- round((d$time - floor(d$time)) * 12) + 1
+  expect_equal(panel_month(as.character(d$panel)), month)
+  expect_false(anyNA(d$panel))
+})
+
+test_that("panels are one for each index and season, whatever the catchability versions (B3)", {
+  blocked <- plots_model(two_series["ll_cpue"], blocks = 2003L)
+  single <- plots_model(two_series["ll_cpue"])
+  expect_equal(.opal_plot_meta(blocked)$index_names, c("ll_cpue", "ll_cpue"))
+  p <- plot_cpue(blocked)
+  expect_equal(nlevels(p$data$panel), 4L)
+  expect_false(any(grepl("\\(", levels(p$data$panel)[grepl("^ll_cpue \\| Season", levels(p$data$panel))] == FALSE)))
+  expect_equal(levels(p$data$panel), levels(plot_cpue(single)$data$panel))
+  # Relative scaling is by index and season, not by version block, and does not
+  # depend on the order of the models.
+  for (models in list(list(blocked, single), list(single, blocked))) {
+    q <- plot_cpue(models, labels = c("one", "two"))
+    by_panel <- tapply(q$data$value, list(q$data$Model, q$data$panel), mean)
+    expect_equal(as.numeric(by_panel), rep(1, 8))
+    expect_equal(nlevels(q$data$panel), 4L)
+    expect_false(anyNA(q$data$panel))
+  }
+  # Strips do not repeat version names.
+  expect_false(any(grepl("block|version|\\(", gsub("\\(Jan-Mar\\)|\\(Apr-Jun\\)|\\(Jul-Sep\\)|\\(Oct-Dec\\)", "", levels(p$data$panel)))))
+})
+
+test_that("plot_cpue() without CPUE stops with a classed error (S3)", {
+  x <- plots_configured_obj()
+  no_index <- plots_model(list(), catch_from = 2001L)
+  expect_error(plot_cpue(no_index), class = "opal_plot_no_cpue")
+  err <- tryCatch(plot_cpue(list(x, no_index), labels = c("with", "without")), error = identity)
+  expect_s3_class(err, "opal_plot_no_cpue")
+  expect_match(conditionMessage(err), "'without'")
+})
+
+test_that("an imported model's first catch year is read from its own first_yr (S1)", {
+  q <- opaka_quickstart_inputs()
+  d <- q$data
+  d$first_yr <- 1949
+  d$last_yr <- 1949 + d$n_year - 1
+  d$years <- seq(1949, by = 1, length.out = d$n_year)
+  d$first_yr_catch <- 1949 + 3
+  cfg <- suppressMessages(suppressWarnings(opal_from_legacy(d, list(first_year = 1949, dt = 1), q$parameters, q$map)))
+  obj <- opal_obj(setup_quiet(cfg))
+  expect_equal(c(obj$data$first_yr, obj$data$first_yr_catch), c(1949, 1952))
+  h <- plot_hrate(obj)
+  expect_gt(nrow(h$data), 0L)
+  expect_equal(min(h$data$year), 1952)
+})
+
+test_that("season labels use all the months a step covers (S2)", {
+  cal <- data.frame(step = 1:2, year = 2001L, step_in_year = 1:2, t_start = c(2001, 2001.5), dt = 0.5)
+  quarters <- data.frame(season = rep(1:4, each = 3), month = 1:12)
+  # A half-year step covers two seasons: labelled by its months.
+  expect_equal(.opal_plot_slot_labels(cal, quarters), c("Jan-Jun", "Jul-Dec"))
+  halves <- data.frame(season = rep(1:2, each = 6), month = 1:12)
+  expect_equal(.opal_plot_slot_labels(cal, halves), c("Season 1 (Jan-Jun)", "Season 2 (Jul-Dec)"))
+  # A year that starts in February: steps of a quarter run Feb-Apr, ...
+  feb <- data.frame(step = 1:4, year = 2001L, step_in_year = 1:4, t_start = 2001 + c(1, 4, 7, 10) / 12,
+                    dt = 0.25)
+  expect_equal(.opal_plot_slot_labels(feb, quarters), c("Feb-Apr", "May-Jul", "Aug-Oct", "Nov-Jan"))
+})
+
+test_that("colours must be a clean named character vector (S5)", {
+  x <- plots_configured_obj()
+  ok <- c(a = "#27A7BE")
+  expect_s3_class(plot_recruitment(list(x), labels = "a", colours = ok), "ggplot")
+  expect_error(plot_recruitment(list(x), labels = "a", colours = c(a = NA_character_)), "missing or empty")
+  expect_error(plot_recruitment(list(x), labels = "a", colours = c(a = "")), "missing or empty")
+  expect_error(plot_recruitment(list(x), labels = "a", colours = c(a = "red", a = "blue")), "character vector")
+  expect_error(plot_recruitment(list(x), labels = "a", colours = factor(c(a = "red"))), "character")
+  expect_error(plot_recruitment(list(x), labels = "a", colours = c("red")), "character vector")
+})
+
+test_that("a missing model list and the report point (S4, N3)", {
+  expect_error(plot_biomass_spawning(list()), "at least one model")
+  expect_error(plot_recruitment(list()), "at least one model")
+  # Every plot reports at the best point: a fake objective with an environment.
+  seen <- character()
+  object <- list(env = list(last.par.best = c(a = 1)),
+                 report = function(par = NULL) { seen <<- c(seen, if (is.null(par)) "none" else "best"); list(catch_pred_ysf = array(1, c(1, 1, 1))) })
+  invisible(.opal_plot_report(object))
+  expect_equal(seen, "best")
+  expect_error(plot_recruitment(list(plots_configured_obj(), plots_configured_obj()), labels = c("A", "A", "B")), "one entry")
+  expect_error(plot_recruitment(list(plots_configured_obj(), plots_configured_obj()), labels = c("A", "A")),
+               "'A' is given more than once")
 })

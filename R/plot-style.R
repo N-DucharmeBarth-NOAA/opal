@@ -46,9 +46,8 @@
 }
 
 # Colours mapped by label (#342): a model keeps its colour in every plot that
-# is given the same `labels`, whatever the order or the subset of models
-# drawn. Brand colours up to six labels, turbo beyond. `extra` are fixed
-# colours for non-model entries, e.g. c(Observed = "grey20").
+# is given the same `labels`, whatever the order the models are drawn in. Brand
+# colours up to six labels, turbo beyond.
 .opal_label_colours <- function(labels) {
   labels <- unique(as.character(labels))
   values <- if (length(labels) <= length(.opal_discrete_colours)) {
@@ -59,11 +58,19 @@
   stats::setNames(values, labels)
 }
 
+# The scale of the lines drawn for each label. `colours` (optional) is a named
+# character vector, label to colour, for plots of a subset of the models;
+# `extra` are fixed colours of non-model entries, e.g. c(Observed = "grey20").
 .opal_scale_colour_labels <- function(labels, extra = NULL, colours = NULL, ...) {
   values <- .opal_label_colours(labels)
   if (!is.null(colours)) {
-    if (is.null(names(colours)) || anyNA(names(colours))) {
-      stop("`colours` must be a named vector: labels to colours.", call. = FALSE)
+    if (!is.character(colours) || is.null(names(colours)) || anyNA(names(colours)) ||
+        any(!nzchar(names(colours))) || anyDuplicated(names(colours))) {
+      stop("`colours` must be a character vector with a unique name for every colour: labels to colours.",
+           call. = FALSE)
+    }
+    if (anyNA(colours) || any(!nzchar(colours))) {
+      stop("`colours` must not contain missing or empty colours.", call. = FALSE)
     }
     missing <- setdiff(names(values), names(colours))
     if (length(missing)) {

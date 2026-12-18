@@ -202,7 +202,7 @@ plot_prior_posterior <- function(x, parameters = NULL) {
   ggplot2::ggplot(do.call(rbind, frames), ggplot2::aes(x = .data$value)) +
     ggplot2::geom_histogram(ggplot2::aes(y = ggplot2::after_stat(density)), bins = 30,
       fill = "grey80", colour = "white") +
-    ggplot2::geom_line(data = do.call(rbind, curves), ggplot2::aes(y = .data$density), colour = "#0072B2") +
+    ggplot2::geom_line(data = do.call(rbind, curves), ggplot2::aes(y = .data$density), colour = .opal_discrete_colours[2]) +
     ggplot2::facet_wrap(~parameter, scales = "free") +
     ggplot2::labs(x = "Stored parameter scale", y = "Density", caption = "Posterior histogram; prior line") +
     .opal_theme()

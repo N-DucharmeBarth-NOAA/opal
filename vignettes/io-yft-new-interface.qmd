@@ -454,8 +454,10 @@ colours <- c("First model" = "#27A7BE", "Refined model" = "#013282", "C2 (opal 0
 plot_biomass_spawning(models, labels = labels, colours = colours)
 ```
 
-The `colours` vector gives each model one colour in every plot, even when a plot
-shows only some of the models. The recruitment of the three models:
+The refined model and C2 overlap almost everywhere, so the first model, the
+refined model and C2 show as two lines. The `colours` vector gives each model
+one colour in every plot, even when a plot shows only some of the models. The
+recruitment of the three models:
 
 ```{r}
 #| label: r-recruitment

@@ -15,7 +15,8 @@ plot_catch(data, obj = NULL, plot_resid = FALSE, weight_units = NULL)
 predicted catch.}
 
 \item{weight_units}{Label for weight catches, in the input data's units.
-Defaults to \code{data$catch_weight_units}, or \code{"weight units"} when unspecified.}
+Defaults to \code{data$catch_weight_units}; for a configured model the biomass
+unit of its mass and count units (e.g. \code{"t"}); else \code{"weight units"}.}
 }
 \value{
 A \code{ggplot2} object.

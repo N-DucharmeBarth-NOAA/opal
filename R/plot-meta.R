@@ -1,26 +1,36 @@
 # Plot metadata of a configured model (#342) -------------------------------------------
 #
-# `opal_obj(opal_setup(cfg))` keeps the tables that name the engine's integer
-# time steps, fleets and indices under `x$configuration$setup`: the calendar
-# (step, year, step_in_year, t_start, dt), the seasons table, the fleet names
-# and the engine's index map. Nothing else about the configuration is stored
-# on the object, and nothing here enters its identity. The plot functions
-# derive their time axis, seasons and labels from it; an object without it
-# (a 0.2.0 object, a legacy fit, a data list) plots as before.
+# `opal_obj(opal_setup(cfg))` keeps a small record under
+# `x$configuration$setup`, built from the configuration itself: raw scalars
+# and short vectors only (start year, dt, year_start_month, the seasons as two
+# vectors, the fleet ids and labels, the index names of the engine's indices,
+# and the count and mass units). No table is stored and nothing enters the
+# object's identity. The plot functions derive the calendar and the labels
+# from it when they draw (`.opal_plot_meta()`); an object without it (a 0.2.0
+# object, a legacy fit, a data list) plots as before.
 
-.opal_plot_tables <- function(cfg, ctx) {
-  split <- ctx$index_split
-  n_of <- table(split$index)
-  label <- ifelse(n_of[split$index] > 1L, paste0(split$index, " (", split$version, ")"),
-                  split$index)
+.opal_plot_tables <- function(cfg) {
+  # The engine's indices are the configuration's indices, split by catchability
+  # version in the order .opal_adapter_context() uses (a recorded order from an
+  # import first). The split is looked up only for an index with more than one
+  # catchability version in the version map.
+  indices <- unique(as.character(cfg$data$indices$index))
+  recorded <- cfg$legacy$columns$index_order
+  if (!is.null(recorded) && all(indices %in% recorded)) indices <- recorded[recorded %in% indices]
+  vm <- cfg$version_map
+  is_q <- vm$quantity == "catchability" & !is.na(vm$target)
+  n_version <- vapply(indices, function(i) {
+    v <- unique(vm$version[is_q & vm$target == i])
+    if (length(v) <= 1L) 1L else length(unique(.opal_version_lookup(cfg, "catchability", i)$version))
+  }, integer(1))
   seasons <- cfg$data$seasons
-  list(first_year = .opal_setting(cfg, "first_year"), dt = ctx$dt,
+  fleets <- as.character(cfg$data$fleets$fleet)
+  list(first_year = .opal_setting(cfg, "first_year"), dt = .opal_setting(cfg, "dt"),
        year_start_month = .opal_setting(cfg, "year_start_month"),
        seasons = if (is.null(seasons)) NULL else list(season = seasons$season, month = seasons$month),
-       fleets = as.character(ctx$fleets),
-       fleet_labels = .opal_plot_fleet_labels(cfg$data$fleets, ctx$fleets),
-       indices = list(index = as.character(split$index), version = as.character(split$version),
-                      label = as.character(label)))
+       fleets = fleets, fleet_labels = .opal_plot_fleet_labels(cfg$data$fleets, fleets),
+       index_names = rep(indices, n_version),
+       count_units = .opal_setting(cfg, "count_units"), mass_units = .opal_setting(cfg, "mass_units"))
 }
 
 # The fleets' display names: the fleets table's `label` where set, else the id.
@@ -32,8 +42,10 @@
   label
 }
 
-# Season label of each step of the year: the months the step starts in, with
-# the season of the configuration's seasons table when it has one.
+# Label of each step of the year. A step covers the months from its start for
+# `dt` of a year; it takes the name of a season only when all its months fall in
+# that one season (a step of two quarters, or one that straddles a season
+# boundary, is labelled by its months).
 .opal_plot_slot_labels <- function(calendar, seasons) {
   per_year <- max(calendar$step_in_year)
   first <- calendar[!duplicated(calendar$step_in_year), , drop = FALSE]
@@ -46,8 +58,8 @@
                                                           sep = "-")
     season <- NULL
     if (!is.null(seasons)) {
-      s <- seasons$season[match(month[k], seasons$month)]
-      if (!is.na(s)) season <- paste("Season", s)
+      s <- unique(seasons$season[match(m, seasons$month)])
+      if (length(s) == 1L && !is.na(s)) season <- paste("Season", s)
     }
     if (is.null(season)) months else paste0(season, " (", months, ")")
   }, character(1))
@@ -58,23 +70,19 @@
   if (!inherits(x, "opal_obj")) return(NULL)
   s <- x$configuration$setup
   if (is.null(s)) return(NULL)
-  # The calendar is derived here, not stored (a table copy in every object).
-  cal <- s$calendar
-  if (is.null(cal)) {
-    per_year <- as.integer(round(1 / s$dt))
-    n_step <- x$data$n_year
-    if (is.null(n_step) || !length(n_step)) return(NULL)
-    cal <- .opal_calendar(s$first_year, s$first_year + ceiling(n_step / per_year) - 1L, s$dt,
-                          s$year_start_month)
-    cal <- as.data.frame(cal[c("step", "year", "step_in_year", "t_start", "dt")])
-  }
-  if (!nrow(cal)) return(NULL)
-  s$seasons <- if (is.null(s$seasons)) NULL else as.data.frame(s$seasons)
-  s$indices <- as.data.frame(s$indices, stringsAsFactors = FALSE)
-  list(calendar = cal, dt = cal$dt[1], per_year = max(cal$step_in_year),
-       slots = .opal_plot_slot_labels(cal, s$seasons), fleets = s$fleets,
-       fleet_labels = if (is.null(s$fleet_labels)) s$fleets else s$fleet_labels,
-       indices = s$indices)
+  n_step <- x$data$n_year
+  if (is.null(n_step) || !length(n_step)) return(NULL)
+  per_year <- as.integer(round(1 / s$dt))
+  cal <- .opal_calendar(s$first_year, s$first_year + ceiling(n_step / per_year) - 1L, s$dt,
+                        s$year_start_month)
+  cal <- as.data.frame(cal[c("step", "year", "step_in_year", "t_start", "dt")])
+  seasons <- if (is.null(s$seasons)) NULL else as.data.frame(s$seasons)
+  names <- as.character(s$index_names)
+  list(calendar = cal, dt = s$dt, per_year = per_year,
+       slots = .opal_plot_slot_labels(cal, seasons), fleets = s$fleets,
+       fleet_labels = s$fleet_labels, index_names = names,
+       count_units = s$count_units, mass_units = s$mass_units,
+       count_factor = .opal_unit_factor(s$count_units, "count"))
 }
 
 # Calendar time of the engine's steps; `n` is the number of values asked for

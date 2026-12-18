@@ -7,7 +7,8 @@
 plot_cpue(data, object = NULL, labels = NULL, relative = NULL, colours = NULL)
 }
 \arguments{
-\item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list.}
+\item{data}{An \code{opal_obj}, legacy \code{opal_fit}, or model data list; or a list
+of \code{opal_obj}s or fits to compare (with \code{labels}).}
 
 \item{object}{Optional for Opal objects. The AD object created using \code{MakeADFun}.}
 
