@@ -72,24 +72,44 @@ test_that("the catch remedy names a route that works for the object (S2)", {
   data <- x$data
   err <- expect_error(opal_obj(data, x$parameters, x$map), class = "opal_data_catch_invalid")
   expect_false(grepl("opal_update(x, data", conditionMessage(err), fixed = TRUE))
-  # A legacy fit: opal_update() does not take it; the route is edit, save, read.
-  fit <- make_opal_fit_fixture()
-  clean <- fit$data
-  bad <- fit
-  bad$data$catch_obs_ysf[1, 1, 1] <- -Inf
+  # A legacy fit optimised with -Inf catch: its estimates belong to the invalid
+  # data, so the printed route rebuilds the model unfitted and fits it again.
+  inputs <- opaka_quickstart_inputs()
+  data <- inputs$data
+  cell <- c(3L, 1L, 1L)
+  expect_gt(data$catch_obs_ysf[matrix(cell, 1L)], 0)
+  good <- data$catch_obs_ysf[matrix(cell, 1L)]
+  data$catch_obs_ysf[matrix(cell, 1L)] <- -Inf
+  obj <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, data), inputs$parameters,
+                                          map = inputs$map, silent = TRUE))
+  opt <- list(par = obj$par, objective = obj$fn(obj$par), convergence = 0L, message = "")
+  fit <- opal_fit(data = data, obj = obj, opt = opt,
+                  bounds = list(lower = stats::setNames(rep(-Inf, length(obj$par)), names(obj$par)),
+                                upper = stats::setNames(rep(Inf, length(obj$par)), names(obj$par))))
   file <- tempfile(fileext = ".rds")
   on.exit(unlink(file), add = TRUE)
-  save_opal_fit(bad, file)
-  for (call in list(quote(opal_read(file)), quote(opal_from_fit(bad)),
-                    quote(opal_save(bad, tempfile(fileext = ".rds"))))) {
+  save_opal_fit(fit, file)
+  for (call in list(quote(opal_read(file)), quote(opal_from_fit(fit)),
+                    quote(opal_save(fit, tempfile(fileext = ".rds"))))) {
     err <- expect_error(eval(call), class = "opal_data_catch_invalid")
-    expect_match(conditionMessage(err), "save_opal_fit()", fixed = TRUE)
-    expect_false(grepl("opal_update(x, data", conditionMessage(err), fixed = TRUE))
+    message <- conditionMessage(err)
+    expect_false(grepl("opal_update(x, data", message, fixed = TRUE))
+    expect_false(grepl("save_opal_fit", message, fixed = TRUE))
+    expect_match(message, "estimates belong to the invalid catch", fixed = TRUE)
   }
-  # The printed route runs.
-  bad$data$catch_obs_ysf[1, 1, 1] <- clean$catch_obs_ysf[1, 1, 1]
-  save_opal_fit(bad, file, overwrite = TRUE)
-  expect_s3_class(opal_read(file), "opal_obj")
+  # The printed code runs on the fit with the cell corrected (not to its old
+  # value: a different catch), and the model fits again.
+  code <- sub("^.*e\\.g\\. `(.*)`, and fit it again.*$", "\\1", message)
+  expect_false(identical(code, message))
+  x <- fit
+  x$data$catch_obs_ysf[matrix(cell, 1L)] <- good * 0.5
+  env <- new.env()
+  env$x <- x
+  eval(parse(text = code), envir = env)
+  expect_s3_class(env$obj, "opal_obj")
+  refit <- suppressWarnings(suppressMessages(opal_fit(env$obj, check = FALSE)))
+  expect_identical(refit$fit$opt$convergence, 0L)
+  expect_false(isTRUE(all.equal(refit$fit$opt$objective, fit$opt$objective)))
 })
 
 test_that("plots of a stored -Inf fit work; builders, projections and jitter refuse (S3)", {
@@ -121,6 +141,37 @@ test_that("the failure line labels its fallback gradient as the max gradient (N3
   x <- list(validation = list(fit = record))
   out <- capture.output(opal:::.opal_optimise_report_end(x, TRUE, 1, 1L), type = "message")
   expect_match(paste(out, collapse = " "), "check failed (max gradient 2.00e+00)", fixed = TRUE)
+})
+
+test_that("cpu_models follows the last full run and the subset runs after it (round 2, S3)", {
+  full <- benchmark_updated_metadata(
+    list(git_sha = "older", cpu = "AMD", measurement_runs = list(list(git_sha = "older", cpu = "AMD"))),
+    list(git_sha = "full", cpu = "Intel"), subset = FALSE)
+  expect_identical(full$cpu_models, "Intel")
+  sub <- benchmark_updated_metadata(full, list(git_sha = "sub", cpu = "Intel", cases = "opaka_fn"),
+                                    subset = TRUE)
+  expect_identical(sub$cpu_models, "Intel")
+  mixed <- benchmark_updated_metadata(sub, list(git_sha = "sub2", cpu = "AMD", cases = "opaka_fn"),
+                                      subset = TRUE)
+  expect_identical(mixed$cpu_models, c("Intel", "AMD"))
+  # No run records a CPU: a stale entry is dropped by a full run, kept by none.
+  stale <- list(git_sha = "old", cpu_models = "AMD", measurement_runs = list(list(git_sha = "old")))
+  expect_null(benchmark_updated_metadata(stale, list(git_sha = "full"), subset = FALSE)$cpu_models)
+})
+
+test_that("opal_update(data = ) resets default parameters before the q length check (round 2, S2)", {
+  x <- opal_build(opal_obj(opal_baseline_data, model = "baseline"))
+  expect_identical(x$configuration$origins$parameters, "default")
+  d <- x$data
+  expect_gt(d$n_index, 1L)
+  d$cpue_data <- d$cpue_data[d$cpue_data$index == 1L, ]
+  d$n_index <- 1L
+  y <- opal_update(x, data = d)
+  expect_s3_class(opal_build(y), "opal_obj")
+  # Supplied parameters are still checked.
+  p <- x$parameters
+  p$log_cpue_q <- rep(0, 3L)
+  expect_error(opal_update(x, parameters = p), class = "opal_obj_index_q_length")
 })
 
 test_that("a full baseline run names only its own CPU models (N5)", {

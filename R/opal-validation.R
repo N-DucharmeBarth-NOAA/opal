@@ -227,9 +227,11 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 .opal_catch_remedies <- c(
   none = "",
   object = "for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`",
-  fit = paste0("for a legacy fit, set the cells in `x$data$catch_obs_ysf`, save the fit with ",
-               "save_opal_fit() (to a new path, or with overwrite = TRUE) to refresh its runtime identity, and read it with opal_read()"))
-.opal_catch_remedy <- .opal_catch_remedies[["object"]]
+  fit = paste0("for a legacy fit, whose estimates belong to the invalid catch and cannot be kept, ",
+               "set the cells in `x$data$catch_obs_ysf`, rebuild the model unfitted, e.g. `obj <- ",
+               "opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, ",
+               "control = x$control, makeadfun_args = x$makeadfun_args, ",
+               "metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj)"))
 .opal_catch_remedy_text <- function(remedy) {
   text <- .opal_catch_remedies[[match.arg(remedy, names(.opal_catch_remedies))]]
   if (nzchar(text)) paste0(" (", text, ")") else ""
@@ -246,7 +248,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   if (!nrow(d)) return(invisible(NULL))
   groups <- .opal_catch_nonfinite_groups(d)
   detail <- vapply(groups, function(g) paste0(nrow(g$cells), " ",
-    if (g$what == "-Inf") "-Inf" else g$what, ": ", .opal_catch_cells(g$cells, 5L), ". ", g$reason),
+    g$what, ": ", .opal_catch_cells(g$cells, 5L), ". ", g$reason),
     character(1))
   .opal_abort("data_catch_invalid", sprintf(
     "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite. %s Give each a finite catch, or 0 for no catch%s.",

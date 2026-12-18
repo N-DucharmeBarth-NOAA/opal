@@ -19,7 +19,8 @@
 #' check its dimensions when changing parameter structure. A replacement
 #' `data$catch_obs_ysf` with NA, NaN or infinite values is rejected with an
 #' error of class `opal_data_catch_invalid`, as in [opal_obj()]. A
-#' `parameters$log_cpue_q` whose length is neither 1 nor `data$n_index` is an
+#' `parameters$log_cpue_q` whose length is neither 1 nor the index count (`data$n_index`, or
+#' the largest CPUE index when that is higher) is an
 #' error of class `opal_obj_index_q_length`, as in [opal_obj()].
 #' @family assessment workflow
 #' @examples
@@ -58,10 +59,6 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     .opal_validate_named_list(metadata, "metadata")
     x$provenance$metadata <- utils::modifyList(x$provenance$metadata, metadata)
   }
-  # The same check as opal_obj() for the new data or parameters (#338).
-  if (any(c("data", "parameters") %in% names(supplied))) {
-    .opal_validate_index_q_length(x$data, x$parameters)
-  }
   upstream <- !identical(old$data, x$data) || !identical(old$parameters, x$parameters)
   if (upstream && missing(map) && old$configuration$origins$map != "supplied") {
     x["map"] <- list(NULL)
@@ -71,6 +68,11 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
       old$configuration$origins$parameters == "default") {
     x["parameters"] <- list(NULL)
     x$configuration$origins$parameters <- "unresolved"
+  }
+  # The same check as opal_obj() for the new data and the parameters that stay:
+  # default parameters were just reset and are resolved again at build (#338).
+  if (any(c("data", "parameters") %in% names(supplied))) {
+    .opal_validate_index_q_length(x$data, x$parameters)
   }
   if (!identical(old$data$lambdas, x$data$lambdas) || "data" %in% names(supplied)) {
     resolved_lambdas <- get_lambdas(x$data)

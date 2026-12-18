@@ -92,10 +92,11 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' Use `rebuild = TRUE` to verify runtime reconstruction immediately; it
 #' rejects observed catch that is NA, NaN or infinite with an error of class
 #' `opal_data_catch_invalid` (see [opal_build()]), which a plain read does not.
-#' A legacy `opal_fit` with such catch cannot be read or converted: set the
-#' cells in `x$data$catch_obs_ysf`, save the fit with [save_opal_fit()] (to a
-#' new path, or with `overwrite = TRUE`) and
-#' read it again. Existing
+#' A legacy `opal_fit` with such catch cannot be read or converted, and its
+#' estimates belong to the invalid catch, so they are not kept: set the cells
+#' in `x$data$catch_obs_ysf`, rebuild the model unfitted with
+#' `opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds,
+#' control = x$control)` and fit it again with [opal_fit()]. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
 #' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
@@ -189,10 +190,11 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
            ", drop ",
            if (length(remove) > 1L) "the entries" else "the entry",
            " from `makeadfun_args`, and rebuild it with opal_obj()",
-           if (length(inert)) sprintf(
-             " (`%s` matched no argument of MakeADFun(), so it is inert now, but it would match %s once that is dropped; it is dropped too)",
-             paste(supplied[inert], collapse = "`, `"),
-             paste0("`", unique(resolved[unsupported]), "`", collapse = ", ")),
+           if (length(inert)) paste0(vapply(inert, function(i) {
+             target <- unique(resolved[unsupported][startsWith(resolved[unsupported], resolved[[i]])])
+             sprintf(" (`%s` matched no argument of MakeADFun(), so it is inert now, but it would match %s once that is dropped; it is dropped too)",
+                     supplied[[i]], paste0("`", target, "`", collapse = ", "))
+           }, character(1)), collapse = ""),
            if (length(again)) paste0(vapply(again, function(i) {
              first <- setdiff(which(resolved == resolved[[i]]), c(drop, again))[[1L]]
              sprintf(" (`%s` names `%s`, which `%s` already names, and MakeADFun() cannot match one argument twice; `%s` is dropped and `%s` stays)",
@@ -211,7 +213,6 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
            "m <- y$configuration$model; ",
            "args <- args[-", if (length(remove) > 1L) paste0("c(", paste0(remove, "L", collapse = ", "), ")") else
              paste0(remove, "L"), "]; ", rename,
-           
            "x <- opal_obj(y$data, ", if (unreliable) "parameters" else "y$parameters",
            ", y$map, random = y$random, ",
            if (!layout) "bounds = y$bounds, ", "control = y$control, ",
