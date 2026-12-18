@@ -649,8 +649,10 @@ print.opal_setup <- function(x, ...) {
   for (q in unique(no_grid)) {
     versions <- v$version[v$quantity == q & v$form %in% names(.opal_selectivity_slots)]
     issue("setup_selectivity_no_grid", sprintf(
-      "Selectivity version %s needs %s to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = ).",
+      "Selectivity %s %s %s %s to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = ).",
+      if (length(unique(versions)) == 1L) "version" else "versions",
       .opal_enumerate(versions, quote = TRUE, max = 6L),
+      if (length(unique(versions)) == 1L) "needs" else "need",
       if (q == "selectivity_age") "the age classes" else "at least two model length bins"))
   }
 }

@@ -1184,6 +1184,15 @@ test_that("setup_selectivity_no_grid and setup_selectivity_grid", {
     expect_setup_error(cfg, "setup_selectivity_no_grid",
                        "needs at least two model length bins to convert natural units"),
     .opal_sel_grids = function(cfg) list(selectivity_length = NULL, selectivity_age = NULL))
+  # One model length bin: the row-count check reports it once, for all versions.
+  one <- cfg
+  one$settings$value[[which(one$settings$setting == "length_bin_count")]] <- 1L
+  one$parameters <- one$parameters[one$parameters$parameter != "selectivity", ]
+  e1 <- setup_error(one)
+  expect_true("setup_selectivity_no_grid" %in% e1$problems$id)
+  expect_match(paste(e1$problems$text, collapse = "\n"),
+               "Selectivity versions 'fleet_1', 'fleet_2' and 'fleet_3' need at least two model length bins",
+               fixed = TRUE)
   # A double normal on an unequal grid cannot arise on this engine's
   # configurations; the check itself is exercised with a grid it reports.
   testthat::with_mocked_bindings(
