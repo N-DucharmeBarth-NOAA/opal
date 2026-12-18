@@ -140,8 +140,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   n_season <- data$n_season %||% 1
   if (n_season != 1) {
     .opal_abort("legacy_not_imported", paste0(
-      "opal_from_legacy(): models with n_season > 1 are not imported in this version ",
-      "(no bundled model has seasons within a step)."))
+      "opal_from_legacy(): models with n_season > 1 (seasons within a step) are not imported: ",
+      "seasons within a step are out of scope for stage 1a."))
   }
   length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
                    count = data$n_len)

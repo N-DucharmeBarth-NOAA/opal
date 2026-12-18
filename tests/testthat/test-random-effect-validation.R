@@ -166,7 +166,7 @@ test_that("a refit's optimiser starts inner solves from the configured random ef
       if (is.null(seen)) seen <<- object$env$last.par.best[object$env$random]
       passes(object, ...)
     },
-    .opal_runtime_start_check = function(object) stop("start check run"),
+    .opal_runtime_start_check = function(object, ...) stop("start check run"),
     .package = "opal")
   refit <- opal_fit(old, start = fitted$fit$opt$par, n_passes = 1L, check = FALSE)
   expect_identical(unname(seen), unname(as.numeric(x$parameters$rdev_y)))
@@ -244,10 +244,13 @@ test_that("a failed inner optimisation at the start is reported as such (#267)",
                paste0("not finite: the start evaluation of the random effects ",
                       "\\(rdev_y\\) failed, even when retried ",
                       "\\(Newton dropout because inner gradient too steep"))
-  # Fixed-effect objects keep the generic message.
+  # Fixed-effect objects keep the generic first line, and add what the
+  # report says (#347) but no random-effect explanation.
   fixed <- small_opal_object(FALSE)
   local_mocked_bindings(cmb = function(f, d) function(p) f(p, d) + NaN, .package = "opal")
-  expect_error(opal_build(fixed), "^Initial objective or gradient is not finite\\.$")
+  expect_error(opal_build(fixed), "^Initial objective or gradient is not finite\\.(\n|$)")
+  e <- tryCatch(opal_build(fixed), error = function(e) e)
+  expect_no_match(conditionMessage(e), "start evaluation of the random effects")
 })
 
 test_that("a failed start attempt is retried once from the configured random effects (#267)", {
@@ -380,9 +383,9 @@ test_that("an error inside the BLAS check does not replace the start check's err
 count_start_checks <- function(expr) {
   real <- opal:::.opal_runtime_start_check
   n <- 0L
-  local_mocked_bindings(.opal_runtime_start_check = function(object) {
+  local_mocked_bindings(.opal_runtime_start_check = function(object, ...) {
     n <<- n + 1L
-    real(object)
+    real(object, ...)
   }, .package = "opal")
   force(expr)
   n
@@ -423,7 +426,7 @@ test_that("opal_jitter() around a fitted random-effect start evaluates nothing (
   fit <- opal_fit(x, check = FALSE)
   expected <- opal_rtmb(opal_build(x), fresh = TRUE)$par
   # A configured start that fails the start check does not stop the jitter.
-  local_mocked_bindings(.opal_runtime_start_check = function(object) {
+  local_mocked_bindings(.opal_runtime_start_check = function(object, ...) {
     stop("the start check must not run", call. = FALSE)
   }, .package = "opal")
   jitters <- opal_jitter(fit, 2, seed = 1)

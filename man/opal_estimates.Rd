@@ -47,8 +47,9 @@ slope of its conversion: \code{s} for a location, \verb{exp(p) s} for a width or
 offset, \code{exp(p)} for a shape, \code{expit(p) (1 - expit(p))} for a probability,
 and half the estimate for a double normal width (\verb{s sqrt(log 2 exp(p))});
 \code{s} is the standard deviation of the grid (CONFIG-SPEC 5.12a).
-An estimated width the grid cannot inform is reported with the message
-\code{setup_selectivity_implausible_width}.
+An estimated width the grid cannot inform is reported once, by
+\code{\link[=opal_setup]{opal_setup()}} (message \code{setup_selectivity_implausible_width}); this
+function does not repeat it.
 }
 \seealso{
 Other assessment workflow:

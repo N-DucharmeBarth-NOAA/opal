@@ -19,8 +19,9 @@
 #' offset, `exp(p)` for a shape, `expit(p) (1 - expit(p))` for a probability,
 #' and half the estimate for a double normal width (`s sqrt(log 2 exp(p))`);
 #' `s` is the standard deviation of the grid (CONFIG-SPEC 5.12a).
-#' An estimated width the grid cannot inform is reported with the message
-#' `setup_selectivity_implausible_width`.
+#' An estimated width the grid cannot inform is reported once, by
+#' [opal_setup()] (message `setup_selectivity_implausible_width`); this
+#' function does not repeat it.
 #'
 #' @param fit A fitted `opal_obj`.
 #' @param cfg The [opal_config()] (or [opal_setup()] result) the fit was made
@@ -130,10 +131,8 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   })
   cells <- do.call(rbind, rows)
   if (is.null(cells)) return(empty)
-  # The width guard looks at every version that uses an estimated element,
-  # shared or mirrored ones included, with the fit's values for the slots it
-  # does not estimate.
-  .opal_estimates_width_guard(cfg, cells, ctx, par_sel = fit$fit$parameters$par_sel)
+  # The width message is opal_setup()'s alone (#347): estimates and plots
+  # do not repeat it. .opal_estimates_width_guard() stays for direct use.
   # One row per estimated element: a mirrored or shared element is one row,
   # labelled by the first version that uses it.
   out <- cells[!duplicated(cells$engine_name), , drop = FALSE]

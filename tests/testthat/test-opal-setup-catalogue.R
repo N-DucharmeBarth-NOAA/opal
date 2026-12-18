@@ -34,6 +34,7 @@ setup_catalogue_elsewhere <- c(
   setup_legacy_random_bounds = "test-opal-legacy.R",
   setup_bins_rebinned = "test-io-yft-new-interface-part1.R",
   setup_dispersion_unused = "test-verb-gaps.R",
+  setup_composition_samples = "test-setup-start-messages.R",
   config_selectivity_clamped = "test-opal-legacy.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr

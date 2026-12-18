@@ -419,6 +419,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     # The tables that name the engine's steps, fleets and indices, for the
     # plots (#342); not part of the model identity.
     x$configuration$setup <- .opal_plot_tables(data$config, data$sel_versions)
+    # Where the B0 start came from, for the message of a non-finite start (#347).
+    b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
+    x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_
     return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
@@ -510,7 +513,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       .opal_runtime_tape_hessian_checked(object)
       return(object)
     }
-    value <- .opal_runtime_start_check(object)
+    value <- .opal_runtime_start_check(object, x)
     if (!is.null(x$build) &&
         !isTRUE(all.equal(as.numeric(value), x$build$objective, tolerance = 1e-6))) {
       stop("Rebuilt initial objective differs from the saved build.", call. = FALSE)
@@ -559,11 +562,13 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # does not see; cached runtimes stay). A retry that succeeds says so in a
 # message; a failure that remains is reported with each attempt's error.
 # Fixed-effect runtimes are checked as before.
-.opal_runtime_start_check <- function(object) {
+.opal_runtime_start_check <- function(object, x = NULL) {
   if (!length(object$env$random)) {
     value <- object$fn(object$par)
     if (!is.finite(value) || any(!is.finite(object$gr(object$par)))) {
-      stop("Initial objective or gradient is not finite.", call. = FALSE)
+      .opal_abort("start_not_finite", paste0(
+        "Initial objective or gradient is not finite.",
+        .opal_start_diagnosis(object, x)))
     }
     return(value)
   }
@@ -609,6 +614,61 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   stop("Initial objective or gradient is not finite: the start evaluation of ",
        "the random effects (", effects, ") failed, even when retried", reason, ".",
        advice, call. = FALSE)
+}
+
+# What a non-finite start of a fixed-effects runtime is made of (#347), as text
+# for the error: the likelihood and penalty terms that are not finite, the
+# first step and fleet whose catch exceeds the vulnerable biomass (a harvest
+# rate above 1), and the B0 start with its origin. Evaluated only after the
+# start check has failed; "" when the report itself cannot be evaluated.
+.opal_start_diagnosis <- function(object, x = NULL) {
+  report <- tryCatch(suppressWarnings(object$report(object$par)), error = function(e) NULL)
+  if (!is.list(report)) return("")
+  lines <- character()
+  # The unweighted terms (the `_w` ones repeat them times their lambdas).
+  terms <- grep("^lp_", names(report), value = TRUE)
+  terms <- terms[!grepl("_w$", terms)]
+  bad <- terms[vapply(terms, function(n) is.numeric(report[[n]]) &&
+                        any(!is.finite(report[[n]])), logical(1))]
+  if (length(bad)) {
+    count <- vapply(bad, function(n) {
+      v <- report[[n]]
+      if (length(v) > 1L) sprintf("%s (%d of %d values)", n, sum(!is.finite(v)), length(v)) else n
+    }, character(1))
+    lines <- c(lines, sprintf("Not finite at the start: %s.", paste(count, collapse = ", ")))
+  }
+  hrate <- report$hrate_ysfa
+  if (is.numeric(hrate) && length(dim(hrate)) == 4L) {
+    over <- which(apply(hrate, 1:3, function(v) any(v > 1 | !is.finite(v))), arr.ind = TRUE)
+    if (nrow(over)) {
+      over <- over[order(over[, 1], over[, 2], over[, 3]), , drop = FALSE][1, ]
+      tables <- x$configuration$setup
+      fleet <- if (!is.null(tables$fleets) && over[3] <= length(tables$fleets)) {
+        sprintf("'%s'", tables$fleets[over[3]])
+      } else {
+        sprintf("%d", over[3])
+      }
+      when <- if (!is.null(tables$first_year) && !is.null(tables$dt)) {
+        sprintf("step %d (year %s)", over[1], format(tables$first_year + (over[1] - 1) * tables$dt))
+      } else {
+        sprintf("year %d", over[1])
+      }
+      lines <- c(lines, sprintf(
+        "The first catch above the vulnerable biomass is that of fleet %s in %s.", fleet, when))
+    }
+  }
+  if (is.numeric(report$B0) && length(report$B0) == 1L) {
+    origin <- NULL
+    if (!is.null(x$configuration$setup$b0_origin)) {
+      origin <- x$configuration$setup$b0_origin
+    }
+    lines <- c(lines, sprintf("B0 starts at %s%s.", format(signif(report$B0, 6)),
+      if (is.null(origin) || is.na(origin)) "" else if (origin %in% c("default", "data")) {
+        " (opal's data-derived default; set it with parameter_values())"
+      } else if (identical(origin, "user")) " (set by you)" else sprintf(" (origin \"%s\")", origin)))
+  }
+  if (!length(lines)) return("")
+  paste0("\n", paste(lines, collapse = "\n"))
 }
 
 # The BLAS faults of this machine, for a failure path (#284): the result of

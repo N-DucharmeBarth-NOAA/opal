@@ -90,6 +90,7 @@ opal_setup <- function(cfg) {
                        .opal_setup_check_likelihood_rows,
                        .opal_setup_check_required_parameters,
                        .opal_setup_check_observation_timing,
+                       .opal_setup_check_composition_samples,
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_biology))
@@ -701,6 +702,30 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
+}
+
+# One composition sample per fleet, type and step (CONFIG-SPEC 5.4, #347): the
+# engine takes one observation of a fleet per step and stops with a message
+# that names neither fleet nor step. Samples are told apart as
+# .opal_comp_sample() does; the step is the one their time falls in.
+.opal_setup_check_composition_samples <- function(cfg, issue) {
+  d <- cfg$data$compositions
+  if (!nrow(d)) return(invisible(NULL))
+  d <- d[!duplicated(.opal_comp_sample(d)), , drop = FALSE]
+  p <- .opal_row_timing(d[, c("year", "month", "season"), drop = FALSE], cfg$data$seasons,
+                        .opal_setting(cfg, "first_year"), .opal_setting(cfg, "dt"),
+                        .opal_setting(cfg, "year_start_month"))
+  d$step <- p$step[match(seq_len(nrow(d)), p$row)]
+  d <- d[!is.na(d$step) & d$step >= 1L & d$step <= nrow(cfg$calendar), , drop = FALSE]
+  key <- paste(d$fleet, d$type, d$step, sep = "\r")
+  for (k in unique(key[duplicated(key)])) {
+    g <- d[key == k, , drop = FALSE]
+    months <- ifelse(is.na(g$month), "no month", sprintf("month %d", g$month))
+    issue("setup_composition_samples", sprintf(
+      "Fleet '%s' has %d %s composition samples in step %d (year %d: %s). The model takes one sample per fleet and step: combine them into one row (for example, sum the counts by bin and set its sample size; this changes the weighting), or keep one.",
+      g$fleet[1], nrow(g), g$type[1], g$step[1], g$year[1], paste(months, collapse = ", ")))
+  }
+  invisible(NULL)
 }
 
 # Index and composition observations inside the calendar have their timing
@@ -1463,6 +1488,12 @@ print.opal_setup <- function(x, ...) {
       d <- comps[comps$type == type & comps$fleet == f, , drop = FALSE]
       if (!nrow(d)) next
       n <- tapply(d$count, .opal_comp_sample(d), sum)
+      # The effective n after n_cap and var_adjust (CONFIG-SPEC 5.9): the
+      # weight the multinomial gives the samples.
+      cap <- r$n_cap[r$target == f][1]
+      adjust <- r$var_adjust[r$target == f][1]
+      if (!is.na(cap)) n <- pmin(n, cap)
+      if (!is.na(adjust) && adjust > 0) n <- n / adjust
       if (stats::median(n) > .opal_setup_composition_n_limit) {
         items <- c(items, sprintf("'%s' %s (median %s)", f, type,
                                   format(round(stats::median(n)))))

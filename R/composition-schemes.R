@@ -323,7 +323,8 @@
   set("dm_zero_n_f", tabulate(fishery[zero], data$n_fishery))
   set("dm_zero_weight_f", vapply(seq_len(data$n_fishery), function(f)
     sum(n[zero & fishery == f]), numeric(1)))
-  if (any(zero)) message(toupper(prefix), " Dirichlet-multinomial integerization skipped ",
+  # Only the Dirichlet-multinomial (switch 3) integerises the counts.
+  if (any(zero) && identical(as.integer(switch), 3L)) message(toupper(prefix), " Dirichlet-multinomial integerization skipped ",
                         sum(zero), " observations with total effective sample size ",
                         signif(sum(n[zero]), 6), ".")
   data[[paste0("n_", prefix)]] <- as.integer(length(rows))
