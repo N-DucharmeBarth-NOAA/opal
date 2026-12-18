@@ -223,17 +223,17 @@ test_that("selectivity starts from the fleets' compositions (config_default_deri
   expect_identical(s$origin, rep("data", 12))
   # Logistic: 50% at the lower half-mode length, 95% at the mode.
   mids <- .opal_grid_mids(cfg)
-  sel <- sel_logistic(mids, s$init[1:6])
   shape <- .opal_composition_shape(.opal_composition_density(cfg, "longline"), mids)
-  # sel_logistic(): 50% at mean + a * SD of the midpoints, 95% exp(b) * SD above.
-  expect_equal(mean(mids) + s$init[1] * stats::sd(mids), shape$left)
-  expect_equal(exp(s$init[2]) * stats::sd(mids), shape$peak - shape$left)
+  # In natural units (5.12a): l50 at the lower half-mode length, l95_minus_l50 up to the mode.
+  expect_equal(s$init[1], shape$left)
+  expect_equal(s$init[2], shape$peak - shape$left)
+  expect_identical(s$transform[1:2], c("none", "log"))
   expect_true(shape$peak %in% c(107.5, 112.5))
   # Without compositions: the form's fixed defaults, origin "default".
   cfg <- config_quiet(bio_data(comps = FALSE))
   s <- rows_of(cfg, "selectivity")
-  expect_identical(s$init, rep(0, 12))
-  expect_identical(s$origin, rep("default", 12))
+  # Without a length grid there are no natural units to write (5.12a, B1).
+  expect_identical(nrow(s), 0L)
 })
 
 test_that("form() starts double normal and double Richards from the compositions", {
@@ -244,15 +244,17 @@ test_that("form() starts double normal and double Richards from the compositions
   s <- rows_of(dn, "selectivity")
   s <- s[s$version == "longline", ]
   expect_identical(s$origin, rep("user", 6))
-  sel <- sel_double_normal(mids, s$init)
+  sel <- sel_double_normal(mids, sel_engine(dn, s))
   expect_equal(mids[which.max(sel)], shape$peak)
+  expect_equal(s$init[1], shape$peak)
   expect_equal(stats::approx(mids, sel, xout = shape$left)$y, 0.5, tolerance = 0.02)
-  expect_identical(s$prior, rep("normal", 6))
+  expect_identical(s$prior, c("normal", "logitnormal", "lognormal", "lognormal", "logitnormal",
+                              "logitnormal"))
   expect_identical(s$prior_par1, s$init)
   dr <- suppressMessages(form(cfg, "selectivity_length", "longline", "double_richards"))
   s <- rows_of(dr, "selectivity")
   s <- s[s$version == "longline", ]
-  sel <- sel_double_richards(mids, s$init)
+  sel <- sel_double_richards(mids, sel_engine(dr, s))
   expect_equal(stats::approx(mids, sel, xout = shape$left)$y, 0.5, tolerance = 0.02)
   expect_equal(stats::approx(mids, sel, xout = shape$right)$y, 0.5, tolerance = 0.05)
   # Age selectivity: the lengths read as ages through the growth curve.
@@ -260,7 +262,7 @@ test_that("form() starts double normal and double Richards from the compositions
   s <- rows_of(ag, "selectivity")
   s <- s[s$quantity == "selectivity_age", ]
   ages <- 1:12
-  sel <- sel_logistic(ages, s$init)
+  sel <- sel_logistic(ages, sel_engine(ag, s))
   a50 <- stats::approx(.opal_config_growth_curve(cfg), ages, xout = shape$left)$y
   expect_equal(stats::approx(ages, sel, xout = a50)$y, 0.5, tolerance = 0.1)
 })
@@ -322,7 +324,15 @@ test_that("the default preset writes 0.2.0's priors centred on the starts (U5)",
   }
   check("B0", "lognormal", 1)
   check("catchability", "lognormal", 1.5)
-  check("selectivity", "normal", 2)
+  # Selectivity: a prior per slot kind in natural units, centred on the start
+  # (CONFIG-SPEC 5.12a): SD 2 grid SDs on a location, 2 of the log on a width or
+  # shape (1 on the double normal's), 2 on the logit of a probability.
+  s <- p[p$parameter == "selectivity", ]
+  expect_true(all(s$prior %in% c("normal", "lognormal", "logitnormal")))
+  expect_identical(s$prior_par1, s$init)
+  expect_true(all(s$prior_par2[s$prior == "lognormal"] %in% c(1, 2)))
+  expect_equal(s$prior_par2[s$prior == "normal" & s$index == 1L],
+               rep(2 * stats::sd(.opal_grid_mids(cfg)), sum(s$prior == "normal" & s$index == 1L)))
   check("growth_L1", "lognormal", 0.1)
   check("growth_L2", "lognormal", 0.2)
   check("growth_k", "lognormal", 0.3)

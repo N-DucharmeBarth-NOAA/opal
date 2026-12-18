@@ -15,6 +15,10 @@ setup_catalogue_tested <- c(
   # added by #243
   "setup_argument", "setup_config_format", "setup_phase_table", "setup_version_no_data",
   "setup_catchability_centred", "setup_defaults", "setup_composition_n", "setup_errors",
+  # added by #337 (CONFIG-SPEC 5.12a)
+  "setup_selectivity_value", "setup_selectivity_no_grid", "setup_selectivity_plateau",
+  "setup_selectivity_implausible_width", "setup_selectivity_outside_grid",
+  "setup_selectivity_grid",
   # 9.5
   "stage_catch_method", "stage_catch_timing", "stage_catch_interval",
   "stage_observation_timing", "stage_composition_form", "stage_biology_timing",
@@ -29,7 +33,8 @@ setup_catalogue_elsewhere <- c(
   setup_version_overlap = "test-opal-structure.R",
   setup_legacy_random_bounds = "test-opal-legacy.R",
   setup_bins_rebinned = "test-io-yft-new-interface-part1.R",
-  setup_dispersion_unused = "test-verb-gaps.R")
+  setup_dispersion_unused = "test-verb-gaps.R",
+  config_selectivity_clamped = "test-opal-legacy.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
 # run the tests from the installed package), else the checkout the tests run

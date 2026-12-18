@@ -118,6 +118,7 @@ Other assessment workflow:
 \code{\link[=opal_catchability]{opal_catchability()}},
 \code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
+\code{\link[=opal_estimates]{opal_estimates()}},
 \code{\link[=opal_example_inputs]{opal_example_inputs()}},
 \code{\link[=opal_fit]{opal_fit()}},
 \code{\link[=opal_from_fit]{opal_from_fit()}},

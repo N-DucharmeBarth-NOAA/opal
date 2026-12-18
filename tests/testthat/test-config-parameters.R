@@ -74,7 +74,8 @@ test_that("opal_config() writes the default parameters rows", {
   qq <- p$quantity == "catchability"
   expect_true(all(p$prior[qq] == "lognormal" & p$prior_par1[qq] == p$init[qq] &
                     p$prior_par2[qq] == 1.5))
-  expect_true(all(p$prior[s] == "normal" & p$prior_par1[s] == p$init[s] & p$prior_par2[s] == 2))
+  expect_true(all(p$prior[s] %in% c("normal", "lognormal", "logitnormal") &
+                    p$prior_par1[s] == p$init[s]))
   dd <- p$quantity == "composition_dispersion"
   expect_true(all(p$prior[!s & !qq & !dd] == "none" & is.na(p$prior_par1[!s & !qq & !dd])))
   expect_identical(nrow(cfg$phases), 0L)
@@ -113,10 +114,10 @@ test_that("opal_config() writes the default likelihood rows", {
 test_that("default tables follow the data: no indices, no compositions, annual steps", {
   dat <- opal_data(catch = data.frame(fleet = "ll", year = 2001:2010, value = 100, units = "t"))
   cfg <- quiet_config(dat, dt = 1)
-  # The fleet's selectivity (form defaults: no compositions) and the deviations.
-  expect_identical(unique(cfg$parameters$quantity),
-                   c("selectivity_length", "recruitment_deviation"))
-  expect_identical(nrow(cfg$parameters), 26L)
+  # No length grid (no compositions): no selectivity rows, as natural units
+  # need the grid (CONFIG-SPEC 5.12a, B1); the deviations remain.
+  expect_identical(unique(cfg$parameters$quantity), "recruitment_deviation")
+  expect_identical(nrow(cfg$parameters), 20L)
   expect_identical(cfg$likelihood$component,
                    c("recruitment", "initial_recruitment", "prior", "penalty"))
   expect_identical(opal_config(cfg), cfg)

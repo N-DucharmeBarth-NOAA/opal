@@ -92,7 +92,7 @@
 # 5.2, reservation R1): a new table, a new column or a change of what a key
 # means increments it. opal_setup() (#243) rejects a configuration of a
 # newer format; stage 4 upgrades older ones.
-.opal_config_format <- 1L
+.opal_config_format <- 2L
 
 # The stage that adds each catch method (CONFIG-SPEC section 9.5).
 .opal_catch_method_stage <- c(pope = "6 (Pope's approximation with data-driven pulses)",

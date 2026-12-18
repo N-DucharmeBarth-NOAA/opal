@@ -1,0 +1,155 @@
+# Selectivity estimates by name and in natural units (#337) ------------------------------
+#
+# dev/CONFIG-SPEC.md section 5.12a, "Fit outputs". The fit's selectivity
+# parameters are the engine's slots (`par_sel[k]`); `opal_estimates()` turns
+# each estimated one into its slot of a version, in natural units, with a
+# delta-method standard error.
+
+#' Selectivity estimates in natural units
+#'
+#' `opal_estimates()` returns, for every estimated selectivity slot of a
+#' fitted [opal_obj()], the version and slot it belongs to, its estimate in
+#' the slot's natural unit (a length in the model's `length_units`, an age in
+#' years, a width, a shape or a probability) and a standard error by the
+#' delta method. The fit itself keeps the engine's slots: `engine_name` is
+#' the name `par_sel[k]` that [opal_par_index()] and the fit's `opt$par` use.
+#'
+#' The standard error of a slot is the engine slot's standard error times the
+#' slope of its conversion: `s` for a location, `exp(p) s` for a width or
+#' offset, `exp(p)` for a shape, `expit(p) (1 - expit(p))` for a probability,
+#' and half the estimate for a double normal width (`s sqrt(log 2 exp(p))`);
+#' `s` is the standard deviation of the grid (CONFIG-SPEC 5.12a).
+#' An estimated width the grid cannot inform is reported with the message
+#' `setup_selectivity_implausible_width`.
+#'
+#' @param fit A fitted `opal_obj`.
+#' @param cfg The [opal_config()] (or [opal_setup()] result) the fit was made
+#'   from: it gives the versions, forms and grids.
+#' @param sdreport The `RTMB::sdreport()` of the fit, or `NULL` to compute it.
+#'   Standard errors are `NA` when it cannot be computed.
+#' @return A data frame with `label` (`"<version>:<slot>"`), `version`,
+#'   `slot`, `unit`, `estimate`, `se` and `engine_name`, one row per estimated
+#'   element of `par_sel`.
+#' @family assessment workflow
+#' @export
+opal_estimates <- function(fit, cfg, sdreport = NULL) {
+  validate_opal_obj(fit)
+  if (inherits(cfg, "opal_setup")) cfg <- cfg$config
+  if (!inherits(cfg, "opal_config")) {
+    .opal_abort("legacy_argument", "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object.")
+  }
+  opt <- fit$fit$opt
+  if (is.null(opt$par)) {
+    .opal_abort("legacy_argument", "opal_estimates(): `fit` has no fit; run opal_fit() first.")
+  }
+  par <- opt$par
+  se <- stats::setNames(rep(NA_real_, length(par)), names(par))
+  if (is.null(sdreport)) {
+    sdreport <- tryCatch(suppressWarnings(RTMB::sdreport(opal_rtmb(fit))),
+                         error = function(e) NULL)
+  }
+  if (!is.null(sdreport)) {
+    est <- tryCatch(summary(sdreport, "fixed"), error = function(e) NULL)
+    if (!is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
+  }
+  .opal_estimates_table(cfg, par, se, fit)
+}
+
+# The table behind opal_estimates(): `par` the fit's estimated engine
+# parameters (named as opt$par), `se` their standard errors.
+.opal_estimates_table <- function(cfg, par, se, fit) {
+  # opt$par repeats the parameter's name; its elements are `par_sel[k]` in order.
+  is_sel <- names(par) == "par_sel" | grepl("^par_sel\\[", names(par))
+  names_sel <- if (!any(is_sel)) character() else if (sum(is_sel) == 1L) "par_sel" else
+    paste0("par_sel[", seq_len(sum(is_sel)), "]")
+  par_sel <- stats::setNames(unname(par[is_sel]), names_sel)
+  se_sel <- stats::setNames(unname(se[is_sel]), names_sel)
+  par <- par_sel
+  se <- se_sel
+  empty <- data.frame(label = character(), version = character(), slot = character(),
+                      unit = character(), estimate = numeric(), se = numeric(),
+                      engine_name = character(), stringsAsFactors = FALSE)
+  if (!length(names_sel)) return(empty)
+  arrays <- opal_par_index(fit, names_sel, to = "array")
+  ctx <- .opal_adapter_context(cfg)
+  grids <- ctx$sel_grids
+  rows <- lapply(names_sel, function(name) {
+    cells <- arrays[[name]]
+    nums <- regmatches(cells, regexec("\\[(\\d+), (\\d+)\\]", cells))
+    f <- as.integer(vapply(nums, `[`, "", 2L))
+    j <- as.integer(vapply(nums, `[`, "", 3L))
+    quantity <- ctx$sel_quantity[f]
+    version <- ctx$sel_version[f]
+    form <- ctx$sel_form[f]
+    out <- lapply(seq_along(f), function(k) {
+      tab <- .opal_selectivity_slots[[form[k]]]
+      grid <- grids[[quantity[k]]]
+      if (is.null(tab) || is.null(grid)) return(NULL)
+      kind <- tab$kind[j[k]]
+      p <- par[[name]]
+      nat <- .opal_sel_to_natural(p, kind, grid$mu, grid$s)
+      slope <- switch(kind, loc = grid$s, width = , shape = nat, dnwidth = nat / 2,
+                      prob = nat * (1 - nat), 1)
+      data.frame(label = sprintf("%s:%s", version[k], tab$slot[j[k]]), version = version[k],
+                 slot = tab$slot[j[k]],
+                 unit = if (.opal_sel_kinds[[kind]]$unit) grid$unit else NA_character_,
+                 estimate = nat, se = se[[name]] * slope, engine_name = name,
+                 stringsAsFactors = FALSE)
+    })
+    do.call(rbind, out)
+  })
+  out <- do.call(rbind, rows)
+  if (is.null(out)) return(empty)
+  row.names(out) <- NULL
+  .opal_estimates_width_guard(cfg, out, ctx)
+  out
+}
+
+# The width guard on the estimated rows (setup_selectivity_implausible_width,
+# a message): the rows are checked as setup checks the estimated `init`s.
+.opal_estimates_width_guard <- function(cfg, estimates, ctx) {
+  for (version in unique(estimates$version)) {
+    e <- estimates[estimates$version == version, , drop = FALSE]
+    f <- match(version, ctx$sel_version)
+    grid <- ctx$sel_grids[[ctx$sel_quantity[f]]]
+    if (is.null(grid)) next
+    v <- stats::setNames(e$estimate, e$slot)
+    flag <- function(slot, text) {
+      if (!(slot %in% e$slot)) return()
+      .opal_inform("setup_selectivity_implausible_width", sprintf(
+        "%s of '%s' is %s %s: %s; the curve is nearly flat over the grid. Check the value, or set bounds on it.",
+        slot, version, format(signif(v[[slot]], 6)), grid$unit, text))
+    }
+    form <- ctx$sel_form[f]
+    if (form == "logistic" && all(c("l50", "l95_minus_l50") %in% e$slot) &&
+        v[["l50"]] + v[["l95_minus_l50"]] > grid$xmax) {
+      flag("l95_minus_l50", sprintf("L95 of %s %s lies above the largest grid value, %s %s",
+                                    format(signif(v[["l50"]] + v[["l95_minus_l50"]], 6)),
+                                    grid$unit, format(signif(grid$xmax, 6)), grid$unit))
+    }
+    if (form == "double_normal") {
+      for (slot in c("ascending_width", "descending_width")) {
+        if (slot %in% e$slot && v[[slot]] > grid$span) {
+          flag(slot, sprintf("the width exceeds the grid span, %s %s",
+                             format(signif(grid$span, 6)), grid$unit))
+        }
+      }
+    }
+    if (form == "double_richards") {
+      if (all(c("ascending_l50", "ascending_l95_minus_l50") %in% e$slot) &&
+          v[["ascending_l50"]] + v[["ascending_l95_minus_l50"]] > grid$xmax) {
+        flag("ascending_l95_minus_l50", sprintf(
+          "L95 of %s %s lies above the largest grid value, %s %s",
+          format(signif(v[["ascending_l50"]] + v[["ascending_l95_minus_l50"]], 6)), grid$unit,
+          format(signif(grid$xmax, 6)), grid$unit))
+      }
+      for (slot in c("descending_l05_minus_l50", "descending_offset")) {
+        if (slot %in% e$slot && v[[slot]] > grid$span) {
+          flag(slot, sprintf("the width exceeds the grid span, %s %s",
+                             format(signif(grid$span, 6)), grid$unit))
+        }
+      }
+    }
+  }
+  invisible(NULL)
+}

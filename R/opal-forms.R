@@ -105,6 +105,28 @@
                  title = "retention and discards", id = "stage_retention")))
 })
 
+# Slot names and kinds of the parametric selectivity forms (CONFIG-SPEC
+# section 5.12a; conversions in R/opal-selectivity-units.R). `slot` is the
+# name a user writes (`slot = "peak"`), `kind` fixes the natural unit, row
+# transform, prior family and conversion, `age` the name `summary()` shows
+# for a `selectivity_age` version. Row `index` is the engine slot number.
+.opal_selectivity_slots <- list(
+  logistic = data.frame(
+    slot = c("l50", "l95_minus_l50", paste0("unused_", 3:6)),
+    kind = c("loc", "width", rep("unused", 4L)),
+    age = c("A50", "A95_minus_A50", paste0("unused_", 3:6)), stringsAsFactors = FALSE),
+  double_normal = data.frame(
+    slot = c("peak", "plateau_fraction", "ascending_width", "descending_width", "start", "end"),
+    kind = c("loc", "prob", "dnwidth", "dnwidth", "prob", "prob"),
+    age = c("peak", "plateau_fraction", "ascending_width", "descending_width", "start", "end"),
+    stringsAsFactors = FALSE),
+  double_richards = data.frame(
+    slot = c("ascending_l50", "ascending_l95_minus_l50", "ascending_shape", "descending_offset",
+             "descending_l05_minus_l50", "descending_shape"),
+    kind = c("loc", "width", "shape", "width", "width", "shape"),
+    age = c("ascending_a50", "ascending_a95_minus_a50", "ascending_shape", "descending_offset",
+            "descending_a05_minus_a50", "descending_shape"), stringsAsFactors = FALSE))
+
 # What a version_map target of each quantity names (CONFIG-SPEC section
 # 5.6): a fleet, an index, a pool, or NA for population quantities.
 .opal_form_targets <- c(

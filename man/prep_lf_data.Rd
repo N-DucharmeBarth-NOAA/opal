@@ -162,7 +162,8 @@ before changing the grid. Diagnostics suggest a finer width dividing the
 observed offsets; edges beyond the model range also require extending that
 range. Changing the grid changes the mean and SD of \code{len_mid}, which
 scale length-based selectivity parameters: existing \code{par_sel} values
-are not directly transferable.
+(engine slots) are not directly transferable. Selectivity written in
+natural units in an \code{opal_config()} is independent of the grid.
 
 Observations with a total sample size of zero are silently removed after
 validating counts and edges. Bin alignment against the model's length

@@ -18,7 +18,9 @@
 }
 \value{
 \code{summary()}: a \code{summary.opal_config} list with \code{fleets},
-\code{indices} (data frames), \code{n_estimated} (fixed effects), \code{n_random}
+\code{indices}, \code{selectivity} (one row per version with parametric
+selectivity: its slots by name in natural units, estimated ones starred,
+with priors, and the derived quantity such as \code{L95} or \code{peak2}) (data frames), \code{n_estimated} (fixed effects), \code{n_random}
 (random effects), \code{settings} (a data frame of the
 non-default settings), \code{calendar} and \code{length_grid} (text).
 }
