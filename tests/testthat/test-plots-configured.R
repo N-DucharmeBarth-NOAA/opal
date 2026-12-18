@@ -276,17 +276,22 @@ test_that("several models share panels by index name and step (B1)", {
   expect_gt(by_model["B", "TRUE"], 2 * by_model["A", "FALSE"])
 })
 
-test_that("rows that cannot be matched stop with a classed error, never dropped (B1)", {
+test_that("panels are the union of the models' indices, in any order (N2)", {
   a <- plots_model(two_series)
   few <- plots_model(list(ll_cpue = list(years = 2001:2002)))
-  # C has fewer years of one series: it can follow A ...
-  expect_false(anyNA(plot_cpue(list(a, few), labels = c("A", "C"))$data$panel))
-  # ... but A has series and years that C, drawn first, does not.
-  expect_error(plot_cpue(list(few, a), labels = c("C", "A")), class = "opal_plot_series_unmatched")
-  err <- tryCatch(plot_cpue(list(few, a), labels = c("C", "A")), error = identity)
-  expect_match(conditionMessage(err), "Model 'A'")
-  expect_match(conditionMessage(err), "'survey'")
-  # The same index with other years is not: it is drawn where it has values.
+  for (models in list(list(a, few), list(few, a))) {
+    labels <- if (identical(models[[1]], a)) c("A", "C") else c("C", "A")
+    p <- plot_cpue(models, labels = labels, relative = FALSE)
+    expect_false(anyNA(p$data$panel))
+    # Both indices have their four season panels, whatever the order.
+    expect_equal(nlevels(p$data$panel), 8L)
+    # C has only ll_cpue, in 2001-02: no line in the survey panels.
+    c_rows <- p$data[p$data$Model == "C", ]
+    expect_true(all(grepl("^ll_cpue", as.character(c_rows$panel))))
+    expect_equal(range(c_rows$time), c(2001, 2002.75))
+    expect_equal(sum(p$data$Model == "A"), 32L)
+  }
+  # The same index with other years is drawn where it has values.
   later <- plots_model(list(ll_cpue = list(years = 2003:2004)))
   expect_false(anyNA(plot_cpue(list(few, later), labels = c("C", "D"))$data$panel))
 })
@@ -294,18 +299,20 @@ test_that("rows that cannot be matched stop with a classed error, never dropped 
 test_that("a model with differently named quarterly series matches by step only when one series per step (B1)", {
   one <- plots_model(list(ll_cpue = list()))
   quarterly <- plots_model(setNames(lapply(1:4, function(q) list(quarters = q)), paste0("q", 1:4)))
-  p <- plot_cpue(list(one, quarterly), labels = c("one", "quarterly"))
+  p <- suppressMessages(plot_cpue(list(one, quarterly), labels = c("one", "quarterly")))
   expect_false(anyNA(p$data$panel))
   expect_equal(nlevels(p$data$panel), 4L)
   expect_equal(as.numeric(table(p$data$Model)), c(16, 16))
   # Observations coincide after scaling by series means (the data differ by the
   # quarter's own level only through the quarters' own means).
-  expect_equal(plot_cpue(list(one, quarterly), labels = c("one", "quarterly"))$labels$y,
+  expect_equal(suppressMessages(plot_cpue(list(one, quarterly), labels = c("one", "quarterly")))$labels$y,
                "CPUE (relative to series mean)")
-  # With two series in a step on the first model the step alone is ambiguous.
+  # With two series in a month on the first model the month alone is ambiguous:
+  # nothing is mapped, and the quarterly series have their own panels.
   two <- plots_model(two_series)
-  expect_error(plot_cpue(list(two, quarterly), labels = c("two", "quarterly")),
-               class = "opal_plot_series_unmatched")
+  p2 <- expect_silent(plot_cpue(list(two, quarterly), labels = c("two", "quarterly")))
+  expect_equal(nlevels(p2$data$panel), 12L)
+  expect_false(anyNA(p2$data$panel))
 })
 
 test_that("a mix of configured and 0.2.0 models stops with one error (S1)", {
@@ -530,11 +537,13 @@ test_that("models whose years partly overlap are drawn where each has values, in
     month <- round((d$time - floor(d$time)) * 12) + 1
     expect_equal(c(1, 4, 7, 10)[as.integer(sub("^ll_cpue \\| Season ([0-9]).*", "\\1", as.character(d$panel)))], month)
   }
-  # An index that no earlier model has is still an error, naming it.
+  # An index that only one model has gets its own panels, in either order.
   surveyed <- plots_model(two_series["survey"], years = 2003:2006)
-  err <- tryCatch(plot_cpue(list(early, surveyed), labels = c("early", "surveyed")), error = identity)
-  expect_s3_class(err, "opal_plot_series_unmatched")
-  expect_match(conditionMessage(err), "'survey'")
+  for (models in list(list(early, surveyed), list(surveyed, early))) {
+    p <- plot_cpue(models, labels = c("a", "b"))
+    expect_equal(nlevels(p$data$panel), 8L)
+    expect_false(anyNA(p$data$panel))
+  }
   # Different step lengths still stop.
   expect_error(plot_cpue(list(early, plots_model(two_series["ll_cpue"], per_year = 2L)), labels = c("a", "b")),
                class = "opal_plot_dt_mismatch")
@@ -568,4 +577,21 @@ test_that("catch in numbers is labelled with the count unit, and biomass with th
   inputs <- opaka_quickstart_inputs()
   x0 <- opal_obj(inputs$data, inputs$parameters, inputs$map)
   expect_equal(plot_biomass_spawning(x0, relative = FALSE)$labels$y, "Spawning output (model units)")
+})
+
+test_that("a mapped split-year model says so (F1)", {
+  a <- plots_model(list(ll_cpue = list()))
+  # Two surveys that sample different quarters look like one index split by quarter.
+  sa <- plots_model(list(spring = list(quarters = 2), autumn = list(quarters = 4)))
+  expect_message(p <- plot_cpue(list(a, sa), labels = c("A", "SA")), class = "opal_plot_series_mapped")
+  msg <- tryCatch(plot_cpue(list(a, sa), labels = c("A", "SA")), message = function(m) conditionMessage(m))
+  expect_match(msg, "Model 'SA'")
+  expect_match(msg, "'spring' and 'autumn'")
+  expect_match(msg, "'ll_cpue'")
+  expect_equal(unique(sub(" \\|.*", "", as.character(p$data$panel))), "ll_cpue")
+  # A C2-like quarterly model does too.
+  quarterly <- plots_model(setNames(lapply(1:4, function(q) list(quarters = q)), paste0("q", 1:4)))
+  expect_message(plot_cpue(list(a, quarterly), labels = c("A", "Q")), class = "opal_plot_series_mapped")
+  # Models that share an index name map nothing: no message.
+  expect_silent(plot_cpue(list(a, a), labels = c("A", "B")))
 })

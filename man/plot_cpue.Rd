@@ -14,9 +14,12 @@ of \code{opal_obj}s or fits to compare (with \code{labels}).}
 
 \item{labels}{Optional labels for several models, when \code{data} is a list of
 Opal objects. Panels are one for each index and month of the year over the
-union of the models' calendar times, so a model is drawn where it has
-values (partly overlapping years are fine); an index that no earlier model
-has stops with an error, and so do models of different step lengths. The
+union of the models' indices and calendar times, so a model is drawn where
+it has values (partly overlapping years, or an index that only some models
+have, are fine, in any order); models of different step lengths stop with
+an error. A model whose index names all differ and that split the year
+(one index for each quarter, as a 0.2.0 model is imported) is drawn as the
+first model's series by month of the year, with a message. The
 observations are drawn once, from the first model that has them, and
 each model's predicted line has its own colour (mapped by label). The
 default is \code{"Predicted"} for one model.}

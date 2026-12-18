@@ -177,51 +177,40 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
   p + facet_wrap(season ~ fishery, scales = "free_y")
 }
 
-# Stops for rows that cannot be drawn in a panel, naming the model and what is
-# missing; never drops a row silently.
-.opal_plot_unmatched <- function(label, what, rows) {
-  .opal_abort("plot_series_unmatched", sprintf(
-    "Model '%s' has %d observation%s in series that no earlier model has (%s), so they cannot share panels. Put the model with the most series first, or plot the models in separate calls.",
-    label, sum(rows), if (sum(rows) == 1L) "" else "s", .opal_enumerate(unique(what), quote = TRUE)))
-}
-
 # Panels of the models of a configured list: one for each index and month of
-# the year, over the union of the models' calendar times, so each model is
-# drawn where it has values (partly overlapping years are fine). A model's
-# series must be known from an earlier model. The exception is a model whose
-# index names are all different (a 0.2.0 model's quarterly fisheries, as in
-# opal_from_legacy()): its rows take the series of the first model's
-# observations at the same month, or the first model's only series. Models
-# differ in their step lengths only by stopping earlier (plot_cpue()). The
+# the year, over the union of the models' indices and calendar times, so each
+# model is drawn where it has values (partly overlapping years are fine, and a
+# model without an index has no line in that index's panels), in any order.
+# One exception, which says so in a message: a model whose index names all
+# differ from the earlier models' and that split the year between them (one
+# index for each quarter, as opal_from_legacy() writes a 0.2.0 model) is drawn
+# as the first model's series at the same month, or as its only series. The
 # observations drawn are the first model's, then those of later models at
-# times and series no earlier model has.
+# times and series no earlier model has. Models differ in their step lengths
+# only by stopping earlier (plot_cpue()).
 .opal_plot_cpue_panels <- function(frames, labels, year_start_month) {
   first <- frames[[1]]
   known <- unique(first$series)
   seen <- character()
   for (j in seq_along(frames)) {
     f <- frames[[j]]
-    if (j > 1L) {
-      unknown <- !(f$series %in% known)
-      if (any(unknown)) {
-        shared <- intersect(unique(f$series), known)
-        if (length(shared)) .opal_plot_unmatched(labels[j], f$series[unknown], unknown)
-        # No series in common. A model with several series that split the year
-        # between them (one for each quarter, as opal_from_legacy() writes a
-        # 0.2.0 model) takes the first model's series at the same month, or its
-        # only series. A single other series is a different index.
-        pairs <- unique(data.frame(series = f$series, moy = f$month %% 12L))
-        split_year <- length(unique(f$series)) > 1L && !anyDuplicated(pairs$moy) && !anyDuplicated(f$month)
-        if (split_year && length(known) == 1L) {
-          f$series <- known
-        } else if (split_year && !anyDuplicated(first$month) && all(f$month %in% first$month)) {
-          f$series <- first$series[match(f$month, first$month)]
-        } else {
-          .opal_plot_unmatched(labels[j], f$series, rep(TRUE, nrow(f)))
-        }
+    if (j > 1L && !any(f$series %in% known)) {
+      pairs <- unique(data.frame(series = f$series, moy = f$month %% 12L))
+      split_year <- length(unique(f$series)) > 1L && !anyDuplicated(pairs$moy) && !anyDuplicated(f$month)
+      from <- f$series
+      if (split_year && length(known) == 1L) {
+        f$series <- known
+      } else if (split_year && !anyDuplicated(first$month) && all(f$month %in% first$month)) {
+        f$series <- first$series[match(f$month, first$month)]
       }
-      known <- union(known, f$series)
+      if (!identical(from, f$series)) {
+        .opal_inform("plot_series_mapped", sprintf(
+          "Model '%s': series %s are drawn as %s, by month of the year, because they split the year between them. If they are different indices, plot the model in a separate call.",
+          labels[j], .opal_enumerate(unique(from), quote = TRUE),
+          .opal_enumerate(unique(f$series), quote = TRUE)))
+      }
     }
+    known <- union(known, f$series)
     f$key <- paste(f$series, f$month %% 12L)
     f$cell <- paste(f$series, f$month)
     f$is_obs <- !(f$cell %in% seen)
@@ -256,9 +245,12 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' @param object Optional for Opal objects. The AD object created using \code{MakeADFun}.
 #' @param labels Optional labels for several models, when `data` is a list of
 #'   Opal objects. Panels are one for each index and month of the year over the
-#'   union of the models' calendar times, so a model is drawn where it has
-#'   values (partly overlapping years are fine); an index that no earlier model
-#'   has stops with an error, and so do models of different step lengths. The
+#'   union of the models' indices and calendar times, so a model is drawn where
+#'   it has values (partly overlapping years, or an index that only some models
+#'   have, are fine, in any order); models of different step lengths stop with
+#'   an error. A model whose index names all differ and that split the year
+#'   (one index for each quarter, as a 0.2.0 model is imported) is drawn as the
+#'   first model's series by month of the year, with a message. The
 #'   observations are drawn once, from the first model that has them, and
 #'   each model's predicted line has its own colour (mapped by label). The
 #'   default is `"Predicted"` for one model.
@@ -346,13 +338,16 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
   if (is.null(metas[[1]])) {
     # 0.2.0 models: the engine's numbers name the panels, which the first model's
     # observations define.
-    obs <- frames[[1]]
-    for (j in seq_along(frames)[-1L]) {
-      k <- match(frames[[j]]$panel, obs$panel)
-      if (anyNA(k)) .opal_plot_unmatched(labels[j], frames[[j]]$panel[is.na(k)], is.na(k))
-      frames[[j]]$panel_order <- obs$panel_order[k]
-    }
-    frames <- lapply(frames, function(f) { f$is_obs <- f$Model == labels[1]; f })
+    # The panels are the union of the models' panels, in the first model's
+    # order and then each later model's own: a model without a panel has no
+    # line in it.
+    ordered <- unlist(lapply(frames, function(f) unique(f$panel[order(f$panel_order)])))
+    levels_all <- unique(ordered)
+    frames <- lapply(frames, function(f) {
+      f$panel_order <- match(f$panel, levels_all)
+      f$is_obs <- f$Model == labels[1]
+      f
+    })
   } else {
     frames <- .opal_plot_cpue_panels(frames, labels, metas[[1]]$year_start_month)
   }
