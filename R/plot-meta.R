@@ -17,12 +17,20 @@
   indices <- unique(as.character(cfg$data$indices$index))
   recorded <- cfg$legacy$columns$index_order
   if (!is.null(recorded) && all(indices %in% recorded)) indices <- recorded[recorded %in% indices]
-  vm <- cfg$version_map
-  is_q <- vm$quantity == "catchability" & !is.na(vm$target)
-  n_version <- vapply(indices, function(i) {
-    v <- unique(vm$version[is_q & vm$target == i])
-    if (length(v) <= 1L) 1L else length(unique(.opal_version_lookup(cfg, "catchability", i)$version))
-  }, integer(1))
+  # With one catchability version in all, no index can split (the common case,
+  # and the cheap one: the version map is not read).
+  n_version <- rep(1L, length(indices))
+  if (sum(cfg$versions$quantity == "catchability") > 1L) {
+    vm <- cfg$version_map
+    q <- which(vm$quantity == "catchability")
+    target <- vm$target[q]
+    version <- vm$version[q]
+    for (k in seq_along(indices)) {
+      if (length(unique(version[target %in% indices[k]])) > 1L) {
+        n_version[k] <- length(unique(.opal_version_lookup(cfg, "catchability", indices[k])$version))
+      }
+    }
+  }
   seasons <- cfg$data$seasons
   fleets <- as.character(cfg$data$fleets$fleet)
   list(first_year = .opal_setting(cfg, "first_year"), dt = .opal_setting(cfg, "dt"),
