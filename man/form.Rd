@@ -100,6 +100,7 @@ analytic catchability) are kept; \code{opal_setup()} (#243) reports the stage th
 adds them.
 }
 \examples{
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   fleets = data.frame(fleet = c("longline", "purse_seine"),
                       type = "fishery", units = "t"),

@@ -480,7 +480,7 @@ test_that("likelihood components and distributions reserved for later", {
   expect_setup_error(cfg, "stage_catch_likelihood", "catch with error")
   cfg <- opaka()
   j <- which(cfg$likelihood$component == "length_composition")
-  cfg$likelihood$distribution[j] <- "dirichlet_multinomial_saturating"
+  cfg$likelihood$distribution[j] <- "dirichlet_multinomial_linear"
   expect_setup_error(cfg, "stage_distribution", "not scheduled")
   cfg <- opaka()
   extra$component <- "age_composition"

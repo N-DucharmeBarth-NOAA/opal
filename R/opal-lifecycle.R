@@ -453,8 +453,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
              .opal_format_gradient(record$metrics$max_gradient), ")")
     }
   } else {
-    # The deciding gradient: that of the parameters not held at a bound.
-    paste0("check failed (max gradient ",
+    # The deciding gradient: that of the parameters not held at a bound, named
+    # as on the passed line (#338).
+    paste0("check failed (max gradient of the free parameters ",
            .opal_format_gradient(.opal_fit_or(record$metrics$max_gradient_kkt,
                                               record$metrics$max_gradient)),
            "); see the warning")
@@ -823,8 +824,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       # zero) stays in it, so a flat parameter parked at a bound still faces it.
       held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
       active <- held & abs(as.vector(gradient)) > gradient_tolerance
-      # A factorisation that errors (a LAPACK failure in the eigen() fallback)
-      # fails the test and is recorded, so the probe below still runs (#284).
+      # Any error of .opal_hessian_pd() (a failed factorisation, a LAPACK failure
+      # in the eigen() fallback, a non-finite or non-square matrix) fails the
+      # test and is recorded, so the probe below still runs (#284).
       hessian_error <- NULL
       hessian_positive <- function(h) tryCatch(.opal_hessian_pd(h)$positive, error = function(e) {
         hessian_error <<- conditionMessage(e)
@@ -854,6 +856,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       # estimability check that cannot factorise it, may be a faulty BLAS
       # library (#284): probed only then, not when a held parameter's block is
       # left out of a passing check (#288).
+      # An estimability error that is not about high gradients is probed even
+      # when the Hessian test passes: the test factorised the matrix that
+      # check_estimability() could not, which a faulty BLAS explains (#284).
       if (!positive || (inherits(estimability, "error") &&
           !grepl("gradients are high", conditionMessage(estimability), fixed = TRUE))) {
         metrics$blas <- .opal_blas_check()

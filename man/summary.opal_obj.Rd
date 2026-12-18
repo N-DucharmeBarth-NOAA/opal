@@ -18,7 +18,11 @@
 \item{x, object}{An \code{opal_obj} or its summary.}
 }
 \value{
-\code{summary()} returns a compact list; print methods return invisibly.
+\code{summary()} returns a compact list (stage, scientific version,
+number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds}, \code{attempts},
+\code{metadata} and \code{phases}). \code{at_bounds} is a character vector with the names
+of the parameters the current fit check found at a bound (empty when none,
+or when the check is missing or stale). Print methods return invisibly.
 }
 \description{
 Summarise a staged Opal assessment

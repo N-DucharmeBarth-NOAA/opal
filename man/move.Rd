@@ -46,6 +46,7 @@ in another order) changes nothing. Age-specific rates (form
 Movement runs from stage 11b.
 }
 \examples{
+# `year` is the calendar year; timing within it is `month` or `season`.
 dat <- opal_data(
   catch = data.frame(fleet = "longline", year = 2001:2003,
                      value = c(120, 135, 110), units = "t"))

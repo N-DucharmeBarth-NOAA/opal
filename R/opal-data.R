@@ -67,8 +67,16 @@
 #' in any order. Optional columns may be left out; unknown columns are an
 #' error. Every reference between tables is by name.
 #'
-#' **Time.** A row is dated by `year` (the calendar year) plus either `month`
-#' (1-12) or `season`, or neither for annual data. `month` and `season` may
+#' **Time in opal.** `year` is the integer calendar year (2001), never a model
+#' step and never a fractional year (2001.25). Timing within the year is
+#' `month` (1-12) or `season` (a row of the `seasons` table), and `NA` for
+#' annual data. The data hold calendar time only: `opal_config(dt = ,
+#' year_start_month = )` maps it to model steps and fractions of a step, so a
+#' quarterly catch is written with `season = 1:4` (or `month`) and the same
+#' table serves an annual or a quarterly model (`dt = 1` or `dt = 0.25`).
+#'
+#' **Time.** A row is dated by `year` (the calendar year, an integer) plus
+#' either `month` (1-12) or `season`, or neither for annual data. `month` and `season` may
 #' not both be set in one row. Seasons are defined by the `seasons` table;
 #' when a table uses seasons and none is given, `opal_data()` assumes `n`
 #' equal seasons of consecutive months from January, `n` the largest season
@@ -91,22 +99,25 @@
 #' `fleets = NULL`, the fleets are those named in `catch`, then `indices`,
 #' then `compositions`, in order of first appearance.
 #'
-#' **`catch`**: `fleet`, `year`, `month`, `season`, `value` (catch, `>= 0`; a
+#' **`catch`**: `fleet`, `year` (the integer calendar year), `month`, `season`
+#' (within-year timing; `NA` for annual catch), `value` (catch, `>= 0`; a
 #' zero row and a missing row both mean no catch) and `units` (a mass or count
 #' unit, one per fleet; default the fleet's `units`; required, in `catch` or
 #' `fleets`, for every fleet with catch rows).
 #'
 #' **`indices`**: `index` (series name), `fleet` (the fleet that collected the
-#' series, whose selectivity the index uses by default), `year`, `month`,
-#' `season`, `value` (`> 0`), `sd_log` (standard deviation of log(value),
+#' series, whose selectivity the index uses by default), `year` (the integer
+#' calendar year), `month`, `season` (within-year timing; `NA` for an annual
+#' index), `value` (`> 0`), `sd_log` (standard deviation of log(value),
 #' `> 0`) or instead `cv` (converted to `sd_log = sqrt(log(1 + cv^2))`, with
 #' a message), and `units` (a count unit, `"numbers"` by default, or a mass
 #' unit for a biomass index; only the kind matters to the fit, since
 #' catchability absorbs the scale). A series has one fleet and one unit.
 #'
 #' **`compositions`**: length and weight compositions in long form, `fleet`
-#' (fishery or survey), `type` (`"length"` or `"weight"`), `year`, `month`,
-#' `season`, `sex` (reserved: `"female"`, `"male"`, or `NA` for sexes
+#' (fishery or survey), `type` (`"length"` or `"weight"`), `year` (the
+#' integer calendar year), `month`, `season` (within-year timing; `NA` for
+#' annual samples), `sex` (reserved: `"female"`, `"male"`, or `NA` for sexes
 #' combined; the set is fixed until sex partitions arrive), `bin_lower`,
 #' `bin_upper` (bin edges), `count` (count or pseudo-count, `>= 0`) and
 #' optionally `bin_units` (the units of the bin edges, one per sample: a
@@ -147,9 +158,13 @@
 #' @param fleets Fleets table, or `NULL` to list the fleets named in the
 #'   other tables. An `opal_data` object (with no other argument) is checked
 #'   again and returned unchanged, e.g. after editing one of its tables.
-#' @param catch Catch table, or `NULL` for no catch.
-#' @param indices Index table, or `NULL` for no indices.
-#' @param compositions Length and weight composition table, or `NULL`.
+#' @param catch Catch table, or `NULL` for no catch. `year` is the integer
+#'   calendar year; within-year timing is `month` or `season` (`NA` for annual
+#'   catch), never a model step or a fractional year.
+#' @param indices Index table, or `NULL` for no indices. Time columns as in
+#'   `catch`.
+#' @param compositions Length and weight composition table, or `NULL`. Time
+#'   columns as in `catch`.
 #' @param seasons Season-to-month table, needed only when a table uses
 #'   `season`; `NULL` for equal seasons from January.
 #' @param ... Not used; a table that `opal_data()` does not hold (such as
@@ -176,6 +191,14 @@
 #'                  compositions = compositions)
 #' dat
 #' summary(dat)
+#' # Time is calendar time: `year` is the calendar year and `season` (or
+#' # `month`) the timing within it, never 2001.25 or a model step.
+#' quarterly <- data.frame(fleet = "longline", year = rep(2001:2002, each = 4),
+#'                         season = rep(1:4, 2), value = c(30, 28, 35, 27, 33, 31, 30, 29),
+#'                         units = "t")
+#' opal_data(catch = quarterly)
+#' # opal_config() maps calendar time to model steps.
+#' opal_config(opal_data(catch = quarterly), dt = 0.25)$calendar[1:4, ]
 #' @export
 opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
                       compositions = NULL, seasons = NULL, ...) {

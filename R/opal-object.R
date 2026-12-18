@@ -421,6 +421,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
   }
   .opal_validate_named_list(metadata, "metadata")
+  .opal_validate_index_q_length(data, parameters)
   .validate_growth_values(data, parameters)
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
@@ -798,6 +799,9 @@ opal_build <- function(x, silent = TRUE) {
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
   .opal_cache_limit()
+  # A stored object can hold -Inf catch (an earlier version built it): every
+  # path that evaluates the model with the stored data rejects it (#338).
+  .opal_validate_catch_observations(x$data)
   if (!is.null(x$build)) {
     # An object checked in this session (an unfitted start, or a fit attached
     # or verified) is not checked again, even if its runtime has left the
@@ -849,6 +853,19 @@ opal_build <- function(x, silent = TRUE) {
   .opal_cache_record_checked(.opal_obj_runtime_id(x))
   .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
   x
+}
+
+# `parameters$log_cpue_q` has one value per index (a single value is recycled
+# by the likelihood): any other length would end in "Initial objective or
+# gradient is not finite" (#338).
+.opal_validate_index_q_length <- function(data, parameters) {
+  q <- parameters$log_cpue_q
+  n <- data$n_index
+  if (is.null(q) || !is.numeric(n) || length(n) != 1L || is.na(n) || n < 1L ||
+      length(q) %in% c(1L, n)) return(invisible(NULL))
+  .opal_abort("obj_index_q_length", sprintf(
+    "`parameters$log_cpue_q` has length %d but `data$n_index` is %d; give one value per index (or a single value for all).",
+    length(q), as.integer(n)))
 }
 
 #' @rdname opal_build
@@ -907,7 +924,11 @@ opal_report <- function(x) {
 #' Summarise a staged Opal assessment
 #' @param x,object An `opal_obj` or its summary.
 #' @param ... Unused arguments.
-#' @return `summary()` returns a compact list; print methods return invisibly.
+#' @return `summary()` returns a compact list (stage, scientific version,
+#'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`, `attempts`,
+#'   `metadata` and `phases`). `at_bounds` is a character vector with the names
+#'   of the parameters the current fit check found at a bound (empty when none,
+#'   or when the check is missing or stale). Print methods return invisibly.
 #' @export
 summary.opal_obj <- function(object, ...) {
   validate_opal_obj(object)

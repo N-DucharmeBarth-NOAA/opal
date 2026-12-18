@@ -185,7 +185,7 @@ library(opal)
 inputs <- opaka_quickstart_inputs()
 assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map,
                        metadata = list(stock = "Opakapaka"))
-assessment <- opal_fit(assessment)
+assessment <- opal_fit(assessment, newton_steps = 5L)
 summary(assessment)
 plot_cpue(assessment)
 ```

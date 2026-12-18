@@ -18,11 +18,15 @@ opal_data(
 other tables. An \code{opal_data} object (with no other argument) is checked
 again and returned unchanged, e.g. after editing one of its tables.}
 
-\item{catch}{Catch table, or \code{NULL} for no catch.}
+\item{catch}{Catch table, or \code{NULL} for no catch. \code{year} is the integer
+calendar year; within-year timing is \code{month} or \code{season} (\code{NA} for annual
+catch), never a model step or a fractional year.}
 
-\item{indices}{Index table, or \code{NULL} for no indices.}
+\item{indices}{Index table, or \code{NULL} for no indices. Time columns as in
+\code{catch}.}
 
-\item{compositions}{Length and weight composition table, or \code{NULL}.}
+\item{compositions}{Length and weight composition table, or \code{NULL}. Time
+columns as in \code{catch}.}
 
 \item{seasons}{Season-to-month table, needed only when a table uses
 \code{season}; \code{NULL} for equal seasons from January.}
@@ -51,8 +55,15 @@ stored as a \code{data.frame}), one row per observation, with the columns below
 in any order. Optional columns may be left out; unknown columns are an
 error. Every reference between tables is by name.
 
-\strong{Time.} A row is dated by \code{year} (the calendar year) plus either \code{month}
-(1-12) or \code{season}, or neither for annual data. \code{month} and \code{season} may
+\strong{Time in opal.} \code{year} is the integer calendar year (2001), never a model
+step and never a fractional year (2001.25). Timing within the year is
+\code{month} (1-12) or \code{season} (a row of the \code{seasons} table), and \code{NA} for
+annual data. The data hold calendar time only: \code{opal_config(dt = , year_start_month = )} maps it to model steps and fractions of a step, so a
+quarterly catch is written with \code{season = 1:4} (or \code{month}) and the same
+table serves an annual or a quarterly model (\code{dt = 1} or \code{dt = 0.25}).
+
+\strong{Time.} A row is dated by \code{year} (the calendar year, an integer) plus
+either \code{month} (1-12) or \code{season}, or neither for annual data. \code{month} and \code{season} may
 not both be set in one row. Seasons are defined by the \code{seasons} table;
 when a table uses seasons and none is given, \code{opal_data()} assumes \code{n}
 equal seasons of consecutive months from January, \code{n} the largest season
@@ -75,22 +86,25 @@ fleet without catch rows); \code{label} (long description; default the fleet nam
 \code{fleets = NULL}, the fleets are those named in \code{catch}, then \code{indices},
 then \code{compositions}, in order of first appearance.
 
-\strong{\code{catch}}: \code{fleet}, \code{year}, \code{month}, \code{season}, \code{value} (catch, \verb{>= 0}; a
+\strong{\code{catch}}: \code{fleet}, \code{year} (the integer calendar year), \code{month}, \code{season}
+(within-year timing; \code{NA} for annual catch), \code{value} (catch, \verb{>= 0}; a
 zero row and a missing row both mean no catch) and \code{units} (a mass or count
 unit, one per fleet; default the fleet's \code{units}; required, in \code{catch} or
 \code{fleets}, for every fleet with catch rows).
 
 \strong{\code{indices}}: \code{index} (series name), \code{fleet} (the fleet that collected the
-series, whose selectivity the index uses by default), \code{year}, \code{month},
-\code{season}, \code{value} (\verb{> 0}), \code{sd_log} (standard deviation of log(value),
+series, whose selectivity the index uses by default), \code{year} (the integer
+calendar year), \code{month}, \code{season} (within-year timing; \code{NA} for an annual
+index), \code{value} (\verb{> 0}), \code{sd_log} (standard deviation of log(value),
 \verb{> 0}) or instead \code{cv} (converted to \code{sd_log = sqrt(log(1 + cv^2))}, with
 a message), and \code{units} (a count unit, \code{"numbers"} by default, or a mass
 unit for a biomass index; only the kind matters to the fit, since
 catchability absorbs the scale). A series has one fleet and one unit.
 
 \strong{\code{compositions}}: length and weight compositions in long form, \code{fleet}
-(fishery or survey), \code{type} (\code{"length"} or \code{"weight"}), \code{year}, \code{month},
-\code{season}, \code{sex} (reserved: \code{"female"}, \code{"male"}, or \code{NA} for sexes
+(fishery or survey), \code{type} (\code{"length"} or \code{"weight"}), \code{year} (the
+integer calendar year), \code{month}, \code{season} (within-year timing; \code{NA} for
+annual samples), \code{sex} (reserved: \code{"female"}, \code{"male"}, or \code{NA} for sexes
 combined; the set is fixed until sex partitions arrive), \code{bin_lower},
 \code{bin_upper} (bin edges), \code{count} (count or pseudo-count, \verb{>= 0}) and
 optionally \code{bin_units} (the units of the bin edges, one per sample: a
@@ -145,6 +159,14 @@ dat <- opal_data(catch = catch, indices = indices,
                  compositions = compositions)
 dat
 summary(dat)
+# Time is calendar time: `year` is the calendar year and `season` (or
+# `month`) the timing within it, never 2001.25 or a model step.
+quarterly <- data.frame(fleet = "longline", year = rep(2001:2002, each = 4),
+                        season = rep(1:4, 2), value = c(30, 28, 35, 27, 33, 31, 30, 29),
+                        units = "t")
+opal_data(catch = quarterly)
+# opal_config() maps calendar time to model steps.
+opal_config(opal_data(catch = quarterly), dt = 0.25)$calendar[1:4, ]
 }
 \seealso{
 \code{\link[=summary.opal_data]{summary.opal_data()}}, \code{\link[=opal_units]{opal_units()}}

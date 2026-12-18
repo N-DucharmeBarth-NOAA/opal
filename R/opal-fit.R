@@ -136,7 +136,10 @@
   upper <- as.numeric(bounds$upper)
   if (length(lower) != length(opt_par) ||
       length(upper) != length(opt_par)) {
-    stop("Stored bounds do not match `opt$par`.", call. = FALSE)
+    expected <- .opal_expand_parameter_names(names(opt_par))
+    .opal_abort("bounds_layout", sprintf(
+      "Supplied `bounds` have %d lower and %d upper values but the model has %d estimated parameters (%s). Give bounds for exactly these parameters, in this order (see get_bounds()); a random-effect block is not one of them.",
+      length(lower), length(upper), length(opt_par), .opal_enumerate(expected)))
   }
   if (anyNA(lower) || anyNA(upper) || any(lower > upper)) {
     stop("Stored bounds are invalid.", call. = FALSE)
@@ -1467,6 +1470,13 @@ print.opal_mcmc <- function(x, ...) {
 .opal_makeadfun_core_args <- c("func", "parameters", "map", "random", "silent")
 .opal_makeadfun_unsupported_args <- c("intern", "integrate", "profile", "ADreport")
 
+# The formals of `RTMB::MakeADFun()` before `...`: the names that match
+# arguments; anything else goes to `...`.
+.opal_makeadfun_formals <- function() {
+  formal <- names(formals(RTMB::MakeADFun))
+  formal[seq_len(match("...", formal) - 1L)]
+}
+
 # Each supplied name resolved as do.call() resolves it against
 # `RTMB::MakeADFun()`'s formals before `...`: formals matched exactly (by the
 # other supplied names and by the arguments opal injects itself) are taken
@@ -1474,8 +1484,7 @@ print.opal_mcmc <- function(x, ...) {
 # remaining formals by unique abbreviation. Names matching nothing stay as
 # they are (they go to `...`); an ambiguous abbreviation is an error.
 .opal_makeadfun_resolve_names <- function(supplied) {
-  formal <- names(formals(RTMB::MakeADFun))
-  formal <- formal[seq_len(match("...", formal) - 1L)]
+  formal <- .opal_makeadfun_formals()
   open <- setdiff(formal, c(.opal_makeadfun_core_args, supplied))
   vapply(supplied, function(name) {
     if (is.na(name) || !nzchar(name) || name %in% formal) return(name)

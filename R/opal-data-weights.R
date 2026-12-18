@@ -22,7 +22,8 @@
 #' its share, the median input sample size `n` (after `var_adjust` and
 #' `n_cap`), the median effective sample size, and `theta`:
 #' * multinomial: effective n = n;
-#' * Dirichlet-multinomial (concentration `theta` times the predicted
+#' * Dirichlet-multinomial, `"dirichlet_multinomial"`, the saturating form
+#'   (SS3 `CompError 2`; concentration `theta` times the predicted
 #'   proportions): effective n = n (1 + theta) / (n + theta), at most
 #'   `1 + theta`;
 #' * Dirichlet (concentration n x theta x the predicted proportions):

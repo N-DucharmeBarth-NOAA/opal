@@ -952,6 +952,12 @@ benchmark_updated_metadata <- function(previous, run, subset) {
     top$opaka_count_measurement <- run$opaka_count_measurement
   }
   top$measurement_runs <- c(history, list(run))
+  # The CPU models of the runs that make up the baseline (hosted runners mix
+  # AMD and Intel, whose fit counts and timings differ; #321): named once at
+  # the top, whichever run measured which case.
+  cpus <- unique(unlist(lapply(top$measurement_runs, function(r) r$cpu), use.names = FALSE))
+  cpus <- cpus[!is.na(cpus)]
+  if (length(cpus)) top$cpu_models <- cpus
   top
 }
 

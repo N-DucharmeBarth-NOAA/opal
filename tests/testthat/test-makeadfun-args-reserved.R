@@ -135,8 +135,7 @@ test_that("opal_read() names how to recover a file with an unsupported value (#2
   # renames to full names first, so the route still works (Copilot, PR 286).
   write_old(x, list(intern = TRUE, int = NULL), file)
   message <- conditionMessage(expect_error(opal_read(file), "cannot set intern"))
-  expect_match(message, 'names(args) <- c("intern", "integrate"); args[["intern"]] <- NULL;',
-               fixed = TRUE)
+  expect_match(message, 'args <- args[-1L]; names(args) <- c("integrate");', fixed = TRUE)
   code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", message)
   env <- new.env()
   env$file <- file
