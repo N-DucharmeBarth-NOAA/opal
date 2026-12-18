@@ -819,9 +819,11 @@ per fleet) take a `target`, and a target of the wrong kind is
   transform never changes stored values; (2) a prior's density applies on
   the estimation scale of the row's `transform`, with no Jacobian (as
   0.2.0): `"lognormal"` with `"log"`, `"normal"`, `"student"` and
-  `"beta"` with `"none"`; (3) the transform `"logit"` (steepness, shares,
-  proportions; a logit-normal prior in selectivity from #337, beta reserved) is reserved and is
-  `setup_transform` in stage 1a.
+  `"beta"` with `"none"`, and (#337) `"logitnormal"` with `"logit"`; (3) the
+  transform `"logit"` (steepness, shares, proportions; with a beta or
+  logit-normal prior) is enabled by #337 in stage 1a for the double normal's
+  `plateau_fraction`, `start` and `end` (logit-normal prior; beta reserved)
+  and is reserved elsewhere, where it is `setup_transform` in stage 1a.
 * **Phased random effects** (reservation R1 of #281, option 1): a
   `random = TRUE` row whose phase is earlier than the last is free there as
   a penalised fixed effect and integrated out in the last phase. Its
@@ -1284,7 +1286,7 @@ means the same thing whatever the other slots are):
   50% point is `ascending_l50 + descending_offset` and the double normal's
   plateau end is `peak2` above: a bound or prior on an absolute second
   location would depend on an estimated first one. Each is reported next to
-  its name in `summary()` and in the setup message (`L95`, `descending L50`,
+  its name in `summary()` and in the setup message (`L95`, `L50 of the descending limb`,
   `peak2`), derived, never a row.
 * The double normal's plateau is a proportion because the engine places
   `peak2` as a fraction of the room above the peak (`sel_double_normal()`);
@@ -1482,21 +1484,28 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   engine slots.
 * **Engine values that do not invert.** Logit and log slots convert with
   the stable forms `logit(v) = log(v) - log1p(-v)` and `expit = plogis`.
-  The representable range is `|p| <= 15` on logit rows and `p >= -700` on
-  log rows (below it `exp()` underflows to 0). 0.2.0 allows sentinels
-  (`get_priors()` keeps slots `<= -100` as their own prior centre; SS3
-  conversions write `-999`), which fall outside it. One rule for
-  `init_from()` and the adapter: the row's table value is the natural value
-  of the slot clamped to the range (a log slot at `-999` reads as the width
-  of `p = -700`, a logit slot at `-999` as `expit(-15)`), with the message
+  The representable range is `-700 <= p <= 15` on logit rows (a probability
+  near 0 is exact down to `expit(-700)`; one near 1 loses digits, and
+  `expit(p)` rounds to 1 near 37) and `-700 <= p <= 700` on log rows (`exp()`
+  underflows below and overflows above). 0.2.0 allows sentinels
+  (`get_priors()` keeps slots `<= -100` as their own prior centre; the
+  SS3 converter maps SS3's `-999` to `-9`, but a hand-written 0.2.0 list may
+  hold `-999`), which can fall outside the range. One rule for `init_from()`
+  and the adapter: the row's `init`, its bounds and its prior centre are
+  each the natural value of the engine value clamped to the range, together
+  (a log slot at `-999` reads as the width of `p = -700`, a logit slot at
+  `-999` as `expit(-700)`; its prior is centred on that same value, so a
+  sentinel's prior keeps a valid centre and, with value and centre both
+  clamped, its term is the constant it was), with the message
   `config_selectivity_clamped` ("{n} selectivity slots of {versions} lie
   beyond the range their natural unit can express and were set to its
   limit; the legacy record keeps the exact values"). The adapter's legacy
   record restores the engine values for an unedited row, so the import
   stays bit for bit (section 8.4); a row the user edits, or a configuration
   not built from an import, is recomputed from the table, which differs for
-  a clamped slot by at most the limit (3e-7 in probability, a width of 1e-300 cm in place of an engine width of 0).
-  `spec-check.R` shows the errors and the clamp.
+  a clamped slot by at most the limit (a probability of 1e-304 in place of
+  0 or `expit(-999)`; a width of `exp(-700) s` in place of an engine width of
+  0). `spec-check.R` shows the errors, the clamp and the prior term.
 
 #### Edge cases
 
@@ -1606,7 +1615,7 @@ unchanged in the fit object.
 
 1. **Contract bump.** Bump `config_format` only (recommended): the engine and
    fitted `par_sel` are unchanged, so v6 fits stay valid and the
-   configuration converts exactly. Or bump the model contract to v7 as the
+   configuration is rebuilt. Or bump the model contract to v7 as the
    issue says: every stored v6 fit then errors with a refit message.
 2. **Default selectivity priors and their centre.** Recommended for this
    change: keep today's default (SD 2 on the slot, centred on the data-derived
@@ -1628,7 +1637,7 @@ unchanged in the fit object.
    factor 1.177 smaller (fleet 4 of the bundled fit: 20.9 vs 17.7 cm
    ascending, 7.1 vs 6.1 cm descending).
 5. **Second logistic slot and derived values.** Recommended: `l95_minus_l50`
-   (a width, independent of `l50`), with `L95`, `peak2` and `descending L50`
+   (a width, independent of `l50`), with `L95`, `peak2` and the 50% point of the descending Richards limb (`ascending_l50 + descending_offset`)
    reported, not stored. Alternative: `l95` absolute (readable, but its
    bounds and prior then depend on `l50`, so the objective identity of a
    bound change is lost).
@@ -2326,7 +2335,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' is estimated on the {expected} scale in this version; transform '{value}' is not available." |
 | `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1) | "Selectivity '{slot}' of '{version}' is {value} {unit}; it must be {requirement}." |
 | `setup_selectivity_plateau` | M | a double normal `peak` at or above `0.99 xmax - bin width` | "peak of '{version}' is {value} {unit}, at or above {limit} {unit}: plateau_fraction has no plateau meaning there; peak2 is {peak2} {unit}." |
-| `config_selectivity_clamped` | M | `init_from()` or the adapter met slots beyond the range their natural unit can express (logit rows `\|p\| > 15`, log rows `p < -700`, e.g. the sentinels `<= -100`) | "{n} selectivity slots of {versions} lie beyond the range their natural unit can express and were set to its limit; the legacy record keeps the exact values." |
+| `config_selectivity_clamped` | M | `init_from()` or the adapter met slots beyond the range their natural unit can express (logit rows `p < -700` or `p > 15`, log rows `\|p\| > 700`, e.g. a sentinel of `-999`) | "{n} selectivity slots of {versions} lie beyond the range their natural unit can express and were set to its limit; the legacy record keeps the exact values." |
 | `setup_selectivity_outside_grid` | M | `l50`, `peak` or `ascending_l50` outside the model grid | "{slot} of '{version}' is {value} {unit}, outside the model grid ({lo}-{hi} {unit}); the curve is monotone over the grid." |
 | `setup_selectivity_grid` | E | a double normal version whose grid is not equally spaced | "Selectivity version '{version}' (double normal) needs equally spaced {length bins / ages}; the grid has widths {min}-{max} {unit}. Use a logistic or double Richards form, or an equally spaced grid." |
 | `setup_config_format` (selectivity) | E | `config_format` 1 with selectivity rows | "This configuration stores selectivity in engine slots (format 1); rebuild it with this version of opal (opal_config(), or init_from() a fit)." |
