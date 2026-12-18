@@ -1181,8 +1181,12 @@ test_that("setup_selectivity_no_grid and setup_selectivity_grid", {
   # age classes (the grid is read by the check; a configuration with one
   # length bin fails the row-count checks first).
   testthat::with_mocked_bindings(
-    expect_setup_error(cfg, "setup_selectivity_no_grid",
-                       "needs at least two model length bins to convert natural units"),
+    {
+      e0 <- expect_setup_error(cfg, "setup_selectivity_no_grid",
+                               "Selectivity versions 'fleet_1', 'fleet_2' and 'fleet_3' need at least two model length bins to convert natural units")
+      # One problem for the quantity, not one per version.
+      expect_identical(sum(e0$problems$id == "setup_selectivity_no_grid"), 1L)
+    },
     .opal_sel_grids = function(cfg) list(selectivity_length = NULL, selectivity_age = NULL))
   # One model length bin: the row-count check reports it once, for all versions.
   one <- cfg
@@ -1226,22 +1230,33 @@ test_that("setup converts selectivity rows and the engine bounds are recognised"
   expect_setup_error(bad, "setup_prior", "reserved for selectivity")
 })
 
-test_that("a configuration in natural units has the objective of the engine configuration", {
-  skip_on_cran()
-  for (model in c("opakapaka", "io_yft", "opal_baseline")) {
+# opakapaka in the default tier; io_yft and opal_baseline (about a minute more) are extended.
+natural_objective_identity <- function(models) {
+  for (model in models) {
     cfg <- setup_legacy_config(model)
     src <- setup_legacy_sources()[[model]]
     recomputed <- cfg
     recomputed$legacy <- NULL
     obj_record <- suppressWarnings(opal_rtmb(opal_obj(setup_quiet(cfg))))
-    obj_natural <- suppressWarnings(opal_rtmb(opal_obj(setup_quiet(recomputed))))
+    s_natural <- setup_quiet(recomputed)
+    obj_natural <- suppressWarnings(opal_rtmb(opal_obj(s_natural)))
     # Each at its own start: recomputing from the tables lists the parameters in
     # the adapter's order, so the vectors differ in layout, not in value.
     expect_equal(obj_natural$fn(obj_natural$par), obj_record$fn(obj_record$par),
                  tolerance = 1e-13)
-    expect_equal(setup_quiet(recomputed)$inputs$parameters$par_sel, src$parameters$par_sel,
-                 tolerance = 1e-13)
+    expect_equal(s_natural$inputs$parameters$par_sel, src$parameters$par_sel, tolerance = 1e-13)
   }
+}
+
+test_that("a configuration in natural units has the objective of the engine configuration", {
+  skip_on_cran()
+  natural_objective_identity("opakapaka")
+})
+
+test_that("natural-unit objective identity on io_yft and opal_baseline (extended)", {
+  skip_on_cran()
+  skip_unless_extended()
+  natural_objective_identity(c("io_yft", "opal_baseline"))
 })
 
 # Review fixes of #337 step (b) ------------------------------------------------------------
@@ -1307,4 +1322,47 @@ test_that("age selectivity converts on the grid in years (S7)", {
   f <- match("fishing_ll_1", cfg$data$fleets$fleet)
   expect_equal(out$inputs$parameters$par_sel[f, 1], (3 - mean(years)) / stats::sd(years),
                tolerance = 1e-12)
+})
+
+# Round-2 review fixes ------------------------------------------------------------------------
+
+test_that("the default priors on a fresh double normal are 0.2.0's normal(., 2) on every engine slot", {
+  cfg <- setup_small_config(opal_data(
+    catch = data.frame(fleet = "ll", year = 2001:2010, value = 100, units = "t"),
+    compositions = data.frame(fleet = "ll", type = "length", year = 2002,
+                              bin_lower = c(50, 60, 70), bin_upper = c(60, 70, 80),
+                              count = c(5, 12, 4))))
+  cfg <- suppressMessages(form(cfg, "selectivity_length", "ll", "double_normal"))
+  p <- cfg$parameters[cfg$parameters$parameter == "selectivity", ]
+  ctx <- .opal_sel_context(cfg, p)
+  engine <- .opal_sel_priors_to_engine(p, ctx)
+  expect_equal(engine$par2, rep(2, 6))
+  expect_identical(p$prior_par2[3:4], c(1, 1))   # the double normal's widths: SD 1 of the log
+})
+
+test_that("a double normal whose plateau ends at the top of the grid is a value error", {
+  cfg <- opaka()
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  # peak above the plateau limit, plateau_fraction chosen so that peak2 is the top midpoint.
+  peak <- grid$xmax - 0.5 * grid$bw
+  room <- 0.99 * grid$xmax - peak - grid$bw
+  pf <- (grid$xmax - peak - grid$bw) / room
+  edge <- sel_set(cfg, "fleet_3", "peak", init = peak)
+  edge <- sel_set(edge, "fleet_3", "plateau_fraction", init = pf)
+  expect_setup_error(edge, "setup_selectivity_value", "Selectivity 'peak2' of 'fleet_3'")
+})
+
+test_that("the Richards descending offset past the span says the curve is still rising", {
+  cfg <- opaka()
+  grid <- .opal_sel_grid(cfg, "selectivity_length")
+  cfg <- suppressMessages(form(cfg, "selectivity_length", "fleet_1", "double_richards"))
+  cfg$parameters$origin[1] <- "user"
+  long <- sel_set(cfg, "fleet_1", "descending_offset", init = 2 * grid$span, estimate = TRUE)
+  expect_setup_message(long, "setup_selectivity_implausible_width", "still rising")
+})
+
+test_that("setup_transform on a selectivity row names the slot and the version (N1)", {
+  cfg <- opaka()
+  wrong <- sel_set(cfg, "fleet_1", "l95_minus_l50", transform = "none")
+  expect_setup_error(wrong, "setup_transform", "(slot 'l95_minus_l50' of version 'fleet_1')")
 })

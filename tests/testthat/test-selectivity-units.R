@@ -190,3 +190,29 @@ test_that("opal_estimates() gives one row per element and checks the configurati
   io <- setup_legacy_config("io_yft")
   expect_error(.opal_estimates_table(io, par, se, fit), class = "opal_estimates_config")
 })
+
+test_that("opal_estimates() checks the length bins and ages of the configuration (S2, N5)", {
+  skip_on_cran()
+  fit <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  quick <- opaka_quickstart_inputs()
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
+  par <- fit$fit$opt$par
+  par <- stats::setNames(unname(par[names(par) == "par_sel"]), paste0("par_sel[", 1:5, "]"))
+  se <- stats::setNames(rep(1, 5), names(par))
+  # Only the length bins differ: the same fleets and forms.
+  other <- cfg
+  other$settings$value[[which(other$settings$setting == "length_bin_start")]] <-
+    .opal_setting(cfg, "length_bin_start") + 1
+  expect_error(.opal_estimates_table(other, par, se, fit), class = "opal_estimates_config",
+               regexp = "length bins")
+})
+
+test_that("summary() of a format-1 configuration does not label engine slots as natural units (N2)", {
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(opaka_quickstart_inputs()$data, list(first_year = 1949, dt = 1),
+                     opaka_quickstart_inputs()$parameters, opaka_quickstart_inputs()$map)))
+  cfg$settings$value[[which(cfg$settings$setting == "config_format")]] <- 1L
+  expect_identical(nrow(summary(cfg)$selectivity), 0L)
+})

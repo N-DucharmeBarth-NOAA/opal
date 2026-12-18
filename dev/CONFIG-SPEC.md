@@ -1539,7 +1539,7 @@ cm by 5, `mu` 107.5, `s` 57.01 cm):
   1e-15 relative on every slot of every form on the IO yellowfin grid, a
   2 cm grid, a non-uniform length grid (logistic and double Richards) and
   age grids with `dt` 0.25 and 0.5; on logit slots the error grows with
-  `|p|` (5e-14 at the engine bound 7, 2e-10 at 15; the limit is the representation of a probability near 1, which the stable forms do not remove). Objectives of the
+  `|p|` (about 1e-16 / (1 - v) in the probability `v`: 2e-14 at p = 5, 3e-13 at 8, 1e-12 at 10, 2e-10 at 15, so a slot written back by `init_from()` is within 1e-13 only below about 8; 5e-14 at the engine bound 7; the limit is the representation of a probability near 1, which the stable forms do not remove). Objectives of the
   bundled 0.2.0 fits (io_yft, opaka) are reproduced bit for bit through
   the legacy record (section 8.4: the record restores the lists), and by a
   configuration written in natural units to rounding of the slot

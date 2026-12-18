@@ -139,9 +139,12 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
       fail("the length bins differ")
     }
   }
-  if (any(ctx$sel_quantity == "selectivity_age") &&
-      !identical(as.integer(ctx$n_age), as.integer(data$n_age))) {
-    fail("the number of age classes differs")
+  if (any(ctx$sel_quantity == "selectivity_age")) {
+    ages <- ctx$min_age + seq_len(ctx$n_age) - 1
+    if (!identical(as.integer(ctx$n_age), as.integer(data$n_age)) ||
+        (!is.null(data$age_a) && !isTRUE(all.equal(as.numeric(data$age_a), as.numeric(ages))))) {
+      fail("the age classes differ (the fit does not record dt, so check it yourself)")
+    }
   }
   invisible(NULL)
 }
@@ -155,6 +158,14 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
     grid <- ctx$sel_grids[[ctx$sel_quantity[f]]]
     if (is.null(grid)) next
     v <- stats::setNames(e$estimate, e$slot)
+    # A slot that is not estimated keeps the configuration's value.
+    q <- ctx$sel_quantity[f]
+    tab <- .opal_selectivity_slots[[ctx$sel_form[f]]]
+    cp <- cfg$parameters
+    cp <- cp[cp$parameter == "selectivity" & cp$quantity == q & cp$version == version, ,
+             drop = FALSE]
+    fixed <- setdiff(tab$slot, e$slot)
+    v[fixed] <- cp$init[match(match(fixed, tab$slot), cp$index)]
     flag <- function(slot, text, never95 = FALSE) {
       if (!(slot %in% e$slot)) return()
       .opal_inform("setup_selectivity_implausible_width", sprintf(
@@ -164,7 +175,7 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
           "the curve is nearly flat over the grid"))
     }
     form <- ctx$sel_form[f]
-    if (form == "logistic" && all(c("l50", "l95_minus_l50") %in% e$slot) &&
+    if (form == "logistic" && "l95_minus_l50" %in% e$slot &&
         v[["l50"]] + v[["l95_minus_l50"]] > grid$xmax) {
       flag("l95_minus_l50", sprintf("L95 of %s %s lies above the largest grid value, %s %s",
                                     format(signif(v[["l50"]] + v[["l95_minus_l50"]], 6)),
@@ -180,7 +191,7 @@ opal_estimates <- function(fit, cfg, sdreport = NULL) {
       }
     }
     if (form == "double_richards") {
-      if (all(c("ascending_l50", "ascending_l95_minus_l50") %in% e$slot) &&
+      if ("ascending_l95_minus_l50" %in% e$slot &&
           v[["ascending_l50"]] + v[["ascending_l95_minus_l50"]] > grid$xmax) {
         flag("ascending_l95_minus_l50", sprintf(
           "L95 of %s %s lies above the largest grid value, %s %s",

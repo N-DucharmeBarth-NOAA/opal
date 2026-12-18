@@ -648,12 +648,7 @@ print.opal_setup <- function(x, ...) {
   }
   for (q in unique(no_grid)) {
     versions <- v$version[v$quantity == q & v$form %in% names(.opal_selectivity_slots)]
-    issue("setup_selectivity_no_grid", sprintf(
-      "Selectivity %s %s %s %s to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = ).",
-      if (length(unique(versions)) == 1L) "version" else "versions",
-      .opal_enumerate(versions, quote = TRUE, max = 6L),
-      if (length(unique(versions)) == 1L) "needs" else "need",
-      if (q == "selectivity_age") "the age classes" else "at least two model length bins"))
+    issue("setup_selectivity_no_grid", .opal_sel_no_grid_text(q, versions))
   }
 }
 
@@ -929,8 +924,11 @@ print.opal_setup <- function(x, ...) {
                                                     conjunction = "or")))
     } else if (tr != spec$transform) {
       issue("setup_transform", sprintf(
-        "Parameter '%s' is estimated on the %s scale in this version; transform '%s' is not available%s.",
-        pt$parameter[i], if (spec$transform == "none") "natural" else spec$transform, tr,
+        "Parameter '%s'%s is estimated on the %s scale in this version; transform '%s' is not available%s.",
+        pt$parameter[i],
+        if (is_sel[i] && !is.na(sel_ctx$slot[sel_row[i]])) sprintf(
+          " (slot '%s' of version '%s')", sel_ctx$slot[sel_row[i]], pt$version[i]) else "",
+        if (spec$transform == "none") "natural" else spec$transform, tr,
         if (tr %in% .opal_reserved_transforms) " (reserved for a later stage)" else ""))
     }
     for (column in c("estimate", "random")) {

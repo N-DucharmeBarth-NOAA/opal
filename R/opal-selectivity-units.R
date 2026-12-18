@@ -260,6 +260,17 @@
   if (identical(quantity, "selectivity_age")) "yr" else .opal_setting(cfg, "length_units") %||% "cm"
 }
 
+# The message of setup_selectivity_no_grid (one per quantity).
+.opal_sel_no_grid_text <- function(quantity, versions) {
+  versions <- unique(versions)
+  sprintf(
+    "Selectivity %s %s %s %s to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = ).",
+    if (length(versions) == 1L) "version" else "versions",
+    .opal_enumerate(versions, quote = TRUE, max = 6L),
+    if (length(versions) == 1L) "needs" else "need",
+    if (quantity == "selectivity_age") "the age classes" else "at least two model length bins")
+}
+
 # The version-level checks of the selectivity rows: no grid, a double
 # normal on an unequal grid, a double normal peak or plateau near the grid
 # edge, a location outside the grid, a width the grid cannot inform.
@@ -270,6 +281,7 @@
   if (!nrow(rows)) return(invisible(NULL))
   grids <- .opal_sel_grids(cfg)
   keys <- unique(rows[c("quantity", "version")])
+  no_grid <- list()
   for (k in seq_len(nrow(keys))) {
     q <- keys$quantity[k]
     version <- keys$version[k]
@@ -279,10 +291,7 @@
     r <- rows[rows$quantity == q & rows$version == version, , drop = FALSE]
     grid <- grids[[q]]
     if (is.null(grid)) {
-      issue("setup_selectivity_no_grid", sprintf(
-        "Selectivity version '%s' needs %s to convert natural units; give them with %s.",
-        version, if (q == "selectivity_age") "the age classes" else "at least two model length bins",
-        "opal_config(length_bins = ) or biology(n_age = )"))
+      no_grid[[q]] <- c(no_grid[[q]], version)
       next
     }
     ord <- match(seq_len(6L), r$index)
@@ -374,6 +383,8 @@
       }
     }
   }
+  # No grid: one problem per quantity, naming its versions.
+  for (q in names(no_grid)) issue("setup_selectivity_no_grid", .opal_sel_no_grid_text(q, no_grid[[q]]))
   invisible(NULL)
 }
 
@@ -389,6 +400,8 @@
   v <- cfg$versions
   vm <- cfg$version_map
   rows <- p[p$parameter == "selectivity", , drop = FALSE]
+  # A configuration of format 1 holds engine slots, not natural values.
+  if (isTRUE(.opal_setting(cfg, "config_format") < 2L)) rows <- rows[0, , drop = FALSE]
   if (!nrow(rows)) return(.opal_data_frame(list(version = character(), quantity = character(),
                                                 form = character(), fleets = character(),
                                                 slots = character(), derived = character()), 0L))
@@ -415,7 +428,7 @@
                                     fmt(r$prior_par2[j]), u),
         lognormal = sprintf(" [lognormal %s x/ %s]", fmt(r$prior_par1[j]),
                             fmt(exp(r$prior_par2[j]))),
-        logitnormal = sprintf(" [logitnormal %s +- %s]", fmt(r$prior_par1[j]),
+        logitnormal = sprintf(" [logitnormal %s +- %s (logit)]", fmt(r$prior_par1[j]),
                               fmt(r$prior_par2[j])),
         sprintf(" [%s %s, %s]", r$prior[j], fmt(r$prior_par1[j]), fmt(r$prior_par2[j])))
       sprintf("%s %s%s%s%s", names[j], fmt(r$init[j]), u, if (isTRUE(r$estimate[j])) "*" else "",
