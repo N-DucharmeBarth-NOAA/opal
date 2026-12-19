@@ -1,4 +1,4 @@
-test_that("opal_fit's attach starts its inner optimisations from the fitted modes", {
+test_that("the attach starts from the configured random effects and retries from the given modes only after an error", {
   inputs <- opaka_inputs()
   parameters <- inputs$parameters
   parameters$rdev_y[] <- 0
@@ -25,17 +25,19 @@ test_that("opal_fit's attach starts its inner optimisations from the fitted mode
   )
   expect_message(
     expect_error(opal:::.opal_attach_fit(x, opt, check = FALSE,
-                                         random_start = modes), "mock"),
-    "retrying from the fitted random effects")
+                                         random_start = modes),
+                 "failed from the configured random effects.*again from the fitted"),
+    "Retrying from the fitted random effects")
   expect_length(starts, 2L)
   expect_equal(starts[[1]], rep(0, length(random)))
   expect_equal(starts[[2]], modes)
-  # no retry without a start (the public function), and no retry of a length error
+  # no retry without a start (the public function); a wrong-length start errors
+  # from the retry, after the first attempt failed
   starts <- list()
   expect_error(opal_attach_fit(x, opt, check = FALSE), "mock")
   expect_length(starts, 1L)
-  expect_error(opal:::.opal_attach_fit(x, opt, check = FALSE,
-                                       random_start = modes[-1]), "length")
+  expect_error(suppressMessages(opal:::.opal_attach_fit(
+    x, opt, check = FALSE, random_start = modes[-1])), "length")
 })
 
 test_that("a successful attach does not depend on the start offered for a retry", {
@@ -54,4 +56,37 @@ test_that("a successful attach does not depend on the start offered for a retry"
     x, opt, check = FALSE,
     random_start = rep(5, length(object$env$random))))
   expect_identical(offered$fit$last_par_best, plain$fit$last_par_best)
+})
+
+test_that("opal_fit() retries a failed final attach from the fitted modes and records it", {
+  x <- small_opal_object(TRUE)
+  plain <- suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L))
+  expect_null(plain$fit$diagnostics$optimisation$attach)
+
+  original <- opal::opal_fit
+  calls <- list()
+  testthat::local_mocked_bindings(
+    opal_fit = function(...) {
+      args <- list(...)
+      if (is.null(args$obj)) return(original(...))   # the outer, object-level call
+      calls[[length(calls) + 1L]] <<- unname(args$obj$env$last.par.best[args$obj$env$random])
+      if (length(calls) == 1L) stop("first attach fails (mock)")
+      original(...)
+    },
+    .package = "opal"
+  )
+  expect_message(
+    retried <- suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L)),
+    "Retrying from the fitted random effects")
+  expect_length(calls, 2L)
+  expect_equal(calls[[1]], rep(0, length(calls[[1]])))
+  # the retry starts from the optimised runtime's modes, not from zero
+  expect_true(any(calls[[2]] != 0))
+  plain_modes <- unname(plain$fit$last_par_best[names(plain$fit$last_par_best) == "rdev_y"])
+  expect_lt(max(abs(unname(calls[[2]]) - plain_modes)), 1e-6)
+  expect_identical(retried$fit$opt, plain$fit$opt)
+  # path-dependent after a retry, but only in the last digits
+  expect_lt(max(abs(retried$fit$last_par_best - plain$fit$last_par_best)), 1e-6)
+  expect_identical(retried$fit$diagnostics$optimisation$attach,
+                   list(retried = TRUE, error = "first attach fails (mock)"))
 })

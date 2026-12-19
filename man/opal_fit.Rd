@@ -140,7 +140,12 @@ Without \code{start}, the first pass starts from the object's starting values
 (or, for a fitted object, its stored optimum), as before. With random
 effects, a fit of an already-fitted object starts each inner (Laplace)
 optimisation from the configured random effects, as a first fit does, not
-from those of the stored fit. With \code{phases}, the phases before the last
+from those of the stored fit. If the final attach from there errors, it is
+retried once from the random effects found by the optimisation, with a
+message; the retry is recorded in
+\code{assessment$fit$diagnostics$optimisation$attach} (\code{retried}, \code{error}), and
+\code{last_par_best} of such a fit can differ from a first attach's in about the
+ninth digit. With \code{phases}, the phases before the last
 still hold the random effects at the stored fit's values (see below).
 
 The optimisation record \code{assessment$fit$diagnostics$optimisation} holds

@@ -43,7 +43,9 @@ On an object that is already fitted and has random effects, the point is
 evaluated with the inner (Laplace) optimisation starting from the
 configured random effects, as for an unfitted object, not from the stored
 fit's; reattaching a stored optimum can therefore change its
-\code{last_par_best} in the last digits.
+\code{last_par_best} in the last digits. A fit that \code{\link[=opal_fit]{opal_fit()}} attached
+through its retry from the fitted random effects (see there) may not
+re-attach from the configured random effects.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
