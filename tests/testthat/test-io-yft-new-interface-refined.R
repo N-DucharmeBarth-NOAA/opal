@@ -44,8 +44,8 @@ test_that("the article's overlays of the first model, the refined model and C2 d
                               cache$part1$dirichlet_multinomial$opt, check = FALSE)
   env$fit_r <- opal_attach_fit(opal_obj(opal_setup_quiet(io_yft_refined_config())),
                                cache$refined$opt, check = FALSE)
-  # The article's own chunks: C2 through opal_from_legacy(), then the three plots.
-  suppressWarnings(suppressMessages(io_yft_eval_chunks("r-plot", env)))
+  # The article's own chunks: C2 through opal_from_legacy() and the model list (chunk r-cpue, which also draws the CPUE overlay).
+  suppressWarnings(suppressMessages(io_yft_eval_chunks("r-cpue", env)))
   expect_equal(opal_report(env$c2)$B0, 4095647, tolerance = 1e-6)
   p_bio <- suppressWarnings(plot_biomass_spawning(env$models, labels = env$labels, colours = env$colours))
   expect_equal(range(p_bio$data$year), c(1952, 2016))

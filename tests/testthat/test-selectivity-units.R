@@ -493,7 +493,6 @@ test_that("opal_estimates(fit) without cfg reads versions, forms and grids from 
 })
 
 test_that("a fit without the record gives engine names, not an error", {
-  skip_on_cran()
   old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                                 package = "opal")))
   expect_null(old$configuration$setup$sel_versions)
@@ -509,6 +508,9 @@ test_that("summary() names parameters at bounds by slot with natural values", {
   expect_match(named[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
   expect_identical(named[2], "log_B0")
   expect_identical(.opal_sel_labels(z$fit)[["par_sel[3]"]], "fleet_3:peak")
+})
+
+test_that("a fit without the record keeps the engine names at bounds", {
   old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                                 package = "opal")))
   expect_identical(.opal_sel_label_bounds(old, "par_sel[3]"), "par_sel[3]")

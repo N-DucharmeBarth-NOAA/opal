@@ -440,8 +440,8 @@ AGE-SF is fitted in two steps: first without the size compositions (AGE),
 from SS3's solution, then with them, from AGE's estimates. Fitting takes
 several minutes, so the article uses the stored fit, made from exactly
 these inputs. `data-raw/generate-io-yft-fits.R` fits it from several
-starts, because the likelihood has more than one minimum (see the section
-on multiple minima, @sec-minima), polishes the optimum with Newton steps and runs
+starts, because the likelihood has more than one minimum (described in the section
+on multiple minima below), polishes the optimum with Newton steps and runs
 `opal_check()` with a gradient tolerance of 1e-4.
 
 ```{r}
@@ -891,9 +891,10 @@ which minimum AGE reaches.
 
 # Stock status
 
-The fits to the data above are the diagnostics of the model; the stock
-status it gives, and how it compares with SS3 and the simulated truth,
-follows.
+The fits to the data above are the diagnostics of the model. The bridge and
+the minima have already shown B0 and depletion by fit; this section gives the
+stored fit's stock status over time, and compares it with SS3 and the
+simulated truth.
 
 ```{r}
 #| label: trajectories

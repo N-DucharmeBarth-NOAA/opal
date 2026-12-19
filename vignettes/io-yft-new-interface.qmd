@@ -440,19 +440,10 @@ fit_r <- opal_attach_fit(opal_obj(setup_r), cache$refined$opt)
 opal_check(fit_r)
 ```
 
-The refined model has the 310 free parameters of C2. Its likelihood terms,
-`B0` and depletion are comparable with C2's (the objectives are not, because
-the priors differ):
-
-```{r}
-#| label: r-compare
-cache$refined$comparison
-```
-
 C2 is rebuilt here from its stored parameters and the 0.2.0 data, `io_yft_data`,
 as a configuration of the same calendar (`opal_from_legacy()`), with no fit: its
-`B0` is the one in the table. One call overlays the three models, and the fits
-to the data come first. Each model is a coloured line named in the legend; the
+`B0` is the one in the table below. One call overlays the three models, and
+the fits to the data come first. Each model is a coloured line named in the legend; the
 `colours` vector gives it one colour in every plot, even when a plot shows only
 some of the models. The CPUE of the three models, on the observations of the
 first (grey):
@@ -481,6 +472,15 @@ refined model and C2 show as two lines. The recruitment of the three models:
 ```{r}
 #| label: r-recruitment
 plot_recruitment(models, labels = labels, colours = colours)
+```
+
+The refined model has the 310 free parameters of C2. After the fits to the
+data, its likelihood terms, `B0` and depletion are comparable with C2's (the
+objectives are not, because the priors differ):
+
+```{r}
+#| label: r-compare
+cache$refined$comparison
 ```
 
 The two are close but not the same model, deliberately:
