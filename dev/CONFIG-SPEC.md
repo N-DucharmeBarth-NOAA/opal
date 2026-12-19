@@ -993,7 +993,7 @@ lambdas in `parameters`).
 | `distribution` | chr | | yes | index `"lognormal"`; compositions `"dirichlet_multinomial"` (default preset, #246) or `"multinomial"` (legacy preset) | Section 7.1 |
 | `var_adjust` | dbl | | yes | 1 | Compositions: effective n = min(n, `n_cap`) / `var_adjust` |
 | `n_cap` | dbl | | yes | NA | Cap on n before `var_adjust` |
-| `add_to_comp` | dbl | | yes | `1e-8` | Robustifying constant. Stage 1a engine (0.2.0): added to the predicted catch at length or weight in number units, before normalising (`R/likelihoods.R`), not to proportions, so its effect depends on the catch units (legacy individuals vs thousands from `opal_setup()`); the fix is planned for stage 1b (#352) |
+| `add_to_comp` | dbl | | yes | `1e-8` | Robustifying constant. Stage 1a engine (0.2.0): added to the predicted catch at length or weight in number units, before normalising (`R/likelihoods.R`), not to proportions, so its effect depends on the model's number unit (`count_units`: legacy individuals vs thousands from `opal_setup()`); the fix is planned for stage 1b (#352). On the observed side the constant is added to the observed proportions in the data preparation (`R/composition-schemes.R`), which is unit-free |
 | `min_size`, `max_size` | dbl | | yes | grid ends | Lower edges of the first and last model bins kept; observed counts outside them are pooled into those end bins |
 | `tails` | chr | | yes | `"accumulate"` | Predicted proportions outside `min_size`/`max_size`: `"accumulate"` adds them to the end bins, `"truncate"` drops them (observations are pooled either way) |
 | `form` | chr | | yes | `"auto"` | Fishery compositions: `"auto"` (catch-weighted when several pulses or continuous F, else snapshot), `"snapshot"`, `"catch_weighted"` |

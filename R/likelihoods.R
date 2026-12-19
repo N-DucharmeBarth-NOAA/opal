@@ -129,7 +129,7 @@ get_cpue_like <- function(cpue_data, parameters, number_ysa, sel_fya, weight_fya
 #' @param lf_addtocomp small non-negative numeric constant added to the
 #'   predicted catch in number units (not to proportions) before the
 #'   prediction is normalised, to robustify zero bins. Its effect therefore
-#'   depends on the catch units (individuals in 0.2.0 models, thousands from
+#'   depends on the model's number unit (`count_units`: individuals in 0.2.0 models, thousands from
 #'   [opal_setup()]); the correction is planned for stage 1b (#352).
 #'   Default \code{1e-08}.
 #' @param lf_rebin_s optional list of prediction-only rebinning matrices, each
@@ -283,7 +283,7 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
 #' @param wf_addtocomp small non-negative numeric constant added to the
 #'   predicted catch in number units (not to proportions) before the
 #'   prediction is normalised, to robustify zero bins. Its effect therefore
-#'   depends on the catch units (individuals in 0.2.0 models, thousands from
+#'   depends on the model's number unit (`count_units`: individuals in 0.2.0 models, thousands from
 #'   [opal_setup()]); the correction is planned for stage 1b (#352).
 #'   Default \code{1e-08}.
 #' @param wf_rebin_s optional list of prediction-only rebinning matrices, each
