@@ -703,11 +703,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     # the start has been changed since (opal_update(parameters = ), a profile).
     init <- tables$b0_init
     if (!is.null(init) && !(is.finite(init) && abs(b0 - init) <= 1e-6 * abs(init))) origin <- NULL
+    # The origin is the parameters row's record, not a property of the value:
+    # a direct edit of the table's `init` leaves it as it was.
+    row <- function(text) sprintf(" (its parameters row has origin \"%s\": %s)", origin, text)
     what <- if (is.null(origin) || is.na(origin)) "" else switch(origin,
-      data = " (derived from the data by opal's default)",
-      default = " (opal's default)",
-      preset = " (the preset's value, e.g. the 0.2.0 parameters of an import)",
-      user = " (set with parameter_values() or priors())",
+      data = row("the data-derived default unless the row was edited"),
+      default = row("opal's default unless the row was edited"),
+      preset = row("the preset's value, e.g. the 0.2.0 parameters of an import, unless the row was edited"),
+      user = row("set with parameter_values() or priors()"),
       sprintf(" (origin \"%s\")", origin))
     lines <- c(lines, sprintf("B0 starts at %s%s.", format(signif(b0, 6)), what))
   }

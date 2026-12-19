@@ -30,7 +30,7 @@ test_that("a non-finite start names the terms, the first step over the biomass a
     expect_match(conditionMessage(e), "Not finite at the start: lp_cpue", fixed = TRUE)
     expect_match(conditionMessage(e), "The catches first exceed the vulnerable biomass in step 1 (model year 1949): the fleets' harvest rates sum to",
                  fixed = TRUE)
-    expect_match(conditionMessage(e), "B0 starts at 1 (set with parameter_values() or priors())", fixed = TRUE)
+    expect_match(conditionMessage(e), "B0 starts at 1 (its parameters row has origin \"user\": set with parameter_values() or priors())", fixed = TRUE)
   }
 })
 
@@ -90,13 +90,18 @@ test_that("the B0 origin is not printed once the start has been changed (opal_up
   e <- tryCatch(suppressWarnings(opal_rtmb(changed, fresh = TRUE)), error = function(e) e)
   expect_s3_class(e, "opal_start_not_finite")
   expect_match(conditionMessage(e), "B0 starts at 1.", fixed = TRUE)
-  expect_no_match(conditionMessage(e), "derived from the data")
+  expect_no_match(conditionMessage(e), "data-derived")
   # Unchanged, the configuration's start keeps its origin.
   init <- cfg$parameters$init[cfg$parameters$parameter == "B0"][1]
   object <- list(report = function(p) stop("no report"), par = NULL)
   y <- list(parameters = list(log_B0 = log(init)), fit = list(),
             configuration = list(setup = list(b0_origin = "data", b0_init = init)))
-  expect_match(opal:::.opal_start_findings(object, y), "derived from the data", fixed = TRUE)
+  expect_match(opal:::.opal_start_findings(object, y), "has origin \"data\": the data-derived default unless the row was edited", fixed = TRUE)
+  # A direct edit of the table is a record, not a value: the wording says so.
+  edited <- parameter_values(cfg, "B0", init = 1)
+  edited$parameters$origin[edited$parameters$parameter == "B0"] <- "data"
+  e2 <- tryCatch(suppressWarnings(opal_rtmb(opal_obj(setup_quiet(edited)), fresh = TRUE)), error = function(e) e)
+  expect_match(conditionMessage(e2), "unless the row was edited", fixed = TRUE)
 })
 
 test_that("a harvest rate that is not finite is not called an excess", {
@@ -111,7 +116,7 @@ test_that("the B0 line needs no report", {
   x <- list(parameters = list(log_B0 = log(250)), fit = list(),
             configuration = list(setup = list(b0_origin = "data")))
   expect_identical(opal:::.opal_start_findings(object, x),
-                   "B0 starts at 250 (derived from the data by opal's default).")
+                   "B0 starts at 250 (its parameters row has origin \"data\": the data-derived default unless the row was edited).")
 })
 
 test_that("the step is the one where the fleets' rates sum above 1, named by the calendar", {
