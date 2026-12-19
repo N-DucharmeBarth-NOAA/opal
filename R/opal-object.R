@@ -422,7 +422,6 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     # Where the B0 start came from, for the message of a non-finite start (#347).
     b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
     x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_
-    x$configuration$setup$calendar <- data$config$calendar[, c("step", "year", "step_in_year")]
     return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
@@ -628,6 +627,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # stays.
 .opal_start_findings <- function(object, x = NULL) {
   tables <- x$configuration$setup
+  # The calendar is derived from the stored settings (not kept, #342's memory gate).
+  calendar <- if (inherits(x, "opal_obj")) .opal_plot_meta(x)$calendar else x$configuration$setup$calendar
   evaluate <- function(runtime) {
     tryCatch(suppressWarnings(runtime$report(runtime$par)), error = function(e) NULL)
   }
@@ -679,7 +680,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
         shown <- .opal_enumerate(sprintf("%s %s", label, vapply(signif(rates, 2), format, "")), max = 4L)
         lines <- c(lines, sprintf(
           "The catches first exceed the vulnerable biomass in %s: the fleets' harvest rates sum to %s (%s).",
-          .opal_step_label(step, tables$calendar), format(signif(total[over[1], over[2]], 3)), shown))
+          .opal_step_label(step, calendar), format(signif(total[over[1], over[2]], 3)), shown))
       }
     }
   }
