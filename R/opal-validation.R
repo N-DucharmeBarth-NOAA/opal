@@ -44,7 +44,9 @@
 #'   either kind) with 0, the catch the model removes there; it is `Inf`
 #'   only when no cell can be compared.
 #'
-#'   When the objective or gradient at the start is not finite, the result has
+#'   When the objective or gradient at the start of a fixed-effects model is
+#'   not finite (a random-effect start that fails still stops with its own
+#'   explanation), the result has
 #'   `passes = FALSE`, the check `start_finite` failing and `start`, a
 #'   character vector that says why (the lines that the error of [opal_fit()]
 #'   carries: the terms that are not finite, the first step whose fleets'

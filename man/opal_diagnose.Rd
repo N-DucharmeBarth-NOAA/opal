@@ -49,7 +49,9 @@ finite non-negative cells with the prediction, and the negative cells (of
 either kind) with 0, the catch the model removes there; it is \code{Inf}
 only when no cell can be compared.
 
-When the objective or gradient at the start is not finite, the result has
+When the objective or gradient at the start of a fixed-effects model is
+not finite (a random-effect start that fails still stops with its own
+explanation), the result has
 \code{passes = FALSE}, the check \code{start_finite} failing and \code{start}, a
 character vector that says why (the lines that the error of \code{\link[=opal_fit]{opal_fit()}}
 carries: the terms that are not finite, the first step whose fleets'

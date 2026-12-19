@@ -79,6 +79,33 @@ test_that("the default preset's Dirichlet-multinomial start is diagnosed (io_yft
   expect_match(conditionMessage(e), "B0 starts at", fixed = TRUE)
 })
 
+test_that("the B0 origin is not printed once the start has been changed (opal_update, profiles)", {
+  skip_on_cran()
+  cfg <- opaka_cfg()
+  cfg$parameters$origin[cfg$parameters$parameter == "B0"] <- "data"
+  x <- opal_obj(setup_quiet(cfg))
+  p <- x$parameters
+  p$log_B0 <- log(1)
+  changed <- opal_update(x, parameters = p)
+  e <- tryCatch(suppressWarnings(opal_rtmb(changed, fresh = TRUE)), error = function(e) e)
+  expect_s3_class(e, "opal_start_not_finite")
+  expect_match(conditionMessage(e), "B0 starts at 1.", fixed = TRUE)
+  expect_no_match(conditionMessage(e), "derived from the data")
+  # Unchanged, the configuration's start keeps its origin.
+  init <- cfg$parameters$init[cfg$parameters$parameter == "B0"][1]
+  object <- list(report = function(p) stop("no report"), par = NULL)
+  y <- list(parameters = list(log_B0 = log(init)), fit = list(),
+            configuration = list(setup = list(b0_origin = "data", b0_init = init)))
+  expect_match(opal:::.opal_start_findings(object, y), "derived from the data", fixed = TRUE)
+})
+
+test_that("a harvest rate that is not finite is not called an excess", {
+  h <- array(NA_real_, c(2, 1, 2, 2))
+  object <- list(report = function(p) list(hrate_ysfa = h, lp_cpue = NaN), par = NULL)
+  lines <- opal:::.opal_start_findings(object, list(parameters = list(log_B0 = log(5)), fit = list()))
+  expect_true(any(lines == "The harvest rates are not finite in step 1."))
+})
+
 test_that("the B0 line needs no report", {
   object <- list(report = function(p) stop("no report"), par = NULL)
   x <- list(parameters = list(log_B0 = log(250)), fit = list(),

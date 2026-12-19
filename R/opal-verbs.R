@@ -1081,7 +1081,7 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #'   `recruitment_bias_adjustment`) `index` is the **model step**
 #'   (`cfg$calendar$step`), not a year.
 #' @param years,step_in_year For step-indexed parameters, instead of
-#'   `index`: the calendar years (`cfg$calendar$year`) of the rows and, with
+#'   `index`: the model years (`cfg$calendar$year`) of the rows and, with
 #'   `dt < 1`, the step within the year (`cfg$calendar$step_in_year`, `1` to
 #'   `1 / dt`); `years` alone matches every step of the year. A year or step
 #'   outside the model, a parameter that is not step-indexed, a deviation

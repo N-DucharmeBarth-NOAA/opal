@@ -422,6 +422,10 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     # Where the B0 start came from, for the message of a non-finite start (#347).
     b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
     x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_
+    # The configuration's B0 start: the origin describes it, not a value that
+    # opal_update(parameters = ) or a profile has put in its place.
+    b0_init <- data$config$parameters$init[data$config$parameters$parameter == "B0"]
+    x$configuration$setup$b0_init <- if (length(b0_init)) as.numeric(b0_init[1]) else NA_real_
     return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
@@ -619,7 +623,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # What a non-finite start of a fixed-effects runtime is made of (#347), as
 # lines of text: the likelihood and penalty terms that are not finite, the
 # first step whose fleets' catches together exceed the vulnerable biomass (their
-# harvest rates sum above 1, as the engine's penalty tests) and the B0 start
+# harvest rates sum above 1, close to what the engine's penalty tests) and the B0 start
 # with its origin. Evaluated only after the start check has failed. The report
 # may itself fail at such a start (the Dirichlet-multinomial stops on a NaN
 # prediction): it is then evaluated again with the composition likelihoods
@@ -658,8 +662,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     }
     hrate <- report$hrate_ysfa
     if (is.numeric(hrate) && length(dim(hrate)) == 4L) {
-      # Per step, each fleet's largest harvest rate over the ages; the engine's
-      # penalty tests their sum.
+      # Per step, each fleet's largest harvest rate at age; their sum is close
+      # to the engine's penalty quantity (the fleets' F), and exact where each
+      # selectivity peaks at 1.
       per_fleet <- apply(hrate, 1:3, function(v) if (all(is.na(v))) NA_real_ else max(v))
       total <- apply(per_fleet, 1:2, sum)
       over <- which(!is.finite(total) | total > 1, arr.ind = TRUE)
@@ -677,10 +682,15 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
           sprintf("fleet %d", fleet)
         }
         step <- (over[1] - 1L) * dim(hrate)[2] + over[2]
-        shown <- .opal_enumerate(sprintf("%s %s", label, vapply(signif(rates, 2), format, "")), max = 4L)
-        lines <- c(lines, sprintf(
-          "The catches first exceed the vulnerable biomass in %s: the fleets' harvest rates sum to %s (%s).",
-          .opal_step_label(step, calendar), format(signif(total[over[1], over[2]], 3)), shown))
+        if (is.finite(total[over[1], over[2]])) {
+          shown <- .opal_enumerate(sprintf("%s %s", label, vapply(signif(rates, 2), format, "")), max = 4L)
+          lines <- c(lines, sprintf(
+            "The catches first exceed the vulnerable biomass in %s: the fleets' harvest rates sum to %s (%s).",
+            .opal_step_label(step, calendar), format(signif(total[over[1], over[2]], 3)), shown))
+        } else {
+          lines <- c(lines, sprintf("The harvest rates are not finite in %s.",
+                                    .opal_step_label(step, calendar)))
+        }
       }
     }
   }
@@ -689,6 +699,10 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   if (!is.finite(b0) && is.list(report) && is.numeric(report$B0) && length(report$B0) == 1L) b0 <- report$B0
   if (is.finite(b0)) {
     origin <- tables$b0_origin
+    # The origin belongs to the configuration's start: it is not printed when
+    # the start has been changed since (opal_update(parameters = ), a profile).
+    init <- tables$b0_init
+    if (!is.null(init) && !(is.finite(init) && abs(b0 - init) <= 1e-6 * abs(init))) origin <- NULL
     what <- if (is.null(origin) || is.na(origin)) "" else switch(origin,
       data = " (derived from the data by opal's default)",
       default = " (opal's default)",

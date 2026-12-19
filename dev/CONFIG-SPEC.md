@@ -873,7 +873,7 @@ is indexed by the step whose end spawns it (`deviations = "per_step"`, as
 `rdev_y[step]` in 0.2.0: the recruits enter the population at the start of
 the next step); whether it should be the settlement step is a stage 1b
 question (#347). `parameter_values()` and `priors()` select such
-rows by calendar year with `years =` (every step of the year) and
+rows by model year with `years =` (every step of the year) and
 `step_in_year =` (the step within the year, `1 .. 1/dt`; the `calendar`
 columns of those names); both are errors with `index`, outside the model's
 years or steps, or for a parameter that is not step-indexed
@@ -1714,9 +1714,8 @@ on #342's plot record):
   change in time) changes the record's shape. A stage-5 form must register
   its option names in `.opal_option_names()` so that the fit's forms can be
   read back from `data$sel_type_f`.
-* The width guard (above) runs on `opal_estimates()`'s estimated rows,
-  version by version (shared and mirrored elements included), with the
-  slots the fit does not estimate taken from the fit's own `par_sel`.
+* The width message is `opal_setup()`'s only (#347); `opal_estimates()` and
+  the plots do not repeat it.
 
 #### Deviations and fixed slots
 
