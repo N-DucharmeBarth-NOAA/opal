@@ -77,7 +77,7 @@ test_that("opal_fit() retries a failed final attach from the fitted modes and re
   )
   expect_message(
     retried <- suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L)),
-    "Retrying from the fitted random effects")
+    "Retrying from the fitted random effects", class = "opal_fit_attach_retry")
   expect_length(calls, 2L)
   expect_equal(calls[[1]], rep(0, length(calls[[1]])))
   # the retry starts from the optimised runtime's modes, not from zero
@@ -123,4 +123,22 @@ test_that("opal_compare() shows a retried attach", {
   retried <- suppressMessages(suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L)))
   d <- opal_compare(plain = plain, retried = retried, what = "diagnostics")
   expect_identical(d$attach_retried, c(FALSE, TRUE))
+})
+
+test_that("the stored retry record keeps only the first line of the error", {
+  x <- small_opal_object(TRUE)
+  original <- opal::opal_fit
+  n <- 0L
+  testthat::local_mocked_bindings(
+    opal_fit = function(...) {
+      args <- list(...)
+      if (is.null(args$obj)) return(original(...))
+      n <<- n + 1L
+      if (n == 1L) stop("first line\nsecond line (BLAS note)")
+      original(...)
+    },
+    .package = "opal")
+  retried <- suppressMessages(suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L)))
+  expect_identical(retried$fit$diagnostics$optimisation$attach,
+                   list(retried = TRUE, error = "first line"))
 })

@@ -143,7 +143,7 @@ optimisation from the configured random effects, as a first fit does, not
 from those of the stored fit. If the final attach from there errors (a
 non-finite objective, or one that differs from the optimised objective), it is
 retried once from the random effects found by the optimisation, with a
-message; the retry is recorded in
+message (class \code{opal_fit_attach_retry}); the retry is recorded in
 \code{assessment$fit$diagnostics$optimisation$attach} (\code{retried}, \code{error}), and
 \code{last_par_best} of such a fit can differ from a first attach's in about the
 ninth digit. With \code{phases}, the phases before the last
