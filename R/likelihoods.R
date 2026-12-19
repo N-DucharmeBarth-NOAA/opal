@@ -126,8 +126,12 @@ get_cpue_like <- function(cpue_data, parameters, number_ysa, sel_fya, weight_fya
 #' @param n_len integer number of length bins.
 #' @param n_lf integer total number of length composition observations.
 #' @param log_lf_tau numeric vector `[n_fishery]` of log-scale variance adjustment parameters.
-#' @param lf_addtocomp small non-negative numeric constant added to predicted
-#'   proportions before normalisation to robustify zero bins. Default \code{1e-08}.
+#' @param lf_addtocomp small non-negative numeric constant added to the
+#'   predicted catch in number units (not to proportions) before the
+#'   prediction is normalised, to robustify zero bins. Its effect therefore
+#'   depends on the catch units (individuals in 0.2.0 models, thousands from
+#'   [opal_setup()]); the correction is planned for stage 1b (#352).
+#'   Default \code{1e-08}.
 #' @param lf_rebin_s optional list of prediction-only rebinning matrices, each
 #'   `[n_bins, n_len]`, mapping population lengths to an observation scheme.
 #' @param lf_scheme optional integer scheme indices in fishery-grouped flat order.
@@ -276,8 +280,12 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
 #' @param n_wt integer number of weight bins.
 #' @param n_wf integer total number of WF observations.
 #' @param log_wf_tau numeric vector `[n_fishery]` log-scale variance adjustment.
-#' @param wf_addtocomp small non-negative numeric constant added to predicted
-#'   proportions before normalisation to robustify zero bins. Default \code{1e-08}.
+#' @param wf_addtocomp small non-negative numeric constant added to the
+#'   predicted catch in number units (not to proportions) before the
+#'   prediction is normalised, to robustify zero bins. Its effect therefore
+#'   depends on the catch units (individuals in 0.2.0 models, thousands from
+#'   [opal_setup()]); the correction is planned for stage 1b (#352).
+#'   Default \code{1e-08}.
 #' @param wf_rebin_s optional list of prediction-only rebinning matrices, each
 #'   `[n_bins, n_len]`, mapping population lengths directly to weight schemes.
 #' @param wf_scheme optional integer scheme indices in fishery-grouped flat order.
