@@ -52,6 +52,9 @@
   fleets <- as.character(cfg$data$fleets$fleet)
   v <- cfg$versions
   vm <- cfg$version_map
+  # This assumes the maps the verbs write (a fleet's rows all name its version, or a fill row
+  # with step rows of the same version); a hand-built map whose step rows override a fill row
+  # of another version gives NULL here (engine labels), not a wrong label.
   # Straight from the version map (opal_setup() has already required one version per fleet and
   # component); .opal_version_lookup() would expand every step and cost memory per fleet.
   pick <- function(q) {

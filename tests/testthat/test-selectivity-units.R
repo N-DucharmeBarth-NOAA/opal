@@ -514,21 +514,81 @@ test_that("summary() names parameters at bounds by slot with natural values", {
   expect_identical(.opal_sel_label_bounds(old, "par_sel[3]"), "par_sel[3]")
 })
 
-test_that("opal_compare(parameters = TRUE) also names a selectivity element by its slot", {
+test_that("opal_compare(parameters = TRUE) always has largest_diff_label, naming a selectivity element by its slot", {
   skip_on_cran()
   z <- followup_fit()
   q <- function(x) suppressMessages(suppressWarnings(x))
-  # A second fit that differs from the first in every parameter (one more iteration).
-  other <- q(opal_fit(q(opal_update(z$obj, parameters = z$obj$parameters)),
-                      control = list(iter.max = 3L)))
-  cmp <- q(opal_compare(a = z$fit, b = other, parameters = TRUE))
-  labels <- .opal_sel_labels(z$fit)
-  if (cmp$largest_diff[2] %in% names(labels)) {
-    expect_identical(cmp$largest_diff_label[2], unname(labels[cmp$largest_diff[2]]))
-  } else {
-    expect_false("largest_diff_label" %in% names(cmp))
+  runtime <- .opal_refit_runtime(z$obj)
+  # A fit that differs from `z$fit` in par_sel[3] (fleet_3's peak) by a known amount.
+  shifted <- function(by, index) {
+    opt <- z$fit$fit$opt
+    at <- which(names(opt$par) == "par_sel")[index]
+    opt$par[at] <- opt$par[at] + by
+    opt$objective <- as.numeric(runtime$fn(opt$par))
+    q(opal_attach_fit(z$obj, opt, check = FALSE))
   }
-  expect_identical(unname(labels[["par_sel[3]"]]), "fleet_3:peak")
+  sel_diff <- q(opal_compare(a = z$fit, b = shifted(5, 3L), parameters = TRUE))
+  expect_identical(sel_diff$largest_diff, c(NA_character_, "par_sel[3]"))
+  expect_identical(sel_diff$largest_diff_label, c(NA_character_, "fleet_3:peak"))
+  # The largest difference is another parameter: the column is there, NA.
+  opt <- z$fit$fit$opt
+  opt$par[["log_B0"]] <- opt$par[["log_B0"]] + 0.05
+  opt$objective <- as.numeric(runtime$fn(opt$par))
+  other <- q(opal_compare(a = z$fit, b = q(opal_attach_fit(z$obj, opt, check = FALSE)),
+                          parameters = TRUE))
+  expect_identical(other$largest_diff, c(NA_character_, "log_B0"))
+  expect_identical(other$largest_diff_label, c(NA_character_, NA_character_))
+  # The schema does not depend on the fits: the two comparisons bind into one table.
+  expect_identical(names(sel_diff), names(other))
+  expect_identical(nrow(rbind(as.data.frame(sel_diff), as.data.frame(other))), 4L)
+  # A reference without the record: the column is NA, not missing.
+  old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  cmp_old <- q(opal_compare(a = old, b = old, parameters = TRUE))
+  expect_true("largest_diff_label" %in% names(cmp_old))
+  expect_true(all(is.na(cmp_old$largest_diff_label)))
+  expect_false("largest_diff_label" %in% names(q(opal_compare(a = z$fit, b = z$fit))))
+})
+
+test_that("summary() and its print name a parameter at a bound by slot (the record path)", {
+  skip_on_cran()
+  z <- followup_fit()
+  f <- z$fit
+  f$validation$fit$metrics$at_bounds <- data.frame(parameter = c("par_sel[3]", "log_B0"))
+  testthat::local_mocked_bindings(.opal_validation_current = function(...) TRUE)
+  s <- summary(f)
+  expect_identical(s$at_bounds, c("par_sel[3]", "log_B0"))
+  expect_match(s$at_bounds_labelled[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
+  expect_identical(s$at_bounds_labelled[2], "log_B0")
+  out <- paste(utils::capture.output(print(s)), collapse = "\n")
+  expect_match(out, "fleet_3:peak", fixed = TRUE)
+  expect_match(out, "at bounds:", fixed = TRUE)
+  # Without the labelled field (a summary from an older session) the engine names print.
+  s$at_bounds_labelled <- NULL
+  expect_no_match(paste(utils::capture.output(print(s)), collapse = "\n"), "fleet_3:peak")
+})
+
+test_that("the age-selectivity record path reads the engine ages (grid = ages * dt)", {
+  skip_on_cran()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
+  cfg <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
+  obj <- q(opal_obj(q(opal_setup(cfg))))
+  expect_identical(obj$configuration$setup$sel_versions, .opal_sel_active_versions(cfg))
+  opt <- old$fit$opt
+  opt$objective <- as.numeric(.opal_refit_runtime(obj)$fn(opt$par))
+  fit <- q(opal_attach_fit(obj, opt, check = FALSE))
+  with_cfg <- q(opal_estimates(fit, cfg, sdreport = FALSE))
+  from_record <- q(opal_estimates(fit, sdreport = FALSE))
+  expect_identical(from_record, with_cfg)
+  expect_true(all(from_record$unit[!is.na(from_record$unit)] == "yr"))
+  # fleet_01's peak is in years on the age grid (age classes of 0.25 yr), not in age steps.
+  grid <- .opal_sel_fit_context(fit)$sel_grids$selectivity_age
+  expect_equal(grid$mu, .opal_sel_grid(cfg, "selectivity_age")$mu)
+  expect_equal(grid$s, .opal_sel_grid(cfg, "selectivity_age")$s)
+  expect_equal(grid$mu, 3.625)
+  expect_equal(from_record$estimate[from_record$label == "fleet_01:peak"],
+               with_cfg$estimate[with_cfg$label == "fleet_01:peak"])
 })
 
 test_that("the recorded selectivity versions equal the adapter's, age fleets included", {
@@ -538,6 +598,4 @@ test_that("the recorded selectivity versions equal the adapter's, age fleets inc
   expect_identical(.opal_sel_active_versions(cfg), .opal_adapter_context(cfg)$sel_version)
   aged <- suppressMessages(form(cfg, "selectivity_age", "fleet_1", "logistic"))
   expect_identical(.opal_sel_active_versions(aged), .opal_adapter_context(aged)$sel_version)
-  expect_false(identical(.opal_sel_active_versions(aged), .opal_sel_active_versions(cfg)) &&
-                 FALSE)
 })

@@ -191,8 +191,8 @@ opal_check(fit1)
 
 ```{r}
 #| label: fit1-plots
-plot_biomass_spawning(fit1)
 plot_cpue(fit1)
+plot_biomass_spawning(fit1)
 ```
 
 A model built from the configuration plots in calendar time (the simulated data
@@ -451,36 +451,36 @@ cache$refined$comparison
 
 C2 is rebuilt here from its stored parameters and the 0.2.0 data, `io_yft_data`,
 as a configuration of the same calendar (`opal_from_legacy()`), with no fit: its
-`B0` is the one in the table. One call overlays the three models:
+`B0` is the one in the table. One call overlays the three models, and the fits
+to the data come first. Each model is a coloured line named in the legend; the
+`colours` vector gives it one colour in every plot, even when a plot shows only
+some of the models. The CPUE of the three models, on the observations of the
+first (grey):
 
 ```{r}
-#| label: r-plot
+#| label: r-cpue
 cfg_c2 <- opal_from_legacy(io_yft_data, list(first_year = 1952, dt = 0.25),
                            cache$c2$parameters, io_yft_map)
 c2 <- opal_obj(opal_setup(cfg_c2))
 models <- list(fit1, fit_r, c2)
 labels <- c("First model", "Refined model", "C2 (opal 0.2.0)")
 colours <- c("First model" = "#27A7BE", "Refined model" = "#013282", "C2 (opal 0.2.0)" = "#D92208")
+plot_cpue(models, labels = labels, colours = colours)
+```
+
+The spawning biomass of the three models:
+
+```{r}
+#| label: r-plot
 plot_biomass_spawning(models, labels = labels, colours = colours)
 ```
 
 The refined model and C2 overlap almost everywhere, so the first model, the
-refined model and C2 show as two lines. The `colours` vector gives each model
-one colour in every plot, even when a plot shows only some of the models. The
-recruitment of the three models:
+refined model and C2 show as two lines. The recruitment of the three models:
 
 ```{r}
 #| label: r-recruitment
 plot_recruitment(models, labels = labels, colours = colours)
-```
-
-The CPUE of the three models, on the observations of the first: each model is a
-coloured line with the same label and colour as above, and the observations are
-grey.
-
-```{r}
-#| label: r-cpue
-plot_cpue(models, labels = labels, colours = colours)
 ```
 
 The two are close but not the same model, deliberately:

@@ -126,15 +126,18 @@ unlink(fit_path)
 
 ## Assessment diagnostics and sensitivities
 
-Check the fit before reading the stock trajectory: the fit check above is the first diagnostic. The [assessment-tools guide](assessment-tools.html) demonstrates biological
-validation, OSA residuals for every observation likelihood, the dataset-level
-SDNR plot, posterior summaries, profiles, model grids, and equilibrium reference
-points. All results retain their source assessment and calculation settings.
+Check the fit before reading the stock trajectory: the fit check above is the
+first diagnostic. The [assessment-tools guide](assessment-tools.html)
+demonstrates biological validation, OSA residuals for every observation
+likelihood, the dataset-level SDNR plot, posterior summaries, profiles, model
+grids, and equilibrium reference points. All results retain their source
+assessment and calculation settings.
 
 ## Inspect spawning biomass
 
-With the fit checked, existing plots accept the assessment object directly. Advanced callers can
-obtain a transient RTMB objective with `opal_rtmb(fit, fresh = TRUE)`.
+With the fit checked, existing plots accept the assessment object directly.
+Advanced callers can obtain a transient RTMB objective with
+`opal_rtmb(fit, fresh = TRUE)`.
 
 ```{r}
 #| label: spawning-biomass

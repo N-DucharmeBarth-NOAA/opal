@@ -25,7 +25,10 @@ Standard errors are \code{NA} when it cannot be computed.}
 \value{
 A data frame with \code{label} (\code{"<version>:<slot>"}), \code{version},
 \code{slot}, \code{unit}, \code{estimate}, \code{se} and \code{engine_name}, one row per estimated
-element of \code{par_sel}.
+element of \code{par_sel}. Where the version, form or grid is not known (a fit
+without the record and no \code{cfg}, or an element whose grid is missing) the
+row is the engine's: \code{label} and \code{engine_name} are \code{par_sel[k]}, \code{version},
+\code{slot} and \code{unit} are \code{NA} and \code{estimate} is the engine value.
 }
 \description{
 \code{opal_estimates()} returns, for every estimated selectivity slot of a

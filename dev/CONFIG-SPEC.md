@@ -1686,10 +1686,16 @@ on #342's plot record):
   parameters at their bounds read `fishing_ll_1:peak 195.3 cm (par_sel[3])`,
   the value in natural units (`at_bounds_labelled`; `at_bounds` keeps the
   engine names). **`opal_compare(parameters = TRUE)`** keeps its differences
-  and `largest_diff` on the engine scale and adds `largest_diff_label`
-  (`fishing_ll_1:peak`) when the reference fit has the record and the element
-  is a selectivity one. `opal_par_index()` and the multistart report are
-  unchanged.
+  and `largest_diff` on the engine scale and always adds `largest_diff_label`
+  (`fishing_ll_1:peak`; `NA` where the reference fit has no record or the
+  element is not a selectivity one, so the columns do not depend on the
+  fits). Only `summary()` and `opal_compare()` name the slots: the at-bounds
+  warning and `print.opal_obj()` still print the engine names, and
+  `opal_par_index()` and the multistart report are unchanged.
+* `sel_versions` is one active version per fleet; stage 5 (versions that
+  change in time) changes the record's shape. A stage-5 form must register
+  its option names in `.opal_option_names()` so that the fit's forms can be
+  read back from `data$sel_type_f`.
 * The width guard (above) runs on `opal_estimates()`'s estimated rows,
   version by version (shared and mirrored elements included), with the
   slots the fit does not estimate taken from the fit's own `par_sel`.

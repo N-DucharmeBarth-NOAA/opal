@@ -36,7 +36,10 @@
 #'   Standard errors are `NA` when it cannot be computed.
 #' @return A data frame with `label` (`"<version>:<slot>"`), `version`,
 #'   `slot`, `unit`, `estimate`, `se` and `engine_name`, one row per estimated
-#'   element of `par_sel`.
+#'   element of `par_sel`. Where the version, form or grid is not known (a fit
+#'   without the record and no `cfg`, or an element whose grid is missing) the
+#'   row is the engine's: `label` and `engine_name` are `par_sel[k]`, `version`,
+#'   `slot` and `unit` are `NA` and `estimate` is the engine value.
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
@@ -101,7 +104,13 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     out <- lapply(seq_along(f), function(k) {
       tab <- .opal_selectivity_slots[[form[k]]]
       grid <- grids[[quantity[k]]]
-      if (is.null(tab) || is.null(grid)) return(NULL)
+      if (is.null(tab) || is.null(grid)) {
+        # No grid or no named slots: the engine's name and value, so that every
+        # estimated element has a row.
+        return(data.frame(fleet = f[k], label = name, version = version[k], slot = NA_character_,
+                          unit = NA_character_, estimate = par[[name]], se = se[[name]],
+                          engine_name = name, stringsAsFactors = FALSE))
+      }
       kind <- tab$kind[j[k]]
       p <- par[[name]]
       nat <- .opal_sel_to_natural(p, kind, grid$mu, grid$s)
