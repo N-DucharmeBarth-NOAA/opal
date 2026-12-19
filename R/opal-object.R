@@ -422,6 +422,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     # Where the B0 start came from, for the message of a non-finite start (#347).
     b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
     x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_
+    x$configuration$setup$calendar <- data$config$calendar[, c("step", "year", "step_in_year")]
     return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
@@ -616,57 +617,90 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
        advice, call. = FALSE)
 }
 
-# What a non-finite start of a fixed-effects runtime is made of (#347), as text
-# for the error: the likelihood and penalty terms that are not finite, the
-# first step and fleet whose catch exceeds the vulnerable biomass (a harvest
-# rate above 1), and the B0 start with its origin. Evaluated only after the
-# start check has failed; "" when the report itself cannot be evaluated.
-.opal_start_diagnosis <- function(object, x = NULL) {
-  report <- tryCatch(suppressWarnings(object$report(object$par)), error = function(e) NULL)
-  if (!is.list(report)) return("")
+# What a non-finite start of a fixed-effects runtime is made of (#347), as
+# lines of text: the likelihood and penalty terms that are not finite, the
+# first step whose fleets' catches together exceed the vulnerable biomass (their
+# harvest rates sum above 1, as the engine's penalty tests) and the B0 start
+# with its origin. Evaluated only after the start check has failed. The report
+# may itself fail at such a start (the Dirichlet-multinomial stops on a NaN
+# prediction): it is then evaluated again with the composition likelihoods
+# as multinomial, and when that fails too the B0 line, which needs no report,
+# stays.
+.opal_start_findings <- function(object, x = NULL) {
+  tables <- x$configuration$setup
+  evaluate <- function(runtime) {
+    tryCatch(suppressWarnings(runtime$report(runtime$par)), error = function(e) NULL)
+  }
+  report <- evaluate(object)
+  note <- ""
+  if (!is.list(report) && !is.null(x)) {
+    alt <- x
+    alt$data$lf_switch <- 1L
+    alt$data$wf_switch <- 1L
+    runtime <- tryCatch(.opal_obj_make_runtime(alt, check = FALSE), error = function(e) NULL)
+    if (!is.null(runtime)) report <- evaluate(runtime)
+    if (is.list(report)) note <- " (the composition likelihoods evaluated as multinomial)"
+  }
   lines <- character()
-  # The unweighted terms (the `_w` ones repeat them times their lambdas).
-  terms <- grep("^lp_", names(report), value = TRUE)
-  terms <- terms[!grepl("_w$", terms)]
-  bad <- terms[vapply(terms, function(n) is.numeric(report[[n]]) &&
-                        any(!is.finite(report[[n]])), logical(1))]
-  if (length(bad)) {
-    count <- vapply(bad, function(n) {
-      v <- report[[n]]
-      if (length(v) > 1L) sprintf("%s (%d of %d values)", n, sum(!is.finite(v)), length(v)) else n
-    }, character(1))
-    lines <- c(lines, sprintf("Not finite at the start: %s.", paste(count, collapse = ", ")))
-  }
-  hrate <- report$hrate_ysfa
-  if (is.numeric(hrate) && length(dim(hrate)) == 4L) {
-    over <- which(apply(hrate, 1:3, function(v) any(v > 1 | !is.finite(v))), arr.ind = TRUE)
-    if (nrow(over)) {
-      over <- over[order(over[, 1], over[, 2], over[, 3]), , drop = FALSE][1, ]
-      tables <- x$configuration$setup
-      fleet <- if (!is.null(tables$fleets) && over[3] <= length(tables$fleets)) {
-        sprintf("'%s'", tables$fleets[over[3]])
-      } else {
-        sprintf("%d", over[3])
+  if (is.list(report)) {
+    # The unweighted terms (the `_w` ones repeat them times their lambdas).
+    terms <- grep("^lp_", names(report), value = TRUE)
+    terms <- terms[!grepl("_w$", terms)]
+    bad <- terms[vapply(terms, function(n) is.numeric(report[[n]]) &&
+                          any(!is.finite(report[[n]])), logical(1))]
+    if (length(bad)) {
+      count <- vapply(bad, function(n) {
+        v <- report[[n]]
+        if (length(v) > 1L) sprintf("%s (%d of %d values)", n, sum(!is.finite(v)), length(v)) else n
+      }, character(1))
+      lines <- c(lines, sprintf("Not finite at the start: %s%s.", paste(count, collapse = ", "), note))
+    }
+    hrate <- report$hrate_ysfa
+    if (is.numeric(hrate) && length(dim(hrate)) == 4L) {
+      # Per step, each fleet's largest harvest rate over the ages; the engine's
+      # penalty tests their sum.
+      per_fleet <- apply(hrate, 1:3, function(v) if (all(is.na(v))) NA_real_ else max(v))
+      total <- apply(per_fleet, 1:2, sum)
+      over <- which(!is.finite(total) | total > 1, arr.ind = TRUE)
+      if (nrow(over)) {
+        over <- over[order(over[, 1], over[, 2]), , drop = FALSE][1, ]
+        rates <- per_fleet[over[1], over[2], ]
+        fleet <- seq_along(rates)
+        keep <- is.finite(rates) & rates > 0
+        ord <- order(rates[keep], decreasing = TRUE)
+        rates <- rates[keep][ord]
+        fleet <- fleet[keep][ord]
+        label <- if (!is.null(tables$fleets) && length(tables$fleets) >= max(fleet, 0L)) {
+          sprintf("'%s'", tables$fleets[fleet])
+        } else {
+          sprintf("fleet %d", fleet)
+        }
+        step <- (over[1] - 1L) * dim(hrate)[2] + over[2]
+        shown <- .opal_enumerate(sprintf("%s %s", label, vapply(signif(rates, 2), format, "")), max = 4L)
+        lines <- c(lines, sprintf(
+          "The catches first exceed the vulnerable biomass in %s: the fleets' harvest rates sum to %s (%s).",
+          .opal_step_label(step, tables$calendar), format(signif(total[over[1], over[2]], 3)), shown))
       }
-      when <- if (!is.null(tables$first_year) && !is.null(tables$dt)) {
-        sprintf("step %d (year %s)", over[1], format(tables$first_year + (over[1] - 1) * tables$dt))
-      } else {
-        sprintf("year %d", over[1])
-      }
-      lines <- c(lines, sprintf(
-        "The first catch above the vulnerable biomass is that of fleet %s in %s.", fleet, when))
     }
   }
-  if (is.numeric(report$B0) && length(report$B0) == 1L) {
-    origin <- NULL
-    if (!is.null(x$configuration$setup$b0_origin)) {
-      origin <- x$configuration$setup$b0_origin
-    }
-    lines <- c(lines, sprintf("B0 starts at %s%s.", format(signif(report$B0, 6)),
-      if (is.null(origin) || is.na(origin)) "" else if (origin %in% c("default", "data")) {
-        " (opal's data-derived default; set it with parameter_values())"
-      } else if (identical(origin, "user")) " (set by you)" else sprintf(" (origin \"%s\")", origin)))
+  b0 <- tryCatch(exp(unname(.opal_fit_or(x$fit$parameters, x$parameters)$log_B0[1])),
+                 error = function(e) NA_real_)
+  if (!is.finite(b0) && is.list(report) && is.numeric(report$B0) && length(report$B0) == 1L) b0 <- report$B0
+  if (is.finite(b0)) {
+    origin <- tables$b0_origin
+    what <- if (is.null(origin) || is.na(origin)) "" else switch(origin,
+      data = " (derived from the data by opal's default)",
+      default = " (opal's default)",
+      preset = " (the preset's value, e.g. the 0.2.0 parameters of an import)",
+      user = " (set with parameter_values() or priors())",
+      sprintf(" (origin \"%s\")", origin))
+    lines <- c(lines, sprintf("B0 starts at %s%s.", format(signif(b0, 6)), what))
   }
+  lines
+}
+
+.opal_start_diagnosis <- function(object, x = NULL) {
+  lines <- .opal_start_findings(object, x)
   if (!length(lines)) return("")
   paste0("\n", paste(lines, collapse = "\n"))
 }

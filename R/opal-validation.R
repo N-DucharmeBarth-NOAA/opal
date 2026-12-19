@@ -43,13 +43,42 @@
 #'   finite non-negative cells with the prediction, and the negative cells (of
 #'   either kind) with 0, the catch the model removes there; it is `Inf`
 #'   only when no cell can be compared.
+#'
+#'   When the objective or gradient at the start is not finite, the result has
+#'   `passes = FALSE`, the check `start_finite` failing and `start`, a
+#'   character vector that says why (the lines that the error of [opal_fit()]
+#'   carries: the terms that are not finite, the first step whose fleets'
+#'   catches together exceed the vulnerable biomass, and the `B0` start).
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
-  object <- opal_rtmb(x, fresh = TRUE)
+  object <- tryCatch(opal_rtmb(x, fresh = TRUE), opal_start_not_finite = function(e) e)
+  if (inherits(object, "opal_start_not_finite")) {
+    return(.opal_diagnose_start(x, penalty_tolerance, catch_tolerance))
+  }
   p <- object$env$last.par.best
   .opal_diagnose_report(x$data, object$env$parList(par = p), object$report(p),
                         penalty_tolerance, catch_tolerance)
+}
+
+# The diagnosis of a start that is not finite (#347): the usual list with
+# `passes = FALSE`, the check `start_finite` failing and `start`, the lines
+# that say why (those the error of opal_fit() carries). The checks come from
+# the report at the start where it can be evaluated.
+.opal_diagnose_start <- function(x, penalty_tolerance, catch_tolerance) {
+  runtime <- .opal_obj_make_runtime(x, check = FALSE)
+  lines <- .opal_start_findings(runtime, x)
+  result <- tryCatch({
+    p <- runtime$env$last.par.best
+    suppressWarnings(.opal_diagnose_report(x$data, runtime$env$parList(par = p), runtime$report(p),
+                                           penalty_tolerance, catch_tolerance))
+  }, error = function(e) {
+    list(passes = FALSE, checks = logical(), warnings = NULL, invalid_catch = NULL, metrics = list())
+  })
+  result$checks <- c(start_finite = FALSE, result$checks)
+  result$passes <- FALSE
+  result$start <- lines
+  result
 }
 
 .opal_diagnose_report <- function(data, parameters, report,

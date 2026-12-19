@@ -132,7 +132,8 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   cells <- do.call(rbind, rows)
   if (is.null(cells)) return(empty)
   # The width message is opal_setup()'s alone (#347): estimates and plots
-  # do not repeat it. .opal_estimates_width_guard() stays for direct use.
+  # do not repeat it. .opal_estimates_width_guard() has no caller in R/ now; it
+  # is kept, with its tests, for the fit outputs of stage 1b.
   # One row per estimated element: a mirrored or shared element is one row,
   # labelled by the first version that uses it.
   out <- cells[!duplicated(cells$engine_name), , drop = FALSE]

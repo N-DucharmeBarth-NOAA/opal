@@ -704,10 +704,13 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# One composition sample per fleet, type and step (CONFIG-SPEC 5.4, #347): the
-# engine takes one observation of a fleet per step and stops with a message
-# that names neither fleet nor step. Samples are told apart as
-# .opal_comp_sample() does; the step is the one their time falls in.
+# One composition sample per fleet, type (and sex) and step (CONFIG-SPEC 5.4,
+# #347): the engine takes one observation of a fleet per step and stops with a
+# message that names neither fleet nor step. Samples are told apart as
+# .opal_comp_sample() does; the step is the one their time falls in. Samples
+# of different sexes are not several samples of one step: compositions by sex
+# are the stage message's (stage 11a). One problem per fleet and type, naming
+# its steps and giving the first as an example.
 .opal_setup_check_composition_samples <- function(cfg, issue) {
   d <- cfg$data$compositions
   if (!nrow(d)) return(invisible(NULL))
@@ -717,13 +720,20 @@ print.opal_setup <- function(x, ...) {
                         .opal_setting(cfg, "year_start_month"))
   d$step <- p$step[match(seq_len(nrow(d)), p$row)]
   d <- d[!is.na(d$step) & d$step >= 1L & d$step <= nrow(cfg$calendar), , drop = FALSE]
-  key <- paste(d$fleet, d$type, d$step, sep = "\r")
-  for (k in unique(key[duplicated(key)])) {
-    g <- d[key == k, , drop = FALSE]
-    months <- ifelse(is.na(g$month), "no month", sprintf("month %d", g$month))
+  key <- paste(d$fleet, d$type, d$sex, d$step, sep = "\r")
+  several <- d[key %in% key[duplicated(key)], , drop = FALSE]
+  if (!nrow(several)) return(invisible(NULL))
+  group <- paste(several$fleet, several$type, sep = "\r")
+  for (g in unique(group)) {
+    r <- several[group == g, , drop = FALSE]
+    steps <- sort(unique(r$step))
+    first <- r[r$step == steps[1], , drop = FALSE]
+    times <- vapply(seq_len(nrow(first)), function(i) .opal_comp_time(first, i), character(1))
     issue("setup_composition_samples", sprintf(
-      "Fleet '%s' has %d %s composition samples in step %d (year %d: %s). The model takes one sample per fleet and step: combine them into one row (for example, sum the counts by bin and set its sample size; this changes the weighting), or keep one.",
-      g$fleet[1], nrow(g), g$type[1], g$step[1], g$year[1], paste(months, collapse = ", ")))
+      "Fleet '%s' has several %s composition samples in %s: steps %s. For example %s has %d: %s. The model takes one sample per fleet and step: combine them into one row (for example, sum the counts by bin and set its sample size; this changes the weighting), or keep one.",
+      r$fleet[1], r$type[1], if (length(steps) == 1L) "one step" else sprintf("%d steps", length(steps)),
+      .opal_enumerate(steps, max = 6L),
+      .opal_step_label(steps[1], cfg$calendar), nrow(first), paste(times, collapse = "; ")))
   }
   invisible(NULL)
 }

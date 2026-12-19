@@ -324,9 +324,11 @@
   set("dm_zero_weight_f", vapply(seq_len(data$n_fishery), function(f)
     sum(n[zero & fishery == f]), numeric(1)))
   # Only the Dirichlet-multinomial (switch 3) integerises the counts.
-  if (any(zero) && identical(as.integer(switch), 3L)) message(toupper(prefix), " Dirichlet-multinomial integerization skipped ",
-                        sum(zero), " observations with total effective sample size ",
-                        signif(sum(n[zero]), 6), ".")
+  if (any(zero) && identical(as.integer(switch), 3L)) {
+    .opal_inform("setup_dm_integerization", sprintf(
+      "%s Dirichlet-multinomial integerization skipped %d observations with total effective sample size %s.",
+      toupper(prefix), sum(zero), format(signif(sum(n[zero]), 6))))
+  }
   data[[paste0("n_", prefix)]] <- as.integer(length(rows))
   if (is_lf) {
     data$len_lower <- lower
