@@ -87,6 +87,9 @@
     elapsed_total = column(function(o) .opal_elapsed(o, "total"), NA_real_),
     fn_evals = evaluations(1L),
     gr_evals = evaluations(2L),
+    attach_retried = vapply(records, function(o) {
+      if (is.null(o)) NA else isTRUE(o$attach$retried)
+    }, logical(1)),
     stringsAsFactors = FALSE)
 }
 
@@ -153,7 +156,9 @@
 #' number of masked parameters at the final point; `elapsed_build` and
 #' `elapsed_total`; and `fn_evals` and `gr_evals`, the `nlminb()` objective
 #' and gradient evaluations summed over every pass of every phase (the
-#' Newton polish and checks not included). Values a fit does not have, e.g.
+#' Newton polish and checks not included); and `attach_retried`, whether
+#' [opal_fit()]'s final attach was retried from the fitted random effects
+#' (`NA` without an optimisation record). Values a fit does not have, e.g.
 #' without Newton steps or attached with [opal_attach_fit()], are `NA`.
 #'
 #' `parameters = TRUE` adds `max_abs_par_diff` and `largest_diff`, the

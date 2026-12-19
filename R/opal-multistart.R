@@ -233,7 +233,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
 #'   depletion). It is not called for fits that error. Its names must be
 #'   unique and must not be a column name of `table` or `minima` (`start`,
 #'   `objective`, `convergence`, `max_gradient`, `positive_hessian`,
-#'   `check_passed`, `elapsed`, `minimum`, `error`, `warning`, `n_starts`,
+#'   `check_passed`, `elapsed`, `minimum`, `error`, `warning`, `attach_retried`, `n_starts`,
 #'   `delta`); a clash is an error.
 #' @param tolerance Absolute objective difference within which converged
 #'   end points are the same minimum.
@@ -248,7 +248,7 @@ opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
 #'   * `table`: one row per start: `start` (label), `objective`,
 #'     `convergence`, `max_gradient`, `positive_hessian` and `check_passed`
 #'     (from [opal_check()]; `NA` without a check), `elapsed` (seconds),
-#'     `minimum`, `error`, `warning` and the `summarise` columns.
+#'     `minimum`, `error`, `warning`, `attach_retried` and the `summarise` columns.
 #'   * `minima`: one row per minimum: `minimum`, `objective`, `n_starts`,
 #'     `start` (the representative), `delta` (objective above the lowest
 #'     minimum), `check_passed` and the `summarise` columns.
@@ -336,10 +336,16 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
 # summarise() values.
 .opal_multistart_one <- function(x, start, dots, summarise, verbose) {
   warnings <- character()
+  retried <- FALSE
   started <- proc.time()[["elapsed"]]
   result <- tryCatch(
     withCallingHandlers(
       do.call(opal_fit, c(list(x), dots, list(start = start, verbose = verbose))),
+      opal_fit_attach_retry = function(m) {
+        # Recorded in the table (kept or not); not printed once per start.
+        retried <<- TRUE
+        invokeRestart("muffleMessage")
+      },
       warning = function(w) {
         warnings <<- c(warnings, conditionMessage(w))
         invokeRestart("muffleWarning")
@@ -348,7 +354,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
   elapsed <- proc.time()[["elapsed"]] - started
   if (inherits(result, "error")) {
     return(list(fit = NULL, error = conditionMessage(result), warnings = warnings,
-                elapsed = elapsed, summary = NULL))
+                retried = retried, elapsed = elapsed, summary = NULL))
   }
   summary <- NULL
   if (!is.null(summarise)) {
@@ -359,7 +365,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
     if (!is.null(summary)) .opal_multistart_check_summary(summary)
   }
   list(fit = result, error = NA_character_, warnings = warnings,
-       elapsed = elapsed, summary = summary)
+       retried = retried, elapsed = elapsed, summary = summary)
 }
 
 .opal_multistart_status <- function(run) {
@@ -375,7 +381,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
 
 .opal_multistart_core_columns <- c("start", "objective", "convergence",
   "max_gradient", "positive_hessian", "check_passed", "elapsed", "minimum",
-  "error", "warning")
+  "error", "warning", "attach_retried")
 
 # Every column name of `table` and `minima`; summarise() may not use them,
 # or a summary value would replace (say) the objective used to group and
@@ -419,6 +425,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
       if (length(run$warnings)) paste(unique(run$warnings), collapse = "; ")
       else NA_character_
     }, character(1)),
+    attach_retried = vapply(runs, `[[`, logical(1), "retried"),
     stringsAsFactors = FALSE)
   for (name in summary_names) {
     table[[name]] <- vapply(runs, function(run) {

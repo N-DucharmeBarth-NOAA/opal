@@ -58,7 +58,9 @@ These are the columns of \code{\link[=opal_multistart]{opal_multistart()}}'s tab
 number of masked parameters at the final point; \code{elapsed_build} and
 \code{elapsed_total}; and \code{fn_evals} and \code{gr_evals}, the \code{nlminb()} objective
 and gradient evaluations summed over every pass of every phase (the
-Newton polish and checks not included). Values a fit does not have, e.g.
+Newton polish and checks not included); and \code{attach_retried}, whether
+\code{\link[=opal_fit]{opal_fit()}}'s final attach was retried from the fitted random effects
+(\code{NA} without an optimisation record). Values a fit does not have, e.g.
 without Newton steps or attached with \code{\link[=opal_attach_fit]{opal_attach_fit()}}, are \code{NA}.
 
 \code{parameters = TRUE} adds \code{max_abs_par_diff} and \code{largest_diff}, the

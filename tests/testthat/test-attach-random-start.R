@@ -90,3 +90,37 @@ test_that("opal_fit() retries a failed final attach from the fitted modes and re
   expect_identical(retried$fit$diagnostics$optimisation$attach,
                    list(retried = TRUE, error = "first attach fails (mock)"))
 })
+
+test_that("an error while building the runtime is not retried", {
+  x <- small_opal_object(TRUE)
+  built <- 0L
+  testthat::local_mocked_bindings(
+    .opal_refit_runtime = function(...) {
+      built <<- built + 1L
+      stop("taping failed (mock)")
+    },
+    .package = "opal")
+  opt <- list(par = c(log_B0 = 15), objective = 1, convergence = 0L)
+  expect_error(opal:::.opal_attach_fit(x, opt, check = FALSE, random_start = 0),
+               "taping failed \\(mock\\)")
+  expect_identical(built, 1L)
+})
+
+test_that("opal_compare() shows a retried attach", {
+  x <- small_opal_object(TRUE)
+  plain <- suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L))
+  original <- opal::opal_fit
+  n <- 0L
+  testthat::local_mocked_bindings(
+    opal_fit = function(...) {
+      args <- list(...)
+      if (is.null(args$obj)) return(original(...))
+      n <<- n + 1L
+      if (n == 1L) stop("first attach fails (mock)")
+      original(...)
+    },
+    .package = "opal")
+  retried <- suppressMessages(suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L)))
+  d <- opal_compare(plain = plain, retried = retried, what = "diagnostics")
+  expect_identical(d$attach_retried, c(FALSE, TRUE))
+})

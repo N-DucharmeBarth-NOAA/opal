@@ -490,7 +490,8 @@
 #' (or, for a fitted object, its stored optimum), as before. With random
 #' effects, a fit of an already-fitted object starts each inner (Laplace)
 #' optimisation from the configured random effects, as a first fit does, not
-#' from those of the stored fit. If the final attach from there errors, it is
+#' from those of the stored fit. If the final attach from there errors (a
+#' non-finite objective, or one that differs from the optimised objective), it is
 #' retried once from the random effects found by the optimisation, with a
 #' message; the retry is recorded in
 #' `assessment$fit$diagnostics$optimisation$attach` (`retried`, `error`), and

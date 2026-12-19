@@ -143,8 +143,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # `random_start`: the random-effect values (length of the runtime's random
 # vector) to retry from. The attach starts from the configured random effects,
-# as for any first fit (#261); only if it errors (the inner optimisation fails
-# at `opt$par`, say) is it retried once from `random_start`. opal_fit() passes
+# as for any first fit (#261); only if the attach evaluation errors (a non-finite objective, or one that
+# differs from `opt$objective`, at `opt$par`) is it retried once from `random_start`. opal_fit() passes
 # the conditional modes of the runtime it has just optimised: from rdev = 0 the
 # final attach of an io-yft fit gave a non-finite objective after nlminb had
 # converged. An attach that does not fail is unchanged. After a retry,
@@ -156,7 +156,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   .opal_obj_portable(diagnostics, "diagnostics")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
-  attach_runtime <- function(start = NULL) {
+  # Building the runtime is outside the retry: a construction error (taping the
+  # Hessian, memory) does not depend on the random-effect start and propagates
+  # as on dev. Only the attach evaluation is retried.
+  build_runtime <- function(start = NULL) {
     object <- .opal_refit_runtime(x)
     if (!is.null(start)) {
       random <- object$env$random
@@ -167,6 +170,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     # Capture exactly the supplied point, even when it is worse than an earlier
     # evaluation. RTMB's best-so-far state must not silently substitute a point.
     object$env$value.best <- Inf
+    object
+  }
+  attach_runtime <- function(object) {
     # Reuse the legacy constructor's layout, bounds, and objective checks.
     # The constructor would cache the runtime under the discarded fit's id, and
     # at the limit evict another runtime; the object's own entry below is the
@@ -177,20 +183,27 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     list(object = object, captured = captured)
   }
   retried <- NULL
-  attached <- if (is.null(random_start)) attach_runtime() else {
-    tryCatch(attach_runtime(), error = function(e) {
+  first <- build_runtime()
+  attached <- if (is.null(random_start)) attach_runtime(first) else {
+    tryCatch(attach_runtime(first), error = function(e) {
       retried <<- conditionMessage(e)
-      message("The final attach from the configured random effects failed: ",
-              retried, " Retrying from the fitted random effects.")
-      tryCatch(attach_runtime(random_start), error = function(e2) {
+      message_text <- paste0("The final attach from the configured random effects failed: ",
+                             retried, " Retrying from the fitted random effects.")
+      .opal_inform("fit_attach_retry", message_text)
+      # Free the failed attempt's tapes before taping a second runtime.
+      first <<- NULL
+      gc()
+      second <- build_runtime(random_start)
+      tryCatch(attach_runtime(second), error = function(e2) {
         stop("The final attach failed from the configured random effects (",
-             retried, ") and again from the fitted random effects: ",
-             conditionMessage(e2), call. = FALSE)
+             retried, ") and again from the fitted random effects (the second ",
+             "attach evaluation): ", conditionMessage(e2), call. = FALSE)
       })
     })
   }
   if (!is.null(retried)) {
-    diagnostics$optimisation$attach <- list(retried = TRUE, error = retried)
+    diagnostics$optimisation$attach <- list(
+      retried = TRUE, error = strsplit(retried, "\n", fixed = TRUE)[[1L]][1L])
   }
   object <- attached$object
   captured <- attached$captured
