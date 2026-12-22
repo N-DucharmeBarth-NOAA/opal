@@ -15,13 +15,17 @@ short <- function(x) {
 }
 
 test_that("an unbuilt object without parameters warns as the built one does", {
-  data <- opal_baseline_data
+  data <- opaka_quickstart_inputs()$data
+  data$priors <- NULL  # they index the quickstart parameters
   data$bias_adj_y <- rep(0.5, data$n_year)
-  parameters <- get_parameters(data = data, model = "baseline")
+  # The bundled parameters have a smaller stock than these catches need.
+  data$catch_obs_ysf <- data$catch_obs_ysf / 1000
+  parameters <- get_parameters(data = data, model = "opakapaka")
   map <- get_map(parameters)
   map$rdev_y <- factor(replace(rep(NA, length(parameters$rdev_y)), 1:2, 1:2))
   x <- suppressMessages(opal_obj(data, parameters = NULL, map = map, random = "rdev_y",
-                                 model = "baseline"))
+                                 model = "opakapaka"))
+  expect_null(x$parameters)
   expect_identical(start_warnings(short(x)), 1L)
 })
 
