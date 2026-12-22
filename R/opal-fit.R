@@ -490,7 +490,18 @@
 #' (or, for a fitted object, its stored optimum), as before. With random
 #' effects, a fit of an already-fitted object starts each inner (Laplace)
 #' optimisation from the configured random effects, as a first fit does, not
-#' from those of the stored fit. With `phases`, the phases before the last
+#' from those of the stored fit. If the final attach from there errors (a
+#' non-finite objective, or one that differs from the optimised objective), it is
+#' retried once from the random effects found by the optimisation, with a
+#' message (class `opal_fit_attach_retry`); the retry is recorded in
+#' `assessment$fit$diagnostics$optimisation$attach` (`retried`, `error`; `NULL`
+#' when no retry happened, so test it with `isTRUE(...$attach$retried)`), and
+#' `last_par_best` of such a fit can differ from a first attach's in about the
+#' ninth digit. Refitting such a fit with [opal_fit()], or starting
+#' [opal_multistart()] from its optimum, starts again from the configured random
+#' effects, the point at which its attach failed, so it can fail at once;
+#' start from its random effects instead, e.g.
+#' `opal_update(fit, parameters = fit$fit$parameters)` (or [init_from()]). With `phases`, the phases before the last
 #' still hold the random effects at the stored fit's values (see below).
 #'
 #' The optimisation record `assessment$fit$diagnostics$optimisation` holds
@@ -500,7 +511,8 @@
 #' (`gradient`), its maximum absolute value (`max_gradient`), the maximum over
 #' parameters not held at a bound (`max_gradient_kkt`) and the names of the
 #' held parameters (`kkt_masked`), as in [opal_check()]'s metrics. Objects
-#' fitted with older versions of opal lack the last four.
+#' fitted with older versions of opal lack the last four. `attach` (`retried`,
+#' `error`) is present only when the final attach was retried (see above).
 #'
 #' With `phases` set on the object (see [opal_obj()]) and more than one
 #' phase, the phases are fitted in turn. Each phase before the last runs
@@ -678,15 +690,16 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
   objective <- as.numeric(obj$fn(opt$par))
   if (length(obj$env$random) && (length(objective) != 1L || !is.finite(objective))) {
     active_random <- unique(names(obj$env$par[obj$env$random]))
-    stop("`obj` returned a non-finite objective at `opt$par`; with random ",
-         "effects (", paste(active_random, collapse = ", "), ") this usually means ",
-         "the inner optimisation failed there.",
-         .opal_blas_note("the inner optimisation fail"), call. = FALSE)
+    .opal_abort("attach_eval_error", paste0(
+      "`obj` returned a non-finite objective at `opt$par`; with random ",
+      "effects (", paste(active_random, collapse = ", "), ") this usually means ",
+      "the inner optimisation failed there.",
+      .opal_blas_note("the inner optimisation fail")))
   }
   if (length(objective) != 1L || !is.finite(objective) ||
       !isTRUE(all.equal(objective, as.numeric(opt$objective), tolerance = 1e-6))) {
-    stop("`obj` does not reproduce `opt$objective` at `opt$par`.",
-         call. = FALSE)
+    .opal_abort("attach_eval_error",
+                "`obj` does not reproduce `opt$objective` at `opt$par`.")
   }
   last_par_best <- obj$env$last.par.best
   if (!is.numeric(last_par_best) || is.null(names(last_par_best)) ||

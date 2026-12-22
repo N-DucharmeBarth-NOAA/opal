@@ -61,7 +61,7 @@ test_that("opal_compare() diagnostics are NA where a fit lacks them", {
                     attached = attached, what = "diagnostics")
   expect_named(d, c("fit", "n_passes", "n_phases", "newton_steps", "newton_stopped",
                     "max_gradient_opt", "max_gradient_kkt", "n_kkt_masked",
-                    "elapsed_build", "elapsed_total", "fn_evals", "gr_evals"))
+                    "elapsed_build", "elapsed_total", "fn_evals", "gr_evals", "attach_retried"))
   expect_identical(d$n_passes, c(2L, 2L, 2L, NA))
   expect_identical(d$n_phases, c(1L, 1L, 2L, NA))
   expect_identical(d$newton_steps[c(2L, 4L)], c(NA_integer_, NA_integer_))

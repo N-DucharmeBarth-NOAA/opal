@@ -184,3 +184,19 @@ test_that("an empty minima table keeps the summarise() columns", {
   expect_identical(none$minima[, c("objective", "p_end")], some$minima[0L, c("objective", "p_end")])
   expect_true("p_end" %in% names(none$table))
 })
+
+test_that("a start whose final attach retried is recorded in the table, kept or not", {
+  base <- synthetic_opal_fit()
+  local_mocked_bindings(
+    opal_fit = function(data, start, ..., verbose = 0L) {
+      if (identical(names(start), "b")) {
+        opal:::.opal_inform("fit_attach_retry", "Retrying from the fitted random effects.")
+      }
+      base(data, start, ..., verbose = verbose)
+    },
+    .package = "opal")
+  x <- small_opal_object()
+  expect_silent(result <- suppressWarnings(
+    opal_multistart(x, list(a = c(p = -2), b = c(p = 2)), keep = "best")))
+  expect_identical(result$table$attach_retried, c(FALSE, TRUE))
+})

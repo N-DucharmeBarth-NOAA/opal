@@ -531,9 +531,20 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # runtime's evaluation history. Resetting to the configured start makes a fresh
 # runtime's next evaluation the same as that of a newly constructed object.
 # Fixed-effect runtimes are left alone.
-.opal_runtime_reset_random <- function(object) {
+#
+# `start` (optional, the random-effect values) replaces the configured random
+# effects as that start: opal_fit()'s retry of its final attach (#350) uses it,
+# through the same slots, so that every `random.start` expression a caller gave
+# to MakeADFun() (`last.par.best[random]`, `last.par1[random]`, `par[random]`,
+# ...) starts from it.
+.opal_runtime_reset_random <- function(object, start = NULL) {
   env <- object$env
   if (!length(env$random)) return(invisible(object))
+  if (!is.null(start)) {
+    stopifnot(is.numeric(start), length(start) == length(env$random),
+              all(is.finite(start)))
+    env$par[env$random] <- start
+  }
   # The state TMB's MakeADFun() leaves at construction.
   env$last.par.best <- env$par
   env$last.par <- env$par

@@ -21,7 +21,8 @@
   if (gradient_fallback) {
     unchecked <- vapply(records, is.null, logical(1))
     max_gradient[unchecked] <- vapply(fits[unchecked], function(fit) {
-      .opal_scalar(fit$fit$diagnostics$optimisation$max_gradient, NA_real_)
+      o <- fit$fit$diagnostics$optimisation
+      .opal_scalar(if (is.list(o)) o$max_gradient, NA_real_)
     }, numeric(1))
   }
   data.frame(
@@ -63,7 +64,10 @@
 
 # Columns from fit$diagnostics$optimisation; NA where a fit lacks them.
 .opal_diagnostic_columns <- function(fits) {
-  records <- lapply(fits, function(fit) fit$fit$diagnostics$optimisation)
+  records <- lapply(fits, function(fit) {
+    o <- fit$fit$diagnostics$optimisation
+    if (is.list(o)) o else NULL
+  })
   column <- function(f, na) vapply(records, function(o) {
     if (is.null(o)) na else .opal_scalar(f(o), na)
   }, na)
@@ -87,6 +91,13 @@
     elapsed_total = column(function(o) .opal_elapsed(o, "total"), NA_real_),
     fn_evals = evaluations(1L),
     gr_evals = evaluations(2L),
+    # NA for a fit without opal_fit()'s record (a legacy fit, or custom
+    # diagnostics from opal_attach_fit()); FALSE for one that did not retry.
+    attach_retried = vapply(records, function(o) {
+      if (is.list(o$attach) && is.logical(o$attach$retried)) {
+        .opal_scalar(o$attach$retried, NA)
+      } else if (!is.null(o$n_passes)) FALSE else NA
+    }, logical(1)),
     stringsAsFactors = FALSE)
 }
 
@@ -153,7 +164,9 @@
 #' number of masked parameters at the final point; `elapsed_build` and
 #' `elapsed_total`; and `fn_evals` and `gr_evals`, the `nlminb()` objective
 #' and gradient evaluations summed over every pass of every phase (the
-#' Newton polish and checks not included). Values a fit does not have, e.g.
+#' Newton polish and checks not included); and `attach_retried`, whether
+#' [opal_fit()]'s final attach was retried from the fitted random effects
+#' (`NA` without an optimisation record). Values a fit does not have, e.g.
 #' without Newton steps or attached with [opal_attach_fit()], are `NA`.
 #'
 #' `parameters = TRUE` adds `max_abs_par_diff` and `largest_diff`, the
@@ -320,6 +333,7 @@ opal_phase_records <- function(x) {
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("`x` is not fitted; run opal_fit() first.", call. = FALSE)
   o <- x$fit$diagnostics$optimisation
+  if (!is.list(o)) o <- NULL   # custom diagnostics from opal_attach_fit()
   opt <- x$fit$opt
   if (length(o$phases)) {
     records <- o$phases

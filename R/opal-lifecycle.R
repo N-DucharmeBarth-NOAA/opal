@@ -109,7 +109,8 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @param diagnostics Named list of portable optimisation diagnostics stored as
 #'   `x$fit$diagnostics`, replacing any held by `x`. The default `list()`
 #'   stores none. [opal_fit()] stores its record here under `optimisation`
-#'   (`n_passes`, `passes` and, when they apply, `start` and `newton`);
+#'   (`n_passes`, `passes` and, when they apply, `start`, `newton` and
+#'   `attach`, the retry of the final attach);
 #'   custom-optimiser workflows can record timings, gradients or multi-start
 #'   results the same way instead of in provenance metadata. Diagnostics are
 #'   not part of the fit identity. [opal_compare()] and [opal_phase_records()]
@@ -125,7 +126,9 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' evaluated with the inner (Laplace) optimisation starting from the
 #' configured random effects, as for an unfitted object, not from the stored
 #' fit's; reattaching a stored optimum can therefore change its
-#' `last_par_best` in the last digits.
+#' `last_par_best` in the last digits. A fit that [opal_fit()] attached
+#' through its retry from the fitted random effects (see there) may not
+#' re-attach from the configured random effects.
 #' @family assessment workflow
 #' @examples
 #' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
@@ -135,21 +138,79 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @export
 opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                             diagnostics = list()) {
+  .opal_attach_fit(x, opt, check = check, check_args = check_args,
+                   diagnostics = diagnostics)
+}
+
+# `random_start`: the random-effect values (length of the runtime's random
+# vector) to retry from. The attach starts from the configured random effects,
+# as for any first fit (#261); only if the attach evaluation errors (a non-finite objective, or one that
+# differs from `opt$objective`, at `opt$par`) is it retried once from `random_start`. opal_fit() passes
+# the conditional modes of the runtime it has just optimised: from rdev = 0 the
+# final attach of an io-yft fit gave a non-finite objective after nlminb had
+# converged. An attach that does not fail is unchanged. After a retry,
+# `last_par_best` can differ from a first attach's in about the 9th digit, and
+# the retry is recorded in `diagnostics$optimisation$attach`.
+.opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
+                             diagnostics = list(), random_start = NULL) {
   .opal_validate_named_list(diagnostics, "diagnostics")
   .opal_obj_portable(diagnostics, "diagnostics")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
-  object <- .opal_refit_runtime(x)
-  # Capture exactly the supplied point, even when it is worse than an earlier
-  # evaluation. RTMB's best-so-far state must not silently substitute a point.
-  object$env$value.best <- Inf
-  # Reuse the legacy constructor's layout, bounds, and objective checks.
-  # The constructor would cache the runtime under the discarded fit's id, and
-  # at the limit evict another runtime; the object's own entry below is the
-  # one that is used, so the constructor does not cache (#270).
-  captured <- .opal_cache_suspended(opal_fit(data = x$data, obj = object, opt = opt,
-                                             bounds = x$bounds, control = x$control,
-                                             makeadfun_args = x$makeadfun_args))
+  # Building the runtime is outside the retry: a construction error (taping the
+  # Hessian, memory) does not depend on the random-effect start and propagates
+  # as on dev. Only the attach evaluation is retried.
+  build_runtime <- function(start = NULL) {
+    object <- .opal_refit_runtime(x)
+    # The same slots as the start reset after a check-time evaluation (#232).
+    if (!is.null(start)) .opal_runtime_reset_random(object, start)
+    # Capture exactly the supplied point, even when it is worse than an earlier
+    # evaluation. RTMB's best-so-far state must not silently substitute a point.
+    object$env$value.best <- Inf
+    object
+  }
+  attach_runtime <- function(object) {
+    # Reuse the legacy constructor's layout, bounds, and objective checks.
+    # The constructor would cache the runtime under the discarded fit's id, and
+    # at the limit evict another runtime; the object's own entry below is the
+    # one that is used, so the constructor does not cache (#270).
+    captured <- .opal_cache_suspended(opal_fit(data = x$data, obj = object, opt = opt,
+                                               bounds = x$bounds, control = x$control,
+                                               makeadfun_args = x$makeadfun_args))
+    list(object = object, captured = captured)
+  }
+  retried <- NULL
+  first <- build_runtime()
+  if (!is.null(random_start)) {
+    # Checked before the first attempt, so a bad start is never silent.
+    stopifnot(is.numeric(random_start), all(is.finite(random_start)),
+              length(random_start) == length(first$env$random))
+  }
+  # Only a failure of the attach evaluation at `opt$par` is retried (classed
+  # `opal_attach_eval_error` in opal_fit()); an invalid `opt`, a layout or
+  # bounds error and the like propagate as on dev.
+  attached <- if (is.null(random_start)) attach_runtime(first) else {
+    tryCatch(attach_runtime(first), opal_attach_eval_error = function(e) {
+      retried <<- trimws(strsplit(conditionMessage(e), "\n", fixed = TRUE)[[1L]][1L])
+      .opal_inform("fit_attach_retry", paste0(
+        "The final attach from the configured random effects failed: ",
+        retried, " Retrying from the fitted random effects."))
+      # Free the failed attempt's tapes before taping a second runtime.
+      first <<- NULL
+      gc(verbose = FALSE)
+      second <- build_runtime(random_start)
+      tryCatch(attach_runtime(second), error = function(e2) {
+        stop("The final attach failed from the configured random effects (",
+             retried, ") and again from the fitted random effects (the second ",
+             "attach evaluation): ", conditionMessage(e2), call. = FALSE)
+      })
+    })
+  }
+  if (!is.null(retried)) {
+    diagnostics$optimisation$attach <- list(retried = TRUE, error = retried)
+  }
+  object <- attached$object
+  captured <- attached$captured
   x$fit <- list(opt = captured$fit$opt, parameters = captured$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)
@@ -440,8 +501,14 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       optimisation[c("max_gradient", "max_gradient_kkt", "kkt_masked")]
   }
   if (!is.null(elapsed)) optimisation$elapsed <- elapsed
-  x <- opal_attach_fit(x, opt, check = FALSE,
-                       diagnostics = list(optimisation = optimisation))
+  # The attach starts from the configured random effects (#261); if that
+  # errors it is retried once from the modes found here.
+  x <- .opal_attach_fit(x, opt, check = FALSE,
+                        diagnostics = list(optimisation = optimisation),
+                        random_start = if (length(object$env$random)) {
+                          modes <- object$env$last.par.best[object$env$random]
+                          if (all(is.finite(modes))) modes
+                        })
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)
 }

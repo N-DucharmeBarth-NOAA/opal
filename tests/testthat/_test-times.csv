@@ -7,6 +7,7 @@
 "test-assessment-tools.R",15.89,15.85,76
 "test-atomic-matmul.R",82.17,82.16,105
 "test-attach-diagnostics.R",0.59,0.59,18
+"test-attach-random-start.R",6.3,6.2,57
 "test-benchmark-models.R",0.85,0.82,190
 "test-biological-validation.R",1.27,1.26,19
 "test-blas-check.R",0.96,0.94,32

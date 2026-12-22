@@ -24,7 +24,8 @@ opal_attach_fit(
 \item{diagnostics}{Named list of portable optimisation diagnostics stored as
 \code{x$fit$diagnostics}, replacing any held by \code{x}. The default \code{list()}
 stores none. \code{\link[=opal_fit]{opal_fit()}} stores its record here under \code{optimisation}
-(\code{n_passes}, \code{passes} and, when they apply, \code{start} and \code{newton});
+(\code{n_passes}, \code{passes} and, when they apply, \code{start}, \code{newton} and
+\code{attach}, the retry of the final attach);
 custom-optimiser workflows can record timings, gradients or multi-start
 results the same way instead of in provenance metadata. Diagnostics are
 not part of the fit identity. \code{\link[=opal_compare]{opal_compare()}} and \code{\link[=opal_phase_records]{opal_phase_records()}}
@@ -43,7 +44,9 @@ On an object that is already fitted and has random effects, the point is
 evaluated with the inner (Laplace) optimisation starting from the
 configured random effects, as for an unfitted object, not from the stored
 fit's; reattaching a stored optimum can therefore change its
-\code{last_par_best} in the last digits.
+\code{last_par_best} in the last digits. A fit that \code{\link[=opal_fit]{opal_fit()}} attached
+through its retry from the fitted random effects (see there) may not
+re-attach from the configured random effects.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
