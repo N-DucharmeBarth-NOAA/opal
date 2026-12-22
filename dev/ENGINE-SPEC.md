@@ -333,8 +333,9 @@ for a survey, or for a fleet with one pulse in the step; catch-weighted over
 several pulses. In stage 1b a catch-weighted sample covers every pulse of its
 fleet in the step, whatever its own fraction, so one accumulator per fleet and
 step is enough *(proposed, #296)*. A sample in a step where its fleet takes no
-catch is a snapshot; when the row asks for `"catch_weighted"`, setup says so
-*(proposed, #296)*. Under the legacy preset setup follows 0.2.0 instead:
+catch is a snapshot: it is compared with the numbers at age times the fleet's
+selectivity in that step. When the row asks for `"catch_weighted"`, setup says
+so *(this message: proposed, #296)*. Under the legacy preset setup follows 0.2.0 instead:
 catch-weighted for every fleet that has catch in any step, so that a sample in
 a step without catch has an expected catch of 0, and after the constant
 `add_to_comp` a uniform expectation (69 samples of `io_yft_data`).
@@ -804,12 +805,13 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | `add_to_comp`, observations of the Dirichlet *(proposed, #296)* | added once (R54) | added twice: no change | #300 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
-| Compositions in a step without catch *(proposed, #296)* | snapshot (R18) | uniform expectation: no change | #300 |
+| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #300 |
 | Cap | R26 | R26: changes only points where `hbar` exceeds about 0.96 | #351 |
 
 Penalised legacy fits below that `hbar` therefore reproduce 0.2.0 (invariant
 4), apart from the recompute exceptions of CONFIG-SPEC section 8.5. The
-joiners of the double normal stay as in 0.2.0 *(proposed, #296)*.
+joiners of the double normal stay as in 0.2.0; stage 5 looks at
+them again.
 
 ## 12. Tests that define done
 
@@ -868,6 +870,8 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-20 (#308) | Seasons import as `dt = 1` with pulses | R42 |
 | 2026-12-20 | The walk allows selectivity by step, keeps the unfished trajectory and serves continuous F as well as pulses | R12, R15, R21 |
 | 2026-12-20 | Spline selectivity (#305) and MCMC without bounds (#365) are after stage 1b | |
+| 2026-12-22 (#296) | Compositions in a step without catch are snapshots under the default preset; legacy keeps the uniform expectation; 0.2.4 warns | R18 |
+| 2026-12-22 (#296) | The joiners of the double normal stay as they are until stage 5 | R49 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -895,9 +899,7 @@ Proposed, by the issue that settles each:
 | Question | Where it is settled |
 |---|---|
 | Does the default preset keep adding `add_to_comp` to the observed proportions? Proposed: not for the multinomials (R54) | project lead (DESIGN.md section 11), before #300 |
-| How are length samples treated in steps where the fleet has no catch, and should 0.2.x warn? Proposed: a snapshot under the default preset (R18); no answer here on the warning | project lead (section 11), before #300 |
 | Do fixed or tied deviations leave the penalty? Proposed: fixed ones leave it and tied ones count once under the default preset (R33); 0.2.0's count under legacy (R36) | project lead (section 11), with #361 |
-| Which stage makes the joiners of the double normal dimensionless (CONFIG-SPEC section 10, question 9)? Proposed: not stage 1b (R49); stage 5, with the selectivity work | project lead (section 11) |
 | What does the cap bound: `hbar` (R26), or the largest rate at age, which costs more tape but does not bind because fleets fish different ages? For both presets? | #351 (section 11), before #299 |
 | Scale of the infeasible-catch penalty, and what it reads (R29) | #351 (section 11) |
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
