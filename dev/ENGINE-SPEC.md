@@ -334,6 +334,15 @@ row; the sex partition (stage 11a) says how it names one per partition.
 A vector at length is converted by the key when its version's `basis` is
 `"length"`; its length is never used to guess.
 
+*(proposed, #298)* A model needs a length grid only when something in it is at
+length: a length or weight composition, selectivity at length, weight from the
+length-weight relationship, or a biological vector with basis `"length"`.
+Without any of these it runs with no grid, and the mean length, SD and key are
+not made (CONFIG-SPEC section 5.2 writes no grid without length compositions).
+When one of them is present and the grid is missing, setup stops and names what
+needs it. 0.2.x needs a grid in every model; its checks for that, in
+`opal_setup()` and `opal_data_length_grid`, go with #309.
+
 ### 3.4 Observation records and accumulators
 
 `index_records`: `event`, `index`, `row` (of `data$indices`), `log_value`,
@@ -982,8 +991,8 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | Issue | Done when |
 |---|---|
 | #297 form registry | No list of forms or slot counts outside it; a toy form and one whose slot count is set by option rows register with no other change |
-| #298 engine inputs | Same numbers as the adapter's data list for every bundled model, with the exceptions of CONFIG-SPEC section 8.5; the legacy event table of section 3.1; R14 with an October year; a vector at length on a grid with `n_age` bins; the swordfish B7 and albacore M3 configurations; default catch timing follows the method and edited rows stay (R12); no RTMB call |
-| #299 engine core | Equal to the reference; a quarterly model with `dt = 1/4`; two seasons with pulses at 0 and 0.5; two identical partitions equal one; a test-only `"continuous"` removal that owns its interval, unfished numbers included; a Laplace value that does not depend on earlier evaluations (#232); tape and time no worse than 0.2.0 beyond the cap's allowance (R28); the readability check (R51) |
+| #298 engine inputs | Same numbers as the adapter's data list for every bundled model, with the exceptions of CONFIG-SPEC section 8.5; the legacy event table of section 3.1; R14 with an October year; a vector at length on a grid with `n_age` bins; a model with everything at age and no grid, and the error when something at length has none; the swordfish B7 and albacore M3 configurations; default catch timing follows the method and edited rows stay (R12); no RTMB call |
+| #299 engine core | Equal to the reference; a quarterly model with `dt = 1/4`; two seasons with pulses at 0 and 0.5; two identical partitions equal one; a test-only `"continuous"` removal that owns its interval, unfished numbers included; a Laplace value that does not depend on earlier evaluations (#232); tape and time no worse than 0.2.0 beyond the cap's allowance (R28); a model with no length grid (3.3) equal to the same model with one; the readability check (R51) |
 | #300 likelihoods | Golden Opakapaka test; objective = sum of terms; each distribution alone; optimised forms equal to plain (R30); all three purposes (R7); simulation and residuals for each distribution (R52); several samples per fleet and step; samples of one component with different `distribution`, `n_cap`, `add_to_comp` and `tails`; an all-zero prediction gives a finite objective and gradient (R32) |
 | #301 object workflow | R5, R6; fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter |
 | #302 catchability | R37-R41; the same objective at the start before and after migration, and the same fit with the prior on q removed |
@@ -1045,7 +1054,7 @@ Proposed, by the issue that settles each:
 | #296 | R2-R4, R7-R9, R11-R13, R17, R18, R22, R23, R25, R30, R49 |
 | #300 | section 1: `legacy_sample_collision`, one value per component |
 | #301 | R5, R6, R48 (v7 stores the tables) |
-| #298 | default catch timing (R12) |
+| #298 | default catch timing (R12); models without a length grid (3.3) |
 | #302 | R38-R41 |
 | #303 | R45 (`vulnerable_biomass` of a fleet) |
 | #304 | `length_grid_tails` (9.1, R49) |
