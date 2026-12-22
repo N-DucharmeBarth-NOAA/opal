@@ -152,3 +152,41 @@ test_that("a grid with some of its vectors is completed when they agree, else re
                "no `len_upper` and `len_mid`, and its `len_lower` is not on the uniform grid",
                fixed = TRUE)
 })
+
+test_that("a list without len_mid whose edges do not agree is left as it is, and still builds", {
+  inputs <- opal_example_inputs()
+  data <- inputs$data
+  # Weight and selectivity at age are supplied: the model never reads len_mid.
+  # (The length compositions read n_len, so they are switched off.)
+  data$lf_switch <- 0L
+  data$weight <- c(1, 2, 3, 4, 5)
+  expect_false(is.null(data$sel_fa_external))
+  complete <- opal_build(opal_obj(data, inputs$parameters, inputs$map))$build$objective
+  long_upper <- without_grid(data, "len_mid")
+  long_upper$len_upper <- c(long_upper$len_upper, 100)
+  other_n_len <- without_grid(data, "len_mid")
+  other_n_len$n_len <- other_n_len$n_len + 1L
+  for (given in list(long_upper, other_n_len)) {
+    x <- opal_build(opal_obj(given, inputs$parameters, inputs$map))
+    expect_identical(x$data, given)
+    expect_equal(x$build$objective, complete, tolerance = 1e-12)
+    # The same data again change nothing.
+    expect_identical(opal_update(x, data = given)$build, x$build)
+  }
+})
+
+test_that("a complete grid is neither checked nor changed", {
+  inputs <- opaka_quickstart_inputs()
+  data <- inputs$data
+  # Not the uniform grid of len_bin_start, len_bin_width and n_len.
+  data$len_lower <- data$len_lower + 1
+  x <- opal_obj(data, inputs$parameters, inputs$map)
+  expect_identical(x$data[grid_names], data[grid_names])
+  # The objective of the list as given, without the staged workflow.
+  direct <- RTMB::MakeADFun(cmb(opal_model, data), inputs$parameters, map = inputs$map,
+                            silent = TRUE)
+  expect_equal(opal_build(x)$build$objective, as.numeric(direct$fn(direct$par)),
+               tolerance = 1e-10)
+  updated <- opal_update(opal_obj(inputs$data, inputs$parameters, inputs$map), data = data)
+  expect_identical(updated$data[grid_names], data[grid_names])
+})

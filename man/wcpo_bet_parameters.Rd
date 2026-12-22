@@ -50,7 +50,7 @@ parameters for double-normal curves).}
 \strong{Growth parameters:}
 \describe{
 \item{log_L1}{Log of length at age 1 (von Bertalanffy): 3.431379}
-\item{log_L2}{Log of asymptotic length (von Bertalanffy): 5.03333}
+\item{log_L2}{Log of length at age 40, \code{A2} (von Bertalanffy): 5.03333}
 \item{log_k}{Log of growth rate parameter (von Bertalanffy): -2.32024}
 \item{log_CV1}{Log of CV at young ages: -1.826289}
 \item{log_CV2}{Log of CV at old ages: -2.230151}
@@ -70,7 +70,7 @@ fitting. See \code{\link[=get_data]{get_data()}}.
   str(wcpo_bet_parameters)
   # Access growth parameters
   exp(wcpo_bet_parameters$log_L1)  # L1 on real scale
-  exp(wcpo_bet_parameters$log_L2)  # Linf on real scale
+  exp(wcpo_bet_parameters$log_L2)  # L2 on real scale
   exp(wcpo_bet_parameters$log_k)   # k on real scale
 }
 

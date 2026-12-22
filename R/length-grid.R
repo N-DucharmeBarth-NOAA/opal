@@ -16,7 +16,7 @@
 
 # Fills the vectors of the length grid that `data` lacks. A complete grid is
 # returned as it is, whatever it holds. With both edges given, the midpoints
-# are theirs (the grid need not be uniform). Otherwise the uniform grid is used,
+# are theirs (the grid need not be uniform), and nothing is an error. Otherwise the uniform grid is used,
 # and a vector that is given must lie on it.
 .opal_fill_length_grid <- function(data) {
   if (!is.list(data)) return(data)  # refused by the object's own validation
@@ -27,9 +27,15 @@
   if (!length(absent)) return(data)
   lower <- data[["len_lower"]]
   upper <- data[["len_upper"]]
-  if (identical(absent, "len_mid") && is.numeric(lower) && is.numeric(upper) &&
-      length(lower) == length(upper)) {
-    data$len_mid <- (lower + upper) / 2
+  if (identical(absent, "len_mid")) {
+    # Edges that do not agree with each other or with `n_len` give no midpoints.
+    # The engine can still run on such a list (weight and selectivity at age),
+    # so it is left as it is, not refused.
+    n <- length(lower)
+    if (is.numeric(lower) && is.numeric(upper) && length(upper) == n &&
+        (is.null(data[["n_len"]]) || isTRUE(all(data[["n_len"]] == n)))) {
+      data$len_mid <- (lower + upper) / 2
+    }
     return(data)
   }
   number <- function(name) {

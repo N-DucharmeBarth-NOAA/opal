@@ -357,7 +357,9 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' `data$n_index`, or the largest CPUE index when that is higher), or a single
 #' value for all; any other length is an error of class `opal_obj_index_q_length`.
 #' A data list without `len_lower`, `len_upper` or `len_mid` gets them from
-#' `len_bin_start`, `len_bin_width` and `n_len` (else `opal_data_length_grid`).
+#' `len_bin_start`, `len_bin_width` and `n_len`, or `len_mid` from the two edge
+#' vectors. A list that lacks an edge vector and does not define the grid is an
+#' error of class `opal_data_length_grid`.
 #' Observed catch that is NA, NaN or infinite is an error of class
 #' `opal_data_catch_invalid`. A `bounds` that does not match the estimated
 #' parameters (its length, or the order of its names) is an error of class
@@ -960,6 +962,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' simulation, profiling, or other work that mutates RTMB state. The runtime is
 #' transient; save the assessment with [opal_save()], not the RTMB object.
 #' `opal_build()` checks an object's start once per session.
+#'
+#' A stored, unbuilt object whose data have no length grid gets it when it is
+#' built, or is an error of class `opal_data_length_grid`, as in [opal_obj()].
 #'
 #' `opal_build()` also rejects observed catch that is NA, NaN or infinite (a
 #' stored object from an earlier version can hold `-Inf`, which the model

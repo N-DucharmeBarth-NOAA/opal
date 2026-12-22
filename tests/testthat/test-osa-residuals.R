@@ -309,7 +309,7 @@ test_that("a numerical failure is not an included OSA row (#349)", {
     z
   }, .package = "opal")
   fail_first <- function(obj, observation.name, subset, ...) {
-    list(residual = c(NaN, rep(0, length(subset) - 1L)))
+    list(residual = c(Inf, rep(0, length(subset) - 1L)))
   }
   map <- x$map
   map$rdev_y <- NULL

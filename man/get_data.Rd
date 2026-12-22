@@ -20,9 +20,9 @@ accepted.}
 }
 \value{
 A data list, or a list with elements \code{data} and
-\code{parameters} when \code{include_parameters = TRUE}. For
-\code{"opal_baseline"} and \code{"opakapaka"} the data list is ready for
-\code{\link{opal_obj}}; for \code{"wcpo_bet"} it holds the raw inputs (see
+\code{parameters} when \code{include_parameters = TRUE}. The
+data list of \code{"opal_baseline"} is ready for \code{\link{opal_obj}};
+those of \code{"opakapaka"} and \code{"wcpo_bet"} are raw inputs (see
 Details).
 }
 \description{
@@ -48,11 +48,14 @@ compositions: add them from \code{\link{wcpo_bet_lf}} and
 \code{\link{wcpo_bet_wf}} with \code{\link{prep_lf_data}} and
 \code{\link{prep_wf_data}}, which also needs the weight bins
 (\code{wt_bin_start = 1}, \code{wt_bin_width = 1}, \code{n_wt = 200}). The
-objective is not finite at the bundled
-\code{log_B0} of 12, because the catches exceed the biomass: set a larger
-start, for example 15, before \code{\link{opal_build}} or
-\code{\link{opal_fit}} (see Examples, and the bigeye article on the package
-website). For a fitted example use \code{"opal_baseline"}.
+objective is not finite at the bundled \code{log_B0} of 12, because the
+catches exceed the biomass: set a larger start, for example 15, before
+\code{\link{opal_build}} or \code{\link{opal_fit}} (see Examples). For a
+fitted example use \code{"opal_baseline"}.
+
+\code{"opakapaka"} is raw inputs too: its lists cannot be built as they are.
+\code{\link{opaka_quickstart_inputs}} makes the data, parameters and map of
+the quickstart assessment from them.
 }
 \examples{
 \dontshow{if (requireNamespace("tidyr", quietly = TRUE)) withAutoprint(\{ # examplesIf}
