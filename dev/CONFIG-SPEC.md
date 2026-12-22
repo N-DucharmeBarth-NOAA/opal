@@ -1652,33 +1652,59 @@ first takes 2 and the other 3. Rules:
 #### Fit outputs
 
 Natural units reach what users read back, without changing the fit object's
-identity or its engine side. Step (b) delivers `opal_estimates(fit, cfg,
-sdreport = NULL)` with `cfg` given explicitly (checked against the fit); the
-metadata, the `cfg = NULL` form, the `summary.opal_obj()` names and the
-`opal_compare()` relabel follow in the #342 follow-up, which builds them on
-the minimum metadata #342 keeps under `configuration$setup`. In full:
+identity or its engine side. As implemented (#337 step (b) and its follow-up
+on #342's plot record):
 
-* `opal_obj(setup)` stores display metadata under `x$configuration` (not
-  hashed, so the identity hash of `x$data` is unchanged): `dt`,
-  `length_units`, the version and form of each selectivity version, its
-  fleets and its grid. `opal_obj()` objects made before (v6 and the bundled
-  fits) have none and fall back to the engine labels.
-* A named helper `opal_estimates(fit, cfg = NULL)` returns, per estimated
-  selectivity slot, a row with `version`, `slot`, `unit`, `estimate`
-  (natural), `se` and `engine_name` (`par_sel[4]`). The label is
-  `"<version>:<slot>"` (`fishing_ll_1:peak`), the unit its own column. The
-  standard errors are by the delta method: a constant slope for locations
-  (`s`), `exp(p) s` for widths and offsets, `exp(p)` for shapes,
-  `expit(p) (1 - expit(p))` for probabilities (`plateau_fraction`, `start`,
-  `end`); the double normal widths use the derivative of
-  `s sqrt(log 2 exp(p))`. It needs the fit's `sdreport`; with `cfg = NULL`
-  it uses the stored metadata, else the grid is not known and it returns the
-  engine labels.
-* `summary()` of an `opal_obj` stays fast (no `sdreport`) and shows the
-  estimates in engine units with the slot names where known.
-  `opal_compare()` keeps its differences on the engine scale and only
-  relabels. `opal_par_index()` and the multistart report are unchanged.
-* The width guard (above) runs on `opal_estimates()`'s estimated rows.
+* **The record.** `opal_obj(opal_setup(cfg))` keeps the small record
+  `x$configuration$setup` (#342: raw scalars and short vectors, not hashed,
+  so the identity hash of `x$data` is unchanged) and gains two entries:
+  `sel_versions`, the active selectivity version of each fleet (the adapter's,
+  which `opal_setup()` keeps, so there is one derivation), and
+  `length_units`. No table, form or grid is stored: the forms
+  (`data$sel_type_f`), the bases (`data$sel_basis_f`), the length grid
+  (`data$len_mid`) and the age grid (`data$min_age`, `data$n_age` and the
+  recorded `dt`) are the engine's own data, and the conversion of 5.12a is
+  applied to them. `opal_obj()` objects made before (v6 fits, the bundled
+  fits, objects from a data list) have no `sel_versions` and fall back to
+  the engine labels.
+* **`opal_estimates(fit, cfg = NULL, sdreport = NULL)`** returns, per
+  estimated selectivity element, a row with `label` (`"<version>:<slot>"`,
+  `fishing_ll_1:peak`), `version`, `slot`, `unit`, `estimate` (natural), `se`
+  and `engine_name` (`par_sel[4]`); a mirrored or shared element is one row,
+  labelled by the first version that uses it. The standard errors are by the
+  delta method: a constant slope for locations (`s`), `exp(p) s` for widths
+  and offsets, `exp(p)` for shapes, `expit(p) (1 - expit(p))` for
+  probabilities (`plateau_fraction`, `start`, `end`); the double normal
+  widths use the derivative of `s sqrt(log 2 exp(p))`. It needs the fit's
+  `sdreport` (computed unless given; `sdreport = FALSE` returns `NA`
+  standard errors). With `cfg = NULL` the versions come from the record and
+  the forms and grids from the fit's data; a fit without the record and no
+  `cfg` returns the engine labels (`par_sel[k]`), the engine values and no
+  unit, never an error. A supplied `cfg` is checked against the fit
+  (`estimates_config`: fleets, forms, bases, length bins, age classes and,
+  when the fit has a record, its fleets, `dt`, length units and versions; a
+  configuration the engine cannot run is not the fit's either). The record's
+  versions are not trusted after `opal_update(map =, parameters =)` gave fleets
+  that share a version different map rows or fixed values: the fit then has
+  engine labels. A profile, which fixes shared elements together, keeps them.
+* **`summary()`** of an `opal_obj` stays fast (no `sdreport`): the
+  parameters at their bounds read `fishing_ll_1:peak 195.3 cm (par_sel[3])`,
+  the value in natural units (`at_bounds_labelled`; `at_bounds` keeps the
+  engine names). **`opal_compare(parameters = TRUE)`** keeps its differences
+  and `largest_diff` on the engine scale and always adds `largest_diff_label`
+  (`fishing_ll_1:peak`; `NA` where the reference fit has no record or the
+  element is not a selectivity one, so the columns do not depend on the
+  fits). `summary()` (and `print.opal_obj()`, which prints it) and
+  `opal_compare()` name the slots; the at-bounds warnings and the progress
+  line of `opal_fit(verbose = 1)` still print the engine names, and
+  `opal_par_index()` and the multistart report are unchanged.
+* `sel_versions` is one active version per fleet; stage 5 (versions that
+  change in time) changes the record's shape. A stage-5 form must register
+  its option names in `.opal_option_names()` so that the fit's forms can be
+  read back from `data$sel_type_f`.
+* The width guard (above) runs on `opal_estimates()`'s estimated rows,
+  version by version (shared and mirrored elements included), with the
+  slots the fit does not estimate taken from the fit's own `par_sel`.
 
 #### Deviations and fixed slots
 

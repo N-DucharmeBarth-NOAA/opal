@@ -9,7 +9,7 @@
 # from it when they draw (`.opal_plot_meta()`); an object without it (a 0.2.0
 # object, a legacy fit, a data list) plots as before.
 
-.opal_plot_tables <- function(cfg) {
+.opal_plot_tables <- function(cfg, sel_versions = NULL) {
   # The engine's indices are the configuration's indices, split by catchability
   # version in the order .opal_adapter_context() uses (a recorded order from an
   # import first). The split is looked up only for an index with more than one
@@ -38,7 +38,12 @@
        seasons = if (is.null(seasons)) NULL else list(season = seasons$season, month = seasons$month),
        fleets = fleets, fleet_labels = .opal_plot_fleet_labels(cfg$data$fleets, fleets),
        index_names = rep(indices, n_version),
-       count_units = .opal_setting(cfg, "count_units"), mass_units = .opal_setting(cfg, "mass_units"))
+       count_units = .opal_setting(cfg, "count_units"), mass_units = .opal_setting(cfg, "mass_units"),
+       # What names a fit's selectivity elements (CONFIG-SPEC 5.12a, "Fit outputs"): each
+       # fleet's active selectivity version (the adapter's, from opal_setup()) and the length units. The forms, the bases and
+       # the grids are in the engine's data.
+       sel_versions = if (is.null(sel_versions)) NULL else as.character(sel_versions),
+       length_units = .opal_setting(cfg, "length_units"))
 }
 
 # The fleets' display names: the fleets table's `label` where set, else the id.

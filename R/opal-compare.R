@@ -160,7 +160,12 @@
 #' expanded name of the parameter that differs most, in the order of
 #' `fit$fit$opt$par` (e.g. `par_sel[2]` is its second estimated selectivity
 #' parameter; `NA` when nothing differs). [opal_par_index()] converts it to
-#' array notation (e.g. `par_sel[1, 2]`).
+#' array notation (e.g. `par_sel[1, 2]`). `largest_diff_label` is always
+#' there with `parameters = TRUE`: when the reference fit was made from a
+#' configuration (`opal_obj(opal_setup(cfg))`) it names a selectivity
+#' element by its slot (`fishing_ll_1:peak`, from the reference's record,
+#' which is also used for the other fits), and it is `NA` otherwise. The
+#' differences stay on the engine scale.
 #'
 #' `"phases"` stacks [opal_phase_records()] of each fit, with a `fit` column.
 #' @family assessment workflow
@@ -244,6 +249,13 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
     })
     out$max_abs_par_diff <- vapply(differences, `[[`, numeric(1), "max")
     out$largest_diff <- vapply(differences, `[[`, character(1), "name")
+    # A selectivity element is also named by its slot (CONFIG-SPEC 5.12a): the reference
+    # fit's record gives "<version>:<slot>". The column is always there with `parameters =
+    # TRUE` (NA where it does not apply), so the schema depends on the arguments only. The
+    # differences stay on the engine scale.
+    labels_sel <- .opal_sel_labels(fits[[reference]])
+    out$largest_diff_label <- if (is.null(labels_sel)) NA_character_ else
+      unname(labels_sel[out$largest_diff])
   }
   rownames(out) <- NULL
   structure(out, class = c("opal_comparison", "data.frame"), what = what,

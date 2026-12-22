@@ -19,10 +19,14 @@
 }
 \value{
 \code{summary()} returns a compact list (stage, scientific version,
-number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds}, \code{attempts},
-\code{metadata} and \code{phases}). \code{at_bounds} is a character vector with the names
-of the parameters the current fit check found at a bound (empty when none,
-or when the check is missing or stale). Print methods return invisibly.
+number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds},
+\code{at_bounds_labelled}, \code{attempts}, \code{metadata} and \code{phases}). \code{at_bounds} is
+a character vector with the names of the parameters the current fit check
+found at a bound (empty when none, or when the check is missing or stale).
+For an object made from a configuration (\code{opal_obj(opal_setup(cfg))}),
+\code{at_bounds_labelled} names a selectivity parameter at its bound by version
+and slot with its value in natural units (\verb{fleet_3:peak 195.3 cm (par_sel[3])}); \code{at_bounds} keeps the engine names. Print methods return
+invisibly.
 }
 \description{
 Summarise a staged Opal assessment

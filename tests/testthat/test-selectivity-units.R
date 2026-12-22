@@ -453,3 +453,274 @@ test_that("opal_estimates() validates before the sdreport and leaks no warning (
     opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
   expect_no_warning(opal_estimates(fit, cfg))
 })
+
+# Selectivity outputs from the fit's record (the #337 follow-up) -----------------------------------
+
+followup_fit <- function() {
+  if (is.null(.opal_test_cache$followup_fit)) {
+    q <- function(x) suppressMessages(suppressWarnings(x))
+    quick <- opaka_quickstart_inputs()
+    cfg <- q(opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters,
+                              quick$map))
+    obj <- q(opal_build(q(opal_obj(q(opal_setup(cfg))))))
+    .opal_test_cache$followup_fit <- list(cfg = cfg, obj = obj,
+                                          fit = q(opal_fit(obj, newton_steps = 0L)))
+  }
+  .opal_test_cache$followup_fit
+}
+
+test_that("opal_obj(opal_setup()) records each fleet's selectivity version and the length units", {
+  skip_on_cran()
+  s <- followup_fit()$obj$configuration$setup
+  expect_identical(s$sel_versions, c("fleet_1", "fleet_2", "fleet_3"))
+  expect_identical(s$length_units, "cm")
+})
+
+test_that("opal_estimates(fit) without cfg reads versions, forms and grids from the fit", {
+  skip_on_cran()
+  z <- followup_fit()
+  with_cfg <- opal_estimates(z$fit, z$cfg, sdreport = FALSE)
+  without <- opal_estimates(z$fit, sdreport = FALSE)
+  expect_identical(without, with_cfg)
+  expect_true("fleet_3:peak" %in% without$label)
+  expect_identical(without$unit[without$slot == "peak"], "cm")
+  # A cfg that is not the fit's is still an error, and so is one with other versions.
+  other <- z$cfg
+  other$versions$version[other$versions$version == "fleet_3"] <- "renamed"
+  other$version_map$version[other$version_map$version == "fleet_3"] <- "renamed"
+  other$parameters$version[other$parameters$version == "fleet_3"] <- "renamed"
+  expect_error(opal_estimates(z$fit, other, sdreport = FALSE), class = "opal_estimates_config")
+})
+
+test_that("a fit without the record gives engine names, not an error", {
+  old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  expect_null(old$configuration$setup$sel_versions)
+  e <- opal_estimates(old, sdreport = FALSE)
+  expect_identical(e$label, paste0("par_sel[", 1:5, "]"))
+  expect_true(all(is.na(e$unit)))
+})
+
+test_that("summary() names parameters at bounds by slot with natural values", {
+  skip_on_cran()
+  z <- followup_fit()
+  named <- .opal_sel_label_bounds(z$fit, c("par_sel[3]", "log_B0"))
+  expect_match(named[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
+  expect_identical(named[2], "log_B0")
+  expect_identical(.opal_sel_labels(z$fit)[["par_sel[3]"]], "fleet_3:peak")
+})
+
+test_that("a fit without the record keeps the engine names at bounds", {
+  old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  expect_identical(.opal_sel_label_bounds(old, "par_sel[3]"), "par_sel[3]")
+})
+
+test_that("opal_compare(parameters = TRUE) always has largest_diff_label, naming a selectivity element by its slot", {
+  skip_on_cran()
+  z <- followup_fit()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  runtime <- .opal_refit_runtime(z$obj)
+  # A fit that differs from `z$fit` in par_sel[3] (fleet_3's peak) by a known amount.
+  shifted <- function(by, index) {
+    opt <- z$fit$fit$opt
+    at <- which(names(opt$par) == "par_sel")[index]
+    opt$par[at] <- opt$par[at] + by
+    opt$objective <- as.numeric(runtime$fn(opt$par))
+    q(opal_attach_fit(z$obj, opt, check = FALSE))
+  }
+  sel_diff <- q(opal_compare(a = z$fit, b = shifted(5, 3L), parameters = TRUE))
+  expect_identical(sel_diff$largest_diff, c(NA_character_, "par_sel[3]"))
+  expect_identical(sel_diff$largest_diff_label, c(NA_character_, "fleet_3:peak"))
+  # The largest difference is another parameter: the column is there, NA.
+  opt <- z$fit$fit$opt
+  opt$par[["log_B0"]] <- opt$par[["log_B0"]] + 0.05
+  opt$objective <- as.numeric(runtime$fn(opt$par))
+  other <- q(opal_compare(a = z$fit, b = q(opal_attach_fit(z$obj, opt, check = FALSE)),
+                          parameters = TRUE))
+  expect_identical(other$largest_diff, c(NA_character_, "log_B0"))
+  expect_identical(other$largest_diff_label, c(NA_character_, NA_character_))
+  # The schema does not depend on the fits: the two comparisons bind into one table.
+  expect_identical(names(sel_diff), names(other))
+  expect_identical(nrow(rbind(as.data.frame(sel_diff), as.data.frame(other))), 4L)
+  # A reference without the record: the column is NA, not missing.
+  old <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+                                                package = "opal")))
+  cmp_old <- q(opal_compare(a = old, b = old, parameters = TRUE))
+  expect_true("largest_diff_label" %in% names(cmp_old))
+  expect_true(all(is.na(cmp_old$largest_diff_label)))
+  expect_false("largest_diff_label" %in% names(q(opal_compare(a = z$fit, b = z$fit))))
+})
+
+test_that("summary() and its print name a parameter at a bound by slot (the record path)", {
+  skip_on_cran()
+  z <- followup_fit()
+  f <- z$fit
+  f$validation$fit$metrics$at_bounds <- data.frame(parameter = c("par_sel[3]", "log_B0"))
+  testthat::local_mocked_bindings(.opal_validation_current = function(...) TRUE)
+  s <- summary(f)
+  expect_identical(s$at_bounds, c("par_sel[3]", "log_B0"))
+  expect_match(s$at_bounds_labelled[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
+  expect_identical(s$at_bounds_labelled[2], "log_B0")
+  out <- paste(utils::capture.output(print(s)), collapse = "\n")
+  expect_match(out, "fleet_3:peak", fixed = TRUE)
+  expect_match(out, "at bounds:", fixed = TRUE)
+  # Without the labelled field (a summary from an older session) the engine names print.
+  s$at_bounds_labelled <- NULL
+  expect_no_match(paste(utils::capture.output(print(s)), collapse = "\n"), "fleet_3:peak")
+})
+
+test_that("the age-selectivity record path reads the engine ages (grid = ages * dt)", {
+  skip_on_cran()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
+  cfg <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
+  obj <- q(opal_obj(q(opal_setup(cfg))))
+  expect_identical(obj$configuration$setup$sel_versions, .opal_adapter_context(cfg)$sel_version)
+  opt <- old$fit$opt
+  opt$objective <- as.numeric(.opal_refit_runtime(obj)$fn(opt$par))
+  fit <- q(opal_attach_fit(obj, opt, check = FALSE))
+  with_cfg <- q(opal_estimates(fit, cfg, sdreport = FALSE))
+  from_record <- q(opal_estimates(fit, sdreport = FALSE))
+  expect_identical(from_record, with_cfg)
+  expect_true(all(from_record$unit[!is.na(from_record$unit)] == "yr"))
+  # fleet_01's peak is in years on the age grid (age classes of 0.25 yr), not in age steps.
+  grid <- .opal_sel_fit_context(fit)$sel_grids$selectivity_age
+  expect_equal(grid$mu, .opal_sel_grid(cfg, "selectivity_age")$mu)
+  expect_equal(grid$s, .opal_sel_grid(cfg, "selectivity_age")$s)
+  expect_equal(grid$mu, 3.625)
+  expect_equal(from_record$estimate[from_record$label == "fleet_01:peak"],
+               with_cfg$estimate[with_cfg$label == "fleet_01:peak"])
+})
+
+test_that("the recorded selectivity versions are the adapter's, whatever the version map holds (S3)", {
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  quick <- opaka_quickstart_inputs()
+  cfg <- q(opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map))
+  recorded <- function(cfg) q(opal_obj(q(opal_setup(cfg))))$configuration$setup$sel_versions
+  expect_identical(recorded(cfg), .opal_adapter_context(cfg)$sel_version)
+  # An age fleet (its length component "none").
+  aged <- q(form(cfg, "selectivity_age", "fleet_1", "logistic"))
+  expect_identical(recorded(aged), .opal_adapter_context(aged)$sel_version)
+  # by_partitions() keeps the group "all" row beside the group's: all fleets keep their labels.
+  parted <- cfg
+  parted$partition_groups <- rbind(parted$partition_groups,
+    data.frame(group = "g1", partition = "all", origin = "user", stringsAsFactors = FALSE))
+  parted <- q(vary(parted, "selectivity_length", "fleet_1", by = by_partitions("g1")))
+  expect_identical(recorded(parted), c("fleet_1_g1", "fleet_2", "fleet_3"))
+  # A mirror: the fleets that share a version record it once each.
+  mirrored <- q(vary(cfg, "selectivity_length", "fleet_2", by = by_mirror("fleet_1")))
+  expect_identical(recorded(mirrored), c("fleet_1", "fleet_1", "fleet_3"))
+})
+
+# Gemini review of PR 353 (B1, S1, S2, S4) ------------------------------------------------------
+
+test_that("opal_estimates(fit, cfg) checks dt, the length units and the fleets against the record (B1)", {
+  skip_on_cran()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
+  cfg025 <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
+  obj <- q(opal_obj(q(opal_setup(cfg025))))
+  opt <- old$fit$opt
+  opt$objective <- as.numeric(.opal_refit_runtime(obj)$fn(opt$par))
+  fit <- q(opal_attach_fit(obj, opt, check = FALSE))
+  expect_no_error(opal_estimates(fit, cfg025, sdreport = FALSE))
+  # The same engine age steps with dt = 1 would report every age four times too large.
+  cfg1 <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 1), old$parameters, old$map))
+  expect_error(opal_estimates(fit, cfg1, sdreport = FALSE), class = "opal_estimates_config")
+  expect_error(opal_estimates(fit, cfg1, sdreport = FALSE), "dt is 1")
+  # Other length units, with the same numbers on the same bins.
+  z <- followup_fit()
+  expect_error(opal_estimates(z$fit, setting(z$cfg, "length_units", "mm"), sdreport = FALSE),
+               class = "opal_estimates_config")
+  expect_error(opal_estimates(z$fit, setting(z$cfg, "length_units", "mm"), sdreport = FALSE),
+               "length units")
+  # Other fleet ids (the same number of fleets).
+  renamed <- z$cfg
+  renamed$data$fleets$fleet <- paste0(renamed$data$fleets$fleet, "x")
+  expect_error(opal_estimates(z$fit, renamed, sdreport = FALSE), class = "opal_estimates_config")
+  # The "does not record dt" remark only where it is true: an older record has no dt.
+  stale <- unclass(fit)
+  stale$configuration$setup["dt"] <- list(NULL)
+  class(stale) <- class(fit)
+  shifted <- cfg025
+  shifted$settings$value[[which(shifted$settings$setting == "min_age")]] <- 0.5
+  expect_error(opal_estimates(stale, shifted, sdreport = FALSE), "does not record dt")
+  expect_error(opal_estimates(fit, shifted, sdreport = FALSE), "age classes differ")
+  expect_no_match(tryCatch(opal_estimates(fit, shifted, sdreport = FALSE),
+                           error = function(e) conditionMessage(e)), "does not record dt")
+})
+
+test_that("opal_estimates(fit, cfg) with a cfg the engine refuses is an estimates_config error (S4)", {
+  skip_on_cran()
+  z <- followup_fit()
+  blocks <- suppressMessages(vary(z$cfg, "selectivity_length", "fleet_1", by = by_blocks(1980)))
+  expect_error(opal_estimates(z$fit, blocks, sdreport = FALSE), class = "opal_estimates_config")
+})
+
+test_that("a record made stale by opal_update(map =) is not trusted, a profile's fixed elements are (S1)", {
+  skip_on_cran()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  z <- followup_fit()
+  mirrored <- q(vary(z$cfg, "selectivity_length", "fleet_2", by = by_mirror("fleet_1")))
+  obj <- q(opal_build(q(opal_obj(q(opal_setup(mirrored))))))
+  expect_identical(.opal_sel_recorded_versions(obj), c("fleet_1", "fleet_1", "fleet_3"))
+  fit <- q(opal_fit(obj, newton_steps = 0L))
+  expect_identical(opal_estimates(fit, sdreport = FALSE)$label[1:2],
+                   c("fleet_1:l50", "fleet_1:l95_minus_l50"))
+  # Fixing a shared element fixes it in both fleets: the record still holds.
+  fixed <- obj
+  m <- matrix(as.integer(fixed$map$par_sel), 3)
+  m[1:2, 1] <- NA_integer_
+  fixed$map$par_sel <- factor(as.vector(m))
+  expect_identical(.opal_sel_recorded_versions(fixed), c("fleet_1", "fleet_1", "fleet_3"))
+  # Un-mirroring gives fleet_2 its own parameters: the record would label them fleet_1's.
+  m <- matrix(NA_integer_, 3, 6)
+  m[1, 1:2] <- 1:2; m[2, 1:2] <- 3:4; m[3, c(1, 4, 6)] <- 5:7
+  unmirrored <- obj
+  unmirrored$map$par_sel <- factor(as.vector(m))
+  expect_null(.opal_sel_recorded_versions(unmirrored))
+  un <- q(opal_build(opal_update(obj, map = unmirrored$map, bounds = NULL)))
+  e <- opal_estimates(q(opal_fit(un, newton_steps = 0L)), sdreport = FALSE)
+  expect_identical(e$label, paste0("par_sel[", seq_len(nrow(e)), "]"))
+  expect_false(anyDuplicated(e$label) > 0L)
+  # The same stale record does not name the summary's at-bounds parameters either.
+  expect_identical(.opal_sel_label_bounds(q(opal_fit(un, newton_steps = 0L)), "par_sel[3]"),
+                   "par_sel[3]")
+})
+
+test_that("a fallback row has no version and an at-bounds name is not formatted from it (S2)", {
+  skip_on_cran()
+  q <- function(x) suppressMessages(suppressWarnings(x))
+  old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
+  cfg <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
+  obj <- q(opal_obj(q(opal_setup(cfg))))
+  opt <- old$fit$opt
+  opt$objective <- as.numeric(.opal_refit_runtime(obj)$fn(opt$par))
+  fit <- q(opal_attach_fit(obj, opt, check = FALSE))
+  nogrid <- unclass(fit)
+  nogrid$configuration$setup["dt"] <- list(NULL)   # the age grid is unknown
+  class(nogrid) <- class(fit)
+  e <- opal_estimates(nogrid, sdreport = FALSE)
+  expect_true(all(is.na(e$version)))
+  expect_true(all(is.na(e$slot)))
+  expect_identical(e$label, e$engine_name)
+  expect_identical(.opal_sel_label_bounds(nogrid, c("par_sel[1]", "log_B0")),
+                   c("par_sel[1]", "log_B0"))
+})
+
+test_that("opal_estimates(fit) gives the standard errors and the width message from the record (N3)", {
+  skip_on_cran()
+  z <- followup_fit()
+  expect_equal(opal_estimates(z$fit), opal_estimates(z$fit, z$cfg))
+  expect_false(anyNA(opal_estimates(z$fit)$se))
+  # The width guard needs no configuration: a fixed l50 near the top of the grid and a width
+  # that cannot reach 95% inside it, from the fit's own engine values.
+  ctx <- .opal_sel_fit_context(z$fit)
+  par_sel <- matrix(0, 3, 6)
+  par_sel[1, 1] <- 20
+  one <- data.frame(version = "fleet_1", slot = "l95_minus_l50", unit = "cm", estimate = 5,
+                    se = NA_real_, engine_name = "par_sel[2]", stringsAsFactors = FALSE)
+  expect_message(.opal_estimates_width_guard(NULL, one, ctx, par_sel = par_sel),
+                 class = "opal_setup_selectivity_implausible_width")
+})

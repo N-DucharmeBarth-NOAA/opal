@@ -4,13 +4,23 @@
 \alias{opal_estimates}
 \title{Selectivity estimates in natural units}
 \usage{
-opal_estimates(fit, cfg, sdreport = NULL)
+opal_estimates(fit, cfg = NULL, sdreport = NULL)
 }
 \arguments{
 \item{fit}{A fitted \code{opal_obj}.}
 
 \item{cfg}{The \code{\link[=opal_config]{opal_config()}} (or \code{\link[=opal_setup]{opal_setup()}} result) the fit was made
-from: it gives the versions, forms and grids.}
+from, or \code{NULL} (the default). Without it the versions, forms and grids
+come from the fit's own record (an \code{opal_obj} made from
+\code{opal_obj(opal_setup(cfg))} keeps each fleet's selectivity version, the
+length units and \code{dt}; the engine's data give the forms and grids). A
+fit without that record (made before this record existed, or from a
+data list) and no \code{cfg} return the engine's names (\code{par_sel[k]}) and
+values, with no unit (so does a fit whose record \code{opal_update()} made
+stale by giving fleets that share a version different map rows or fixed
+values). A \code{cfg} that is not the fit's (other fleets, forms, bases, grids,
+\code{dt}, length units or versions, or one the engine cannot run) is an error
+(\code{opal_estimates_config}).}
 
 \item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it.
 Standard errors are \code{NA} when it cannot be computed.}
@@ -18,7 +28,10 @@ Standard errors are \code{NA} when it cannot be computed.}
 \value{
 A data frame with \code{label} (\code{"<version>:<slot>"}), \code{version},
 \code{slot}, \code{unit}, \code{estimate}, \code{se} and \code{engine_name}, one row per estimated
-element of \code{par_sel}.
+element of \code{par_sel}. Where the version, form or grid is not known (a fit
+without the record and no \code{cfg}, or an element whose grid is missing) the
+row is the engine's: \code{label} and \code{engine_name} are \code{par_sel[k]}, \code{version},
+\code{slot} and \code{unit} are \code{NA} and \code{estimate} is the engine value.
 }
 \description{
 \code{opal_estimates()} returns, for every estimated selectivity slot of a

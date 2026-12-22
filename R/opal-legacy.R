@@ -883,11 +883,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # 1b). Fields are derived from the tables; the legacy record, when present,
 # restores the source's layout and engine-unused columns, and its values
 # while the rows they came from are unchanged.
-.opal_adapter <- function(cfg) {
+.opal_adapter <- function(cfg, on_context = NULL) {
   .opal_config_check(cfg)
   .opal_adapter_supported(cfg)
   record <- cfg$legacy
   ctx <- .opal_adapter_context(cfg)
+  # The caller may keep what the context says of the model (opal_setup() keeps each fleet's
+  # selectivity version for the fit outputs, so that it is derived once).
+  if (is.function(on_context)) on_context(ctx)
   dt <- ctx$dt
 
   # Parameters, map, bounds, random effects and phases from the table.

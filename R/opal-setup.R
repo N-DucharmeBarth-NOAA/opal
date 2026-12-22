@@ -108,15 +108,20 @@ opal_setup <- function(cfg) {
                     list(.opal_setup_message_catchability,
                          .opal_setup_message_versions_without_data)))
   inputs <- NULL
+  sel_versions <- NULL
   phase("inputs", list(function(cfg, issue) {
-    inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"))
+    inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
+                                  on_context = function(ctx) sel_versions <<- ctx$sel_version)
   }))
   state$inputs <- inputs
   phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(cfg, inputs, issue),
                             function(cfg, issue) .opal_setup_message_grid_short(cfg, inputs),
                             .opal_setup_message_defaults))
 
-  structure(list(config = cfg, inputs = inputs, messages = state$messages, engine = "0.2.0"),
+  # `sel_versions`: the active selectivity version of each fleet, as the adapter derived it
+  # (kept for the fit outputs, CONFIG-SPEC 5.12a).
+  structure(list(config = cfg, inputs = inputs, messages = state$messages, engine = "0.2.0",
+                 sel_versions = sel_versions),
             class = "opal_setup")
 }
 
@@ -1608,9 +1613,9 @@ print.opal_setup <- function(x, ...) {
 # The 0.2.0 engine inputs. prep_lf_data()'s warning about misaligned edges
 # is not passed on when setup has already reported those samples
 # (setup_bins_rebinned): the adapter rebins them by the same rule.
-.opal_setup_inputs <- function(cfg, rebinned = FALSE) {
+.opal_setup_inputs <- function(cfg, rebinned = FALSE, on_context = NULL) {
   withCallingHandlers(
-    .opal_adapter(cfg),
+    .opal_adapter(cfg, on_context = on_context),
     warning = function(w) {
       if (rebinned && grepl("^LF scheme .*misaligned edges", conditionMessage(w))) {
         invokeRestart("muffleWarning")

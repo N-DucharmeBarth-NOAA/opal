@@ -44,15 +44,15 @@ test_that("the article's overlays of the first model, the refined model and C2 d
                               cache$part1$dirichlet_multinomial$opt, check = FALSE)
   env$fit_r <- opal_attach_fit(opal_obj(opal_setup_quiet(io_yft_refined_config())),
                                cache$refined$opt, check = FALSE)
-  # The article's own chunks: C2 through opal_from_legacy(), then the three plots.
-  suppressWarnings(suppressMessages(io_yft_eval_chunks("r-plot", env)))
+  # The article's own chunks, each evaluated once: C2 through opal_from_legacy() and the
+  # model list come with the CPUE overlay (chunk r-cpue), then the spawning biomass (r-plot).
+  chunk <- function(label) eval(parse(text = io_yft_chunk_code(label)), env)
+  # C2's quarterly indices are drawn as the first model's series, and it says so.
+  expect_message(p_cpue <- suppressWarnings(chunk("r-cpue")), class = "opal_plot_series_mapped")
   expect_equal(opal_report(env$c2)$B0, 4095647, tolerance = 1e-6)
-  p_bio <- suppressWarnings(plot_biomass_spawning(env$models, labels = env$labels, colours = env$colours))
+  p_bio <- suppressWarnings(chunk("r-plot"))
   expect_equal(range(p_bio$data$year), c(1952, 2016))
   expect_equal(levels(p_bio$data$Model), env$labels)
-  # C2's quarterly indices are drawn as the first model's series, and it says so.
-  expect_message(p_cpue <- suppressWarnings(plot_cpue(env$models, labels = env$labels, colours = env$colours)),
-                 class = "opal_plot_series_mapped")
   expect_false(anyNA(p_cpue$data$panel))
   expect_equal(nlevels(p_cpue$data$panel), 4L)
   expect_equal(as.numeric(table(p_cpue$data$Model)), rep(176, 3))
