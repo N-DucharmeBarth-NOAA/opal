@@ -2572,6 +2572,8 @@ per step under the `"per_step"` map and per model year under
 
 ### 9.5 `opal_setup()`: not available on this engine
 
+Which of these stage 1b lifts: `dev/ENGINE-SPEC.md` section 1.
+
 All E, text "{what} is not available on this engine until stage {n}
 ({stage title}); the configuration is kept and will run then." For a
 feature without a stage number: "{what} is not available on this engine
@@ -2705,6 +2707,8 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | #337 | selectivity parameters by name and in natural units (5.12a; #337 step (b) implements) |
 
 ## Appendix A. Engine notes for stage 1b
+
+The stage 1b engine is specified in `dev/ENGINE-SPEC.md`, which wins where these notes differ.
 
 Not stage 1a work: findings of the milestone 1 prototypes, for the stage 1b
 engine. Evidence in the sandbox reports
