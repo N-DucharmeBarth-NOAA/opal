@@ -1,7 +1,8 @@
 # Recruitment bias adjustment by estimation mode (#359) -------------------------------
 #
 # Methot and Taylor (2011): deviations that are integrated out or sampled need a
-# bias adjustment b = 1 (1/m for one that m elements share); deviations estimated as penalised fixed effects need
+# bias adjustment b = 1 (1/m for one that m elements share); deviations
+# estimated as penalised fixed effects need
 # b_y = 1 - SE(rdev_y)^2 / sigma_R^2. The values are only changed by
 # opal_bias_adjust(), which the user calls; everywhere else opal says which
 # value the data hold.
@@ -744,7 +745,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   }
   if (length(items)) {
     .opal_warn("bias_adjust_below_one", sprintf(
-      "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ), or in a configuration set them with parameter_values(cfg, \"recruitment_bias_adjustment\", init = ) (initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.",
+      "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.",
       if (sampled) "sampled" else "integrated", paste(items, collapse = "; ")))
   }
   invisible(warned)
