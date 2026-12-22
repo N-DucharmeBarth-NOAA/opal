@@ -44,7 +44,7 @@ test_that("an estimated sigma_R is used as fitted", {
   expect_equal(unname(out$b_y), unname(ref$b_y), tolerance = 1e-6)
 })
 
-test_that("deviations fixed by the map get b = 0 and no SE", {
+test_that("fixed deviations get b = 0 at 0, keep their b elsewhere, and have no SE", {
   map <- opaka_inputs()$map
   y <- as.integer(map$rdev_y)
   y[c(3L, 20L)] <- NA
@@ -52,11 +52,16 @@ test_that("deviations fixed by the map get b = 0 and no SE", {
   a <- as.integer(map$init_rdev_a)
   a[5L] <- NA
   map$init_rdev_a <- factor(a)
-  out <- methot_taylor_ramp(spec359_polished(spec359_opaka_x(map = map)))
+  # Step 3 is fixed at 0, step 20 at its (nonzero) start.
+  p <- opaka_inputs()$parameters
+  p$rdev_y[3L] <- 0
+  supplied <- opaka_inputs()$data$bias_adj_y[20L]
+  expect_true(p$rdev_y[20L] != 0 && supplied > 0 && p$init_rdev_a[5L] == 0)
+  out <- methot_taylor_ramp(spec359_polished(spec359_opaka_x(parameters = p, map = map)))
   expect_length(out$b_y, 75L)
-  expect_equal(unname(out$b_y[c(3L, 20L)]), c(0, 0))
+  expect_equal(unname(out$b_y[c(3L, 20L)]), c(0, supplied))
   expect_true(all(is.na(out$se_y[c(3L, 20L)])))
-  expect_equal(unname(out$ramp_y[c(3L, 20L)]), c(0, 0))
+  expect_equal(unname(out$ramp_y[c(3L, 20L)]), c(0, supplied))
   expect_false(anyNA(out$se_y[-c(3L, 20L)]))
   expect_equal(unname(out$b_a[5L]), 0)
   expect_true(is.na(out$se_a[5L]))

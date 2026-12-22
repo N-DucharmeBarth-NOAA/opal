@@ -43,9 +43,22 @@ adjustment of 1 such a fit tends to overstate unfished biomass.
 }
 \details{
 \code{form = "values"} (the default) sets \code{data$bias_adj_y} to \code{b_y} itself;
-\code{form = "ramp"} sets it to the fitted five-parameter ramp, as SS3 does. In
-both, a deviation that is fixed or at a bound gets 0, and estimated initial
-deviations get their own \code{1 - SE^2 / sigma_R^2} in \code{data$init_bias_adj_a}.
+\code{form = "ramp"} sets it to the fitted five-parameter ramp, as SS3 does, for
+the estimated steps. Initial ages get their own values in
+\code{data$init_bias_adj_a}, under both forms.
+
+\strong{The rule for b}, as in \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}, for recruitment deviations
+and initial ages alike:
+\itemize{
+\item an estimated deviation gets \code{1 - SE^2 / sigma_R^2}, limited to 0-1, and 0
+at a bound (under \code{form = "ramp"}, the ramp for the recruitment steps);
+\item a deviation the map fixes at 0 gets 0, whether one or all are fixed;
+\item a deviation the map fixes at another value keeps the adjustment the data
+give it (or the engine's default when the vector is absent).
+}
+
+A message gives the number of deviations that are not estimated whose
+adjustment was changed.
 Parameters, map, bounds and optimiser control are unchanged. The refit is
 not phased. It takes up to 5 Newton steps after the optimiser
 (\code{newton_steps = 5}), without which the gradient can stay just above the
@@ -65,14 +78,27 @@ reaches its bound gets 0, and may leave the bound with that value: the
 adjustment then alternates and does not settle. \code{form = "ramp"} replaces
 \code{b_y} by a curve (\code{rmse} measures the lack of fit).
 
-Measured effects on unfished biomass \code{B0}, starting from an adjustment of
-\enumerate{
-\item A single refit against the settled solution: -0.06\% on opakapaka (with
+Measured effects on unfished biomass \code{B0}, starting from an adjustment
+of 1. A single refit against the settled solution: -0.06\% on opakapaka (with
 \code{max_change} 0.06) and -0.02\% on a penalised Indian Ocean yellowfin model
 (\code{max_change} 0.02); on those, three refits reach \code{tolerance = 1e-3}.
 \code{"ramp"} against \code{"values"}, both settled: -0.09\% and -0.17\%. These fits
 used \code{newton_steps = 5}, the refits' default.
-}
+
+The fit check (\code{\link[=opal_check]{opal_check()}}) runs once, on the last refit, unless
+\code{check = FALSE}.
+
+\strong{Keeping the adjustment in a configuration.} The adjusted values are in the
+model data of the result, not in a configuration. To build the adjusted model
+from the configuration \code{cfg} of \code{fit}:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{cfg <- init_from(cfg, adjusted)
+cfg <- parameter_values(cfg, "recruitment_bias_adjustment",
+                        init = adjusted$data$bias_adj_y)
+cfg <- parameter_values(cfg, "initial_bias_adjustment",
+                        init = adjusted$data$init_bias_adj_a)
+rebuilt <- opal_obj(opal_setup(cfg))
+}\if{html}{\out{</div>}}
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

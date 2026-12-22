@@ -1,13 +1,14 @@
 # Recruitment bias adjustment by estimation mode (#359).
 
-# The opakapaka quickstart fit, penalised recruitment deviations, computed once.
-bias_opaka <- function() {
-  if (is.null(.opal_test_cache$bias_opaka)) {
-    inputs <- opaka_quickstart_inputs()
-    .opal_test_cache$bias_opaka <- suppressWarnings(suppressMessages(
-      opal_fit(opal_obj(inputs$data, inputs$parameters, inputs$map), newton_steps = 3L)))
-  }
-  .opal_test_cache$bias_opaka
+# The opakapaka quickstart fit, penalised recruitment deviations: the one of
+# helper-spec-359.R, fitted once for all the files.
+bias_opaka <- function() spec359_base_fit()
+
+# Without nlminb()'s warning of a step into a non-finite value.
+bias_no_nan <- function(code) {
+  withCallingHandlers(code, warning = function(w) {
+    if (grepl("NA/NaN function evaluation", conditionMessage(w))) invokeRestart("muffleWarning")
+  })
 }
 
 # The warnings of one class raised by `code`.
@@ -51,7 +52,7 @@ test_that("opal_bias_adjust() sets the values, refits and records how", {
   x <- bias_opaka()
   mt <- methot_taylor_ramp(x)
   before <- x$data
-  y <- suppressMessages(opal_bias_adjust(x, max_refits = 1, newton_steps = 3L))
+  y <- bias_no_nan(suppressMessages(opal_bias_adjust(x, max_refits = 1, newton_steps = 3L)))
   expect_identical(x$data, before)
   expect_identical(y$data$bias_adj_y, mt$b_y)
   expect_identical(y$data$init_bias_adj_a, mt$b_a)
@@ -68,7 +69,7 @@ test_that("opal_bias_adjust() sets the values, refits and records how", {
   # One refit is close to, but not at, the fixed point; a second call is closer.
   expect_gt(record$max_change, 0)
   expect_lt(record$max_change, 0.05)
-  z <- suppressMessages(opal_bias_adjust(y, max_refits = 1, newton_steps = 3L))
+  z <- bias_no_nan(suppressMessages(opal_bias_adjust(y, max_refits = 1, newton_steps = 3L)))
   expect_lt(z$fit$diagnostics$bias_adjustment$max_change, record$max_change / 5)
   # The record survives saving and reading.
   path <- tempfile(fileext = ".rds")
@@ -82,7 +83,7 @@ test_that("form = \"ramp\" uses the ramp, and keeps the phases", {
   x <- opal_update(x, phases = list(rdev_y = rep(2, length(x$parameters$rdev_y)),
                                     init_rdev_a = rep(2, length(x$parameters$init_rdev_a))))
   mt <- methot_taylor_ramp(x)
-  y <- suppressMessages(opal_bias_adjust(x, "ramp", max_refits = 1, newton_steps = 3L))
+  y <- bias_no_nan(suppressMessages(opal_bias_adjust(x, "ramp", max_refits = 1, newton_steps = 3L)))
   expect_identical(y$data$bias_adj_y, mt$ramp_y)
   expect_identical(y$data$init_bias_adj_a, mt$b_a)
   expect_identical(y$phases, x$phases)

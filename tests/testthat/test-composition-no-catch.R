@@ -97,3 +97,35 @@ test_that("opal_setup() warns once, naming fleets and calendar steps; its fit do
   # The data set as bundled has catch with every sample.
   expect_identical(sum(setup_quiet(setup_legacy_config())$messages$id %in% "composition_no_catch"), 0L)
 })
+
+test_that("a step outside the catch array has no catch, and the fit runs", {
+  # An unfished first period: the engine never reads the catch of steps before
+  # `first_yr_catch`, so the array may stop short of them.
+  inputs <- no_catch_data(c(100, 200, 150, 180))
+  inputs$data$first_yr_catch <- 3L
+  inputs$data$catch_obs_ysf <- array(100, c(1, 1, 2))
+  x <- opal_obj(inputs$data, inputs$parameters, inputs$map, bounds = inputs$bounds)
+  found <- no_catch_warnings(y <- suppressMessages(opal_fit(x, check = FALSE)))
+  expect_false(is.null(y$fit$opt))
+  expect_match(found, "4 of 4 composition samples", fixed = TRUE)
+})
+
+test_that("catch in a season the model does not have is no catch", {
+  inputs <- no_catch_data(c(100, 200, 150, 180))
+  catch <- array(100, c(2, 2, 2))
+  catch[2, 1, 1] <- 0
+  inputs$data$catch_obs_ysf <- catch
+  expect_identical(inputs$data$n_season, 1L)
+  found <- opal:::.opal_compositions_without_catch(inputs$data)
+  expect_identical(found$samples$step, 2L)
+  expect_identical(found$samples$fleet, 1L)
+})
+
+test_that("the total counts the samples of every type", {
+  inputs <- no_catch_data(c(100, 0, 150, 180))
+  testthat::local_mocked_bindings(.opal_composition_samples = function(data, p) {
+    if (p == "lf") data.frame(fleet = 1:2, step = 2L) else data.frame(fleet = 2L, step = 1:2)
+  }, .package = "opal")
+  expect_match(no_catch_warnings(opal:::.opal_warn_compositions_without_catch(inputs$data)),
+               "1 of 4 composition samples", fixed = TRUE)
+})

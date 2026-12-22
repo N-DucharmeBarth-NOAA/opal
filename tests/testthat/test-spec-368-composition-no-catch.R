@@ -171,5 +171,5 @@ test_that("an object whose data were replaced counts as a fit from a data list",
 test_that("opal_bias_adjust() warns at most once per call", {
   x <- quiet(opal_fit(opaka_no_catch(zero(10L)), newton_steps = 5L))
   hit <- no_catch(opal_bias_adjust(x, max_refits = 3, tolerance = 0, newton_steps = 5L))
-  expect_lte(length(hit), 1L)
+  expect_length(hit, 1L)
 })

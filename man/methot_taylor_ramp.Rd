@@ -10,12 +10,12 @@ methot_taylor_ramp(fit)
 \item{fit}{A fitted \code{opal_obj} with deviations as fixed effects.}
 }
 \value{
-A list: \code{b_y} (one value per step) and \code{se_y} (\code{NA} for a deviation
-that is fixed or at a bound); \code{b_a} and \code{se_a}, the same for the initial
+A list: \code{b_y} (one value per step, by the rule above) and \code{se_y}
+(\code{NA} for a deviation that is fixed or at a bound); \code{b_a} and \code{se_a}, the same for the initial
 deviations \code{init_rdev_a} (\code{NULL} without them); \code{sigma_r}; \code{ramp}, a list
 of \code{bias_years} (the four breakpoints) and \code{max_bias_adj}, or \code{NULL} with
-no recruitment deviation to fit it to; \code{ramp_y}, the ramp at each step (0
-where \code{se_y} is \code{NA}); \code{rmse}, the root mean square difference between
+no recruitment deviation to fit it to; \code{ramp_y}, the ramp at each estimated
+step (0 at a bound) and \code{b_y} at each fixed one; \code{rmse}, the root mean square difference between
 \code{ramp_y} and \code{b_y} where \code{se_y} is not \code{NA}; \code{at_bound}, the positions of
 the deviations at a bound (\code{rdev_y}, \code{init_rdev_a}); and \code{note} (\code{NULL}
 when there is none).
@@ -43,8 +43,20 @@ with \code{data$lambdas$rec} (with estimated \code{rdev_y}) or \code{data$lambda
 in \code{data$priors}, is refused.
 
 \code{sigma_R} is the fit's value. A penalised fit estimates \code{sigma_R} poorly,
-so fix it where you can. A deviation the map fixes has no standard error and
-gets 0. Where the map gives several steps one shared deviation, each gets
+so fix it where you can.
+
+\strong{The rule for b}, for recruitment deviations and initial ages alike:
+\itemize{
+\item an estimated deviation gets \code{1 - SE^2 / sigma_R^2}, limited to 0-1, and 0
+at a bound;
+\item a deviation the map fixes at 0 gets 0, whether one or all are fixed: it is
+known, so mean recruitment equals the curve without a correction;
+\item a deviation the map fixes at another value keeps the adjustment the data
+give it (when the vector is absent, the engine's default: 1 for
+recruitment, 0 for initial ages), as value and adjustment belong together.
+}
+
+Where the map gives several steps one shared deviation, each gets
 the shared standard error; the formula is then not exact, because the
 recruitment prior counts every copy. On opakapaka with the steps sharing
 deviations in pairs, \code{B0} from \code{\link[=opal_bias_adjust]{opal_bias_adjust()}} is 1.8\% above the value

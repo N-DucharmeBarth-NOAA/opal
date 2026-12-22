@@ -280,6 +280,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   build <- proc.time()[["elapsed"]] - started
   # Phases before the last (#186); with one phase, nothing changes.
   sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  # Warnings about the model that is fitted (#359, #368): after the build, so
+  # they see the resolved parameters and map, and after the argument checks.
+  if (check) .opal_validate_check_args(check_args)
+  warned <- .opal_warn_fit_start(x)
   phased <- NULL
   last_par <- start$par
   if (length(sets) > 1L) {
@@ -305,10 +309,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   # Up to here: building, the passes and the polish; not attaching or checking.
   elapsed <- list(build = build, passes = run$elapsed,
                   total = proc.time()[["elapsed"]] - started)
-  x <- .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
-                             run$passes, polished$newton, check, check_args,
-                             start = start, elapsed = elapsed,
-                             phases = phased$records)
+  x <- .opal_muffle_init_note(
+    .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
+                          run$passes, polished$newton, check, check_args,
+                          start = start, elapsed = elapsed,
+                          phases = phased$records), warned)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
 }
@@ -779,11 +784,15 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   list(target = x$identity$target, posterior = x$mcmc$payload_id)
 }
 
-.opal_run_check <- function(x, scope, args) {
+.opal_validate_check_args <- function(args) {
   .opal_validate_named_list(args, "check_args")
   if (length(intersect(names(args), c("x", "scope")))) {
     stop("`check_args` cannot override x or scope.", call. = FALSE)
   }
+}
+
+.opal_run_check <- function(x, scope, args) {
+  .opal_validate_check_args(args)
   do.call(opal_check, c(list(x = x, scope = scope), args))
 }
 

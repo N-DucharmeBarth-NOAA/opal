@@ -21,7 +21,7 @@
     if (switch_value == 3) {
       n <- if (is.null(n_int_fi)) floor(n + 0.5) else n_int_fi[[j]][i]
     }
-    keep <- which(data$removal_switch_f[f] == 0 & n > 0)
+    keep <- which(data[["removal_switch_f"]][f] == 0 & n > 0)
     data.frame(fleet = rep(f, length(keep)), step = year_fi[[j]][i][keep])
   }))
 }
@@ -30,19 +30,21 @@
 # no catch, so that the prediction is flat. "No catch" is the engine's rule: a
 # fleet whose total catch is not above 0 is predicted from numbers and
 # selectivity (R/model.R), and so is not listed; otherwise the prediction comes
-# from the catch at age, which is 0 in a step with no catch cell above 0 and
-# before `first_yr_catch` (R/dynamics.R). Returns `samples`, a data frame of
+# from the catch at age, which is 0 in a step with no catch cell above 0 in the
+# `n_season` seasons, before `first_yr_catch` (R/dynamics.R) and, as the engine
+# then does not read it, in a step outside the catch array. Returns `samples`, a data frame of
 # `type`, `fleet` and `step` with one row per such sample, and `total`, the
 # samples used of each type.
 .opal_compositions_without_catch <- function(data) {
   none <- data.frame(type = character(), fleet = integer(), step = integer())
   total <- c(length = 0L, weight = 0L)
-  catch <- data$catch_obs_ysf
+  catch <- data[["catch_obs_ysf"]]
   if (length(dim(catch)) != 3L) return(list(samples = none, total = total))
   lambdas <- get_lambdas(data)
-  first <- if (is.null(data$first_yr_catch) || is.null(data$first_yr)) 1L else
-    data$first_yr_catch - data$first_yr + 1L
-  fished <- apply(catch > 0, c(1L, 3L), any)
+  first <- if (is.null(data[["first_yr_catch"]]) || is.null(data[["first_yr"]])) 1L else
+    data[["first_yr_catch"]] - data[["first_yr"]] + 1L
+  seasons <- seq_len(min(dim(catch)[2L], data[["n_season"]]))
+  fished <- apply(catch[, seasons, , drop = FALSE] > 0, c(1L, 3L), any)
   fished[seq_len(nrow(fished)) < first, ] <- FALSE
   has_fleet_catch <- apply(catch, 3L, sum) > 0
   found <- list(none)
@@ -50,9 +52,12 @@
     p <- if (type == "length") "lf" else "wf"
     used <- .opal_composition_samples(data, p)
     if (is.null(used)) next
-    used <- used[lambdas[[p]][used$fleet] > 0, , drop = FALSE]
+    used <- used[which(lambdas[[p]][used$fleet] > 0), , drop = FALSE]
     total[[type]] <- nrow(used)
-    without <- which(has_fleet_catch[used$fleet] & !fished[cbind(used$step, used$fleet)])
+    inside <- which(used$step >= 1L & used$step <= nrow(fished) & used$fleet <= ncol(fished))
+    step_fished <- logical(nrow(used))
+    step_fished[inside] <- fished[cbind(used$step[inside], used$fleet[inside])]
+    without <- which(has_fleet_catch[used$fleet] & !step_fished)
     if (length(without)) {
       found <- c(found, list(data.frame(type = type, fleet = used$fleet[without],
                                         step = used$step[without])))
@@ -92,5 +97,5 @@
   }, character(1))
   .opal_warn("composition_no_catch", sprintf(
     "%d of %d composition samples are in steps where their fleet has no catch, so they are compared with a flat composition: %s. Check for missing catch or a sample in the wrong step.",
-    nrow(s), sum(found$total[unique(s$type)]), paste(items, collapse = "; ")))
+    nrow(s), sum(found$total), paste(items, collapse = "; ")))
 }

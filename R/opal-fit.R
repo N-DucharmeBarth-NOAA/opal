@@ -626,10 +626,8 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     if (length(intersect(names(as.list(match.call())[-1L]), legacy_args))) {
       stop("Use opal_update() to configure an opal_obj, or an explicit attachment helper.", call. = FALSE)
     }
-    warned <- .opal_warn_fit_start(data)
-    return(.opal_muffle_init_note(
-      .opal_optimise(data, n_passes, control, check, check_args,
-                     newton_steps = newton_steps, verbose = verbose, start = start), warned))
+    return(.opal_optimise(data, n_passes, control, check, check_args,
+                          newton_steps = newton_steps, verbose = verbose, start = start))
   }
   if (!is.null(start)) {
     stop("`start` applies only to an opal_obj; use opal_attach_fit() ",
