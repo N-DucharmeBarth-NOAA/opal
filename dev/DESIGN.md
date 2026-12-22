@@ -451,7 +451,9 @@ Separately:
   the full adjustment, b = 1. For deviations estimated as penalised fixed
   effects, `b = 1 - SE(rdev)^2 / sigma_R^2` from a first fit (Methot and
   Taylor 2011); an opt-in helper computes it (#359, 0.2.4). A deviation fixed
-  at 0 has b = 0. The initial-age deviations follow the same rule;
+  at 0 has b = 0. One fixed at another value keeps the b it came with, and a
+  profile over a deviation does not change its b, so fixing a deviation at its
+  own estimate leaves recruitment unchanged. The initial-age deviations follow the same rule;
   in 0.2.x their adjustment stays off (b = 0) unless values are supplied, and
   opal says so when they are estimated without any (#358). From 0.2.4
   opal warns when a random-effect or MCMC fit has b below 1, or no values for
@@ -997,6 +999,7 @@ match SS3's hybrid F.
 | For the Dirichlet-multinomial under the default preset the floor is on the predictions only. This differs from Stock Synthesis, which adds `addtocomp` to the data as well, and is documented as a difference (2026-12-22) | This likelihood treats a trace of fish in an empty bin as evidence of fish. In a test with an SD of 4.00 the default floor of 1e-8 on both sides gave 4.04 to 4.13, on the predictions only 3.99 to 4.01; at 1e-3 both are biased, and on both sides the weight of the data is overstated too. Empty bins then contribute exactly 0 and can be skipped, which took 26 to 39% off the gradient time of the large models (#364). The help advises keeping the small default. The other likelihoods keep the floor on both sides |
 | The new engine's default preset fits the Dirichlet-multinomial to the data as given, without rounding, as Stock Synthesis does (#300, 2026-12-22) | Rounding changes nothing for samples of whole fish, but empties the tails of samples that are scaled down or hold fractions: 1,000 fish scaled to 5 gave an SD of 1.6 instead of 4.0. Simulated data are whole fish, drawn from the same code; residuals use whole counts. The legacy preset keeps the rounding |
 | One function per likelihood, for fitting, simulation and residuals (#296, 2026-12-22) | It is how RTMB is meant to be used, and one piece of code to maintain. No measurable loss of speed in a synthetic test; #300 repeats the timing on the bundled models |
+| A recruitment deviation fixed at 0 has no bias adjustment; one fixed at another value keeps the adjustment it came with (#359, #361, 2026-12-22) | Fixing a deviation at its own estimate must not change recruitment. With the adjustment set to 0 it would rise by 20% at sigma_R = 0.6 |
 | Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
 | `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
