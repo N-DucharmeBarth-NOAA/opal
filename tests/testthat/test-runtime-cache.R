@@ -77,9 +77,9 @@ test_that("evicted runtimes add no start checks (#270, #279)", {
   count <- function(expr) {
     real <- opal:::.opal_runtime_start_check
     n <- 0L
-    local_mocked_bindings(.opal_runtime_start_check = function(object) {
+    local_mocked_bindings(.opal_runtime_start_check = function(object, ...) {
       n <<- n + 1L
-      real(object)
+      real(object, ...)
     }, .package = "opal")
     force(expr)
     n

@@ -57,7 +57,11 @@ at most 1 + theta). The linear form (SS3 \verb{CompError 1}) is reserved as
 
 \item{use}{\code{FALSE} leaves the target's data out of the likelihood.}
 
-\item{add_to_comp}{Compositions: constant added to proportions, \verb{>= 0}.}
+\item{add_to_comp}{Compositions: constant added to proportions, \verb{>= 0}. On
+this engine the predicted side adds it to the predicted catch in the
+model's number unit (\code{count_units}) before normalising, not to proportions,
+so its effect depends on that unit; the correction is planned for stage 1b
+(#352).}
 
 \item{min_size, max_size}{Compositions: lower edges of the first and last
 model bins kept (\code{NA}: the grid's ends).}

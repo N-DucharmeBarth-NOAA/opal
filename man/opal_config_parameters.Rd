@@ -42,7 +42,9 @@ length in \code{length_units} or an age in years for \code{l50}, \code{peak} and
 widths, a proportion for \code{plateau_fraction}, \code{start} and \code{end}, a shape),
 independent of the length grid; \code{opal_setup()} converts it to the engine's
 slots (CONFIG-SPEC section 5.12a). Choose a slot with \verb{slot =} in
-\code{\link[=parameter_values]{parameter_values()}} and \code{\link[=priors]{priors()}}.
+\code{\link[=parameter_values]{parameter_values()}} and \code{\link[=priors]{priors()}}; choose rows indexed by step (the
+deviations of a quantity, \code{recruitment_bias_adjustment}) by model year with
+\verb{years =} and \verb{step_in_year =} there (\code{index} is the model step).
 A log-transformed parameter takes a \code{"lognormal"} prior on its value
 (a normal prior on the estimation scale).
 

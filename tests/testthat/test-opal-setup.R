@@ -327,6 +327,9 @@ test_that("setup_units_converted lists observation conversions", {
 
 test_that("setup_composition_n flags large multinomial samples", {
   cfg <- setup_legacy_config("opal_baseline")
+  # The baseline's own var_adjust (10000-40000) already takes the effective n
+  # well below the limit (#347): reset it to see the raw sample sizes flagged.
+  cfg$likelihood$var_adjust[grepl("_composition$", cfg$likelihood$component)] <- 1
   expect_setup_message(cfg, "setup_composition_n", "large input sample sizes")
 })
 

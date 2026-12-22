@@ -323,9 +323,16 @@
   set("dm_zero_n_f", tabulate(fishery[zero], data$n_fishery))
   set("dm_zero_weight_f", vapply(seq_len(data$n_fishery), function(f)
     sum(n[zero & fishery == f]), numeric(1)))
-  if (any(zero)) message(toupper(prefix), " Dirichlet-multinomial integerization skipped ",
-                        sum(zero), " observations with total effective sample size ",
-                        signif(sum(n[zero]), 6), ".")
+  # Only the Dirichlet-multinomial (switch 3) integerises the counts.
+  # Only the fleets that are fitted: opal_setup() names them in the option
+  # (NULL: every fleet, as for a direct call).
+  report <- getOption("opal.dm_report_fisheries")
+  said <- if (is.null(report)) zero else zero & fishery %in% report
+  if (any(said) && identical(as.integer(switch), 3L)) {
+    .opal_inform("setup_dm_integerization", sprintf(
+      "%s Dirichlet-multinomial integerization skipped %d observations with total effective sample size %s.",
+      toupper(prefix), sum(said), format(signif(sum(n[said]), 6))))
+  }
   data[[paste0("n_", prefix)]] <- as.integer(length(rows))
   if (is_lf) {
     data$len_lower <- lower

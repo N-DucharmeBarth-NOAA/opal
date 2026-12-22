@@ -121,7 +121,8 @@
 # Rows of `parameters` matched by the verbs' keys (NULL matches any value;
 # `version`, `target`, `group` and `index` may be vectors).
 .opal_parameter_match <- function(cfg, verb, parameter, quantity = NULL, version = NULL,
-                                  target = NULL, group = NULL, index = NULL) {
+                                  target = NULL, group = NULL, index = NULL,
+                                  years = NULL, step_in_year = NULL) {
   p <- cfg$parameters
   parameter <- .opal_verb_string(verb, parameter, "parameter")
   if (!(parameter %in% p$parameter)) {
@@ -142,12 +143,82 @@
   by("group", group)
   if (!is.null(index) && !.opal_verb_whole(index)) .opal_verb_value(verb, "index", "whole numbers")
   by("index", if (is.null(index)) NULL else as.integer(index))
+  if (!is.null(years) || !is.null(step_in_year)) {
+    steps <- .opal_parameter_steps(cfg, verb, parameter, index, years, step_in_year)
+    match <- match & p$index %in% steps
+    if (!is.null(years)) criteria <- c(criteria, sprintf("years %s", .opal_enumerate(years)))
+    if (!is.null(step_in_year)) {
+      criteria <- c(criteria, sprintf("step_in_year %s", .opal_enumerate(step_in_year)))
+    }
+  }
   if (!any(match)) {
     .opal_abort("verb_no_rows", sprintf(
       "%s(): no rows of parameter '%s' match %s.", verb, parameter,
       paste(criteria, collapse = ", ")))
   }
   match
+}
+
+# The parameters whose `index` is a model step: the deviations of a
+# quantity (`recruitment_deviation`, `<quantity>_deviation`) and the
+# recruitment bias adjustment. `initial_deviation` is indexed by age class.
+.opal_parameter_step_indexed <- function(parameter) {
+  (grepl("_deviation$", parameter) & parameter != "initial_deviation") |
+    parameter == "recruitment_bias_adjustment"
+}
+
+# `years =` and `step_in_year =` of parameter_values() and priors() (#347): the
+# model steps of the calendar that fall in `years` and, when given, are step
+# `step_in_year` of their year. `index` of a step-indexed row is the model step
+# (CONFIG-SPEC 5.1 `calendar$step`), so the two cannot be given together.
+.opal_parameter_steps <- function(cfg, verb, parameter, index, years, step_in_year) {
+  if (!is.null(index)) {
+    .opal_abort("verb_value", sprintf(
+      "%s(): give `index` (the model step) or `years` and `step_in_year`, not both.", verb))
+  }
+  if (!.opal_parameter_step_indexed(parameter)) {
+    .opal_abort("verb_value", sprintf(
+      "%s(): `years` and `step_in_year` select rows indexed by model step (the deviations of a quantity and recruitment_bias_adjustment); '%s' is not indexed by step.",
+      verb, parameter))
+  }
+  # Only the per-step deviation map has one row per model step; per-year and
+  # per-event rows are indexed otherwise.
+  if (parameter %in% c("recruitment_deviation", "recruitment_bias_adjustment")) {
+    map <- unique(cfg$recruitment$deviations)
+    if (length(map) && !identical(map, "per_step")) {
+      .opal_abort("verb_value", sprintf(
+        "%s(): `years` and `step_in_year` need the \"per_step\" deviation map (one row per model step); recruitment() has `deviations = \"%s\"`. Use `index`.",
+        verb, paste(map[map != "per_step"], collapse = "\", \"")))
+    }
+  }
+  cal <- cfg$calendar
+  year_range <- range(cal$year)
+  per_year <- max(cal$step_in_year)
+  if (!is.null(years)) {
+    if (!.opal_verb_whole(years) || !length(years)) .opal_verb_value(verb, "years", "whole numbers")
+    out <- setdiff(years, cal$year)
+    if (length(out)) {
+      .opal_abort("verb_value", sprintf(
+        "%s(): `years` %s outside the model years (%s).", verb, .opal_enumerate(out),
+        if (year_range[1] == year_range[2]) sprintf("only %d", year_range[1]) else
+          sprintf("%d-%d", year_range[1], year_range[2])))
+    }
+  }
+  if (!is.null(step_in_year)) {
+    if (!.opal_verb_whole(step_in_year) || !length(step_in_year)) {
+      .opal_verb_value(verb, "step_in_year", "whole numbers")
+    }
+    out <- setdiff(step_in_year, seq_len(per_year))
+    if (length(out)) {
+      .opal_abort("verb_value", sprintf(
+        "%s(): `step_in_year` %s outside the steps of a year (%s).", verb, .opal_enumerate(out),
+        if (per_year == 1L) "only 1: dt = 1 has one step per year" else sprintf("1-%d", per_year)))
+    }
+  }
+  keep <- rep(TRUE, nrow(cal))
+  if (!is.null(years)) keep <- keep & cal$year %in% years
+  if (!is.null(step_in_year)) keep <- keep & cal$step_in_year %in% step_in_year
+  cal$step[keep]
 }
 
 # `slot =` of parameter_values() and priors() (CONFIG-SPEC 5.12a): the rows
@@ -712,7 +783,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   at most 1 + theta). The linear form (SS3 `CompError 1`) is reserved as
 #'   `"dirichlet_multinomial_linear"` and is not available yet.
 #' @param use `FALSE` leaves the target's data out of the likelihood.
-#' @param add_to_comp Compositions: constant added to proportions, `>= 0`.
+#' @param add_to_comp Compositions: constant added to proportions, `>= 0`. On
+#'   this engine the predicted side adds it to the predicted catch in the
+#'   model's number unit (`count_units`) before normalising, not to proportions,
+#'   so its effect depends on that unit; the correction is planned for stage 1b
+#'   (#352).
 #' @param min_size,max_size Compositions: lower edges of the first and last
 #'   model bins kept (`NA`: the grid's ends).
 #' @param tails Compositions: `"accumulate"` or `"truncate"`.
@@ -1006,7 +1081,19 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' @param par1,par2 Prior parameters in table units: one value, or one per
 #'   matched row. `par1 = "init"` centres each row's prior on its `init`.
 #' @param lambda Prior weight, `>= 0` (one, or one per matched row).
-#' @param index Elements (column `index`); `NULL` matches any.
+#' @param index Elements (column `index`); `NULL` matches any. For a
+#'   step-indexed parameter (a quantity's deviations and
+#'   `recruitment_bias_adjustment`) `index` is the **model step**
+#'   (`cfg$calendar$step`), not a year.
+#' @param years,step_in_year For step-indexed parameters, instead of
+#'   `index`: the model years (`cfg$calendar$year`) of the rows and, with
+#'   `dt < 1`, the step within the year (`cfg$calendar$step_in_year`, `1` to
+#'   `1 / dt`); `years` alone matches every step of the year. A year or step
+#'   outside the model, a parameter that is not step-indexed, a deviation
+#'   map other than `"per_step"` (see [recruitment()]), and `index` given
+#'   with either are errors. Values given for the matched rows (`init`,
+#'   `lower`, ...) are in table order, as with `index`, not paired with
+#'   `years`.
 #' @param quantity Quantity (e.g. `"selectivity_length"` or
 #'   `"selectivity_age"`, which share the parameter name `"selectivity"`);
 #'   `NULL` matches any.
@@ -1032,17 +1119,25 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' # opal 0.2.0's default prior on q: normal on log(q), SD 1.5, centred on
 #' # the start value.
 #' cfg <- priors(cfg, "catchability", prior = "lognormal", par1 = "init", par2 = 1.5)
+#' # A prior on the recruitment deviations of one model year:
+#' cfg <- priors(cfg, "recruitment_deviation", years = 2002, prior = "normal",
+#'               par1 = 0, par2 = 0.6)
 #' cfg$parameters[1, c("parameter", "init", "prior", "prior_par1", "prior_par2")]
 #' @export
 priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = NULL,
                    par2 = NULL, lambda = 1, index = NULL, quantity = NULL, group = NULL,
-                   slot = NULL) {
+                   slot = NULL, years = NULL, step_in_year = NULL) {
   verb <- "priors"
   .opal_verb_cfg(cfg, verb)
   matched <- NULL
   if (is.null(slot)) {
-    i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index)
+    i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index,
+                               years, step_in_year)
   } else {
+    if (!is.null(years) || !is.null(step_in_year)) {
+      .opal_verb_value(verb, if (!is.null(years)) "years" else "step_in_year",
+                       "NULL with `slot` (selectivity is not indexed by step)")
+    }
     matched <- .opal_parameter_match_slot(cfg, verb, parameter, quantity, version, target, group,
                                           index, slot)
     i <- matched$i
@@ -1114,17 +1209,25 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 #' cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5)
 #' cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
+#' # Step-indexed rows by model year (`index` is the model step):
+#' cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
 #' cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 #' @export
 parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init = NULL,
                              lower = NULL, upper = NULL, estimate = NULL, phase = NULL,
-                             index = NULL, quantity = NULL, group = NULL, slot = NULL) {
+                             index = NULL, quantity = NULL, group = NULL, slot = NULL,
+                             years = NULL, step_in_year = NULL) {
   verb <- "parameter_values"
   .opal_verb_cfg(cfg, verb)
   matched <- NULL
   if (is.null(slot)) {
-    i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index)
+    i <- .opal_parameter_match(cfg, verb, parameter, quantity, version, target, group, index,
+                               years, step_in_year)
   } else {
+    if (!is.null(years) || !is.null(step_in_year)) {
+      .opal_verb_value(verb, if (!is.null(years)) "years" else "step_in_year",
+                       "NULL with `slot` (selectivity is not indexed by step)")
+    }
     matched <- .opal_parameter_match_slot(cfg, verb, parameter, quantity, version, target, group,
                                           index, slot)
     i <- matched$i

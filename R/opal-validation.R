@@ -43,21 +43,68 @@
 #'   finite non-negative cells with the prediction, and the negative cells (of
 #'   either kind) with 0, the catch the model removes there; it is `Inf`
 #'   only when no cell can be compared.
+#'
+#'   When the objective or gradient at the start of a fixed-effects model is
+#'   not finite (a random-effect start that fails still stops with its own
+#'   explanation), the result has
+#'   `passes = FALSE`, the check `start_finite` failing and `start`, a
+#'   character vector that says why (the lines that the error of [opal_fit()]
+#'   carries: the terms that are not finite, the first step whose fleets'
+#'   catches together exceed the vulnerable biomass, and the `B0` start).
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
-  object <- opal_rtmb(x, fresh = TRUE)
+  # Invalid tolerances stop here, whatever the start.
+  .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
+  object <- tryCatch(opal_rtmb(x, fresh = TRUE), opal_start_not_finite = function(e) e)
+  if (inherits(object, "opal_start_not_finite")) {
+    return(.opal_diagnose_start(x, penalty_tolerance, catch_tolerance))
+  }
   p <- object$env$last.par.best
   .opal_diagnose_report(x$data, object$env$parList(par = p), object$report(p),
                         penalty_tolerance, catch_tolerance)
 }
 
-.opal_diagnose_report <- function(data, parameters, report,
-                                  penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+.opal_diagnose_tolerances <- function(penalty_tolerance, catch_tolerance) {
   tolerance <- c(penalty_tolerance, catch_tolerance)
   if (length(tolerance) != 2L || any(!is.finite(tolerance)) || any(tolerance < 0)) {
     stop("Biological tolerances must be non-negative finite scalars.", call. = FALSE)
   }
+  invisible(NULL)
+}
+
+# The diagnosis of a start that is not finite (#347): the usual list with
+# `passes = FALSE`, the check `start_finite` failing and `start`, the lines
+# that say why (those the error of opal_fit() carries). The checks come from
+# the report at the start, evaluated as the lines are (the composition
+# likelihoods as multinomial when the report fails under the Dirichlet-
+# multinomial: no check reads them). When no report can be evaluated, the
+# checks of the observed catch, which need only the data, are still given.
+.opal_diagnose_start <- function(x, penalty_tolerance, catch_tolerance) {
+  runtime <- .opal_obj_make_runtime(x, check = FALSE)
+  evaluated <- .opal_start_report(runtime, x)
+  value <- tryCatch(suppressWarnings(runtime$fn(runtime$par)), error = function(e) NA_real_)
+  gradient <- tryCatch(suppressWarnings(runtime$gr(runtime$par)), error = function(e) NULL)
+  lines <- .opal_start_findings(runtime, x, value, gradient, evaluated)
+  result <- if (is.list(evaluated$report)) {
+    used <- evaluated$runtime
+    suppressWarnings(.opal_diagnose_report(x$data, used$env$parList(par = used$env$last.par.best),
+                                           evaluated$report, penalty_tolerance, catch_tolerance))
+  } else {
+    issues <- .opal_catch_observation_issues(x$data$catch_obs_ysf)
+    list(passes = FALSE, checks = c(catch_observations_valid = !any(issues$kind != "negative")),
+         warnings = .opal_catch_observation_warning(issues), invalid_catch = issues,
+         metrics = list())
+  }
+  result$checks <- c(start_finite = FALSE, result$checks)
+  result$passes <- FALSE
+  result$start <- lines
+  result
+}
+
+.opal_diagnose_report <- function(data, parameters, report,
+                                  penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+  .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   valid <- function(z, positive = FALSE) is.numeric(z) && length(z) > 0L &&
     all(is.finite(z)) && all(if (positive) z > 0 else z >= 0)
   checks <- c(

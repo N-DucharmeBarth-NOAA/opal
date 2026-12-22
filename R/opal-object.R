@@ -419,6 +419,13 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     # The tables that name the engine's steps, fleets and indices, for the
     # plots (#342); not part of the model identity.
     x$configuration$setup <- .opal_plot_tables(data$config, data$sel_versions)
+    # Where the B0 start came from, for the message of a non-finite start (#347).
+    b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
+    x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_
+    # The configuration's B0 start: the origin describes it, not a value that
+    # opal_update(parameters = ) or a profile has put in its place.
+    b0_init <- data$config$parameters$init[data$config$parameters$parameter == "B0"]
+    x$configuration$setup$b0_init <- if (length(b0_init)) as.numeric(b0_init[1]) else NA_real_
     return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
@@ -510,7 +517,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       .opal_runtime_tape_hessian_checked(object)
       return(object)
     }
-    value <- .opal_runtime_start_check(object)
+    value <- .opal_runtime_start_check(object, x)
     if (!is.null(x$build) &&
         !isTRUE(all.equal(as.numeric(value), x$build$objective, tolerance = 1e-6))) {
       stop("Rebuilt initial objective differs from the saved build.", call. = FALSE)
@@ -570,11 +577,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # does not see; cached runtimes stay). A retry that succeeds says so in a
 # message; a failure that remains is reported with each attempt's error.
 # Fixed-effect runtimes are checked as before.
-.opal_runtime_start_check <- function(object) {
+.opal_runtime_start_check <- function(object, x = NULL) {
   if (!length(object$env$random)) {
     value <- object$fn(object$par)
-    if (!is.finite(value) || any(!is.finite(object$gr(object$par)))) {
-      stop("Initial objective or gradient is not finite.", call. = FALSE)
+    gradient <- object$gr(object$par)
+    if (!is.finite(value) || any(!is.finite(gradient))) {
+      .opal_abort("start_not_finite", paste0(
+        "Initial objective or gradient is not finite.",
+        .opal_start_diagnosis(object, x, value, gradient)))
     }
     return(value)
   }
@@ -620,6 +630,144 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   stop("Initial objective or gradient is not finite: the start evaluation of ",
        "the random effects (", effects, ") failed, even when retried", reason, ".",
        advice, call. = FALSE)
+}
+
+# The report at a start that is not finite, for the diagnosis (#347). The report
+# may itself fail there (the Dirichlet-multinomial stops on a NaN prediction):
+# it is then evaluated on a runtime whose composition likelihoods that are
+# Dirichlet or Dirichlet-multinomial (switch above 1) are multinomial; a
+# disabled component (switch 0) stays disabled, and nothing is rebuilt when no
+# switch changes. Returns the report (NULL when none can be evaluated), the
+# runtime that gave it and a note for the first line.
+.opal_start_report <- function(object, x = NULL) {
+  evaluate <- function(runtime) {
+    tryCatch(suppressWarnings(runtime$report(runtime$par)), error = function(e) NULL)
+  }
+  report <- evaluate(object)
+  out <- list(report = report, runtime = object, note = "")
+  if (is.list(report) || is.null(x)) return(out)
+  alt <- x
+  lf <- alt$data$lf_switch
+  wf <- alt$data$wf_switch
+  if (isTRUE(lf > 1L)) alt$data$lf_switch <- 1L
+  if (isTRUE(wf > 1L)) alt$data$wf_switch <- 1L
+  if (identical(alt$data$lf_switch, lf) && identical(alt$data$wf_switch, wf)) return(out)
+  runtime <- tryCatch(.opal_obj_make_runtime(alt, check = FALSE), error = function(e) NULL)
+  fallback <- if (is.null(runtime)) NULL else evaluate(runtime)
+  if (is.list(fallback)) {
+    out <- list(report = fallback, runtime = runtime,
+                note = " (the composition likelihoods evaluated as multinomial)")
+  }
+  out
+}
+
+# What a non-finite start of a fixed-effects runtime is made of (#347), as
+# lines of text: the likelihood and penalty terms that are not finite (as the
+# objective weighs them: a term with lambda 0 does not count), the first step
+# whose fleets' catches together exceed the vulnerable biomass (their harvest
+# rates sum above 1, close to what the engine's penalty tests), the elements of
+# a gradient that is not finite when the objective is, and the B0 start with its
+# origin. Evaluated only after the start check has failed; the B0 line needs no
+# report. `value` and `gradient` are the start check's own.
+.opal_start_findings <- function(object, x = NULL, value = NULL, gradient = NULL,
+                                 evaluated = .opal_start_report(object, x)) {
+  tables <- x$configuration$setup
+  report <- evaluated$report
+  # The calendar is derived from the stored settings (not kept, #342's memory gate).
+  calendar <- if (inherits(x, "opal_obj")) .opal_plot_meta(x)$calendar else x$configuration$setup$calendar
+  lines <- character()
+  if (is.list(report)) {
+    # A term counts when its weighted value (`<term>_w`, where it has one) is
+    # not finite; the name printed is the term's.
+    terms <- grep("^lp_", names(report), value = TRUE)
+    terms <- terms[!grepl("_w$", terms)]
+    weighted <- function(n) report[[if (paste0(n, "_w") %in% names(report)) paste0(n, "_w") else n]]
+    bad <- terms[vapply(terms, function(n) is.numeric(weighted(n)) &&
+                          any(!is.finite(weighted(n))), logical(1))]
+    if (length(bad)) {
+      count <- vapply(bad, function(n) {
+        v <- weighted(n)
+        if (length(v) > 1L) sprintf("%s (%d of %d values)", n, sum(!is.finite(v)), length(v)) else n
+      }, character(1))
+      lines <- c(lines, sprintf("Not finite at the start: %s%s.", paste(count, collapse = ", "),
+                                evaluated$note))
+    }
+    hrate <- report$hrate_ysfa
+    if (is.numeric(hrate) && length(dim(hrate)) == 4L) {
+      # Per step, each fleet's largest harvest rate at age; their sum is close
+      # to the engine's penalty quantity (the fleets' F), and exact where each
+      # selectivity peaks at 1.
+      per_fleet <- apply(hrate, 1:3, function(v) if (all(is.na(v))) NA_real_ else max(v))
+      total <- apply(per_fleet, 1:2, sum)
+      over <- which(!is.finite(total) | total > 1, arr.ind = TRUE)
+      if (nrow(over)) {
+        over <- over[order(over[, 1], over[, 2]), , drop = FALSE][1, ]
+        rates <- per_fleet[over[1], over[2], ]
+        fleet <- seq_along(rates)
+        keep <- is.finite(rates) & rates > 0
+        ord <- order(rates[keep], decreasing = TRUE)
+        rates <- rates[keep][ord]
+        fleet <- fleet[keep][ord]
+        label <- if (!is.null(tables$fleets) && length(tables$fleets) >= max(fleet, 0L)) {
+          sprintf("'%s'", tables$fleets[fleet])
+        } else {
+          sprintf("fleet %d", fleet)
+        }
+        n_season <- dim(hrate)[2]
+        step <- (over[1] - 1L) * n_season + over[2]
+        # Without a calendar (a 0.2.0 data list) the arrays' own year and season.
+        when <- if (is.null(calendar) && n_season > 1L) {
+          sprintf("year %d, season %d of %d", over[1], over[2], n_season)
+        } else {
+          .opal_step_label(step, calendar)
+        }
+        if (is.finite(total[over[1], over[2]])) {
+          shown <- .opal_enumerate(sprintf("%s %s", label, vapply(signif(rates, 3), format, "")), max = 4L)
+          lines <- c(lines, sprintf(
+            "The catches first exceed the vulnerable biomass in %s: the fleets' harvest rates sum to %s (%s).",
+            when, format(signif(total[over[1], over[2]], 3)), shown))
+        } else {
+          lines <- c(lines, sprintf("The harvest rates are not finite in %s.", when))
+        }
+      }
+    }
+  }
+  if (!is.null(gradient) && isTRUE(is.finite(value)) && any(!is.finite(gradient))) {
+    named <- table(names(object$par)[!is.finite(gradient)])
+    lines <- c(lines, sprintf("The objective is finite but its gradient is not, for: %s.",
+                              .opal_enumerate(sprintf("%s (%d)", names(named), as.integer(named)))))
+  }
+  b0 <- tryCatch(exp(unname(.opal_fit_or(x$fit$parameters, x$parameters)$log_B0[1])),
+                 error = function(e) NA_real_)
+  if (!is.finite(b0) && !is.nan(b0) && is.list(report) && is.numeric(report$B0) &&
+      length(report$B0) == 1L) b0 <- report$B0
+  # An infinite or NaN start is shown too: it is the cause.
+  if (is.nan(b0) || !is.na(b0)) {
+    origin <- tables$b0_origin
+    # The origin belongs to the configuration's start: it is not printed when
+    # the start has been changed since (opal_update(parameters = ), a profile).
+    init <- tables$b0_init
+    if (!is.finite(b0) || (!is.null(init) && !(is.finite(init) && abs(b0 - init) <= 1e-6 * abs(init)))) {
+      origin <- NULL
+    }
+    # The origin is the parameters row's record, not a property of the value:
+    # a direct edit of the table's `init` leaves it as it was.
+    row <- function(text) sprintf(" (its parameters row has origin \"%s\": %s)", origin, text)
+    what <- if (is.null(origin) || is.na(origin)) "" else switch(origin,
+      data = row("the data-derived default unless the row was edited"),
+      default = row("opal's default unless the row was edited"),
+      preset = row("the preset's value, e.g. the 0.2.0 parameters of an import, unless the row was edited"),
+      user = row("set with parameter_values(), priors() or init_from()"),
+      sprintf(" (origin \"%s\")", origin))
+    lines <- c(lines, sprintf("B0 starts at %s%s.", format(signif(b0, 6)), what))
+  }
+  lines
+}
+
+.opal_start_diagnosis <- function(object, x = NULL, value = NULL, gradient = NULL) {
+  lines <- .opal_start_findings(object, x, value, gradient)
+  if (!length(lines)) return("")
+  paste0("\n", paste(lines, collapse = "\n"))
 }
 
 # The BLAS faults of this machine, for a failure path (#284): the result of

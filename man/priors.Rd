@@ -16,7 +16,9 @@ priors(
   index = NULL,
   quantity = NULL,
   group = NULL,
-  slot = NULL
+  slot = NULL,
+  years = NULL,
+  step_in_year = NULL
 )
 }
 \arguments{
@@ -39,7 +41,10 @@ matched row. \code{par1 = "init"} centres each row's prior on its \code{init}.}
 
 \item{lambda}{Prior weight, \verb{>= 0} (one, or one per matched row).}
 
-\item{index}{Elements (column \code{index}); \code{NULL} matches any.}
+\item{index}{Elements (column \code{index}); \code{NULL} matches any. For a
+step-indexed parameter (a quantity's deviations and
+\code{recruitment_bias_adjustment}) \code{index} is the \strong{model step}
+(\code{cfg$calendar$step}), not a year.}
 
 \item{quantity}{Quantity (e.g. \code{"selectivity_length"} or
 \code{"selectivity_age"}, which share the parameter name \code{"selectivity"});
@@ -54,6 +59,16 @@ matched to the names in the order given. A name must exist in the form
 of every matched version. The values are in the slot's natural unit
 (a length in \code{length_units}, an age in years, a width, a shape or a
 probability); see \code{dev/CONFIG-SPEC.md} section 5.12a.}
+
+\item{years, step_in_year}{For step-indexed parameters, instead of
+\code{index}: the model years (\code{cfg$calendar$year}) of the rows and, with
+\code{dt < 1}, the step within the year (\code{cfg$calendar$step_in_year}, \code{1} to
+\code{1 / dt}); \code{years} alone matches every step of the year. A year or step
+outside the model, a parameter that is not step-indexed, a deviation
+map other than \code{"per_step"} (see \code{\link[=recruitment]{recruitment()}}), and \code{index} given
+with either are errors. Values given for the matched rows (\code{init},
+\code{lower}, ...) are in table order, as with \code{index}, not paired with
+\code{years}.}
 }
 \value{
 The configuration.
@@ -88,6 +103,9 @@ cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 # opal 0.2.0's default prior on q: normal on log(q), SD 1.5, centred on
 # the start value.
 cfg <- priors(cfg, "catchability", prior = "lognormal", par1 = "init", par2 = 1.5)
+# A prior on the recruitment deviations of one model year:
+cfg <- priors(cfg, "recruitment_deviation", years = 2002, prior = "normal",
+              par1 = 0, par2 = 0.6)
 cfg$parameters[1, c("parameter", "init", "prior", "prior_par1", "prior_par2")]
 }
 \seealso{

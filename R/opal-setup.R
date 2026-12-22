@@ -90,6 +90,7 @@ opal_setup <- function(cfg) {
                        .opal_setup_check_likelihood_rows,
                        .opal_setup_check_required_parameters,
                        .opal_setup_check_observation_timing,
+                       .opal_setup_check_composition_samples,
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_biology))
@@ -701,6 +702,59 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
+}
+
+# The composition samples that fall in a step of the calendar (#347), one row
+# per sample (as .opal_comp_sample() tells them apart) with its `step` and its
+# total `count`: the samples the engine uses. Samples outside the model years
+# are dropped with the others' message. Shared by the samples check and the
+# sample-size message. Only these columns are carried, which keeps the
+# allocations of opal_setup() small (the memory gate).
+.opal_setup_composition_steps <- function(cfg) {
+  d <- cfg$data$compositions
+  id <- .opal_comp_sample(d)
+  first <- !duplicated(id)
+  key <- c("fleet", "type", "year", "month", "season", "sex")
+  samples <- .opal_data_frame(lapply(stats::setNames(key, key), function(k) d[[k]][first]),
+                              sum(first))
+  p <- .opal_row_timing(samples[c("year", "month", "season")], cfg$data$seasons,
+                        .opal_setting(cfg, "first_year"), .opal_setting(cfg, "dt"),
+                        .opal_setting(cfg, "year_start_month"))
+  samples$step <- p$step[match(seq_len(nrow(samples)), p$row)]
+  # `id` numbers the samples by first appearance, so rowsum's order is theirs.
+  samples$count <- as.vector(rowsum(d$count, id, reorder = FALSE))
+  samples[which(samples$step >= 1L & samples$step <= nrow(cfg$calendar)), , drop = FALSE]
+}
+
+# One composition sample per fleet, type (and sex) and step (CONFIG-SPEC 5.4,
+# #347): the engine takes one observation of a fleet per step and stops with a
+# message that names neither fleet nor step. Samples are told apart as
+# .opal_comp_sample() does; the step is the one their time falls in. Samples
+# of different sexes are not several samples of one step: compositions by sex
+# are the stage message's (stage 11a). One problem per fleet and type, naming
+# its steps and giving the first as an example.
+.opal_setup_check_composition_samples <- function(cfg, issue) {
+  if (!nrow(cfg$data$compositions)) return(invisible(NULL))
+  d <- .opal_setup_composition_steps(cfg)
+  if (!nrow(d)) return(invisible(NULL))
+  key <- paste(d$fleet, d$type, d$sex, d$step, sep = "\r")
+  several <- d[key %in% key[duplicated(key)], , drop = FALSE]
+  if (!nrow(several)) return(invisible(NULL))
+  group <- paste(several$fleet, several$type, sep = "\r")
+  for (g in unique(group)) {
+    r <- several[group == g, , drop = FALSE]
+    steps <- sort(unique(r$step))
+    # The example: the first step's samples of the first sex that has several.
+    first <- r[r$step == steps[1], , drop = FALSE]
+    first <- first[paste(first$sex) %in% paste(first$sex[duplicated(paste(first$sex))][1]), , drop = FALSE]
+    times <- vapply(seq_len(nrow(first)), function(i) .opal_comp_time(first, i), character(1))
+    issue("setup_composition_samples", sprintf(
+      "Fleet '%s' has several %s composition samples in %s %s. For example %s has %d: %s. The model takes one sample per fleet and step: combine them into one sample (for example, sum the counts by bin; this changes the weighting), or keep one.",
+      r$fleet[1], r$type[1], if (length(steps) == 1L) "step" else sprintf("%d steps:", length(steps)),
+      .opal_enumerate(steps, max = 6L),
+      .opal_step_label(steps[1], cfg$calendar), nrow(first), paste(times, collapse = "; ")))
+  }
+  invisible(NULL)
 }
 
 # Index and composition observations inside the calendar have their timing
@@ -1452,9 +1506,10 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_composition_n_limit <- 1000
 
 .opal_setup_message_composition_n <- function(cfg, issue) {
-  comps <- cfg$data$compositions
+  # Only the rows the model uses: those in the calendar's steps.
+  if (!nrow(cfg$data$compositions)) return(invisible(NULL))
+  comps <- .opal_setup_composition_steps(cfg)
   lik <- cfg$likelihood
-  if (!nrow(comps)) return(invisible(NULL))
   items <- character()
   for (type in c("length", "weight")) {
     r <- lik[lik$component == paste0(type, "_composition") & lik$use %in% TRUE &
@@ -1462,7 +1517,13 @@ print.opal_setup <- function(x, ...) {
     for (f in r$target) {
       d <- comps[comps$type == type & comps$fleet == f, , drop = FALSE]
       if (!nrow(d)) next
-      n <- tapply(d$count, .opal_comp_sample(d), sum)
+      n <- d$count
+      # The effective n after n_cap and var_adjust (CONFIG-SPEC 5.9): the
+      # weight the multinomial gives the samples.
+      cap <- r$n_cap[r$target == f][1]
+      adjust <- r$var_adjust[r$target == f][1]
+      if (!is.na(cap)) n <- pmin(n, cap)
+      if (!is.na(adjust) && adjust > 0) n <- n / adjust
       if (stats::median(n) > .opal_setup_composition_n_limit) {
         items <- c(items, sprintf("'%s' %s (median %s)", f, type,
                                   format(round(stats::median(n)))))

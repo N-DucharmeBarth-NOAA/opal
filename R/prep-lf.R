@@ -76,7 +76,9 @@
 #'   feature.
 #' @param lf_addtocomp small non-negative numeric constant added to observed
 #'   composition proportions after tail compression and before renormalisation.
-#'   This robustifies zero bins. Default \code{1e-08}.
+#'   This robustifies zero bins. The likelihood adds its own constant to the
+#'   predicted catch in number units (see `get_length_like()`, #352).
+#'   Default \code{1e-08}.
 #' @param lf_upper_edge Final upper edge, or one per element of a list of wide
 #'   data frames. Defaults to the model length-grid upper edge,
 #'   \code{data$len_bin_start + data$n_len * data$len_bin_width}. Ignored for

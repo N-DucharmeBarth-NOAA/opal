@@ -402,7 +402,7 @@ test_that("the age-selectivity data-derived starts use the engine ages (N3)", {
 
 # Gemini fix check (FG1, FG3) ------------------------------------------------------------------
 
-test_that("opal_estimates_table() passes every cell and the fit's par_sel to the width guard (FG1)", {
+test_that("opal_estimates_table() no longer repeats the width message (#347)", {
   skip_on_cran()
   fit <- suppressWarnings(opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                                 package = "opal")))
@@ -412,31 +412,12 @@ test_that("opal_estimates_table() passes every cell and the fit's par_sel to the
   grid <- .opal_sel_grid(cfg, "selectivity_length")
   par <- fit$fit$opt$par
   par <- stats::setNames(unname(par[names(par) == "par_sel"]), paste0("par_sel[", 1:5, "]"))
-  par[["par_sel[2]"]] <- log(240 / grid$s)   # one estimated width of 240 cm, shared by two fleets
+  par[["par_sel[2]"]] <- log(240 / grid$s)   # one estimated width of 240 cm
   se <- stats::setNames(rep(1, 5), names(par))
-  # fleet_2's l50 is not estimated: its value comes from the fit's own par_sel, which
-  # differs from the configuration's init here.
-  fit$fit$parameters$par_sel[2, 1] <- fit$fit$parameters$par_sel[2, 1] + 0.5
-  msgs <- character()
-  testthat::with_mocked_bindings(
-    withCallingHandlers(
-      .opal_estimates_table(cfg, par, se, fit),
-      opal_setup_selectivity_implausible_width = function(m) {
-        msgs <<- c(msgs, conditionMessage(m))
-        invokeRestart("muffleMessage")
-      }),
-    opal_par_index = function(x, names, to) {
-      out <- stats::setNames(as.list(sub("par_sel\\[(\\d)\\]", "par_sel[1, \\1]", names)), names)
-      out[["par_sel[2]"]] <- c("par_sel[1, 2]", "par_sel[2, 2]")
-      out
-    })
-  # One message per version that uses the shared element (not one for the de-duplicated row)...
-  expect_length(msgs, 2L)
-  expect_match(msgs[1], "'fleet_1'", fixed = TRUE)
-  expect_match(msgs[2], "'fleet_2'", fixed = TRUE)
-  # ...and the fixed l50 of fleet_2 is the fit's own, not the configuration's init.
-  l50_fit <- .opal_sel_to_natural(fit$fit$parameters$par_sel[2, 1], "loc", grid$mu, grid$s)
-  expect_match(msgs[2], sprintf("L95 of %s cm", format(signif(l50_fit + 240, 6))), fixed = TRUE)
+  # The width guard is opal_setup()'s (once per setup): the estimates table and
+  # so opal_estimates() and the plots issue no selectivity message.
+  expect_no_message(.opal_estimates_table(cfg, par, se, fit),
+                    class = "opal_setup_selectivity_implausible_width")
 })
 
 test_that("opal_estimates() validates before the sdreport and leaks no warning (FG3: S1a, S1c)", {
@@ -709,7 +690,7 @@ test_that("a fallback row has no version and an at-bounds name is not formatted 
                    c("par_sel[1]", "log_B0"))
 })
 
-test_that("opal_estimates(fit) gives the standard errors and the width message from the record (N3)", {
+test_that("opal_estimates(fit) gives the standard errors, and the width guard works from the record (N3)", {
   skip_on_cran()
   z <- followup_fit()
   expect_equal(opal_estimates(z$fit), opal_estimates(z$fit, z$cfg))

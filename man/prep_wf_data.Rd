@@ -62,7 +62,9 @@ feature.}
 
 \item{wf_addtocomp}{small non-negative numeric constant added to observed
 composition proportions after tail compression and before renormalisation.
-This robustifies zero bins. Default \code{1e-08}.}
+This robustifies zero bins. The likelihood adds its own constant to the
+predicted catch in number units (see \code{get_weight_like()}, #352).
+Default \code{1e-08}.}
 
 \item{wf_upper_edge}{Final upper edge, or one per element of a list of wide
 data frames. Defaults to the largest observed bin lower edge plus

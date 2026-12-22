@@ -151,3 +151,19 @@
                         year = parts$year[first], value = total, fraction = weighted / total),
                    sum(first))
 }
+
+# "step 56 (model year 1967, step 4 of 4)": a model step named by the
+# calendar's model year and, with several steps a year, its step within the
+# year (#347). `calendar` has `step`, `year` and `step_in_year`; without it
+# (a 0.2.0 object built without a configuration) only the step.
+.opal_step_label <- function(step, calendar = NULL) {
+  i <- if (is.null(calendar)) NA_integer_ else match(step, calendar$step)
+  if (is.na(i)) return(sprintf("step %d", step))
+  per_year <- max(calendar$step_in_year)
+  if (per_year > 1L) {
+    sprintf("step %d (model year %d, step %d of %d)", step, calendar$year[i],
+            calendar$step_in_year[i], per_year)
+  } else {
+    sprintf("step %d (model year %d)", step, calendar$year[i])
+  }
+}

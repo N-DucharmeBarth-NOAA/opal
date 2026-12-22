@@ -67,8 +67,12 @@ from prep_wf_data().}
 
 \item{log_wf_tau}{numeric vector \verb{[n_fishery]} log-scale variance adjustment.}
 
-\item{wf_addtocomp}{small non-negative numeric constant added to predicted
-proportions before normalisation to robustify zero bins. Default \code{1e-08}.}
+\item{wf_addtocomp}{small non-negative numeric constant added to the
+predicted catch in number units (not to proportions) before the
+prediction is normalised, to robustify zero bins. Its effect therefore
+depends on the model's number unit (\code{count_units}: individuals in 0.2.0 models, thousands from
+\code{\link[=opal_setup]{opal_setup()}}); the correction is planned for stage 1b (#352).
+Default \code{1e-08}.}
 
 \item{wf_n_int_fi}{optional list of integer Dirichlet-multinomial sample sizes.}
 

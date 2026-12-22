@@ -140,8 +140,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   n_season <- data$n_season %||% 1
   if (n_season != 1) {
     .opal_abort("legacy_not_imported", paste0(
-      "opal_from_legacy(): models with n_season > 1 are not imported in this version ",
-      "(no bundled model has seasons within a step)."))
+      "opal_from_legacy(): models with n_season > 1 (seasons within a step) are not imported: ",
+      "seasons within a step are out of scope for stage 1a."))
   }
   length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
                    count = data$n_len)
@@ -1770,6 +1770,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   data
 }
 
+# prep_lf_data() / prep_wf_data() with the Dirichlet-multinomial integerisation
+# message limited to `fisheries` (their signatures are exported and stay as they
+# are). The option is set for this one call and restored on any exit (#347).
+.opal_prepare_reporting <- function(prepare, args, fisheries) {
+  old <- options(opal.dm_report_fisheries = fisheries)
+  on.exit(options(old))
+  do.call(prepare, args)
+}
+
 # Compositions through prep_lf_data() and prep_wf_data() (CONFIG-SPEC 8.3).
 .opal_adapter_compositions <- function(data, cfg, ctx) {
   comps <- cfg$data$compositions
@@ -1866,11 +1875,13 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (length(other)) args[[paste0(prefix, "_keep_fisheries")]] <- partial_keep
     tol <- .opal_setting(cfg, if (type == "length") "length_edge_tol" else "weight_edge_tol")
     if (!is.null(tol)) args[[paste0(prefix, "_edge_tol")]] <- tol
+    # The integerisation message names only the fleets fitted in this component.
+    fitted_fleets <- match(r$target[r$use], fleets)
     if (type == "length") {
       args$lf_allow_misaligned <- !isTRUE(.opal_setting(cfg, "composition_require_aligned"))
-      data <- do.call(prep_lf_data, args)
+      data <- .opal_prepare_reporting(prep_lf_data, args, fitted_fleets)
     } else {
-      data <- do.call(prep_wf_data, args)
+      data <- .opal_prepare_reporting(prep_wf_data, args, fitted_fleets)
     }
   }
   # removal_switch_f: 1 for a fleet whose every composition component with
