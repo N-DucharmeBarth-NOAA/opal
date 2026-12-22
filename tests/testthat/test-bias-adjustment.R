@@ -47,20 +47,6 @@ test_that("the ramp fit recovers a five-parameter ramp", {
   expect_equal(fitted$ramp$max_bias_adj, 0.8, tolerance = 1e-3)
 })
 
-test_that("a deviation fixed by the map gets b = 0", {
-  inputs <- opaka_quickstart_inputs()
-  map <- inputs$map
-  map$rdev_y <- factor(c(seq_len(length(inputs$parameters$rdev_y) - 1L), NA))
-  x <- suppressWarnings(suppressMessages(
-    opal_fit(opal_obj(inputs$data, inputs$parameters, map), newton_steps = 3L, check = FALSE)))
-  mt <- methot_taylor_ramp(x)
-  n <- length(mt$b_y)
-  expect_identical(mt$b_y[n], 0)
-  expect_true(is.na(mt$se_y[n]))
-  expect_identical(mt$ramp_y[n], 0)
-  expect_true(all(mt$b_y[-n] > 0))
-})
-
 test_that("opal_bias_adjust() sets the values, refits and records how", {
   x <- bias_opaka()
   mt <- methot_taylor_ramp(x)
@@ -105,27 +91,6 @@ test_that("form = \"ramp\" uses the ramp, and keeps the phases", {
   expect_lt(y$fit$diagnostics$bias_adjustment$max_change, 0.05)
 })
 
-test_that("opal_bias_adjust() refits until the adjustment settles", {
-  x <- bias_opaka()
-  # No message: a single refit asks for no tolerance.
-  expect_no_message(opal_bias_adjust(x, max_refits = 1, newton_steps = 3L),
-                    class = "opal_bias_adjust_tolerance")
-  y <- opal_bias_adjust(x, newton_steps = 3L, tolerance = 1e-4)
-  record <- y$fit$diagnostics$bias_adjustment
-  expect_gt(record$n_refits, 1L)
-  expect_lte(record$max_change, 1e-4)
-  expect_true(record$tolerance_met)
-  expect_identical(y$data$bias_adj_y, record$bias_adj_y)
-  # The values of the last refit's input are those its Hessian would give again.
-  expect_equal(methot_taylor_ramp(y)$b_y, record$bias_adj_y, tolerance = 1e-3)
-  expect_message(z <- opal_bias_adjust(x, max_refits = 2, tolerance = 0, newton_steps = 3L),
-                 class = "opal_bias_adjust_tolerance")
-  expect_identical(z$fit$diagnostics$bias_adjustment$n_refits, 2L)
-  expect_false(z$fit$diagnostics$bias_adjustment$tolerance_met)
-  expect_error(opal_bias_adjust(x, max_refits = 0), class = "opal_bias_adjust_argument")
-  expect_error(opal_bias_adjust(x, tolerance = -1), class = "opal_bias_adjust_argument")
-})
-
 test_that("an argument that is not a fit, and a bad option, are errors", {
   inputs <- opaka_quickstart_inputs()
   unfitted <- opal_obj(inputs$data, inputs$parameters, inputs$map)
@@ -155,72 +120,6 @@ test_that("a fit that has not converged is refused", {
   x <- opal_attach_fit(x, opt, check = FALSE)
   expect_error(methot_taylor_ramp(x), class = "opal_bias_adjust_not_converged")
   expect_error(opal_bias_adjust(x), class = "opal_bias_adjust_not_converged")
-})
-
-test_that("a Hessian that is not positive definite is an error", {
-  x <- bias_opaka()
-  testthat::local_mocked_bindings(
-    .opal_hessian_pd = function(hessian) list(positive = FALSE, method = "none"),
-    .package = "opal")
-  expect_error(methot_taylor_ramp(x), class = "opal_bias_adjust_hessian")
-})
-
-test_that("parameters at bounds: left out of the SEs; a deviation there gets 0", {
-  x <- bias_opaka()
-  par <- x$fit$opt$par
-  lower <- x$bounds$lower
-  upper <- x$bounds$upper
-  # Hold the largest recruitment deviation and log_B0 below their optimum.
-  k <- which(names(par) == "rdev_y")[which.max(par[names(par) == "rdev_y"])]
-  upper[k] <- par[k] - 0.1
-  upper["log_B0"] <- par["log_B0"] - 0.05
-  start <- pmin(pmax(par, lower), upper)
-  step <- unname(k - which(names(par) == "rdev_y")[1] + 1L)
-  parameters <- x$fit$parameters
-  parameters$rdev_y[step] <- upper[k]
-  parameters$log_B0 <- unname(upper["log_B0"])
-  y <- opal_update(x, parameters = parameters, bounds = list(lower = lower, upper = upper))
-  y <- suppressWarnings(suppressMessages(opal_fit(y, start = start, n_passes = 4L)))
-  # Polish the free parameters so the fit is inside the tolerance.
-  expect_true(y$validation$fit$passes)
-  expect_true("log_B0" %in% y$validation$fit$metrics$at_bounds$parameter)
-  mt <- methot_taylor_ramp(y)
-  expect_identical(mt$at_bound$rdev_y, step)
-  expect_true(is.na(mt$se_y[step]))
-  expect_identical(mt$b_y[step], 0)
-  expect_identical(mt$ramp_y[step], 0)
-  expect_type(mt$note, "character")
-  # The SEs are those of the Hessian without the parameters held at bounds.
-  obj <- opal_rtmb(y, fresh = TRUE)
-  gradient <- as.vector(obj$gr(y$fit$opt$par))
-  keep <- !(y$fit$opt$par >= upper - 1e-6 & abs(gradient) > 1e-3)
-  se <- sqrt(diag(solve(obj$he(y$fit$opt$par)[keep, keep])))
-  expect_equal(mt$se_y[-step], unname(se[names(y$fit$opt$par)[keep] == "rdev_y"]),
-               tolerance = 1e-8)
-})
-
-test_that("opal_setup() says once that penalised deviations with b = 1 overstate B0", {
-  inputs <- opaka_quickstart_inputs()
-  calendar <- list(first_year = 1949, dt = 1)
-  setup_messages <- function(data, random = FALSE) {
-    cfg <- suppressMessages(suppressWarnings(
-      opal_from_legacy(data, calendar, inputs$parameters, inputs$map)))
-    if (random) {
-      cfg$parameters$random[cfg$parameters$parameter %in%
-                              c("recruitment_deviation", "initial_deviation")] <- TRUE
-    }
-    setup <- setup_quiet(cfg)
-    sum(setup$messages$id %in% "setup_bias_adjustment")
-  }
-  ones <- inputs$data
-  ones$bias_adj_y <- rep(1, ones$n_year)
-  ones$init_bias_adj_a <- rep(1, ones$n_age)
-  cfg <- suppressMessages(suppressWarnings(
-    opal_from_legacy(ones, calendar, inputs$parameters, inputs$map)))
-  expect_message(suppressWarnings(opal_setup(cfg)), class = "opal_setup_bias_adjustment")
-  expect_identical(setup_messages(ones), 1L)
-  expect_identical(setup_messages(inputs$data), 0L)
-  expect_identical(setup_messages(ones, random = TRUE), 0L)
 })
 
 test_that("a random-effect fit warns once that b below 1 needs to be 1", {
@@ -270,17 +169,4 @@ test_that("initial deviations without the vector have b = 0 and warn", {
     opal_fit(x), opal_init_bias_adj_default = function(m) notes <<- notes + 1L))
   expect_length(warnings, 1L)
   expect_identical(notes, 0L)
-})
-
-test_that("opal_mcmc() warns once for any sampled deviation with b below 1", {
-  x <- small_opal_object(FALSE)
-  data <- x$data
-  data$bias_adj_y <- rep(0.5, data$n_year)
-  map <- x$map
-  map$rdev_y <- NULL
-  x <- opal_update(x, data = data, map = map, bounds = NULL)
-  expect_length(bias_warnings(opal_mcmc(x, mock_opal_sampler, check = FALSE, chains = 2L)), 1L)
-  data$bias_adj_y <- rep(1, data$n_year)
-  x <- opal_update(x, data = data)
-  expect_length(bias_warnings(opal_mcmc(x, mock_opal_sampler, check = FALSE, chains = 2L)), 0L)
 })

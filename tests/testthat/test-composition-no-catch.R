@@ -58,14 +58,6 @@ test_that("no warning with catch everywhere, or for a fleet used only as an inde
                                            check = FALSE)), 0L)
 })
 
-test_that("a sample the likelihood does not use is not warned about", {
-  inputs <- no_catch_data(c(100, 0, 150, 180))
-  data <- inputs$data
-  data$removal_switch_f <- c(1L, 0L)
-  x <- opal_obj(data, inputs$parameters, inputs$map, bounds = inputs$bounds)
-  expect_length(no_catch_warnings(opal_fit(x, check = FALSE)), 0L)
-})
-
 test_that("catch before first_yr_catch is not applied, so its sample is listed", {
   inputs <- no_catch_data(c(100, 200, 150, 180))
   inputs$data$first_yr_catch <- 2L

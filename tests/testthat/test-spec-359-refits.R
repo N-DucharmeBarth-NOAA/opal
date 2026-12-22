@@ -1,0 +1,56 @@
+# Spec tests for #359: `max_refits` and `tolerance`. The default of `max_refits` is
+# open, so every call gives it.
+
+test_that("the loop stops within `tolerance`, or at `max_refits` with a message", {
+  first <- spec359_b_one_fit()
+  run <- function(max_refits, tolerance, from = first) {
+    seen <- spec359_conditions(opal_bias_adjust(from, max_refits = max_refits,
+                                                tolerance = tolerance, newton_steps = 5L))
+    list(fit = seen$value, record = seen$value$fit$diagnostics$bias_adjustment,
+         told = sum(vapply(seen$conditions, inherits, logical(1), "opal_bias_adjust_tolerance")))
+  }
+  one <- spec359_adjusted("values")
+  change1 <- one$fit$diagnostics$bias_adjustment$max_change
+
+  two <- run(2, 0)
+  expect_equal(two$record$n_refits, 2)
+  expect_false(two$record$tolerance_met)
+  expect_equal(two$told, 1L)
+  expect_lt(two$record$max_change, change1)
+  # Two refits in one call are two calls of one refit.
+  again <- run(1, 0, from = one)
+  expect_equal(again$told, 0L)
+  expect_equal(two$fit$data$bias_adj_y, again$fit$data$bias_adj_y, tolerance = 1e-8)
+  expect_equal(two$fit$data$init_bias_adj_a, again$fit$data$init_bias_adj_a, tolerance = 1e-8)
+  # The record is of the last refit's input, and max_change of its result.
+  b_of <- function(se) unname(pmin(pmax(1 - se^2 / two$record$sigma_r^2, 0), 1))
+  expect_equal(unname(two$record$bias_adj_y), b_of(two$record$se_y), tolerance = 1e-8)
+  expect_equal(two$record$bias_adj_y, two$fit$data$bias_adj_y)
+  expect_equal(two$record$first$par, first$fit$opt$par)
+  ref <- spec359_independent(two$fit)
+  expect_equal(unname(two$record$max_change),
+               max(abs(c(ref$b_y - unname(two$record$bias_adj_y),
+                         ref$b_a - unname(two$record$init_bias_adj_a)))), tolerance = 1e-6)
+
+  # A tolerance met at the second refit, and at the first.
+  for (case in list(list(tolerance = two$record$max_change * 1.001, n = 2, same = two$fit),
+                    list(tolerance = change1 * 1.001, n = 1, same = one))) {
+    met <- run(5, case$tolerance)
+    expect_equal(met$record$n_refits, case$n)
+    expect_true(met$record$tolerance_met)
+    expect_lte(met$record$max_change, case$tolerance)
+    expect_equal(met$told, 0L)
+    expect_equal(met$fit$data$bias_adj_y, case$same$data$bias_adj_y, tolerance = 1e-8)
+  }
+})
+
+test_that("an invalid `max_refits` or `tolerance` is refused", {
+  fit <- spec359_base_fit()
+  for (bad in list(0, 1.5, NA_real_, c(1, 2))) {
+    expect_error(opal_bias_adjust(fit, max_refits = bad), class = "opal_bias_adjust_argument")
+  }
+  for (bad in list(-1, NA_real_, "small")) {
+    expect_error(opal_bias_adjust(fit, max_refits = 1, tolerance = bad),
+                 class = "opal_bias_adjust_argument")
+  }
+})
