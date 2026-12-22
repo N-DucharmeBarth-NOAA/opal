@@ -73,7 +73,8 @@ test_that("opal_check() says when estimated initial deviations have no init_bias
   expect_length(absent$notes, 1L)
   expect_match(absent$notes, "no init_bias_adj_a, so 0 applies", fixed = TRUE)
   expect_match(absent$notes, "random-effect and MCMC fits need 1", fixed = TRUE)
-  expect_match(absent$notes, "initial_bias_adjustment in a configuration", fixed = TRUE)
+  # No configuration here, so its commands are left out.
+  expect_no_match(absent$notes, "cfg", fixed = TRUE)
   expect_true(absent$validation$passes)
   expect_identical(absent$validation$metrics, zero$validation$metrics)
 
@@ -85,4 +86,39 @@ test_that("opal_check() says when estimated initial deviations have no init_bias
   none <- list(init_rdev_a = factor(rep(NA, n_age)))
   expect_length(check(fit(NULL, none, 0L))$notes, 0L)
   expect_length(check(suppressMessages(opal_fit(small_opal_object(), check = FALSE)))$notes, 0L)
+})
+
+test_that("the commands in the init_bias_adj_a message set the vector and keep the deviations", {
+  # A converted model: estimated initial_deviation rows (one shared level, the
+  # oldest ages fixed) and no initial_bias_adjustment rows.
+  inputs <- opaka_quickstart_inputs()
+  n_age <- inputs$data$n_age
+  inputs$data$init_bias_adj_a <- NULL
+  inputs$map$init_rdev_a <- factor(c(1, 1, 2:30, rep(NA, n_age - 31L)))
+  cfg <- suppressWarnings(suppressMessages(opal_from_legacy(
+    inputs$data, list(first_year = 1949, dt = 1), inputs$parameters, inputs$map,
+    random = "init_rdev_a")))
+  setup <- function(cfg) suppressWarnings(suppressMessages(opal_setup(cfg)))
+  before <- setup(cfg)
+  expect_null(before$inputs$data$init_bias_adj_a)
+  note <- tryCatch(.opal_inform_init_bias_adj(opal_obj(before)),
+                   opal_init_bias_adj_default = conditionMessage)
+
+  # The commands are the indented lines, run as they are written.
+  commands <- grep("^  ", strsplit(note, "\n", fixed = TRUE)[[1L]], value = TRUE)
+  expect_length(commands, 4L)
+  values <- seq(0, 1, length.out = n_age)
+  run <- list2env(list(cfg = cfg, values = values), parent = environment())
+  for (command in commands[1:3]) eval(parse(text = command), run)
+  expect_equal(setup(run$cfg)$inputs$data$init_bias_adj_a, rep(1, n_age))
+  eval(parse(text = commands[[4L]]), run)
+
+  after <- setup(run$cfg)
+  expect_equal(after$inputs$data$init_bias_adj_a, values)
+  for (name in c("map", "random", "bounds", "phases")) {
+    expect_identical(after$inputs[[name]], before$inputs[[name]], info = name)
+  }
+  expect_equal(after$inputs$parameters, before$inputs$parameters, tolerance = 1e-14)
+  expect_no_message(.opal_inform_init_bias_adj(opal_obj(after)),
+                    class = "opal_init_bias_adj_default")
 })
