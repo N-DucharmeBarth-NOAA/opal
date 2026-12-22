@@ -31,6 +31,7 @@ setup_catalogue_tested <- c(
 # Tested in other files (the id and the file).
 setup_catalogue_elsewhere <- c(
   setup_version_overlap = "test-opal-structure.R",
+  setup_bias_adjustment = "test-bias-adjustment.R",
   setup_legacy_random_bounds = "test-opal-legacy.R",
   setup_bins_rebinned = "test-io-yft-new-interface-part1.R",
   setup_dispersion_unused = "test-verb-gaps.R",

@@ -144,6 +144,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
       is.data.frame(record$metrics$at_bounds)
     warning(.opal_at_bounds_warning(at_bounds, context = "posterior", listed = listed))
   }
+  warned <- .opal_warn_bias_below_one(x, sampled = TRUE)
   result <- tryCatch(do.call(fun, c(list(obj = object, globals = opal_globals()), args)),
                      error = identity)
   if (inherits(result, "error")) {
@@ -153,7 +154,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     warning("MCMC failed; previous results retained: ", conditionMessage(result), call. = FALSE)
     return(.opal_obj_seal(x))
   }
-  opal_attach_mcmc(x, result, settings, check, check_args)
+  .opal_muffle_init_note(opal_attach_mcmc(x, result, settings, check, check_args), warned)
 }
 
 # The parameters at a bound at the fitted point (#288), as a data frame like

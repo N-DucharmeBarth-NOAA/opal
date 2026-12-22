@@ -1,0 +1,486 @@
+# Recruitment bias adjustment by estimation mode (#359) -------------------------------
+#
+# Methot and Taylor (2011): deviations that are integrated out or sampled need a
+# bias adjustment b = 1; deviations estimated as penalised fixed effects need
+# b_y = 1 - SE(rdev_y)^2 / sigma_R^2. The values are only changed by
+# opal_bias_adjust(), which the user calls; everywhere else opal says which
+# value the data hold.
+
+# The deviation blocks of a model and the bias adjustment vector of each.
+# An absent `bias_adj_y` is 1 and an absent `init_bias_adj_a` is 0, as in the
+# engine (R/model.R, get_initial_numbers()).
+.opal_bias_blocks <- list(
+  recruitment = list(parameter = "rdev_y", vector = "bias_adj_y", absent = 1),
+  initial = list(parameter = "init_rdev_a", vector = "init_bias_adj_a", absent = 0))
+
+# Which elements of a parameter the map estimates.
+.opal_bias_estimated <- function(x, parameter) {
+  value <- x$parameters[[parameter]]
+  if (is.null(value)) return(logical())
+  map <- x$map[[parameter]]
+  if (is.null(map)) rep(TRUE, length(value)) else !is.na(as.integer(map))
+}
+
+# The bias adjustment the model uses, one per element of the parameter.
+.opal_bias_values <- function(x, block) {
+  n <- length(x$parameters[[block$parameter]])
+  value <- x$data[[block$vector]]
+  if (is.null(value)) rep(block$absent, n) else as.numeric(value)[seq_len(n)]
+}
+
+# Methot-Taylor values and ramp --------------------------------------------------------
+
+# SS3's five-parameter ramp fitted by least squares to `b` at steps `step`.
+# For given breakpoints the maximum has a closed form, so only the four
+# breakpoints are searched: the first one and three non-negative widths.
+# Deterministic: fixed starts, no random numbers.
+.opal_bias_ramp_shape <- function(steps, bias_years) {
+  get_bias_adj_vector(steps, TRUE, bias_years, 1)
+}
+
+.opal_fit_bias_ramp <- function(b, step, n_step) {
+  breaks <- function(p) cumsum(c(p[1], abs(p[-1])))
+  solve_max <- function(shape) {
+    ss <- sum(shape^2)
+    if (ss > 0) min(max(sum(b * shape) / ss, 0), 1) else 0
+  }
+  loss <- function(p) {
+    shape <- .opal_bias_ramp_shape(step, breaks(p))
+    sum((b - solve_max(shape) * shape)^2)
+  }
+  lo <- min(step)
+  span <- max(max(step) - lo, 1)
+  starts <- list()
+  for (first in c(-0.5, 0, 0.2, 0.5)) {
+    for (up in c(0.05, 0.25, 0.6, 1)) {
+      for (flat in c(0.05, 0.3, 0.7)) {
+        starts[[length(starts) + 1L]] <- c(lo + first * span, up * span, flat * span, 0.02 * span)
+      }
+    }
+  }
+  value <- vapply(starts, loss, numeric(1))
+  best <- list(par = starts[[which.min(value)]], value = min(value))
+  for (i in utils::head(order(value), 6L)) {
+    p <- starts[[i]]
+    # Restarting Nelder-Mead frees it from a collapsed simplex.
+    for (k in 1:3) {
+      o <- stats::optim(p, loss, control = list(maxit = 2000L, reltol = 1e-12,
+                                                parscale = rep(span / 10, 4L)))
+      p <- o$par
+    }
+    if (o$value < best$value) best <- list(par = o$par, value = o$value)
+  }
+  bias_years <- breaks(best$par)
+  max_bias_adj <- solve_max(.opal_bias_ramp_shape(step, bias_years))
+  list(ramp = list(bias_years = bias_years, max_bias_adj = max_bias_adj),
+       values = max_bias_adj * .opal_bias_ramp_shape(seq_len(n_step), bias_years))
+}
+
+# Refuses a fit the method does not apply to; returns the estimated elements
+# of the two blocks.
+.opal_bias_check_fit <- function(x, fn) {
+  if (!inherits(x, "opal_obj") || is.null(x$fit$opt)) {
+    .opal_abort("bias_adjust_argument", sprintf(
+      "%s(): `fit` must be a fitted opal_obj (see opal_fit()).", fn))
+  }
+  validate_opal_obj(x)
+  random <- x$random[vapply(x$random, function(p) any(.opal_bias_estimated(x, p)), logical(1))]
+  if (length(random)) {
+    .opal_abort("bias_adjust_random", sprintf(
+      "%s(): the fit has random effects (%s). Integrated deviations need a bias adjustment of 1; the Methot-Taylor values apply to a fit with deviations as penalised fixed effects.",
+      fn, .opal_enumerate(random, quote = TRUE)))
+  }
+  estimated <- lapply(.opal_bias_blocks, function(b) .opal_bias_estimated(x, b$parameter))
+  if (!any(unlist(estimated))) {
+    .opal_abort("bias_adjust_no_deviations", sprintf(
+      "%s(): the fit estimates no recruitment or initial deviation, so there is nothing to adjust.", fn))
+  }
+  estimated
+}
+
+# The point the standard errors come from: the gradient and which parameters
+# are at a bound, by opal_check()'s rules and tolerance.
+.opal_bias_point <- function(x) {
+  object <- opal_rtmb(x, fresh = TRUE)
+  par <- x$fit$opt$par
+  gradient <- as.vector(object$gr(par))
+  record <- x$validation$fit
+  tolerance <- if (!is.null(record) && .opal_validation_current(x, "fit")) {
+    record$settings$gradient_tolerance
+  }
+  tolerance <- tolerance %||% formals(opal_check)$gradient_tolerance
+  held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
+  list(object = object, par = par, held = held,
+       active = .opal_kkt_active(held, gradient, tolerance), tolerance = tolerance,
+       max_gradient_kkt = .opal_kkt_gradient(par, gradient, x$bounds$lower,
+                                             x$bounds$upper)$max_gradient_kkt)
+}
+
+# SEs from the inverse Hessian at the optimum over the parameters that are not
+# strictly active at a bound (NA for those), or NULL when that matrix is not
+# positive definite.
+.opal_bias_se <- function(point) {
+  keep <- !point$active
+  se <- rep(NA_real_, length(keep))
+  if (!any(keep)) return(se)
+  hessian <- as.matrix(point$object$he(point$par))[keep, keep, drop = FALSE]
+  pd <- .opal_hessian_pd(hessian)
+  if (!pd$positive) return(NULL)
+  variance <- if (identical(pd$method, "chol")) {
+    diag(chol2inv(pd$factor))
+  } else {
+    as.vector(pd$eigen$vectors^2 %*% (1 / pd$eigen$values))
+  }
+  se[keep] <- sqrt(variance)
+  se
+}
+
+# b = 1 - SE^2 / sigma_R^2 per element of the two blocks: 0 for an element the
+# map fixes and for one at a bound, whose SE is not usable. NULL when the
+# Hessian is not positive definite.
+.opal_bias_methot_taylor <- function(x, estimated, point = .opal_bias_point(x)) {
+  se <- .opal_bias_se(point)
+  if (is.null(se)) return(NULL)
+  se[point$held] <- NA_real_
+  names_par <- names(point$par)
+  sigma_r <- exp(unname(as.numeric(x$fit$parameters$log_sigma_r)[1]))
+  out <- list(sigma_r = sigma_r)
+  for (key in names(.opal_bias_blocks)) {
+    parameter <- .opal_bias_blocks[[key]]$parameter
+    free <- estimated[[key]]
+    if (!length(free)) next
+    # The k-th active value of a parameter is the k-th level of its map.
+    map <- x$map[[parameter]]
+    level <- if (is.null(map)) seq_along(free) else as.integer(map)
+    element <- rep(NA_integer_, length(free))
+    element[free] <- which(names_par == parameter)[level[free]]
+    se_element <- se[element]
+    usable <- !is.na(se_element)
+    b <- numeric(length(free))
+    b[usable] <- pmin(pmax(1 - (se_element[usable] / sigma_r)^2, 0), 1)
+    out[[key]] <- list(b = b, se = se_element, usable = usable,
+                       at_bound = unname(which(free & point$held[element])))
+  }
+  out
+}
+
+# The values and ramp of a fit whose elements `estimated` are free. A fit that
+# has not converged, or whose Hessian is not positive definite, has no valid
+# SEs: an error when `strict`, else NULL.
+.opal_bias_compute <- function(x, fn, estimated = .opal_bias_check_fit(x, fn),
+                               strict = TRUE) {
+  # The fit is checked before it is evaluated.
+  force(estimated)
+  point <- .opal_bias_point(x)
+  if (!isTRUE(point$max_gradient_kkt <= point$tolerance)) {
+    if (!strict) return(NULL)
+    .opal_abort("bias_adjust_not_converged", sprintf(
+      "%s(): the fit has not converged (largest gradient of the parameters not held at a bound %s, above %s), so its standard errors are not valid. Fit it further first (opal_fit() again, or with newton_steps).",
+      fn, format(signif(point$max_gradient_kkt, 3)), format(point$tolerance)))
+  }
+  mt <- .opal_bias_methot_taylor(x, estimated, point)
+  if (is.null(mt)) {
+    if (!strict) return(NULL)
+    .opal_abort("bias_adjust_hessian", sprintf(
+      "%s(): the Hessian at the fitted point is not positive definite, so the deviations have no standard errors. Check the fit (opal_check()).", fn))
+  }
+  n_step <- length(estimated$recruitment)
+  usable <- mt$recruitment$usable %||% logical()
+  ramp <- NULL
+  ramp_y <- numeric(n_step)
+  rmse <- NA_real_
+  if (any(usable)) {
+    fitted <- .opal_fit_bias_ramp(mt$recruitment$b[usable], which(usable), n_step)
+    ramp <- fitted$ramp
+    ramp_y[usable] <- fitted$values[usable]
+    rmse <- sqrt(mean((ramp_y[usable] - mt$recruitment$b[usable])^2))
+  }
+  at_bound <- list(rdev_y = mt$recruitment$at_bound %||% integer(),
+                   init_rdev_a = mt$initial$at_bound %||% integer())
+  note <- if (length(unlist(at_bound))) {
+    sprintf("%d deviations are at a bound: their SE is NA and their adjustment 0.",
+            length(unlist(at_bound)))
+  }
+  list(b_y = mt$recruitment$b, se_y = mt$recruitment$se, b_a = mt$initial$b,
+       se_a = mt$initial$se, sigma_r = mt$sigma_r, ramp = ramp, ramp_y = ramp_y, rmse = rmse,
+       at_bound = at_bound, note = note)
+}
+
+# The data vectors that `form` takes from `mt`.
+.opal_bias_vectors <- function(mt, data, estimated, form) {
+  list(bias_adj_y = if (form == "ramp") mt$ramp_y else mt$b_y,
+       init_bias_adj_a = if (any(estimated$initial)) mt$b_a else data$init_bias_adj_a)
+}
+
+# `x` with other bias adjustment vectors, fitted from the optimum of `x`. Not
+# opal_update(): that would resolve default parameters, map and bounds again
+# and drop the plot tables. The refit is not phased; the phases are kept.
+.opal_bias_refit <- function(x, vectors, ...) {
+  start <- x$fit$opt$par
+  phases <- x$phases
+  x$data$bias_adj_y <- vectors$bias_adj_y
+  x$data$init_bias_adj_a <- vectors$init_bias_adj_a
+  x["phases"] <- list(NULL)
+  x["build"] <- list(NULL)
+  x$fit <- .opal_fit_empty()
+  x["mcmc"] <- list(NULL)
+  x$mcmc_history <- list()
+  x$derived <- list()
+  x$validation <- list()
+  x <- opal_fit(.opal_obj_seal(x), start = start, ...)
+  x["phases"] <- list(phases)
+  .opal_obj_seal(x)
+}
+
+# Refits until the largest change the next refit would make is at most
+# `tolerance`, at most `max_refits` times.
+.opal_bias_iterate <- function(fit, form, fn, max_refits, tolerance, ...) {
+  estimated <- .opal_bias_check_fit(fit, fn)
+  mt <- .opal_bias_compute(fit, fn, estimated)
+  vectors <- .opal_bias_vectors(mt, fit$data, estimated, form)
+  x <- fit
+  n_refits <- 0L
+  repeat {
+    used <- vectors
+    applied <- mt
+    x <- .opal_bias_refit(x, used, ...)
+    n_refits <- n_refits + 1L
+    # How far from a fixed point: the values the same form takes from the refit.
+    mt <- .opal_bias_compute(x, fn, estimated, strict = FALSE)
+    max_change <- NA_real_
+    if (!is.null(mt)) {
+      vectors <- .opal_bias_vectors(mt, x$data, estimated, form)
+      max_change <- max(abs(c(
+        if (length(estimated$recruitment)) vectors$bias_adj_y - used$bias_adj_y,
+        if (any(estimated$initial)) vectors$init_bias_adj_a - used$init_bias_adj_a)))
+    }
+    if (n_refits >= max_refits || is.na(max_change) || max_change <= tolerance) break
+  }
+  list(x = x, used = used, mt = applied, max_change = max_change, n_refits = n_refits,
+       tolerance_met = isTRUE(max_change <= tolerance))
+}
+
+#' Methot-Taylor bias adjustment of a penalised fit
+#'
+#' Computes the recruitment bias adjustment that suits recruitment deviations
+#' estimated as penalised fixed effects (Methot and Taylor 2011):
+#' `b_y = 1 - SE(rdev_y)^2 / sigma_R^2`, limited to 0-1, with SS3's
+#' five-parameter ramp fitted to it. It changes nothing; [opal_bias_adjust()]
+#' refits with the values.
+#'
+#' @details
+#' The standard errors are the square roots of the diagonal of the inverse
+#' Hessian of the objective at the fitted point. As in [opal_check()], a
+#' parameter held at a bound with a gradient above the tolerance is left out,
+#' so the standard errors are conditional on the parameters at bounds. A
+#' deviation that is itself at a bound has no usable standard error: it gets
+#' `NA` and an adjustment of 0, and `note` says so. The fit must have
+#' converged: the largest gradient of the parameters not held at a bound must
+#' be within [opal_check()]'s tolerance.
+#'
+#' `sigma_R` is the fit's value. A penalised fit estimates `sigma_R` poorly,
+#' so fix it where you can. A deviation the map fixes has no standard error and
+#' gets 0. Where the map gives several steps one shared deviation, each gets
+#' the shared standard error; the formula is then not exact, because the
+#' recruitment prior counts every copy.
+#'
+#' The ramp rises linearly from 0 at the first breakpoint to `max_bias_adj` at
+#' the second, stays there to the third and falls to 0 at the fourth
+#' ([get_bias_adj_vector()]). It is fitted by least squares to `b_y` over the
+#' deviations with a standard error; the breakpoints are model steps and may
+#' lie outside the model period. The ramp is an approximation to `b_y`: see
+#' `rmse`.
+#'
+#' The adjustment is for penalised fits only. Deviations that are integrated
+#' out (random effects) or sampled (MCMC) need 1.
+#'
+#' @param fit A fitted `opal_obj` with deviations as fixed effects.
+#' @return A list: `b_y` (one value per step) and `se_y` (`NA` for a deviation
+#'   that is fixed or at a bound); `b_a` and `se_a`, the same for the initial
+#'   deviations `init_rdev_a` (`NULL` without them); `sigma_r`; `ramp`, a list
+#'   of `bias_years` (the four breakpoints) and `max_bias_adj`, or `NULL` with
+#'   no recruitment deviation to fit it to; `ramp_y`, the ramp at each step (0
+#'   where `se_y` is `NA`); `rmse`, the root mean square difference between
+#'   `ramp_y` and `b_y` where `se_y` is not `NA`; `at_bound`, the positions of
+#'   the deviations at a bound (`rdev_y`, `init_rdev_a`); and `note` (`NULL`
+#'   when there is none).
+#' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
+#'   variability of estimated recruitments in fishery assessment models. Can.
+#'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}
+#' @family assessment diagnostics
+#' @seealso [opal_bias_adjust()]
+#' @examples
+#' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+#'                                    package = "opal"))
+#' \donttest{
+#' mt <- methot_taylor_ramp(assessment)
+#' mt$ramp
+#' plot(mt$b_y, ylim = c(0, 1), xlab = "Step", ylab = "Bias adjustment")
+#' lines(mt$ramp_y)
+#' }
+#' @export
+methot_taylor_ramp <- function(fit) {
+  .opal_bias_compute(fit, "methot_taylor_ramp")
+}
+
+#' Refit a penalised model with the Methot-Taylor bias adjustment
+#'
+#' Computes the bias adjustment of [methot_taylor_ramp()] from a fit, puts it
+#' in the model data and fits again, starting from the first optimum. It
+#' repeats this until the adjustment used and the adjustment the refit implies
+#' agree within `tolerance`, at most `max_refits` times. Use
+#' it when recruitment deviations are penalised fixed effects: with a bias
+#' adjustment of 1 such a fit tends to overstate unfished biomass.
+#'
+#' @details
+#' `form = "values"` (the default) sets `data$bias_adj_y` to `b_y` itself;
+#' `form = "ramp"` sets it to the fitted five-parameter ramp, as SS3 does. In
+#' both, a deviation that is fixed or at a bound gets 0, and estimated initial
+#' deviations get their own `1 - SE^2 / sigma_R^2` in `data$init_bias_adj_a`.
+#' Parameters, map, bounds and optimiser control are unchanged. The refit is
+#' not phased.
+#'
+#' The standard errors behind an adjustment are those of the fit before, so the
+#' adjustment is found by iteration. After each refit, `max_change` is the
+#' largest difference between the values the same `form` takes from that refit
+#' and those it used, over steps and, where adjusted, initial ages. The loop
+#' stops when it is at most `tolerance`, when `max_refits` is reached, or when
+#' the refit has no valid standard errors (not converged, or a Hessian that is
+#' not positive definite; `max_change` is then `NA`). Stopping short of the
+#' tolerance with `max_refits` above 1 gives a message, not an error.
+#' `max_refits = 1` is the single refit. And `form = "ramp"` replaces `b_y` by
+#' a curve (`rmse` measures the lack of fit).
+#'
+#' Measured effects on unfished biomass `B0`, starting from an adjustment of
+#' 1. A single refit against the settled solution: -0.06% on opakapaka (with
+#' `max_change` 0.06) and -0.02% on a penalised Indian Ocean yellowfin model
+#' (`max_change` 0.02); on those, three refits reach `tolerance = 1e-3`.
+#' `"ramp"` against `"values"`, both settled: -0.09% and -0.17%.
+#'
+#' @param fit A fitted `opal_obj` with deviations as fixed effects.
+#' @param form `"values"` or `"ramp"`; see Details.
+#' @param max_refits Most refits, a positive whole number.
+#' @param tolerance Largest `max_change` at which the adjustment is settled.
+#' @param ... Arguments of [opal_fit()] for the refits (`control`, `n_passes`,
+#'   `newton_steps`, `check`, `check_args`, `verbose`); not `start`.
+#' @return A new fitted `opal_obj`; `fit` is not modified. Posterior draws and
+#'   derived results are dropped, as they belong to the old model.
+#'   `x$fit$diagnostics$bias_adjustment` records `form`, `sigma_r`, the vectors
+#'   used by the last refit (`bias_adj_y`, `init_bias_adj_a`) with the `se_y`,
+#'   `se_a`, `ramp`, `rmse` and `at_bound` they came from, the vectors of `fit`
+#'   (`previous`), the first fit (`first`: `par`, `objective`, `B0`),
+#'   `n_refits`, `max_change` and `tolerance_met`.
+#' @family assessment workflow
+#' @seealso [methot_taylor_ramp()]
+#' @examples
+#' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
+#'                                    package = "opal"))
+#' \donttest{
+#' adjusted <- opal_bias_adjust(assessment)
+#' adjusted$fit$diagnostics$bias_adjustment$max_change
+#' }
+#' @export
+opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
+                             tolerance = 1e-3, ...) {
+  fn <- "opal_bias_adjust"
+  if (missing(form)) form <- "values"
+  if (!is.character(form) || length(form) != 1L || !form %in% c("values", "ramp")) {
+    .opal_abort("fn_option", sprintf("%s(): `form` must be \"values\" or \"ramp\".", fn))
+  }
+  if (!is.numeric(max_refits) || length(max_refits) != 1L || !is.finite(max_refits) ||
+      max_refits < 1 || max_refits != round(max_refits)) {
+    .opal_abort("bias_adjust_argument", sprintf(
+      "%s(): `max_refits` must be a positive whole number.", fn))
+  }
+  if (!is.numeric(tolerance) || length(tolerance) != 1L || is.na(tolerance) || tolerance < 0) {
+    .opal_abort("bias_adjust_argument", sprintf(
+      "%s(): `tolerance` must be one non-negative number.", fn))
+  }
+  if ("start" %in% ...names()) {
+    .opal_abort("bias_adjust_argument", sprintf(
+      "%s(): the refit starts at the first optimum; `start` cannot be given.", fn))
+  }
+  result <- .opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...)
+  x <- result$x
+  mt <- result$mt
+  x$fit$diagnostics$bias_adjustment <- list(
+    form = form, sigma_r = mt$sigma_r, bias_adj_y = result$used$bias_adj_y,
+    init_bias_adj_a = result$used$init_bias_adj_a, se_y = mt$se_y, se_a = mt$se_a,
+    ramp = mt$ramp, rmse = mt$rmse, at_bound = mt$at_bound,
+    previous = list(bias_adj_y = fit$data$bias_adj_y,
+                    init_bias_adj_a = fit$data$init_bias_adj_a),
+    first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,
+                 B0 = opal_report(fit)$B0),
+    n_refits = result$n_refits, max_change = result$max_change,
+    tolerance_met = result$tolerance_met)
+  if (max_refits > 1 && !result$tolerance_met) {
+    .opal_inform("bias_adjust_tolerance", sprintf(
+      "%s(): the bias adjustment has not settled within `tolerance` = %s after %d refits (max_change %s).",
+      fn, format(tolerance), result$n_refits,
+      if (is.na(result$max_change)) "NA: the last refit has no valid standard errors" else
+        format(signif(result$max_change, 3))))
+  }
+  .opal_obj_seal(x)
+}
+
+# Messages -----------------------------------------------------------------------------
+
+# opal_setup(): penalised deviations with a bias adjustment of 1.
+.opal_setup_message_bias_adjustment <- function(cfg, inputs) {
+  if (is.null(inputs)) return(invisible(NULL))
+  affected <- vapply(.opal_bias_blocks, function(block) {
+    if (block$parameter %in% inputs$random) return(FALSE)
+    free <- .opal_bias_estimated(inputs, block$parameter)
+    length(free) > 0L && any(.opal_bias_values(inputs, block)[free] >= 1)
+  }, logical(1))
+  if (!any(affected)) return(invisible(NULL))
+  what <- paste(c("recruitment", "initial")[affected], collapse = " and ")
+  .opal_inform("setup_bias_adjustment", sprintf(
+    "The %s deviations are penalised fixed effects with a bias adjustment of 1: such a fit overstates unfished biomass (B0). After opal_fit(), opal_bias_adjust() refits with the Methot-Taylor adjustment.",
+    what))
+}
+
+# The start of a fit or of sampling: integrated or sampled deviations need 1.
+# `sampled` is TRUE for MCMC, where every estimated deviation is sampled.
+# Returns which blocks were warned about.
+.opal_warn_bias_below_one <- function(x, sampled = FALSE) {
+  items <- character()
+  warned <- c(recruitment = FALSE, initial = FALSE)
+  for (key in names(.opal_bias_blocks)) {
+    block <- .opal_bias_blocks[[key]]
+    if (!sampled && !block$parameter %in% x$random) next
+    free <- .opal_bias_estimated(x, block$parameter)
+    if (!any(free)) next
+    b <- .opal_bias_values(x, block)[free]
+    low <- !is.na(b) & b < 1 - 1e-8
+    if (!any(low)) next
+    warned[[key]] <- TRUE
+    items <- c(items, sprintf(
+      "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(low), length(b), key, block$vector,
+      if (is.null(x$data[[block$vector]])) " is absent, which means 0" else "",
+      format(signif(mean(b), 3))))
+  }
+  if (length(items)) {
+    .opal_warn("bias_adjust_below_one", sprintf(
+      "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1. To set it, give a data list with those vectors all 1 to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.",
+      if (sampled) "sampled" else "integrated", paste(items, collapse = "; ")))
+  }
+  invisible(warned)
+}
+
+# Evaluates `code` without the opal_check() note that the initial deviations
+# have no bias adjustment vector (#358), when the fit-start warning has said so.
+.opal_muffle_init_note <- function(code, warned) {
+  withCallingHandlers(code, opal_init_bias_adj_default = function(m) {
+    if (isTRUE(warned[["initial"]])) invokeRestart("muffleMessage")
+  })
+}
+
+# The warnings at the start of a fit: one call per opal_fit() or
+# opal_multistart(). Returns which blocks had a bias warning.
+.opal_warn_fit_start <- function(x) {
+  if (!inherits(x, "opal_obj")) return(invisible(NULL))
+  .opal_warn_bias_below_one(x)
+}
+
+.opal_fit_start_classes <- "opal_bias_adjust_below_one"

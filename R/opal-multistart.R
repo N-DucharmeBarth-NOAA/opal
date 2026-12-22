@@ -303,6 +303,8 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
   if (anyDuplicated(labels)) stop("Start labels must be unique.", call. = FALSE)
   names(starts) <- labels
   x <- opal_build(x)
+  # Once for all starts; the copies each fit raises are muffled below.
+  .opal_warn_fit_start(x)
 
   runs <- lapply(seq_along(starts), function(i) {
     run <- .opal_multistart_one(x, starts[i], dots, summarise, max(verbose - 1L, 0L))
@@ -347,7 +349,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
         invokeRestart("muffleMessage")
       },
       warning = function(w) {
-        warnings <<- c(warnings, conditionMessage(w))
+        if (!inherits(w, .opal_fit_start_classes)) warnings <<- c(warnings, conditionMessage(w))
         invokeRestart("muffleWarning")
       }),
     error = function(e) e)

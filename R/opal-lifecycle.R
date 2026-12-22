@@ -570,6 +570,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   held & !is.na(held)
 }
 
+# Of the parameters held at a bound, those with a clearly non-zero gradient:
+# opal_check() and methot_taylor_ramp() leave them out of the Hessian.
+.opal_kkt_active <- function(held, gradient, tolerance) {
+  held & abs(as.vector(gradient)) > tolerance
+}
+
 # The parameters held at a bound (#288): a data frame with the expanded name,
 # the value, which bound ("lower" or "upper"), the bound's value and the
 # gradient; no rows when none is held.
@@ -902,7 +908,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       # multiplier) leave the Hessian test; a weakly active one (gradient about
       # zero) stays in it, so a flat parameter parked at a bound still faces it.
       held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
-      active <- held & abs(as.vector(gradient)) > gradient_tolerance
+      active <- .opal_kkt_active(held, gradient, gradient_tolerance)
       # Any error of .opal_hessian_pd() (a failed factorisation, a LAPACK failure
       # in the eigen() fallback, a non-finite or non-square matrix) fails the
       # test and is recorded, so the probe below still runs (#284).
