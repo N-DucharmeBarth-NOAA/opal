@@ -1003,6 +1003,7 @@ match SS3's hybrid F.
 | The new engine's default preset fits the Dirichlet-multinomial to the data as given, without rounding, as Stock Synthesis does (#300, 2026-12-22) | Rounding changes nothing for samples of whole fish, but empties the tails of samples that are scaled down or hold fractions: 1,000 fish scaled to 5 gave an SD of 1.6 instead of 4.0. *(Proposed, #300, #363)* Simulated data are whole fish, drawn from the same code; residuals use whole counts. The legacy preset keeps the rounding, and 0.2.4 says so where it changes the data noticeably |
 | One function per likelihood, for fitting, simulation and residuals (#296, 2026-12-22) | It is how RTMB is meant to be used, and one piece of code to maintain. No measurable loss of speed in a synthetic test; #300 repeats the timing on the bundled models |
 | A recruitment deviation fixed at 0 has no bias adjustment; one fixed at another value keeps the adjustment it came with (#359, #361, 2026-12-22) | Fixing a deviation at its own estimate must not change recruitment. With a full adjustment set to 0 it would rise by 20% at sigma_R = 0.6 |
+| Under the default preset the prior of a value shared by several elements counts once (#296, #300, 2026-12-22) | It is one estimated parameter. 0.2.0 counts the prior once per element: on IO yellowfin a prior with SD 2 on a selectivity value shared by 3 or 4 fleets acts as SD 1.15 or 1.0. The legacy preset keeps that |
 | Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
 | `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
@@ -1153,9 +1154,6 @@ match SS3's hybrid F.
 - What default prior does the uncentred catchability carry (#302)? A prior on it
   is also a prior on B0: in the review of #296 it moved B0 by 0.13% on Opakapaka
   and 0.27% on IO yellowfin, and more where data say little.
-- Is the prior of a shared value counted once (#296)? 0.2.0 counts it for every
-  element that shares it, so a selectivity prior with SD 2 on a value shared by
-  three or four fleets acts like one with SD 1.2 or 1.0.
 
 **Interface**
 
