@@ -58,6 +58,18 @@ test_that("no warning with catch everywhere, or for a fleet used only as an inde
                                            check = FALSE)), 0L)
 })
 
+test_that("steps are read from the per-fleet list the likelihood uses", {
+  inputs <- no_catch_data(c(100, 0, 150, 180))
+  steps <- function(edit) {
+    opal:::.opal_compositions_without_catch(edit(inputs$data))$samples$step
+  }
+  # The list moves fleet 1's second sample to step 1, where there is catch.
+  expect_length(steps(function(d) { d$lf_year_fi[[1L]] <- c(1L, 1L); d }), 0L)
+  # The flat field is not read while the list is there, and is without it.
+  expect_identical(steps(function(d) { d$lf_year <- c(1L, 1L, 1L, 1L); d }), 2L)
+  expect_identical(steps(function(d) { d$lf_year_fi <- d$lf_n_fi <- NULL; d }), 2L)
+})
+
 test_that("catch before first_yr_catch is not applied, so its sample is listed", {
   inputs <- no_catch_data(c(100, 200, 150, 180))
   inputs$data$first_yr_catch <- 2L

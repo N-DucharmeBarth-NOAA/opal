@@ -400,7 +400,15 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
     .opal_abort("bias_adjust_argument", sprintf(
       "%s(): the refit starts at the first optimum; `start` cannot be given.", fn))
   }
-  result <- .opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...)
+  # The refits leave the compositions and the catch as they are, so their
+  # warning about them (#368) is raised for the first refit only.
+  warned <- FALSE
+  result <- withCallingHandlers(
+    .opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...),
+    opal_composition_no_catch = function(w) {
+      if (warned) invokeRestart("muffleWarning")
+      warned <<- TRUE
+    })
   x <- result$x
   mt <- result$mt
   x$fit$diagnostics$bias_adjustment <- list(
