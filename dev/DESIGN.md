@@ -976,7 +976,7 @@ match SS3's hybrid F.
 | A composition sample in a step where its fleet has no catch is compared with the numbers at age times the fleet's selectivity in that step, from stage 1b under the default preset (#296); 0.2.4 warns about such samples and changes no result (2026-12-22) | 0.2.x predicts compositions from the catch at age, which is 0 there, so it compares the sample with a flat composition (69 of 1,114 length samples in `io_yft_data`). Where there is catch the two predictions are the same. The legacy preset keeps the flat one |
 | The joiners of the double normal selectivity stay as they are; stage 5 looks at them again (2026-12-22) | Their fixed width makes an age-based curve differ by up to 0.002 between ages in quarters and ages in years. Length-based curves are not affected in practice |
 | Statistical correctness comes before computational gains, unless the project lead explicitly decides otherwise (2026-12-22) | Speed is no reason to accept a biased estimate (principle 2). First applied to the composition floor, next row |
-| The composition floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as 3.88. The multinomial cannot then skip empty bins, which costs tape. The Dirichlet-multinomial rounds its data, which removes most of the floor from them (section 11) |
+| The composition floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as about 3.9. The multinomial cannot then skip empty bins, which costs tape. The Dirichlet-multinomial rounds its data, which removes most of the floor from them (section 11) |
 | Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
 | `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
@@ -1102,6 +1102,15 @@ match SS3's hybrid F.
 
 **Stage 1b specification**
 
+- What does the penalty for infeasible catch read (#296, #351)? 0.2.0 adds the
+  fleets' rates, so it also charges catch that can be taken. On WCPO bigeye,
+  lowering log B0 by 0.05 gives a penalty of 109 although no age loses more than
+  49% of its fish. It can then set the lower limit of B0 in a profile or a
+  posterior. The specification proposes the largest harvest rate at age, as for
+  the cap.
+- What default prior does the uncentred catchability carry (#302)? A prior on it
+  is also a prior on B0: in the review of #296 it moved B0 by 0.13% on Opakapaka
+  and 0.27% on IO yellowfin, and more where data say little.
 - Is the prior of a shared value counted once (#296)? 0.2.0 counts it for every
   element that shares it, so a selectivity prior with SD 2 on a value shared by
   three or four fleets acts like one with SD 1.2 or 1.0.
