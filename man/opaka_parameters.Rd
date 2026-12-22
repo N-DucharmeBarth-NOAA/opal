@@ -20,8 +20,8 @@ opaka_parameters
 A list of parameter values for the opakapaka stock assessment model,
 extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
 opal conventions. Contains growth parameters, recruitment deviations,
-selectivity curves, and other model parameters suitable as starting
-values for RTMB optimization.
+selectivity curves, and other model parameters. They are not opal starting
+values as they are; see the note.
 }
 \details{
 \subsection{Parameter structure (14 list elements)}{
@@ -78,6 +78,15 @@ log_CV1, giving constant CV across all lengths.}
 }
 }
 }
+\note{
+These are raw inputs: \code{\link[=opal_obj]{opal_obj()}} does not build a model from them as
+they are. \code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} makes the starting values from them:
+it converts \code{par_sel} from SS3's natural values to opal's selectivity
+parameters, starts \code{log_B0} at 9 (the value here is SS3's log R0), sets
+\code{log_cpue_tau} to \code{log(0.1)}, repeats \code{cpue_creep} and \code{log_cpue_omega} for
+the two indices, uses the first recruitment deviation for the initial age
+structure (\code{init_rdev_a}), and adds \code{log_lf_tau} and \code{log_init_F_f}.
+}
 \examples{
 \dontrun{
   data(opaka_parameters)
@@ -92,7 +101,8 @@ log_CV1, giving constant CV across all lengths.}
 
 }
 \seealso{
-\link{opaka_data} for the corresponding data object,
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} for the starting values made from these
+parameters, \link{opaka_data} for the corresponding data object,
 \link{opaka_lf} for length frequency composition data.
 }
 \keyword{datasets}

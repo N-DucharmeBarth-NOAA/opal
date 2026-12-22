@@ -185,7 +185,9 @@
 #'   composition bin) has a residual, which is then finite, and `reason` is
 #'   empty there; elsewhere `include` is `FALSE`, `residual` is `NA` and
 #'   `reason` says why. Filter on `include` to count or plot residuals; use
-#'   `reason` to tell the exclusions apart.
+#'   `reason` to tell the exclusions apart. OSA results stored before opal
+#'   0.2.4 keep the old `include`, which was also `TRUE` for some rows without a
+#'   residual, until `opal_osa()` is run again.
 #' @details For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 #'   residuals use exact sequential binomial, beta, or beta-binomial CDFs for
 #'   multinomial, Dirichlet, or Dirichlet-multinomial observations. Parameters

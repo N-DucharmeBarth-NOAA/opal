@@ -50,7 +50,9 @@ check its dimensions when changing parameter structure. A replacement
 \code{data$catch_obs_ysf} with NA, NaN or infinite values is rejected with an
 error of class \code{opal_data_catch_invalid}, as in \code{\link[=opal_obj]{opal_obj()}}. A replacement
 \code{data} without \code{len_lower}, \code{len_upper} or \code{len_mid} gets them, or is an
-error of class \code{opal_data_length_grid}, as in \code{\link[=opal_obj]{opal_obj()}}. A
+error of class \code{opal_data_length_grid}, as in \code{\link[=opal_obj]{opal_obj()}}. Filling \code{len_mid}
+changes the data, so it clears a stored fit made without it, even when
+\code{data} is the object's own list. A
 \code{parameters$log_cpue_q} whose length is neither 1 nor the index count (\code{data$n_index}, or
 the largest CPUE index when that is higher) is an
 error of class \code{opal_obj_index_q_length}, as in \code{\link[=opal_obj]{opal_obj()}}.

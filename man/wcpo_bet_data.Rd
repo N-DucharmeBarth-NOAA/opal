@@ -57,14 +57,14 @@ Dimensions follow (year, season, fishery). Units follow catch_units_f.}
 \item{cpue_data}{Tibble with 268 rows and 8 columns containing the
 standardized CPUE observations of one index:
 \itemize{
-\item{year}: Calendar year (1952-2018)
-\item{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
-\item{ts}: Sequential timestep (1-268)
-\item{fishery}: Fleet identifier (15 in every row)
-\item{metric}: Data type ("cpue")
-\item{units}: Unit code (2 in every row)
-\item{value}: Normalized CPUE observations
-\item{se}: Log-space standard error of CPUE observations
+\item \code{year}: Calendar year (1952-2018)
+\item \code{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
+\item \code{ts}: Sequential timestep (1-268)
+\item \code{fishery}: Fleet identifier (15 in every row)
+\item \code{metric}: Data type ("cpue")
+\item \code{units}: Unit code (2 in every row)
+\item \code{value}: Normalized CPUE observations
+\item \code{se}: Log-space standard error of CPUE observations
 }
 }
 }
@@ -99,10 +99,10 @@ instead (see \code{\link[=get_selectivity]{get_selectivity()}}).}
 \describe{
 \item{priors}{List of 8 Bayesian prior specifications, each containing:
 \itemize{
-\item{type}: Prior distribution type ("normal", etc.)
-\item{par1}: First parameter (mean or location)
-\item{par2}: Second parameter (std dev or scale)
-\item{index}: Parameter index in the model
+\item \code{type}: Prior distribution type ("normal", etc.)
+\item \code{par1}: First parameter (mean or location)
+\item \code{par2}: Second parameter (std dev or scale)
+\item \code{index}: Parameter index in the model
 }
 Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k, log_CV1, log_CV2.
 }

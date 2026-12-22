@@ -23,7 +23,9 @@ dataset summaries, and calculation settings. In the residual table,
 composition bin) has a residual, which is then finite, and \code{reason} is
 empty there; elsewhere \code{include} is \code{FALSE}, \code{residual} is \code{NA} and
 \code{reason} says why. Filter on \code{include} to count or plot residuals; use
-\code{reason} to tell the exclusions apart.
+\code{reason} to tell the exclusions apart. OSA results stored before opal
+0.2.4 keep the old \code{include}, which was also \code{TRUE} for some rows without a
+residual, until \code{opal_osa()} is run again.
 }
 \description{
 Adds CPUE, length-composition, and weight-composition OSA diagnostics to an

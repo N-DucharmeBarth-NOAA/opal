@@ -142,6 +142,14 @@ The conversion is exact to machine precision (~1e-14). The VB growth
 coefficient k is unchanged between parameterizations.
 }
 }
+\note{
+These are raw inputs: \code{\link[=opal_obj]{opal_obj()}} does not build them as they are.
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} makes the model's data list from them: it sets the
+ages to 0-43 (\code{age_a}, \code{min_age}, and \code{A1} and \code{A2} with them), adds the sex
+ratio, the length compositions of \link{opaka_lf} and the recruitment bias
+adjustment, and replaces \code{priors}, whose indices do not match the
+parameter list.
+}
 \examples{
 \dontrun{
   data(opaka_data)
@@ -159,7 +167,8 @@ coefficient k is unchanged between parameterizations.
 
 }
 \seealso{
-\link{opaka_parameters} for starting parameter values,
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} for the model inputs made from these
+data, \link{opaka_parameters} for the parameter values,
 \link{opaka_lf} for length frequency composition data.
 }
 \keyword{datasets}

@@ -41,14 +41,14 @@
 #'   \item{cpue_data}{Tibble with 268 rows and 8 columns containing the
 #'     standardized CPUE observations of one index:
 #'     \itemize{
-#'       \item{year}: Calendar year (1952-2018)
-#'       \item{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
-#'       \item{ts}: Sequential timestep (1-268)
-#'       \item{fishery}: Fleet identifier (15 in every row)
-#'       \item{metric}: Data type ("cpue")
-#'       \item{units}: Unit code (2 in every row)
-#'       \item{value}: Normalized CPUE observations
-#'       \item{se}: Log-space standard error of CPUE observations
+#'       \item \code{year}: Calendar year (1952-2018)
+#'       \item \code{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
+#'       \item \code{ts}: Sequential timestep (1-268)
+#'       \item \code{fishery}: Fleet identifier (15 in every row)
+#'       \item \code{metric}: Data type ("cpue")
+#'       \item \code{units}: Unit code (2 in every row)
+#'       \item \code{value}: Normalized CPUE observations
+#'       \item \code{se}: Log-space standard error of CPUE observations
 #'     }
 #'   }
 #' }
@@ -83,10 +83,10 @@
 #' \describe{
 #'   \item{priors}{List of 8 Bayesian prior specifications, each containing:
 #'     \itemize{
-#'       \item{type}: Prior distribution type ("normal", etc.)
-#'       \item{par1}: First parameter (mean or location)
-#'       \item{par2}: Second parameter (std dev or scale)
-#'       \item{index}: Parameter index in the model
+#'       \item \code{type}: Prior distribution type ("normal", etc.)
+#'       \item \code{par1}: First parameter (mean or location)
+#'       \item \code{par2}: Second parameter (std dev or scale)
+#'       \item \code{index}: Parameter index in the model
 #'     }
 #'     Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k, log_CV1, log_CV2.
 #'   }
@@ -567,7 +567,15 @@
 #'   (\code{data_echo.ss_new}, \code{control.ss_new}). Historical data only
 #'   (1949-2023), forecast period excluded.
 #'
-#' @seealso [opaka_parameters] for starting parameter values,
+#' @note These are raw inputs: [opal_obj()] does not build them as they are.
+#' [opaka_quickstart_inputs()] makes the model's data list from them: it sets the
+#' ages to 0-43 (`age_a`, `min_age`, and `A1` and `A2` with them), adds the sex
+#' ratio, the length compositions of [opaka_lf] and the recruitment bias
+#' adjustment, and replaces `priors`, whose indices do not match the
+#' parameter list.
+#'
+#' @seealso [opaka_quickstart_inputs()] for the model inputs made from these
+#'   data, [opaka_parameters] for the parameter values,
 #'   [opaka_lf] for length frequency composition data.
 #'
 #' @examples
@@ -592,8 +600,8 @@
 #' A list of parameter values for the opakapaka stock assessment model,
 #' extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
 #' opal conventions. Contains growth parameters, recruitment deviations,
-#' selectivity curves, and other model parameters suitable as starting
-#' values for RTMB optimization.
+#' selectivity curves, and other model parameters. They are not opal starting
+#' values as they are; see the note.
 #'
 #' @details
 #' ## Parameter structure (14 list elements)
@@ -656,7 +664,16 @@
 #'   and control file (\code{control.ss_new}). Growth parameters converted
 #'   from standard VB to Schnute parameterization with A1 = 1, A2 = n_age.
 #'
-#' @seealso [opaka_data] for the corresponding data object,
+#' @note These are raw inputs: [opal_obj()] does not build a model from them as
+#' they are. [opaka_quickstart_inputs()] makes the starting values from them:
+#' it converts `par_sel` from SS3's natural values to opal's selectivity
+#' parameters, starts `log_B0` at 9 (the value here is SS3's log R0), sets
+#' `log_cpue_tau` to `log(0.1)`, repeats `cpue_creep` and `log_cpue_omega` for
+#' the two indices, uses the first recruitment deviation for the initial age
+#' structure (`init_rdev_a`), and adds `log_lf_tau` and `log_init_F_f`.
+#'
+#' @seealso [opaka_quickstart_inputs()] for the starting values made from these
+#'   parameters, [opaka_data] for the corresponding data object,
 #'   [opaka_lf] for length frequency composition data.
 #'
 #' @examples

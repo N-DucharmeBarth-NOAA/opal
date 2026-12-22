@@ -20,7 +20,9 @@
 #' `data$catch_obs_ysf` with NA, NaN or infinite values is rejected with an
 #' error of class `opal_data_catch_invalid`, as in [opal_obj()]. A replacement
 #' `data` without `len_lower`, `len_upper` or `len_mid` gets them, or is an
-#' error of class `opal_data_length_grid`, as in [opal_obj()]. A
+#' error of class `opal_data_length_grid`, as in [opal_obj()]. Filling `len_mid`
+#' changes the data, so it clears a stored fit made without it, even when
+#' `data` is the object's own list. A
 #' `parameters$log_cpue_q` whose length is neither 1 nor the index count (`data$n_index`, or
 #' the largest CPUE index when that is higher) is an
 #' error of class `opal_obj_index_q_length`, as in [opal_obj()].
