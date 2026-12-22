@@ -295,6 +295,8 @@ and change the objective.
 group, growth version. Each holds mean length and SD at age, the age-length
 key, weight, M, and spawning potential at age. In stage 1b every event uses
 biology at the start of the step, so there is one row per growth version.
+All partitions share one group in stage 1b, so an event or record names one
+row; the sex partition (stage 11a) says how it names one per partition.
 A vector at length is converted by the key when its version's `basis` is
 `"length"`; its length is never used to guess.
 
