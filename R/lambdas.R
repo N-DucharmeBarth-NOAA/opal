@@ -129,6 +129,23 @@ get_lambdas <- function(data) {
   priors
 }
 
+# opal_check()'s note on an absent init_bias_adj_a (#358): the model then
+# uses 0, whereas an absent bias_adj_y means 1. Says nothing when the map
+# fixes every initial deviation.
+.opal_inform_init_bias_adj <- function(x) {
+  estimated <- !is.null(x$parameters$init_rdev_a) &&
+    (is.null(x$map$init_rdev_a) || !all(is.na(x$map$init_rdev_a)))
+  if (estimated && is.null(x$data$init_bias_adj_a)) {
+    .opal_inform("init_bias_adj_default", paste(
+      "Initial deviations (init_rdev_a) are estimated but the data have no",
+      "init_bias_adj_a, so 0 applies (an absent bias_adj_y means 1). Zero is",
+      "about right for a penalised fit, whose initial ages are poorly",
+      "informed; random-effect and MCMC fits need 1. Supply init_bias_adj_a,",
+      "one value per age class, to set it."))
+  }
+  invisible(x)
+}
+
 # Data passed to MakeADFun by the staged workflow, with prior_mapped_only
 # applied. The model function cannot see the map, so this is resolved here.
 # Priors already resolved (opal_profile() resolves them against the fitted
