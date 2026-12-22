@@ -644,13 +644,25 @@ test_that("a required library that is missing comes before the heavy-model skip"
 
 test_that("no reference test file is skipped as a whole", {
   # The CI job fails on skipped tests, but testthat's results leave out a skip
-  # outside test_that().
+  # outside test_that(), also one inside if () or local().
+  skips <- function(x) {
+    if (!is.call(x)) return(FALSE)
+    if (grepl("(^|:)(test_that|function)$", deparse(x[[1L]])[1L])) return(FALSE)
+    grepl("(^|:)skip($|_)", deparse(x[[1L]])[1L]) || any(vapply(as.list(x), skips, logical(1)))
+  }
+  found <- function(code) any(vapply(as.list(parse(text = code)), skips, logical(1)))
+  for (code in c("skip('x')", "testthat::skip_if(TRUE)", "if (TRUE) skip('x')",
+                 "local({ skip_on_cran() })", "for (i in 1) { skip('x') }")) {
+    expect_true(found(code), info = code)
+  }
+  for (code in c("test_that('a', skip('x'))", "for (i in 1) test_that('a', { skip('x') })",
+                 "f <- function() skip('x')", "skipjack_inputs()")) {
+    expect_false(found(code), info = code)
+  }
   for (file in list.files(reference_helper_dir(), "^test-reference-.*[.][Rr]$",
                           full.names = TRUE)) {
-    skips <- vapply(as.list(parse(file, encoding = "UTF-8")), function(x) {
-      is.call(x) && grepl("(^|:)skip", deparse(x[[1L]])[1L])
-    }, logical(1))
-    expect_false(any(skips), info = basename(file))
+    expect_false(any(vapply(as.list(parse(file, encoding = "UTF-8")), skips, logical(1))),
+                 info = basename(file))
   }
 })
 
@@ -673,10 +685,10 @@ test_that("the child's library is recognised where paths have backslashes", {
 
 test_that("tests that use the reference are in files the CI job runs", {
   files <- list.files(reference_helper_dir(), "^test-.*[.][Rr]$", full.names = TRUE)
-  calls <- "(expect_matches_reference|skip_if_no_reference|reference_run|reference_values)[(]"
+  calls <- c("expect_matches_reference", "skip_if_no_reference", "reference_run",
+             "reference_values")
   uses <- vapply(files, function(file) {
-    lines <- readLines(file, warn = FALSE, encoding = "UTF-8")
-    any(grepl(calls, grep("^\\s*#", lines, value = TRUE, invert = TRUE)))
+    any(calls %in% all.names(parse(file, encoding = "UTF-8")))
   }, logical(1))
   expect_true(any(uses))
   # reference.yaml runs the filter "^reference"
@@ -701,27 +713,17 @@ test_that("reference_run() refuses a child that loaded another opal", {
                "The reference child loaded opal 0.2.0 from .+, not 0.2.1 from ")
 })
 
-# From the specification tests of #307, unchanged, with its two helpers.
-spec_opaka_inputs <- function() {
-  x <- opaka_inputs()
-  list(data = x$data, parameters = x$parameters, map = x$map, random = NULL)
-}
-
-spec_random_inputs <- function() {
-  x <- spec_opaka_inputs()
-  x$map$rdev_y <- NULL
-  x$random <- "rdev_y"
-  x
-}
-
+# From the specification tests of #307.
 test_that("§4 a record with random effects: fixed par, report at last.par", {
-  inputs <- spec_random_inputs()
+  skip_on_cran()
+  inputs <- reference_inputs("opaka")
+  inputs$random <- "rdev_y"
   obj <- reference_objective(inputs)
   expect_false("rdev_y" %in% names(obj$par))
-  r <- reference_record(obj)
+  r <- reference_record(obj, points = reference_points(obj$par)["perturbed"])
   expect_identical(r$par_names, names(obj$par))
-  expect_identical(length(r$points$start$values$gradient), length(obj$par))
   p <- r$points$perturbed
+  expect_identical(length(p$values$gradient), length(obj$par))
   obj$fn(p$par)
   obj$gr(p$par)
   rep <- obj$report(obj$env$last.par)

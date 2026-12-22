@@ -221,7 +221,9 @@ reference_objective <- function(inputs, model = opal::opal_model) {
 # An engine that names or orders its parameters differently gives `par_names`,
 # 0.2.1's names, and `index`, the position in obj$par of each parameter of
 # 0.2.1. `points` are in 0.2.1's order, and so are the parameters and the
-# gradient of the record.
+# gradient of the record. A wrong `index` shows only in the start values or the
+# results, so compare at the default points, with the objective and gradient
+# wherever the engine has them.
 reference_record <- function(obj, points = reference_points(stats::setNames(obj$par[index],
                                                                             par_names)),
                              read = reference_read, par_names = names(obj$par),
@@ -406,9 +408,10 @@ reference_same_par <- function(a, b, tolerance) {
                         isTRUE(max(abs(a - b)) <= 1e-12 * max(1, abs(b))))
 }
 
-# One row per point and quantity. A point where 0.2.1's own objective or gradient
-# is not finite tests nothing (every series can be NaN on both sides), so it
-# fails, also when `quantities` leaves the objective out.
+# One row per point and quantity. A point where 0.2.1's own objective is not
+# finite tests nothing (every series can be NaN on both sides), so it fails, also
+# when `quantities` leaves the objective out. A gradient that is not finite fails
+# when it is compared.
 reference_compare <- function(current, reference, quantities = reference_quantities(),
                               tolerance = 0) {
   benchmark_check_arg(reference_is_record(current), "current", "a record")
