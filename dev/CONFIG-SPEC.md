@@ -974,8 +974,9 @@ Under the legacy preset, the rows these rules write as defaults have origin
 `biology()` `"user"`.
 
 **`share` and mirrors.** `share` exists for 0.2.0 map levels (imports keep
-them). From stage 1b, `share` is only for elements within one version;
-mirrors between targets go through `version_map` (`by_mirror()`).
+them) and may join elements of different versions, in stage 1b too
+(`dev/ENGINE-SPEC.md`, R16). New mirrors between targets go through
+`version_map` (`by_mirror()`).
 
 ### 5.10 `likelihood`
 

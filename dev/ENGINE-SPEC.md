@@ -81,7 +81,6 @@ is agreed), and are corrected by the pull requests that implement the rules:
 |---|---|---|
 | 5.2 | `config_format` is 2; stage 4 migrates | R40, R41 *(proposed, #302)* |
 | 5.7 | deviations "one per settlement step" | R34 |
-| 5.9 | `share` only within one version from stage 1b | R16 *(proposed, #296)* |
 | 5.12 | stage 1b "removes centring from the engine" | R37 |
 | 9.5 | stages of the messages in the table above | section 1 |
 | Appendix A | `sdreport` costs about 0.06 s per value | R45 |
@@ -127,6 +126,12 @@ use instead: the tables would no longer describe the model.
 give one-step-ahead residuals. No optimisation, likelihood form or
 estimation mode may remove or narrow either. Both use a full-likelihood
 build (R7) and are tested on every bundled model and every distribution.
+
+**R55. Statistics before speed.** Statistical correctness comes before
+computational gains unless the project lead decides otherwise for a named
+case. An optimisation gives the same likelihood as the plain form (R30); one
+that does not is a change of the model, and is proposed as one, with its
+effect on estimates measured.
 
 **R7.** *(proposed, #296, #364)* The build purpose is an argument (**new**) of
 the runtime builder (`.opal_obj_make_runtime()` today): `"estimation"` or
@@ -282,13 +287,14 @@ CONFIG-SPEC section 5.6 says (`.opal_version_lookup()`).
 copied per step or per fleet. The walk takes the version from the event's
 rows, so a curve that changes by step needs no change to the walk.
 
-**R16. `share` across versions stays.** *(proposed, #296)* `parameters.share`
-remains valid between rows of different versions after stage 1b: rows with one
-label are one estimated parameter, one level in `map`. Verbs write new mirrors
-through `version_map` (`by_mirror()`). *Reason:* in `io_yft` two groups of
-fleets share their selectivity values but keep one version each, and 0.2.0
-counts the prior once per fleet; merging the versions would drop prior terms
-and change the objective.
+**R16. `share` across versions stays.** `parameters.share` remains valid
+between rows of different versions after stage 1b: rows with one label are one
+estimated parameter, one level in `map`. Verbs write new mirrors through
+`version_map` (`by_mirror()`). *Reason:* in `io_yft` two groups of fleets share
+their selectivity values but keep one version each, and 0.2.0 counts the prior
+once per fleet; merging the versions would drop prior terms and change the
+objective. Whether the default preset should count the prior of a shared value
+once is open (section 13.2).
 
 `biology` has one row per distinct biology version: fraction, partition
 group, growth version. Each holds mean length and SD at age, the age-length
@@ -542,26 +548,27 @@ grid).
 multinomial and Dirichlet-multinomial terms use only the cells with a count
 above 0. The others contribute exactly 0, for the Dirichlet-multinomial
 because the concentrations sum to theta. This holds only while p sums to 1, so
-a test checks that it does. Under the legacy preset the rule finds no
-multinomial cell in the bundled models, because the constant makes every
-observed cell positive (R54). It does not apply to the Dirichlet.
+a test checks that it does. The multinomial has such cells only when
+`add_to_comp` is 0, because the constant makes every observed cell positive
+(R54); its smaller tape comes from the lean form. The rule does not apply to
+the Dirichlet.
 
 **R32. The constant `add_to_comp`, predictions** (#352). With y the binned
 prediction and a the constant: default preset, added to proportions, so that
-its effect does not depend on `count_units`: `p = (y / sum(y) + a) / (1 +
-n_bin * a)` *(this formula: proposed, #352)*; legacy preset, added to numbers
-before normalising, `p = (y + a) / sum(y + a)`, as 0.2.0.
+its effect does not depend on `count_units`: `p = (y / sum(y) + a) / (1 + n_bin
+* a)`; legacy preset, added to numbers before normalising, `p = (y + a) / sum(y
++ a)`, as 0.2.0.
 
-**R54. The constant, observations.** *(proposed, #296)* Legacy preset: as
-0.2.0, setup adds the constant to the observed proportions of each sample,
-renormalises them and multiplies by n (and adds it a second time for the
-Dirichlet). Default preset: no constant on the data of the multinomial and the
-Dirichlet-multinomial, so that cells without fish are exactly 0. For the
-Dirichlet, which needs `log(proportion)` to be finite, the constant is added
-once to the data, by the formula of R32 with the observed proportions in place
-of `y / sum(y)`. The integer counts of the Dirichlet-multinomial change only
-where tied cells round the other way (by 1, in 11 samples of `io_yft_data`;
-none in the other models).
+**R54. The constant, observations.** Under both presets setup adds the same
+constant to the observed proportions of each sample, by the default formula of
+R32 with the observed proportions in place of `y / sum(y)`, which is what 0.2.0
+does. A prediction equal to the data then gives the best fit. On the
+predictions alone the constant biases the fit: with 40 bins and a = 1e-3, a
+length SD of 4.00 is estimated as 3.87. The multinomial and
+Dirichlet-multinomial take these proportions times n. The Dirichlet takes them
+once under the default preset; the legacy preset adds the constant to them a
+second time, as 0.2.0. Rounding to integer counts removes most of the constant
+from the data of the Dirichlet-multinomial again (section 13.2).
 
 **The objective** is the sum of the reported weighted terms (invariant 6).
 The report keeps the seven components that `opal_data_weights()` reads
@@ -577,12 +584,13 @@ then.
 **R33.** A map from the configuration says which deviation each settlement
 event uses, so deviations can be per step, per year or per event. *(proposed,
 #361)* They are a linear map of the estimated values, `rdev = r0 + M z`. M has
-one row per settlement event and one column per estimated deviation; `z`,
-named `rdev_est` (**new**) in the parameter list under both presets, replaces
+one row per settlement event and one column per estimated deviation; `z`, named
+`rdev_est` (**new**) in the parameter list under both presets, replaces
 `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"` is translated on
 import); `r0` is 0 except for a deviation fixed at another value. The density
-is on z: independent normal, mean 0, SD `sigma_r`. Tied deviations are thus
-penalised once.
+is on z: independent normal, mean 0, SD `sigma_r`. By decision (2026-12-22) a
+fixed deviation is therefore left out of the penalty and tied ones count once;
+counting a deviation that is not estimated pulls an estimated `sigma_r` down.
 
 | Configuration | M |
 |---|---|
@@ -749,13 +757,13 @@ not columns.
 
 `get_ssb()` uses the names of the `outputs` table for `quantity`, and returns
 one more time than there are steps (R13): the value at the end of step s has
-the time and year of the start of step s + 1, as 0.2.0 labels it. `get_f()`
-returns `"harvest_rate"`, the fraction removed by each removal, and
-`"fishing_mortality"`: for each removal, `-log(1 - H)` with H its total
-harvest rate at age, divided among fleets in proportion to their rates; summed
-over the removals of a step, divided by `dt`, and averaged over the steps of a
-year. `get_recruitment()` gives recruits at the time they enter the population
-(deviation s at step s + 1), with the spawning step in the column
+the time and year of the start of step s + 1, as 0.2.0 labels it. By decision
+(2026-12-22) `get_f()` returns `"harvest_rate"`, the fraction removed by each
+removal, and `"fishing_mortality"`: for each removal, `-log(1 - H)` with H its
+total harvest rate at age, divided among fleets in proportion to their rates;
+summed over the removals of a step, divided by `dt`, and averaged over the
+steps of a year. `get_recruitment()` gives recruits at the time they enter the
+population (deviation s at step s + 1), with the spawning step in the column
 `spawning_step`; age class 1 of the initial state is the first row, with
 `spawning_step` NA. Average and apical F are stage 3. Age classes are grouped
 into ages in years for annual tables.
@@ -801,11 +809,10 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 
 | Change | Default preset | Legacy preset | Issue |
 |---|---|---|---|
-| Deviation map | density on z; fixed deviations leave the penalty *(proposed, #361)* | identity (R36): no change *(proposed, #361)* | #361 |
+| Deviation map | density on z *(proposed, #361)*; fixed deviations leave the penalty, tied ones count once | identity (R36): no change *(proposed, #361)* | #361 |
 | Bias adjustment by estimation mode | R35 | R35: **changes** fits with random effects | #361 |
 | `add_to_comp`, predictions | proportions | numbers: no change | #352 |
-| `add_to_comp`, observations *(proposed, #296)* | none for the multinomials (R54) | added: no change | #300 |
-| `add_to_comp`, observations of the Dirichlet *(proposed, #296)* | added once (R54) | added twice: no change | #300 |
+| `add_to_comp`, observations of the Dirichlet | added once (R54) | added twice: no change | #300 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #300 |
@@ -874,6 +881,11 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-20 | Spline selectivity (#305) and MCMC without bounds (#365) are after stage 1b | |
 | 2026-12-22 (#351) | The cap limits the largest harvest rate at age, summed over fleets, under both presets, with one factor per removal event; the 5% limit is waived on Opakapaka; catch not taken is reported; the MCMC test varies the cap's sharpness as well | R26-R29, R53 |
 | 2026-12-22 (#296) | Compositions in a step without catch are snapshots under the default preset; legacy keeps the uniform expectation; 0.2.4 warns | R18 |
+| 2026-12-22 | Statistical correctness overrides computational gains unless explicitly overruled | R55 |
+| 2026-12-22 (#296, #352) | `add_to_comp` stays on both sides, in the same form, `(p + a) / (1 + n_bin * a)` | R32, R54 |
+| 2026-12-22 (#296) | `share` stays valid across selectivity versions | R16 |
+| 2026-12-22 (#296, #361) | Default preset: a fixed deviation leaves the penalty, tied ones count once | R33 |
+| 2026-12-22 (#296, #311) | `get_f()` gives the harvest rate per removal and annual F, the sum of `-log(1 - H)` | R44 |
 | 2026-12-22 (#296) | The joiners of the double normal stay as they are until stage 5 | R49 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
@@ -885,24 +897,23 @@ Proposed, by the issue that settles each:
 
 | Issue | Rules, in whole or in part |
 |---|---|
-| #296 | R2-R4, R7-R9, R11-R13, R16-R18, R22, R23, R25, R30, R49, R54 |
+| #296 | R2-R4, R7-R9, R11-R13, R17, R18, R22, R23, R25, R30, R49 |
 | #301 | R5, R6 |
 | #302 | R38-R41 |
 | #304 | `length_grid_tails` (9.1, R49) |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
 | #351 | the threshold of R53; what the penalty of R29 reads, and its interface |
-| #352 | the formula of R32 |
 | #360 | R43 |
-| #361 | R33 (the linear form), R35 (`diag(M M')` and what follows it), R36 |
+| #361 | R33 (the linear form, the density on z), R35 (`diag(M M')` and what follows it), R36 |
 | #364 | R7, R31 |
 
 ### 13.2 Open questions
 
 | Question | Where it is settled |
 |---|---|
-| Does the default preset keep adding `add_to_comp` to the observed proportions? Proposed: not for the multinomials (R54) | project lead (DESIGN.md section 11), before #300 |
-| Do fixed or tied deviations leave the penalty? Proposed: fixed ones leave it and tied ones count once under the default preset (R33); 0.2.0's count under legacy (R36) | project lead (section 11), with #361 |
+| Is the prior of a value shared by several elements counted once under the default preset? 0.2.0 counts it once per element, so the `par_sel` prior of `io_yft` (SD 2), shared by 3 or 4 fleets, acts like one with SD 1.2 or 1.0. Tied recruitment deviations count once (R33) | project lead, before #300 |
+| Does the default preset keep rounding the data of the Dirichlet-multinomial to integers? Rounding empties the tails of small samples and drops samples whose n rounds to 0. With 40 bins, SD 4.00 and theta 1000 the estimate is 1.6 at n = 5, 3.5 at 20, 3.8 at 50 and 4.0 at 200; unrounded, as SS3, it is 4.1 throughout. Residuals and simulation (R52) need integers | project lead, before #300 |
 | Scale of the infeasible-catch penalty, what it reads, and the sharpness of the cap (R29) | #351 (section 11) |
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
