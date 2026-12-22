@@ -112,6 +112,12 @@ adjusted <- opal_bias_adjust(assessment)
 adjusted$fit$diagnostics$bias_adjustment$max_change
 }
 }
+\references{
+Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
+variability of estimated recruitments in fishery assessment models. Can.
+J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}. The ramp of
+\code{form = "ramp"} is that of SS3: see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}.
+}
 \seealso{
 \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}
 

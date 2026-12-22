@@ -87,6 +87,11 @@ lines(mt$ramp_y)
 Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
 variability of estimated recruitments in fishery assessment models. Can.
 J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}
+
+Methot, R.D. Jr. and Wetzel, C.R. 2013. Stock synthesis: A biological and
+statistical framework for fish stock assessment and fishery management.
+Fish. Res. 142: 86-99. \doi{10.1016/j.fishres.2012.10.012} (SS3, whose
+ramp this is; \code{r4ss::SS_fitbiasramp()} fits it to SS3 output)
 }
 \seealso{
 \code{\link[=opal_bias_adjust]{opal_bias_adjust()}}

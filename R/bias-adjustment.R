@@ -31,7 +31,9 @@
 
 # Methot-Taylor values and ramp --------------------------------------------------------
 
-# SS3's five-parameter ramp fitted by least squares to `b` at steps `step`.
+# SS3's five-parameter ramp (Methot and Taylor 2011; Methot and Wetzel 2013)
+# fitted by least squares to `b` at steps `step`. r4ss::SS_fitbiasramp() does
+# this step for SS3 output; this is opal's own code.
 # For given breakpoints the maximum has a closed form, so only the four
 # breakpoints are searched: the first one and three non-negative widths.
 # Deterministic: fixed starts, no random numbers.
@@ -450,6 +452,11 @@
 #' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
 #'   variability of estimated recruitments in fishery assessment models. Can.
 #'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}
+#'
+#'   Methot, R.D. Jr. and Wetzel, C.R. 2013. Stock synthesis: A biological and
+#'   statistical framework for fish stock assessment and fishery management.
+#'   Fish. Res. 142: 86-99. \doi{10.1016/j.fishres.2012.10.012} (SS3, whose
+#'   ramp this is; `r4ss::SS_fitbiasramp()` fits it to SS3 output)
 #' @family assessment diagnostics
 #' @seealso [opal_bias_adjust()]
 #' @examples
@@ -550,6 +557,10 @@ methot_taylor_ramp <- function(fit) {
 #'   `se_a`, `ramp`, `rmse` and `at_bound` they came from, the vectors of `fit`
 #'   (`previous`), the first fit (`first`: `par`, `objective`, `B0`),
 #'   `n_refits`, `max_change` and `tolerance_met`.
+#' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
+#'   variability of estimated recruitments in fishery assessment models. Can.
+#'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}. The ramp of
+#'   `form = "ramp"` is that of SS3: see [methot_taylor_ramp()].
 #' @family assessment workflow
 #' @seealso [methot_taylor_ramp()]
 #' @examples
