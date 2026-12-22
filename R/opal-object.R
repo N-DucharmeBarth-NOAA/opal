@@ -341,6 +341,11 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' `$derived`; labels live in `$provenance$metadata`. Use [opal_update()] to
 #' change configuration rather than assigning directly to scientific fields.
 #'
+#' A data list without `len_lower`, `len_upper` or `len_mid` gets them from
+#' `len_bin_start`, `len_bin_width` and `n_len`, or `len_mid` from the two edge
+#' vectors. A list that lacks an edge vector and does not define the grid is an
+#' error of class `opal_data_length_grid`.
+#'
 #' `phases` says in which estimation phases each element the map estimates is
 #' free, in one of two forms:
 #' * Cumulative (ADMB-style): a named list shaped like `map`, holding for each
@@ -386,6 +391,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   .opal_validate_named_list(metadata, "metadata")
   .validate_growth_values(data, parameters)
+  data <- .opal_fill_length_grid(data)
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
     data = data, parameters = parameters, map = map, random = random,
@@ -750,6 +756,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' simulation, profiling, or other work that mutates RTMB state. The runtime is
 #' transient; save the assessment with [opal_save()], not the RTMB object.
 #' `opal_build()` checks an object's start once per session.
+#'
+#' A stored, unbuilt object whose data have no length grid gets it when it is
+#' built, or is an error of class `opal_data_length_grid`, as in [opal_obj()].
 #' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples
@@ -770,6 +779,7 @@ opal_build <- function(x, silent = TRUE) {
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
+  x$data <- .opal_fill_length_grid(x$data)  # a stored, unbuilt object (#357)
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {
       stop("Supply parameters or an explicit bundled `model` configuration.", call. = FALSE)

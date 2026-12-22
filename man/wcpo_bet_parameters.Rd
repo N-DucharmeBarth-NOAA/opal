@@ -31,7 +31,8 @@ and other model parameters fitted using RTMB.
 \item{log_cpue_q}{CPUE catchability coefficient (log-scale): 0}
 \item{cpue_creep}{CPUE creep adjustment: 0}
 \item{log_cpue_tau}{CPUE log-standard deviation (log-scale): -Inf}
-\item{log_cpue_omega}{CPUE process error (log-scale): 0}
+\item{log_cpue_omega}{CPUE hyperstability exponent (log-scale): 0 (an
+exponent of 1)}
 }
 
 \strong{Recruitment deviations:}
@@ -50,12 +51,19 @@ parameters for double-normal curves).}
 \strong{Growth parameters:}
 \describe{
 \item{log_L1}{Log of length at age 1 (von Bertalanffy): 3.431379}
-\item{log_L2}{Log of asymptotic length (von Bertalanffy): 5.03333}
+\item{log_L2}{Log of length at age 40, \code{A2} (von Bertalanffy): 5.03333}
 \item{log_k}{Log of growth rate parameter (von Bertalanffy): -2.32024}
 \item{log_CV1}{Log of CV at young ages: -1.826289}
 \item{log_CV2}{Log of CV at old ages: -2.230151}
 }
 }
+}
+\note{
+Use these as starting values for the raw inputs in \link{wcpo_bet_data}, not
+as a fitted model.
+The objective is not finite at \code{log_B0 = 12}, because the catches exceed the
+biomass: set a larger start, for example \code{log_B0 = 15}, before building or
+fitting. See \code{\link[=get_data]{get_data()}}.
 }
 \examples{
 \dontrun{
@@ -63,12 +71,12 @@ parameters for double-normal curves).}
   str(wcpo_bet_parameters)
   # Access growth parameters
   exp(wcpo_bet_parameters$log_L1)  # L1 on real scale
-  exp(wcpo_bet_parameters$log_L2)  # Linf on real scale
+  exp(wcpo_bet_parameters$log_L2)  # L2 on real scale
   exp(wcpo_bet_parameters$log_k)   # k on real scale
 }
 
 }
 \seealso{
-\link{wcpo_bet_data} for the corresponding data object used in model fitting.
+\link{wcpo_bet_data} for the corresponding data object.
 }
 \keyword{datasets}

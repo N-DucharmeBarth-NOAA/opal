@@ -32,6 +32,9 @@ Use \code{opal_rtmb(assessment, fresh = TRUE)} for external optimisation,
 simulation, profiling, or other work that mutates RTMB state. The runtime is
 transient; save the assessment with \code{\link[=opal_save]{opal_save()}}, not the RTMB object.
 \code{opal_build()} checks an object's start once per session.
+
+A stored, unbuilt object whose data have no length grid gets it when it is
+built, or is an error of class \code{opal_data_length_grid}, as in \code{\link[=opal_obj]{opal_obj()}}.
 }
 \section{Simulation}{
 

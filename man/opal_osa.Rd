@@ -18,7 +18,14 @@ uses and advances the current random-number stream.}
 }
 \value{
 An updated object. \code{\link[=opal_derived]{opal_derived()}} returns its residual table,
-dataset summaries, and calculation settings.
+dataset summaries, and calculation settings. In the residual table,
+\code{include} is \code{TRUE} where the row (an index observation or one
+composition bin) has a residual, which is then finite, and \code{reason} is
+empty there; elsewhere \code{include} is \code{FALSE}, \code{residual} is \code{NA} and
+\code{reason} says why. Filter on \code{include} to count or plot residuals; use
+\code{reason} to tell the exclusions apart. OSA results stored before opal
+0.2.4 keep the old \code{include}, which was also \code{TRUE} for some rows without a
+residual, until \code{opal_osa()} is run again.
 }
 \description{
 Adds CPUE, length-composition, and weight-composition OSA diagnostics to an
@@ -40,9 +47,14 @@ tails (\code{minbin}/\code{maxbin}) extend to the ends of the native grid. The
 final composition bin is constrained and omitted from residual
 calculations. Removed
 fisheries, zero lambdas, zero sample sizes, exhausted counts, and numerical failures
-remain in the table with explicit exclusion reasons. For fixed-effect
-fits, multinomial counts are rounded to the nearest integer using
-\code{floor(count + 0.5)} for the sequential binomial PIT. A message is emitted
+remain in the table with \code{include = FALSE} and the \code{reason}: \code{"lambda = 0"},
+\code{"excluded by likelihood"} (a removed fishery or a zero sample size),
+\code{"exhausted counts"} (no counts left in this and the higher bins),
+\code{"constrained final bin"} or \code{"non-finite residual"} (a numerical
+failure). The summary counts them all in \code{excluded}, and the numerical
+failures also in \code{failures}. For fixed-effect fits, multinomial counts are
+rounded to the nearest integer using \code{floor(count + 0.5)} for the
+sequential binomial PIT. A message is emitted
 once per call if fractional counts in an included LF or WF row are rounded.
 This diagnostic approximation does not change the fitted likelihood.
 The latent RTMB OSA path does not round observations. No new pseudocounts

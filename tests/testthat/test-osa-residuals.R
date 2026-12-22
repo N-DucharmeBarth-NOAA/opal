@@ -255,3 +255,75 @@ test_that("OSA honours the model's omitted likelihood defaults", {
   x <- opal_attach_fit(x,list(par=o$par,objective=o$fn(o$par),convergence=0L),check=FALSE)
   expect_error(opal_osa(x),"No active observation")
 })
+
+test_that("an included OSA row has a finite residual, and any other a reason (#349)", {
+  check <- function(result, label) {
+    r <- result$residuals
+    expect_identical(r$include, is.finite(r$residual), label = label)
+    expect_identical(r$include, r$reason == "", label = label)
+    expect_true(all(is.na(r$residual[!r$include])), label = label)
+    # The table and the summary count the same rows.
+    count <- function(x) as.integer(tapply(x, factor(r$dataset, result$summary$dataset), sum))
+    expect_equal(result$summary$excluded, count(!r$include), label = label)
+    expect_equal(result$summary$n, count(r$include), label = label)
+    r
+  }
+  for (family in c(1L, 3L)) {
+    x <- osa_fixture(family)
+    d <- x$data
+    for (type in c("lf", "wf")) {
+      # The counts of the first sample end at bin 10; the bins above have none left.
+      counts <- c(rep(12, 10), rep(0, 5))
+      d[[paste0(type, "_obs_flat")]][1:15] <- counts
+      d[[paste0(type, "_obs_ints")]][1:15] <- counts
+    }
+    for (random in c(FALSE, TRUE)) {
+      # The latent path is checked on the table's layout, not on RTMB's values.
+      if (random) {
+        map <- x$map
+        map$rdev_y <- NULL
+        y <- osa_refit(opal_update(x, data = d, map = map, random = "rdev_y"))
+        local_mocked_bindings(oneStepPredict = function(obj, observation.name, subset, ...) {
+          list(residual = rep(0, length(subset)))
+        }, .package = "RTMB")
+      } else {
+        y <- osa_refit(opal_update(x, data = d))
+      }
+      label <- paste("family", family, "random", random)
+      r <- check(opal_derived(opal_osa(y), "osa"), label)
+      for (type in c("lf", "wf")) {
+        z <- r[r$type == type, ]
+        expect_equal(sum(z$reason == "constrained final bin"), 4L, label = label)
+        expect_equal(sum(z$reason == "exhausted counts"), 4L, label = label)
+        expect_false(any(z$include[z$reason != ""]), label = label)
+      }
+    }
+  }
+})
+
+test_that("a numerical failure is not an included OSA row (#349)", {
+  x <- osa_fixture(1L)
+  local_mocked_bindings(.opal_composition_pit = function(observed, ...) {
+    z <- rep(0.5, length(observed))
+    z[2] <- Inf
+    z
+  }, .package = "opal")
+  fail_first <- function(obj, observation.name, subset, ...) {
+    list(residual = c(Inf, rep(0, length(subset) - 1L)))
+  }
+  map <- x$map
+  map$rdev_y <- NULL
+  latent <- osa_refit(opal_update(x, map = map, random = "rdev_y"))
+  local_mocked_bindings(oneStepPredict = fail_first, .package = "RTMB")
+  # One failure per composition row (fixed effects), or per stream, CPUE included.
+  for (case in list(list(x, c(0L, 4L, 4L)), list(latent, c(1L, 1L, 1L)))) {
+    expect_warning(result <- opal_derived(opal_osa(case[[1]]), "osa"), "non-finite")
+    r <- result$residuals
+    failed <- r$reason == "non-finite residual"
+    expect_equal(as.integer(table(factor(r$type[failed], c("cpue", "lf", "wf")))), case[[2]])
+    expect_identical(r$include, is.finite(r$residual))
+    expect_false(any(r$include[failed]))
+    expect_true(all(is.na(r$residual[failed])))
+    expect_equal(sum(result$summary$failures), sum(failed))
+  }
+})
