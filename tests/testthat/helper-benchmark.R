@@ -744,6 +744,27 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
   result
 }
 
+# Stops with an error that names the argument unless `ok` is TRUE.
+benchmark_check_arg <- function(ok, name, what) {
+  if (!isTRUE(ok)) stop("`", name, "` must be ", what, ".", call. = FALSE)
+  invisible(TRUE)
+}
+
+# Runs `fun` in a fresh R process with the harness's settings: this session's
+# library paths, one BLAS/OpenMP thread, no profiles. `env` adds variables or
+# overrides these (NA unsets one). Shared by the benchmarks and the 0.2.1 reference harness
+# (helper-reference.R); the child loads its opal with benchmark_load(library).
+benchmark_child_process <- function(fun, args = list(), env = character()) {
+  benchmark_check_arg(is.function(fun), "fun", "a function")
+  benchmark_check_arg(is.list(args), "args", "a list")
+  benchmark_check_arg(is.character(env) && (!length(env) || (
+    !is.null(names(env)) && all(nzchar(names(env))))), "env", "a named character vector")
+  threads <- c(OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1")
+  callr::r(fun, args = args, libpath = .libPaths(),
+           env = c(env, threads[setdiff(names(threads), names(env))]),
+           system_profile = FALSE, user_profile = FALSE)
+}
+
 run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations = 20L,
                            idle = NULL, count_starts = TRUE) {
   if (length(iterations) != 1L || !is.finite(iterations) || iterations < 1 ||
@@ -753,14 +774,11 @@ run_benchmarks <- function(cases = benchmark_cases(), library = NULL, iterations
   root <- benchmark_root()
   scratch <- tempdir()
   child <- function(case, idle) {
-    callr::r(function(root, case, library, iterations, idle, count_starts) {
+    benchmark_child_process(function(root, case, library, iterations, idle, count_starts) {
       source(file.path(root, "tests/testthat/helper-benchmark.R"), local = globalenv())
       benchmark_child(case, library, iterations, idle, count_starts)
     }, args = list(root, case, library, as.integer(iterations), idle, count_starts),
-    libpath = .libPaths(),
-    env = c(OPAL_BENCHMARK_ROOT = root, TMPDIR = scratch, OMP_NUM_THREADS = "1",
-            OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1"),
-    system_profile = FALSE, user_profile = FALSE)
+    env = c(OPAL_BENCHMARK_ROOT = root, TMPDIR = scratch))
   }
   if (is.null(idle)) idle <- child(NULL, TRUE)
   rows <- lapply(cases, function(case) {
