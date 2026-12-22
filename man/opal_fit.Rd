@@ -144,9 +144,14 @@ from those of the stored fit. If the final attach from there errors (a
 non-finite objective, or one that differs from the optimised objective), it is
 retried once from the random effects found by the optimisation, with a
 message (class \code{opal_fit_attach_retry}); the retry is recorded in
-\code{assessment$fit$diagnostics$optimisation$attach} (\code{retried}, \code{error}), and
+\code{assessment$fit$diagnostics$optimisation$attach} (\code{retried}, \code{error}; \code{NULL}
+when no retry happened, so test it with \code{isTRUE(...$attach$retried)}), and
 \code{last_par_best} of such a fit can differ from a first attach's in about the
-ninth digit. With \code{phases}, the phases before the last
+ninth digit. Refitting such a fit with \code{\link[=opal_fit]{opal_fit()}}, or starting
+\code{\link[=opal_multistart]{opal_multistart()}} from its optimum, starts again from the configured random
+effects, the point at which its attach failed, so it can fail at once;
+start from its random effects instead, e.g.
+\code{opal_update(fit, parameters = fit$fit$parameters)} (or \code{\link[=init_from]{init_from()}}). With \code{phases}, the phases before the last
 still hold the random effects at the stored fit's values (see below).
 
 The optimisation record \code{assessment$fit$diagnostics$optimisation} holds
@@ -156,7 +161,8 @@ the final point, the gradient named like \code{assessment$fit$opt$par}
 (\code{gradient}), its maximum absolute value (\code{max_gradient}), the maximum over
 parameters not held at a bound (\code{max_gradient_kkt}) and the names of the
 held parameters (\code{kkt_masked}), as in \code{\link[=opal_check]{opal_check()}}'s metrics. Objects
-fitted with older versions of opal lack the last four.
+fitted with older versions of opal lack the last four. \code{attach} (\code{retried},
+\code{error}) is present only when the final attach was retried (see above).
 
 With \code{phases} set on the object (see \code{\link[=opal_obj]{opal_obj()}}) and more than one
 phase, the phases are fitted in turn. Each phase before the last runs

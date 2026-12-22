@@ -63,7 +63,10 @@
 
 # Columns from fit$diagnostics$optimisation; NA where a fit lacks them.
 .opal_diagnostic_columns <- function(fits) {
-  records <- lapply(fits, function(fit) fit$fit$diagnostics$optimisation)
+  records <- lapply(fits, function(fit) {
+    o <- fit$fit$diagnostics$optimisation
+    if (is.list(o)) o else NULL
+  })
   column <- function(f, na) vapply(records, function(o) {
     if (is.null(o)) na else .opal_scalar(f(o), na)
   }, na)
@@ -87,8 +90,12 @@
     elapsed_total = column(function(o) .opal_elapsed(o, "total"), NA_real_),
     fn_evals = evaluations(1L),
     gr_evals = evaluations(2L),
+    # NA for a fit without opal_fit()'s record (a legacy fit, or custom
+    # diagnostics from opal_attach_fit()); FALSE for one that did not retry.
     attach_retried = vapply(records, function(o) {
-      if (is.null(o)) NA else isTRUE(o$attach$retried)
+      if (is.list(o$attach) && is.logical(o$attach$retried)) {
+        .opal_scalar(o$attach$retried, NA)
+      } else if (!is.null(o$n_passes)) FALSE else NA
     }, logical(1)),
     stringsAsFactors = FALSE)
 }

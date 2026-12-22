@@ -109,7 +109,8 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @param diagnostics Named list of portable optimisation diagnostics stored as
 #'   `x$fit$diagnostics`, replacing any held by `x`. The default `list()`
 #'   stores none. [opal_fit()] stores its record here under `optimisation`
-#'   (`n_passes`, `passes` and, when they apply, `start` and `newton`);
+#'   (`n_passes`, `passes` and, when they apply, `start`, `newton` and
+#'   `attach`, the retry of the final attach);
 #'   custom-optimiser workflows can record timings, gradients or multi-start
 #'   results the same way instead of in provenance metadata. Diagnostics are
 #'   not part of the fit identity. [opal_compare()] and [opal_phase_records()]
@@ -161,12 +162,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   # as on dev. Only the attach evaluation is retried.
   build_runtime <- function(start = NULL) {
     object <- .opal_refit_runtime(x)
-    if (!is.null(start)) {
-      random <- object$env$random
-      stopifnot(length(start) == length(random))
-      object$env$last.par.best[random] <- start
-      object$env$last.par[random] <- start
-    }
+    # The same slots as the start reset after a check-time evaluation (#232).
+    if (!is.null(start)) .opal_runtime_reset_random(object, start)
     # Capture exactly the supplied point, even when it is worse than an earlier
     # evaluation. RTMB's best-so-far state must not silently substitute a point.
     object$env$value.best <- Inf
@@ -184,15 +181,23 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   }
   retried <- NULL
   first <- build_runtime()
+  if (!is.null(random_start)) {
+    # Checked before the first attempt, so a bad start is never silent.
+    stopifnot(is.numeric(random_start), all(is.finite(random_start)),
+              length(random_start) == length(first$env$random))
+  }
+  # Only a failure of the attach evaluation at `opt$par` is retried (classed
+  # `opal_attach_eval_error` in opal_fit()); an invalid `opt`, a layout or
+  # bounds error and the like propagate as on dev.
   attached <- if (is.null(random_start)) attach_runtime(first) else {
-    tryCatch(attach_runtime(first), error = function(e) {
-      retried <<- conditionMessage(e)
-      message_text <- paste0("The final attach from the configured random effects failed: ",
-                             retried, " Retrying from the fitted random effects.")
-      .opal_inform("fit_attach_retry", message_text)
+    tryCatch(attach_runtime(first), opal_attach_eval_error = function(e) {
+      retried <<- trimws(strsplit(conditionMessage(e), "\n", fixed = TRUE)[[1L]][1L])
+      .opal_inform("fit_attach_retry", paste0(
+        "The final attach from the configured random effects failed: ",
+        retried, " Retrying from the fitted random effects."))
       # Free the failed attempt's tapes before taping a second runtime.
       first <<- NULL
-      gc()
+      gc(verbose = FALSE)
       second <- build_runtime(random_start)
       tryCatch(attach_runtime(second), error = function(e2) {
         stop("The final attach failed from the configured random effects (",
@@ -202,8 +207,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     })
   }
   if (!is.null(retried)) {
-    diagnostics$optimisation$attach <- list(
-      retried = TRUE, error = strsplit(retried, "\n", fixed = TRUE)[[1L]][1L])
+    diagnostics$optimisation$attach <- list(retried = TRUE, error = retried)
   }
   object <- attached$object
   captured <- attached$captured
@@ -502,7 +506,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x <- .opal_attach_fit(x, opt, check = FALSE,
                         diagnostics = list(optimisation = optimisation),
                         random_start = if (length(object$env$random)) {
-                          object$env$last.par.best[object$env$random]
+                          modes <- object$env$last.par.best[object$env$random]
+                          if (all(is.finite(modes))) modes
                         })
   if (check) x <- .opal_run_check(x, "fit", check_args)
   .opal_obj_seal(x)
