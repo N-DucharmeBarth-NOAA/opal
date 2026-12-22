@@ -59,6 +59,11 @@ at a bound (under \code{form = "ramp"}, the ramp for the recruitment steps);
 give it (or the engine's default when the vector is absent).
 }
 
+A fit that \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}} refuses is refused here too: random
+effects, a recruitment lambda other than 1 or a prior on the deviations,
+several steps or initial ages sharing one deviation, or a fit that has not
+converged.
+
 A message gives the number of deviations that are not estimated whose
 adjustment was changed.
 Parameters, map, bounds and optimiser control are unchanged. The refit is

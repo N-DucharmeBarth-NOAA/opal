@@ -10,9 +10,10 @@
 # An absent `bias_adj_y` is 1 and an absent `init_bias_adj_a` is 0, as in the
 # engine (R/model.R, get_initial_numbers()).
 .opal_bias_blocks <- list(
-  recruitment = list(parameter = "rdev_y", vector = "bias_adj_y", absent = 1, lambda = "rec"),
+  recruitment = list(parameter = "rdev_y", vector = "bias_adj_y", absent = 1, lambda = "rec",
+                     unit = "steps"),
   initial = list(parameter = "init_rdev_a", vector = "init_bias_adj_a", absent = 0,
-                 lambda = "init_rec"))
+                 lambda = "init_rec", unit = "initial ages"))
 
 # Which elements of a parameter the map estimates.
 .opal_bias_estimated <- function(x, parameter) {
@@ -104,35 +105,49 @@
     .opal_abort("bias_adjust_no_deviations", sprintf(
       "%s(): the fit estimates no recruitment or initial deviation, so there is nothing to adjust.", fn))
   }
-  .opal_bias_check_prior(x, fn, estimated)
+  .opal_bias_check_formula(x, fn, estimated)
   estimated
 }
 
-# Why the formula does not apply to an estimated block: b = 1 - SE^2 /
-# sigma_R^2 takes the prior of a deviation to be N(0, sigma_R^2), and a
-# recruitment lambda other than 1, or a prior on the block, changes it. Shared
-# by the refusal and by the opal_setup() message.
+# Why the formula does not apply to an estimated block, named by kind: b = 1 -
+# SE^2 / sigma_R^2 takes the prior of a deviation to be N(0, sigma_R^2). A
+# recruitment lambda other than 1, or a prior on the block, changes it
+# ("prior"); so does a deviation shared by several elements, which the
+# recruitment prior counts once per element ("shared"; elements the map fixes
+# share nothing). Shared by the refusal and by the opal_setup() message.
 .opal_bias_refusals <- function(x, block) {
   found <- character()
   lambda <- get_lambdas(x$data)[[block$lambda]]
   if (lambda != 1) {
-    found <- sprintf("`data$lambdas$%s` is %s", block$lambda, format(lambda))
+    found <- c(prior = sprintf("`data$lambdas$%s` is %s", block$lambda, format(lambda)))
   }
   on <- vapply(x$data$priors, function(p) p$index, numeric(1))
   if (block$parameter %in% names(x$parameters)[on]) {
-    found <- c(found, sprintf("`data$priors` has a prior on `%s`", block$parameter))
+    found <- c(found, prior = sprintf("`data$priors` has a prior on `%s`", block$parameter))
+  }
+  level <- as.integer(x$map[[block$parameter]])
+  if (anyDuplicated(level[!is.na(level)])) {
+    found <- c(found, shared = sprintf("several %s share one estimated deviation in `%s`",
+                                       block$unit, block$parameter))
   }
   found
 }
 
-.opal_bias_check_prior <- function(x, fn, estimated) {
-  found <- unlist(lapply(names(.opal_bias_blocks), function(key) {
+.opal_bias_check_formula <- function(x, fn, estimated) {
+  reasons <- unlist(lapply(names(.opal_bias_blocks), function(key) {
     if (any(estimated[[key]])) .opal_bias_refusals(x, .opal_bias_blocks[[key]])
   }))
+  found <- reasons[names(reasons) == "prior"]
   if (length(found)) {
     .opal_abort("bias_adjust_prior", sprintf(
       "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 takes the prior of the deviations to be N(0, sigma_R^2), so it would give the wrong adjustment. The adjustment is only for fits with a lambda of 1 and no prior on the deviations.",
       fn, paste(found, collapse = " and ")))
+  }
+  shared <- reasons[names(reasons) == "shared"]
+  if (length(shared)) {
+    .opal_abort("bias_adjust_shared", sprintf(
+      "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 assumes one deviation per step or initial age, because the recruitment prior counts every copy of a shared one (in a test on opakapaka with the steps in pairs, B0 came out 1.8%% too high). Estimate one deviation per step or initial age, or set the adjustment yourself with opal_update(data = ).",
+      fn, paste(shared, collapse = " and ")))
   }
   invisible(NULL)
 }
@@ -410,6 +425,15 @@
 #' (with estimated `init_rdev_a`) other than 1, or with a prior on such a block
 #' in `data$priors`, is refused.
 #'
+#' It also takes each step, and each initial age, to have a deviation of its
+#' own. A fit in which the map gives several of them one shared deviation is
+#' refused, because the recruitment prior counts every copy: in a test on
+#' opakapaka with the steps sharing deviations in pairs, the formula as it
+#' stands put `B0` 1.8% too high. Elements the map fixes share nothing, so a
+#' map that fixes some and estimates the rest one by one is accepted. Estimate
+#' one deviation per step or age, or set the adjustment yourself with
+#' `opal_update(data = )`.
+#'
 #' `sigma_R` is the fit's value. A penalised fit estimates `sigma_R` poorly,
 #' so fix it where you can.
 #'
@@ -421,13 +445,6 @@
 #' * a deviation the map fixes at another value keeps the adjustment the data
 #'   give it (when the vector is absent, the engine's default: 1 for
 #'   recruitment, 0 for initial ages), as value and adjustment belong together.
-#'
-#' Where the map gives several steps one shared deviation, each gets
-#' the shared standard error; the formula is then not exact, because the
-#' recruitment prior counts every copy. On opakapaka with the steps sharing
-#' deviations in pairs, `B0` from [opal_bias_adjust()] is 1.8% above the value
-#' with the adjustment `(1 - 2 s)(1 - s)`, `s = SE^2 / sigma_R^2`, which allows
-#' for the two copies.
 #'
 #' The ramp rises linearly from 0 at the first breakpoint to `max_bias_adj` at
 #' the second, stays there to the third and falls to 0 at the fourth
@@ -496,6 +513,11 @@ methot_taylor_ramp <- function(fit) {
 #' * a deviation the map fixes at 0 gets 0, whether one or all are fixed;
 #' * a deviation the map fixes at another value keeps the adjustment the data
 #'   give it (or the engine's default when the vector is absent).
+#'
+#' A fit that [methot_taylor_ramp()] refuses is refused here too: random
+#' effects, a recruitment lambda other than 1 or a prior on the deviations,
+#' several steps or initial ages sharing one deviation, or a fit that has not
+#' converged.
 #'
 #' A message gives the number of deviations that are not estimated whose
 #' adjustment was changed.

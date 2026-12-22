@@ -70,15 +70,13 @@ test_that("fixed deviations get b = 0 at 0, keep their b elsewhere, and have no 
                tolerance = 1e-8)
 })
 
-test_that("steps sharing a map level get the SE of the shared parameter", {
+test_that("steps sharing one deviation are refused", {
   map <- opaka_inputs()$map
   y <- as.integer(map$rdev_y)
   y[11L] <- y[10L]
   map$rdev_y <- factor(y)
-  out <- methot_taylor_ramp(spec359_polished(spec359_opaka_x(map = map)))
-  expect_length(out$b_y, 75L)
-  expect_equal(unname(out$se_y[11L]), unname(out$se_y[10L]))
-  expect_equal(unname(out$b_y[11L]), unname(out$b_y[10L]))
+  fit <- spec359_polished(spec359_opaka_x(map = map))
+  expect_error(methot_taylor_ramp(fit), class = "opal_bias_adjust_shared")
 })
 
 test_that("b_a and se_a are NULL without initial deviations", {

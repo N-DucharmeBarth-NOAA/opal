@@ -42,6 +42,15 @@ with \code{data$lambdas$rec} (with estimated \code{rdev_y}) or \code{data$lambda
 (with estimated \code{init_rdev_a}) other than 1, or with a prior on such a block
 in \code{data$priors}, is refused.
 
+It also takes each step, and each initial age, to have a deviation of its
+own. A fit in which the map gives several of them one shared deviation is
+refused, because the recruitment prior counts every copy: in a test on
+opakapaka with the steps sharing deviations in pairs, the formula as it
+stands put \code{B0} 1.8\% too high. Elements the map fixes share nothing, so a
+map that fixes some and estimates the rest one by one is accepted. Estimate
+one deviation per step or age, or set the adjustment yourself with
+\code{opal_update(data = )}.
+
 \code{sigma_R} is the fit's value. A penalised fit estimates \code{sigma_R} poorly,
 so fix it where you can.
 
@@ -55,13 +64,6 @@ known, so mean recruitment equals the curve without a correction;
 give it (when the vector is absent, the engine's default: 1 for
 recruitment, 0 for initial ages), as value and adjustment belong together.
 }
-
-Where the map gives several steps one shared deviation, each gets
-the shared standard error; the formula is then not exact, because the
-recruitment prior counts every copy. On opakapaka with the steps sharing
-deviations in pairs, \code{B0} from \code{\link[=opal_bias_adjust]{opal_bias_adjust()}} is 1.8\% above the value
-with the adjustment \verb{(1 - 2 s)(1 - s)}, \code{s = SE^2 / sigma_R^2}, which allows
-for the two copies.
 
 The ramp rises linearly from 0 at the first breakpoint to \code{max_bias_adj} at
 the second, stays there to the third and falls to 0 at the fourth
