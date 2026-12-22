@@ -16,8 +16,8 @@
 
 # Fills the vectors of the length grid that `data` lacks. A complete grid is
 # returned as it is, whatever it holds. With both edges given, the midpoints
-# are theirs (the grid need not be uniform), and nothing is an error. Otherwise the uniform grid is used,
-# and a vector that is given must lie on it.
+# are theirs (the grid need not be uniform), and nothing is an error. Otherwise
+# the uniform grid is used, and a vector that is given must lie on it.
 .opal_fill_length_grid <- function(data) {
   if (!is.list(data)) return(data)  # refused by the object's own validation
   given <- .opal_length_grid_names[!vapply(.opal_length_grid_names, function(name) {
