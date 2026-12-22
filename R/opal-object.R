@@ -429,6 +429,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   get_lambdas(x$data)
   if (length(x$data$priors)) .opal_validate_priors(parameters, x$data$priors)
   data <- .opal_runtime_data(x$data, x$map, parameters)
+  data$fixed_deviations <- .opal_fixed_deviations(x$map, parameters, x$random)
   object <- do.call(RTMB::MakeADFun, c(list(
     func = cmb(opal_model, data), parameters = parameters, map = x$map,
     random = x$random, silent = silent), x$makeadfun_args))
@@ -806,6 +807,32 @@ opal_build <- function(x, silent = TRUE) {
 #' @rdname opal_build
 #' @param fresh Build an isolated objective instead of accessing the cache
 #'   (which keeps a bounded number of runtimes; see [opal_clear_cache()]).
+#' @section Simulation:
+#' `opal_rtmb(x)$simulate()` simulates the observations. Recruitment and
+#' initial deviations that are random effects are drawn first, from a normal
+#' distribution with mean 0 and SD `sigma_r`, and the observations use the
+#' drawn values; deviations fixed by the map keep their values. Fixed-effect
+#' deviations are not drawn. The same holds for [rebuild_opal_object()].
+#'
+#' The bias adjustment is the model's: with `bias_adj_y` or `init_bias_adj_a`
+#' at `b` below 1 (an absent `init_bias_adj_a` is 0), mean recruitment in the
+#' simulations is above the stock-recruitment curve, and the mean initial
+#' numbers are above their equilibrium, by a factor
+#' `exp((1 - b) * sigma_r^2 / 2)`: 1.20 for `b` = 0 and `sigma_r` = 0.6.
+#'
+#' Limits:
+#' * Lambdas are not applied. With `lambdas$rec` other than 1 the objective
+#'   implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use
+#'   `sigma_r`: at a lambda of 0.25, half the implied SD. The same goes for
+#'   `lambdas$init_rec` and `init_rdev_a`, and the observations are drawn from
+#'   their likelihoods without the `cpue`, `lf` and `wf` lambdas. Penalties
+#'   (`lp_penalty`) do not affect the draws either.
+#' * A prior in `data$priors` on a random deviation block makes `simulate()`
+#'   fail.
+#' * Random deviations that share a map level are drawn separately, not as one
+#'   value.
+#' * A model built directly with `RTMB::MakeADFun()` does not know which
+#'   deviations the map fixes, so its `simulate()` redraws those too.
 #' @export
 opal_rtmb <- function(x, fresh = FALSE) {
   validate_opal_obj(x)

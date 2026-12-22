@@ -184,3 +184,27 @@ test_that("an empty minima table keeps the summarise() columns", {
   expect_identical(none$minima[, c("objective", "p_end")], some$minima[0L, c("objective", "p_end")])
   expect_true("p_end" %in% names(none$table))
 })
+
+test_that("opal_multistart() gives the init_bias_adj_a message once, not per start (#358)", {
+  x <- small_opal_object()
+  n_age <- x$data$n_age
+  x <- opal_build(opal_obj(
+    x$data, c(x$parameters, list(init_rdev_a = rep(0, n_age))), x$map,
+    bounds = list(lower = c(13, rep(-5, n_age)), upper = c(22, rep(5, n_age)))))
+  par <- opal_rtmb(x)$par
+  starts <- list(a = par, b = par + 0.01, c = par - 0.01)
+  notes <- function(...) {
+    n <- 0L
+    result <- suppressWarnings(withCallingHandlers(
+      opal_multistart(x, starts, ...),
+      opal_init_bias_adj_default = function(m) {
+        n <<- n + 1L
+        invokeRestart("muffleMessage")
+      }))
+    expect_true(all(is.na(result$table$error)))
+    n
+  }
+  expect_identical(notes(), 1L)
+  # As in opal_fit(), nothing without the check.
+  expect_identical(notes(check = FALSE), 0L)
+})

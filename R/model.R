@@ -233,6 +233,19 @@ opal_model <- function(parameters, data) {
   B0 <- exp(log_B0)
   h <- exp(log_h)
   sigma_r <- exp(log_sigma_r)
+  # Recruitment priors come before the dynamics: under obj$simulate() these
+  # dnorm() calls fill the random deviations, which must precede any use.
+  # `fixed_deviations` (.opal_fixed_deviations()) are kept, not drawn.
+  if (!exists("fixed_deviations", inherits = FALSE)) fixed_deviations <- NULL
+  lp_rec <- get_recruitment_prior(rdev_y, sigma_r, fixed_deviations$rdev_y)
+  # simulate() returns a simulated block itself, so it is not reported as well.
+  # Asked here, because the prior below fills the block.
+  init_rdev_simulated <- inherits(init_rdev_a, "simref")
+  if (has_init_rdev_a) {
+    lp_init_rec <- get_recruitment_prior(init_rdev_a, sigma_r, fixed_deviations$init_rdev_a)
+  } else {
+    lp_init_rec <- 0
+  }
   init_F_f <- exp(log_init_F_f)
   init <- get_initial_numbers(B0 = B0, h = h, M_a = M_a, spawning_potential_a = spawning_potential_a,
                               init_F_f = init_F_f, sel_fa = sel_fya[, 1, ],
@@ -269,12 +282,6 @@ opal_model <- function(parameters, data) {
   
   # Priors ----
   
-  lp_rec <- get_recruitment_prior(rdev_y, sigma_r)
-  if (has_init_rdev_a) {
-    lp_init_rec <- get_recruitment_prior(init_rdev_a, sigma_r)
-  } else {
-    lp_init_rec <- 0
-  }
   if (exists("priors", inherits = FALSE) && !is.null(priors) && length(priors) > 0) {
     if (isTRUE(lam$prior_mapped_only) &&
         !isTRUE(attr(priors, "opal_mapped_only_resolved"))) {
@@ -418,7 +425,7 @@ opal_model <- function(parameters, data) {
   REPORT(weight_fya_mod)
   REPORT(init_F_f)
   if (!has_init_rdev_a) init_rdev_a <- rep(0.0, n_age)
-  REPORT(init_rdev_a)
+  if (!init_rdev_simulated) REPORT(init_rdev_a)
   
   return(nll)
 }

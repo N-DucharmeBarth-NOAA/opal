@@ -33,6 +33,37 @@ simulation, profiling, or other work that mutates RTMB state. The runtime is
 transient; save the assessment with \code{\link[=opal_save]{opal_save()}}, not the RTMB object.
 \code{opal_build()} checks an object's start once per session.
 }
+\section{Simulation}{
+
+\code{opal_rtmb(x)$simulate()} simulates the observations. Recruitment and
+initial deviations that are random effects are drawn first, from a normal
+distribution with mean 0 and SD \code{sigma_r}, and the observations use the
+drawn values; deviations fixed by the map keep their values. Fixed-effect
+deviations are not drawn. The same holds for \code{\link[=rebuild_opal_object]{rebuild_opal_object()}}.
+
+The bias adjustment is the model's: with \code{bias_adj_y} or \code{init_bias_adj_a}
+at \code{b} below 1 (an absent \code{init_bias_adj_a} is 0), mean recruitment in the
+simulations is above the stock-recruitment curve, and the mean initial
+numbers are above their equilibrium, by a factor
+\code{exp((1 - b) * sigma_r^2 / 2)}: 1.20 for \code{b} = 0 and \code{sigma_r} = 0.6.
+
+Limits:
+\itemize{
+\item Lambdas are not applied. With \code{lambdas$rec} other than 1 the objective
+implies an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws use
+\code{sigma_r}: at a lambda of 0.25, half the implied SD. The same goes for
+\code{lambdas$init_rec} and \code{init_rdev_a}, and the observations are drawn from
+their likelihoods without the \code{cpue}, \code{lf} and \code{wf} lambdas. Penalties
+(\code{lp_penalty}) do not affect the draws either.
+\item A prior in \code{data$priors} on a random deviation block makes \code{simulate()}
+fail.
+\item Random deviations that share a map level are drawn separately, not as one
+value.
+\item A model built directly with \code{RTMB::MakeADFun()} does not know which
+deviations the map fixes, so its \code{simulate()} redraws those too.
+}
+}
+
 \examples{
 inputs <- opaka_quickstart_inputs()
 assessment <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
