@@ -120,7 +120,7 @@
   }
   if (length(found)) {
     .opal_abort("bias_adjust_prior", sprintf(
-      "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 takes the prior of the deviations to be N(0, sigma_R^2), so it would give the wrong adjustment. Use a lambda of 1 and no prior on the deviations.",
+      "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 takes the prior of the deviations to be N(0, sigma_R^2), so it would give the wrong adjustment. The adjustment is only for fits with a lambda of 1 and no prior on the deviations.",
       fn, paste(found, collapse = " and ")))
   }
   invisible(NULL)

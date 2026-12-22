@@ -36,6 +36,10 @@ test_that("the refits keep the gradient tolerance of the first fit's check", {
     expect_true(y$fit$diagnostics$bias_adjustment$tolerance_met)
     if (check) expect_identical(y$validation$fit$settings$gradient_tolerance, 0.05)
   }
+  # A tolerance in `check_args` wins over the first fit's.
+  y <- defaults_quiet(opal_bias_adjust(x, max_refits = 1,
+                                       check_args = list(gradient_tolerance = 0.02)))
+  expect_identical(y$validation$fit$settings$gradient_tolerance, 0.02)
 })
 
 test_that("a max_change of NA is reported, also after a single refit", {
