@@ -66,9 +66,7 @@ install_reference_library <- function(library = reference_default_library(),
   cat("RemoteSha: ", sha, "\n", sep = "", file = file.path(package, "DESCRIPTION"),
       append = TRUE)
   dir.create(library, recursive = TRUE, showWarnings = FALSE)
-  run(file.path(R.home("bin"), "R"),
-      c("CMD", "INSTALL", "--no-docs", paste0("--library=", shQuote(normalizePath(library))),
-        shQuote(package)))
+  reference_install_package(package, library)
   problem <- reference_library_problem(library)
   if (!is.null(problem)) stop("The installed library is not usable: ", problem, call. = FALSE)
   check_library_loads(library)

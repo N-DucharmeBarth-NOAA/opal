@@ -138,7 +138,7 @@ test_that("the stored values are those of opal 0.2.1", {
   models <- if (reference_env_true("OPAL_EXTENDED_TESTS")) reference_models() else "opaka"
   for (model in models) {
     comparison <- reference_compare(reference_stored(model), reference_values(model),
-                                    tolerance = reference_tolerance())
+                                    tolerance = reference_stored_tolerance())
     expect_true(all(comparison$pass), info = reference_failure_text(comparison, model))
   }
 })
@@ -304,6 +304,16 @@ test_that("missing, extra and resized quantities are reported", {
   # extra quantities in `current` are ignored, "all" is the reference's list
   expect_identical(reference_compare(toy_record(extra = 1), toy_record(), "all")$quantity,
                    toy_quantities)
+  # NULL is a value: equal to NULL, different from anything else and from none
+  empty <- toy_record()
+  empty$points$start$values["extra"] <- list(NULL)
+  comparison <- reference_compare(empty, empty, "all")
+  expect_identical(comparison$quantity, c(toy_quantities, "extra"))
+  expect_true(all(comparison$pass))
+  expect_false(reference_compare(toy_record(extra = 1), empty, "extra")$pass)
+  expect_false(reference_compare(empty, toy_record(extra = 1), "extra")$pass)
+  expect_identical(reference_compare(toy_record(), empty, "extra")$note, "missing in current")
+  expect_identical(reference_compare(empty, toy_record(), "extra")$note, "missing in reference")
   resized <- reference_compare(toy_record(gradient = 1), toy_record(), toy_quantities)
   expect_identical(resized$note[2L], "length 1, reference 2")
   expect_false(resized$pass[2L])
@@ -415,6 +425,41 @@ test_that("a tolerance by quantity applies to that quantity of the stored values
   tight <- check(1 + 5e-7, c(B0 = 1e-9))
   expect_identical(tight$failures, character())
   expect_match(tight$skipped, "(relative tolerance 1e-06)", fixed = TRUE)
+})
+
+test_that("OPAL_REFERENCE_TOL is the tolerance of the stored values", {
+  skip_on_cran()
+  local_reference_env()
+  check <- function(value) {
+    withr::local_envvar(OPAL_REFERENCE_TOL = value)
+    outcome(expect_matches_reference(current_opaka, model = "opaka"))$skipped
+  }
+  expect_match(check(""), "(relative tolerance 1e-06)", fixed = TRUE)
+  expect_match(check("1e-5"), "(relative tolerance 1e-05)", fixed = TRUE)
+  for (value in c("-1", "abc", "NA", "Inf")) {
+    expect_error(check(value), paste0("OPAL_REFERENCE_TOL must be a finite non-negative number, ",
+                                      "not \"", value, "\"."), fixed = TRUE)
+  }
+  # the scripts in dev/ and the child source these two helpers only
+  used <- unlist(lapply(c("helper-benchmark.R", "helper-reference.R"), function(file) {
+    all.names(parse(file.path(reference_helper_dir(), file), encoding = "UTF-8"))
+  }))
+  skips <- new.env(parent = globalenv())
+  sys.source(file.path(reference_helper_dir(), "helper-skip.R"), skips)
+  expect_identical(intersect(used, ls(skips)), character())
+})
+
+test_that("a tolerance for an unknown quantity is an error with the stored values too", {
+  skip_on_cran()
+  local_reference_env()
+  check <- function(tolerance) {
+    outcome(expect_matches_reference(current_opaka, model = "opaka", quantities = "all",
+                                     tolerance = tolerance))
+  }
+  expect_error(check(c(B_zero = 1e-3)),
+               "`tolerance` names quantities that are not compared: B_zero.", fixed = TRUE)
+  # an element of the report that is not stored is no mistake
+  expect_identical(check(c("report$R0" = 1e-3))$failures, character())
 })
 
 test_that("a comparison that cannot run says why", {
@@ -583,6 +628,49 @@ test_that("a child with another opal is an error", {
     "."), fixed = TRUE)
 })
 
+test_that("a child with a later commit of version 0.2.1 is an error", {
+  harness <- harness_copy()
+  harness$getNamespaceVersion <- function(ns) "0.2.1"
+  harness$getNamespaceInfo <- function(ns, which) file.path(library, "opal")
+  library <- fake_library()
+  expect_true(harness$reference_check_child(library))
+  for (sha in list(NULL, strrep("0", 40L))) {
+    library <- fake_library(sha = sha)
+    expect_error(harness$reference_check_child(library), paste0(
+      "The reference child loaded opal 0.2.1 without the v0.2.1 commit from ", library, "."),
+      fixed = TRUE)
+  }
+})
+
+test_that("the library is installed with this session's paths and without its profile", {
+  skip_on_cran()
+  # A stand-in that records the library paths of its installation, installed
+  # from a folder whose .Rprofile, like the checkout's, would change them.
+  source_dir <- file.path(withr::local_tempdir(), "standin")
+  dir.create(file.path(source_dir, "R"), recursive = TRUE)
+  writeLines(c("Package: standin", "Version: 0.0.1", "Title: Stand-in",
+               "Description: Stand-in.", "License: GPL-3", "Author: a",
+               "Maintainer: a <a@b.invalid>", "StagedInstall: no"),
+             file.path(source_dir, "DESCRIPTION"))
+  writeLines("export(paths)", file.path(source_dir, "NAMESPACE"))
+  writeLines("paths <- basename(.libPaths())", file.path(source_dir, "R", "paths.R"))
+  library <- withr::local_tempdir()
+  extra <- withr::local_tempdir()
+  project <- withr::local_tempdir()
+  writeLines("file.create('profile-was-read')", file.path(project, ".Rprofile"))
+  withr::local_dir(project)
+  withr::local_libpaths(extra, action = "prefix")
+  withr::local_envvar(R_LIBS = "as before", R_PROFILE_USER = NA)
+  reference_install_package(source_dir, library, quiet = TRUE)
+  expect_identical(Sys.getenv("R_LIBS"), "as before")
+  expect_false(file.exists("profile-was-read"))
+  paths <- getExportedValue(loadNamespace("standin", lib.loc = library), "paths")
+  withr::defer(unloadNamespace("standin"))
+  expect_true(basename(extra) %in% paths)
+  expect_error(reference_install_package(file.path(project, "none"), library, quiet = TRUE),
+               "R CMD INSTALL failed: ", fixed = TRUE)
+})
+
 # ---- from the specification tests --------------------------------------------
 
 test_that("each reported quantity, changed alone at one point, is caught (R50)", {
@@ -622,6 +710,19 @@ test_that("reference_read() takes every quantity from its own report element", {
                  as.numeric(expected[[sub("adreport_", "", name)]]),
                  tolerance = 1e-10, label = name)
   }
+})
+
+test_that("a quantity that neither report has is missing, not equal", {
+  obj <- list(env = list2env(list(last.par = 1, .reference_adreport = list(
+    fn = function(par) numeric(), env = list(ADreportIndex = function() list())))),
+    report = function(par) list(B0 = 1, unused = NULL))
+  values <- reference_read(obj)
+  expect_identical(values, list(B0 = 1, "report$B0" = 1, "report$unused" = NULL))
+  record <- toy_record()
+  record$points$start$values <- values
+  expect_identical(reference_compare(record, record, c("B0", "recruitment"))$note,
+                   c("", "missing in reference"))
+  expect_true(all(reference_compare(record, record, "all")$pass))
 })
 
 test_that("NA, NaN and infinities match in kind and position and hide nothing", {
@@ -674,6 +775,7 @@ test_that("the child's library is recognised where paths have backslashes", {
   harness$normalizePath <- function(path, ...) {
     gsub("/", "\\", base::normalizePath(path, mustWork = FALSE), fixed = TRUE)
   }
+  harness$reference_library_problem <- function(path) NULL
   harness$getNamespaceVersion <- function(ns) "0.2.1"
   harness$getNamespaceInfo <- function(ns, which) file.path(library, "opal")
   expect_true(harness$reference_check_child(library))
@@ -707,8 +809,10 @@ test_that("reference_run() refuses a child that loaded another opal", {
                "Maintainer: a <a@b.invalid>"), file.path(source_dir, "DESCRIPTION"))
   file.create(file.path(source_dir, "NAMESPACE"))
   library <- withr::local_tempdir()
-  utils::install.packages(source_dir, lib = library, repos = NULL, type = "source",
-                          quiet = TRUE)
+  # In a child: on Windows install.packages() skips a package that is attached.
+  benchmark_child_process(function(package, library) {
+    utils::install.packages(package, lib = library, repos = NULL, type = "source", quiet = TRUE)
+  }, list(source_dir, library))
   expect_error(reference_run(function() 1, library = library),
                "The reference child loaded opal 0.2.0 from .+, not 0.2.1 from ")
 })

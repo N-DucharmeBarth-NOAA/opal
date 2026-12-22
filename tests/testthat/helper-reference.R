@@ -60,6 +60,24 @@ reference_library <- function() {
   path
 }
 
+# Installs the source folder `package` in `library`, for
+# dev/install-reference-library.R. The child takes this session's library paths
+# and reads no profile: that of a checkout would start renv, which can install
+# itself and hide the installed dependencies. R_LIBS is set in this process
+# because system2(env = ) does not set variables on Windows.
+reference_install_package <- function(package, library, quiet = FALSE) {
+  old <- Sys.getenv("R_LIBS", unset = NA)
+  on.exit(if (is.na(old)) Sys.unsetenv("R_LIBS") else Sys.setenv(R_LIBS = old))
+  Sys.setenv(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  output <- if (quiet) FALSE else ""
+  status <- system2(file.path(R.home("bin"), "R"),
+                    c("--no-init-file", "CMD", "INSTALL", "--no-docs",
+                      paste0("--library=", shQuote(normalizePath(library))), shQuote(package)),
+                    stdout = output, stderr = output)
+  if (status != 0L) stop("R CMD INSTALL failed: ", package, call. = FALSE)
+  invisible(library)
+}
+
 # The folder of the helper files, which the child sources.
 reference_helper_dir <- function() {
   here <- normalizePath(getwd())
@@ -109,6 +127,11 @@ reference_check_child <- function(library) {
     stop("The reference child loaded opal ", version, " from ", path, ", not 0.2.1 from ",
          library, ".", call. = FALSE)
   }
+  # Later commits have the same version.
+  problem <- reference_library_problem(library)
+  if (!is.null(problem)) {
+    stop("The reference child loaded ", problem, " from ", library, ".", call. = FALSE)
+  }
   invisible(TRUE)
 }
 
@@ -148,6 +171,17 @@ reference_check_tolerance <- function(tolerance) {
     is.numeric(tolerance) && length(tolerance) > 0L && all(is.finite(tolerance)) &&
       all(tolerance >= 0) && (length(tolerance) == 1L || !is.null(names(tolerance))),
     "tolerance", "a non-negative number, or a vector named by quantity")
+}
+
+# The relative tolerance of the stored values, which another platform wrote.
+reference_stored_tolerance <- function() {
+  text <- Sys.getenv("OPAL_REFERENCE_TOL")
+  value <- if (nzchar(text)) suppressWarnings(as.numeric(text)) else 1e-6
+  if (!is.finite(value) || value < 0) {
+    stop("OPAL_REFERENCE_TOL must be a finite non-negative number, not \"", text, "\".",
+         call. = FALSE)
+  }
+  value
 }
 
 reference_is_record <- function(x) {
@@ -260,14 +294,15 @@ reference_record <- function(obj, points = reference_points(stats::setNames(obj$
 }
 
 # The reported quantities of the 0.2.0 engine at the last evaluated parameters,
-# then every element of the report as report$<name>.
+# then every element of the report as report$<name>. A quantity that the report
+# does not have is left out, so it is missing, not equal to another NULL.
 reference_read <- function(obj) {
   benchmark_check_arg(is.list(obj) && is.function(obj$report) && is.environment(obj$env),
                       "obj", "an RTMB object")
   last <- obj$env$last.par
   report <- obj$report(last)
   ad <- reference_adreport(obj, last)
-  c(list(
+  quantities <- list(
     spawning_biomass = report[["spawning_biomass_y"]],
     spawning_biomass_unfished = report[["spawning_biomass0_y"]],
     depletion_static = report[["static_depletion_y"]],
@@ -279,7 +314,8 @@ reference_read <- function(obj) {
     adreport_spawning_biomass = ad[["spawning_biomass_y"]],
     adreport_spawning_biomass_unfished = ad[["spawning_biomass0_y"]],
     adreport_depletion_static = ad[["static_depletion_y"]],
-    adreport_depletion_dynamic = ad[["dynamic_depletion_y"]]),
+    adreport_depletion_dynamic = ad[["dynamic_depletion_y"]])
+  c(quantities[!vapply(quantities, is.null, logical(1))],
     stats::setNames(report, paste0("report$", names(report))))
 }
 
@@ -441,8 +477,9 @@ reference_compare <- function(current, reference, quantities = reference_quantit
       tolerance[["objective"]] <- 0
     }
     do.call(rbind, lapply(quantities, function(quantity) {
-      missing <- c("reference", "current")[c(is.null(b$values[[quantity]]),
-                                             is.null(a$values[[quantity]]))]
+      # By name: an element that is NULL in both records is equal.
+      missing <- c("reference", "current")[c(!quantity %in% names(b$values),
+                                             !quantity %in% names(a$values))]
       result <- if (length(missing)) {
         data.frame(n = NA_integer_, n_different = NA_integer_, max_abs = NA_real_,
                    max_rel = NA_real_, pass = FALSE, note = paste("missing in", missing[1L]),
@@ -558,8 +595,15 @@ expect_matches_reference <- function(current, model = NULL, inputs = NULL, point
                                  "Rscript dev/update-reference-values.R."), what))
     return(invisible(NULL))
   }
-  requested <- if (all_quantities) union(available, names(tolerance)) else quantities
-  limits <- pmax(reference_tolerances(tolerance, requested), reference_tolerance())
+  stored_tolerance <- reference_stored_tolerance()
+  requested <- quantities
+  if (all_quantities) {
+    # Only `current` has the names of the rest of the report.
+    if (is.function(current)) current <- current()
+    benchmark_check_arg(reference_is_record(current), "current", "a record")
+    requested <- union(available, names(current$points[[1L]]$values))
+  }
+  limits <- pmax(reference_tolerances(tolerance, requested), stored_tolerance)
   expect_record(stored, compared, limits[compared])
   left <- if (all_quantities) "the rest of the report" else
     paste(setdiff(quantities, compared), collapse = ", ")
