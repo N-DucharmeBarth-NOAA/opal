@@ -75,8 +75,10 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.3.
+#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.
 opal_catchability(assessment)
+#> Warning: The model implementation checksum differs from the saved object.
+#> Warning: The model implementation checksum differs from the saved object.
 #>   index fishery rows log_q_centred   centre            q
 #> 1     1       1   75   0.001766851 7.943353 0.0003556419
 #> 2     2       3    7  -0.004257279 6.905264 0.0009982361

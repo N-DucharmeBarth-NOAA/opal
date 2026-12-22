@@ -118,7 +118,11 @@ or fix it (map it to `NA`, or
 Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example `log_cpue_q` for an index with
 `lambdas$cpue = 0`), and list those cases in
-`metrics$lambda_identifiability`; this does not fail the check.
+`metrics$lambda_identifiability`; this does not fail the check. A fit
+check also says (a message of class `opal_init_bias_adj_default`) when
+initial deviations are estimated and the data have no `init_bias_adj_a`,
+which then is 0: about right for a penalised fit, but random-effect and
+MCMC fits need 1. The result is unchanged.
 
 The biology check also warns about negative observed catch (such as
 MFCL's `-1` code) in `metrics$biology$warnings`, with the cells in
@@ -163,8 +167,10 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.3.
+#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.
 assessment <- opal_check(assessment, scope = "fit")
+#> Warning: The model implementation checksum differs from the saved object.
+#> Warning: The model implementation checksum differs from the saved object.
 #> All parameters are estimable
 assessment$validation$fit$metrics
 #> $convergence

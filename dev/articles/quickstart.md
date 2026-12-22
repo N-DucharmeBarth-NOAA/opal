@@ -159,7 +159,7 @@ fit$validation$fit
 #> 
 #> $identity
 #> $identity$target
-#> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
+#> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
 #> [1] "b77459af55613d533bb83e3e6b1a97d6"
@@ -186,10 +186,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-22 20:47:20 UTC"
+#> [1] "2026-12-22 22:37:35 UTC"
 #> 
 #> $payload_id
-#> [1] "9a7b7103b59609a73e9f1700552f613b"
+#> [1] "713e453388fd71fb2275ff56d6272ade"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]

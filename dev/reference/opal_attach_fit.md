@@ -98,7 +98,9 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.3.
+#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.
 # Reattach the already verified optimum; no optimisation is performed.
 assessment <- opal_attach_fit(assessment, assessment$fit$opt, check = FALSE)
+#> Warning: The model implementation checksum differs from the saved object.
+#> Warning: The model implementation checksum differs from the saved object.
 ```

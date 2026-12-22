@@ -112,6 +112,33 @@ order, is an error of class <code>opal_bounds_layout</code>, raised when the obj
 built.</p>
     </div>
     <div class="section level2">
+    <h2 id="simulation">Simulation<a class="anchor" aria-label="anchor" href="#simulation"></a></h2>
+
+
+<p><code>opal_rtmb(x)$simulate()</code> simulates the observations. Recruitment and
+initial deviations that are random effects are drawn first, from a normal
+distribution with mean 0 and SD <code>sigma_r</code>, and the observations use the
+drawn values; deviations fixed by the map keep their values. Fixed-effect
+deviations are not drawn. The same holds for <code><a href="rebuild_opal_object.html">rebuild_opal_object()</a></code>.</p>
+<p>The bias adjustment is the model's: with <code>bias_adj_y</code> or <code>init_bias_adj_a</code>
+at <code>b</code> below 1 (an absent <code>init_bias_adj_a</code> is 0), mean recruitment in the
+simulations is above the stock-recruitment curve, and the mean initial
+numbers are above their equilibrium, by a factor
+<code>exp((1 - b) * sigma_r^2 / 2)</code>: 1.20 for <code>b</code> = 0 and <code>sigma_r</code> = 0.6.</p>
+<p>Limits:</p><ul><li><p>Lambdas are not applied. With <code>lambdas$rec</code> other than 1 the objective
+implies an SD of <code>sigma_r / sqrt(lambda)</code> for <code>rdev_y</code>, but the draws use
+<code>sigma_r</code>: at a lambda of 0.25, half the implied SD. The same goes for
+<code>lambdas$init_rec</code> and <code>init_rdev_a</code>, and the observations are drawn from
+their likelihoods without the <code>cpue</code>, <code>lf</code> and <code>wf</code> lambdas. Penalties
+(<code>lp_penalty</code>) do not affect the draws either.</p></li>
+<li><p>A prior in <code>data$priors</code> on a random deviation block makes <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>
+fail.</p></li>
+<li><p>Random deviations that share a map level are drawn separately, not as one
+value.</p></li>
+<li><p>A model built directly with <code>RTMB::MakeADFun()</code> does not know which
+deviations the map fixes, so its <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> redraws those too.</p></li>
+</ul></div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="opal_clear_cache.html">opal_clear_cache()</a></code> for the cache of runtimes.</p>
 <p>Other assessment workflow:
