@@ -112,6 +112,13 @@ indices into <code>catch_obs_ysf</code>. <code>max_relative_catch_error</code> c
 finite non-negative cells with the prediction, and the negative cells (of
 either kind) with 0, the catch the model removes there; it is <code>Inf</code>
 only when no cell can be compared.</p>
+<p>When the objective or gradient at the start of a fixed-effects model is
+not finite (a random-effect start that fails still stops with its own
+explanation), the result has
+<code>passes = FALSE</code>, the check <code>start_finite</code> failing and <code>start</code>, a
+character vector that says why (the lines that the error of <code><a href="opal_fit.html">opal_fit()</a></code>
+carries: the terms that are not finite, the first step whose fleets'
+catches together exceed the vulnerable biomass, and the <code>B0</code> start).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

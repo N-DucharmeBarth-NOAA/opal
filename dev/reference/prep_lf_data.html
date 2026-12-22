@@ -157,7 +157,9 @@ feature.</p></dd>
 <dt id="arg-lf-addtocomp">lf_addtocomp<a class="anchor" aria-label="anchor" href="#arg-lf-addtocomp"></a></dt>
 <dd><p>small non-negative numeric constant added to observed
 composition proportions after tail compression and before renormalisation.
-This robustifies zero bins. Default <code>1e-08</code>.</p></dd>
+This robustifies zero bins. The likelihood adds its own constant to the
+predicted catch in number units (see <code><a href="get_length_like.html">get_length_like()</a></code>, #352).
+Default <code>1e-08</code>.</p></dd>
 
 
 <dt id="arg-lf-upper-edge">lf_upper_edge<a class="anchor" aria-label="anchor" href="#arg-lf-upper-edge"></a></dt>

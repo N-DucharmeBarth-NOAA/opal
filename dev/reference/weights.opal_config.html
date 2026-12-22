@@ -148,7 +148,11 @@ at most 1 + theta). The linear form (SS3 <code>CompError 1</code>) is reserved a
 
 
 <dt id="arg-add-to-comp">add_to_comp<a class="anchor" aria-label="anchor" href="#arg-add-to-comp"></a></dt>
-<dd><p>Compositions: constant added to proportions, <code>&gt;= 0</code>.</p></dd>
+<dd><p>Compositions: constant added to proportions, <code>&gt;= 0</code>. On
+this engine the predicted side adds it to the predicted catch in the
+model's number unit (<code>count_units</code>) before normalising, not to proportions,
+so its effect depends on that unit; the correction is planned for stage 1b
+(#352).</p></dd>
 
 
 <dt id="arg-min-size-max-size">min_size, max_size<a class="anchor" aria-label="anchor" href="#arg-min-size-max-size"></a></dt>

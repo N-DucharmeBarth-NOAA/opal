@@ -167,8 +167,12 @@ from prep_wf_data().</p></dd>
 
 
 <dt id="arg-wf-addtocomp">wf_addtocomp<a class="anchor" aria-label="anchor" href="#arg-wf-addtocomp"></a></dt>
-<dd><p>small non-negative numeric constant added to predicted
-proportions before normalisation to robustify zero bins. Default <code>1e-08</code>.</p></dd>
+<dd><p>small non-negative numeric constant added to the
+predicted catch in number units (not to proportions) before the
+prediction is normalised, to robustify zero bins. Its effect therefore
+depends on the model's number unit (<code>count_units</code>: individuals in 0.2.0 models, thousands from
+<code><a href="opal_setup.html">opal_setup()</a></code>); the correction is planned for stage 1b (#352).
+Default <code>1e-08</code>.</p></dd>
 
 
 <dt id="arg-wf-n-int-fi">wf_n_int_fi<a class="anchor" aria-label="anchor" href="#arg-wf-n-int-fi"></a></dt>

@@ -45,9 +45,12 @@ converts it to the engine's slots (CONFIG-SPEC section 5.12a). Choose a
 slot with `slot =` in
 [`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
 and
-[`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md).
-A log-transformed parameter takes a `"lognormal"` prior on its value (a
-normal prior on the estimation scale).
+[`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md);
+choose rows indexed by step (the deviations of a quantity,
+`recruitment_bias_adjustment`) by model year with `years =` and
+`step_in_year =` there (`index` is the model step). A log-transformed
+parameter takes a `"lognormal"` prior on its value (a normal prior on
+the estimation scale).
 
 **Defaults.**
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)

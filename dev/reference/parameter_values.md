@@ -25,7 +25,9 @@ parameter_values(
   index = NULL,
   quantity = NULL,
   group = NULL,
-  slot = NULL
+  slot = NULL,
+  years = NULL,
+  step_in_year = NULL
 )
 ```
 
@@ -65,7 +67,9 @@ parameter_values(
 
 - index:
 
-  Elements (column `index`); `NULL` matches any.
+  Elements (column `index`); `NULL` matches any. For a step-indexed
+  parameter (a quantity's deviations and `recruitment_bias_adjustment`)
+  `index` is the **model step** (`cfg$calendar$step`), not a year.
 
 - quantity:
 
@@ -85,6 +89,19 @@ parameter_values(
   matched version. The values are in the slot's natural unit (a length
   in `length_units`, an age in years, a width, a shape or a
   probability); see `dev/CONFIG-SPEC.md` section 5.12a.
+
+- years, step_in_year:
+
+  For step-indexed parameters, instead of `index`: the model years
+  (`cfg$calendar$year`) of the rows and, with `dt < 1`, the step within
+  the year (`cfg$calendar$step_in_year`, `1` to `1 / dt`); `years` alone
+  matches every step of the year. A year or step outside the model, a
+  parameter that is not step-indexed, a deviation map other than
+  `"per_step"` (see
+  [`recruitment()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/recruitment.md)),
+  and `index` given with either are errors. Values given for the matched
+  rows (`init`, `lower`, ...) are in table order, as with `index`, not
+  paired with `years`.
 
 ## Value
 
@@ -129,6 +146,8 @@ cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 #> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5)
 cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
+# Step-indexed rows by model year (`index` is the model step):
+cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 #>      parameter       version index init lower upper estimate
 #> 1 catchability longline_cpue     1  0.5  0.01     5     TRUE

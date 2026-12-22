@@ -99,7 +99,9 @@ length in <code>length_units</code> or an age in years for <code>l50</code>, <co
 widths, a proportion for <code>plateau_fraction</code>, <code>start</code> and <code>end</code>, a shape),
 independent of the length grid; <code><a href="opal_setup.html">opal_setup()</a></code> converts it to the engine's
 slots (CONFIG-SPEC section 5.12a). Choose a slot with <code>slot =</code> in
-<code><a href="parameter_values.html">parameter_values()</a></code> and <code><a href="priors.html">priors()</a></code>.
+<code><a href="parameter_values.html">parameter_values()</a></code> and <code><a href="priors.html">priors()</a></code>; choose rows indexed by step (the
+deviations of a quantity, <code>recruitment_bias_adjustment</code>) by model year with
+<code>years =</code> and <code>step_in_year =</code> there (<code>index</code> is the model step).
 A log-transformed parameter takes a <code>"lognormal"</code> prior on its value
 (a normal prior on the estimation scale).</p>
 <p><strong>Defaults.</strong> <code><a href="opal_config.html">opal_config()</a></code> writes, from the data:</p><ul><li><p>for each index series, <code>catchability</code> (estimated, with the index name

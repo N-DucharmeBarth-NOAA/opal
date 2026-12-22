@@ -90,7 +90,11 @@ weights(
 
 - add_to_comp:
 
-  Compositions: constant added to proportions, `>= 0`.
+  Compositions: constant added to proportions, `>= 0`. On this engine
+  the predicted side adds it to the predicted catch in the model's
+  number unit (`count_units`) before normalising, not to proportions, so
+  its effect depends on that unit; the correction is planned for stage
+  1b (#352).
 
 - min_size, max_size:
 

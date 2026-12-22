@@ -118,8 +118,9 @@ slope of its conversion: <code>s</code> for a location, <code>exp(p) s</code> fo
 offset, <code>exp(p)</code> for a shape, <code>expit(p) (1 - expit(p))</code> for a probability,
 and half the estimate for a double normal width (<code>s sqrt(log 2 exp(p))</code>);
 <code>s</code> is the standard deviation of the grid (CONFIG-SPEC 5.12a).
-An estimated width the grid cannot inform is reported with the message
-<code>setup_selectivity_implausible_width</code>.</p>
+An estimated width the grid cannot inform is reported once, by
+<code><a href="opal_setup.html">opal_setup()</a></code> (message <code>setup_selectivity_implausible_width</code>); this
+function does not repeat it.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

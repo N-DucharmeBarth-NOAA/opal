@@ -62,6 +62,15 @@ the prediction, and the negative cells (of either kind) with 0, the
 catch the model removes there; it is `Inf` only when no cell can be
 compared.
 
+When the objective or gradient at the start of a fixed-effects model is
+not finite (a random-effect start that fails still stops with its own
+explanation), the result has `passes = FALSE`, the check `start_finite`
+failing and `start`, a character vector that says why (the lines that
+the error of
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+carries: the terms that are not finite, the first step whose fleets'
+catches together exceed the vulnerable biomass, and the `B0` start).
+
 ## See also
 
 Other assessment diagnostics:

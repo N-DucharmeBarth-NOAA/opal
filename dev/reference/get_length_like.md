@@ -109,8 +109,13 @@ get_length_like(
 
 - lf_addtocomp:
 
-  small non-negative numeric constant added to predicted proportions
-  before normalisation to robustify zero bins. Default `1e-08`.
+  small non-negative numeric constant added to the predicted catch in
+  number units (not to proportions) before the prediction is normalised,
+  to robustify zero bins. Its effect therefore depends on the model's
+  number unit (`count_units`: individuals in 0.2.0 models, thousands
+  from
+  [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md));
+  the correction is planned for stage 1b (#352). Default `1e-08`.
 
 - lf_n_int_fi:
 

@@ -78,7 +78,9 @@ scalar terms), <code>group</code> (the partition group whose data the row covers
 compositions <code>"multinomial"</code>, <code>"dirichlet"</code> or
 <code>"dirichlet_multinomial"</code>), and for compositions: <code>var_adjust</code> and <code>n_cap</code>
 (the effective sample size is <code>min(n, n_cap) / var_adjust</code>), <code>add_to_comp</code>
-(a small constant added to proportions), <code>min_size</code> and <code>max_size</code> (the
+(a small constant added to proportions; on the predicted side of this engine
+it is added to the predicted catch in <code>count_units</code> before normalising, so
+its effect depends on that unit, #352, planned for stage 1b), <code>min_size</code> and <code>max_size</code> (the
 lower edges of the first and last model bins kept; observed counts outside
 them are pooled into those end bins), <code>tails</code> (the predicted proportions
 outside them: <code>"accumulate"</code> adds them to the end bins, <code>"truncate"</code> drops

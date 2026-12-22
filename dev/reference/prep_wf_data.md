@@ -82,7 +82,10 @@ prep_wf_data(
 
   small non-negative numeric constant added to observed composition
   proportions after tail compression and before renormalisation. This
-  robustifies zero bins. Default `1e-08`.
+  robustifies zero bins. The likelihood adds its own constant to the
+  predicted catch in number units (see
+  [`get_weight_like()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_weight_like.md),
+  \#352). Default `1e-08`.
 
 - wf_upper_edge:
 

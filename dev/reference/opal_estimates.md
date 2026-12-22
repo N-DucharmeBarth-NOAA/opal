@@ -66,7 +66,10 @@ or offset, `exp(p)` for a shape, `expit(p) (1 - expit(p))` for a
 probability, and half the estimate for a double normal width
 (`s sqrt(log 2 exp(p))`); `s` is the standard deviation of the grid
 (CONFIG-SPEC 5.12a). An estimated width the grid cannot inform is
-reported with the message `setup_selectivity_implausible_width`.
+reported once, by
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+(message `setup_selectivity_implausible_width`); this function does not
+repeat it.
 
 ## See also
 
