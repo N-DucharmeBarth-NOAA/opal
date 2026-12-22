@@ -1263,6 +1263,12 @@ natural unit of the slot (table below), as for every other family, and
 `index` (the slot number); no column is added. Slot names live in the form
 registry (`R/opal-forms.R`) and are looked up, never stored.
 
+**Names for age bases (decided for #348, not in this version).** For
+`selectivity_age`, summaries, fit outputs and input will use `a50` and
+`a95_minus_a50`. The names `l50` and `l95_minus_l50` stay accepted as input.
+In this version `summary()` of a configuration shows `A50` and
+`A95_minus_A50`, while input and fit outputs use the `l50` names.
+
 #### Conversion
 
 Let `x` be the grid the engine receives for the version: model length bin
@@ -2378,6 +2384,30 @@ check of this phase could not run ({error}); fix the problems above
 first."). The fuzz test (`tests/testthat/test-opal-setup-fuzz.R`) treats
 such a problem as a finding.
 
+### Conditions of fitting, checking and plotting
+
+These ids are raised after setup or outside it. The class is `opal_<id>`. All
+but the two `*_at_bounds` warnings also carry `opal_condition`. Other
+warnings and errors of these functions have no id.
+
+| Id | Kind | Raised when |
+|---|---|---|
+| `attach_eval_error` | E | `opal_fit()` or `opal_attach_fit()`: at `opt$par` the model does not reproduce `opt$objective`, or, with random effects, its objective is not finite |
+| `fit_attach_retry` | M | `opal_fit()` with random effects: the final attach from the configured random effects failed and is retried from the fitted ones |
+| `converged_at_bounds` | W | `opal_check(scope = "fit")`, also as run by a fit: parameters are at their bounds (#288) |
+| `posterior_at_bounds` | W | `opal_mcmc()`: parameters are at their bounds at the fitted point, so their posterior is truncated (#288) |
+| `catchability_argument` | E | `opal_catchability()`: `x` is not a fitted `opal_obj` |
+| `catchability_no_index` | E | `opal_catchability()`: the model has no index rows |
+| `plot_model_mix` | E | plots of a list of models: configured models and 0.2.0 models are mixed |
+| `plot_no_cpue` | E | `plot_cpue()`: a model has no index observations used in the likelihood |
+| `plot_dt_mismatch` | E | `plot_cpue()`: the models have different step lengths |
+| `plot_series_mapped` | M | `plot_cpue()`: one model's series that split the year are drawn as another model's series |
+| `plot_unknown_argument` | E | `plot()` of `opal_data`: an argument other than `type` and `fleets` |
+| `plot_type` | E | `plot()` of `opal_data`: an unknown `type` |
+| `plot_fleets` | E | `plot()` of `opal_data`: `fleets` is not a set of fleet names |
+| `plot_unknown_fleet` | E | `plot()` of `opal_data`: a fleet that is not in the fleets table |
+| `plot_no_data` | M | `plot()` of `opal_data`: there is nothing to plot for the type |
+
 ### 9.1 `opal_data()` and `opal_units()`
 
 Texts as implemented (#238, #255). `rows {rows} have` reads "row 2 has"
@@ -2700,11 +2730,36 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
    or logit selectivity slots are multiplicative or on the estimation scale
    (the lean: on the estimation scale, 0 = none, as section 5.9 says for
    groups within a version).
-9. **Double normal joiners are not unit-invariant** (found by the #337 review:
-   a curve difference of 2e-3 between a grid in steps and in years, because
-   the joiners `20 / (1 + abs(t))` carry the unit). Not changed here (invariant
-   5); routed to the stage 1b engine, which can make the joiners
-   dimensionless.
+9. **Double normal joiners depend on the step length** (found by the #337
+   review). The joiners `20 / (1 + abs(t))` carry the unit of `t`, so an
+   age-based curve differs slightly between ages in quarters and ages in
+   years (up to 0.0016). Length-based curves are not affected in practice.
+   The joiners stay as they are until stage 5 looks at them again
+   (DESIGN.md §9).
+
+### Decided changes for the new engine
+
+These are decided and are not in this version. The issue named makes each
+change. "Default" and "legacy" are the presets.
+
+- Dirichlet-multinomial, default preset: fitted to unrounded data, with
+  `add_to_comp` added to the predicted proportions only. This differs from
+  Stock Synthesis, which adds `addtocomp` to the data too. The legacy preset
+  keeps the rounding (#300).
+- A value shared by several elements has one prior under the default preset;
+  the legacy preset keeps one per element (#300).
+- The default prior on the uncentred q under the default preset is lognormal
+  with SD 5, not 1.5, tested on real models before it is final (#302).
+- The harvest-rate cap limits the largest harvest rate at age, summed over
+  fleets, with one factor per removal event. Under the default preset the
+  catch penalty reads the same quantity. The penalty scale is open (#351).
+- The recruitment deviation map (per step or per year) moves from stage 7
+  (the stage `stage_recruitment` names) to stage 1b. The bias adjustment
+  follows the estimation mode: 1 for deviations that are random effects or
+  sampled (#361).
+- A composition sample in a step where its fleet has no catch is compared,
+  under the default preset, with the numbers at age times the fleet's
+  selectivity. The legacy preset keeps the flat composition (#300).
 
 ## 11. Issues implementing this specification
 
@@ -2740,5 +2795,5 @@ engine. Evidence in the sandbox reports
 | Biology versions | Exact per distinct fraction; interpolation when many (section 4.5); interpolate once per (fleet, fraction), not per pulse |
 | Continuous F | Baranov in log F, 3 coupled Newton steps from Pope's start, atomic products in the Newton Jacobian; smooth cap on each iterate (`x <- c - log(1 + exp(10 (c - x)))/10`, `c = log(f_cap)`) plus a lognormal catch penalty (`catch_penalty_cv`); catch weights per section 4.6 |
 | Pope | Cost proportional to pulses; does not converge to Baranov as pulses grow |
-| sdreport | Cost ~0.06 s per ADREPORTed value; keep the default set small, per-partition opt-in; full history from draws in plain R |
-| MCMC | Bound or put priors on logistic slopes; estimated F is a different model, not a solver option |
+| sdreport | A fixed re-tape of 10 to 17 s plus about 2 ms per ADREPORTed value on IO yellowfin; keep the default set small, per-partition opt-in; full history from draws in plain R |
+| MCMC | No optimiser bounds, and a proper prior on every sampled parameter (#365; the default prior for logistic slopes is open, DESIGN section 11); estimated F is a different model, not a solver option |
