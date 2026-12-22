@@ -1,10 +1,11 @@
 # 'Opakapaka Stock Assessment Parameters
 
 A list of parameter values for the opakapaka stock assessment model,
-extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
-opal conventions. Contains growth parameters, recruitment deviations,
-selectivity curves, and other model parameters suitable as starting
-values for RTMB optimization.
+extracted from a fitted Stock Synthesis 3 (SS3) model. The growth
+parameters are converted to opal's parameterization; the selectivity
+parameters are SS3's. Contains growth parameters, recruitment
+deviations, selectivity curves, and other model parameters. They are not
+opal starting values as they are; see the note.
 
 ## Usage
 
@@ -15,7 +16,8 @@ opaka_parameters
 ## Format
 
 A list with 14 named elements containing parameters extracted from SS3
-model optimization and converted to opal conventions.
+model optimization, with the growth parameters converted to opal's
+parameterization.
 
 ## Source
 
@@ -31,7 +33,7 @@ Schnute parameterization with A1 = 1, A2 = n_age.
 
 - log_B0:
 
-  Log initial recruitment/biomass (SS3's LN(R0)): 5.656
+  Log initial recruitment/biomass (SS3's LN(R0)), as estimated by SS3
 
 - log_h:
 
@@ -45,8 +47,8 @@ Schnute parameterization with A1 = 1, A2 = n_age.
 
 - log_cpue_q:
 
-  CPUE catchability coefficients (log-scale). Vector of length 2: -3.773
-  (Comm fleet), -6.253 (ResFish survey).
+  CPUE catchability coefficients (log-scale). Vector of length 2 (Comm
+  fleet, ResFish survey), as estimated by SS3.
 
 - cpue_creep:
 
@@ -54,11 +56,12 @@ Schnute parameterization with A1 = 1, A2 = n_age.
 
 - log_cpue_tau:
 
-  CPUE observation error (log-scale): -Inf (disabled)
+  Extra CPUE standard deviation, combined in quadrature with the
+  standard errors of the data (log-scale): -Inf (none)
 
 - log_cpue_omega:
 
-  CPUE process error (log-scale): 0
+  CPUE hyperstability exponent (log-scale): 0 (an exponent of 1)
 
 **Recruitment deviations:**
 
@@ -73,14 +76,16 @@ Schnute parameterization with A1 = 1, A2 = n_age.
 
   Selectivity parameters matrix (3 fisheries x 6 columns).
 
-  - Fleet 1 (Comm): Logistic. Cols 1-2 = inflection (36.1 cm), 95\\
+  - Fleet 1 (Comm): Logistic. Cols 1-2 = inflection (about 36 cm), 95\\
 
   - Fleet 2 (Non_comm): Logistic (fixed). Cols 1-2 = inflection (40 cm),
     95\\
 
   - Fleet 3 (ResFish): Double-normal (SS3 pattern 24). Cols 1-6 = peak
-    (20.5), top_logit (-1.06), ascend_se (-0.34), descend_se (4.11),
-    start_logit (-999), end_logit (-1.40).
+    (about 21 cm), top_logit, ascend_se, descend_se, start_logit (-999,
+    an SS3 code; see
+    [`convert_ss3_selex_to_rtmb()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/convert_ss3_selex_to_rtmb.md)),
+    end_logit.
 
 **Growth parameters (Schnute parameterization, log-scale):**
 
@@ -107,8 +112,24 @@ Schnute parameterization with A1 = 1, A2 = n_age.
   Log of CV at old ages: log(0.085) = -2.465. Equal to log_CV1, giving
   constant CV across all lengths.
 
+## Note
+
+These are raw inputs:
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
+does not build a model from them as they are.
+[`opaka_quickstart_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_quickstart_inputs.md)
+makes the starting values from them: it converts `par_sel` from SS3's
+natural values to opal's selectivity parameters, starts `log_B0` at 9
+(the value here is SS3's log R0), sets `log_cpue_tau` to `log(0.1)`,
+repeats `cpue_creep` and `log_cpue_omega` for the two indices, uses the
+first recruitment deviation for the initial age structure
+(`init_rdev_a`), moves the other deviations one year earlier (the last
+is 0), and adds `log_lf_tau` and `log_init_F_f`.
+
 ## See also
 
+[`opaka_quickstart_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_quickstart_inputs.md)
+for the starting values made from these parameters,
 [opaka_data](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_data.md)
 for the corresponding data object,
 [opaka_lf](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_lf.md)

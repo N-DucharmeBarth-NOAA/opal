@@ -49,7 +49,7 @@ optimization.
 
 - log_cpue_omega:
 
-  CPUE process error (log-scale): 0
+  CPUE hyperstability exponent (log-scale): 0 (an exponent of 1)
 
 **Recruitment deviations:**
 
@@ -74,7 +74,7 @@ optimization.
 
 - log_L2:
 
-  Log of asymptotic length (von Bertalanffy): 5.03333
+  Log of length at age 40, `A2` (von Bertalanffy): 5.03333
 
 - log_k:
 
@@ -88,10 +88,21 @@ optimization.
 
   Log of CV at old ages: -2.230151
 
+## Note
+
+Use these as starting values for the raw inputs in
+[wcpo_bet_data](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/wcpo_bet_data.md),
+not as a fitted model
+([opal_baseline_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_baseline_parameters.md)
+holds one's estimates). The objective is not finite at `log_B0 = 12`,
+because the catches exceed the biomass: set a larger start, for example
+`log_B0 = 15`, before building or fitting. See
+[`get_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_data.md).
+
 ## See also
 
 [wcpo_bet_data](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/wcpo_bet_data.md)
-for the corresponding data object used in model fitting.
+for the corresponding data object.
 
 ## Examples
 
@@ -101,7 +112,7 @@ if (FALSE) { # \dontrun{
   str(wcpo_bet_parameters)
   # Access growth parameters
   exp(wcpo_bet_parameters$log_L1)  # L1 on real scale
-  exp(wcpo_bet_parameters$log_L2)  # Linf on real scale
+  exp(wcpo_bet_parameters$log_L2)  # L2 on real scale
   exp(wcpo_bet_parameters$log_k)   # k on real scale
 } # }
 ```

@@ -97,7 +97,8 @@ model optimization.</p>
 <dd><p>CPUE log-standard deviation (log-scale): -Inf</p></dd>
 
 <dt>log_cpue_omega</dt>
-<dd><p>CPUE process error (log-scale): 0</p></dd>
+<dd><p>CPUE hyperstability exponent (log-scale): 0 (an
+exponent of 1)</p></dd>
 
 
 </dl><p><strong>Recruitment deviations:</strong></p><dl><dt>rdev_y</dt>
@@ -115,7 +116,7 @@ parameters for double-normal curves).</p></dd>
 <dd><p>Log of length at age 1 (von Bertalanffy): 3.431379</p></dd>
 
 <dt>log_L2</dt>
-<dd><p>Log of asymptotic length (von Bertalanffy): 5.03333</p></dd>
+<dd><p>Log of length at age 40, <code>A2</code> (von Bertalanffy): 5.03333</p></dd>
 
 <dt>log_k</dt>
 <dd><p>Log of growth rate parameter (von Bertalanffy): -2.32024</p></dd>
@@ -131,8 +132,16 @@ parameters for double-normal curves).</p></dd>
 
     </div>
     <div class="section level2">
+    <h2 id="note">Note<a class="anchor" aria-label="anchor" href="#note"></a></h2>
+    <p>Use these as starting values for the raw inputs in <a href="wcpo_bet_data.html">wcpo_bet_data</a>, not
+as a fitted model (<a href="opal_baseline_parameters.html">opal_baseline_parameters</a> holds one's estimates).
+The objective is not finite at <code>log_B0 = 12</code>, because the catches exceed the
+biomass: set a larger start, for example <code>log_B0 = 15</code>, before building or
+fitting. See <code><a href="get_data.html">get_data()</a></code>.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><a href="wcpo_bet_data.html">wcpo_bet_data</a> for the corresponding data object used in model fitting.</p></div>
+    <div class="dont-index"><p><a href="wcpo_bet_data.html">wcpo_bet_data</a> for the corresponding data object.</p></div>
     </div>
 
     <div class="section level2">
@@ -142,7 +151,7 @@ parameters for double-normal curves).</p></dd>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">wcpo_bet_parameters</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="co"># Access growth parameters</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">wcpo_bet_parameters</span><span class="op">$</span><span class="va">log_L1</span><span class="op">)</span>  <span class="co"># L1 on real scale</span></span></span>
-<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">wcpo_bet_parameters</span><span class="op">$</span><span class="va">log_L2</span><span class="op">)</span>  <span class="co"># Linf on real scale</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">wcpo_bet_parameters</span><span class="op">$</span><span class="va">log_L2</span><span class="op">)</span>  <span class="co"># L2 on real scale</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="va">wcpo_bet_parameters</span><span class="op">$</span><span class="va">log_k</span><span class="op">)</span>   <span class="co"># k on real scale</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>

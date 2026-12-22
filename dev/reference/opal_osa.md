@@ -35,6 +35,14 @@ opal_osa(x, seed = 123L, conf = 0.95, name = "osa")
 An updated object.
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md)
 returns its residual table, dataset summaries, and calculation settings.
+In the residual table, `include` is `TRUE` where the row (an index
+observation or one composition bin) has a residual, which is then
+finite, and `reason` is empty there; elsewhere `include` is `FALSE`,
+`residual` is `NA` and `reason` says why. Filter on `include` to count
+or plot residuals; use `reason` to tell the exclusions apart. OSA
+results stored before opal 0.2.4 keep the old `include`, which was also
+`TRUE` for some rows without a residual, until `opal_osa()` is run
+again.
 
 ## Details
 
@@ -54,7 +62,12 @@ tails (`minbin`/`maxbin`) extend to the ends of the native grid. The
 final composition bin is constrained and omitted from residual
 calculations. Removed fisheries, zero lambdas, zero sample sizes,
 exhausted counts, and numerical failures remain in the table with
-explicit exclusion reasons. For fixed-effect fits, multinomial counts
+`include = FALSE` and the `reason`: `"lambda = 0"`,
+`"excluded by likelihood"` (a removed fishery or a zero sample size),
+`"exhausted counts"` (no counts left in this and the higher bins),
+`"constrained final bin"` or `"non-finite residual"` (a numerical
+failure). The summary counts them all in `excluded`, and the numerical
+failures also in `failures`. For fixed-effect fits, multinomial counts
 are rounded to the nearest integer using `floor(count + 0.5)` for the
 sequential binomial PIT. A message is emitted once per call if
 fractional counts in an included LF or WF row are rounded. This
@@ -77,6 +90,7 @@ not observations.
 ## See also
 
 Other assessment diagnostics:
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md),
 [`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md),
 [`plot_composition()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_composition.md),
 [`plot_osa_residuals()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_osa_residuals.md),

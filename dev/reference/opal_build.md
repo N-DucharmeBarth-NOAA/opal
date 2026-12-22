@@ -47,6 +47,10 @@ state. The runtime is transient; save the assessment with
 not the RTMB object. `opal_build()` checks an object's start once per
 session.
 
+A stored, unbuilt object whose data have no length grid gets it when it
+is built, or is an error of class `opal_data_length_grid`, as in
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
+
 `opal_build()` also rejects observed catch that is NA, NaN or infinite
 (a stored object from an earlier version can hold `-Inf`, which the
 model treats as no catch for the whole fleet) with an error of class
@@ -116,6 +120,7 @@ for the cache of runtimes.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md),
 [`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md),

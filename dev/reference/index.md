@@ -15,6 +15,8 @@ Create, fit, sample, inspect, and save one portable assessment.
   : Jittered starting values for an Opal fit
 - [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
   : Fit an Opal assessment from several starting points
+- [`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md)
+  : Refit a penalised model with the Methot-Taylor bias adjustment
 - [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.md)
   : Build a phased-estimation setting from parameter names
 - [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
@@ -61,6 +63,8 @@ Create, fit, sample, inspect, and save one portable assessment.
 
 - [`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md)
   : Diagnose biological feasibility of an Opal model
+- [`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md)
+  : Methot-Taylor bias adjustment of a penalised fit
 - [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_osa.md)
   : Calculate one-step-ahead observation residuals
 - [`plot_osa_sdnr()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_osa_sdnr.md)

@@ -127,6 +127,7 @@ own lines.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md),
 [`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
@@ -169,13 +170,13 @@ result
 #> 
 #> Starts:
 #>     start objective convergence max_gradient positive_hessian check_passed
-#>     start   1832.41           0  2.61280e-12             TRUE         TRUE
-#>  jitter_1   1832.41           0  2.46127e-12             TRUE         TRUE
-#>  jitter_2   1832.41           0  7.48535e-12             TRUE         TRUE
+#>     start   1832.41           0  7.32764e-12             TRUE         TRUE
+#>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE
+#>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE
 #>  elapsed minimum attach_retried  log_B0
-#>    1.627       1          FALSE 8.41163
-#>    1.670       1          FALSE 8.41163
-#>    1.674       1          FALSE 8.41163
+#>    1.739       1          FALSE 8.41163
+#>    1.750       1          FALSE 8.41163
+#>    1.757       1          FALSE 8.41163
 #> 
 #> Selected fit: start jitter_2 (passes opal_check()) 
 summary(result$fit)

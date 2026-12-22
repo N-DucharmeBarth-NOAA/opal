@@ -86,9 +86,11 @@ accepted.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A data list ready for <code><a href="opal_model.html">opal_model</a></code>, or a list with
-elements <code>data</code> and <code>parameters</code> when
-<code>include_parameters = TRUE</code>.</p>
+    <p>A data list, or a list with elements <code>data</code> and
+<code>parameters</code> when <code>include_parameters = TRUE</code>. The
+data list of <code>"opal_baseline"</code> is ready for <code><a href="opal_obj.html">opal_obj</a></code>;
+those of <code>"opakapaka"</code> and <code>"wcpo_bet"</code> are raw inputs (see
+Details).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -102,8 +104,45 @@ lists, set the bounds with <code>opal_update(x, bounds = opal_baseline_bounds)</
 with random effects, drop the random blocks' entries from the bounds first
 (for example <code>!names(opal_baseline_bounds$lower) %in% random</code>), or let
 <code>model = "baseline"</code> set them.</p>
+<p><code>"wcpo_bet"</code> is the raw MFCL inputs from which the baseline model was
+made, not a fitted or tuned model. Its data list has catch and CPUE but no
+compositions: add them from <code><a href="wcpo_bet_lf.html">wcpo_bet_lf</a></code> and
+<code><a href="wcpo_bet_wf.html">wcpo_bet_wf</a></code> with <code><a href="prep_lf_data.html">prep_lf_data</a></code> and
+<code><a href="prep_wf_data.html">prep_wf_data</a></code>, which also needs the weight bins
+(<code>wt_bin_start = 1</code>, <code>wt_bin_width = 1</code>, <code>n_wt = 200</code>). The
+objective is not finite at the bundled <code>log_B0</code> of 12, because the
+catches exceed the biomass: set a larger start, for example 15, before
+<code><a href="opal_build.html">opal_build</a></code> or <code><a href="opal_fit.html">opal_fit</a></code> (see Examples). For a
+fitted example use <code>"opal_baseline"</code>.</p>
+<p><code>"opakapaka"</code> is raw inputs too: its lists cannot be built as they are.
+<code><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs</a></code> makes the data, parameters and map of
+the quickstart assessment from them.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># The raw WCPO bigeye inputs: add the compositions and raise the B0 start.</span></span></span>
+<span class="r-in"><span><span class="va">bet</span> <span class="op">&lt;-</span> <span class="fu">get_data</span><span class="op">(</span><span class="st">"wcpo_bet"</span>, include_parameters <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">wide</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>  <span class="va">x</span> <span class="op">&lt;-</span> <span class="fu">tidyr</span><span class="fu">::</span><span class="fu"><a href="https://tidyr.tidyverse.org/reference/pivot_wider.html" class="external-link">pivot_wider</a></span><span class="op">(</span><span class="va">x</span>, id_cols <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fishery"</span>, <span class="st">"year"</span>, <span class="st">"month"</span>, <span class="st">"ts"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                          names_from <span class="op">=</span> <span class="st">"bin"</span>, values_from <span class="op">=</span> <span class="st">"value"</span>,</span></span>
+<span class="r-in"><span>                          values_fill <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">x</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">x</span><span class="op">$</span><span class="va">fishery</span>, <span class="va">x</span><span class="op">$</span><span class="va">ts</span><span class="op">)</span>, <span class="op">]</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-in"><span><span class="va">data</span> <span class="op">&lt;-</span> <span class="fu"><a href="prep_lf_data.html">prep_lf_data</a></span><span class="op">(</span><span class="va">bet</span><span class="op">$</span><span class="va">data</span>, <span class="fu">wide</span><span class="op">(</span><span class="va">wcpo_bet_lf</span><span class="op">)</span>, lf_keep_fisheries <span class="op">=</span> <span class="fl">8</span><span class="op">:</span><span class="fl">14</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">data</span><span class="op">$</span><span class="va">wt_bin_start</span> <span class="op">&lt;-</span> <span class="fl">1</span>  <span class="co"># 1 kg weight bins, not part of the raw inputs</span></span></span>
+<span class="r-in"><span><span class="va">data</span><span class="op">$</span><span class="va">wt_bin_width</span> <span class="op">&lt;-</span> <span class="fl">1</span></span></span>
+<span class="r-in"><span><span class="va">data</span><span class="op">$</span><span class="va">n_wt</span> <span class="op">&lt;-</span> <span class="fl">200L</span></span></span>
+<span class="r-in"><span><span class="va">data</span> <span class="op">&lt;-</span> <span class="fu"><a href="prep_wf_data.html">prep_wf_data</a></span><span class="op">(</span><span class="va">data</span>, <span class="fu">wide</span><span class="op">(</span><span class="va">wcpo_bet_wf</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>                     wf_keep_fisheries <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="fl">6</span>, <span class="fl">7</span>, <span class="fl">15</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>WF scheme 1 has observed bins narrower than overlapping source bins.</span>
+<span class="r-in"><span><span class="va">bet</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">log_B0</span> <span class="op">&lt;-</span> <span class="fl">15</span></span></span>
+<span class="r-in"><span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">data</span>, <span class="va">bet</span><span class="op">$</span><span class="va">parameters</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_build.html">opal_build</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

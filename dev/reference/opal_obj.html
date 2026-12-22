@@ -164,6 +164,10 @@ change configuration rather than assigning directly to scientific fields.</p>
 <p><code>parameters$log_cpue_q</code> must have one value per index (the count is
 <code>data$n_index</code>, or the largest CPUE index when that is higher), or a single
 value for all; any other length is an error of class <code>opal_obj_index_q_length</code>.
+A data list without <code>len_lower</code>, <code>len_upper</code> or <code>len_mid</code> gets them from
+<code>len_bin_start</code>, <code>len_bin_width</code> and <code>n_len</code>, or <code>len_mid</code> from the two edge
+vectors. A list that lacks an edge vector and does not define the grid is an
+error of class <code>opal_data_length_grid</code>.
 Observed catch that is NA, NaN or infinite is an error of class
 <code>opal_data_catch_invalid</code>. A <code>bounds</code> that does not match the estimated
 parameters (its length, or the order of its names) is an error of class
@@ -201,6 +205,7 @@ accepted and treated as 0 by the model; see <code><a href="opal_diagnose.html">o
     <div class="dont-index"><p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
+<code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code>,
 <code><a href="opal_build.html">opal_build()</a></code>,
 <code><a href="opal_catchability.html">opal_catchability()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,

@@ -13,9 +13,8 @@ opaka_data
 
 ## Format
 
-A list with 22 named elements combining dimensions, biological
-parameters, observed data (catch and CPUE), and Bayesian priors for RTMB
-model initialization.
+A named list combining dimensions, biological parameters, observed data
+(catch and CPUE), and Bayesian priors for RTMB model initialization.
 
 ## Source
 
@@ -25,7 +24,7 @@ Extracted from Stock Synthesis 3 (SS3 v3.30.19) model input files
 
 ## Details
 
-### Data structure (22 list elements)
+### Data structure
 
 **Age and time dimensions:**
 
@@ -99,28 +98,32 @@ Extracted from Stock Synthesis 3 (SS3 v3.30.19) model input files
 
   Indicator for CPUE inclusion (1 = included).
 
+- n_index:
+
+  Number of CPUE indices (2).
+
 - cpue_data:
 
-  Data.table with 82 rows and 8 columns containing CPUE observations
-  from two fleets:
+  Tibble with 82 rows and 9 columns containing CPUE observations from
+  two fleets:
 
-  - year: Calendar year (1949-2023)
+  - `year`: Calendar year (1949-2023)
 
-  - month: Observation month (7 for Comm fleet, 1 for ResFish)
+  - `month`: Observation month (7 for Comm fleet, 1 for ResFish)
 
-  - ts: Sequential timestep (1-75)
+  - `ts`: Sequential timestep (1-75)
 
-  - fishery: Fleet identifier (1 = Comm, 3 = ResFish)
+  - `fishery`: Fleet identifier (1 = Comm, 3 = ResFish)
 
-  - index: Integer index identifier (1 for Comm, 2 for ResFish)
+  - `index`: Integer index identifier (1 for Comm, 2 for ResFish)
 
-  - metric: Data type ("cpue")
+  - `metric`: Data type ("cpue")
 
-  - units: Unit code (1 for biomass)
+  - `units`: Unit code (1 for biomass)
 
-  - value: CPUE observations
+  - `value`: CPUE observations
 
-  - se: Log-space standard error (0.2 for Comm, 0.15 for ResFish)
+  - `se`: Log-space standard error (0.0001 in every row)
 
   Comm fleet (fleet 1) covers 1949-2023 (75 obs). ResFish survey
   (fleet 3) covers 2017-2023 (7 obs).
@@ -177,13 +180,14 @@ Extracted from Stock Synthesis 3 (SS3 v3.30.19) model input files
 
   List of 8 Bayesian prior specifications, each containing:
 
-  - type: Prior distribution type ("none" = uninformative)
+  - `type`: Prior distribution type ("normal" for all)
 
-  - par1: First parameter (NA when type = "none")
+  - `par1`: First parameter (the mean, 0 for all)
 
-  - par2: Second parameter (NA when type = "none")
+  - `par2`: Second parameter (the standard deviation, 0.2 for all)
 
-  - index: Parameter index in the model
+  - `index`: Position in this list of priors, not in
+    [opaka_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_parameters.md)
 
   Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k,
   log_CV1, log_CV2.
@@ -213,10 +217,25 @@ parameterization (L_at_Amin = 6.0 at age 0, Linf = 67.5 at age 999, k =
 The conversion is exact to machine precision (~1e-14). The VB growth
 coefficient k is unchanged between parameterizations.
 
+## Note
+
+These are raw inputs:
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
+does not build them as they are.
+[`opaka_quickstart_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_quickstart_inputs.md)
+makes the model's data list from them: it sets the ages to 0-43
+(`age_a`, `min_age`, and `A1` and `A2` with them), adds the sex ratio,
+the length compositions of
+[opaka_lf](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_lf.md)
+and the recruitment bias adjustment, and replaces `priors`, whose
+indices do not match the parameter list.
+
 ## See also
 
+[`opaka_quickstart_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_quickstart_inputs.md)
+for the model inputs made from these data,
 [opaka_parameters](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_parameters.md)
-for starting parameter values,
+for the parameter values,
 [opaka_lf](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_lf.md)
 for length frequency composition data.
 

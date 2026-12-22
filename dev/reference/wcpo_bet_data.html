@@ -79,7 +79,7 @@ with biological parameters and priors derived from assessment modeling.</p>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
 
 <div class="section">
-<h3 id="data-structure-list-elements-">Data structure (26 list elements)<a class="anchor" aria-label="anchor" href="#data-structure-list-elements-"></a></h3>
+<h3 id="data-structure-list-elements-">Data structure (25 list elements)<a class="anchor" aria-label="anchor" href="#data-structure-list-elements-"></a></h3>
 
 
 <p><strong>Age and time dimensions:</strong></p><dl><dt>age_a</dt>
@@ -130,21 +130,18 @@ Dimensions follow (year, season, fishery). Units follow catch_units_f.</p></dd>
 
 
 </dl><p><strong>CPUE data:</strong></p><dl><dt>cpue_switch</dt>
-<dd><p>Indicator for CPUE inclusion (1 = included, typically for fishery 15).</p></dd>
-
-<dt>n_index</dt>
-<dd><p>Number of distinct CPUE/survey indices (integer).</p></dd>
+<dd><p>Indicator for CPUE inclusion (1 = included).</p></dd>
 
 <dt>cpue_data</dt>
-<dd><p>Tibble with 268 rows and 9 columns containing standardized CPUE observations:</p><ul><li><p>year: Calendar year (1952-2018)</p></li>
-<li><p>month: Quarter month (2, 5, 8, 11 for Q1-Q4)</p></li>
-<li><p>ts: Sequential timestep (1-268)</p></li>
-<li><p>fishery: Fleet identifier (usually 15 for survey fleet)</p></li>
-<li><p>index: Integer index identifier (1, 2, ..., n_index)</p></li>
-<li><p>metric: Data type ("cpue")</p></li>
-<li><p>units: Unit code (typically 2 for fishery 15)</p></li>
-<li><p>value: Normalized CPUE observations</p></li>
-<li><p>se: Log-space standard error of CPUE observations</p></li>
+<dd><p>Tibble with 268 rows and 8 columns containing the
+standardized CPUE observations of one index:</p><ul><li><p><code>year</code>: Calendar year (1952-2018)</p></li>
+<li><p><code>month</code>: Quarter month (2, 5, 8, 11 for Q1-Q4)</p></li>
+<li><p><code>ts</code>: Sequential timestep (1-268)</p></li>
+<li><p><code>fishery</code>: Fleet identifier (15 in every row)</p></li>
+<li><p><code>metric</code>: Data type ("cpue")</p></li>
+<li><p><code>units</code>: Unit code (2 in every row)</p></li>
+<li><p><code>value</code>: Normalized CPUE observations</p></li>
+<li><p><code>se</code>: Log-space standard error of CPUE observations</p></li>
 </ul></dd>
 
 
@@ -166,11 +163,11 @@ probabilities by length bin.</p></dd>
 mortality rates.</p></dd>
 
 
-</dl><p><strong>Age bounds:</strong></p><dl><dt>A1</dt>
-<dd><p>Minimum age for credibility interval (1).</p></dd>
+</dl><p><strong>Growth reference ages:</strong></p><dl><dt>A1</dt>
+<dd><p>Age of the length <code>exp(log_L1)</code> (1).</p></dd>
 
 <dt>A2</dt>
-<dd><p>Maximum age for credibility interval (40).</p></dd>
+<dd><p>Age of the length <code>exp(log_L2)</code> (40).</p></dd>
 
 
 </dl><p><strong>Selectivity:</strong></p><dl><dt>sel_type_f</dt>
@@ -182,22 +179,11 @@ instead (see <code><a href="get_selectivity.html">get_selectivity()</a></code>).
 
 
 </dl><p><strong>Priors:</strong></p><dl><dt>priors</dt>
-<dd><p>List of 8 Bayesian prior specifications, each containing:</p><ul><li><p>type: Prior distribution type ("normal", etc.)</p></li>
-<li><p>par1: First parameter (mean or location)</p></li>
-<li><p>par2: Second parameter (std dev or scale)</p></li>
-<li><p>index: Parameter index in the model</p></li>
+<dd><p>List of 8 Bayesian prior specifications, each containing:</p><ul><li><p><code>type</code>: Prior distribution type ("normal", etc.)</p></li>
+<li><p><code>par1</code>: First parameter (mean or location)</p></li>
+<li><p><code>par2</code>: Second parameter (std dev or scale)</p></li>
+<li><p><code>index</code>: Parameter index in the model</p></li>
 </ul><p>Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k, log_CV1, log_CV2.</p></dd>
-
-
-</dl><p><strong>Length composition data:</strong></p><dl><dt>lf_minbin</dt>
-<dd><p>Integer vector (n_fishery). Per-fishery minimum bin index
-for lower-tail aggregation. Bins from 1 to <code>lf_minbin[f]</code> are summed
-into bin <code>lf_minbin[f]</code>. Default is 1 (no aggregation).</p></dd>
-
-<dt>lf_maxbin</dt>
-<dd><p>Integer vector (n_fishery). Per-fishery maximum bin index
-for upper-tail aggregation. Bins from <code>lf_maxbin[f]</code> to n_len are summed
-into bin <code>lf_maxbin[f]</code>. Default is n_len (no aggregation).</p></dd>
 
 
 </dl></div>
@@ -207,7 +193,12 @@ into bin <code>lf_maxbin[f]</code>. Default is n_len (no aggregation).</p></dd>
     <h2 id="note">Note<a class="anchor" aria-label="anchor" href="#note"></a></h2>
     <p>These are the raw MFCL inputs. <code>catch_obs_ysf</code> holds MFCL's missing-catch
 code <code>-1</code> for fleet 12 in step 265 (2018 Q1); the engine fishes it as zero.
-<a href="opal_baseline_data.html">opal_baseline_data</a> has it set to 0.</p>
+<a href="opal_baseline_data.html">opal_baseline_data</a> has it set to 0. The list has no compositions: add them
+from <a href="wcpo_bet_lf.html">wcpo_bet_lf</a> and <a href="wcpo_bet_wf.html">wcpo_bet_wf</a> with <code><a href="prep_lf_data.html">prep_lf_data()</a></code> and
+<code><a href="prep_wf_data.html">prep_wf_data()</a></code>, after setting the weight bins (<code>wt_bin_start = 1</code>,
+<code>wt_bin_width = 1</code>, <code>n_wt = 200</code>). With <a href="wcpo_bet_parameters.html">wcpo_bet_parameters</a> the objective
+is not finite at the bundled <code>log_B0</code>; <code><a href="get_data.html">get_data()</a></code> shows how to build the
+model. For a fitted example use <a href="opal_baseline_data.html">opal_baseline_data</a>.</p>
     </div>
 
     <div class="section level2">

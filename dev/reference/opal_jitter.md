@@ -98,6 +98,7 @@ gives the eight Opakapaka starts of opal's timing benchmark.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md),
 [`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
@@ -132,7 +133,7 @@ starts$jitter_1[["log_B0"]] - starts$start[["log_B0"]]
 #> [1] -0.2344913
 # \donttest{
 fit <- opal_fit(assessment, start = starts["jitter_1"])
-#> Warning: NA/NaN function evaluation
+#> All parameters are estimable
 #> Warning: The fit check failed; results are retained.
 fit$fit$diagnostics$optimisation$start$label
 #> [1] "jitter_1"

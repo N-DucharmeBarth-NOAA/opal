@@ -68,7 +68,12 @@ parameter structure. A replacement `data$catch_obs_ysf` with NA, NaN or
 infinite values is rejected with an error of class
 `opal_data_catch_invalid`, as in
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
-A `parameters$log_cpue_q` whose length is neither 1 nor the index count
+A replacement `data` without `len_lower`, `len_upper` or `len_mid` gets
+them, or is an error of class `opal_data_length_grid`, as in
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
+Filling `len_mid` changes the data, so it clears a stored fit made
+without it, even when `data` is the object's own list. A
+`parameters$log_cpue_q` whose length is neither 1 nor the index count
 (`data$n_index`, or the largest CPUE index when that is higher) is an
 error of class `opal_obj_index_q_length`, as in
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
@@ -78,6 +83,7 @@ error of class `opal_obj_index_q_length`, as in
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md),
 [`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),

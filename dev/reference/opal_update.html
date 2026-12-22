@@ -119,7 +119,11 @@ projections. Metadata is merged, and optimiser controls and <code>phases</code> 
 change without invalidating results. A supplied map is retained unless explicitly replaced;
 check its dimensions when changing parameter structure. A replacement
 <code>data$catch_obs_ysf</code> with NA, NaN or infinite values is rejected with an
-error of class <code>opal_data_catch_invalid</code>, as in <code><a href="opal_obj.html">opal_obj()</a></code>. A
+error of class <code>opal_data_catch_invalid</code>, as in <code><a href="opal_obj.html">opal_obj()</a></code>. A replacement
+<code>data</code> without <code>len_lower</code>, <code>len_upper</code> or <code>len_mid</code> gets them, or is an
+error of class <code>opal_data_length_grid</code>, as in <code><a href="opal_obj.html">opal_obj()</a></code>. Filling <code>len_mid</code>
+changes the data, so it clears a stored fit made without it, even when
+<code>data</code> is the object's own list. A
 <code>parameters$log_cpue_q</code> whose length is neither 1 nor the index count (<code>data$n_index</code>, or
 the largest CPUE index when that is higher) is an
 error of class <code>opal_obj_index_q_length</code>, as in <code><a href="opal_obj.html">opal_obj()</a></code>.</p>
@@ -129,6 +133,7 @@ error of class <code>opal_obj_index_q_length</code>, as in <code><a href="opal_o
     <div class="dont-index"><p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
+<code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code>,
 <code><a href="opal_build.html">opal_build()</a></code>,
 <code><a href="opal_catchability.html">opal_catchability()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,

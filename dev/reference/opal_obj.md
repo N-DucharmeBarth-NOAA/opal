@@ -121,7 +121,11 @@ fields.
 `parameters$log_cpue_q` must have one value per index (the count is
 `data$n_index`, or the largest CPUE index when that is higher), or a
 single value for all; any other length is an error of class
-`opal_obj_index_q_length`. Observed catch that is NA, NaN or infinite is
+`opal_obj_index_q_length`. A data list without `len_lower`, `len_upper`
+or `len_mid` gets them from `len_bin_start`, `len_bin_width` and
+`n_len`, or `len_mid` from the two edge vectors. A list that lacks an
+edge vector and does not define the grid is an error of class
+`opal_data_length_grid`. Observed catch that is NA, NaN or infinite is
 an error of class `opal_data_catch_invalid`. A `bounds` that does not
 match the estimated parameters (its length, or the order of its names)
 is an error of class `opal_bounds_layout`, raised when the object is
@@ -172,6 +176,7 @@ negative value is accepted and treated as 0 by the model; see
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md),
 [`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md),
