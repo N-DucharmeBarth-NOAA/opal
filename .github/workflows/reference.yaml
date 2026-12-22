@@ -1,0 +1,47 @@
+# The equality tests against opal 0.2.1 (#307): installs the v0.2.1 commit in a
+# library of its own and runs every test file named test-reference-*.R, the
+# larger bundled models included. A reference library that cannot be installed
+# fails the job: a job that compared nothing must not be green. Elsewhere these
+# tests skip and say what was not compared (tests/testthat/helper-reference.R).
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+name: reference.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reference-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  reference:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      OPAL_REFERENCE_LIBRARY: ${{ github.workspace }}/../opal-reference-lib
+      OPAL_REFERENCE_REQUIRED: "true"
+      OPAL_EXTENDED_TESTS: "true"
+      NOT_CRAN: "true"
+      # As in the child process that evaluates 0.2.1.
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-opal-env
+
+      - name: Install opal 0.2.1 in its own library
+        run: Rscript dev/install-reference-library.R "$OPAL_REFERENCE_LIBRARY"
+
+      - name: Compare with opal 0.2.1
+        run: testthat::test_local(filter = "^reference", stop_on_failure = TRUE)
+        shell: Rscript {0}

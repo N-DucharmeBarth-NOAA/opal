@@ -122,6 +122,20 @@ Tests use `testthat` edition 3.
 
   `OPAL_SELFTEST_START` may be `"truth"` (default) or `"default"`, and `OPAL_SELFTEST_OUT` saves results to a directory. Self-tests also run in `.github/workflows/selftest.yaml`. Calibration limits are documented at the top of each self-test file; do not change them without rerunning the calibration and recording it there.
 
+### Reference tests against opal 0.2.1
+
+`tests/testthat/test-reference-*.R` compare the package with opal 0.2.1 (tag `v0.2.1`), which runs from its own library in a child R process. They compare the objective and gradient, and the reported quantities: spawning biomass, the unfished trajectory, both depletions, recruitment, predicted catch and the ADREPORT values. Install the library once:
+
+``` sh
+Rscript dev/install-reference-library.R
+```
+
+- Without the library, Opakapaka is compared with stored 0.2.1 values and every such test shows as skipped, with the reason. A skip here means "not compared with 0.2.1".
+- The three larger bundled models also need `OPAL_EXTENDED_TESTS=true` (about two minutes each).
+- `reference.yaml` runs all of them on every pull request, and fails if the library cannot be installed.
+- For a new equality test, name the file `test-reference-<topic>.R` and call `expect_matches_reference()`, or `skip_if_no_reference()` and `reference_run()` for other functions (`tests/testthat/helper-reference.R`).
+- The stored values (`_reference/opal-0.2.1.rds`) are written only by `dev/update-reference-values.R`, needed when the inputs of a bundled model change.
+
 ### Performance benchmarks
 
 `.github/workflows/benchmark.yaml` runs independently of the numerical and

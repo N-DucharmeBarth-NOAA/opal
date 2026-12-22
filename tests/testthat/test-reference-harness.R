@@ -1,0 +1,393 @@
+# The reference harness itself (#307, helper-reference.R): it must catch a
+# difference in a reported quantity that leaves the objective unchanged, and a
+# comparison that did not run must not look like a pass. Opakapaka or hand-made
+# records only.
+
+# An environment in which the harness finds what a test gives it, and nothing
+# of the machine it runs on.
+local_reference_env <- function(library = "", required = "", extended = "", cran = FALSE,
+                                frame = parent.frame()) {
+  empty <- withr::local_tempdir(.local_envir = frame)
+  withr::local_envvar(
+    OPAL_REFERENCE_LIBRARY = library, OPAL_REFERENCE_REQUIRED = required,
+    OPAL_EXTENDED_TESTS = extended, NOT_CRAN = if (cran) "false" else "true",
+    OPAL_REFERENCE_TOL = NA, R_USER_CACHE_DIR = empty, .local_envir = frame)
+}
+
+fake_library <- function(version = "0.2.1", sha = reference_sha(), frame = parent.frame()) {
+  path <- withr::local_tempdir(.local_envir = frame)
+  dir.create(file.path(path, "opal"))
+  writeLines(c("Package: opal", paste("Version:", version),
+               if (!is.null(sha)) paste("RemoteSha:", sha)),
+             file.path(path, "opal", "DESCRIPTION"))
+  path
+}
+
+skip_message <- function(expr) {
+  tryCatch({
+    force(expr)
+    NA_character_
+  }, skip = function(e) conditionMessage(e))
+}
+
+# Failures and the skip of one expect_matches_reference() call.
+outcome <- function(expr) {
+  failures <- character()
+  skipped <- NA_character_
+  withCallingHandlers(
+    tryCatch(expr, skip = function(e) skipped <<- conditionMessage(e)),
+    expectation_failure = function(e) {
+      failures <<- c(failures, conditionMessage(e))
+      invokeRestart("continue_test")
+    },
+    expectation_success = function(e) invokeRestart("continue_test"))
+  list(failures = failures, skipped = skipped)
+}
+
+no_library <- "no reference library; run Rscript dev/install-reference-library.R."
+never <- function() stop("the model was built")
+
+toy_record <- function(...) {
+  values <- utils::modifyList(list(objective = 1, gradient = c(1, 2),
+                                   spawning_biomass_unfished = c(100, 200, 300)), list(...))
+  list(opal_version = "0.2.1", par_names = c("a", "b"),
+       points = list(start = list(par = c(a = 1, b = 2), values = values)))
+}
+toy_quantities <- c("objective", "gradient", "spawning_biomass_unfished")
+
+current_opaka <- function() {
+  if (is.null(.reference_cache$test_opaka)) {
+    .reference_cache$test_opaka <-
+      reference_record(reference_objective(reference_inputs("opaka")))
+  }
+  .reference_cache$test_opaka
+}
+
+# The current model with unfished recruitment that ignores the deviates: only
+# reported quantities change.
+mutant_opaka <- function() {
+  if (is.null(.reference_cache$test_mutant)) {
+    ns <- asNamespace("opal")
+    edit <- function(x) {
+      if (is.call(x) && identical(x[[1L]], quote(`<-`)) &&
+          identical(x[[2L]], quote(number0_ysa[y + 1, 1, 1]))) {
+        x[[3L]]$rdev <- quote(0 * rdev_y[y])
+        edits <<- edits + 1L
+        return(x)
+      }
+      if (is.call(x)) for (i in seq_along(x)) {
+        if (is.call(x[[i]])) x[[i]] <- edit(x[[i]])
+      }
+      x
+    }
+    edits <- 0L
+    dynamics <- ns$do_dynamics
+    body(dynamics) <- edit(body(dynamics))
+    stopifnot(edits == 1L)
+    model <- ns$opal_model
+    environment(model) <- list2env(list(do_dynamics = dynamics), parent = ns)
+    .reference_cache$test_mutant <-
+      reference_record(reference_objective(reference_inputs("opaka"), model = model))
+  }
+  .reference_cache$test_mutant
+}
+mutant_moves <- c("spawning_biomass_unfished", "depletion_dynamic", "recruitment_unfished",
+                  "adreport_spawning_biomass_unfished", "adreport_depletion_dynamic")
+
+test_that("an error in the unfished trajectory only is caught by the stored values", {
+  skip_on_cran()
+  local_reference_env()
+  comparison <- reference_compare(mutant_opaka(), reference_stored("opaka"), tolerance = 1e-6)
+  expect_setequal(comparison$quantity[!comparison$pass], mutant_moves)
+  expect_true(all(comparison$pass[comparison$quantity %in% c("objective", "gradient")]))
+  result <- outcome(expect_matches_reference(mutant_opaka, model = "opaka"))
+  expect_length(result$failures, 1L)
+  expect_match(result$failures, "Differs from opal 0.2.1 (opaka):", fixed = TRUE)
+  for (quantity in mutant_moves) {
+    expect_match(result$failures, paste0("start ", quantity, ": "), fixed = TRUE)
+    expect_match(result$failures, paste0("perturbed ", quantity, ": "), fixed = TRUE)
+  }
+  expect_no_match(result$failures, "objective|gradient")
+  # it also shows as not compared with 0.2.1 itself
+  expect_match(result$skipped, "Not compared with opal 0.2.1 itself (opaka)", fixed = TRUE)
+})
+
+test_that("an error in the unfished trajectory only is caught by opal 0.2.1 itself", {
+  skip_if_no_reference("the unfished-trajectory mutant")
+  reference <- reference_values("opaka")
+  comparison <- reference_compare(mutant_opaka(), reference)
+  expect_setequal(comparison$quantity[!comparison$pass], mutant_moves)
+  expect_true(all(comparison$n_different[comparison$quantity %in%
+                                           c("objective", "gradient")] == 0L))
+  # the same call passes on the unchanged engine
+  expect_true(all(reference_compare(current_opaka(), reference, "all")$pass))
+  result <- outcome(expect_matches_reference(mutant_opaka, model = "opaka"))
+  expect_length(result$failures, 1L)
+  expect_identical(result$skipped, NA_character_)
+})
+
+test_that("the stored values are those of opal 0.2.1", {
+  skip_if_no_reference("the stored values")
+  models <- if (reference_env_true("OPAL_EXTENDED_TESTS")) reference_models() else "opaka"
+  for (model in models) {
+    comparison <- reference_compare(reference_stored(model), reference_values(model),
+                                    tolerance = reference_tolerance())
+    expect_true(all(comparison$pass), info = reference_failure_text(comparison, model))
+  }
+})
+
+test_that("the stored file covers every model, quantity and point", {
+  skip_on_cran()
+  for (model in reference_models()) {
+    stored <- reference_stored(model)
+    expect_identical(stored$opal_version, "0.2.1")
+    expect_identical(names(stored$points), c("start", "perturbed"))
+    for (point in stored$points) {
+      expect_identical(names(point$values), reference_quantities())
+      expect_true(all(is.finite(unlist(point$values))))
+    }
+    expect_identical(stored$inputs_hash, reference_inputs_hash(reference_inputs(model)),
+                     info = model)
+  }
+  expect_null(reference_stored("no such model"))
+})
+
+test_that("one unit in the last place of one year fails at tolerance 0", {
+  moved <- toy_record(spawning_biomass_unfished = c(100, 200 * (1 + .Machine$double.eps), 300))
+  comparison <- reference_compare(moved, toy_record(), toy_quantities)
+  expect_identical(comparison$pass, c(TRUE, TRUE, FALSE))
+  expect_identical(comparison$n_different, c(0L, 0L, 1L))
+  expect_identical(comparison$n, c(1L, 2L, 3L))
+  expect_true(all(reference_compare(moved, toy_record(), toy_quantities, 1e-12)$pass))
+  # dimensions, names and storage mode are not values
+  expect_true(all(reference_compare(toy_record(gradient = matrix(1:2, 1L)), toy_record(),
+                                    toy_quantities)$pass))
+})
+
+test_that("a tolerance is relative to the largest reference value, by quantity", {
+  one_bad_year <- toy_record(spawning_biomass_unfished = c(100, 200, 303))
+  compare <- function(tolerance) {
+    all(reference_compare(one_bad_year, toy_record(), toy_quantities, tolerance)$pass)
+  }
+  expect_false(compare(0.009))
+  expect_true(compare(0.011))
+  expect_true(compare(c(spawning_biomass_unfished = 0.011)))
+  # a quantity the vector does not name stays exact
+  expect_false(compare(c(gradient = 0.011)))
+  expect_error(compare(c(typo = 0.011)), "typo")
+  expect_error(compare(-1), "non-negative")
+  row <- reference_compare(one_bad_year, toy_record(), "spawning_biomass_unfished")
+  expect_equal(row$max_abs, 3)
+  expect_equal(row$max_rel, 0.01)
+})
+
+test_that("missing values and infinities are differences unless both sides have them", {
+  value <- function(x, y, tolerance = 0.5) reference_compare_value(x, y, tolerance)$pass
+  expect_true(value(c(NA, NaN, Inf, 1), c(NA, NaN, Inf, 1)))
+  expect_false(value(c(NaN, 1), c(1, 1)))
+  expect_false(value(c(1, 1), c(NA, 1)))
+  expect_false(value(Inf, -Inf))
+  expect_false(value(Inf, 1))
+  expect_false(value(1, 0))
+  expect_true(value(list(a = 1), list(a = 1)))
+  expect_false(value(list(a = 1), list(a = 1 + 1e-9)))
+})
+
+test_that("missing, extra and resized quantities are reported", {
+  lacks <- toy_record()
+  lacks$points$start$values$gradient <- NULL
+  comparison <- reference_compare(lacks, toy_record(), toy_quantities)
+  expect_identical(comparison$note, c("", "missing in current", ""))
+  expect_identical(comparison$pass, c(TRUE, FALSE, TRUE))
+  comparison <- reference_compare(toy_record(), lacks, toy_quantities)
+  expect_identical(comparison$note[2L], "missing in reference")
+  # extra quantities in `current` are ignored, "all" is the reference's list
+  expect_identical(reference_compare(toy_record(extra = 1), toy_record(), "all")$quantity,
+                   toy_quantities)
+  resized <- reference_compare(toy_record(gradient = 1), toy_record(), toy_quantities)
+  expect_identical(resized$note[2L], "length 1, reference 2")
+  expect_false(resized$pass[2L])
+  expect_match(reference_failure_text(resized, "toy"),
+               "  start gradient: length 1, reference 2", fixed = TRUE)
+})
+
+test_that("records of other points or parameters are not compared", {
+  other <- toy_record()
+  other$points$start$par[["a"]] <- 1 + .Machine$double.eps
+  expect_error(reference_compare(other, toy_record(), toy_quantities), "parameters at point start")
+  expect_no_error(reference_compare(other, toy_record(), toy_quantities, 1e-6))
+  other$points$start$par[["a"]] <- 1.001
+  expect_error(reference_compare(other, toy_record(), toy_quantities, 0.5),
+               "parameters at point start")
+  names(other$points) <- "perturbed"
+  expect_error(reference_compare(other, toy_record(), toy_quantities), "different points")
+})
+
+test_that("a record's quantities belong to its point, whatever was evaluated before", {
+  skip_on_cran()
+  obj <- reference_objective(reference_inputs("opaka"))
+  points <- reference_points(obj$par)
+  expect_identical(names(points), c("start", "perturbed"))
+  backwards <- reference_record(obj, rev(points))
+  again <- reference_record(obj, points)
+  for (point in names(points)) {
+    expect_identical(backwards$points[[point]], current_opaka()$points[[point]])
+    expect_identical(again$points[[point]], current_opaka()$points[[point]])
+  }
+  values <- current_opaka()$points$perturbed$values
+  expect_identical(names(values)[1:14], reference_quantities())
+  report <- obj$report(points$perturbed)
+  expect_identical(values$spawning_biomass_unfished, report$spawning_biomass0_y)
+  expect_identical(values$recruitment, report$number_ysa[, 1, 1])
+  expect_identical(values[["report$catch_pred_fya"]], report$catch_pred_fya)
+  sd <- RTMB::sdreport(obj, par.fixed = points$perturbed,
+                       hessian.fixed = diag(length(points$perturbed)))
+  expect_equal(values$adreport_depletion_dynamic,
+               unname(sd$value[names(sd$value) == "dynamic_depletion_y"]), tolerance = 1e-14)
+
+  # a reader of one's own sees the point's parameters
+  seen <- reference_record(obj, points, read = function(obj) list(last = obj$env$last.par))
+  expect_identical(unname(seen$points$perturbed$values$last), unname(points$perturbed))
+  expect_error(reference_record(obj, points, read = function(obj) list(gradient = 1)),
+               "must not return objective or gradient")
+})
+
+test_that("on CRAN nothing is evaluated", {
+  skip_if(interactive())
+  local_reference_env(library = "nowhere", required = "true", cran = TRUE)
+  expect_identical(skip_message(expect_matches_reference(never, model = "opaka")),
+                   "Reason: Not compared with opal 0.2.1 (opaka): on CRAN.")
+  expect_identical(skip_message(skip_if_no_reference("projections")),
+                   "Reason: Not compared with opal 0.2.1 (projections): on CRAN.")
+})
+
+test_that("without the library the stored values are compared and the test shows as skipped", {
+  skip_on_cran()
+  local_reference_env()
+  result <- outcome(expect_matches_reference(current_opaka, model = "opaka"))
+  expect_identical(result$failures, character())
+  start <- paste("Reason: Not compared with opal 0.2.1 itself (opaka):", no_library,
+                 "Compared with stored 0.2.1 values only (relative tolerance 1e-06).")
+  expect_identical(result$skipped, start)
+  result <- outcome(expect_matches_reference(current_opaka, model = "opaka", quantities = "all"))
+  expect_identical(result$failures, character())
+  expect_identical(result$skipped, paste(start, "Not compared: the rest of the report."))
+  result <- outcome(expect_matches_reference(
+    current_opaka, model = "opaka", quantities = c("B0", "report$R0", "report$alpha")))
+  expect_identical(result$skipped, paste(start, "Not compared: report$R0, report$alpha."))
+  # nothing asked for is stored: no comparison, and the model is not built
+  nothing <- paste("Reason: Not compared with opal 0.2.1 (opaka):", no_library)
+  expect_identical(skip_message(expect_matches_reference(never, model = "opaka",
+                                                         quantities = "report$R0")), nothing)
+  expect_identical(skip_message(expect_matches_reference(never, model = "opaka",
+                                                         points = list(start = 1))), nothing)
+  # the stored points given by hand are the stored points
+  result <- outcome(expect_matches_reference(
+    current_opaka, model = "opaka",
+    points = lapply(current_opaka()$points, `[[`, "par"), tolerance = c(B0 = 1e-3)))
+  expect_identical(result, list(failures = character(), skipped = start))
+})
+
+test_that("a comparison that cannot run says why", {
+  local_reference_env()
+  expect_identical(
+    skip_message(expect_matches_reference(never, inputs = list(data = list()))),
+    paste("Reason: Not compared with opal 0.2.1 (a model without stored values):", no_library))
+  expect_identical(skip_message(skip_if_no_reference("projections")),
+                   paste("Reason: Not compared with opal 0.2.1 (projections):", no_library))
+  for (model in reference_heavy_models()) {
+    expect_identical(
+      skip_message(expect_matches_reference(never, model = model)),
+      sprintf(paste("Reason: Not compared with opal 0.2.1 (%s): set",
+                    "OPAL_EXTENDED_TESTS=true to run this model."), model))
+  }
+  expect_error(reference_run(function() 1), no_library, fixed = TRUE)
+  expect_error(expect_matches_reference(never), "Give either model or inputs.", fixed = TRUE)
+  expect_error(expect_matches_reference(never, model = "opaka", inputs = list()),
+               "Give either model or inputs.", fixed = TRUE)
+  expect_error(expect_matches_reference(never, model = "bet"), "must be one of")
+})
+
+test_that("stored values of other inputs fail and ask for a refresh", {
+  skip_on_cran()
+  local_reference_env()
+  stored <- readRDS(reference_stored_file())
+  stored$models$opaka$inputs_hash <- "other"
+  changed <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(stored, changed)
+  # the harness as sourced, reading the changed file
+  harness <- new.env(parent = environment(expect_matches_reference))
+  sys.source(file.path(reference_helper_dir(), "helper-reference.R"), harness)
+  harness$reference_stored_file <- function() changed
+  result <- outcome(harness$expect_matches_reference(never, model = "opaka"))
+  expect_identical(result$failures, paste(
+    "Stored 0.2.1 values are for other inputs (opaka); run",
+    "Rscript dev/update-reference-values.R."))
+  # one changed number changes the hash; platform rounding does not
+  inputs <- reference_inputs("opaka")
+  hash <- reference_inputs_hash(inputs)
+  inputs$parameters$log_B0 <- inputs$parameters$log_B0 * (1 + 2 * .Machine$double.eps)
+  expect_identical(reference_inputs_hash(inputs), hash)
+  inputs$parameters$log_B0 <- inputs$parameters$log_B0 + 1e-6
+  expect_false(identical(reference_inputs_hash(inputs), hash))
+})
+
+test_that("a required or a named library that cannot be used is an error, not a skip", {
+  local_reference_env(required = "true")
+  required <- paste("The opal 0.2.1 reference library is required",
+                    "(OPAL_REFERENCE_REQUIRED=true):", no_library)
+  expect_error(expect_matches_reference(never, model = "opaka"), required, fixed = TRUE)
+  expect_error(skip_if_no_reference("projections"), required, fixed = TRUE)
+
+  wrong <- function(path, found) {
+    local_reference_env(library = path)
+    text <- paste0("OPAL_REFERENCE_LIBRARY (", path, ") is not an opal 0.2.1 library: ", found,
+                   ". Run Rscript dev/install-reference-library.R.")
+    expect_error(reference_library(), text, fixed = TRUE)
+    expect_error(expect_matches_reference(never, model = "io_yft"), text, fixed = TRUE)
+    expect_error(skip_if_no_reference("projections"), text, fixed = TRUE)
+  }
+  wrong(withr::local_tempdir(), "no opal package")
+  wrong(fake_library("0.2.3"), "opal 0.2.3")
+  wrong(fake_library(sha = NULL), "opal 0.2.1 without the v0.2.1 commit")
+  wrong(fake_library(sha = "abc"), "opal 0.2.1 without the v0.2.1 commit")
+})
+
+test_that("the library is found by variable, then in the user cache", {
+  skip_if_not_installed("callr")
+  path <- fake_library()
+  local_reference_env(library = path)
+  expect_identical(reference_library(), path)
+  local_reference_env()
+  missing <- reference_library()
+  expect_true(is.na(missing))
+  expect_identical(attr(missing, "reason"), no_library)
+  dir.create(reference_default_library(), recursive = TRUE)
+  file.copy(file.path(path, "opal"), reference_default_library(), recursive = TRUE)
+  expect_identical(reference_library(), reference_default_library())
+  expect_match(reference_default_library(), "opal-0.2.1-R[0-9]+[.][0-9]+$")
+})
+
+test_that("reference_run() evaluates in opal 0.2.1 and passes errors on", {
+  skip_if_no_reference("reference_run()")
+  loaded <- reference_run(function(x, scale = 1) {
+    list(version = as.character(utils::packageVersion("opal")), value = x * scale)
+  }, list(2, scale = 3))
+  expect_identical(loaded, list(version = "0.2.1", value = 6))
+  expect_error(reference_run(function() stop("from the child")), "from the child")
+  # inputs of one's own, live, with a random effect
+  inputs <- reference_inputs("opaka")
+  inputs$random <- "rdev_y"
+  expect_matches_reference(function() reference_record(reference_objective(inputs)),
+                           inputs = inputs)
+})
+
+test_that("a child with another opal is an error", {
+  skip_on_cran()
+  library <- withr::local_tempdir()
+  version <- as.character(getNamespaceVersion("opal"))
+  path <- normalizePath(getNamespaceInfo("opal", "path"))
+  expect_error(reference_check_child(library), paste0(
+    "The reference child loaded opal ", version, " from ", path, ", not 0.2.1 from ", library,
+    "."), fixed = TRUE)
+})

@@ -1,6 +1,7 @@
 # Per-file test times (seconds, file wall time) of the release R CMD check leg, tests/testthat.R reporter (#329).
 # Source: hosted run 50146780424 (fork tmp-329-gemini-baseline, ubuntu-22.04 GitHub-hosted runner, R release), dev 80a27ec plus the #329 tests, 2026-12-17.
 # #337 (local, R 4.6.2): test-opal-setup.R, test-opal-legacy.R and test-selectivity-units.R are measured locally, not from a hosted run; the PR refreshes them from its test-times artifact.
+# #307 (local, R 4.6.2): test-reference-0.2.1.R and test-reference-harness.R are measured locally without the reference library; refresh from the test-times artifact.
 # Refresh: see "Test-time budget" in .github/CONTRIBUTING.md.
 "file","seconds","test_seconds","expectations"
 "test-assessment-regressions.R",0.18,0.16,16
@@ -74,6 +75,8 @@
 "test-random-effect-validation.R",8.9,8.85,91
 "test-rebin.R",0.15,0.12,27
 "test-recruitment.R",0.04,0.03,10
+"test-reference-0.2.1.R",2.66,2.66,5
+"test-reference-harness.R",4.34,4.34,133
 "test-runtime-cache.R",14.16,14.13,55
 "test-selectivity-age.R",1.15,1.13,51
 "test-selectivity-helpers.R",0.88,0.83,334
