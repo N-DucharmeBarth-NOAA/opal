@@ -20,7 +20,6 @@ test_that("a shared deviation is refused, in either block and by both functions"
     for (fn in list(methot_taylor_ramp, opal_bias_adjust)) {
       error <- expect_error(fn(cases[[parameter]]), class = "opal_bias_adjust_shared")
       expect_match(conditionMessage(error), paste0("in `", parameter, "`"), fixed = TRUE)
-      expect_match(conditionMessage(error), "1.8% too high", fixed = TRUE)
     }
   }
 })
@@ -48,4 +47,38 @@ test_that("opal_setup() does not advise opal_bias_adjust() for shared deviations
     expect_true(anyDuplicated(as.integer(setup$inputs$map[[engine]])) > 0L)
   }
   expect_message(suppressWarnings(opal_setup(cfg)), class = "opal_setup_bias_adjustment")
+})
+
+test_that("integrated deviations that two elements share need 1/2, not 1", {
+  # The warnings of a fit with the two elements of `parameter` sharing one
+  # random effect (the others one each) and the adjustment `b`.
+  warned <- function(parameter, b, share = TRUE) {
+    x <- small_opal_object(FALSE)
+    n <- if (parameter == "rdev_y") 2L else x$data$n_age
+    level <- seq_len(n)
+    if (share) level[n] <- level[n - 1L]
+    vector <- if (parameter == "rdev_y") "bias_adj_y" else "init_bias_adj_a"
+    data <- x$data
+    data[[vector]] <- replace(rep(1, n), c(n - 1L, n), b)
+    p <- x$parameters
+    p$rdev_y <- c(0, 0)
+    p$init_rdev_a <- rep(0, x$data$n_age)
+    map <- x$map
+    map$rdev_y <- factor(rep(NA, 2L))
+    map$init_rdev_a <- factor(rep(NA, x$data$n_age))
+    map[[parameter]] <- factor(level)
+    y <- opal_obj(data, p, map, random = parameter, bounds = x$bounds)
+    found <- 0L
+    withCallingHandlers(suppressMessages(opal_fit(y, check = FALSE)), warning = function(w) {
+      if (inherits(w, "opal_bias_adjust_below_one")) found <<- found + 1L
+      invokeRestart("muffleWarning")
+    })
+    found
+  }
+  for (parameter in c("rdev_y", "init_rdev_a")) {
+    expect_identical(warned(parameter, 0.5), 0L, info = parameter)
+    expect_identical(warned(parameter, 0.4), 1L, info = parameter)
+    expect_identical(warned(parameter, 1), 0L, info = parameter)
+    expect_identical(warned(parameter, 0.5, share = FALSE), 1L, info = parameter)
+  }
 })

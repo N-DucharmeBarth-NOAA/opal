@@ -1,5 +1,5 @@
 # Spec tests for #359: `max_refits` and `tolerance`. The default of `max_refits`
-# (one refit) is tested in test-bias-adjustment-defaults.R; every call here gives it.
+# (one refit) is tested in test-bias-adjustment-one-refit.R; every call here gives it.
 
 test_that("the loop stops within `tolerance`, or at `max_refits` with a message", {
   first <- spec359_b_one_fit()

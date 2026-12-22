@@ -1,7 +1,7 @@
 # Recruitment bias adjustment by estimation mode (#359) -------------------------------
 #
 # Methot and Taylor (2011): deviations that are integrated out or sampled need a
-# bias adjustment b = 1; deviations estimated as penalised fixed effects need
+# bias adjustment b = 1 (1/m for one that m elements share); deviations estimated as penalised fixed effects need
 # b_y = 1 - SE(rdev_y)^2 / sigma_R^2. The values are only changed by
 # opal_bias_adjust(), which the user calls; everywhere else opal says which
 # value the data hold.
@@ -97,7 +97,7 @@
   random <- .opal_bias_random(x)
   if (length(random)) {
     .opal_abort("bias_adjust_random", sprintf(
-      "%s(): the fit has random effects (%s). Integrated deviations need a bias adjustment of 1; the Methot-Taylor values apply to a fit with deviations as penalised fixed effects.",
+      "%s(): the fit has random effects (%s). Integrated deviations need a bias adjustment of 1 (1/m for one that m steps or initial ages share); the Methot-Taylor values apply to a fit with deviations as penalised fixed effects.",
       fn, .opal_enumerate(random, quote = TRUE)))
   }
   estimated <- lapply(.opal_bias_blocks, function(b) .opal_bias_estimated(x, b$parameter))
@@ -146,7 +146,7 @@
   shared <- reasons[names(reasons) == "shared"]
   if (length(shared)) {
     .opal_abort("bias_adjust_shared", sprintf(
-      "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 assumes one deviation per step or initial age, because the recruitment prior counts every copy of a shared one (in a test on opakapaka with the steps in pairs, B0 came out 1.8%% too high). Estimate one deviation per step or initial age, or set the adjustment yourself with opal_update(data = ).",
+      "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 assumes one deviation per step or initial age, because the recruitment prior counts every copy of a shared one. Estimate one deviation per step or initial age, or set the adjustment yourself with opal_update(data = ).",
       fn, paste(shared, collapse = " and ")))
   }
   invisible(NULL)
@@ -427,9 +427,17 @@
 #'
 #' It also takes each step, and each initial age, to have a deviation of its
 #' own. A fit in which the map gives several of them one shared deviation is
-#' refused, because the recruitment prior counts every copy: in a test on
-#' opakapaka with the steps sharing deviations in pairs, the formula as it
-#' stands put `B0` 1.8% too high. Elements the map fixes share nothing, so a
+#' refused, because the recruitment prior counts every copy. How far off the
+#' formula would be depends on the true standard deviation of a shared
+#' deviation; on opakapaka with the steps sharing deviations in pairs:
+#' * under the model's own prior, a standard deviation of `sigma_R / sqrt(2)`,
+#'   the adjustment is `1/2 - s` (`s = SE^2 / sigma_R^2`; `1/m - s` for `m`
+#'   copies) and the formula put `B0` 6.2% too high (4,682.7 against 4,409.6);
+#' * if the true standard deviation is `sigma_R`, so that the prior miscounts
+#'   the deviations, the adjustment for pairs is `(1 - 2 s)(1 - s)` and the
+#'   formula put `B0` 1.8% too high.
+#'
+#' Elements the map fixes share nothing, so a
 #' map that fixes some and estimates the rest one by one is accepted. Estimate
 #' one deviation per step or age, or set the adjustment yourself with
 #' `opal_update(data = )`.
@@ -454,7 +462,11 @@
 #' `rmse`.
 #'
 #' The adjustment is for penalised fits only. Deviations that are integrated
-#' out (random effects) or sampled (MCMC) need 1.
+#' out (random effects) or sampled (MCMC) need 1, or 1/m for one that `m` steps
+#' or initial ages share, because the recruitment prior counts every copy (with
+#' a recruitment lambda of 1). A shared deviation with an adjustment above 1/m
+#' is not warned about, but 1 is too high there: for `m = 2` at `sigma_R` 0.52,
+#' mean recruitment comes out 6.5% too low.
 #'
 #' @param fit A fitted `opal_obj` with deviations as fixed effects.
 #' @return A list: `b_y` (one value per step, by the rule above) and `se_y`
@@ -706,7 +718,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     what))
 }
 
-# The start of a fit or of sampling: integrated or sampled deviations need 1.
+# The start of a fit or of sampling: integrated or sampled deviations need 1, or
+# 1/m for one that m elements share. Only values below that are warned about.
 # `sampled` is TRUE for MCMC, where every estimated deviation is sampled.
 # Returns which blocks were warned about.
 .opal_warn_bias_below_one <- function(x, sampled = FALSE) {
@@ -718,7 +731,10 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     free <- .opal_bias_estimated(x, block$parameter)
     if (!any(free)) next
     b <- .opal_bias_values(x, block)[free]
-    low <- !is.na(b) & b < 1 - 1e-8
+    map <- x$map[[block$parameter]]
+    level <- if (is.null(map)) seq_along(b) else as.integer(map)[free]
+    copies <- tabulate(level)[level]
+    low <- !is.na(b) & b < 1 / copies - 1e-8
     if (!any(low)) next
     warned[[key]] <- TRUE
     items <- c(items, sprintf(
@@ -728,7 +744,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   }
   if (length(items)) {
     .opal_warn("bias_adjust_below_one", sprintf(
-      "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1. To set it, give a data list with those vectors all 1 to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.",
+      "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ), or in a configuration set them with parameter_values(cfg, \"recruitment_bias_adjustment\", init = ) (initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.",
       if (sampled) "sampled" else "integrated", paste(items, collapse = "; ")))
   }
   invisible(warned)

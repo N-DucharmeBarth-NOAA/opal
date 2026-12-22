@@ -44,9 +44,19 @@ in \code{data$priors}, is refused.
 
 It also takes each step, and each initial age, to have a deviation of its
 own. A fit in which the map gives several of them one shared deviation is
-refused, because the recruitment prior counts every copy: in a test on
-opakapaka with the steps sharing deviations in pairs, the formula as it
-stands put \code{B0} 1.8\% too high. Elements the map fixes share nothing, so a
+refused, because the recruitment prior counts every copy. How far off the
+formula would be depends on the true standard deviation of a shared
+deviation; on opakapaka with the steps sharing deviations in pairs:
+\itemize{
+\item under the model's own prior, a standard deviation of \code{sigma_R / sqrt(2)},
+the adjustment is \code{1/2 - s} (\code{s = SE^2 / sigma_R^2}; \code{1/m - s} for \code{m}
+copies) and the formula put \code{B0} 6.2\% too high (4,682.7 against 4,409.6);
+\item if the true standard deviation is \code{sigma_R}, so that the prior miscounts
+the deviations, the adjustment for pairs is \verb{(1 - 2 s)(1 - s)} and the
+formula put \code{B0} 1.8\% too high.
+}
+
+Elements the map fixes share nothing, so a
 map that fixes some and estimates the rest one by one is accepted. Estimate
 one deviation per step or age, or set the adjustment yourself with
 \code{opal_update(data = )}.
@@ -73,7 +83,11 @@ lie outside the model period. The ramp is an approximation to \code{b_y}: see
 \code{rmse}.
 
 The adjustment is for penalised fits only. Deviations that are integrated
-out (random effects) or sampled (MCMC) need 1.
+out (random effects) or sampled (MCMC) need 1, or 1/m for one that \code{m} steps
+or initial ages share, because the recruitment prior counts every copy (with
+a recruitment lambda of 1). A shared deviation with an adjustment above 1/m
+is not warned about, but 1 is too high there: for \code{m = 2} at \code{sigma_R} 0.52,
+mean recruitment comes out 6.5\% too low.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
