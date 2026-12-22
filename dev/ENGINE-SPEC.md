@@ -73,15 +73,15 @@ part:
 The one-sample limit on compositions (#347: one sample per fleet, type and
 step) goes with #300. All other stage messages are unchanged.
 
-**Precedence.** From stage 1b this document wins over CONFIG-SPEC on what
-the engine does. These sentences there are superseded, and are corrected by
-the pull requests that implement the rules:
+**Precedence.** From stage 1b this document wins over CONFIG-SPEC on what the
+engine does. These sentences there are superseded (a marked row, once the rule
+is agreed), and are corrected by the pull requests that implement the rules:
 
 | CONFIG-SPEC | Sentence | Now |
 |---|---|---|
-| 5.2 | `config_format` is 2; stage 4 migrates | R40, R41 |
+| 5.2 | `config_format` is 2; stage 4 migrates | R40, R41 *(proposed, #302)* |
 | 5.7 | deviations "one per settlement step" | R34 |
-| 5.9 | `share` only within one version from stage 1b | R16 |
+| 5.9 | `share` only within one version from stage 1b | R16 *(proposed, #296)* |
 | 5.12 | stage 1b "removes centring from the engine" | R37 |
 | 9.5 | stages of the messages in the table above | section 1 |
 | Appendix A | `sdreport` costs about 0.06 s per value | R45 |
@@ -465,8 +465,9 @@ curve by data per step, setup computes the largest multiplier (`bound`).
 numbers only *(proposed, #351)*.
 
 **R53. Catch not taken.** *(proposed, #351)* The numeric pass reports, per
-removal event, the factor and, per fleet, the catch not taken. A fit with a
-factor below 1 at its estimates says so and names the fleets and steps.
+removal event, the factor and, per fleet, the catch not taken. When more than
+1e-6 of a fleet's catch in a removal event is not taken at the estimates, the
+fit says so and names the fleet and step.
 
 **R29. The penalty.** Its scale is settled in #351 by an MCMC test at two or
 more scales; no number here is final. *(proposed, #351)* The same test settles
@@ -531,7 +532,7 @@ Weight compositions use the same key; `rebin[scheme]` maps length bins to
 the sample's weight bins (under the legacy preset through the model's weight
 grid).
 
-**R31. Zero cells** *(proposed, #364)* In an `"estimation"` build the
+**R31. Zero cells.** *(proposed, #364)* In an `"estimation"` build the
 multinomial and Dirichlet-multinomial terms use only the cells with a count
 above 0. The others contribute exactly 0, for the Dirichlet-multinomial
 because the concentrations sum to theta. This holds only while p sums to 1, so
@@ -549,10 +550,12 @@ before normalising, `p = (y + a) / sum(y + a)`, as 0.2.0.
 0.2.0, setup adds the constant to the observed proportions of each sample,
 renormalises them and multiplies by n (and adds it a second time for the
 Dirichlet). Default preset: no constant on the data of the multinomial and the
-Dirichlet-multinomial, so that cells without fish are exactly 0; both sides
-for the Dirichlet, which needs `log(proportion)` to be finite. The integer
-counts of the Dirichlet-multinomial change only where tied cells round the
-other way (by 1, in 11 samples of `io_yft_data`; none in the other models).
+Dirichlet-multinomial, so that cells without fish are exactly 0. For the
+Dirichlet, which needs `log(proportion)` to be finite, the constant is added
+once to the data, by the formula of R32 with the observed proportions in place
+of `y / sum(y)`. The integer counts of the Dirichlet-multinomial change only
+where tied cells round the other way (by 1, in 11 samples of `io_yft_data`;
+none in the other models).
 
 **The objective** is the sum of the reported weighted terms (invariant 6).
 The report keeps the seven components that `opal_data_weights()` reads
@@ -565,13 +568,15 @@ record. A lambda multiplies its term, as today.
 This section is the work of #361; setup writes the identity map until
 then.
 
-**R33.** *(proposed, #361)* Recruitment deviations are a linear map of the
-estimated values, `rdev = r0 + M z`. M has one row per settlement event and
-one column per estimated deviation; `z`, named `rdev_est` (**new**) in the
-parameter list under both presets, replaces `rdev_y` as the estimated vector
-(0.2.0's `random = "rdev_y"` is translated on import); `r0` is 0 except for a
-deviation fixed at another value. The density is on z: independent normal,
-mean 0, SD `sigma_r`. Tied deviations are thus penalised once.
+**R33.** A map from the configuration says which deviation each settlement
+event uses, so deviations can be per step, per year or per event. *(proposed,
+#361)* They are a linear map of the estimated values, `rdev = r0 + M z`. M has
+one row per settlement event and one column per estimated deviation; `z`,
+named `rdev_est` (**new**) in the parameter list under both presets, replaces
+`rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"` is translated on
+import); `r0` is 0 except for a deviation fixed at another value. The density
+is on z: independent normal, mean 0, SD `sigma_r`. Tied deviations are thus
+penalised once.
 
 | Configuration | M |
 |---|---|
@@ -597,20 +602,21 @@ in 0.2.0, SS3 and MULTIFAN-CL. With the legacy timing (spawning and
 settlement at fraction 1) the recruits of deviation s enter at the start of
 step s + 1. `"per_year"` groups steps by the model year of spawning.
 
-**R35. Bias adjustment.** Random-effect and MCMC fits use the full adjustment,
-b = 1. The recruits of event i are multiplied by `exp(rdev[i] - b[i] * 0.5 *
-sigma_r^2)`; the rest of the rule, b from the map and per parameter vector, is
-*(proposed, #361)*:
+**R35. Bias adjustment.** The recruits of event i are multiplied by
+`exp(rdev[i] - b[i] * 0.5 * sigma_r^2)`, with b from the map and the
+estimation mode:
 
 | Deviations | b |
 |---|---|
-| random effects (Laplace), or sampled (MCMC) | `diag(M M')` over the estimated columns: 1 for an estimated deviation, 0 for a fixed one, under both presets |
-| penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1); 0 for a fixed deviation |
+| random effects (Laplace), or sampled (MCMC) | 1; 0 for a deviation fixed at 0 |
+| penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1); 0 for a deviation fixed at 0 |
 
-An imported ramp is therefore used for penalised fits only, and setup says
-when it is set aside. `opal_mcmc()` samples the deviations, so its build
-uses the first row whatever mode the fit had. Initial-age deviations follow
-the same rule with `initial_bias_adjustment`. The mode is decided per
+An imported ramp is therefore used for penalised fits only. Initial-age
+deviations follow the same rule with `initial_bias_adjustment`. *(proposed,
+#361)* In the first row b is `diag(M M')` over the estimated columns, under
+both presets. A deviation fixed at another value also has b = 0. Setup says
+when a ramp is set aside. `opal_mcmc()` samples the deviations, so its build
+uses the first row whatever mode the fit had. The mode is decided per
 parameter vector: recruitment deviations can be random while the initial-age
 deviations are penalised.
 
@@ -789,10 +795,11 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 
 | Change | Default preset | Legacy preset | Issue |
 |---|---|---|---|
-| Deviation map *(proposed, #361)* | density on z; fixed deviations leave the penalty | identity (R36): no change | #361 |
+| Deviation map | density on z; fixed deviations leave the penalty *(proposed, #361)* | identity (R36): no change *(proposed, #361)* | #361 |
 | Bias adjustment by estimation mode | R35 | R35: **changes** fits with random effects | #361 |
 | `add_to_comp`, predictions | proportions | numbers: no change | #352 |
 | `add_to_comp`, observations *(proposed, #296)* | none for the multinomials (R54) | added: no change | #300 |
+| `add_to_comp`, observations of the Dirichlet *(proposed, #296)* | added once (R54) | added twice: no change | #300 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
 | Compositions in a step without catch *(proposed, #296)* | snapshot (R18) | uniform expectation: no change | #300 |
@@ -826,11 +833,11 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #304 tails | Legacy unchanged; `"accumulate"` equals a stored SS3 matrix to 1e-8 |
 | #307 reference harness | Reproduces 0.2.1 bit for bit against the current engine before it is removed; covers R50 |
 | #308 seasonal import | Two-season Opakapaka and a model with `sel_fa_external` equal the reference |
-| #309 removal | Every bundled v6 fit reads and rebuilds; no reference to `opal_model()` or the adapter; residuals and simulation equal the reference |
+| #309 removal | Every bundled v6 fit reads and rebuilds; no reference to `opal_model()` or the adapter; residuals and simulation equal the reference on every bundled model (R52) |
 | #310 projections | Equal to the reference, for the fit and for draws |
 | #311 `get_*()` | Equal the 0.2.0 report after the stated aggregation; annual summaries of a quarterly model; every plot runs |
 | #312 downstream | Each function equals its 0.2.0 result; `opal_osa()` uses the `"full"` build; one survivorship function |
-| #351 cap | No change while `hbar` is below 0.96; the factor on NPO blue shark O2 (`sum(F)` about 1 with small rates at age) reported; R53; finite and positive when it cannot; at most 5% tape; the MCMC test for the penalty |
+| #351 cap | No change while `hbar` is below 0.96; the factor on NPO blue shark O2 (`sum(F)` about 1 with small rates at age) reported; R53; finite and positive when the catch cannot be taken; at most 5% tape; the MCMC test for the penalty |
 | #352 `add_to_comp` | Both sides (R32, R54): default preset independent of `count_units`; legacy unchanged; p sums to 1 |
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a fixed deviation; tied deviations share an estimate |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
@@ -855,13 +862,15 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-18 | Simulation and residuals for every model (invariant 13) | R52 |
 | 2026-12-18 (#352) | The constant `add_to_comp` in proportion units | R32 |
 | 2026-12-18, 2026-12-20 (#351) | A cap in stage 1b, at about 5% of the tape at most; penalty scale by MCMC test | R28, R29 |
-| 2026-12-20 (#361) | Recruitment deviations are set by a map; b = 1 for random-effect and MCMC fits, with v7; deviations indexed by spawning step | R34, R35 |
+| 2026-12-20 (#361) | Recruitment deviations are set by a map; b = 1 for random-effect and MCMC fits, with v7; deviations indexed by spawning step | R33-R35 |
 | 2026-12-20 (#308) | Seasons import as `dt = 1` with pulses | R42 |
 | 2026-12-20 | The walk allows selectivity by step, keeps the unfished trajectory and serves continuous F as well as pulses | R12, R15, R21 |
 | 2026-12-20 | Spline selectivity (#305) and MCMC without bounds (#365) are after stage 1b | |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
+R23 keeps 0.2.0's initial state (invariant 4), and R46 has 0.2.0's scope of
+projections (DESIGN.md section 8.1, stage 1b).
 
 Proposed, by the issue that settles each:
 
@@ -876,7 +885,7 @@ Proposed, by the issue that settles each:
 | #351 | R26-R29, R53 |
 | #352 | the formula of R32 |
 | #360 | R43 |
-| #361 | R33, R35 (all but b = 1), R36 |
+| #361 | R33 (the linear form), R35 (`diag(M M')` and what follows it), R36 |
 | #364 | R7, R31 |
 
 ### 13.2 Open questions
@@ -891,7 +900,7 @@ Proposed, by the issue that settles each:
 | Scale of the infeasible-catch penalty, and what it reads (R29) | #351 (section 11) |
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
-| Splitting an owned interval at events inside it | stage 10 |
+| Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |
 | Are the tails of length at age accumulated under the default preset? | #304 (section 11) |
