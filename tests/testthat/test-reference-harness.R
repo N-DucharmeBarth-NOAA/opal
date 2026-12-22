@@ -442,3 +442,79 @@ test_that("a child with another opal is an error", {
     "The reference child loaded opal ", version, " from ", path, ", not 0.2.1 from ", library,
     "."), fixed = TRUE)
 })
+
+# ---- from the specification tests --------------------------------------------
+
+test_that("each reported quantity, changed alone at one point, is caught (R50)", {
+  values <- stats::setNames(rep(list(c(10, 20, 30)), 14L), reference_quantities())
+  point <- list(par = c(a = 1), values = values)
+  record <- list(opal_version = "0.2.1", par_names = "a",
+                 points = list(start = point, perturbed = point))
+  for (quantity in setdiff(reference_quantities(), c("objective", "gradient"))) {
+    for (at in names(record$points)) {
+      moved <- record
+      moved$points[[at]]$values[[quantity]][3L] <- 30 * (1 + .Machine$double.eps)
+      comparison <- reference_compare(moved, record)
+      expect_identical(with(comparison[!comparison$pass, ], paste(point, quantity)),
+                       paste(at, quantity))
+    }
+  }
+})
+
+test_that("reference_read() takes every quantity from its own report element", {
+  skip_on_cran()
+  values <- current_opaka()$points$perturbed$values
+  obj <- reference_objective(reference_inputs("opaka"))
+  report <- obj$report(current_opaka()$points$perturbed$par)
+  expected <- list(
+    spawning_biomass = report$spawning_biomass_y,
+    spawning_biomass_unfished = report$spawning_biomass0_y,
+    depletion_static = report$static_depletion_y,
+    depletion_dynamic = report$dynamic_depletion_y,
+    recruitment = report$number_ysa[, 1, 1],
+    recruitment_unfished = report$number0_ysa[, 1, 1],
+    catch_predicted = report$catch_pred_ysf, B0 = report$B0)
+  for (name in names(expected)) {
+    expect_identical(values[[name]], expected[[name]], label = name)
+  }
+  for (name in grep("^adreport_", reference_quantities(), value = TRUE)) {
+    expect_equal(as.numeric(values[[name]]),
+                 as.numeric(expected[[sub("adreport_", "", name)]]),
+                 tolerance = 1e-10, label = name)
+  }
+})
+
+test_that("NA, NaN and infinities match in kind and position and hide nothing", {
+  pass <- function(x, y, tolerance) reference_compare_value(x, y, tolerance)$pass
+  for (tolerance in c(0, 1e-6, 10)) {
+    expect_false(pass(c(NaN, NA), c(NA, NaN), tolerance))
+    expect_false(pass(c(Inf, -Inf), c(-Inf, Inf), tolerance))
+    expect_false(pass(c(NA, 2), c(2, NA), tolerance))
+  }
+  for (shared in list(NA_real_, NaN, Inf, -Inf)) {
+    expect_false(pass(c(shared, 2), c(shared, 1), 1e-6), label = paste("beside", shared))
+  }
+})
+
+test_that("a required library that is missing comes before the heavy-model skip", {
+  local_reference_env(required = "true")
+  expect_error(expect_matches_reference(never, model = "wcpo_bet"),
+               "reference library is required", fixed = TRUE)
+})
+
+test_that("reference_run() refuses a child that loaded another opal", {
+  skip_on_cran()
+  skip_if_not_installed("callr")
+  # An empty package called opal, version 0.2.0, installed in its own library.
+  source_dir <- file.path(withr::local_tempdir(), "opal")
+  dir.create(source_dir)
+  writeLines(c("Package: opal", "Version: 0.2.0", "Title: Stand-in",
+               "Description: Stand-in.", "License: GPL-3", "Author: a",
+               "Maintainer: a <a@b.invalid>"), file.path(source_dir, "DESCRIPTION"))
+  file.create(file.path(source_dir, "NAMESPACE"))
+  library <- withr::local_tempdir()
+  utils::install.packages(source_dir, lib = library, repos = NULL, type = "source",
+                          quiet = TRUE)
+  expect_error(reference_run(function() 1, library = library),
+               "The reference child loaded opal 0.2.0 from .+, not 0.2.1 from ")
+})
