@@ -115,7 +115,7 @@ Exported functions are documented in `man/` and used in vignettes and tests. Cha
 - **Composition likelihoods**: data flow from raw data through `prep_lf_data()` or `prep_wf_data()` to flattened vectors and then to `get_length_like()` or `get_weight_like()`. `lf_switch` and `wf_switch` select the likelihood. Changes to one stage must be checked against the others.
 - **Observations**: mark observed data with `OBS()` so that `obj$simulate()` and one-step-ahead residuals remain available.
 - **Correctness before speed**: do not change the statistical model or bias an estimate to gain speed. If a shortcut is not exactly equivalent, say so in the pull request, with the size of the effect; the project lead decides.
-- **Simulation and residuals**: every model must be able to simulate its observations and give one-step-ahead residuals. A shortcut that leaves observations off the tape may apply to estimation only. Test that simulation and residuals are unchanged when you change a likelihood or optimise its code. Known gap: `simulate()` fails for models with random recruitment deviations until #356.
+- **Simulation and residuals**: every model must be able to simulate its observations and give one-step-ahead residuals. Each likelihood is one function that serves fitting, simulation and residuals. A shortcut that leaves observations off the tape is a branch of it used for fitting only. Test that simulation and residuals are unchanged when you change a likelihood or optimise its code. Known gap: `simulate()` fails for models with random recruitment deviations until #356.
 
 ### Credit for borrowed work
 
