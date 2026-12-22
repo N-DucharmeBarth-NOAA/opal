@@ -380,8 +380,9 @@ it can be used as a sensitivity. Methods:
 - `"harvest_rate"`: today's exploitation rate (harvest fraction) solved from
   catch, used by the legacy preset.
 
-These are meant to match the catch exactly where it can be taken; the harvest-rate cap limits the largest harvest rate at age, so it does
-not bind while every age keeps enough survivors.
+These are meant to match the catch exactly where it can be taken; the
+harvest-rate cap limits the largest harvest rate at age, so it does not bind
+while every age keeps enough survivors.
 
 Where it cannot, 0.2.x adds a penalty but does not use the capped harvest
 rate, so numbers at age can go negative and the objective can be NaN. Stage 1b
@@ -964,11 +965,15 @@ match SS3's hybrid F.
 | A recruitment deviation is indexed by its spawning step (#361, 2026-12-20) | As opal 0.2.0, SS3 and MULTIFAN-CL. Under the legacy timing, spawning is at the end of step s, which is the start of step s + 1, when the recruits enter |
 | 0.2.0's seasonal models are imported with dt = 1 and catch pulses at `(s - 1) / n_season` (#308, 2026-12-20); they were left out of the scope of the case-study replication (#320, 2026-12-18) | dt = `1 / n_season` would turn annual ages into seasonal ones |
 | Cubic-spline selectivity leaves stage 1b (#305, 2026-12-20) | Not needed for the engine; section 8.2 places it after April |
-| The composition floor (`lf_addtocomp`) moves from number units to proportion units in stage 1b; stage 1a documents it (#352, 2026-12-18) | In number units the composition likelihood depends on the units of catch; the change alters the objective, so it comes with v7, and #352 plans it for the default preset only |
+| The composition floor (`lf_addtocomp`) moves from number units to proportion units in stage 1b, as `(p + a) / (1 + n_bin * a)`, under the default preset; stage 1a documents it (#352, 2026-12-18; formula 2026-12-22) | In number units the composition likelihood depends on the units of catch; the change alters the objective, so it comes with v7 |
+| The floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit, as in Stock Synthesis. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as 3.88. It costs a larger tape for the multinomial only, because no bin is then empty |
 | Stage 1b will let users fix or tie poorly informed recruitment deviations at the ends of the series (#362, 2026-12-19) | The data say little about them; the default treatment is open (section 11) |
 | opal will sample the priors, push the draws through the dynamics and compare them with the posterior (#366, 2026-12-19) | Priors are checked before sampling, and it shows what the data informed |
 | A composition sample in a step where its fleet has no catch is compared with the numbers at age times the fleet's selectivity in that step, from stage 1b under the default preset (#296); 0.2.4 warns about such samples and changes no result (2026-12-22) | 0.2.x predicts compositions from the catch at age, which is 0 there, so it compares the sample with a flat composition (69 of 1,114 length samples in `io_yft_data`). Where there is catch the two predictions are the same. The legacy preset keeps the flat one |
 | The joiners of the double normal selectivity stay as they are; stage 5 looks at them again (2026-12-22) | Their fixed width makes an age-based curve differ by up to 0.002 between ages in quarters and ages in years. Length-based curves are not affected in practice |
+| Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
+| One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
+| `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
 | Quantities can be reported after a fit, at the stored optimum (#303, 2026-12-17) | No refit to obtain another standard error |
 
 ## 10. Out of scope
@@ -1083,16 +1088,10 @@ match SS3's hybrid F.
 - What is the scale of the penalty for infeasible catch, and how sharp is the
   harvest-rate cap (#351)? The cap as built is about 20 times sharper than the
   smooth treatments of Kim (2026); softer is easier for NUTS but takes slightly
-  less than the known catch near the limit. The MCMC test compares both. In the engine
-  study it was finite but very large (4e6 to 1e24). It decides whether MCMC
+  less than the known catch near the limit. The MCMC test compares both.
+  The legacy preset keeps results unchanged (invariant 4), and a softer cap acts
+  from a harvest rate of about 0.6. In the engine study the penalty was finite but very large (4e6 to 1e24). It decides whether MCMC
   without bounds can be described as clean.
-
-**Stage 1b specification**
-
-- Questions raised by the specification (#296):
-  - Does the default preset keep adding the constant `add_to_comp` to the
-    observed proportions?
-  - Do fixed or tied recruitment deviations leave the penalty?
 
 **Interface**
 
