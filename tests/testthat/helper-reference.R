@@ -105,7 +105,7 @@ reference_check_child <- function(library) {
   path <- normalizePath(getNamespaceInfo("opal", "path"))
   version <- as.character(getNamespaceVersion("opal"))
   if (!identical(version, reference_version()) ||
-      !identical(path, file.path(normalizePath(library), "opal"))) {
+      !identical(path, normalizePath(file.path(library, "opal"), mustWork = FALSE))) {
     stop("The reference child loaded opal ", version, " from ", path, ", not 0.2.1 from ",
          library, ".", call. = FALSE)
   }
@@ -214,16 +214,41 @@ reference_objective <- function(inputs, model = opal::opal_model) {
 
 # Evaluates an RTMB object at each point. `read(obj)` is called straight after
 # the objective and gradient at that point, so obj$env$last.par belongs to it.
-reference_record <- function(obj, points = reference_points(obj$par), read = reference_read) {
-  benchmark_check_arg(is.list(obj) && is.function(obj$fn) && is.function(obj$gr),
-                      "obj", "an RTMB object")
+# It returns a list with the names of reference_quantities() it can give; only
+# values and lengths are compared, so an array must keep 0.2.1's order of
+# dimensions (catch_predicted: year, season, fishery).
+#
+# An engine that names or orders its parameters differently gives `par_names`,
+# 0.2.1's names, and `index`, the position in obj$par of each parameter of
+# 0.2.1. `points` are in 0.2.1's order, and so are the parameters and the
+# gradient of the record.
+reference_record <- function(obj, points = reference_points(stats::setNames(obj$par[index],
+                                                                            par_names)),
+                             read = reference_read, par_names = names(obj$par),
+                             index = seq_along(obj$par)) {
+  benchmark_check_arg(is.list(obj) && is.function(obj$fn) && is.function(obj$gr) &&
+                        is.numeric(obj$par), "obj", "an RTMB object")
+  n <- length(obj$par)
+  benchmark_check_arg(
+    is.numeric(index) && length(index) == n && !anyNA(index) && all(sort(index) == seq_len(n)),
+    "index", "a permutation of the positions in obj$par")
+  benchmark_check_arg(
+    identical(par_names, names(obj$par)) ||
+      (is.character(par_names) && length(par_names) == n && !anyNA(par_names)),
+    "par_names", "one name for each parameter in obj$par")
   reference_check_points(points)
+  benchmark_check_arg(all(lengths(points) == n), "points",
+                      sprintf("vectors of the object's %d parameters", n))
   benchmark_check_arg(is.function(read), "read", "a function")
   list(
     opal_version = as.character(utils::packageVersion("opal")),
-    par_names = names(obj$par),
+    par_names = par_names,
     points = lapply(points, function(par) {
-      values <- list(objective = as.numeric(obj$fn(par)), gradient = as.vector(obj$gr(par)))
+      own <- par
+      own[index] <- par
+      if (!is.null(names(own))) names(own) <- names(obj$par)
+      values <- list(objective = as.numeric(obj$fn(own)),
+                     gradient = as.vector(obj$gr(own))[index])
       more <- read(obj)
       if (any(names(values) %in% names(more))) {
         stop("read() must not return objective or gradient.", call. = FALSE)
@@ -241,18 +266,18 @@ reference_read <- function(obj) {
   report <- obj$report(last)
   ad <- reference_adreport(obj, last)
   c(list(
-    spawning_biomass = report$spawning_biomass_y,
-    spawning_biomass_unfished = report$spawning_biomass0_y,
-    depletion_static = report$static_depletion_y,
-    depletion_dynamic = report$dynamic_depletion_y,
-    recruitment = report$number_ysa[, 1, 1],
-    recruitment_unfished = report$number0_ysa[, 1, 1],
-    catch_predicted = report$catch_pred_ysf,
-    B0 = report$B0,
-    adreport_spawning_biomass = ad$spawning_biomass_y,
-    adreport_spawning_biomass_unfished = ad$spawning_biomass0_y,
-    adreport_depletion_static = ad$static_depletion_y,
-    adreport_depletion_dynamic = ad$dynamic_depletion_y),
+    spawning_biomass = report[["spawning_biomass_y"]],
+    spawning_biomass_unfished = report[["spawning_biomass0_y"]],
+    depletion_static = report[["static_depletion_y"]],
+    depletion_dynamic = report[["dynamic_depletion_y"]],
+    recruitment = report[["number_ysa"]][, 1, 1],
+    recruitment_unfished = report[["number0_ysa"]][, 1, 1],
+    catch_predicted = report[["catch_pred_ysf"]],
+    B0 = report[["B0"]],
+    adreport_spawning_biomass = ad[["spawning_biomass_y"]],
+    adreport_spawning_biomass_unfished = ad[["spawning_biomass0_y"]],
+    adreport_depletion_static = ad[["static_depletion_y"]],
+    adreport_depletion_dynamic = ad[["dynamic_depletion_y"]]),
     stats::setNames(report, paste0("report$", names(report))))
 }
 
@@ -381,6 +406,9 @@ reference_same_par <- function(a, b, tolerance) {
                         isTRUE(max(abs(a - b)) <= 1e-12 * max(1, abs(b))))
 }
 
+# One row per point and quantity. A point where 0.2.1's own objective or gradient
+# is not finite tests nothing (every series can be NaN on both sides), so it
+# fails, also when `quantities` leaves the objective out.
 reference_compare <- function(current, reference, quantities = reference_quantities(),
                               tolerance = 0) {
   benchmark_check_arg(reference_is_record(current), "current", "a record")
@@ -398,11 +426,16 @@ reference_compare <- function(current, reference, quantities = reference_quantit
     quantities <- unique(unlist(lapply(reference$points, function(x) names(x$values))))
   }
   tolerance <- reference_tolerances(tolerance, quantities)
+  not_finite <- function(x) !is.null(x) && !all(is.finite(as.double(x)))
   rows <- lapply(points, function(point) {
     a <- current$points[[point]]
     b <- reference$points[[point]]
     if (!reference_same_par(a$par, b$par, max(tolerance))) {
       stop("The records have different parameters at point ", point, ".", call. = FALSE)
+    }
+    if (!"objective" %in% quantities && not_finite(b$values[["objective"]])) {
+      quantities <- c(quantities, "objective")
+      tolerance[["objective"]] <- 0
     }
     do.call(rbind, lapply(quantities, function(quantity) {
       missing <- c("reference", "current")[c(is.null(b$values[[quantity]]),
@@ -415,6 +448,11 @@ reference_compare <- function(current, reference, quantities = reference_quantit
         reference_compare_value(a$values[[quantity]], b$values[[quantity]],
                                 tolerance[[quantity]])
       }
+      if (quantity %in% c("objective", "gradient") && !length(missing) &&
+          not_finite(b$values[[quantity]])) {
+        result$pass <- FALSE
+        result$note <- "reference not finite"
+      }
       cbind(data.frame(point = point, quantity = quantity, stringsAsFactors = FALSE), result)
     }))
   })
@@ -422,6 +460,9 @@ reference_compare <- function(current, reference, quantities = reference_quantit
 }
 
 reference_failure_text <- function(comparison, what) {
+  if (!NROW(comparison)) {
+    return(sprintf("Differs from opal 0.2.1 (%s):\n  nothing was compared", what))
+  }
   failed <- comparison[!comparison$pass, ]
   number <- function(x) format(x, digits = 3)
   lines <- vapply(seq_len(nrow(failed)), function(i) {
@@ -488,7 +529,8 @@ expect_matches_reference <- function(current, model = NULL, inputs = NULL, point
   expect_record <- function(reference, quantities, tolerance) {
     if (is.function(current)) current <- current()
     comparison <- reference_compare(current, reference, quantities, tolerance)
-    testthat::expect(all(comparison$pass), reference_failure_text(comparison, what))
+    testthat::expect(NROW(comparison) > 0L && all(comparison$pass),
+                     reference_failure_text(comparison, what))
     invisible(comparison)
   }
   if (!is.na(library)) {

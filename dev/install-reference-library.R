@@ -11,9 +11,25 @@
 source("tests/testthat/helper-benchmark.R")
 source("tests/testthat/helper-reference.R")
 
+# Stops when opal in `library` cannot be loaded, e.g. after an interrupted
+# installation: its DESCRIPTION alone does not show that.
+check_library_loads <- function(library) {
+  problem <- benchmark_child_process(function(library) {
+    tryCatch({
+      loadNamespace("opal", lib.loc = library)
+      NULL
+    }, error = conditionMessage)
+  }, list(normalizePath(library)))
+  if (!is.null(problem)) {
+    stop("opal 0.2.1 in ", library, " cannot be loaded (", problem, "). Delete the folder ",
+         file.path(library, "opal"), " and run this script again.", call. = FALSE)
+  }
+}
+
 install_reference_library <- function(library = reference_default_library(),
                                       url = "https://github.com/N-DucharmeBarth-NOAA/opal.git") {
   if (is.null(reference_library_problem(library))) {
+    check_library_loads(library)
     message("opal 0.2.1 is already installed in ", library)
     return(invisible(library))
   }
@@ -55,6 +71,7 @@ install_reference_library <- function(library = reference_default_library(),
         shQuote(package)))
   problem <- reference_library_problem(library)
   if (!is.null(problem)) stop("The installed library is not usable: ", problem, call. = FALSE)
+  check_library_loads(library)
   message("Installed opal 0.2.1 in ", library)
   invisible(library)
 }
