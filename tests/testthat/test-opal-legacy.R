@@ -1147,7 +1147,7 @@ test_that("row names do not count as a change since import, a changed value does
   weight$likelihood$lambda[1L] <- 0.5
   expect_false(identical(.opal_legacy_hash_weights(weight), .opal_legacy_hash_weights(cfg)))
 
-  # Records of opal <= 0.2.3 hold hashes with row names.
+  # Records of development versions before 0.2.4 hold hashes with row names.
   old <- cfg
   old$legacy$values$hash <- .opal_legacy_hash_values(cfg, row_names = TRUE)
   old$legacy$derived$hash <- .opal_legacy_hash_derived(cfg, row_names = TRUE)
