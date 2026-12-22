@@ -59,6 +59,7 @@ catches together exceed the vulnerable biomass, and the \code{B0} start).
 }
 \seealso{
 Other assessment diagnostics:
+\code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}},
 \code{\link[=opal_osa]{opal_osa()}},
 \code{\link[=plot_composition]{plot_composition()}},
 \code{\link[=plot_osa_residuals]{plot_osa_residuals()}},

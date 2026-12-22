@@ -285,6 +285,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   build <- proc.time()[["elapsed"]] - started
   # Phases before the last (#186); with one phase, nothing changes.
   sets <- .opal_phase_sets(x$phases, x$parameters, x$map, x$random)
+  # Warnings about the model that is fitted (#359, #368): after the build, so
+  # they see the resolved parameters and map, and after the argument checks.
+  if (check) .opal_validate_check_args(check_args)
+  warned <- .opal_warn_fit_start(x)
   phased <- NULL
   last_par <- start$par
   if (length(sets) > 1L) {
@@ -310,10 +314,11 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   # Up to here: building, the passes and the polish; not attaching or checking.
   elapsed <- list(build = build, passes = run$elapsed,
                   total = proc.time()[["elapsed"]] - started)
-  x <- .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
-                             run$passes, polished$newton, check, check_args,
-                             start = start, elapsed = elapsed,
-                             phases = phased$records)
+  x <- .opal_muffle_init_note(
+    .opal_optimise_attach(x, object, polished$opt, effective_control, n_passes,
+                          run$passes, polished$newton, check, check_args,
+                          start = start, elapsed = elapsed,
+                          phases = phased$records), warned)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
 }
@@ -575,6 +580,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   held & !is.na(held)
 }
 
+# Of the parameters held at a bound, those with a clearly non-zero gradient:
+# opal_check() and methot_taylor_ramp() leave them out of the Hessian.
+.opal_kkt_active <- function(held, gradient, tolerance) {
+  held & abs(as.vector(gradient)) > tolerance
+}
+
 # The parameters held at a bound (#288): a data frame with the expanded name,
 # the value, which bound ("lower" or "upper"), the bound's value and the
 # gradient; no rows when none is held.
@@ -778,11 +789,25 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   list(target = x$identity$target, posterior = x$mcmc$payload_id)
 }
 
-.opal_run_check <- function(x, scope, args) {
+# opal_check()'s rules for its thresholds, shared with opal_bias_adjust().
+.opal_check_thresholds <- function(gradient_tolerance, max_rhat, min_ess,
+                                   stop_on_failure) {
+  .opal_obj_flag(stop_on_failure, "stop_on_failure")
+  thresholds <- c(gradient_tolerance, max_rhat, min_ess)
+  if (length(thresholds) != 3L || any(!is.finite(thresholds)) || any(thresholds <= 0)) {
+    stop("Diagnostic thresholds must be positive finite scalars.", call. = FALSE)
+  }
+}
+
+.opal_validate_check_args <- function(args) {
   .opal_validate_named_list(args, "check_args")
   if (length(intersect(names(args), c("x", "scope")))) {
     stop("`check_args` cannot override x or scope.", call. = FALSE)
   }
+}
+
+.opal_run_check <- function(x, scope, args) {
+  .opal_validate_check_args(args)
   do.call(opal_check, c(list(x = x, scope = scope), args))
 }
 
@@ -880,11 +905,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                        penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
   scope <- match.arg(scope)
   validate_opal_obj(x, results = scope == "mcmc")
-  .opal_obj_flag(stop_on_failure, "stop_on_failure")
-  thresholds <- c(gradient_tolerance, max_rhat, min_ess)
-  if (length(thresholds) != 3L || any(!is.finite(thresholds)) || any(thresholds <= 0)) {
-    stop("Diagnostic thresholds must be positive finite scalars.", call. = FALSE)
-  }
+  .opal_check_thresholds(gradient_tolerance, max_rhat, min_ess, stop_on_failure)
   if (scope == "fit" && is.null(x$fit$opt)) stop("No fitted optimum to check.", call. = FALSE)
   if (scope == "mcmc" && is.null(x$mcmc)) stop("No posterior to check.", call. = FALSE)
   # Identifiability depends on the configuration, not the posterior, so it is
@@ -911,7 +932,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       # multiplier) leave the Hessian test; a weakly active one (gradient about
       # zero) stays in it, so a flat parameter parked at a bound still faces it.
       held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
-      active <- held & abs(as.vector(gradient)) > gradient_tolerance
+      active <- .opal_kkt_active(held, gradient, gradient_tolerance)
       # Any error of .opal_hessian_pd() (a failed factorisation, a LAPACK failure
       # in the eigen() fallback, a non-finite or non-square matrix) fails the
       # test and is recorded, so the probe below still runs (#284).
