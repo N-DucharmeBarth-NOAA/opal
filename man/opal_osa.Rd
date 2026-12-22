@@ -75,6 +75,7 @@ and has no observation likelihood; process priors are not observations.
 }
 \seealso{
 Other assessment diagnostics:
+\code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}},
 \code{\link[=opal_diagnose]{opal_diagnose()}},
 \code{\link[=plot_composition]{plot_composition()}},
 \code{\link[=plot_osa_residuals]{plot_osa_residuals()}},

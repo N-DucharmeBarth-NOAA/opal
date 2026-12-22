@@ -64,6 +64,7 @@ unlink(path)
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
+\code{\link[=opal_bias_adjust]{opal_bias_adjust()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
 \code{\link[=opal_compare]{opal_compare()}},
