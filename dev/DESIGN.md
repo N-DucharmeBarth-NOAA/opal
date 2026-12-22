@@ -380,19 +380,19 @@ it can be used as a sensitivity. Methods:
 - `"harvest_rate"`: today's exploitation rate (harvest fraction) solved from
   catch, used by the legacy preset.
 
-These are meant to match the catch exactly where it can be taken; whether the
-harvest-rate cap can bind there depends on its bound (section 11).
+These are meant to match the catch exactly where it can be taken; the harvest-rate cap limits the largest harvest rate at age, so it does
+not bind while every age keeps enough survivors.
 
 Where it cannot, 0.2.x adds a penalty but does not use the capped harvest
 rate, so numbers at age can go negative and the objective can be NaN. Stage 1b
 replaces this with a cap whose value is used, at a cost of at most about 5% of
 the tape (#351): numbers stay non-negative, and the objective and its gradient
-stay finite. *(Proposed, #351)* For `"harvest_rate"` the cap is one factor per
+stay finite. For `"harvest_rate"` the cap is one factor per
 removal event that scales every fishery's rate, so that the largest harvest
 rate at age stays below 1; it reads that event's numbers only. In the engine
 study it left the objective identical where it did not bind. Where it binds it
-scales every age. Its bound and the scale of its penalty are open (section
-11).
+scales every age. How sharply it acts and the scale of its penalty
+are open (section 11). Catch that is not taken is reported by fleet and step.
 
 Separately:
 
@@ -958,6 +958,7 @@ match SS3's hybrid F.
 | Stage 1b replaces the 0.2.0 engine and moves to contract v7; v6 fits and the 0.2.0 call form are rebuilt through `opal_from_legacy()` (#293, 2026-12-15) | One engine; users who need the old one stay on 0.2.x |
 | Functions downstream of a fit are ported in stage 1b, with no temporary 0.2.0 view (#295, 2026-12-15) | No throwaway code; output shapes are designed once, with partition columns |
 | The harvest-rate cap is built in stage 1b, at about 5% of the tape at most (#351, 2026-12-18); its penalty scale is settled in #351 by an MCMC test (2026-12-20) | The measured fix to the 0.2.0 engine added 10-49% to the tape. Until the test, no scale is fixed |
+| The harvest-rate cap limits the largest harvest rate at age, summed over fleets, with one factor for all fleets and ages of a removal event (#351, 2026-12-22) | Known catch is taken whenever the fish are there. Adding each fleet's own largest rate is cheaper, but cuts catch that could be taken when fleets take different ages (9% in a two-fleet test). It adds 4.9% to the tape on IO yellowfin, 1.6% on WCPO bigeye and 14.1% on Opakapaka, the smallest model, where the 5% limit is waived. Caps for each age cost up to 57% |
 | The stage 1b loop allows selectivity to vary by time step, keeps the unfished trajectory, and serves continuous F as well as instantaneous removals (2026-12-20) | Later stages must not need another loop. The unfished trajectory adds almost nothing to the tape, and dynamic depletion is reported from it |
 | Bias adjustment follows the estimation mode: a helper and a warning now (#359), with the default for the initial ages kept at 0 and a message when it is used (#358, 2026-12-22); the reset to b = 1 for random-effect and MCMC fits with v7 (#361) (2026-12-20) | A ramp is a correction for penalised fits; carried into Laplace fits it moved B0 by 2-9% on the four models that have one, with sigma_R at the model's value (sandbox engine study, December 2026). The reset changes refits, so it follows invariant 5. Data say little about the initial ages, so in a penalised fit their adjustment should be close to 0 (0 to 0.09 on average in the ramps SS3 supplied for our models) |
 | A recruitment deviation is indexed by its spawning step (#361, 2026-12-20) | As opal 0.2.0, SS3 and MULTIFAN-CL. Under the legacy timing, spawning is at the end of step s, which is the start of step s + 1, when the recruits enter |
@@ -1079,13 +1080,10 @@ match SS3's hybrid F.
   took 4 on Opakapaka, 6 on IO yellowfin and about 8 on WCPO bigeye (the last
   estimated), against the planned 3. The engine study proposes a number set
   per model.
-- What exactly does the harvest-rate cap bound (#351)? A bound that adds each
-  fishery's largest selectivity is cheap, but it can exceed the largest harvest
-  rate at age when fisheries take different ages, and so bind although the
-  catch can be taken (review of #296). With constant selectivity it adds 2.1%
-  to the tape on Opakapaka, 3.8% on IO yellowfin and 0.7% on WCPO bigeye;
-  bounding the largest rate at age itself adds 14.1%, 4.9% and 1.6%.
-- What is the scale of the penalty for infeasible catch (#351)? In the engine
+- What is the scale of the penalty for infeasible catch, and how sharp is the
+  harvest-rate cap (#351)? The cap as built is about 20 times sharper than the
+  smooth treatments of Kim (2026); softer is easier for NUTS but takes slightly
+  less than the known catch near the limit. The MCMC test compares both. In the engine
   study it was finite but very large (4e6 to 1e24). It decides whether MCMC
   without bounds can be described as clean.
 
