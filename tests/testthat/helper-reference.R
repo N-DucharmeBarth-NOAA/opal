@@ -465,13 +465,11 @@ expect_matches_reference <- function(current, model = NULL, inputs = NULL, point
   requested <- if (all_quantities) union(available, names(tolerance)) else quantities
   limits <- pmax(reference_tolerances(tolerance, requested), reference_tolerance())
   expect_record(stored, compared, limits[compared])
-  shown <- if (is.null(names(tolerance))) max(tolerance, reference_tolerance()) else
-    reference_tolerance()
   left <- if (all_quantities) "the rest of the report" else
     paste(setdiff(quantities, compared), collapse = ", ")
   testthat::skip(paste0(
     "Not compared with opal 0.2.1 itself (", what, "): ", attr(library, "reason"),
     " Compared with stored 0.2.1 values only (relative tolerance ",
-    format(shown, digits = 3), ").",
+    format(max(limits[compared]), digits = 3), ").",
     if (nzchar(left)) paste0(" Not compared: ", left, ".")))
 }

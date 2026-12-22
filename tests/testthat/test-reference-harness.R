@@ -297,8 +297,31 @@ test_that("without the library the stored values are compared and the test shows
   # the stored points given by hand are the stored points
   result <- outcome(expect_matches_reference(
     current_opaka, model = "opaka",
-    points = lapply(current_opaka()$points, `[[`, "par"), tolerance = c(B0 = 1e-3)))
+    points = lapply(current_opaka()$points, `[[`, "par")))
   expect_identical(result, list(failures = character(), skipped = start))
+})
+
+test_that("a tolerance by quantity applies to that quantity of the stored values", {
+  skip_on_cran()
+  local_reference_env()
+  moved <- function(factor) {
+    record <- current_opaka()
+    for (point in names(record$points)) {
+      record$points[[point]]$values$B0 <- record$points[[point]]$values$B0 * factor
+    }
+    record
+  }
+  check <- function(factor, tolerance) {
+    outcome(expect_matches_reference(moved(factor), model = "opaka", tolerance = tolerance))
+  }
+  loose <- check(1 + 5e-4, c(B0 = 1e-3))
+  expect_identical(loose$failures, character())
+  expect_match(loose$skipped, "(relative tolerance 0.001)", fixed = TRUE)
+  # the quantities it does not name stay at 1e-6, and so does a tighter one
+  expect_match(check(1 + 5e-4, c(gradient = 1e-3))$failures, "start B0: 1 of 1", fixed = TRUE)
+  tight <- check(1 + 5e-7, c(B0 = 1e-9))
+  expect_identical(tight$failures, character())
+  expect_match(tight$skipped, "(relative tolerance 1e-06)", fixed = TRUE)
 })
 
 test_that("a comparison that cannot run says why", {
