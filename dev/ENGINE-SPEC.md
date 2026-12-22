@@ -755,6 +755,19 @@ Pooling the tails cures both, so recovery is tested with pooled tails or a =
 A sample whose `y` is all 0 (legacy, R18) is drawn from the uniform
 expectation of the guard in R32.
 
+**Simulation, priors and weights** *(proposed, #363)*. Two limits of
+`simulate()` in 0.2.4 (its help page, #356) are settled here.
+
+* *A prior on random deviations.* In 0.2.4 `simulate()` stops, because the
+  prior evaluates a second density of the same random vector. In the order of
+  section 4.2 it would run, but the draws would ignore the prior: with SDs 0.6
+  and 1 they had SD 0.60, where the two densities together imply 0.51. The
+  deviations have their distribution already, so under the default preset
+  setup refuses a prior on deviations that are random. Under the legacy
+  preset the fit stays as it is, and simulation stops with an error that says
+  why.
+* *Weights (lambda).* In 0.2.4 the draws ignore them *(open, section 13.2)*.
+
 **The objective** is the sum of the reported weighted terms (invariant 6).
 The report keeps the seven components that `opal_data_weights()` reads
 (recruitment, initial recruitment, prior, penalty, index, length
@@ -1233,7 +1246,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 (R36) |
 | #281 phased random effects | With a penalised first phase and a Laplace last phase, the first uses the `recruitment_bias_adjustment` rows and leaves out priors of elements that are not free yet (under `prior_mapped_only`), the last uses b = 1 and starts from the first's deviations (R9, R35) |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
-| #363 `opal_simulate()` | *(proposed)* `opal_simulate(fit, n = 1, seed = NULL, what = c("observations", "process"))` returns a list of n `opal_data` objects with the keys of the fit's data; put in its configuration as `cfg$data` they are refitted with nothing else derived again. `opal_simulate()` equals `simulate()` on the fitted object by record, for the same seed (R7); an object fitted to fractional Dirichlet-multinomial data simulates whole fish with the rounded n (R56); data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits; for the Dirichlet, theta is recovered with pooled tails and with a = 1e-3, where n x theta x p is 0.01 or more in every bin, and the message comes when it is not (R54) |
+| #363 `opal_simulate()` | *(proposed)* `opal_simulate(fit, n = 1, seed = NULL, what = c("observations", "process"))` returns a list of n `opal_data` objects with the keys of the fit's data; put in its configuration as `cfg$data` they are refitted with nothing else derived again. `opal_simulate()` equals `simulate()` on the fitted object by record, for the same seed (R7); an object fitted to fractional Dirichlet-multinomial data simulates whole fish with the rounded n (R56); data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits; for the Dirichlet, theta is recovered with pooled tails and with a = 1e-3, where n x theta x p is 0.01 or more in every bin, and the message comes when it is not (R54); a prior on random deviations is refused by setup, or stops the simulation of a legacy model, with a message that says why (section 6); weights other than 1 follow the rule chosen in section 13.2, tested by the SD of the refitted estimates |
 | #360 `min_age` | 0, and `dt` with every age shifted by hand, give identical inputs; default unchanged |
 | #364 zero cells | Same objective, gradient, residuals and simulated data with and without; simulation and residuals use every cell |
 
@@ -1309,6 +1322,7 @@ Proposed, by the issue that settles each:
 | Scale of the infeasible-catch penalty, and the sharpness of the cap (R29). #299 and #300 are done with `eps` = 0.001, which may change until then, so stored reference values of the cap are not final | #351 (section 11) |
 | Observed Dirichlet samples with empty bins: the constant replaces the zeros, and theta comes out 2 to 4 times too high, or the fit fails. A: a setup message that advises pooled tails, likelihood unchanged. B: pooled tails by default for the Dirichlet under the default preset | project lead, before #300 |
 | Which b goes with deviations from `project_rec_devs()`, whose SD is that of the estimates and not `sigma_r` (R46)? | #310 |
+| Do simulated data follow the weights (lambda)? A (recommended): yes, where the weighted term is a known distribution: SD divided by `sqrt(lambda)` for normal deviations and indices; n x lambda fish, divided by lambda, for the multinomial; elsewhere (Dirichlet, Dirichlet-multinomial, a weight of 0) unweighted, with a warning. B: always unweighted, with a warning when a weight is not 1. In a test with a multinomial at a weight of 0.25, refits had the SD that the fit reports under A (0.29 and 0.28), and half of it under B (0.14 and 0.28) | project lead, before #363 |
 | How is a multinomial or Dirichlet-multinomial sample with n below 0.5 simulated and given residuals? Rounded, it is empty: 66% of the multinomial length samples of `opal_baseline` | #363 |
 | `survival_deviation` rows have one `index` per step, but DESIGN.md section 5.6 has process error on numbers at age, one value per age and step. Proposed: `index` stays the step and a new key column holds the age, with a `config_format` step (CONFIG-SPEC section 5.2). Stage 1b does not run them (R22) | the stage that adds process error |
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |

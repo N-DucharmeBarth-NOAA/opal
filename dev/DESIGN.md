@@ -717,8 +717,8 @@ for the project lead, not an implementation detail.
 13. **Every model can simulate its observations and give one-step-ahead
     residuals.** No optimisation, likelihood form or estimation mode may
     remove either. Both use the function that fits the model (section 5.8), with
-    every observation, and are tested. (Known gap: `simulate()` fails for models with
-    random recruitment deviations until #356.)
+    every observation, and are tested. (Known gaps, for #363: `simulate()` ignores
+    lambdas, and fails when random deviations have a prior.)
 
 ## 7. Keep general: the forward-compatibility checklist
 
