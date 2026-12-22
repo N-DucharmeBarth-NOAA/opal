@@ -30,7 +30,7 @@ test_that("a non-finite start names the terms, the first step over the biomass a
     expect_match(conditionMessage(e), "Not finite at the start: lp_cpue", fixed = TRUE)
     expect_match(conditionMessage(e), "The catches first exceed the vulnerable biomass in step 1 (model year 1949): the fleets' harvest rates sum to",
                  fixed = TRUE)
-    expect_match(conditionMessage(e), "B0 starts at 1 (its parameters row has origin \"user\": set with parameter_values() or priors())", fixed = TRUE)
+    expect_match(conditionMessage(e), "B0 starts at 1 (its parameters row has origin \"user\": set with parameter_values(), priors() or init_from())", fixed = TRUE)
   }
 })
 
@@ -158,7 +158,7 @@ test_that("two samples of a fleet in one step are setup_composition_samples", {
   cfg$timing <- rbind(cfg$timing, t1)
   e <- setup_error(cfg)
   expect_s3_class(e, "opal_setup_composition_samples")
-  expect_match(conditionMessage(e), "Fleet 'fleet_1' has several length composition samples in one step: steps 1.",
+  expect_match(conditionMessage(e), "Fleet 'fleet_1' has several length composition samples in step 1.",
                fixed = TRUE)
   expect_match(conditionMessage(e), "step 1 (model year 1949) has 2: year 1949, month 1; year 1949, month 2",
                fixed = TRUE)
@@ -196,7 +196,6 @@ test_that("setup_composition_n tests the effective n after n_cap and var_adjust"
 })
 
 test_that("the integerisation message is the Dirichlet-multinomial's", {
-  skip_on_cran()
   cfg <- opaka_cfg()
   cfg$likelihood$var_adjust[cfg$likelihood$component == "length_composition"] <- 1e12
   multinomial <- capture_messages(opal_setup(cfg))
@@ -230,9 +229,9 @@ test_that("years and step_in_year select step-indexed rows; index stays the mode
 test_that("years and step_in_year errors name the valid range", {
   cfg <- setup_legacy_config("io_yft")
   expect_error(parameter_values(cfg, "recruitment_deviation", years = 2021, init = 0),
-               "outside the model years 1-64", class = "opal_verb_value")
+               "outside the model years (1-64)", class = "opal_verb_value", fixed = TRUE)
   expect_error(parameter_values(cfg, "recruitment_deviation", step_in_year = 5, init = 0),
-               "outside the steps of a year, 1-4", class = "opal_verb_value")
+               "outside the steps of a year (1-4)", class = "opal_verb_value", fixed = TRUE)
   expect_error(parameter_values(cfg, "recruitment_deviation", years = 2, index = 5, init = 0),
                "not both", class = "opal_verb_value")
   expect_error(priors(cfg, "catchability", years = 2, prior = "none"),
@@ -259,4 +258,160 @@ test_that("seasons within a step are refused as out of scope for stage 1a", {
   d$n_season <- 2
   expect_error(opal_from_legacy(d, src$calendar), "out of scope for stage 1a",
                class = "opal_legacy_not_imported")
+})
+
+# Gemini fixes (PR 354) -------------------------------------------------------------------
+
+mn_bio <- function() {
+  biology(natural_mortality = 0.2, growth = c(L1 = 12, L2 = 28, k = 0.3, A1 = 1, A2 = 5),
+          growth_cv = 0.1, maturity = c(length_50 = 18, length_95 = 22),
+          length_weight = c(a = 1e-5, b = 3), steepness = 0.8)
+}
+
+test_that("opal_diagnose() keeps its usual list under the Dirichlet-multinomial (B1)", {
+  skip_on_cran()
+  cfg <- suppressMessages(weights(opaka_cfg(), "length_composition",
+                                  distribution = "dirichlet_multinomial"))
+  x <- opal_obj(setup_quiet(parameter_values(cfg, "B0", init = 1)))
+  data <- x$data
+  data$catch_obs_ysf[1, 1, 1] <- -5
+  x <- suppressWarnings(opal_update(x, data = data))
+  d <- suppressWarnings(opal_diagnose(x))
+  expect_false(d$passes)
+  expect_gt(length(d$checks), 5L)
+  expect_type(d$warnings, "character")
+  expect_s3_class(d$invalid_catch, "data.frame")
+  expect_gt(length(d$metrics), 0L)
+  expect_true(!is.null(d$start))
+  # Bad tolerances stop, whatever the start.
+  expect_error(opal_diagnose(x, penalty_tolerance = -1), "non-negative finite scalars")
+  expect_error(opal_diagnose(x, catch_tolerance = NA), "non-negative finite scalars")
+})
+
+test_that("the multinomial fallback changes only switches above 1 (S1)", {
+  built <- 0L
+  local_mocked_bindings(.opal_obj_make_runtime = function(x, ...) {
+    built <<- built + 1L
+    stop("not built here")
+  }, .package = "opal")
+  failing <- list(report = function(p) stop("no report"), par = NULL)
+  for (sw in list(c(0L, 0L), c(1L, 0L))) {
+    out <- opal:::.opal_start_report(failing, list(data = list(lf_switch = sw[1], wf_switch = sw[2])))
+    expect_null(out$report)
+  }
+  expect_identical(built, 0L)   # nothing to downgrade, nothing rebuilt
+  opal:::.opal_start_report(failing, list(data = list(lf_switch = 3L, wf_switch = 0L)))
+  expect_identical(built, 1L)
+})
+
+test_that("a term whose weight is 0 is not blamed (S2)", {
+  skip_on_cran()
+  x <- opal_obj(setup_quiet(parameter_values(opaka_cfg(), "B0", init = 1)))
+  lambdas <- x$lambdas
+  lambdas$cpue <- rep(0, x$data$n_index)
+  x <- opal_update(x, lambdas = lambdas)
+  e <- tryCatch(suppressWarnings(opal_rtmb(x, fresh = TRUE)), error = function(e) e)
+  expect_s3_class(e, "opal_start_not_finite")
+  expect_no_match(conditionMessage(e), "lp_cpue")
+  expect_match(conditionMessage(e), "lp_lf", fixed = TRUE)
+})
+
+test_that("setup_composition_n looks at the rows the model uses (S3)", {
+  catch <- data.frame(fleet = "f1", year = 2001:2005, value = 100, units = "t")
+  comp <- function(year, count) {
+    data.frame(fleet = "f1", type = "length", year = rep(year, each = 2),
+               bin_lower = rep(c(10, 20), length(year)), bin_upper = rep(c(20, 30), length(year)),
+               count = count)
+  }
+  build <- function(inside, outside) {
+    dat <- suppressWarnings(opal_data(catch = catch, compositions = rbind(
+      comp(1981:1990, outside), comp(2001:2005, inside))))
+    cfg <- suppressWarnings(suppressMessages(opal_config(
+      dat, first_year = 2001, last_year = 2005, dt = 1, catch_method = "harvest_rate",
+      length_bins = c(start = 10, width = 10, count = 2), biology = mn_bio())))
+    suppressMessages(weights(cfg, "length_composition", distribution = "multinomial",
+                             n_cap = NA, var_adjust = 1))
+  }
+  # Large in the model years, small outside them: flagged (it was not).
+  expect_true(any(grepl("large input sample sizes", capture_messages(opal_setup(build(2500, 10))))))
+  # Small in the model years, large outside them: not flagged (it was).
+  expect_false(any(grepl("large input sample sizes", capture_messages(opal_setup(build(10, 2500))))))
+})
+
+test_that("the integerisation message leaves out fleets that are not fitted (S4)", {
+  catch <- data.frame(fleet = rep(c("f1", "f2"), each = 3), year = rep(2001:2003, 2),
+                      value = 100, units = "t")
+  comp <- data.frame(fleet = rep(c("f1", "f2"), each = 6), type = "length",
+                     year = rep(rep(2001:2003, each = 2), 2),
+                     bin_lower = rep(c(10, 20), 6), bin_upper = rep(c(20, 30), 6), count = 50)
+  cfg <- suppressWarnings(suppressMessages(opal_config(
+    suppressWarnings(opal_data(catch = catch, compositions = comp)), dt = 1,
+    catch_method = "harvest_rate", length_bins = c(start = 10, width = 10, count = 2),
+    biology = mn_bio())))
+  cfg <- suppressMessages(weights(cfg, "length_composition", distribution = "dirichlet_multinomial"))
+  cfg <- suppressMessages(weights(cfg, "length_composition", "f2", use = FALSE, var_adjust = 1e12))
+  expect_false(any(grepl("integerization", capture_messages(opal_setup(cfg)))))
+  # The same fleet fitted: reported.
+  cfg <- suppressMessages(weights(cfg, "length_composition", "f2", use = TRUE))
+  expect_true(any(grepl("integerization", capture_messages(opal_setup(cfg)))))
+})
+
+test_that("an infinite B0 start is named, and a non-finite gradient too (S5)", {
+  skip_on_cran()
+  x <- opal_obj(setup_quiet(opaka_cfg()))
+  p <- x$parameters
+  p$log_B0 <- 1000
+  e <- tryCatch(suppressWarnings(opal_rtmb(opal_update(x, parameters = p), fresh = TRUE)),
+                error = function(e) e)
+  expect_match(conditionMessage(e), "B0 starts at Inf.", fixed = TRUE)
+  object <- list(report = function(p) stop("no report"), par = c(a = 1, b = 2, b = 3))
+  lines <- opal:::.opal_start_findings(object, list(parameters = list(log_B0 = 0), fit = list()),
+                                       value = 1, gradient = c(0, NaN, Inf))
+  expect_match(lines[1], "The objective is finite but its gradient is not, for: b (2).", fixed = TRUE)
+})
+
+test_that("the add_to_comp note is in the user-facing help (S6)", {
+  man <- test_path("..", "..", "man")
+  skip_if_not(dir.exists(man), "man/ is not in this tree")
+  for (topic in c("weights.opal_config", "opal_config_likelihood", "get_length_like", "get_weight_like")) {
+    expect_true(any(grepl("#352", readLines(file.path(man, paste0(topic, ".Rd")), warn = FALSE),
+                          fixed = TRUE)), info = topic)
+  }
+})
+
+test_that("samples of one sex are the example, and a single step is singular (S7)", {
+  cfg <- opaka_cfg()
+  d <- cfg$data$compositions
+  d <- d[d$fleet == "fleet_1" & d$year == 1949, , drop = FALSE]
+  rows <- function(sex, month) {
+    r <- d
+    r$sex <- sex
+    r$month <- month
+    r
+  }
+  cfg$data$compositions <- rbind(rows("female", 1L), rows("female", 2L), rows("male", 1L), rows("male", 2L))
+  text <- NULL
+  opal:::.opal_setup_check_composition_samples(cfg, function(id, msg) text <<- msg)
+  expect_match(text, "in step 1. For example step 1 (model year 1949) has 2: year 1949, month 1 (female); year 1949, month 2 (female).",
+               fixed = TRUE)
+  expect_match(text, "combine them into one sample (for example, sum the counts by bin; this changes the weighting)",
+               fixed = TRUE)
+})
+
+test_that("a step without a calendar names the year and season; a single fleet's rate is not above the sum (N1)", {
+  h <- array(0, c(3, 4, 1, 2))
+  h[2, 3, 1, ] <- c(1.5, 0)
+  object <- list(report = function(p) list(hrate_ysfa = h), par = NULL)
+  lines <- opal:::.opal_start_findings(object, list(parameters = list(log_B0 = 0), fit = list()))
+  expect_match(lines[1], "in year 2, season 3 of 4: the fleets' harvest rates sum to 1.5 (fleet 1 1.5)",
+               fixed = TRUE)
+})
+
+test_that("a one-year model's range errors are readable (N2)", {
+  dat <- opal_data(catch = data.frame(fleet = "f1", year = 2001, value = 100, units = "t"))
+  cfg <- suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate"))
+  expect_error(parameter_values(cfg, "recruitment_deviation", years = 2005, init = 0),
+               "outside the model years (only 2001)", fixed = TRUE)
+  expect_error(parameter_values(cfg, "recruitment_deviation", step_in_year = 2, init = 0),
+               "(only 1: dt = 1 has one step per year)", fixed = TRUE)
 })

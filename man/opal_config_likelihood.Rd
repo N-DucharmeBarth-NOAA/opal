@@ -20,7 +20,9 @@ scalar terms), \code{group} (the partition group whose data the row covers,
 compositions \code{"multinomial"}, \code{"dirichlet"} or
 \code{"dirichlet_multinomial"}), and for compositions: \code{var_adjust} and \code{n_cap}
 (the effective sample size is \code{min(n, n_cap) / var_adjust}), \code{add_to_comp}
-(a small constant added to proportions), \code{min_size} and \code{max_size} (the
+(a small constant added to proportions; on the predicted side of this engine
+it is added to the predicted catch in \code{count_units} before normalising, so
+its effect depends on that unit, #352, planned for stage 1b), \code{min_size} and \code{max_size} (the
 lower edges of the first and last model bins kept; observed counts outside
 them are pooled into those end bins), \code{tails} (the predicted proportions
 outside them: \code{"accumulate"} adds them to the end bins, \code{"truncate"} drops

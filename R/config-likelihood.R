@@ -95,7 +95,9 @@
 #' compositions `"multinomial"`, `"dirichlet"` or
 #' `"dirichlet_multinomial"`), and for compositions: `var_adjust` and `n_cap`
 #' (the effective sample size is `min(n, n_cap) / var_adjust`), `add_to_comp`
-#' (a small constant added to proportions), `min_size` and `max_size` (the
+#' (a small constant added to proportions; on the predicted side of this engine
+#' it is added to the predicted catch in `count_units` before normalising, so
+#' its effect depends on that unit, #352, planned for stage 1b), `min_size` and `max_size` (the
 #' lower edges of the first and last model bins kept; observed counts outside
 #' them are pooled into those end bins), `tails` (the predicted proportions
 #' outside them: `"accumulate"` adds them to the end bins, `"truncate"` drops

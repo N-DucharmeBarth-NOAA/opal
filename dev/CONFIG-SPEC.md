@@ -718,7 +718,7 @@ One row per entry of the spawning-to-settlement link (DESIGN.md §5.4).
 | `fraction` | dbl | yes | no | spawning fraction | Settlement fraction in the settlement step |
 | `group` | chr | yes | no | `"all"` | Partition group the recruits enter |
 | `share` | dbl | | no | 1 | Share of the pool's output in this entry |
-| `deviations` | chr | | no | `"per_step"` | Deviation map: `"per_step"` (one per settlement step), `"per_year"` (one per model year), `"per_event"` |
+| `deviations` | chr | | no | `"per_step"` | Deviation map: `"per_step"` (one per spawning step: a deviation is indexed by its spawning step), `"per_year"` (one per model year), `"per_event"` |
 | `origin` | chr | | no | `"default"` | `"data"`, `"default"`, `"preset"`, `"user"` (informational, as in `timing`; #241) |
 
 Shares of a pool sum to 1 (across groups, sex ratio of recruits included).
@@ -871,8 +871,8 @@ values #246 derives from the data take `"data"`):
 the model year's number, never the calendar year). A recruitment deviation
 is indexed by the step whose end spawns it (`deviations = "per_step"`, as
 `rdev_y[step]` in 0.2.0: the recruits enter the population at the start of
-the next step); whether it should be the settlement step is a stage 1b
-question (#347). `parameter_values()` and `priors()` select such
+the next step), by decision of the project lead (2026-12-20): a recruitment
+deviation is indexed by its spawning step. `parameter_values()` and `priors()` select such
 rows by model year with `years =` (every step of the year) and
 `step_in_year =` (the step within the year, `1 .. 1/dt`; the `calendar`
 columns of those names); both are errors with `index`, outside the model's
@@ -2519,7 +2519,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_calendar` | E | `calendar` edited so it no longer matches the settings | "The calendar does not match first_year, last_year, dt and year_start_month; change those settings instead of the calendar." |
 | `setup_no_version` | E | quantity has no version for a target and step (always checked for selectivity per fleet, catchability per index and stock-recruit per pool, even with no `versions` rows; biology quantities once they have versions; #241) | "No {quantity} version applies to '{target}' in {years}; add a version_map row." |
 | `setup_timing_missing` | E | event without a fraction (spawning: a pool with neither a `step = NA` row nor rows for every step; #241); an index or composition observation inside the calendar without its `timing` row, or whose row has no step | "No timing for {process} of '{target}' in {years}." |
-| `setup_composition_samples` | E | two or more composition samples of one fleet, type and sex fall in one step (0.2.0 takes one per fleet and step; #347); one problem per fleet and type; samples of different sexes are the stage message's | "Fleet '{fleet}' has several {type} composition samples in {n} steps: steps {steps}. For example step {step} (model year {year}, step {k} of {m}) has {n}: {times}. The model takes one sample per fleet and step: combine them into one row (for example, sum the counts by bin and set its sample size; this changes the weighting), or keep one." |
+| `setup_composition_samples` | E | two or more composition samples of one fleet, type and sex fall in one step (0.2.0 takes one per fleet and step; #347); one problem per fleet and type; samples of different sexes are the stage message's | "Fleet '{fleet}' has several {type} composition samples in {step {step}\|{n} steps: {steps}}. For example step {step} (model year {year}, step {k} of {m}) has {n}: {times}. The model takes one sample per fleet and step: combine them into one sample (for example, sum the counts by bin; this changes the weighting), or keep one." |
 | `setup_dm_integerization` | M | a Dirichlet-multinomial composition observation whose effective sample size rounds to 0 (skipped; multinomial models never print it; #347) | "{LF\|WF} Dirichlet-multinomial integerization skipped {n} observations with total effective sample size {size}." |
 | `setup_catch_shares` | E | catch shares do not sum to 1 | "Catch shares of '{fleet}' sum to {sum} in {years}, not 1." |
 | `setup_fraction` | E | fraction outside range, or `f = 1` for a process that cannot use it; a catch, index or composition fraction in [0, 1) and an interval end finite, above its start and at most 1 are checked before the stage that runs them | "{process} of '{target}' has fraction {f}; use [0, 1){one}." |

@@ -54,6 +54,8 @@
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+  # Invalid tolerances stop here, whatever the start.
+  .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   object <- tryCatch(opal_rtmb(x, fresh = TRUE), opal_start_not_finite = function(e) e)
   if (inherits(object, "opal_start_not_finite")) {
     return(.opal_diagnose_start(x, penalty_tolerance, catch_tolerance))
@@ -63,20 +65,37 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
                         penalty_tolerance, catch_tolerance)
 }
 
+.opal_diagnose_tolerances <- function(penalty_tolerance, catch_tolerance) {
+  tolerance <- c(penalty_tolerance, catch_tolerance)
+  if (length(tolerance) != 2L || any(!is.finite(tolerance)) || any(tolerance < 0)) {
+    stop("Biological tolerances must be non-negative finite scalars.", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
 # The diagnosis of a start that is not finite (#347): the usual list with
 # `passes = FALSE`, the check `start_finite` failing and `start`, the lines
 # that say why (those the error of opal_fit() carries). The checks come from
-# the report at the start where it can be evaluated.
+# the report at the start, evaluated as the lines are (the composition
+# likelihoods as multinomial when the report fails under the Dirichlet-
+# multinomial: no check reads them). When no report can be evaluated, the
+# checks of the observed catch, which need only the data, are still given.
 .opal_diagnose_start <- function(x, penalty_tolerance, catch_tolerance) {
   runtime <- .opal_obj_make_runtime(x, check = FALSE)
-  lines <- .opal_start_findings(runtime, x)
-  result <- tryCatch({
-    p <- runtime$env$last.par.best
-    suppressWarnings(.opal_diagnose_report(x$data, runtime$env$parList(par = p), runtime$report(p),
-                                           penalty_tolerance, catch_tolerance))
-  }, error = function(e) {
-    list(passes = FALSE, checks = logical(), warnings = NULL, invalid_catch = NULL, metrics = list())
-  })
+  evaluated <- .opal_start_report(runtime, x)
+  value <- tryCatch(suppressWarnings(runtime$fn(runtime$par)), error = function(e) NA_real_)
+  gradient <- tryCatch(suppressWarnings(runtime$gr(runtime$par)), error = function(e) NULL)
+  lines <- .opal_start_findings(runtime, x, value, gradient, evaluated)
+  result <- if (is.list(evaluated$report)) {
+    used <- evaluated$runtime
+    suppressWarnings(.opal_diagnose_report(x$data, used$env$parList(par = used$env$last.par.best),
+                                           evaluated$report, penalty_tolerance, catch_tolerance))
+  } else {
+    issues <- .opal_catch_observation_issues(x$data$catch_obs_ysf)
+    list(passes = FALSE, checks = c(catch_observations_valid = !any(issues$kind != "negative")),
+         warnings = .opal_catch_observation_warning(issues), invalid_catch = issues,
+         metrics = list())
+  }
   result$checks <- c(start_finite = FALSE, result$checks)
   result$passes <- FALSE
   result$start <- lines
@@ -85,10 +104,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 
 .opal_diagnose_report <- function(data, parameters, report,
                                   penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
-  tolerance <- c(penalty_tolerance, catch_tolerance)
-  if (length(tolerance) != 2L || any(!is.finite(tolerance)) || any(tolerance < 0)) {
-    stop("Biological tolerances must be non-negative finite scalars.", call. = FALSE)
-  }
+  .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   valid <- function(z, positive = FALSE) is.numeric(z) && length(z) > 0L &&
     all(is.finite(z)) && all(if (positive) z > 0 else z >= 0)
   checks <- c(

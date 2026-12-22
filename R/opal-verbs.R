@@ -199,8 +199,9 @@
     out <- setdiff(years, cal$year)
     if (length(out)) {
       .opal_abort("verb_value", sprintf(
-        "%s(): `years` %s outside the model years %d-%d.", verb,
-        .opal_enumerate(out), year_range[1], year_range[2]))
+        "%s(): `years` %s outside the model years (%s).", verb, .opal_enumerate(out),
+        if (year_range[1] == year_range[2]) sprintf("only %d", year_range[1]) else
+          sprintf("%d-%d", year_range[1], year_range[2])))
     }
   }
   if (!is.null(step_in_year)) {
@@ -210,8 +211,8 @@
     out <- setdiff(step_in_year, seq_len(per_year))
     if (length(out)) {
       .opal_abort("verb_value", sprintf(
-        "%s(): `step_in_year` %s outside the steps of a year, 1-%d.", verb,
-        .opal_enumerate(out), per_year))
+        "%s(): `step_in_year` %s outside the steps of a year (%s).", verb, .opal_enumerate(out),
+        if (per_year == 1L) "only 1: dt = 1 has one step per year" else sprintf("1-%d", per_year)))
     }
   }
   keep <- rep(TRUE, nrow(cal))
@@ -782,7 +783,11 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   at most 1 + theta). The linear form (SS3 `CompError 1`) is reserved as
 #'   `"dirichlet_multinomial_linear"` and is not available yet.
 #' @param use `FALSE` leaves the target's data out of the likelihood.
-#' @param add_to_comp Compositions: constant added to proportions, `>= 0`.
+#' @param add_to_comp Compositions: constant added to proportions, `>= 0`. On
+#'   this engine the predicted side adds it to the predicted catch in the
+#'   model's number unit (`count_units`) before normalising, not to proportions,
+#'   so its effect depends on that unit; the correction is planned for stage 1b
+#'   (#352).
 #' @param min_size,max_size Compositions: lower edges of the first and last
 #'   model bins kept (`NA`: the grid's ends).
 #' @param tails Compositions: `"accumulate"` or `"truncate"`.
@@ -1114,6 +1119,9 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #' # opal 0.2.0's default prior on q: normal on log(q), SD 1.5, centred on
 #' # the start value.
 #' cfg <- priors(cfg, "catchability", prior = "lognormal", par1 = "init", par2 = 1.5)
+#' # A prior on the recruitment deviations of one model year:
+#' cfg <- priors(cfg, "recruitment_deviation", years = 2002, prior = "normal",
+#'               par1 = 0, par2 = 0.6)
 #' cfg$parameters[1, c("parameter", "init", "prior", "prior_par1", "prior_par2")]
 #' @export
 priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = NULL,
@@ -1201,6 +1209,8 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #' cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 #' cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5)
 #' cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
+#' # Step-indexed rows by model year (`index` is the model step):
+#' cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
 #' cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 #' @export
 parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init = NULL,

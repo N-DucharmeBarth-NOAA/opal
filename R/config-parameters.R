@@ -300,7 +300,9 @@
 #' widths, a proportion for `plateau_fraction`, `start` and `end`, a shape),
 #' independent of the length grid; `opal_setup()` converts it to the engine's
 #' slots (CONFIG-SPEC section 5.12a). Choose a slot with `slot =` in
-#' [parameter_values()] and [priors()].
+#' [parameter_values()] and [priors()]; choose rows indexed by step (the
+#' deviations of a quantity, `recruitment_bias_adjustment`) by model year with
+#' `years =` and `step_in_year =` there (`index` is the model step).
 #' A log-transformed parameter takes a `"lognormal"` prior on its value
 #' (a normal prior on the estimation scale).
 #'

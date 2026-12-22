@@ -95,6 +95,8 @@ dat <- opal_data(
 cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5)
 cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
+# Step-indexed rows by model year (`index` is the model step):
+cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 }
 \seealso{

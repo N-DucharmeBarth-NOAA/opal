@@ -1866,6 +1866,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (length(other)) args[[paste0(prefix, "_keep_fisheries")]] <- partial_keep
     tol <- .opal_setting(cfg, if (type == "length") "length_edge_tol" else "weight_edge_tol")
     if (!is.null(tol)) args[[paste0(prefix, "_edge_tol")]] <- tol
+    # The integerisation message names only the fleets fitted in this component.
+    old_report <- options(opal.dm_report_fisheries = match(r$target[r$use], fleets))
+    on.exit(options(old_report), add = TRUE)
     if (type == "length") {
       args$lf_allow_misaligned <- !isTRUE(.opal_setting(cfg, "composition_require_aligned"))
       data <- do.call(prep_lf_data, args)

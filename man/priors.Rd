@@ -103,6 +103,9 @@ cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 # opal 0.2.0's default prior on q: normal on log(q), SD 1.5, centred on
 # the start value.
 cfg <- priors(cfg, "catchability", prior = "lognormal", par1 = "init", par2 = 1.5)
+# A prior on the recruitment deviations of one model year:
+cfg <- priors(cfg, "recruitment_deviation", years = 2002, prior = "normal",
+              par1 = 0, par2 = 0.6)
 cfg$parameters[1, c("parameter", "init", "prior", "prior_par1", "prior_par2")]
 }
 \seealso{
