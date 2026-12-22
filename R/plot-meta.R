@@ -9,7 +9,7 @@
 # from it when they draw (`.opal_plot_meta()`); an object without it (a 0.2.0
 # object, a legacy fit, a data list) plots as before.
 
-.opal_plot_tables <- function(cfg) {
+.opal_plot_tables <- function(cfg, sel_versions = NULL) {
   # The engine's indices are the configuration's indices, split by catchability
   # version in the order .opal_adapter_context() uses (a recorded order from an
   # import first). The split is looked up only for an index with more than one
@@ -40,36 +40,10 @@
        index_names = rep(indices, n_version),
        count_units = .opal_setting(cfg, "count_units"), mass_units = .opal_setting(cfg, "mass_units"),
        # What names a fit's selectivity elements (CONFIG-SPEC 5.12a, "Fit outputs"): each
-       # fleet's active selectivity version and the length units. The forms, the bases and
+       # fleet's active selectivity version (the adapter's, from opal_setup()) and the length units. The forms, the bases and
        # the grids are in the engine's data.
-       sel_versions = .opal_sel_active_versions(cfg),
+       sel_versions = if (is.null(sel_versions)) NULL else as.character(sel_versions),
        length_units = .opal_setting(cfg, "length_units"))
-}
-
-# The active selectivity version of each fleet (the one whose form is not "none"), in the
-# fleets' order; NULL when a fleet has none or several (setup rejects those).
-.opal_sel_active_versions <- function(cfg) {
-  fleets <- as.character(cfg$data$fleets$fleet)
-  v <- cfg$versions
-  vm <- cfg$version_map
-  # This assumes the maps the verbs write (a fleet's rows all name its version, or a fill row
-  # with step rows of the same version); a hand-built map whose step rows override a fill row
-  # of another version gives NULL here (engine labels), not a wrong label.
-  # Straight from the version map (opal_setup() has already required one version per fleet and
-  # component); .opal_version_lookup() would expand every step and cost memory per fleet.
-  pick <- function(q) {
-    m <- vm$quantity == q
-    u <- split(as.character(vm$version[m]), as.character(vm$target[m]))
-    vapply(fleets, function(f) {
-      x <- unique(u[[f]])
-      if (length(x) == 1L) x else NA_character_
-    }, character(1), USE.NAMES = FALSE)
-  }
-  vl <- pick("selectivity_length")
-  va <- pick("selectivity_age")
-  fl <- v$form[v$quantity == "selectivity_length"][match(vl, v$version[v$quantity == "selectivity_length"])]
-  out <- ifelse(!is.na(fl) & fl == "none", va, vl)
-  if (anyNA(out)) NULL else out
 }
 
 # The fleets' display names: the fleets table's `label` where set, else the id.

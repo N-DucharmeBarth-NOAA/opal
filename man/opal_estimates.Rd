@@ -16,7 +16,10 @@ come from the fit's own record (an \code{opal_obj} made from
 length units and \code{dt}; the engine's data give the forms and grids). A
 fit without that record (made before this record existed, or from a
 data list) and no \code{cfg} return the engine's names (\code{par_sel[k]}) and
-values, with no unit. A \code{cfg} that is not the fit's is an error
+values, with no unit (so does a fit whose record \code{opal_update()} made
+stale by giving fleets that share a version different map rows or fixed
+values). A \code{cfg} that is not the fit's (other fleets, forms, bases, grids,
+\code{dt}, length units or versions, or one the engine cannot run) is an error
 (\code{opal_estimates_config}).}
 
 \item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it.

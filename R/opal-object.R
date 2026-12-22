@@ -418,7 +418,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                   metadata = metadata, phases = inputs$phases)
     # The tables that name the engine's steps, fleets and indices, for the
     # plots (#342); not part of the model identity.
-    x$configuration$setup <- .opal_plot_tables(data$config)
+    x$configuration$setup <- .opal_plot_tables(data$config, data$sel_versions)
     return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different

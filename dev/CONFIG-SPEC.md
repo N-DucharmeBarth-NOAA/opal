@@ -1658,7 +1658,8 @@ on #342's plot record):
 * **The record.** `opal_obj(opal_setup(cfg))` keeps the small record
   `x$configuration$setup` (#342: raw scalars and short vectors, not hashed,
   so the identity hash of `x$data` is unchanged) and gains two entries:
-  `sel_versions`, the active selectivity version of each fleet, and
+  `sel_versions`, the active selectivity version of each fleet (the adapter's,
+  which `opal_setup()` keeps, so there is one derivation), and
   `length_units`. No table, form or grid is stored: the forms
   (`data$sel_type_f`), the bases (`data$sel_basis_f`), the length grid
   (`data$len_mid`) and the age grid (`data$min_age`, `data$n_age` and the
@@ -1681,7 +1682,11 @@ on #342's plot record):
   `cfg` returns the engine labels (`par_sel[k]`), the engine values and no
   unit, never an error. A supplied `cfg` is checked against the fit
   (`estimates_config`: fleets, forms, bases, length bins, age classes and,
-  when the fit has a record, the versions).
+  when the fit has a record, its fleets, `dt`, length units and versions; a
+  configuration the engine cannot run is not the fit's either). The record's
+  versions are not trusted after `opal_update(map =, parameters =)` gave fleets
+  that share a version different map rows or fixed values: the fit then has
+  engine labels. A profile, which fixes shared elements together, keeps them.
 * **`summary()`** of an `opal_obj` stays fast (no `sdreport`): the
   parameters at their bounds read `fishing_ll_1:peak 195.3 cm (par_sel[3])`,
   the value in natural units (`at_bounds_labelled`; `at_bounds` keeps the
@@ -1689,8 +1694,9 @@ on #342's plot record):
   and `largest_diff` on the engine scale and always adds `largest_diff_label`
   (`fishing_ll_1:peak`; `NA` where the reference fit has no record or the
   element is not a selectivity one, so the columns do not depend on the
-  fits). Only `summary()` and `opal_compare()` name the slots: the at-bounds
-  warning and `print.opal_obj()` still print the engine names, and
+  fits). `summary()` (and `print.opal_obj()`, which prints it) and
+  `opal_compare()` name the slots; the at-bounds warnings and the progress
+  line of `opal_fit(verbose = 1)` still print the engine names, and
   `opal_par_index()` and the multistart report are unchanged.
 * `sel_versions` is one active version per fleet; stage 5 (versions that
   change in time) changes the record's shape. A stage-5 form must register

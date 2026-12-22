@@ -30,7 +30,10 @@
 #'   length units and `dt`; the engine's data give the forms and grids). A
 #'   fit without that record (made before this record existed, or from a
 #'   data list) and no `cfg` return the engine's names (`par_sel[k]`) and
-#'   values, with no unit. A `cfg` that is not the fit's is an error
+#'   values, with no unit (so does a fit whose record `opal_update()` made
+#'   stale by giving fleets that share a version different map rows or fixed
+#'   values). A `cfg` that is not the fit's (other fleets, forms, bases, grids,
+#'   `dt`, length units or versions, or one the engine cannot run) is an error
 #'   (`opal_estimates_config`).
 #' @param sdreport The `RTMB::sdreport()` of the fit, or `NULL` to compute it.
 #'   Standard errors are `NA` when it cannot be computed.
@@ -107,7 +110,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
       if (is.null(tab) || is.null(grid)) {
         # No grid or no named slots: the engine's name and value, so that every
         # estimated element has a row.
-        return(data.frame(fleet = f[k], label = name, version = version[k], slot = NA_character_,
+        return(data.frame(fleet = f[k], label = name, version = NA_character_, slot = NA_character_,
                           unit = NA_character_, estimate = par[[name]], se = se[[name]],
                           engine_name = name, stringsAsFactors = FALSE))
       }
@@ -152,6 +155,20 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     fail(sprintf("%d fleets in `cfg`, %d in the fit", length(ctx$fleets),
                  as.integer(data$n_fishery)))
   }
+  # What the fit recorded of its configuration (opal_obj(opal_setup(cfg)); absent for older
+  # fits): the fleets, dt and the length units, which the engine's data do not carry.
+  s <- fit$configuration$setup
+  if (!is.null(s$fleets) && !identical(as.character(s$fleets), as.character(ctx$fleets))) {
+    fail("the fleets differ from the fit's record")
+  }
+  if (!is.null(s$dt) && !isTRUE(all.equal(as.numeric(s$dt), as.numeric(ctx$dt)))) {
+    fail(sprintf("dt is %s in `cfg` and %s in the fit's record", format(ctx$dt), format(s$dt)))
+  }
+  if (any(ctx$sel_quantity == "selectivity_length") && !is.null(s$length_units) &&
+      !identical(as.character(s$length_units), as.character(.opal_setting(cfg, "length_units")))) {
+    fail(sprintf("length units are '%s' in `cfg` and '%s' in the fit's record",
+                 .opal_setting(cfg, "length_units"), s$length_units))
+  }
   forms <- tryCatch(.opal_option_names(data$sel_type_f, "sel_type_f", "opal_estimates",
                                        "sel_type_f", warn = FALSE), error = function(e) NULL)
   if (!is.null(forms) && !identical(unname(as.character(forms)), unname(ctx$sel_form))) {
@@ -177,7 +194,9 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     fit_ages <- seq(data$min_age %||% 1L, by = 1, length.out = data$n_age)
     cfg_ages <- seq(ctx$min_age, by = 1, length.out = ctx$n_age)
     if (!isTRUE(all.equal(as.numeric(fit_ages), as.numeric(cfg_ages)))) {
-      fail("the age classes differ (the fit does not record dt, so check it yourself)")
+      fail(if (is.null(s$dt)) {
+        "the age classes differ (the fit does not record dt, so check it yourself)"
+      } else "the age classes differ")
     }
   }
   invisible(NULL)
@@ -189,7 +208,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
 # the fit does not estimate taken from the fit's own engine values (`par_sel`,
 # a matrix of fleets by slots) or, without them, the configuration's `init`.
 .opal_estimates_width_guard <- function(cfg, estimates, ctx, par_sel = NULL) {
-  for (version in unique(estimates$version)) {
+  for (version in unique(estimates$version[!is.na(estimates$version)])) {
     f <- match(version, ctx$sel_version)
     q <- ctx$sel_quantity[f]
     form <- ctx$sel_form[f]
@@ -225,10 +244,15 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
 # is no cfg and no record, so only engine labels exist.
 .opal_estimates_context <- function(cfg, fit) {
   if (!is.null(cfg)) {
-    ctx <- .opal_adapter_context(cfg)
+    # A configuration the engine cannot run (time-varying selectivity, both components
+    # active, ...) is not the fit's configuration either.
+    ctx <- tryCatch(.opal_adapter_context(cfg), opal_condition = function(e) {
+      .opal_abort("estimates_config", sprintf(
+        "opal_estimates(): `cfg` is not the configuration of this fit (%s).", conditionMessage(e)))
+    })
     .opal_estimates_check(cfg, ctx, fit)
-    recorded <- fit$configuration$setup$sel_versions
-    if (!is.null(recorded) && !identical(unname(as.character(recorded)), unname(ctx$sel_version))) {
+    recorded <- .opal_sel_recorded_versions(fit)
+    if (!is.null(recorded) && !identical(unname(recorded), unname(ctx$sel_version))) {
       .opal_abort("estimates_config", paste0(
         "opal_estimates(): `cfg` is not the configuration of this fit (the selectivity ",
         "versions differ from the fit's record)."))
@@ -238,17 +262,46 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   .opal_sel_fit_context(fit)
 }
 
+# The selectivity versions a fit recorded (one per fleet), or NULL when it has none or they
+# cannot be trusted: opal_update(map =, parameters =) can change what the fleets share after
+# the record was made, and fleets that name one version must still share their map row and
+# fixed values (a profile fixes shared elements together, so it keeps them).
+.opal_sel_recorded_versions <- function(fit) {
+  v <- fit$configuration$setup$sel_versions
+  if (is.null(v)) return(NULL)
+  v <- as.character(v)
+  shared <- which(duplicated(v) | duplicated(v, fromLast = TRUE))
+  if (!length(shared)) return(v)
+  n <- length(v)
+  map <- fit$map$par_sel
+  if (is.null(map)) return(NULL)
+  map <- matrix(as.integer(map), nrow = n)
+  start <- fit$parameters$par_sel
+  start <- if (is.matrix(start) && nrow(start) == n) start else NULL
+  for (name in unique(v[shared])) {
+    f <- which(v == name)
+    for (g in f[-1L]) {
+      if (!identical(is.na(map[g, ]), is.na(map[f[1L], ])) ||
+          !identical(map[g, ], map[f[1L], ])) return(NULL)
+      fixed <- is.na(map[g, ])
+      if (!is.null(start) && !isTRUE(all.equal(start[g, fixed], start[f[1L], fixed]))) return(NULL)
+    }
+  }
+  v
+}
+
 # The same fields from a fit: forms from `sel_type_f`, the basis from `sel_basis_f`, the
 # length grid from `len_mid`, the age grid from `min_age`, `n_age` and the recorded `dt`.
 .opal_sel_fit_context <- function(fit) {
   s <- fit$configuration$setup
   data <- fit$data
-  if (is.null(s$sel_versions) || is.null(data$n_fishery)) return(NULL)
+  versions <- .opal_sel_recorded_versions(fit)
+  if (is.null(versions) || is.null(data$n_fishery)) return(NULL)
   n <- as.integer(data$n_fishery)
   forms <- tryCatch(as.character(.opal_option_names(data$sel_type_f, "sel_type_f", "opal_estimates",
                                                     "sel_type_f", warn = FALSE)),
                     error = function(e) NULL)
-  if (is.null(forms) || length(s$sel_versions) != n) return(NULL)
+  if (is.null(forms) || length(versions) != n) return(NULL)
   basis <- rep_len(data$sel_basis_f %||% rep(1L, n), n)
   quantity <- ifelse(basis == 2, "selectivity_age", "selectivity_length")
   length_grid <- if (length(data$len_mid) > 1L) {
@@ -258,7 +311,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     min_age <- data$min_age %||% 1L
     .opal_sel_grid_of((min_age + seq_len(data$n_age) - 1) * s$dt, "yr", s$dt)
   }
-  list(fleets = s$fleets, sel_quantity = quantity, sel_version = as.character(s$sel_versions),
+  list(fleets = s$fleets, sel_quantity = quantity, sel_version = versions,
        sel_form = forms, sel_grids = list(selectivity_length = length_grid,
                                           selectivity_age = age_grid),
        n_age = data$n_age, min_age = data$min_age %||% 1L)
@@ -309,7 +362,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   if (is.null(e) || all(is.na(e$version))) return(at_bounds)
   vapply(at_bounds, function(name) {
     i <- match(name, e$engine_name)
-    if (is.na(i)) return(name)
+    if (is.na(i) || is.na(e$slot[i])) return(name)
     sprintf("%s %s%s (%s)", e$label[i], format(signif(e$estimate[i], 4)),
             if (is.na(e$unit[i])) "" else paste0(" ", e$unit[i]), name)
   }, character(1), USE.NAMES = FALSE)
