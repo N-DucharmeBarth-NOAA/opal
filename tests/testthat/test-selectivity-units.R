@@ -690,7 +690,7 @@ test_that("a fallback row has no version and an at-bounds name is not formatted 
                    c("par_sel[1]", "log_B0"))
 })
 
-test_that("opal_estimates(fit) gives the standard errors and the width message from the record (N3)", {
+test_that("opal_estimates(fit) gives the standard errors, and the width guard works from the record (N3)", {
   skip_on_cran()
   z <- followup_fit()
   expect_equal(opal_estimates(z$fit), opal_estimates(z$fit, z$cfg))
