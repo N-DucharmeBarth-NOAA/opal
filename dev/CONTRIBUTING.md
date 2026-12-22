@@ -322,6 +322,39 @@ Tests use `testthat` edition 3.
   documented at the top of each self-test file; do not change them
   without rerunning the calibration and recording it there.
 
+### Reference tests against opal 0.2.1
+
+`tests/testthat/test-reference-*.R` compare the package with opal 0.2.1
+(tag `v0.2.1`), which runs from its own library in a child R process.
+They compare the objective and gradient, and the reported quantities:
+spawning biomass, the unfished trajectory, both depletions, recruitment,
+predicted catch, B0 and the ADREPORT values. Install the library once:
+
+``` sh
+Rscript dev/install-reference-library.R
+```
+
+- Without the library, the bundled models are compared with stored 0.2.1
+  values and every such test shows as skipped, with the reason. A skip
+  here means “not compared with 0.2.1”.
+- Opakapaka is always compared. The three larger bundled models, with or
+  without the library, need `OPAL_EXTENDED_TESTS=true` (about two
+  minutes each with it).
+- `reference.yaml` runs all of them on every pull request, and fails if
+  the library cannot be installed or a test skips.
+- For a new equality test, name the file `test-reference-<topic>.R` and
+  call `expect_matches_reference()`, or `skip_if_no_reference()` and
+  `reference_run()` for other functions
+  (`tests/testthat/helper-reference.R`).
+- An engine with its own report gives `reference_record()` a `read`
+  function, and `par_names` and `index` if its parameters are named or
+  ordered differently. Values and lengths are compared, not dimensions,
+  so arrays must keep 0.2.1’s order of dimensions: year, season, fishery
+  for `catch_predicted`.
+- The stored values (`_reference/opal-0.2.1.rds`) are written only by
+  `dev/update-reference-values.R`, needed when the inputs of a bundled
+  model change.
+
 ### Performance benchmarks
 
 `.github/workflows/benchmark.yaml` runs independently of the numerical
