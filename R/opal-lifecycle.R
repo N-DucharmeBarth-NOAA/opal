@@ -41,6 +41,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     if (name == "data") {
       value <- .opal_sanitize_tables(value)
       .opal_validate_catch_observations(value)
+      value <- .opal_fill_length_grid(value)
     }
     x[name] <- list(value)
     # The plot tables of a configured object describe its steps and series: a

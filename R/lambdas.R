@@ -134,6 +134,7 @@ get_lambdas <- function(data) {
 # Priors already resolved (opal_profile() resolves them against the fitted
 # model's map) are kept, so a later map cannot drop further contributions.
 .opal_runtime_data <- function(data, map, parameters) {
+  data <- .opal_fill_length_grid(data)
   if (isTRUE(get_lambdas(data)$prior_mapped_only) && length(data$priors) &&
       !isTRUE(attr(data$priors, "opal_mapped_only_resolved"))) {
     data$priors <- .opal_resolve_prior_lambdas(data$priors, map, parameters)

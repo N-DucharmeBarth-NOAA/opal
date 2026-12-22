@@ -1521,10 +1521,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   if (compositions) data <- .opal_adapter_compositions(data, cfg, ctx)
   if (is.null(data$len_lower)) {
-    lower <- data$len_bin_start + (seq_len(data$n_len) - 1) * data$len_bin_width
-    data$len_lower <- lower
-    data$len_upper <- lower + data$len_bin_width
-    data$len_mid <- lower + data$len_bin_width / 2
+    data[.opal_length_grid_names] <- .opal_uniform_length_grid(data)
   }
   data
 }

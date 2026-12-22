@@ -82,6 +82,8 @@ change configuration rather than assigning directly to scientific fields.
 \code{parameters$log_cpue_q} must have one value per index (the count is
 \code{data$n_index}, or the largest CPUE index when that is higher), or a single
 value for all; any other length is an error of class \code{opal_obj_index_q_length}.
+A data list without \code{len_lower}, \code{len_upper} or \code{len_mid} gets them from
+\code{len_bin_start}, \code{len_bin_width} and \code{n_len} (else \code{opal_data_length_grid}).
 Observed catch that is NA, NaN or infinite is an error of class
 \code{opal_data_catch_invalid}. A \code{bounds} that does not match the estimated
 parameters (its length, or the order of its names) is an error of class

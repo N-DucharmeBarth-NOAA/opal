@@ -57,6 +57,13 @@ parameters for double-normal curves).}
 }
 }
 }
+\note{
+Use these as starting values for the raw inputs in \link{wcpo_bet_data}, not
+as a fitted model (\link{opal_baseline_parameters} holds one's estimates).
+The objective is not finite at \code{log_B0 = 12}, because the catches exceed the
+biomass: set a larger start, for example \code{log_B0 = 15}, before building or
+fitting. See \code{\link[=get_data]{get_data()}}.
+}
 \examples{
 \dontrun{
   data(wcpo_bet_parameters)
@@ -69,6 +76,6 @@ parameters for double-normal curves).}
 
 }
 \seealso{
-\link{wcpo_bet_data} for the corresponding data object used in model fitting.
+\link{wcpo_bet_data} for the corresponding data object.
 }
 \keyword{datasets}

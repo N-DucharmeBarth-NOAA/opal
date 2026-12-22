@@ -5,7 +5,7 @@
 #' stock assessment modeling of western central Pacific bigeye tuna.
 #'
 #' @details
-#' ## Data structure (26 list elements)
+#' ## Data structure (25 list elements)
 #'
 #' **Age and time dimensions:**
 #' \describe{
@@ -37,17 +37,16 @@
 #'
 #' **CPUE data:**
 #' \describe{
-#'   \item{cpue_switch}{Indicator for CPUE inclusion (1 = included, typically for fishery 15).}
-#'   \item{n_index}{Number of distinct CPUE/survey indices (integer).}
-#'   \item{cpue_data}{Tibble with 268 rows and 9 columns containing standardized CPUE observations:
+#'   \item{cpue_switch}{Indicator for CPUE inclusion (1 = included).}
+#'   \item{cpue_data}{Tibble with 268 rows and 8 columns containing the
+#'     standardized CPUE observations of one index:
 #'     \itemize{
 #'       \item{year}: Calendar year (1952-2018)
 #'       \item{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
 #'       \item{ts}: Sequential timestep (1-268)
-#'       \item{fishery}: Fleet identifier (usually 15 for survey fleet)
-#'       \item{index}: Integer index identifier (1, 2, ..., n_index)
+#'       \item{fishery}: Fleet identifier (15 in every row)
 #'       \item{metric}: Data type ("cpue")
-#'       \item{units}: Unit code (typically 2 for fishery 15)
+#'       \item{units}: Unit code (2 in every row)
 #'       \item{value}: Normalized CPUE observations
 #'       \item{se}: Log-space standard error of CPUE observations
 #'     }
@@ -65,10 +64,10 @@
 #'     mortality rates.}
 #' }
 #'
-#' **Age bounds:**
+#' **Growth reference ages:**
 #' \describe{
-#'   \item{A1}{Minimum age for credibility interval (1).}
-#'   \item{A2}{Maximum age for credibility interval (40).}
+#'   \item{A1}{Age of the length `exp(log_L1)` (1).}
+#'   \item{A2}{Age of the length `exp(log_L2)` (40).}
 #' }
 #'
 #' **Selectivity:**
@@ -93,22 +92,17 @@
 #'   }
 #' }
 #'
-#' **Length composition data:**
-#' \describe{
-#'   \item{lf_minbin}{Integer vector (n_fishery). Per-fishery minimum bin index
-#'     for lower-tail aggregation. Bins from 1 to `lf_minbin[f]` are summed
-#'     into bin `lf_minbin[f]`. Default is 1 (no aggregation).}
-#'   \item{lf_maxbin}{Integer vector (n_fishery). Per-fishery maximum bin index
-#'     for upper-tail aggregation. Bins from `lf_maxbin[f]` to n_len are summed
-#'     into bin `lf_maxbin[f]`. Default is n_len (no aggregation).}
-#' }
-#'
 #' @format A list with 25 named elements combining dimensions, biological parameters,
 #' observed data (catch and CPUE), and Bayesian priors for RTMB model initialization.
 #'
 #' @note These are the raw MFCL inputs. `catch_obs_ysf` holds MFCL's missing-catch
 #' code `-1` for fleet 12 in step 265 (2018 Q1); the engine fishes it as zero.
-#' [opal_baseline_data] has it set to 0.
+#' [opal_baseline_data] has it set to 0. The list has no compositions: add them
+#' from [wcpo_bet_lf] and [wcpo_bet_wf] with [prep_lf_data()] and
+#' [prep_wf_data()], after setting the weight bins (`wt_bin_start = 1`,
+#' `wt_bin_width = 1`, `n_wt = 200`). With [wcpo_bet_parameters] the objective
+#' is not finite at the bundled `log_B0`; [get_data()] shows how to build the
+#' model. For a fitted example use [opal_baseline_data].
 #'
 #' @source Prepared from MFCL (Multifan-CL) model outputs and frequency files,
 #'   with biological parameters and priors derived from assessment modeling.
@@ -174,7 +168,13 @@
 #' @format A list with 14 named elements containing estimated parameters from
 #' model optimization.
 #'
-#' @seealso [wcpo_bet_data] for the corresponding data object used in model fitting.
+#' @note Use these as starting values for the raw inputs in [wcpo_bet_data], not
+#' as a fitted model ([opal_baseline_parameters] holds one's estimates).
+#' The objective is not finite at `log_B0 = 12`, because the catches exceed the
+#' biomass: set a larger start, for example `log_B0 = 15`, before building or
+#' fitting. See [get_data()].
+#'
+#' @seealso [wcpo_bet_data] for the corresponding data object.
 #'
 #' @examples
 #' \dontrun{
