@@ -51,7 +51,7 @@ Stage messages of CONFIG-SPEC section 9.5 that stage 1b lifts, in full or in par
 | `stage_observation_timing` | observations at those fractions | other fractions (stage 6) | #308 |
 | `stage_selectivity_form` | `"fixed"` with `selectivity_at_age` rows | `selectivity_at_length`; splines (stage 5) | #308 |
 | `stage_versions` | per-step versions of `"fixed"` selectivity at age | per-step versions of estimated selectivity, growth and M | #308 |
-| `stage_recruitment` | `deviations = "per_year"`; `"per_event"` with one `recruitment` row | several rows, delays, other fractions (stage 7) | {{N1}} |
+| `stage_recruitment` | `deviations = "per_year"`; `"per_event"` with one `recruitment` row | several rows, delays, other fractions (stage 7) | #361 |
 | `stage_random_effects` | random rows that are free before the last phase | random effects on other parameters | #281 |
 | `stage_outputs` | all but `fishing_mortality_*` | `fishing_mortality_*` (stage 3) | #303 |
 
@@ -91,7 +91,7 @@ instead: the tables would no longer describe the model.
 
 | | `"estimation"` | `"full"` |
 |---|---|---|
-| Used by | fits, profiles, MCMC, standard errors | `opal_osa()`, simulation ({{N2}}), any later residual method |
+| Used by | fits, profiles, MCMC, standard errors | `opal_osa()`, simulation (#363), any later residual method |
 | Composition cells on the tape | cells with a count above 0 (R31) | every cell |
 | Composition forms | lean and batched (R30) | plain, observations marked with `OBS()` |
 | Objective | the same, to 1e-10 relative | the reference |
@@ -465,7 +465,7 @@ term      = -log density(counts | n, p, theta)
 Weight compositions replace the key by the weight mapping of the same
 scheme.
 
-**R31. Zero cells** ({{D5}}). In an `"estimation"` build the multinomial and
+**R31. Zero cells** (#364). In an `"estimation"` build the multinomial and
 Dirichlet-multinomial terms use only the cells with a count above 0. The
 others contribute exactly 0, for the Dirichlet-multinomial because the
 concentrations sum to theta. This holds only while p sums to 1, so a test
@@ -485,7 +485,7 @@ record. A lambda multiplies its term, as today.
 
 ## 7. Recruitment deviations and bias adjustment
 
-This section is the work of {{N1}}; setup writes the identity map until
+This section is the work of #361; setup writes the identity map until
 then.
 
 **R33.** Recruitment deviations are a linear map of the estimated values,
@@ -541,7 +541,7 @@ over all of `rdev_y`. Penalised legacy fits are then unchanged; legacy fits
 with random effects change through b (R35), by decision.
 
 The treatment of poorly informed deviations at the ends of the series
-({{N1b}}) writes `estimate` and `share` on these rows and needs nothing
+(#362) writes `estimate` and `share` on these rows and needs nothing
 more here.
 
 ## 8. Catchability
@@ -617,7 +617,7 @@ one version per fleet, or per fleet and step for a three-dimensional array.
 ### 9.4 `min_age`
 
 **R43.** `min_age` is the age in years of the first age class when recruits
-enter it ({{N3}}). It is `dt` (default: a fish is one step old at
+enter it (#360). It is `dt` (default: a fish is one step old at
 settlement) or 0, set once in `opal_config(min_age = )` (**new** argument).
 It moves the age labels of tables and outputs, the interpolation of vectors
 at age and the reference ages of growth, all by the same shift. The walk
@@ -690,8 +690,8 @@ section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 
 | Change | Default preset | Legacy preset | Issue |
 |---|---|---|---|
-| Deviation map | density on z; fixed deviations leave the penalty | identity (R36): no change | {{N1}} |
-| Bias adjustment by estimation mode | R35 | R35: **changes** fits with random effects | {{N1}} |
+| Deviation map | density on z; fixed deviations leave the penalty | identity (R36): no change | #361 |
+| Bias adjustment by estimation mode | R35 | R35: **changes** fits with random effects | #361 |
 | `add_to_comp` | proportions | numbers: no change | #352 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails | accumulated | renormalised: no change | #304 |
@@ -729,11 +729,11 @@ at the start values and at a perturbed vector.
 | #312 downstream | Each function equals its 0.2.0 result; `opal_osa()` uses the `"full"` build; one survivorship function |
 | #351 cap | No change when the catch can be taken, including NPO blue shark O2 (`sum(F)` about 1 with small rates at age); finite and positive when it cannot; at most 5% tape; the MCMC test for the penalty |
 | #352 `add_to_comp` | Default preset independent of `count_units`; legacy unchanged; p sums to 1 |
-| {{N1}} deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a fixed deviation; tied deviations share an estimate |
-| {{N1b}} window | `"fix"` and `"tie"` equal the direct edits |
-| {{N2}} `opal_simulate()` | Simulated data equal the tape's values by record; a model with random deviations simulates and refits |
-| {{N3}} `min_age` | 0, and `dt` with every age shifted by hand, give identical inputs; default unchanged |
-| {{D5}} zero cells | Same objective, gradient, residuals and simulated data with and without; zero cells present on the `"full"` tape |
+| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a fixed deviation; tied deviations share an estimate |
+| #362 window | `"fix"` and `"tie"` equal the direct edits |
+| #363 `opal_simulate()` | Simulated data equal the tape's values by record; a model with random deviations simulates and refits |
+| #360 `min_age` | 0, and `dt` with every age shifted by hand, give identical inputs; default unchanged |
+| #364 zero cells | Same objective, gradient, residuals and simulated data with and without; zero cells present on the `"full"` tape |
 
 ## 13. Decisions and open questions
 
@@ -749,7 +749,7 @@ at the start values and at a perturbed vector.
 | 2026-12-20 | Seasons import as `dt = 1` with pulses | R42 |
 | 2026-12-20 | The walk allows time-varying selectivity, keeps the unfished numbers on the tape and serves `"continuous"` as well as pulse removals | R12, R15, R21 |
 | 2026-12-20 | A cap whose value is used, at most 5% tape; penalty scale by MCMC test | R26-R29 |
-| 2026-12-20 | Spline selectivity (#305) and MCMC without bounds are after stage 1b | |
+| 2026-12-20 | Spline selectivity (#305) and MCMC without bounds (#365) are after stage 1b | |
 | this document | Annual observation rows go by their midpoint; `share` across versions stays | R14, R16 |
 
 Pending amendments to DESIGN.md that these rules rely on: section 5.1 (one
@@ -762,8 +762,8 @@ simulate and give residuals, R7).
 | Question | Where it is settled |
 |---|---|
 | Scale of the infeasible-catch penalty, and what it reads | #351 |
-| Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with {{N1}} |
-| Default treatment of deviations at the ends of the series | {{N1b}}; DESIGN.md section 11 |
+| Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
+| Default treatment of deviations at the ends of the series | #362; DESIGN.md section 11 |
 | Default spawning fraction | stage 7 |
 | Double-normal joiners are not unit-invariant (CONFIG-SPEC section 10, question 9) | routed to stage 1b, but no 1b issue holds it: needs an owner, or a later stage |
 | Newton steps for `"continuous"`, and whether it becomes the default | stage 10 |
