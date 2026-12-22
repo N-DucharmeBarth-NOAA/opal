@@ -199,11 +199,11 @@ test_that("the integerisation message is the Dirichlet-multinomial's", {
   cfg <- opaka_cfg()
   cfg$likelihood$var_adjust[cfg$likelihood$component == "length_composition"] <- 1e12
   multinomial <- capture_messages(opal_setup(cfg))
-  expect_false(any(grepl("integerization", multinomial)))
+  expect_false(any(grepl("Dirichlet-multinomial rounding", multinomial)))
   dm <- suppressMessages(weights(cfg, "length_composition", distribution = "dirichlet_multinomial",
                                  var_adjust = 1e12))
   expect_message(suppressWarnings(opal_setup(dm)), class = "opal_setup_dm_integerization")
-  expect_true(any(grepl("Dirichlet-multinomial integerization skipped",
+  expect_true(any(grepl("Dirichlet-multinomial rounding",
                         capture_messages(opal_setup(dm)))))
 })
 
@@ -350,10 +350,10 @@ test_that("the integerisation message leaves out fleets that are not fitted (S4)
     biology = mn_bio())))
   cfg <- suppressMessages(weights(cfg, "length_composition", distribution = "dirichlet_multinomial"))
   cfg <- suppressMessages(weights(cfg, "length_composition", "f2", use = FALSE, var_adjust = 1e12))
-  expect_false(any(grepl("integerization", capture_messages(opal_setup(cfg)))))
+  expect_false(any(grepl("Dirichlet-multinomial rounding", capture_messages(opal_setup(cfg)))))
   # The same fleet fitted: reported.
   cfg <- suppressMessages(weights(cfg, "length_composition", "f2", use = TRUE))
-  expect_true(any(grepl("integerization", capture_messages(opal_setup(cfg)))))
+  expect_true(any(grepl("Dirichlet-multinomial rounding", capture_messages(opal_setup(cfg)))))
 })
 
 test_that("an infinite B0 start is named, and a non-finite gradient too (S5)", {
@@ -449,4 +449,163 @@ test_that("opal_diagnose() without any report keeps its types and checks its tol
   expect_identical(nrow(d$invalid_catch), 1L)
   expect_true(length(d$start) > 0L)
   expect_error(opal_diagnose(x, penalty_tolerance = -1), "non-negative finite scalars")
+})
+
+# Dirichlet-multinomial rounding of small samples -----------------------------------------
+
+# The messages of class opal_setup_dm_integerization that `expr` raises.
+dm_messages <- function(expr) {
+  out <- character()
+  withCallingHandlers(
+    suppressWarnings(expr),
+    message = function(m) {
+      if (inherits(m, "opal_setup_dm_integerization")) out <<- c(out, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    })
+  out
+}
+
+# Fleets f1, f2, ... with one length sample a year in bins [10, 20) and
+# [20, 30): `counts` is a list by fleet of lists of the two counts.
+dm_cfg <- function(counts, distribution = "dirichlet_multinomial") {
+  fleet <- paste0("f", seq_along(counts))
+  comp <- do.call(rbind, lapply(seq_along(counts), function(f) {
+    do.call(rbind, lapply(seq_along(counts[[f]]), function(s) {
+      data.frame(fleet = fleet[f], type = "length", year = 2000 + s, bin_lower = c(10, 20),
+                 bin_upper = c(20, 30), count = counts[[f]][[s]])
+    }))
+  }))
+  catch <- data.frame(fleet = rep(fleet, each = 3), year = rep(2001:2003, length(fleet)),
+                      value = 100, units = "t")
+  cfg <- suppressWarnings(suppressMessages(opal_config(
+    suppressWarnings(opal_data(catch = catch, compositions = comp)), dt = 1,
+    catch_method = "harvest_rate", length_bins = c(start = 10, width = 10, count = 2),
+    biology = mn_bio())))
+  suppressMessages(weights(cfg, "length_composition", distribution = distribution))
+}
+
+# Shares of a sample of 5 lost to the second bin: 0, 6% and 8%.
+whole <- c(3, 2)
+lose6 <- c(4.7, 0.3)
+lose8 <- c(4.6, 0.4)
+
+test_that("the rounding message names only the fleets above 5% or with a sample left out", {
+  cfg <- dm_cfg(list(
+    list(whole, whole, c(3, 2)),       # silent: whole fish
+    list(whole, lose6, lose8),         # median share 6%
+    list(lose8, whole, whole),         # silent: median share 0
+    list(c(0.2, 0.1), whole, whole)))  # one of three left out
+  said <- dm_messages(opal_setup(cfg))
+  expect_length(said, 1L)
+  expect_match(said, "LF Dirichlet-multinomial rounding", fixed = TRUE)
+  expect_match(said, "the fitted distribution is too narrow", fixed = TRUE)
+  expect_match(said, paste0(
+    "Affected: f2 (median sample size 5; median share lost to emptied bins 6%), ",
+    "f4 (median sample size 5; 1 of 3 samples left out, size rounds to 0). Ways out:"),
+    fixed = TRUE)
+  expect_match(said, paste0(
+    "supply the number of fish measured as the sample size, with var_adjust = 1, and let ",
+    "the model estimate the weight; combine length bins; or use ",
+    "weights(distribution = \"multinomial\")."), fixed = TRUE)
+  # The message is setup's: it is kept with the object.
+  object <- setup_quiet(cfg)
+  expect_identical(sum(object$messages$id %in% "setup_dm_integerization"), 1L)
+})
+
+test_that("the rounding message is silent for exactly 5%, other distributions and unused fleets", {
+  five <- c(4.75, 0.25)
+  expect_length(dm_messages(opal_setup(dm_cfg(list(list(five))))), 0L)
+  affected <- list(list(lose6), list(c(0.2, 0.1)))
+  cfg <- dm_cfg(affected)
+  expect_match(dm_messages(opal_setup(cfg)), "f1 \\(.*f2 \\(")
+  for (distribution in c("multinomial", "dirichlet")) {
+    expect_length(dm_messages(opal_setup(dm_cfg(affected, distribution))), 0L)
+  }
+  cfg <- suppressMessages(weights(cfg, "length_composition", "f2", use = FALSE))
+  said <- dm_messages(opal_setup(cfg))
+  expect_match(said, "f1 (", fixed = TRUE)
+  expect_no_match(said, "f2", fixed = TRUE)
+})
+
+# A minimal direct call, fisheries 1, 2, ... with one sample each.
+dm_direct <- function(counts, ...) {
+  x <- do.call(rbind, counts)
+  wide <- data.frame(fishery = seq_along(counts), year = 1, month = 1, ts = 1,
+                     `10` = x[, 1], `20` = x[, 2], check.names = FALSE)
+  data <- list(len_bin_start = 10, len_bin_width = 10, n_len = 2L, n_fishery = length(counts))
+  dm_messages(prep_lf_data(data, wide, lf_switch = "dirichlet_multinomial", ...))
+}
+
+test_that("a direct prep_lf_data() call gives the rounding message by fishery number", {
+  said <- dm_direct(list(whole, lose6, c(0.2, 0.1)))
+  expect_length(said, 1L)
+  expect_match(said, paste0(
+    "Affected: fishery 2 (median sample size 5; median share lost to emptied bins 6%), ",
+    "fishery 3 (median sample size 0.3; 1 of 1 samples left out, size rounds to 0)."),
+    fixed = TRUE)
+  expect_match(said, "with lf_var_adjust = 1", fixed = TRUE)
+  expect_match(said, "or use lf_switch = \"multinomial\".", fixed = TRUE)
+  # Exactly 5% is silent; the sample size is the one after lf_var_adjust.
+  expect_length(dm_direct(list(c(4.75, 0.25))), 0L)
+  expect_match(dm_direct(list(c(47, 3)), lf_var_adjust = 10),
+               "median sample size 5; median share lost to emptied bins 6%", fixed = TRUE)
+})
+
+test_that("bins that hold only addtocomp do not count as lost", {
+  wide <- data.frame(fishery = 1:2, year = 1, month = 1, ts = 1)
+  for (lower in seq(10, 400, by = 10)) wide[[as.character(lower)]] <- c(0, 0)
+  wide[["10"]] <- c(3, 4.7)
+  wide[["20"]] <- c(0, 0.3)
+  data <- list(len_bin_start = 10, len_bin_width = 10, n_len = 40L, n_fishery = 2L)
+  said <- dm_messages(prep_lf_data(data, wide, lf_switch = "dirichlet_multinomial",
+                                   lf_addtocomp = 0.002))
+  expect_length(said, 1L)
+  expect_no_match(said, "fishery 1 ", fixed = TRUE)
+  expect_match(said, "fishery 2 (median sample size 5; median share lost to emptied bins 6%)",
+               fixed = TRUE)
+})
+
+test_that("a direct prep_wf_data() call gives the weight component's rounding message", {
+  data <- list(len_bin_start = 1, len_bin_width = 1, n_len = 100L, n_fishery = 1L,
+               lw_a = 0.001, lw_b = 2, wt_bin_start = 0, wt_bin_width = 5, n_wt = 2L)
+  wide <- data.frame(fishery = 1, year = 1, month = 1, ts = 1, `0` = 4.7, `5` = 0.3,
+                     check.names = FALSE)
+  said <- dm_messages(prep_wf_data(data, wide, wf_switch = "dirichlet_multinomial"))
+  expect_length(said, 1L)
+  expect_match(said, "WF Dirichlet-multinomial rounding", fixed = TRUE)
+  expect_match(said, "fishery 1 (median sample size 5; median share lost to emptied bins 6%)",
+               fixed = TRUE)
+  expect_match(said, "with wf_var_adjust = 1", fixed = TRUE)
+  expect_match(said, "combine weight bins; or use wf_switch = \"multinomial\".", fixed = TRUE)
+})
+
+test_that("an unchanged import reports rounding from its stored composition fields", {
+  skip_on_cran()
+  src <- setup_legacy_sources()$opakapaka
+  data <- src$data
+  e <- new.env()
+  utils::data("opaka_lf", package = "opal", envir = e)
+  wide <- tidyr::pivot_wider(e$opaka_lf, id_cols = c("fishery", "year", "month", "ts"),
+                             names_from = "bin", values_from = "value", values_fill = 0)
+  wide <- wide[order(wide$fishery, wide$ts), ]
+  direct <- dm_messages(data <- prep_lf_data(
+    data, wide, lf_keep_fisheries = c(1, 3), lf_switch = "dirichlet_multinomial",
+    lf_var_adjust = rep(50, data$n_fishery), lf_addtocomp = 1e-10))
+  expect_length(direct, 1L)
+  cfg <- suppressMessages(suppressWarnings(
+    opal_from_legacy(data, src$calendar, src$parameters, src$map)))
+  # The stored fields are used: nothing is prepared again.
+  local_mocked_bindings(prep_lf_data = function(...) stop("compositions prepared again"),
+                        .package = "opal")
+  said <- dm_messages(opal_setup(cfg))
+  expect_length(said, 1L)
+  # The same fleets and figures as the direct call, by fleet name.
+  figures <- function(x) sub(" Ways out:.*", "", sub(".*Affected: ", "", x))
+  expected <- figures(direct)
+  for (f in c(1L, 3L)) {
+    expected <- sub(paste0("fishery ", f, " "), paste0(cfg$data$fleets$fleet[f], " "),
+                    expected, fixed = TRUE)
+  }
+  expect_identical(figures(said), expected)
+  expect_match(said, "weights(distribution = \"multinomial\")", fixed = TRUE)
 })

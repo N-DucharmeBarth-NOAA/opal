@@ -986,6 +986,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (!is.null(record$layout$map_names) && setequal(record$layout$map_names, names(pars$map)))
       pars$map <- pars$map[record$layout$map_names]
   }
+  .opal_adapter_dm_message(data, cfg, ctx)
   pars$data <- data
   pars[c("data", "parameters", "map", "bounds", "random", "phases")]
 }
@@ -1785,13 +1786,26 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   data
 }
 
-# prep_lf_data() / prep_wf_data() with the Dirichlet-multinomial integerisation
-# message limited to `fisheries` (their signatures are exported and stay as they
-# are). The option is set for this one call and restored on any exit (#347).
-.opal_prepare_reporting <- function(prepare, args, fisheries) {
+# prep_lf_data() / prep_wf_data() without their Dirichlet-multinomial rounding
+# message: .opal_adapter() reports from its final data list, for the fitted
+# fleets by name (their signatures are exported and stay as they are). The
+# option is set for this one call and restored on any exit (#347).
+.opal_prepare_reporting <- function(prepare, args, fisheries = integer(0)) {
   old <- options(opal.dm_report_fisheries = fisheries)
   on.exit(options(old))
   do.call(prepare, args)
+}
+
+# The Dirichlet-multinomial rounding message of each component, for the fleets
+# fitted in it, from the engine inputs: prepared now or a legacy import's
+# stored fields.
+.opal_adapter_dm_message <- function(data, cfg, ctx) {
+  lik <- cfg$likelihood
+  for (type in c("length", "weight")) {
+    r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+    .opal_dm_rounding_message(data, if (type == "length") "lf" else "wf",
+                              match(r$target[r$use], ctx$fleets), ctx$fleets)
+  }
 }
 
 # Compositions through prep_lf_data() and prep_wf_data() (CONFIG-SPEC 8.3).
@@ -1890,13 +1904,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (length(other)) args[[paste0(prefix, "_keep_fisheries")]] <- partial_keep
     tol <- .opal_setting(cfg, if (type == "length") "length_edge_tol" else "weight_edge_tol")
     if (!is.null(tol)) args[[paste0(prefix, "_edge_tol")]] <- tol
-    # The integerisation message names only the fleets fitted in this component.
-    fitted_fleets <- match(r$target[r$use], fleets)
     if (type == "length") {
       args$lf_allow_misaligned <- !isTRUE(.opal_setting(cfg, "composition_require_aligned"))
-      data <- .opal_prepare_reporting(prep_lf_data, args, fitted_fleets)
+      data <- .opal_prepare_reporting(prep_lf_data, args)
     } else {
-      data <- .opal_prepare_reporting(prep_wf_data, args, fitted_fleets)
+      data <- .opal_prepare_reporting(prep_wf_data, args)
     }
   }
   # removal_switch_f: 1 for a fleet whose every composition component with
