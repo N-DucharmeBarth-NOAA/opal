@@ -357,7 +357,7 @@
 </div>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_cpue.html">plot_cpue</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div>
 <figure><p><img src="io-yft-new-interface_files/figure-html/fit1-plots-1.png" width="768"></p>
@@ -365,7 +365,7 @@
 </div>
 </div>
 <div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_cpue.html">plot_cpue</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div>
 <figure><p><img src="io-yft-new-interface_files/figure-html/fit1-plots-2.png" width="768"></p>
@@ -603,24 +603,27 @@
 <span><span class="co">#&gt; Objective: 14125.02 </span></span>
 <span><span class="co">#&gt; Fit check: passed  | MCMC check: not run</span></span></code></pre></div>
 </div>
-<p>The refined model has the 310 free parameters of C2. Its likelihood terms, <code>B0</code> and depletion are comparable with C2’s (the objectives are not, because the priors differ):</p>
+<p>C2 is rebuilt here from its stored parameters and the 0.2.0 data, <code>io_yft_data</code>, as a configuration of the same calendar (<code><a href="../reference/opal_from_legacy.html">opal_from_legacy()</a></code>), with no fit: its <code>B0</code> is the one in the table below. One call overlays the three models, and the fits to the data come first. Each model is a coloured line named in the legend; the <code>colours</code> vector gives it one colour in every plot, even when a plot shows only some of the models. The CPUE of the three models, on the observations of the first (grey):</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb26"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">cache</span><span class="op">$</span><span class="va">refined</span><span class="op">$</span><span class="va">comparison</span></span>
-<span><span class="co">#&gt;                      B0 terminal_depletion   lp_cpue    lp_lf   lp_rec</span></span>
-<span><span class="co">#&gt; C2 (opal 0.2.0) 4095647          0.3071791 -240.2550 14054.76 136.2832</span></span>
-<span><span class="co">#&gt; refined model   4096941          0.3011388 -240.4205 14041.29 136.0804</span></span></code></pre></div>
-</div>
-<p>C2 is rebuilt here from its stored parameters and the 0.2.0 data, <code>io_yft_data</code>, as a configuration of the same calendar (<code><a href="../reference/opal_from_legacy.html">opal_from_legacy()</a></code>), with no fit: its <code>B0</code> is the one in the table. One call overlays the three models:</p>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cfg_c2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_from_legacy.html">opal_from_legacy</a></span><span class="op">(</span><span class="va">io_yft_data</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>first_year <span class="op">=</span> <span class="fl">1952</span>, dt <span class="op">=</span> <span class="fl">0.25</span><span class="op">)</span>,</span>
 <span>                           <span class="va">cache</span><span class="op">$</span><span class="va">c2</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">io_yft_map</span><span class="op">)</span></span>
 <span><span class="va">c2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg_c2</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">models</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">fit1</span>, <span class="va">fit_r</span>, <span class="va">c2</span><span class="op">)</span></span>
 <span><span class="va">labels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"First model"</span>, <span class="st">"Refined model"</span>, <span class="st">"C2 (opal 0.2.0)"</span><span class="op">)</span></span>
 <span><span class="va">colours</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"First model"</span> <span class="op">=</span> <span class="st">"#27A7BE"</span>, <span class="st">"Refined model"</span> <span class="op">=</span> <span class="st">"#013282"</span>, <span class="st">"C2 (opal 0.2.0)"</span> <span class="op">=</span> <span class="st">"#D92208"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="../reference/plot_cpue.html">plot_cpue</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
+<div class="cell-output-display">
+<div>
+<figure><p><img src="io-yft-new-interface_files/figure-html/r-cpue-1.png" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The spawning biomass of the three models:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb27"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div>
 <figure><p><img src="io-yft-new-interface_files/figure-html/r-plot-1.png" width="768"></p>
@@ -628,7 +631,7 @@
 </div>
 </div>
 </div>
-<p>The refined model and C2 overlap almost everywhere, so the first model, the refined model and C2 show as two lines. The <code>colours</code> vector gives each model one colour in every plot, even when a plot shows only some of the models. The recruitment of the three models:</p>
+<p>The refined model and C2 overlap almost everywhere, so the first model, the refined model and C2 show as two lines. The recruitment of the three models:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_recruitment.html">plot_recruitment</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
@@ -639,16 +642,13 @@
 </div>
 </div>
 </div>
-<p>The CPUE of the three models, on the observations of the first: each model is a coloured line with the same label and colour as above, and the observations are grey.</p>
+<p>The refined model has the 310 free parameters of C2. After the fits to the data, its likelihood terms, <code>B0</code> and depletion are comparable with C2’s (the objectives are not, because the priors differ):</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb29"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_cpue.html">plot_cpue</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
-<div class="cell-output-display">
-<div>
-<figure><p><img src="io-yft-new-interface_files/figure-html/r-cpue-1.png" width="768"></p>
-</figure>
-</div>
-</div>
+<code class="sourceCode R"><span><span class="va">cache</span><span class="op">$</span><span class="va">refined</span><span class="op">$</span><span class="va">comparison</span></span>
+<span><span class="co">#&gt;                      B0 terminal_depletion   lp_cpue    lp_lf   lp_rec</span></span>
+<span><span class="co">#&gt; C2 (opal 0.2.0) 4095647          0.3071791 -240.2550 14054.76 136.2832</span></span>
+<span><span class="co">#&gt; refined model   4096941          0.3011388 -240.4205 14041.29 136.0804</span></span></code></pre></div>
 </div>
 <p>The two are close but not the same model, deliberately:</p>
 <ul>

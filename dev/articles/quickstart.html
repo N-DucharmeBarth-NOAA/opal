@@ -242,10 +242,10 @@
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $checked_at</span></span>
-<span><span class="co">#&gt; [1] "2026-12-18 23:38:17 UTC"</span></span>
+<span><span class="co">#&gt; [1] "2026-12-22 16:19:45 UTC"</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $payload_id</span></span>
-<span><span class="co">#&gt; [1] "9624907d565169b8b290524c32b27365"</span></span>
+<span><span class="co">#&gt; [1] "a4543158eca186d88653e156353783c7"</span></span>
 <span><span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">optimisation</span><span class="op">$</span><span class="va">newton</span><span class="op">[</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"steps"</span>, <span class="st">"stopped"</span>, <span class="st">"max_gradient_before"</span>, <span class="st">"max_gradient_after"</span><span class="op">)</span></span>
 <span><span class="op">]</span></span>
@@ -294,9 +294,12 @@
 <span><span class="co">#&gt; Fit check: passed  | MCMC check: not run</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">fit_path</span><span class="op">)</span></span></code></pre></div>
 </div>
+</section><section class="level2"><h2 id="assessment-diagnostics-and-sensitivities">Assessment diagnostics and sensitivities<a class="anchor" aria-label="anchor" href="#assessment-diagnostics-and-sensitivities"></a>
+</h2>
+<p>Check the fit before reading the stock trajectory: the fit check above is the first diagnostic. The <a href="assessment-tools.html">assessment-tools guide</a> demonstrates biological validation, OSA residuals for every observation likelihood, the dataset-level SDNR plot, posterior summaries, profiles, model grids, and equilibrium reference points. All results retain their source assessment and calculation settings.</p>
 </section><section class="level2"><h2 id="inspect-spawning-biomass">Inspect spawning biomass<a class="anchor" aria-label="anchor" href="#inspect-spawning-biomass"></a>
 </h2>
-<p>Existing plots accept the assessment object directly. Advanced callers can obtain a transient RTMB objective with <code>opal_rtmb(fit, fresh = TRUE)</code>.</p>
+<p>With the fit checked, existing plots accept the assessment object directly. Advanced callers can obtain a transient RTMB objective with <code>opal_rtmb(fit, fresh = TRUE)</code>.</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">report</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_report.html">opal_report</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
@@ -336,9 +339,6 @@
 </section><section class="level2"><h2 id="configuring-a-new-stock">Configuring a new stock<a class="anchor" aria-label="anchor" href="#configuring-a-new-stock"></a>
 </h2>
 <p>This guide builds the model with the legacy preset’s inputs (<code><a href="../reference/opaka_quickstart_inputs.html">opaka_quickstart_inputs()</a></code>). A new stock is configured with the stage 1a interface (<code><a href="../reference/opal_data.html">opal_data()</a></code>, <code><a href="../reference/opal_config.html">opal_config()</a></code>, the verbs and <code><a href="../reference/opal_setup.html">opal_setup()</a></code>); the <a href="io-yft-new-interface.html">Indian Ocean yellowfin article</a> walks through it from the defaults and then reproduces a model that exists in the 0.2.0 form.</p>
-</section><section class="level2"><h2 id="assessment-diagnostics-and-sensitivities">Assessment diagnostics and sensitivities<a class="anchor" aria-label="anchor" href="#assessment-diagnostics-and-sensitivities"></a>
-</h2>
-<p>The <a href="assessment-tools.html">assessment-tools guide</a> demonstrates biological validation, OSA residuals for every observation likelihood, the dataset-level SDNR plot, posterior summaries, profiles, model grids, and equilibrium reference points. All results retain their source assessment and calculation settings.</p>
 </section><script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);

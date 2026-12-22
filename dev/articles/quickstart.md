@@ -186,10 +186,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-18 23:38:17 UTC"
+#> [1] "2026-12-22 16:19:45 UTC"
 #> 
 #> $payload_id
-#> [1] "9624907d565169b8b290524c32b27365"
+#> [1] "a4543158eca186d88653e156353783c7"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -267,10 +267,20 @@ summary(fit)
 unlink(fit_path)
 ```
 
+## Assessment diagnostics and sensitivities
+
+Check the fit before reading the stock trajectory: the fit check above
+is the first diagnostic. The [assessment-tools
+guide](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/assessment-tools.md)
+demonstrates biological validation, OSA residuals for every observation
+likelihood, the dataset-level SDNR plot, posterior summaries, profiles,
+model grids, and equilibrium reference points. All results retain their
+source assessment and calculation settings.
+
 ## Inspect spawning biomass
 
-Existing plots accept the assessment object directly. Advanced callers
-can obtain a transient RTMB objective with
+With the fit checked, existing plots accept the assessment object
+directly. Advanced callers can obtain a transient RTMB objective with
 `opal_rtmb(fit, fresh = TRUE)`.
 
 ``` r
@@ -366,12 +376,3 @@ the [Indian Ocean yellowfin
 article](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/io-yft-new-interface.md)
 walks through it from the defaults and then reproduces a model that
 exists in the 0.2.0 form.
-
-## Assessment diagnostics and sensitivities
-
-The [assessment-tools
-guide](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/assessment-tools.md)
-demonstrates biological validation, OSA residuals for every observation
-likelihood, the dataset-level SDNR plot, posterior summaries, profiles,
-model grids, and equilibrium reference points. All results retain their
-source assessment and calculation settings.

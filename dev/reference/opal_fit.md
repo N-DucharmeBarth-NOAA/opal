@@ -431,10 +431,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-18 23:29:27 UTC"
+#> [1] "2026-12-22 16:11:12 UTC"
 #> 
 #> $payload_id
-#> [1] "43355c8f5b34d454e77cb8e97a63a6ea"
+#> [1] "f16ec6b7567315d23d9cce7b6f32bdbc"
 #> 
 # }
 ```

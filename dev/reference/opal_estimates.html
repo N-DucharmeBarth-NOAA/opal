@@ -71,7 +71,7 @@ the name <code>par_sel[k]</code> that <code><a href="opal_par_index.html">opal_p
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_estimates</span><span class="op">(</span><span class="va">fit</span>, <span class="va">cfg</span>, sdreport <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_estimates</span><span class="op">(</span><span class="va">fit</span>, cfg <span class="op">=</span> <span class="cn">NULL</span>, sdreport <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -84,7 +84,17 @@ the name <code>par_sel[k]</code> that <code><a href="opal_par_index.html">opal_p
 
 <dt id="arg-cfg">cfg<a class="anchor" aria-label="anchor" href="#arg-cfg"></a></dt>
 <dd><p>The <code><a href="opal_config.html">opal_config()</a></code> (or <code><a href="opal_setup.html">opal_setup()</a></code> result) the fit was made
-from: it gives the versions, forms and grids.</p></dd>
+from, or <code>NULL</code> (the default). Without it the versions, forms and grids
+come from the fit's own record (an <code>opal_obj</code> made from
+<code>opal_obj(opal_setup(cfg))</code> keeps each fleet's selectivity version, the
+length units and <code>dt</code>; the engine's data give the forms and grids). A
+fit without that record (made before this record existed, or from a
+data list) and no <code>cfg</code> return the engine's names (<code>par_sel[k]</code>) and
+values, with no unit (so does a fit whose record <code><a href="opal_update.html">opal_update()</a></code> made
+stale by giving fleets that share a version different map rows or fixed
+values). A <code>cfg</code> that is not the fit's (other fleets, forms, bases, grids,
+<code>dt</code>, length units or versions, or one the engine cannot run) is an error
+(<code>opal_estimates_config</code>).</p></dd>
 
 
 <dt id="arg-sdreport">sdreport<a class="anchor" aria-label="anchor" href="#arg-sdreport"></a></dt>
@@ -96,7 +106,10 @@ Standard errors are <code>NA</code> when it cannot be computed.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data frame with <code>label</code> (<code>"&lt;version&gt;:&lt;slot&gt;"</code>), <code>version</code>,
 <code>slot</code>, <code>unit</code>, <code>estimate</code>, <code>se</code> and <code>engine_name</code>, one row per estimated
-element of <code>par_sel</code>.</p>
+element of <code>par_sel</code>. Where the version, form or grid is not known (a fit
+without the record and no <code>cfg</code>, or an element whose grid is missing) the
+row is the engine's: <code>label</code> and <code>engine_name</code> are <code>par_sel[k]</code>, <code>version</code>,
+<code>slot</code> and <code>unit</code> are <code>NA</code> and <code>estimate</code> is the engine value.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

@@ -452,8 +452,8 @@ AGE-SF is fitted in two steps: first without the size compositions
 Fitting takes several minutes, so the article uses the stored fit, made
 from exactly these inputs. `data-raw/generate-io-yft-fits.R` fits it
 from several starts, because the likelihood has more than one minimum
-(see the section on multiple minima, [Section 5](#sec-minima)), polishes
-the optimum with Newton steps and runs
+(described in the section on multiple minima below), polishes the
+optimum with Newton steps and runs
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
 with a gradient tolerance of 1e-4.
 
@@ -501,6 +501,170 @@ knitr::kable(data.frame(
 | Priors                           | 679.4     |
 | Max \|gradient\|                 | 8.2e-12   |
 | opal_check()                     | passed    |
+
+## Fits to the data
+
+The truth has no fits to the data, and its selectivity is defined by
+gear and cell, so this section compares SS3 and opal only.
+
+### Index
+
+Show code
+
+``` r
+
+cp <- d$cpue_data
+idx <- data.frame(ts = cp$ts, fishery = cp$fishery, obs = cp$value, se = cp$se,
+                  pred = opal_m$cpue$pred)
+pred <- rbind(data.frame(ts = ref$ss3$cpue$ts, fishery = ref$ss3$cpue$fishery,
+                         value = ref$ss3$cpue$expected, series = "SS3"),
+              data.frame(ts = idx$ts, fishery = idx$fishery, value = idx$pred,
+                         series = "opal AGE-SF"))
+pred$series <- factor(pred$series, names(series_col))
+ggplot() +
+  geom_linerange(data = idx, aes(ts, ymin = obs * exp(-1.96 * se), ymax = obs * exp(1.96 * se)),
+                 colour = "grey60") +
+  geom_point(data = idx, aes(ts, obs), size = 1, colour = "grey40") +
+  geom_line(data = pred, aes(ts, value, colour = series), linewidth = 0.6) +
+  facet_wrap(~ fishery, ncol = 1, labeller = as_labeller(fleet_name)) +
+  scale_series +
+  labs(x = "Time step (quarter)", y = "Index (mean = 1 per series)")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/index-fits-1.png)
+
+Observed longline index (points, ±1.96 SE) with SS3’s expected values
+and opal’s predictions. Each quarterly series is on a mean-one scale.
+
+Show code
+
+``` r
+
+rmse <- function(o, p) sqrt(mean((log(o) - log(p))^2))
+knitr::kable(data.frame(model = c("SS3", "opal AGE-SF"),
+                        rmse = c(rmse(ref$ss3$cpue$obs, ref$ss3$cpue$expected),
+                                 rmse(idx$obs, idx$pred))),
+             digits = 4, col.names = c("Model", "RMSE of log index residuals"))
+```
+
+| Model       | RMSE of log index residuals |
+|:------------|----------------------------:|
+| SS3         |                      0.0646 |
+| opal AGE-SF |                      0.0642 |
+
+### Length compositions
+
+Show code
+
+``` r
+
+agg <- do.call(rbind, lapply(seq_along(d$lf_fishery_f), function(j) {
+  obs <- d$lf_obs_data$obs[[j]]
+  obs <- obs / rowSums(obs)
+  n   <- d$lf_n_fi[[j]]
+  data.frame(fishery = d$lf_fishery_f[j], bin = d$len_lower,
+             observed = colSums(obs * n) / sum(n))
+}))
+lines <- rbind(
+  data.frame(fishery = ref$ss3$lf$fishery, bin = ref$ss3$lf$bin,
+             value = ref$ss3$lf$expected, series = "SS3"),
+  data.frame(fishery = opal_m$lf$fishery, bin = opal_m$lf$bin,
+             value = opal_m$lf$predicted, series = "opal AGE-SF"))
+lines$series <- factor(lines$series, names(series_col))
+width <- diff(d$len_lower[1:2])
+ggplot() +
+  geom_col(data = agg, aes(bin + width / 2, observed), fill = "grey80", width = width) +
+  geom_line(data = lines, aes(bin + width / 2, value, colour = series), linewidth = 0.6) +
+  facet_wrap(~ fishery, ncol = 4, scales = "free_y", labeller = as_labeller(fleet_name)) +
+  scale_series +
+  labs(x = "Length (cm)", y = "Proportion")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/comp-aggregate-1.png)
+
+Length compositions aggregated over all observations for each fishery,
+weighted by sample size: observed (bars), SS3’s expected values and
+opal’s predictions.
+
+### Index size compositions
+
+Show code
+
+``` r
+
+agg_sf <- function(p, v) {
+  a <- tapply(p[[v]] * p$nsamp, p$bin, sum)
+  data.frame(bin = as.numeric(names(a)), value = as.numeric(a / sum(a)))
+}
+p_sf <- sf_pred("age_sf")
+lines_sf <- rbind(data.frame(agg_sf(p_sf, "expected"), series = "SS3"),
+                  data.frame(agg_sf(p_sf, "predicted"), series = "opal AGE-SF"))
+lines_sf$series <- factor(lines_sf$series, names(series_col))
+ggplot() +
+  geom_col(data = agg_sf(p_sf, "obs"), aes(bin + 5, value), fill = "grey80", width = 10) +
+  geom_line(data = lines_sf, aes(bin + 5, value, colour = series), linewidth = 0.6) +
+  scale_series +
+  labs(x = "Length (cm; the last bin is 160 cm and above)", y = "Proportion")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/sizefreq-fit-1.png)
+
+Index size compositions aggregated over all observations, weighted by
+sample size: observed (bars), SS3’s expected values and opal’s
+predictions.
+
+Show code
+
+``` r
+
+knitr::kable(data.frame(
+  model = c("SS3", "opal AGE-SF"),
+  like = c(ss3_like(p_sf$obs, p_sf$expected, p_sf$nsamp),
+           ss3_like(p_sf$obs, p_sf$predicted, p_sf$nsamp))),
+  digits = 1, col.names = c("Model", "SS3-style likelihood of the index size compositions"))
+```
+
+| Model       | SS3-style likelihood of the index size compositions |
+|:------------|----------------------------------------------------:|
+| SS3         |                                              1067.5 |
+| opal AGE-SF |                                              1067.7 |
+
+### Selectivity
+
+Show code
+
+``` r
+
+sa <- rbind(data.frame(ref$ss3$sel_age, series = "SS3"),
+            data.frame(opal_m$sel_age, series = "opal AGE-SF"))
+sa$series <- factor(sa$series, names(series_col))
+ggplot(sa[sa$fishery <= 17, ], aes(age, sel, colour = series)) +
+  geom_line(linewidth = 0.7) +
+  facet_wrap(~ fishery, ncol = 4, labeller = as_labeller(fleet_name)) +
+  scale_series +
+  labs(x = "Age (quarters)", y = "Selectivity")
+```
+
+![](io-yft-ss3-comparison_files/figure-html/sel-age-1.png)
+
+Selectivity-at-age: SS3 and opal AGE-SF.
+
+Show code
+
+``` r
+
+a50 <- function(sa) {
+  s <- sa[sa$fishery == 17, ]
+  stats::approx(s$sel, s$age, 0.5, ties = "ordered")$y
+}
+a50_ss3 <- a50(ref$ss3$sel_age)
+a50_opal <- a50(opal_m$sel_age)
+```
+
+Fisheries 15 and 16 mirror 14, and panel 17 stands for all four
+quarterly index series. The index reaches 50% selectivity at 8.3
+quarters in opal and 8.1 in SS3; SS3’s estimate sits at its lower bound
+of 8 quarters, which opal does not impose.
 
 ## How we got here
 
@@ -850,6 +1014,11 @@ and so that AGE-SF’s result depends on which minimum AGE reaches.
 
 ## Stock status
 
+The fits to the data above are the diagnostics of the model. The bridge
+and the minima have already shown B0 and depletion by fit; this section
+gives the stored fit’s stock status over time, and compares it with SS3
+and the simulated truth.
+
 Show code
 
 ``` r
@@ -922,170 +1091,6 @@ Recruitment deviations, opal AGE-SF against SS3. opal’s deviation for
 time step t sets the age-1 recruits entering at t + 1. The truth’s
 recruitment is not part of the bundled reference values.
 
-## Fits to the data
-
-The truth has no fits to the data, and its selectivity is defined by
-gear and cell, so this section compares SS3 and opal only.
-
-### Index
-
-Show code
-
-``` r
-
-cp <- d$cpue_data
-idx <- data.frame(ts = cp$ts, fishery = cp$fishery, obs = cp$value, se = cp$se,
-                  pred = opal_m$cpue$pred)
-pred <- rbind(data.frame(ts = ref$ss3$cpue$ts, fishery = ref$ss3$cpue$fishery,
-                         value = ref$ss3$cpue$expected, series = "SS3"),
-              data.frame(ts = idx$ts, fishery = idx$fishery, value = idx$pred,
-                         series = "opal AGE-SF"))
-pred$series <- factor(pred$series, names(series_col))
-ggplot() +
-  geom_linerange(data = idx, aes(ts, ymin = obs * exp(-1.96 * se), ymax = obs * exp(1.96 * se)),
-                 colour = "grey60") +
-  geom_point(data = idx, aes(ts, obs), size = 1, colour = "grey40") +
-  geom_line(data = pred, aes(ts, value, colour = series), linewidth = 0.6) +
-  facet_wrap(~ fishery, ncol = 1, labeller = as_labeller(fleet_name)) +
-  scale_series +
-  labs(x = "Time step (quarter)", y = "Index (mean = 1 per series)")
-```
-
-![](io-yft-ss3-comparison_files/figure-html/index-fits-1.png)
-
-Observed longline index (points, ±1.96 SE) with SS3’s expected values
-and opal’s predictions. Each quarterly series is on a mean-one scale.
-
-Show code
-
-``` r
-
-rmse <- function(o, p) sqrt(mean((log(o) - log(p))^2))
-knitr::kable(data.frame(model = c("SS3", "opal AGE-SF"),
-                        rmse = c(rmse(ref$ss3$cpue$obs, ref$ss3$cpue$expected),
-                                 rmse(idx$obs, idx$pred))),
-             digits = 4, col.names = c("Model", "RMSE of log index residuals"))
-```
-
-| Model       | RMSE of log index residuals |
-|:------------|----------------------------:|
-| SS3         |                      0.0646 |
-| opal AGE-SF |                      0.0642 |
-
-### Length compositions
-
-Show code
-
-``` r
-
-agg <- do.call(rbind, lapply(seq_along(d$lf_fishery_f), function(j) {
-  obs <- d$lf_obs_data$obs[[j]]
-  obs <- obs / rowSums(obs)
-  n   <- d$lf_n_fi[[j]]
-  data.frame(fishery = d$lf_fishery_f[j], bin = d$len_lower,
-             observed = colSums(obs * n) / sum(n))
-}))
-lines <- rbind(
-  data.frame(fishery = ref$ss3$lf$fishery, bin = ref$ss3$lf$bin,
-             value = ref$ss3$lf$expected, series = "SS3"),
-  data.frame(fishery = opal_m$lf$fishery, bin = opal_m$lf$bin,
-             value = opal_m$lf$predicted, series = "opal AGE-SF"))
-lines$series <- factor(lines$series, names(series_col))
-width <- diff(d$len_lower[1:2])
-ggplot() +
-  geom_col(data = agg, aes(bin + width / 2, observed), fill = "grey80", width = width) +
-  geom_line(data = lines, aes(bin + width / 2, value, colour = series), linewidth = 0.6) +
-  facet_wrap(~ fishery, ncol = 4, scales = "free_y", labeller = as_labeller(fleet_name)) +
-  scale_series +
-  labs(x = "Length (cm)", y = "Proportion")
-```
-
-![](io-yft-ss3-comparison_files/figure-html/comp-aggregate-1.png)
-
-Length compositions aggregated over all observations for each fishery,
-weighted by sample size: observed (bars), SS3’s expected values and
-opal’s predictions.
-
-### Index size compositions
-
-Show code
-
-``` r
-
-agg_sf <- function(p, v) {
-  a <- tapply(p[[v]] * p$nsamp, p$bin, sum)
-  data.frame(bin = as.numeric(names(a)), value = as.numeric(a / sum(a)))
-}
-p_sf <- sf_pred("age_sf")
-lines_sf <- rbind(data.frame(agg_sf(p_sf, "expected"), series = "SS3"),
-                  data.frame(agg_sf(p_sf, "predicted"), series = "opal AGE-SF"))
-lines_sf$series <- factor(lines_sf$series, names(series_col))
-ggplot() +
-  geom_col(data = agg_sf(p_sf, "obs"), aes(bin + 5, value), fill = "grey80", width = 10) +
-  geom_line(data = lines_sf, aes(bin + 5, value, colour = series), linewidth = 0.6) +
-  scale_series +
-  labs(x = "Length (cm; the last bin is 160 cm and above)", y = "Proportion")
-```
-
-![](io-yft-ss3-comparison_files/figure-html/sizefreq-fit-1.png)
-
-Index size compositions aggregated over all observations, weighted by
-sample size: observed (bars), SS3’s expected values and opal’s
-predictions.
-
-Show code
-
-``` r
-
-knitr::kable(data.frame(
-  model = c("SS3", "opal AGE-SF"),
-  like = c(ss3_like(p_sf$obs, p_sf$expected, p_sf$nsamp),
-           ss3_like(p_sf$obs, p_sf$predicted, p_sf$nsamp))),
-  digits = 1, col.names = c("Model", "SS3-style likelihood of the index size compositions"))
-```
-
-| Model       | SS3-style likelihood of the index size compositions |
-|:------------|----------------------------------------------------:|
-| SS3         |                                              1067.5 |
-| opal AGE-SF |                                              1067.7 |
-
-### Selectivity
-
-Show code
-
-``` r
-
-sa <- rbind(data.frame(ref$ss3$sel_age, series = "SS3"),
-            data.frame(opal_m$sel_age, series = "opal AGE-SF"))
-sa$series <- factor(sa$series, names(series_col))
-ggplot(sa[sa$fishery <= 17, ], aes(age, sel, colour = series)) +
-  geom_line(linewidth = 0.7) +
-  facet_wrap(~ fishery, ncol = 4, labeller = as_labeller(fleet_name)) +
-  scale_series +
-  labs(x = "Age (quarters)", y = "Selectivity")
-```
-
-![](io-yft-ss3-comparison_files/figure-html/sel-age-1.png)
-
-Selectivity-at-age: SS3 and opal AGE-SF.
-
-Show code
-
-``` r
-
-a50 <- function(sa) {
-  s <- sa[sa$fishery == 17, ]
-  stats::approx(s$sel, s$age, 0.5, ties = "ordered")$y
-}
-a50_ss3 <- a50(ref$ss3$sel_age)
-a50_opal <- a50(opal_m$sel_age)
-```
-
-Fisheries 15 and 16 mirror 14, and panel 17 stands for all four
-quarterly index series. The index reaches 50% selectivity at 8.3
-quarters in opal and 8.1 in SS3; SS3’s estimate sits at its lower bound
-of 8 quarters, which opal does not impose.
-
 ## Summary
 
 Show code
@@ -1114,7 +1119,7 @@ dep_o <- last(opal_tr, "static_dep")
   unconstrained recruitment deviations. It also depends on which optimum
   each model is in: opal’s second AGE-SF minimum, which opal’s objective
   (priors included) rates worse, is close to SS3’s estimate (see
-  [Section 5](#sec-minima)). Removing opal’s priors as well (AGE-SF-NP,
+  [Section 6](#sec-minima)). Removing opal’s priors as well (AGE-SF-NP,
   SS3’s configuration) changes the stock status little, but leaves some
   selectivity parameters unidentified.
 

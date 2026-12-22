@@ -14,7 +14,7 @@ and the fit's `opt$par` use.
 ## Usage
 
 ``` r
-opal_estimates(fit, cfg, sdreport = NULL)
+opal_estimates(fit, cfg = NULL, sdreport = NULL)
 ```
 
 ## Arguments
@@ -29,7 +29,19 @@ opal_estimates(fit, cfg, sdreport = NULL)
   [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
   (or
   [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
-  result) the fit was made from: it gives the versions, forms and grids.
+  result) the fit was made from, or `NULL` (the default). Without it the
+  versions, forms and grids come from the fit's own record (an
+  `opal_obj` made from `opal_obj(opal_setup(cfg))` keeps each fleet's
+  selectivity version, the length units and `dt`; the engine's data give
+  the forms and grids). A fit without that record (made before this
+  record existed, or from a data list) and no `cfg` return the engine's
+  names (`par_sel[k]`) and values, with no unit (so does a fit whose
+  record
+  [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
+  made stale by giving fleets that share a version different map rows or
+  fixed values). A `cfg` that is not the fit's (other fleets, forms,
+  bases, grids, `dt`, length units or versions, or one the engine cannot
+  run) is an error (`opal_estimates_config`).
 
 - sdreport:
 
@@ -40,7 +52,11 @@ opal_estimates(fit, cfg, sdreport = NULL)
 
 A data frame with `label` (`"<version>:<slot>"`), `version`, `slot`,
 `unit`, `estimate`, `se` and `engine_name`, one row per estimated
-element of `par_sel`.
+element of `par_sel`. Where the version, form or grid is not known (a
+fit without the record and no `cfg`, or an element whose grid is
+missing) the row is the engine's: `label` and `engine_name` are
+`par_sel[k]`, `version`, `slot` and `unit` are `NA` and `estimate` is
+the engine value.
 
 ## Details
 

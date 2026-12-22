@@ -347,14 +347,14 @@ opal_check(fit1)
 
 ``` r
 
-plot_biomass_spawning(fit1)
+plot_cpue(fit1)
 ```
 
 ![](io-yft-new-interface_files/figure-html/fit1-plots-1.png)
 
 ``` r
 
-plot_cpue(fit1)
+plot_biomass_spawning(fit1)
 ```
 
 ![](io-yft-new-interface_files/figure-html/fit1-plots-2.png)
@@ -720,23 +720,14 @@ opal_check(fit_r)
 #> Fit check: passed  | MCMC check: not run
 ```
 
-The refined model has the 310 free parameters of C2. Its likelihood
-terms, `B0` and depletion are comparable with C2’s (the objectives are
-not, because the priors differ):
-
-``` r
-
-cache$refined$comparison
-#>                      B0 terminal_depletion   lp_cpue    lp_lf   lp_rec
-#> C2 (opal 0.2.0) 4095647          0.3071791 -240.2550 14054.76 136.2832
-#> refined model   4096941          0.3011388 -240.4205 14041.29 136.0804
-```
-
 C2 is rebuilt here from its stored parameters and the 0.2.0 data,
 `io_yft_data`, as a configuration of the same calendar
 ([`opal_from_legacy()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.md)),
-with no fit: its `B0` is the one in the table. One call overlays the
-three models:
+with no fit: its `B0` is the one in the table below. One call overlays
+the three models, and the fits to the data come first. Each model is a
+coloured line named in the legend; the `colours` vector gives it one
+colour in every plot, even when a plot shows only some of the models.
+The CPUE of the three models, on the observations of the first (grey):
 
 ``` r
 
@@ -746,15 +737,23 @@ c2 <- opal_obj(opal_setup(cfg_c2))
 models <- list(fit1, fit_r, c2)
 labels <- c("First model", "Refined model", "C2 (opal 0.2.0)")
 colours <- c("First model" = "#27A7BE", "Refined model" = "#013282", "C2 (opal 0.2.0)" = "#D92208")
+plot_cpue(models, labels = labels, colours = colours)
+```
+
+![](io-yft-new-interface_files/figure-html/r-cpue-1.png)
+
+The spawning biomass of the three models:
+
+``` r
+
 plot_biomass_spawning(models, labels = labels, colours = colours)
 ```
 
 ![](io-yft-new-interface_files/figure-html/r-plot-1.png)
 
 The refined model and C2 overlap almost everywhere, so the first model,
-the refined model and C2 show as two lines. The `colours` vector gives
-each model one colour in every plot, even when a plot shows only some of
-the models. The recruitment of the three models:
+the refined model and C2 show as two lines. The recruitment of the three
+models:
 
 ``` r
 
@@ -763,16 +762,17 @@ plot_recruitment(models, labels = labels, colours = colours)
 
 ![](io-yft-new-interface_files/figure-html/r-recruitment-1.png)
 
-The CPUE of the three models, on the observations of the first: each
-model is a coloured line with the same label and colour as above, and
-the observations are grey.
+The refined model has the 310 free parameters of C2. After the fits to
+the data, its likelihood terms, `B0` and depletion are comparable with
+C2’s (the objectives are not, because the priors differ):
 
 ``` r
 
-plot_cpue(models, labels = labels, colours = colours)
+cache$refined$comparison
+#>                      B0 terminal_depletion   lp_cpue    lp_lf   lp_rec
+#> C2 (opal 0.2.0) 4095647          0.3071791 -240.2550 14054.76 136.2832
+#> refined model   4096941          0.3011388 -240.4205 14041.29 136.0804
 ```
-
-![](io-yft-new-interface_files/figure-html/r-cpue-1.png)
 
 The two are close but not the same model, deliberately:
 
