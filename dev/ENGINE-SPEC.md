@@ -34,6 +34,7 @@ objects are proposed throughout (#296).
 11. Removal of the 0.2.0 engine and contract v7
 12. Tests that define done
 13. Decisions and open questions
+14. Sources
 
 ## 1. Scope and status
 
@@ -593,7 +594,7 @@ term      = -log density(counts | n, p, theta)
 |---|---|
 | `"multinomial"` | counts, unrounded, with probabilities p |
 | `"dirichlet"` | proportions, concentration n x theta x p |
-| `"dirichlet_multinomial"` | integer counts, concentration theta x p: the saturating form (SS3 CompError 2). Counts are made by largest remainders (`.opal_integerize_composition()`); a sample whose n rounds to 0 is skipped |
+| `"dirichlet_multinomial"` | integer counts, concentration theta x p: the saturating form (SS3 CompError 2; Thorson et al. 2017). Counts are made by largest remainders (`.opal_integerize_composition()`); a sample whose n rounds to 0 is skipped |
 
 Weight compositions use the same key; `rebin[scheme]` maps length bins to
 the sample's weight bins (under the legacy preset through the model's weight
@@ -692,8 +693,8 @@ and `priors()` (#347) selects the deviation of that model year; `step_in_year`
 stays an error.
 
 **R35. Bias adjustment.** The recruits of event i are multiplied by
-`exp(rdev[i] - b[i] * 0.5 * sigma_r^2)`, with b from the map and the
-estimation mode:
+`exp(rdev[i] - b[i] * 0.5 * sigma_r^2)` (Methot and Taylor 2011), with b from
+the map and the estimation mode:
 
 | Deviations | b |
 |---|---|
@@ -1088,3 +1089,46 @@ Proposed, by the issue that settles each:
 | Are the tails of length at age accumulated under the default preset? | #304 (section 11) |
 | Default spawning fraction (stage 7); estimated selectivity by step (5); split catch parts at their own fractions (6); analytic q (8) | the stages named |
 | Does continuous F stay the planned default, and how many Newton steps does it need? | stage 10 (section 11) |
+
+## 14. Sources
+
+Equations, methods and design ideas taken from elsewhere, with the original
+source and where opal has it from. The pull request that implements one cites
+it in the code (`.github/CONTRIBUTING.md`).
+
+| Used in | What | Original source | Taken from |
+|---|---|---|---|
+| 4.2, 4.3, 5, 6 (parts kept from 0.2.0) | Population walk, initial state, harvest rate from known catch, index likelihood | | opal 0.2.0, which builds on the `sbt` package of Quantifish for the CCSBT |
+| 4.2, 4.3 | Stock-recruit curve, with steepness | Beverton and Holt (1957); steepness: Mace and Doonan (1988) | opal 0.2.0 |
+| R26, R29 | `posfun()`: penalty and smooth lower limit | AD Model Builder's `posfun` | opal 0.2.0; smooth form from the TMB discussion kaskr/adcomp#7 |
+| R29 | Smooth hinge on the harvest rate, the sharpness of 50, and the MCMC checks of #351 | Kim (2026) | the paper. The cap itself, one factor on the largest harvest rate at age, is opal's own |
+| 6 | Dirichlet-multinomial composition likelihood | Thorson et al. (2017) | the saturating form as in Stock Synthesis (Methot and Wetzel 2013), `CompError` 2 |
+| R32, R54 | A constant added to observed and predicted proportions, `(p + a) / (1 + n_bin * a)` | | Stock Synthesis (`addtocomp`) |
+| R35 | Bias adjustment of recruitment, and its ramp | Methot and Taylor (2011) | Stock Synthesis |
+| R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023) | RTMB's `oneStepPredict()` and `OBS()` |
+| 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
+| R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL and opal 0.2.0 |
+| 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
+
+* Baranov, F.I. (1918). On the question of the biological basis of fisheries.
+* Beverton, R.J.H. and Holt, S.J. (1957). On the dynamics of exploited fish
+  populations.
+* Kim, K. (2026). Fisheries Research 303, 107890.
+  doi:10.1016/j.fishres.2026.107890.
+* Mace, P.M. and Doonan, I.J. (1988). A generalised bioeconomic simulation
+  model for fish population dynamics.
+* Methot, R.D. and Taylor, I.G. (2011). Adjusting for bias due to variability
+  of estimated recruitments in fishery assessment models. Canadian Journal of
+  Fisheries and Aquatic Sciences 68, 1744-1760.
+* Methot, R.D. and Wetzel, C.R. (2013). Stock synthesis: a biological and
+  statistical framework for fish stock assessment and fishery management.
+  Fisheries Research 142, 86-99.
+* Thorson, J.T., Johnson, K.F., Methot, R.D. and Taylor, I.G. (2017).
+  Model-based estimates of effective sample size in stock assessment models
+  using the Dirichlet-multinomial distribution. Fisheries Research 192, 84-93.
+* Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and Nielsen, A.
+  (2017). Validation of ecological state space models using the Laplace
+  approximation. Environmental and Ecological Statistics 24, 317-339.
+* Trijoulet, V. et al. (2023). Model validation for compositional data in stock
+  assessment models: calculating residuals with correct properties. Fisheries
+  Research.
