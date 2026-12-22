@@ -259,12 +259,11 @@ elsewhere is dated with a `month`.
 | `in_weight` | lgl | | Catch in weight (TRUE) or numbers |
 | `selectivity` | int | | Selectivity version |
 | `accumulator` | int | | Accumulator this catch adds to; NA = none |
-| `bound` | dbl | | 1 in stage 1b; kept for selectivity multiplied by data per step (R27) |
 
-| event | fleet | catch | in_weight | selectivity | accumulator | bound |
-|---|---|---|---|---|---|---|
-| 17 | longline | 1250 | TRUE | 1 | 5 | 1 |
-| 17 | purse seine | 830 | TRUE | 2 | NA | 1 |
+| event | fleet | catch | in_weight | selectivity | accumulator |
+|---|---|---|---|---|---|
+| 17 | longline | 1250 | TRUE | 1 | 5 |
+| 17 | purse seine | 830 | TRUE | 2 | NA |
 
 Fleets with no catch in a step have no row. Steps before `first_catch_step`
 have none.
@@ -335,10 +334,10 @@ fleet in the step, whatever its own fraction, so one accumulator per fleet and
 step is enough *(proposed, #296)*. A sample in a step where its fleet takes no
 catch is a snapshot: it is compared with the numbers at age times the fleet's
 selectivity in that step. When the row asks for `"catch_weighted"`, setup says
-so *(this message: proposed, #296)*. Under the legacy preset setup follows 0.2.0 instead:
-catch-weighted for every fleet that has catch in any step, so that a sample in
-a step without catch has an expected catch of 0, and after the constant
-`add_to_comp` a uniform expectation (69 samples of `io_yft_data`).
+so *(this message: proposed, #296)*. Under the legacy preset setup follows
+0.2.0 instead: catch-weighted for every fleet that has catch in any step, so
+that a sample in a step without catch has an expected catch of 0, and after the
+constant `add_to_comp` a uniform expectation (69 samples of `io_yft_data`).
 
 ### 3.5 Parameters
 
@@ -368,7 +367,7 @@ return a state, so filling it later does not change them.
 ```
 engine(theta, inputs):
   for each biology version v:      length, SD, key[v], w[v], M_a[v], spawn[v]
-  for each selectivity version v:  sel[v] (at age), smax[v] = max(sel[v])
+  for each selectivity version v:  sel[v] (at age)
   for each distinct interval d:    S[v, d] = exp(-M_a[v] * d)
   rdev = r0 + M z;  b = section 7
   N, N0, alpha, beta, penalty = initial state (4.3)
@@ -436,46 +435,50 @@ fleet is solved from its known catch at one instant. `"pope"` and
 removal(N, e):                         # every fleet r of the event, from the same N
   F[r]    = catch[r] / (sum(N * sel[r] * w[r]) + 1e-6)
   penalty = penalty + posfun(1 - sum(F), eps = 0.001)$penalty   # uncapped demand
-  hbar    = sum(F[r] * smax[r] * bound[r])
-  excess  = eps * log(1 + 2 * exp(-(1 - hbar) / eps))           # by logspace_add()
-  F[r]    = F[r] * (1 - excess / (hbar + 1e-12))
+  H       = sum_r(F[r] * sel[r])                                # harvest rate at age
+  hmax    = max(H)                                              # over ages and partitions
+  excess  = eps * log(1 + 2 * exp(-(1 - hmax) / eps))           # by logspace_add()
+  cap     = 1 - excess / (hmax + 1e-12)
+  F[r]    = F[r] * cap
   A[acc[r]] = A[acc[r]] + F[r] * sel[r] * N
-  N       = N * (1 - sum_r(F[r] * sel[r]))
+  N       = N * (1 - H * cap)
 ```
 
-**R26. The cap.** *(proposed, #351)* One factor per removal event scales the
-rates of all its fleets, so that the largest harvest rate at age stays below
-one. Numbers stay positive, and the objective and gradient finite, when the
-catch cannot be taken. 0.2.0 adds the penalty but discards the capped value
-(`posfun()$new`). The factor is 1 (to double precision) while `hbar` is below
-about 0.96. `hbar` is never below the largest harvest rate at age, but can
-exceed it when fleets with large rates fish different ages; the cap can then
-bind although the catch could be taken. Example: two fleets that share no ages
-and each take 55% of their fish have `hbar` 1.1, a largest rate of 0.55 and a
-factor of 0.91. Where the cap binds, every age is scaled. The constants are
-0.001 for `eps`, and the 2 keeps the capped rate below 1 - 0.0007 (without it
-the limit would be 1).
+**R26. The cap.** One factor per removal event scales the rates of all its
+fleets, so that the largest harvest rate at age, summed over fleets, stays
+below one, under both presets. Numbers stay positive, and the objective and
+gradient finite, when the catch cannot be taken. 0.2.0 adds the penalty but
+discards the capped value (`posfun()$new`). With `eps` = 0.001 the factor is 1
+(to double precision) while `hmax` is below about 0.96, so a catch is cut only
+where some age would lose more than that. Where the cap binds, every age is
+scaled. The 2 keeps the capped rate below 1 - 0.0007 (without it the limit
+would be 1). How sharply the cap acts, `eps`, is open (R29).
 
-**R27. Why a bound.** *(proposed, #351)* The largest rate at age itself,
-`max(sum_r(F[r] * sel[r]))`, binds only when some age would lose more than
-about 96% of its fish, but adds 1.4% to 14% to the tape of the bundled models,
-against 0.7% to 3.8% for `hbar`, and has a kink where it binds and two ages
-tie. The choice is open (section 13.2); nothing else here depends on it.
-`smax` is computed once per selectivity version; if a later stage multiplies a
-curve by data per step, setup computes the largest multiplier (`bound`).
+**R27. Why the largest rate at age.** Adding each fleet's own largest rate is
+cheaper (0.7% to 3.8% of the tape) but cuts catch that could be taken when
+fleets fish different ages: two fleets that share no ages and each take 55% of
+their fish would lose 9% of it. The maximum has a kink where two ages tie; it
+matters only where the cap binds.
 
-**R28.** The cap adds about 5% to the tape at most. It reads one step's
-numbers only *(proposed, #351)*.
+**R28.** The cap adds at most about 5% to the tape, a limit waived for
+Opakapaka, the smallest model: +14.1% there, +4.9% on `io_yft` and +1.6% on
+`opal_baseline`. It reads one event's numbers only.
 
-**R53. Catch not taken.** *(proposed, #351)* The numeric pass reports, per
-removal event, the factor and, per fleet, the catch not taken. When more than
-1e-6 of a fleet's catch in a removal event is not taken at the estimates, the
-fit says so and names the fleet and step.
+**R53. Catch not taken.** The numeric pass reports, per removal event, the
+factor and, per fleet, the catch not taken. When more than 1e-6 of a fleet's
+catch in a removal event is not taken at the estimates, the fit says so and
+names the fleet and step *(the threshold: proposed, #351)*.
 
-**R29. The penalty.** Its scale is settled in #351 by an MCMC test at two or
-more scales; no number here is final. *(proposed, #351)* The same test settles
-whether it reads the uncapped `sum(F)` (0.2.0, shown above) or the capped
-quantity. Its place is fixed: one term per removal event, added to the
+**R29. The penalty, and the sharpness of the cap.** Both are settled in #351 by
+an MCMC test that varies the penalty's scale and the cap's sharpness, `1 /
+eps`; no number here is final. The cap as written has sharpness 1000 on the
+harvest rate; the hinge of Kim (2026) has 50, which is easier for NUTS but cuts
+about 0.02% of the catch at a harvest rate of 0.9 and 0.2% at 0.95 (about twice
+that in the form above). A softer cap also moves legacy fits: at sharpness 50
+the factor differs from 1 by more than 1e-10 once `hmax` exceeds about 0.6, so
+the choice has to meet invariant 4. *(proposed, #351)* The same test settles
+whether the penalty reads the uncapped `sum(F)` (0.2.0, shown above) or the
+capped quantity. Its place is fixed: one term per removal event, added to the
 reported penalty, computed beside the cap. Its interface is a function of the
 event's rates before the cap that returns one value and is 0 to rounding when
 the catch can easily be taken.
@@ -806,12 +809,11 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #300 |
-| Cap | R26 | R26: changes only points where `hbar` exceeds about 0.96 | #351 |
+| Cap | R26 | R26: changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
 
-Penalised legacy fits below that `hbar` therefore reproduce 0.2.0 (invariant
-4), apart from the recompute exceptions of CONFIG-SPEC section 8.5. The
-joiners of the double normal stay as in 0.2.0; stage 5 looks at
-them again.
+Penalised legacy fits below that `hmax` therefore reproduce 0.2.0 (invariant
+4), apart from the recompute exceptions of CONFIG-SPEC section 8.5. The joiners
+of the double normal stay as in 0.2.0; stage 5 looks at them again.
 
 ## 12. Tests that define done
 
@@ -841,7 +843,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #310 projections | Equal to the reference, for the fit and for draws |
 | #311 `get_*()` | Equal the 0.2.0 report after the stated aggregation; annual summaries of a quarterly model; every plot runs |
 | #312 downstream | Each function equals its 0.2.0 result; `opal_osa()` uses the `"full"` build; one survivorship function |
-| #351 cap | No change while `hbar` is below 0.96; the factor on NPO blue shark O2 (`sum(F)` about 1 with small rates at age) reported; R53; finite and positive when the catch cannot be taken; at most 5% tape; the MCMC test for the penalty |
+| #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(F)` about 1 with small rates at age) and for two fleets that share no ages at 55% each; R53; finite and positive when the catch cannot be taken; tape as in R28; the MCMC test for the penalty and the sharpness |
 | #352 `add_to_comp` | Both sides (R32, R54): default preset independent of `count_units`; legacy unchanged; p sums to 1 |
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a fixed deviation; tied deviations share an estimate |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
@@ -870,6 +872,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-20 (#308) | Seasons import as `dt = 1` with pulses | R42 |
 | 2026-12-20 | The walk allows selectivity by step, keeps the unfished trajectory and serves continuous F as well as pulses | R12, R15, R21 |
 | 2026-12-20 | Spline selectivity (#305) and MCMC without bounds (#365) are after stage 1b | |
+| 2026-12-22 (#351) | The cap limits the largest harvest rate at age, summed over fleets, under both presets, with one factor per removal event; the 5% limit is waived on Opakapaka; catch not taken is reported; the MCMC test varies the cap's sharpness as well | R26-R29, R53 |
 | 2026-12-22 (#296) | Compositions in a step without catch are snapshots under the default preset; legacy keeps the uniform expectation; 0.2.4 warns | R18 |
 | 2026-12-22 (#296) | The joiners of the double normal stay as they are until stage 5 | R49 |
 
@@ -888,7 +891,7 @@ Proposed, by the issue that settles each:
 | #304 | `length_grid_tails` (9.1, R49) |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
-| #351 | R26-R29, R53 |
+| #351 | the threshold of R53; what the penalty of R29 reads, and its interface |
 | #352 | the formula of R32 |
 | #360 | R43 |
 | #361 | R33 (the linear form), R35 (`diag(M M')` and what follows it), R36 |
@@ -900,8 +903,7 @@ Proposed, by the issue that settles each:
 |---|---|
 | Does the default preset keep adding `add_to_comp` to the observed proportions? Proposed: not for the multinomials (R54) | project lead (DESIGN.md section 11), before #300 |
 | Do fixed or tied deviations leave the penalty? Proposed: fixed ones leave it and tied ones count once under the default preset (R33); 0.2.0's count under legacy (R36) | project lead (section 11), with #361 |
-| What does the cap bound: `hbar` (R26), or the largest rate at age, which costs more tape but does not bind because fleets fish different ages? For both presets? | #351 (section 11), before #299 |
-| Scale of the infeasible-catch penalty, and what it reads (R29) | #351 (section 11) |
+| Scale of the infeasible-catch penalty, what it reads, and the sharpness of the cap (R29) | #351 (section 11) |
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
