@@ -337,44 +337,58 @@
     data$wt_bin_edges <- model_edges
     data$wf_rebin_matrix <- legacy_matrix
   }
-  # A direct call reports every fleet. opal_setup()'s adapter sets the option
-  # to no fleet here and reports from its final data list itself.
-  .opal_dm_rounding_message(data, prefix, getOption("opal.dm_report_fisheries"),
-                            capped = !is.null(cap))
+  # For a direct call. opal_setup()'s adapter sets the option and reports from
+  # its final data list itself.
+  if (is.null(getOption("opal.dm_report_fisheries"))) {
+    .opal_dm_rounding_message(data, prefix, capped = !is.null(cap))
+  }
   data
 }
 
 # What rounding to whole counts does to the Dirichlet-multinomial's samples of
 # one component (prefix "lf" or "wf"), from the prepared fields, read as
-# get_length_like() and get_weight_like() read them. One row per fleet of
-# `fisheries` (NULL: all) that is fitted and affected: the median over its
-# samples of the share of a sample in bins that hold fish before rounding and
-# none after it is above 5%, or a sample's size rounds to 0. NULL when the
-# component is not Dirichlet-multinomial or no fleet is affected.
-.opal_dm_rounding <- function(data, prefix, fisheries = NULL) {
+# get_length_like() and get_weight_like() read them, with opal_model()'s
+# fallbacks for lists that lack a field. One row per fitted fleet that is
+# affected: the median over its samples of the share of a sample in bins that
+# hold fish before rounding and none after it is above 5%, or a sample's size
+# rounds to 0. NULL when the component is not Dirichlet-multinomial, no fleet is
+# affected, or the fields are missing or do not fit together: the check never
+# stops a preparation or a setup.
+.opal_dm_rounding <- function(data, prefix) {
+  tryCatch(.opal_dm_rounding_read(data, prefix), error = function(e) NULL)
+}
+
+.opal_dm_rounding_read <- function(data, prefix) {
   field <- function(name) data[[paste0(prefix, "_", name)]]
-  if (!identical(as.integer(field("switch")), 3L) || !length(field("obs_flat"))) return(NULL)
+  if (!identical(as.integer(field("switch")), 3L)) return(NULL)
   # Samples in the flat order: fleet by fleet.
-  fishery <- rep(as.integer(field("fishery_f")), field("n_f"))
-  n <- as.numeric(unlist(field("n_fi"), use.names = FALSE))
-  n_int <- unlist(field("n_int_fi"), use.names = FALSE)
-  if (is.null(n_int)) n_int <- floor(n + 0.5)
-  nbins <- field("nbins_i")
-  if (is.null(nbins)) nbins <- (field("maxbin") - field("minbin") + 1L)[fishery]
-  sample <- rep(seq_along(nbins), nbins)
-  # The observations on the model's bins (tails pooled), with `addtocomp`
-  # taken out again.
+  n_f <- field("n_f")
+  fishery <- rep(as.integer(field("fishery_f")), n_f)
+  n_fi <- field("n_fi") %||% split(field("n"), field("fishery"))
+  n <- as.numeric(unlist(n_fi, use.names = FALSE))
+  n_int <- unlist(field("n_int_fi"), use.names = FALSE) %||% floor(n + 0.5)
+  schemes <- !is.null(field("rebin_s")) && !is.null(field("scheme")) &&
+    !is.null(field("nbins_i"))
+  nbins <- if (schemes) field("nbins_i") else
+    (field("maxbin") - field("minbin") + 1L)[fishery]
   x <- field("obs_flat")
+  ints <- field("obs_ints")
+  if (!length(x) || length(ints) != length(x) || sum(nbins) != length(x) ||
+      length(nbins) != length(fishery) || length(n) != length(fishery) ||
+      length(n_int) != length(fishery) || anyNA(n) || anyNA(n_int)) {
+    return(NULL)
+  }
+  sample <- rep(seq_along(nbins), nbins)
+  # The observations on the likelihood's bins (tails pooled), with `addtocomp`
+  # taken out again. A field that states more than was added must not make
+  # empty bins count against the lost ones.
   add <- field("addtocomp") %||% 1e-08
-  p <- x / rowsum(x, sample)[sample, 1L] * (1 + nbins[sample] * add) - add
-  # A bin holds fish if its share is above the floating-point error of that.
-  p[p < 1e-10] <- 0
-  emptied <- field("obs_ints") == 0L
-  lost <- unname(rowsum(p * emptied, sample)[, 1L] / rowsum(p, sample)[, 1L])
+  p <- pmax(x / rowsum(x, sample)[sample, 1L] * (1 + nbins[sample] * add) - add, 0)
+  lost <- unname(rowsum(p * (ints == 0L), sample)[, 1L] / rowsum(p, sample)[, 1L])
   lost[n_int == 0] <- NA_real_
+  # A data list without the flags removes no fleet.
   read <- rep(TRUE, length(fishery))
   if (!is.null(data$removal_switch_f)) read <- data$removal_switch_f[fishery] == 0
-  if (!is.null(fisheries)) read <- read & fishery %in% fisheries
   if (!any(read)) return(NULL)
   rows <- split(which(read), fishery[read])
   out <- data.frame(
@@ -391,35 +405,49 @@
 }
 
 # The message `setup_dm_integerization`, one per component; it says only what
-# applies to the fleets it names (#369). `fleets` holds the fleet names of a
-# configuration; NULL for a direct call, which names fleets by number and the
-# ways out by the preparation function's arguments. `capped`: whether a cap on
-# the sample size may be set, one value or one per fleet.
-.opal_dm_rounding_message <- function(data, prefix, fisheries = NULL, fleets = NULL,
-                                      capped = FALSE) {
-  d <- .opal_dm_rounding(data, prefix, fisheries)
+# applies to the fleets it names (#369), and every call it prints runs as
+# printed. `fleets` holds the fleet names of a configuration; NULL for a direct
+# call, which names fleets by number and the ways out by the preparation
+# function's arguments. `capped`: whether a cap on the sample size may be set,
+# one value or one per fleet. `map`: the engine's map of the component's
+# log theta (NULL: every fleet's is estimated); a direct call has none yet.
+.opal_dm_rounding_message <- function(data, prefix, fleets = NULL, capped = FALSE,
+                                      map = NULL) {
+  d <- .opal_dm_rounding(data, prefix)
   if (is.null(d)) return(invisible(NULL))
-  name <- if (is.null(fleets)) paste("fishery", d$fishery) else fleets[d$fishery]
-  number <- function(x, digits) vapply(x, function(v) format(signif(v, digits)), character(1))
+  direct <- is.null(fleets)
+  type <- if (prefix == "lf") "length" else "weight"
+  name <- if (direct) paste("fishery", d$fishery) else fleets[d$fishery]
+  number <- function(x, digits) {
+    vapply(x, function(v) format(signif(v, digits), scientific = FALSE), character(1))
+  }
   detail <- paste0(
     "median sample size ", number(d$median_n, 3),
     ifelse(d$above, paste0("; median share lost to emptied bins ",
                            number(100 * d$median_lost, 2), "%"), ""),
     ifelse(d$left_out > 0L, sprintf("; %d of %d samples left out", d$left_out, d$samples), ""))
   if (length(capped) > 1L) capped <- capped[d$fishery]
-  argument <- function(x) if (is.null(fleets)) paste0(prefix, "_", x) else x
+  argument <- function(x) if (direct) paste0(prefix, "_", x) else x
+  # theta, the weight of the samples, where it is or may be fixed.
+  theta <- if (direct) {
+    sprintf(", and do not fix log_%s_tau in the map", prefix)
+  } else if (!is.null(map) && any(is.na(map[d$fishery]))) {
+    target <- encodeString(name[is.na(map[d$fishery])], quote = "\"")
+    if (length(target) > 1L) target <- paste0("c(", paste(target, collapse = ", "), ")")
+    sprintf(", and estimate theta: parameter_values(cfg, \"%s_comp_theta\", target = %s, estimate = TRUE)",
+            type, target)
+  }
   ways <- c(
-    paste0("supply the number of fish measured as the sample size, with ",
+    paste0("use the number of fish measured as the sample size, with ",
            argument("var_adjust"), " = 1",
-           if (any(capped)) paste0(" and no ", if (is.null(fleets)) paste0(prefix, "_cap") else "n_cap"),
-           ", and let the model estimate the weight"),
-    if (any(d$above)) paste("combine", if (prefix == "lf") "length" else "weight", "bins"),
-    paste("use", if (is.null(fleets)) paste0(prefix, "_switch = \"multinomial\"") else
-      "weights(distribution = \"multinomial\")"))
+           if (any(capped)) paste0(" and no ", if (direct) argument("cap") else "n_cap"), theta),
+    if (any(d$above)) paste("combine", type, "bins of the composition data"),
+    paste("use", if (direct) paste0(argument("switch"), " = \"multinomial\"") else
+      sprintf("weights(cfg, \"%s_composition\", distribution = \"multinomial\")", type)))
   last <- length(ways)
   .opal_inform("setup_dm_integerization", paste0(
-    toupper(prefix), " Dirichlet-multinomial rounding: the counts are rounded to whole numbers. ",
-    if (any(d$above)) "Where bins that hold fish round to 0, the fitted distribution is too narrow. ",
+    toupper(prefix), " Dirichlet-multinomial rounding: counts are rounded to whole numbers. ",
+    if (any(d$above)) "Where bins that hold fish round to 0, the fitted distribution can be too narrow. ",
     if (any(d$left_out > 0L)) "Samples whose size rounds to 0 are left out of the fit. ",
     "Affected: ", paste0(name, " (", detail, ")", collapse = ", "), ". Ways out: ",
     paste(ways[-last], collapse = "; "), "; or ", ways[last], "."))

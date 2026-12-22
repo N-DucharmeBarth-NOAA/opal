@@ -173,7 +173,7 @@ structure is checked with the edge tolerance.
 Dirichlet-multinomial counts use half-up rounding of
 effective sample sizes and largest-remainder allocation. Observations that
 round to zero are skipped by the Dirichlet-multinomial likelihood.
-Rounding narrows small samples: with the Dirichlet-multinomial, a message
+Rounding can narrow small samples: with the Dirichlet-multinomial, a message
 (\code{opal_setup_dm_integerization}) names the fleets whose median sample loses
 more than 5\% to bins that rounding empties, or that have a sample left out.
 }
