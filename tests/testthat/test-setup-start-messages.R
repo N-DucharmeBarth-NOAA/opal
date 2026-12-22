@@ -501,7 +501,7 @@ test_that("the rounding message names only the fleets above 5% or with a sample 
   expect_match(said, "the fitted distribution is too narrow", fixed = TRUE)
   expect_match(said, paste0(
     "Affected: f2 (median sample size 5; median share lost to emptied bins 6%), ",
-    "f4 (median sample size 5; 1 of 3 samples left out, size rounds to 0). Ways out:"),
+    "f4 (median sample size 5; 1 of 3 samples left out). Ways out:"),
     fixed = TRUE)
   expect_match(said, paste0(
     "supply the number of fish measured as the sample size, with var_adjust = 1, and let ",
@@ -510,6 +510,28 @@ test_that("the rounding message names only the fleets above 5% or with a sample 
   # The message is setup's: it is kept with the object.
   object <- setup_quiet(cfg)
   expect_identical(sum(object$messages$id %in% "setup_dm_integerization"), 1L)
+})
+
+test_that("the rounding message says only what applies", {
+  narrow <- "the fitted distribution is too narrow"
+  left <- "Samples whose size rounds to 0 are left out of the fit."
+  tiny <- c(0.2, 0.1)
+  # Above 5% only.
+  said <- dm_messages(opal_setup(dm_cfg(list(list(lose6)))))
+  expect_match(said, narrow, fixed = TRUE)
+  expect_match(said, "combine length bins", fixed = TRUE)
+  expect_no_match(said, "left out", fixed = TRUE)
+  # A sample left out only.
+  said <- dm_messages(opal_setup(dm_cfg(list(list(tiny, whole, whole)))))
+  expect_match(said, paste0(left, " Affected: f1 (median sample size 5; 1 of 3 samples left out)."),
+               fixed = TRUE)
+  expect_match(said, paste0("let the model estimate the weight; or use ",
+                            "weights(distribution = \"multinomial\")."), fixed = TRUE)
+  expect_no_match(said, "narrow|combine")
+  # Both, from two fleets.
+  said <- dm_messages(opal_setup(dm_cfg(list(list(lose6), list(tiny)))))
+  expect_match(said, paste(narrow, left, sep = ". "), fixed = TRUE)
+  expect_match(said, "combine length bins", fixed = TRUE)
 })
 
 test_that("the rounding message is silent for exactly 5%, other distributions and unused fleets", {
@@ -541,7 +563,7 @@ test_that("a direct prep_lf_data() call gives the rounding message by fishery nu
   expect_length(said, 1L)
   expect_match(said, paste0(
     "Affected: fishery 2 (median sample size 5; median share lost to emptied bins 6%), ",
-    "fishery 3 (median sample size 0.3; 1 of 1 samples left out, size rounds to 0)."),
+    "fishery 3 (median sample size 0.3; 1 of 1 samples left out)."),
     fixed = TRUE)
   expect_match(said, "with lf_var_adjust = 1", fixed = TRUE)
   expect_match(said, "or use lf_switch = \"multinomial\".", fixed = TRUE)
@@ -549,6 +571,19 @@ test_that("a direct prep_lf_data() call gives the rounding message by fishery nu
   expect_length(dm_direct(list(c(4.75, 0.25))), 0L)
   expect_match(dm_direct(list(c(47, 3)), lf_var_adjust = 10),
                "median sample size 5; median share lost to emptied bins 6%", fixed = TRUE)
+})
+
+test_that("the first way out names the cap where one is set", {
+  cfg <- dm_cfg(list(list(lose6), list(whole)))
+  expect_no_match(dm_messages(opal_setup(cfg)), "n_cap", fixed = TRUE)
+  capped <- suppressMessages(weights(cfg, "length_composition", "f1", n_cap = 100))
+  # Unequal caps do not set up on this engine: the same cap for both fleets.
+  capped <- suppressMessages(weights(capped, "length_composition", "f2", n_cap = 100))
+  expect_match(dm_messages(opal_setup(capped)),
+               "with var_adjust = 1 and no n_cap, and let", fixed = TRUE)
+  expect_no_match(dm_direct(list(lose6)), "lf_cap", fixed = TRUE)
+  expect_match(dm_direct(list(lose6), lf_cap = 100),
+               "with lf_var_adjust = 1 and no lf_cap, and let", fixed = TRUE)
 })
 
 test_that("bins that hold only addtocomp do not count as lost", {

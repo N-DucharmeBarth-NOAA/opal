@@ -162,7 +162,11 @@ test_that("a sample left out alone gives one message with the count of the total
   expect_match(text, left_of(1, 4), perl = TRUE)
   # No share is given where the median is not above 5%.
   expect_no_match(text, pct(0), perl = TRUE)
-  expect_ways_out(text)
+  # Only what applies: nothing about the width or about combining bins.
+  expect_no_match(text, "narrow|combin", ignore.case = TRUE)
+  expect_match(text, "left out of the fit", fixed = TRUE)
+  expect_match(text, "var_adjust")
+  expect_match(text, "(?<![-_a-zA-Z])multinomial", perl = TRUE)
 })
 
 test_that("a median share of 4.9% is silent and 5.1% is not", {

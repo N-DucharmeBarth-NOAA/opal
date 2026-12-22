@@ -986,7 +986,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (!is.null(record$layout$map_names) && setequal(record$layout$map_names, names(pars$map)))
       pars$map <- pars$map[record$layout$map_names]
   }
-  .opal_adapter_dm_message(data, cfg, ctx)
+  .opal_adapter_dm_message(data, cfg, ctx, stored = derived_ok)
   pars$data <- data
   pars[c("data", "parameters", "map", "bounds", "random", "phases")]
 }
@@ -1789,7 +1789,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # prep_lf_data() / prep_wf_data() without their Dirichlet-multinomial rounding
 # message: .opal_adapter() reports from its final data list, for the fitted
 # fleets by name (their signatures are exported and stay as they are). The
-# option is set for this one call and restored on any exit (#347).
+# option is set for this one call and restored on any exit (#347, #369).
 .opal_prepare_reporting <- function(prepare, args, fisheries = integer(0)) {
   old <- options(opal.dm_report_fisheries = fisheries)
   on.exit(options(old))
@@ -1798,13 +1798,16 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 
 # The Dirichlet-multinomial rounding message of each component, for the fleets
 # fitted in it, from the engine inputs: prepared now or a legacy import's
-# stored fields.
-.opal_adapter_dm_message <- function(data, cfg, ctx) {
+# stored fields. A stored field may have been capped before the import, which
+# the tables do not say: the message then allows for a cap.
+.opal_adapter_dm_message <- function(data, cfg, ctx, stored = FALSE) {
   lik <- cfg$likelihood
   for (type in c("length", "weight")) {
     r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+    capped <- rep(FALSE, length(ctx$fleets))
+    capped[match(r$target, ctx$fleets)] <- stored | !is.na(r$n_cap)
     .opal_dm_rounding_message(data, if (type == "length") "lf" else "wf",
-                              match(r$target[r$use], ctx$fleets), ctx$fleets)
+                              match(r$target[r$use], ctx$fleets), ctx$fleets, capped)
   }
 }
 

@@ -339,7 +339,8 @@
   }
   # A direct call reports every fleet. opal_setup()'s adapter sets the option
   # to no fleet here and reports from its final data list itself.
-  .opal_dm_rounding_message(data, prefix, getOption("opal.dm_report_fisheries"))
+  .opal_dm_rounding_message(data, prefix, getOption("opal.dm_report_fisheries"),
+                            capped = !is.null(cap))
   data
 }
 
@@ -389,10 +390,13 @@
   if (nrow(out)) out else NULL
 }
 
-# The message `setup_dm_integerization`, one per component. `fleets` holds the
-# fleet names of a configuration; NULL for a direct call, which names fleets by
-# number and the ways out by the preparation function's arguments.
-.opal_dm_rounding_message <- function(data, prefix, fisheries = NULL, fleets = NULL) {
+# The message `setup_dm_integerization`, one per component; it says only what
+# applies to the fleets it names (#369). `fleets` holds the fleet names of a
+# configuration; NULL for a direct call, which names fleets by number and the
+# ways out by the preparation function's arguments. `capped`: whether a cap on
+# the sample size may be set, one value or one per fleet.
+.opal_dm_rounding_message <- function(data, prefix, fisheries = NULL, fleets = NULL,
+                                      capped = FALSE) {
   d <- .opal_dm_rounding(data, prefix, fisheries)
   if (is.null(d)) return(invisible(NULL))
   name <- if (is.null(fleets)) paste("fishery", d$fishery) else fleets[d$fishery]
@@ -401,16 +405,22 @@
     "median sample size ", number(d$median_n, 3),
     ifelse(d$above, paste0("; median share lost to emptied bins ",
                            number(100 * d$median_lost, 2), "%"), ""),
-    ifelse(d$left_out > 0L, sprintf("; %d of %d samples left out, size rounds to 0",
-                                    d$left_out, d$samples), ""))
-  var_adjust <- if (is.null(fleets)) paste0(prefix, "_var_adjust") else "var_adjust"
-  multinomial <- if (is.null(fleets)) paste0(prefix, "_switch = \"multinomial\"") else
-    "weights(distribution = \"multinomial\")"
-  .opal_inform("setup_dm_integerization", sprintf(
-    paste0("%s Dirichlet-multinomial rounding: the counts are rounded to whole numbers. ",
-           "Where bins that hold fish round to 0, the fitted distribution is too narrow. ",
-           "Affected: %s. Ways out: supply the number of fish measured as the sample size, ",
-           "with %s = 1, and let the model estimate the weight; combine %s bins; or use %s."),
-    toupper(prefix), paste0(name, " (", detail, ")", collapse = ", "), var_adjust,
-    if (prefix == "lf") "length" else "weight", multinomial))
+    ifelse(d$left_out > 0L, sprintf("; %d of %d samples left out", d$left_out, d$samples), ""))
+  if (length(capped) > 1L) capped <- capped[d$fishery]
+  argument <- function(x) if (is.null(fleets)) paste0(prefix, "_", x) else x
+  ways <- c(
+    paste0("supply the number of fish measured as the sample size, with ",
+           argument("var_adjust"), " = 1",
+           if (any(capped)) paste0(" and no ", if (is.null(fleets)) paste0(prefix, "_cap") else "n_cap"),
+           ", and let the model estimate the weight"),
+    if (any(d$above)) paste("combine", if (prefix == "lf") "length" else "weight", "bins"),
+    paste("use", if (is.null(fleets)) paste0(prefix, "_switch = \"multinomial\"") else
+      "weights(distribution = \"multinomial\")"))
+  last <- length(ways)
+  .opal_inform("setup_dm_integerization", paste0(
+    toupper(prefix), " Dirichlet-multinomial rounding: the counts are rounded to whole numbers. ",
+    if (any(d$above)) "Where bins that hold fish round to 0, the fitted distribution is too narrow. ",
+    if (any(d$left_out > 0L)) "Samples whose size rounds to 0 are left out of the fit. ",
+    "Affected: ", paste0(name, " (", detail, ")", collapse = ", "), ". Ways out: ",
+    paste(ways[-last], collapse = "; "), "; or ", ways[last], "."))
 }
