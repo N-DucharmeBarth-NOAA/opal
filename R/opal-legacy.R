@@ -161,8 +161,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       "opal_from_legacy(): %s %s not the uniform grid of `len_bin_start`, `len_bin_width` and `n_len`; selectivity is written in natural units on that grid, so a model with other length bins is not imported in this version.",
       .opal_enumerate(paste0("`", off, "`")), if (length(off) == 1L) "is" else "are"))
   }
-  length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
-                   count = data$n_len)
+  length_bins <- c(start = unname(data$len_bin_start), width = unname(data$len_bin_width),
+                   count = unname(data$n_len))
   cal <- .opal_legacy_calendar(calendar, data$n_year)
   dt <- cal$dt[1]
   ctx <- .opal_legacy_context(data, parameters, cal)

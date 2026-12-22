@@ -678,7 +678,8 @@
 #' parameters, starts `log_B0` at 9 (the value here is SS3's log R0), sets
 #' `log_cpue_tau` to `log(0.1)`, repeats `cpue_creep` and `log_cpue_omega` for
 #' the two indices, uses the first recruitment deviation for the initial age
-#' structure (`init_rdev_a`), and adds `log_lf_tau` and `log_init_F_f`.
+#' structure (`init_rdev_a`), moves the other deviations one year earlier (the
+#' last is 0), and adds `log_lf_tau` and `log_init_F_f`.
 #'
 #' @seealso [opaka_quickstart_inputs()] for the starting values made from these
 #'   parameters, [opaka_data] for the corresponding data object,

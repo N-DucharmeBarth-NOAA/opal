@@ -98,6 +98,10 @@ test_that("opal_from_legacy() imports only the uniform grid of the bin fields", 
     data[[name]] <- data[[name]] + 1
     data
   }
+  # Names on the fields do not matter.
+  named <- inputs$data
+  named$n_len <- c(bins = named$n_len)
+  expect_identical(import(named)$settings, import(inputs$data)$settings)
   # Without len_mid: the last bin has another width, or the edges disagree.
   no_mid <- without_grid(inputs$data, "len_mid")
   wide <- no_mid
