@@ -976,7 +976,7 @@ match SS3's hybrid F.
 | A composition sample in a step where its fleet has no catch is compared with the numbers at age times the fleet's selectivity in that step, from stage 1b under the default preset (#296); 0.2.4 warns about such samples and changes no result (2026-12-22) | 0.2.x predicts compositions from the catch at age, which is 0 there, so it compares the sample with a flat composition (69 of 1,114 length samples in `io_yft_data`). Where there is catch the two predictions are the same. The legacy preset keeps the flat one |
 | The joiners of the double normal selectivity stay as they are; stage 5 looks at them again (2026-12-22) | Their fixed width makes an age-based curve differ by up to 0.002 between ages in quarters and ages in years. Length-based curves are not affected in practice |
 | Statistical correctness comes before computational gains, unless the project lead explicitly decides otherwise (2026-12-22) | Speed is no reason to accept a biased estimate (principle 2). First applied to the composition floor, next row |
-| The composition floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as 3.88. The multinomial cannot then skip empty bins, which costs tape; the Dirichlet-multinomial is not affected |
+| The composition floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as 3.88. The multinomial cannot then skip empty bins, which costs tape. The Dirichlet-multinomial rounds its data, which removes most of the floor from them (section 11) |
 | Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
 | `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
@@ -1099,6 +1099,17 @@ match SS3's hybrid F.
   from a harvest rate of about 0.6. In the engine study the penalty was finite
   but very large (4e6 to 1e24). It decides whether MCMC without bounds can be
   described as clean.
+
+**Stage 1b specification**
+
+- Is the prior of a shared value counted once (#296)? 0.2.0 counts it for every
+  element that shares it, so a selectivity prior with SD 2 on a value shared by
+  three or four fleets acts like one with SD 1.2 or 1.0.
+- Does the Dirichlet-multinomial fit unrounded data (#296, #300)? Today it
+  rounds the sample to whole fish, which empties the tails of small samples: in
+  a test with 40 bins and an SD of 4.00, the estimate was 1.6 at n = 5, 3.5 at
+  20 and 4.0 at 200. A sample whose n rounds to 0 is dropped. Residuals and
+  simulation need whole numbers, so they would have to stay consistent.
 
 **Interface**
 
