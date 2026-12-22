@@ -26,3 +26,4 @@
 ^README\.html$
 ^dev/DESIGN\.md$
 ^dev/CONFIG-SPEC\.md$
+^dev/ENGINE-SPEC\.md$
