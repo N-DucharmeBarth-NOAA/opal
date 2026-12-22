@@ -51,12 +51,26 @@ built.
 \section{Simulation}{
 
 \code{opal_rtmb(x)$simulate()} simulates the observations. Recruitment and
-initial deviations that are random effects are drawn from their prior first,
-and the observations use the drawn values; deviations fixed by the map keep
-their values. Random deviations that share a map level are drawn
-separately, not as one value. Fixed-effect deviations are not drawn.
-A model built directly with \code{RTMB::MakeADFun()} does not know which
+initial deviations that are random effects are drawn first, from a normal
+distribution with mean 0 and SD \code{sigma_r}, and the observations use the
+drawn values; deviations fixed by the map keep their values. Fixed-effect
+deviations are not drawn. The same holds for \code{\link[=rebuild_opal_object]{rebuild_opal_object()}}.
+
+Limits:
+\itemize{
+\item Lambdas are not applied. With \code{lambdas$rec} below 1 the objective implies
+an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws use
+\code{sigma_r}: at a lambda of 0.25, half the implied SD. The same goes for
+\code{lambdas$init_rec} and \code{init_rdev_a}, and the observations are drawn from
+their likelihoods without the \code{cpue}, \code{lf} and \code{wf} lambdas. Penalties
+(\code{lp_penalty}) do not affect the draws either.
+\item A prior in \code{data$priors} on a random deviation block makes \code{simulate()}
+fail.
+\item Random deviations that share a map level are drawn separately, not as one
+value.
+\item A model built directly with \code{RTMB::MakeADFun()} does not know which
 deviations the map fixes, so its \code{simulate()} redraws those too.
+}
 }
 
 \examples{

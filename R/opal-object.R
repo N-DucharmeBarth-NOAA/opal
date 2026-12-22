@@ -969,12 +969,24 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #'   (which keeps a bounded number of runtimes; see [opal_clear_cache()]).
 #' @section Simulation:
 #' `opal_rtmb(x)$simulate()` simulates the observations. Recruitment and
-#' initial deviations that are random effects are drawn from their prior first,
-#' and the observations use the drawn values; deviations fixed by the map keep
-#' their values. Random deviations that share a map level are drawn
-#' separately, not as one value. Fixed-effect deviations are not drawn.
-#' A model built directly with `RTMB::MakeADFun()` does not know which
-#' deviations the map fixes, so its `simulate()` redraws those too.
+#' initial deviations that are random effects are drawn first, from a normal
+#' distribution with mean 0 and SD `sigma_r`, and the observations use the
+#' drawn values; deviations fixed by the map keep their values. Fixed-effect
+#' deviations are not drawn. The same holds for [rebuild_opal_object()].
+#'
+#' Limits:
+#' * Lambdas are not applied. With `lambdas$rec` below 1 the objective implies
+#'   an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use
+#'   `sigma_r`: at a lambda of 0.25, half the implied SD. The same goes for
+#'   `lambdas$init_rec` and `init_rdev_a`, and the observations are drawn from
+#'   their likelihoods without the `cpue`, `lf` and `wf` lambdas. Penalties
+#'   (`lp_penalty`) do not affect the draws either.
+#' * A prior in `data$priors` on a random deviation block makes `simulate()`
+#'   fail.
+#' * Random deviations that share a map level are drawn separately, not as one
+#'   value.
+#' * A model built directly with `RTMB::MakeADFun()` does not know which
+#'   deviations the map fixes, so its `simulate()` redraws those too.
 #' @export
 opal_rtmb <- function(x, fresh = FALSE) {
   validate_opal_obj(x)

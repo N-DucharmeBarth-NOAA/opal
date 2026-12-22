@@ -1024,9 +1024,12 @@ rebuild_opal_object <- function(x, strict = TRUE, check_objective = TRUE,
     warning(paste(compatibility$warnings, collapse = " "), call. = FALSE)
   }
 
+  # simulate() keeps the random deviations that the map fixes (#356).
+  data <- x$data
+  data$fixed_deviations <- .opal_fixed_deviations(x$map, x$parameters, x$random)
   makeadfun_args <- c(
     list(
-      func = cmb(opal_model, x$data),
+      func = cmb(opal_model, data),
       parameters = x$parameters,
       map = x$map,
       random = x$random

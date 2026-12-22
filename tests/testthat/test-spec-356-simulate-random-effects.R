@@ -66,8 +66,9 @@ test_that("the bundled io_yft model with random deviations simulates (#356)", {
 # the fixed-effect objective and gradient, not these.
 test_that("the random-effect objective and gradient do not change (#356)", {
   object <- spec356_runtime(small_opal_object(TRUE))
-  expect_equal(c(as.numeric(object$fn(object$par)), sum(abs(object$gr(object$par)))),
-               c(-1.157643265369, 0.000234523422), tolerance = 1e-6)
+  expect_equal(as.numeric(object$fn(object$par)), -1.157643265369, tolerance = 1e-6)
+  # Close to zero, so the tolerance (2e-8 absolute) allows for the inner solve.
+  expect_equal(sum(abs(object$gr(object$par))), 0.000234523422, tolerance = 1e-4)
 })
 
 test_that("fixed-effect simulation does not change (#356)", {

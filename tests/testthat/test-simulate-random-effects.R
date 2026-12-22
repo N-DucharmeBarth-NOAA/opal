@@ -112,3 +112,30 @@ test_that("simulate() keeps the random deviations that the map fixes", {
   expect_equal(sim$number_ysa, report_at(list(rdev_y = as.numeric(sim$rdev_y)))$number_ysa,
                tolerance = 1e-10)
 })
+
+test_that("a rebuilt legacy fit keeps the random deviations that the map fixes", {
+  x <- small_opal_object(TRUE)
+  n <- length(x$parameters$rdev_y)
+  x$parameters$rdev_y[1L] <- 0.3
+  map <- x$map
+  map$rdev_y <- factor(c(NA, seq_len(n - 1L)))
+  # As the engine sees it, without the fixed values.
+  raw <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, x$data), x$parameters, map = map,
+                                          random = "rdev_y", silent = TRUE))
+  opt <- suppressWarnings(nlminb(raw$par, raw$fn, raw$gr))
+  fit <- suppressWarnings(suppressMessages(opal_fit(x$data, raw, opt)))
+  rebuilt <- suppressWarnings(rebuild_opal_object(fit, silent = TRUE, cache = FALSE))
+  set.seed(1)
+  sim <- rebuilt$simulate()
+  expect_identical(as.numeric(sim$rdev_y)[1L], 0.3)
+  expect_true(all(as.numeric(sim$rdev_y)[-1L] != fit$parameters$rdev_y[-1L]))
+  expect_true(all(is.finite(sim$cpue_log_obs)))
+
+  # The stored data and the model are unchanged.
+  expect_false("fixed_deviations" %in% names(fit$data))
+  joint <- rebuilt$env$last.par
+  expect_identical(rebuilt$env$f(joint), raw$env$f(joint))
+  expect_identical(rebuilt$env$f(joint, order = 1), raw$env$f(joint, order = 1))
+  expect_equal(as.numeric(rebuilt$fn(opt$par)), as.numeric(raw$fn(opt$par)), tolerance = 1e-12)
+  expect_equal(as.numeric(rebuilt$gr(opt$par)), as.numeric(raw$gr(opt$par)), tolerance = 1e-8)
+})
