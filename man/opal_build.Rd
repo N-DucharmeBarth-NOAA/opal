@@ -58,8 +58,8 @@ deviations are not drawn. The same holds for \code{\link[=rebuild_opal_object]{r
 
 Limits:
 \itemize{
-\item Lambdas are not applied. With \code{lambdas$rec} below 1 the objective implies
-an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws use
+\item Lambdas are not applied. With \code{lambdas$rec} other than 1 the objective
+implies an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws use
 \code{sigma_r}: at a lambda of 0.25, half the implied SD. The same goes for
 \code{lambdas$init_rec} and \code{init_rdev_a}, and the observations are drawn from
 their likelihoods without the \code{cpue}, \code{lf} and \code{wf} lambdas. Penalties

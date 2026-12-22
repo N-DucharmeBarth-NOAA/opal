@@ -975,8 +975,8 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #' deviations are not drawn. The same holds for [rebuild_opal_object()].
 #'
 #' Limits:
-#' * Lambdas are not applied. With `lambdas$rec` below 1 the objective implies
-#'   an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use
+#' * Lambdas are not applied. With `lambdas$rec` other than 1 the objective
+#'   implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use
 #'   `sigma_r`: at a lambda of 0.25, half the implied SD. The same goes for
 #'   `lambdas$init_rec` and `init_rdev_a`, and the observations are drawn from
 #'   their likelihoods without the `cpue`, `lf` and `wf` lambdas. Penalties
