@@ -594,7 +594,7 @@ term      = -log density(counts | n, p, theta)
 |---|---|
 | `"multinomial"` | counts, unrounded, with probabilities p |
 | `"dirichlet"` | proportions, concentration n x theta x p |
-| `"dirichlet_multinomial"` | integer counts, concentration theta x p: the saturating form (SS3 CompError 2; Thorson et al. 2017). Counts are made by largest remainders (`.opal_integerize_composition()`); a sample whose n rounds to 0 is skipped |
+| `"dirichlet_multinomial"` | counts, unrounded, concentration theta x p: the saturating form (SS3 CompError 2; Thorson et al. 2017). Legacy preset: counts rounded by largest remainders (`.opal_integerize_composition()`), and a sample whose n rounds to 0 is skipped. R56 |
 
 Weight compositions use the same key; `rebin[scheme]` maps length bins to
 the sample's weight bins (under the legacy preset through the model's weight
@@ -606,10 +606,30 @@ above 0. The others contribute exactly 0, for the Dirichlet-multinomial
 because the concentrations sum to theta. This holds only while p sums to 1, so
 a test checks that it does. There are such cells only when `add_to_comp` is 0,
 because the constant makes every observed cell positive (R54), or when the
-data are rounded to integers, as the Dirichlet-multinomial's are in 0.2.0.
-Fitted to unrounded data (section 13.2) it has none to skip at the default
-constant, so the rule then saves no tape for it; the multinomial's smaller
-tape comes from the lean form. The rule does not apply to the Dirichlet.
+data are rounded to integers, as the Dirichlet-multinomial's are under the
+legacy preset. Under the default preset it is fitted to unrounded data (R56)
+and has none to skip at the default constant, so the rule saves no tape for it;
+the multinomial's smaller tape comes from the lean form. The rule does not
+apply to the Dirichlet.
+
+**R56. Unrounded Dirichlet-multinomial.** By decision (2026-12-22) the default
+preset fits it to the counts as given, `n` times the proportions of R54, as
+Stock Synthesis does. Samples of whole fish are not affected; for samples
+scaled down to a small n, rounding empties the tails and biases the fit (1,000
+fish scaled to n = 5: an SD of 4.00 estimated as 1.6). The legacy preset keeps
+the rounding. *(proposed, #300, #363)* The rest of this rule is how:
+
+* opal has its own density, the usual one written with `lgamma()`, because
+  `RTMBdist::ddirmult()` refuses fractions outside the tape. On whole counts
+  the two agree.
+* Simulation draws whole fish from the same function: n is rounded in the
+  simulation branch only, so one object can both fit and simulate.
+* Residuals need whole counts. They use the data rounded as under the legacy
+  preset; for a fit with random effects the same function is built again with
+  the rounded data. The `"full"` build of R7 is therefore compared with the
+  `"estimation"` build on the same data, not across the rounding.
+* A message says when a sample is scaled down so far that theta runs to its
+  bound.
 
 **R32. The constant `add_to_comp`, predictions** (#352). With y the binned
 prediction and a the constant: default preset, added to proportions, so that
@@ -638,8 +658,9 @@ large constant can bias the fit, and for the Dirichlet-multinomial the
 estimated weight, and advises keeping the small default (#300). The multinomial and
 Dirichlet-multinomial take these proportions times n. The Dirichlet takes them
 once under the default preset; the legacy preset adds the constant to them a
-second time, as 0.2.0. Rounding to integer counts removes most of the constant
-from the data of the Dirichlet-multinomial again (section 13.2). *(proposed,
+second time, as 0.2.0. Under the legacy preset, rounding to integer counts
+removes most of the constant from the data of the Dirichlet-multinomial again
+(R56). *(proposed,
 #363)* Simulation for a refit draws from the prediction before the constant,
 `y / sum(y)`, because setup adds it to the new data. `simulate()` on a tape
 draws from the probabilities of the density, so it uses the `"simulation"`
@@ -1004,7 +1025,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #297 form registry | No list of forms or slot counts outside it; a toy form and one whose slot count is set by option rows register with no other change |
 | #298 engine inputs | Same numbers as the adapter's data list for every bundled model, with the exceptions of CONFIG-SPEC section 8.5; the legacy event table of section 3.1; R14 with an October year; a vector at length on a grid with `n_age` bins; a model with everything at age and no grid, and the error when something at length has none; the swordfish B7 and albacore M3 configurations; default catch timing follows the method and edited rows stay (R12); no RTMB call |
 | #299 engine core | Equal to the reference; a quarterly model with `dt = 1/4`; two seasons with pulses at 0 and 0.5; two identical partitions equal one; a test-only `"continuous"` removal that owns its interval, unfished numbers included; a Laplace value that does not depend on earlier evaluations (#232); tape and time no worse than 0.2.0 beyond the cap's allowance (R28); a model with no length grid (3.3) equal to the same model with one; the readability check (R51) |
-| #300 likelihoods | Golden Opakapaka test; the help warns against a large `add_to_comp` (R54); objective = sum of terms; each distribution alone; optimised forms equal to plain (R30); all three purposes (R7); simulation and residuals for each distribution (R52); several samples per fleet and step; samples of one component with different `distribution`, `n_cap`, `add_to_comp` and `tails`; an all-zero prediction gives a finite objective and gradient (R32) |
+| #300 likelihoods | Golden Opakapaka test; the help warns against a large `add_to_comp` (R54); the Dirichlet-multinomial on unrounded data equals SS3's formula, and `RTMBdist::ddirmult()` on whole counts, with a gradient check; rounded against unrounded data repeated on a real model, with estimates and theta (R56); objective = sum of terms; each distribution alone; optimised forms equal to plain (R30); all three purposes (R7); simulation and residuals for each distribution (R52); several samples per fleet and step; samples of one component with different `distribution`, `n_cap`, `add_to_comp` and `tails`; an all-zero prediction gives a finite objective and gradient (R32) |
 | #301 object workflow | R5, R6; fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter |
 | #302 catchability | R37-R41; the same objective at the start before and after migration, and the same fit with the prior on q removed |
 | #303 outputs | Default `sdreport()` as 0.2.0; every accepted row kind; a row added after a fit |
@@ -1019,7 +1040,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #352 `add_to_comp` | Both sides (R32, R54): default preset independent of `count_units`; legacy unchanged; p sums to 1 |
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, and for another value as decided (section 13.2); tied deviations share an estimate; fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1 |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
-| #363 `opal_simulate()` | Simulated data equal the values of the `"simulation"` build (R7) by record; data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits |
+| #363 `opal_simulate()` | Simulated data equal the values of the `"simulation"` build (R7) by record; an object fitted to fractional Dirichlet-multinomial data simulates whole fish with the rounded n (R56); data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits |
 | #360 `min_age` | 0, and `dt` with every age shifted by hand, give identical inputs; default unchanged |
 | #364 zero cells | Same objective, gradient, residuals and simulated data with and without; zero cells present on the `"full"` tape |
 
@@ -1049,6 +1070,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-22 | Statistical correctness overrides computational gains unless explicitly overruled | R55 |
 | 2026-12-22 (#296, #352) | `add_to_comp` stays on both sides, in the same form, `(p + a) / (1 + n_bin * a)` | R32, R54 |
 | 2026-12-22 (#300) | The same for the Dirichlet-multinomial; the help warns against a large constant | R31, R54 |
+| 2026-12-22 (#300) | The default preset fits the Dirichlet-multinomial to unrounded data, as SS3; the legacy preset keeps the rounding | R31, R56 |
 | 2026-12-22 (#296) | `share` stays valid across selectivity versions | R16 |
 | 2026-12-22 (#296, #361) | Default preset: a fixed deviation leaves the penalty, tied ones count once | R33 |
 | 2026-12-22 (#296, #311) | `get_f()` gives the harvest rate per removal and annual F, the sum of `-log(1 - H)` | R44 |
@@ -1064,7 +1086,7 @@ Proposed, by the issue that settles each:
 | Issue | Rules, in whole or in part |
 |---|---|
 | #296 | R2-R4, R7-R9, R11-R13, R17, R18, R22, R23, R25, R30, R49 |
-| #300 | section 1: `legacy_sample_collision`, one value per component |
+| #300 | section 1: `legacy_sample_collision`, one value per component; R56 (own density, message on theta) |
 | #301 | R5, R6, R48 (v7 stores the tables) |
 | #298 | default catch timing (R12); models without a length grid (3.3) |
 | #302 | R38-R41 |
@@ -1075,7 +1097,7 @@ Proposed, by the issue that settles each:
 | #351 | the threshold of R53; what the penalty of R29 reads, its place and its interface |
 | #360 | R43 |
 | #361 | R33 (the linear form, the density on z, phases), the initial-age deviations of section 7, R34 (`index` and `years`), R35 (`diag(M M')` and what follows it, the b of draws), R36 |
-| #363 | R54 (simulation) |
+| #363 | R54 (simulation), R56 (simulation, residuals) |
 | #364 | R7, R31 |
 
 ### 13.2 Open questions
@@ -1083,14 +1105,13 @@ Proposed, by the issue that settles each:
 | Question | Where it is settled |
 |---|---|
 | Is the prior of a value shared by several elements counted once under the default preset? 0.2.0 counts it once per element, so the `par_sel` prior of `io_yft` (SD 2), shared by 3 or 4 fleets, acts like one with SD 1.2 or 1.0. The same holds for `by_mirror()`: 0.2.x counts the prior once per fleet, the new engine once per version unless told otherwise. Tied recruitment deviations count once (R33) | project lead, before #300 |
-| Does the default preset keep rounding the data of the Dirichlet-multinomial to integers? Whole fish are not affected. Where a larger sample is scaled down to its effective n, rounding empties the tails of small samples and drops samples whose n rounds to 0. For such samples, with 40 bins, SD 4.00 and theta 1000 the estimate is 1.6 at n = 5, 3.5 at 20, 3.8 at 50 and 4.0 at 200; unrounded, as SS3, it is 4.1 throughout. Residuals and simulation (R52) need integers | project lead, before #300 |
 | Does the default preset's penalty read the largest harvest rate at age, `hmax`, instead of `sum(u)`, as 0.2.0? Proposed: yes (R29). `sum(u)` charges catch that can be taken: two fleets at 55% that share no ages have a cap factor of 1 and a penalty of 10.2; `opal_baseline` with log B0 lowered by 0.05 has a penalty of 109 (the rest of the objective rises by 39) with a largest rate of 0.49 | project lead, before #299 |
 | Do fitting, residuals and simulation keep different code for the compositions (R7, R30), or share one form? | project lead, before #300 |
 | Scale of the infeasible-catch penalty, and the sharpness of the cap (R29) | #351 (section 11) |
 | Is the default prior on the uncentred q, which is also a prior on B0 (R38), kept, widened or dropped? It moves B0 by +0.13% on Opakapaka and +0.27% on IO yellowfin, and by more where the data say less about B0 | project lead, with #302 |
 | Which b has a deviation fixed at a value other than 0 (`init_from()` with `estimate = FALSE`), and one held fixed in a likelihood profile? With b = 0, fixing an estimated deviation at its own value raises that recruitment by `exp(0.5 * sigma_r^2)`, 20% at SD 0.6. Proposed: it keeps the b it was given, and a profile does not change b | project lead, before #361 |
 | Which b goes with deviations from `project_rec_devs()`, whose SD is that of the estimates and not `sigma_r` (R46)? | #310 |
-| How is a multinomial sample with a fractional n simulated and given residuals? RTMB rounds the counts, so samples with n below 0.5 come out empty: 66% of the length samples of `opal_baseline` | #363 |
+| How is a multinomial or Dirichlet-multinomial sample with n below 0.5 simulated and given residuals? Rounded, it is empty: 66% of the multinomial length samples of `opal_baseline` | #363 |
 | `survival_deviation` rows have one `index` per step, but DESIGN.md section 5.6 has process error on numbers at age, one value per age and step. Proposed: `index` stays the step and a new key column holds the age, with a `config_format` step (CONFIG-SPEC section 5.2). Stage 1b does not run them (R22) | the stage that adds process error |
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
 | With a settlement delay d, what do the first d settlements read? Their spawning events lie before the first step, and `recruitment_deviation` has no row for them. Proposed: the spawning output of the initial state, deviation 0 and b = 0. Deviations whose recruits settle after the last step have no data and are fixed at 0. In stage 1b the delay is 0 | stage 7 |
@@ -1114,7 +1135,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | 4.2, 4.3 | Stock-recruit curve, with steepness | Beverton and Holt (1957); steepness: Mace and Doonan (1988) | opal 0.2.0 |
 | R26, R29 | `posfun()`: penalty and smooth lower limit | AD Model Builder's `posfun` | opal 0.2.0; smooth form from the TMB discussion kaskr/adcomp#7 |
 | R29 | Smooth hinge on the harvest rate, the sharpness of 50, and the MCMC checks of #351 | Kim (2026) | the paper. The cap itself, one factor on the largest harvest rate at age, is opal's own |
-| 6 | Dirichlet-multinomial composition likelihood | Thorson et al. (2017) | the saturating form as in Stock Synthesis (Methot and Wetzel 2013), `CompError` 2 |
+| 6, R56 | Dirichlet-multinomial composition likelihood | Thorson et al. (2017) | the saturating form, on unrounded data, as in Stock Synthesis (Methot and Wetzel 2013), `CompError` 2: `Comp_logL_Dirichlet` in `SS_miscfxn.tpl`, nmfs-ost/ss3-source-code at b2b0b03 |
 | R32, R54 | A constant added to observed and predicted proportions, `(p + a) / (1 + n_bin * a)` | | Stock Synthesis (`addtocomp`) |
 | R35 | Bias adjustment of recruitment, and its ramp | Methot and Taylor (2011) | Stock Synthesis |
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023) | RTMB's `oneStepPredict()` and `OBS()` |
