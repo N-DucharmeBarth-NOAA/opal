@@ -112,6 +112,11 @@ Pre-Assessment Workshop (end of March).
 
 **2. Readability first, performance where it is measured.**
 
+- Statistical correctness comes before computational gains, unless the project
+  lead explicitly decides otherwise. An optimisation that changes the
+  statistical model, or biases an estimate, is not taken for its speed. If a
+  shortcut is not exactly equivalent, the pull request says so and gives the
+  size of the effect.
 - Code is written in its plain, readable form by default.
 - Optimisation targets measured hot paths on the tape. It needs a benchmark
   on a bundled or case-study model that shows a material gain, using the
@@ -970,6 +975,8 @@ match SS3's hybrid F.
 | opal will sample the priors, push the draws through the dynamics and compare them with the posterior (#366, 2026-12-19) | Priors are checked before sampling, and it shows what the data informed |
 | A composition sample in a step where its fleet has no catch is compared with the numbers at age times the fleet's selectivity in that step, from stage 1b under the default preset (#296); 0.2.4 warns about such samples and changes no result (2026-12-22) | 0.2.x predicts compositions from the catch at age, which is 0 there, so it compares the sample with a flat composition (69 of 1,114 length samples in `io_yft_data`). Where there is catch the two predictions are the same. The legacy preset keeps the flat one |
 | The joiners of the double normal selectivity stay as they are; stage 5 looks at them again (2026-12-22) | Their fixed width makes an age-based curve differ by up to 0.002 between ages in quarters and ages in years. Length-based curves are not affected in practice |
+| Statistical correctness comes before computational gains, unless the project lead explicitly decides otherwise (2026-12-22) | Speed is no reason to accept a biased estimate (principle 2). First applied to the composition floor, next row |
+| The composition floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as 3.88. The multinomial cannot then skip empty bins, which costs tape; the Dirichlet-multinomial is not affected |
 | Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
 | `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
@@ -1092,15 +1099,6 @@ match SS3's hybrid F.
   from a harvest rate of about 0.6. In the engine study the penalty was finite
   but very large (4e6 to 1e24). It decides whether MCMC without bounds can be
   described as clean.
-
-**Stage 1b specification**
-
-- Does the default preset keep the composition floor on the observed
-  compositions as well as the predicted ones (#296)? With the same treatment on
-  both sides a perfect prediction gives the best fit. On the predictions alone
-  it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00
-  was estimated as 3.88. Without it on the data, the multinomial could skip
-  empty bins, for a smaller tape.
 
 **Interface**
 
