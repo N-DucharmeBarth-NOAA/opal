@@ -18,8 +18,10 @@ form(cfg, quantity, target = NULL, form, basis = NULL)
 (stock-recruit); \code{NULL} for every target of the quantity, and for
 population quantities.}
 
-\item{form}{The form, e.g. \code{"logistic"}, \code{"double_normal"},
-\code{"double_richards"}, \code{"fixed"}, \code{"none"}, \code{"richards"}, \code{"cessation"}.}
+\item{form}{The form. Selectivity: \code{"logistic"}, \code{"double_normal"},
+\code{"double_richards"}, \code{"fixed"} or \code{"none"}; catchability: \code{"estimated"} or
+\code{"analytic"}; growth: \code{"von_bertalanffy"}, \code{"richards"} or \code{"cessation"};
+growth variability: \code{"cv"} or \code{"sd"}. The other quantities have one form.}
 
 \item{basis}{\code{"age"} or \code{"length"} for the vector forms; \code{NULL} leaves it.}
 }
@@ -51,9 +53,11 @@ an age in years, a width, a shape or a probability; CONFIG-SPEC section
 5.12a), which \code{\link[=opal_setup]{opal_setup()}} converts to the engine's slots. The
 starts are opal 0.2.0's, expressed in natural units (the double
 normal's \code{start} and \code{end} at 0.000123). Estimated: logistic \code{l50} and
-\code{l95_minus_l50}; double normal \code{peak}, \code{plateau_fraction} and the two
-widths; double Richards \code{ascending_l50}, \code{ascending_l95_minus_l50},
-\code{descending_offset} and \code{descending_l05_minus_l50}. Without a length grid
+\code{l95_minus_l50}; double normal \code{peak}, \code{plateau_fraction},
+\code{ascending_width} and \code{descending_width} (\code{start} and \code{end} fixed);
+double Richards \code{ascending_l50}, \code{ascending_l95_minus_l50},
+\code{descending_offset} and \code{descending_l05_minus_l50} (\code{ascending_shape}
+and \code{descending_shape} fixed at 1). Without a length grid
 (\code{opal_config(length_bins = )}) or, for age selectivity, without \code{n_age}
 (\code{biology(n_age = )}), no rows are written, with a message.
 \code{"fixed"} (values given): one

@@ -187,7 +187,7 @@ vary <- function(cfg, quantity, target = NULL, by) {
   if (missing(by) || !inherits(by, "opal_by")) {
     .opal_abort("verb_by", "vary(): `by` must be by_blocks(), by_seasons(), by_devs(), by_mirror() or by_partitions().")
   }
-  kind <- .opal_quantities[[quantity]]$target
+  kind <- .opal_form_target(quantity)
   # Several targets: a mirror of one target, applied to each in turn (the
   # same configuration as repeated calls). Other patterns copy one target's
   # versions and are written per target.

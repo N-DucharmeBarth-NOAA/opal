@@ -34,9 +34,11 @@
                           fecundity = "fecundity", sex_ratio = "sex_ratio", weight = "weight",
                           spawning_potential = "spawning_potential")
 
+# The 0.2.0 codes of the forms (form registry), and the columns of `par_sel`:
+# the 0.2.0 engine reads six slots of every fleet. Both go with #309.
 .opal_legacy_sel_forms <- .opal_option_codes$sel_type_f
-.opal_legacy_growth_forms <- c(vonB = "von_bertalanffy", richards = "richards",
-                               cessation = "cessation")
+.opal_legacy_growth_codes <- .opal_form_codes("growth")
+.opal_legacy_sel_slots <- 6L
 .opal_legacy_distributions <- .opal_option_codes$distribution
 
 # Names (CONFIG-SPEC 8.2).
@@ -434,7 +436,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       effect = "fixed", origin = "preset"), 1L)
   }
   growth_model <- data$growth_model %||% "vonB"
-  add("growth", .opal_legacy_growth_forms[[growth_model]])
+  add("growth", names(.opal_legacy_growth_codes)[[match(growth_model, .opal_legacy_growth_codes)]])
   add("growth_variability", data$growth_sd_model %||% "cv")
   for (field in names(.opal_legacy_vectors)) {
     v <- data[[field]]
@@ -1146,7 +1148,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   for (q in unique(versions$quantity[!(versions$quantity %in%
                                          c("selectivity_length", "selectivity_age",
                                            "catchability", "stock_recruit",
-                                           .opal_reserved_quantities))])) {
+                                           setdiff(.opal_form_quantities(),
+                                                   .opal_form_quantities(reserved = FALSE))))])) {
     base_version[[q]] <- one_version(q, NA_character_)
   }
   n_age <- .opal_setting(cfg, "n_age")
@@ -1243,7 +1246,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (name == "par_sel") {
       # A matrix of fleets x 6 slots; a vector of the right length is read in
       # that order. A transposed or reshaped array of the same size is not.
-      want <- c(ctx$n_fishery, 6L)
+      want <- c(ctx$n_fishery, .opal_legacy_sel_slots)
       bad <- if (is.null(dim(given))) n != prod(want) && n != 1L else !identical(as.integer(dim(given)), want)
       if (bad) {
         problems <- c(problems, sprintf(
@@ -1280,7 +1283,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
          log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = nrow(ctx$index_split),
          log_lf_tau = , log_wf_tau = , log_init_F_f = ctx$n_fishery,
          rdev_y = ctx$n_year, init_rdev_a = ctx$n_age,
-         par_sel = ctx$n_fishery * 6L,
+         par_sel = ctx$n_fishery * .opal_legacy_sel_slots,
          log_k_mult = length(ctx$k_mult_ages), 1L)
 }
 
@@ -1332,7 +1335,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     # on their version's grid, slot by slot.
     sel <- if (name == "par_sel") .opal_adapter_selectivity(cfg, ctx, r) else NULL
     value <- if (is.null(sel)) .opal_parameter_to_engine(r$init, spec$parameter, dt) else sel$init
-    if (name == "par_sel") value <- matrix(value, ctx$n_fishery, 6L)
+    if (name == "par_sel") value <- matrix(value, ctx$n_fishery, .opal_legacy_sel_slots)
     parameters[[name]] <- value
     # Map: share labels, fresh labels per row, NA when fixed.
     label <- ifelse(r$estimate, r$share, NA_character_)
@@ -1404,7 +1407,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     }
     if (any(!is.na(r$phase) & r$phase > 1L)) {
       ph <- ifelse(!r$estimate, NA_integer_, ifelse(is.na(r$phase), 1L, r$phase))
-      phase_list[[name]] <- if (name == "par_sel") matrix(ph, ctx$n_fishery, 6L) else ph
+      phase_list[[name]] <- if (name == "par_sel") {
+        matrix(ph, ctx$n_fishery, .opal_legacy_sel_slots)
+      } else ph
     }
   }
   # Bounds: NULL (get_bounds()) when every active bound is 0.2.0's.
@@ -1518,7 +1523,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (!is.null(growth)) {
     form <- versions$form[versions$quantity == "growth" & versions$version == growth][1]
     if (form != "von_bertalanffy") {
-      data$growth_model <- names(.opal_legacy_growth_forms)[.opal_legacy_growth_forms == form]
+      data$growth_model <- .opal_legacy_growth_codes[[form]]
     }
   }
   gv <- ctx$base_version$growth_variability

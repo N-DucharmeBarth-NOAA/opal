@@ -554,39 +554,6 @@ test_that("setup_catch_shares: pulses of a fleet and step sum to 1", {
   expect_setup_error(cfg, "setup_catch_shares", "sum to 0.7")
 })
 
-test_that("the form registry agrees with the verbs', structure and adapter lists", {
-  for (form in names(.opal_selectivity_forms)) {
-    for (q in c("selectivity_length", "selectivity_age")) {
-      entry <- .opal_form(q, form)
-      expect_identical(entry$estimate, .opal_selectivity_forms[[form]]$estimate, info = form)
-      expect_identical(entry$slots, length(.opal_selectivity_forms[[form]]$init), info = form)
-      expect_identical(entry$stage, "1a")
-    }
-  }
-  for (q in names(.opal_form_parameters)) {
-    for (form in names(.opal_form_parameters[[q]])) {
-      expect_true(all(.opal_form_parameters[[q]][[form]] %in% .opal_form(q, form)$parameters),
-                  info = paste(q, form))
-    }
-  }
-  for (form in .opal_legacy_sel_forms) {
-    expect_identical(.opal_form("selectivity_length", form)$stage, "1a")
-  }
-  for (q in names(.opal_quantities)) {
-    expect_true(all(.opal_quantities[[q]]$forms %in% .opal_form_names(q)), info = q)
-    expect_identical(unname(.opal_form_targets[q]), as.character(.opal_quantities[[q]]$target),
-                     info = q)
-  }
-  # Every parameter a 1a form names is in the parameter registry.
-  for (q in names(.opal_forms)) {
-    for (form in names(.opal_forms[[q]])) {
-      for (p in .opal_forms[[q]][[form]]$parameters) {
-        expect_false(is.null(.opal_setup_parameter_spec(p)), info = paste(q, form, p))
-      }
-    }
-  }
-})
-
 test_that("reserved quantities, forms, outputs and step 0 reach their stage", {
   add_version <- function(cfg, quantity, form, target = NA_character_, step = NA_integer_,
                           version = "base") {
@@ -1128,7 +1095,7 @@ test_that("the index observation terms are required for every index (fuzz F206)"
 sel_set <- function(cfg, version, slot, ..., form = NULL) {
   v <- cfg$versions
   form <- form %||% v$form[v$quantity == "selectivity_length" & v$version == version]
-  index <- match(slot, .opal_selectivity_slots[[form]]$slot)
+  index <- match(slot, .opal_form_slots("selectivity_length", form)$slot)
   i <- which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version == version &
                cfg$parameters$index == index)
   values <- list(...)

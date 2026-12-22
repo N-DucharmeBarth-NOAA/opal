@@ -849,11 +849,6 @@ test_that("Gemini S3: weight bin units are converted", {
 
 })
 
-test_that("Gemini N2.2: one list of versioned quantities", {
-  # N2.2: the structure quantities and #240's versioned quantities agree.
-  expect_setequal(names(.opal_quantities), .opal_versioned_quantities)
-})
-
 test_that("opakapaka's quickstart data give its 0.2.0 grid and identity mappings", {
   inputs <- opaka_quickstart_inputs()
   d <- quiet(do.call(opal_data, legacy_observation_tables(inputs$data, 1949, 1)))

@@ -155,7 +155,7 @@ test_that("each parameter converts to the engine scale and back (CONFIG-SPEC 5.1
   expect_null(.opal_parameter_spec_row("not_a_parameter"))
   expect_error(.opal_parameter_to_engine(1, "not_a_parameter", 1), "Unknown parameter")
   # Every registry row names a quantity of CONFIG-SPEC section 7.2.
-  quantities <- c(.opal_versioned_quantities, "recruitment_deviation", "initial_state",
+  quantities <- c(.opal_form_quantities(reserved = FALSE), "recruitment_deviation", "initial_state",
                   "index_observation", "composition_dispersion")
   expect_true(all(unlist(spec$quantity) %in% quantities))
   expect_false(anyDuplicated(spec$parameter) > 0)

@@ -499,7 +499,7 @@ test_that("verbs keep the legacy record, and their edits reach the adapter", {
   expect_equal(out$parameters$par_sel[2, ],
                .opal_sel_to_engine(
                  p$init[p$quantity == "selectivity_length" & p$version %in% fleets[2]],
-                 .opal_sel_slot_kinds("double_normal"), grid$mu, grid$s), tolerance = 1e-13)
+                 .opal_form_slots("selectivity_length", "double_normal")$kind, grid$mu, grid$s), tolerance = 1e-13)
   expect_equal(out$parameters$par_sel[2, 5:6], c(-9, -9), tolerance = 1e-13)
   m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
   expect_false(anyNA(m[2, 1:4]))

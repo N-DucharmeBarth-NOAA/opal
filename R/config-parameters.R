@@ -15,65 +15,68 @@
 # estimation transform, the time scaling (`rate`: engine = table x dt, an
 # annual rate to a per-step one; `age`: engine = table / dt, years to steps),
 # and 0.2.0's bounds on the engine scale (get_bounds(); -Inf, Inf where it
-# sets none). `<quantity>_deviation` and `<quantity>_deviation_sd` of a
+# sets none), and whether a version or target has one value of it (`single`;
+# setup's row counts). `<quantity>_deviation` and `<quantity>_deviation_sd` of a
 # versioned quantity are added by .opal_parameter_spec_row().
 .opal_parameter_spec <- local({
   row <- function(parameter, quantity, engine, source = "parameter", transform = "none",
-                  scale = "none", lower = -Inf, upper = Inf) {
+                  scale = "none", lower = -Inf, upper = Inf, single = FALSE) {
     list(parameter = parameter, quantity = quantity, engine = engine, source = source,
-         transform = transform, scale = scale, engine_lower = lower, engine_upper = upper)
+         transform = transform, scale = scale, engine_lower = lower, engine_upper = upper,
+         single = single)
   }
+  one <- function(...) row(..., single = TRUE)
   selectivity <- c("selectivity_length", "selectivity_age")
   rows <- list(
-    row("B0", "stock_recruit", "log_B0", transform = "log", lower = log(1), upper = 22),
-    row("steepness", "stock_recruit", "log_h", transform = "log", lower = log(0.21),
+    one("B0", "stock_recruit", "log_B0", transform = "log", lower = log(1), upper = 22),
+    one("steepness", "stock_recruit", "log_h", transform = "log", lower = log(0.21),
         upper = log(1)),
-    row("sigma_r", "stock_recruit", "log_sigma_r", transform = "log", lower = log(0.1),
+    one("sigma_r", "stock_recruit", "log_sigma_r", transform = "log", lower = log(0.1),
         upper = log(2)),
     row("recruitment_deviation", "recruitment_deviation", "rdev_y", lower = -5, upper = 5),
     row("recruitment_bias_adjustment", "recruitment_deviation", "bias_adj_y", source = "data"),
-    row("initial_f", "initial_state", "log_init_F_f", transform = "log", scale = "rate",
+    one("initial_f", "initial_state", "log_init_F_f", transform = "log", scale = "rate",
         lower = log(1e-12), upper = log(3)),
     row("initial_deviation", "initial_state", "init_rdev_a", lower = -5, upper = 5),
     row("initial_bias_adjustment", "initial_state", "init_bias_adj_a", source = "data"),
     row("initial_depletion", "initial_state", NA_character_, transform = "log"),
     row("catchability", "catchability", "log_cpue_q", transform = "log", lower = log(0.001),
         upper = log(10)),
-    row("index_creep", "index_observation", "cpue_creep"),
-    row("index_extra_sd", "index_observation", "log_cpue_tau", transform = "log"),
-    row("index_hyperstability", "index_observation", "log_cpue_omega", transform = "log"),
-    row("length_comp_theta", "composition_dispersion", "log_lf_tau", transform = "log",
+    one("index_creep", "index_observation", "cpue_creep"),
+    one("index_extra_sd", "index_observation", "log_cpue_tau", transform = "log"),
+    one("index_hyperstability", "index_observation", "log_cpue_omega", transform = "log"),
+    one("length_comp_theta", "composition_dispersion", "log_lf_tau", transform = "log",
         lower = -9, upper = 9),
-    row("weight_comp_theta", "composition_dispersion", "log_wf_tau", transform = "log",
+    one("weight_comp_theta", "composition_dispersion", "log_wf_tau", transform = "log",
         lower = -9, upper = 9),
     row("selectivity", selectivity, "par_sel", lower = -7, upper = 7),
     row("selectivity_at_age", "selectivity_age", "sel_fa_external", source = "data"),
     # Fixed selectivity at length (form "fixed"): no 0.2.0 field; runs from stage 5.
     row("selectivity_at_length", "selectivity_length", NA_character_, source = "data"),
-    row("growth_L1", "growth", "log_L1", transform = "log"),
-    row("growth_L2", "growth", "log_L2", transform = "log"),
-    row("growth_L0", "growth", "log_L0", transform = "log"),
-    row("growth_k", "growth", "log_k", transform = "log", scale = "rate"),
+    one("growth_L1", "growth", "log_L1", transform = "log"),
+    one("growth_L2", "growth", "log_L2", transform = "log"),
+    one("growth_L0", "growth", "log_L0", transform = "log"),
+    one("growth_k", "growth", "log_k", transform = "log", scale = "rate"),
     row("growth_k_multiplier", "growth", "log_k_mult", transform = "log"),
-    row("growth_rmax", "growth", "log_rmax", transform = "log", scale = "rate"),
-    row("growth_k_cessation", "growth", "log_k_gc", transform = "log", scale = "rate"),
-    row("growth_t50", "growth", "t50_gc", scale = "age", lower = 0, upper = Inf),
-    row("growth_age_offset", "growth", "growth_age_offset", source = "data", scale = "age"),
-    row("growth_ref_age_1", "growth", "A1", source = "data", scale = "age"),
-    row("growth_ref_age_2", "growth", "A2", source = "data", scale = "age"),
-    row("growth_richards_b", "growth", "richards_b"),
-    row("growth_cv_1", "growth_variability", "log_CV1", transform = "log"),
-    row("growth_cv_2", "growth_variability", "log_CV2", transform = "log"),
-    row("growth_sd_1", "growth_variability", "log_SD1", transform = "log"),
-    row("growth_sd_2", "growth_variability", "log_SD2", transform = "log"),
+    one("growth_rmax", "growth", "log_rmax", transform = "log", scale = "rate"),
+    one("growth_k_cessation", "growth", "log_k_gc", transform = "log", scale = "rate"),
+    one("growth_t50", "growth", "t50_gc", scale = "age", lower = 0, upper = Inf),
+    one("growth_age_offset", "growth", "growth_age_offset", source = "data", scale = "age"),
+    one("growth_ref_age_1", "growth", "A1", source = "data", scale = "age"),
+    one("growth_ref_age_2", "growth", "A2", source = "data", scale = "age"),
+    one("growth_richards_b", "growth", "richards_b"),
+    one("growth_cv_1", "growth_variability", "log_CV1", transform = "log"),
+    one("growth_cv_2", "growth_variability", "log_CV2", transform = "log"),
+    one("growth_sd_1", "growth_variability", "log_SD1", transform = "log"),
+    one("growth_sd_2", "growth_variability", "log_SD2", transform = "log"),
     row("natural_mortality", "natural_mortality", "M", source = "data", scale = "rate"),
     row("maturity", "maturity", "maturity", source = "data"),
     row("fecundity", "fecundity", "fecundity", source = "data"),
     row("weight", "weight", "weight", source = "data"),
     row("spawning_potential", "spawning_potential", "spawning_potential", source = "data"),
     row("sex_ratio", "sex_ratio", "sex_ratio", source = "data"),
-    row("length_weight_a", "length_weight", "lw_a", source = "data"),
-    row("length_weight_b", "length_weight", "lw_b", source = "data"),
+    one("length_weight_a", "length_weight", "lw_a", source = "data"),
+    one("length_weight_b", "length_weight", "lw_b", source = "data"),
     row("survival_deviation", "survival", NA_character_),
     row("survival_deviation_sd", "survival", NA_character_, transform = "log"),
     row("movement", "movement", NA_character_, scale = "rate"))
@@ -86,24 +89,18 @@
   structure(out, class = "data.frame", row.names = .set_row_names(length(rows)))
 })
 
-# Quantities that have versions (CONFIG-SPEC section 7.2): their rows carry
-# `version` (NA `target`), and they may have deviations.
-.opal_versioned_quantities <- c(
-  "selectivity_length", "selectivity_age", "catchability", "growth", "growth_variability",
-  "natural_mortality", "maturity", "fecundity", "weight", "spawning_potential", "sex_ratio",
-  "length_weight", "stock_recruit", "survival", "movement")
-
 # The registry row of one parameter as a list, or NULL when the name is not
 # a parameter. Deviations of a versioned quantity (`<quantity>_deviation`:
 # on the quantity's estimation scale, untransformed; `<quantity>_deviation_sd`:
-# log) are not engine parameters before stage 5.
+# log) are not engine parameters before stage 5. A parameter that only a form
+# this engine runs declares comes from the form registry.
 .opal_parameter_spec_row <- function(parameter) {
   i <- match(parameter, .opal_parameter_spec$parameter)
   if (!is.na(i)) {
     out <- lapply(.opal_parameter_spec, `[[`, i)
     return(out)
   }
-  for (q in .opal_versioned_quantities) {
+  for (q in .opal_form_quantities(reserved = FALSE)) {
     for (suffix in c("_deviation", "_deviation_sd")) {
       if (identical(parameter, paste0(q, suffix))) {
         return(list(parameter = parameter, quantity = q, engine = NA_character_,
@@ -113,7 +110,8 @@
       }
     }
   }
-  NULL
+  spec <- .opal_form_parameter(parameter)
+  if (isTRUE(spec$reserved)) NULL else spec
 }
 
 .opal_parameter_spec_get <- function(parameter) {

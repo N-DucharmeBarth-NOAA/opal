@@ -106,7 +106,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     version <- ctx$sel_version[f]
     form <- ctx$sel_form[f]
     out <- lapply(seq_along(f), function(k) {
-      tab <- .opal_selectivity_slots[[form[k]]]
+      tab <- .opal_form_slots(quantity[k], form[k])
       grid <- grids[[quantity[k]]]
       if (is.null(tab) || is.null(grid)) {
         # No grid or no named slots: the engine's name and value, so that every
@@ -213,18 +213,19 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     q <- ctx$sel_quantity[f]
     form <- ctx$sel_form[f]
     grid <- ctx$sel_grids[[q]]
-    tab <- .opal_selectivity_slots[[form]]
+    tab <- .opal_form_slots(q, form)
     if (is.null(grid) || is.null(tab)) next
     e <- estimates[estimates$version == version, , drop = FALSE]
-    value <- stats::setNames(rep(NA_real_, 6L), tab$slot)
+    value <- stats::setNames(rep(NA_real_, nrow(tab)), tab$slot)
     if (!is.null(cfg)) {
       cp <- cfg$parameters
       cp <- cp[cp$parameter == "selectivity" & cp$quantity == q & cp$version == version &
                  cp$group == .opal_default_group, , drop = FALSE]
-      value[] <- cp$init[match(seq_len(6L), cp$index)]
+      value[] <- cp$init[match(seq_len(nrow(tab)), cp$index)]
     }
-    if (is.matrix(par_sel) && f <= nrow(par_sel) && ncol(par_sel) == 6L) {
-      value[] <- .opal_sel_to_natural(unname(par_sel[f, ]), tab$kind, grid$mu, grid$s)
+    if (is.matrix(par_sel) && f <= nrow(par_sel) && ncol(par_sel) >= nrow(tab)) {
+      value[] <- .opal_sel_to_natural(unname(par_sel[f, seq_len(nrow(tab))]), tab$kind, grid$mu,
+                                      grid$s)
     }
     u <- e[!duplicated(e$slot), , drop = FALSE]
     value[u$slot] <- u$estimate
@@ -343,7 +344,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     if (length(nums) != 3L) return(NA_character_)
     f <- as.integer(nums[2L])
     j <- as.integer(nums[3L])
-    tab <- .opal_selectivity_slots[[ctx$sel_form[f]]]
+    tab <- .opal_form_slots(ctx$sel_quantity[f], ctx$sel_form[f])
     if (is.null(tab)) return(NA_character_)
     sprintf("%s:%s", ctx$sel_version[f], tab$slot[j])
   }, character(1))
