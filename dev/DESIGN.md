@@ -439,8 +439,11 @@ Separately:
   the full adjustment, b = 1. For deviations estimated as penalised fixed
   effects, `b = 1 - SE(rdev)^2 / sigma_R^2` from a first fit (Methot and
   Taylor 2011); an opt-in helper computes it (#359, 0.2.4). A deviation fixed
-  at 0 has b = 0. The initial-age deviations follow the same rule. From 0.2.4
-  opal warns when a random-effect or MCMC fit has b below 1 (#359); the reset
+  at 0 has b = 0. The initial-age deviations follow the same rule;
+  in 0.2.x their adjustment stays off (b = 0) unless values are supplied, and
+  opal says so when they are estimated without any (#358). From 0.2.4
+  opal warns when a random-effect or MCMC fit has b below 1, or no values for
+  the initial ages (#359); the reset
   to b = 1 comes with contract v7 (#361). A ramp carried in from another
   platform is a correction for penalised fits only.
 - L turns each pool's output into recruits, which enter as an inflow,
@@ -956,13 +959,15 @@ match SS3's hybrid F.
 | Functions downstream of a fit are ported in stage 1b, with no temporary 0.2.0 view (#295, 2026-12-15) | No throwaway code; output shapes are designed once, with partition columns |
 | The harvest-rate cap is built in stage 1b, at about 5% of the tape at most (#351, 2026-12-18); its penalty scale is settled in #351 by an MCMC test (2026-12-20) | The measured fix to the 0.2.0 engine added 10-49% to the tape. Until the test, no scale is fixed |
 | The stage 1b loop allows selectivity to vary by time step, keeps the unfished trajectory, and serves continuous F as well as instantaneous removals (2026-12-20) | Later stages must not need another loop. The unfished trajectory adds almost nothing to the tape, and dynamic depletion is reported from it |
-| Bias adjustment follows the estimation mode: a helper, an aligned default for the initial ages and a warning now (#358, #359); the reset to b = 1 for random-effect and MCMC fits with v7 (#361) (2026-12-20) | A ramp is a correction for penalised fits; carried into Laplace fits it moved B0 by 2-9% on the four models that have one, with sigma_R at the model's value (sandbox engine study, December 2026). The reset changes refits, so it follows invariant 5 |
+| Bias adjustment follows the estimation mode: a helper and a warning now (#359), with the default for the initial ages kept at 0 and a message when it is used (#358, 2026-12-22); the reset to b = 1 for random-effect and MCMC fits with v7 (#361) (2026-12-20) | A ramp is a correction for penalised fits; carried into Laplace fits it moved B0 by 2-9% on the four models that have one, with sigma_R at the model's value (sandbox engine study, December 2026). The reset changes refits, so it follows invariant 5. Data say little about the initial ages, so in a penalised fit their adjustment should be close to 0 (0 to 0.09 on average in the ramps SS3 supplied for our models) |
 | A recruitment deviation is indexed by its spawning step (#361, 2026-12-20) | As opal 0.2.0, SS3 and MULTIFAN-CL. Under the legacy timing, spawning is at the end of step s, which is the start of step s + 1, when the recruits enter |
 | 0.2.0's seasonal models are imported with dt = 1 and catch pulses at `(s - 1) / n_season` (#308, 2026-12-20); they were left out of the scope of the case-study replication (#320, 2026-12-18) | dt = `1 / n_season` would turn annual ages into seasonal ones |
 | Cubic-spline selectivity leaves stage 1b (#305, 2026-12-20) | Not needed for the engine; section 8.2 places it after April |
 | The composition floor (`lf_addtocomp`) moves from number units to proportion units in stage 1b; stage 1a documents it (#352, 2026-12-18) | In number units the composition likelihood depends on the units of catch; the change alters the objective, so it comes with v7, and #352 plans it for the default preset only |
 | Stage 1b will let users fix or tie poorly informed recruitment deviations at the ends of the series (#362, 2026-12-19) | The data say little about them; the default treatment is open (section 11) |
 | opal will sample the priors, push the draws through the dynamics and compare them with the posterior (#366, 2026-12-19) | Priors are checked before sampling, and it shows what the data informed |
+| A composition sample in a step where its fleet has no catch is compared with the numbers at age times the fleet's selectivity in that step, from stage 1b under the default preset (#296); 0.2.4 warns about such samples and changes no result (2026-12-22) | 0.2.x predicts compositions from the catch at age, which is 0 there, so it compares the sample with a flat composition (69 of 1,114 length samples in `io_yft_data`). Where there is catch the two predictions are the same. The legacy preset keeps the flat one |
+| The joiners of the double normal selectivity stay as they are; stage 5 looks at them again (2026-12-22) | Their fixed width makes an age-based curve differ by up to 0.002 between ages in quarters and ages in years. Length-based curves are not affected in practice |
 | Quantities can be reported after a fit, at the stored optimum (#303, 2026-12-17) | No refit to obtain another standard error |
 
 ## 10. Out of scope
@@ -1089,10 +1094,7 @@ match SS3's hybrid F.
 - Questions raised by the specification (#296):
   - Does the default preset keep adding the constant `add_to_comp` to the
     observed proportions?
-  - How are length samples treated in steps where the fleet has no catch, and
-    should 0.2.x warn about them?
   - Do fixed or tied recruitment deviations leave the penalty?
-  - Which stage makes the joiners of the double normal dimensionless?
 
 **Interface**
 
