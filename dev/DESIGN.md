@@ -1005,6 +1005,7 @@ match SS3's hybrid F.
 | A recruitment deviation fixed at 0 has no bias adjustment; one fixed at another value keeps the adjustment it came with (#359, #361, 2026-12-22) | Fixing a deviation at its own estimate must not change recruitment. With a full adjustment set to 0 it would rise by 20% at sigma_R = 0.6 |
 | Under the default preset the prior of a value shared by several elements counts once (#296, #300, 2026-12-22) | It is one estimated parameter. 0.2.0 counts the prior once per element: on IO yellowfin a prior with SD 2 on a selectivity value shared by 3 or 4 fleets acts as SD 1.15 or 1.0. The legacy preset keeps that |
 | Under the default preset the penalty for infeasible catch reads the largest harvest rate at age, summed over fleets, as the cap does (#296, #351, 2026-12-22) | 0.2.0 adds the fleets' rates, also when they catch different ages, so it charges catch that can be taken: on WCPO bigeye, lowering log B0 by 0.05 gives a penalty of 109 although no age loses more than 49% of its fish. The penalty, not the data, could then set the lower limit of B0 in a profile or a posterior. The legacy preset keeps the sum. The scale of the penalty is open (section 11) |
+| Under the default preset the default prior on the uncentred catchability is lognormal with an SD of 5 instead of 1.5; #302 tests it on real models with several indices before it is final; the legacy preset is unchanged (#302, 2026-12-22) | A prior on the uncentred q is also a prior on B0, and every index adds one. With SD 1.5 it moved B0 by 0.13% on Opakapaka and 0.27% on IO yellowfin, and more where data say little. It stays proper, for MCMC without bounds (#365) |
 | Age-based selectivity uses the names `a50` and `a95_minus_a50` in summaries, fit outputs and as input, beside `l50` and `l95_minus_l50` for lengths; the length names stay accepted as input (#348, 2026-12-22) | What opal shows is what a user can type. Before, the setup summary showed `A50` while outputs and input used `l50` |
 | Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
@@ -1144,12 +1145,6 @@ match SS3's hybrid F.
   from a harvest rate of about 0.6. In the engine study the penalty was finite
   but very large (4e6 to 1e24). It decides whether MCMC without bounds can be
   described as clean.
-
-**Stage 1b specification**
-
-- What default prior does the uncentred catchability carry (#302)? A prior on it
-  is also a prior on B0: in the review of #296 it moved B0 by 0.13% on Opakapaka
-  and 0.27% on IO yellowfin, and more where data say little.
 
 **Interface**
 
