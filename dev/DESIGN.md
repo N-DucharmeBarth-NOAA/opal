@@ -388,11 +388,9 @@ rate, so numbers at age can go negative and the objective can be NaN. Stage 1b
 replaces this with a cap whose value is used, at a cost of at most about 5% of
 the tape (#351): numbers stay non-negative, and the objective and its gradient
 stay finite. *(Proposed, #351)* For `"harvest_rate"` the cap is one factor per
-step that scales every fishery's rate, so that the largest harvest rate at age
-stays below 1; it reads one step's numbers only. In the engine study it left
-the objective identical where it did not bind and added 0.5% to 2.6% to the
-tape. With selectivity that varies by step, and a bound computed from the
-data, it added 3.2% on IO yellowfin and 0.7% on WCPO bigeye. Where it binds it
+removal event that scales every fishery's rate, so that the largest harvest
+rate at age stays below 1; it reads that event's numbers only. In the engine
+study it left the objective identical where it did not bind. Where it binds it
 scales every age. Its bound and the scale of its penalty are open (section
 11).
 
@@ -579,7 +577,7 @@ Editable tables, indexed by step:
 - **Inspection.** `summary()` and `plot_mappings()` show exactly what will
   run.
 - **Outputs.** `get_ssb()`, `get_numbers()`, `get_catch()`, `get_f()`,
-  `get_recruitment()` and `get_selectivity()` return long data.tables in
+  `get_recruitment()` and `get_selectivity()` return long `data.frame`s in
   calendar terms. Each applies the right aggregation rule for its kind of
   quantity:
 
@@ -1079,7 +1077,9 @@ match SS3's hybrid F.
 - What exactly does the harvest-rate cap bound (#351)? A bound that adds each
   fishery's largest selectivity is cheap, but it can exceed the largest harvest
   rate at age when fisheries take different ages, and so bind although the
-  catch can be taken (review of #296). Exact forms cost more tape.
+  catch can be taken (review of #296). With constant selectivity it adds 2.1%
+  to the tape on Opakapaka, 3.8% on IO yellowfin and 0.7% on WCPO bigeye;
+  bounding the largest rate at age itself adds 14.1%, 4.9% and 1.6%.
 - What is the scale of the penalty for infeasible catch (#351)? In the engine
   study it was finite but very large (4e6 to 1e24). It decides whether MCMC
   without bounds can be described as clean.
