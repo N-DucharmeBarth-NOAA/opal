@@ -51,3 +51,15 @@ test_that("the sequence of ?opal_bias_adjust carries the values into the configu
   object <- opal_rtmb(defaults_quiet(opal_build(rebuilt)))
   expect_equal(object$fn(object$par), adjusted$fit$opt$objective, tolerance = 1e-8)
 })
+
+test_that("opal_setup() is silent when another parameter is random", {
+  cfg <- setup_legacy_config("opakapaka")
+  cfg$parameters$init[cfg$parameters$parameter == "recruitment_bias_adjustment"] <- 1
+  row <- cfg$parameters$parameter == "catchability"
+  expect_true(any(row))
+  cfg$parameters$random[row] <- TRUE
+  setup <- NULL
+  expect_no_message(suppressWarnings(setup <- opal_setup(cfg)),
+                    class = "opal_setup_bias_adjustment")
+  expect_true("log_cpue_q" %in% setup$inputs$random)
+})

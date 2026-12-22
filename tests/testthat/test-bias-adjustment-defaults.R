@@ -96,13 +96,16 @@ test_that("a deviation weakly active at a bound gets no SE, and the others keep 
 
 test_that("a start within opal_attach_fit()'s slack outside a bound is refitted", {
   x <- small_bias_fit(rec_free = c(TRUE, TRUE))
-  bounds <- get_bounds(opal_rtmb(x), x$parameters)
-  bounds$lower[1] <- x$fit$opt$par[[1]] + 1e-10
-  parameters <- x$parameters
-  parameters$log_B0 <- bounds$lower[[1]] + 0.1
-  y <- defaults_quiet(opal_obj(x$data, parameters, x$map, bounds = bounds))
-  y <- defaults_quiet(opal_attach_fit(y, x$fit$opt, check = FALSE))
-  expect_no_error(defaults_quiet(opal_bias_adjust(y, max_refits = 1, check = FALSE)))
+  for (side in c("lower", "upper")) {
+    inward <- if (side == "lower") 1 else -1
+    bounds <- get_bounds(opal_rtmb(x), x$parameters)
+    bounds[[side]][1] <- x$fit$opt$par[[1]] + inward * 1e-10
+    parameters <- x$parameters
+    parameters$log_B0 <- bounds[[side]][[1]] + inward * 0.1
+    y <- defaults_quiet(opal_obj(x$data, parameters, x$map, bounds = bounds))
+    y <- defaults_quiet(opal_attach_fit(y, x$fit$opt, check = FALSE))
+    expect_no_error(defaults_quiet(opal_bias_adjust(y, max_refits = 1, check = FALSE)))
+  }
 })
 
 test_that("invalid refit arguments are errors before any refit", {
@@ -113,6 +116,30 @@ test_that("invalid refit arguments are errors before any refit", {
   testthat::local_mocked_bindings(opal_fit = function(...) stop("refitted"), .package = "opal")
   expect_error(adjust(check = NA), "check")
   expect_error(adjust(check_args = list(x = 1)), "cannot override")
+  # opal_check()'s own names and values.
+  for (bad in list(list(foo = 1), list(max_rhat = -1), list(min_ess = NA),
+                   list(stop_on_failure = "yes"), list(penalty_tolerance = -1))) {
+    expect_error(adjust(check_args = bad), class = "opal_bias_adjust_argument")
+  }
+})
+
+test_that("with the check at the end, no refit says that it is not run", {
+  x <- small_bias_fit(rec_free = c(TRUE, TRUE))
+  lines <- function(...) {
+    found <- character()
+    withCallingHandlers(suppressWarnings(opal_bias_adjust(x, max_refits = 1, verbose = 1L, ...)),
+                        message = function(m) {
+                          found <<- c(found, conditionMessage(m))
+                          invokeRestart("muffleMessage")
+                        })
+    grep("^opal_fit: done in ", found, value = TRUE)
+  }
+  expect_length(lines(), 1L)
+  expect_false(any(grepl("check not run", lines())))
+  expect_match(lines(check = FALSE), "check not run")
+  # A shortened name is opal_check()'s, as in a call of it.
+  y <- defaults_quiet(opal_bias_adjust(x, max_refits = 1, check_args = list(gradient_tol = 0.01)))
+  expect_identical(y$validation$fit$settings$gradient_tolerance, 0.01)
 })
 
 test_that("a Hessian that cannot be factorised is the classed error", {

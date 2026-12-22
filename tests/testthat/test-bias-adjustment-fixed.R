@@ -18,7 +18,12 @@ expect_rule <- function(x, name, expected, positions, changed) {
       expect_identical(y$data[[name]][positions], expected, info = form)
     }
     expect_length(told, as.integer(changed > 0L))
-    if (changed > 0L) expect_match(told[[1L]], sprintf("%d [a-z]+ deviations", changed))
+    if (changed > 0L) {
+      one <- changed == 1L
+      expect_match(told[[1L]], sprintf("%d [a-z]+ %s to 0: %s not", changed,
+                                       if (one) "deviation" else "deviations",
+                                       if (one) "it is" else "they are"))
+    }
   }
 }
 

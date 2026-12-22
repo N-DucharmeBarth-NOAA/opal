@@ -54,3 +54,27 @@ test_that("an invalid `max_refits` or `tolerance` is refused", {
                  class = "opal_bias_adjust_argument")
   }
 })
+
+test_that("fixed initial deviations get b = 0 at 0, and keep their b elsewhere", {
+  map <- opaka_inputs()$map
+  map$init_rdev_a <- factor(rep(NA, 44L))
+  first <- spec359_polished(spec359_opaka_x(map = map))
+  out <- spec359_quiet(opal_bias_adjust(first, max_refits = 1, newton_steps = 5L))
+  zero <- first$parameters$init_rdev_a == 0
+  expect_true(any(zero) && !all(zero))
+  expect_identical(out$data$init_bias_adj_a,
+                   ifelse(zero, 0, first$data$init_bias_adj_a))
+  expect_gt(max(out$data$bias_adj_y), 0.5)
+  expect_equal(unname(out$data$bias_adj_y), unname(methot_taylor_ramp(first)$b_y),
+               tolerance = 1e-8)
+})
+
+test_that("a multistart fit can be adjusted", {
+  x <- spec359_b_one_fit()
+  starts <- list(here = x$fit$opt$par)
+  multi <- spec359_quiet(opal_multistart(x, starts, newton_steps = 5L))
+  out <- spec359_quiet(opal_bias_adjust(multi$fit, max_refits = 1, newton_steps = 5L))
+  expect_gt(max(out$data$bias_adj_y), 0.5)
+  expect_equal(unname(out$data$bias_adj_y), unname(methot_taylor_ramp(multi$fit)$b_y),
+               tolerance = 1e-8)
+})

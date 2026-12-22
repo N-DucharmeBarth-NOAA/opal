@@ -784,6 +784,16 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   list(target = x$identity$target, posterior = x$mcmc$payload_id)
 }
 
+# opal_check()'s rules for its thresholds, shared with opal_bias_adjust().
+.opal_check_thresholds <- function(gradient_tolerance, max_rhat, min_ess,
+                                   stop_on_failure) {
+  .opal_obj_flag(stop_on_failure, "stop_on_failure")
+  thresholds <- c(gradient_tolerance, max_rhat, min_ess)
+  if (length(thresholds) != 3L || any(!is.finite(thresholds)) || any(thresholds <= 0)) {
+    stop("Diagnostic thresholds must be positive finite scalars.", call. = FALSE)
+  }
+}
+
 .opal_validate_check_args <- function(args) {
   .opal_validate_named_list(args, "check_args")
   if (length(intersect(names(args), c("x", "scope")))) {
@@ -887,11 +897,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                        penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
   scope <- match.arg(scope)
   validate_opal_obj(x, results = scope == "mcmc")
-  .opal_obj_flag(stop_on_failure, "stop_on_failure")
-  thresholds <- c(gradient_tolerance, max_rhat, min_ess)
-  if (length(thresholds) != 3L || any(!is.finite(thresholds)) || any(thresholds <= 0)) {
-    stop("Diagnostic thresholds must be positive finite scalars.", call. = FALSE)
-  }
+  .opal_check_thresholds(gradient_tolerance, max_rhat, min_ess, stop_on_failure)
   if (scope == "fit" && is.null(x$fit$opt)) stop("No fitted optimum to check.", call. = FALSE)
   if (scope == "mcmc" && is.null(x$mcmc)) stop("No posterior to check.", call. = FALSE)
   # Identifiability depends on the configuration, not the posterior, so it is

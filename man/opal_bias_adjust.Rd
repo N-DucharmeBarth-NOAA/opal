@@ -86,7 +86,8 @@ of 1. A single refit against the settled solution: -0.06\% on opakapaka (with
 used \code{newton_steps = 5}, the refits' default.
 
 The fit check (\code{\link[=opal_check]{opal_check()}}) runs once, on the last refit, unless
-\code{check = FALSE}.
+\code{check = FALSE}. So a problem in an earlier refit that the next one resolves
+is not reported.
 
 \strong{Keeping the adjustment in a configuration.} The adjusted values are in the
 model data of the result, not in a configuration. To build the adjusted model
@@ -99,6 +100,9 @@ cfg <- parameter_values(cfg, "initial_bias_adjustment",
                         init = adjusted$data$init_bias_adj_a)
 rebuilt <- opal_obj(opal_setup(cfg))
 }\if{html}{\out{</div>}}
+
+For a model without initial deviations, leave out the
+\code{"initial_bias_adjustment"} line.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

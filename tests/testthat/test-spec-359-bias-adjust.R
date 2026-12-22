@@ -76,18 +76,6 @@ test_that("max_change compares the same form at the refit with the values used",
   }
 })
 
-test_that("fixed initial deviations get b = 0 at 0, and keep their b elsewhere", {
-  n <- small_opal_object(FALSE)$data$n_age
-  init <- replace(numeric(n), 1L, 0.02)
-  first <- small_bias_fit(rec_free = c(TRUE, TRUE), init = init, init_free = FALSE,
-                          data = list(init_bias_adj_a = seq(0.1, 0.5, length.out = n)))
-  out <- spec359_quiet(opal_bias_adjust(first, max_refits = 1, newton_steps = 5L))
-  expect_identical(out$data$init_bias_adj_a,
-                   ifelse(init == 0, 0, first$data$init_bias_adj_a))
-  expect_equal(unname(out$data$bias_adj_y), unname(methot_taylor_ramp(first)$b_y),
-               tolerance = 1e-8)
-})
-
 test_that("opal_bias_adjust() drops old draws, keeps the setup record and passes `...` on", {
   cfg <- parameter_values(setup_legacy_config("opakapaka"), "recruitment_bias_adjustment",
                           init = 1)
@@ -100,15 +88,6 @@ test_that("opal_bias_adjust() drops old draws, keeps the setup record and passes
   expect_null(out$validation$fit)
   expect_identical(out$configuration$setup, first$configuration$setup)
   expect_false(isTRUE(all.equal(out$data$bias_adj_y, first$data$bias_adj_y)))
-})
-
-test_that("a multistart fit can be adjusted", {
-  first <- small_bias_fit(rec_free = c(TRUE, TRUE))
-  starts <- list(here = first$fit$opt$par)
-  multi <- spec359_quiet(opal_multistart(first, starts, newton_steps = 5L))
-  out <- spec359_quiet(opal_bias_adjust(multi$fit, max_refits = 1, newton_steps = 5L))
-  expect_equal(unname(out$data$bias_adj_y), unname(methot_taylor_ramp(multi$fit)$b_y),
-               tolerance = 1e-8)
 })
 
 test_that("a fit without estimated deviations is refused", {

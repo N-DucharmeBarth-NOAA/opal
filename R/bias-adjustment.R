@@ -77,6 +77,12 @@
        values = max_bias_adj * .opal_bias_ramp_shape(seq_len(n_step), bias_years))
 }
 
+# The random effects with estimated elements: a fit with any is refused, and
+# opal_setup() then does not advise opal_bias_adjust().
+.opal_bias_random <- function(x) {
+  x$random[vapply(x$random, function(p) any(.opal_bias_estimated(x, p)), logical(1))]
+}
+
 # Refuses a fit the method does not apply to; returns the estimated elements
 # of the two blocks.
 .opal_bias_check_fit <- function(x, fn) {
@@ -85,7 +91,7 @@
       "%s(): `fit` must be a fitted opal_obj (see opal_fit()).", fn))
   }
   validate_opal_obj(x)
-  random <- x$random[vapply(x$random, function(p) any(.opal_bias_estimated(x, p)), logical(1))]
+  random <- .opal_bias_random(x)
   if (length(random)) {
     .opal_abort("bias_adjust_random", sprintf(
       "%s(): the fit has random effects (%s). Integrated deviations need a bias adjustment of 1; the Methot-Taylor values apply to a fit with deviations as penalised fixed effects.",
@@ -301,7 +307,7 @@
 .opal_bias_refit_args <- function(fit, ...) {
   args <- list(...)
   if (!"newton_steps" %in% names(args) && !length(fit$random)) args$newton_steps <- 5L
-  check_args <- as.list(args[["check_args"]])
+  check_args <- .opal_bias_check_args(args)
   check_args$gradient_tolerance <- check_args[["gradient_tolerance"]] %||%
     .opal_bias_gradient_tolerance(fit)
   args$check_args <- check_args
@@ -309,20 +315,42 @@
 }
 
 # Errors for the refit arguments that opal_fit() and opal_check() would only
-# raise, or not raise at all, once the refits have run.
+# raise, or not raise at all, once the refits have run: opal_check()'s own
+# rules, applied before the first refit. Returns `check_args` with the names in
+# full.
 .opal_bias_check_args <- function(args) {
   if (!is.null(args[["check"]])) .opal_obj_flag(args[["check"]], "check")
-  check_args <- args[["check_args"]]
-  if (is.null(check_args)) return(invisible(NULL))
-  .opal_validate_check_args(check_args)
-  tolerance <- check_args[["gradient_tolerance"]]
-  if (!is.null(tolerance) &&
-      (!is.numeric(tolerance) || length(tolerance) != 1L || !is.finite(tolerance) ||
-       tolerance <= 0)) {
-    .opal_abort("bias_adjust_argument", paste(
-      "opal_bias_adjust(): `check_args$gradient_tolerance` must be one positive",
-      "finite number."))
-  }
+  check_args <- as.list(args[["check_args"]])
+  if (!length(check_args)) return(check_args)
+  tryCatch({
+    .opal_validate_check_args(check_args)
+    # R's own matching of the names: unknown ones error, short ones expand.
+    matched <- as.list(match.call(opal_check, as.call(c(
+      list(quote(opal_check), x = NULL, scope = "fit"), check_args))))[-1L]
+    matched <- matched[setdiff(names(matched), c("x", "scope"))]
+    values <- as.list(formals(opal_check))
+    values[names(matched)] <- matched
+    .opal_check_thresholds(values$gradient_tolerance, values$max_rhat, values$min_ess,
+                           values$stop_on_failure)
+    .opal_diagnose_tolerances(values$penalty_tolerance, values$catch_tolerance)
+    matched
+  }, error = function(e) {
+    .opal_abort("bias_adjust_argument", paste0(
+      "opal_bias_adjust(): `check_args`: ", conditionMessage(e)))
+  })
+}
+
+# With the check deferred to the end, a refit's last progress line must not
+# say that the check is not run.
+.opal_bias_progress <- function(code, check) {
+  note <- "; check not run (check = FALSE)"
+  withCallingHandlers(code, message = function(m) {
+    text <- conditionMessage(m)
+    if (check && startsWith(text, "opal_fit: done in ") && grepl(note, text, fixed = TRUE)) {
+      message(sub(note, "", sub("\n$", "", text), fixed = TRUE))
+      invokeRestart("muffleMessage")
+    }
+  })
 }
 
 # Refits until the largest change the next refit would make is at most
@@ -340,7 +368,7 @@
   repeat {
     used <- vectors
     applied <- mt
-    x <- do.call(.opal_bias_refit, c(list(x, used), args))
+    x <- .opal_bias_progress(do.call(.opal_bias_refit, c(list(x, used), args)), check)
     n_refits <- n_refits + 1L
     # How far from a fixed point: the values the same form takes from the refit.
     mt <- .opal_bias_compute(x, fn, estimated, strict = FALSE,
@@ -490,7 +518,8 @@ methot_taylor_ramp <- function(fit) {
 #' used `newton_steps = 5`, the refits' default.
 #'
 #' The fit check ([opal_check()]) runs once, on the last refit, unless
-#' `check = FALSE`.
+#' `check = FALSE`. So a problem in an earlier refit that the next one resolves
+#' is not reported.
 #'
 #' **Keeping the adjustment in a configuration.** The adjusted values are in the
 #' model data of the result, not in a configuration. To build the adjusted model
@@ -504,6 +533,9 @@ methot_taylor_ramp <- function(fit) {
 #'                         init = adjusted$data$init_bias_adj_a)
 #' rebuilt <- opal_obj(opal_setup(cfg))
 #' ```
+#'
+#' For a model without initial deviations, leave out the
+#' `"initial_bias_adjustment"` line.
 #'
 #' @param fit A fitted `opal_obj` with deviations as fixed effects.
 #' @param form `"values"` or `"ramp"`; see Details.
@@ -548,7 +580,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
     .opal_abort("bias_adjust_argument", sprintf(
       "%s(): the refit starts at the first optimum; `start` cannot be given.", fn))
   }
-  .opal_bias_check_args(list(...))
+  refit_args <- list(...)
+  .opal_bias_check_args(refit_args)
   # The refits leave the compositions and the catch as they are, so their
   # warning about them (#368) is raised for the first refit only.
   warned <- FALSE
@@ -591,9 +624,12 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
     sum(.opal_bias_values(x, block)[fixed] != .opal_bias_values(fit, block)[fixed])
   }, integer(1))
   if (!any(counts > 0L)) return(invisible(NULL))
+  what <- sprintf("%d %s %s", counts, names(counts),
+                  ifelse(counts == 1L, "deviation", "deviations"))[counts > 0L]
   .opal_inform("bias_adjust_fixed", sprintf(
-    "opal_bias_adjust(): changed the bias adjustment of %s to 0: they are not estimated but fixed at 0, so have no variance to correct for.",
-    paste(sprintf("%d %s deviations", counts, names(counts))[counts > 0L], collapse = " and ")))
+    "opal_bias_adjust(): changed the bias adjustment of %s to 0: %s not estimated but fixed at 0, so %s no variance to correct for.",
+    paste(what, collapse = " and "), if (sum(counts) == 1L) "it is" else "they are",
+    if (sum(counts) == 1L) "has" else "have"))
 }
 
 # opal_setup(): penalised deviations with a bias adjustment of 1.
@@ -602,9 +638,9 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
   # Silent where opal_bias_adjust() would refuse the fit.
   refused <- vapply(.opal_bias_blocks, function(block) {
     any(.opal_bias_estimated(inputs, block$parameter)) &&
-      (block$parameter %in% inputs$random || length(.opal_bias_refusals(inputs, block)) > 0L)
+      length(.opal_bias_refusals(inputs, block)) > 0L
   }, logical(1))
-  if (any(refused)) return(invisible(NULL))
+  if (length(.opal_bias_random(inputs)) || any(refused)) return(invisible(NULL))
   affected <- vapply(.opal_bias_blocks, function(block) {
     free <- .opal_bias_estimated(inputs, block$parameter)
     # Every estimated one: a ramp with a maximum of 1 is a correct adjustment.
