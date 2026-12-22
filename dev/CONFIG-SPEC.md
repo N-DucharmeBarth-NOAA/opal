@@ -952,7 +952,7 @@ row of the parameters below that has no prior opal 0.2.0's prior type and
 SD (`get_priors()`), centred on the row's `init` (0.2.0 centres
 selectivity on 0; here every prior is centred on the start), and says so
 (`config_default_priors`): `B0` lognormal SD 1, `catchability` lognormal
-1.5, `selectivity` the 0.2.0 normal SD 2 on the engine slot, written per slot in natural units (section 5.12a), `growth_L1` lognormal 0.1, `growth_L2` 0.2,
+1.5 (5 for the uncentred q in stage 1b, section 10), `selectivity` the 0.2.0 normal SD 2 on the engine slot, written per slot in natural units (section 5.12a), `growth_L1` lognormal 0.1, `growth_L2` 0.2,
 `growth_k` and `growth_k_multiplier` 0.3, `growth_richards_b` normal 0.5,
 `growth_L0` lognormal 0.1, `growth_rmax` 0.3, `growth_k_cessation` 0.5,
 `growth_t50` normal 2 steps (`2 * dt` years), `growth_cv_*` and
@@ -2391,8 +2391,8 @@ such a problem as a finding.
 
 These ids are raised after setup or outside it, in addition to those that
 the other tables of this section give for the same functions: building the
-object (9.1), composition samples without catch and the setup bias adjustment
-message (9.4), a start that is not finite (9.6) and the bias adjustment (9.7).
+object (9.1), composition samples without catch (`composition_no_catch`,
+9.4), a start that is not finite (9.6) and the bias adjustment (9.7).
 The class is `opal_<id>`. All but the two `*_at_bounds` warnings also carry
 `opal_condition`. The remaining warnings and errors of these functions have no
 id.
@@ -2401,7 +2401,7 @@ id.
 |---|---|---|
 | `attach_eval_error` | E | `opal_fit()` or `opal_attach_fit()`: at `opt$par` the objective is not finite or does not reproduce `opt$objective`. In `opal_fit()` with random effects this first failure is retried when the fitted random effects are finite (next row); if the retry fails too, the error has no id |
 | `fit_attach_retry` | M | `opal_fit()` with random effects: the final attach from the configured random effects failed and is retried from the fitted ones |
-| `init_bias_adj_default` | M | `opal_check(scope = "fit")`, also as run by a fit, and once per `opal_multistart()`: initial deviations are estimated and the data have no `init_bias_adj_a`, so 0 applies (#358) |
+| `init_bias_adj_default` | M | `opal_check(scope = "fit")`, also as run by a fit, and once per `opal_multistart()`: initial deviations are estimated and the data have no `init_bias_adj_a`, so 0 applies (#358); not repeated when `bias_adjust_below_one` (9.7) has said so |
 | `converged_at_bounds` | W | `opal_check(scope = "fit")`, also as run by a fit: parameters are held at their bounds, that is, the gradient points out of them (#288). Raised for a fit that fails the check too |
 | `posterior_at_bounds` | W | `opal_mcmc()`: parameters are held at their bounds at the fitted point, so their posterior is truncated (#288) |
 | `catchability_argument` | E | `opal_catchability()`: `x` is not a fitted `opal_obj` |
@@ -2742,13 +2742,14 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
    looks at them again (DESIGN.md §9). They depend on the unit of the grid
    (found by the #337 review): `20 / (1 + abs(t))`, as in Stock Synthesis
    pattern 24, carries the unit of `t`. An age-based curve therefore differs
-   between ages in quarters and ages in years: by about 0.002 or less for
-   broad limbs, and by up to 0.036 where a limb is steep (13 of the 16 double
-   normal fleets of the bundled `io_yft_age_sf_fit` exceed 0.002). When the peak is close to the last age the difference has no such
-   limit. Length-based curves differ by less than 0.001 between cm, mm and
-   inches, except where a limb is narrower than a length bin: on
-   `opal_baseline`, one fleet differs by 0.002 between cm and mm and by 0.04
-   between cm and inches.
+   between ages in quarters and ages in years: usually by about 0.002 or less
+   for broad limbs (half-widths above about a year), and by up to 0.036 where
+   a limb is steep (13 of the 16 double normal fleets of the bundled
+   `io_yft_age_sf_fit` exceed 0.002). When the peak is close to the last age
+   the difference has no such limit. Length-based curves differ by less than
+   0.001 between cm, mm and inches, except where a limb is narrower than a
+   length bin: on `opal_baseline`, one fleet differs by 0.002 between cm and
+   mm and by 0.04 between cm and inches.
 
 ### Decided changes for the new engine
 
