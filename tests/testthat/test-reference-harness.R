@@ -327,7 +327,7 @@ test_that("a tolerance by quantity applies to that quantity of the stored values
 test_that("a comparison that cannot run says why", {
   local_reference_env()
   expect_identical(
-    skip_message(expect_matches_reference(never, inputs = list(data = list()))),
+    skip_message(expect_matches_reference(never, inputs = list(data = list(), parameters = list()))),
     paste("Reason: Not compared with opal 0.2.1 (a model without stored values):", no_library))
   expect_identical(skip_message(skip_if_no_reference("projections")),
                    paste("Reason: Not compared with opal 0.2.1 (projections):", no_library))
@@ -381,6 +381,49 @@ test_that("the input hash is the same in another R session", {
     vapply(inputs, reference_inputs_hash, "")
   }, list(file.path(reference_helper_dir(), "helper-reference.R"), inputs))
   expect_identical(vapply(inputs, reference_inputs_hash, ""), elsewhere)
+})
+
+test_that("an invalid argument is an error that names it", {
+  skip_if_not_installed("callr")
+  record <- toy_record()
+  names_arg <- function(expr, arg) {
+    expect_error(expr, paste0("`", arg, "`"), fixed = TRUE)
+  }
+  folder <- withr::local_tempdir()
+  names_arg(benchmark_child_process("f"), "fun")
+  names_arg(benchmark_child_process(never, args = "x"), "args")
+  names_arg(benchmark_child_process(never, env = c("1", "2")), "env")
+  names_arg(reference_run("f", library = folder), "fun")
+  names_arg(reference_run(never, args = "x", library = folder), "args")
+  expect_no_warning(names_arg(
+    reference_run(never, library = file.path(folder, "nowhere")), "library"))
+  names_arg(reference_points("a"), "par")
+  names_arg(reference_objective(list(data = 1)), "inputs")
+  names_arg(reference_objective(list(data = list(), parameters = list()), model = "m"), "model")
+  obj <- list(fn = sum, gr = identity, par = 1)
+  names_arg(reference_record(list()), "obj")
+  names_arg(reference_record(obj, points = 1), "points")
+  names_arg(reference_record(obj, points = list(1)), "points")
+  names_arg(reference_record(obj, list(start = 1), read = "r"), "read")
+  names_arg(reference_read(obj), "obj")
+  names_arg(reference_values("opaka", points = 1), "points")
+  names_arg(reference_values(inputs = 1), "inputs")
+  names_arg(reference_compare(list(), record), "current")
+  names_arg(reference_compare(record, NULL), "reference")
+  names_arg(expect_matches_reference(1, model = "opaka"), "current")
+  names_arg(expect_matches_reference(record, inputs = 1), "inputs")
+  names_arg(expect_matches_reference(record, model = "opaka", points = 1), "points")
+  names_arg(expect_matches_reference(record, model = "opaka", tolerance = -1), "tolerance")
+  names_arg(skip_if_no_reference(1), "what")
+})
+
+test_that("the reference child takes this session's thread settings", {
+  skip_if_no_reference("thread settings")
+  threads <- c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+  withr::local_envvar(OMP_NUM_THREADS = NA, OPENBLAS_NUM_THREADS = "2", MKL_NUM_THREADS = "3")
+  expect_identical(
+    reference_run(function(x) unname(Sys.getenv(x, unset = NA)), list(threads)),
+    c(NA, "2", "3"))
 })
 
 test_that("a required or a named library that cannot be used is an error, not a skip", {

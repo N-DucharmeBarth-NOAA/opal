@@ -28,7 +28,7 @@ jobs:
       OPAL_REFERENCE_REQUIRED: "true"
       OPAL_EXTENDED_TESTS: "true"
       NOT_CRAN: "true"
-      # As in the child process that evaluates 0.2.1.
+      # The child process that evaluates 0.2.1 takes these over.
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"

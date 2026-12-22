@@ -69,12 +69,21 @@ reference_helper_dir <- function() {
 
 # Runs `fun` with opal 0.2.1 loaded and returns its value. `fun` must be
 # self-contained: its environment is dropped, because serialising a test's
-# environment would load the current opal in the child.
+# environment would load the current opal in the child. The child takes this
+# session's thread settings, not the benchmarks' single thread: BLAS results
+# differ in the last digits with the number of threads, which a model with
+# random effects shows in its gradient.
 reference_run <- function(fun, args = list(), library = reference_library()) {
+  benchmark_check_arg(is.function(fun), "fun", "a function")
+  benchmark_check_arg(is.list(args), "args", "a list")
+  benchmark_check_arg(is.character(library) && length(library) == 1L, "library", "one path")
   if (is.na(library)) {
-    stop("The opal 0.2.1 reference library is not available: ", attr(library, "reason"),
-         call. = FALSE)
+    reason <- attr(library, "reason")
+    stop("The opal 0.2.1 reference library is not available: ",
+         if (is.null(reason)) "`library` is NA." else reason, call. = FALSE)
   }
+  benchmark_check_arg(dir.exists(library), "library",
+                      paste0("an existing folder (", library, " is not)"))
   environment(fun) <- globalenv()
   benchmark_child_process(function(fun, args, helpers, library) {
     for (file in c("helper-benchmark.R", "helper-reference.R")) {
@@ -87,7 +96,9 @@ reference_run <- function(fun, args = list(), library = reference_library()) {
     places <- lapply(seq_along(args), function(i) call("[[", quote(args), i))
     names(places) <- names(args)
     eval(as.call(c(list(quote(fun)), places)))
-  }, args = list(fun, args, reference_helper_dir(), normalizePath(library)))
+  }, args = list(fun, args, reference_helper_dir(), normalizePath(library)),
+  env = Sys.getenv(c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"),
+                   unset = NA, names = TRUE))
 }
 
 reference_check_child <- function(library) {
@@ -109,11 +120,39 @@ reference_models <- function() c("opaka", "io_yft", "opal_baseline", "wcpo_bet")
 reference_heavy_models <- function() setdiff(reference_models(), "opaka")
 
 reference_check_model <- function(model) {
-  if (!is.character(model) || length(model) != 1L || !model %in% reference_models()) {
-    stop("`model` must be one of: ", paste(reference_models(), collapse = ", "), ".",
-         call. = FALSE)
-  }
-  invisible(model)
+  benchmark_check_arg(
+    is.character(model) && length(model) == 1L && model %in% reference_models(),
+    "model", paste("one of:", paste(reference_models(), collapse = ", ")))
+}
+
+reference_check_inputs <- function(inputs) {
+  benchmark_check_arg(is.list(inputs) && is.list(inputs$data) && is.list(inputs$parameters),
+                      "inputs", "a list with the lists data and parameters")
+}
+
+reference_check_points <- function(points) {
+  benchmark_check_arg(
+    is.list(points) && length(points) > 0L && !is.null(names(points)) &&
+      all(nzchar(names(points))) && !anyDuplicated(names(points)) &&
+      all(vapply(points, is.numeric, logical(1))),
+    "points", "a named list of parameter vectors")
+}
+
+reference_check_quantities <- function(quantities) {
+  benchmark_check_arg(is.character(quantities) && length(quantities) > 0L && !anyNA(quantities),
+                      "quantities", "quantity names or \"all\"")
+}
+
+reference_check_tolerance <- function(tolerance) {
+  benchmark_check_arg(
+    is.numeric(tolerance) && length(tolerance) > 0L && all(is.finite(tolerance)) &&
+      all(tolerance >= 0) && (length(tolerance) == 1L || !is.null(names(tolerance))),
+    "tolerance", "a non-negative number, or a vector named by quantity")
+}
+
+reference_is_record <- function(x) {
+  is.list(x) && is.list(x$points) && length(x$points) > 0L && !is.null(names(x$points)) &&
+    all(vapply(x$points, function(point) is.list(point) && is.list(point$values), logical(1)))
 }
 
 # The 0.2.0 inputs of a bundled model, built by the current package. The same
@@ -151,6 +190,7 @@ reference_wcpo_bet_inputs <- function() {
 # The start values and a perturbed vector: at the start values many deviations
 # are zero, which hides errors in how they enter.
 reference_points <- function(par) {
+  benchmark_check_arg(is.numeric(par), "par", "a numeric vector")
   list(start = par, perturbed = par + 0.05 * sin(seq_along(par)))
 }
 
@@ -165,6 +205,8 @@ reference_quantities <- function() {
 }
 
 reference_objective <- function(inputs, model = opal::opal_model) {
+  reference_check_inputs(inputs)
+  benchmark_check_arg(is.function(model), "model", "a function")
   suppressWarnings(RTMB::MakeADFun(
     opal::cmb(model, inputs$data), inputs$parameters, map = inputs$map,
     random = inputs$random, silent = TRUE))
@@ -173,6 +215,10 @@ reference_objective <- function(inputs, model = opal::opal_model) {
 # Evaluates an RTMB object at each point. `read(obj)` is called straight after
 # the objective and gradient at that point, so obj$env$last.par belongs to it.
 reference_record <- function(obj, points = reference_points(obj$par), read = reference_read) {
+  benchmark_check_arg(is.list(obj) && is.function(obj$fn) && is.function(obj$gr),
+                      "obj", "an RTMB object")
+  reference_check_points(points)
+  benchmark_check_arg(is.function(read), "read", "a function")
   list(
     opal_version = as.character(utils::packageVersion("opal")),
     par_names = names(obj$par),
@@ -189,6 +235,8 @@ reference_record <- function(obj, points = reference_points(obj$par), read = ref
 # The reported quantities of the 0.2.0 engine at the last evaluated parameters,
 # then every element of the report as report$<name>.
 reference_read <- function(obj) {
+  benchmark_check_arg(is.list(obj) && is.function(obj$report) && is.environment(obj$env),
+                      "obj", "an RTMB object")
   last <- obj$env$last.par
   report <- obj$report(last)
   ad <- reference_adreport(obj, last)
@@ -224,6 +272,9 @@ reference_adreport <- function(obj, par = obj$env$last.par) {
 # The 0.2.1 record, live. Cached for the session when only `model` is given.
 reference_values <- function(model = NULL, inputs = reference_inputs(model), points = NULL) {
   if (is.null(model) && missing(inputs)) stop("Give either model or inputs.", call. = FALSE)
+  if (!is.null(model)) reference_check_model(model)
+  if (!missing(inputs)) reference_check_inputs(inputs)
+  if (!is.null(points)) reference_check_points(points)
   library <- reference_library()
   evaluate <- function() {
     reference_run(function(inputs, points) {
@@ -279,11 +330,7 @@ reference_inputs_hash <- function(inputs) {
 # Tolerance per quantity: a number for all, or a vector named by quantity
 # (quantities it does not name stay at 0).
 reference_tolerances <- function(tolerance, quantities) {
-  if (!is.numeric(tolerance) || !length(tolerance) || any(!is.finite(tolerance)) ||
-      any(tolerance < 0) || (length(tolerance) > 1L && is.null(names(tolerance)))) {
-    stop("`tolerance` must be a non-negative number, or a vector named by quantity.",
-         call. = FALSE)
-  }
+  reference_check_tolerance(tolerance)
   if (is.null(names(tolerance))) {
     return(stats::setNames(rep(tolerance, length(quantities)), quantities))
   }
@@ -336,9 +383,9 @@ reference_same_par <- function(a, b, tolerance) {
 
 reference_compare <- function(current, reference, quantities = reference_quantities(),
                               tolerance = 0) {
-  if (!is.character(quantities) || !length(quantities) || anyNA(quantities)) {
-    stop("`quantities` must be quantity names or \"all\".", call. = FALSE)
-  }
+  benchmark_check_arg(reference_is_record(current), "current", "a record")
+  benchmark_check_arg(reference_is_record(reference), "reference", "a record")
+  reference_check_quantities(quantities)
   if (!identical(current$par_names, reference$par_names)) {
     stop("The records have different parameter names (par_names).", call. = FALSE)
   }
@@ -409,6 +456,7 @@ reference_library_or_error <- function(what) {
 
 # For tests that call reference_run() themselves.
 skip_if_no_reference <- function(what) {
+  benchmark_check_arg(is.character(what) && length(what) == 1L, "what", "one string")
   library <- reference_library_or_error(what)
   if (is.na(library)) {
     testthat::skip(sprintf("Not compared with opal 0.2.1 (%s): %s", what,
@@ -424,9 +472,12 @@ expect_matches_reference <- function(current, model = NULL, inputs = NULL, point
                                      quantities = reference_quantities(), tolerance = 0) {
   if (is.null(model) == is.null(inputs)) stop("Give either model or inputs.", call. = FALSE)
   if (!is.null(model)) reference_check_model(model)
-  if (!is.character(quantities)) {
-    stop("`quantities` must be quantity names or \"all\".", call. = FALSE)
-  }
+  if (!is.null(inputs)) reference_check_inputs(inputs)
+  if (!is.null(points)) reference_check_points(points)
+  benchmark_check_arg(is.function(current) || reference_is_record(current), "current",
+                      "a record, or a function returning one")
+  reference_check_quantities(quantities)
+  reference_check_tolerance(tolerance)
   what <- if (is.null(model)) "a model without stored values" else model
   library <- reference_library_or_error(what)
   if (!is.null(model) && model %in% reference_heavy_models() &&

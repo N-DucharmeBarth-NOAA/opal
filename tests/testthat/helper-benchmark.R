@@ -744,11 +744,21 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
   result
 }
 
+# Stops with an error that names the argument unless `ok` is TRUE.
+benchmark_check_arg <- function(ok, name, what) {
+  if (!isTRUE(ok)) stop("`", name, "` must be ", what, ".", call. = FALSE)
+  invisible(TRUE)
+}
+
 # Runs `fun` in a fresh R process with the harness's settings: this session's
 # library paths, one BLAS/OpenMP thread, no profiles. `env` adds variables or
-# overrides these. Shared by the benchmarks and the 0.2.1 reference harness
+# overrides these (NA unsets one). Shared by the benchmarks and the 0.2.1 reference harness
 # (helper-reference.R); the child loads its opal with benchmark_load(library).
 benchmark_child_process <- function(fun, args = list(), env = character()) {
+  benchmark_check_arg(is.function(fun), "fun", "a function")
+  benchmark_check_arg(is.list(args), "args", "a list")
+  benchmark_check_arg(is.character(env) && (!length(env) || (
+    !is.null(names(env)) && all(nzchar(names(env))))), "env", "a named character vector")
   threads <- c(OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1")
   callr::r(fun, args = args, libpath = .libPaths(),
            env = c(env, threads[setdiff(names(threads), names(env))]),
