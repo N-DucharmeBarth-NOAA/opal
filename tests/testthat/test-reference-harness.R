@@ -310,8 +310,21 @@ test_that("missing, extra and resized quantities are reported", {
   comparison <- reference_compare(empty, empty, "all")
   expect_identical(comparison$quantity, c(toy_quantities, "extra"))
   expect_true(all(comparison$pass))
-  expect_false(reference_compare(toy_record(extra = 1), empty, "extra")$pass)
-  expect_false(reference_compare(empty, toy_record(extra = 1), "extra")$pass)
+  for (quantities in list("all", "extra")) {
+    last <- function(a, b) utils::tail(reference_compare(a, b, quantities), 1L)
+    expect_false(last(toy_record(extra = 1), empty)$pass)
+    expect_identical(last(toy_record(extra = 1), empty)$note, "NULL in reference")
+    expect_false(last(empty, toy_record(extra = 1))$pass)
+    expect_identical(last(empty, toy_record(extra = 1))$note, "NULL in current")
+  }
+  # asked for by name, a quantity that is empty on both sides compared nothing
+  for (value in list(NULL, numeric(), character())) {
+    empty$points$start$values["extra"] <- list(value)
+    comparison <- reference_compare(empty, empty, "extra")
+    expect_false(comparison$pass)
+    expect_identical(comparison$note, "empty in reference")
+  }
+  empty$points$start$values["extra"] <- list(NULL)
   expect_identical(reference_compare(toy_record(), empty, "extra")$note, "missing in current")
   expect_identical(reference_compare(empty, toy_record(), "extra")$note, "missing in reference")
   resized <- reference_compare(toy_record(gradient = 1), toy_record(), toy_quantities)
@@ -578,7 +591,8 @@ test_that("a required or a named library that cannot be used is an error, not a 
   wrong <- function(path, found) {
     local_reference_env(library = path)
     text <- paste0("OPAL_REFERENCE_LIBRARY (", path, ") is not an opal 0.2.1 library: ", found,
-                   ". Run Rscript dev/install-reference-library.R.")
+                   ". Run Rscript dev/install-reference-library.R <empty folder> and set ",
+                   "OPAL_REFERENCE_LIBRARY to that folder.")
     expect_error(reference_library(), text, fixed = TRUE)
     expect_error(expect_matches_reference(never, model = "io_yft"), text, fixed = TRUE)
     expect_error(skip_if_no_reference("projections"), text, fixed = TRUE)
@@ -637,7 +651,8 @@ test_that("a child with a later commit of version 0.2.1 is an error", {
   for (sha in list(NULL, strrep("0", 40L))) {
     library <- fake_library(sha = sha)
     expect_error(harness$reference_check_child(library), paste0(
-      "The reference child loaded opal 0.2.1 without the v0.2.1 commit from ", library, "."),
+      "The reference child loaded opal 0.2.1 without the v0.2.1 commit from ", library,
+      ". Run Rscript dev/install-reference-library.R <empty folder>"),
       fixed = TRUE)
   }
 })

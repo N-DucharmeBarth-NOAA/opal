@@ -37,6 +37,12 @@ reference_library_problem <- function(path) {
   NULL
 }
 
+# For a library that is there but is not the right one.
+reference_install_advice <- function() {
+  paste("Run Rscript dev/install-reference-library.R <empty folder> and set",
+        "OPAL_REFERENCE_LIBRARY to that folder.")
+}
+
 # Path of the 0.2.1 library, or NA with the attribute "reason". A library named
 # in OPAL_REFERENCE_LIBRARY that cannot be used is an error, never a skip.
 reference_library <- function() {
@@ -45,7 +51,7 @@ reference_library <- function() {
     found <- reference_library_problem(path)
     if (!is.null(found)) {
       stop("OPAL_REFERENCE_LIBRARY (", path, ") is not an opal 0.2.1 library: ", found,
-           ". Run Rscript dev/install-reference-library.R.", call. = FALSE)
+           ". ", reference_install_advice(), call. = FALSE)
     }
   } else {
     path <- reference_default_library()
@@ -130,7 +136,8 @@ reference_check_child <- function(library) {
   # Later commits have the same version.
   problem <- reference_library_problem(library)
   if (!is.null(problem)) {
-    stop("The reference child loaded ", problem, " from ", library, ".", call. = FALSE)
+    stop("The reference child loaded ", problem, " from ", library, ". ",
+         reference_install_advice(), call. = FALSE)
   }
   invisible(TRUE)
 }
@@ -248,7 +255,8 @@ reference_objective <- function(inputs, model = opal::opal_model) {
 
 # Evaluates an RTMB object at each point. `read(obj)` is called straight after
 # the objective and gradient at that point, so obj$env$last.par belongs to it.
-# It returns a list with the names of reference_quantities() it can give; only
+# It returns a list with the names of reference_quantities() it can give, leaving
+# out (not returning as NULL) what it cannot; only
 # values and lengths are compared, so an array must keep 0.2.1's order of
 # dimensions (catch_predicted: year, season, fishery).
 #
@@ -416,7 +424,9 @@ reference_compare_value <- function(current, reference, tolerance) {
   plain <- function(x) is.numeric(x) || is.logical(x)
   if (!plain(current) || !plain(reference)) {
     same <- identical(current, reference)
-    return(row(1L, as.integer(!same), NA_real_, NA_real_, same))
+    note <- if (same) "" else if (is.null(current)) "NULL in current" else
+      if (is.null(reference)) "NULL in reference" else ""
+    return(row(1L, as.integer(!same), NA_real_, NA_real_, same, note))
   }
   a <- as.double(current)
   b <- as.double(reference)
@@ -461,7 +471,8 @@ reference_compare <- function(current, reference, quantities = reference_quantit
     stop("The records have different points: ", paste(names(current$points), collapse = ", "),
          "; reference ", paste(points, collapse = ", "), ".", call. = FALSE)
   }
-  if (identical(quantities, "all")) {
+  all <- identical(quantities, "all")
+  if (all) {
     quantities <- unique(unlist(lapply(reference$points, function(x) names(x$values))))
   }
   tolerance <- reference_tolerances(tolerance, quantities)
@@ -477,7 +488,7 @@ reference_compare <- function(current, reference, quantities = reference_quantit
       tolerance[["objective"]] <- 0
     }
     do.call(rbind, lapply(quantities, function(quantity) {
-      # By name: an element that is NULL in both records is equal.
+      # By name: with "all", an element that is NULL in both records is equal.
       missing <- c("reference", "current")[c(!quantity %in% names(b$values),
                                              !quantity %in% names(a$values))]
       result <- if (length(missing)) {
@@ -492,6 +503,12 @@ reference_compare <- function(current, reference, quantities = reference_quantit
           not_finite(b$values[[quantity]])) {
         result$pass <- FALSE
         result$note <- "reference not finite"
+      }
+      # A quantity asked for by name and empty on both sides, for example after a
+      # misspelt element in a reader used for both, compared nothing.
+      if (!all && result$pass && !length(b$values[[quantity]])) {
+        result$pass <- FALSE
+        result$note <- "empty in reference"
       }
       cbind(data.frame(point = point, quantity = quantity, stringsAsFactors = FALSE), result)
     }))

@@ -28,6 +28,10 @@ check_library_loads <- function(library) {
 
 install_reference_library <- function(library = reference_default_library(),
                                       url = "https://github.com/N-DucharmeBarth-NOAA/opal.git") {
+  if (!requireNamespace("callr", quietly = TRUE)) {
+    stop("The callr package is not installed; restore the project's packages first ",
+         "(Rscript .github/scripts/setup-r-env.R).", call. = FALSE)
+  }
   if (is.null(reference_library_problem(library))) {
     check_library_loads(library)
     message("opal 0.2.1 is already installed in ", library)
