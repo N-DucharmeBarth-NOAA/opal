@@ -1096,3 +1096,81 @@ test_that("a prior centred on the sentinel claims no objective change (FG3: S2c)
   after <- obj(edited)
   expect_equal(after$fn(after$par), before$fn(before$par), tolerance = 1e-9)
 })
+
+test_that("row names do not count as a change since import, a changed value does", {
+  recomputed <- function(cfg) {
+    note <- NULL
+    out <- withCallingHandlers(suppressWarnings(.opal_adapter(cfg)),
+                               opal_setup_legacy_recomputed = function(m) {
+                                 note <<- conditionMessage(m)
+                                 invokeRestart("muffleMessage")
+                               })
+    list(note = note, out = out)
+  }
+  rename <- function(table) {
+    if (is.data.frame(table) && nrow(table)) rownames(table) <- paste0("r", seq_len(nrow(table)))
+    table
+  }
+  # wcpo_bet has a missing-catch code, which only the record gives back.
+  src <- legacy_sources()$wcpo_bet
+  src$data$lambdas <- list(cpue = 1)
+  cfg <- opal_from_legacy(src$data, src$calendar, src$parameters, src$map)
+  source <- recomputed(cfg)
+  expect_null(source$note)
+  renamed <- cfg
+  for (table in setdiff(names(cfg), c("data", "calendar", "legacy"))) {
+    renamed[[table]] <- rename(cfg[[table]])
+  }
+  expect_identical(attr(renamed$parameters, "row.names")[1L], "r1")
+  after <- recomputed(renamed)
+  expect_null(after$note)
+  expect_identical(after$out, source$out)
+  hashes <- list(.opal_legacy_hash_values, .opal_legacy_hash_derived, .opal_legacy_hash_catch,
+                 .opal_legacy_hash_cpue, .opal_legacy_hash_weights)
+  # The data tables too, although opal_setup() accepts them only as opal_data() stores them.
+  renamed$data[] <- lapply(cfg$data, rename)
+  for (hash in hashes) expect_identical(hash(renamed), hash(cfg))
+
+  # A changed value, or a changed row order, is a change.
+  value <- cfg
+  i <- which(value$parameters$quantity == "length_weight")[1L]
+  value$parameters$init[i] <- value$parameters$init[i] * 1.01
+  expect_match(recomputed(value)$note, "Parameters and compositions changed since import")
+  # (wcpo_bet's data have no compositions.)
+  count <- legacy_config("opakapaka")
+  count$data$compositions$count[1L] <- count$data$compositions$count[1L] + 1
+  expect_match(recomputed(count)$note, "Compositions changed since import")
+  order <- cfg
+  order$data$catch <- order$data$catch[rev(seq_len(nrow(order$data$catch))), ]
+  expect_false(identical(.opal_legacy_hash_catch(order), .opal_legacy_hash_catch(cfg)))
+  weight <- cfg
+  weight$likelihood$lambda[1L] <- 0.5
+  expect_false(identical(.opal_legacy_hash_weights(weight), .opal_legacy_hash_weights(cfg)))
+
+  # Records of opal <= 0.2.3 hold hashes with row names.
+  old <- cfg
+  old$legacy$values$hash <- .opal_legacy_hash_values(cfg, row_names = TRUE)
+  old$legacy$derived$hash <- .opal_legacy_hash_derived(cfg, row_names = TRUE)
+  expect_false(identical(old$legacy$derived$hash, cfg$legacy$derived$hash))
+  expect_null(recomputed(old)$note)
+})
+
+test_that("adding initial_bias_adjustment rows at 0 keeps an import's objective (#358)", {
+  # Dirichlet-multinomial: its integer counts change when the compositions are
+  # recomputed (CONFIG-SPEC 8.5).
+  src <- legacy_sources()$io_yft
+  src$data$lf_switch <- 3L
+  src$map$init_rdev_a <- factor(seq_along(src$parameters$init_rdev_a))
+  cfg <- suppressWarnings(opal_from_legacy(src$data, src$calendar, src$parameters, src$map))
+  rows <- initial_state(cfg, deviations = TRUE)$parameters
+  rows <- rows[rows$parameter == "initial_bias_adjustment", ]
+  added <- cfg
+  added$parameters <- rbind(cfg$parameters, rows)
+  added <- parameter_values(added, "initial_bias_adjustment", init = rep(0, src$data$n_age))
+  out <- suppressMessages(.opal_adapter(added))
+  expect_identical(out$data$init_bias_adj_a, rep(0, src$data$n_age))
+  fields <- grep("^lf_", names(src$data), value = TRUE)
+  expect_identical(out$data[fields], src$data[fields])
+  # The value without the vector, which means 0.
+  expect_equal(legacy_objective(out)$fn(), 35078.4448993, tolerance = 1e-10)
+})

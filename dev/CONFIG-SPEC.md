@@ -2299,9 +2299,10 @@ prior or parameter leaves the others in place, and the engine-unused
 `cpue_data` columns come from the tables once the index rows, their timing
 or the catchability `version_map` change.
 
-The hashes are `rlang::hash()` of the rows. They can change with the rlang
-version or with attributes such as the type of `row.names`, so a
-configuration saved and read again elsewhere may give
+The hashes are `rlang::hash()` of the rows, without their row names, so
+`rbind()` and subsetting alone change nothing (hashes with row names, as
+opal <= 0.2.3 recorded them, still match). They can change with the rlang
+version, so a configuration saved and read again elsewhere may give
 `setup_legacy_recomputed` with no edit. That is safe: the recomputed inputs
 are the same model (section 8.5), and only the message is spurious.
 

@@ -785,31 +785,49 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   x
 }
 
-# Hashes of the rows each record entry came from.
-.opal_legacy_hash_values <- function(cfg) {
+# Hashes of the rows each record entry came from. Row names are left out (#358):
+# rbind() and subsetting change them, and the adapter does not read them.
+# `row_names = TRUE` is the hash of records written by opal <= 0.2.3.
+.opal_legacy_hash <- function(x, row_names = FALSE) {
+  if (!row_names) {
+    x <- lapply(x, function(table) {
+      if (is.data.frame(table)) attr(table, "row.names") <- .set_row_names(nrow(table))
+      table
+    })
+  }
+  rlang::hash(x)
+}
+
+# TRUE while the rows of a record entry are unchanged; `hash` is the entry's
+# function below.
+.opal_legacy_unchanged <- function(recorded, hash, cfg) {
+  identical(recorded, hash(cfg)) || identical(recorded, hash(cfg, row_names = TRUE))
+}
+
+.opal_legacy_hash_values <- function(cfg, row_names = FALSE) {
   s <- cfg$settings
   grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
                              "length_bin_start", "length_bin_width", "length_bin_count",
                              "growth_plus_group", "prior_mapped_only"), , drop = FALSE]
-  rlang::hash(list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
-                   cfg$data$fleets$fleet, unique(cfg$data$indices$index)))
+  .opal_legacy_hash(list(cfg$parameters, cfg$phases, grid, cfg$versions, cfg$version_map,
+                         cfg$data$fleets$fleet, unique(cfg$data$indices$index)), row_names)
 }
 
-.opal_legacy_hash_derived <- function(cfg) {
+.opal_legacy_hash_derived <- function(cfg, row_names = FALSE) {
   s <- cfg$settings
   grid <- s[grepl("^(length|weight)_(bin|edge)", s$setting) |
               s$setting %in% c("dt", "first_year", "composition_require_aligned"), , drop = FALSE]
   lik <- cfg$likelihood[cfg$likelihood$component %in%
                           c("length_composition", "weight_composition"), , drop = FALSE]
   lw <- cfg$parameters[cfg$parameters$quantity == "length_weight", , drop = FALSE]
-  rlang::hash(list(cfg$data$compositions, cfg$data$fleets, lik, grid, lw))
+  .opal_legacy_hash(list(cfg$data$compositions, cfg$data$fleets, lik, grid, lw), row_names)
 }
 
-.opal_legacy_hash_catch <- function(cfg) {
+.opal_legacy_hash_catch <- function(cfg, row_names = FALSE) {
   s <- cfg$settings[cfg$settings$setting %in% c("dt", "first_year", "year_start_month"), ,
                     drop = FALSE]
-  rlang::hash(list(cfg$data$catch, cfg$data$fleets, s,
-                   cfg$timing[cfg$timing$process == "catch", , drop = FALSE]))
+  .opal_legacy_hash(list(cfg$data$catch, cfg$data$fleets, s,
+                         cfg$timing[cfg$timing$process == "catch", , drop = FALSE]), row_names)
 }
 
 # Each source cpue_data row's index name and step, in source order.
@@ -823,19 +841,19 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # The index rows and what places them in cpue_data.
 # Only the columns that place a row (series, fleet, time): an edited value
 # or SD stays on its row.
-.opal_legacy_hash_cpue <- function(cfg) {
+.opal_legacy_hash_cpue <- function(cfg, row_names = FALSE) {
   vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
   key <- cfg$data$indices[c("index", "fleet", "year", "month", "season")]
-  rlang::hash(list(key, cfg$data$fleets$fleet,
-                   cfg$timing[cfg$timing$process == "index", , drop = FALSE], vm))
+  .opal_legacy_hash(list(key, cfg$data$fleets$fleet,
+                         cfg$timing[cfg$timing$process == "index", , drop = FALSE], vm), row_names)
 }
 
 # Weights: the likelihood rows, prior_mapped_only and what places indices.
-.opal_legacy_hash_weights <- function(cfg) {
+.opal_legacy_hash_weights <- function(cfg, row_names = FALSE) {
   s <- cfg$settings[cfg$settings$setting == "prior_mapped_only", , drop = FALSE]
   vm <- cfg$version_map[cfg$version_map$quantity == "catchability", , drop = FALSE]
-  rlang::hash(list(cfg$likelihood, s, vm, cfg$data$fleets$fleet,
-                   unique(cfg$data$indices$index)))
+  .opal_legacy_hash(list(cfg$likelihood, s, vm, cfg$data$fleets$fleet,
+                         unique(cfg$data$indices$index)), row_names)
 }
 
 .opal_legacy_derived_fields <- function(data) {
@@ -898,12 +916,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   # The record's composition fields apply while their rows are unchanged:
   # prep_lf_data() and prep_wf_data() then do not run.
   derived_ok <- !is.null(record) &&
-    identical(record$derived$hash, .opal_legacy_hash_derived(cfg))
+    .opal_legacy_unchanged(record$derived$hash, .opal_legacy_hash_derived, cfg)
   data <- .opal_adapter_data(cfg, ctx, pars, compositions = !derived_ok)
 
   recomputed <- character()
   if (!is.null(record)) {
-    if (identical(record$values$hash, .opal_legacy_hash_values(cfg))) {
+    if (.opal_legacy_unchanged(record$values$hash, .opal_legacy_hash_values, cfg)) {
       v <- record$values
       # The recorded map is the source's. A dispersion row setup maps off
       # (a fleet left out through `use`, at import or since) is not in it, so
@@ -926,12 +944,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     } else {
       recomputed <- c(recomputed, "compositions")
     }
-    if (identical(record$catch$hash, .opal_legacy_hash_catch(cfg)) &&
+    if (.opal_legacy_unchanged(record$catch$hash, .opal_legacy_hash_catch, cfg) &&
         length(record$catch$cells)) {
       data$catch_obs_ysf[record$catch$cells] <- record$catch$values
     }
     if (!is.null(record$weights)) {
-      if (identical(record$weights$hash, .opal_legacy_hash_weights(cfg))) {
+      if (.opal_legacy_unchanged(record$weights$hash, .opal_legacy_hash_weights, cfg)) {
         data$lambdas <- if (isTRUE(record$weights$present)) record$weights$lambdas
       } else if (isTRUE(record$weights$present)) {
         recomputed <- c(recomputed, "weights")
@@ -953,7 +971,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     # Engine-unused cpue columns, while the index rows are unchanged (else
     # the tables' calendar year, month and "cpue").
     if (!is.null(record$columns$cpue) && nrow(data$cpue_data) &&
-        identical(record$columns$cpue_hash, .opal_legacy_hash_cpue(cfg))) {
+        .opal_legacy_unchanged(record$columns$cpue_hash, .opal_legacy_hash_cpue, cfg)) {
       for (column in names(record$columns$cpue)) {
         value <- record$columns$cpue[[column]]
         if (length(value) == nrow(data$cpue_data)) data$cpue_data[[column]] <- value
@@ -1561,7 +1579,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   # unchanged: creep counts rows in that order.
   rec <- cfg$legacy$columns
   keys <- paste(ind$index, step[o], sep = "\r")
-  if (!is.null(rec$cpue_keys) && identical(rec$cpue_hash, .opal_legacy_hash_cpue(cfg)) &&
+  if (!is.null(rec$cpue_keys) &&
+      .opal_legacy_unchanged(rec$cpue_hash, .opal_legacy_hash_cpue, cfg) &&
       length(rec$cpue_keys) == length(keys) && !anyDuplicated(keys) &&
       setequal(rec$cpue_keys, keys)) {
     out <- out[match(rec$cpue_keys, keys), , drop = FALSE]
