@@ -312,6 +312,8 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
     }
     run
   })
+  notes <- Filter(Negate(is.null), lapply(runs, `[[`, "note"))
+  if (length(notes)) message(notes[[1L]])
   table <- .opal_multistart_table(runs, labels)
   table$minimum <- .opal_multistart_group(table, tolerance, summarise_tolerance)
   minima <- .opal_multistart_minima(table)
@@ -332,11 +334,12 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
             class = "opal_multistart")
 }
 
-# One start: the fit (or NULL), its warnings or error, elapsed time and the
-# summarise() values.
+# One start: the fit (or NULL), its warnings or error, opal_check()'s note on
+# init_bias_adj_a, elapsed time and the summarise() values.
 .opal_multistart_one <- function(x, start, dots, summarise, verbose) {
   warnings <- character()
   retried <- FALSE
+  note <- NULL
   started <- proc.time()[["elapsed"]]
   result <- tryCatch(
     withCallingHandlers(
@@ -344,6 +347,11 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
       opal_fit_attach_retry = function(m) {
         # Recorded in the table (kept or not); not printed once per start.
         retried <<- TRUE
+        invokeRestart("muffleMessage")
+      },
+      opal_init_bias_adj_default = function(m) {
+        # The same for every start: opal_multistart() gives it once.
+        note <<- m
         invokeRestart("muffleMessage")
       },
       warning = function(w) {
@@ -354,7 +362,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
   elapsed <- proc.time()[["elapsed"]] - started
   if (inherits(result, "error")) {
     return(list(fit = NULL, error = conditionMessage(result), warnings = warnings,
-                retried = retried, elapsed = elapsed, summary = NULL))
+                retried = retried, note = note, elapsed = elapsed, summary = NULL))
   }
   summary <- NULL
   if (!is.null(summarise)) {
@@ -365,7 +373,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
     if (!is.null(summary)) .opal_multistart_check_summary(summary)
   }
   list(fit = result, error = NA_character_, warnings = warnings,
-       retried = retried, elapsed = elapsed, summary = summary)
+       retried = retried, note = note, elapsed = elapsed, summary = summary)
 }
 
 .opal_multistart_status <- function(run) {

@@ -2309,11 +2309,14 @@ prior or parameter leaves the others in place, and the engine-unused
 `cpue_data` columns come from the tables once the index rows, their timing
 or the catchability `version_map` change.
 
-The hashes are `rlang::hash()` of the rows. They can change with the rlang
-version or with attributes such as the type of `row.names`, so a
-configuration saved and read again elsewhere may give
-`setup_legacy_recomputed` with no edit. That is safe: the recomputed inputs
-are the same model (section 8.5), and only the message is spurious.
+The hashes are `rlang::hash()` of the rows, without their row names, so
+`rbind()` and subsetting alone change nothing (hashes with row names, as
+development versions before 0.2.4 recorded them, still match while the row
+names are unchanged too). They can change with the rlang version, so a configuration saved and read again
+elsewhere may give `setup_legacy_recomputed` with no edit. The recomputed
+inputs are the same model within the exceptions of section 8.5: for the
+Dirichlet-multinomial, a sample size that is a half-integer can round the
+other way, which changes the objective.
 
 A configuration made by `opal_config(preset = "legacy")` has no record: the
 adapter then writes the fields `prep_lf_data()`/`prep_wf_data()` produce
