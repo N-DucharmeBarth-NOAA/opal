@@ -75,8 +75,8 @@
 "test-random-effect-validation.R",8.9,8.85,91
 "test-rebin.R",0.15,0.12,27
 "test-recruitment.R",0.04,0.03,10
-"test-reference-0.2.1.R",2.40,2.40,5
-"test-reference-harness.R",8.00,8.00,227
+"test-reference-0.2.1.R",2.83,2.83,5
+"test-reference-harness.R",20.73,20.73,272
 "test-runtime-cache.R",14.16,14.13,55
 "test-selectivity-age.R",1.15,1.13,51
 "test-selectivity-helpers.R",0.88,0.83,334

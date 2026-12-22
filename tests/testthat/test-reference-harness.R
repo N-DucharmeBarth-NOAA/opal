@@ -642,6 +642,18 @@ test_that("a required library that is missing comes before the heavy-model skip"
                "reference library is required", fixed = TRUE)
 })
 
+test_that("no reference test file is skipped as a whole", {
+  # The CI job fails on skipped tests, but testthat's results leave out a skip
+  # outside test_that().
+  for (file in list.files(reference_helper_dir(), "^test-reference-.*[.][Rr]$",
+                          full.names = TRUE)) {
+    skips <- vapply(as.list(parse(file, encoding = "UTF-8")), function(x) {
+      is.call(x) && grepl("(^|:)skip", deparse(x[[1L]])[1L])
+    }, logical(1))
+    expect_false(any(skips), info = basename(file))
+  }
+})
+
 test_that("the child's library is recognised where paths have backslashes", {
   # normalizePath() on Windows
   harness <- harness_copy()
