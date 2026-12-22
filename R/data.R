@@ -140,7 +140,8 @@
 #'   \item{log_cpue_q}{CPUE catchability coefficient (log-scale): 0}
 #'   \item{cpue_creep}{CPUE creep adjustment: 0}
 #'   \item{log_cpue_tau}{CPUE log-standard deviation (log-scale): -Inf}
-#'   \item{log_cpue_omega}{CPUE process error (log-scale): 0}
+#'   \item{log_cpue_omega}{CPUE hyperstability exponent (log-scale): 0 (an
+#'     exponent of 1)}
 #' }
 #'
 #' **Recruitment deviations:**
