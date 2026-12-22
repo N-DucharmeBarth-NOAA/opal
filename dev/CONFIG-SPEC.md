@@ -869,10 +869,9 @@ values #246 derives from the data take `"data"`):
 
 `index` of a per-step row is the model step (`calendar$step`; with `dt = 1`
 the model year's number, never the calendar year). A recruitment deviation
-is indexed by the step whose end spawns it (`deviations = "per_step"`, as
-`rdev_y[step]` in 0.2.0: the recruits enter the population at the start of
-the next step), by decision of the project lead (2026-12-20): a recruitment
-deviation is indexed by its spawning step. `parameter_values()` and `priors()` select such
+is indexed by its spawning step (decision of the project lead, 2026-12-20;
+`deviations = "per_step"`, as `rdev_y[step]` in 0.2.0, whose recruits enter
+at the start of the next step). `parameter_values()` and `priors()` select such
 rows by model year with `years =` (every step of the year) and
 `step_in_year =` (the step within the year, `1 .. 1/dt`; the `calendar`
 columns of those names); both are errors with `index`, outside the model's

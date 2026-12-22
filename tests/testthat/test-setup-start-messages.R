@@ -415,3 +415,38 @@ test_that("a one-year model's range errors are readable (N2)", {
   expect_error(parameter_values(cfg, "recruitment_deviation", step_in_year = 2, init = 0),
                "(only 1: dt = 1 has one step per year)", fixed = TRUE)
 })
+
+test_that("no option is left after a setup that recomputes both composition types (G1)", {
+  cfg <- setup_legacy_config("opal_baseline")   # length and weight compositions
+  cfg$data$compositions$count[1] <- cfg$data$compositions$count[1] + 1
+  expect_null(getOption("opal.dm_report_fisheries"))
+  setup_quiet(cfg)
+  expect_null(getOption("opal.dm_report_fisheries"))
+  # A direct call afterwards reports every fleet, as before.
+  data <- list(len_bin_start = 10, len_bin_width = 10, n_len = 2L, n_fishery = 2L)
+  wide <- data.frame(fishery = 1:2, year = 1, month = 1, ts = 1, `10` = c(0.1, 0.1),
+                     `20` = c(0.1, 0.1), check.names = FALSE)
+  expect_message(prep_lf_data(data, wide, lf_switch = "dirichlet_multinomial",
+                              lf_var_adjust = c(1e12, 1e12)),
+                 class = "opal_setup_dm_integerization")
+})
+
+test_that("opal_diagnose() without any report keeps its types and checks its tolerances (G2)", {
+  skip_on_cran()
+  cfg <- parameter_values(opaka_cfg(), "B0", init = 1)
+  x <- opal_obj(setup_quiet(cfg))
+  data <- x$data
+  data$catch_obs_ysf[1, 1, 1] <- -5
+  x <- suppressWarnings(opal_update(x, data = data))
+  local_mocked_bindings(.opal_start_report = function(object, x = NULL) {
+    list(report = NULL, runtime = object, note = "")
+  }, .package = "opal")
+  d <- suppressWarnings(opal_diagnose(x))
+  expect_false(d$passes)
+  expect_named(d$checks, c("start_finite", "catch_observations_valid"))
+  expect_type(d$warnings, "character")
+  expect_s3_class(d$invalid_catch, "data.frame")
+  expect_identical(nrow(d$invalid_catch), 1L)
+  expect_true(length(d$start) > 0L)
+  expect_error(opal_diagnose(x, penalty_tolerance = -1), "non-negative finite scalars")
+})
