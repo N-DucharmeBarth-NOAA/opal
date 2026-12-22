@@ -97,7 +97,7 @@ named numeric vector of quantities to tabulate (e.g. B0 and terminal
 depletion). It is not called for fits that error. Its names must be
 unique and must not be a column name of <code>table</code> or <code>minima</code> (<code>start</code>,
 <code>objective</code>, <code>convergence</code>, <code>max_gradient</code>, <code>positive_hessian</code>,
-<code>check_passed</code>, <code>elapsed</code>, <code>minimum</code>, <code>error</code>, <code>warning</code>, <code>n_starts</code>,
+<code>check_passed</code>, <code>elapsed</code>, <code>minimum</code>, <code>error</code>, <code>warning</code>, <code>attach_retried</code>, <code>n_starts</code>,
 <code>delta</code>); a clash is an error.</p></dd>
 
 
@@ -127,7 +127,7 @@ start; <code>NULL</code> where the fit errored).</p></dd>
     <p>An <code>opal_multistart</code> list:</p><ul><li><p><code>table</code>: one row per start: <code>start</code> (label), <code>objective</code>,
 <code>convergence</code>, <code>max_gradient</code>, <code>positive_hessian</code> and <code>check_passed</code>
 (from <code><a href="opal_check.html">opal_check()</a></code>; <code>NA</code> without a check), <code>elapsed</code> (seconds),
-<code>minimum</code>, <code>error</code>, <code>warning</code> and the <code>summarise</code> columns.</p></li>
+<code>minimum</code>, <code>error</code>, <code>warning</code>, <code>attach_retried</code> and the <code>summarise</code> columns.</p></li>
 <li><p><code>minima</code>: one row per minimum: <code>minimum</code>, <code>objective</code>, <code>n_starts</code>,
 <code>start</code> (the representative), <code>delta</code> (objective above the lowest
 minimum), <code>check_passed</code> and the <code>summarise</code> columns.</p></li>
@@ -204,13 +204,13 @@ check result, elapsed time); each fit is run with <code>verbose - 1</code>, so
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Starts:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     start objective convergence max_gradient positive_hessian check_passed</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     start   1832.41           0  7.32764e-12             TRUE         TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_1   1832.41           0  5.12412e-12             TRUE         TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_2   1832.41           0  6.34846e-12             TRUE         TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  elapsed minimum  log_B0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.191       1 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.230       1 8.41163</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1.218       1 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     start   1832.41           0  2.61280e-12             TRUE         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_1   1832.41           0  2.46127e-12             TRUE         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  jitter_2   1832.41           0  7.48535e-12             TRUE         TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  elapsed minimum attach_retried  log_B0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.131       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.076       1          FALSE 8.41163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2.059       1          FALSE 8.41163</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Selected fit: start jitter_2 (passes opal_check()) </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">result</span><span class="op">$</span><span class="va">fit</span><span class="op">)</span></span></span>

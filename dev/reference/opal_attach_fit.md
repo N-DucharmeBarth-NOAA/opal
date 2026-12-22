@@ -9,7 +9,10 @@ On an object that is already fitted and has random effects, the point is
 evaluated with the inner (Laplace) optimisation starting from the
 configured random effects, as for an unfitted object, not from the
 stored fit's; reattaching a stored optimum can therefore change its
-`last_par_best` in the last digits.
+`last_par_best` in the last digits. A fit that
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
+attached through its retry from the fitted random effects (see there)
+may not re-attach from the configured random effects.
 
 ## Usage
 
@@ -49,10 +52,10 @@ opal_attach_fit(
   [`list()`](https://rdrr.io/r/base/list.html) stores none.
   [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md)
   stores its record here under `optimisation` (`n_passes`, `passes` and,
-  when they apply, `start` and `newton`); custom-optimiser workflows can
-  record timings, gradients or multi-start results the same way instead
-  of in provenance metadata. Diagnostics are not part of the fit
-  identity.
+  when they apply, `start`, `newton` and `attach`, the retry of the
+  final attach); custom-optimiser workflows can record timings,
+  gradients or multi-start results the same way instead of in provenance
+  metadata. Diagnostics are not part of the fit identity.
   [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
   and
   [`opal_phase_records()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phase_records.md)

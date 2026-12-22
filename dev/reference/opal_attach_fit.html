@@ -12,14 +12,18 @@ On an object that is already fitted and has random effects, the point is
 evaluated with the inner (Laplace) optimisation starting from the
 configured random effects, as for an unfitted object, not from the stored
 fit's; reattaching a stored optimum can therefore change its
-last_par_best in the last digits."><meta property="og:description" content="Attach a result from an external optimiser to the configuration that produced
+last_par_best in the last digits. A fit that opal_fit() attached
+through its retry from the fitted random effects (see there) may not
+re-attach from the configured random effects."><meta property="og:description" content="Attach a result from an external optimiser to the configuration that produced
 it. The objective, parameter layout, and bounds are verified before retaining
 the point. For ordinary optimisation, use opal_fit().
 On an object that is already fitted and has random effects, the point is
 evaluated with the inner (Laplace) optimisation starting from the
 configured random effects, as for an unfitted object, not from the stored
 fit's; reattaching a stored optimum can therefore change its
-last_par_best in the last digits."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
+last_par_best in the last digits. A fit that opal_fit() attached
+through its retry from the fitted random effects (see there) may not
+re-attach from the configured random effects."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -72,7 +76,9 @@ the point. For ordinary optimisation, use <code><a href="opal_fit.html">opal_fit
 evaluated with the inner (Laplace) optimisation starting from the
 configured random effects, as for an unfitted object, not from the stored
 fit's; reattaching a stored optimum can therefore change its
-<code>last_par_best</code> in the last digits.</p>
+<code>last_par_best</code> in the last digits. A fit that <code><a href="opal_fit.html">opal_fit()</a></code> attached
+through its retry from the fitted random effects (see there) may not
+re-attach from the configured random effects.</p>
     </div>
 
     <div class="section level2">
@@ -110,7 +116,8 @@ fit's; reattaching a stored optimum can therefore change its
 <dd><p>Named list of portable optimisation diagnostics stored as
 <code>x$fit$diagnostics</code>, replacing any held by <code>x</code>. The default <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>
 stores none. <code><a href="opal_fit.html">opal_fit()</a></code> stores its record here under <code>optimisation</code>
-(<code>n_passes</code>, <code>passes</code> and, when they apply, <code>start</code> and <code>newton</code>);
+(<code>n_passes</code>, <code>passes</code> and, when they apply, <code>start</code>, <code>newton</code> and
+<code>attach</code>, the retry of the final attach);
 custom-optimiser workflows can record timings, gradients or multi-start
 results the same way instead of in provenance metadata. Diagnostics are
 not part of the fit identity. <code><a href="opal_compare.html">opal_compare()</a></code> and <code><a href="opal_phase_records.html">opal_phase_records()</a></code>

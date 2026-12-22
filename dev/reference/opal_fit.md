@@ -206,9 +206,23 @@ Without `start`, the first pass starts from the object's starting values
 (or, for a fitted object, its stored optimum), as before. With random
 effects, a fit of an already-fitted object starts each inner (Laplace)
 optimisation from the configured random effects, as a first fit does,
-not from those of the stored fit. With `phases`, the phases before the
-last still hold the random effects at the stored fit's values (see
-below).
+not from those of the stored fit. If the final attach from there errors
+(a non-finite objective, or one that differs from the optimised
+objective), it is retried once from the random effects found by the
+optimisation, with a message (class `opal_fit_attach_retry`); the retry
+is recorded in `assessment$fit$diagnostics$optimisation$attach`
+(`retried`, `error`; `NULL` when no retry happened, so test it with
+`isTRUE(...$attach$retried)`), and `last_par_best` of such a fit can
+differ from a first attach's in about the ninth digit. Refitting such a
+fit with `opal_fit()`, or starting
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+from its optimum, starts again from the configured random effects, the
+point at which its attach failed, so it can fail at once; start from its
+random effects instead, e.g.
+`opal_update(fit, parameters = fit$fit$parameters)` (or
+[`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)).
+With `phases`, the phases before the last still hold the random effects
+at the stored fit's values (see below).
 
 The optimisation record `assessment$fit$diagnostics$optimisation` holds
 `n_passes`, the [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) result
@@ -220,6 +234,8 @@ value (`max_gradient`), the maximum over parameters not held at a bound
 (`kkt_masked`), as in
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)'s
 metrics. Objects fitted with older versions of opal lack the last four.
+`attach` (`retried`, `error`) is present only when the final attach was
+retried (see above).
 
 With `phases` set on the object (see
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md))
@@ -330,10 +346,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -388,10 +404,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746117
+#> [1] 0.09746106
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704807e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -407,7 +423,7 @@ assessment$validation$fit
 #> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
 #> 
 #> $identity$fit
-#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
+#> [1] "2285177b8c676f79af109ab2140b069c"
 #> 
 #> 
 #> $version
@@ -431,10 +447,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-22 16:11:12 UTC"
+#> [1] "2026-12-22 16:25:01 UTC"
 #> 
 #> $payload_id
-#> [1] "f16ec6b7567315d23d9cce7b6f32bdbc"
+#> [1] "f73a72eeddbd99511cc631de83d03587"
 #> 
 # }
 ```
