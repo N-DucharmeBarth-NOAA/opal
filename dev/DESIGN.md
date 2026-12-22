@@ -994,6 +994,7 @@ match SS3's hybrid F.
 | Statistical correctness comes before computational gains, unless the project lead explicitly decides otherwise (2026-12-22) | Speed is no reason to accept a biased estimate (principle 2). First applied to the composition floor, next row |
 | The composition floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as about 3.9. The multinomial cannot then skip empty bins, which costs tape. |
 | The same holds for the Dirichlet-multinomial: the floor is on both sides, as in Stock Synthesis (2026-12-22) | One rule for every likelihood, and comparable with SS3 (`SS_readdata_330.tpl` and `SS_objfunc.tpl` add `addtocomp` to both). It is not exact: this likelihood treats a trace of fish in an empty bin as evidence. In a test with an SD of 4.00 the default floor of 1e-8 gave 4.04 to 4.13, and 3.99 to 4.01 without it on the data; a floor of 1e-3 gave up to 4.4 and overstated the weight of the data. The help says so and advises keeping the small default |
+| The new engine's default preset fits the Dirichlet-multinomial to the data as given, without rounding, as Stock Synthesis does (#300, 2026-12-22) | Rounding changes nothing for samples of whole fish, but empties the tails of samples that are scaled down or hold fractions: 1,000 fish scaled to 5 gave an SD of 1.6 instead of 4.0. Simulated data are whole fish, drawn from the same code; residuals use whole counts. The legacy preset keeps the rounding |
 | Under the default preset a fixed recruitment deviation is left out of the penalty, and tied ones count once (#296, #361, 2026-12-22) | Counting a deviation that was not estimated pulls an estimated sigma_R down |
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
 | `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
@@ -1147,11 +1148,6 @@ match SS3's hybrid F.
 - Is the prior of a shared value counted once (#296)? 0.2.0 counts it for every
   element that shares it, so a selectivity prior with SD 2 on a value shared by
   three or four fleets acts like one with SD 1.2 or 1.0.
-- Does the Dirichlet-multinomial fit unrounded data (#296, #300)? Today it
-  rounds the sample to whole fish, which empties the tails of small samples: in
-  a test with 40 bins and an SD of 4.00, the estimate was 1.6 at n = 5, 3.5 at
-  20 and 4.0 at 200. A sample whose n rounds to 0 is dropped. Residuals and
-  simulation need whole numbers, so they would have to stay consistent.
 
 **Interface**
 
