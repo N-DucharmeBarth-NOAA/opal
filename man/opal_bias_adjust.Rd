@@ -7,7 +7,7 @@
 opal_bias_adjust(
   fit,
   form = c("values", "ramp"),
-  max_refits = 5L,
+  max_refits = 1L,
   tolerance = 0.001,
   ...
 )
@@ -17,7 +17,8 @@ opal_bias_adjust(
 
 \item{form}{\code{"values"} or \code{"ramp"}; see Details.}
 
-\item{max_refits}{Most refits, a positive whole number.}
+\item{max_refits}{Most refits, a positive whole number; 1 (the default) is a
+single refit.}
 
 \item{tolerance}{Largest \code{max_change} at which the adjustment is settled.}
 
@@ -35,9 +36,10 @@ used by the last refit (\code{bias_adj_y}, \code{init_bias_adj_a}) with the \cod
 }
 \description{
 Computes the bias adjustment of \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}} from a fit, puts it
-in the model data and fits again, starting from the first optimum. It
-repeats this until the adjustment used and the adjustment the refit implies
-agree within \code{tolerance}, at most \code{max_refits} times. Use
+in the model data and fits again, starting from the first optimum, once by
+default. With \code{max_refits} above 1 it repeats this until the adjustment used
+and the adjustment the refit implies agree within \code{tolerance}, at most
+\code{max_refits} times. Use
 it when recruitment deviations are penalised fixed effects: with a bias
 adjustment of 1 such a fit tends to overstate unfished biomass.
 }
@@ -65,25 +67,34 @@ not phased. It takes up to 5 Newton steps after the optimiser
 tolerance, and it is judged by the gradient tolerance of the check of \code{fit};
 give \code{newton_steps} or \code{check_args} in \code{...} to change either.
 
-The standard errors behind an adjustment are those of the fit before, so the
-adjustment is found by iteration. After each refit, \code{max_change} is the
-largest difference between the values the same \code{form} takes from that refit
-and those it used, over steps and, where adjusted, initial ages. The loop
-stops when it is at most \code{tolerance}, when \code{max_refits} is reached, or when
-the refit has no valid standard errors (not converged, or a Hessian that is
-not positive definite; \code{max_change} is then \code{NA}). Stopping short of the
-tolerance with \code{max_refits} above 1, or a \code{max_change} of \code{NA}, gives a
-message, not an error. \code{max_refits = 1} is the single refit. A deviation that
-reaches its bound gets 0, and may leave the bound with that value: the
-adjustment then alternates and does not settle. \code{form = "ramp"} replaces
-\code{b_y} by a curve (\code{rmse} measures the lack of fit).
+The standard errors behind an adjustment are those of the fit before, so one
+refit leaves the adjustment approximate. After each refit, \code{max_change} is
+the largest difference between the values the same \code{form} takes from that
+refit and those it used, over steps and, where adjusted, initial ages: how
+much another refit would still change them. After the single refit of the
+default, a \code{max_change} above \code{tolerance} is reported in a message; it is not
+a failure.
 
-Measured effects on unfished biomass \code{B0}, starting from an adjustment
-of 1. A single refit against the settled solution: -0.06\% on opakapaka (with
-\code{max_change} 0.06) and -0.02\% on a penalised Indian Ocean yellowfin model
-(\code{max_change} 0.02); on those, three refits reach \code{tolerance = 1e-3}.
-\code{"ramp"} against \code{"values"}, both settled: -0.09\% and -0.17\%. These fits
-used \code{newton_steps = 5}, the refits' default.
+\strong{What one refit leaves over.} Measured from an adjustment of 1, unfished
+biomass \code{B0} after one refit was within 0.06\% of the settled value on three
+models (opakapaka and two penalised Indian Ocean yellowfin models), while
+\code{max_change} was 0.02 to 0.06. Ask for more refits, for example
+\code{max_refits = 5}, when the adjustment itself is to be reported or compared,
+when \code{max_change} is large, or to have it settled within \code{tolerance}; those
+models took 3 or 4 refits to reach \code{tolerance = 1e-3}.
+
+With \code{max_refits} above 1 the refits stop when \code{max_change} is at most
+\code{tolerance}, when \code{max_refits} is reached, or when the refit has no valid
+standard errors (not converged, or a Hessian that is not positive definite;
+\code{max_change} is then \code{NA}). Stopping short of the tolerance, or a
+\code{max_change} of \code{NA} after any number of refits, gives a message, not an
+error. A deviation that reaches its bound gets 0, and may leave the bound
+with that value: the adjustment then alternates and does not settle.
+
+\code{form = "ramp"} replaces \code{b_y} by a curve (\code{rmse} measures the lack of fit).
+Settled \code{B0} under \code{"ramp"} differed from that under \code{"values"} by -0.09\% on
+opakapaka and -0.17\% on one of the yellowfin models. These fits used
+\code{newton_steps = 5}, the refits' default.
 
 The fit check (\code{\link[=opal_check]{opal_check()}}) runs once, on the last refit, unless
 \code{check = FALSE}. So a problem in an earlier refit that the next one resolves
@@ -110,6 +121,8 @@ assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
 \donttest{
 adjusted <- opal_bias_adjust(assessment)
 adjusted$fit$diagnostics$bias_adjustment$max_change
+# More refits, until the adjustment settles:
+settled <- opal_bias_adjust(assessment, max_refits = 5)
 }
 }
 \references{

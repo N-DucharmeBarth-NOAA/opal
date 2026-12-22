@@ -355,8 +355,8 @@
   })
 }
 
-# Refits until the largest change the next refit would make is at most
-# `tolerance`, at most `max_refits` times.
+# Refits once, or, with `max_refits` above 1, until the largest change the next
+# refit would make is at most `tolerance`, at most `max_refits` times.
 .opal_bias_iterate <- function(fit, form, fn, max_refits, tolerance, ...) {
   estimated <- .opal_bias_check_fit(fit, fn)
   mt <- .opal_bias_compute(fit, fn, estimated)
@@ -476,9 +476,10 @@ methot_taylor_ramp <- function(fit) {
 #' Refit a penalised model with the Methot-Taylor bias adjustment
 #'
 #' Computes the bias adjustment of [methot_taylor_ramp()] from a fit, puts it
-#' in the model data and fits again, starting from the first optimum. It
-#' repeats this until the adjustment used and the adjustment the refit implies
-#' agree within `tolerance`, at most `max_refits` times. Use
+#' in the model data and fits again, starting from the first optimum, once by
+#' default. With `max_refits` above 1 it repeats this until the adjustment used
+#' and the adjustment the refit implies agree within `tolerance`, at most
+#' `max_refits` times. Use
 #' it when recruitment deviations are penalised fixed effects: with a bias
 #' adjustment of 1 such a fit tends to overstate unfished biomass.
 #'
@@ -504,25 +505,34 @@ methot_taylor_ramp <- function(fit) {
 #' tolerance, and it is judged by the gradient tolerance of the check of `fit`;
 #' give `newton_steps` or `check_args` in `...` to change either.
 #'
-#' The standard errors behind an adjustment are those of the fit before, so the
-#' adjustment is found by iteration. After each refit, `max_change` is the
-#' largest difference between the values the same `form` takes from that refit
-#' and those it used, over steps and, where adjusted, initial ages. The loop
-#' stops when it is at most `tolerance`, when `max_refits` is reached, or when
-#' the refit has no valid standard errors (not converged, or a Hessian that is
-#' not positive definite; `max_change` is then `NA`). Stopping short of the
-#' tolerance with `max_refits` above 1, or a `max_change` of `NA`, gives a
-#' message, not an error. `max_refits = 1` is the single refit. A deviation that
-#' reaches its bound gets 0, and may leave the bound with that value: the
-#' adjustment then alternates and does not settle. `form = "ramp"` replaces
-#' `b_y` by a curve (`rmse` measures the lack of fit).
+#' The standard errors behind an adjustment are those of the fit before, so one
+#' refit leaves the adjustment approximate. After each refit, `max_change` is
+#' the largest difference between the values the same `form` takes from that
+#' refit and those it used, over steps and, where adjusted, initial ages: how
+#' much another refit would still change them. After the single refit of the
+#' default, a `max_change` above `tolerance` is reported in a message; it is not
+#' a failure.
 #'
-#' Measured effects on unfished biomass `B0`, starting from an adjustment
-#' of 1. A single refit against the settled solution: -0.06% on opakapaka (with
-#' `max_change` 0.06) and -0.02% on a penalised Indian Ocean yellowfin model
-#' (`max_change` 0.02); on those, three refits reach `tolerance = 1e-3`.
-#' `"ramp"` against `"values"`, both settled: -0.09% and -0.17%. These fits
-#' used `newton_steps = 5`, the refits' default.
+#' **What one refit leaves over.** Measured from an adjustment of 1, unfished
+#' biomass `B0` after one refit was within 0.06% of the settled value on three
+#' models (opakapaka and two penalised Indian Ocean yellowfin models), while
+#' `max_change` was 0.02 to 0.06. Ask for more refits, for example
+#' `max_refits = 5`, when the adjustment itself is to be reported or compared,
+#' when `max_change` is large, or to have it settled within `tolerance`; those
+#' models took 3 or 4 refits to reach `tolerance = 1e-3`.
+#'
+#' With `max_refits` above 1 the refits stop when `max_change` is at most
+#' `tolerance`, when `max_refits` is reached, or when the refit has no valid
+#' standard errors (not converged, or a Hessian that is not positive definite;
+#' `max_change` is then `NA`). Stopping short of the tolerance, or a
+#' `max_change` of `NA` after any number of refits, gives a message, not an
+#' error. A deviation that reaches its bound gets 0, and may leave the bound
+#' with that value: the adjustment then alternates and does not settle.
+#'
+#' `form = "ramp"` replaces `b_y` by a curve (`rmse` measures the lack of fit).
+#' Settled `B0` under `"ramp"` differed from that under `"values"` by -0.09% on
+#' opakapaka and -0.17% on one of the yellowfin models. These fits used
+#' `newton_steps = 5`, the refits' default.
 #'
 #' The fit check ([opal_check()]) runs once, on the last refit, unless
 #' `check = FALSE`. So a problem in an earlier refit that the next one resolves
@@ -546,7 +556,8 @@ methot_taylor_ramp <- function(fit) {
 #'
 #' @param fit A fitted `opal_obj` with deviations as fixed effects.
 #' @param form `"values"` or `"ramp"`; see Details.
-#' @param max_refits Most refits, a positive whole number.
+#' @param max_refits Most refits, a positive whole number; 1 (the default) is a
+#'   single refit.
 #' @param tolerance Largest `max_change` at which the adjustment is settled.
 #' @param ... Arguments of [opal_fit()] for the refits (`control`, `n_passes`,
 #'   `newton_steps`, `check`, `check_args`, `verbose`); not `start`.
@@ -569,9 +580,11 @@ methot_taylor_ramp <- function(fit) {
 #' \donttest{
 #' adjusted <- opal_bias_adjust(assessment)
 #' adjusted$fit$diagnostics$bias_adjustment$max_change
+#' # More refits, until the adjustment settles:
+#' settled <- opal_bias_adjust(assessment, max_refits = 5)
 #' }
 #' @export
-opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
+opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
                              tolerance = 1e-3, ...) {
   fn <- "opal_bias_adjust"
   if (missing(form)) form <- "values"
@@ -615,7 +628,14 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
     n_refits = result$n_refits, max_change = result$max_change,
     tolerance_met = result$tolerance_met)
   .opal_inform_bias_fixed(fit, x)
-  if (is.na(result$max_change) || (max_refits > 1 && !result$tolerance_met)) {
+  if (!is.na(result$max_change) && max_refits == 1 && !result$tolerance_met) {
+    # An id of its own: muffling this expected note leaves the failures of
+    # `bias_adjust_tolerance` to be seen.
+    .opal_inform("bias_adjust_approximate", sprintf(
+      "%s(): refitted once. Another refit would change the bias adjustment of any deviation by at most %s, so the result is approximate. To refit until it settles: opal_bias_adjust(fit, %smax_refits = 5).",
+      fn, format(signif(result$max_change, 2)),
+      if (form == "ramp") "form = \"ramp\", " else ""))
+  } else if (is.na(result$max_change) || !result$tolerance_met) {
     .opal_inform("bias_adjust_tolerance", sprintf(
       "%s(): the bias adjustment has not settled within `tolerance` = %s after %d refits (max_change %s).",
       fn, format(tolerance), result$n_refits,

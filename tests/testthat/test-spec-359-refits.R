@@ -1,5 +1,5 @@
-# Spec tests for #359: `max_refits` and `tolerance`. The default of `max_refits` is
-# open, so every call gives it.
+# Spec tests for #359: `max_refits` and `tolerance`. The default of `max_refits`
+# (one refit) is tested in test-bias-adjustment-defaults.R; every call here gives it.
 
 test_that("the loop stops within `tolerance`, or at `max_refits` with a message", {
   first <- spec359_b_one_fit()
@@ -7,7 +7,9 @@ test_that("the loop stops within `tolerance`, or at `max_refits` with a message"
     seen <- spec359_conditions(opal_bias_adjust(from, max_refits = max_refits,
                                                 tolerance = tolerance, newton_steps = 5L))
     list(fit = seen$value, record = seen$value$fit$diagnostics$bias_adjustment,
-         told = sum(vapply(seen$conditions, inherits, logical(1), "opal_bias_adjust_tolerance")))
+         told = sum(vapply(seen$conditions, inherits, logical(1), "opal_bias_adjust_tolerance")),
+         approximate = sum(vapply(seen$conditions, inherits, logical(1),
+                                  "opal_bias_adjust_approximate")))
   }
   one <- spec359_adjusted("values")
   change1 <- one$fit$diagnostics$bias_adjustment$max_change
@@ -16,10 +18,13 @@ test_that("the loop stops within `tolerance`, or at `max_refits` with a message"
   expect_equal(two$record$n_refits, 2)
   expect_false(two$record$tolerance_met)
   expect_equal(two$told, 1L)
+  expect_equal(two$approximate, 0L)
   expect_lt(two$record$max_change, change1)
   # Two refits in one call are two calls of one refit.
   again <- run(1, 0, from = one)
+  # A single refit short of the tolerance says that it is approximate.
   expect_equal(again$told, 0L)
+  expect_equal(again$approximate, 1L)
   expect_equal(two$fit$data$bias_adj_y, again$fit$data$bias_adj_y, tolerance = 1e-8)
   expect_equal(two$fit$data$init_bias_adj_a, again$fit$data$init_bias_adj_a, tolerance = 1e-8)
   # The record is of the last refit's input, and max_change of its result.
@@ -40,6 +45,7 @@ test_that("the loop stops within `tolerance`, or at `max_refits` with a message"
     expect_true(met$record$tolerance_met)
     expect_lte(met$record$max_change, case$tolerance)
     expect_equal(met$told, 0L)
+    expect_equal(met$approximate, 0L)
     expect_equal(met$fit$data$bias_adj_y, case$same$data$bias_adj_y, tolerance = 1e-8)
   }
 })
