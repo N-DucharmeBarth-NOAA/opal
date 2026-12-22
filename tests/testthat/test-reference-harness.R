@@ -149,7 +149,7 @@ test_that("the stored file covers every model, quantity and point", {
     expect_identical(stored$inputs_hash, reference_inputs_hash(reference_inputs(model)),
                      info = model)
   }
-  expect_null(reference_stored("no such model"))
+  expect_error(reference_stored("no such model"), "`model`", fixed = TRUE)
 })
 
 test_that("one unit in the last place of one year fails at tolerance 0", {
@@ -175,10 +175,17 @@ test_that("a tolerance is relative to the largest reference value, by quantity",
   # a quantity the vector does not name stays exact
   expect_false(compare(c(gradient = 0.011)))
   expect_error(compare(c(typo = 0.011)), "typo")
-  expect_error(compare(-1), "non-negative")
+  for (bad in list(-1, NA_real_, "0", numeric())) {
+    expect_error(compare(bad), "`tolerance`", fixed = TRUE)
+  }
+  expect_error(reference_compare(toy_record(), toy_record(), 1), "`quantities`", fixed = TRUE)
+  expect_identical(reference_compare(toy_record(), toy_record(), "typo")$note,
+                   "missing in reference")
   row <- reference_compare(one_bad_year, toy_record(), "spawning_biomass_unfished")
   expect_equal(row$max_abs, 3)
   expect_equal(row$max_rel, 0.01)
+  expect_identical(reference_compare_value(c(0, 0), c(0, 0), 0)$max_rel, 0)
+  expect_identical(reference_compare_value(c(0, 1), c(0, 0), 0.5)$max_rel, Inf)
 })
 
 test_that("missing values and infinities are differences unless both sides have them", {
@@ -220,6 +227,9 @@ test_that("records of other points or parameters are not compared", {
   expect_error(reference_compare(other, toy_record(), toy_quantities, 0.5),
                "parameters at point start")
   names(other$points) <- "perturbed"
+  renamed <- toy_record()
+  renamed$par_names <- c("a", "c")
+  expect_error(reference_compare(renamed, toy_record(), toy_quantities), "par_names")
   expect_error(reference_compare(other, toy_record(), toy_quantities), "different points")
 })
 
@@ -281,6 +291,9 @@ test_that("without the library the stored values are compared and the test shows
                                                          quantities = "report$R0")), nothing)
   expect_identical(skip_message(expect_matches_reference(never, model = "opaka",
                                                          points = list(start = 1))), nothing)
+  # the message gives the tolerance used
+  result <- outcome(expect_matches_reference(current_opaka, model = "opaka", tolerance = 1e-4))
+  expect_match(result$skipped, "(relative tolerance 1e-04)", fixed = TRUE)
   # the stored points given by hand are the stored points
   result <- outcome(expect_matches_reference(
     current_opaka, model = "opaka",
@@ -305,7 +318,9 @@ test_that("a comparison that cannot run says why", {
   expect_error(expect_matches_reference(never), "Give either model or inputs.", fixed = TRUE)
   expect_error(expect_matches_reference(never, model = "opaka", inputs = list()),
                "Give either model or inputs.", fixed = TRUE)
-  expect_error(expect_matches_reference(never, model = "bet"), "must be one of")
+  expect_error(expect_matches_reference(never, model = "bet"), "`model`", fixed = TRUE)
+  expect_error(expect_matches_reference(never, model = "opaka", quantities = 1),
+               "`quantities`", fixed = TRUE)
 })
 
 test_that("stored values of other inputs fail and ask for a refresh", {
@@ -330,6 +345,19 @@ test_that("stored values of other inputs fail and ask for a refresh", {
   expect_identical(reference_inputs_hash(inputs), hash)
   inputs$parameters$log_B0 <- inputs$parameters$log_B0 + 1e-6
   expect_false(identical(reference_inputs_hash(inputs), hash))
+})
+
+test_that("the input hash is the same in another R session", {
+  skip_on_cran()
+  skip_if_not_installed("callr")
+  inputs <- lapply(stats::setNames(nm = reference_models()), reference_inputs)
+  # readr's pointer, which changes with the session, is what this is about
+  expect_false(is.null(attr(inputs$wcpo_bet$data$cpue_data, "problems")))
+  elsewhere <- callr::r(function(file, inputs) {
+    source(file, local = globalenv())
+    vapply(inputs, reference_inputs_hash, "")
+  }, list(file.path(reference_helper_dir(), "helper-reference.R"), inputs))
+  expect_identical(vapply(inputs, reference_inputs_hash, ""), elsewhere)
 })
 
 test_that("a required or a named library that cannot be used is an error, not a skip", {

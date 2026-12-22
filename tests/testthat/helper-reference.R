@@ -245,26 +245,31 @@ reference_stored_file <- function() {
   file.path(reference_helper_dir(), "_reference", "opal-0.2.1.rds")
 }
 
-# The stored 0.2.1 record of a bundled model, or NULL.
+# The stored 0.2.1 record of a bundled model, or NULL when it has none.
 reference_stored <- function(model) {
+  reference_check_model(model)
   file <- reference_stored_file()
   if (!file.exists(file)) return(NULL)
   readRDS(file)$models[[model]]
 }
 
-# Hash of a model's inputs, on numbers rounded to 10 significant digits:
-# some inputs are computed (log(), exp()), and their last digits depend on the
-# platform the stored values were written on.
+# Hash of a model's inputs, the same in every R session and on every platform.
+# Only names, dim, dimnames, levels and class count: the bigeye CPUE table
+# carries readr's `problems` pointer, whose address changes with the session,
+# and a data frame counts as plain whatever its class. Numbers are rounded to 10
+# significant digits: some inputs are computed (log(), exp()), and their last
+# digits depend on the platform the stored values were written on.
 reference_inputs_hash <- function(inputs) {
   plain <- function(x) {
     if (is.function(x)) return(deparse(body(x)))
-    if (typeof(x) == "externalptr") return("externalptr") # data.table's selfref
-    extra <- attributes(x)
-    extra <- extra[sort(setdiff(names(extra), "srcref"))]
-    attributes(x) <- NULL
-    value <- if (is.numeric(x) || is.logical(x)) signif(as.double(x), 10) + 0 else
-      if (is.list(x)) lapply(x, plain) else as.character(x)
-    if (length(extra)) list(value, names(extra), lapply(unname(extra), plain)) else value
+    if (is.data.frame(x)) class(x) <- "data.frame"
+    kept <- attributes(x)
+    kept <- kept[intersect(c("names", "dim", "dimnames", "levels", "class"), names(kept))]
+    value <- if (is.list(x)) lapply(seq_along(x), function(i) plain(.subset2(x, i))) else
+      if (is.numeric(x) || is.logical(x) || is.factor(x)) {
+        signif(as.double(unclass(x)), 10) + 0
+      } else as.character(x)
+    if (length(kept)) list(value, names(kept), lapply(unname(kept), plain)) else value
   }
   rlang::hash(plain(inputs[c("data", "parameters", "map", "random")]))
 }
@@ -331,6 +336,12 @@ reference_same_par <- function(a, b, tolerance) {
 
 reference_compare <- function(current, reference, quantities = reference_quantities(),
                               tolerance = 0) {
+  if (!is.character(quantities) || !length(quantities) || anyNA(quantities)) {
+    stop("`quantities` must be quantity names or \"all\".", call. = FALSE)
+  }
+  if (!identical(current$par_names, reference$par_names)) {
+    stop("The records have different parameter names (par_names).", call. = FALSE)
+  }
   points <- names(reference$points)
   if (!setequal(names(current$points), points)) {
     stop("The records have different points: ", paste(names(current$points), collapse = ", "),
@@ -413,6 +424,9 @@ expect_matches_reference <- function(current, model = NULL, inputs = NULL, point
                                      quantities = reference_quantities(), tolerance = 0) {
   if (is.null(model) == is.null(inputs)) stop("Give either model or inputs.", call. = FALSE)
   if (!is.null(model)) reference_check_model(model)
+  if (!is.character(quantities)) {
+    stop("`quantities` must be quantity names or \"all\".", call. = FALSE)
+  }
   what <- if (is.null(model)) "a model without stored values" else model
   library <- reference_library_or_error(what)
   if (!is.null(model) && model %in% reference_heavy_models() &&
@@ -451,11 +465,13 @@ expect_matches_reference <- function(current, model = NULL, inputs = NULL, point
   requested <- if (all_quantities) union(available, names(tolerance)) else quantities
   limits <- pmax(reference_tolerances(tolerance, requested), reference_tolerance())
   expect_record(stored, compared, limits[compared])
+  shown <- if (is.null(names(tolerance))) max(tolerance, reference_tolerance()) else
+    reference_tolerance()
   left <- if (all_quantities) "the rest of the report" else
     paste(setdiff(quantities, compared), collapse = ", ")
   testthat::skip(paste0(
     "Not compared with opal 0.2.1 itself (", what, "): ", attr(library, "reason"),
     " Compared with stored 0.2.1 values only (relative tolerance ",
-    format(reference_tolerance()), ").",
+    format(shown, digits = 3), ").",
     if (nzchar(left)) paste0(" Not compared: ", left, ".")))
 }
