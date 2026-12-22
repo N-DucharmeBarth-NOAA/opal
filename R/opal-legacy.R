@@ -788,7 +788,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # Hashes of the rows each record entry came from. Row names are left out (#358):
 # rbind() and subsetting change them, and the adapter does not read them.
 # `row_names = TRUE` is the hash of records written by development versions
-# before 0.2.4 (no release has the import).
+# before 0.2.4 (no release has the import); it matches while the row names are
+# unchanged too.
 .opal_legacy_hash <- function(x, row_names = FALSE) {
   if (!row_names) {
     x <- lapply(x, function(table) {

@@ -2301,8 +2301,8 @@ or the catchability `version_map` change.
 
 The hashes are `rlang::hash()` of the rows, without their row names, so
 `rbind()` and subsetting alone change nothing (hashes with row names, as
-development versions before 0.2.4 recorded them, still match). They can
-change with the rlang version, so a configuration saved and read again
+development versions before 0.2.4 recorded them, still match while the row
+names are unchanged too). They can change with the rlang version, so a configuration saved and read again
 elsewhere may give `setup_legacy_recomputed` with no edit. The recomputed
 inputs are the same model within the exceptions of section 8.5: for the
 Dirichlet-multinomial, a sample size that is a half-integer can round the
