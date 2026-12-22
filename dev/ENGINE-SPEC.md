@@ -738,15 +738,18 @@ the map and the estimation mode:
 
 | Deviations | b |
 |---|---|
-| random effects (Laplace), or sampled (MCMC) | 1; 0 for a deviation fixed at 0 |
-| penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1); 0 for a deviation fixed at 0 |
+| random effects (Laplace), or sampled (MCMC) | 1 |
+| penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1) |
+| fixed at 0 | 0 |
+| fixed at another value (`init_from()` with `estimate = FALSE`) | the b it came with |
 
-An imported ramp is therefore used for penalised fits only. Initial-age
-deviations follow the same rule with `initial_bias_adjustment`. *(proposed,
+An imported ramp is therefore used for penalised fits only. By decision
+(2026-12-22) fixing a deviation at its own estimate leaves that recruitment
+unchanged; with b = 0 it would rise by `exp(0.5 * sigma_r^2)`, 20% at SD 0.6. A
+profile over a deviation does not change its b either, also at 0. Initial-age
+deviations follow the same rules with `initial_bias_adjustment`. *(proposed,
 #361)* In the first row b is `diag(M M')` over the estimated columns, under
-both presets. Which b a deviation fixed at another value has, also in a
-profile, is open (section 13.2). Setup says
-when a ramp is set aside. `opal_mcmc()` samples the deviations, so its build
+both presets. Setup says when a ramp is set aside. `opal_mcmc()` samples the deviations, so its build
 uses the first row whatever mode the fit had. The mode is decided per
 parameter vector: recruitment deviations can be random while the initial-age
 deviations are penalised.
@@ -923,9 +926,8 @@ starting from the `terminal` record of each draw, fished and unfished (#310).
 The scope is 0.2.0's: future catch by fleet and season, recruitment deviations
 and selectivity given by the user or by `project_rec_devs()` and
 `project_selectivity()`. *(proposed, #310)* b = 1 for future deviations drawn
-with SD `sigma_r`, and 0 for a future deviation given as a fixed value (it
-follows the answer on fixed deviations, section 13.2). 0.2.0
-uses 1 for all; the legacy preset keeps that. *(proposed, #310)*
+with SD `sigma_r`, and 0 for a future deviation given as a fixed value,
+which comes with no b of its own (R35). 0.2.0 uses 1 for all; the legacy preset keeps that. *(proposed, #310)*
 `project_rec_devs()` fits its time series to `rdev`, not to `rdev_est`, one
 value per column of M, from the first to the last deviation estimated on its
 own; one fixed between them keeps its place and value. Deviations at either end
@@ -1048,7 +1050,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #312 downstream | Each function equals its 0.2.0 result; `opal_osa()` uses every cell, and whole counts (R7, R56); one survivorship function |
 | #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset *(the penalty: proposed, #351)*; R53; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e17; tape as in R28; the MCMC test for the penalty and the sharpness |
 | #352 `add_to_comp` | Both sides (R32, R54), predictions only for the Dirichlet-multinomial under the default preset: default preset independent of `count_units`; legacy unchanged; p sums to 1 |
-| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, and for another value as decided (section 13.2); tied deviations share an estimate; fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1 |
+| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1 |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
 | #363 `opal_simulate()` | `opal_simulate()` equals `simulate()` on the fitted object by record, for the same seed (R7); an object fitted to fractional Dirichlet-multinomial data simulates whole fish with the rounded n (R56); data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits |
 | #360 `min_age` | 0, and `dt` with every age shifted by hand, give identical inputs; default unchanged |
@@ -1084,6 +1086,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-22 (#296) | One function per likelihood for fitting, simulation and residuals. In a synthetic test (600 samples, 60 bins, 74% empty) it was as fast as a separate density over all samples; #300 repeats the timing on the bundled models | R7, R30, R52 |
 | 2026-12-22 (#296) | `share` stays valid across selectivity versions | R16 |
 | 2026-12-22 (#296, #361) | Default preset: a fixed deviation leaves the penalty, tied ones count once | R33 |
+| 2026-12-22 (#359, #361) | A recruitment deviation fixed at 0 has b = 0; one fixed at another value keeps the b it came with; a profile does not change b | R35 |
 | 2026-12-22 (#296, #311) | `get_f()` gives the harvest rate per removal and annual F, the sum of `-log(1 - H)` | R44 |
 | 2026-12-22 (#296) | The joiners of the double normal stay as they are until stage 5 | R49 |
 
@@ -1119,7 +1122,6 @@ Proposed, by the issue that settles each:
 | Does the default preset's penalty read the largest harvest rate at age, `hmax`, instead of `sum(u)`, as 0.2.0? Proposed: yes (R29). `sum(u)` charges catch that can be taken: two fleets at 55% that share no ages have a cap factor of 1 and a penalty of 10.2; `opal_baseline` with log B0 lowered by 0.05 has a penalty of 109 (the rest of the objective rises by 39) with a largest rate of 0.49 | project lead, before #299 |
 | Scale of the infeasible-catch penalty, and the sharpness of the cap (R29) | #351 (section 11) |
 | Is the default prior on the uncentred q, which is also a prior on B0 (R38), kept, widened or dropped? It moves B0 by +0.13% on Opakapaka and +0.27% on IO yellowfin, and by more where the data say less about B0 | project lead, with #302 |
-| Which b has a deviation fixed at a value other than 0 (`init_from()` with `estimate = FALSE`), and one held fixed in a likelihood profile? With b = 0, fixing an estimated deviation at its own value raises that recruitment by `exp(0.5 * sigma_r^2)`, 20% at SD 0.6. Proposed: it keeps the b it was given, and a profile does not change b | project lead, before #361 |
 | Which b goes with deviations from `project_rec_devs()`, whose SD is that of the estimates and not `sigma_r` (R46)? | #310 |
 | How is a multinomial or Dirichlet-multinomial sample with n below 0.5 simulated and given residuals? Rounded, it is empty: 66% of the multinomial length samples of `opal_baseline` | #363 |
 | `survival_deviation` rows have one `index` per step, but DESIGN.md section 5.6 has process error on numbers at age, one value per age and step. Proposed: `index` stays the step and a new key column holds the age, with a `config_format` step (CONFIG-SPEC section 5.2). Stage 1b does not run them (R22) | the stage that adds process error |
