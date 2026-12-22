@@ -126,7 +126,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   kind <- .opal_form_target(quantity)
   if (missing(form)) .opal_verb_value(verb, "form", "given")
   new_form <- .opal_verb_option(verb, form, sprintf("form of %s", quantity), forms)
-  vector <- identical(forms, "vector")
+  vector <- identical(new_form, "vector")
   if (!is.null(basis)) {
     if (!vector) .opal_verb_value(verb, "basis", "NULL except for vector forms")
     basis <- .opal_verb_option(verb, basis, "basis", .opal_structure_options$basis)

@@ -150,9 +150,11 @@ biology <- function(natural_mortality, growth, growth_cv, maturity, length_weigh
     }
     as.numeric(x)
   }
-  growth_form <- .opal_biology_option(growth_form, "growth_form", .opal_form_names("growth", reserved = FALSE))
-  growth_variability <- .opal_biology_option(growth_variability, "growth_variability",
-                                             .opal_form_names("growth_variability", reserved = FALSE))
+  growth_form <- .opal_biology_option(growth_form, "growth_form",
+                                      .opal_form_names("growth", reserved = FALSE))
+  growth_variability <- .opal_biology_option(
+    growth_variability, "growth_variability",
+    .opal_form_names("growth_variability", reserved = FALSE))
   growth <- .opal_biology_growth(growth, growth_form, problem)
   if (!is.numeric(growth_cv) || !length(growth_cv) %in% 1:2 || any(!is.finite(growth_cv)) ||
       any(growth_cv <= 0)) {

@@ -273,7 +273,8 @@
 # shared by opal_setup() and opal_estimates(), which reports them without the form's
 # other checks: hence `width_checks` in the form registry, apart from `check`.
 # `named`: the natural values by slot name, `estimated` a named logical, `grid`
-# the version's grid. Returns a list of list(slot, value, text, shape); only estimated slots are reported.
+# the version's grid. Returns a list of list(slot, value, text, shape);
+# only estimated slots are reported.
 .opal_sel_width_findings <- function(form, named, estimated, grid, quantity) {
   out <- list()
   shown <- function(x) format(signif(x, 6))

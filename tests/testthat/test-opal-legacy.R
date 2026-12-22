@@ -405,6 +405,20 @@ test_that("opal_from_legacy() messages and errors", {
                class = "opal_legacy_sample_collision")
 })
 
+test_that("an invalid growth_model is a classed error that names the valid ones (#297)", {
+  src <- setup_legacy_sources()$opakapaka
+  cases <- list("1" = 1, "'unknown'" = "unknown", "NA" = NA, "a factor" = factor("cessation"))
+  for (got in names(cases)) {
+    data <- src$data
+    data$growth_model <- cases[[got]]
+    e <- expect_error(suppressMessages(opal_from_legacy(data, src$calendar)),
+                      class = "opal_legacy_argument")
+    expect_match(conditionMessage(e), paste0(
+      "`growth_model` must be \"vonB\", \"richards\" or \"cessation\"; got ", got, "."),
+      fixed = TRUE)
+  }
+})
+
 test_that("edited likelihood weights reach the engine when the source has lambdas", {
   src <- legacy_sources()$opakapaka
   d <- src$data

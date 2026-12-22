@@ -599,7 +599,7 @@ print.opal_setup <- function(x, ...) {
   # Per length bin.
   for (rows in groups(pt$parameter == "selectivity_at_length")) check(rows, n_len, "length bins")
   # Biology vectors, by basis.
-  vector_q <- Filter(function(q) identical(.opal_form_names(q, reserved = FALSE), "vector"),
+  vector_q <- Filter(function(q) "vector" %in% .opal_form_names(q, reserved = FALSE),
                      .opal_form_quantities())
   for (rows in groups(pt$quantity %in% vector_q & pt$parameter == pt$quantity)) {
     r <- pt[rows[1], , drop = FALSE]
@@ -1071,7 +1071,8 @@ print.opal_setup <- function(x, ...) {
                    pt$index %in% 1L]
     if (length(x) == 1L) x else NA_real_
   }
-  # The forms with a growth coefficient divide by the reference ages' difference.
+  # The curves divide by the difference of the reference ages. Assumed of every
+  # form that requires `growth_k`, which holds for the forms the engine has.
   with_k <- Filter(function(form) "growth_k" %in% .opal_form_required("growth", form),
                    .opal_form_names("growth"))
   for (k in which(v$quantity == "growth" & v$form %in% with_k)) {

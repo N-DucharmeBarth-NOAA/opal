@@ -6,7 +6,9 @@
 # the stage from which the engine runs it ("1a": the 0.2.0 engine runs it now).
 # The verbs, opal_config()'s defaults, biology(), opal_setup(), the fit outputs
 # and the adapter read it through the accessors below, when they are called.
-# To add a selectivity form, add its entry here and its functions.
+# To add a selectivity form, add its entry here and its functions. A form of
+# another quantity whose rows form() must write also needs code in
+# .opal_form_defaults() (R/opal-verbs-form.R).
 
 # One entry. Functions are given by name (or, in a test, as a function), so
 # reading the registry loads nothing and needs no RTMB.
@@ -27,9 +29,10 @@
 # * `start(g)`: starts on the engine scale from the data (config-defaults.R).
 #   `check(version, value, grid, issue)`: setup's checks of this form only;
 #   `derived(value, grid, quantity)`: the derived quantity summary() shows
-#   (opal-selectivity-units.R). `engine`: the curve, f(x, par), or
-#   f(x, par, options) for a form with options, with `options` a named list of
-#   numeric vectors in `index` order; the stage 1b engine calls it.
+#   (opal-selectivity-units.R). `engine`: the curve, for the stage 1b
+#   engine. Selectivity: f(x, par), or f(x, par, options) for a form with
+#   options, with `options` a named list of numeric vectors in `index` order.
+#   Growth: the 0.2.0 functions, each with its own arguments (R/growth.R).
 # * `width_checks`: slot -> finding, in message order; `equal_grid`: the curve
 #   needs an equally spaced grid.
 # * `code`: the 0.2.0 engine's code, for the adapter only; #309 removes it.
@@ -50,7 +53,8 @@
 # number is the `index` of the parameter row. `slot`: the name a user writes;
 # `kind`: fixes the natural unit, row transform, prior family and conversion
 # (.opal_sel_kinds); `age`: the name summary() shows for age selectivity;
-# `init`, `lower`, `upper`: opal 0.2.0's start and bounds on the engine scale.
+# `init`, `lower`, `upper`: opal 0.2.0's start and bounds on the engine scale
+# (-7 and 7 are also the bounds of `selectivity` in .opal_parameter_spec).
 .opal_form_slot_table <- function(slot, kind, age = slot, init = 0, estimate = FALSE,
                                   lower = -7, upper = 7) {
   data.frame(slot = slot, kind = kind, age = age, init = init, estimate = estimate,
@@ -59,7 +63,10 @@
 
 .opal_forms <- local({
   e <- .opal_form_entry
-  # Stage 5: values given, and splines with any number of knots.
+  # Stage 5: values given, and splines with any number of knots. The options come
+  # from two platforms: the gradients at the end knots from Stock Synthesis
+  # selectivity pattern 27; the non-decreasing form (fish flag 16) and the ages or
+  # lengths at zero or held constant (fish flags 75, 16 and 3) from MULTIFAN-CL.
   later <- function(...) e(..., stage = "5", title = "selectivity",
                            id = "stage_selectivity_form")
   spline <- function() later(

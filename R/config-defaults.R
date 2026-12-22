@@ -315,8 +315,9 @@
 # none), on the model length grid, gives its mode and the lengths where it
 # is half the mode below and above (`.opal_composition_shape()`). The form's
 # `start` function turns them into slots (below). Age selectivity reads the
-# lengths as ages through the mean length at age (the growth rows). NULL when there is no grid, no composition, or (age
-# selectivity) no growth, and for a form without a `start` function.
+# lengths as ages through the mean length at age (the growth rows). NULL
+# when there is no grid, no composition, or (age selectivity) no growth, and
+# for a form without a `start` function.
 .opal_selectivity_start <- function(cfg, quantity, version, form) {
   start <- .opal_form_function(quantity, form, "start")
   if (is.null(start)) return(NULL)

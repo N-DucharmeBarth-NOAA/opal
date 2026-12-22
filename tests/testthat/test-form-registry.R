@@ -73,6 +73,9 @@ test_that("every entry is complete and what it names exists", {
     }
     expect_true(all(c(entry$optional, entry$estimate) %in% entry$parameters), info = info)
     expect_true(is.null(entry$slots) || is.na(entry$count), info = info)
+    if (startsWith(q, "selectivity") && length(entry$parameters)) {
+      expect_true(!is.null(entry$slots) || !is.na(entry$count), info = info)
+    }
     expect_true(is.na(entry$count) || is.numeric(entry$count) ||
                   entry$count %in% c("age", "length", names(entry$options)), info = info)
     for (field in c("start", "check", "derived", "engine")) {
@@ -242,13 +245,13 @@ test_that("no other function or data object lists the forms of a quantity", {
     strings <- unlist(lapply(a, function(x) if (is.character(x)) x))
     if (lists_forms(strings) || lists_forms(names(a))) found <<- c(found, name)
   })
-  data_lists <- function(x) {
-    (is.character(x) && lists_forms(x)) || lists_forms(names(x)) ||
-      (is.list(x) && any(vapply(x, data_lists, logical(1))))
+  # All the names and strings of a data object, however nested.
+  words <- function(x) {
+    c(names(x), if (is.character(x)) x, if (is.list(x)) unlist(lapply(x, words)))
   }
   ns <- asNamespace("opal")
   for (name in ls(ns, all.names = TRUE)) {
-    if (!is.function(ns[[name]]) && !is.environment(ns[[name]]) && data_lists(ns[[name]])) {
+    if (!is.function(ns[[name]]) && !is.environment(ns[[name]]) && lists_forms(words(ns[[name]]))) {
       found <- c(found, name)
     }
   }
@@ -269,8 +272,8 @@ test_that("functions that handle selectivity take the number of slots from the r
   handles <- function(name) {
     any(grepl("selectivity|par_sel|opal_form_slots", c(name, deparse(ns[[name]]))))
   }
-  # Digits, sizes and arithmetic are not counts of slots.
-  other <- c("signif", "format", "round", "-", "+", "/", "*", "^")
+  # Digits, sizes and arithmetic other than a product are not counts of slots.
+  other <- c("signif", "format", "round", "-", "+", "/", "^")
   found <- character()
   walk_namespace(function(e, name) {
     if (is.name(e[[1]]) && as.character(e[[1]]) %in% other) return()

@@ -436,6 +436,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       effect = "fixed", origin = "preset"), 1L)
   }
   growth_model <- data$growth_model %||% "vonB"
+  if (!.is_growth_model(growth_model)) {
+    plain <- is.character(growth_model) || is.numeric(growth_model) || is.logical(growth_model)
+    .opal_abort("legacy_argument", sprintf(
+      "opal_from_legacy(): `growth_model` must be %s; got %s.",
+      .opal_enumerate(dQuote(.opal_legacy_growth_codes, FALSE), conjunction = "or"),
+      if (plain) .opal_enumerate(growth_model, quote = is.character(growth_model)) else
+        paste("a", class(growth_model)[1])))
+  }
   add("growth", names(.opal_legacy_growth_codes)[[match(growth_model, .opal_legacy_growth_codes)]])
   add("growth_variability", data$growth_sd_model %||% "cv")
   for (field in names(.opal_legacy_vectors)) {
