@@ -74,7 +74,12 @@ Keep each pull request focused on one change. A pull request should:
 3.  add or update tests for new or changed behaviour;
 4.  update roxygen documentation and vignettes when exported function
     signatures or behaviour change;
-5.  add a `NEWS.md` entry for user-visible or numerical changes.
+5.  add a `NEWS.md` entry for user-visible or numerical changes;
+6.  if it makes engine code longer or harder to follow, give the reason:
+    a measured gain or a modelling feature (see [Engine
+    readability](#engine-readability));
+7.  credit every outside source of code, equations or design ideas (see
+    [Credit for borrowed work](#credit-for-borrowed-work)).
 
 ## Development environments
 
@@ -198,6 +203,24 @@ that may receive AD values must:
 After a change, confirm that `obj$fn(obj$par)` and `obj$gr(obj$par)`
 return finite values.
 
+### Engine readability
+
+The population dynamics engine
+([`opal_model()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_model.md)
+and the process functions it calls) should read like the model it
+implements (`dev/DESIGN.md` section 2, principle 2):
+
+- one function per process, with names and symbols that match the
+  documented equations and a comment citing them;
+- no logic that is not the model: validation, defaults, unit conversion
+  and legacy handling belong in setup;
+- small changes that can be reviewed on their own.
+
+Reviewers check every pull request that touches engine files against
+these points and report what they find as design questions.
+Configuration, setup, input and output, and fitting code may be longer,
+but should be clear and correct, with each fact kept in one place.
+
 ### Exported functions
 
 Exported functions are documented in `man/` and used in vignettes and
@@ -224,6 +247,42 @@ tests. Changing a signature requires updating the roxygen documentation,
   stage must be checked against the others.
 - **Observations**: mark observed data with `OBS()` so that
   `obj$simulate()` and one-step-ahead residuals remain available.
+- **Correctness before speed**: do not change the statistical model or
+  bias an estimate to gain speed. If a shortcut is not exactly
+  equivalent, say so in the pull request, with the size of the effect;
+  the project lead decides.
+- **Simulation and residuals**: every model must be able to simulate its
+  observations and give one-step-ahead residuals. Each likelihood is one
+  function that serves fitting, simulation and residuals. A shortcut
+  that leaves observations off the tape is a branch of it used for
+  fitting only. Test that simulation and residuals are unchanged when
+  you change a likelihood or optimise its code. Known gap:
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) fails for models
+  with random recruitment deviations until \#356.
+
+### Credit for borrowed work
+
+Code, equations and design ideas taken or adapted from another source (a
+repository, a paper, a manual, another assessment platform) are credited
+where they are used, and in the pull request.
+
+- **Equations and methods**: cite the paper in a comment next to the
+  code, and in the roxygen `@references` of an exported function.
+- **Code**: name the repository, file and version or commit, and say
+  whether it was copied or adapted. Check that its licence allows use in
+  a GPL (\>= 3) package, and keep any notice it requires.
+- **Design ideas**: name the source in the text that describes the
+  design (`dev/DESIGN.md`, a specification, the issue or the pull
+  request).
+- Credit the original source as well as the place where you found it.
+  For example, a likelihood read in Stock Synthesis’s code cites the
+  paper it implements and Stock Synthesis.
+
+### Plots
+
+Plotting functions use the shared palette and theme in `R/plot-style.R`.
+Observations are black or grey and fits are coloured. When several
+models are drawn, a model keeps its colour in every plot.
 
 ### Documentation style
 
@@ -241,6 +300,13 @@ Tests use `testthat` edition 3.
 
 - Numerical reference outputs are in `tests/testthat/_reference/`.
   **Never create or overwrite reference files from within a test.**
+
+- A test that compares two versions of engine code (an optimised form
+  against its plain form, or a new engine against the old) compares the
+  reported quantities as well as the objective and gradient: spawning
+  biomass, the unfished trajectory, both depletions, recruitment,
+  predicted catch and the ADREPORT values. An error in a quantity that
+  the objective does not read passes every objective test.
 
 - Simulation self-tests are skipped by default. Run them locally with:
 
@@ -699,7 +765,15 @@ scientific model contract.
   `!identical(Sys.getenv("CI"), "true")`.
 - Longer development workflows, such as the WCPO bigeye tuna case study
   and the regression baseline, are in `dev/vignettes/` and are not built
-  with the package.
+  with the package. Articles that show an exact replication of an
+  earlier opal version also go there; a user article shows the way to
+  build a model that we recommend.
+- In every article and report, show data, fits and diagnostics before
+  stock status. Management quantities (biomass, depletion, status
+  against reference points) come after them. A bridging analysis or a
+  comparison with another platform may show them alongside, because
+  matching them is the point; say so in the article, and still lead with
+  fits and diagnostics.
 
 ## Continuous integration
 

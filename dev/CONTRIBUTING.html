@@ -94,7 +94,9 @@
 <li>state whether model numerics change, and if so follow the regeneration protocol below;</li>
 <li>add or update tests for new or changed behaviour;</li>
 <li>update roxygen documentation and vignettes when exported function signatures or behaviour change;</li>
-<li>add a <code>NEWS.md</code> entry for user-visible or numerical changes.</li>
+<li>add a <code>NEWS.md</code> entry for user-visible or numerical changes;</li>
+<li>if it makes engine code longer or harder to follow, give the reason: a measured gain or a modelling feature (see <a href="#engine-readability">Engine readability</a>);</li>
+<li>credit every outside source of code, equations or design ideas (see <a href="#credit-for-borrowed-work">Credit for borrowed work</a>).</li>
 </ol></div>
 <div class="section level2">
 <h2 id="development-environments">Development environments<a class="anchor" aria-label="anchor" href="#development-environments"></a></h2>
@@ -133,6 +135,14 @@
 </ul><p>After a change, confirm that <code>obj$fn(obj$par)</code> and <code>obj$gr(obj$par)</code> return finite values.</p>
 </div>
 <div class="section level3">
+<h3 id="engine-readability">Engine readability<a class="anchor" aria-label="anchor" href="#engine-readability"></a></h3>
+<p>The population dynamics engine (<code><a href="reference/opal_model.html">opal_model()</a></code> and the process functions it calls) should read like the model it implements (<code>dev/DESIGN.md</code> section 2, principle 2):</p>
+<ul><li>one function per process, with names and symbols that match the documented equations and a comment citing them;</li>
+<li>no logic that is not the model: validation, defaults, unit conversion and legacy handling belong in setup;</li>
+<li>small changes that can be reviewed on their own.</li>
+</ul><p>Reviewers check every pull request that touches engine files against these points and report what they find as design questions. Configuration, setup, input and output, and fitting code may be longer, but should be clear and correct, with each fact kept in one place.</p>
+</div>
+<div class="section level3">
 <h3 id="exported-functions">Exported functions<a class="anchor" aria-label="anchor" href="#exported-functions"></a></h3>
 <p>Exported functions are documented in <code>man/</code> and used in vignettes and tests. Changing a signature requires updating the roxygen documentation, <code>NAMESPACE</code>, affected vignettes, and tests in the same pull request.</p>
 </div>
@@ -144,7 +154,26 @@
 <strong>Composition likelihoods</strong>: data flow from raw data through <code><a href="reference/prep_lf_data.html">prep_lf_data()</a></code> or <code><a href="reference/prep_wf_data.html">prep_wf_data()</a></code> to flattened vectors and then to <code><a href="reference/get_length_like.html">get_length_like()</a></code> or <code><a href="reference/get_weight_like.html">get_weight_like()</a></code>. <code>lf_switch</code> and <code>wf_switch</code> select the likelihood. Changes to one stage must be checked against the others.</li>
 <li>
 <strong>Observations</strong>: mark observed data with <code>OBS()</code> so that <code>obj$simulate()</code> and one-step-ahead residuals remain available.</li>
+<li>
+<strong>Correctness before speed</strong>: do not change the statistical model or bias an estimate to gain speed. If a shortcut is not exactly equivalent, say so in the pull request, with the size of the effect; the project lead decides.</li>
+<li>
+<strong>Simulation and residuals</strong>: every model must be able to simulate its observations and give one-step-ahead residuals. Each likelihood is one function that serves fitting, simulation and residuals. A shortcut that leaves observations off the tape is a branch of it used for fitting only. Test that simulation and residuals are unchanged when you change a likelihood or optimise its code. Known gap: <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> fails for models with random recruitment deviations until #356.</li>
 </ul></div>
+<div class="section level3">
+<h3 id="credit-for-borrowed-work">Credit for borrowed work<a class="anchor" aria-label="anchor" href="#credit-for-borrowed-work"></a></h3>
+<p>Code, equations and design ideas taken or adapted from another source (a repository, a paper, a manual, another assessment platform) are credited where they are used, and in the pull request.</p>
+<ul><li>
+<strong>Equations and methods</strong>: cite the paper in a comment next to the code, and in the roxygen <code>@references</code> of an exported function.</li>
+<li>
+<strong>Code</strong>: name the repository, file and version or commit, and say whether it was copied or adapted. Check that its licence allows use in a GPL (&gt;= 3) package, and keep any notice it requires.</li>
+<li>
+<strong>Design ideas</strong>: name the source in the text that describes the design (<code>dev/DESIGN.md</code>, a specification, the issue or the pull request).</li>
+<li>Credit the original source as well as the place where you found it. For example, a likelihood read in Stock Synthesis’s code cites the paper it implements and Stock Synthesis.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="plots">Plots<a class="anchor" aria-label="anchor" href="#plots"></a></h3>
+<p>Plotting functions use the shared palette and theme in <code>R/plot-style.R</code>. Observations are black or grey and fits are coloured. When several models are drawn, a model keeps its colour in every plot.</p>
+</div>
 <div class="section level3">
 <h3 id="documentation-style">Documentation style<a class="anchor" aria-label="anchor" href="#documentation-style"></a></h3>
 <p>Documentation and vignettes should be factual and concise. Avoid promotional language. State limitations and known differences from other platforms directly.</p>
@@ -155,6 +184,7 @@
 <p>Tests use <code>testthat</code> edition 3.</p>
 <ul><li><p>Shared fixtures are in <code>tests/testthat/helper-*.R</code> (for example <code>opaka_inputs()</code>, <code>opaka_obj()</code>, and <code>synth_*()</code> helpers). Do not build models at the top level of test files; use the cached helpers.</p></li>
 <li><p>Numerical reference outputs are in <code>tests/testthat/_reference/</code>. <strong>Never create or overwrite reference files from within a test.</strong></p></li>
+<li><p>A test that compares two versions of engine code (an optimised form against its plain form, or a new engine against the old) compares the reported quantities as well as the objective and gradient: spawning biomass, the unfished trajectory, both depletions, recruitment, predicted catch and the ADREPORT values. An error in a quantity that the objective does not read passes every objective test.</p></li>
 <li>
 <p>Simulation self-tests are skipped by default. Run them locally with:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
@@ -359,7 +389,8 @@
 <div class="section level2">
 <h2 id="vignettes">Vignettes<a class="anchor" aria-label="anchor" href="#vignettes"></a></h2>
 <ul><li>Package vignettes in <code>vignettes/</code> are built by pkgdown and should run quickly. Expensive computations, such as MCMC, should use pre-computed results cached in <code>inst/extdata/</code>, or be guarded with <code>!identical(Sys.getenv("CI"), "true")</code>.</li>
-<li>Longer development workflows, such as the WCPO bigeye tuna case study and the regression baseline, are in <code>dev/vignettes/</code> and are not built with the package.</li>
+<li>Longer development workflows, such as the WCPO bigeye tuna case study and the regression baseline, are in <code>dev/vignettes/</code> and are not built with the package. Articles that show an exact replication of an earlier opal version also go there; a user article shows the way to build a model that we recommend.</li>
+<li>In every article and report, show data, fits and diagnostics before stock status. Management quantities (biomass, depletion, status against reference points) come after them. A bridging analysis or a comparison with another platform may show them alongside, because matching them is the point; say so in the article, and still lead with fits and diagnostics.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="continuous-integration">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration"></a></h2>
