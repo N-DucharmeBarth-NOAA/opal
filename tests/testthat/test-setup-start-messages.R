@@ -467,8 +467,8 @@ dm_messages <- function(expr) {
 
 # Fleets f1, f2, ... with one length sample a year in bins [10, 20) and
 # [20, 30): `counts` is a list by fleet of lists of the two counts.
-dm_cfg <- function(counts, distribution = "dirichlet_multinomial") {
-  fleet <- paste0("f", seq_along(counts))
+dm_cfg <- function(counts, distribution = "dirichlet_multinomial",
+                   fleet = paste0("f", seq_along(counts))) {
   comp <- do.call(rbind, lapply(seq_along(counts), function(f) {
     do.call(rbind, lapply(seq_along(counts[[f]]), function(s) {
       data.frame(fleet = fleet[f], type = "length", year = 2000 + s, bin_lower = c(10, 20),
@@ -500,14 +500,14 @@ test_that("the rounding message names only the fleets above 5% or with a sample 
   expect_match(said, "LF Dirichlet-multinomial rounding", fixed = TRUE)
   expect_match(said, "the fitted distribution can be too narrow", fixed = TRUE)
   expect_match(said, paste0(
-    "Affected: f2 (median sample size 5; median share lost to emptied bins 6%), ",
-    "f4 (median sample size 5; 1 of 3 samples left out). Ways out:"),
+    "Affected (median sample size, median share of fish lost): f2 (5, 6%), ",
+    "f4 (5, 1 of 3 samples left out). Ways out:"),
     fixed = TRUE)
   # Theta is estimated here: nothing about it.
   expect_match(said, paste0(
     "Ways out: use the number of fish measured as the sample size, with var_adjust = 1; ",
     "combine length bins of the composition data; or use ",
-    "weights(cfg, \"length_composition\", distribution = \"multinomial\")."), fixed = TRUE)
+    "cfg <- weights(cfg, \"length_composition\", distribution = \"multinomial\")."), fixed = TRUE)
   expect_no_match(said, "theta", fixed = TRUE)
   # The message is setup's: it is kept with the object.
   object <- setup_quiet(cfg)
@@ -525,9 +525,9 @@ test_that("the rounding message says only what applies", {
   expect_no_match(said, "left out", fixed = TRUE)
   # A sample left out only.
   said <- dm_messages(opal_setup(dm_cfg(list(list(tiny, whole, whole)))))
-  expect_match(said, paste0(left, " Affected: f1 (median sample size 5; 1 of 3 samples left out)."),
+  expect_match(said, paste0(left, " Affected (median sample size): f1 (5, 1 of 3 samples left out)."),
                fixed = TRUE)
-  expect_match(said, paste0("with var_adjust = 1; or use weights(cfg, \"length_composition\", ",
+  expect_match(said, paste0("with var_adjust = 1; or use cfg <- weights(cfg, \"length_composition\", ",
                             "distribution = \"multinomial\")."), fixed = TRUE)
   expect_no_match(said, "narrow|combine")
   # Both, from two fleets.
@@ -564,15 +564,15 @@ test_that("a direct prep_lf_data() call gives the rounding message by fishery nu
   said <- dm_direct(list(whole, lose6, c(0.2, 0.1)))
   expect_length(said, 1L)
   expect_match(said, paste0(
-    "Affected: fishery 2 (median sample size 5; median share lost to emptied bins 6%), ",
-    "fishery 3 (median sample size 0.3; 1 of 1 samples left out)."),
+    "Affected (median sample size, median share of fish lost): fishery 2 (5, 6%), ",
+    "fishery 3 (0.3, 1 of 1 samples left out)."),
     fixed = TRUE)
   expect_match(said, "with lf_var_adjust = 1", fixed = TRUE)
   expect_match(said, "or use lf_switch = \"multinomial\".", fixed = TRUE)
   # Exactly 5% is silent; the sample size is the one after lf_var_adjust.
   expect_length(dm_direct(list(c(4.75, 0.25))), 0L)
   expect_match(dm_direct(list(c(47, 3)), lf_var_adjust = 10),
-               "median sample size 5; median share lost to emptied bins 6%", fixed = TRUE)
+               "fishery 1 (5, 6%)", fixed = TRUE)
 })
 
 test_that("the first way out names the cap where one is set", {
@@ -585,7 +585,7 @@ test_that("the first way out names the cap where one is set", {
                "with var_adjust = 1 and no n_cap; combine", fixed = TRUE)
   expect_no_match(dm_direct(list(lose6)), "lf_cap", fixed = TRUE)
   expect_match(dm_direct(list(lose6), lf_cap = 100),
-               "with lf_var_adjust = 1 and no lf_cap, and do not fix", fixed = TRUE)
+               "with lf_var_adjust = 1 and no lf_cap, and estimate log_lf_tau only", fixed = TRUE)
 })
 
 test_that("bins that hold only addtocomp do not count as lost", {
@@ -598,7 +598,7 @@ test_that("bins that hold only addtocomp do not count as lost", {
                                    lf_addtocomp = 0.002))
   expect_length(said, 1L)
   expect_no_match(said, "fishery 1 ", fixed = TRUE)
-  expect_match(said, "fishery 2 (median sample size 5; median share lost to emptied bins 6%)",
+  expect_match(said, "fishery 2 (5, 6%)",
                fixed = TRUE)
 })
 
@@ -610,10 +610,11 @@ test_that("a direct prep_wf_data() call gives the weight component's rounding me
   said <- dm_messages(prep_wf_data(data, wide, wf_switch = "dirichlet_multinomial"))
   expect_length(said, 1L)
   expect_match(said, "WF Dirichlet-multinomial rounding", fixed = TRUE)
-  expect_match(said, "fishery 1 (median sample size 5; median share lost to emptied bins 6%)",
+  expect_match(said, "fishery 1 (5, 6%)",
                fixed = TRUE)
   expect_match(said, "with wf_var_adjust = 1", fixed = TRUE)
-  expect_match(said, paste0("with wf_var_adjust = 1, and do not fix log_wf_tau in the map; ",
+  expect_match(said, paste0("with wf_var_adjust = 1, and estimate log_wf_tau only for fisheries with samples ",
+                            "(NA in the map for the others); ",
                             "combine weight bins of the composition data; or use ",
                             "wf_switch = \"multinomial\"."), fixed = TRUE)
 })
@@ -640,7 +641,7 @@ test_that("an unchanged import reports rounding from its stored composition fiel
   said <- dm_messages(opal_setup(cfg))
   expect_length(said, 1L)
   # The same fleets and figures as the direct call, by fleet name.
-  figures <- function(x) sub(" Ways out:.*", "", sub(".*Affected: ", "", x))
+  figures <- function(x) sub(" Ways out:.*", "", sub(".*Affected [^:]*: ", "", x))
   expected <- figures(direct)
   for (f in c(1L, 3L)) {
     expected <- sub(paste0("fishery ", f, " "), paste0(cfg$data$fleets$fleet[f], " "),
@@ -694,6 +695,13 @@ dm_import <- function(src) {
     opal_from_legacy(src$data, src$calendar, src$parameters, src$map)))
 }
 
+# The configuration a printed call leaves, run as written.
+run_call <- function(call, cfg) {
+  env <- list2env(list(cfg = cfg), parent = globalenv())
+  suppressMessages(eval(parse(text = call), env))
+  env$cfg
+}
+
 # The calls a message prints, as written.
 printed_call <- function(said, pattern) regmatches(said, regexpr(pattern, said))
 
@@ -708,12 +716,12 @@ test_that("the printed calls run and do what the message says on an import with 
     one <- said[startsWith(said, toupper(prefix))]
     fleets <- c("fleet_1", "fleet_3")
     expect_true(all(is.na(object$inputs$map[[map]])), info = type)
-    free <- printed_call(one, "parameter_values\\(cfg, .*?estimate = TRUE\\)")
+    free <- printed_call(one, "cfg <- parameter_values\\(cfg, .*?estimate = TRUE\\)")
     expect_identical(free, sprintf(
-      "parameter_values(cfg, \"%s_comp_theta\", target = c(\"fleet_1\", \"fleet_3\"), estimate = TRUE)",
+      "cfg <- parameter_values(cfg, \"%s_comp_theta\", target = c(\"fleet_1\", \"fleet_3\"), estimate = TRUE)",
       type))
     # Theta of the named fleets is estimated, and the message stops asking.
-    freed <- suppressMessages(eval(parse(text = free)[[1]], list(cfg = cfg)))
+    freed <- run_call(free, cfg)
     again <- dm_messages(x <- opal_obj(opal_setup(freed)))
     tau <- x$map[[map]]
     at <- match(fleets, freed$data$fleets$fleet)
@@ -722,8 +730,8 @@ test_that("the printed calls run and do what the message says on an import with 
     expect_identical(sum(names(suppressWarnings(opal_rtmb(x, fresh = TRUE))$par) == map), 2L)
     expect_no_match(again[startsWith(again, toupper(prefix))], "theta", fixed = TRUE)
     # The multinomial call.
-    call <- printed_call(one, "weights\\(cfg, .*?\"multinomial\"\\)")
-    multinomial <- suppressMessages(eval(parse(text = call)[[1]], list(cfg = cfg)))
+    call <- printed_call(one, "cfg <- weights\\(cfg, .*?\"multinomial\"\\)")
+    multinomial <- run_call(call, cfg)
     after <- dm_messages(s <- opal_setup(multinomial))
     expect_identical(s$inputs$data[[paste0(prefix, "_switch")]], 1L)
     expect_false(any(startsWith(after, toupper(prefix))), info = type)
@@ -733,8 +741,8 @@ test_that("the printed calls run and do what the message says on an import with 
 test_that("the printed multinomial call runs on a default configuration", {
   cfg <- dm_cfg(list(list(lose6)))
   said <- dm_messages(opal_setup(cfg))
-  call <- printed_call(said, "weights\\(cfg, .*?\"multinomial\"\\)")
-  multinomial <- suppressMessages(eval(parse(text = call)[[1]], list(cfg = cfg)))
+  call <- printed_call(said, "cfg <- weights\\(cfg, .*?\"multinomial\"\\)")
+  multinomial <- run_call(call, cfg)
   expect_length(dm_messages(opal_setup(multinomial)), 0L)
 })
 
@@ -790,7 +798,7 @@ test_that("a removed fleet is not named by a direct weight call", {
   wide <- data.frame(fishery = 1:2, year = 1, month = 1, ts = 1, `0` = 4.7, `5` = 0.3,
                      check.names = FALSE)
   said <- dm_messages(prep_wf_data(data, wide, wf_switch = "dirichlet_multinomial"))
-  expect_match(said, "Affected: fishery 2 (", fixed = TRUE)
+  expect_match(said, "): fishery 2 (", fixed = TRUE)
   expect_no_match(said, "fishery 1", fixed = TRUE)
 })
 
@@ -810,7 +818,7 @@ test_that("large sample sizes are printed as plain numbers", {
                      `20` = c(0, 0, 0.1), check.names = FALSE)
   data <- list(len_bin_start = 10, len_bin_width = 10, n_len = 2L, n_fishery = 1L)
   said <- dm_messages(prep_lf_data(data, wide, lf_switch = "dirichlet_multinomial"))
-  expect_match(said, "median sample size 100000;", fixed = TRUE)
+  expect_match(said, "fishery 1 (100000, 1 of 3", fixed = TRUE)
 })
 
 test_that("a stored addtocomp above what was added does not hide lost bins", {
@@ -822,4 +830,19 @@ test_that("a stored addtocomp above what was added does not hide lost bins", {
   d <- suppressMessages(prep_lf_data(data, wide, lf_switch = "dirichlet_multinomial"))
   d$lf_addtocomp <- 0.002
   expect_identical(opal:::.opal_dm_rounding(d, "lf")$fishery, 1L)
+})
+
+test_that("the theta call names the fixed fleets only, with their names quoted", {
+  fleet <- c("long \"line\"", "o'ring", "free")
+  cfg <- dm_cfg(list(list(lose6), list(lose6), list(lose6)), fleet = fleet)
+  cfg <- suppressMessages(parameter_values(cfg, "length_comp_theta", target = fleet[1:2],
+                                           estimate = FALSE))
+  said <- dm_messages(opal_setup(cfg))
+  call <- printed_call(said, "cfg <- parameter_values\\(cfg, .*?estimate = TRUE\\)")
+  target <- eval(str2lang(call)[[3]]$target)
+  expect_identical(sort(target), sort(fleet[1:2]))
+  freed <- run_call(call, cfg)
+  theta <- freed$parameters[freed$parameters$parameter == "length_comp_theta", ]
+  expect_true(all(theta$estimate))
+  expect_no_match(dm_messages(opal_setup(freed)), "theta", fixed = TRUE)
 })

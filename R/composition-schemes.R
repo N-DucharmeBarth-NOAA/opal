@@ -405,8 +405,9 @@
 }
 
 # The message `setup_dm_integerization`, one per component; it says only what
-# applies to the fleets it names (#369), and every call it prints runs as
-# printed. `fleets` holds the fleet names of a configuration; NULL for a direct
+# applies to the fleets it names (#369). A printed call runs as printed, except
+# that it stops with an error where a fixed theta is shared with a fleet that
+# the message does not name. `fleets` holds the fleet names of a configuration; NULL for a direct
 # call, which names fleets by number and the ways out by the preparation
 # function's arguments. `capped`: whether a cap on the sample size may be set,
 # one value or one per fleet. `map`: the engine's map of the component's
@@ -421,20 +422,22 @@
   number <- function(x, digits) {
     vapply(x, function(v) format(signif(v, digits), scientific = FALSE), character(1))
   }
+  # What the numbers are is said once, before the list.
   detail <- paste0(
-    "median sample size ", number(d$median_n, 3),
-    ifelse(d$above, paste0("; median share lost to emptied bins ",
-                           number(100 * d$median_lost, 2), "%"), ""),
-    ifelse(d$left_out > 0L, sprintf("; %d of %d samples left out", d$left_out, d$samples), ""))
+    number(d$median_n, 3),
+    ifelse(d$above, paste0(", ", number(100 * d$median_lost, 2), "%"), ""),
+    ifelse(d$left_out > 0L, sprintf(", %d of %d samples left out", d$left_out, d$samples), ""))
+  legend <- paste0("median sample size", if (any(d$above)) ", median share of fish lost")
   if (length(capped) > 1L) capped <- capped[d$fishery]
   argument <- function(x) if (direct) paste0(prefix, "_", x) else x
   # theta, the weight of the samples, where it is or may be fixed.
   theta <- if (direct) {
-    sprintf(", and do not fix log_%s_tau in the map", prefix)
+    sprintf(", and estimate log_%s_tau only for fisheries with samples (NA in the map for the others)",
+            prefix)
   } else if (!is.null(map) && any(is.na(map[d$fishery]))) {
     target <- encodeString(name[is.na(map[d$fishery])], quote = "\"")
     if (length(target) > 1L) target <- paste0("c(", paste(target, collapse = ", "), ")")
-    sprintf(", and estimate theta: parameter_values(cfg, \"%s_comp_theta\", target = %s, estimate = TRUE)",
+    sprintf(", and estimate theta: cfg <- parameter_values(cfg, \"%s_comp_theta\", target = %s, estimate = TRUE)",
             type, target)
   }
   ways <- c(
@@ -443,12 +446,12 @@
            if (any(capped)) paste0(" and no ", if (direct) argument("cap") else "n_cap"), theta),
     if (any(d$above)) paste("combine", type, "bins of the composition data"),
     paste("use", if (direct) paste0(argument("switch"), " = \"multinomial\"") else
-      sprintf("weights(cfg, \"%s_composition\", distribution = \"multinomial\")", type)))
+      sprintf("cfg <- weights(cfg, \"%s_composition\", distribution = \"multinomial\")", type)))
   last <- length(ways)
   .opal_inform("setup_dm_integerization", paste0(
     toupper(prefix), " Dirichlet-multinomial rounding: counts are rounded to whole numbers. ",
     if (any(d$above)) "Where bins that hold fish round to 0, the fitted distribution can be too narrow. ",
     if (any(d$left_out > 0L)) "Samples whose size rounds to 0 are left out of the fit. ",
-    "Affected: ", paste0(name, " (", detail, ")", collapse = ", "), ". Ways out: ",
+    "Affected (", legend, "): ", paste0(name, " (", detail, ")", collapse = ", "), ". Ways out: ",
     paste(ways[-last], collapse = "; "), "; or ", ways[last], "."))
 }
