@@ -225,8 +225,8 @@ The population is an array N[age, p]. Age is always present. The second
 axis, p, is one flat partition axis over the rows of a partition table
 (sex, area, growth morph, natal origin; each optional). It has length one in
 current models. Age classes are measured in model steps, so a quarterly model
-has four age classes per year of life. The age of the first class is to
-become a setting, 0 or one step (default one step, as today; #360), because
+has four age classes per year of life. *(Proposed, #360)* The age of the first
+class becomes a setting, 0 or one step (default one step, as today), because
 annual SS3 models recruit at age 0.
 
 The working state has no time dimension: it is the numbers at age of one
