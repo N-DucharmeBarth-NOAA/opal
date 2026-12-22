@@ -688,3 +688,38 @@ test_that("reference_run() refuses a child that loaded another opal", {
   expect_error(reference_run(function() 1, library = library),
                "The reference child loaded opal 0.2.0 from .+, not 0.2.1 from ")
 })
+
+# From the specification tests of #307, unchanged, with its two helpers.
+spec_opaka_inputs <- function() {
+  x <- opaka_inputs()
+  list(data = x$data, parameters = x$parameters, map = x$map, random = NULL)
+}
+
+spec_random_inputs <- function() {
+  x <- spec_opaka_inputs()
+  x$map$rdev_y <- NULL
+  x$random <- "rdev_y"
+  x
+}
+
+test_that("§4 a record with random effects: fixed par, report at last.par", {
+  inputs <- spec_random_inputs()
+  obj <- reference_objective(inputs)
+  expect_false("rdev_y" %in% names(obj$par))
+  r <- reference_record(obj)
+  expect_identical(r$par_names, names(obj$par))
+  expect_identical(length(r$points$start$values$gradient), length(obj$par))
+  p <- r$points$perturbed
+  obj$fn(p$par)
+  obj$gr(p$par)
+  rep <- obj$report(obj$env$last.par)
+  expect_equal(as.numeric(p$values$spawning_biomass),
+               as.numeric(rep$spawning_biomass_y), tolerance = 1e-8)
+  expect_equal(as.numeric(p$values$recruitment),
+               as.numeric(rep$number_ysa[, 1, 1]), tolerance = 1e-8)
+  expect_equal(as.numeric(p$values$adreport_spawning_biomass),
+               as.numeric(p$values$spawning_biomass), tolerance = 1e-10)
+  # the random effects are at their mode, not at their starting values
+  expect_false(isTRUE(all.equal(obj$env$last.par[names(obj$env$last.par) == "rdev_y"],
+                                rep(0, 75), check.attributes = FALSE)))
+})
