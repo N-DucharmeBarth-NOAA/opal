@@ -966,7 +966,6 @@ match SS3's hybrid F.
 | 0.2.0's seasonal models are imported with dt = 1 and catch pulses at `(s - 1) / n_season` (#308, 2026-12-20); they were left out of the scope of the case-study replication (#320, 2026-12-18) | dt = `1 / n_season` would turn annual ages into seasonal ones |
 | Cubic-spline selectivity leaves stage 1b (#305, 2026-12-20) | Not needed for the engine; section 8.2 places it after April |
 | The composition floor (`lf_addtocomp`) moves from number units to proportion units in stage 1b, as `(p + a) / (1 + n_bin * a)`, under the default preset; stage 1a documents it (#352, 2026-12-18; formula 2026-12-22) | In number units the composition likelihood depends on the units of catch; the change alters the objective, so it comes with v7 |
-| The floor stays on the observed compositions as well as the predicted ones, in the same form (#296, 2026-12-22) | With the same treatment on both sides a perfect prediction gives the best fit, as in Stock Synthesis. On the predictions alone it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00 was estimated as 3.88. It costs a larger tape for the multinomial only, because no bin is then empty |
 | Stage 1b will let users fix or tie poorly informed recruitment deviations at the ends of the series (#362, 2026-12-19) | The data say little about them; the default treatment is open (section 11) |
 | opal will sample the priors, push the draws through the dynamics and compare them with the posterior (#366, 2026-12-19) | Priors are checked before sampling, and it shows what the data informed |
 | A composition sample in a step where its fleet has no catch is compared with the numbers at age times the fleet's selectivity in that step, from stage 1b under the default preset (#296); 0.2.4 warns about such samples and changes no result (2026-12-22) | 0.2.x predicts compositions from the catch at age, which is 0 there, so it compares the sample with a flat composition (69 of 1,114 length samples in `io_yft_data`). Where there is catch the two predictions are the same. The legacy preset keeps the flat one |
@@ -1090,8 +1089,18 @@ match SS3's hybrid F.
   smooth treatments of Kim (2026); softer is easier for NUTS but takes slightly
   less than the known catch near the limit. The MCMC test compares both.
   The legacy preset keeps results unchanged (invariant 4), and a softer cap acts
-  from a harvest rate of about 0.6. In the engine study the penalty was finite but very large (4e6 to 1e24). It decides whether MCMC
-  without bounds can be described as clean.
+  from a harvest rate of about 0.6. In the engine study the penalty was finite
+  but very large (4e6 to 1e24). It decides whether MCMC without bounds can be
+  described as clean.
+
+**Stage 1b specification**
+
+- Does the default preset keep the composition floor on the observed
+  compositions as well as the predicted ones (#296)? With the same treatment on
+  both sides a perfect prediction gives the best fit. On the predictions alone
+  it biases the fit: in a test with 40 bins and a floor of 1e-3, an SD of 4.00
+  was estimated as 3.88. Without it on the data, the multinomial could skip
+  empty bins, for a smaller tape.
 
 **Interface**
 
