@@ -4,12 +4,17 @@
 \alias{get_recruitment_prior}
 \title{Recruitment prior}
 \usage{
-get_recruitment_prior(rdev, sigma_r)
+get_recruitment_prior(rdev, sigma_r, fixed = NULL)
 }
 \arguments{
 \item{rdev}{a \code{vector} of recruitment deviations.}
 
 \item{sigma_r}{recruitment standard deviation.}
+
+\item{fixed}{an optional \code{list} with the \code{index} and
+\code{value} of deviations that the parameter map fixes. It is used only
+when RTMB simulates \code{rdev} as a random effect: the fixed deviations
+keep these values and the others are drawn. It never changes the prior.}
 }
 \value{
 negative log-prior (scalar).

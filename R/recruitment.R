@@ -4,13 +4,39 @@
 #'
 #' @param rdev a \code{vector} of recruitment deviations.
 #' @param sigma_r recruitment standard deviation.
+#' @param fixed an optional \code{list} with the \code{index} and
+#'   \code{value} of deviations that the parameter map fixes. It is used only
+#'   when RTMB simulates \code{rdev} as a random effect: the fixed deviations
+#'   keep these values and the others are drawn. It never changes the prior.
 #' @return negative log-prior (scalar).
 #' @importFrom RTMB dnorm
 #' @export
 #'
-get_recruitment_prior <- function(rdev, sigma_r) {
+get_recruitment_prior <- function(rdev, sigma_r, fixed = NULL) {
   "[<-" <- ADoverload("[<-")
+  if (inherits(rdev, "simref") && length(fixed$index)) {
+    # obj$simulate() only: dnorm() draws every element it is given, so the
+    # fixed ones are filled first and left out. RTMB's density of a drawn
+    # vector is 0, so the simulated prior is 0 as without fixed deviations.
+    free <- setdiff(seq_len(length(rdev)), fixed$index)
+    drawn <- if (length(free)) rdev[free]
+    # do.call(): RTMB's method looks the index up by name, outside this frame.
+    do.call(`[<-`, list(rdev, fixed$index, value = fixed$value))
+    if (!length(free)) return(0)
+    return(-sum(dnorm(x = drawn, mean = 0, sd = sigma_r, log = TRUE)))
+  }
   -sum(dnorm(x = rdev, mean = 0, sd = sigma_r, log = TRUE))
+}
+
+# The random recruitment deviations that the map fixes, by block: index and
+# value. The model function cannot see the map (#356).
+.opal_fixed_deviations <- function(map, parameters, random) {
+  blocks <- intersect(c("rdev_y", "init_rdev_a"), random)
+  fixed <- lapply(stats::setNames(blocks, blocks), function(name) {
+    index <- which(is.na(map[[name]]))
+    list(index = index, value = as.numeric(parameters[[name]])[index])
+  })
+  fixed[vapply(fixed, function(x) length(x$index) > 0L, logical(1))]
 }
 
 #' Calculate recruitment

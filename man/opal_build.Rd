@@ -48,6 +48,17 @@ estimated parameters, or whose names (\code{lower} or \code{upper}) are in anoth
 order, is an error of class \code{opal_bounds_layout}, raised when the object is
 built.
 }
+\section{Simulation}{
+
+\code{opal_rtmb(x)$simulate()} simulates the observations. Recruitment and
+initial deviations that are random effects are drawn from their prior first,
+and the observations use the drawn values; deviations fixed by the map keep
+their values. Random deviations that share a map level are drawn
+separately, not as one value. Fixed-effect deviations are not drawn.
+A model built directly with \code{RTMB::MakeADFun()} does not know which
+deviations the map fixes, so its \code{simulate()} redraws those too.
+}
+
 \examples{
 inputs <- opaka_quickstart_inputs()
 assessment <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))

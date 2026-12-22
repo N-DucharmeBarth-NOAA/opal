@@ -478,6 +478,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   get_lambdas(x$data)
   if (length(x$data$priors)) .opal_validate_priors(parameters, x$data$priors)
   data <- .opal_runtime_data(x$data, x$map, parameters)
+  data$fixed_deviations <- .opal_fixed_deviations(x$map, parameters, x$random)
   object <- do.call(RTMB::MakeADFun, c(list(
     func = cmb(opal_model, data), parameters = parameters, map = x$map,
     random = x$random, silent = silent), x$makeadfun_args))
@@ -966,6 +967,14 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #' @rdname opal_build
 #' @param fresh Build an isolated objective instead of accessing the cache
 #'   (which keeps a bounded number of runtimes; see [opal_clear_cache()]).
+#' @section Simulation:
+#' `opal_rtmb(x)$simulate()` simulates the observations. Recruitment and
+#' initial deviations that are random effects are drawn from their prior first,
+#' and the observations use the drawn values; deviations fixed by the map keep
+#' their values. Random deviations that share a map level are drawn
+#' separately, not as one value. Fixed-effect deviations are not drawn.
+#' A model built directly with `RTMB::MakeADFun()` does not know which
+#' deviations the map fixes, so its `simulate()` redraws those too.
 #' @export
 opal_rtmb <- function(x, fresh = FALSE) {
   validate_opal_obj(x)
