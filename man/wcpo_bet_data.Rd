@@ -21,7 +21,7 @@ and Bayesian prior specifications prepared for RTMB (R Template Model Builder)
 stock assessment modeling of western central Pacific bigeye tuna.
 }
 \details{
-\subsection{Data structure (26 list elements)}{
+\subsection{Data structure (25 list elements)}{
 
 \strong{Age and time dimensions:}
 \describe{
@@ -53,19 +53,18 @@ Dimensions follow (year, season, fishery). Units follow catch_units_f.}
 
 \strong{CPUE data:}
 \describe{
-\item{cpue_switch}{Indicator for CPUE inclusion (1 = included, typically for fishery 15).}
-\item{n_index}{Number of distinct CPUE/survey indices (integer).}
-\item{cpue_data}{Tibble with 268 rows and 9 columns containing standardized CPUE observations:
+\item{cpue_switch}{Indicator for CPUE inclusion (1 = included).}
+\item{cpue_data}{Tibble with 268 rows and 8 columns containing the
+standardized CPUE observations of one index:
 \itemize{
-\item{year}: Calendar year (1952-2018)
-\item{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
-\item{ts}: Sequential timestep (1-268)
-\item{fishery}: Fleet identifier (usually 15 for survey fleet)
-\item{index}: Integer index identifier (1, 2, ..., n_index)
-\item{metric}: Data type ("cpue")
-\item{units}: Unit code (typically 2 for fishery 15)
-\item{value}: Normalized CPUE observations
-\item{se}: Log-space standard error of CPUE observations
+\item \code{year}: Calendar year (1952-2018)
+\item \code{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
+\item \code{ts}: Sequential timestep (1-268)
+\item \code{fishery}: Fleet identifier (15 in every row)
+\item \code{metric}: Data type ("cpue")
+\item \code{units}: Unit code (2 in every row)
+\item \code{value}: Normalized CPUE observations
+\item \code{se}: Log-space standard error of CPUE observations
 }
 }
 }
@@ -81,10 +80,10 @@ probabilities by length bin.}
 mortality rates.}
 }
 
-\strong{Age bounds:}
+\strong{Growth reference ages:}
 \describe{
-\item{A1}{Minimum age for credibility interval (1).}
-\item{A2}{Maximum age for credibility interval (40).}
+\item{A1}{Age of the length \code{exp(log_L1)} (1).}
+\item{A2}{Age of the length \code{exp(log_L2)} (40).}
 }
 
 \strong{Selectivity:}
@@ -100,30 +99,25 @@ instead (see \code{\link[=get_selectivity]{get_selectivity()}}).}
 \describe{
 \item{priors}{List of 8 Bayesian prior specifications, each containing:
 \itemize{
-\item{type}: Prior distribution type ("normal", etc.)
-\item{par1}: First parameter (mean or location)
-\item{par2}: Second parameter (std dev or scale)
-\item{index}: Parameter index in the model
+\item \code{type}: Prior distribution type ("normal", etc.)
+\item \code{par1}: First parameter (mean or location)
+\item \code{par2}: Second parameter (std dev or scale)
+\item \code{index}: Parameter index in the model
 }
 Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k, log_CV1, log_CV2.
 }
-}
-
-\strong{Length composition data:}
-\describe{
-\item{lf_minbin}{Integer vector (n_fishery). Per-fishery minimum bin index
-for lower-tail aggregation. Bins from 1 to \code{lf_minbin[f]} are summed
-into bin \code{lf_minbin[f]}. Default is 1 (no aggregation).}
-\item{lf_maxbin}{Integer vector (n_fishery). Per-fishery maximum bin index
-for upper-tail aggregation. Bins from \code{lf_maxbin[f]} to n_len are summed
-into bin \code{lf_maxbin[f]}. Default is n_len (no aggregation).}
 }
 }
 }
 \note{
 These are the raw MFCL inputs. \code{catch_obs_ysf} holds MFCL's missing-catch
 code \code{-1} for fleet 12 in step 265 (2018 Q1); the engine fishes it as zero.
-\link{opal_baseline_data} has it set to 0.
+\link{opal_baseline_data} has it set to 0. The list has no compositions: add them
+from \link{wcpo_bet_lf} and \link{wcpo_bet_wf} with \code{\link[=prep_lf_data]{prep_lf_data()}} and
+\code{\link[=prep_wf_data]{prep_wf_data()}}, after setting the weight bins (\code{wt_bin_start = 1},
+\code{wt_bin_width = 1}, \code{n_wt = 200}). With \link{wcpo_bet_parameters} the objective
+is not finite at the bundled \code{log_B0}; \code{\link[=get_data]{get_data()}} shows how to build the
+model. For a fitted example use \link{opal_baseline_data}.
 }
 \examples{
 \dontrun{

@@ -33,14 +33,15 @@ for (model in c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft")) {
     expect_identical(setup$inputs$data, src$data)
     expect_identical(setup$inputs$parameters, src$parameters)
     expect_identical(setup$inputs$map, src$map)
-    # wcpo_bet's bundled data list is not a runnable model as given (no
-    # len_lower; get_data() inputs), so its identity is the check above.
-    skip_if(is.null(src$data$len_lower) && model == "wcpo_bet")
-    via_setup <- suppressWarnings(opal_rtmb(opal_obj(setup)))
-    direct <- suppressWarnings(opal_rtmb(opal_obj(src$data, src$parameters, src$map)))
-    expect_identical(via_setup$par, direct$par)
-    expect_identical(via_setup$fn(direct$par), direct$fn(direct$par))
-    expect_identical(via_setup$gr(direct$par), direct$gr(direct$par))
+    # wcpo_bet's bundled start is not feasible (raw inputs, see get_data()), so
+    # its identity is the check above; test-length-grid.R builds a short one.
+    if (model != "wcpo_bet") {
+      via_setup <- suppressWarnings(opal_rtmb(opal_obj(setup)))
+      direct <- suppressWarnings(opal_rtmb(opal_obj(src$data, src$parameters, src$map)))
+      expect_identical(via_setup$par, direct$par)
+      expect_identical(via_setup$fn(direct$par), direct$fn(direct$par))
+      expect_identical(via_setup$gr(direct$par), direct$gr(direct$par))
+    }
   })
 }
 

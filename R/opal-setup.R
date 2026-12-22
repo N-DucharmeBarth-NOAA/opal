@@ -847,7 +847,7 @@ print.opal_setup <- function(x, ...) {
 
 # Biology the engine needs (section 5.5; #246 writes it with
 # opal_config(biology = biology())): versions of growth, its variability,
-# M, maturity and length-weight, and the setting n_age.
+# M, maturity and length-weight, the setting n_age and the length grid.
 .opal_setup_biology_quantities <- c("growth", "growth_variability", "natural_mortality",
                                     "maturity", "fecundity", "length_weight")
 
@@ -871,6 +871,19 @@ print.opal_setup <- function(x, ...) {
     issue("setup_setting", paste0(
       "Setting 'n_age' is missing; biology() writes it (opal_config(biology = )), or add a ",
       "settings row; see the settings table in dev/CONFIG-SPEC.md."))
+  }
+  # Every model needs the length grid, also one without length compositions or
+  # selectivity at length (#357). With selectivity at length, its checks report
+  # the missing grid (setup_selectivity_no_grid).
+  at_length <- cfg$versions$quantity == "selectivity_length" &
+    cfg$versions$form %in% names(.opal_selectivity_slots)
+  if (is.null(.opal_setting(cfg, "length_bin_count")) && !any(at_length)) {
+    issue("setup_setting", paste0(
+      "Settings 'length_bin_start', 'length_bin_width' and 'length_bin_count' are missing: ",
+      "every model needs length bins, also one without length compositions. Give them with ",
+      "opal_config(length_bins = c(start = , width = , count = )), or let ",
+      "opal_config(biology = biology(...)) take them from growth; see the settings table in ",
+      "dev/CONFIG-SPEC.md."))
   }
 }
 

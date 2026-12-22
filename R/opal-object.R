@@ -356,6 +356,10 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' `parameters$log_cpue_q` must have one value per index (the count is
 #' `data$n_index`, or the largest CPUE index when that is higher), or a single
 #' value for all; any other length is an error of class `opal_obj_index_q_length`.
+#' A data list without `len_lower`, `len_upper` or `len_mid` gets them from
+#' `len_bin_start`, `len_bin_width` and `n_len`, or `len_mid` from the two edge
+#' vectors. A list that lacks an edge vector and does not define the grid is an
+#' error of class `opal_data_length_grid`.
 #' Observed catch that is NA, NaN or infinite is an error of class
 #' `opal_data_catch_invalid`. A `bounds` that does not match the estimated
 #' parameters (its length, or the order of its names) is an error of class
@@ -442,6 +446,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   .opal_validate_index_q_length(data, parameters)
   .validate_growth_values(data, parameters)
+  data <- .opal_fill_length_grid(data)
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
     data = data, parameters = parameters, map = map, random = random,
@@ -959,6 +964,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' transient; save the assessment with [opal_save()], not the RTMB object.
 #' `opal_build()` checks an object's start once per session.
 #'
+#' A stored, unbuilt object whose data have no length grid gets it when it is
+#' built, or is an error of class `opal_data_length_grid`, as in [opal_obj()].
+#'
 #' `opal_build()` also rejects observed catch that is NA, NaN or infinite (a
 #' stored object from an earlier version can hold `-Inf`, which the model
 #' treats as no catch for the whole fleet) with an error of class
@@ -1001,6 +1009,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
+  x$data <- .opal_fill_length_grid(x$data)  # a stored, unbuilt object (#357)
   resized <- FALSE
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {

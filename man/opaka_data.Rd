@@ -5,7 +5,7 @@
 \alias{opaka_data}
 \title{'Opakapaka Stock Assessment Data}
 \format{
-A list with 22 named elements combining dimensions, biological
+A named list combining dimensions, biological
 parameters, observed data (catch and CPUE), and Bayesian priors for RTMB
 model initialization.
 }
@@ -24,7 +24,7 @@ stock assessment modeling. Extracted from a Stock Synthesis 3 (SS3) model
 and converted to opal data conventions.
 }
 \details{
-\subsection{Data structure (22 list elements)}{
+\subsection{Data structure}{
 
 \strong{Age and time dimensions:}
 \describe{
@@ -59,18 +59,19 @@ All fisheries use units = 1 (biomass).}
 \strong{CPUE data:}
 \describe{
 \item{cpue_switch}{Indicator for CPUE inclusion (1 = included).}
-\item{cpue_data}{Data.table with 82 rows and 8 columns containing CPUE
+\item{n_index}{Number of CPUE indices (2).}
+\item{cpue_data}{Tibble with 82 rows and 9 columns containing CPUE
 observations from two fleets:
 \itemize{
-\item{year}: Calendar year (1949-2023)
-\item{month}: Observation month (7 for Comm fleet, 1 for ResFish)
-\item{ts}: Sequential timestep (1-75)
-\item{fishery}: Fleet identifier (1 = Comm, 3 = ResFish)
-\item{index}: Integer index identifier (1 for Comm, 2 for ResFish)
-\item{metric}: Data type ("cpue")
-\item{units}: Unit code (1 for biomass)
-\item{value}: CPUE observations
-\item{se}: Log-space standard error (0.2 for Comm, 0.15 for ResFish)
+\item \code{year}: Calendar year (1949-2023)
+\item \code{month}: Observation month (7 for Comm fleet, 1 for ResFish)
+\item \code{ts}: Sequential timestep (1-75)
+\item \code{fishery}: Fleet identifier (1 = Comm, 3 = ResFish)
+\item \code{index}: Integer index identifier (1 for Comm, 2 for ResFish)
+\item \code{metric}: Data type ("cpue")
+\item \code{units}: Unit code (1 for biomass)
+\item \code{value}: CPUE observations
+\item \code{se}: Log-space standard error (0.0001 in every row)
 }
 Comm fleet (fleet 1) covers 1949-2023 (75 obs). ResFish survey (fleet 3)
 covers 2017-2023 (7 obs).
@@ -109,10 +110,11 @@ are evaluated on length; the optional \code{sel_basis_f} data element
 \describe{
 \item{priors}{List of 8 Bayesian prior specifications, each containing:
 \itemize{
-\item{type}: Prior distribution type ("none" = uninformative)
-\item{par1}: First parameter (NA when type = "none")
-\item{par2}: Second parameter (NA when type = "none")
-\item{index}: Parameter index in the model
+\item \code{type}: Prior distribution type ("normal" for all)
+\item \code{par1}: First parameter (the mean, 0 for all)
+\item \code{par2}: Second parameter (the standard deviation, 0.2 for all)
+\item \code{index}: Position in this list of priors, not in
+\link{opaka_parameters}
 }
 Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k,
 log_CV1, log_CV2.
@@ -142,6 +144,14 @@ The conversion is exact to machine precision (~1e-14). The VB growth
 coefficient k is unchanged between parameterizations.
 }
 }
+\note{
+These are raw inputs: \code{\link[=opal_obj]{opal_obj()}} does not build them as they are.
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} makes the model's data list from them: it sets the
+ages to 0-43 (\code{age_a}, \code{min_age}, and \code{A1} and \code{A2} with them), adds the sex
+ratio, the length compositions of \link{opaka_lf} and the recruitment bias
+adjustment, and replaces \code{priors}, whose indices do not match the
+parameter list.
+}
 \examples{
 \dontrun{
   data(opaka_data)
@@ -159,7 +169,8 @@ coefficient k is unchanged between parameterizations.
 
 }
 \seealso{
-\link{opaka_parameters} for starting parameter values,
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} for the model inputs made from these
+data, \link{opaka_parameters} for the parameter values,
 \link{opaka_lf} for length frequency composition data.
 }
 \keyword{datasets}

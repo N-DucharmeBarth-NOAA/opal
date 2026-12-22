@@ -143,27 +143,26 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       "opal_from_legacy(): models with n_season > 1 (seasons within a step) are not imported: ",
       "seasons within a step are out of scope for stage 1a."))
   }
-  length_bins <- c(start = data$len_bin_start, width = data$len_bin_width,
-                   count = data$n_len)
   # Selectivity is written in natural units on the settings' uniform grid
-  # (CONFIG-SPEC 5.12a): a list whose own len_mid is another grid would be
-  # converted on the wrong lengths.
-  if (!is.null(data$len_mid)) {
-    if (anyNA(length_bins) || length(length_bins) != 3L) {
-      .opal_abort("legacy_not_imported", paste0(
-        "opal_from_legacy(): `len_mid` is given without `len_bin_start`, `len_bin_width` and `n_len`; ",
-        "selectivity is written in natural units on the uniform grid they define."))
-    }
-    uniform <- length_bins[["start"]] + (seq_len(length_bins[["count"]]) - 0.5) *
-      length_bins[["width"]]
-    if (length(data$len_mid) != length(uniform) ||
-        !isTRUE(all.equal(as.numeric(data$len_mid), uniform, tolerance = 1e-8))) {
-      .opal_abort("legacy_not_imported", paste0(
-        "opal_from_legacy(): `len_mid` is not the uniform grid of `len_bin_start`, ",
-        "`len_bin_width` and `n_len`; selectivity is written in natural units on that grid, ",
-        "so a model with other length bins is not imported in this version."))
-    }
+  # (CONFIG-SPEC 5.12a), and the engine runs on the grid's vectors: a list that
+  # does not define the uniform grid, or whose vectors are another one, would be
+  # converted on the wrong lengths. Vectors the list lacks are filled from the
+  # uniform grid when the model is built (R/length-grid.R).
+  usable <- .opal_length_grid_fields(data)
+  if (!all(usable)) {
+    bad <- names(usable)[!usable]
+    .opal_abort("legacy_not_imported", sprintf(
+      "opal_from_legacy(): %s %s missing or not valid; the import needs the model's length bins, given by `len_bin_start`, `len_bin_width` (positive) and `n_len` (a whole number).",
+      .opal_enumerate(paste0("`", bad, "`")), if (length(bad) == 1L) "is" else "are"))
   }
+  off <- .opal_length_grid_off(data)
+  if (length(off)) {
+    .opal_abort("legacy_not_imported", sprintf(
+      "opal_from_legacy(): %s %s not the uniform grid of `len_bin_start`, `len_bin_width` and `n_len`; selectivity is written in natural units on that grid, so a model with other length bins is not imported in this version.",
+      .opal_enumerate(paste0("`", off, "`")), if (length(off) == 1L) "is" else "are"))
+  }
+  length_bins <- c(start = unname(data$len_bin_start), width = unname(data$len_bin_width),
+                   count = unname(data$n_len))
   cal <- .opal_legacy_calendar(calendar, data$n_year)
   dt <- cal$dt[1]
   ctx <- .opal_legacy_context(data, parameters, cal)
@@ -1540,13 +1539,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     data$n_wt <- s("weight_bin_count")
   }
   if (compositions) data <- .opal_adapter_compositions(data, cfg, ctx)
-  if (is.null(data$len_lower)) {
-    lower <- data$len_bin_start + (seq_len(data$n_len) - 1) * data$len_bin_width
-    data$len_lower <- lower
-    data$len_upper <- lower + data$len_bin_width
-    data$len_mid <- lower + data$len_bin_width / 2
-  }
-  data
+  # opal_setup()'s checks report a missing length grid first.
+  .opal_fill_length_grid(data)
 }
 
 # cpue_data rows: one per index row, ordered by 0.2.0 index and then time.

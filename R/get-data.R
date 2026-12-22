@@ -20,12 +20,49 @@
 #' (for example \code{!names(opal_baseline_bounds$lower) \%in\% random}), or let
 #' \code{model = "baseline"} set them.
 #'
+#' \code{"wcpo_bet"} is the raw MFCL inputs from which the baseline model was
+#' made, not a fitted or tuned model. Its data list has catch and CPUE but no
+#' compositions: add them from \code{\link{wcpo_bet_lf}} and
+#' \code{\link{wcpo_bet_wf}} with \code{\link{prep_lf_data}} and
+#' \code{\link{prep_wf_data}}, which also needs the weight bins
+#' (\code{wt_bin_start = 1}, \code{wt_bin_width = 1}, \code{n_wt = 200}). The
+#' objective is not finite at the bundled \code{log_B0} of 12, because the
+#' catches exceed the biomass: set a larger start, for example 15, before
+#' \code{\link{opal_build}} or \code{\link{opal_fit}} (see Examples). For a
+#' fitted example use \code{"opal_baseline"}.
+#'
+#' \code{"opakapaka"} is raw inputs too: its lists cannot be built as they are.
+#' \code{\link{opaka_quickstart_inputs}} makes the data, parameters and map of
+#' the quickstart assessment from them.
+#'
 #' @param include_parameters Logical; if \code{TRUE}, return a list with both
 #'   \code{data} and matching initial \code{parameters}.
 #'
-#' @return A data list ready for \code{\link{opal_model}}, or a list with
-#'   elements \code{data} and \code{parameters} when
-#'   \code{include_parameters = TRUE}.
+#' @return A data list, or a list with elements \code{data} and
+#'   \code{parameters} when \code{include_parameters = TRUE}. The
+#'   data list of \code{"opal_baseline"} is ready for \code{\link{opal_obj}};
+#'   those of \code{"opakapaka"} and \code{"wcpo_bet"} are raw inputs (see
+#'   Details).
+#' @examplesIf requireNamespace("tidyr", quietly = TRUE)
+#' # The raw WCPO bigeye inputs: add the compositions and raise the B0 start.
+#' bet <- get_data("wcpo_bet", include_parameters = TRUE)
+#' wide <- function(x) {
+#'   x <- tidyr::pivot_wider(x, id_cols = c("fishery", "year", "month", "ts"),
+#'                           names_from = "bin", values_from = "value",
+#'                           values_fill = 0)
+#'   x[order(x$fishery, x$ts), ]
+#' }
+#' data <- prep_lf_data(bet$data, wide(wcpo_bet_lf), lf_keep_fisheries = 8:14)
+#' data$wt_bin_start <- 1  # 1 kg weight bins, not part of the raw inputs
+#' data$wt_bin_width <- 1
+#' data$n_wt <- 200L
+#' data <- prep_wf_data(data, wide(wcpo_bet_wf),
+#'                      wf_keep_fisheries = c(1:4, 6, 7, 15))
+#' bet$parameters$log_B0 <- 15
+#' x <- opal_obj(data, bet$parameters)
+#' \donttest{
+#' x <- opal_build(x)
+#' }
 #' @export
 get_data <- function(model = c("opal_baseline", "opakapaka", "wcpo_bet"),
                      include_parameters = FALSE) {

@@ -95,7 +95,8 @@ effects are different diagnostic targets.
 Within a stream, input order defines observation order, followed by ascending
 composition bin. The final bin is constrained and has no residual. Removed
 fisheries, zero sample sizes, exhausted counts, and any numerical failures remain
-in `opal_derived(x, "osa")$residuals` with an explicit `reason`. Failed residuals
+in `opal_derived(x, "osa")$residuals` with `include = FALSE` and an explicit
+`reason`; filter on `include` for the rows that have a residual. Failed residuals
 are reported in the summary; they must not be mistaken for a successful check.
 Catch is conditioned on, rather than modelled with an observation likelihood, so
 its reconstruction differences are not OSA residuals. Recruitment priors are also

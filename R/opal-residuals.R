@@ -180,7 +180,14 @@
 #' @param conf Confidence level for approximate chi-squared SDNR intervals.
 #' @param name Name under `x$derived` for the diagnostics.
 #' @return An updated object. [opal_derived()] returns its residual table,
-#'   dataset summaries, and calculation settings.
+#'   dataset summaries, and calculation settings. In the residual table,
+#'   `include` is `TRUE` where the row (an index observation or one
+#'   composition bin) has a residual, which is then finite, and `reason` is
+#'   empty there; elsewhere `include` is `FALSE`, `residual` is `NA` and
+#'   `reason` says why. Filter on `include` to count or plot residuals; use
+#'   `reason` to tell the exclusions apart. OSA results stored before opal
+#'   0.2.4 keep the old `include`, which was also `TRUE` for some rows without a
+#'   residual, until `opal_osa()` is run again.
 #' @details For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 #'   residuals use exact sequential binomial, beta, or beta-binomial CDFs for
 #'   multinomial, Dirichlet, or Dirichlet-multinomial observations. Parameters
@@ -196,9 +203,14 @@
 #'   final composition bin is constrained and omitted from residual
 #'   calculations. Removed
 #'   fisheries, zero lambdas, zero sample sizes, exhausted counts, and numerical failures
-#'   remain in the table with explicit exclusion reasons. For fixed-effect
-#'   fits, multinomial counts are rounded to the nearest integer using
-#'   `floor(count + 0.5)` for the sequential binomial PIT. A message is emitted
+#'   remain in the table with `include = FALSE` and the `reason`: `"lambda = 0"`,
+#'   `"excluded by likelihood"` (a removed fishery or a zero sample size),
+#'   `"exhausted counts"` (no counts left in this and the higher bins),
+#'   `"constrained final bin"` or `"non-finite residual"` (a numerical
+#'   failure). The summary counts them all in `excluded`, and the numerical
+#'   failures also in `failures`. For fixed-effect fits, multinomial counts are
+#'   rounded to the nearest integer using `floor(count + 0.5)` for the
+#'   sequential binomial PIT. A message is emitted
 #'   once per call if fractional counts in an included LF or WF row are rounded.
 #'   This diagnostic approximation does not change the fitted likelihood.
 #'   The latent RTMB OSA path does not round observations. No new pseudocounts
@@ -274,15 +286,15 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
       residual <- rep(NA_real_, nrow(cpue))
       residual[include] <- conditional
     }
-    residual[!include] <- NA_real_
     reason <- ifelse(!include, "lambda = 0",
       ifelse(is.finite(residual), "", "non-finite residual"))
+    residual[reason != ""] <- NA_real_
     pieces[[1L]] <- data.frame(dataset = paste("CPUE", idx), type = "cpue", family = "lognormal",
       fishery = cpue$fishery, row = seq_len(nrow(cpue)), bin = NA_integer_,
       bin_lower = NA_real_, bin_upper = NA_real_,
       year = d$first_yr + (cpue$ts - 1L) %/% d$n_season,
       observation_index = seq_len(nrow(cpue)), observed = cpue$value, predicted = r$cpue_pred,
-      residual = residual, include = include, reason = reason, source = source)
+      residual = residual, include = reason == "", reason = reason, source = source)
   }
   for (type in c("lf", "wf")) {
     rows <- .opal_composition_rows(d, p, r, type)
@@ -332,6 +344,8 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     }
     df$reason[df$reason == "" & !is.finite(df$residual)] <- "non-finite residual"
     df$residual[df$reason != ""] <- NA_real_
+    # Per bin: a fitted row's final or exhausted bins have no residual (#349).
+    df$include <- df$reason == ""
     pieces[[length(pieces) + 1L]] <- df
   }
   if (!length(pieces)) stop("No active observation likelihoods were found.", call. = FALSE)
