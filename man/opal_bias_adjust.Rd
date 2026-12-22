@@ -47,7 +47,10 @@ adjustment of 1 such a fit tends to overstate unfished biomass.
 both, a deviation that is fixed or at a bound gets 0, and estimated initial
 deviations get their own \code{1 - SE^2 / sigma_R^2} in \code{data$init_bias_adj_a}.
 Parameters, map, bounds and optimiser control are unchanged. The refit is
-not phased.
+not phased. It takes up to 5 Newton steps after the optimiser
+(\code{newton_steps = 5}), without which the gradient can stay just above the
+tolerance, and it is judged by the gradient tolerance of the check of \code{fit};
+give \code{newton_steps} or \code{check_args} in \code{...} to change either.
 
 The standard errors behind an adjustment are those of the fit before, so the
 adjustment is found by iteration. After each refit, \code{max_change} is the
@@ -56,16 +59,19 @@ and those it used, over steps and, where adjusted, initial ages. The loop
 stops when it is at most \code{tolerance}, when \code{max_refits} is reached, or when
 the refit has no valid standard errors (not converged, or a Hessian that is
 not positive definite; \code{max_change} is then \code{NA}). Stopping short of the
-tolerance with \code{max_refits} above 1 gives a message, not an error.
-\code{max_refits = 1} is the single refit. And \code{form = "ramp"} replaces \code{b_y} by
-a curve (\code{rmse} measures the lack of fit).
+tolerance with \code{max_refits} above 1, or a \code{max_change} of \code{NA}, gives a
+message, not an error. \code{max_refits = 1} is the single refit. A deviation that
+reaches its bound gets 0, and may leave the bound with that value: the
+adjustment then alternates and does not settle. \code{form = "ramp"} replaces
+\code{b_y} by a curve (\code{rmse} measures the lack of fit).
 
 Measured effects on unfished biomass \code{B0}, starting from an adjustment of
 \enumerate{
 \item A single refit against the settled solution: -0.06\% on opakapaka (with
 \code{max_change} 0.06) and -0.02\% on a penalised Indian Ocean yellowfin model
 (\code{max_change} 0.02); on those, three refits reach \code{tolerance = 1e-3}.
-\code{"ramp"} against \code{"values"}, both settled: -0.09\% and -0.17\%.
+\code{"ramp"} against \code{"values"}, both settled: -0.09\% and -0.17\%. These fits
+used \code{newton_steps = 5}, the refits' default.
 }
 }
 \examples{

@@ -37,11 +37,19 @@ deviation that is itself at a bound has no usable standard error: it gets
 converged: the largest gradient of the parameters not held at a bound must
 be within \code{\link[=opal_check]{opal_check()}}'s tolerance.
 
+The formula takes the prior of the deviations to be \code{N(0, sigma_R^2)}. A fit
+with \code{data$lambdas$rec} (with estimated \code{rdev_y}) or \code{data$lambdas$init_rec}
+(with estimated \code{init_rdev_a}) other than 1, or with a prior on such a block
+in \code{data$priors}, is refused.
+
 \code{sigma_R} is the fit's value. A penalised fit estimates \code{sigma_R} poorly,
 so fix it where you can. A deviation the map fixes has no standard error and
 gets 0. Where the map gives several steps one shared deviation, each gets
 the shared standard error; the formula is then not exact, because the
-recruitment prior counts every copy.
+recruitment prior counts every copy. On opakapaka with the steps sharing
+deviations in pairs, \code{B0} from \code{\link[=opal_bias_adjust]{opal_bias_adjust()}} is 1.8\% above the value
+with the adjustment \verb{(1 - 2 s)(1 - s)}, \code{s = SE^2 / sigma_R^2}, which allows
+for the two copies.
 
 The ramp rises linearly from 0 at the first breakpoint to \code{max_bias_adj} at
 the second, stays there to the third and falls to 0 at the fourth

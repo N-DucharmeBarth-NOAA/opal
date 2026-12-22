@@ -95,20 +95,52 @@
     .opal_abort("bias_adjust_no_deviations", sprintf(
       "%s(): the fit estimates no recruitment or initial deviation, so there is nothing to adjust.", fn))
   }
+  .opal_bias_check_prior(x, fn, estimated)
   estimated
 }
 
-# The point the standard errors come from: the gradient and which parameters
-# are at a bound, by opal_check()'s rules and tolerance.
-.opal_bias_point <- function(x) {
-  object <- opal_rtmb(x, fresh = TRUE)
-  par <- x$fit$opt$par
-  gradient <- as.vector(object$gr(par))
+# b = 1 - SE^2 / sigma_R^2 takes the prior of an estimated deviation to be
+# N(0, sigma_R^2): a recruitment lambda other than 1, or a prior on the block,
+# changes it.
+.opal_bias_check_prior <- function(x, fn, estimated) {
+  lambdas <- get_lambdas(x$data)
+  lambda_names <- c(recruitment = "rec", initial = "init_rec")
+  prior_blocks <- names(x$parameters)[vapply(x$data$priors, function(p) p$index, numeric(1))]
+  found <- character()
+  for (key in names(.opal_bias_blocks)) {
+    if (!any(estimated[[key]])) next
+    parameter <- .opal_bias_blocks[[key]]$parameter
+    lambda <- lambdas[[lambda_names[[key]]]]
+    if (lambda != 1) {
+      found <- c(found, sprintf("`data$lambdas$%s` is %s", lambda_names[[key]], format(lambda)))
+    }
+    if (parameter %in% prior_blocks) {
+      found <- c(found, sprintf("`data$priors` has a prior on `%s`", parameter))
+    }
+  }
+  if (length(found)) {
+    .opal_abort("bias_adjust_prior", sprintf(
+      "%s(): %s. The formula b = 1 - SE^2 / sigma_R^2 takes the prior of the deviations to be N(0, sigma_R^2), so it would give the wrong adjustment. Use a lambda of 1 and no prior on the deviations.",
+      fn, paste(found, collapse = " and ")))
+  }
+  invisible(NULL)
+}
+
+# The gradient tolerance of the fit's current check, else opal_check()'s default.
+.opal_bias_gradient_tolerance <- function(x) {
   record <- x$validation$fit
   tolerance <- if (!is.null(record) && .opal_validation_current(x, "fit")) {
     record$settings$gradient_tolerance
   }
-  tolerance <- tolerance %||% formals(opal_check)$gradient_tolerance
+  tolerance %||% formals(opal_check)$gradient_tolerance
+}
+
+# The point the standard errors come from: the gradient and which parameters
+# are at a bound, by opal_check()'s rules and tolerance.
+.opal_bias_point <- function(x, tolerance = .opal_bias_gradient_tolerance(x)) {
+  object <- opal_rtmb(x, fresh = TRUE)
+  par <- x$fit$opt$par
+  gradient <- as.vector(object$gr(par))
   held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
   list(object = object, par = par, held = held,
        active = .opal_kkt_active(held, gradient, tolerance), tolerance = tolerance,
@@ -168,10 +200,11 @@
 # has not converged, or whose Hessian is not positive definite, has no valid
 # SEs: an error when `strict`, else NULL.
 .opal_bias_compute <- function(x, fn, estimated = .opal_bias_check_fit(x, fn),
-                               strict = TRUE) {
+                               strict = TRUE,
+                               gradient_tolerance = .opal_bias_gradient_tolerance(x)) {
   # The fit is checked before it is evaluated.
   force(estimated)
-  point <- .opal_bias_point(x)
+  point <- .opal_bias_point(x, gradient_tolerance)
   if (!isTRUE(point$max_gradient_kkt <= point$tolerance)) {
     if (!strict) return(NULL)
     .opal_abort("bias_adjust_not_converged", sprintf(
@@ -232,21 +265,37 @@
   .opal_obj_seal(x)
 }
 
+# The opal_fit() arguments of the refits: `...`, with Newton steps unless it
+# gives them (without, nlminb() tends to stop just above the gradient
+# tolerance), and the first fit's gradient tolerance unless `check_args` gives
+# one. A model with a `random` entry cannot take Newton steps.
+.opal_bias_refit_args <- function(fit, ...) {
+  args <- list(...)
+  if (!"newton_steps" %in% names(args) && !length(fit$random)) args$newton_steps <- 5L
+  check_args <- as.list(args[["check_args"]])
+  check_args$gradient_tolerance <- check_args[["gradient_tolerance"]] %||%
+    .opal_bias_gradient_tolerance(fit)
+  args$check_args <- check_args
+  args
+}
+
 # Refits until the largest change the next refit would make is at most
 # `tolerance`, at most `max_refits` times.
 .opal_bias_iterate <- function(fit, form, fn, max_refits, tolerance, ...) {
   estimated <- .opal_bias_check_fit(fit, fn)
   mt <- .opal_bias_compute(fit, fn, estimated)
   vectors <- .opal_bias_vectors(mt, fit$data, estimated, form)
+  args <- .opal_bias_refit_args(fit, ...)
   x <- fit
   n_refits <- 0L
   repeat {
     used <- vectors
     applied <- mt
-    x <- .opal_bias_refit(x, used, ...)
+    x <- do.call(.opal_bias_refit, c(list(x, used), args))
     n_refits <- n_refits + 1L
     # How far from a fixed point: the values the same form takes from the refit.
-    mt <- .opal_bias_compute(x, fn, estimated, strict = FALSE)
+    mt <- .opal_bias_compute(x, fn, estimated, strict = FALSE,
+                             gradient_tolerance = args$check_args$gradient_tolerance)
     max_change <- NA_real_
     if (!is.null(mt)) {
       vectors <- .opal_bias_vectors(mt, x$data, estimated, form)
@@ -278,11 +327,19 @@
 #' converged: the largest gradient of the parameters not held at a bound must
 #' be within [opal_check()]'s tolerance.
 #'
+#' The formula takes the prior of the deviations to be `N(0, sigma_R^2)`. A fit
+#' with `data$lambdas$rec` (with estimated `rdev_y`) or `data$lambdas$init_rec`
+#' (with estimated `init_rdev_a`) other than 1, or with a prior on such a block
+#' in `data$priors`, is refused.
+#'
 #' `sigma_R` is the fit's value. A penalised fit estimates `sigma_R` poorly,
 #' so fix it where you can. A deviation the map fixes has no standard error and
 #' gets 0. Where the map gives several steps one shared deviation, each gets
 #' the shared standard error; the formula is then not exact, because the
-#' recruitment prior counts every copy.
+#' recruitment prior counts every copy. On opakapaka with the steps sharing
+#' deviations in pairs, `B0` from [opal_bias_adjust()] is 1.8% above the value
+#' with the adjustment `(1 - 2 s)(1 - s)`, `s = SE^2 / sigma_R^2`, which allows
+#' for the two copies.
 #'
 #' The ramp rises linearly from 0 at the first breakpoint to `max_bias_adj` at
 #' the second, stays there to the third and falls to 0 at the fourth
@@ -338,7 +395,10 @@ methot_taylor_ramp <- function(fit) {
 #' both, a deviation that is fixed or at a bound gets 0, and estimated initial
 #' deviations get their own `1 - SE^2 / sigma_R^2` in `data$init_bias_adj_a`.
 #' Parameters, map, bounds and optimiser control are unchanged. The refit is
-#' not phased.
+#' not phased. It takes up to 5 Newton steps after the optimiser
+#' (`newton_steps = 5`), without which the gradient can stay just above the
+#' tolerance, and it is judged by the gradient tolerance of the check of `fit`;
+#' give `newton_steps` or `check_args` in `...` to change either.
 #'
 #' The standard errors behind an adjustment are those of the fit before, so the
 #' adjustment is found by iteration. After each refit, `max_change` is the
@@ -347,15 +407,18 @@ methot_taylor_ramp <- function(fit) {
 #' stops when it is at most `tolerance`, when `max_refits` is reached, or when
 #' the refit has no valid standard errors (not converged, or a Hessian that is
 #' not positive definite; `max_change` is then `NA`). Stopping short of the
-#' tolerance with `max_refits` above 1 gives a message, not an error.
-#' `max_refits = 1` is the single refit. And `form = "ramp"` replaces `b_y` by
-#' a curve (`rmse` measures the lack of fit).
+#' tolerance with `max_refits` above 1, or a `max_change` of `NA`, gives a
+#' message, not an error. `max_refits = 1` is the single refit. A deviation that
+#' reaches its bound gets 0, and may leave the bound with that value: the
+#' adjustment then alternates and does not settle. `form = "ramp"` replaces
+#' `b_y` by a curve (`rmse` measures the lack of fit).
 #'
 #' Measured effects on unfished biomass `B0`, starting from an adjustment of
 #' 1. A single refit against the settled solution: -0.06% on opakapaka (with
 #' `max_change` 0.06) and -0.02% on a penalised Indian Ocean yellowfin model
 #' (`max_change` 0.02); on those, three refits reach `tolerance = 1e-3`.
-#' `"ramp"` against `"values"`, both settled: -0.09% and -0.17%.
+#' `"ramp"` against `"values"`, both settled: -0.09% and -0.17%. These fits
+#' used `newton_steps = 5`, the refits' default.
 #'
 #' @param fit A fitted `opal_obj` with deviations as fixed effects.
 #' @param form `"values"` or `"ramp"`; see Details.
@@ -421,7 +484,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
                  B0 = opal_report(fit)$B0),
     n_refits = result$n_refits, max_change = result$max_change,
     tolerance_met = result$tolerance_met)
-  if (max_refits > 1 && !result$tolerance_met) {
+  if (is.na(result$max_change) || (max_refits > 1 && !result$tolerance_met)) {
     .opal_inform("bias_adjust_tolerance", sprintf(
       "%s(): the bias adjustment has not settled within `tolerance` = %s after %d refits (max_change %s).",
       fn, format(tolerance), result$n_refits,
@@ -439,7 +502,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
   affected <- vapply(.opal_bias_blocks, function(block) {
     if (block$parameter %in% inputs$random) return(FALSE)
     free <- .opal_bias_estimated(inputs, block$parameter)
-    length(free) > 0L && any(.opal_bias_values(inputs, block)[free] >= 1)
+    # Every estimated one: a ramp with a maximum of 1 is a correct adjustment.
+    any(free) && all(.opal_bias_values(inputs, block)[free] >= 1)
   }, logical(1))
   if (!any(affected)) return(invisible(NULL))
   what <- paste(c("recruitment", "initial")[affected], collapse = " and ")
