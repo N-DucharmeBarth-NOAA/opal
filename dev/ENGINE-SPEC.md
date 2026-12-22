@@ -83,7 +83,7 @@ is agreed), and are corrected by the pull requests that implement the rules:
 | CONFIG-SPEC | Sentence | Now |
 |---|---|---|
 | 5.2, 5.12a | `config_format` is 2; stage 4 migrates | R40, R41 *(proposed, #302)* |
-| 5.4, 5.13 | catch timing written by `opal_config()` stays when the catch method changes | R12 *(proposed, #298)* |
+| 5.3, 5.4, 5.13 | catch timing written by `opal_config()` stays when the catch method changes; `origin` is informational (for these rows setup reads it) | R12 *(proposed, #298)* |
 | 5.7 | deviations "one per settlement step" | R34 |
 | 5.9 | `share` "only for elements within one version" (corrected with this document) | R16 |
 | 5.10 | `distribution`, `n_cap`, `add_to_comp` and `tails` take one value per component | section 1 *(proposed, #300)* |
@@ -242,11 +242,13 @@ event lies strictly inside an owned interval: setup rejects one in stage 1b
 only; a test exercises the owning kind (section 12).
 
 *(proposed, #298)* The default catch timing depends on the method (CONFIG-SPEC
-section 5.13), so setup derives `fraction` and `fraction_end` of catch rows
-with origin `"default"` from `catch_method`; the values stored in those rows
-are not used. Rows the user edited stay, and one that does not fit the method
-(a `fraction_end` with a pulse, none with `"continuous"`) is an error naming
-the fleet. The step and share of a split row (origin `"data"`) stay, and only
+section 5.13), so setup derives `fraction` and `fraction_end` from
+`catch_method` for a catch row that still is what `opal_config()` wrote: origin
+`"default"` or `"preset"`, fraction 0 and no `fraction_end`. Any other row
+counts as edited, also when its origin was not changed (tables can be edited
+directly). Edited rows stay, and one that does not fit the method (a
+`fraction_end` with a pulse, none with `"continuous"`) is an error naming the
+fleet. The step and share of a split row (origin `"data"`) stay, and only
 its fractions follow the method. Changing the catch method is then one
 setting (invariant 7). In stage 1b this changes nothing: `"harvest_rate"` is
 the only method that runs, at fraction 0.
@@ -380,7 +382,8 @@ CONFIG-SPEC section 5.12, once, in setup. Parameter names are 0.2.0's,
 except the estimated recruitment deviations (R33). Row order in the tables
 does not change the model (invariant 8). Under the legacy preset the estimated
 parameters are 0.2.0's in number and scale, with `rdev_y` renamed, so the
-reference tests (R50) compare the two at the same point.
+reference tests (R50) compare the two at the same point, matched element by
+element (R48): the order can differ.
 
 ## 4. The walk
 
@@ -691,13 +694,16 @@ estimation mode:
 An imported ramp is therefore used for penalised fits only. Initial-age
 deviations follow the same rule with `initial_bias_adjustment`. *(proposed,
 #361)* In the first row b is `diag(M M')` over the estimated columns, under
-both presets. A deviation fixed at another value also has b = 0. Setup says
+both presets. Which b a deviation fixed at another value has, also in a
+profile, is open (section 13.2). Setup says
 when a ramp is set aside. `opal_mcmc()` samples the deviations, so its build
 uses the first row whatever mode the fit had. The mode is decided per
 parameter vector: recruitment deviations can be random while the initial-age
 deviations are penalised.
 
-*(proposed, #361)* The draws carry the b they were sampled with. Everything
+*(proposed, #361)* The draws carry the b they were sampled with, as vectors in
+the MCMC record (for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
+stored data). Everything
 that evaluates a draw (`opal_posterior()`, `opal_check()`, MSY, projections,
 the `get_*()` tables) uses that b, not the fit's. Otherwise the draws of a
 penalised fit with a ramp would be sampled with b = 1 and summarised with the
@@ -867,12 +873,16 @@ starting from the `terminal` record of each draw, fished and unfished (#310).
 The scope is 0.2.0's: future catch by fleet and season, recruitment deviations
 and selectivity given by the user or by `project_rec_devs()` and
 `project_selectivity()`. *(proposed, #310)* b = 1 for future deviations drawn
-with SD `sigma_r`, and 0 for a future deviation given as a fixed value. 0.2.0
+with SD `sigma_r`, and 0 for a future deviation given as a fixed value (it
+follows the answer on fixed deviations, section 13.2). 0.2.0
 uses 1 for all; the legacy preset keeps that. *(proposed, #310)*
 `project_rec_devs()` fits its time series to `rdev`, not to `rdev_est`, one
 value per column of M, from the first to the last deviation estimated on its
-own. Deviations fixed or tied at either end (#362) are left out, because a run
-of equal values lowers the variance and raises the autocorrelation. The
+own; one fixed between them keeps its place and value. Deviations at either end
+that are fixed, or tied by a `share` label (#362), are left out, because a run
+of equal values lowers the variance and raises the autocorrelation. Under
+`"per_year"` the series is annual, and a simulated value applies to every step
+of its year. The
 simulated series starts after the last deviation used, and its values for the
 left-out years at the end are dropped. The legacy preset uses the series that
 0.2.0 uses. The step function takes a state
@@ -906,13 +916,20 @@ on the 0.2.x releases.
 
 * **Calendar.** `opal_obj(data, parameters, map)` and `opal_read()` get a
   `calendar` argument (**new**), passed to `opal_from_legacy()`. Without it
-  the calendar comes from the object's record (`first_year` and `dt`, kept for
-  objects made by `opal_setup()`), else from the bundled model it names, else
-  it is `list(first_year = 1, dt = 1)`. The last says that every step is
-  labelled as a year, and how to give the calendar. The calendar sets labels
+  the calendar comes from the object's record (`first_year`, `dt` and
+  `year_start_month`, kept for objects made by `opal_setup()`), else it is
+  `list(first_year = data$first_yr, dt = 1)`, with 1 when `first_yr` is absent
+  or below 1. The last says that every step is labelled as a year, and how to
+  give the calendar. The calendar sets labels
   and table units only; it does not change the objective.
-* **Names.** `rdev_y` becomes `rdev_est` in the stored estimates, bounds and
-  draws. The values and their order stay.
+* **Names and order.** `rdev_y` becomes `rdev_est` wherever the object names
+  the element: parameters, map, random set, phases, active names, the
+  optimisation record and the MCMC record. Without `cfg$legacy` the rebuilt
+  parameters can have another order (`opal_baseline` and Opakapaka do: `par_sel`
+  moves behind the deviations). So stored vectors and matrices (estimates,
+  bounds, gradients, draws, covariances) are matched element by element through
+  the source's parameter list and map, never by position; a name with its count
+  is not enough when the levels of a map are not in increasing order.
 * **Draws.** They were sampled with 0.2.0's b and keep it (R35).
 * **Values only `cfg$legacy` held.** Selectivity sentinels such as -999 are
   clamped to the range of their natural unit. A prior centred on the sentinel
@@ -921,7 +938,10 @@ on the 0.2.x releases.
   gives its size. The integer n of a Dirichlet-multinomial sample can rise by
   one where n is a half-integer: 15 of 1,114 length samples of `io_yft_data`
   have n = 4.5, which 0.2.0 rounded to 4 because of an error in the last digit
-  and the recomputed value rounds to 5. The message counts them.
+  and the recomputed value rounds to 5. The message counts them. A per-index
+  parameter that 0.2.0 recycled from one value (`log_cpue_tau`, for example)
+  becomes one shared row per index; its prior goes on the first row only, so
+  that it still counts once.
 * **Not converted.** Two index rows with the same index, step and month are an
   error (`data_duplicate`), handled like the models above.
 
@@ -971,13 +991,13 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #304 tails | Legacy unchanged; `"accumulate"` equals a stored SS3 matrix to 1e-8 |
 | #307 reference harness | Reproduces 0.2.1 bit for bit against the current engine before it is removed; covers R50 |
 | #308 seasonal import | Two-season Opakapaka and a model with `sel_fa_external` equal the reference |
-| #309 removal | Every bundled v6 fit reads and rebuilds; a v6 fit with `rdev_y` draws, one with no calendar and one with a -999 slot do too (R48); the harness's own test of a changed model no longer edits `do_dynamics()`; no reference to `opal_model()` or the adapter; residuals and simulation equal the reference on every bundled model (R52), simulation from the `"full"` build, which keeps the constant |
+| #309 removal | Every bundled v6 fit reads and rebuilds; a v6 fit with `rdev_y` draws, one with no calendar, one with a -999 slot, one with a recycled `log_cpue_tau` and one with map levels out of order do too, estimates and draws giving the stored objective (R48); the harness's own test of a changed model no longer edits `do_dynamics()`; no reference to `opal_model()` or the adapter; residuals and simulation equal the reference on every bundled model (R52), simulation from the `"full"` build, which keeps the constant |
 | #310 projections | Equal to the reference, for the fit and for draws, apart from b and the end window of `project_rec_devs()` under the default preset (R46) |
 | #311 `get_*()` | Equal the 0.2.0 report after the stated aggregation; annual summaries of a quarterly model; every plot runs |
 | #312 downstream | Each function equals its 0.2.0 result; `opal_osa()` uses the `"full"` build; one survivorship function |
 | #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset *(the penalty: proposed, #351)*; R53; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e17; tape as in R28; the MCMC test for the penalty and the sharpness |
 | #352 `add_to_comp` | Both sides (R32, R54): default preset independent of `count_units`; legacy unchanged; p sums to 1 |
-| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a fixed deviation; tied deviations share an estimate; fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1 |
+| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, and for another value as decided (section 13.2); tied deviations share an estimate; fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1 |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
 | #363 `opal_simulate()` | Simulated data equal the values of the `"simulation"` build (R7) by record; data simulated and refitted recover the parameters with a large constant; a model with random deviations simulates and refits |
 | #360 `min_age` | 0, and `dt` with every age shifted by hand, give identical inputs; default unchanged |
@@ -1046,6 +1066,7 @@ Proposed, by the issue that settles each:
 | Does the default preset's penalty read the largest harvest rate at age, `hmax`, instead of `sum(u)`, as 0.2.0? Proposed: yes (R29). `sum(u)` charges catch that can be taken: two fleets at 55% that share no ages have a cap factor of 1 and a penalty of 10.2; `opal_baseline` with log B0 lowered by 0.05 has a penalty of 109 (the rest of the objective rises by 39) with a largest rate of 0.49 | project lead, before #299 |
 | Scale of the infeasible-catch penalty, and the sharpness of the cap (R29) | #351 (section 11) |
 | Is the default prior on the uncentred q, which is also a prior on B0 (R38), kept, widened or dropped? It moves B0 by +0.13% on Opakapaka and +0.27% on IO yellowfin, and by more where the data say less about B0 | project lead, with #302 |
+| Which b has a deviation fixed at a value other than 0 (`init_from()` with `estimate = FALSE`), and one held fixed in a likelihood profile? With b = 0, fixing an estimated deviation at its own value raises that recruitment by `exp(0.5 * sigma_r^2)`, 20% at SD 0.6. Proposed: it keeps the b it was given, and a profile does not change b | project lead, before #361 |
 | Which b goes with deviations from `project_rec_devs()`, whose SD is that of the estimates and not `sigma_r` (R46)? | #310 |
 | How is a multinomial sample with a fractional n simulated and given residuals? RTMB rounds the counts, so samples with n below 0.5 come out empty: 66% of the length samples of `opal_baseline` | #363 |
 | `survival_deviation` rows have one `index` per step, but DESIGN.md section 5.6 has process error on numbers at age, one value per age and step. Proposed: `index` stays the step and a new key column holds the age, with a `config_format` step (CONFIG-SPEC section 5.2). Stage 1b does not run them (R22) | the stage that adds process error |
