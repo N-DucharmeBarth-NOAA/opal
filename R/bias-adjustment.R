@@ -477,10 +477,12 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 5L,
 }
 
 # The warnings at the start of a fit: one call per opal_fit() or
-# opal_multistart(). Returns which blocks had a bias warning.
+# opal_multistart(). A configured object's composition samples were reported
+# by opal_setup(). Returns which blocks had a bias warning.
 .opal_warn_fit_start <- function(x) {
   if (!inherits(x, "opal_obj")) return(invisible(NULL))
+  if (is.null(x$configuration$setup)) .opal_warn_compositions_without_catch(x$data)
   .opal_warn_bias_below_one(x)
 }
 
-.opal_fit_start_classes <- "opal_bias_adjust_below_one"
+.opal_fit_start_classes <- c("opal_bias_adjust_below_one", "opal_composition_no_catch")
