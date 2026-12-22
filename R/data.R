@@ -444,7 +444,7 @@
 #' and converted to opal data conventions.
 #'
 #' @details
-#' ## Data structure (22 list elements)
+#' ## Data structure
 #'
 #' **Age and time dimensions:**
 #' \describe{
@@ -479,18 +479,19 @@
 #' **CPUE data:**
 #' \describe{
 #'   \item{cpue_switch}{Indicator for CPUE inclusion (1 = included).}
-#'   \item{cpue_data}{Data.table with 82 rows and 8 columns containing CPUE
+#'   \item{n_index}{Number of CPUE indices (2).}
+#'   \item{cpue_data}{Tibble with 82 rows and 9 columns containing CPUE
 #'     observations from two fleets:
 #'     \itemize{
-#'       \item{year}: Calendar year (1949-2023)
-#'       \item{month}: Observation month (7 for Comm fleet, 1 for ResFish)
-#'       \item{ts}: Sequential timestep (1-75)
-#'       \item{fishery}: Fleet identifier (1 = Comm, 3 = ResFish)
-#'       \item{index}: Integer index identifier (1 for Comm, 2 for ResFish)
-#'       \item{metric}: Data type ("cpue")
-#'       \item{units}: Unit code (1 for biomass)
-#'       \item{value}: CPUE observations
-#'       \item{se}: Log-space standard error (0.2 for Comm, 0.15 for ResFish)
+#'       \item \code{year}: Calendar year (1949-2023)
+#'       \item \code{month}: Observation month (7 for Comm fleet, 1 for ResFish)
+#'       \item \code{ts}: Sequential timestep (1-75)
+#'       \item \code{fishery}: Fleet identifier (1 = Comm, 3 = ResFish)
+#'       \item \code{index}: Integer index identifier (1 for Comm, 2 for ResFish)
+#'       \item \code{metric}: Data type ("cpue")
+#'       \item \code{units}: Unit code (1 for biomass)
+#'       \item \code{value}: CPUE observations
+#'       \item \code{se}: Log-space standard error (0.0001 in every row)
 #'     }
 #'     Comm fleet (fleet 1) covers 1949-2023 (75 obs). ResFish survey (fleet 3)
 #'     covers 2017-2023 (7 obs).
@@ -529,10 +530,11 @@
 #' \describe{
 #'   \item{priors}{List of 8 Bayesian prior specifications, each containing:
 #'     \itemize{
-#'       \item{type}: Prior distribution type ("none" = uninformative)
-#'       \item{par1}: First parameter (NA when type = "none")
-#'       \item{par2}: Second parameter (NA when type = "none")
-#'       \item{index}: Parameter index in the model
+#'       \item \code{type}: Prior distribution type ("normal" for all)
+#'       \item \code{par1}: First parameter (the mean, 0 for all)
+#'       \item \code{par2}: Second parameter (the standard deviation, 0.2 for all)
+#'       \item \code{index}: Position in this list of priors, not in
+#'         [opaka_parameters]
 #'     }
 #'     Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k,
 #'     log_CV1, log_CV2.
@@ -559,7 +561,7 @@
 #' The conversion is exact to machine precision (~1e-14). The VB growth
 #' coefficient k is unchanged between parameterizations.
 #'
-#' @format A list with 22 named elements combining dimensions, biological
+#' @format A named list combining dimensions, biological
 #' parameters, observed data (catch and CPUE), and Bayesian priors for RTMB
 #' model initialization.
 #'
@@ -598,8 +600,9 @@
 #' 'Opakapaka Stock Assessment Parameters
 #'
 #' A list of parameter values for the opakapaka stock assessment model,
-#' extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
-#' opal conventions. Contains growth parameters, recruitment deviations,
+#' extracted from a fitted Stock Synthesis 3 (SS3) model. The growth parameters
+#' are converted to opal's parameterization; the selectivity parameters are
+#' SS3's. Contains growth parameters, recruitment deviations,
 #' selectivity curves, and other model parameters. They are not opal starting
 #' values as they are; see the note.
 #'
@@ -608,7 +611,8 @@
 #'
 #' **Stock parameters:**
 #' \describe{
-#'   \item{log_B0}{Log initial recruitment/biomass (SS3's LN(R0)): 5.656}
+#'   \item{log_B0}{Log initial recruitment/biomass (SS3's LN(R0)), as
+#'     estimated by SS3}
 #'   \item{log_h}{Steepness parameter (log-scale): log(0.76) = -0.274}
 #'   \item{log_sigma_r}{Recruitment standard deviation (log-scale):
 #'     log(0.52) = -0.654}
@@ -617,10 +621,12 @@
 #' **Observation model parameters:**
 #' \describe{
 #'   \item{log_cpue_q}{CPUE catchability coefficients (log-scale). Vector of
-#'     length 2: -3.773 (Comm fleet), -6.253 (ResFish survey).}
+#'     length 2 (Comm fleet, ResFish survey), as estimated by SS3.}
 #'   \item{cpue_creep}{CPUE creep adjustment: 0}
-#'   \item{log_cpue_tau}{CPUE observation error (log-scale): -Inf (disabled)}
-#'   \item{log_cpue_omega}{CPUE process error (log-scale): 0}
+#'   \item{log_cpue_tau}{Extra CPUE standard deviation, combined in quadrature
+#'     with the standard errors of the data (log-scale): -Inf (none)}
+#'   \item{log_cpue_omega}{CPUE hyperstability exponent (log-scale): 0 (an
+#'     exponent of 1)}
 #' }
 #'
 #' **Recruitment deviations:**
@@ -633,13 +639,13 @@
 #' \describe{
 #'   \item{par_sel}{Selectivity parameters matrix (3 fisheries x 6 columns).
 #'     \itemize{
-#'       \item{Fleet 1 (Comm)}: Logistic. Cols 1-2 = inflection (36.1 cm),
-#'         95\% width (4.08 cm). Cols 3-6 unused.
-#'       \item{Fleet 2 (Non_comm)}: Logistic (fixed). Cols 1-2 = inflection
+#'       \item Fleet 1 (Comm): Logistic. Cols 1-2 = inflection
+#'         (about 36 cm), 95\% width (about 4 cm). Cols 3-6 unused.
+#'       \item Fleet 2 (Non_comm): Logistic (fixed). Cols 1-2 = inflection
 #'         (40 cm), 95\% width (11 cm). Cols 3-6 unused.
-#'       \item{Fleet 3 (ResFish)}: Double-normal (SS3 pattern 24). Cols 1-6 =
-#'         peak (20.5), top_logit (-1.06), ascend_se (-0.34), descend_se (4.11),
-#'         start_logit (-999), end_logit (-1.40).
+#'       \item Fleet 3 (ResFish): Double-normal (SS3 pattern 24). Cols 1-6 =
+#'         peak (about 21 cm), top_logit, ascend_se, descend_se, start_logit
+#'         (-999, an SS3 code; see [convert_ss3_selex_to_rtmb()]), end_logit.
 #'     }
 #'   }
 #' }
@@ -658,7 +664,8 @@
 #' }
 #'
 #' @format A list with 14 named elements containing parameters extracted from
-#' SS3 model optimization and converted to opal conventions.
+#' SS3 model optimization, with the growth parameters converted to opal's
+#' parameterization.
 #'
 #' @source Extracted from Stock Synthesis 3 parameter file (\code{ss.par})
 #'   and control file (\code{control.ss_new}). Growth parameters converted
