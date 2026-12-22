@@ -21,7 +21,8 @@
   if (gradient_fallback) {
     unchecked <- vapply(records, is.null, logical(1))
     max_gradient[unchecked] <- vapply(fits[unchecked], function(fit) {
-      .opal_scalar(fit$fit$diagnostics$optimisation$max_gradient, NA_real_)
+      o <- fit$fit$diagnostics$optimisation
+      .opal_scalar(if (is.list(o)) o$max_gradient, NA_real_)
     }, numeric(1))
   }
   data.frame(
@@ -320,6 +321,7 @@ opal_phase_records <- function(x) {
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("`x` is not fitted; run opal_fit() first.", call. = FALSE)
   o <- x$fit$diagnostics$optimisation
+  if (!is.list(o)) o <- NULL   # custom diagnostics from opal_attach_fit()
   opt <- x$fit$opt
   if (length(o$phases)) {
     records <- o$phases

@@ -79,6 +79,41 @@ test_that("an invalid optimiser result is not retried (real constructor)", {
     "finite numeric value"))
 })
 
+test_that("an objective that does not reproduce is an attach evaluation error", {
+  s <- small_attach_inputs()
+  opt <- s$opt
+  opt$objective <- opt$objective + 1
+  expect_error(
+    opal_fit(data = s$x$data, obj = opal_rtmb(s$x, fresh = TRUE), opt = opt),
+    "does not reproduce", class = "opal_attach_eval_error")
+})
+
+test_that("opal_fit()'s attach offers no retry start when the modes are not finite", {
+  x <- suppressMessages(opal_build(small_opal_object(TRUE)))
+  object <- opal_rtmb(x, fresh = TRUE)
+  opt <- list(par = object$par, objective = as.numeric(object$fn(object$par)),
+              convergence = 0L)
+  object$gr(opt$par)
+  offered <- list()
+  testthat::local_mocked_bindings(
+    .opal_attach_fit = function(x, ..., random_start = NULL) {
+      offered <<- list(random_start)
+      x
+    },
+    .package = "opal")
+  attach_from <- function(value) {
+    object$env$last.par.best[object$env$random] <- value
+    # keep the gradient call from replacing the best point
+    object$env$value.best <- -Inf
+    opal:::.opal_optimise_attach(x, object, opt, control = list(),
+                                 n_passes = 1L, passes = list(), newton = NULL,
+                                 check = FALSE, check_args = list())
+    offered[[1L]]
+  }
+  expect_equal(unname(attach_from(0.1)), rep(0.1, length(object$env$random)))
+  expect_null(attach_from(NaN))
+})
+
 test_that("a successful attach does not depend on the start offered for a retry", {
   s <- small_attach_inputs()
   plain <- suppressWarnings(opal_attach_fit(s$x, s$opt, check = FALSE))
@@ -194,6 +229,13 @@ test_that("opal_compare() gives NA for fits without opal_fit()'s record and does
   d <- opal_compare(custom = custom, atomic_attach = atomic_attach,
                     atomic = atomic, bare = bare, what = "diagnostics")
   expect_identical(d$attach_retried, rep(NA, 4L))
+  # the default `what` (fit columns included) and the phase records too
+  d <- opal_compare(custom = custom, atomic_attach = atomic_attach,
+                    atomic = atomic, bare = bare)
+  expect_identical(d$max_gradient, rep(NA_real_, 4L))
+  expect_identical(nrow(opal_compare(custom = custom, atomic = atomic,
+                                     what = "phases")), 2L)
+  expect_identical(nrow(opal_phase_records(atomic)), 1L)
 })
 
 test_that("a retry starts every random.start expression from the given modes", {
@@ -222,12 +264,14 @@ test_that("a genuinely failed fresh-start attach is retried end to end", {
   # fresh start is a real non-finite Laplace evaluation at the optimum.
   plain <- suppressWarnings(opal_fit(small_opal_object(TRUE), check = FALSE, verbose = 0L))
   modes <- unname(plain$fit$last_par_best[names(plain$fit$last_par_best) == "rdev_y"])
-  old <- options(opal.test.bad_start = FALSE)
+  old <- options(opal.test.bad_start = FALSE, opal.test.need_modes = FALSE)
   on.exit(options(old), add = TRUE)
   bad <- suppressMessages(opal_build(opal_update(small_opal_object(TRUE),
     makeadfun_args = list(random.start = expression(
       if (isTRUE(getOption("opal.test.bad_start"))) rep(NaN, length(random))
-      else last.par.best[random])))))
+      else if (isTRUE(getOption("opal.test.need_modes")) && all(par[random] == 0))
+        rep(NaN, length(random))
+      else par[random])))))
   options(opal.test.bad_start = TRUE)
   expect_error(opal_attach_fit(bad, plain$fit$opt, check = FALSE),
                "non-finite objective", class = "opal_attach_eval_error")
@@ -236,9 +280,12 @@ test_that("a genuinely failed fresh-start attach is retried end to end", {
     suppressWarnings(opal:::.opal_attach_fit(bad, plain$fit$opt, check = TRUE,
                                              random_start = modes)),
     opal_fit_attach_retry = function(m) {
-      options(opal.test.bad_start = FALSE)
+      # the retry only succeeds if it gave the modes to every start slot,
+      # `par[random]` included
+      options(opal.test.bad_start = FALSE, opal.test.need_modes = TRUE)
       invokeRestart("muffleMessage")
     })
+  options(opal.test.need_modes = FALSE)
   expect_true(retried$fit$diagnostics$optimisation$attach$retried)
   expect_match(retried$fit$diagnostics$optimisation$attach$error, "non-finite objective")
   expect_true(isTRUE(retried$validation$fit$passes))
