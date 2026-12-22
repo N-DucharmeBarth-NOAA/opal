@@ -802,7 +802,11 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
 
   obj$par <- opt$par
   obj$opt <- opt
-  .opal_cache_runtime_object(out, obj)
+  # The caller's object does not know which random deviations the map fixes, so
+  # its simulate() redraws them (#356): the first use rebuilds such a model.
+  if (is.null(.opal_fixed_deviations(map, parameters, random))) {
+    .opal_cache_runtime_object(out, obj)
+  }
   out
 }
 

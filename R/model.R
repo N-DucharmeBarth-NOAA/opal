@@ -245,6 +245,9 @@ opal_model <- function(parameters, data) {
   # `fixed_deviations` (.opal_fixed_deviations()) are kept, not drawn.
   if (!exists("fixed_deviations", inherits = FALSE)) fixed_deviations <- NULL
   lp_rec <- get_recruitment_prior(rdev_y, sigma_r, fixed_deviations$rdev_y)
+  # simulate() returns a simulated block itself, so it is not reported as well.
+  # Asked here, because the prior below fills the block.
+  init_rdev_simulated <- inherits(init_rdev_a, "simref")
   if (has_init_rdev_a) {
     lp_init_rec <- get_recruitment_prior(init_rdev_a, sigma_r, fixed_deviations$init_rdev_a)
   } else {
@@ -429,7 +432,7 @@ opal_model <- function(parameters, data) {
   REPORT(weight_fya_mod)
   REPORT(init_F_f)
   if (!has_init_rdev_a) init_rdev_a <- rep(0.0, n_age)
-  REPORT(init_rdev_a)
+  if (!init_rdev_simulated) REPORT(init_rdev_a)
   
   return(nll)
 }

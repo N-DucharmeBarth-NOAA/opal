@@ -64,7 +64,12 @@ test_that("a model with random rdev_y simulates, and the observations use the si
 
 test_that("random init_rdev_a simulates, alone and with rdev_y", {
   for (random in list("init_rdev_a", c("rdev_y", "init_rdev_a"))) {
-    sim <- simulate_opaka(random)$sim
+    x <- simulate_opaka(random)
+    sim <- x$sim
+    # Once each, and still in the report.
+    expect_identical(sum(names(sim) == "init_rdev_a"), 1L)
+    expect_identical(as.numeric(x$obj$report()$init_rdev_a),
+                     as.numeric(simulation_inputs()$parameters$init_rdev_a))
     drawn <- lapply(sim[random], as.numeric)
     expect_true(all(is.finite(sim$cpue_log_obs)))
     expect_false(isTRUE(all.equal(drawn$init_rdev_a, opaka_inputs()$parameters$init_rdev_a)))
@@ -131,6 +136,14 @@ test_that("a rebuilt legacy fit keeps the random deviations that the map fixes",
   expect_true(all(as.numeric(sim$rdev_y)[-1L] != fit$parameters$rdev_y[-1L]))
   expect_true(all(is.finite(sim$cpue_log_obs)))
 
+  # The same through opal_fit_object(), whether or not the fit is cached: the
+  # caller's object, which redraws the fixed deviation, is not kept.
+  for (use in c("first", "cached", "fresh")) {
+    object <- suppressWarnings(opal_fit_object(fit, fresh = use == "fresh"))
+    set.seed(1)
+    expect_identical(object$simulate()$rdev_y, sim$rdev_y, info = use)
+  }
+
   # The stored data and the model are unchanged.
   expect_false("fixed_deviations" %in% names(fit$data))
   joint <- rebuilt$env$last.par
@@ -138,4 +151,37 @@ test_that("a rebuilt legacy fit keeps the random deviations that the map fixes",
   expect_identical(rebuilt$env$f(joint, order = 1), raw$env$f(joint, order = 1))
   expect_equal(as.numeric(rebuilt$fn(opt$par)), as.numeric(raw$fn(opt$par)), tolerance = 1e-12)
   expect_equal(as.numeric(rebuilt$gr(opt$par)), as.numeric(raw$gr(opt$par)), tolerance = 1e-8)
+})
+
+test_that("legacy fits without fixed random deviations keep the caller's object", {
+  x <- small_opal_object(TRUE)
+  raw <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, x$data), x$parameters, map = x$map,
+                                          random = "rdev_y", silent = TRUE))
+  opt <- suppressWarnings(nlminb(raw$par, raw$fn, raw$gr))
+  fit <- suppressWarnings(suppressMessages(opal_fit(x$data, raw, opt)))
+  expect_identical(opal_fit_object(fit)$env, raw$env)
+})
+
+test_that("get_recruitment_prior() pairs a vector sigma_r with the free deviations", {
+  sigma_r <- c(0.1, 0.5, 2)
+  model <- function(parameters) {
+    rdev <- parameters$rdev
+    get_recruitment_prior(rdev, sigma_r, fixed = list(index = 1L, value = 0.25))
+  }
+  obj <- RTMB::MakeADFun(model, list(rdev = c(0.25, 0, 0)), map = list(rdev = factor(c(NA, 1, 2))),
+                         random = "rdev", silent = TRUE)
+  set.seed(1)
+  sim <- as.numeric(obj$simulate()$rdev)
+  set.seed(1)
+  expect_equal(sim, c(0.25, stats::rnorm(2, 0, sigma_r[2:3])))
+})
+
+test_that("the runtime data have fixed deviations only when the map fixes some", {
+  parameters <- list(rdev_y = c(0.1, 0.2, 0.3))
+  some <- list(rdev_y = factor(c(NA, 1, 2)))
+  expect_null(.opal_fixed_deviations(list(), parameters, character()))
+  expect_null(.opal_fixed_deviations(list(), parameters, "rdev_y"))
+  expect_null(.opal_fixed_deviations(some, parameters, character()))
+  expect_identical(.opal_fixed_deviations(some, parameters, "rdev_y"),
+                   list(rdev_y = list(index = 1L, value = 0.1)))
 })

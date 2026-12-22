@@ -56,6 +56,12 @@ distribution with mean 0 and SD \code{sigma_r}, and the observations use the
 drawn values; deviations fixed by the map keep their values. Fixed-effect
 deviations are not drawn. The same holds for \code{\link[=rebuild_opal_object]{rebuild_opal_object()}}.
 
+The bias adjustment is the model's: with \code{bias_adj_y} or \code{init_bias_adj_a}
+at \code{b} below 1 (an absent \code{init_bias_adj_a} is 0), mean recruitment in the
+simulations is above the stock-recruitment curve, and the mean initial
+numbers are above their equilibrium, by a factor
+\code{exp((1 - b) * sigma_r^2 / 2)}: 1.20 for \code{b} = 0 and \code{sigma_r} = 0.6.
+
 Limits:
 \itemize{
 \item Lambdas are not applied. With \code{lambdas$rec} other than 1 the objective

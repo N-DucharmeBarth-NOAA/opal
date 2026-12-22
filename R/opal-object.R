@@ -974,6 +974,12 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #' drawn values; deviations fixed by the map keep their values. Fixed-effect
 #' deviations are not drawn. The same holds for [rebuild_opal_object()].
 #'
+#' The bias adjustment is the model's: with `bias_adj_y` or `init_bias_adj_a`
+#' at `b` below 1 (an absent `init_bias_adj_a` is 0), mean recruitment in the
+#' simulations is above the stock-recruitment curve, and the mean initial
+#' numbers are above their equilibrium, by a factor
+#' `exp((1 - b) * sigma_r^2 / 2)`: 1.20 for `b` = 0 and `sigma_r` = 0.6.
+#'
 #' Limits:
 #' * Lambdas are not applied. With `lambdas$rec` other than 1 the objective
 #'   implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use

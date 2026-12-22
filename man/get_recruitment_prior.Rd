@@ -9,7 +9,8 @@ get_recruitment_prior(rdev, sigma_r, fixed = NULL)
 \arguments{
 \item{rdev}{a \code{vector} of recruitment deviations.}
 
-\item{sigma_r}{recruitment standard deviation.}
+\item{sigma_r}{recruitment standard deviation: one value, or one per
+deviation.}
 
 \item{fixed}{an optional \code{list} with the \code{index} and
 \code{value} of deviations that the parameter map fixes. It is used only
