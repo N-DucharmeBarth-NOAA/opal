@@ -45,7 +45,8 @@ Create a feature branch from `dev` and open pull requests against `dev`. Keep ea
 3. add or update tests for new or changed behaviour;
 4. update roxygen documentation and vignettes when exported function signatures or behaviour change;
 5. add a `NEWS.md` entry for user-visible or numerical changes;
-6. if it makes engine code longer or harder to follow, give the reason: a measured gain or a modelling feature (see [Engine readability](#engine-readability)).
+6. if it makes engine code longer or harder to follow, give the reason: a measured gain or a modelling feature (see [Engine readability](#engine-readability));
+7. credit every outside source of code, equations or design ideas (see [Credit for borrowed work](#credit-for-borrowed-work)).
 
 ## Development environments
 
@@ -115,6 +116,15 @@ Exported functions are documented in `man/` and used in vignettes and tests. Cha
 - **Observations**: mark observed data with `OBS()` so that `obj$simulate()` and one-step-ahead residuals remain available.
 - **Correctness before speed**: do not change the statistical model or bias an estimate to gain speed. If a shortcut is not exactly equivalent, say so in the pull request, with the size of the effect; the project lead decides.
 - **Simulation and residuals**: every model must be able to simulate its observations and give one-step-ahead residuals. A shortcut that leaves observations off the tape may apply to estimation only. Test that simulation and residuals are unchanged when you change a likelihood or optimise its code. Known gap: `simulate()` fails for models with random recruitment deviations until #356.
+
+### Credit for borrowed work
+
+Code, equations and design ideas taken or adapted from another source (a repository, a paper, a manual, another assessment platform) are credited where they are used, and in the pull request.
+
+- **Equations and methods**: cite the paper in a comment next to the code, and in the roxygen `@references` of an exported function.
+- **Code**: name the repository, file and version or commit, and say whether it was copied or adapted. Check that its licence allows use in a GPL (>= 3) package, and keep any notice it requires.
+- **Design ideas**: name the source in the text that describes the design (`dev/DESIGN.md`, a specification, the issue or the pull request).
+- Credit the original source as well as the place where you found it. For example, a likelihood read in Stock Synthesis's code cites the paper it implements and Stock Synthesis.
 
 ### Plots
 
