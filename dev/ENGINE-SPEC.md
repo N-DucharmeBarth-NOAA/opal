@@ -1,0 +1,1396 @@
+# opal engine specification (stage 1b)
+
+How `opal_setup()` turns the configuration tables into engine inputs, and what
+the engine computes from them. `dev/CONFIG-SPEC.md` stays the contract of the
+tables; this document does not repeat it. The design is `dev/DESIGN.md`
+(sections 2, 5-7 and 9). This document follows the pull request that revised
+it in December 2026 and is merged after it. Every stage 1b pull request is
+checked against both specifications (#296).
+
+Status: draft until merged into `dev`. Objects, fields and settings marked
+**new** do not exist in the package at the time of writing. Rules are
+numbered, not always in order; cite them as "ENGINE-SPEC R5" (CONFIG-SPEC
+uses R1-R16 for its reservations).
+
+*(proposed, #n)* means the same as in DESIGN.md: the project lead has not
+agreed it, and issue n settles it. At the start of a rule it covers the whole
+rule, at the end of a sentence that sentence, and between two sentences the
+rest of the rule. Rules without it follow a decision of DESIGN.md section 9,
+one of its invariants, or CONFIG-SPEC (section 13.1). Names and columns of new
+objects are proposed throughout (#296).
+
+## Contents
+
+1. Scope and status
+2. Layers and objects
+3. Engine inputs
+4. The walk
+5. Catch and the cap
+6. Observations and likelihoods
+7. Recruitment deviations and bias adjustment
+8. Catchability
+9. Settings, migration, seasons and `min_age`
+10. Outputs
+11. Removal of the 0.2.0 engine and contract v7
+12. Tests that define done
+13. Decisions and open questions
+14. Sources
+
+## 1. Scope and status
+
+Stage 1b runs the feature set of opal 0.2.0 from the tables, on a new engine
+that walks a list of events. It adds what the tables below list and what
+DESIGN.md section 8.1 moved into it: contract v7 and the rebuild of saved
+fits, the `get_*()` outputs and plots, projections at 0.2.0's scope and the
+deviation map. Setup hardening (#316) and Newton steps for random-effect fits
+(#314) need no rule here.
+
+**R1.** One engine. The new engine replaces `opal_model()`; the 0.2.0
+engine, the adapter (`.opal_adapter()`) and the legacy record
+(`cfg$legacy`) are removed at the end of the stage (#309, section 11).
+
+**R2.** Objects built on the new engine carry the contract
+`opal_model_contract_v7` (**new**; `"opal_model_contract_v6"` today) from the
+first pull request that builds them, with no development label *(proposed,
+#296)*.
+
+Stage messages of CONFIG-SPEC section 9.5 that stage 1b lifts, in full or in
+part:
+
+| Id | What runs from 1b | What stays rejected | By |
+|---|---|---|---|
+| `stage_year_start` | everything it covered (R14) | | #298 |
+| `stage_vector_basis` | everything it covered: the version's `basis` decides | | #298 |
+| `stage_catch_timing` | several pulses per fleet and step at `(s - 1) / n`, `n` equal seasons per step | other fractions (stage 6) | #308 |
+| `stage_observation_timing` | observations at those fractions | other fractions (stage 6) | #308 |
+| `stage_composition_form` | catch-weighted compositions and `length_time = "pulse"` with those pulses (one age-length key, so the same as `"observation"`) | with other fractions (stage 6) | #308 |
+| `stage_biology_timing` | `biology_timing = "auto"` at those fractions, with start-of-step biology | `"exact"` and `"interpolated"` there (stage 5) | #308 |
+| `stage_selectivity_form` | `"fixed"` with `selectivity_at_age` rows | `selectivity_at_length`; splines (stage 5) | #308 |
+| `stage_versions` | per-step versions of `"fixed"` selectivity at age | per-step versions of estimated selectivity, growth and M | #308 |
+| `stage_recruitment` | `deviations = "per_year"`; `"per_event"` with one `recruitment` row | several rows, delays, other fractions (stage 7) | #361 |
+| `stage_random_effects` | random rows that are free before the last phase | random effects on other parameters | #281 |
+| `stage_outputs` | all but those in the next column | `fishing_mortality_*` (stage 3); `vulnerable_biomass` of a fleet *(proposed, #303)* (R45) | #303 |
+
+The one-sample limit on compositions (#347: one sample per fleet, type and
+step) goes with #300. So does the rule that `distribution`, `n_cap`,
+`add_to_comp` and `tails` take one value per component (`setup_likelihood`)
+*(proposed, #300)*. *(proposed, #300)* The import places several samples of
+one fleet, type and step in successive months of the step, because
+`data$compositions` is keyed by month; `legacy_sample_collision` stays for
+more samples than the step has months. All other stage messages are unchanged.
+
+**Precedence.** From stage 1b this document wins over CONFIG-SPEC on what the
+engine does. These sentences there are superseded (a marked row, once the rule
+is agreed), and are corrected by the pull requests that implement the rules:
+
+| CONFIG-SPEC | Sentence | Now |
+|---|---|---|
+| 5.2, 5.12a | `config_format` is 2; stage 4 migrates | R40, R41 *(proposed, #302)* |
+| 3.4 | columns of `compositions` | R54: `constant_added` *(proposed, #363)* |
+| 5.3, 5.4, 5.13 | catch timing written by `opal_config()` stays when the catch method changes; `origin` is informational (for these rows setup reads it) | R12 *(proposed, #298)* |
+| 5.7 | deviations "one per settlement step" | R34 |
+| 5.9 | `share` "only for elements within one version" (corrected with this document) | R16 |
+| 5.9 | the default catchability prior is lognormal with SD 1.5 | R38 |
+| 5.10 | `distribution`, `n_cap`, `add_to_comp` and `tails` take one value per component | section 1 *(proposed, #300)* |
+| 5.12 | `recruitment_deviation` is `rdev_y` in the engine | R33 *(proposed, #361)* |
+| 5.12 | stage 1b "removes centring from the engine" | R37 |
+| 5.2, 6.1, 9.3 | `min_age` follows `dt`; `opal_config()` has no argument for it | R43 *(proposed, #360)* |
+| 6.1 | `init_from()` writes `parameters.init` only | R35 *(proposed, #373)* |
+| 8.2 | `n_season > 1` and `sel_fa_external` are not imported | R42 |
+| 8.2, 9.6 | two samples of one fleet and type in one step are an error (`legacy_sample_collision`) | only when the step has too few months: section 1 *(proposed, #300)* |
+| 8.4, 8.5 | `cfg$legacy` keeps values the tables cannot hold | R48 |
+| 9.5 | stages of the messages in the table above | section 1 |
+
+## 2. Layers and objects
+
+| Object | Made by | Holds |
+|---|---|---|
+| `opal_config` | `opal_config()`, verbs, `opal_from_legacy()` | the data and the configuration tables |
+| `opal_setup` | `opal_setup(cfg)` | `config`, `messages`, `engine`, `engine_inputs` |
+| `opal_obj` | `opal_obj(setup, ...)` | the engine inputs, the stored configuration, and later the fit |
+| runtime | the runtime builder | the RTMB tape for one set of data and settings (R7) |
+
+**R3.** *(proposed, #296)* `setup$engine_inputs` (**new**) replaces
+`setup$inputs`, and `setup$engine` becomes `"event_walk"` (**new** value;
+`"0.2.0"` today). The inputs are plain R: built and tested with no RTMB call
+(invariant 3).
+
+**R4.** The engine reads `engine_inputs` and the parameters, nothing else: no
+R options *(proposed, #296)*, no configuration table. It never tests for a
+preset. Where this document says "under the legacy preset", setup selects a
+named form (for example the centred index prediction, or the constant in
+numbers) and writes it in `options` or in the record.
+
+**R51. Readability.** The engine reads like the model. One function per
+process; names and symbols are those of the documented equations, with a
+comment citing them. Validation, defaults, unit conversion and legacy
+handling belong in setup. A change that makes engine code longer or harder
+to follow gives its reason in the pull request, and every pull request that
+touches the engine gets a readability check.
+
+**R5.** *(proposed, #301)* The object stores its configuration tables, and the
+identity hash includes them. The `outputs` table is hashed apart, so reported
+quantities can be added after a fit while the rest of the configuration still
+matches (#303). `opal_estimates()` and `opal_data_weights()` read the stored
+tables when `cfg` is not given.
+
+**R6.** *(proposed, #301)* On an object made from a setup, `opal_update()` of
+`data`, `parameters`, `map` or `bounds` is an error that names the verbs to
+use instead: the tables would no longer describe the model. The `outputs`
+table is the exception: `opal_update(x, outputs = )` puts a new one on a
+fitted object, keeps the fit and the draws, and runs `sdreport()` again
+(#303). Functions that change the map themselves (`opal_profile()`) rebuild
+internally (R35).
+
+**R52. Simulation and residuals.** Every model can be simulated from and can
+give one-step-ahead residuals. No optimisation, likelihood form or estimation
+mode may remove or narrow either. Both use the function that fits the model,
+with every cell (R7), and are tested on every bundled model and every
+distribution.
+
+**R55. Statistics before speed.** Statistical correctness comes before
+computational gains unless the project lead decides otherwise for a named
+case. An optimisation gives the same likelihood as the plain form (R30); one
+that does not is a change of the model, and is proposed as one, with its
+effect on estimates measured.
+
+**R7. One function per likelihood.** (Decided 2026-12-22.) Each likelihood is
+one function, used for fitting, simulation and one-step-ahead residuals. There
+are no separate forms or builds for a purpose. Observations are marked with
+`OBS()`, and RTMB gives simulated and residual data classes of their own
+(`simref`, `osa`), so the function can tell which it is doing:
+
+| Branch | Used by | Cells | What is particular |
+|---|---|---|---|
+| fitting (ordinary numbers) | fits, profiles, MCMC, standard errors | those with a count above 0 (R31) | lean (R30) |
+| simulation (`simref`) | `simulate()`, `opal_simulate()` (#363) | every cell | n rounded (R56); what is drawn: R54 |
+| residuals (`osa`) | `opal_osa()`, any later residual method | every cell | whole counts for the multinomial and Dirichlet-multinomial (R56), proportions for the Dirichlet; density split into conditionals |
+
+A shortcut is a branch used for fitting only, and exact for the objective. The
+data may differ between the uses (whole counts for residuals, R56), not the
+code. When they differ, the same function is taped again, and a build is kept
+under a key that includes its data. No user option selects a branch. The rules
+for simulated data and residuals are the same under both presets (decided
+2026-12-22).
+
+*(proposed, #296)* The observations are two flat vectors of `engine_inputs`,
+`index_obs` and `comp_obs`. Each is marked once, at the top of `engine()`, and
+the records hold positions into it (section 3.4): RTMB refuses a second
+`OBS()` in a loop over records. `opal_osa()` calls `oneStepPredict()` once for
+the whole-count cells and once for the Dirichlet cells.
+
+*(Proposed, #296.)* Until #301 connects `opal_obj(setup)`, an internal builder
+(`MakeADFun()` on the inputs) and a bare `nlminb()` fit serve the tests of
+#299 and #300.
+
+**R8.** *(proposed, #296)* Tape settings belong to one build. Hessian
+compression is set for the build that asks for it and restored afterwards; it
+is not left as global state.
+
+**R9.** *(proposed, #296)* Constants that setup or the builder derives from
+the parameter map (which prior rows count under `prior_mapped_only`, the
+deviation map, the bias adjustment) are recomputed whenever the map, the
+random set or the estimation mode changes, phases included. A deviation held
+only by its phase counts as estimated (R33). A profile pins its parameter in
+the map, but these constants stay those of the fit (R35). Posterior draws keep
+the constants they were sampled with (R35). Constants of the data alone
+(`log_norm`, R30) are made once, in setup.
+
+*(proposed, #281)* In a phased fit with random effects, the penalised
+estimates of the phase before are the start of the inner optimisation in the
+last phase, and the values it is reset to (#232).
+
+## 3. Engine inputs
+
+`engine_inputs` is a named list of the tables below, all **new**. Targets,
+versions and events refer to each other by integer row number; the names
+stay in the tables, for messages and outputs. Units are those of
+CONFIG-SPEC section 5.12: numbers in `count_units`, weight in `mass_units`,
+biomass in their product, rates per step, ages in steps.
+
+| Table | One row (or entry) per |
+|---|---|
+| `steps` | step: the `calendar` columns |
+| `events` | event, in the order the walk runs them |
+| `removals` | fleet of a removal event |
+| `index_records` | index row used |
+| `accumulators` | expected composition that the walk collects |
+| `composition_records` | composition sample used |
+| `partitions` | partition, with the index sets of the groups |
+| `versions`, `version_index` | version of a quantity; and the version of each target, step and partition |
+| `biology` | biology version |
+| `settlement` | settlement event: step, deviation row, pool, partition set and share |
+| `deviation_map` | entry of M (section 7) |
+| `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables |
+| `index_obs`, `comp_obs` | flat vectors of the observations (R7) |
+| `options` | resolved choice (R4) |
+
+### 3.1 Events
+
+| Column | Type | NA | Meaning |
+|---|---|---|---|
+| `event` | int | no | Row number |
+| `step` | int | no | Step; 0 for the records of the initial state |
+| `fraction` | dbl | no | Time within the step, 0 to 1 |
+| `fraction_end` | dbl | yes | End of the interval, for `survival` and for a removal that owns an interval; NA for an instant |
+| `kind` | chr | no | below |
+| `ref` | int | yes | Row of the kind's table, or first row when an event has several |
+| `biology` | int | yes | Biology version used |
+| `fished` | lgl | yes | `survival` only: FALSE when a removal has already applied this interval's M to the fished numbers |
+
+| `kind` | Operator | What it does |
+|---|---|---|
+| `settlement` | inflow | recruits enter age class 1 |
+| `spawning` | record | spawning output, fished and unfished |
+| `index` | record | vulnerable numbers or biomass of one index row |
+| `snapshot` | record | selected numbers at age into an accumulator |
+| `removal` | survival | catch of every fleet with catch at this instant |
+| `survival` | survival | natural mortality from `fraction` to `fraction_end` |
+| `ageing` | transition | every class moves up one; the last is a plus group |
+| `terminal` | record | the state after the last step |
+
+**R10. Order.** Setup sorts the events; the engine never does. The order is
+that of CONFIG-SPEC section 4.4. At a fraction below 1: settlement,
+spawning, index and snapshot records, removal. Then `survival` to the next
+fraction. At fraction 1: (movement, stage 11b), ageing, spawning,
+settlement.
+
+**R11. Survival is explicit.** *(proposed, #296)* Each step's `survival` rows
+cover it from 0 to 1 without gaps or overlaps, whether or not there is catch.
+
+**R12. Removals.** The walk serves both instantaneous and continuous removals.
+*(proposed, #296)* A removal is instantaneous (`fraction_end` NA) or owns the
+interval to `fraction_end`. An owning removal applies that interval's natural
+mortality to the fished numbers itself, and the `survival` row of the interval
+has `fished = FALSE`. The unfished numbers always take the survival row.
+`timing.fraction_end` already carries the difference, so the table format
+does not change. All removals of one event have the same `fraction_end`, and no
+event lies strictly inside an owned interval: setup rejects one in stage 1b
+(splitting the interval is stage 10). Stage 1b runs instantaneous removals
+only; a test exercises the owning kind (section 12).
+
+*(proposed, #298)* The default catch timing depends on the method (CONFIG-SPEC
+section 5.13), so setup derives `fraction` and `fraction_end` from
+`catch_method` for a catch row that still is what `opal_config()` wrote: origin
+`"default"` or `"preset"`, fraction 0 and no `fraction_end`. Any other row
+counts as edited, also when its origin was not changed (tables can be edited
+directly). Edited rows stay, and one that does not fit the method (a
+`fraction_end` with a pulse, none with `"continuous"`) is an error naming the
+fleet. The step and share of a split row (origin `"data"`) stay, and only
+its fractions follow the method. Changing the catch method is then one
+setting (invariant 7). In stage 1b this changes nothing: `"harvest_rate"` is
+the only method that runs, at fraction 0.
+
+Example: step 3 of an annual model under the legacy preset, two fleets with
+catch, one index, one composition of a survey and one of longline. `ref` of a
+`spawning` row is the number of the spawning record; the record at step 0 is
+1.
+
+| event | step | fraction | fraction_end | kind | ref | biology | fished |
+|---|---|---|---|---|---|---|---|
+| 15 | 3 | 0 | NA | `index` | 3 | 1 | NA |
+| 16 | 3 | 0 | NA | `snapshot` | 7 | 1 | NA |
+| 17 | 3 | 0 | NA | `removal` | 5 | 1 | NA |
+| 18 | 3 | 0 | 1 | `survival` | NA | 1 | TRUE |
+| 19 | 3 | 1 | NA | `ageing` | NA | NA | NA |
+| 20 | 3 | 1 | NA | `spawning` | 4 | 1 | NA |
+| 21 | 3 | 1 | NA | `settlement` | 3 | NA | NA |
+
+**R13.** *(proposed, #296)* The table starts with a `spawning` record at step
+0 (the initial state, 0.2.0's first spawning biomass; fraction 1, the start of
+step 1) and ends with the `terminal` record. There is therefore one more
+spawning record than there are steps.
+
+**R14. Rows that span two model years.** With `year_start_month` other than 1,
+an annual index or composition row belongs to the model year that contains its
+midpoint, mid-calendar-year, and is not split (the rule of #239). Example:
+with an October start, the annual row of 2020 (midpoint 2020.5) is in model
+year 2020 (October 2019 to September 2020). A midpoint exactly on a model-year
+start (July) belongs to the year that starts there. Annual catch is split by
+month share. *Reason:* CONFIG-SPEC sections 4.2 and 4.3 give every other row
+this rule, and a split would invent within-year data. A row that belongs
+elsewhere is dated with a `month`.
+
+### 3.2 Removals
+
+| Column | Type | Unit | Meaning |
+|---|---|---|---|
+| `event` | int | | The removal event |
+| `fleet` | chr | | |
+| `catch` | dbl | biomass, or `count_units` | Catch taken here, above 0: data x `share` |
+| `in_weight` | lgl | | Catch in weight (TRUE) or numbers |
+| `selectivity` | int | | Selectivity version |
+| `accumulator` | int | | Accumulator this catch adds to; NA = none |
+
+| event | fleet | catch | in_weight | selectivity | accumulator |
+|---|---|---|---|---|---|
+| 17 | longline | 1250 | TRUE | 1 | 5 |
+| 17 | purse seine | 830 | TRUE | 2 | NA |
+
+Fleets with no catch in a step have no row. Steps before `first_catch_step`
+have none.
+
+### 3.3 Versions and biology
+
+`versions` holds, per version of a quantity, its form (from the registry,
+#297), basis, the positions of its values in the parameter list, and the
+form's options that are not parameters (for example spline knots, which run
+after stage 1b). The number of values comes from the registry and may depend
+on those options; nothing assumes 6. `version_index` gives
+the version for each quantity, target, step and partition, resolved as
+CONFIG-SPEC section 5.6 says (`.opal_version_lookup()`).
+
+**R15.** A curve is computed once per version and looked up by row, never
+copied per step or per fleet. The walk takes the version from the event's
+rows, so a curve that changes by step needs no change to the walk.
+
+**R16. `share` across versions stays.** `parameters.share` remains valid
+between rows of different versions after stage 1b: rows with one label are one
+estimated parameter, one level in `map`. Verbs write new mirrors through
+`version_map` (`by_mirror()`). *Reason:* in `io_yft` two groups of fleets share
+their selectivity values but keep one version each, and 0.2.0 counts the prior
+once per fleet; merging the versions would drop prior terms and change the
+legacy objective.
+
+**R57. The prior of a shared value** (#300). By decision (2026-12-22) the
+default preset counts it once: rows with one `share` label are one estimated
+parameter and have one prior term, and a mirror made by `by_mirror()` has one
+version and so one term. Counted once per element, as in 0.2.0, the `par_sel`
+prior of `io_yft` (SD 2), shared by 3 or 4 fleets, acts like one with SD 1.2 or
+1.0. The legacy preset keeps one term per element. *(proposed, #300)* Under the
+default preset the rows of one label must have the same prior; setup stops and
+names them if they differ.
+
+`biology` has one row per distinct biology version: fraction, partition
+group, growth version. Each holds mean length and SD at age, the age-length
+key, weight, M, and spawning potential at age. In stage 1b every event uses
+biology at the start of the step, so there is one row per growth version.
+All partitions share one group in stage 1b, so an event or record names one
+row; the sex partition (stage 11a) says how it names one per partition.
+A vector at length is converted by the key when its version's `basis` is
+`"length"`; its length is never used to guess.
+
+*(proposed, #298)* A model needs a length grid only when something in it is at
+length: a length or weight composition, selectivity at length, weight from the
+length-weight relationship, or a biological vector with basis `"length"`.
+Without any of these it runs with no grid, and the mean length, SD and key are
+not made (CONFIG-SPEC section 5.2 writes no grid without length compositions).
+When one of them is present and the grid is missing, setup stops and names what
+needs it. 0.2.x needs a grid in every model; its checks for that, in
+`opal_setup()` and `opal_data_length_grid`, go with #309.
+
+### 3.4 Observation records and accumulators
+
+`index_records`: `event`, `index`, `row` (of `data$indices`), `obs` (position
+in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`, `catchability`
+(versions), `in_weight`, `creep_step` (the row's position in its series, from
+0, in order of time and not of the table). Creep, hyperstability and extra SD
+are looked up by `index`.
+
+`accumulators`:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `accumulator` | int | Row number |
+| `fleet` | chr | |
+| `form` | chr | `"snapshot"` or `"catch_weighted"` |
+| `open`, `close` | int | First and last event that adds to it; NA when none does (a legacy sample in a step without catch, R18): the accumulator exists and stays 0 |
+
+`composition_records`: `record`, `accumulator`, `component`, `n` (effective
+sample size), `scheme` (rebinning to the sample's bins), `obs_start` and
+`obs_end` (positions in `comp_obs`), the positions of the cells above 0 (R31),
+`log_norm` (R30), `distribution`, `dispersion` (position of theta), `biology`
+(the version whose key converts age to length), `lambda`, and the sample's key
+in `data$compositions`.
+
+**R17.** *(proposed, #296)* One record per sample and one per index row, each
+with its row in the data. Every likelihood term, residual and simulated value
+is traced to its data row through the record. Samples that share an
+expectation (length and weight samples of one fleet and time) share an
+accumulator.
+
+**R18. Form.** `"auto"` resolves as CONFIG-SPEC section 4.6 states: a snapshot
+for a survey, or for a fleet with one pulse in the step; catch-weighted over
+several pulses. In stage 1b a catch-weighted sample covers every pulse of its
+fleet in the step, whatever its own fraction, so one accumulator per fleet and
+step is enough *(proposed, #296)*. A sample in a step where its fleet takes no
+catch is a snapshot: it is compared with the numbers at age times the fleet's
+selectivity in that step. When the row asks for `"catch_weighted"`, setup says
+so *(this message: proposed, #296)*. Under the legacy preset setup follows
+0.2.0 instead: catch-weighted for every fleet that has catch in any step of
+the data, steps before `first_catch_step` included, so that a sample in a step
+without catch has an expected catch of 0, and after the constant `add_to_comp`
+a uniform expectation (69 samples of `io_yft_data`).
+
+### 3.5 Parameters
+
+**R19.** Table values are converted to the estimation scale as in
+CONFIG-SPEC section 5.12, once, in setup. Parameter names are 0.2.0's,
+except the estimated recruitment deviations (R33). Row order in the tables
+does not change the model (invariant 8). Under the legacy preset the estimated
+parameters are 0.2.0's in number and scale, with `rdev_y` renamed, so the
+reference tests (R50) compare the two at the same point, matched element by
+element (R48): the order can differ.
+
+## 4. The walk
+
+### 4.1 State
+
+**R20.** The working state is one step: `N[age, partition]`, the numbers in
+the fished population, and `N0`, the same without fishing. There is no time
+dimension. The partition axis is always present, of length 1 in every
+stage 1b model.
+
+**R21.** The unfished numbers are walked beside the fished ones and stay on
+the tape: dynamic depletion is a default output with a standard error.
+
+**R22.** *(proposed, #296)* The state has a slot for a random effect per step
+(process error on numbers), empty in stage 1b. Operators take a state and
+return a state, so filling it later does not change them.
+
+### 4.2 Pseudocode
+
+```
+engine(theta, inputs):
+  for each biology version v:      length, SD, key[v], w[v], M_a[v], spawn[v]
+  for each selectivity version v:  sel[v] (at age)
+  for each distinct interval d:    S[v, d] = exp(-M_a[v] * d)
+  nll  = -log density of z and of the initial-age deviations   # section 7
+  rdev = r0 + M z;  b = section 7
+  N, N0, alpha, beta, penalty = initial state (4.3)
+
+  for each event e, in table order:
+    spawning:    SB[k] = sum(N * spawn);  SB0[k] = sum(N0 * spawn)
+    index:       V[row] = sum(N * sel * w) + 1e-6          # w = 1 in numbers
+    snapshot:    A[acc] = N * sel
+    removal:     N, penalty, A = removal(N, e)             # section 5
+    survival:    if (e.fished) N = N * S[v, d]
+                 N0 = N0 * S[v, d]
+    ageing:      N[a + 1] = N[a];  N[last] = N[last - 1] + N[last];  N[1] = 0
+                 the same for N0                           # old values, right side
+    settlement:  N[1]  = N[1]  + share * recruits(SB[k],  rdev[i], b[i])
+                 N0[1] = N0[1] + share * recruits(SB0[k], rdev[i], b[i])
+    terminal:    store N, N0
+
+  nll += likelihoods from V and A (section 6), priors, penalties
+  objective = sum of the reported weighted terms
+
+recruits(S, r, b) = alpha * S / (beta + S) * exp(r - b * 0.5 * sigma_r^2)
+```
+
+Each line is one function. Sums run over ages and partitions; `share` is the
+settlement row's, by partition (1 with one partition). `M` is the deviation
+map (section 7) and `M_a` natural mortality at age.
+
+The densities of the deviations come before the walk because `simulate()`
+draws a random vector where its density is evaluated; used earlier, it stops
+with an error. The density is evaluated in `engine()` and z is read again
+after it: a helper that is given z, evaluates its density and then uses the
+same argument can stop too. Every random effect added later follows this
+order.
+
+`k` is the latest spawning record: recruits come from the spawning output
+of the same step boundary, before they enter. `SB` at a step boundary is
+taken after ageing, with age class 1 still empty. Settlement adds to the class:
+several settlement events in a step (stage 7) then need no other rule.
+
+For `n_season = 1` this is the sequence of `do_dynamics()`, with its arrays
+indexed by step replaced by the records.
+
+### 4.3 Initial state
+
+**R23.** The initial state is 0.2.0's equilibrium (`get_initial_numbers()`):
+unfished survivorship gives R0 and the stock-recruit `alpha` and `beta` from
+B0 and steepness; survivorship under `initial_f`, with the selectivity of step
+1, gives the fished numbers; initial-age deviations multiply both. The smooth
+floors on survival and equilibrium recruitment, and their penalty, are kept.
+Under the default preset `initial_f` is an annual rate applied once per step
+as `initial_f` x `dt` (the scale of `log_init_F_f`, R19), however many pulses
+the step has *(proposed, #296)*. Under the legacy preset it acts once per
+season, as in 0.2.0. The engine reads the number of applications from
+`options$initial_f_pulses` (1; `n_season` under the legacy preset, each with
+that share of F).
+
+**R24.** One survivorship function serves the initial state, the unfished
+state, `opal_msy()` and projections (invariant 11).
+
+### 4.4 Taping mode
+
+**R25.** *(proposed, #296)* The walk has a taping mode, set by the builder. On
+the tape it keeps only the current state, the records, the accumulators and
+the penalty. Numbers at age by step, catch at age, harvest rates and
+selectivity come from a numeric pass of the same walk at given parameters. For
+a posterior draw the pass uses the bias adjustment the draw was sampled with
+(R35). Both modes run the same operators.
+
+## 5. Catch and the cap
+
+Stage 1b has one catch method, `"harvest_rate"`: the harvest rate of each
+fleet is solved from its known catch at one instant. `"pope"` and
+`"continuous"` keep their stage messages; continuous F is the planned default
+(DESIGN.md section 9).
+
+```
+removal(N, e):                         # every fleet r of the event, from the same N
+  u[r]    = catch[r] / (sum(N * sel[r] * w[r]) + 1e-6)   # harvest rate where sel is 1
+  H       = sum_r(u[r] * sel[r])                 # harvest rate at age, uncapped
+  hmax    = max(H)                               # over ages and partitions
+  demand  = hmax                                 # or sum(u), the legacy form (R4, R29)
+  penalty = penalty + posfun(1 - demand, eps = 0.001)$penalty
+  hlim    = 1 - eps * log(2)
+  cap     = 1 / (1 + eps * log(1 + exp((hmax / hlim - 1) / eps)))   # logspace_add()
+  u[r]    = u[r] * cap
+  A[acc[r]] = A[acc[r]] + u[r] * sel[r] * N
+  N       = N * (1 - H * cap)
+```
+
+`u` is a fraction removed, not a rate: 0.2.0 calls it `F`. F here is always
+fishing mortality (R44).
+
+**R26. The cap.** One factor per removal event scales the rates of all its
+fleets, so that the largest harvest rate at age, summed over fleets, stays
+below one, under both presets. Numbers stay positive, and the objective and
+gradient finite, when the catch cannot be taken. 0.2.0 adds the penalty but
+discards the capped value (`posfun()$new`). With `eps` = 0.001 the factor is
+1, to rounding, while `hmax` is below about 0.96, so a catch is cut only where
+some age would lose more than that. Where the cap binds, every age is scaled.
+The capped rate, `hmax * cap`, rises with `hmax` towards `hlim` (0.99931 at
+this `eps`) and never reaches 1. The factor is computed in this reciprocal
+form because it is then between 0 and 1 at every rate and every `eps`: a
+difference such as `1 - excess / hmax` loses its digits at very small and very
+large rates, and can be negative. How sharply the cap acts, `eps`, is open
+(R29).
+
+**R27. Why the largest rate at age.** Adding each fleet's own largest rate is
+cheaper (0.7% to 3.8% of the tape) but cuts catch that could be taken when
+fleets fish different ages: two fleets that share no ages and each take 55% of
+their fish would lose 9% of it. The maximum has a kink where two ages tie; it
+matters only where the cap binds.
+
+**R28.** The cap adds at most about 5% to the tape, a limit waived for
+Opakapaka, the smallest model: +14.0% there, +4.9% on `io_yft` and +1.5% on
+`opal_baseline`. It reads one event's numbers only.
+
+**R53. Catch not taken.** The numeric pass reports, per removal event, the
+factor and, per fleet, the catch not taken, `catch * (1 - cap)`. When more
+than 1e-6 of a fleet's catch in a removal event is not taken at the estimates,
+the fit says so and names the fleet and step *(the threshold: proposed,
+#351)*.
+
+**R29. The penalty, and the sharpness of the cap.** The penalty's scale and
+the cap's sharpness, `1 / eps`, are settled in #351 by an MCMC test that
+varies both; no number here is final. The cap as written has sharpness 1000 on
+the harvest rate; the hinge of Kim (2026) has 50, which is easier for NUTS but
+cuts about 0.02% of the catch at a harvest rate of 0.9 and 0.2% at 0.95 (0.03%
+and 0.3% in the form above). A softer cap also moves legacy fits: at sharpness
+50 the factor differs from 1 by more than 1e-10 once `hmax` exceeds about 0.6,
+so the choice has to meet invariant 4. What the penalty reads is decided
+(2026-12-22): under the default preset the uncapped `hmax`, as the cap does;
+under the legacy preset `sum(u)`, as 0.2.0 (invariant 4). `sum(u)` adds fleets
+that fish different ages, so it charges catch that can be taken: two fleets at
+55% that share no ages have a cap factor of 1 and a penalty of 10.2, and
+`opal_baseline` with log B0 lowered by 0.05 has a penalty of 109 (the rest of
+the objective rises by 39) with a largest rate of 0.49. *(proposed, #351)* The
+place of the penalty is fixed: one term per removal event, added to the
+reported penalty, computed beside the cap. Its interface is a function of the
+event's rates before the cap that returns one value; under the default preset
+it is 0 to rounding when the catch can easily be taken.
+
+The walk makes no assumption that only `"harvest_rate"` has: a removal
+returns the numbers after it, the catch at age of the fleets that feed an
+accumulator, and a penalty. A `"continuous"` removal has the same interface
+and owns its interval (R12).
+
+## 6. Observations and likelihoods
+
+**R30. Definition and optimisations.** *(proposed, #296)* Each observation is
+defined by a plain form that reads only its own record: the state at its own
+step, its versions and its data. Nothing is normalised across observations.
+These optimisations are allowed when the state is deterministic, each tested
+equal to the plain form to 1e-10 relative on objective, gradient and reported
+quantities:
+
+| Optimisation | What it does | Where | Used for |
+|---|---|---|---|
+| Batched | one matrix product (accumulators x key) per fleet, after the walk | the prediction, all compositions | fitting, simulation, residuals |
+| Constant key | the product of rebinning and key is formed once when growth is fixed | the prediction, all compositions | fitting, simulation, residuals |
+| Lean | `log_norm` + sum of counts times the log prediction, with `log_norm = lgamma(n + 1) - sum(lgamma(counts + 1))` made in setup | the density, multinomial | fitting |
+| Zero cells | R31: the cells to use are an argument of the density | the density, multinomial and Dirichlet-multinomial | fitting |
+
+The plain forms are written first (#300) and stay in the tests as the
+reference; the package has one density per likelihood (R7). Evaluating each
+composition at its own event makes the gradient about 1.5 to 1.7 times slower,
+so the batched prediction is the default. A later state-space mode predicts at
+each event, with the same densities.
+`catchability_unit = "centred"` is the one exception to this rule: its centre
+is a mean over the series (R37), and such a mode refuses it.
+
+**Index**, for row i of an index with catchability version q, creep c,
+hyperstability omega and extra SD tau:
+
+```
+log pred_i = log(1 + c * creep_step_i) + omega * log(V_i) + log q
+sigma_i    = sqrt(sd_log_i^2 + tau^2)
+term_i     = -dnorm(log value_i, log pred_i, sigma_i, log = TRUE)
+```
+
+**Compositions**, for a record with accumulator A (numbers at age):
+
+```
+at_length = sum over partitions g of key[g] %*% A[, g]
+binned    = rebin[scheme] %*% at_length        # tails and pooling included
+p         = add_constant(binned)               # R32; sums to 1
+term      = -log density(counts | n, p, theta)
+```
+
+| `distribution` | Density |
+|---|---|
+| `"multinomial"` | counts, unrounded, with probabilities p |
+| `"dirichlet"` | proportions, concentration n x theta x p |
+| `"dirichlet_multinomial"` | counts, unrounded, concentration theta x p: the saturating form (SS3 `CompError` 2; section 14). Legacy preset: counts rounded by largest remainders (`.opal_integerize_composition()`), and a sample whose n rounds to 0 is skipped. R56 |
+
+All densities keep their constants, as in 0.2.0. For counts x and n = sum(x):
+
+```
+multinomial:            log_norm + sum(x * log(p))
+dirichlet_multinomial:  log_norm + lgamma(theta) - lgamma(n + theta)
+                        + sum(lgamma(x + theta * p) - lgamma(theta * p))
+```
+
+Weight compositions use the same key; `rebin[scheme]` maps length bins to
+the sample's weight bins (under the legacy preset through the model's weight
+grid).
+
+**R31. Zero cells.** *(proposed, #364)* When fitting, the multinomial and
+Dirichlet-multinomial terms use only the cells with a count above 0. The others
+contribute exactly 0, for the Dirichlet-multinomial because the concentrations
+sum to theta. This holds only while p sums to 1, so a test checks that it does.
+For the Dirichlet-multinomial such cells are common: its data carry no constant
+under the default preset (R54), and are rounded under the legacy preset. A cell
+is skipped when its count is exactly 0, on unrounded data too. The multinomial
+has such cells only when `add_to_comp` is 0; its smaller tape comes from the
+lean form. The rule does not apply to the Dirichlet.
+
+**R56. Unrounded Dirichlet-multinomial.** By decision (2026-12-22) the default
+preset fits it to the counts as given, n times the observed proportions, as
+Stock Synthesis does. Samples of whole fish are not affected; for samples
+scaled down to a small n, rounding empties the tails and biases the fit (1,000
+fish scaled to n = 5: an SD of 4.00 estimated as 1.6). The legacy preset keeps
+the rounding. How whole fish are simulated and counts rounded for residuals is
+decided too (2026-12-22, both presets); the rest is *(proposed, #300)*:
+
+* opal has its own density, the usual one written with `lgamma()`, because
+  `RTMBdist::ddirmult()` refuses fractions outside the tape. On whole counts
+  the two agree.
+* Simulation draws whole fish from the same function, for the multinomial too:
+  `floor(n + 0.5)` of them, passed as `size`, in the simulation branch only,
+  so one object can both fit and simulate.
+* Residuals of both need whole counts: `.opal_integerize_composition()` of the
+  data, which rounds by largest remainders to a total of `floor(n + 0.5)`. For
+  a fit with random effects the same function is built again with these data.
+* A message says when a sample is scaled down so far that theta runs to its
+  bound.
+
+**R32. The constant `add_to_comp`, predictions** (#352). With y the binned
+prediction and a the constant: default preset, added to proportions, so that
+its effect does not depend on `count_units`: `p = (y / sum(y) + a) / (1 + n_bin
+* a)`; legacy preset, added to numbers before normalising, `p = (y + a) / sum(y
++ a)`, as 0.2.0. When every binned prediction is 0 (a trial selectivity
+outside the sample's bins with `tails = "truncate"`), `y / sum(y)` would be 0 /
+0. So a guard goes wherever a prediction is divided by its sum: `(y + t /
+n_bin) / (sum(y) + t)` with t = 1e-30. It changes an ordinary prediction by
+less than rounding, and an empty one becomes uniform, as in 0.2.0 when a is
+above 0. No branch is taped.
+
+**R54. The constant, observations.** For the multinomial and the Dirichlet,
+setup adds the same constant to the observed proportions of each sample under
+both presets, by the default formula of R32 with the observed proportions in
+place of `y / sum(y)`, which is what 0.2.0 does, and Stock Synthesis. A
+prediction equal to the data then gives the best fit; on the predictions alone
+the constant biases the fit: with 40 bins and a = 1e-3, a length SD of 4.00 is
+estimated as 3.87 by the multinomial.
+
+For the Dirichlet-multinomial the default preset adds it to the predictions
+only (decided 2026-12-22). This likelihood reads a trace of fish in an empty
+bin as evidence. In a test on unrounded data, a = 1e-8 on both sides gave an SD
+of 4.04 to 4.13 for a true 4.00, and 3.99 to 4.01 on the predictions only. At a
+= 1e-3 both are biased: up to 4.4 on both sides, with the weight of the data
+overstated, and 3.86 on the predictions only. This is a difference from Stock
+Synthesis, which adds `addtocomp` to the data as well. The help of `weights()`
+and of the composition functions and the notes of the converters say so, and
+advise keeping the small default (#300). The legacy preset is unchanged: the
+constant is on both sides, and rounding to integer counts removes most of it
+from the data again.
+
+The multinomial and Dirichlet-multinomial take their proportions times n. The
+Dirichlet takes them once under the default preset; the legacy preset adds the
+constant to them a second time, as 0.2.0.
+
+**Simulation and the constant** *(proposed, #363)*. Data simulated for a refit
+must follow the density that is then fitted. `simulate()` on the fitted object
+follows the same rules, in the simulation branch (R7).
+
+| Distribution | Drawn from | Constant added to the simulated data by setup |
+|---|---|---|
+| multinomial; Dirichlet-multinomial under the legacy preset | the prediction before the constant, `y / sum(y)` | yes |
+| Dirichlet-multinomial under the default preset | the density as fitted, constant included | no (it never is) |
+| Dirichlet, both presets | the density as fitted, constant included | no: `opal_simulate()` marks the samples in a column `constant_added` of `data$compositions` (**new**) |
+
+`constant_added` is logical; NA or absent means FALSE. Setup adds nothing to a
+marked sample, so under the legacy preset it skips both additions. The
+Dirichlet differs because it reads the logarithm of every proportion: a
+constant put in place of a drawn value near 0 changes the likelihood. In a
+test with 20 bins, most of them empty, and theta = 10, the refit gave theta =
+18 to 23 when the draw left the constant out and setup added it, and 9 to 19
+when it was in the draw and added again (a = 1e-3 and 1e-8). The rule above
+gives 10.0 at a = 1e-3. A gamma draw too small for the computer is 0; it is
+raised to the smallest positive number, because the density needs values above
+0. That limits the rule: theta is recovered only when the smallest
+concentration, n x theta x p, is about 0.01 or more in every bin (10.0 at
+0.01, 12.2 at 0.001). At the default constant, 1e-8, every empty bin is far
+below that: theta was 14.2 here, and with a true theta of 1 the refit failed.
+Pooling the tails cures both, so recovery is tested with pooled tails or a =
+1e-3. `opal_simulate()` says so when a bin is below 0.01.
+
+A sample whose `y` is all 0 (legacy, R18) is drawn from the uniform
+expectation of the guard in R32.
+
+**Simulation, priors and weights** *(proposed, #363)*. Two limits of
+`simulate()` in 0.2.4 (its help page, #356) are settled here.
+
+* *A prior on random deviations.* In 0.2.4 `simulate()` stops, because the
+  prior evaluates a second density of the same random vector. In the order of
+  section 4.2 it would run, but the draws would ignore the prior: with SDs 0.6
+  and 1 they had SD 0.60, where the two densities together imply 0.51. The
+  deviations have their distribution already, so under the default preset
+  setup refuses a prior on deviations that are random. Under the legacy
+  preset the fit stays as it is, and simulation stops with an error that says
+  why.
+* *Weights (lambda).* In 0.2.4 the draws ignore them *(open, section 13.2)*.
+
+**The objective** is the sum of the reported weighted terms (invariant 6).
+The report keeps the seven components that `opal_data_weights()` reads
+(recruitment, initial recruitment, prior, penalty, index, length
+composition, weight composition), each observation term keyed to its
+record. A lambda multiplies its term, as today.
+
+## 7. Recruitment deviations and bias adjustment
+
+This section is the work of #361; setup writes the identity map until
+then.
+
+**R33.** A map from the configuration says which deviation each settlement
+event uses, so deviations can be per step, per year or per event. *(proposed,
+#361)* They are a linear map of the estimated values, `rdev = r0 + M z`. M has
+one row per settlement event and one column per estimated deviation; `z`,
+named `rdev_est` (**new**) in the parameter list under both presets, replaces
+`rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"` is translated on
+import); `r0` is 0 except for a deviation fixed at another value. The density
+is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
+FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
+density term and b. By decision (2026-12-22) a fixed deviation is therefore
+left out of the penalty and tied ones count once; counting a deviation that is
+not estimated pulls an estimated `sigma_r` down.
+
+| Configuration | M |
+|---|---|
+| `deviations = "per_step"` | identity |
+| `deviations = "per_year"` | indicator: the steps of one model year share a column; `sigma_r` is then an annual SD |
+| `deviations = "per_event"` | as `"per_step"` with one `recruitment` row |
+| row with `estimate = FALSE` | a zero row, the value in `r0` |
+| rows with one `share` label | one column |
+
+Initial-age deviations follow R33 in the same way: under the default preset a
+fixed one has no density term and tied ones count once; under the legacy
+preset all are counted, as in 0.2.0 *(proposed, #361)*.
+
+`deviation_map` stores M by its non-zero entries: `row`, `column`,
+`weight`. Example, `"per_year"` on a quarterly model, steps 1 to 5:
+
+| row | column | weight |
+|---|---|---|
+| 1 | 1 | 1 |
+| 2 | 1 | 1 |
+| 3 | 1 | 1 |
+| 4 | 1 | 1 |
+| 5 | 2 | 1 |
+
+**R34. Index.** A recruitment deviation is indexed by its spawning step, as in
+0.2.0, SS3 and MULTIFAN-CL. With the legacy timing (spawning and settlement at
+fraction 1) the recruits of deviation s enter at the start of step s + 1.
+`"per_year"` groups steps by the model year of spawning. *(proposed, #361)*
+There `index` counts model years from 1, for the deviations and for their
+`recruitment_bias_adjustment` rows, and `years = 2002` in `parameter_values()`
+and `priors()` (#347) selects the deviation of that model year; `step_in_year`
+stays an error. Setup gives every settlement event the b of its model year.
+
+**R35. Bias adjustment.** The recruits of event i are multiplied by
+`exp(rdev[i] - b[i] * 0.5 * sigma_r^2)` (Methot and Taylor 2011), with b from
+the map and the estimation mode:
+
+| Deviations | b |
+|---|---|
+| random effects (Laplace), or sampled (MCMC) | 1 |
+| penalised fixed effects | the `recruitment_bias_adjustment` rows (a ramp, or 1) |
+| fixed at 0 | 0 |
+| fixed at another value (for example `init_from()`, then `estimate = FALSE`) | the b it came with: its `recruitment_bias_adjustment` row, in every mode |
+
+The rules one by one:
+
+* An imported ramp is used for penalised fits only. Setup says when a ramp is
+  set aside *(proposed, #361)*.
+* Fixing a deviation at its own estimate leaves that recruitment unchanged
+  (decided 2026-12-22); with b = 0 it would rise by `exp(0.5 * sigma_r^2)`,
+  20% at SD 0.6.
+* A profile over a deviation does not change its b, also at 0 (decided
+  2026-12-22). It pins its parameter inside an internal rebuild: the
+  parameter's column, density, prior and b stay, so the objective at the
+  estimate is that of the fit *(proposed, #373)*.
+* `init_from()` given a fitted object also writes the b that the fit used into
+  the `recruitment_bias_adjustment` and `initial_bias_adjustment` rows (1
+  after a Laplace fit), and says when this replaces a ramp;
+  `opal_bias_adjust()` gives a new one. Given a plain parameter list it leaves
+  those rows alone and says so. In 0.2.x it copies the estimates only
+  *(proposed, #373)*.
+* In the first row of the table b is `diag(M M')`, under both presets; it does
+  not apply to fixed deviations *(proposed, #361)*.
+* `opal_mcmc()` samples the deviations, so its build uses the first row
+  whatever mode the fit had *(proposed, #361)*.
+* Initial-age deviations follow the same rules with `initial_bias_adjustment`.
+  The mode is decided per parameter vector: recruitment deviations can be
+  random while the initial-age deviations are penalised *(proposed, #361)*.
+
+**Shared deviations in penalised fits** (#361). In 0.2.4 `opal_bias_adjust()`
+(#359) refuses a fit in which several steps or ages share a deviation: its
+formula, `b = 1 - SE^2 / sigma_r^2`, takes each to have its own N(0, sigma_r^2)
+density, while 0.2.x counts a shared one once per step. By decision
+(2026-12-22) #361 derives and tests b for recruitment deviations shared by
+several steps, and initial-age deviations shared by several ages, with the
+density counting each once (R33), and lifts the refusal. *(proposed, #361)*
+Starting point for the derivation, for `rdev = M z`: the variance the density
+gives a deviation less the variance left after the fit, `b = diag(M M') -
+diag(M Cov(z) M') / sigma_r^2`. With M an indicator this is the formula above
+with the SE of the shared value. Under the legacy preset, which counts a shared
+deviation once per step, the refusal stays unless #361 derives that case too.
+
+*(proposed, #361)* The draws carry the b they were sampled with, as vectors in
+the MCMC record (for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
+stored data). Everything that evaluates a draw (`opal_posterior()`,
+`opal_check()`, MSY, projections, the `get_*()` tables) uses that b, not the
+fit's. Otherwise the draws of a penalised fit with a ramp would be sampled
+with b = 1 and summarised with the ramp. The penalised estimates are then a
+starting point for the chains, not the mode of the posterior, and
+`opal_mcmc()` says so when the two b differ. Comparisons of fit and posterior
+name the b of each.
+
+**R36. Legacy preset.** *(proposed, #361)* Every step has its own column in M
+unless its deviation is fixed or tied. A deviation fixed in the `parameters`
+table has a zero row in M and its value in `r0`, and tied ones share a column,
+as under the default preset, so that `simulate()` neither redraws nor
+separates them. What differs is the density: the terms 0.2.0 counts for fixed
+values, and the further copies for tied ones, are added after the density of
+z, from `rdev`, so the penalty still runs over every step. Initial-age
+deviations are treated in the same way. In penalised fits a fixed deviation
+keeps its ramp value; in fits with random effects or MCMC it follows the last
+two rows of the table in R35. Penalised legacy fits are then unchanged; legacy
+fits with random effects and MCMC of legacy models change through b (R35), by
+decision.
+
+The treatment of poorly informed deviations at the ends of the series
+(#362) writes `estimate` and `share` on these rows and needs nothing
+more here.
+
+## 8. Catchability
+
+**R37.** The setting `catchability_unit` (**new**) gives the unit of the
+stored q, its bounds and its prior:
+
+| Value | Prediction | Preset |
+|---|---|---|
+| `"uncentred"` | as in section 6: q times the vulnerable quantity | default |
+| `"centred"` | 0.2.0: `log pred_i - centre`, with `centre = log(mean(exp(log pred)))` over the rows of the index that use the same catchability version, before q is added | legacy |
+
+A version with no index rows has no prediction, so no centre is formed for it.
+
+**R38. Start.** *(proposed, #302)* Under `"uncentred"` an estimated q starts
+at the mean level of its index over the unfished vulnerable quantity, with
+bounds of 0.001 to 10 times that value; without B0 or per-recruit quantities
+it starts at 1 with a message. The formula is in CONFIG-SPEC section 5.12.
+
+**The default prior on the uncentred q** (#302). By decision (2026-12-22) it
+is lognormal, centred on the start, with SD 5 instead of 1.5: still a proper
+prior, which MCMC without bounds needs (#365). The start is computed at the
+starting B0, so a prior on the uncentred q is also a prior on B0, and every
+index adds one. With SD 1.5 it moved B0 by +0.13% on Opakapaka and +0.27% on
+IO yellowfin. #302 tests SD 5 on real models with several indices before it is
+final. The legacy preset is unchanged.
+
+**R39.** *(proposed, #302)* `opal_catchability()` returns the same columns
+under both settings. `setup_catchability_centred` is issued only under
+`"centred"` and says how to switch.
+
+## 9. Settings, migration, seasons and `min_age`
+
+### 9.1 New settings
+
+| Setting | Values | Default preset | Legacy preset | Issue |
+|---|---|---|---|---|
+| `catchability_unit` | `"centred"`, `"uncentred"` | `"uncentred"` | `"centred"` | #302 |
+| `length_grid_tails` *(proposed, #304)* | `"renormalise"`: each age's length distribution is truncated to the grid and rescaled; `"accumulate"`: fish beyond the grid go in the end bins, as SS3 | `"accumulate"` | `"renormalise"` | #304 |
+
+Setup reports a value that is not the preset's, for example: "Catchability of
+'llcpue' is relative to the mean of its predictions (`catchability_unit =
+"centred"`)." and "Fish longer than 198 cm are counted in the last length bin
+(`length_grid_tails = "accumulate"`)." The cap adds no setting. `f_cap` and
+`catch_penalty_cv` stay reserved for `"continuous"` (stage 10).
+
+### 9.2 Migration
+
+**R40.** *(proposed, #302)* `config_format` goes from 2 to 3. Format 2 is
+taken (selectivity in natural units, #337); the issues that say "format 1 to
+2" for catchability mean this step. Configurations below format 2 are still
+rejected (`setup_config_format`).
+
+**R41.** *(proposed, #302)* `opal_setup()` migrates a format 2 configuration,
+with a message. Migration keeps what a setting can keep:
+
+| Format 2 configuration | Result |
+|---|---|
+| legacy preset | `"centred"`; q unchanged |
+| default preset, every catchability row estimated and used by one index | `"uncentred"`; `log q = log_cpue_q - centre` at the start values, bounds and prior shifted with it |
+| default preset, some q fixed or used by several indices | `"centred"`, q unchanged; the message says that switching changes the model |
+| any, `length_grid_tails` absent | `"renormalise"`, the rule it was written under |
+
+For one estimated q per index the two units give the same likelihood, and
+the same fit when q has no prior and no active bound. With a prior the
+objective differs by the movement of the centre, and the message says so.
+
+The changes of R49 that have no setting apply to a migrated configuration too,
+and under the default preset cannot be undone (contract v7; users who need the
+earlier model stay on 0.2.x):
+the deviation map, the initial-age deviations, the bias adjustment by mode, b
+of a fixed future deviation, where `add_to_comp` is added, compositions in a
+step without catch, the prior of a shared value, the cap, and what the penalty
+reads. The migration message
+names each one that affects the configuration at hand (for the compositions,
+the samples; for the cap, R53 after the fit).
+
+### 9.3 Models with seasons
+
+**R42.** 0.2.0's seasons (`n_season` above 1) import as `dt = 1` with one
+catch pulse per season at fraction `(s - 1) / n_season`, never as
+`dt = 1 / n_season`, which would turn annual ages into seasonal ones
+(#308). In such a model *(proposed, #308)*:
+
+* ageing, spawning and recruitment happen once a year, at fraction 1;
+* `survival` rows cover the intervals between pulses;
+* indices dated to a season are recorded at its fraction, before its catch;
+* biology is that of the start of the year at every event, and setup says so
+  (section 13.2 has the gap this leaves);
+* a fleet's composition is catch-weighted over all its pulses of the year;
+* the catch is imported as annual rows, with one `timing` row per fleet, step
+  and season that has catch, whose `share` is that season's part of the year's
+  catch. This works for any number of seasons, also one that does not divide
+  12. Index rows of one series get the month in which their season starts, and
+  a `timing` row with the exact fraction.
+
+Models built with the verbs at the same fractions run too.
+`sel_fa_external` imports as `selectivity_at_age` rows of form `"fixed"`,
+one version per fleet, or per fleet and step for a three-dimensional array.
+
+### 9.4 `min_age`
+
+**R43.** *(proposed, #360)* `min_age` is the age in years of the first age
+class when recruits enter it. It is `dt` (default: a fish is one step old at
+settlement) or 0, set once in `opal_config(min_age = )` (**new** argument). It
+moves the age labels of tables and outputs, the interpolation of vectors at
+age, age-based selectivity, and the ages of growth (reference ages,
+`growth_t50`, `growth_age_offset`, the K multipliers), all by the same shift.
+The walk does not read it.
+
+## 10. Outputs
+
+### 10.1 `get_*()` tables
+
+All six functions are **new** (#311) and return a long `data.frame` from the
+numeric pass (R25), at the fit or per MCMC draw. *(proposed, #311)* Each is
+called as `get_ssb(x, by = "step", source = "fit")`: `by` is `"step"` or
+`"year"`, and `source` is `"fit"`, `"mcmc"` (a column `draw`) or the name of a
+stored projection (R46).
+
+**R44.** *(proposed, #311)* Common columns first: `year` (model year), `step`,
+`t` (calendar time of the value), `sex`, `area` (NA in stage 1b), then the
+columns below, then `value`; `draw` is added for draws. Partitions add rows,
+not columns.
+
+| Function | Further columns | Kind | By year |
+|---|---|---|---|
+| `get_ssb()` | `pool`, `quantity` | spawning output | the first spawning record of the year, not a sum or a mean *(proposed, #311)* |
+| `get_numbers()` | `age` | stock | value at the start of the year, summed over the age classes of a year of age |
+| `get_catch()` | `fleet`, `age` (NA = all), `units` | flow | sum |
+| `get_f()` | `fleet` (NA = all), `age`, `quantity` | rate | annual equivalent, `"fishing_mortality"` only |
+| `get_recruitment()` | `pool`, `spawning_step` | flow | sum |
+| `get_selectivity()` | `fleet`, `age` or `length` | curve | no aggregation; ages in years |
+
+`get_ssb()` uses the names of the `outputs` table for `quantity`, and returns
+one more time than there are steps (R13), as `get_numbers()` does *(proposed,
+#311)*: the value at the end of step s has the time and year of the start of
+step s + 1, as 0.2.0 labels it. A quarterly model with spawning at each step
+boundary therefore gives by year the value at the start of the year, which is
+what the equivalent annual model gives; the values by step are there for a
+mean. By decision (2026-12-22) `get_f()` returns `"harvest_rate"`, the
+fraction removed by each removal, and `"fishing_mortality"`: for each removal,
+`-log(1 - H)` with H its total harvest rate at age after the cap (`H * cap` in
+section 5), divided among fleets in proportion to their rates (0 where H is
+0); summed over the removals of a step, divided by `dt`, and averaged over the
+steps of a year. The harvest rate has no annual form. `get_recruitment()`
+gives recruits at the time they enter the population (deviation s at step s +
+1), with the spawning step in the column `spawning_step`; age class 1 of the
+initial state is the first row, with `spawning_step` NA. Average and apical F
+are stage 3.
+
+*(proposed, #311)* For annual tables, class a (from 1) belongs to the year of
+age `(a - 1) %/% (1 / dt)`, plus 1 when `min_age` is above 0: quarterly
+classes 1 to 4 are one group under either `min_age`, labelled as in the annual
+model. F at a year of age is the unweighted mean over its classes.
+`get_recruitment()` leaves out a model year that is not complete: the
+deviation of the last step settles at the start of the year after the model,
+and one quarter alone would look like a collapse.
+
+### 10.2 ADREPORT
+
+**R45.** The `outputs` table decides what is ADREPORTed. The default is
+0.2.0's four series. `recruitment` and `numbers` are opt-in;
+`vulnerable_biomass` of an index is its `V` (section 4.2) without the 1e-6,
+one value per index row. *(proposed, #303)* `numbers` is the sum over
+`age_lower` to `age_upper`, one value per time; `recruitment` takes no ages
+and no `target`, and setup rejects them. `vulnerable_biomass` of a fleet stays
+a stage message: a fleet has no single observation time, so its definition is
+still to be made. On IO yellowfin `sdreport()` costs a fixed 10 to 17 s for a
+second tape plus about 2 ms per value.
+
+### 10.3 Projections
+
+**R46.** A projection runs the walk on the events of the future steps,
+starting from the `terminal` record of each draw, fished and unfished (#310).
+The scope is 0.2.0's: future catch by fleet and season, recruitment deviations
+and selectivity given by the user or by `project_rec_devs()` and
+`project_selectivity()`. *(proposed, #310)* b = 1 for future deviations drawn
+with SD `sigma_r`, and 0 for a future deviation given as a fixed value, which
+comes with no b of its own (R35). 0.2.0 uses 1 for all; the legacy preset
+keeps that. *(proposed, #310)* `project_rec_devs()` fits its time series to
+the deviations by row of the `recruitment_deviation` parameter (one per step,
+or per model year under `"per_year"`), fixed ones at their value, from the
+first to the last deviation estimated on its own; one fixed between them keeps
+its place and value. Deviations at either end that are fixed, or tied by a
+`share` label (#362), are left out, because a run of equal values lowers the
+variance and raises the autocorrelation. Under `"per_year"` the series is
+annual, and a simulated value applies to every step of its year. The simulated
+series starts after the last deviation used: it has the left-out years at the
+end plus the projected ones, and the left-out ones are then dropped. The
+legacy preset uses the series that 0.2.0 uses. The step function takes a state
+and returns a state, so that a closed-loop simulation can call it one step at
+a time.
+
+*(proposed, #310)* `n_proj` counts steps, as 0.2.0 counts its model years, and
+future catch keeps the shape `[n_proj, n_season, n_fishery]`, with the pulses
+of a step in the second place. `opal_project()` stores the records and numbers
+of each draw, from the `terminal` record on, in a form that `get_*()` and
+`plot_projections()` read.
+
+**R47.** Functions downstream of a fit (projections, MSY, residuals,
+sensitivity, validation, comparison, plots) read the engine inputs, the
+stored configuration or the `get_*()` tables. No 0.2.0-shaped data list or
+report is built for them (#312).
+
+## 11. Removal of the 0.2.0 engine and contract v7
+
+**R48.** The call form `opal_obj(data, parameters, map)` goes through
+`opal_from_legacy()` and the new engine, with a message. A saved v6 fit is
+detected on reading, rebuilt the same way from its stored inputs, evaluated at
+its stored estimates, and its differences reported *(proposed, #309)*. The
+contract says which record an object has, never the class or shape of a field:
+a v6 object may carry `configuration$setup$sel_versions` (#337; one version
+name per fleet), which `opal_from_legacy()` uses for the names only: fleets
+with one name keep a version each, joined by `share`, because their prior was
+counted once per fleet; a v7 object stores its configuration tables (R5) and
+never that vector *(proposed, #309, #301)*. A v6 fit is never reinterpreted
+silently (invariant 5). *(proposed, #309)* A model that `opal_from_legacy()`
+cannot write (a prior type with no table form, a length grid that is not
+uniform) keeps that error; `opal_read()` still returns the stored fit as data
+and names the 0.2.x release that runs it. Users who need the 0.2.0 engine stay
+on the 0.2.x releases. *(proposed, #309)* The check that a rebuilt fit gives
+its stored objective to 1e-6 compares, for a v6 fit, after the changes below.
+If only a constant changed, the new objective is stored and the fit stays
+valid. If the gradient at the stored estimates is no longer within the
+convergence limit of `opal_check()` (`gradient_tolerance`; another b, another
+integer n, a cap that acts), the fit is kept for its estimates and marked as
+not at the optimum of the new model: its `sdreport()` is dropped, and
+functions that need the Hessian ask for a refit. Draws are kept and evaluated
+with their own b; when the objective changed by more than a constant they are
+marked as draws from the 0.2.x model.
+
+*(proposed, #309)* What an old object lacks, and what changes in it:
+
+* **Calendar.** `opal_obj(data, parameters, map)` and `opal_read()` get a
+  `calendar` argument (**new**), passed to `opal_from_legacy()`. Without it
+  the calendar comes from the object's record (`first_year`, `dt` and
+  `year_start_month`, kept for objects made by `opal_setup()`), else it is
+  `list(first_year = data$first_yr, dt = 1)`, with 1 when `first_yr` is absent
+  or below 1. The last says that every step is labelled as a year, and how to
+  give the calendar. The calendar sets labels and table units only; it does
+  not change the objective.
+* **Names and order.** `rdev_y` becomes `rdev_est` wherever the object names
+  the element: parameters, map, random set, phases, active names, the
+  optimisation record and the MCMC record. Without `cfg$legacy` the rebuilt
+  parameters can have another order (`opal_baseline` and Opakapaka do: `par_sel`
+  moves behind the deviations). So stored vectors and matrices (estimates,
+  bounds, gradients, draws, covariances) are matched element by element through
+  the source's parameter list and map, never by position; a name with its count
+  is not enough when the levels of a map are not in increasing order.
+* **Draws.** They were sampled with 0.2.0's b and keep it (R35).
+* **Values only `cfg$legacy` held.** Selectivity sentinels such as -999 are
+  clamped to the range of their natural unit. A prior centred on the sentinel
+  gives the same term; one centred elsewhere (0.2.0's `normal(0, 2)`) changes by
+  a constant that can be large (-63,500 for a slot at -999), and the message
+  gives its size. The integer n of a Dirichlet-multinomial sample can rise by
+  one where n is a half-integer: 15 of 1,114 length samples of `io_yft_data`
+  have n = 4.5, which 0.2.0 rounded to 4 because of an error in the last digit
+  and the recomputed value rounds to 5. The message counts them. A per-index
+  parameter that 0.2.0 recycled from one value (`log_cpue_tau`, for example)
+  becomes one shared row per index; its prior goes on the first row only, so
+  that it still counts once.
+* **Not converted.** Two index rows with the same index, step and month are an
+  error (`data_duplicate`), handled like the models above.
+
+**R49. One contract change.** *(proposed, #296)* All numerical changes of the
+stage land before #309, so stored fits are regenerated once, under v7, with
+one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
+
+| Change | Default preset | Legacy preset | Issue |
+|---|---|---|---|
+| Deviation map | density on z *(proposed, #361)*; fixed deviations leave the penalty, tied ones count once | every step has its own column unless fixed or tied, and the density counts every step (R36): no change *(proposed, #361)* | #361 |
+| Initial-age deviations | fixed ones leave the penalty, tied ones count once *(proposed, #361)* | all counted: no change *(proposed, #361)* | #361 |
+| Bias adjustment by estimation mode | R35 | R35: **changes** fits with random effects and MCMC | #361 |
+| `add_to_comp`, predictions | proportions | numbers: no change | #352 |
+| `add_to_comp`, observations of the Dirichlet | added once (R54) | added twice: no change | #300 |
+| `add_to_comp`, observations of the Dirichlet-multinomial | not added (R54) | added, then rounded: no change | #300 |
+| Prior of a shared value | counted once (R57) | once per element: no change | #300 |
+| Catchability | uncentred | centred: no change | #302 |
+| Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
+| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #300 |
+| Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
+| Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
+| Infeasible-catch penalty | reads `hmax` (R29) | reads `sum(u)`: no change | #351 |
+| b of a future deviation given as a fixed value *(proposed, #310)* | 0 (R46) | 1: no change | #310 |
+
+Penalised legacy fits below that `hmax` therefore reproduce 0.2.0 (invariant
+4), apart from the recompute exceptions of CONFIG-SPEC section 8.5. The joiners
+of the double normal stay as in 0.2.0; stage 5 looks at them again.
+
+By decision (2026-12-22) simulated data and residuals change from 0.2.x under
+both presets, in this way. 0.2.x draws `as.integer(sum(counts))` fish, so a
+sample of 34.99997 gets 34; draws from the prediction with the constant in it;
+and rounds each multinomial cell on its own for residuals, or not at all in
+fits with random effects, so that the total changes. Under the new rules a
+sample has `floor(n + 0.5)` fish and its counts keep that total. The number of
+fish changes, by 1, in 44 of 82 samples of Opakapaka, 430 of 1,114 of `io_yft`
+and 120 of 568 length and 329 of 1,194 weight samples of `opal_baseline`. The
+counts used for residuals change in 48, 809, 191 and 518 of them.
+
+## 12. Tests that define done
+
+"Reference" is opal 0.2.1 in its own library (#307). The table is sorted by
+issue number, with later issues at the end.
+
+**Order of work** *(proposed, #296)*. Each line needs those above it:
+
+1. #307, #297, #298 with #360.
+2. #299 with the cap of #351. Its tests of the objective, the gradient and
+   Laplace fits run with step 3.
+3. #300 with #352 and #364.
+4. #301, with the part of #312 that it needs: `opal_check()`,
+   `opal_diagnose()` and `opal_profile()`.
+5. #361 with #373, then #362 and #281; the MCMC test of #351.
+6. #302, #304, #308; #303 and #311.
+7. #310, then the rest of #312, and #363.
+8. #309, last (R49). The reference fits on the 0.2.0 engine (#340) are made
+   before it.
+
+**R50.** *(proposed, #307)* Every equality test compares reported quantities
+as well as the objective and gradient: spawning biomass, the unfished
+trajectory, both depletions, recruitment, predicted catch and the ADREPORTed
+values. It runs at the start values and at a perturbed vector. "Equal" means
+identical where the operations are the same, and otherwise within a relative
+tolerance that the pull request states (1e-10 unless it gives a reason), apart
+from the exceptions of CONFIG-SPEC section 8.5.
+
+| Issue | Done when |
+|---|---|
+| #297 form registry | No list of forms or slot counts outside it; a toy form and one whose slot count is set by option rows register with no other change |
+| #298 engine inputs | Same numbers as the adapter's data list for every bundled model, with the exceptions of CONFIG-SPEC section 8.5; the legacy event table of section 3.1; R14 with an October year; a vector at length on a grid with `n_age` bins; a model with everything at age and no grid, and the error when something at length has none; the swordfish B7 and albacore M3 configurations; default catch timing follows the method and edited rows stay (R12); no RTMB call; an event inside an owned interval, and a `fraction_end` on a pulse, are errors (R12); an annual row whose midpoint is on a July start of the model year goes to the year that starts there (R14); length and weight samples of one fleet and time share one accumulator (R17); a composition in a step without catch becomes a snapshot under the default preset, with a message when `"catch_weighted"` was asked (R18); `creep_step` does not depend on row order; `survival` rows cover every step from 0 to 1 (R11) |
+| #299 engine core | Equal to the reference; a quarterly model with `dt = 1/4`; two seasons with pulses at 0 and 0.5; two identical partitions equal one; a test-only `"continuous"` removal that owns its interval, unfished numbers included; a Laplace value that does not depend on earlier evaluations (#232); tape and time no worse than 0.2.0 beyond the cap's allowance (R28); a model with no length grid (3.3) equal to the same model with one; the readability check (R51); `initial_f` gives the same initial numbers with one pulse and with two under the default preset (R23); the numeric pass gives the values on the tape (R25) |
+| #300 likelihoods | Golden Opakapaka test; the help warns against a large `add_to_comp` (R54); the Dirichlet-multinomial on unrounded data equals SS3's formula on the same inputs, and `RTMBdist::ddirmult()` on whole counts, with a gradient check; rounded against unrounded data repeated on a real model, with estimates and theta (R56); objective = sum of terms; each distribution alone; optimised forms equal to plain (R30); one function in its three branches (R7): simulation and residuals for each distribution, the Dirichlet included, and for a model with random effects (R52); timing on the bundled models against a separate density over all samples; several samples per fleet and step; samples of one component with different `distribution`, `n_cap`, `add_to_comp` and `tails`; an all-zero prediction gives a finite objective and gradient (R32); the prior of a shared value counts once under the default preset and once per element under the legacy preset (R57); `simulate()` works for a model with random recruitment and initial-age deviations (4.2); R options change neither the objective nor simulated data (R4); setup stops and names both rows when one label has two priors (R57); a Dirichlet-multinomial whose theta runs to its bound gives the message (R56); two samples in one step import (section 1) |
+| #301 object workflow | the contract is `opal_model_contract_v7` (R2); `opal_estimates()` and `opal_data_weights()` need no `cfg` (R5); R6; `RTMB::TapeConfig()` is the same after a compressed build, also one that fails (R8); fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter |
+| #302 catchability | R37-R41; the same objective at the start before and after migration, and the same fit with the prior on q removed; the prior with SD 5 on real models with several indices: B0 with and without it (R38) |
+| #303 outputs | Default `sdreport()` as 0.2.0; every accepted row kind; a row added after a fit; `recruitment` with ages or a `target`, and `vulnerable_biomass` of a fleet, are rejected (R45) |
+| #304 tails | Legacy unchanged; `"accumulate"` equals a stored SS3 matrix to 1e-8 |
+| #307 reference harness | Reproduces 0.2.1 bit for bit against the current engine before it is removed; covers R50 |
+| #308 seasonal import | Two-season Opakapaka and a model with `sel_fa_external` equal the reference; setup says that biology is that of the start of the year (R42); five seasons import |
+| #309 removal | Every bundled v6 fit reads and rebuilds; a v6 fit with `rdev_y` draws, one with no calendar, one with a -999 slot, one with a recycled `log_cpue_tau` and one with map levels out of order do too, estimates and draws giving the stored objective or the difference that R48 states; a model that cannot be converted is returned as data, with the 0.2.x release named (R48); the harness's own test of a changed model no longer edits `do_dynamics()`; no reference to `opal_model()` or the adapter; residuals and simulated data of every bundled model (R52) are equal to 0.2.1's except for the changes stated under R49; a v6 fit with random effects and a ramp is marked, has no `sdreport()`, and a function that needs the Hessian asks for a refit; its draws are marked (R48) |
+| #310 projections | Equal to the reference, for the fit and for draws, apart from b and the end window of `project_rec_devs()` under the default preset (R46); `get_*(source = )` and `plot_projections()` read a stored projection; `n_proj` counts steps, and the pulses of a step are the second dimension of the catch array (R46) |
+| #311 `get_*()` | Equal the 0.2.0 report after the stated aggregation; annual summaries of a quarterly model; every plot except `plot_projections()` runs; `get_f()` with two fleets, two pulses in a quarterly step and a cap that acts, against a hand calculation (R44) |
+| #312 downstream | Each function equals its 0.2.1 result except for the changes stated under R49; `opal_osa()` uses every cell, and whole counts except for the Dirichlet (R7, R56); one survivorship function; after `opal_osa()` on fractional data the fit's objective is unchanged (R7, builds keyed by data) |
+| #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset; R53; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e200 and at sharpness 20; at sharpness 1000 the factor is exactly 1 at an `hmax` of 0 and 1e-13; tape as in R28; the MCMC test for the penalty and the sharpness |
+| #352 `add_to_comp` | Both sides (R32, R54), predictions only for the Dirichlet-multinomial under the default preset: default preset independent of `count_units`; legacy unchanged; p sums to 1 |
+| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 (R36) |
+| #281 phased random effects | With a penalised first phase and a Laplace last phase, the first uses the `recruitment_bias_adjustment` rows and leaves out priors of elements that are not free yet (under `prior_mapped_only`), the last uses b = 1 and starts from the first's deviations (R9, R35) |
+| #362 window | `"fix"` and `"tie"` equal the direct edits |
+| #363 `opal_simulate()` | *(proposed)* `opal_simulate(fit, n = 1, seed = NULL, what = c("observations", "process"))` returns a list of n `opal_data` objects with the keys of the fit's data; put in its configuration as `cfg$data` they are refitted with nothing else derived again. `opal_simulate()` equals `simulate()` on the fitted object by record, for the same seed (R7); an object fitted to fractional Dirichlet-multinomial data simulates whole fish with the rounded n (R56); data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits; for the Dirichlet, theta is recovered with pooled tails and with a = 1e-3, where n x theta x p is 0.01 or more in every bin, and the message comes when it is not (R54); a prior on random deviations is refused by setup, or stops the simulation of a legacy model, with a message that says why (section 6); weights other than 1 follow the rule chosen in section 13.2, tested by the SD of the refitted estimates |
+| #360 `min_age` | 0, and `dt` with every age shifted by hand, give identical inputs; default unchanged |
+| #364 zero cells | Same objective, gradient, residuals and simulated data with and without; simulation and residuals use every cell |
+
+## 13. Decisions and open questions
+
+### 13.1 Decided and proposed
+
+Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
+
+| Date | Decision | Rules |
+|---|---|---|
+| 2026-12-14 (#297) | One form registry; no form limited to six parameters | 3.3 |
+| 2026-12-15 (#293) | The new engine replaces `opal_model()`; contract v7; v6 fits and the 0.2.0 call form go through `opal_from_legacy()` | R1, R2, R48 |
+| 2026-12-15 (#294) | `catchability_unit`: centred for legacy, uncentred by default | R37 |
+| 2026-12-15 (#295) | Downstream functions are ported; no 0.2.0 view | R47 |
+| 2026-12-17 | Engine readability | R4, R51 |
+| 2026-12-17 (#303) | Quantities can be reported after a fit | R45 |
+| 2026-12-18 | Simulation and residuals for every model (invariant 13) | R52 |
+| 2026-12-18 (#352) | The constant `add_to_comp` in proportion units | R32 |
+| 2026-12-18, 2026-12-20 (#351) | A cap in stage 1b, at about 5% of the tape at most; penalty scale by MCMC test | R28, R29 |
+| 2026-12-20 (#361) | Recruitment deviations are set by a map; b = 1 for random-effect and MCMC fits, with v7; deviations indexed by spawning step | R33-R35 |
+| 2026-12-20 (#308) | Seasons import as `dt = 1` with pulses | R42 |
+| 2026-12-20 | The walk allows selectivity by step, keeps the unfished trajectory and serves continuous F as well as pulses | R12, R15, R21 |
+| 2026-12-20 | Spline selectivity (#305) and MCMC without bounds (#365) are after stage 1b | |
+| 2026-12-22 (#351) | The cap limits the largest harvest rate at age, summed over fleets, under both presets, with one factor per removal event; the 5% limit is waived on Opakapaka; catch not taken is reported; the MCMC test varies the cap's sharpness as well | R26-R29, R53 |
+| 2026-12-22 (#296) | Compositions in a step without catch are snapshots under the default preset; legacy keeps the uniform expectation; 0.2.4 warns | R18 |
+| 2026-12-22 | Statistical correctness overrides computational gains unless explicitly overruled | R55 |
+| 2026-12-22 (#296, #352) | `add_to_comp` stays on both sides, in the same form, `(p + a) / (1 + n_bin * a)`, for the multinomial and the Dirichlet | R32, R54 |
+| 2026-12-22 (#300) | Dirichlet-multinomial, default preset: `add_to_comp` on the predictions only, a documented difference from SS3; the help and the converters advise the small default | R31, R54 |
+| 2026-12-22 (#300) | The default preset fits the Dirichlet-multinomial to unrounded data, as SS3; the legacy preset keeps the rounding | R31, R56 |
+| 2026-12-22 (#296) | One function per likelihood for fitting, simulation and residuals. In a synthetic test (600 samples, 60 bins, 74% empty) it was as fast as a separate density over all samples; #300 repeats the timing on the bundled models | R7, R30, R52 |
+| 2026-12-22 (#296, #309, #312) | Simulated data and residuals follow the new rules under both presets: `floor(n + 0.5)` fish, counts by largest remainders so that each sample keeps its total, the same function for every use; no fit changes | R7, R49, R56 |
+| 2026-12-22 (#296) | `share` stays valid across selectivity versions | R16 |
+| 2026-12-22 (#296, #361) | Default preset: a fixed deviation leaves the penalty, tied ones count once | R33 |
+| 2026-12-22 (#359, #361) | A recruitment deviation fixed at 0 has b = 0; one fixed at another value keeps the b it came with; a profile does not change b | R35 |
+| 2026-12-22 (#359, #361) | `opal_bias_adjust()` refuses shared deviations in 0.2.4; #361 derives and tests their b, with the density counting each once, and lifts the refusal | R33, R35 |
+| 2026-12-22 (#300) | Default preset: the prior of a value shared by several elements counts once; the legacy preset keeps one term per element | R57 |
+| 2026-12-22 (#351) | Default preset: the infeasible-catch penalty reads the largest harvest rate at age, summed over fleets, as the cap does; the legacy preset keeps `sum(u)` | R29 |
+| 2026-12-22 (#302) | Default preset: the default prior on the uncentred q is lognormal with SD 5, not 1.5; #302 tests it on real models before it is final; the legacy preset is unchanged | R38 |
+| 2026-12-22 (#296, #311) | `get_f()` gives the harvest rate per removal and annual F, the sum of `-log(1 - H)` | R44 |
+| 2026-12-22 (#296) | The joiners of the double normal stay as they are until stage 5 | R49 |
+
+Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
+invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
+R23 keeps 0.2.0's initial state (invariant 4), and R46 has 0.2.0's scope of
+projections (DESIGN.md section 8.1, stage 1b).
+
+Proposed, by the issue that settles each:
+
+| Issue | Rules, in whole or in part |
+|---|---|
+| #281 | the start of the last phase (after R9) |
+| #296 | R2-R4, R7 (flat observation vectors, internal builder), R8, R9, R11-R13, R17, R18, R22, R23, R25, R30, R49, the order of work (12) |
+| #300 | section 1: several samples per step on import, one value per component; R56 (own density, message on theta); R57 (rows of one label with different priors) |
+| #301 | R5, R6, R48 (v7 stores the tables) |
+| #298 | default catch timing (R12); models without a length grid (3.3) |
+| #302 | R38-R41 |
+| #303 | R45 (`vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`) |
+| #304 | `length_grid_tails` (9.1, R49) |
+| #307 | R50 |
+| #308 to #311 | details of R42, R48, R46, and R44 |
+| #351 | the threshold of R53; the place and the interface of the penalty of R29 |
+| #360 | R43 |
+| #361 | R33 (the linear form, the density on z, phases), the initial-age deviations of section 7, R34 (`index` and `years`), R35 (the items marked so, the b of draws), R36 |
+| #363 | R54 (simulation and the constant), `opal_simulate()` (12) |
+| #364 | R31 |
+| #373 | `init_from()` and the b of the fit, profiles (R35) |
+
+### 13.2 Open questions
+
+| Question | Where it is settled |
+|---|---|
+| Scale of the infeasible-catch penalty, and the sharpness of the cap (R29). #299 and #300 are done with `eps` = 0.001, which may change until then, so stored reference values of the cap are not final | #351 (section 11) |
+| Observed Dirichlet samples with empty bins: the constant replaces the zeros, and theta comes out 2 to 4 times too high, or the fit fails. A: a setup message that advises pooled tails, likelihood unchanged. B: pooled tails by default for the Dirichlet under the default preset | project lead, before #300 |
+| Which b goes with deviations from `project_rec_devs()`, whose SD is that of the estimates and not `sigma_r` (R46)? | #310 |
+| Do simulated data follow the weights (lambda)? A (recommended): yes, where the weighted term is a known distribution: SD divided by `sqrt(lambda)` for normal deviations and indices; n x lambda fish, divided by lambda, for the multinomial; elsewhere (Dirichlet, Dirichlet-multinomial, a weight of 0) unweighted, with a warning. B: always unweighted, with a warning when a weight is not 1. In a test with a multinomial at a weight of 0.25, refits had the SD that the fit reports under A (0.29 and 0.28), and half of it under B (0.14 and 0.28) | project lead, before #363 |
+| How is a multinomial or Dirichlet-multinomial sample with n below 0.5 simulated and given residuals? Rounded, it is empty: 66% of the multinomial length samples of `opal_baseline` | #363 |
+| `survival_deviation` rows have one `index` per step, but DESIGN.md section 5.6 has process error on numbers at age, one value per age and step. Proposed: `index` stays the step and a new key column holds the age, with a `config_format` step (CONFIG-SPEC section 5.2). Stage 1b does not run them (R22) | the stage that adds process error |
+| CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
+| With a settlement delay d, what do the first d settlements read? Their spawning events lie before the first step, and `recruitment_deviation` has no row for them. Proposed: the spawning output of the initial state, deviation 0 and b = 0. Deviations whose recruits settle after the last step have no data and are fixed at 0. In stage 1b the delay is 0 | stage 7 |
+| Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
+| Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
+| Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
+| Default treatment of deviations at the ends of the series | #362 (section 11) |
+| Are the tails of length at age accumulated under the default preset? | #304 (section 11) |
+| Default spawning fraction (stage 7); estimated selectivity by step (5); split catch parts at their own fractions (6); analytic q (8) | the stages named |
+| Does continuous F stay the planned default, and how many Newton steps does it need? | stage 10 (section 11) |
+
+## 14. Sources
+
+Equations, methods and design ideas taken from elsewhere, with the original
+source and where opal has it from. The pull request that implements one cites
+it in the code (`.github/CONTRIBUTING.md`).
+
+| Used in | What | Original source | Taken from |
+|---|---|---|---|
+| 4.2, 4.3, 5, 6 (parts kept from 0.2.0) | Population walk, initial state, harvest rate from known catch, index likelihood | | opal 0.2.0, which builds on the `sbt` package of Quantifish for the CCSBT |
+| 3.3, 4.2 | Growth: Schnute form of the von Bertalanffy curve; Richards curve; growth cessation | Schnute (1981); Richards (1959); Maunder et al. (2018) | opal 0.2.0; the Richards curve as in Stock Synthesis |
+| 3.3, 4.2 | Double Richards selectivity | Maunder (2025) | opal 0.2.0 |
+| 4.2, 4.3 | Stock-recruit curve, with steepness | Beverton and Holt (1957); steepness: Mace and Doonan (1988) | opal 0.2.0 |
+| R26, R29 | `posfun()`: penalty and smooth lower limit | AD Model Builder's `posfun` | opal 0.2.0; smooth form from the TMB discussion kaskr/adcomp#7 |
+| R29 | Smooth hinge on the harvest rate, the sharpness of 50, and the MCMC checks of #351 | Kim (2026) | the paper. The cap itself, one factor on the largest harvest rate at age, is opal's own |
+| 6, R56 | Dirichlet-multinomial composition likelihood | Thorson et al. (2017), who describe a linear and a saturating form; the saturating form goes back to Candy (2008), as cited by later papers (not read) | the saturating form, on unrounded data, as in Stock Synthesis (Methot and Wetzel 2013), `CompError` 2: `Comp_logL_Dirichlet` in `SS_miscfxn.tpl`, nmfs-ost/ss3-source-code at b2b0b03 |
+| R32, R54 | A constant added to observed and predicted proportions, `(p + a) / (1 + n_bin * a)` | | Stock Synthesis (`addtocomp`); the Dirichlet-multinomial differs (R54) |
+| R35 | Bias adjustment of recruitment, and its ramp | Methot and Taylor (2011) | Stock Synthesis |
+| R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023) | RTMB's `oneStepPredict()` and `OBS()` |
+| 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
+| R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL and opal 0.2.0 |
+| 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
+
+* Baranov, F.I. (1918). On the question of the biological basis of fisheries.
+* Beverton, R.J.H. and Holt, S.J. (1957). On the dynamics of exploited fish
+  populations.
+* Candy, S.G. (2008). Estimation of effective sample size for catch-at-age and
+  catch-at-length data using simulated data from the Dirichlet-multinomial
+  distribution. CCAMLR Science 15, 115-138.
+* Kim, K. (2026). Fisheries Research 303, 107890.
+  doi:10.1016/j.fishres.2026.107890.
+* Mace, P.M. and Doonan, I.J. (1988). A generalised bioeconomic simulation
+  model for fish population dynamics.
+* Maunder, M. (2025). Double Richards selectivity. Unpublished technical note,
+  19 November 2025.
+* Maunder, M.N., Deriso, R.B., Schaefer, K.M., Fuller, D.W., Aires-da-Silva,
+  A.M., Minte-Vera, C.V. and Campana, S.E. (2018). The growth cessation model:
+  a growth model for species showing a near cessation in growth with
+  application to bigeye tuna (Thunnus obesus). Marine Biology 165, 76.
+* Methot, R.D. and Taylor, I.G. (2011). Adjusting for bias due to variability
+  of estimated recruitments in fishery assessment models. Canadian Journal of
+  Fisheries and Aquatic Sciences 68, 1744-1760.
+* Methot, R.D. and Wetzel, C.R. (2013). Stock synthesis: a biological and
+  statistical framework for fish stock assessment and fishery management.
+  Fisheries Research 142, 86-99.
+* Richards, F.J. (1959). A flexible growth function for empirical use. Journal
+  of Experimental Botany 10, 290-300.
+* Schnute, J. (1981). A versatile growth model with statistically stable
+  parameters. Canadian Journal of Fisheries and Aquatic Sciences 38,
+  1128-1140.
+* Thorson, J.T., Johnson, K.F., Methot, R.D. and Taylor, I.G. (2017).
+  Model-based estimates of effective sample size in stock assessment models
+  using the Dirichlet-multinomial distribution. Fisheries Research 192, 84-93.
+* Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and Nielsen, A.
+  (2017). Validation of ecological state space models using the Laplace
+  approximation. Environmental and Ecological Statistics 24, 317-339.
+* Trijoulet, V., Albertsen, C.M., Kristensen, K., Legault, C.M., Miller, T.J.
+  and Nielsen, A. (2023). Model validation for compositional data in stock
+  assessment models: calculating residuals with correct properties. Fisheries
+  Research 257, 106487.

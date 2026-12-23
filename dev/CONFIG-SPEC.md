@@ -974,8 +974,9 @@ Under the legacy preset, the rows these rules write as defaults have origin
 `biology()` `"user"`.
 
 **`share` and mirrors.** `share` exists for 0.2.0 map levels (imports keep
-them). From stage 1b, `share` is only for elements within one version;
-mirrors between targets go through `version_map` (`by_mirror()`).
+them) and may join elements of different versions, in stage 1b too
+(`dev/ENGINE-SPEC.md`, R16). New mirrors between targets go through
+`version_map` (`by_mirror()`).
 
 ### 5.10 `likelihood`
 
@@ -2576,6 +2577,8 @@ per step under the `"per_step"` map and per model year under
 
 ### 9.5 `opal_setup()`: not available on this engine
 
+Which of these stage 1b lifts: `dev/ENGINE-SPEC.md` section 1.
+
 All E, text "{what} is not available on this engine until stage {n}
 ({stage title}); the configuration is kept and will run then." For a
 feature without a stage number: "{what} is not available on this engine
@@ -2725,6 +2728,8 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | #337 | selectivity parameters by name and in natural units (5.12a; #337 step (b) implements) |
 
 ## Appendix A. Engine notes for stage 1b
+
+The stage 1b engine is specified in `dev/ENGINE-SPEC.md`, which wins where these notes differ.
 
 Not stage 1a work: findings of the milestone 1 prototypes, for the stage 1b
 engine. Evidence in the sandbox reports
