@@ -26,7 +26,8 @@ its effect depends on that unit, #352, planned for stage 1b), \code{min_size} an
 lower edges of the first and last model bins kept; observed counts outside
 them are pooled into those end bins), \code{tails} (the predicted proportions
 outside them: \code{"accumulate"} adds them to the end bins, \code{"truncate"} drops
-them), \code{form} (\code{"auto"}, \code{"snapshot"} or \code{"catch_weighted"}) and
+them and is only for data without fish outside; see
+\link[=weights.opal_config]{weights()}), \code{form} (\code{"auto"}, \code{"snapshot"} or \code{"catch_weighted"}) and
 \code{length_time} (\code{"observation"} or \code{"pulse"}), and \code{origin} (who wrote
 the row: \code{"default"}, \code{"data"}, \code{"preset"} or \code{"user"}; informational).
 

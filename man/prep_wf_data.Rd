@@ -74,7 +74,11 @@ boundaries explicitly.}
 \item{wf_tails}{Prediction tail handling: \code{"accumulate"} (default)
 extends custom scheme matrix edges to include the converted length range;
 \code{"truncate"} excludes outside prediction mass. Native schemes retain
-the legacy finite intermediate weight range; see Details.}
+the legacy finite intermediate weight range; see Details.
+Use \code{"truncate"} only when the data hold no fish outside
+\code{wf_minbin} to \code{wf_maxbin}: their counts are added to the end
+bins, and a warning (\code{opal_setup_truncate_tails}) names the fisheries.
+See \code{tails} in \code{\link{weights.opal_config}}.}
 
 \item{wf_edge_tol}{Absolute tolerance for deduplicating scheme edges;
 defaults to \code{1e-8 * data$wt_bin_width}.}

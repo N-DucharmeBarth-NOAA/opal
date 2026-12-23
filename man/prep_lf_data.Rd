@@ -79,7 +79,11 @@ data frames. Defaults to the model length-grid upper edge,
 long input, which supplies both boundaries explicitly.}
 
 \item{lf_tails}{Prediction tail handling: \code{"accumulate"} (default)
-extends the outer matrix edges, or \code{"truncate"} excludes outside mass.}
+extends the outer matrix edges, or \code{"truncate"} excludes outside mass.
+Use \code{"truncate"} only when the data hold no fish outside
+\code{lf_minbin} to \code{lf_maxbin}: their counts are added to the end
+bins, and a warning (\code{opal_setup_truncate_tails}) names the fisheries.
+See \code{tails} in \code{\link{weights.opal_config}}.}
 
 \item{lf_edge_tol}{Absolute edge tolerance; defaults to
 \code{1e-8 * data$len_bin_width}. Nearby model edges snap silently.}

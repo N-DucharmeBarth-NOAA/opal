@@ -759,6 +759,24 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' `tails` take one value per composition component (equal across fleets);
 #' `opal_setup()` (#243) rejects unequal values.
 #'
+#' **Fish outside the size range.** The data's counts outside `min_size` to
+#' `max_size` are added to the end bins, whatever `tails` is.
+#' * `"accumulate"` does the same in the prediction: the end bins are minus
+#'   and plus groups. Right for most models.
+#' * `"truncate"` leaves the fish outside out of the prediction. Use it only
+#'   when the data hold no fish outside the range, for example when fish below
+#'   a minimum landing size were not sampled reliably and were left out. With
+#'   fish outside, the end bins compare different things: in a simulation from
+#'   the Opakapaka model (100 data sets, `sigma_R` fixed at its true value)
+#'   with 5, 15 and 30% of the fish outside, B0 was 86%, 11% and 606% too high,
+#'   against 1 to 2% with `"accumulate"`.
+#'
+#' [opal_setup()] warns (`opal_setup_truncate_tails`) when a fitted fleet has
+#' fish outside the range under `"truncate"`, with the share of its fish. For
+#' an [opal_from_legacy()] import the share is of the counts in its tables,
+#' whose samples may have been capped before the import. A prepared data list
+#' given straight to [opal_obj()] is not checked.
+#'
 #' @param object An [opal_config()] object.
 #' @param component `"index"`, `"length_composition"`,
 #'   `"weight_composition"`, `"recruitment"`, `"initial_recruitment"`,
@@ -793,7 +811,9 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   (#352).
 #' @param min_size,max_size Compositions: lower edges of the first and last
 #'   model bins kept (`NA`: the grid's ends).
-#' @param tails Compositions: `"accumulate"` or `"truncate"`.
+#' @param tails Compositions: what the prediction does with fish outside
+#'   `min_size` to `max_size`; `"accumulate"` (default) or `"truncate"`. See
+#'   "Fish outside the size range".
 #' @param form Compositions: `"auto"`, `"snapshot"` or `"catch_weighted"`.
 #' @param length_time Compositions: `"observation"` or `"pulse"`.
 #' @param ... Not used; must be empty.
