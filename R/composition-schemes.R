@@ -591,13 +591,12 @@
       paste0("\n    ", calls, collapse = "")[length(calls) > 0L])
     multinomial <- sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", comp)
   }
-  # A direct call cannot see whether the counts were scaled down before it.
-  no_cure <- if (scaled) ", but no cure where var_adjust or a cap has scaled the sizes down"
+  # "Can": opal cannot see whether the counts were scaled down before it got them.
   ways <- c(
     measured,
     if (any(d$above)) paste0(
       "combine ", type, " bins of the composition data",
-      if (direct) paste0(" (can help", no_cure, ")") else if (scaled) paste0(" (helps", no_cure, ")")),
+      " (can help", if (scaled) ", but no cure where var_adjust or a cap has scaled the sizes down", ")"),
     paste0(
       "or use the multinomial",
       if (adjusted) paste0(", which ", if (direct) paste0(prefix, "_"), "var_adjust is meant for"),

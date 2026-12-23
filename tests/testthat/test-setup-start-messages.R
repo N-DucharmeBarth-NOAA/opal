@@ -579,7 +579,7 @@ test_that("the rounding message names only the fleets with a quarter above 5% or
   # Theta is estimated here: nothing about it.
   expect_match(said, paste0(
     "Ways out:\n* use the number of fish measured as the sample size\n",
-    "* combine length bins of the composition data\n* or use the multinomial:\n",
+    "* combine length bins of the composition data (can help)\n* or use the multinomial:\n",
     "    cfg <- weights(cfg, \"length_composition\", distribution = \"multinomial\")"), fixed = TRUE)
   expect_no_match(said, "theta", fixed = TRUE)
   # The message is setup's: it is kept with the object.
@@ -876,7 +876,8 @@ no_theta_rows <- function(cfg, targets, type = "length") {
 # tested on the legacy preset below.
 test_that("the printed calls work on a default configuration", {
   out <- expect_way_out(scaled_cfg())
-  expect_match(out$said, "no cure where var_adjust or a cap has scaled the sizes down", fixed = TRUE)
+  expect_match(out$said, "(can help, but no cure where var_adjust or a cap has scaled the sizes down)",
+               fixed = TRUE)
   expect_match(out$said, "which var_adjust is meant for", fixed = TRUE)
   # theta is estimated already: the sizes call alone.
   expect_identical(sum(grepl("parameter_values", out$calls)), 0L)
