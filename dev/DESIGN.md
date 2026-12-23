@@ -858,6 +858,7 @@ stage 1b specification has started (#296).
 | Cubic-spline selectivity, with any number of knots (#305) | Blue shark, IOTC yellowfin | After April; not in stage 1b. The place for knots is reserved in the tables |
 | Analytic (profiled-out) catchability | Reserved in the tables | Stage 8 |
 | Age-based and combined age and length selectivity | Albacore, IOTC yellowfin, EPO bigeye | With stage 5 (the two-component design) |
+| Forms that users add: register one from a script, contribute it as a second step; tutorial "Add your own form" for people and agents, with a table of what an entry holds (#384) | Research; forms opal does not have | Selectivity with the splines of stage 5 (#305); growth and natural mortality with stage 8 |
 | MULTIFAN-CL converter on the new configuration | Albacore, WCPO bigeye | With or after stage 4 |
 | Tagging data | IOTC yellowfin, WCPO tunas | Design decision first; implementation longer term |
 | Close-kin (CKMR) likelihood | Albacore (P100d) | Longer term, after sex, areas, stage 7 and conditional age-at-length |
@@ -869,6 +870,7 @@ stage 1b specification has started (#296).
 | Reference-point settings (fleet allocation, benchmark years, SPR targets) in the configuration, so that a saved model says how its reference points were defined *(proposed)* | Blue shark, all | With stage 2 |
 | Growth given as mean length and SD at age *(proposed)* | MULTIFAN-CL models | Stage 8; name reserved before |
 | Francis and McAllister-Ianelli reweighting that writes `var_adjust` *(proposed)* | Models with the multinomial | Stage 3 |
+| `opal_tune_sigma_r()`: sigma_R for penalised fits, tuned between refits (#377) | Models without random effects | With #361 and #373, stage 1b |
 | Composition sample rules: a minimum sample size, and tail compression as in Stock Synthesis *(proposed)* | Parity with SS3 and MULTIFAN-CL | After April |
 | Stock-recruit forms beyond Beverton-Holt *(proposed)* | Sensitivities | Longer term |
 | Recruitment by penalised polynomials, as in MULTIFAN-CL *(proposed)*. The engine study found that it fits fast but follows recruitment less well | Replicating MULTIFAN-CL models | With the MULTIFAN-CL converter, or dropped then |
@@ -907,7 +909,9 @@ first and generalises after April:
 | December | Configuration contract agreed: partition axis, v7 reservations (partitions only) |
 | By 31 December 2026 | Maintenance release 0.2.4 |
 | By 15 January 2027 | Interface and configuration: stage 1a complete |
+| When stage 1a closes (#320) | Pre-release 0.2.9001 from `dev`, tag `v0.2.9001` |
 | December to 26 February 2027 | Stage 1b, the new engine: specification from late December, in parallel with maintenance and stage 1a (to 13 January); engine (11 to 29 January); the work around it (25 January to 12 February); removal of the 0.2.0 engine and validation (15 to 26 February) |
+| After stage 1b | Release 0.3.0 on `main` |
 | March to early April | Stages 5, 6 and 7 at the scope blue shark needs; continuous-F prototype; sex (stages 8 and 11a) with selectivity offsets and sex-by-length compositions; the remaining minimal outputs (stage 3) and converter |
 | Mid-to-late April | Blue shark configured to the SS3 inputs; release frozen |
 | May to July | Projections (stage 2, in time for the ISC plenary); areas and movement (stage 11b), general enough for IOTC yellowfin |
@@ -1027,6 +1031,7 @@ match SS3's hybrid F.
 | The objective does not change for an estimated `sigma_r`; one optional function offers refits that update it (default) and the weighting of Stock Synthesis (#377, 2026-12-23) | In simulated data a penalised fit put `sigma_r` 38 to 74% too low, the update within 5% where the data were informative |
 | A form can be registered from a user's own script, without editing or rebuilding opal, and can then be contributed to opal (`opal_register_form()` is a working name; #384, 2026-12-23). Selectivity comes with #305, growth and natural mortality with stage 8 | Users can try a form of their own first. The design that follows from it: the engine calls the function that a registry entry names, process functions have a fixed, documented set of arguments, and stored fits name their forms |
 | `project_dynamics()` with uncertainty from the fit, and `get_cor_pairs()`, stop with a classed error when a parameter is held at a bound or the Hessian is not positive definite, as #388 does for standard errors; the message says to fix the parameter there and refit, or to use MCMC (#397, 2026-12-24) | The inverse Hessian is not valid there. On Opakapaka with `log_B0` held at a bound, the SD of projected biomass was 1.5 to 1.8 times that of the refit with it fixed. Nothing is held fixed silently |
+| `dev` carries the version 0.2.9000. Stage 1a is a pre-release from `dev`, 0.2.9001, not a release on `main`. The next release from `main` after 0.2.4 is 0.3.0, after stage 1b. 0.2.5 and up stay free for maintenance (2026-12-23) | Several defaults of the new interface change with stage 1b, so results would change twice for users of `main`. A saved fit must show which opal made it |
 
 ## 10. Out of scope
 

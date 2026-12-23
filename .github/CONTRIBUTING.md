@@ -38,6 +38,8 @@ A **feature request or substantial change** should be discussed in an issue befo
 - **`main`** is the stable release branch.
 - **`dev`** is the active development branch.
 
+Releases on `main` are numbered 0.2.4, then 0.3.0. `dev` uses 9000 and up as the third part: 0.2.9000 while it is under development, then 0.2.9001, 0.2.9002 and so on for pre-releases tagged from `dev`. So `dev` always counts as newer than a 0.2 release and older than 0.3.0. Do not change the version in a feature pull request.
+
 Create a feature branch from `dev` and open pull requests against `dev`. Keep each pull request focused on one change. A pull request should:
 
 1. describe what changed and why, and link the relevant issue;
