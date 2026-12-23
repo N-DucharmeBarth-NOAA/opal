@@ -270,6 +270,7 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     # at a cache size of 0 the two would each build it (#270).
     if (is.null(x$build)) x <- opal_build(x) else {
       .opal_warn_catch_observations(x$data)
+      .opal_warn_length_grid_workspace(x$data)
       opal_rtmb(x)
     }
   }

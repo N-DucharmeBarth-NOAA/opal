@@ -211,6 +211,16 @@ test_that("a list that defines no grid is accepted, and a classed error when it 
   }
 })
 
+# The value of `code` and the texts of its warnings about the workspace.
+workspace_warnings <- function(code) {
+  warned <- character()
+  value <- withCallingHandlers(code, opal_data_length_grid_workspace = function(w) {
+    warned <<- c(warned, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  })
+  list(value = value, warned = warned)
+}
+
 test_that("vectors in the workspace are used as before, with a warning at the build", {
   # The engine reads a vector missing from the list from the workspace.
   skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
@@ -223,14 +233,92 @@ test_that("vectors in the workspace are used as before, with a warning at the bu
   for (name in grid_names) assign(name, shifted[[name]], envir = globalenv())
   x <- opal_obj(bare, inputs$parameters, inputs$map)
   expect_identical(x$data, bare)
-  warned <- NULL
-  built <- withCallingHandlers(opal_build(x), opal_data_length_grid_workspace = function(w) {
-    warned <<- c(warned, conditionMessage(w))
-    invokeRestart("muffleWarning")
-  })
-  expect_match(warned[1L], "no `len_lower`, `len_upper` and `len_mid`, so the model reads them from your workspace",
+  built <- workspace_warnings(opal_build(x))
+  expect_length(built$warned, 1L)
+  expect_match(built$warned, "no `len_lower`, `len_upper` and `len_mid`, so the model reads them from your workspace",
                fixed = TRUE)
-  expect_equal(built$build$objective, expected, tolerance = 1e-12)
+  expect_equal(built$value$build$objective, expected, tolerance = 1e-12)
+})
+
+test_that("midpoints from the workspace are used as before, with a warning too", {
+  skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
+  inputs <- opaka_quickstart_inputs()
+  shifted <- inputs$data
+  shifted$len_mid <- shifted$len_mid + 3
+  expected <- opal_build(opal_obj(shifted, inputs$parameters, inputs$map))$build$objective
+  withr::defer(rm(list = "len_mid", envir = globalenv()))
+  assign("len_mid", shifted$len_mid, envir = globalenv())
+  x <- opal_obj(without_grid(inputs$data, "len_mid"), inputs$parameters, inputs$map)
+  built <- workspace_warnings(opal_build(x))
+  expect_length(built$warned, 1L)
+  expect_match(built$warned, "no `len_mid`, so the model may read it from your workspace", fixed = TRUE)
+  expect_equal(built$value$build$objective, expected, tolerance = 1e-12)
+})
+
+test_that("the workspace warning is not given where the model does not use the workspace", {
+  skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
+  inputs <- opaka_quickstart_inputs()
+  complete <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))$build$objective
+  withr::defer(rm(list = grid_names, envir = globalenv()))
+  for (name in grid_names) assign(name, inputs$data[[name]] + 3, envir = globalenv())
+  # An element that is NULL is not looked up in the workspace: it is filled.
+  for (name in grid_names) {
+    data <- inputs$data
+    data[name] <- list(NULL)
+    built <- workspace_warnings(opal_build(opal_obj(data, inputs$parameters, inputs$map)))
+    expect_length(built$warned, 0L)
+    expect_equal(built$value$build$objective, complete, tolerance = 1e-12)
+  }
+  # A complete list ignores the workspace.
+  built <- workspace_warnings(opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map)))
+  expect_length(built$warned, 0L)
+  # One edge in the workspace is not used: the whole grid is filled, also for
+  # an object that is built already but was stored without it.
+  rm(list = c("len_lower", "len_mid"), envir = globalenv())
+  x <- opal_obj(without_grid(inputs$data), inputs$parameters, inputs$map)
+  x <- workspace_warnings(opal_build(x))
+  expect_length(x$warned, 0L)
+  x$value$data <- without_grid(x$value$data)
+  x$value$identity <- opal:::.opal_obj_identity(x$value)
+  again <- workspace_warnings(opal_build(x$value))
+  expect_length(again$warned, 0L)
+  expect_null(again$value$data$len_lower)
+  assign("len_lower", inputs$data$len_lower, envir = globalenv())
+  # Edges in the workspace without midpoints: the build fails, as before.
+  x <- opal_obj(without_grid(inputs$data), inputs$parameters, inputs$map)
+  failed <- workspace_warnings(try(opal_build(x), silent = TRUE))
+  expect_s3_class(failed$value, "try-error")
+  expect_match(failed$value, "len_mid")
+  expect_length(failed$warned, 0L)
+  assign("len_mid", inputs$data$len_mid, envir = globalenv())  # for the clean-up
+})
+
+test_that("the workspace warning comes once per call", {
+  skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
+  small <- small_opal_object(FALSE)
+  withr::defer(rm(list = grid_names, envir = globalenv()))
+  for (name in grid_names) assign(name, small$data[[name]], envir = globalenv())
+  # A free second parameter, so that each profile point is a fit.
+  map <- small$map
+  map$log_L1 <- NULL
+  parameters <- small$parameters
+  data <- small$data
+  data$priors <- list(log_L1 = list(type = "normal", par1 = parameters$log_L1, par2 = 0.1,
+                                    index = which(names(parameters) == "log_L1")))
+  x <- opal_obj(without_grid(data), parameters, map)
+  count <- function(code) length(suppressMessages(workspace_warnings(code))$warned)
+  run <- suppressMessages(workspace_warnings(opal_fit(x, check = FALSE)))
+  expect_length(run$warned, 1L)
+  fit <- run$value
+  B0 <- fit$parameters$log_B0
+  expect_identical(count(opal_profile(fit, "log_B0", B0 + c(-0.1, 0, 0.1))), 1L)
+  expect_identical(count(opal_grid(fit, list(a = list(), b = list()))), 1L)
+  starts <- suppressWarnings(opal_jitter(fit, 2L, seed = 1L))
+  expect_identical(count(opal_multistart(fit, starts)), 1L)
+  expect_identical(count(opal_mcmc(fit, sampler = mock_opal_sampler, seed = 1L, check = FALSE)), 1L)
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(fit, file)
+  expect_identical(count(opal_read(file, rebuild = TRUE)), 1L)
 })
 
 test_that("an object's own data given again keep a fit stored without len_mid", {

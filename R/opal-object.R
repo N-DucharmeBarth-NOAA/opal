@@ -768,8 +768,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' A stored, unbuilt object whose data have no length grid gets it when it is
 #' built. A list that lacks an edge vector and does not define the grid is an
 #' error of class `opal_data_length_grid`. As before, a vector that is not in
-#' the data list but is a variable in your workspace is taken from there; a
-#' warning now says so.
+#' the data list but is a variable in your workspace is taken from there; the
+#' functions above now warn about it (class `opal_data_length_grid_workspace`).
 #' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples
@@ -780,15 +780,17 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' @export
 opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 
-# `catch = FALSE`: no warning about non-finite observed catch, for the plots,
-# which only show a stored object (#338).
-.opal_build <- function(x, silent = TRUE, catch = TRUE) {
+# `warn = FALSE`: no warning about non-finite observed catch or a length grid
+# read from the workspace, for the plots, which only show a stored object
+# (#338), and for functions whose caller has warned.
+.opal_build <- function(x, silent = TRUE, warn = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
   .opal_cache_limit()
-  if (catch) .opal_warn_catch_observations(x$data)
+  if (warn) .opal_warn_catch_observations(x$data)
   if (!is.null(x$build)) {
+    if (warn) .opal_warn_length_grid_workspace(x$data)
     # An object checked in this session (an unfitted start, or a fit attached
     # or verified) is not checked again, even if its runtime has left the
     # cache (#270); otherwise rebuild, check and cache.
@@ -810,6 +812,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   .opal_obj_parameters(x$parameters, x$map, x$random)
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
+  if (warn) .opal_warn_length_grid_workspace(x$data)
   if (is.null(x$bounds)) {
     x$bounds <- get_bounds(object, x$parameters)
     x$configuration$origins$bounds <- "default"

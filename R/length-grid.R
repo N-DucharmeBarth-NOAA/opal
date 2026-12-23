@@ -38,15 +38,30 @@
   }, logical(1))]
 }
 
-# Whether the engine finds the `absent` vectors it cannot do without in the
-# user's workspace: the edges, or `len_mid` when only that is absent. The engine
-# reads a vector missing from the data list from a variable of that name, if
-# there is one, so models of 0.2.3 and earlier may have been built that way.
-.opal_length_grid_workspace <- function(absent) {
-  edges <- setdiff(absent, "len_mid")
-  all(vapply(if (length(edges)) edges else absent, function(name) {
+# The vectors of the grid that the engine takes from the user's workspace. It
+# reads a vector that is not in the data list from a variable of that name, if
+# there is one, so models of 0.2.3 and earlier may have been built that way. An
+# element that is in the list as NULL is not looked up elsewhere.
+.opal_length_grid_workspace <- function(data) {
+  Filter(function(name) {
     exists(name, envir = globalenv()) && is.numeric(get(name, envir = globalenv()))
-  }, logical(1)))
+  }, setdiff(.opal_length_grid_names, names(data)))
+}
+
+# The warning about them, once per call, for an object that is built, fitted,
+# sampled or profiled: like the one about observed catch, it comes from
+# .opal_build(), after a model that was not built before is known to build.
+.opal_warn_length_grid_workspace <- function(data) {
+  # A list that opal fills when it makes the runtime does not use the workspace.
+  found <- .opal_length_grid_workspace(.opal_fill_length_grid(data))
+  if (!length(found)) return(invisible(NULL))
+  ticked <- .opal_enumerate(paste0("`", found, "`"))
+  it <- if (length(found) == 1L) "it" else "them"
+  # Weight and selectivity at age do without the midpoints.
+  reads <- if (identical(found, "len_mid")) "may read" else "reads"
+  .opal_warn("data_length_grid_workspace", sprintf(
+    "The data list has no %s, so the model %s %s from your workspace, and its results can depend on what is there. Put %s in the data list, or remove %s from the workspace so that opal fills the length grid.",
+    ticked, reads, it, it, it))
 }
 
 # Fills the vectors of the length grid that `data` lacks. A complete grid is
@@ -57,8 +72,9 @@
 # Nothing that 0.2.3 accepted is refused or gets other lengths:
 # * a list that defines no grid is left as it is, and is an error only when the
 #   model is built (`build = TRUE`), which failed before too;
-# * a list whose missing vectors are in the workspace is left as it is, with a
-#   warning when the model is built.
+# * a list whose missing vectors are in the workspace is left as it is, and
+#   .opal_warn_length_grid_workspace() says so. The missing edges decide,
+#   because no model does without them; `len_mid` only when it alone is missing.
 .opal_fill_length_grid <- function(data, build = FALSE) {
   if (!is.list(data)) return(data)  # refused by the object's own validation
   given <- .opal_length_grid_names[!vapply(.opal_length_grid_names, function(name) {
@@ -67,15 +83,8 @@
   absent <- setdiff(.opal_length_grid_names, given)
   if (!length(absent)) return(data)
   ticked <- function(x) .opal_enumerate(paste0("`", x, "`"))
-  if (.opal_length_grid_workspace(absent)) {
-    if (build && !identical(absent, "len_mid")) {
-      it <- if (length(absent) == 1L) "it" else "them"
-      .opal_warn("data_length_grid_workspace", sprintf(
-        "The data list has no %s, so the model reads %s from your workspace, and its results depend on what is there. Put %s in the data list, or remove %s from the workspace so that opal fills the length grid.",
-        ticked(absent), it, it, it))
-    }
-    return(data)
-  }
+  needed <- if (identical(absent, "len_mid")) absent else setdiff(absent, "len_mid")
+  if (all(needed %in% .opal_length_grid_workspace(data))) return(data)
   ok <- .opal_length_grid_fields(data)
   if (identical(absent, "len_mid")) {
     # Edges that do not agree with each other or with `n_len`, or an `n_len`

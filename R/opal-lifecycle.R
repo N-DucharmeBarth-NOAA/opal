@@ -127,7 +127,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   .opal_validate_named_list(diagnostics, "diagnostics")
   .opal_obj_portable(diagnostics, "diagnostics")
   # opal_fit() has warned about non-finite catch; opal_check() names it here.
-  x <- .opal_build(x, catch = FALSE)
+  x <- .opal_build(x, warn = FALSE)
   .opal_obj_flag(check, "check")
   object <- .opal_refit_runtime(x)
   # Capture exactly the supplied point, even when it is worse than an earlier

@@ -734,7 +734,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 }
 
 .opal_fit_start_classes <- c("opal_bias_adjust_below_one", "opal_composition_no_catch",
-                             "opal_data_catch_invalid")
+                             "opal_data_catch_invalid", "opal_data_length_grid_workspace")
 
 # For functions that fit or sample several models (opal_profile(), opal_grid(),
 # opal_grid_mcmc()): evaluates `code`, one of the fits, without the warnings of

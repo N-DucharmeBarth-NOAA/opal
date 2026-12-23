@@ -44,8 +44,8 @@ cells with \code{opal_update(x, data = )}.
 A stored, unbuilt object whose data have no length grid gets it when it is
 built. A list that lacks an edge vector and does not define the grid is an
 error of class \code{opal_data_length_grid}. As before, a vector that is not in
-the data list but is a variable in your workspace is taken from there; a
-warning now says so.
+the data list but is a variable in your workspace is taken from there; the
+functions above now warn about it (class \code{opal_data_length_grid_workspace}).
 }
 \section{Simulation}{
 

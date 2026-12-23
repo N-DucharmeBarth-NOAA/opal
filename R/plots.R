@@ -2,7 +2,7 @@
   if (inherits(data, "opal_fit")) data <- opal_from_fit(data)
   if (inherits(data, "opal_obj")) {
     if (!is.null(object)) stop("Do not supply a separate objective with an opal_obj.", call. = FALSE)
-    data <- .opal_build(data, catch = FALSE)
+    data <- .opal_build(data, warn = FALSE)
     return(list(data = data$data, object = opal_rtmb(data, fresh = TRUE)))
   }
   if (is.null(object)) stop("Supply an Opal object or both model data and an RTMB objective.", call. = FALSE)
