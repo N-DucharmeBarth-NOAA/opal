@@ -64,3 +64,31 @@ test_that("any other checksum still warns", {
                checksum = opal:::.opal_obj_hash(y)), file)
   expect_warning(opal_read(file), "implementation checksum differs")
 })
+
+test_that("a legacy fit saved by another version warns only where the model code differs", {
+  x <- small_opal_object(FALSE)
+  raw <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, x$data), x$parameters, map = x$map,
+                                          silent = TRUE))
+  opt <- suppressWarnings(nlminb(raw$par, raw$fn, raw$gr))
+  fit <- suppressWarnings(suppressMessages(opal_fit(x$data, raw, opt)))
+  # The file of another version, with its version and model checksum.
+  file <- withr::local_tempfile(fileext = ".rds")
+  saved_by <- function(version, signature = fit$model$signature) {
+    fit$model$package_version <- version
+    fit$model$signature <- signature
+    fit$runtime_id <- opal:::.opal_fit_runtime_id(fit)
+    save_opal_fit(fit, file, overwrite = TRUE)
+    fit
+  }
+  fit_other <- saved_by("0.0.1")
+  expect_no_warning(read_opal_fit(file, rebuild = TRUE))
+  expect_no_warning(opal_read(file))
+  compatibility <- opal_fit_compatibility(fit_other)
+  expect_identical(compatibility$warnings, character())
+  expect_identical(compatibility$saved$package_version, "0.0.1")
+  # Another model: the checksum, and which version it was.
+  expect_identical(opal_fit_compatibility(saved_by("0.0.1", "other"))$warnings, c(
+    "The opal_model implementation checksum differs from the saved fit.",
+    paste0("The saved fit used opal 0.0.1; the current version is ",
+           compatibility$current$package_version, ".")))
+})

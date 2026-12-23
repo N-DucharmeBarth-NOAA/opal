@@ -966,6 +966,10 @@ validate_opal_fit <- function(x) {
 #'
 #' @param x An `opal_fit` object.
 #' @return A list containing `compatible`, `errors`, and `warnings`.
+#' @details A warning says that the model code of the saved fit is not that of
+#'   this version, and which versions they are. A fit saved by another version
+#'   with the same model gives no warning; `saved` and `current` in the result
+#'   hold both versions.
 #' @export
 #'
 opal_fit_compatibility <- function(x) {
@@ -985,13 +989,16 @@ opal_fit_compatibility <- function(x) {
       "The saved fit uses a different opal scientific model contract."
     )
   }
-  if (!.opal_signature_matches(x$model$signature, current$signature)) {
+  same_model <- .opal_signature_matches(x$model$signature, current$signature)
+  if (!same_model) {
     warnings <- c(
       warnings,
       "The opal_model implementation checksum differs from the saved fit."
     )
   }
-  if (!identical(x$model$package_version, current$package_version)) {
+  # Another version with the same model is no reason for a warning.
+  if (!same_model &&
+      !identical(x$model$package_version, current$package_version)) {
     warnings <- c(
       warnings,
       paste0(
