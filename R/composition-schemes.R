@@ -542,7 +542,9 @@
     measured <- sprintf(
       "%s, with %s_var_adjust 1 for these fisheries%s, and estimate log_%s_tau only for fitted fisheries with samples (NA in the map for the others)",
       count, prefix, if (any(capped)) paste0(" and no ", prefix, "_cap") else "", prefix)
-    multinomial <- sprintf("%s_switch = \"multinomial\"", prefix)
+    # Without the Dirichlet-multinomial an estimated tau has no information.
+    multinomial <- sprintf("%s_switch = \"multinomial\", with log_%s_tau fixed in the map (NA)",
+                           prefix, prefix)
   } else {
     quoted <- function(x) {
       x <- encodeString(x, quote = "\"")
@@ -589,11 +591,13 @@
       paste0("\n    ", calls, collapse = "")[length(calls) > 0L])
     multinomial <- sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", comp)
   }
+  # A direct call cannot see whether the counts were scaled down before it.
+  no_cure <- if (scaled) ", but no cure where var_adjust or a cap has scaled the sizes down"
   ways <- c(
     measured,
     if (any(d$above)) paste0(
       "combine ", type, " bins of the composition data",
-      if (scaled) " (helps, but no cure where var_adjust or a cap has scaled the sizes down)"),
+      if (direct) paste0(" (can help", no_cure, ")") else if (scaled) paste0(" (helps", no_cure, ")")),
     paste0(
       "or use the multinomial",
       if (adjusted) paste0(", which ", if (direct) paste0(prefix, "_"), "var_adjust is meant for"),

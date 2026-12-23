@@ -126,6 +126,8 @@
 #' (`opal_setup_dm_integerization`) names the fleets where at least a quarter of
 #' the samples (not counting those left out) lose more than 5% of their fish to
 #' bins that rounding empties, or that have a sample left out.
+#' Give `wf_switch` in this call: there is no message when it is changed in the
+#' data list afterwards.
 #' @seealso \code{\link{prep_lf_data}}, \code{\link{opal_model}}
 #' @references Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a
 #'   length-based, age-structured model for fisheries stock assessment, with

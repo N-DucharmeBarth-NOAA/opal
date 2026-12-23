@@ -642,11 +642,36 @@ test_that("a direct prep_lf_data() call gives the rounding message by fishery nu
     "fishery 2 (5; 100%, 6%), fishery 3 (0.3; 1 of 1 samples left out)."),
     fixed = TRUE)
   expect_match(said, "with lf_var_adjust 1 for these fisheries", fixed = TRUE)
-  expect_match(said, "* or use the multinomial: lf_switch = \"multinomial\"", fixed = TRUE)
+  expect_match(said, paste0(
+    "* combine length bins of the composition data (can help)\n",
+    "* or use the multinomial: lf_switch = \"multinomial\", with log_lf_tau fixed in the map (NA)\n"),
+    fixed = TRUE)
   # Exactly 5% is silent; the sample size is the one after lf_var_adjust.
   expect_length(dm_direct(list(c(4.75, 0.25))), 0L)
-  expect_match(dm_direct(list(c(47, 3)), lf_var_adjust = 10),
-               "fishery 1 (5; 100%, 6%)", fixed = TRUE)
+  said <- dm_direct(list(c(47, 3)), lf_var_adjust = 10)
+  expect_match(said, "fishery 1 (5; 100%, 6%)", fixed = TRUE)
+  expect_match(said, paste0(
+    "(can help, but no cure where var_adjust or a cap has scaled the sizes down)\n",
+    "* or use the multinomial, which lf_var_adjust is meant for: lf_switch = \"multinomial\", ",
+    "with log_lf_tau fixed in the map (NA)\n"), fixed = TRUE)
+})
+
+test_that("the multinomial has no information on tau, so a direct call's message says to fix it", {
+  small <- small_opal_object(FALSE)
+  data <- small$data
+  bins <- matrix(5, 2L, data$n_len, dimnames = list(NULL, data$len_lower))
+  data <- prep_lf_data(data, cbind(data.frame(fishery = 1L, year = 1:2, month = 1L, ts = 1:2), bins),
+                       lf_switch = "multinomial")
+  data$priors <- NULL
+  map <- small$map
+  map$log_lf_tau <- NULL
+  object <- opal_rtmb(opal_build(opal_obj(data, small$parameters, map)))
+  expect_true("log_lf_tau" %in% names(object$par))
+  expect_true(all(object$gr()[names(object$par) == "log_lf_tau"] == 0))
+  # Fixed as the message says.
+  map$log_lf_tau <- factor(rep(NA, length(small$parameters$log_lf_tau)))
+  object <- opal_rtmb(opal_build(opal_obj(data, small$parameters, map)))
+  expect_false("log_lf_tau" %in% names(object$par))
 })
 
 test_that("the cap is named and removed where one is set", {
@@ -691,8 +716,8 @@ test_that("a direct prep_wf_data() call gives the weight component's rounding me
   expect_match(said, "with wf_var_adjust 1 for these fisheries", fixed = TRUE)
   expect_match(said, paste0("with wf_var_adjust 1 for these fisheries, and estimate log_wf_tau only for fitted fisheries with samples ",
                             "(NA in the map for the others)\n",
-                            "* combine weight bins of the composition data\n* or use the multinomial: ",
-                            "wf_switch = \"multinomial\""), fixed = TRUE)
+                            "* combine weight bins of the composition data (can help)\n* or use the multinomial: ",
+                            "wf_switch = \"multinomial\", with log_wf_tau fixed in the map (NA)\n"), fixed = TRUE)
 })
 
 test_that("an unchanged import reports rounding from its stored composition fields", {
