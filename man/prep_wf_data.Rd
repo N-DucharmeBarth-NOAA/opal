@@ -128,7 +128,11 @@ the full native weight grid remain excluded, preserving the old numerical
 mapping rather than accumulating the entire converted length range.
 With \code{wf_tails = "truncate"}, their prediction matrices
 select native min/max rows without accumulating excluded prediction mass.
-Prediction tail policy does not change observed native min/max count pooling.
+Prediction tail policy does not change observed native min/max count
+pooling. So with \code{"truncate"} and \code{wf_minbin} or \code{wf_maxbin}
+inside the weight grid, the end bins hold the observed fish outside those
+bins but not the predicted ones, and are not comparable: use
+\code{"accumulate"} there.
 Native and custom weight operators remain distinct even when their displayed
 edges coincide, because their prediction tail handling can differ.
 Within each mapping type, schemes deduplicate observed edges within

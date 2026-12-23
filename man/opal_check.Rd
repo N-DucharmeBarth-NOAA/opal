@@ -94,7 +94,8 @@ parameter unidentified (for example \code{log_cpue_q} for an index with
 this does not fail the check. A fit check also says (a message of class
 \code{opal_init_bias_adj_default}) when initial deviations are estimated and the
 data have no \code{init_bias_adj_a}, which then is 0: about right for a penalised
-fit, but random-effect and MCMC fits need 1. The result is unchanged.
+fit, but random-effect and MCMC fits need 1, or
+1/m for a deviation that \code{m} ages share. The result is unchanged.
 
 The biology check also warns about negative observed catch (such as MFCL's
 \code{-1} code) in \code{metrics$biology$warnings}, with the cells in

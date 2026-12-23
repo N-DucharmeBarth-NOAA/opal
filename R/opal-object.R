@@ -847,6 +847,12 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #' `exp((1 - b) * sigma_r^2 / 2)`: 1.20 for `b` = 0 and `sigma_r` = 0.6.
 #'
 #' Limits:
+#' * Multinomial composition samples are drawn with their size cut to a whole
+#'   number: a sample of 34.9 gives 34 fish, and one below 1 is empty. The
+#'   likelihood uses the size as it is, so simulated samples carry less
+#'   information than the data: in total 0.4% fewer fish for the lengths of
+#'   [opaka_quickstart_inputs()] and 5.1% for those of `io_yft_data`. The
+#'   Dirichlet and the Dirichlet-multinomial are not affected.
 #' * Lambdas are not applied. With `lambdas$rec` other than 1 the objective
 #'   implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use
 #'   `sigma_r`: at a lambda of 0.25, half the implied SD. The same goes for

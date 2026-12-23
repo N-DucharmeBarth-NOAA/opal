@@ -63,6 +63,12 @@ numbers are above their equilibrium, by a factor
 
 Limits:
 \itemize{
+\item Multinomial composition samples are drawn with their size cut to a whole
+number: a sample of 34.9 gives 34 fish, and one below 1 is empty. The
+likelihood uses the size as it is, so simulated samples carry less
+information than the data: in total 0.4\% fewer fish for the lengths of
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} and 5.1\% for those of \code{io_yft_data}. The
+Dirichlet and the Dirichlet-multinomial are not affected.
 \item Lambdas are not applied. With \code{lambdas$rec} other than 1 the objective
 implies an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws use
 \code{sigma_r}: at a lambda of 0.25, half the implied SD. The same goes for

@@ -70,7 +70,11 @@ data frames. Defaults to the model length-grid upper edge,
 long input, which supplies both boundaries explicitly.}
 
 \item{lf_tails}{Prediction tail handling: \code{"accumulate"} (default)
-extends the outer matrix edges, or \code{"truncate"} excludes outside mass.}
+extends the outer matrix edges, or \code{"truncate"} excludes outside mass.
+With \code{lf_minbin} or \code{lf_maxbin} inside the length grid, observed
+fish outside those bins are pooled into the end bins either way, but
+\code{"truncate"} drops the predicted ones, so the observed and predicted
+end bins are then not comparable. Use \code{"accumulate"} there.}
 
 \item{lf_edge_tol}{Absolute edge tolerance; defaults to
 \code{1e-8 * data$len_bin_width}. Nearby model edges snap silently.}
