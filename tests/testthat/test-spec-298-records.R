@@ -929,3 +929,221 @@ test_that("#298 acceptance, as 0.2.0: the bundled models' catch, indices and sam
     r298_expect_survival(x, nrow(x$steps))
   }
 })
+
+# Tails (#380) -------------------------------------------------------------------------------
+
+# Length bins 10-20, ..., 40-50; min_size 20 and max_size 30 keep bins 2 and 3.
+# add_to_comp is 0, so that observations are n times the proportions.
+r298_tails <- function(tails, preset = "default", data = r298_data(), cap = NA_real_,
+                       adjust = 1) {
+  cfg <- r298_config(data, preset = preset)
+  r <- cfg$likelihood$component == "length_composition"
+  cfg$likelihood$distribution[r] <- "multinomial"
+  cfg$likelihood$min_size[r] <- 20
+  cfg$likelihood$max_size[r] <- 30
+  cfg$likelihood$tails[r] <- tails
+  cfg$likelihood$add_to_comp[r] <- 0
+  cfg$likelihood$n_cap[r] <- cap
+  cfg$likelihood$var_adjust[r] <- adjust
+  cfg$parameters <- cfg$parameters[cfg$parameters$quantity != "composition_dispersion", ]
+  cfg
+}
+
+# Per sample, named "fleet year": n, observations, rebinning and the tails rule.
+r298_samples <- function(x) {
+  r <- x$composition_records
+  one <- function(k) {
+    s <- x$schemes[[r$scheme[k]]]
+    list(n = r$n[k], obs = x$comp_obs[r$obs_start[k]:r$obs_end[k]],
+         rebin = unname(as.matrix(s$rebin)), tails = s$tails)
+  }
+  out <- stats::setNames(lapply(seq_len(nrow(r)), one), paste(r$fleet, r$year))
+  out[order(names(out))]
+}
+
+r298_expect_tails <- function(x, n, obs, rebin) {
+  got <- r298_samples(x)
+  expect_equal(names(got), names(n))
+  for (name in names(got)) {
+    expect_equal(got[[name]]$n, n[[name]], label = paste("n of", name))
+    expect_equal(got[[name]]$obs, obs[[name]], label = paste("observations of", name))
+    expect_equal(got[[name]]$rebin, rebin, label = paste("rebin of", name))
+  }
+  expect_length(x$comp_obs, sum(lengths(obs)))
+  got[[1]]$tails
+}
+
+r298_pooled <- rbind(c(1, 1, 0, 0), c(0, 0, 1, 1))
+r298_kept <- rbind(c(0, 1, 0, 0), c(0, 0, 1, 0))
+r298_names <- c("longline 2001", "longline 2002", "longline 2003", "survey 2002", "survey 2003")
+r298_named <- function(...) stats::setNames(list(...), r298_names)
+# Fish outside pooled into the end bins: e.g. 10 + 20 and 30 + 40.
+r298_pooled_obs <- r298_named(c(30, 70), c(50, 50), c(10, 90), c(50, 50), c(50, 50))
+
+test_that("#380: accumulate puts fish outside the range in the end bins, n unchanged", {
+  skip_on_cran()
+  for (preset in c("default", "legacy")) {
+    x <- r298_inputs(r298_tails("accumulate", preset))
+    r298_expect_tails(x, r298_named(100, 100, 100, 100, 100), r298_pooled_obs, r298_pooled)
+  }
+})
+
+test_that("#380: truncate drops fish outside the range and n is that of the fish inside", {
+  skip_on_cran()
+  x <- r298_inputs(r298_tails("truncate"))
+  # Inside bins 2 and 3: 20 + 30, 50 + 25, 5 + 80, 25 + 25 and 40 + 40 of 100 fish.
+  r298_expect_tails(
+    x, r298_named(50, 75, 85, 50, 80),
+    r298_named(c(20, 30), c(50, 25), c(5, 80), c(25, 25), c(40, 40)), r298_kept)
+})
+
+test_that("#380: the share inside is taken before n_cap and var_adjust", {
+  skip_on_cran()
+  x <- r298_inputs(r298_tails("truncate", cap = 60, adjust = 2))
+  # min(n x share, 60) / 2: 50, 75, 85, 50 and 80 give 25, 30, 30, 25 and 30.
+  r298_expect_tails(
+    x, r298_named(25, 30, 30, 25, 30),
+    r298_named(25 * c(20, 30) / 50, 30 * c(50, 25) / 75, 30 * c(5, 80) / 85,
+               25 * c(25, 25) / 50, 30 * c(40, 40) / 80), r298_kept)
+})
+
+test_that("#380: the legacy preset keeps 0.2.0's truncate and says so", {
+  skip_on_cran()
+  cfg <- r298_tails("truncate", "legacy")
+  x <- r298_inputs(cfg)
+  # Observed fish pooled, predicted ones dropped.
+  r298_expect_tails(x, r298_named(100, 100, 100, 100, 100), r298_pooled_obs, r298_kept)
+  text <- r298_quiet(opal_setup(cfg))$messages$text
+  expect_true(any(grepl("truncate", text, fixed = TRUE)))
+  text <- r298_quiet(opal_setup(r298_tails("accumulate", "legacy")))$messages$text
+  expect_false(any(grepl("truncate", text, fixed = TRUE)))
+})
+
+test_that("#380: schemes$tails has a value for each of the three rules", {
+  skip_on_cran()
+  rule <- function(tails, preset) {
+    x <- r298_inputs(r298_tails(tails, preset))
+    unique(vapply(r298_samples(x), function(s) s$tails, ""))
+  }
+  three <- c(rule("accumulate", "default"), rule("truncate", "default"),
+             rule("truncate", "legacy"))
+  expect_length(three, 3L)
+  expect_length(unique(three), 3L)
+  expect_equal(rule("accumulate", "legacy"), three[1])
+})
+
+test_that("#380: with no fish outside, the three rules give the same observations and n", {
+  skip_on_cran()
+  data <- r298_quiet(opal_data(
+    fleets = data.frame(fleet = "longline", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "longline", year = 2001:2002, value = 10, units = "t"),
+    compositions = rbind(r298_bins("longline", 2001, c(0, 40, 60, 0)),
+                         r298_bins("longline", 2002, c(0, 70, 30, 0)))))
+  for (case in list(c("accumulate", "default"), c("truncate", "default"),
+                    c("truncate", "legacy"))) {
+    got <- r298_samples(r298_inputs(r298_tails(case[1], case[2], data = data)))
+    label <- paste(case, collapse = ", ")
+    expect_equal(unname(lapply(got, `[[`, "n")), list(100, 100), label = label)
+    expect_equal(unname(lapply(got, `[[`, "obs")), list(c(40, 60), c(70, 30)), label = label)
+  }
+})
+
+test_that("#380: under truncate a sample with no fish inside has no record", {
+  skip_on_cran()
+  data <- r298_quiet(opal_data(
+    fleets = data.frame(fleet = "longline", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "longline", year = 2001:2002, value = 10, units = "t"),
+    compositions = rbind(r298_bins("longline", 2001, c(10, 20, 30, 40)),
+                         r298_bins("longline", 2002, c(50, 0, 0, 50)))))
+  x <- r298_inputs(r298_tails("truncate", data = data))
+  expect_equal(x$composition_records$year, 2001)
+  expect_length(x$comp_obs, 2L)
+  x <- r298_inputs(r298_tails("accumulate", data = data))
+  expect_equal(sort(x$composition_records$year), c(2001, 2002))
+})
+
+test_that("#380: setup's 0.2.0 inputs are unchanged by the new rule", {
+  skip_on_cran()
+  setup <- r298_quiet(opal_setup(r298_tails("truncate")))
+  # In fleet order, longline then survey: fish outside still pooled, n still 100.
+  expect_equal(as.numeric(setup$inputs$data$lf_obs_flat),
+               as.numeric(unlist(r298_pooled_obs)))
+  expect_equal(as.numeric(setup$inputs$data$lf_n), rep(100, 5))
+})
+
+# Part 2 brief, items 2 to 4 -----------------------------------------------------------------
+
+test_that("brief item 2: missing catch timing stops setup also when inputs is NULL", {
+  skip_on_cran()
+  data <- r298_quiet(opal_data(
+    fleets = data.frame(fleet = "longline", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "longline", year = 2001:2003, value = 10, units = "t")))
+  # Everything at age and no length grid, so that the 0.2.0 adapter does not run.
+  bio <- r298_bio(length_weight = NULL, weight = 1:5, fecundity = 1:5)
+  cfg <- r298_quiet(opal_config(data, dt = 1, catch_method = "harvest_rate", biology = bio))
+  cfg <- r298_quiet(form(cfg, "selectivity_age", "longline", "logistic"))
+  cfg$settings <- cfg$settings[!grepl("^length_(bin|edge)", cfg$settings$setting), ]
+  expect_null(r298_quiet(opal_setup(cfg))$inputs)
+  cfg$timing <- cfg$timing[cfg$timing$process != "catch", ]
+  r298_expect_error(opal_setup(cfg), "setup_timing_missing", "longline")
+})
+
+test_that("design section 12: weight compositions need no weight grid settings", {
+  skip_on_cran()
+  data <- r298_quiet(opal_data(
+    fleets = data.frame(fleet = "longline", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "longline", year = 2001:2002, value = 10, units = "t"),
+    compositions = r298_bins("longline", 2001, c(5, 5), type = "weight", edges = c(0, 0.5, 1))))
+  cfg <- r298_config(data, preset = "default")
+  expect_false(any(grepl("^weight_bin_", cfg$settings$setting)))
+  expect_message(setup <- suppressWarnings(opal_setup(cfg)),
+                 class = "opal_setup_new_engine_only")
+  expect_null(setup$inputs)
+  x <- r298_quiet(.opal_engine_inputs(setup$config))
+  expect_equal(x$composition_records$type, "weight")
+  expect_equal(x$schemes[[x$composition_records$scheme]]$edges, c(0, 0.5, 1))
+})
+
+# October model years with annual catch, index and composition rows, or the same
+# written from January: every date three months later. An annual index or
+# composition row keeps its year; an annual catch row becomes its twelve months.
+r298_october_annual <- function(shift) {
+  catch <- data.frame(fleet = "a", year = 2001:2002, month = NA_integer_, value = c(48, 96),
+                      units = "t")
+  if (shift) {
+    catch <- data.frame(fleet = "a", year = rep(c(2001, 2002, 2002, 2003), c(9, 3, 9, 3)),
+                        month = rep(c(4:12, 1:3), 2), value = rep(c(4, 8), each = 12),
+                        units = "t")
+  }
+  data <- r298_quiet(opal_data(
+    fleets = data.frame(fleet = c("a", "b"), type = c("fishery", "survey"),
+                        units = c("t", "numbers")),
+    catch = catch,
+    indices = data.frame(index = "srv", fleet = "b", year = 2001:2002, value = c(2, 1),
+                         sd_log = 0.2, units = "numbers"),
+    compositions = rbind(r298_bins("a", 2001, c(1, 2, 3, 4)),
+                         r298_bins("a", 2002, c(4, 3, 2, 1)))))
+  r298_config(data, year_start_month = if (shift) 1L else 10L)
+}
+
+test_that("brief item 4: October with annual rows equals January with shifted dates", {
+  skip_on_cran()
+  oct <- r298_quiet(opal_setup(r298_october_annual(FALSE)))
+  jan <- r298_quiet(opal_setup(r298_october_annual(TRUE)))
+  # 48 t: 36 in model year 2001 and 12 in 2002; 96 t: 72 in 2002 and 24 in 2003.
+  x <- r298_quiet(.opal_engine_inputs(oct$config))
+  y <- r298_quiet(.opal_engine_inputs(jan$config))
+  expect_equal(x$removals$catch, c(36, 84, 24))
+  expect_equal(x$events, y$events)
+  expect_equal(x$removals, y$removals)
+  expect_equal(x$index_obs, y$index_obs)
+  expect_equal(x$comp_obs, y$comp_obs)
+  keep <- setdiff(names(jan$inputs$data), "cpue_data")
+  expect_equal(oct$inputs$data[keep], jan$inputs$data[keep])
+  columns <- c("ts", "fishery", "value", "se")
+  expect_equal(oct$inputs$data$cpue_data[columns], jan$inputs$data$cpue_data[columns])
+  a <- r298_quiet(opal_rtmb(opal_obj(oct)))
+  b <- r298_quiet(opal_rtmb(opal_obj(jan)))
+  expect_equal(a$fn(a$par), b$fn(a$par))
+  expect_equal(a$gr(a$par), b$gr(a$par))
+})
