@@ -20,6 +20,10 @@
 #'   `opal_data_catch_invalid`, raised once before any point (see
 #'   [opal_build()]).
 #'
+#'   The penalty for catch that cannot be taken adds the harvest rates of all
+#'   fleets in a time step, also when they catch different ages, so in a profile of
+#'   `log_B0` it, and not the data, can set the lower limit (#351).
+#'
 #'   The conditional fits are comparable with the original fit:
 #'
 #'   * With `lambdas$prior_mapped_only = TRUE`, prior weights are resolved once
