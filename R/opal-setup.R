@@ -933,8 +933,9 @@ print.opal_setup <- function(x, ...) {
 }
 
 # Every fleet has selectivity, at length or at age. Only fleets that a "none" version
-# serves in both are looked up; the first without selectivity is named.
-.opal_setup_check_fleet_selectivity <- function(cfg, issue) {
+# serves in both are looked up; the first without selectivity is named. init_from() makes
+# this check too.
+.opal_setup_check_fleet_selectivity <- function(cfg, issue = NULL) {
   quantities <- c("selectivity_length", "selectivity_age")
   v <- cfg$versions
   vm <- cfg$version_map
@@ -1199,7 +1200,9 @@ print.opal_setup <- function(x, ...) {
   dt <- .opal_setting(cfg, "dt")
   options <- .opal_engine_options(cfg)
   classes <- options$first_growth_age + seq_len(options$n_age) - 1
-  shown <- vapply(classes[c(1L, 2L, options$n_age)] * dt, function(x) format(signif(x, 6)), "")
+  # Each age by itself: format() of several gives them all the same number of decimals.
+  years <- function(steps) vapply(steps * dt, function(x) format(signif(x, 6)), "")
+  shown <- years(classes[c(1L, 2L, options$n_age)])
   ages <- sprintf("%s, %s, ..., %s years", shown[1], shown[2], shown[3])
   between <- function(age) !is.na(age) && !(.opal_whole_steps(age / dt) %in% classes)
   for (k in seq_len(nrow(v))) {
@@ -1224,7 +1227,7 @@ print.opal_setup <- function(x, ...) {
       issue("setup_parameter_value", sprintf(
         "Growth version '%s' has growth_k_multiplier rows at index %s (age %s years), but the growth curve has the ages %s only. Remove these rows.",
         version, .opal_enumerate(index[outside]),
-        .opal_enumerate(format(signif(at[outside] * dt, 6), trim = TRUE)), ages))
+        .opal_enumerate(years(at[outside])), ages))
     }
     if (v$form[k] == "cessation") {
       for (parameter in c("growth_ref_age_1", "growth_ref_age_2")) {

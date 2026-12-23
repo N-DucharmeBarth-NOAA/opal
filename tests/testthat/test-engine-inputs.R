@@ -295,6 +295,12 @@ test_that("K multipliers count from the model's first age when min_age is 0", {
   expect_match(conditionMessage(err), paste(
     "Growth version 'base' has growth_k_multiplier rows at index 1 (age 0 years), but the",
     "growth curve has the ages 1, 2, ..., 6 years only. Remove these rows."), fixed = TRUE)
+  # Several ages, each with the decimals it needs. The curve ends at 14 / 3 years.
+  bio <- engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5), n_age = 14)
+  late <- engine_multipliers(engine_config(bio, dt = 1 / 3), 12:14)
+  late$settings$value[[which(late$settings$setting == "min_age")]] <- 4 / 3
+  expect_match(conditionMessage(setup_error(late)),
+               "rows at index 12, 13 and 14 (age 5, 5.33333 and 5.66667 years)", fixed = TRUE)
 })
 
 test_that("priors: prior_mapped_only marks those of fixed elements", {
@@ -441,6 +447,11 @@ test_that("a fleet without selectivity stops setup, with and without length bins
     expect_s3_class(e, "opal_setup_reference")
     expect_identical(e$phase, "inputs")
     expect_identical(e$problems$text,
+                     "Fleet 'b' has neither length nor age selectivity (both forms \"none\").")
+    # init_from() says the same.
+    e <- tryCatch(init_from(without(cfg), list(log_B0 = 10)), error = identity)
+    expect_s3_class(e, "opal_setup_reference")
+    expect_identical(conditionMessage(e),
                      "Fleet 'b' has neither length nor age selectivity (both forms \"none\").")
   }
 })

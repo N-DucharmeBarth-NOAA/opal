@@ -1187,6 +1187,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   n_age <- .opal_setting(cfg, "n_age")
   min_age <- .opal_setting(cfg, "min_age") / dt
   km <- cfg$parameters[cfg$parameters$parameter == "growth_k_multiplier", , drop = FALSE]
+  # The new engine's rule: .opal_k_multiplier_ages().
   k_mult_ages <- if (nrow(km)) sort(km$index) + min_age - 1L else NULL
   list(fleets = fleets, n_fishery = length(fleets), indices = indices,
        index_split = split, index_of_step = index_of_step,
@@ -2109,6 +2110,7 @@ init_from <- function(cfg, fit) {
     .opal_abort("legacy_argument",
                 "init_from(): `fit` must be an opal_obj with a fit, or a named parameter list.")
   }
+  .opal_setup_check_fleet_selectivity(cfg)
   ctx <- .opal_adapter_context(cfg)
   pt <- cfg$parameters
   key <- function(quantity, parameter, version, target, index) {
