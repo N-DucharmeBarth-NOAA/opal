@@ -554,17 +554,51 @@ test_that("a reference age that is a whole number of steps but for rounding is o
   expect_identical(c(setup$inputs$data$A1, setup$inputs$data$A2), c(7, 10))
   expect_identical(.opal_engine_inputs(cfg)$constants$A1, 7)
   expect_true(is.finite(engine_quiet(opal_build(opal_obj(setup)))$build$objective))
-  # The first age of the model too, which places the K multipliers: 5 / 12 and 7 / 12
-  # years are not exactly 5 and 7 steps. Not compared with the 0.2.0 inputs, which
-  # truncate such ages and so take the wrong multipliers.
-  expect_false((5 / 12) / (1 / 12) == 5)
-  cfg <- engine_multipliers(engine_config(bio, dt = 1 / 12), 2:4)
-  for (first in c(5, 7)) {
-    cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- first / 12
-    e <- .opal_engine_inputs(cfg)
-    expect_equal(exp(e$parameters$log_k_mult), c(0.9, 1.1, 1.2))
-    expect_equal(.opal_engine_growth_at_start(e)$mean,
-                 get_growth(12, 7, 10, 40, 50, log(0.3 / 12), log_k_mult = log(c(0.9, 1.1, 1.2)),
-                            k_mult_ages = first + 1:3), tolerance = 1e-12)
-  }
+})
+
+# The first age of the model places the K multipliers. By steps of 1, 2 or 4 months, 5 and
+# 7 steps in years are not exactly 5 and 7 steps again.
+for (months in c(1, 2, 4)) {
+  test_that(sprintf("K multipliers act at the right ages with steps of %g month(s)", months), {
+    dt <- months / 12
+    bio <- engine_biology(growth = c(L1 = 40, L2 = 50, k = 0.3, A1 = 7 * dt, A2 = 10 * dt),
+                          maturity = 1, n_age = 12)
+    for (first in c(5, 7)) {
+      years <- first * months / 12
+      expect_false(years / dt == first)
+      cfg <- engine_multipliers(engine_config(bio, dt = dt), 2:4)
+      cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- years
+      e <- expect_equal_adapter(cfg)
+      expect_equal(.opal_engine_growth_at_start(e)$mean,
+                   get_growth(12, 7, 10, 40, 50, log(0.3 * dt),
+                              log_k_mult = log(c(0.9, 1.1, 1.2)),
+                              k_mult_ages = first + 1:3), tolerance = 1e-12)
+      inputs <- setup_quiet(cfg)$inputs
+      expect_identical(inputs$data$min_age, first)
+      expect_identical(inputs$data$k_mult_ages, as.integer(first + 1:3))
+      expect_equal(exp(inputs$parameters$log_k_mult), c(0.9, 1.1, 1.2))
+    }
+  })
+}
+
+test_that("an imported model keeps the ages of its K multipliers after a verb", {
+  bio <- engine_biology(growth = c(L1 = 40, L2 = 50, k = 0.3, A1 = 7 / 12, A2 = 10 / 12),
+                        maturity = 1, n_age = 12)
+  cfg <- engine_multipliers(engine_config(bio, dt = 1 / 12), 1:3)
+  source <- setup_quiet(cfg)$inputs
+  # A 0.2.0 model whose first age is 7, with multipliers at the ages 7 to 9.
+  source$data$min_age <- 7L
+  source$data$age_a <- 7:18
+  source$data$k_mult_ages <- 7:9
+  imported <- engine_quiet(opal_from_legacy(source$data, list(first_year = 2001, dt = 1 / 12),
+                                            source$parameters, source$map))
+  # The import writes min_age in years: 7 steps are just below 7 again.
+  expect_false(.opal_setting(imported, "min_age") / (1 / 12) == 7)
+  expect_identical(.opal_adapter(imported)$data$k_mult_ages, 7:9)
+  # After a verb the inputs are made from the tables, not from the source's record.
+  edited <- engine_quiet(parameter_values(imported, "B0", init = 1000))
+  data <- .opal_adapter(edited)$data
+  expect_equal(data$min_age, 7)
+  expect_identical(data$k_mult_ages, 7:9)
+  expect_equal(exp(.opal_adapter(edited)$parameters$log_k_mult), c(0.9, 1.1, 1.2))
 })

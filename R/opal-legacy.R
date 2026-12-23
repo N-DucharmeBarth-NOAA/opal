@@ -1185,10 +1185,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     base_version[[q]] <- one_version(q, NA_character_)
   }
   n_age <- .opal_setting(cfg, "n_age")
-  min_age <- .opal_setting(cfg, "min_age") / dt
+  # Whole: (5 / 12) / (1 / 12) is not exactly 5, and integers made from the ages below
+  # would then be one too low.
+  min_age <- .opal_whole_steps(.opal_setting(cfg, "min_age") / dt)
   km <- cfg$parameters[cfg$parameters$parameter == "growth_k_multiplier", , drop = FALSE]
-  # The new engine's rule: .opal_k_multiplier_ages().
-  k_mult_ages <- if (nrow(km)) sort(km$index) + min_age - 1L else NULL
+  k_mult_ages <- if (nrow(km)) .opal_k_multiplier_ages(sort(km$index), min_age) else NULL
   list(fleets = fleets, n_fishery = length(fleets), indices = indices,
        index_split = split, index_of_step = index_of_step,
        sel_quantity = sel_quantity, sel_version = sel_version, sel_form = sel_form,

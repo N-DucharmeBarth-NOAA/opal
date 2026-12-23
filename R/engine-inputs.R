@@ -384,8 +384,8 @@
 # Growth at the start values -----------------------------------------------------------
 
 # The age, in steps, of the K multiplier with this `index`: it counts from the model's
-# first age (CONFIG-SPEC section 8.2), while the ages of growth start at 1. The adapter has
-# its own copy of the rule, `k_mult_ages` in .opal_adapter_context().
+# first age (CONFIG-SPEC section 8.2), while the ages of growth start at 1. The
+# adapter uses it too.
 .opal_k_multiplier_ages <- function(index, first_age) {
   .opal_whole_steps(index + first_age - 1)
 }
