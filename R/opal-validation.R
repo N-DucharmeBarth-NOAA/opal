@@ -250,7 +250,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 
 # The text about NA, NaN and infinite observed catch, or NULL when there is none.
 .opal_catch_nonfinite_text <- function(data, remedy) {
-  issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
+  issues <- .opal_catch_observation_issues(data[["catch_obs_ysf"]])
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
   if (!nrow(d)) return(NULL)
   detail <- vapply(.opal_catch_nonfinite_groups(d), function(g) {
@@ -274,7 +274,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 # can hold such catch. A warning, not an error: with -Inf these calls have
 # always run, on another model than the user meant (#338).
 .opal_warn_catch_observations <- function(data) {
-  text <- tryCatch(.opal_catch_nonfinite_text(data, "object"), error = function(e) NULL)
+  text <- .opal_informing(.opal_catch_nonfinite_text(data, "object"))
   if (!is.null(text)) .opal_warn("data_catch_invalid", text)
   invisible(NULL)
 }

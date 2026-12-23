@@ -9,9 +9,9 @@
 # The uniform grid of `len_bin_start`, `len_bin_width` and `n_len`: the three
 # vectors, named as in the data list.
 .opal_uniform_length_grid <- function(data) {
-  lower <- data$len_bin_start + (seq_len(data$n_len) - 1) * data$len_bin_width
-  list(len_lower = lower, len_upper = lower + data$len_bin_width,
-       len_mid = lower + data$len_bin_width / 2)
+  width <- data[["len_bin_width"]]
+  lower <- data[["len_bin_start"]] + (seq_len(data[["n_len"]]) - 1) * width
+  list(len_lower = lower, len_upper = lower + width, len_mid = lower + width / 2)
 }
 
 # Whether each of the grid's three fields can define it (named logical).
@@ -52,16 +52,22 @@
 # sampled or profiled: like the one about observed catch, it comes from
 # .opal_build(), after a model that was not built before is known to build.
 .opal_warn_length_grid_workspace <- function(data) {
+  text <- .opal_informing(.opal_length_grid_workspace_text(data))
+  if (!is.null(text)) .opal_warn("data_length_grid_workspace", text)
+  invisible(NULL)
+}
+
+.opal_length_grid_workspace_text <- function(data) {
   # A list that opal fills when it makes the runtime does not use the workspace.
   found <- .opal_length_grid_workspace(.opal_fill_length_grid(data))
-  if (!length(found)) return(invisible(NULL))
+  if (!length(found)) return(NULL)
   ticked <- .opal_enumerate(paste0("`", found, "`"))
   it <- if (length(found) == 1L) "it" else "them"
   # Weight and selectivity at age do without the midpoints.
   reads <- if (identical(found, "len_mid")) "may read" else "reads"
-  .opal_warn("data_length_grid_workspace", sprintf(
+  sprintf(
     "The data list has no %s, so the model %s %s from your workspace, and its results can depend on what is there. Put %s in the data list, or remove %s from the workspace so that opal fills the length grid.",
-    ticked, reads, it, it, it))
+    ticked, reads, it, it, it)
 }
 
 # Fills the vectors of the length grid that `data` lacks. A complete grid is

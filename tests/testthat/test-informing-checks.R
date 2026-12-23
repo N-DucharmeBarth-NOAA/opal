@@ -137,3 +137,47 @@ test_that("the warnings are raised outside the protected part", {
   x$data$wf_switch <- 0L
   expect_no_condition(.opal_warn_fit_start(x))
 })
+
+test_that("a length grid or a catch that cannot be read does not stop the checks of a build", {
+  x <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
+  fields <- c("catch_obs_ysf", "len_lower", "len_mid", "len_bin_start", "len_bin_width", "n_len")
+  allowed <- c("opal_data_length_grid_workspace", "opal_data_catch_invalid")
+  for (field in fields) {
+    for (value in bad_values) {
+      for (absent in c(FALSE, TRUE)) {
+        y <- x
+        y$data[field] <- list(value)
+        if (absent) y$data[[field]] <- NULL
+        # Any warning that is not opal's own is an error here.
+        expect_no_error(withCallingHandlers({
+          .opal_warn_length_grid_workspace(y$data)
+          .opal_warn_catch_observations(y$data)
+        }, condition = function(w) {
+          if (inherits(w, "opal_condition")) {
+            expect_true(class(w)[1L] %in% allowed)
+            tryInvokeRestart(if (inherits(w, "warning")) "muffleWarning" else "muffleMessage")
+          } else if (inherits(w, "warning")) stop("not opal's own: ", conditionMessage(w))
+        }))
+      }
+    }
+  }
+})
+
+test_that("a length grid in the workspace is still named with odd fields in the list", {
+  grid <- c("len_lower", "len_upper", "len_mid")
+  assigned <- setdiff(grid, ls(globalenv()))
+  for (name in assigned) assign(name, inputs$data[[name]], envir = globalenv())
+  withr::defer(rm(list = assigned, envir = globalenv()))
+  clean <- inputs$data
+  clean$lf_switch <- 0L
+  objective <- short_fit(clean)$value$fit$opt$objective
+  data <- clean[setdiff(names(clean), grid)]
+  for (start in list("20", NA, NULL, c(20, 40))) {
+    data["len_bin_start"] <- list(start)
+    data$len_lower_old <- "x"
+    got <- short_fit(data)
+    expect_identical(got$value$fit$opt$objective, objective)
+    expect_match(conditionMessage(got$found$opal_data_length_grid_workspace),
+                 "no `len_lower`, `len_upper` and `len_mid`", fixed = TRUE)
+  }
+})
