@@ -139,8 +139,9 @@ spec_setup <- function(cfg) spec_dm(opal_setup(cfg))
 
 # 1. Each trigger alone, and either side of 5% ------------------------------------
 
-test_that("the median share lost above 5% alone gives one message with size, share and ways out", {
-  # Shares 10, 12 and 30% at sizes 23, 37 and 41: medians 37 and 12%.
+test_that("shares lost above 5% alone give one message with size, share and ways out", {
+  # Shares 10, 12 and 30% at sizes 23, 37 and 41: all above 5%, median size 37,
+  # median loss 12%.
   x <- list(spec_sample(23, 0.10, 6, 60), spec_sample(37, 0.12, 10, 60),
             spec_sample(41, 0.30, 26, 60))
   found <- spec_setup(spec_cfg(list(alpha_net = x)))
@@ -160,7 +161,7 @@ test_that("a sample left out alone gives one message with the count of the total
   text <- spec_text(found)
   expect_match(text, "alpha_net", fixed = TRUE)
   expect_match(text, left_of(1, 4), perl = TRUE)
-  # No share is given where the median is not above 5%.
+  # No share is given where no sample loses more than 5%.
   expect_no_match(text, pct(0), perl = TRUE)
   # Only what applies: nothing about the width or about combining bins.
   expect_no_match(text, "narrow|combin", ignore.case = TRUE)
@@ -169,7 +170,7 @@ test_that("a sample left out alone gives one message with the count of the total
   expect_match(text, "(?<![-_a-zA-Z])multinomial", perl = TRUE)
 })
 
-test_that("a median share of 4.9% is silent and 5.1% is not", {
+test_that("samples that lose 4.9% are silent and 5.1% are not", {
   below <- c(95100, 1700, 1600, 1600) / 100
   above <- c(94900, 1700, 1700, 1700) / 100
   expect_equal(spec_lost(below, 10), 0.049)
@@ -178,32 +179,34 @@ test_that("a median share of 4.9% is silent and 5.1% is not", {
   expect_one_dm(spec_dm(spec_lf(list("3" = list(above, above, above)))))
 })
 
-test_that("a median share of exactly 5% is silent (strictly above)", {
+test_that("samples that lose exactly 5% are silent (strictly above)", {
   x <- c(19, 1)   # size 10: 9.5 and 0.5, the tie goes to the first bin
   expect_identical(spec_lost(x, 10), 0.05)
   expect_length(spec_dm(spec_lf(list("3" = list(x, x, x)), adjust = 2, lf_addtocomp = 0)), 0L)
 })
 
-test_that("the median is used, not the mean", {
+test_that("the samples above 5% are counted, not their loss", {
   clean <- spec_clean(10, 60)
   lossy <- spec_sample(7, 0.12, 2, 60)
   one <- spec_sample(3, 0.30, 2, 60)
-  # Mean 10%, median 0: silent.
-  expect_length(spec_dm(spec_lf(list("3" = list(clean, clean, one)))), 0L)
-  # Mean 8%, median 12%: said.
-  found <- spec_dm(spec_lf(list("3" = list(clean, lossy, lossy))))
+  # One of five above 5% (mean loss 6%): silent.
+  expect_length(spec_dm(spec_lf(list("3" = list(clean, clean, clean, clean, one)))), 0L)
+  # Two of five above 5%, the median sample loses nothing: said.
+  found <- spec_dm(spec_lf(list("3" = list(clean, clean, clean, lossy, lossy))))
   expect_one_dm(found)
+  expect_match(spec_text(found), pct(40), perl = TRUE)
   expect_match(spec_text(found), pct(12), perl = TRUE)
 })
 
-test_that("samples left out are not in the median", {
-  # Kept: 0% and 12%, median 6%. Counted as lost whole the median would be
-  # 56%, as 0% lost it would be 0%.
+test_that("samples left out are not counted in the share", {
+  # Kept: 0% and 12%, so half of them lose more than 5%. Counted as lost whole
+  # it would be 3 of 4.
   x <- list(spec_clean(10, 60), spec_sample(7, 0.12, 2, 60), spec_left(60), spec_left(60))
   found <- spec_dm(spec_lf(list("3" = x)))
   expect_one_dm(found)
   text <- spec_text(found)
-  expect_match(text, pct(6), perl = TRUE)
+  expect_match(text, pct(50), perl = TRUE)
+  expect_match(text, pct(12), perl = TRUE)
   expect_match(text, left_of(2, 4), perl = TRUE)
 })
 

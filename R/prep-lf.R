@@ -168,8 +168,9 @@
 #' effective sample sizes and largest-remainder allocation. Observations that
 #' round to zero are skipped by the Dirichlet-multinomial likelihood.
 #' Rounding can narrow small samples: with the Dirichlet-multinomial, a message
-#' (`opal_setup_dm_integerization`) names the fleets whose median sample loses
-#' more than 5% to bins that rounding empties, or that have a sample left out.
+#' (`opal_setup_dm_integerization`) names the fleets where at least a quarter of
+#' the samples (not counting those left out) lose more than 5% of their fish to
+#' bins that rounding empties, or that have a sample left out.
 #'
 #' @seealso \code{\link{get_length_like}}, \code{\link{opal_model}}
 #' @export

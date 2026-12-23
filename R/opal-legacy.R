@@ -986,7 +986,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (!is.null(record$layout$map_names) && setequal(record$layout$map_names, names(pars$map)))
       pars$map <- pars$map[record$layout$map_names]
   }
-  .opal_adapter_dm_message(data, pars$map, cfg, ctx, stored = derived_ok)
+  .opal_adapter_dm_message(data, pars, cfg, ctx, stored = derived_ok)
   pars$data <- data
   pars[c("data", "parameters", "map", "bounds", "random", "phases")]
 }
@@ -1800,15 +1800,28 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # inputs: prepared now or a legacy import's stored fields. A stored field may
 # have been capped before the import, which the tables do not say: the message
 # then allows for a cap.
-.opal_adapter_dm_message <- function(data, map, cfg, ctx, stored) {
+.opal_adapter_dm_message <- function(data, pars, cfg, ctx, stored) {
   lik <- cfg$likelihood
+  n <- length(ctx$fleets)
   for (prefix in c("lf", "wf")) {
-    component <- paste0(if (prefix == "lf") "length" else "weight", "_composition")
-    r <- lik[lik$component == component, , drop = FALSE]
-    capped <- rep(FALSE, length(ctx$fleets))
-    capped[match(r$target, ctx$fleets)] <- stored | !is.na(r$n_cap)
-    .opal_dm_rounding_message(data, prefix, ctx$fleets, capped,
-                              map[[paste0("log_", prefix, "_tau")]])
+    type <- if (prefix == "lf") "length" else "weight"
+    r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+    at <- match(r$target, ctx$fleets)
+    theta <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta") &
+                              cfg$parameters$group == "all" & !is.na(cfg$parameters$target), ,
+                            drop = FALSE]
+    row <- match(ctx$fleets, theta$target)
+    fleets <- data.frame(name = ctx$fleets, capped = rep(FALSE, n),
+                         table_cap = rep(any(!is.na(r$n_cap)), n),
+                         theta_row = !is.na(row), share = theta$share[row])
+    fleets$capped[at] <- stored | !is.na(r$n_cap)
+    # theta is estimated where the engine has the parameter and its map does
+    # not fix it (no map: every fleet's is estimated).
+    tau <- paste0("log_", prefix, "_tau")
+    map <- pars$map[[tau]]
+    fleets$estimated <- if (is.null(pars$parameters[[tau]])) rep(FALSE, n) else
+      if (is.null(map)) rep(TRUE, n) else !is.na(map)
+    .opal_dm_rounding_message(data, prefix, fleets)
   }
 }
 
