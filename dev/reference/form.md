@@ -78,16 +78,19 @@ The configuration.
     `descending_width` (`start` and `end` fixed); double Richards
     `ascending_l50`, `ascending_l95_minus_l50`, `descending_offset` and
     `descending_l05_minus_l50` (`ascending_shape` and `descending_shape`
-    fixed at 1). Without a length grid (`opal_config(length_bins = )`)
-    or, for age selectivity, without `n_age` (`biology(n_age = )`), no
-    rows are written, with a message. `"fixed"` (values given): one
-    `selectivity_at_age` row per age class (setting `n_age`), or one
-    `selectivity_at_length` row per model length bin (the length grid),
-    `init` 1, fixed, when that setting exists; `"none"`: no rows. A form
-    other than `"none"` also sets the other selectivity component to
-    `"none"` (when it is active), and removes its rows, for the target
-    and every fleet sharing the changed version (stage 1a runs one
-    component per fleet; the same rule applies after
+    fixed at 1). For `selectivity_age` the slots are `a50`,
+    `a95_minus_a50`, `ascending_a50`, `ascending_a95_minus_a50` and
+    `descending_a05_minus_a50`. Without a length grid
+    (`opal_config(length_bins = )`) or, for age selectivity, without
+    `n_age` (`biology(n_age = )`), no rows are written, with a message.
+    `"fixed"` (values given): one `selectivity_at_age` row per age class
+    (setting `n_age`), or one `selectivity_at_length` row per model
+    length bin (the length grid), `init` 1, fixed, when that setting
+    exists; `"none"`: no rows. A form other than `"none"` also sets the
+    other selectivity component to `"none"` (when it is active), and
+    removes its rows, for the target and every fleet sharing the changed
+    version (stage 1a runs one component per fleet; the same rule
+    applies after
     [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)
     with
     [`by_mirror()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)).

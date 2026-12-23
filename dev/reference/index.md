@@ -28,7 +28,7 @@ Create, fit, sample, inspect, and save one portable assessment.
 - [`opal_par_index()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_par_index.md)
   : Convert between estimated-parameter names and array elements
 - [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
-  : Selectivity estimates in natural units
+  : Estimates by name and in table units
 - [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
   : Update an Opal model configuration
 - [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md)

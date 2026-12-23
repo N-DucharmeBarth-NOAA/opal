@@ -95,9 +95,10 @@ weight of the prior), and <code>origin</code> (who wrote the row: <code>"default
 are annual; reference ages are in years; catchability is relative to the
 index's centred prediction; recruitment deviations are on the log scale.
 <strong>Selectivity</strong> is in the natural unit of each named slot of its form (a
-length in <code>length_units</code> or an age in years for <code>l50</code>, <code>peak</code> and the
-widths, a proportion for <code>plateau_fraction</code>, <code>start</code> and <code>end</code>, a shape),
-independent of the length grid; <code><a href="opal_setup.html">opal_setup()</a></code> converts it to the engine's
+length in <code>length_units</code> or an age in years for <code>l50</code> (<code>a50</code> for
+<code>selectivity_age</code>), <code>peak</code> and the widths, a proportion for
+<code>plateau_fraction</code>, <code>start</code> and <code>end</code>, a shape), independent of the length
+grid; <code><a href="opal_setup.html">opal_setup()</a></code> converts it to the engine's
 slots (CONFIG-SPEC section 5.12a). Choose a slot with <code>slot =</code> in
 <code><a href="parameter_values.html">parameter_values()</a></code> and <code><a href="priors.html">priors()</a></code>; choose rows indexed by step (the
 deviations of a quantity, <code>recruitment_bias_adjustment</code>) by model year with

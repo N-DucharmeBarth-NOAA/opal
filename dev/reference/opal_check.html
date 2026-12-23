@@ -142,7 +142,9 @@ whose gradient points into the feasible region is not held, so its
 gradient still counts. Every other criterion decides as before. The
 metrics give <code>status</code> (<code>"converged"</code>, <code>"converged at bounds"</code> or <code>"check failed"</code>, from the check's result: a failed check reads <code>"check failed"</code>
 whichever criterion failed), <code>at_bounds</code> (a data frame of the
-held parameters: <code>parameter</code>, <code>value</code>, <code>bound</code>, <code>bound_value</code>, <code>gradient</code>),
+held parameters: <code>parameter</code>, <code>value</code>, <code>bound</code>, <code>bound_value</code>, <code>gradient</code>
+and <code>label</code>, the name as in <code><a href="opal_estimates.html">opal_estimates()</a></code>, equal to <code>parameter</code> for a
+model with no record; <code>value</code> and <code>bound_value</code> are on the engine scale),
 <code>kkt_masked</code> (their names), <code>max_gradient</code> (all parameters) and
 <code>positive_hessian_full</code> (the full Hessian). When the Hessian test that
 decides the check fails (or the estimability check cannot factorise the
@@ -228,7 +230,7 @@ scientific adequacy of a model or projection scenario.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> character(0)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $at_bounds</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] parameter   value       bound       bound_value gradient   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] parameter   value       bound       bound_value gradient    label      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;0 rows&gt; (or 0-length row.names)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $positive_hessian</span>

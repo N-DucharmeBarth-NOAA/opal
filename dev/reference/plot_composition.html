@@ -77,7 +77,13 @@
 
 
 <dt id="arg-fishery">fishery<a class="anchor" aria-label="anchor" href="#arg-fishery"></a></dt>
-<dd><p>Optional fishery indices to include.</p></dd>
+<dd><p>Optional fisheries to include: their numbers or, for a model
+built from a configuration, their fleet ids or labels (an unknown name is an
+error of class <code>opal_composition_argument</code>, as is a number the model has no
+fleet for). Such a model's panels are named by fleet and calendar year (and
+season for sub-annual steps), with the sample's row only where a fleet has
+several samples at one time. A label that several fleets have is shown as
+"label (id)".</p></dd>
 
 
 <dt id="arg-scale">scale<a class="anchor" aria-label="anchor" href="#arg-scale"></a></dt>

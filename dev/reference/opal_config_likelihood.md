@@ -25,10 +25,12 @@ depends on that unit, \#352, planned for stage 1b), `min_size` and
 `max_size` (the lower edges of the first and last model bins kept;
 observed counts outside them are pooled into those end bins), `tails`
 (the predicted proportions outside them: `"accumulate"` adds them to the
-end bins, `"truncate"` drops them), `form` (`"auto"`, `"snapshot"` or
-`"catch_weighted"`) and `length_time` (`"observation"` or `"pulse"`),
-and `origin` (who wrote the row: `"default"`, `"data"`, `"preset"` or
-`"user"`; informational).
+end bins, `"truncate"` drops them and is only for data without fish
+outside; see
+[weights()](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/weights.opal_config.md)),
+`form` (`"auto"`, `"snapshot"` or `"catch_weighted"`) and `length_time`
+(`"observation"` or `"pulse"`), and `origin` (who wrote the row:
+`"default"`, `"data"`, `"preset"` or `"user"`; informational).
 
 **Defaults.**
 [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)

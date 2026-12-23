@@ -20,7 +20,8 @@ plot_osa_residuals(x, name = "osa", type = c("time", "qq"))
 
 - type:
 
-  Plot residuals against model year or as normal quantiles.
+  Plot residuals against time (calendar years for a model built from a
+  configuration, else the model year) or as normal quantiles.
 
 ## Value
 

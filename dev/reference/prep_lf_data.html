@@ -171,7 +171,11 @@ long input, which supplies both boundaries explicitly.</p></dd>
 
 <dt id="arg-lf-tails">lf_tails<a class="anchor" aria-label="anchor" href="#arg-lf-tails"></a></dt>
 <dd><p>Prediction tail handling: <code>"accumulate"</code> (default)
-extends the outer matrix edges, or <code>"truncate"</code> excludes outside mass.</p></dd>
+extends the outer matrix edges, or <code>"truncate"</code> excludes outside mass.
+Use <code>"truncate"</code> only when the data hold no fish outside
+<code>lf_minbin</code> to <code>lf_maxbin</code>: their counts are added to the end
+bins, and a warning (<code>opal_setup_truncate_tails</code>) names the fisheries.
+See <code>tails</code> in <code><a href="weights.opal_config.html">weights.opal_config</a></code>.</p></dd>
 
 
 <dt id="arg-lf-edge-tol">lf_edge_tol<a class="anchor" aria-label="anchor" href="#arg-lf-edge-tol"></a></dt>

@@ -93,7 +93,10 @@ before. The metrics give `status` (`"converged"`,
 `"converged at bounds"` or `"check failed"`, from the check's result: a
 failed check reads `"check failed"` whichever criterion failed),
 `at_bounds` (a data frame of the held parameters: `parameter`, `value`,
-`bound`, `bound_value`, `gradient`), `kkt_masked` (their names),
+`bound`, `bound_value`, `gradient` and `label`, the name as in
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md),
+equal to `parameter` for a model with no record; `value` and
+`bound_value` are on the engine scale), `kkt_masked` (their names),
 `max_gradient` (all parameters) and `positive_hessian_full` (the full
 Hessian). When the Hessian test that decides the check fails (or the
 estimability check cannot factorise the Hessian), the check also tests
@@ -187,7 +190,7 @@ assessment$validation$fit$metrics
 #> character(0)
 #> 
 #> $at_bounds
-#> [1] parameter   value       bound       bound_value gradient   
+#> [1] parameter   value       bound       bound_value gradient    label      
 #> <0 rows> (or 0-length row.names)
 #> 
 #> $positive_hessian

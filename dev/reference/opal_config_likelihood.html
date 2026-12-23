@@ -84,7 +84,8 @@ its effect depends on that unit, #352, planned for stage 1b), <code>min_size</co
 lower edges of the first and last model bins kept; observed counts outside
 them are pooled into those end bins), <code>tails</code> (the predicted proportions
 outside them: <code>"accumulate"</code> adds them to the end bins, <code>"truncate"</code> drops
-them), <code>form</code> (<code>"auto"</code>, <code>"snapshot"</code> or <code>"catch_weighted"</code>) and
+them and is only for data without fish outside; see
+<a href="weights.opal_config.html">weights()</a>), <code>form</code> (<code>"auto"</code>, <code>"snapshot"</code> or <code>"catch_weighted"</code>) and
 <code>length_time</code> (<code>"observation"</code> or <code>"pulse"</code>), and <code>origin</code> (who wrote
 the row: <code>"default"</code>, <code>"data"</code>, <code>"preset"</code> or <code>"user"</code>; informational).</p>
 <p><strong>Defaults.</strong> <code><a href="opal_config.html">opal_config()</a></code> writes one row per index series, one per

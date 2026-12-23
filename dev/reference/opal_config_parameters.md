@@ -37,9 +37,10 @@ row: `"default"`, `"data"`, `"preset"` or `"user"`; informational, as in
 are annual; reference ages are in years; catchability is relative to the
 index's centred prediction; recruitment deviations are on the log scale.
 **Selectivity** is in the natural unit of each named slot of its form (a
-length in `length_units` or an age in years for `l50`, `peak` and the
-widths, a proportion for `plateau_fraction`, `start` and `end`, a
-shape), independent of the length grid;
+length in `length_units` or an age in years for `l50` (`a50` for
+`selectivity_age`), `peak` and the widths, a proportion for
+`plateau_fraction`, `start` and `end`, a shape), independent of the
+length grid;
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
 converts it to the engine's slots (CONFIG-SPEC section 5.12a). Choose a
 slot with `slot =` in

@@ -146,7 +146,9 @@ step-indexed parameter (a quantity's deviations and
 <code>"peak"</code>, <code>c("peak", "plateau_fraction")</code>; case-sensitive, no
 duplicates), instead of <code>index</code>. Values given with several names are
 matched to the names in the order given. A name must exist in the form
-of every matched version. The values are in the slot's natural unit
+of every matched version. For <code>selectivity_age</code> the names are the age ones
+(<code>a50</code>, <code>a95_minus_a50</code>, <code>ascending_a50</code>, ...); the length names are
+accepted too. The values are in the slot's natural unit
 (a length in <code>length_units</code>, an age in years, a width, a shape or a
 probability); see <code>dev/CONFIG-SPEC.md</code> section 5.12a.</p></dd>
 

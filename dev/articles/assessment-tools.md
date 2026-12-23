@@ -235,9 +235,14 @@ plot_composition(coarse_fit, type = "lf", scale = "auto")
 ![](assessment-tools_files/figure-html/mixed-composition-bins-1.png)
 
 The default `"accumulate"` treats the first and last observed bins as
-minus and plus groups. Use `"truncate"` when sampling excluded fish
-outside the observed range; predictions are then conditional on that
-range. The plot uses density for unequal bin widths, dividing each
+minus and plus groups. Use `"truncate"` only when fish outside the
+observed range were left out of the data, for example because they were
+not sampled reliably; predictions are then conditional on that range.
+Such fish must not be in the data: with `lf_minbin` or `lf_maxbin`,
+their counts would be added to the end bins but not to the prediction,
+and
+[`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/prep_lf_data.md)
+warns. The plot uses density for unequal bin widths, dividing each
 proportion by its bin width. Choose `scale = "proportion"` to display
 bin probabilities instead.
 

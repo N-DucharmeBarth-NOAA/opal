@@ -105,7 +105,11 @@ prep_lf_data(
 - lf_tails:
 
   Prediction tail handling: `"accumulate"` (default) extends the outer
-  matrix edges, or `"truncate"` excludes outside mass.
+  matrix edges, or `"truncate"` excludes outside mass. Use `"truncate"`
+  only when the data hold no fish outside `lf_minbin` to `lf_maxbin`:
+  their counts are added to the end bins, and a warning
+  (`opal_setup_truncate_tails`) names the fisheries. See `tails` in
+  [`weights.opal_config`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/weights.opal_config.md).
 
 - lf_edge_tol:
 

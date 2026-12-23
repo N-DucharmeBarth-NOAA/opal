@@ -86,9 +86,11 @@ parameter_values(
   `c("peak", "plateau_fraction")`; case-sensitive, no duplicates),
   instead of `index`. Values given with several names are matched to the
   names in the order given. A name must exist in the form of every
-  matched version. The values are in the slot's natural unit (a length
-  in `length_units`, an age in years, a width, a shape or a
-  probability); see `dev/CONFIG-SPEC.md` section 5.12a.
+  matched version. For `selectivity_age` the names are the age ones
+  (`a50`, `a95_minus_a50`, `ascending_a50`, ...); the length names are
+  accepted too. The values are in the slot's natural unit (a length in
+  `length_units`, an age in years, a width, a shape or a probability);
+  see `dev/CONFIG-SPEC.md` section 5.12a.
 
 - years, step_in_year:
 

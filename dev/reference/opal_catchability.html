@@ -76,7 +76,10 @@ as the engine estimates it and as the uncentred q.</p>
 <code>cpue_data$index</code>), <code>fishery</code> (the fleet of its first row), <code>rows</code> (its
 number of rows), <code>log_q_centred</code> (the fitted <code>log_cpue_q</code>), <code>centre</code>
 and <code>q</code> (the uncentred q, <code>exp(log_q_centred - centre)</code>, in index units
-per unit of vulnerable biomass or numbers).</p>
+per unit of vulnerable biomass or numbers). A model built from a
+configuration (<code>opal_obj(opal_setup(cfg))</code>) also has <code>index_name</code> (with the
+catchability version where an index is split) and <code>fishery_name</code> (the
+fleet's label).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>

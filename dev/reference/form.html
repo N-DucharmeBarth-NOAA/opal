@@ -124,7 +124,9 @@ normal's <code>start</code> and <code>end</code> at 0.000123). Estimated: logist
 <code>ascending_width</code> and <code>descending_width</code> (<code>start</code> and <code>end</code> fixed);
 double Richards <code>ascending_l50</code>, <code>ascending_l95_minus_l50</code>,
 <code>descending_offset</code> and <code>descending_l05_minus_l50</code> (<code>ascending_shape</code>
-and <code>descending_shape</code> fixed at 1). Without a length grid
+and <code>descending_shape</code> fixed at 1). For <code>selectivity_age</code> the slots are
+<code>a50</code>, <code>a95_minus_a50</code>, <code>ascending_a50</code>, <code>ascending_a95_minus_a50</code> and
+<code>descending_a05_minus_a50</code>. Without a length grid
 (<code>opal_config(length_bins = )</code>) or, for age selectivity, without <code>n_age</code>
 (<code>biology(n_age = )</code>), no rows are written, with a message.
 <code>"fixed"</code> (values given): one

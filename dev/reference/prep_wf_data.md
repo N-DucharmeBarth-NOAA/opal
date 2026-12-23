@@ -99,7 +99,11 @@ prep_wf_data(
   Prediction tail handling: `"accumulate"` (default) extends custom
   scheme matrix edges to include the converted length range;
   `"truncate"` excludes outside prediction mass. Native schemes retain
-  the legacy finite intermediate weight range; see Details.
+  the legacy finite intermediate weight range; see Details. Use
+  `"truncate"` only when the data hold no fish outside `wf_minbin` to
+  `wf_maxbin`: their counts are added to the end bins, and a warning
+  (`opal_setup_truncate_tails`) names the fisheries. See `tails` in
+  [`weights.opal_config`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/weights.opal_config.md).
 
 - wf_edge_tol:
 

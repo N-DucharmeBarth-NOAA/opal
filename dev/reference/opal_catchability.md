@@ -24,7 +24,10 @@ A data frame with one row per index: `index` (the index number of
 `cpue_data$index`), `fishery` (the fleet of its first row), `rows` (its
 number of rows), `log_q_centred` (the fitted `log_cpue_q`), `centre` and
 `q` (the uncentred q, `exp(log_q_centred - centre)`, in index units per
-unit of vulnerable biomass or numbers).
+unit of vulnerable biomass or numbers). A model built from a
+configuration (`opal_obj(opal_setup(cfg))`) also has `index_name` (with
+the catchability version where an index is split) and `fishery_name`
+(the fleet's label).
 
 ## Details
 

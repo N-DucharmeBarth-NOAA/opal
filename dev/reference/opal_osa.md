@@ -46,6 +46,15 @@ again.
 
 ## Details
 
+For a model built from a configuration (`opal_obj(opal_setup(cfg))`) the
+datasets are named by the index and the fleet labels (`CPUE llcpue`,
+`LF Longline 1`; an index split into catchability versions adds the
+version), `year` is the calendar year of the step, `season` its step of
+the year (`NA` for annual steps) and `time` the start of the step in
+decimal years. A step that crosses a year end is named by the calendar
+year in which it ends, so an observation from its first months has the
+year before in the data. `fishery` and `row` stay the engine's numbers.
+
 For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 residuals use exact sequential binomial, beta, or beta-binomial CDFs for
 multinomial, Dirichlet, or Dirichlet-multinomial observations.

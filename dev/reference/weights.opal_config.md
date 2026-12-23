@@ -107,7 +107,9 @@ weights(
 
 - tails:
 
-  Compositions: `"accumulate"` or `"truncate"`.
+  Compositions: what the prediction does with fish outside `min_size` to
+  `max_size`; `"accumulate"` (default) or `"truncate"`. See "Fish
+  outside the size range".
 
 - form:
 
@@ -190,6 +192,31 @@ On this version of the engine `distribution`, `n_cap`, `add_to_comp` and
 `tails` take one value per composition component (equal across fleets);
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
 (#243) rejects unequal values.
+
+**Fish outside the size range.** For samples on the model's bins, the
+data's counts outside `min_size` to `max_size` are added to the end
+bins, whatever `tails` is. The range does not apply to samples on bins
+of their own.
+
+- `"accumulate"` does the same in the prediction: the end bins are minus
+  and plus groups. Right for most models.
+
+- `"truncate"` leaves the fish outside out of the prediction. Use it
+  only when the data hold no fish outside the range, for example when
+  fish below a minimum landing size were not sampled reliably and were
+  left out. With fish outside, the end bins compare different things: in
+  a simulation from the Opakapaka model (100 data sets, `sigma_R` fixed
+  at its true value) with 5, 15 and 30% of the fish outside, B0 was 86%,
+  11% and 606% too high, against 1 to 2% with `"accumulate"`.
+
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+warns (`opal_setup_truncate_tails`) when a fitted fleet has fish outside
+the range under `"truncate"`, with the share of its fish. For an
+[`opal_from_legacy()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_from_legacy.md)
+import the share is of the counts in its tables, whose samples may have
+been capped before the import. A prepared data list given straight to
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
+is not checked.
 
 ## See also
 

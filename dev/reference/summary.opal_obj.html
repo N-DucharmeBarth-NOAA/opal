@@ -86,9 +86,9 @@ number of parameters, objective, <code>checks</code>, <code>mcmc</code>, <code>a
 a character vector with the names of the parameters the current fit check
 found at a bound (empty when none, or when the check is missing or stale).
 For an object made from a configuration (<code>opal_obj(opal_setup(cfg))</code>),
-<code>at_bounds_labelled</code> names a selectivity parameter at its bound by version
-and slot with its value in natural units (<code>fleet_3:peak 195.3 cm (par_sel[3])</code>); <code>at_bounds</code> keeps the engine names. Print methods return
-invisibly.</p>
+<code>at_bounds_labelled</code> names each parameter at its bound by its label (as in
+<code><a href="opal_estimates.html">opal_estimates()</a></code>) with its value in table units (<code>fleet_3:peak 195.3 cm (par_sel[3])</code>, <code>B0 8444 t (log_B0)</code>); <code>at_bounds</code> keeps the engine names.
+Print methods return invisibly.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

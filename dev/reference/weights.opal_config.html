@@ -164,7 +164,9 @@ model bins kept (<code>NA</code>: the grid's ends).</p></dd>
 
 
 <dt id="arg-tails">tails<a class="anchor" aria-label="anchor" href="#arg-tails"></a></dt>
-<dd><p>Compositions: <code>"accumulate"</code> or <code>"truncate"</code>.</p></dd>
+<dd><p>Compositions: what the prediction does with fish outside
+<code>min_size</code> to <code>max_size</code>; <code>"accumulate"</code> (default) or <code>"truncate"</code>. See
+"Fish outside the size range".</p></dd>
 
 
 <dt id="arg-form">form<a class="anchor" aria-label="anchor" href="#arg-form"></a></dt>
@@ -233,6 +235,22 @@ options below, set up on this engine only when the other fleets are
 <p>On this version of the engine <code>distribution</code>, <code>n_cap</code>, <code>add_to_comp</code> and
 <code>tails</code> take one value per composition component (equal across fleets);
 <code><a href="opal_setup.html">opal_setup()</a></code> (#243) rejects unequal values.</p>
+<p><strong>Fish outside the size range.</strong> For samples on the model's bins, the data's
+counts outside <code>min_size</code> to <code>max_size</code> are added to the end bins, whatever
+<code>tails</code> is. The range does not apply to samples on bins of their own.</p><ul><li><p><code>"accumulate"</code> does the same in the prediction: the end bins are minus
+and plus groups. Right for most models.</p></li>
+<li><p><code>"truncate"</code> leaves the fish outside out of the prediction. Use it only
+when the data hold no fish outside the range, for example when fish below
+a minimum landing size were not sampled reliably and were left out. With
+fish outside, the end bins compare different things: in a simulation from
+the Opakapaka model (100 data sets, <code>sigma_R</code> fixed at its true value)
+with 5, 15 and 30% of the fish outside, B0 was 86%, 11% and 606% too high,
+against 1 to 2% with <code>"accumulate"</code>.</p></li>
+</ul><p><code><a href="opal_setup.html">opal_setup()</a></code> warns (<code>opal_setup_truncate_tails</code>) when a fitted fleet has
+fish outside the range under <code>"truncate"</code>, with the share of its fish. For
+an <code><a href="opal_from_legacy.html">opal_from_legacy()</a></code> import the share is of the counts in its tables,
+whose samples may have been capped before the import. A prepared data list
+given straight to <code><a href="opal_obj.html">opal_obj()</a></code> is not checked.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

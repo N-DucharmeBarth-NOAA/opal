@@ -97,7 +97,15 @@ residual, until <code>opal_osa()</code> is run again.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>For fixed-effect fits, CPUE uses its lognormal CDF, and composition
+    <p>For a model built from a configuration (<code>opal_obj(opal_setup(cfg))</code>)
+the datasets are named by the index and the fleet labels (<code>CPUE llcpue</code>,
+<code>LF Longline 1</code>; an index split into catchability versions adds the
+version), <code>year</code> is the calendar year of the step, <code>season</code> its step of the
+year (<code>NA</code> for annual steps) and <code>time</code> the start of the step in decimal
+years. A step that crosses a year end is named by the calendar year in
+which it ends, so an observation from its first months has the year before
+in the data. <code>fishery</code> and <code>row</code> stay the engine's numbers.</p>
+<p>For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 residuals use exact sequential binomial, beta, or beta-binomial CDFs for
 multinomial, Dirichlet, or Dirichlet-multinomial observations. Parameters
 are held at their fitted values. For random-effect models, RTMB's
