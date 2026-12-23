@@ -148,8 +148,9 @@ On this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_co
 \code{tails} take one value per composition component (equal across fleets);
 \code{opal_setup()} (#243) rejects unequal values.
 
-\strong{Fish outside the size range.} The data's counts outside \code{min_size} to
-\code{max_size} are added to the end bins, whatever \code{tails} is.
+\strong{Fish outside the size range.} For samples on the model's bins, the data's
+counts outside \code{min_size} to \code{max_size} are added to the end bins, whatever
+\code{tails} is. The range does not apply to samples on bins of their own.
 \itemize{
 \item \code{"accumulate"} does the same in the prediction: the end bins are minus
 and plus groups. Right for most models.

@@ -130,8 +130,9 @@ test_that("opal_setup() warns once, by fleet name, and both ways out silence it"
     "Share of fish outside the range: f1 (10%), f3 (15%). Ways out:\n",
     "* add these fish to the end bins of the prediction too (the default):\n",
     "    cfg <- weights(cfg, \"length_composition\", tails = \"accumulate\")  # for all fleets\n",
-    "* or leave these fish out of the data: set their counts to 0, so that the sample size is ",
-    "that of the fish inside the range"))
+    "* or leave these fish out of the data: set their counts to 0 in cfg$data$compositions, ",
+    "so that the sample size is that of the fish inside the range, then run\n",
+    "    cfg$data <- opal_data(cfg$data)  # drops samples with no fish left"))
   expect_warning(suppressMessages(opal_setup(cfg)), class = "opal_setup_truncate_tails")
   expect_identical(object$messages$kind[object$messages$id %in% "setup_truncate_tails"], "warning")
   expect_null(getOption("opal.setup_fleets"))
@@ -140,6 +141,11 @@ test_that("opal_setup() warns once, by fleet name, and both ways out silence it"
   eval(parse(text = grep("cfg <- ", strsplit(said, "\n")[[1]], value = TRUE)), env)
   expect_identical(unique(env$cfg$likelihood$tails[!is.na(env$cfg$likelihood$tails)]), "accumulate")
   expect_length(truncate_warnings(opal_setup(env$cfg)), 0L)
+  # The option is restored when the setup is left at the warning.
+  expect_s3_class(tryCatch(suppressMessages(opal_setup(cfg)), warning = identity),
+                  "opal_setup_truncate_tails")
+  expect_null(getOption("opal.setup_fleets"))
+  expect_null(getOption("opal.dm_report_fisheries"))
   # The fish left out.
   inside <- cfg
   inside$data$compositions$count[inside$data$compositions$bin_lower %in% c(10, 40)] <- 0
@@ -217,4 +223,62 @@ test_that("an import is checked, unchanged and with its compositions prepared ag
     edited <- env$cfg
   }
   expect_length(truncate_warnings(opal_setup(edited)), 0L)
+})
+
+test_that("the second way out runs when a sample, or a fleet, loses all its fish", {
+  outside <- c(5, 0, 0, 5)
+  inside <- c(0, 50, 50, 0)
+  # One sample of f1 lies wholly outside; f2 has no other sample.
+  cfg <- truncate_cfg(list(c(outside, 5, 45, 45, 5), c(inside, inside)), min_size = 20,
+                      max_size = 30, years = c(2001, 2002))
+  gone <- truncate_cfg(list(c(inside, inside), c(outside, outside)), min_size = 20,
+                       max_size = 30, years = c(2001, 2002))
+  follow <- function(cfg) {
+    said <- truncate_warnings(opal_setup(cfg))
+    call <- grep("cfg$data <- ", strsplit(said, "\n")[[1]], fixed = TRUE, value = TRUE)
+    expect_length(call, 1L)
+    cfg$data$compositions$count[cfg$data$compositions$bin_lower %in% c(10, 40)] <- 0
+    env <- list2env(list(cfg = cfg), parent = globalenv())
+    suppressMessages(eval(parse(text = call), env))
+    expect_length(truncate_warnings(object <- opal_setup(env$cfg)), 0L)
+    object$inputs$data
+  }
+  data <- follow(cfg)
+  expect_equal(data$lf_n, c(90, 100, 100))
+  expect_equal(data$lf_fishery, c(1, 2, 2))
+  expect_equal(follow(gone)$lf_fishery, c(1, 1))
+})
+
+test_that("an unchanged import pairs samples with their bins in any order, also without row_fi", {
+  src <- setup_legacy_sources()$opakapaka
+  data <- src$data
+  lower <- data$len_bin_start + (seq_len(data$n_len) - 1) * data$len_bin_width
+  native <- function(fishery, ts, count) {
+    x <- as.data.frame(as.list(replace(numeric(data$n_len), c(1, 5), count)))
+    names(x) <- lower
+    cbind(data.frame(fishery = fishery, year = ts, month = 1, ts = ts), x)
+  }
+  half <- seq(1, data$n_len, by = 2)
+  own <- as.data.frame(as.list(replace(numeric(length(half)), 1:3, c(50, 25, 25))))
+  names(own) <- lower[half]
+  own <- cbind(data.frame(fishery = 1, year = 1, month = 1, ts = 1), own)
+  # Input order: fishery 3 on the model's bins, fishery 1 on its own, then both kinds.
+  data$removal_switch_f <- NULL
+  direct <- truncate_warnings(data <- prep_lf_data(
+    data, list(native(3, 1, c(10, 90)), own, native(1, 2, c(4, 96))), lf_tails = "truncate",
+    lf_minbin = rep(3, data$n_fishery), lf_var_adjust = seq_len(data$n_fishery) + 1,
+    lf_upper_edge = data$len_bin_start + data$n_len * data$len_bin_width))
+  expect_match(direct, "range: fishery 1 (2%), fishery 3 (10%).", fixed = TRUE)
+  expect_false(all(data$lf_native_i))
+  import <- function(data) {
+    cfg <- suppressMessages(suppressWarnings(
+      opal_from_legacy(data, src$calendar, src$parameters, src$map)))
+    list(cfg = cfg, said = truncate_warnings(opal_setup(cfg)))
+  }
+  x <- import(data)
+  fleet <- x$cfg$data$fleets$fleet
+  expected <- sprintf("range: %s (2%%), %s (10%%).", fleet[1], fleet[3])
+  expect_match(x$said, expected, fixed = TRUE)
+  data$lf_row_fi <- data$lf_var_adjust <- NULL
+  expect_match(import(data)$said, expected, fixed = TRUE)
 })

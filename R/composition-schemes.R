@@ -396,13 +396,16 @@
     paste0(name[named], " (", share, "%)", collapse = ", "), ". Ways out:",
     "\n* add these fish to the end bins of the prediction too (the default):",
     if (direct) " ", accumulate,
-    "\n* or leave these fish out of the data: set their counts to 0, so that the sample ",
-    "size is that of the fish inside the range"))
+    "\n* or leave these fish out of the data: set their counts to 0",
+    if (!direct) " in cfg$data$compositions",
+    ", so that the sample size is that of the fish inside the range",
+    if (!direct) ", then run\n    cfg$data <- opal_data(cfg$data)  # drops samples with no fish left"))
 }
 
 # The same for an unchanged import: its stored fields hold the proportions by
-# bin before pooling (`obs_in`), and the counts are those of its tables
-# (.opal_legacy_comp_rows()).
+# bin before pooling (`obs_in`). `var_adjust` has one value per fishery, so the
+# shares do not need it. Without `row_fi` the flat order is by fishery, as in
+# .opal_legacy_comp_rows().
 .opal_truncate_warning_stored <- function(data, prefix, fleets) {
   field <- function(name) data[[paste0(prefix, "_", name)]]
   if (!identical(field("tails"), "truncate") || !isTRUE(field("switch") > 0) ||
@@ -411,9 +414,9 @@
   }
   p <- field("obs_in")
   if (is.matrix(p)) p <- lapply(seq_len(nrow(p)), function(i) p[i, ])
-  counts <- Map(`*`, p, field("n") * field("var_adjust")[field("fishery")])
+  counts <- Map(`*`, p, field("n"))
   pooled <- logical(length(p))
-  pooled[unlist(field("row_fi"))] <- field("native_i")
+  pooled[unlist(field("row_fi") %||% split(seq_along(p), field("fishery")))] <- field("native_i")
   .opal_truncate_warning(data, prefix, counts, pooled, fleets)
 }
 
