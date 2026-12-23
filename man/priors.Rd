@@ -56,7 +56,9 @@ step-indexed parameter (a quantity's deviations and
 \code{"peak"}, \code{c("peak", "plateau_fraction")}; case-sensitive, no
 duplicates), instead of \code{index}. Values given with several names are
 matched to the names in the order given. A name must exist in the form
-of every matched version. The values are in the slot's natural unit
+of every matched version. For \code{selectivity_age} the names are the age ones
+(\code{a50}, \code{a95_minus_a50}, \code{ascending_a50}, ...); the length names are
+accepted too. The values are in the slot's natural unit
 (a length in \code{length_units}, an age in years, a width, a shape or a
 probability); see \code{dev/CONFIG-SPEC.md} section 5.12a.}
 

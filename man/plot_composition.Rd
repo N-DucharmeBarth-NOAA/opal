@@ -16,7 +16,13 @@ plot_composition(
 
 \item{type}{Length (\code{"lf"}) or weight (\code{"wf"}) compositions.}
 
-\item{fishery}{Optional fishery indices to include.}
+\item{fishery}{Optional fisheries to include: their numbers or, for a model
+built from a configuration, their fleet ids or labels (an unknown name is an
+error of class \code{opal_composition_argument}, as is a number the model has no
+fleet for). Such a model's panels are named by fleet and calendar year (and
+season for sub-annual steps), with the sample's row only where a fleet has
+several samples at one time. A label that several fleets have is shown as
+"label (id)".}
 
 \item{scale}{Display proportions or probability densities. \code{"auto"} uses
 density when bin widths differ or a fishery-year has different bin schemes.}

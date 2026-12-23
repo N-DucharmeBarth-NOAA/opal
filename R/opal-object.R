@@ -422,7 +422,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                   metadata = metadata, phases = inputs$phases)
     # The tables that name the engine's steps, fleets and indices, for the
     # plots (#342); not part of the model identity.
-    x$configuration$setup <- .opal_plot_tables(data$config, data$sel_versions)
+    x$configuration$setup <- c(.opal_plot_tables(data$config, data$sel_versions), data$names)
     # Where the B0 start came from, for the message of a non-finite start (#347).
     b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
     x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_
@@ -1209,10 +1209,10 @@ opal_report <- function(x) {
 #'   a character vector with the names of the parameters the current fit check
 #'   found at a bound (empty when none, or when the check is missing or stale).
 #'   For an object made from a configuration (`opal_obj(opal_setup(cfg))`),
-#'   `at_bounds_labelled` names a selectivity parameter at its bound by version
-#'   and slot with its value in natural units (`fleet_3:peak 195.3 cm
-#'   (par_sel[3])`); `at_bounds` keeps the engine names. Print methods return
-#'   invisibly.
+#'   `at_bounds_labelled` names each parameter at its bound by its label (as in
+#'   [opal_estimates()]) with its value in table units (`fleet_3:peak 195.3 cm
+#'   (par_sel[3])`, `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names.
+#'   Print methods return invisibly.
 #' @export
 summary.opal_obj <- function(object, ...) {
   validate_opal_obj(object)

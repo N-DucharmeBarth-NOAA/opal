@@ -38,9 +38,10 @@ weight of the prior), and \code{origin} (who wrote the row: \code{"default"},
 are annual; reference ages are in years; catchability is relative to the
 index's centred prediction; recruitment deviations are on the log scale.
 \strong{Selectivity} is in the natural unit of each named slot of its form (a
-length in \code{length_units} or an age in years for \code{l50}, \code{peak} and the
-widths, a proportion for \code{plateau_fraction}, \code{start} and \code{end}, a shape),
-independent of the length grid; \code{opal_setup()} converts it to the engine's
+length in \code{length_units} or an age in years for \code{l50} (\code{a50} for
+\code{selectivity_age}), \code{peak} and the widths, a proportion for
+\code{plateau_fraction}, \code{start} and \code{end}, a shape), independent of the length
+grid; \code{opal_setup()} converts it to the engine's
 slots (CONFIG-SPEC section 5.12a). Choose a slot with \verb{slot =} in
 \code{\link[=parameter_values]{parameter_values()}} and \code{\link[=priors]{priors()}}; choose rows indexed by step (the
 deviations of a quantity, \code{recruitment_bias_adjustment}) by model year with

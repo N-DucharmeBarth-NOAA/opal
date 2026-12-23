@@ -142,7 +142,8 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     record <- x$validation$fit
     listed <- !is.null(record) && .opal_validation_current(x, "fit") &&
       is.data.frame(record$metrics$at_bounds)
-    warning(.opal_at_bounds_warning(at_bounds, context = "posterior", listed = listed))
+    warning(.opal_at_bounds_warning(at_bounds, context = "posterior", listed = listed,
+                                    table_bounds = .opal_table_bounds(x, at_bounds)))
   }
   warned <- .opal_warn_bias_below_one(x, sampled = TRUE)
   result <- tryCatch(do.call(fun, c(list(obj = object, globals = opal_globals()), args)),
@@ -180,6 +181,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     if (is.null(gradient)) return(none)
   }
   held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
-  .opal_at_bounds(par, gradient, x$bounds$lower, x$bounds$upper, held,
-                  .opal_expand_parameter_names(names(par)))
+  .opal_label_at_bounds(x, .opal_at_bounds(
+    par, gradient, x$bounds$lower, x$bounds$upper, held,
+    .opal_expand_parameter_names(names(par))))
 }

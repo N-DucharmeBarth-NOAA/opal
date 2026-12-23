@@ -34,8 +34,9 @@
 #   and above it; the slot table. Starts of estimated slots are kept inside their
 #   bounds.
 # * `check(version, value, grid, issue)`: setup's checks of this form only. `value`
-#   holds the natural values by slot name; `issue(id, text)` reports a problem, with
-#   `id` a message of CONFIG-SPEC 9.4 without "opal_".
+#   holds the natural values by slot name (`grid$quantity` names the quantity);
+#   `issue(id, text)` reports a problem, with `id` a message of CONFIG-SPEC 9.4
+#   without "opal_".
 #   `derived(value, grid, quantity)`: the derived quantity summary() shows.
 #   `engine`: the curve, for the stage 1b engine. Selectivity: f(x, par), or
 #   f(x, par, options) for a form with options, with `options` a named list of
@@ -100,7 +101,7 @@
       slots = .opal_form_slot_table(
         slot = c("l50", "l95_minus_l50", paste0("unused_", 3:6)),
         kind = c("loc", "width", rep("unused", 4L)),
-        age = c("A50", "A95_minus_A50", paste0("unused_", 3:6)),
+        age = c("a50", "a95_minus_a50", paste0("unused_", 3:6)),
         estimate = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)),
       start = ".opal_start_logistic", check = ".opal_check_logistic",
       derived = ".opal_derived_logistic", width_checks = c(l95_minus_l50 = "never95")),

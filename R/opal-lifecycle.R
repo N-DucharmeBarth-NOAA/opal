@@ -604,8 +604,47 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # then "and k more" (#288).
 .opal_at_bounds_names <- function(at_bounds) {
   n <- nrow(at_bounds)
-  names <- paste(at_bounds$parameter[seq_len(min(n, 5L))], collapse = ", ")
+  names <- paste(.opal_at_bounds_shown(at_bounds)[seq_len(min(n, 5L))], collapse = ", ")
   if (n > 5L) paste0(names, " and ", n - 5L, " more") else names
+}
+
+# A parameter at a bound as messages name it: "<label> (<engine name>)" where the
+# configuration names it, else the engine name.
+.opal_at_bounds_shown <- function(at_bounds) {
+  label <- at_bounds$label
+  if (is.null(label)) return(at_bounds$parameter)
+  ifelse(label == at_bounds$parameter, label, sprintf("%s (%s)", label, at_bounds$parameter))
+}
+
+# The `label` column of a fit's at-bounds table (CONFIG-SPEC 5.12a): the name
+# from the configuration, else the engine name.
+.opal_label_at_bounds <- function(x, at_bounds) {
+  if (!is.data.frame(at_bounds)) return(at_bounds)
+  # at_bounds names are opal_fit()'s expanded opt$par names.
+  label <- at_bounds$parameter
+  named <- .opal_sel_labels(x)
+  if (!is.null(named)) {
+    known <- !is.na(named[label])
+    label[known] <- unname(named[label[known]])
+  }
+  at_bounds$label <- label
+  at_bounds
+}
+
+# The bounds of named parameters at their bounds in table units, with the unit:
+# the values parameter_values() takes. NA where a parameter has no name.
+.opal_table_bounds <- function(x, at_bounds) {
+  out <- rep(NA_character_, nrow(at_bounds))
+  named <- .opal_named_rows(x)
+  if (is.null(named)) return(out)
+  rows <- named$rows[match(at_bounds$parameter, named$rows$engine_name), , drop = FALSE]
+  known <- !is.na(rows$engine_name) & rows$label != rows$engine_name
+  if (!any(known)) return(out)
+  rows <- rows[known, , drop = FALSE]
+  rows$value <- at_bounds$bound_value[known]
+  value <- vapply(.opal_table_values(rows, named$dt)$estimate, format, character(1), digits = 6)
+  out[known] <- paste0(value, ifelse(is.na(rows$unit), "", paste0(" ", rows$unit)))
+  out
 }
 
 # The test a BLAS fault breaks, for the advice: the Hessian test when it
@@ -619,13 +658,17 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 # "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
 # or changes their bounds.
 .opal_at_bounds_warning <- function(at_bounds, context = "fit", passed = TRUE,
-                                  listed = TRUE) {
+                                  listed = TRUE, table_bounds = NULL) {
   n <- nrow(at_bounds)
   shown <- seq_len(min(n, 5L))
-  where <- paste0(paste0(at_bounds$parameter[shown], " at its ", at_bounds$bound[shown],
-                         " bound (", vapply(at_bounds$bound_value[shown], format,
-                                            character(1), digits = 6), ")"),
-                  collapse = ", ")
+  value <- vapply(at_bounds$bound_value[shown], format, character(1), digits = 6)
+  # A named parameter's bound in table units first, as parameter_values() takes it.
+  if (!is.null(table_bounds)) {
+    named <- !is.na(table_bounds[shown])
+    value[named] <- paste0(table_bounds[shown][named], ", engine value ", value[named])
+  }
+  where <- paste0(paste0(.opal_at_bounds_shown(at_bounds)[shown], " at its ",
+                         at_bounds$bound[shown], " bound (", value, ")"), collapse = ", ")
   if (n > 5L) where <- paste0(where, " and ", n - 5L, " more",
                               if (listed) " (see metrics$at_bounds)")
   one <- n == 1L
@@ -857,7 +900,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' metrics give `status` (`"converged"`, `"converged at bounds"` or `"check
 #' failed"`, from the check's result: a failed check reads `"check failed"`
 #' whichever criterion failed), `at_bounds` (a data frame of the
-#' held parameters: `parameter`, `value`, `bound`, `bound_value`, `gradient`),
+#' held parameters: `parameter`, `value`, `bound`, `bound_value`, `gradient`
+#' and `label`, the name as in [opal_estimates()], equal to `parameter` for a
+#' model with no record; `value` and `bound_value` are on the engine scale),
 #' `kkt_masked` (their names), `max_gradient` (all parameters) and
 #' `positive_hessian_full` (the full Hessian). When the Hessian test that
 #' decides the check fails (or the estimability check cannot factorise the
@@ -956,8 +1001,9 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       metrics <- list(convergence = x$fit$opt$convergence,
         max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
         kkt_masked = kkt$kkt_masked,
-        at_bounds = .opal_at_bounds(par, gradient, x$bounds$lower, x$bounds$upper,
-                                    held, .opal_expand_parameter_names(names(par))),
+        at_bounds = .opal_label_at_bounds(x, .opal_at_bounds(
+          par, gradient, x$bounds$lower, x$bounds$upper, held,
+          .opal_expand_parameter_names(names(par)))),
         positive_hessian = positive, positive_hessian_full = positive_full,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
         valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
@@ -1033,7 +1079,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   x <- .opal_obj_seal(x)
   at_bounds <- record$metrics$at_bounds
   if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
-    warning(.opal_at_bounds_warning(at_bounds, passed = record$passes))
+    warning(.opal_at_bounds_warning(at_bounds, passed = record$passes,
+                                    table_bounds = .opal_table_bounds(x, at_bounds)))
   }
   # Invalid observed catch warns, whatever the check decides.
   catch_warning <- record$metrics$biology$warnings

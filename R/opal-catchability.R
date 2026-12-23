@@ -31,7 +31,10 @@
 #'   `cpue_data$index`), `fishery` (the fleet of its first row), `rows` (its
 #'   number of rows), `log_q_centred` (the fitted `log_cpue_q`), `centre`
 #'   and `q` (the uncentred q, `exp(log_q_centred - centre)`, in index units
-#'   per unit of vulnerable biomass or numbers).
+#'   per unit of vulnerable biomass or numbers). A model built from a
+#'   configuration (`opal_obj(opal_setup(cfg))`) also has `index_name` (with the
+#'   catchability version where an index is split) and `fishery_name` (the
+#'   fleet's label).
 #' @details Errors are conditions of class `opal_catchability_argument`
 #'   (not a fitted `opal_obj`) and `opal_catchability_no_index` (the model
 #'   has no index rows).
@@ -55,7 +58,13 @@ opal_catchability <- function(x) {
     .opal_abort("catchability_no_index",
                 "opal_catchability(): the model has no index rows (`cpue_data` is empty).")
   }
-  .opal_catchability_table(x$data, x$fit$parameters, opal_report(x))
+  out <- .opal_catchability_table(x$data, x$fit$parameters, opal_report(x))
+  named <- .opal_diagnostic_names(x)
+  if (!is.null(named)) {
+    out$index_name <- named$index[out$index]
+    out$fishery_name <- named$fleet_labels[out$fishery]
+  }
+  out
 }
 
 # The table of opal_catchability() from the data list, the fitted parameter

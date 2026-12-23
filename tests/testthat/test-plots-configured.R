@@ -353,10 +353,10 @@ test_that("strips use the fleets table's label, falling back to the id (S2)", {
   expect_equal(.opal_plot_meta(m)$fleets, c("longline", "survey"))
   p <- suppressMessages(plot_catch(m))
   expect_equal(levels(p$data$fishery)[1], "Longline, area 1 (t)")
-  # No label set: the id. Duplicate labels fall back to the ids.
+  # No label set: the id. A label that two fleets have gets the id added.
   expect_equal(.opal_plot_meta(plots_configured_obj())$fleet_labels, c("longline", "survey"))
   expect_equal(.opal_plot_fleet_labels(data.frame(fleet = c("a", "b"), label = c("x", "x")), c("a", "b")),
-               c("a", "b"))
+               c("x (a)", "x (b)"))
 })
 
 test_that("plot_hrate() shows steps from the first catch on, and takes calendar years", {

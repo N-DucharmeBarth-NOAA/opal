@@ -152,3 +152,76 @@ test_that("every setup_ and stage_ id the package raises is in the catalogue", {
                     logical(1))
   expect_identical(raised[!in_spec], character())
 })
+
+# The ids given to .opal_abort(), .opal_warn() and .opal_inform() in R/, and the
+# opal_ classes given to warningCondition(), errorCondition() and
+# messageCondition(), read from the parsed code (so comments and strings
+# elsewhere do not count). Ids built in a variable (the stage_ ids) are covered
+# by the test above.
+raised_ids <- function(r_dir) {
+  ids <- character()
+  strings <- function(x) {
+    if (is.character(x)) return(x)
+    if (!is.call(x)) return(character())
+    unlist(lapply(as.list(x)[-1L], strings))
+  }
+  walk <- function(x) {
+    if (is.call(x) && is.name(x[[1L]]) &&
+        as.character(x[[1L]]) %in% c("warningCondition", "errorCondition", "messageCondition")) {
+      classes <- strings(as.list(x)[["class"]])
+      ids <<- c(ids, sub("^opal_", "", grep("^opal_[a-z0-9_]+$", classes, value = TRUE)))
+    }
+    if (is.call(x) && is.name(x[[1L]]) &&
+        as.character(x[[1L]]) %in% c(".opal_abort", ".opal_warn", ".opal_inform") &&
+        is.character(x[[2L]])) {
+      ids <<- c(ids, x[[2L]])
+    }
+    if (is.call(x) || is.pairlist(x) || is.expression(x)) {
+      parts <- as.list(x)
+      for (k in seq_along(parts)) {
+        if (!identical(parts[[k]], quote(expr = ))) walk(parts[[k]])
+      }
+    }
+  }
+  for (file in list.files(r_dir, "\\.R$", full.names = TRUE)) {
+    for (expression in parse(file, keep.source = FALSE)) walk(expression)
+  }
+  sort(unique(ids))
+}
+
+# The ids in section 9's tables: the first cell of each row, which may name
+# several.
+catalogue_rows <- function(path) {
+  lines <- readLines(path, warn = FALSE)
+  section <- lines[grep("^## 9\\. ", lines)[1L]:grep("^## 10\\. ", lines)[1L]]
+  first <- sub("^(\\|[^|]*\\|).*$", "\\1", section[grepl("^\\|", section)])
+  unique(gsub("`", "", unlist(regmatches(first, gregexpr("`[a-z0-9_]+`", first)))))
+}
+
+test_that("every id raised in R/ has a row in section 9", {
+  path <- spec_path()
+  skip_if(is.null(path), "dev/CONFIG-SPEC.md is not in this tree (built package)")
+  r_dir <- file.path(source_root(), "R")
+  skip_if(!dir.exists(r_dir), "R/ sources are not in this tree")
+  ids <- raised_ids(r_dir)
+  expect_true(all(c("setup_argument", "estimates_config", "composition_argument",
+                    "converged_at_bounds", "posterior_at_bounds", "attach_eval_error") %in% ids))
+  expect_identical(setdiff(ids, catalogue_rows(path)), character())
+})
+
+# Rows for messages a later stage raises (section 9's text).
+later_stage_ids <- c("config_catch_pulse_month", "config_catch_spread",
+                     "setup_biology_interpolated")
+
+test_that("every id in section 9's tables is in R/, but for the later stages'", {
+  path <- spec_path()
+  skip_if(is.null(path), "dev/CONFIG-SPEC.md is not in this tree (built package)")
+  r_dir <- file.path(source_root(), "R")
+  skip_if(!dir.exists(r_dir), "R/ sources are not in this tree")
+  code <- unlist(lapply(list.files(r_dir, "\\.R$", full.names = TRUE), function(file) {
+    d <- utils::getParseData(parse(file, keep.source = TRUE))
+    d$text[d$token == "STR_CONST"]
+  }))
+  strings <- sub("^opal_", "", gsub("^[\"']|[\"']$", "", code))
+  expect_identical(setdiff(catalogue_rows(path), c(strings, later_stage_ids)), character())
+})

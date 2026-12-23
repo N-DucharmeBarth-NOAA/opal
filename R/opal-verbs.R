@@ -248,8 +248,10 @@
   versions <- unique(data.frame(quantity = p$quantity[all_rows], version = p$version[all_rows],
                                 form = ctx$form, stringsAsFactors = FALSE))
   for (k in seq_len(nrow(versions))) {
-    have <- .opal_form_slots(versions$quantity[k], versions$form[k])$slot
-    miss <- setdiff(slot, have)
+    tab <- .opal_form_slots(versions$quantity[k], versions$form[k])
+    age <- versions$quantity[k] == "selectivity_age"
+    have <- tab$slot
+    miss <- setdiff(slot, c(have, if (age) tab$age))
     if (length(miss) && !length(have)) {
       .opal_abort("verb_value", sprintf(
         "%s(): version '%s' has form \"%s\", which has no named slots; use `index`.", verb,
@@ -258,12 +260,29 @@
     if (length(miss)) {
       .opal_abort("verb_value", sprintf(
         "%s(): '%s' is not a slot of form \"%s\" (version '%s'); slots: %s.", verb, miss[1],
-        versions$form[k], versions$version[k], paste(have, collapse = ", ")))
+        versions$form[k], versions$version[k],
+        paste(if (age) tab$age else have, collapse = ", ")))
     }
   }
+  # The name each row is matched by: the slot as shown, or, for selectivity_age,
+  # also the length name it replaces.
+  rows <- p[all_rows, , drop = FALSE]
+  used <- vapply(seq_len(nrow(rows)), function(r) {
+    names <- ctx$slot[r]
+    if (rows$quantity[r] == "selectivity_age") {
+      tab <- .opal_form_slots(rows$quantity[r], ctx$form[r])
+      names <- c(names, tab$slot[match(ctx$slot[r], tab$age)])
+    }
+    hit <- intersect(slot, names)
+    if (length(hit) > 1L) {
+      .opal_verb_value(verb, "slot", sprintf("distinct slots ('%s' and '%s' are one slot)",
+                                             hit[1L], hit[2L]))
+    }
+    if (length(hit)) hit else NA_character_
+  }, character(1))
   i <- all_rows
-  i[all_rows] <- ctx$slot %in% slot
-  list(i = i, slot = ctx$slot[ctx$slot %in% slot])
+  i[all_rows] <- !is.na(used)
+  list(i = i, slot = used[!is.na(used)])
 }
 
 # A value of a verb given per slot (length 1, or one value per name of
@@ -1126,7 +1145,9 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
 #'   `"peak"`, `c("peak", "plateau_fraction")`; case-sensitive, no
 #'   duplicates), instead of `index`. Values given with several names are
 #'   matched to the names in the order given. A name must exist in the form
-#'   of every matched version. The values are in the slot's natural unit
+#'   of every matched version. For `selectivity_age` the names are the age ones
+#'   (`a50`, `a95_minus_a50`, `ascending_a50`, ...); the length names are
+#'   accepted too. The values are in the slot's natural unit
 #'   (a length in `length_units`, an age in years, a width, a shape or a
 #'   probability); see `dev/CONFIG-SPEC.md` section 5.12a.
 #' @return The configuration.

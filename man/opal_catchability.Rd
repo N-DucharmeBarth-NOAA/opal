@@ -14,7 +14,10 @@ A data frame with one row per index: \code{index} (the index number of
 \code{cpue_data$index}), \code{fishery} (the fleet of its first row), \code{rows} (its
 number of rows), \code{log_q_centred} (the fitted \code{log_cpue_q}), \code{centre}
 and \code{q} (the uncentred q, \code{exp(log_q_centred - centre)}, in index units
-per unit of vulnerable biomass or numbers).
+per unit of vulnerable biomass or numbers). A model built from a
+configuration (\code{opal_obj(opal_setup(cfg))}) also has \code{index_name} (with the
+catchability version where an index is split) and \code{fishery_name} (the
+fleet's label).
 }
 \description{
 \code{opal_catchability()} returns each index's catchability at the fit, both

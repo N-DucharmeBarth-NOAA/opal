@@ -69,10 +69,10 @@ expanded name of the parameter that differs most, in the order of
 parameter; \code{NA} when nothing differs). \code{\link[=opal_par_index]{opal_par_index()}} converts it to
 array notation (e.g. \code{par_sel[1, 2]}). \code{largest_diff_label} is always
 there with \code{parameters = TRUE}: when the reference fit was made from a
-configuration (\code{opal_obj(opal_setup(cfg))}) it names a selectivity
-element by its slot (\code{fishing_ll_1:peak}, from the reference's record,
-which is also used for the other fits), and it is \code{NA} otherwise. The
-differences stay on the engine scale.
+configuration (\code{opal_obj(opal_setup(cfg))}) it names the parameter by its
+label as in \code{\link[=opal_estimates]{opal_estimates()}} (\code{B0}, \code{fishing_ll_1:peak}, from the
+reference's record, which is also used for the other fits), and it is \code{NA}
+otherwise. The differences stay on the engine scale.
 
 \code{"phases"} stacks \code{\link[=opal_phase_records]{opal_phase_records()}} of each fit, with a \code{fit} column.
 }

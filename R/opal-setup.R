@@ -109,10 +109,13 @@ opal_setup <- function(cfg) {
                     list(.opal_setup_message_catchability,
                          .opal_setup_message_versions_without_data)))
   inputs <- NULL
-  sel_versions <- NULL
+  sel_versions <- context <- NULL
   phase("inputs", list(function(cfg, issue) {
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
-                                  on_context = function(ctx) sel_versions <<- ctx$sel_version)
+                                  on_context = function(ctx) {
+                                    sel_versions <<- ctx$sel_version
+                                    context <<- ctx
+                                  })
   }))
   state$inputs <- inputs
   phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(cfg, inputs, issue),
@@ -123,9 +126,11 @@ opal_setup <- function(cfg) {
                             .opal_setup_message_defaults))
 
   # `sel_versions`: the active selectivity version of each fleet, as the adapter derived it
-  # (kept for the fit outputs, CONFIG-SPEC 5.12a).
+  # (kept for the fit outputs, CONFIG-SPEC 5.12a). `names`: what else names a fit's
+  # parameters and who wrote their rows.
   structure(list(config = cfg, inputs = inputs, messages = state$messages, engine = "0.2.0",
-                 sel_versions = sel_versions),
+                 sel_versions = sel_versions,
+                 names = .opal_names_record(cfg, context, inputs$parameters)),
             class = "opal_setup")
 }
 
