@@ -248,7 +248,7 @@
   versions <- unique(data.frame(quantity = p$quantity[all_rows], version = p$version[all_rows],
                                 form = ctx$form, stringsAsFactors = FALSE))
   for (k in seq_len(nrow(versions))) {
-    have <- .opal_selectivity_slots[[versions$form[k]]]$slot
+    have <- .opal_form_slots(versions$quantity[k], versions$form[k])$slot
     miss <- setdiff(slot, have)
     if (length(miss) && !length(have)) {
       .opal_abort("verb_value", sprintf(
@@ -1775,7 +1775,7 @@ process_error <- function(cfg, quantity, type = "iid", effect = "random", sigma 
   if (!length(versions)) {
     .opal_abort("verb_no_rows", sprintf(
       "process_error(): %s has no versions; add one with form()%s.", quantity,
-      if (is.na(.opal_quantities[[quantity]]$target)) " or with opal_config(biology = biology(...))" else ""))
+      if (is.na(.opal_form_target(quantity))) " or with opal_config(biology = biology(...))" else ""))
   }
   .opal_write_deviations(cfg, quantity, versions, type, effect, sigma, steps = NULL)
 }
@@ -1812,7 +1812,7 @@ process_error <- function(cfg, quantity, type = "iid", effect = "random", sigma 
 
 # A versioned quantity (CONFIG-SPEC section 7.2).
 .opal_verb_quantity <- function(verb, quantity) {
-  known <- .opal_versioned_quantities
+  known <- .opal_form_quantities(reserved = FALSE)
   if (!is.character(quantity) || length(quantity) != 1L || is.na(quantity) ||
       !(quantity %in% known)) {
     .opal_abort("verb_unknown_quantity", sprintf(

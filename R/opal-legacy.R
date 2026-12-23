@@ -34,10 +34,9 @@
                           fecundity = "fecundity", sex_ratio = "sex_ratio", weight = "weight",
                           spawning_potential = "spawning_potential")
 
-.opal_legacy_sel_forms <- .opal_option_codes$sel_type_f
-.opal_legacy_growth_forms <- c(vonB = "von_bertalanffy", richards = "richards",
-                               cessation = "cessation")
-.opal_legacy_distributions <- .opal_option_codes$distribution
+# The columns of `par_sel`: the 0.2.0 engine reads six slots of every fleet.
+# Goes with #309.
+.opal_legacy_sel_slots <- 6L
 
 # Names (CONFIG-SPEC 8.2).
 .opal_legacy_fleet_names <- function(n) sprintf("fleet_%0*d", nchar(n), seq_len(n))
@@ -420,7 +419,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 .opal_legacy_versions <- function(versions, data, ctx) {
   # Selectivity forms per fleet: the active component takes sel_type_f's
   # form, the other "none".
-  forms <- .opal_legacy_sel_forms[as.integer(data$sel_type_f)]
+  forms <- .opal_option_codes("sel_type_f")[as.integer(data$sel_type_f)]
   for (f in seq_len(ctx$n_fishery)) {
     for (q in c("selectivity_length", "selectivity_age")) {
       i <- which(versions$quantity == q & versions$version == ctx$fleets[f])
@@ -434,7 +433,17 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       effect = "fixed", origin = "preset"), 1L)
   }
   growth_model <- data$growth_model %||% "vonB"
-  add("growth", .opal_legacy_growth_forms[[growth_model]])
+  growth_codes <- .opal_form_codes("growth")
+  if (!.is_growth_model(growth_model)) {
+    plain <- is.character(growth_model) || is.numeric(growth_model) || is.logical(growth_model)
+    .opal_abort("legacy_argument", sprintf(
+      "opal_from_legacy(): `growth_model` must be %s; got %s.",
+      .opal_enumerate(dQuote(growth_codes, FALSE), conjunction = "or"),
+      if (plain && !length(growth_model)) paste0(class(growth_model)[1], "(0)") else
+        if (plain) .opal_enumerate(growth_model, quote = is.character(growth_model)) else
+        paste("a", class(growth_model)[1])))
+  }
+  add("growth", names(growth_codes)[[match(growth_model, growth_codes)]])
   add("growth_variability", data$growth_sd_model %||% "cv")
   for (field in names(.opal_legacy_vectors)) {
     v <- data[[field]]
@@ -692,7 +701,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     r <- .opal_likelihood_rows(component, ctx$fleets[used],
                                use = switch_value > 0 & removal[used] == 0,
                                lambda = lambdas[[prefix]][used])
-    if (switch_value > 0) r$distribution <- .opal_legacy_distributions[switch_value]
+    if (switch_value > 0) r$distribution <- .opal_option_codes("distribution")[switch_value]
     adjust <- data[[paste0(prefix, "_var_adjust")]]
     if (!is.null(adjust)) r$var_adjust <- rep_len(as.numeric(adjust), ctx$n_fishery)[used]
     add <- data[[paste0(prefix, "_addtocomp")]]
@@ -1111,7 +1120,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     sel_quantity[f] <- if (active_age) "selectivity_age" else "selectivity_length"
     sel_version[f] <- if (active_age) va else vl
     sel_form[f] <- if (active_age) fa else fl
-    if (!(sel_form[f] %in% .opal_legacy_sel_forms)) {
+    if (!(sel_form[f] %in% .opal_option_codes("sel_type_f"))) {
       .opal_abort("setup_option", sprintf(
         "Selectivity form '%s' of '%s' is not available on this engine.", sel_form[f], fleets[f]))
     }
@@ -1126,8 +1135,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     vs <- unique(lk$version)
     for (v in vs) {
       if (form_of("catchability", v) != "estimated") {
-        .opal_abort("stage_catchability_form", sprintf(
-          "Catchability form '%s' of '%s' is not available on this engine until stage 8 (catchability); the configuration is kept and will run then.",
+        .opal_abort("setup_option", sprintf(
+          "Catchability form '%s' of '%s' is not available on this engine.",
           form_of("catchability", v), i))
       }
     }
@@ -1147,7 +1156,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   for (q in unique(versions$quantity[!(versions$quantity %in%
                                          c("selectivity_length", "selectivity_age",
                                            "catchability", "stock_recruit",
-                                           .opal_reserved_quantities))])) {
+                                           setdiff(.opal_form_quantities(),
+                                                   .opal_form_quantities(reserved = FALSE))))])) {
     base_version[[q]] <- one_version(q, NA_character_)
   }
   n_age <- .opal_setting(cfg, "n_age")
@@ -1244,7 +1254,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (name == "par_sel") {
       # A matrix of fleets x 6 slots; a vector of the right length is read in
       # that order. A transposed or reshaped array of the same size is not.
-      want <- c(ctx$n_fishery, 6L)
+      want <- c(ctx$n_fishery, .opal_legacy_sel_slots)
       bad <- if (is.null(dim(given))) n != prod(want) && n != 1L else !identical(as.integer(dim(given)), want)
       if (bad) {
         problems <- c(problems, sprintf(
@@ -1281,7 +1291,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
          log_cpue_q = , cpue_creep = , log_cpue_tau = , log_cpue_omega = nrow(ctx$index_split),
          log_lf_tau = , log_wf_tau = , log_init_F_f = ctx$n_fishery,
          rdev_y = ctx$n_year, init_rdev_a = ctx$n_age,
-         par_sel = ctx$n_fishery * 6L,
+         par_sel = ctx$n_fishery * .opal_legacy_sel_slots,
          log_k_mult = length(ctx$k_mult_ages), 1L)
 }
 
@@ -1333,7 +1343,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     # on their version's grid, slot by slot.
     sel <- if (name == "par_sel") .opal_adapter_selectivity(cfg, ctx, r) else NULL
     value <- if (is.null(sel)) .opal_parameter_to_engine(r$init, spec$parameter, dt) else sel$init
-    if (name == "par_sel") value <- matrix(value, ctx$n_fishery, 6L)
+    if (name == "par_sel") value <- matrix(value, ctx$n_fishery, .opal_legacy_sel_slots)
     parameters[[name]] <- value
     # Map: share labels, fresh labels per row, NA when fixed.
     label <- ifelse(r$estimate, r$share, NA_character_)
@@ -1405,7 +1415,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     }
     if (any(!is.na(r$phase) & r$phase > 1L)) {
       ph <- ifelse(!r$estimate, NA_integer_, ifelse(is.na(r$phase), 1L, r$phase))
-      phase_list[[name]] <- if (name == "par_sel") matrix(ph, ctx$n_fishery, 6L) else ph
+      phase_list[[name]] <- if (name == "par_sel") {
+        matrix(ph, ctx$n_fishery, .opal_legacy_sel_slots)
+      } else ph
     }
   }
   # Bounds: NULL (get_bounds()) when every active bound is 0.2.0's.
@@ -1518,16 +1530,19 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   growth <- ctx$base_version$growth
   if (!is.null(growth)) {
     form <- versions$form[versions$quantity == "growth" & versions$version == growth][1]
-    if (form != "von_bertalanffy") {
-      data$growth_model <- names(.opal_legacy_growth_forms)[.opal_legacy_growth_forms == form]
+    codes <- .opal_form_codes("growth")
+    if (!(form %in% names(codes))) {
+      .opal_abort("setup_option", sprintf(
+        "Growth form '%s' is not available on this engine.", form))
     }
+    if (form != "von_bertalanffy") data$growth_model <- codes[[form]]
   }
   gv <- ctx$base_version$growth_variability
   if (!is.null(gv)) {
     form <- versions$form[versions$quantity == "growth_variability" & versions$version == gv][1]
     if (form != "cv") data$growth_sd_model <- form
   }
-  data$sel_type_f <- match(ctx$sel_form, .opal_legacy_sel_forms)
+  data$sel_type_f <- match(ctx$sel_form, .opal_option_codes("sel_type_f"))
   if (any(ctx$sel_quantity == "selectivity_age")) {
     data$sel_basis_f <- ifelse(ctx$sel_quantity == "selectivity_age", 2L, 1L)
   }

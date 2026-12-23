@@ -235,12 +235,13 @@
 
 # Selectivity starts -------------------------------------------------------------------
 
-# Rows of every selectivity version with a form other than "none" that has
+# Rows of every selectivity version whose form has named slots that has
 # no rows yet, through .opal_selectivity_rows(): origin "data" when started
 # from compositions, else "default".
 .opal_config_selectivity <- function(cfg) {
   v <- cfg$versions
-  sel <- v$quantity %in% c("selectivity_length", "selectivity_age") & v$form != "none"
+  sel <- v$quantity %in% c("selectivity_length", "selectivity_age") &
+    lengths(Map(.opal_form_slots, v$quantity, v$form)) > 0L
   rows <- list()
   from_data <- character()
   pooled <- character()
@@ -287,25 +288,23 @@
 }
 
 # The parameter rows of a selectivity version under `form` (CONFIG-SPEC
-# 5.12; the form's slots, `.opal_selectivity_forms`), started from the
+# 5.12; the form's slots in the form registry), started from the
 # compositions of the fleets that use it when the data and the model allow
 # (.opal_selectivity_start()). Returns list(rows, source): source "own",
 # "pooled", or NULL for the form's fixed defaults.
 .opal_selectivity_rows <- function(cfg, quantity, version, form, origin) {
   dt <- .opal_setting(cfg, "dt")
-  s <- .opal_selectivity_forms[[form]]
+  slots <- .opal_form_slots(quantity, form)
   grid <- .opal_sel_grid(cfg, quantity)
   # Without a grid there is nothing to convert natural units on (5.12a, B1).
   if (is.null(grid)) return(list(rows = NULL, source = NULL, no_grid = TRUE))
   start <- .opal_selectivity_start(cfg, quantity, version, form)
-  engine <- if (is.null(start)) s$init else start$init
-  kind <- .opal_sel_slot_kinds(form)
+  engine <- if (is.null(start)) slots$init else start$init
+  kind <- slots$kind
   natural <- function(p) .opal_sel_to_natural(p, kind, grid$mu, grid$s)
-  lower <- rep(-7, 6L)
-  if (!is.null(s$lower)) lower <- s$lower
   rows <- .opal_parameter_rows(quantity, "selectivity", natural(engine), dt, version = version,
-                               index = 1:6, estimate = s$estimate,
-                               lower = natural(lower), upper = natural(rep(7, 6L)),
+                               index = seq_len(nrow(slots)), estimate = slots$estimate,
+                               lower = natural(slots$lower), upper = natural(slots$upper),
                                origin = if (is.null(start) || origin == "user") origin else "data")
   rows$transform <- vapply(kind, function(k) .opal_sel_kinds[[k]]$transform, character(1),
                            USE.NAMES = FALSE)
@@ -315,21 +314,14 @@
 # Starting slots of a selectivity version from compositions: the pooled
 # composition of the fleets that use the version (all fleets when they have
 # none), on the model length grid, gives its mode and the lengths where it
-# is half the mode below and above (`.opal_composition_shape()`). In the
-# form's terms (`sel_logistic()`, `sel_double_normal()`,
-# `sel_double_richards()`, scaled by the mean and SD of the grid's
-# midpoints, or of the engine ages for age selectivity):
-# * logistic: 50% at the lower half-mode length, 95% at the mode;
-# * double normal: peak at the mode, a short plateau, ascending and
-#   descending widths with selectivity 0.5 at the half-mode lengths, start
-#   and end at the form's fixed defaults;
-# * double Richards: ascending limb as the logistic, descending limb 50% at
-#   the upper half-mode length and 5% one half-width beyond it, shapes 1.
-# Age selectivity reads the lengths as ages through the mean length at age
-# (the growth rows). NULL when there is no grid, no composition, or (age
-# selectivity) no growth.
+# is half the mode below and above (`.opal_composition_shape()`). The form's
+# `start` function turns them into slots (below). Age selectivity reads the
+# lengths as ages through the mean length at age (the growth rows). NULL
+# when there is no grid, no composition, or (age selectivity) no growth, and
+# for a form without a `start` function.
 .opal_selectivity_start <- function(cfg, quantity, version, form) {
-  if (!(form %in% names(.opal_selectivity_forms))) return(NULL)
+  start <- .opal_form_function(quantity, form, "start")
+  if (is.null(start)) return(NULL)
   mids <- .opal_grid_mids(cfg)
   if (is.null(mids) || length(mids) < 2L) return(NULL)
   vm <- cfg$version_map
@@ -358,27 +350,45 @@
     shape <- lapply(shape, function(l) to_age(l) + first - 1)
     x <- first + ages - 1
   }
-  mu <- mean(x)
-  sd <- stats::sd(x)
   step <- x[2] - x[1]
-  left <- min(shape$left, shape$peak - step)
-  peak <- shape$peak
-  right <- max(shape$right, peak + step)
-  init <- switch(
-    form,
-    logistic = c((left - mu) / sd, log((peak - left) / sd), 0, 0, 0, 0),
-    double_normal = {
-      plateau <- -4
-      peak2 <- peak + step + (0.99 * x[length(x)] - peak - step) / (1 + exp(-plateau))
-      down <- max(right - peak2, step)
-      c((peak - mu) / sd, plateau, log((peak - left)^2 / log(2) / sd^2),
-        log(down^2 / log(2) / sd^2), .opal_selectivity_forms$double_normal$init[5:6])
-    },
-    double_richards = c((left - mu) / sd, log((peak - left) / sd), 0,
-                        log((right - left) / sd), log(max(right - peak, step) / sd), 0))
-  estimated <- .opal_selectivity_forms[[form]]$estimate
-  init[estimated] <- pmin(pmax(init[estimated], -6.9), 6.9)
+  slots <- .opal_form_slots(quantity, form)
+  init <- start(list(x = x, mu = mean(x), sd = stats::sd(x), step = step,
+                     left = min(shape$left, shape$peak - step), peak = shape$peak,
+                     right = max(shape$right, shape$peak + step), slots = slots))
+  # Estimated slots start inside their bounds: 0.1 from them, less for a narrow
+  # range (0.2.0's bounds of -7 and 7 give -6.9 to 6.9).
+  margin <- pmin(0.1, (slots$upper - slots$lower) / 20)
+  inside <- pmin(pmax(init, slots$lower + margin), slots$upper - margin)
+  init[slots$estimate] <- inside[slots$estimate]
   list(init = init, source = source)
+}
+
+# The `start` functions of the forms (form registry): engine slots from `g`,
+# list(x, mu, sd, step, left, peak, right, slots): the grid, its mean, SD and
+# step, the composition's mode and half-mode lengths (at least a step from the
+# mode), and the form's slots.
+# Logistic: 50% at the lower half-mode length, 95% at the mode.
+.opal_start_logistic <- function(g) {
+  c((g$left - g$mu) / g$sd, log((g$peak - g$left) / g$sd), 0, 0, 0, 0)
+}
+
+# Double normal: peak at the mode, a short plateau, ascending and descending
+# widths with selectivity 0.5 at the half-mode lengths, start and end at the
+# form's fixed defaults.
+.opal_start_double_normal <- function(g) {
+  plateau <- -4
+  peak2 <- g$peak + g$step +
+    (0.99 * g$x[length(g$x)] - g$peak - g$step) / (1 + exp(-plateau))
+  down <- max(g$right - peak2, g$step)
+  c((g$peak - g$mu) / g$sd, plateau, log((g$peak - g$left)^2 / log(2) / g$sd^2),
+    log(down^2 / log(2) / g$sd^2), g$slots$init[g$slots$slot %in% c("start", "end")])
+}
+
+# Double Richards: ascending limb as the logistic, descending limb 50% at the
+# upper half-mode length and 5% one half-width beyond it, shapes 1.
+.opal_start_double_richards <- function(g) {
+  c((g$left - g$mu) / g$sd, log((g$peak - g$left) / g$sd), 0,
+    log((g$right - g$left) / g$sd), log(max(g$right - g$peak, g$step) / g$sd), 0)
 }
 
 # Mean length at the age classes from the growth rows of the version in
@@ -392,11 +402,7 @@
   rows <- p[p$quantity == "growth" & p$version %in% growth, , drop = FALSE]
   values <- stats::setNames(as.list(rows$init), rows$parameter)
   form <- v$form[v$quantity == "growth" & v$version == growth][1]
-  need <- c("growth_ref_age_1", "growth_ref_age_2",
-            if (form == "cessation") c("growth_L0", "growth_rmax", "growth_k_cessation",
-                                       "growth_t50") else c("growth_L1", "growth_L2", "growth_k"),
-            if (form == "richards") "growth_richards_b")
-  if (!all(need %in% names(values))) return(NULL)
+  if (!all(.opal_form_required("growth", form) %in% names(values))) return(NULL)
   curve <- tryCatch(.opal_growth_curve(values, form, n_age, .opal_setting(cfg, "dt")),
                     error = function(e) NULL)
   if (is.null(curve) || any(!is.finite(curve))) NULL else curve

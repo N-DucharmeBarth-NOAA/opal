@@ -13,11 +13,11 @@ expect_code_deprecated <- function(expr, regexp) {
 }
 
 test_that("the code lookup holds the names the adapter uses", {
-  expect_identical(.opal_option_codes$sel_type_f, .opal_legacy_sel_forms)
-  expect_identical(.opal_option_codes$distribution, .opal_legacy_distributions)
-  expect_identical(.opal_option_codes$sel_type_f, setdiff(names(.opal_forms$selectivity_length),
-                                                          c("fixed", "cubic_spline",
-                                                            "cubic_spline_monotone", "none")))
+  expect_identical(.opal_option_codes("sel_type_f"),
+                   c("logistic", "double_normal", "double_richards"))
+  expect_identical(.opal_option_codes("sel_basis_f"), c("length", "age"))
+  expect_identical(.opal_option_codes("distribution"),
+                   c("multinomial", "dirichlet", "dirichlet_multinomial"))
 })
 
 test_that("sel_length() takes names; integer codes warn", {
@@ -143,11 +143,11 @@ test_that("every reserved name in the form registry reaches its stage message", 
   }
   targets <- c(fleet = fleet, pool = "stock")
   checked <- 0L
-  for (quantity in names(.opal_forms)) {
-    for (form in names(.opal_forms[[quantity]])) {
-      entry <- .opal_forms[[quantity]][[form]]
+  for (quantity in .opal_form_quantities()) {
+    for (form in .opal_form_names(quantity)) {
+      entry <- .opal_form(quantity, form)
       if (identical(entry$stage, "1a")) next
-      target <- .opal_form_targets[[quantity]]
+      target <- .opal_form_target(quantity)
       cfg <- cfg0
       if (quantity %in% cfg$versions$quantity) {
         cfg$versions$form[which(cfg$versions$quantity == quantity)[1]] <- form

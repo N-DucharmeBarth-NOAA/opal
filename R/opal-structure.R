@@ -19,40 +19,7 @@
 .opal_default_pool <- "stock"
 
 # Options of the structure tables (CONFIG-SPEC sections 5.3-5.8, 5.11, 7.2).
-# Quantities: their forms, and what a version_map target names (fleet,
-# index, pool, or NA for population quantities).
-.opal_quantities <- list(
-  selectivity_length = list(target = "fleet",
-                            forms = c("logistic", "double_normal", "double_richards", "fixed",
-                                      "none")),
-  selectivity_age = list(target = "fleet",
-                         forms = c("logistic", "double_normal", "double_richards", "fixed",
-                                   "none")),
-  catchability = list(target = "index", forms = c("estimated", "analytic")),
-  growth = list(target = NA, forms = c("von_bertalanffy", "richards", "cessation")),
-  growth_variability = list(target = NA, forms = c("cv", "sd")),
-  natural_mortality = list(target = NA, forms = "vector"),
-  maturity = list(target = NA, forms = "vector"),
-  fecundity = list(target = NA, forms = "vector"),
-  weight = list(target = NA, forms = "vector"),
-  spawning_potential = list(target = NA, forms = "vector"),
-  sex_ratio = list(target = NA, forms = "vector"),
-  length_weight = list(target = NA, forms = "power"),
-  stock_recruit = list(target = "pool", forms = "beverton_holt"),
-  survival = list(target = NA, forms = "none"),
-  movement = list(target = NA, forms = "matrix"))
-# The quantities of the structure check: every quantity and form of the
-# form registry, reserved ones included, with the kind of target their
-# version_map rows name.
-.opal_structure_quantities <- function() {
-  out <- lapply(names(.opal_forms), function(q) {
-    target <- .opal_form_targets[[q]]
-    list(target = if (is.na(target)) NA else target, forms = names(.opal_forms[[q]]))
-  })
-  names(out) <- names(.opal_forms)
-  out
-}
-
+# Quantities and forms are the form registry's (R/opal-forms.R).
 .opal_structure_options <- list(
   sex = c("female", "male"),
   basis = c("length", "age"),
@@ -595,18 +562,18 @@
   .opal_check_keys(v, "versions", c("quantity", "version"))
   # Quantities and forms from the form registry (R/opal-forms.R): forms a
   # later stage adds are valid content; opal_setup() reports their stage.
-  quantities <- .opal_structure_quantities()
-  check_options("versions", "quantity", v$quantity, names(quantities))
+  quantities <- .opal_form_quantities()
+  check_options("versions", "quantity", v$quantity, quantities)
   for (q in unique(v$quantity)) {
     i <- v$quantity == q
-    check_options("versions", "form", v$form[i], quantities[[q]]$forms)
+    check_options("versions", "form", v$form[i], .opal_form_names(q))
   }
   check_options("versions", "basis", v$basis, .opal_structure_options$basis, na_ok = TRUE)
   check_options("versions", "deviation", v$deviation, .opal_structure_options$deviation)
   check_options("versions", "effect", v$effect, .opal_structure_options$effect)
   vm <- cfg$version_map
   .opal_check_keys(vm, "version_map", c("quantity", "target", "step", "month", "group"))
-  check_options("version_map", "quantity", vm$quantity, names(quantities))
+  check_options("version_map", "quantity", vm$quantity, quantities)
   check_group("version_map", vm)
   known <- paste(v$quantity, v$version, sep = "\r")
   bad <- !(paste(vm$quantity, vm$version, sep = "\r") %in% known)
@@ -624,7 +591,7 @@
   targets <- list(fleet = fleets, index = indices, pool = sp$pool)
   for (q in unique(vm$quantity)) {
     i <- which(vm$quantity == q)
-    kind <- quantities[[q]]$target
+    kind <- .opal_form_target(q)
     allowed <- if (is.na(kind)) NA_character_ else targets[[kind]]
     bad <- i[!(vm$target[i] %in% allowed)]
     if (length(bad) && is.na(kind)) {
@@ -641,8 +608,8 @@
   required <- c("selectivity_length", "selectivity_age", "catchability", "stock_recruit")
   # Quantities reserved for later stages (per-fleet retention, ageing error
   # of some fleets) need not cover every target; setup reports their stage.
-  for (q in union(required, setdiff(unique(v$quantity), .opal_reserved_quantities))) {
-    kind <- quantities[[q]]$target
+  for (q in union(required, intersect(v$quantity, .opal_form_quantities(reserved = FALSE)))) {
+    kind <- .opal_form_target(q)
     for (target in if (is.na(kind)) NA_character_ else targets[[kind]]) {
       .opal_version_lookup(cfg, q, target)
     }

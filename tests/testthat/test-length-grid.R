@@ -157,10 +157,14 @@ test_that("opal_setup() reports a missing length grid", {
   expect_match(conditionMessage(err), "opal_config(length_bins = ", fixed = TRUE)
   # The adapter's own error is classed too.
   expect_error(opal:::.opal_setup_inputs(no_grid(at_age)), class = "opal_data_length_grid")
-  # With selectivity at length, its check reports the missing grid, once.
-  err <- setup_error(no_grid(at_length))
-  expect_s3_class(err, "opal_setup_selectivity_no_grid")
-  expect_no_match(conditionMessage(err), "every model needs length bins", fixed = TRUE)
+  # With selectivity at length, its check reports the missing grid, once,
+  # whatever the form.
+  double <- suppressMessages(form(at_length, "selectivity_length", form = "double_normal"))
+  for (cfg in list(at_length, double)) {
+    err <- setup_error(no_grid(cfg))
+    expect_s3_class(err, "opal_setup_selectivity_no_grid")
+    expect_no_match(conditionMessage(err), "every model needs length bins", fixed = TRUE)
+  }
 })
 
 test_that("a stored object without the grid builds after it is read back", {

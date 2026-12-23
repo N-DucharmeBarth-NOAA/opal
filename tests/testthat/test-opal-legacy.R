@@ -405,6 +405,21 @@ test_that("opal_from_legacy() messages and errors", {
                class = "opal_legacy_sample_collision")
 })
 
+test_that("an invalid growth_model is a classed error that names the valid ones (#297)", {
+  src <- setup_legacy_sources()$opakapaka
+  cases <- list("1" = 1, "'unknown'" = "unknown", "NA" = NA, "a factor" = factor("cessation"),
+                "character(0)" = character(0), "numeric(0)" = numeric(0))
+  for (got in names(cases)) {
+    data <- src$data
+    data$growth_model <- cases[[got]]
+    e <- expect_error(suppressMessages(opal_from_legacy(data, src$calendar)),
+                      class = "opal_legacy_argument")
+    expect_match(conditionMessage(e), paste0(
+      "`growth_model` must be \"vonB\", \"richards\" or \"cessation\"; got ", got, "."),
+      fixed = TRUE)
+  }
+})
+
 test_that("edited likelihood weights reach the engine when the source has lambdas", {
   src <- legacy_sources()$opakapaka
   d <- src$data
@@ -499,7 +514,7 @@ test_that("verbs keep the legacy record, and their edits reach the adapter", {
   expect_equal(out$parameters$par_sel[2, ],
                .opal_sel_to_engine(
                  p$init[p$quantity == "selectivity_length" & p$version %in% fleets[2]],
-                 .opal_sel_slot_kinds("double_normal"), grid$mu, grid$s), tolerance = 1e-13)
+                 .opal_form_slots("selectivity_length", "double_normal")$kind, grid$mu, grid$s), tolerance = 1e-13)
   expect_equal(out$parameters$par_sel[2, 5:6], c(-9, -9), tolerance = 1e-13)
   m <- matrix(as.character(out$map$par_sel), length(fleets), 6)
   expect_false(anyNA(m[2, 1:4]))

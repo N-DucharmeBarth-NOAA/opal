@@ -2,37 +2,10 @@
 #
 # dev/CONFIG-SPEC.md sections 5.5, 5.9 and 7.2. form() rewrites the `form`
 # (and `basis`) of the versions a target uses and replaces those versions'
-# `parameters` rows with the new form's defaults (.opal_form_defaults()).
+# `parameters` rows with the new form's defaults (.opal_form_defaults()), from
+# the form registry (R/opal-forms.R).
 # Selectivity has two components, of which stage 1a runs one: a form other
 # than "none" for one component switches the target's other component off.
-
-# Start values and estimated slots of the selectivity forms, in ENGINE slots
-# 1-6 (the rows of `parameters` hold their natural values, converted with the
-# version's grid in R/opal-selectivity-units.R; these engine values are the
-# starts and bounds that are converted) (CONFIG-SPEC section 5.12; sel_logistic(), sel_double_normal(),
-# sel_double_richards()). Starts: the curve centred on the mean of the
-# lengths (ages) with unit widths; the double normal's start and end
-# selectivity at -9 (logit, about 0), as SS3's -999 converts; the double
-# Richards shapes at 0 (a double logistic). Estimated: logistic slots 1-2,
-# double normal 1-4 (start and end selectivity fixed), double Richards 1, 2,
-# 4, 5 (shapes fixed). Data-derived start values (#246) replace `init`
-# through .opal_form_defaults().
-# Only the double normal sets `lower` (slots 5-6); the other forms take the
-# registry's bounds (-7 to 7) for every slot.
-.opal_selectivity_forms <- list(
-  logistic = list(init = rep(0, 6), estimate = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)),
-  # Slots 5-6 are fixed at -9, below the registry's -7: their bounds are
-  # -10 to 7 so the start lies inside (the estimated slots keep -7 to 7).
-  double_normal = list(init = c(0, 0, 0, 0, -9, -9), lower = c(-7, -7, -7, -7, -10, -10),
-                       estimate = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE)),
-  double_richards = list(init = rep(0, 6), estimate = c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE)))
-
-# Parameters each form of growth and growth variability uses beyond those
-# every form has (0.2.0: get_parameters()); switching away removes them.
-.opal_form_parameters <- list(
-  growth = list(von_bertalanffy = character(), richards = "growth_richards_b",
-                cessation = c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")),
-  growth_variability = list(cv = character(), sd = c("growth_sd_1", "growth_sd_2")))
 
 #' Set the functional form of a quantity
 #'
@@ -57,9 +30,11 @@
 #'     5.12a), which [opal_setup()] converts to the engine's slots. The
 #'     starts are opal 0.2.0's, expressed in natural units (the double
 #'     normal's `start` and `end` at 0.000123). Estimated: logistic `l50` and
-#'     `l95_minus_l50`; double normal `peak`, `plateau_fraction` and the two
-#'     widths; double Richards `ascending_l50`, `ascending_l95_minus_l50`,
-#'     `descending_offset` and `descending_l05_minus_l50`. Without a length grid
+#'     `l95_minus_l50`; double normal `peak`, `plateau_fraction`,
+#'     `ascending_width` and `descending_width` (`start` and `end` fixed);
+#'     double Richards `ascending_l50`, `ascending_l95_minus_l50`,
+#'     `descending_offset` and `descending_l05_minus_l50` (`ascending_shape`
+#'     and `descending_shape` fixed at 1). Without a length grid
 #'     (`opal_config(length_bins = )`) or, for age selectivity, without `n_age`
 #'     (`biology(n_age = )`), no rows are written, with a message.
 #'     `"fixed"` (values given): one
@@ -121,8 +96,10 @@
 #' @param target Fleets (selectivity), index series (catchability) or pools
 #'   (stock-recruit); `NULL` for every target of the quantity, and for
 #'   population quantities.
-#' @param form The form, e.g. `"logistic"`, `"double_normal"`,
-#'   `"double_richards"`, `"fixed"`, `"none"`, `"richards"`, `"cessation"`.
+#' @param form The form. Selectivity: `"logistic"`, `"double_normal"`,
+#'   `"double_richards"`, `"fixed"` or `"none"`; catchability: `"estimated"` or
+#'   `"analytic"`; growth: `"von_bertalanffy"`, `"richards"` or `"cessation"`;
+#'   growth variability: `"cv"` or `"sd"`. The other quantities have one form.
 #' @param basis `"age"` or `"length"` for the vector forms; `NULL` leaves it.
 #' @return The configuration.
 #' @family configuration verbs
@@ -145,25 +122,26 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   verb <- "form"
   .opal_verb_cfg(cfg, verb)
   quantity <- .opal_verb_quantity(verb, quantity)
-  spec <- .opal_quantities[[quantity]]
+  forms <- .opal_form_names(quantity, reserved = FALSE)
+  kind <- .opal_form_target(quantity)
   if (missing(form)) .opal_verb_value(verb, "form", "given")
-  new_form <- .opal_verb_option(verb, form, sprintf("form of %s", quantity), spec$forms)
-  vector <- identical(spec$forms, "vector")
+  new_form <- .opal_verb_option(verb, form, sprintf("form of %s", quantity), forms)
+  vector <- identical(new_form, "vector")
   if (!is.null(basis)) {
     if (!vector) .opal_verb_value(verb, "basis", "NULL except for vector forms")
     basis <- .opal_verb_option(verb, basis, "basis", .opal_structure_options$basis)
   }
   vm <- cfg$version_map
-  if (is.na(spec$target)) {
+  if (is.na(kind)) {
     if (!is.null(target)) .opal_verb_value(verb, "target", sprintf("NULL for %s, a population quantity", quantity))
     targets <- NA_character_
   } else {
-    kind <- c(fleet = "fleet", index = "index series", pool = "spawning pool")[[spec$target]]
-    known <- switch(spec$target, fleet = .opal_config_fleets(cfg),
+    label <- c(fleet = "fleet", index = "index series", pool = "spawning pool")[[kind]]
+    known <- switch(kind, fleet = .opal_config_fleets(cfg),
                     index = .opal_config_indices(cfg), pool = .opal_config_pools(cfg))
     targets <- if (is.null(target)) {
       unique(vm$target[vm$quantity == quantity & !is.na(vm$target)])
-    } else unique(.opal_verb_targets(verb, target, kind, known))
+    } else unique(.opal_verb_targets(verb, target, label, known))
   }
 
   done <- character()
@@ -324,6 +302,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
                                 verb, announce = FALSE) {
   dt <- .opal_setting(cfg, "dt")
   none <- cfg$parameters[0, , drop = FALSE]
+  entry <- .opal_form(quantity, form)
   needs <- function(parameters) {
     .opal_inform("verb_form_values", sprintf(
       "%s(): %s version '%s' (form \"%s\") needs %s; add %s as rows of `parameters` (or give the biological inputs with opal_config(biology = biology(...))).",
@@ -333,26 +312,49 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   # A form the version already has resets its form's rows (verb_form_reset),
   # said only when there are rows to reset.
   reset <- announce && identical(form, old_form)
-  if (reset && nrow(old) && quantity %in% c("selectivity_length", "selectivity_age",
-                                            "catchability")) {
+  # The message of a reset that keeps rows without a default.
+  reset_some <- function(derived, kept) .opal_inform("verb_form_reset", sprintf(
+    "%s(): %s version '%s' already has form \"%s\"; %s%s.", verb, quantity, version, form,
+    if (length(derived)) sprintf("its rows of %s are reset to their defaults",
+                                 .opal_enumerate(derived, quote = TRUE)) else
+      "no row has a default to reset",
+    if (length(kept)) sprintf("; %s, without a default, %s kept",
+                              .opal_enumerate(kept, quote = TRUE),
+                              if (length(kept) == 1L) "is" else "are") else ""))
+  # A reset keeps option rows without a default, which are the user's; when the
+  # option that sets the number of values (spline knots) is one, it keeps all.
+  no_default <- names(entry$options)[lengths(entry$options) == 0L]
+  if (reset && nrow(old) && entry$count %in% no_default) {
+    old$origin <- rep("user", nrow(old))
+    if (!(entry$count %in% old$parameter)) needs(entry$count) else
+      .opal_inform("verb_form_reset", sprintf(
+        "%s(): %s version '%s' already has form \"%s\"; its rows are kept, because '%s' has no default.",
+        verb, quantity, version, form, entry$count))
+    return(old)
+  }
+  user <- old[reset & old$parameter %in% no_default, , drop = FALSE]
+  user$origin <- rep("user", nrow(user))
+  if (reset && nrow(old) && !nrow(user) &&
+      quantity %in% c("selectivity_length", "selectivity_age", "catchability")) {
     .opal_inform("verb_form_reset", sprintf(
       "%s(): %s version '%s' already has form \"%s\"; its parameter rows are reset to the form's defaults.",
       verb, quantity, version, form))
   }
   if (quantity %in% c("selectivity_length", "selectivity_age")) {
-    if (form == "none") return(none)
-    if (form == "fixed") {
-      # One value per age class (n_age) or model length bin (the grid).
-      age <- quantity == "selectivity_age"
-      n <- .opal_setting(cfg, if (age) "n_age" else "length_bin_count")
-      parameter <- if (age) "selectivity_at_age" else "selectivity_at_length"
-      if (!is.null(n)) {
-        return(.opal_parameter_rows(quantity, parameter, rep(1, n), dt, version = version,
-                                    index = seq_len(n), origin = "user"))
+    if (!length(entry$parameters)) return(none)
+    if (is.null(entry$slots)) {
+      rows <- .opal_form_element_rows(cfg, quantity, version, entry, dt)
+      if (nrow(user)) {
+        reset_some(intersect(old$parameter, rows$parameter), unique(user$parameter))
+        out <- rbind(rows, user)
+        row.names(out) <- NULL
+        return(out)
       }
-      needs(sprintf("%s (one per %s; the setting %s is not set)", parameter,
-                    if (age) "age class" else "model length bin",
-                    if (age) "n_age" else "length_bin_count"))
+      if (!is.null(rows)) return(rows)
+      needs(if (entry$count %in% names(entry$options)) entry$count else
+        sprintf("%s (one per %s; the setting %s is not set)", entry$parameters,
+                if (entry$count == "age") "age class" else "model length bin",
+                if (entry$count == "age") "n_age" else "length_bin_count"))
       return(none)
     }
     # Started from the compositions of the fleets using the version (#246).
@@ -367,7 +369,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     return(.opal_form_priors(cfg, made$rows))
   }
   if (quantity == "catchability") {
-    if (form == "analytic") return(none)
+    if (!length(entry$parameters)) return(none)
     # Started from the index's scale (#246), with 0.2.0's bounds scaled by it.
     g <- .opal_index_scale(cfg, version)
     rows <- if (is.null(g)) .opal_parameter_rows(
@@ -376,13 +378,23 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
                              lower = 0.001 * g, upper = 10 * g, origin = "user")
     return(.opal_form_priors(cfg, rows))
   }
-  if (quantity %in% names(.opal_form_parameters)) {
-    specific <- .opal_form_parameters[[quantity]]
+  specific <- unlist(lapply(.opal_form_names(quantity), function(f) .opal_form(quantity, f)$own))
+  if (length(specific)) {
     # Every form-specific row is rewritten (a reset when the form is
-    # unchanged); the rows all forms share are kept.
-    keep <- old[!(old$parameter %in% unlist(specific)), , drop = FALSE]
+    # unchanged); the rows all forms share are kept, and so are the form's own
+    # optional ones, which have no default (the K multipliers).
+    keep <- old[!(old$parameter %in% setdiff(specific, entry$optional)), , drop = FALSE]
     keep$origin <- rep("user", nrow(keep))
-    add <- specific[[form]]
+    add <- setdiff(entry$own, entry$optional)
+    # Dropped rows that going back to a form that uses them would not restore.
+    lost <- intersect(setdiff(old$parameter, entry$parameters),
+                      .opal_form_own_optional(quantity))
+    if (length(lost)) {
+      .opal_inform("verb_form_reset", sprintf(
+        "%s(): %s version '%s' now has form \"%s\", which does not use %s; %s rows are removed.",
+        verb, quantity, version, form, .opal_enumerate(lost, quote = TRUE),
+        if (length(lost) == 1L) "its" else "their"))
+    }
     if (!length(add)) return(keep)
     # Inputs: this version's own rows; growth inputs of a growth-variability
     # version from the growth version that applies with it (the one of the
@@ -437,8 +449,6 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
         starts[names(cessation_start)] <- cessation_start
       }
     }
-    # 0.2.0's get_map(): cessation parameters estimated, the others fixed.
-    estimated <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")
     rows <- list(keep)
     missing <- character()
     derived <- character()
@@ -462,19 +472,10 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
       # New rows get the default preset's priors; kept rows keep theirs,
       # including a prior the user removed (#246 review S2).
       rows[[length(rows) + 1L]] <- .opal_form_priors(cfg, .opal_parameter_rows(
-        quantity, parameter, x, dt, version = version, estimate = parameter %in% estimated,
+        quantity, parameter, x, dt, version = version, estimate = parameter %in% entry$estimate,
         origin = "user"))
     }
-    if (reset && length(c(derived, kept))) {
-      .opal_inform("verb_form_reset", sprintf(
-        "%s(): %s version '%s' already has form \"%s\"; %s%s.", verb, quantity, version, form,
-        if (length(derived)) sprintf("its rows of %s are reset to their defaults",
-                                     .opal_enumerate(derived, quote = TRUE)) else
-          "no row has a default to reset",
-        if (length(kept)) sprintf("; %s, without a default, %s kept",
-                                  .opal_enumerate(kept, quote = TRUE),
-                                  if (length(kept) == 1L) "is" else "are") else ""))
-    }
+    if (reset && length(c(derived, kept))) reset_some(derived, kept)
     if (length(missing)) needs(missing)
     out <- do.call(rbind, rows)
     row.names(out) <- NULL
@@ -488,6 +489,23 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   old
 }
 
+# The rows of a form without named slots: its options' default rows (fixed), then
+# one row per element of each parameter. NULL when the number of elements is not
+# known: a setting is missing, or the option that sets it has no default.
+.opal_form_element_rows <- function(cfg, quantity, version, entry, dt) {
+  rows <- function(parameter, init, estimate = FALSE) .opal_parameter_rows(
+    quantity, parameter, init, dt, version = version, index = seq_along(init),
+    estimate = estimate, origin = "user")
+  by_option <- entry$count %in% names(entry$options)
+  n <- if (by_option) length(entry$options[[entry$count]]) else
+    .opal_form_count(cfg, quantity, version)
+  if (is.null(n) || n == 0L) return(NULL)
+  options <- Filter(length, entry$options)
+  do.call(rbind, c(
+    unname(Map(rows, names(options), options)),
+    lapply(entry$parameters, function(p) rows(p, rep(entry$init, n), p %in% entry$estimate))))
+}
+
 # Under the default preset, the rows a form writes get the default priors
 # (#246, gap U5; .opal_default_priors()); rows that have a prior keep it.
 .opal_form_priors <- function(cfg, rows) {
@@ -499,8 +517,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
 # (NA when a row or n_age is missing).
 .opal_form_reference_lengths <- function(rows, n_age, dt) {
   values <- stats::setNames(as.list(rows$init), rows$parameter)
-  need <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50",
-            "growth_ref_age_1", "growth_ref_age_2")
+  need <- .opal_form_required("growth", "cessation")
   if (is.null(n_age) || !all(need %in% names(values))) return(c(NA_real_, NA_real_))
   curve <- tryCatch(.opal_growth_curve(values, "cessation", n_age, dt),
                     error = function(e) NULL)

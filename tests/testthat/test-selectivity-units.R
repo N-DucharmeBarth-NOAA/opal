@@ -2,12 +2,14 @@
 # of R/opal-selectivity-units.R against the engine's curves and by round trip.
 
 sel_test_grids <- function() {
-  list(io_yft_5cm = list(x = io_yft_data$len_mid, k = 1, forms = names(.opal_selectivity_slots)),
-       uniform_2cm = list(x = seq(31, 149, by = 2), k = 1, forms = names(.opal_selectivity_slots)),
+  forms <- Filter(function(f) !is.null(.opal_form_slots("selectivity_length", f)),
+                  .opal_form_names("selectivity_length"))
+  list(io_yft_5cm = list(x = io_yft_data$len_mid, k = 1, forms = forms),
+       uniform_2cm = list(x = seq(31, 149, by = 2), k = 1, forms = forms),
        nonuniform = list(x = c(10, 14, 19, 25, 32, 40, 50, 62, 77, 95, 118, 150, 190), k = 1,
                          forms = c("logistic", "double_richards")),
-       age_dt_025 = list(x = 1:40, k = 0.25, forms = names(.opal_selectivity_slots)),
-       age_dt_05 = list(x = 1:20, k = 0.5, forms = names(.opal_selectivity_slots)))
+       age_dt_025 = list(x = 1:40, k = 0.25, forms = forms),
+       age_dt_05 = list(x = 1:20, k = 0.5, forms = forms))
 }
 
 sel_test_values <- function(form, xn) {
@@ -32,7 +34,7 @@ test_that("every slot of every form round-trips natural -> engine -> natural on 
     xn <- g$x * g$k
     grid <- .opal_sel_grid_of(xn)
     for (form in g$forms) {
-      kind <- .opal_sel_slot_kinds(form)
+      kind <- .opal_form_slots("selectivity_length", form)$kind
       for (nat in sel_test_values(form, xn)) {
         eng <- .opal_sel_to_engine(nat, kind, grid$mu, grid$s)
         back <- .opal_sel_to_natural(eng, kind, grid$mu, grid$s)
@@ -49,17 +51,17 @@ test_that("the natural slots reproduce the engine's curves", {
   grid <- .opal_sel_grid_of(x)
   # logistic: 50% at l50, 95% at l50 + l95_minus_l50
   nat <- c(x[12], 4 * 5, 0, 0, 0, 0)
-  eng <- .opal_sel_to_engine(nat, .opal_sel_slot_kinds("logistic"), grid$mu, grid$s)
+  eng <- .opal_sel_to_engine(nat, .opal_form_slots("selectivity_length", "logistic")$kind, grid$mu, grid$s)
   sel <- sel_logistic(x, eng)
   expect_equal(sel[12], 0.5, tolerance = 1e-12)
   expect_equal(sel[16], 0.95, tolerance = 1e-12)
   # double normal: the peak is the maximum on the grid
   nat <- c(x[15], 0.3, 20, 25, 1e-6, 1e-6)
-  eng <- .opal_sel_to_engine(nat, .opal_sel_slot_kinds("double_normal"), grid$mu, grid$s)
+  eng <- .opal_sel_to_engine(nat, .opal_form_slots("selectivity_length", "double_normal")$kind, grid$mu, grid$s)
   expect_identical(which.max(sel_double_normal(x, eng)), 15L)
   # double Richards: double_richards_natural() recovers the natural values
   nat <- c(x[10], 15, 1.7, 30, 15, 0.4)
-  eng <- .opal_sel_to_engine(nat, .opal_sel_slot_kinds("double_richards"), grid$mu, grid$s)
+  eng <- .opal_sel_to_engine(nat, .opal_form_slots("selectivity_length", "double_richards")$kind, grid$mu, grid$s)
   h <- double_richards_natural(x, eng)
   expect_equal(unname(h[1:6]), c(nat[1], nat[2], nat[3], nat[1] + nat[4], nat[5], nat[6]),
                tolerance = 1e-12)
@@ -394,7 +396,7 @@ test_that("the age-selectivity data-derived starts use the engine ages (N3)", {
   moved <- .opal_selectivity_start(later, "selectivity_age", "fishing_ll_1", "logistic")
   g0 <- .opal_sel_grid(cfg, "selectivity_age")
   g1 <- .opal_sel_grid(later, "selectivity_age")
-  kind <- .opal_sel_slot_kinds("logistic")
+  kind <- .opal_form_slots("selectivity_length", "logistic")$kind
   l50_0 <- .opal_sel_to_natural(base$init, kind, g0$mu, g0$s)[1]
   l50_1 <- .opal_sel_to_natural(moved$init, kind, g1$mu, g1$s)[1]
   expect_equal(l50_1 - l50_0, 0.5, tolerance = 1e-8)

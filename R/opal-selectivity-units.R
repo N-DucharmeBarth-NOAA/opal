@@ -2,10 +2,10 @@
 #
 # dev/CONFIG-SPEC.md section 5.12a. The selectivity rows of the parameters
 # table hold the natural value of each slot (a length in `length_units`, an
-# age in years, a width, a shape, a probability); the engine keeps its six
+# age in years, a width, a shape, a probability); the engine keeps its
 # real-line slots (`par_sel`). This file is the only place with the
 # conversion between them. Slot names and kinds live in the form registry
-# (`.opal_selectivity_slots`, R/opal-forms.R); a *kind* fixes the row
+# (`.opal_form_slots()`, R/opal-forms.R); a *kind* fixes the row
 # transform, the prior family, the conversion and the slope of the
 # conversion (which turns a prior's spread into the engine slot's).
 
@@ -24,13 +24,6 @@
 # The range of engine slots a natural unit can express (log rows exp() stays
 # finite, logit rows expit() stays below 1).
 .opal_sel_range <- c(log = 30, logit = 15, floor = -700)
-
-# Kinds of the slots of a form, in slot order (NULL for a form without
-# named slots).
-.opal_sel_slot_kinds <- function(form) {
-  s <- .opal_selectivity_slots[[form]]
-  if (is.null(s)) NULL else s$kind
-}
 
 # Natural values to engine slots, elementwise: `kind`, `mu` and `s` are
 # recycled. With `bound`, a value outside the natural range of a log or
@@ -160,15 +153,15 @@
   kind <- slot <- rep(NA_character_, n)
   mu <- s <- rep(NA_real_, n)
   idx <- as.integer(rows$index)
-  for (f in unique(form[!is.na(form)])) {
-    tab <- .opal_selectivity_slots[[f]]
-    if (is.null(tab)) next
-    i <- which(form == f)
-    j <- ifelse(idx[i] >= 1L & idx[i] <= nrow(tab), idx[i], NA_integer_)
-    kind[i] <- tab$kind[j]
-    slot[i] <- tab$slot[j]
-  }
   for (q in unique(rows$quantity)) {
+    for (f in unique(form[rows$quantity == q & !is.na(form)])) {
+      tab <- .opal_form_slots(q, f)
+      if (is.null(tab)) next
+      i <- which(rows$quantity == q & form == f)
+      j <- ifelse(idx[i] >= 1L & idx[i] <= nrow(tab), idx[i], NA_integer_)
+      kind[i] <- tab$kind[j]
+      slot[i] <- tab$slot[j]
+    }
     g <- grids[[q]]
     if (is.null(g)) next
     i <- rows$quantity == q
@@ -277,9 +270,11 @@
 }
 
 # The width findings of a version (CONFIG-SPEC 9.4 setup_selectivity_implausible_width),
-# shared by opal_setup() and opal_estimates(): `named` the six natural values by
-# slot name, `estimated` a named logical, `grid` the version's grid. Returns a list
-# of list(slot, value, text, shape); only estimated slots are reported.
+# shared by opal_setup() and opal_estimates(), which reports them without the form's
+# other checks: hence `width_checks` in the form registry, apart from `check`.
+# `named`: the natural values by slot name, `estimated` a named logical, `grid`
+# the version's grid. Returns a list of list(slot, value, text, shape);
+# only estimated slots are reported.
 .opal_sel_width_findings <- function(form, named, estimated, grid, quantity) {
   out <- list()
   shown <- function(x) format(signif(x, 6))
@@ -291,8 +286,10 @@
                                        shape = shape)
     }
   }
-  upper95 <- function(l50, width) {
-    x <- named[[l50]] + named[[width]]
+  # The 95% point: the version's location (its one "loc" slot) plus this width.
+  upper95 <- function(width) {
+    slots <- .opal_form_slots(quantity, form)
+    x <- named[[slots$slot[slots$kind == "loc"]]] + named[[width]]
     if (x > grid$xmax) {
       add(width, sprintf("%s of %s %s lies above the largest grid value, %s %s", a95, shown(x),
                          unit, shown(grid$xmax), unit), "never95")
@@ -303,17 +300,10 @@
       add(slot, sprintf("the width exceeds the grid span, %s %s", shown(grid$span), unit), shape)
     }
   }
-  switch(form,
-         logistic = upper95("l50", "l95_minus_l50"),
-         double_normal = {
-           too_wide("ascending_width", "flat")
-           too_wide("descending_width", "flat")
-         },
-         double_richards = {
-           upper95("ascending_l50", "ascending_l95_minus_l50")
-           too_wide("descending_l05_minus_l50", "flat")
-           too_wide("descending_offset", "rising")
-         })
+  checks <- .opal_form(quantity, form)$width_checks
+  for (slot in names(checks)) {
+    if (checks[[slot]] == "never95") upper95(slot) else too_wide(slot, checks[[slot]])
+  }
   out
 }
 
@@ -327,9 +317,59 @@
                  rising = "the curve is still rising over the grid"))
 }
 
-# The version-level checks of the selectivity rows: no grid, a double
-# normal on an unequal grid, a double normal peak or plateau near the grid
-# edge, a location outside the grid, a width the grid cannot inform.
+# The `check` functions of the forms (form registry): `value` the natural values
+# by slot name.
+.opal_check_logistic <- function(version, value, grid, issue) {
+  .opal_sel_outside(version, value, "l50", grid, "the curve is monotone over the grid")
+}
+
+.opal_check_double_richards <- function(version, value, grid, issue) {
+  .opal_sel_outside(version, value, "ascending_l50", grid,
+                    "the curve has one limb over the grid")
+}
+
+# Also a peak that leaves no room for a plateau, and a peak or plateau end so
+# near the grid edge that its limb is undefined there.
+.opal_check_double_normal <- function(version, value, grid, issue) {
+  .opal_sel_outside(version, value, "peak", grid, "the curve has one limb over the grid")
+  shown <- function(x) format(signif(x, 6))
+  unit <- grid$unit
+  peak <- value[["peak"]]
+  peak2 <- .opal_sel_peak2(value, grid)
+  limit <- 0.99 * grid$xmax - grid$bw
+  if (peak >= limit) {
+    .opal_inform("setup_selectivity_plateau", sprintf(
+      "peak of '%s' is %s %s, at or above %s %s: plateau_fraction has no plateau meaning there; peak2 is %s %s.",
+      version, shown(peak), unit, shown(limit), unit, shown(peak2), unit))
+  }
+  edge <- function(slot, near) {
+    issue("setup_selectivity_value", sprintf(
+      "Selectivity '%s' of '%s' is %s %s, within 1e-6 of its limb's width of the grid edge; move the peak off the grid edge or narrow the limb.",
+      slot, version, shown(near), unit))
+  }
+  if (abs(peak - grid$xmin) < 1e-6 * value[["ascending_width"]]) edge("peak", peak)
+  if (abs(peak2 - grid$xmax) < 1e-6 * value[["descending_width"]]) edge("peak2", peak2)
+}
+
+# The length (age) at which the double normal's plateau ends (CONFIG-SPEC 5.12a).
+.opal_sel_peak2 <- function(value, grid) {
+  room <- 0.99 * grid$xmax - value[["peak"]] - grid$bw
+  value[["peak"]] + grid$bw + value[["plateau_fraction"]] * room
+}
+
+# A location outside the grid.
+.opal_sel_outside <- function(version, value, slot, grid, what) {
+  x <- value[[slot]]
+  if (x >= grid$xmin && x <= grid$xmax) return(invisible(NULL))
+  shown <- function(x) format(signif(x, 6))
+  .opal_inform("setup_selectivity_outside_grid", sprintf(
+    "%s of '%s' is %s %s, outside the range of the model grid's bin midpoints (%s-%s %s); %s.",
+    slot, version, shown(x), grid$unit, shown(grid$xmin), shown(grid$xmax), grid$unit, what))
+}
+
+# The version-level checks of the selectivity rows: no grid, a grid that is not
+# equally spaced under a form that needs it, the form's own `check`, a width the
+# grid cannot inform.
 .opal_setup_check_selectivity <- function(cfg, issue) {
   p <- cfg$parameters
   v <- cfg$versions
@@ -369,7 +409,7 @@
     q <- keys$quantity[k]
     version <- keys$version[k]
     form <- v$form[v$quantity == q & v$version == version][1]
-    tab <- .opal_selectivity_slots[[form]]
+    tab <- .opal_form_slots(q, form)
     if (is.null(tab)) next
     r <- rows[rows$quantity == q & rows$version == version, , drop = FALSE]
     grid <- grids[[q]]
@@ -377,59 +417,27 @@
       no_grid[[q]] <- c(no_grid[[q]], version)
       next
     }
-    ord <- match(seq_len(6L), r$index)
+    ord <- match(seq_len(nrow(tab)), r$index)
     if (anyNA(ord)) next
     init <- r$init[ord]
     estimated <- r$estimate[ord]
     if (anyNA(init) || !all(is.finite(init))) next
-    unit <- grid$unit
     named <- stats::setNames(init, tab$slot)
-    shown <- function(x) format(signif(x, 6))
     # Values without a slot are the parameter-value check's.
     kinds <- tab$kind
     invalid <- (kinds %in% c("width", "dnwidth", "shape") & init <= 0) |
       (kinds == "prob" & (init <= 0 | init >= 1))
     if (any(invalid)) next
-    if (form == "double_normal" && !grid$equal) {
+    if (.opal_form(q, form)$equal_grid && !grid$equal) {
+      shown <- function(x) format(signif(x, 6))
       issue("setup_selectivity_grid", sprintf(
-        "Selectivity version '%s' (double normal) needs equally spaced %s; the grid has widths %s-%s %s. Use a logistic or double Richards form, or an equally spaced grid.",
-        version, if (q == "selectivity_age") "ages" else "length bins", shown(grid$wmin),
-        shown(grid$wmax), unit))
+        "Selectivity version '%s' (%s) needs equally spaced %s; the grid has widths %s-%s %s. Use a logistic or double Richards form, or an equally spaced grid.",
+        version, gsub("_", " ", form), if (q == "selectivity_age") "ages" else "length bins",
+        shown(grid$wmin), shown(grid$wmax), grid$unit))
       next
     }
-    outside <- function(slot, what) {
-      x <- named[[slot]]
-      if (x < grid$xmin || x > grid$xmax) {
-        .opal_inform("setup_selectivity_outside_grid", sprintf(
-          "%s of '%s' is %s %s, outside the range of the model grid's bin midpoints (%s-%s %s); %s.",
-          slot, version, shown(x), unit, shown(grid$xmin), shown(grid$xmax), unit, what))
-      }
-    }
-    if (form == "logistic") {
-      outside("l50", "the curve is monotone over the grid")
-    } else if (form == "double_normal") {
-      outside("peak", "the curve has one limb over the grid")
-      peak <- named[["peak"]]
-      aw <- named[["ascending_width"]]
-      dw <- named[["descending_width"]]
-      limit <- 0.99 * grid$xmax - grid$bw
-      room <- 0.99 * grid$xmax - peak - grid$bw
-      peak2 <- peak + grid$bw + named[["plateau_fraction"]] * room
-      if (peak >= limit) {
-        .opal_inform("setup_selectivity_plateau", sprintf(
-          "peak of '%s' is %s %s, at or above %s %s: plateau_fraction has no plateau meaning there; peak2 is %s %s.",
-          version, shown(peak), unit, shown(limit), unit, shown(peak2), unit))
-      }
-      edge <- function(slot, near) {
-        issue("setup_selectivity_value", sprintf(
-          "Selectivity '%s' of '%s' is %s %s, within 1e-6 of its limb's width of the grid edge; move the peak off the grid edge or narrow the limb.",
-          slot, version, shown(near), unit))
-      }
-      if (abs(peak - grid$xmin) < 1e-6 * aw) edge("peak", peak)
-      if (abs(peak2 - grid$xmax) < 1e-6 * dw) edge("peak2", peak2)
-    } else if (form == "double_richards") {
-      outside("ascending_l50", "the curve has one limb over the grid")
-    }
+    check <- .opal_form_function(q, form, "check")
+    if (!is.null(check)) check(version, named, grid, issue)
     for (finding in .opal_sel_width_findings(form, named, stats::setNames(estimated, tab$slot),
                                              grid, q)) {
       .opal_inform("setup_selectivity_implausible_width",
@@ -464,15 +472,15 @@
     q <- keys$quantity[k]
     version <- keys$version[k]
     form <- v$form[v$quantity == q & v$version == version][1]
-    tab <- .opal_selectivity_slots[[form]]
+    tab <- .opal_form_slots(q, form)
     if (is.null(tab)) return(NULL)
     r <- rows[rows$quantity == q & rows$version == version, , drop = FALSE]
-    r <- r[match(seq_len(6L), r$index), , drop = FALSE]
+    r <- r[match(seq_len(nrow(tab)), r$index), , drop = FALSE]
     grid <- grids[[q]]
     unit <- if (is.null(grid)) "" else grid$unit
     names <- if (q == "selectivity_age") tab$age else tab$slot
     fmt <- function(x) format(signif(x, 4))
-    parts <- vapply(seq_len(6L), function(j) {
+    parts <- vapply(seq_len(nrow(tab)), function(j) {
       if (tab$kind[j] == "unused" || is.na(r$init[j])) return(NA_character_)
       u <- if (.opal_sel_kinds[[tab$kind[j]]]$unit) paste0(" ", unit) else ""
       prior <- switch(
@@ -488,19 +496,9 @@
               prior)
     }, character(1))
     value <- stats::setNames(r$init, tab$slot)
-    derived <- if (is.null(grid) || anyNA(value[tab$kind != "unused"])) "" else switch(
-      form,
-      logistic = sprintf("%s %s %s", if (q == "selectivity_age") "A95" else "L95",
-                         fmt(value[["l50"]] + value[["l95_minus_l50"]]), unit),
-      double_normal = {
-        room <- 0.99 * grid$xmax - value[["peak"]] - grid$bw
-        sprintf("peak2 %s %s", fmt(value[["peak"]] + grid$bw + value[["plateau_fraction"]] * room),
-                unit)
-      },
-      double_richards = sprintf("%s of the descending limb %s %s",
-                                if (q == "selectivity_age") "A50" else "L50",
-                                fmt(value[["ascending_l50"]] + value[["descending_offset"]]),
-                                unit))
+    derive <- .opal_form_function(q, form, "derived")
+    derived <- if (is.null(derive) || is.null(grid) || anyNA(value[tab$kind != "unused"])) "" else
+      derive(value, grid, q)
     fleets <- unique(vm$target[vm$quantity == q & vm$version == version])
     data.frame(version = version, quantity = q, form = form,
                fleets = paste(fleets[!is.na(fleets)], collapse = ", "),
@@ -513,4 +511,20 @@
                                                   slots = character(), derived = character()), 0L)
   row.names(out) <- NULL
   out
+}
+
+# The `derived` functions of the forms (form registry): what summary() shows after
+# the slots.
+.opal_derived_logistic <- function(value, grid, quantity) {
+  sprintf("%s %s %s", if (quantity == "selectivity_age") "A95" else "L95",
+          format(signif(value[["l50"]] + value[["l95_minus_l50"]], 4)), grid$unit)
+}
+
+.opal_derived_double_normal <- function(value, grid, quantity) {
+  sprintf("peak2 %s %s", format(signif(.opal_sel_peak2(value, grid), 4)), grid$unit)
+}
+
+.opal_derived_double_richards <- function(value, grid, quantity) {
+  sprintf("%s of the descending limb %s %s", if (quantity == "selectivity_age") "A50" else "L50",
+          format(signif(value[["ascending_l50"]] + value[["descending_offset"]], 4)), grid$unit)
 }

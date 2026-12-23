@@ -399,7 +399,7 @@ test_that("form() writes the form and its default rows", {
   # Natural units: the engine's bounds (-7 to 7; -10 on start and end) and
   # starts (-9) as natural values of the slots.
   grid <- .opal_sel_grid(cfg, "selectivity_length")
-  kinds <- .opal_sel_slot_kinds("double_normal")
+  kinds <- .opal_form_slots("selectivity_length", "double_normal")$kind
   expect_equal(p$lower, .opal_sel_to_natural(c(-7, -7, -7, -7, -10, -10), kinds, grid$mu, grid$s))
   expect_equal(p$upper, .opal_sel_to_natural(rep(7, 6), kinds, grid$mu, grid$s))
   expect_equal(sel_engine(out, p)[5:6], c(-9, -9))
@@ -975,7 +975,7 @@ test_that("form() double normal starts lie inside their bounds", {
                         out$parameters$version == "ll", ]
   expect_true(all(p$init >= p$lower & p$init <= p$upper))
   grid <- .opal_sel_grid(out, "selectivity_length")
-  kinds <- .opal_sel_slot_kinds("double_normal")
+  kinds <- .opal_form_slots("selectivity_length", "double_normal")$kind
   expect_equal(p$lower, .opal_sel_to_natural(c(-7, -7, -7, -7, -10, -10), kinds, grid$mu, grid$s))
   expect_equal(p$upper, .opal_sel_to_natural(rep(7, 6), kinds, grid$mu, grid$s))
 })
@@ -1111,7 +1111,7 @@ test_that("parameter_values() and priors() take slot names in natural units", {
   rows <- function(x, slot) {
     p <- x$parameters
     p[p$parameter == "selectivity" & p$version == "ll" &
-        p$index == match(slot, .opal_selectivity_slots$double_normal$slot), ]
+        p$index == match(slot, .opal_form_slots("selectivity_length", "double_normal")$slot), ]
   }
   out <- parameter_values(cfg, "selectivity", version = "ll", slot = "peak", init = 65,
                           lower = 40, upper = 90)

@@ -88,7 +88,6 @@ is agreed), and are corrected by the pull requests that implement the rules:
 | 5.2, 5.12a | `config_format` is 2; stage 4 migrates | R40, R41 *(proposed, #302)* |
 | 3.4 | columns of `compositions` | R54: `constant_added` *(proposed, #363)* |
 | 5.3, 5.4, 5.13 | catch timing written by `opal_config()` stays when the catch method changes; `origin` is informational (for these rows setup reads it) | R12 *(proposed, #298)* |
-| 5.7 | deviations "one per settlement step" | R34 |
 | 5.9 | `share` "only for elements within one version" (corrected with this document) | R16 |
 | 5.9 | the default catchability prior is lognormal with SD 1.5 | R38 |
 | 5.10 | `distribution`, `n_cap`, `add_to_comp` and `tails` take one value per component | section 1 *(proposed, #300)* |
@@ -852,8 +851,12 @@ The rules one by one:
   `opal_bias_adjust()` gives a new one. Given a plain parameter list it leaves
   those rows alone and says so. In 0.2.x it copies the estimates only
   *(proposed, #373)*.
-* In the first row of the table b is `diag(M M')`, under both presets; it does
-  not apply to fixed deviations *(proposed, #361)*.
+* In the first row of the table 1 stands for `diag(M M')` under the default
+  preset. Under the legacy preset, whose density counts a deviation shared by m
+  steps m times, its SD is `sigma_r / sqrt(m)` and b is 1/m, as the warning of
+  0.2.4 says (#359); in general `diag(M C^-1 M')`, with C the diagonal matrix
+  of the number of steps that use each column. It does not apply to fixed
+  deviations *(proposed, #361)*.
 * `opal_mcmc()` samples the deviations, so its build uses the first row
   whatever mode the fit had *(proposed, #361)*.
 * Initial-age deviations follow the same rules with `initial_bias_adjustment`.
@@ -888,9 +891,12 @@ unless its deviation is fixed or tied. A deviation fixed in the `parameters`
 table has a zero row in M and its value in `r0`, and tied ones share a column,
 as under the default preset, so that `simulate()` neither redraws nor
 separates them. What differs is the density: the terms 0.2.0 counts for fixed
-values, and the further copies for tied ones, are added after the density of
-z, from `rdev`, so the penalty still runs over every step. Initial-age
-deviations are treated in the same way. In penalised fits a fixed deviation
+values are added after the density of z, from `rdev`, and a value shared by m
+steps gets its m terms as one density with SD `sigma_r / sqrt(m)` plus the
+remainder, which depends on `sigma_r` only. The objective is that of 0.2.0,
+the penalty still runs over every step, and `simulate()` draws with the SD
+that the objective implies (it would use `sigma_r` if the further copies were
+added after the density). Initial-age deviations are treated in the same way. In penalised fits a fixed deviation
 keeps its ramp value; in fits with random effects or MCMC it follows the last
 two rows of the table in R35. Penalised legacy fits are then unchanged; legacy
 fits with random effects and MCMC of legacy models change through b (R35), by
@@ -1178,7 +1184,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Prior of a shared value | counted once (R57) | once per element: no change | #300 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
-| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #300 |
+| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
 | Infeasible-catch penalty | reads `hmax` (R29) | reads `sum(u)`: no change | #351 |
@@ -1211,7 +1217,7 @@ issue number, with later issues at the end.
 3. #300 with #352 and #364.
 4. #301, with the part of #312 that it needs: `opal_check()`,
    `opal_diagnose()` and `opal_profile()`.
-5. #361 with #373, then #362 and #281; the MCMC test of #351.
+5. #361 with #373 and #377, then #362 and #281; the MCMC test of #351.
 6. #302, #304, #308; #303 and #311.
 7. #310, then the rest of #312, and #363.
 8. #309, last (R49). The reference fits on the 0.2.0 engine (#340) are made
@@ -1243,7 +1249,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #312 downstream | Each function equals its 0.2.1 result except for the changes stated under R49; `opal_osa()` uses every cell, and whole counts except for the Dirichlet (R7, R56); one survivorship function; after `opal_osa()` on fractional data the fit's objective is unchanged (R7, builds keyed by data) |
 | #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset; R53; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e200 and at sharpness 20; at sharpness 1000 the factor is exactly 1 at an `hmax` of 0 and 1e-13; tape as in R28; the MCMC test for the penalty and the sharpness |
 | #352 `add_to_comp` | Both sides (R32, R54), predictions only for the Dirichlet-multinomial under the default preset: default preset independent of `count_units`; legacy unchanged; p sums to 1 |
-| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 (R36) |
+| #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); under the legacy preset a deviation shared by m steps has b = 1/m when integrated or sampled, simulated draws of it have SD `sigma_r / sqrt(m)`, and mean recruitment is unbiased (R35, R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 for its unshared deviations (R36) |
 | #281 phased random effects | With a penalised first phase and a Laplace last phase, the first uses the `recruitment_bias_adjustment` rows and leaves out priors of elements that are not free yet (under `prior_mapped_only`), the last uses b = 1 and starts from the first's deviations (R9, R35) |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
 | #363 `opal_simulate()` | *(proposed)* `opal_simulate(fit, n = 1, seed = NULL, what = c("observations", "process"))` returns a list of n `opal_data` objects with the keys of the fit's data; put in its configuration as `cfg$data` they are refitted with nothing else derived again. `opal_simulate()` equals `simulate()` on the fitted object by record, for the same seed (R7); an object fitted to fractional Dirichlet-multinomial data simulates whole fish with the rounded n (R56); data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits; for the Dirichlet, theta is recovered with pooled tails and with a = 1e-3, where n x theta x p is 0.01 or more in every bin, and the message comes when it is not (R54); a prior on random deviations is refused by setup, or stops the simulation of a legacy model, with a message that says why (section 6); weights other than 1 follow the rule chosen in section 13.2, tested by the SD of the refitted estimates |
@@ -1329,6 +1335,7 @@ Proposed, by the issue that settles each:
 | With a settlement delay d, what do the first d settlements read? Their spawning events lie before the first step, and `recruitment_deviation` has no row for them. Proposed: the spawning output of the initial state, deviation 0 and b = 0. Deviations whose recruits settle after the last step have no data and are fixed at 0. In stage 1b the delay is 0 | stage 7 |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
+| Does a penalised fit weight `log(sigma_r)` by the sum of b, as Stock Synthesis does, instead of by the number of deviations? With the full number an estimated `sigma_r` comes out too low. Proposed; to be checked on a full model first | #377, with #361 and before #302 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |
 | Are the tails of length at age accumulated under the default preset? | #304 (section 11) |

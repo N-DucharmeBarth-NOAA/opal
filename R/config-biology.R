@@ -150,9 +150,11 @@ biology <- function(natural_mortality, growth, growth_cv, maturity, length_weigh
     }
     as.numeric(x)
   }
-  growth_form <- .opal_biology_option(growth_form, "growth_form", .opal_quantities$growth$forms)
-  growth_variability <- .opal_biology_option(growth_variability, "growth_variability",
-                                             .opal_quantities$growth_variability$forms)
+  growth_form <- .opal_biology_option(growth_form, "growth_form",
+                                      .opal_form_names("growth", reserved = FALSE))
+  growth_variability <- .opal_biology_option(
+    growth_variability, "growth_variability",
+    .opal_form_names("growth_variability", reserved = FALSE))
   growth <- .opal_biology_growth(growth, growth_form, problem)
   if (!is.numeric(growth_cv) || !length(growth_cv) %in% 1:2 || any(!is.finite(growth_cv)) ||
       any(growth_cv <= 0)) {
@@ -570,6 +572,8 @@ print.opal_biology <- function(x, ...) {
 # ages are 1, ..., n_age whatever the setting min_age (R/model.R). The curve
 # is indexed by engine age; passing min_age here would part it from the
 # engine (#246 review N3, not applied).
+# The switch names the forms because it calls the 0.2.0 engine's get_growth():
+# #299 replaces it by the `engine` functions of the form registry.
 .opal_growth_curve <- function(values, form, n_age, dt) {
   e <- function(parameter) .opal_parameter_to_engine(values[[parameter]], parameter, dt)
   A1 <- e("growth_ref_age_1")

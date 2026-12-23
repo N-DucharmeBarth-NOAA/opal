@@ -54,6 +54,8 @@ opal_globals <- function() {
     .validate_sel_basis = .validate_sel_basis,
     .opal_option_names = .opal_option_names,
     .opal_option_codes = .opal_option_codes,
+    .opal_form_codes = .opal_form_codes,
+    .opal_forms = .opal_forms,
     .opal_enumerate = .opal_enumerate,
     .opal_warn = .opal_warn,
     .opal_abort = .opal_abort,

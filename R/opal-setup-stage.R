@@ -179,8 +179,9 @@
                                          stage = entry$stage, title = entry$title)))
   }
   pt <- cfg$parameters
-  for (p in intersect(unique(pt$parameter), names(.opal_reserved_parameters))) {
-    r <- .opal_reserved_parameters[[p]]
+  for (p in unique(pt$parameter)) {
+    r <- .opal_setup_parameter_spec(p)
+    if (!isTRUE(r$reserved)) next
     seen[[r$id]] <- c(seen[[r$id]], list(list(what = sprintf("the parameter '%s'", p),
                                               stage = r$stage, title = r$title)))
   }
@@ -204,8 +205,8 @@
   # `<quantity>_deviation_sd`), with or without the version's `deviation`
   # set (C1): the 0.2.0 engine has no field for them.
   pt <- cfg$parameters
-  dev_rows <- pt$parameter %in% c(paste0(.opal_versioned_quantities, "_deviation"),
-                                  paste0(.opal_versioned_quantities, "_deviation_sd"))
+  dev_names <- paste0(.opal_form_quantities(reserved = FALSE), "_deviation")
+  dev_rows <- pt$parameter %in% c(dev_names, paste0(dev_names, "_sd"))
   if (any(dev_rows) && !nrow(dev)) {
     .opal_stage_issue(issue, "stage_deviations", sprintf(
       "Deviation rows (%s)", .opal_enumerate(unique(pt$parameter[dev_rows]), quote = TRUE)),

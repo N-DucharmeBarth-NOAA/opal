@@ -342,16 +342,11 @@ print.opal_setup <- function(x, ...) {
        group = unique(c(.opal_default_group, cfg$partition_groups$group)))
 }
 
-# The registry entry of a parameter name: the parameter registry, or the
-# reserved names of the form registry.
+# The specification of a parameter name: the parameter registry's, the form
+# registry's, or a reserved parameter's; NULL for an unknown one.
 .opal_setup_parameter_spec <- function(parameter) {
-  spec <- .opal_parameter_spec_row(parameter)
-  if (!is.null(spec)) return(spec)
-  r <- .opal_reserved_parameters[[parameter]]
-  if (is.null(r)) return(NULL)
-  list(parameter = parameter, quantity = r$quantity, engine = NA_character_,
-       source = "parameter", transform = r$transform, scale = "none",
-       engine_lower = -Inf, engine_upper = Inf, reserved = TRUE)
+  .opal_parameter_spec_row(parameter) %||% .opal_form_parameter(parameter) %||%
+    .opal_reserved_parameters[[parameter]]
 }
 
 .opal_setup_row_label <- function(pt, i, slot = NA_character_) {
@@ -379,6 +374,7 @@ print.opal_setup <- function(x, ...) {
     }
   }
   versions <- paste(cfg$versions$quantity, cfg$versions$version, sep = "\r")
+  versioned_quantities <- .opal_form_quantities()
   for (i in seq_len(nrow(pt))) {
     spec <- .opal_setup_parameter_spec(pt$parameter[i])
     if (is.null(spec)) {
@@ -396,7 +392,7 @@ print.opal_setup <- function(x, ...) {
       next
     }
     q <- pt$quantity[i]
-    versioned <- q %in% c(.opal_versioned_quantities, .opal_reserved_quantities)
+    versioned <- q %in% versioned_quantities
     if (versioned) {
       if (is.na(pt$version[i]) || !(paste(q, pt$version[i], sep = "\r") %in% versions)) {
         once("setup_reference", sprintf(
@@ -583,18 +579,13 @@ print.opal_setup <- function(x, ...) {
     }
   }
   # Single values: one row, element 1 (R4); the adapter reads element 1 only.
-  scalar <- c("B0", "steepness", "sigma_r", "index_creep", "index_extra_sd",
-              "index_hyperstability", "length_comp_theta", "weight_comp_theta", "initial_f",
-              "growth_L1", "growth_L2", "growth_L0", "growth_k", "growth_rmax",
-              "growth_k_cessation", "growth_t50", "growth_age_offset", "growth_ref_age_1",
-              "growth_ref_age_2", "growth_richards_b", "growth_cv_1", "growth_cv_2",
-              "growth_sd_1", "growth_sd_2", "length_weight_a", "length_weight_b")
-  for (rows in groups(pt$parameter %in% scalar)) {
+  single <- .opal_parameter_spec$parameter[.opal_parameter_spec$single]
+  for (rows in groups(pt$parameter %in% single)) {
     check(rows, 1L, "a single value", complete = FALSE, one = "value")
   }
   # Deviations of a versioned quantity, per step (`<quantity>_deviation`
   # only: initial_deviation is per age class).
-  dev_names <- paste0(.opal_versioned_quantities, "_deviation")
+  dev_names <- paste0(.opal_form_quantities(reserved = FALSE), "_deviation")
   for (rows in groups(pt$parameter %in% dev_names)) {
     check(rows, n_step, "steps", complete = FALSE)
   }
@@ -609,8 +600,8 @@ print.opal_setup <- function(x, ...) {
   # Per length bin.
   for (rows in groups(pt$parameter == "selectivity_at_length")) check(rows, n_len, "length bins")
   # Biology vectors, by basis.
-  vector_q <- c("natural_mortality", "maturity", "fecundity", "weight", "spawning_potential",
-                "sex_ratio")
+  vector_q <- Filter(function(q) "vector" %in% .opal_form_names(q, reserved = FALSE),
+                     .opal_form_quantities())
   for (rows in groups(pt$quantity %in% vector_q & pt$parameter == pt$quantity)) {
     r <- pt[rows[1], , drop = FALSE]
     basis <- v$basis[v$quantity == r$quantity & v$version == r$version][1]
@@ -627,18 +618,47 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
-  # Slots of the form (selectivity's engine slots, catchability).
+  # Elements whose number the form sets (form registry): selectivity's slots,
+  # catchability, and with option rows (spline knots) one per row, the option's
+  # own rows included. No option rows at all: the required-parameters check's.
   # Forms a later stage adds (movement between areas, ...) are counted with
   # that stage: their rows may be keyed by group (C16).
+  # First, of each version: optional rows only another form of its quantity uses
+  # (the K multipliers, with which the 0.2.0 engine stops; it ignores a leftover
+  # growth_richards_b, which 0.2.0 inputs may hold), its option rows (fixed
+  # inputs, R6), and the single values that only the form registry holds.
   grids <- .opal_sel_grids(cfg)
   no_grid <- character()
   for (k in seq_len(nrow(v))) {
     entry <- .opal_form(v$quantity[k], v$form[k])
-    if (is.null(entry) || !is.numeric(entry$slots) || is.na(entry$slots) ||
-        !identical(entry$stage, "1a")) next
-    for (parameter in entry$parameters) {
-      rows <- which(pt$quantity == v$quantity[k] & pt$version == v$version[k] &
-                      pt$parameter == parameter & base)
+    if (is.null(entry) || !identical(entry$stage, "1a")) next
+    mine <- pt$quantity == v$quantity[k] & pt$version %in% v$version[k]
+    others <- setdiff(.opal_form_own_optional(v$quantity[k]), entry$parameters)
+    for (p in intersect(pt$parameter[mine], others)) {
+      issue("setup_parameter_value", sprintf(
+        "Parameter '%s' (version '%s') is not used by %s form \"%s\"; remove its rows, or set a form that uses it with form().",
+        p, v$version[k], v$quantity[k], v$form[k]))
+    }
+    for (p in names(entry$options)) {
+      rows <- which(mine & pt$parameter == p)
+      if (any(pt$estimate[rows] %in% TRUE | pt$random[rows] %in% TRUE)) {
+        issue("setup_parameter_value", sprintf(
+          "Parameter '%s' (version '%s') is a fixed input of form \"%s\" and cannot be estimated; set estimate = FALSE and random = FALSE.",
+          p, v$version[k], v$form[k]))
+      }
+      rows <- rows[base[rows] & !is.na(pt$index[rows])]
+      if (!identical(p, entry$count)) check(rows, length(rows), "option rows")
+    }
+    if (is.null(entry$slots) && is.na(entry$count)) {
+      for (p in setdiff(entry$parameters, .opal_parameter_spec$parameter)) {
+        check(which(mine & pt$parameter == p & base), 1L, "a single value", complete = FALSE)
+      }
+    }
+    n <- .opal_form_count(cfg, v$quantity[k], v$version[k])
+    if (is.null(n) || n == 0L) next
+    for (parameter in c(entry$parameters, intersect(names(entry$options), entry$count))) {
+      rows <- which(mine & pt$parameter == parameter & base)
+      if (!length(rows) && parameter %in% entry$optional) next
       if (!length(rows) && identical(parameter, "selectivity") &&
           v$quantity[k] %in% names(grids) && is.null(grids[[v$quantity[k]]])) {
         # No grid, so form() cannot write the rows either: one message.
@@ -648,22 +668,23 @@ print.opal_setup <- function(x, ...) {
       if (!length(rows)) {
         issue("setup_parameter_value", sprintf(
           "Parameter '%s' (version '%s', form \"%s\") has no rows; form \"%s\" needs %d (form() writes them).",
-          parameter, v$version[k], v$form[k], v$form[k], as.integer(entry$slots)))
+          parameter, v$version[k], v$form[k], v$form[k], as.integer(n)))
       } else {
-        check(rows, entry$slots, sprintf("slots of form \"%s\"", v$form[k]),
+        check(rows, n, sprintf("slots of form \"%s\"", v$form[k]),
               one = sprintf("slot of form \"%s\"", v$form[k]))
       }
     }
   }
   for (q in unique(no_grid)) {
-    versions <- v$version[v$quantity == q & v$form %in% names(.opal_selectivity_slots)]
+    slotted <- vapply(v$form, function(f) !is.null(.opal_form_slots(q, f)), logical(1))
+    versions <- v$version[v$quantity == q & slotted]
     issue("setup_selectivity_no_grid", .opal_sel_no_grid_text(q, versions))
   }
 }
 
 # Every version in use of a form this engine runs has the rows of its
-# required parameters (C3): a form's parameters less its optional ones
-# (form registry). Forms with slots are counted by the row-count check.
+# required parameters (C3; form registry). Forms that set a number of
+# elements are counted by the row-count check.
 .opal_setup_check_required_parameters <- function(cfg, issue) {
   pt <- cfg$parameters
   v <- cfg$versions
@@ -672,8 +693,9 @@ print.opal_setup <- function(x, ...) {
     if (!(paste(v$quantity[k], v$version[k], sep = "\r") %in% used)) next
     entry <- .opal_form(v$quantity[k], v$form[k])
     if (is.null(entry) || !identical(entry$stage, "1a")) next
-    if (is.numeric(entry$slots) && !is.na(entry$slots)) next
-    need <- setdiff(entry$parameters, entry$optional)
+    n <- .opal_form_count(cfg, v$quantity[k], v$version[k])
+    if (!is.null(n) && n > 0L) next
+    need <- .opal_form_required(v$quantity[k], v$form[k])
     have <- unique(pt$parameter[pt$quantity == v$quantity[k] & pt$version %in% v$version[k]])
     missing <- setdiff(need, have)
     for (p in missing) {
@@ -878,8 +900,9 @@ print.opal_setup <- function(x, ...) {
   # Every model needs the length grid, also one without length compositions or
   # selectivity at length (#357). With selectivity at length, its checks report
   # the missing grid (setup_selectivity_no_grid).
-  at_length <- cfg$versions$quantity == "selectivity_length" &
-    cfg$versions$form %in% names(.opal_selectivity_slots)
+  slotted <- Filter(function(f) !is.null(.opal_form_slots("selectivity_length", f)),
+                    .opal_form_names("selectivity_length"))
+  at_length <- cfg$versions$quantity == "selectivity_length" & cfg$versions$form %in% slotted
   if (is.null(.opal_setting(cfg, "length_bin_count")) && !any(at_length)) {
     issue("setup_setting", paste0(
       "Settings 'length_bin_start', 'length_bin_width' and 'length_bin_count' are missing: ",
@@ -1075,7 +1098,11 @@ print.opal_setup <- function(x, ...) {
                    pt$index %in% 1L]
     if (length(x) == 1L) x else NA_real_
   }
-  for (k in which(v$quantity == "growth" & v$form %in% c("von_bertalanffy", "richards"))) {
+  # The curves divide by the difference of the reference ages. Assumed of every
+  # form that requires `growth_k`, which holds for the forms the engine has.
+  with_k <- Filter(function(form) "growth_k" %in% .opal_form_required("growth", form),
+                   .opal_form_names("growth"))
+  for (k in which(v$quantity == "growth" & v$form %in% with_k)) {
     version <- v$version[k]
     a1 <- value(version, "growth_ref_age_1")
     a2 <- value(version, "growth_ref_age_2")
