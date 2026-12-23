@@ -612,8 +612,9 @@ test_that("3.4: creep_step follows time, not the order of the rows", {
   expect_equal(r$creep_step, d$year - ifelse(d$index == "cpue", 2002L, 2001L))
 })
 
-# Each composition record rebuilds its sample: the counts scaled to n, plus
-# add_to_comp on the proportions (as 0.2.0 lays out its observations).
+# Each composition record rebuilds its sample: setup adds the constant a to the
+# proportions p by the default formula, (p + a) / (1 + n_bin * a) (ENGINE-SPEC
+# R54 and R32), and the result is scaled to n. Here n_bin = 4.
 r298_expect_samples <- function(x, n, constant) {
   r <- x$composition_records
   expect_equal(nrow(r), 5L)
@@ -626,7 +627,7 @@ r298_expect_samples <- function(x, n, constant) {
     position <- r$obs_start[k]:r$obs_end[k]
     seen <- c(seen, position)
     seg <- x$comp_obs[position]
-    expect_equal(seg, n[[fleet]] * (counts / 100 + constant), tolerance = 1e-12,
+    expect_equal(seg, n[[fleet]] * (counts / 100 + constant) / (1 + 4 * constant), tolerance = 1e-12,
                  label = paste(fleet, r$year[k]))
     expect_equal(r$n[k], n[[fleet]])
     expect_equal(r$cells[[k]], which(seg > 0), label = paste("cells", fleet, r$year[k]))
