@@ -175,10 +175,10 @@
 #' parameter; `NA` when nothing differs). [opal_par_index()] converts it to
 #' array notation (e.g. `par_sel[1, 2]`). `largest_diff_label` is always
 #' there with `parameters = TRUE`: when the reference fit was made from a
-#' configuration (`opal_obj(opal_setup(cfg))`) it names a selectivity
-#' element by its slot (`fishing_ll_1:peak`, from the reference's record,
-#' which is also used for the other fits), and it is `NA` otherwise. The
-#' differences stay on the engine scale.
+#' configuration (`opal_obj(opal_setup(cfg))`) it names the parameter by its
+#' label as in [opal_estimates()] (`B0`, `fishing_ll_1:peak`, from the
+#' reference's record, which is also used for the other fits), and it is `NA`
+#' otherwise. The differences stay on the engine scale.
 #'
 #' `"phases"` stacks [opal_phase_records()] of each fit, with a `fit` column.
 #' @family assessment workflow

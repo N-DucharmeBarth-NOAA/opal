@@ -37,7 +37,9 @@ the datasets are named by the index and the fleet labels (\verb{CPUE llcpue},
 \verb{LF Longline 1}; an index split into catchability versions adds the
 version), \code{year} is the calendar year of the step, \code{season} its step of the
 year (\code{NA} for annual steps) and \code{time} the start of the step in decimal
-years. \code{fishery} and \code{row} stay the engine's numbers.
+years. A step that crosses a year end is named by the calendar year in
+which it ends, so an observation from its first months has the year before
+in the data. \code{fishery} and \code{row} stay the engine's numbers.
 
 For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 residuals use exact sequential binomial, beta, or beta-binomial CDFs for

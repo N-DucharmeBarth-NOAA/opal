@@ -31,18 +31,58 @@
   }
   base <- unlist(ctx$base_version)
   base <- base[base != "base"]
-  # Spawning output is mature biomass, in the biomass unit, only with opal's
-  # default fecundity (weight at length) and no user spawning potential.
-  fecundity <- pt$origin[pt$parameter == "fecundity"]
-  b0_unit <- if (length(fecundity) && all(fecundity == "default") &&
-                 !any(pt$parameter == "spawning_potential")) {
+  b0_unit <- if (.opal_spawning_is_biomass(cfg)) {
     .opal_biomass_unit_name(.opal_setting(cfg, "mass_units"), .opal_setting(cfg, "count_units"))
   }
   list(b0_unit = b0_unit, index_versions = as.character(ctx$index_split$version),
        stock_version = if (!identical(ctx$stock_version, .opal_default_pool)) ctx$stock_version,
        base_version = if (length(base)) base,
-       k_mult_index = if (length(ctx$k_mult_ages)) as.integer(ctx$k_mult_ages - ctx$min_age + 1L),
        origin = origin)
+}
+
+# Spawning output is mature biomass, and so has the biomass unit, only with
+# opal's default fecundity, no spawning potential, and fecundity values that are
+# still the weight (a table edit does not change `origin`): the weight vector
+# where one is given, else the weight at length from length_weight, averaged
+# over the length distribution at age for a fecundity at age.
+.opal_spawning_is_biomass <- function(cfg) {
+  pt <- cfg$parameters
+  used_versions <- function(quantity) {
+    unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
+  }
+  # A parameter's rows, those of the versions in use only.
+  rows <- function(name) {
+    r <- pt[pt$parameter == name, , drop = FALSE]
+    keep <- vapply(seq_len(nrow(r)), function(i) {
+      used <- used_versions(r$quantity[i])
+      !length(used) || r$version[i] %in% used
+    }, logical(1))
+    r <- r[keep, , drop = FALSE]
+    r[order(r$index), , drop = FALSE]
+  }
+  fecundity <- rows("fecundity")
+  if (!nrow(fecundity) || any(fecundity$origin != "default") ||
+      nrow(rows("spawning_potential"))) return(FALSE)
+  used <- used_versions("fecundity")
+  if (length(used) != 1L) return(FALSE)
+  value <- fecundity$init[fecundity$version == used]
+  same <- function(x) isTRUE(all.equal(as.numeric(x), as.numeric(value), tolerance = 1e-8))
+  weight <- rows("weight")
+  if (nrow(weight)) return(same(weight$init))
+  a <- rows("length_weight_a")$init
+  b <- rows("length_weight_b")$init
+  mids <- .opal_grid_mids(cfg)
+  if (length(a) != 1L || length(b) != 1L || is.null(mids)) return(FALSE)
+  at_length <- a * mids^b
+  basis <- cfg$versions$basis[cfg$versions$quantity == "fecundity" &
+                                cfg$versions$version == used]
+  if (!identical(as.character(basis), "age")) return(same(at_length))
+  curve <- .opal_config_growth_curve(cfg)
+  sd_a <- if (!is.null(curve)) .opal_config_sd_at_age(cfg, curve)
+  if (is.null(sd_a)) return(FALSE)
+  lower <- mids - .opal_setting(cfg, "length_bin_width") / 2
+  pla <- get_pla(lower, lower + .opal_setting(cfg, "length_bin_width"), curve, sd_a)
+  same(c(t(pla) %*% at_length))
 }
 
 # The origin of every element of a block from the record (NA when unknown).
@@ -75,7 +115,7 @@
   if (is.null(meta)) return(NULL)
   list(record = s, calendar = meta$calendar, per_year = meta$per_year, dt = s$dt,
        fleets = as.character(s$fleets), index_names = as.character(s$index_names),
-       min_age = x$data$min_age %||% 1L, sel = sel)
+       min_age = x$data$min_age %||% 1L, k_mult_ages = x$data$k_mult_ages, sel = sel)
 }
 
 # The unit of a parameter's table value (NA: unitless, or a unit opal does not
@@ -85,7 +125,11 @@
   if (parameter %in% c("growth_L0", "growth_L1", "growth_L2", "growth_sd_1", "growth_sd_2")) {
     return(record$length_units %||% NA_character_)
   }
-  if (parameter %in% c("growth_k", "growth_rmax", "growth_k_cessation", "initial_f")) return("1/yr")
+  if (parameter == "growth_rmax") {
+    units <- record$length_units
+    return(if (is.null(units)) NA_character_ else paste0(units, "/yr"))
+  }
+  if (parameter %in% c("growth_k", "growth_k_cessation", "initial_f")) return("1/yr")
   if (parameter %in% c("growth_t50", "growth_age_offset", "growth_ref_age_1", "growth_ref_age_2")) {
     return("yr")
   }
@@ -103,7 +147,14 @@
              version = NA_character_, target = NA_character_, group = NA_character_,
              index = NA_integer_, slot = NA_character_, year = NA_integer_,
              step_in_year = NA_integer_, age = NA_real_, unit = NA_character_,
-             kind = NA_character_, mu = NA_real_, s = NA_real_, stringsAsFactors = FALSE)
+             kind = NA_character_, mu = NA_real_, s = NA_real_, also = NA_character_,
+             stringsAsFactors = FALSE)
+}
+
+# The labels other than the first, "; "-separated (NA when there is none).
+.opal_other_labels <- function(labels) {
+  other <- setdiff(labels, labels[1L])
+  if (length(other)) paste(other, collapse = "; ") else NA_character_
 }
 
 # The keys and label of every element of the engine block `name` (n elements, in
@@ -152,21 +203,26 @@
                     length(ctx$index_names),
                   log_lf_tau = , log_wf_tau = , log_init_F_f = length(ctx$fleets),
                   rdev_y = nrow(ctx$calendar), NA_integer_)
-  if (!is.na(known) && n != known) return(.opal_engine_elements(n))
+  # One value for several indices (a recycled 0.2.0 parameter) is one estimate:
+  # it is named by the first index, and `also` holds the other indices' labels.
+  recycled <- n == 1L && !is.na(known) && known > 1L &&
+    name %in% c("log_cpue_q", "cpue_creep", "log_cpue_tau", "log_cpue_omega")
+  if (!is.na(known) && n != known && !recycled) return(.opal_engine_elements(n))
   out$unit <- .opal_parameter_unit(parameter, record)
   if (quantity == "catchability") {
+    # Without the record's versions the index names label the rows, and
+    # `version` is unknown.
     versions <- record$index_versions
-    if (length(versions) != n) {
-      # A record without the versions: an unsplit index's version has its name,
-      # a split one's is unknown (its labels are numbered).
-      index <- ctx$index_names
-      versions <- ifelse(index %in% index[duplicated(index)], NA_character_, index)
-      out$label <- sprintf("%s:%s", index, parameter)
-    } else out$label <- sprintf("%s:%s", versions, parameter)
-    out$version <- versions
+    known_versions <- length(versions) == length(ctx$index_names)
+    labels <- sprintf("%s:%s", if (known_versions) versions else ctx$index_names, parameter)
+    out$version <- if (known_versions) versions[seq_len(n)] else rep(NA_character_, n)
+    out$label <- labels[seq_len(n)]
+    if (recycled) out$also <- .opal_other_labels(labels)
   } else if (quantity == "index_observation") {
-    out$target <- ctx$index_names
-    out$label <- sprintf("%s:%s", ctx$index_names, parameter)
+    labels <- sprintf("%s:%s", ctx$index_names, parameter)
+    out$target <- ctx$index_names[seq_len(n)]
+    out$label <- labels[seq_len(n)]
+    if (recycled) out$also <- .opal_other_labels(labels)
   } else if (parameter %in% c("length_comp_theta", "weight_comp_theta", "initial_f")) {
     out$target <- ctx$fleets
     out$label <- sprintf("%s:%s", ctx$fleets, parameter)
@@ -181,9 +237,11 @@
     out$label <- sprintf("%s[age %s]", parameter, format(signif(out$age, 6), trim = TRUE,
                                                          drop0trailing = TRUE))
   } else if (parameter == "growth_k_multiplier") {
+    # The ages the engine used, one per multiplier; else the elements are not named.
+    ages <- ctx$k_mult_ages
+    if (length(ages) != n) return(.opal_engine_elements(n))
     out$version <- record$base_version[["growth"]] %||% "base"
-    index <- record$k_mult_index
-    out$index <- if (length(index) == n) as.integer(index) else seq_len(n)
+    out$index <- as.integer(round(ages - ctx$min_age + 1))
     out$age <- (ctx$min_age + out$index - 1L) * ctx$dt
     out$label <- sprintf("%s[age %s]", parameter, format(signif(out$age, 6), trim = TRUE,
                                                          drop0trailing = TRUE))
@@ -268,7 +326,8 @@
   labels <- split(e$label, factor(id, levels = id[first]))
   out <- e[first, , drop = FALSE]
   out$shared <- unname(vapply(seq_len(nrow(out)), function(i) {
-    other <- setdiff(unique(labels[[i]]), out$label[i])
+    also <- if (!is.na(out$also[i])) strsplit(out$also[i], "; ", fixed = TRUE)[[1L]]
+    other <- setdiff(unique(c(labels[[i]], also)), out$label[i])
     if (length(other)) paste(other, collapse = "; ") else NA_character_
   }, character(1)))
   row.names(out) <- NULL
@@ -280,6 +339,15 @@
 # (`par_sel[14]`, `log_B0`): NULL when the object has no record; an element
 # that cannot be named is left out.
 .opal_sel_labels <- function(x) {
+  rows <- .opal_named_rows(x)$rows
+  rows <- rows[rows$label != rows$engine_name, , drop = FALSE]
+  if (!NROW(rows)) return(NULL)
+  stats::setNames(rows$label, rows$engine_name)
+}
+
+# The rows of a fit's estimated fixed effects and the fit's dt, from its record;
+# NULL without one.
+.opal_named_rows <- function(x) {
   if (is.null(x$configuration$setup) || is.null(x$parameters) && is.null(x$fit$parameters)) {
     return(NULL)
   }
@@ -288,10 +356,7 @@
   if (is.null(ctx)) return(NULL)
   elements <- tryCatch(.opal_fit_elements(x, ctx), error = function(e) NULL)
   if (is.null(elements)) return(NULL)
-  rows <- .opal_estimate_rows(elements[!elements$random, , drop = FALSE])
-  rows <- rows[rows$label != rows$engine_name, , drop = FALSE]
-  if (!nrow(rows)) return(NULL)
-  stats::setNames(rows$label, rows$engine_name)
+  list(rows = .opal_estimate_rows(elements[!elements$random, , drop = FALSE]), dt = ctx$dt)
 }
 
 # The table value, standard-error factor and method of estimate rows.
@@ -346,9 +411,10 @@
 .opal_step_time <- function(names, step) {
   cal <- names$calendar
   step <- as.integer(step)
-  # The calendar year the step starts in (the model year differs from it when
-  # year_start_month is not 1).
-  list(year = as.integer(floor(cal$t_start[step] + 1e-9)),
+  # The calendar year the step ends in (that of its last month), as seasons and
+  # model years are named: only a step that crosses a year end differs from the
+  # year it starts in.
+  list(year = as.integer(floor(cal$t_start[step] + cal$dt[step] - 1 / 24)),
        season = if (names$per_year > 1L) names$slots[cal$step_in_year[step]] else
          rep(NA_character_, length(step)),
        time = cal$t_start[step])

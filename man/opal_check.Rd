@@ -70,7 +70,9 @@ whose gradient points into the feasible region is not held, so its
 gradient still counts. Every other criterion decides as before. The
 metrics give \code{status} (\code{"converged"}, \code{"converged at bounds"} or \code{"check failed"}, from the check's result: a failed check reads \code{"check failed"}
 whichever criterion failed), \code{at_bounds} (a data frame of the
-held parameters: \code{parameter}, \code{value}, \code{bound}, \code{bound_value}, \code{gradient}),
+held parameters: \code{parameter}, \code{value}, \code{bound}, \code{bound_value}, \code{gradient}
+and \code{label}, the name as in \code{\link[=opal_estimates]{opal_estimates()}}, equal to \code{parameter} for a
+model with no record; \code{value} and \code{bound_value} are on the engine scale),
 \code{kkt_masked} (their names), \code{max_gradient} (all parameters) and
 \code{positive_hessian_full} (the full Hessian). When the Hessian test that
 decides the check fails (or the estimability check cannot factorise the

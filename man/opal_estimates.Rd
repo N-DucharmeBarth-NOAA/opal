@@ -18,11 +18,24 @@ from a data list) and no \code{cfg} returns the engine's names and values: then
 \code{label} is \code{engine_name} and the keys, \code{unit} and \code{origin} are \code{NA}. If
 \code{opal_update()} gave fleets that share a selectivity version different map
 rows or fixed values, the selectivity rows are the engine's. A \code{cfg} that
-is not the fit's (other fleets, forms, bases, grids, \code{dt}, length units or
-versions, or one the engine cannot run) is an error
-(\code{opal_estimates_config}).}
+is not the fit's is an error (\code{opal_estimates_config}): other fleets,
+selectivity forms or bases, length bins, age classes (\code{n_age} and
+\code{min_age}, which it must have), \code{growth_k_multiplier} ages, numbers of
+model steps or indices, or index observations at steps or catchability
+periods the \code{cfg} does not have (the fit may have had observations
+removed); and, when the fit has the record, other fleet or index names,
+catchability or selectivity versions, \code{dt}, \code{first_year},
+\code{year_start_month} or units. So is one the engine cannot run. A fit
+without the record cannot tell two periods of the same length apart: check
+that the years are the fit's. Nor can it recognise a \code{cfg} with the same
+number of fleets or indices in another order (or with other names), so
+check those too.}
 
-\item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it.
+\item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it at
+the fit's estimates
+(\code{RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)}).
+One made at other parameter values (or, with random effects, at other
+modes of them) is an error (\code{opal_estimates_argument}).
 Standard errors are \code{NA} when it cannot be computed.}
 }
 \value{
@@ -47,7 +60,8 @@ elements held by the same estimate, \code{"; "}-separated, or \code{NA}.
 \code{\link[=opal_check]{opal_check()}}'s \code{metrics$at_bounds} (within tolerance of the bound with
 the gradient pointing out of it). The gradient is the current fit check's,
 else the \code{sdreport}'s (computed or given); with neither (an unchecked fit
-and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}.
+and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}. The standard
+error of a parameter held at a bound is not meaningful.
 \item \code{origin}: \code{"default"}, \code{"data"}, \code{"preset"} or \code{"user"}, the row's
 \code{origin} in the table when the model was built.
 \item \code{engine_name}: an element of a vector has its place in it; a random effect

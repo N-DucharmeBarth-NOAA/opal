@@ -47,10 +47,13 @@
 }
 
 # The fleets' display names: the fleets table's `label` where set, else the id.
-# Labels that are not unique fall back to the ids, so strips stay distinct.
+# A label that several fleets have is shown as "label (id)", so strips stay
+# distinct; if the labels are still not unique, the ids.
 .opal_plot_fleet_labels <- function(fleets, ids) {
   label <- as.character(fleets$label[match(ids, fleets$fleet)])
   label[is.na(label) | !nzchar(label)] <- as.character(ids)[is.na(label) | !nzchar(label)]
+  shared <- label %in% label[duplicated(label)]
+  label[shared] <- sprintf("%s (%s)", label[shared], as.character(ids)[shared])
   if (anyDuplicated(label)) label <- as.character(ids)
   label
 }

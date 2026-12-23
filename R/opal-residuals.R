@@ -149,7 +149,7 @@
       input_row <- if (is.null(input_rows)) row_id else input_rows[[j]][i]
       prediction <- if (length(row_predictions)) row_predictions[[row_id]] else predictions[[j]][i, ]
       out[[row_id]] <- list(type = type, family = family, row = input_row, fishery = f,
-        year = year, step = year_index, bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
+        year = year, step = as.integer(year_index), bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
         observed = obs, predicted = prediction,
         concentration = concentration, include = include,
         reason = if (lambda_zero) "lambda = 0" else
@@ -193,7 +193,9 @@
 #'   `LF Longline 1`; an index split into catchability versions adds the
 #'   version), `year` is the calendar year of the step, `season` its step of the
 #'   year (`NA` for annual steps) and `time` the start of the step in decimal
-#'   years. `fishery` and `row` stay the engine's numbers.
+#'   years. A step that crosses a year end is named by the calendar year in
+#'   which it ends, so an observation from its first months has the year before
+#'   in the data. `fishery` and `row` stay the engine's numbers.
 #'
 #'   For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 #'   residuals use exact sequential binomial, beta, or beta-binomial CDFs for
@@ -429,6 +431,13 @@ plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
                                           y = .data$residual)) +
       ggplot2::geom_hline(yintercept = 0, colour = "grey60") + ggplot2::geom_point() +
       ggplot2::labs(x = if (calendar) "Year" else "Model year", y = "OSA residual")
+  }
+  # Panels in index, then fleet order rather than alphabetical.
+  named <- .opal_diagnostic_names(x)
+  if (!is.null(named)) {
+    order <- c(paste("CPUE", unique(named$index)), paste("LF", named$fleet_labels),
+               paste("WF", named$fleet_labels))
+    if (all(df$dataset %in% order)) p$data$dataset <- factor(df$dataset, levels = order)
   }
   p + ggplot2::facet_wrap(~dataset) + .opal_theme()
 }

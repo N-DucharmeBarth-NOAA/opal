@@ -280,10 +280,9 @@
 }
 
 # The width findings of a version (CONFIG-SPEC 9.4 setup_selectivity_implausible_width),
-# shared by opal_setup() and opal_estimates(), which reports them without the form's
-# other checks: hence `width_checks` in the form registry, apart from `check`.
-# `named`: the natural values by slot name, `estimated` a named logical, `grid`
-# the version's grid. Returns a list of list(slot, value, text, shape);
+# used by opal_setup() (the form registry keeps `width_checks` apart from `check`
+# for it): `named` the natural values by slot name, `estimated` a named logical,
+# `grid` the version's grid. Returns a list of list(slot, value, text, shape);
 # only estimated slots are reported.
 .opal_sel_width_findings <- function(form, named, estimated, grid, quantity) {
   out <- list()

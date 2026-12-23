@@ -1714,7 +1714,11 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   `sdreport`; `NA` with neither); nothing is evaluated for it. Elements
   sharing an estimate can differ in table value; the row is the first's. `B0` has
   the unit mass units times count units only while spawning output is mature
-  biomass (default fecundity, no user spawning potential), else `NA`. `year` is the model year, the value
+  biomass (default fecundity whose values are still the weight vector or the
+  weight at length, no spawning potential), else `NA`; `growth_rmax` is in
+  length units per year. One estimate for several indices (a recycled 0.2.0
+  per-index value) is one row named by the first index, the others in `shared`.
+  Without the record's catchability versions `version` is `NA`. `year` is the model year, the value
   `parameter_values(years =)` takes, and `step_in_year` the step within it
   (1 for annual steps). Labels are unique: two quantities with one label get
   the quantity added, any other collision a number in table order
@@ -1724,15 +1728,30 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   are the engine's: `label` and `engine_name` the `opt$par` names, the keys,
   `unit` and `origin` `NA`, values on the engine scale. A supplied `cfg` is
   checked against the fit (`estimates_config`: fleets, forms, bases, length
-  bins, age classes and, when the fit has a record, its fleets, indices, `dt`,
-  length units and versions). The record's selectivity versions are not trusted
+  bins, the numbers of model steps, indices and age classes, the age classes
+  (`n_age` and `min_age`, which `cfg` must have), the `growth_k_multiplier`
+  ages, the fit's index observations (each (index, step) pair, in its
+  catchability period, must be one of `cfg`'s; a subset, so a fit with
+  observations removed still takes its configuration) and, when the fit has a
+  record, its fleets, indices, `dt`, `first_year`, `year_start_month`,
+  length, mass and count units and catchability and selectivity versions).
+  The ages of the `growth_k_multiplier` rows are the engine's
+  (`k_mult_ages`); if their number is not the number of multipliers, those
+  rows are the engine's. The record's selectivity versions are not trusted
   after `opal_update(map =, parameters =)` gave fleets that share a version
   different map rows or fixed values: the selectivity rows are then the
-  engine's.
+  engine's, with or without `cfg`. Two periods of the same length cannot be
+  told apart without the record. A supplied `sdreport` made at other values (or,
+  with random effects, at other modes of them) is `estimates_argument`; the one
+  computed here starts from the fit's modes. A standard error that cannot be
+  computed is `NA`.
 * **Bounds and checks.** `metrics$at_bounds` of the fit check has a `label`
   column beside `parameter` (the engine name; the two are equal without the
   record). For a model with the record its warnings and the progress line of `opal_fit(verbose = 1)` read
-  `"<label> (<engine name>)"`. Other objects keep their text.
+  `"<label> (<engine name>)"`, and the warnings give the bound in table units
+  (the value `parameter_values()` takes) and then the engine value; the columns
+  `value` and `bound_value` of `metrics$at_bounds` stay on the engine scale.
+  Other objects keep their text.
   `summary()` of an `opal_obj` (no `sdreport`) reads
   `fishing_ll_1:l50 195.3 cm (par_sel[3])` in `at_bounds_labelled`
   (`at_bounds` keeps the engine names), and
@@ -1741,10 +1760,15 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   `opal_par_index()` and the multistart report are unchanged.
 * **Diagnostics** of a model with the record use the fleet labels, index names
   and the calendar: OSA datasets `CPUE <index>`, `LF <fleet>`, `WF <fleet>`
-  with `year` (the calendar year the step starts in), `season` (`NA` for
-  annual steps) and `time`; `plot_composition()` panels by fleet and
-  time, with `fishery =` taking fleet ids or labels
-  (`composition_argument` for an unknown one); `opal_catchability()` adds
+  with `year` (the calendar year the step ends in: only a step that crosses a
+  year end differs from the one it starts in), `season` (`NA` for annual
+  steps) and `time`; OSA panels in index, then fleet order; `plot_composition()` panels by fleet and
+  time (and the sample's row only where a fleet has several samples at one
+  time), with `fishery =` taking fleet numbers, ids or labels
+  (`composition_argument` for an unknown one, a number without a fleet, or a
+  name that is one fleet's id and another's label). A label that several
+  fleets have is shown as `label (id)` (if labels are still not unique, the
+  ids); `opal_catchability()` adds
   `index_name` and `fishery_name`.
 * `sel_versions` is one active version per fleet; stage 5 (versions that
   change in time) changes the record's shape. A stage-5 form must register
@@ -2432,7 +2456,7 @@ id.
 | `init_bias_adj_default` | M | `opal_check(scope = "fit")`, also as run by a fit, and once per `opal_multistart()`: initial deviations are estimated and the data have no `init_bias_adj_a`, so 0 applies (#358); not repeated when `bias_adjust_below_one` (9.7) has said so |
 | `converged_at_bounds` | W | `opal_check(scope = "fit")`, also as run by a fit: parameters are held at their bounds, that is, the gradient points out of them (#288). Raised for a fit that fails the check too |
 | `posterior_at_bounds` | W | `opal_mcmc()`: parameters are held at their bounds at the fitted point, so their posterior is truncated (#288) |
-| `composition_argument` | E | `plot_composition()`: `fishery` is not a set of fleet numbers or names, names a fleet the model does not have, or gives names for a model that was not built from a configuration (#348) |
+| `composition_argument` | E | `plot_composition()`: `fishery` is not a set of fleet numbers or names (empty, missing, non-whole or out-of-range numbers included), names a fleet the model does not have or a name that is one fleet's id and another's label, or gives names for a model that was not built from a configuration (#348) |
 | `catchability_argument` | E | `opal_catchability()`: `x` is not a fitted `opal_obj` |
 | `catchability_no_index` | E | `opal_catchability()`: the model has no index rows |
 | `plot_model_mix` | E | plots of a list of models: configured models and 0.2.0 models are mixed |
@@ -2706,8 +2730,8 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `legacy_argument` | E | an argument of `opal_from_legacy()` or `init_from()` is not what it takes (#242; `init_from()`: an element that is not numeric or has NA, duplicated or empty list names, or an old `opal_fit` object, #336) | "opal_from_legacy(): `{argument}` must be {what}." (data list, named parameter list, parameter names, calendar list or table, bounds per active parameter); "opal_from_legacy(): unknown parameter(s) {names}."; "opal_from_legacy(): `{field}` has length {n}, neither n_age nor n_len."; "opal_from_legacy(): {lf, wf} row {i} has {n} bins but its edges give {m}."; "init_from(): `cfg` must be an opal_config object." / "... `fit` must be an opal_obj with a fit, or a named parameter list." / "... the opal_obj has no fit; fit it first." / "... unknown parameter(s) {names}." |
 | `legacy_shape` | E | an element of the list given to `init_from()` has another size than the configuration's: a count other than the configuration's (a single value is recycled to the whole element; an empty element the configuration also lacks is skipped), a `par_sel` that is neither a matrix of fleets x 6 nor a vector of that many values (read in column order), an element that is a matrix although the parameter is a vector,  an element the configuration has none of, or one it cannot size (e.g. no `n_age`); every such element is listed in one error (#336) | "init_from(): `{element}` has {n} value(s) but the configuration needs {m} ({fleets\|steps\|age classes\|index series (one per catchability version, so more after a seasonal or block split)\|multiplier ages}); `par_sel` has {dims} but the configuration needs a matrix of {m} rows (fleets) x 6 ({k} values); `{element}` has {dims} but the configuration has no {noun}; ... The fit came from a configuration of another size; rebuild it from this one, or slice the elements to it." (`rdev_y` has one value per model step: model years when `dt = 1`) |
 | `legacy_not_imported` | E | a 0.2.0 feature the import does not write (#242; section 8.2) | "opal_from_legacy(): models with n_season > 1 (seasons within a step) are not imported: seasons within a step are out of scope for stage 1a." / "... fixed selectivity at age (`sel_fa_external`) is not imported in this version." / "... the {type} prior on {parameter} cannot be written in table units." / "... {`len_bin_start`, `len_bin_width` and `n_len`} {is/are} missing or not valid; the import needs the model's length bins, given by `len_bin_start`, `len_bin_width` (positive) and `n_len` (a whole number)." / "... {`len_lower`, `len_upper` and `len_mid`} {is/are} not the uniform grid of `len_bin_start`, `len_bin_width` and `n_len`; selectivity is written in natural units on that grid, so a model with other length bins is not imported in this version." (#357; only the vectors the list has are checked) |
-| `estimates_config` | E | `opal_estimates()` was given a configuration that is not the fit's: another number of fleets, other fleet or index names, other selectivity forms or length/age bases, other length bins or age classes (section 5.12a, "Fit outputs") | "opal_estimates(): `cfg` is not the configuration of this fit ({what})." |
-| `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, a `fit` without a fit, or one whose estimates do not match its parameter list and map | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `fit` has no fit; run opal_fit() first." / "... the fit's estimated parameters do not match its parameter list and map (was it changed after the fit?); refit it with opal_fit()." |
+| `estimates_config` | E | `opal_estimates()` was given a configuration that is not the fit's: another number of fleets, other fleet or index names, other selectivity forms or length/age bases, other length bins or age classes, another number of model steps or indices, other `growth_k_multiplier` ages, index observations the configuration does not have, or other catchability versions, first year, start month or units than the fit's record (section 5.12a, "Fit outputs") | "opal_estimates(): `cfg` is not the configuration of this fit ({what})." |
+| `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, or one made at other parameter values or random-effect modes, a `fit` without a fit, or one whose estimates do not match its parameter list and map | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `fit` has no fit; run opal_fit() first." / "... the fit's estimated parameters do not match its parameter list and map (was it changed after the fit?); refit it with opal_fit()." |
 | `setup_legacy_random_bounds` | M | bounds other than 0.2.0's on rows of a random-effect parameter (#242; the engine bounds fixed effects only) | "Bounds of '{parameter}' are not used: it is a random effect, and the engine bounds fixed effects only." |
 | `fn_integer_code_deprecated` | W | integer code passed to an exported function (#245) | "{fn}(): integer {arg} codes are deprecated; use \"{name}\"." |
 | `fn_option` | E | unknown option value passed to an exported function (#245) | "{fn}(): `{arg}` must be {names}; got {value}." |

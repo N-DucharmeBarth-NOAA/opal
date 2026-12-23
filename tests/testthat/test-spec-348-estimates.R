@@ -133,7 +133,7 @@ test_that("cessation growth: rates per year, growth_t50 in years and direct", {
   k <- match(c("t50_gc", "log_k_gc", "log_rmax", "log_L0"), names(par))
   rows <- e[match(c("growth_t50", "growth_k_cessation", "growth_rmax", "growth_L0"),
                   e$parameter), ]
-  expect_identical(rows$unit, c("yr", "1/yr", "1/yr", "cm"))
+  expect_identical(rows$unit, c("yr", "1/yr", "cm/yr", "cm"))
   expect_identical(rows$se_method, c("direct", "delta", "delta", "delta"))
   p <- unname(par)[k]
   natural <- c(p[1] * 0.25, exp(p[2]) / 0.25, exp(p[3]) / 0.25, exp(p[4]))

@@ -231,22 +231,6 @@ test_that("opal_estimates() errors when the age classes differ from the fit's (N
                regexp = "age classes")
 })
 
-test_that("a fixed l50 with an estimated width past the grid gets the width message (N6)", {
-  quick <- opaka_quickstart_inputs()
-  cfg <- suppressMessages(suppressWarnings(
-    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
-  grid <- .opal_sel_grid(cfg, "selectivity_length")
-  # l50 is a configuration value (not estimated); only the width is in the fit.
-  cfg <- parameter_values(cfg, "selectivity", version = "fleet_1", slot = "l50",
-                          init = grid$xmax - 5, estimate = FALSE)
-  estimates <- data.frame(label = "fleet_1:l95_minus_l50", version = "fleet_1",
-                          slot = "l95_minus_l50", unit = "cm", estimate = 30, se = 1,
-                          engine_name = "par_sel[1]", stringsAsFactors = FALSE)
-  ctx <- .opal_adapter_context(cfg)
-  expect_message(.opal_estimates_width_guard(cfg, estimates, ctx),
-                 class = "opal_setup_selectivity_implausible_width")
-})
-
 # Gemini review fixes of #337 step (b) ---------------------------------------------------------
 
 test_that("opal_estimates() works on a legacy age-selectivity fit of the same configuration (B1, S1)", {
@@ -323,42 +307,6 @@ test_that("a single estimated par_sel element is named (S1)", {
   expect_identical(e$label, "fleet_1:l50")
 })
 
-test_that("the width guard looks at every version, shared elements included (B2)", {
-  quick <- opaka_quickstart_inputs()
-  cfg <- suppressMessages(suppressWarnings(
-    opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
-  ctx <- .opal_adapter_context(cfg)
-  grid <- .opal_sel_grid(cfg, "selectivity_length")
-  cells <- data.frame(
-    version = c("fleet_1", "fleet_2"), slot = "l95_minus_l50", unit = "cm",
-    estimate = 3 * grid$span, se = NA_real_, engine_name = "par_sel[2]",
-    stringsAsFactors = FALSE)
-  msgs <- character()
-  withCallingHandlers(
-    .opal_estimates_width_guard(cfg, cells, ctx),
-    opal_setup_selectivity_implausible_width = function(m) {
-      msgs <<- c(msgs, conditionMessage(m))
-      invokeRestart("muffleMessage")
-    })
-  expect_length(msgs, 2L)
-  expect_match(msgs[1], "'fleet_1'", fixed = TRUE)
-  expect_match(msgs[2], "'fleet_2'", fixed = TRUE)
-  # A fixed slot comes from the fit's own engine values when they are given.
-  par_sel <- matrix(0, 3, 6)
-  par_sel[1, 1] <- 20   # l50 far above the grid: l50 + the width passes xmax
-  one <- cells[1, ]
-  one$estimate <- 5
-  msgs <- character()
-  withCallingHandlers(
-    .opal_estimates_width_guard(cfg, one, ctx, par_sel = par_sel),
-    opal_setup_selectivity_implausible_width = function(m) {
-      msgs <<- c(msgs, conditionMessage(m))
-      invokeRestart("muffleMessage")
-    })
-  expect_length(msgs, 1L)
-  expect_match(msgs, "never reaches 95%", fixed = TRUE)
-})
-
 test_that("width findings use the right wording for each form and age (B2, N4)", {
   grid <- .opal_sel_grid_of(1:40 * 0.25, "yr", 0.25)
   est <- function(...) c(...)
@@ -368,6 +316,8 @@ test_that("width findings use the right wording for each form and age (B2, N4)",
       unused_6 = FALSE), grid, "selectivity_age")
   expect_length(f, 1L)
   expect_match(.opal_sel_width_message("v", f[[1]], grid), "a95 of 12 yr", fixed = TRUE)
+  expect_match(.opal_sel_width_message("v", f[[1]], grid),
+               "the curve never reaches 95% within the grid", fixed = TRUE)
   rich <- c(ascending_l50 = 5, ascending_l95_minus_l50 = 20, ascending_shape = 1,
             descending_offset = 20, descending_l05_minus_l50 = 20, descending_shape = 1)
   f <- .opal_sel_width_findings("double_richards", rich, rep(TRUE, 6) |> stats::setNames(names(rich)),
@@ -701,18 +651,9 @@ test_that("a fallback row has no version and an at-bounds name is not formatted 
                    c("par_sel[1]", "log_B0"))
 })
 
-test_that("opal_estimates(fit) gives the standard errors, and the width guard works from the record (N3)", {
+test_that("opal_estimates(fit) gives the standard errors from the record (N3)", {
   skip_on_cran()
   z <- followup_fit()
   expect_equal(opal_estimates(z$fit), opal_estimates(z$fit, z$cfg))
   expect_false(anyNA(opal_estimates(z$fit)$se))
-  # The width guard needs no configuration: a fixed l50 near the top of the grid and a width
-  # that cannot reach 95% inside it, from the fit's own engine values.
-  ctx <- .opal_sel_fit_context(z$fit)
-  par_sel <- matrix(0, 3, 6)
-  par_sel[1, 1] <- 20
-  one <- data.frame(version = "fleet_1", slot = "l95_minus_l50", unit = "cm", estimate = 5,
-                    se = NA_real_, engine_name = "par_sel[2]", stringsAsFactors = FALSE)
-  expect_message(.opal_estimates_width_guard(NULL, one, ctx, par_sel = par_sel),
-                 class = "opal_setup_selectivity_implausible_width")
 })
