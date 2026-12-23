@@ -1,0 +1,477 @@
+# The inputs of the new engine, state part (#298; dev/ENGINE-SPEC.md section 3):
+# partitions, length bins, versions, biology, parameters, priors and options.
+# The adapter's inputs for the 0.2.0 engine are an independent way to most of them.
+
+engine_quiet <- function(x) suppressMessages(suppressWarnings(x))
+
+engine_data <- function(years = 2001:2005, fleets = c("a", "b"), compositions = TRUE,
+                        month = NA_integer_) {
+  edges <- seq(10, 100, by = 10)
+  n <- length(edges) - 1L
+  comps <- do.call(rbind, lapply(fleets, function(f) do.call(rbind, lapply(years, function(y) {
+    data.frame(fleet = f, type = "length", year = y, month = month, bin_lower = edges[-n - 1L],
+               bin_upper = edges[-1L], count = c(1, 4, 9, 16, 20, 14, 8, 3, 1))
+  }))))
+  engine_quiet(opal_data(
+    fleets = data.frame(fleet = fleets, type = "fishery", units = "t"),
+    catch = data.frame(fleet = rep(fleets, each = length(years)), year = years, month = month,
+                       value = 100, units = "t"),
+    indices = data.frame(index = "cpue", fleet = fleets[1], year = years, month = 6L,
+                         value = seq(1.2, 0.8, length.out = length(years)), sd_log = 0.2),
+    compositions = if (compositions) comps))
+}
+
+engine_biology <- function(...) {
+  args <- utils::modifyList(list(
+    natural_mortality = 0.2, growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5),
+    growth_cv = c(0.1, 0.12), maturity = c(age_50 = 2, age_95 = 4), fecundity = 1,
+    length_weight = c(a = 1e-5, b = 3), steepness = 0.8, n_age = 6), list(...))
+  do.call(biology, args)
+}
+
+engine_config <- function(bio = engine_biology(), data = engine_data(), dt = 1, ...) {
+  engine_quiet(opal_config(data, dt = dt, catch_method = "harvest_rate", biology = bio, ...))
+}
+
+# Everything at age: no compositions, weight at age, selectivity at age.
+engine_config_at_age <- function(...) {
+  bio <- engine_biology(weight = data.frame(age = 1:6, value = 1:6), ...)
+  cfg <- engine_config(bio, engine_data(compositions = FALSE))
+  cfg <- engine_quiet(form(cfg, "selectivity_age", form = "logistic"))
+  engine_no_grid(cfg)
+}
+
+engine_no_grid <- function(cfg) {
+  cfg$settings <- cfg$settings[!grepl("^length_bin_|^length_edge", cfg$settings$setting), ]
+  cfg
+}
+
+engine_multipliers <- function(cfg, ages = 2:4) {
+  cfg$parameters <- rbind(cfg$parameters, .opal_parameter_rows(
+    "growth", "growth_k_multiplier", c(0.9, 1.1, 1.2)[seq_along(ages)],
+    .opal_setting(cfg, "dt"), version = "base", index = ages))
+  cfg
+}
+
+# Swordfish-like: a fleet split in two, a mirror, a double normal, no initial F.
+engine_swordfish <- function() {
+  cfg <- engine_config(data = engine_data(fleets = c("us_early", "us_late", "japan", "taiwan")))
+  cfg <- engine_quiet(form(cfg, "selectivity_length", "japan", "double_normal"))
+  engine_quiet(vary(cfg, "selectivity_length", "taiwan", by_mirror("japan")))
+}
+
+# Albacore-like: model years from October, K multipliers, SD growth, shared initial
+# deviations, initial F, a mirror.
+engine_albacore <- function() {
+  cfg <- engine_config(engine_biology(growth_variability = "sd"),
+                       engine_data(fleets = c("z", "m", "a"), month = 3L),
+                       year_start_month = 10L)
+  cfg <- engine_multipliers(cfg, 1:3)
+  cfg <- engine_quiet(vary(cfg, "selectivity_length", "m", by_mirror("z")))
+  cfg <- engine_quiet(initial_state(cfg, initial_f = c(z = 0.1, a = 0.3, m = 0.2),
+                                    deviations = c(0.1, 0, 0, 0, 0, 0)))
+  old <- cfg$parameters$parameter == "initial_deviation" & cfg$parameters$index >= 2
+  cfg$parameters$share[old] <- "ages_2_plus"
+  cfg$parameters$estimate[cfg$parameters$parameter == "initial_deviation"] <- TRUE
+  cfg
+}
+
+# Compares the inputs with the adapter's, element by element.
+expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
+  e <- .opal_engine_inputs(cfg)
+  ctx <- NULL
+  inputs <- engine_quiet(.opal_setup_inputs(cfg, on_context = function(x) ctx <<- x))
+  data <- .opal_fill_length_grid(inputs$data)
+  close <- function(x, y, label) {
+    expect_equal(as.numeric(x), as.numeric(y), tolerance = tolerance, label = label)
+  }
+  # The version of a target, and where its values are.
+  version <- function(quantity, target) {
+    r <- e$version_index[e$version_index$quantity == quantity &
+                           e$version_index$target %in% target, ]
+    expect_identical(nrow(r), 1L)
+    r$version
+  }
+  # The engine's position of every element of a 0.2.0 parameter.
+  positions <- function(name) {
+    p <- inputs$parameters[[name]]
+    if (name == "par_sel") {
+      at <- array(NA_integer_, dim(as.matrix(p)))
+      for (f in seq_along(ctx$fleets)) {
+        v <- version(ctx$sel_quantity[f], ctx$fleets[f])
+        r <- e$version_values[e$version_values$version == v, ]
+        at[f, r$index] <- r$position
+      }
+      return(as.vector(at))
+    }
+    if (name == "log_cpue_q") {
+      return(vapply(ctx$indices, function(i) {
+        e$version_values$position[e$version_values$version == version("catchability", i)]
+      }, 1L, USE.NAMES = FALSE))
+    }
+    opal <- .opal_parameter_spec$parameter[match(name, .opal_parameter_spec$engine)]
+    target <- cfg$parameters$target[cfg$parameters$parameter == opal]
+    if (all(is.na(target))) return(seq_along(p))
+    order <- if (length(p) == length(ctx$fleets)) ctx$fleets else ctx$indices
+    match(order, sort(target, method = "radix"))
+  }
+  opal_names <- .opal_parameter_spec$parameter[match(names(inputs$parameters),
+                                                     .opal_parameter_spec$engine)]
+  given <- names(inputs$parameters)[opal_names %in% cfg$parameters$parameter]
+  expect_setequal(names(e$parameters), given)
+  bound <- list()
+  for (name in names(inputs$parameters)) {
+    if (!(name %in% given)) next
+    at <- positions(name)
+    has <- !is.na(at)
+    value <- as.vector(inputs$parameters[[name]])
+    # An infinite log scale value is 0 in the table.
+    close(e$parameters[[name]][at[has]], value[has], name)
+    old <- inputs$map[[name]]
+    old <- if (is.null(old)) seq_along(value) else as.integer(old)
+    new <- e$map[[name]]
+    new <- if (is.null(new)) seq_along(e$parameters[[name]]) else as.integer(new)
+    new <- new[at]
+    # The same elements are fixed (or have no value) and the same are one parameter.
+    expect_identical(is.na(new), is.na(old), label = paste("fixed elements of", name))
+    expect_identical(match(new, unique(new)), match(old, unique(old)), label = paste("map of", name))
+    if (!(name %in% inputs$random)) {
+      first <- match(sort(unique(old)), old)
+      b <- e$bounds[e$bounds$parameter == name, ]
+      expect_identical(b$position, seq_along(e$parameters[[name]]))
+      bound[[name]] <- b[match(at[first], b$position), c("lower", "upper")]
+    }
+    prior <- data$priors[[name]]
+    p <- e$priors[e$priors$parameter == name & e$priors$use, ]
+    if (is.null(prior)) {
+      expect_identical(nrow(p), 0L, label = paste("priors of", name))
+    } else {
+      weight <- rep_len(if (is.null(prior$lambda)) 1 else prior$lambda, length(value))
+      row <- match(at, p$position)
+      # 0.2.0 has a weight of 0 where an element has no prior.
+      on <- which(weight != 0 & has)
+      expect_false(anyNA(row[on]), label = paste("missing priors of", name))
+      expect_true(all(is.na(row[-on]) | p$lambda[row[-on]] == 0) || !length(row[-on]))
+      expect_identical(unique(p$distribution[row[on]]), prior$type)
+      close(p$par1[row[on]], rep_len(prior$par1, length(value))[on], paste("prior par1 of", name))
+      close(p$par2[row[on]], rep_len(prior$par2, length(value))[on], paste("prior par2 of", name))
+      close(p$lambda[row[on]], weight[on], paste("prior lambda of", name))
+    }
+  }
+  # An imported model without bounds has none here; its table holds the defaults.
+  if (!is.null(inputs$bounds)) {
+    bound <- do.call(rbind, bound)
+    close(bound$lower, inputs$bounds$lower, "lower bounds")
+    close(bound$upper, inputs$bounds$upper, "upper bounds")
+  }
+  expect_identical(e$random, as.character(inputs$random))
+
+  for (name in names(e$constants)) close(e$constants[[name]], data[[name]], name)
+  close(e$length_bins$lower, data$len_lower, "len_lower")
+  close(e$length_bins$upper, data$len_upper, "len_upper")
+  close(e$length_bins$mid, data$len_mid, "len_mid")
+  expect_equal(e$options$n_age, data$n_age)
+  expect_equal(e$options$first_age, data$min_age %||% 1)
+  expect_identical(e$options$growth_plus_group == "ss3_approximation",
+                   isTRUE(data$growth_plus_group_adjust))
+  weights <- get_lambdas(data)
+  close(e$options$lambda_recruitment, weights$rec, "lambda_recruitment")
+  close(e$options$lambda_initial_recruitment, weights$init_rec, "lambda_initial_recruitment")
+  close(e$options$lambda_prior, weights$prior, "lambda_prior")
+  close(e$options$lambda_penalty, weights$penalty, "lambda_penalty")
+  expect_identical(nrow(e$steps), as.integer(data$n_year))
+
+  b <- e$biology
+  expect_identical(nrow(b), 1L)
+  form <- e$versions$form
+  expect_identical(form[b$growth], c(vonB = "von_bertalanffy", richards = "richards",
+                                     cessation = "cessation")[[data$growth_model %||% "vonB"]])
+  expect_identical(form[b$growth_variability], data$growth_sd_model %||% "cv")
+  for (f in seq_along(ctx$fleets)) {
+    v <- version(ctx$sel_quantity[f], ctx$fleets[f])
+    expect_identical(form[v], ctx$sel_form[f])
+  }
+  if (nrow(e$initial_ages)) {
+    expect_identical(e$initial_ages$deviation, seq_along(e$parameters$init_rdev_a))
+    close(e$initial_ages$bias_adjustment, data$init_bias_adj_a %||% rep(0, nrow(e$initial_ages)),
+          "init_bias_adj_a")
+  }
+  if (!is.null(data$k_mult_ages)) {
+    k <- e$version_values[e$version_values$parameter == "log_k_mult", ]
+    expect_equal(k$index[order(k$position)], data$k_mult_ages)
+  }
+  invisible(e)
+}
+
+test_that("the inputs equal the adapter's for the bundled models", {
+  for (model in names(setup_legacy_sources())) expect_equal_adapter(setup_legacy_config(model))
+  expect_equal_adapter(engine_quiet(opal_config(
+    io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = engine_biology(
+      growth = c(L1 = 40, L2 = 140, k = 0.4, A1 = 0.25, A2 = 6), n_age = 24))))
+})
+
+test_that("the inputs equal the adapter's for small swordfish- and albacore-like models", {
+  e <- expect_equal_adapter(engine_swordfish())
+  # A mirror has one version, held once.
+  sel <- e$version_index[e$version_index$quantity == "selectivity_length", ]
+  expect_identical(sel$version[sel$target == "taiwan"], sel$version[sel$target == "japan"])
+  expect_identical(length(e$parameters$par_sel), 3L * 6L)
+  e <- expect_equal_adapter(engine_albacore())
+  # Initial F of the fleets that have it, by name; the deviations of ages 2 on are one.
+  expect_identical(e$initial_removals$fleet, c("a", "m", "z"))
+  expect_equal(exp(e$parameters$log_init_F_f[e$initial_removals$initial_f]), c(0.3, 0.2, 0.1))
+  expect_identical(e$versions$name[e$initial_removals$selectivity], c("a", "z", "z"))
+  expect_identical(nlevels(e$map$init_rdev_a), 2L)
+  expect_identical(length(unique(e$map$init_rdev_a[2:6])), 1L)
+  # A fleet without an initial F removes nothing; 0.2.0 needs a row for each.
+  cfg <- engine_albacore()
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "initial_f" &
+                                       cfg$parameters$target %in% "m"), ]
+  expect_identical(.opal_engine_inputs(cfg)$initial_removals$fleet, c("a", "z"))
+})
+
+test_that("ages, forms and units: other growth, dt and min_age equal the adapter's", {
+  expect_equal_adapter(engine_config(engine_biology(
+    growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5, b = 1.4), growth_form = "richards")))
+  expect_equal_adapter(engine_config(engine_biology(growth_form = "cessation")))
+  # Quarterly: ages in steps, rates per step.
+  e <- expect_equal_adapter(engine_config(
+    engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 0.25, A2 = 5), n_age = 24),
+    dt = 0.25))
+  expect_equal(c(e$constants$A1, e$constants$A2), c(1, 20))
+  expect_equal(e$constants$M, rep(0.05, 24))
+  expect_equal(exp(e$parameters$log_k), 0.075)
+  expect_equal(e$options$first_age, 1)
+  cfg <- engine_config()
+  cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 0
+  e <- expect_equal_adapter(cfg)
+  expect_identical(e$options$first_age, 0)
+  # Growth counts its ages from 1 all the same (#360).
+  expect_identical(e$options$first_growth_age, 1)
+  expect_identical(e$options$catchability_unit, "centred")
+})
+
+test_that("priors: prior_mapped_only marks those of fixed elements", {
+  cfg <- engine_config()
+  fixed <- cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "a"
+  cfg$parameters$estimate[fixed] <- FALSE
+  expect_true(all(.opal_engine_inputs(cfg)$priors$use))
+  cfg <- engine_quiet(setting(cfg, "prior_mapped_only", TRUE))
+  p <- .opal_engine_inputs(cfg)$priors
+  expect_true(all(1:6 %in% p$position[p$parameter == "par_sel" & !p$use]))
+  expect_identical(p$position[p$parameter == "par_sel" & p$use], 7:8)
+  # What depends on the map is made again with another one.
+  e <- .opal_engine_inputs(cfg)
+  map <- e$map
+  map$par_sel <- NULL
+  again <- .opal_engine_map_constants(e, cfg, map = map)
+  expect_true(all(again$priors$use[again$priors$parameter == "par_sel"]))
+  expect_identical(again$initial_ages, e$initial_ages)
+})
+
+test_that("phases have the two forms of the configuration", {
+  cfg <- engine_config()
+  expect_null(.opal_engine_inputs(cfg)$phases)
+  cfg$parameters$phase[cfg$parameters$parameter == "selectivity"] <- 2L
+  slot <- c(2L, 2L, rep(NA, 4))
+  expect_identical(.opal_engine_inputs(cfg)$phases, list(par_sel = c(slot, slot)))
+  old <- engine_quiet(.opal_setup_inputs(cfg))$phases
+  expect_identical(as.integer(t(matrix(old$par_sel, nrow = 2))), c(slot, slot))
+  # The `phases` table: what is free in each phase, NA where the map fixes it.
+  cfg <- engine_config()
+  free <- cfg$parameters[cfg$parameters$parameter == "selectivity" & cfg$parameters$estimate, ]
+  rows <- free[c("quantity", "parameter", "version", "target", "group", "index")]
+  cfg$phases <- rbind(cbind(phase = 1L, rows, free = FALSE), cbind(phase = 2L, rows, free = TRUE))
+  first <- c(FALSE, FALSE, rep(NA, 4))
+  last <- c(TRUE, TRUE, rep(NA, 4))
+  expect_identical(.opal_engine_inputs(cfg)$phases,
+                   list(list(par_sel = c(first, first)), list(par_sel = c(last, last))))
+})
+
+test_that("the order of the rows of the tables changes nothing", {
+  shuffle <- function(cfg) {
+    turn <- function(d) if (nrow(d) > 1L) d[rev(seq_len(nrow(d))), , drop = FALSE] else d
+    for (table in c("settings", "timing", "versions", "version_map", "recruitment", "spawning",
+                    "parameters", "phases", "likelihood", "outputs")) {
+      if (is.data.frame(cfg[[table]])) cfg[[table]] <- turn(cfg[[table]])
+    }
+    for (table in c("fleets", "catch", "indices", "compositions")) {
+      if (is.data.frame(cfg$data[[table]])) cfg$data[[table]] <- turn(cfg$data[[table]])
+    }
+    cfg
+  }
+  for (cfg in list(setup_legacy_config("opakapaka"), engine_swordfish(), engine_albacore())) {
+    e <- .opal_engine_inputs(cfg)
+    expect_identical(.opal_engine_inputs(shuffle(cfg)), e)
+  }
+})
+
+test_that("partitions: two that share everything have one row of biology", {
+  cfg <- engine_config()
+  one <- .opal_engine_inputs(cfg)
+  two <- rbind(cfg$partitions, cfg$partitions)
+  two$partition <- c("p1", "p2")
+  two$morph <- c("m1", "m2")
+  cfg$partitions <- two
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(e$partitions$partition, 1:2)
+  expect_identical(e$partition_sets$all, 1:2)
+  expect_identical(nrow(e$version_index), 2L * nrow(one$version_index))
+  expect_identical(e$biology, one$biology)
+  expect_identical(e$parameters, one$parameters)
+})
+
+test_that("a version of some steps has its own rows from its first step", {
+  cfg <- engine_config()
+  v <- cfg$versions[cfg$versions$quantity == "natural_mortality", ]
+  v$version <- "late"
+  cfg$versions <- rbind(cfg$versions, v)
+  p <- cfg$parameters[cfg$parameters$quantity == "natural_mortality", ]
+  p$version <- "late"
+  p$init <- 0.4
+  cfg$parameters <- rbind(cfg$parameters, p)
+  unused <- .opal_engine_inputs(cfg)
+  # A version that nothing uses is not in the model.
+  expect_false("late" %in% unused$versions$name)
+  expect_identical(length(unused$constants$M), 6L)
+  m <- cfg$version_map[cfg$version_map$quantity == "natural_mortality", ]
+  m <- m[c(1, 1), ]
+  m$version <- "late"
+  m$step <- 4:5
+  cfg$version_map <- rbind(cfg$version_map, m)
+  e <- .opal_engine_inputs(cfg)
+  r <- e$version_index[e$version_index$quantity == "natural_mortality", ]
+  expect_identical(r$from_step, c(1L, 4L))
+  expect_identical(e$versions$name[r$version], c("base", "late"))
+  expect_identical(e$biology$natural_mortality, r$version)
+  expect_identical(e$biology$growth[1], e$biology$growth[2])
+  late <- e$version_values[e$version_values$version == r$version[2], ]
+  expect_equal(e$constants$M[late$position], rep(0.4, 6))
+})
+
+test_that("the builder makes no RTMB call and setup stores nothing of it", {
+  ns <- asNamespace("opal")
+  functions <- Filter(is.function, mget(
+    grep("^\\.opal_engine_", ls(ns, all.names = TRUE), value = TRUE), envir = ns))
+  expect_gt(length(functions), 10L)
+  calls <- unlist(lapply(functions, function(f) all.names(body(f))))
+  expect_false(any(c("RTMB", "MakeADFun", "advector", "AD", "REPORT", "getAll") %in% calls))
+  setup <- setup_quiet(engine_config())
+  expect_false("engine_inputs" %in% names(setup))
+  expect_identical(setup$engine, "0.2.0")
+})
+
+test_that("a model with nothing at length needs no length bins", {
+  cfg <- engine_config_at_age()
+  expect_message(suppressWarnings(setup <- opal_setup(cfg)), paste(
+    "opal_setup() accepts this configuration, but opal_obj() cannot build it in this",
+    "version of opal: it has no length bins. It needs the new engine (model contract v7)."),
+    fixed = TRUE, class = "opal_setup_new_engine_only")
+  expect_null(setup$inputs)
+  expect_true("setup_new_engine_only" %in% setup$messages$id)
+  expect_identical(setup$messages$phase[setup$messages$id == "setup_new_engine_only"], "engine")
+  e <- expect_error(opal_obj(setup), class = "opal_setup_inputs_unavailable")
+  expect_identical(conditionMessage(e), paste(
+    "opal_obj(): this version of opal cannot build this configuration: it has no length",
+    "bins. It needs the new engine, which comes with the first version of opal that has",
+    "model contract v7; the configuration is kept and will run then."))
+  expect_output(print(setup), "Not built by opal_obj() in this version of opal: it has no length bins.",
+                fixed = TRUE)
+  expect_null(.opal_engine_inputs(setup$config)$length_bins)
+  # A model that runs prints no such line.
+  expect_no_match(paste(capture.output(print(setup_quiet(engine_config()))), collapse = "\n"),
+                  "Not built by")
+})
+
+test_that("setup_length_grid_missing names what needs the length bins", {
+  missing <- function(cfg, items) {
+    e <- setup_error(cfg)
+    expect_s3_class(e, "opal_setup_length_grid_missing")
+    expect_identical(e$phase, "counts")
+    expect_match(conditionMessage(e), sprintf(
+      "The model has no length bins, but %s need them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age.",
+      items), fixed = TRUE)
+  }
+  cfg <- engine_config_at_age()
+  no_weight <- cfg
+  for (table in c("version_map", "versions", "parameters")) {
+    no_weight[[table]] <- cfg[[table]][cfg[[table]]$quantity != "weight", ]
+  }
+  missing(no_weight, "weight from the length-weight relationship")
+  at_length <- cfg
+  at_length$versions$basis[at_length$versions$quantity == "maturity"] <- "length"
+  missing(at_length, "the maturity vector at length")
+  comps <- engine_config(engine_biology(weight = data.frame(age = 1:6, value = 1:6)))
+  comps <- engine_no_grid(engine_quiet(form(comps, "selectivity_age", form = "logistic")))
+  missing(comps, "the length compositions of 'a' and 'b'")
+  both <- comps
+  both$versions$basis[both$versions$quantity == "maturity"] <- "length"
+  missing(both, "the length compositions of 'a' and 'b' and the maturity vector at length")
+})
+
+test_that("vectors at length with as many bins as ages wait for the new engine", {
+  cfg <- engine_config(length_bins = c(start = 10, width = 15, count = 6))
+  q <- cfg$versions$quantity == "natural_mortality"
+  cfg$versions$basis[q] <- "length"
+  expect_message(suppressWarnings(setup <- opal_setup(cfg)), paste(
+    "biology vectors at length (natural_mortality) on a length grid with as many bins as",
+    "there are age classes (6)"), fixed = TRUE, class = "opal_setup_new_engine_only")
+  expect_null(setup$inputs)
+  expect_error(opal_obj(setup), "biology vectors at length (natural_mortality)", fixed = TRUE,
+               class = "opal_setup_inputs_unavailable")
+  # The checks of the largest fish and of M at the last age run without `inputs`.
+  expect_true("setup_bins_grid_short" %in% setup$messages$id)
+  zero <- cfg
+  zero$parameters$init[zero$parameters$parameter == "natural_mortality"] <- 0
+  e <- setup_error(zero)
+  expect_s3_class(e, "opal_setup_parameter_value")
+  expect_identical(e$phase, "diagnostics")
+})
+
+test_that("setup names growth that the curves cannot take", {
+  approximation <- function(cfg) engine_quiet(setting(cfg, "growth_plus_group", "ss3_approximation"))
+  richards <- engine_config(engine_biology(
+    growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5, b = 1.4), growth_form = "richards"))
+  cessation <- engine_config(engine_biology(growth_form = "cessation"))
+  for (case in list(list(richards, "richards"), list(cessation, "cessation"))) {
+    e <- setup_error(approximation(case[[1]]))
+    expect_s3_class(e, "opal_setup_setting")
+    expect_identical(e$phase, "values")
+    expect_match(conditionMessage(e), sprintf(
+      "Growth version 'base' (form \"%s\") cannot use growth_plus_group = \"ss3_approximation\": the approximation is defined for von Bertalanffy growth only. Set growth_plus_group to \"none\".",
+      case[[2]]), fixed = TRUE)
+  }
+  expect_s3_class(setup_quiet(approximation(engine_config())), "opal_setup")
+
+  reference <- function(cfg, value, which = 1) {
+    cfg$parameters$init[cfg$parameters$parameter == paste0("growth_ref_age_", which)] <- value
+    cfg
+  }
+  stops <- function(cfg, text) {
+    e <- setup_error(cfg)
+    expect_s3_class(e, "opal_setup_parameter_value")
+    expect_identical(e$phase, "values")
+    expect_match(conditionMessage(e), text, fixed = TRUE)
+  }
+  stops(reference(engine_multipliers(engine_config()), 1.5),
+        "Growth version 'base' has K multipliers and growth_ref_age_1 = 1.5 years, which is not the age of an age class (1, 2, ..., 6 years); the curve is built class by class from that age. Give the age of a class.")
+  # Without multipliers the curve takes any age.
+  expect_s3_class(setup_quiet(reference(engine_config(), 1.5)), "opal_setup")
+  stops(reference(cessation, 1.5),
+        "Growth version 'base' (form \"cessation\") has growth_ref_age_1 = 1.5 years, which is not the age of an age class (1, 2, ..., 6 years). Give the age of a class.")
+  stops(reference(cessation, 9, 2),
+        "Growth version 'base' (form \"cessation\") has growth_ref_age_2 = 9 years")
+})
+
+test_that("a reference age that is a whole number of steps but for rounding is one", {
+  # 7 / 12 years by steps of 1 / 12 is not exactly 7 steps.
+  expect_false((7 / 12) / (1 / 12) == 7)
+  expect_identical(.opal_whole_steps(c((7 / 12) / (1 / 12), 1.5, NA)), c(7, 1.5, NA))
+  bio <- engine_biology(growth = c(L1 = 40, L2 = 50, k = 0.3, A1 = 7 / 12, A2 = 10 / 12),
+                        maturity = 1, n_age = 12)
+  cfg <- engine_multipliers(engine_config(bio, dt = 1 / 12), 8:10)
+  setup <- setup_quiet(cfg)
+  expect_identical(c(setup$inputs$data$A1, setup$inputs$data$A2), c(7, 10))
+  expect_identical(.opal_engine_inputs(cfg)$constants$A1, 7)
+  expect_true(is.finite(engine_quiet(opal_build(opal_obj(setup)))$build$objective))
+})
