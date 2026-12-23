@@ -101,7 +101,8 @@
 #' lower edges of the first and last model bins kept; observed counts outside
 #' them are pooled into those end bins), `tails` (the predicted proportions
 #' outside them: `"accumulate"` adds them to the end bins, `"truncate"` drops
-#' them), `form` (`"auto"`, `"snapshot"` or `"catch_weighted"`) and
+#' them and is only for data without fish outside; see
+#' [weights()][weights.opal_config()]), `form` (`"auto"`, `"snapshot"` or `"catch_weighted"`) and
 #' `length_time` (`"observation"` or `"pulse"`), and `origin` (who wrote
 #' the row: `"default"`, `"data"`, `"preset"` or `"user"`; informational).
 #'

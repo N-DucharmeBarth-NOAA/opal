@@ -69,7 +69,9 @@ so its effect depends on that unit; the correction is planned for stage 1b
 \item{min_size, max_size}{Compositions: lower edges of the first and last
 model bins kept (\code{NA}: the grid's ends).}
 
-\item{tails}{Compositions: \code{"accumulate"} or \code{"truncate"}.}
+\item{tails}{Compositions: what the prediction does with fish outside
+\code{min_size} to \code{max_size}; \code{"accumulate"} (default) or \code{"truncate"}. See
+"Fish outside the size range".}
 
 \item{form}{Compositions: \code{"auto"}, \code{"snapshot"} or \code{"catch_weighted"}.}
 
@@ -145,6 +147,27 @@ options below, set up on this engine only when the other fleets are
 On this version of the engine \code{distribution}, \code{n_cap}, \code{add_to_comp} and
 \code{tails} take one value per composition component (equal across fleets);
 \code{opal_setup()} (#243) rejects unequal values.
+
+\strong{Fish outside the size range.} For samples on the model's bins, the data's
+counts outside \code{min_size} to \code{max_size} are added to the end bins, whatever
+\code{tails} is. The range does not apply to samples on bins of their own.
+\itemize{
+\item \code{"accumulate"} does the same in the prediction: the end bins are minus
+and plus groups. Right for most models.
+\item \code{"truncate"} leaves the fish outside out of the prediction. Use it only
+when the data hold no fish outside the range, for example when fish below
+a minimum landing size were not sampled reliably and were left out. With
+fish outside, the end bins compare different things: in a simulation from
+the Opakapaka model (100 data sets, \code{sigma_R} fixed at its true value)
+with 5, 15 and 30\% of the fish outside, B0 was 86\%, 11\% and 606\% too high,
+against 1 to 2\% with \code{"accumulate"}.
+}
+
+\code{\link[=opal_setup]{opal_setup()}} warns (\code{opal_setup_truncate_tails}) when a fitted fleet has
+fish outside the range under \code{"truncate"}, with the share of its fish. For
+an \code{\link[=opal_from_legacy]{opal_from_legacy()}} import the share is of the counts in its tables,
+whose samples may have been capped before the import. A prepared data list
+given straight to \code{\link[=opal_obj]{opal_obj()}} is not checked.
 }
 \examples{
 # `year` is the calendar year; timing within it is `month` or `season`.

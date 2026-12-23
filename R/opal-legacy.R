@@ -996,6 +996,14 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
       pars$map <- pars$map[record$layout$map_names]
   }
   .opal_adapter_dm_message(data, pars, cfg, ctx, stored = derived_ok)
+  if (derived_ok) {
+    lik <- cfg$likelihood
+    for (type in c("length", "weight")) {
+      off <- lik$target[lik$component == paste0(type, "_composition") & !lik$use]
+      .opal_truncate_warning_stored(data, if (type == "length") "lf" else "wf",
+                                    ifelse(ctx$fleets %in% off, NA, ctx$fleets))
+    }
+  }
   pars$data <- data
   pars[c("data", "parameters", "map", "bounds", "random", "phases")]
 }
@@ -1803,10 +1811,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 
 # prep_lf_data() / prep_wf_data() without their Dirichlet-multinomial rounding
 # message: .opal_adapter() reports from its final data list, by fleet name
-# (their signatures are exported and stay as they are). The option is set for
-# this one call and restored on any exit (#347, #369).
-.opal_prepare_quietly <- function(prepare, args) {
-  old <- options(opal.dm_report_fisheries = integer(0))
+# (their signatures are exported and stay as they are). `fleets` are the names
+# for the warning about "truncate" (.opal_truncate_warning()), NA for a fleet
+# that is not fitted. The options are set for this one call and restored on
+# any exit (#347, #369, #380).
+.opal_prepare_quietly <- function(prepare, args, fleets) {
+  old <- options(opal.dm_report_fisheries = integer(0), opal.setup_fleets = fleets)
   on.exit(options(old))
   do.call(prepare, args)
 }
@@ -1938,11 +1948,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (length(other)) args[[paste0(prefix, "_keep_fisheries")]] <- partial_keep
     tol <- .opal_setting(cfg, if (type == "length") "length_edge_tol" else "weight_edge_tol")
     if (!is.null(tol)) args[[paste0(prefix, "_edge_tol")]] <- tol
+    named <- ifelse(used, fleets, NA_character_)
     if (type == "length") {
       args$lf_allow_misaligned <- !isTRUE(.opal_setting(cfg, "composition_require_aligned"))
-      data <- .opal_prepare_quietly(prep_lf_data, args)
+      data <- .opal_prepare_quietly(prep_lf_data, args, named)
     } else {
-      data <- .opal_prepare_quietly(prep_wf_data, args)
+      data <- .opal_prepare_quietly(prep_wf_data, args, named)
     }
   }
   # removal_switch_f: 1 for a fleet whose every composition component with
