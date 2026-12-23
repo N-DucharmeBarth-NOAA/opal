@@ -31,10 +31,11 @@ test_that("the checksums of both line ends count, on either system", {
   for (current in equivalent$current) for (saved in unlist(equivalent)) {
     expect_true(opal:::.opal_signature_matches(saved, current))
   }
-  # An object of 0.2.3 on Windows holds the other checksum.
+  # An object of 0.2.3 on Windows holds the other checksum. Its value cannot be
+  # calculated from this version's text, so it is stated again here.
   x <- opal_build(small_opal_object(FALSE))
   y <- unclass(x)
-  y$model$signature <- equivalent$earlier[["crlf"]]
+  y$model$signature <- "aa398708a97d185c3bed357074a7b8bc"
   y$identity <- opal:::.opal_obj_identity(y)
   y <- structure(y, class = class(x))
   file <- withr::local_tempfile(fileext = ".rds")
