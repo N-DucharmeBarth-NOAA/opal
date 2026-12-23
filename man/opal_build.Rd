@@ -33,6 +33,14 @@ simulation, profiling, or other work that mutates RTMB state. The runtime is
 transient; save the assessment with \code{\link[=opal_save]{opal_save()}}, not the RTMB object.
 \code{opal_build()} checks an object's start once per session.
 
+\code{opal_build()}, and the functions that build (\code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_jitter]{opal_jitter()}}, \code{\link[=opal_multistart]{opal_multistart()}}, \code{\link[=opal_profile]{opal_profile()}}, \code{\link[=opal_grid]{opal_grid()}},
+\code{\link[=opal_project]{opal_project()}} and \code{opal_read(rebuild = TRUE)}), warn about observed catch
+that is NA, NaN or infinite (class \code{opal_data_catch_invalid}). \code{\link[=opal_obj]{opal_obj()}}
+refuses such data, but an object stored by an earlier version can hold
+\code{-Inf}, which the model treats as no catch for the whole fleet. Correct the
+cells with \code{opal_update(x, data = )}.
+
 A stored, unbuilt object whose data have no length grid gets it when it is
 built. A list that lacks an edge vector and does not define the grid is an
 error of class \code{opal_data_length_grid}. As before, a vector that is not in

@@ -322,7 +322,7 @@ test_that("catch messages use singular and plural wording and the data frame has
   expect_match(w, "The negative value makes the total catch of fleet 1 zero or less although its other cells are positive", fixed = TRUE)
   nf <- array(5, c(2, 1, 1)); nf[1] <- NA
   w <- opal:::.opal_catch_observation_warning(opal:::.opal_catch_observation_issues(nf))
-  expect_match(w, "NA, NaN or infinite in 1 cell: fleet 1, year 1, season 1, step 1: NA.", fixed = TRUE)
+  expect_match(w, "NA, NaN or +Inf in 1 cell: fleet 1, year 1, season 1, step 1: NA. The model cannot be evaluated with this value.", fixed = TRUE)
   expect_false(is.factor(opal:::.opal_catch_observation_issues(many)$kind))
   expect_type(opal:::.opal_catch_observation_issues(many)$kind, "character")
   expect_type(opal:::.opal_catch_observation_issues(array(1, c(1, 1, 1)))$kind, "character")

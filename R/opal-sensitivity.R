@@ -70,7 +70,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       candidate <- do.call(opal_update, c(list(x, parameters = p, map = map,
         bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed]))),
         update))
-      candidate <- opal_build(candidate)
+      candidate <- .opal_say_once(opal_build(candidate), said)
       object <- opal_rtmb(candidate)
       if (!length(object$par)) {
         candidate <- opal_attach_fit(candidate, list(par = object$par,
@@ -157,7 +157,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       .opal_validate_named_list(args, "scenario")
       if ("x" %in% names(args)) stop("A scenario cannot replace x.")
       candidate <- do.call(opal_update, c(list(x), args))
-      candidate <- opal_build(candidate)
+      candidate <- .opal_say_once(opal_build(candidate), said)
       # The phase plan is a fitting setting outside the identity. It enters the
       # key only when set, so checkpoints of unphased scenarios keep their keys.
       key <- list(identity = candidate$identity, control = candidate$control,

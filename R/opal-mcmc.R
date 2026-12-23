@@ -20,7 +20,7 @@
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
                              check_args = list()) {
   validate_opal_obj(x, results = TRUE)
-  x <- opal_build(x)
+  x <- .opal_build(x, catch = FALSE)  # opal_mcmc() has warned
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(settings, "settings")
   .opal_obj_portable(settings, "settings")

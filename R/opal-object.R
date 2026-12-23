@@ -757,6 +757,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' transient; save the assessment with [opal_save()], not the RTMB object.
 #' `opal_build()` checks an object's start once per session.
 #'
+#' `opal_build()`, and the functions that build ([opal_fit()], [opal_mcmc()],
+#' [opal_jitter()], [opal_multistart()], [opal_profile()], [opal_grid()],
+#' [opal_project()] and `opal_read(rebuild = TRUE)`), warn about observed catch
+#' that is NA, NaN or infinite (class `opal_data_catch_invalid`). [opal_obj()]
+#' refuses such data, but an object stored by an earlier version can hold
+#' `-Inf`, which the model treats as no catch for the whole fleet. Correct the
+#' cells with `opal_update(x, data = )`.
+#'
 #' A stored, unbuilt object whose data have no length grid gets it when it is
 #' built. A list that lacks an edge vector and does not define the grid is an
 #' error of class `opal_data_length_grid`. As before, a vector that is not in
@@ -770,11 +778,16 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' runtime <- opal_rtmb(assessment, fresh = TRUE)
 #' runtime$fn(runtime$par)
 #' @export
-opal_build <- function(x, silent = TRUE) {
+opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
+
+# `catch = FALSE`: no warning about non-finite observed catch, for the plots,
+# which only show a stored object (#338).
+.opal_build <- function(x, silent = TRUE, catch = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
   .opal_cache_limit()
+  if (catch) .opal_warn_catch_observations(x$data)
   if (!is.null(x$build)) {
     # An object checked in this session (an unfitted start, or a fit attached
     # or verified) is not checked again, even if its runtime has left the

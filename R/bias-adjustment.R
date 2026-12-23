@@ -629,14 +629,9 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   refit_args <- list(...)
   .opal_bias_check_args(refit_args)
   # The refits leave the compositions and the catch as they are, so their
-  # warning about them (#368) is raised for the first refit only.
-  warned <- FALSE
-  result <- withCallingHandlers(
-    .opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...),
-    opal_composition_no_catch = function(w) {
-      if (warned) invokeRestart("muffleWarning")
-      warned <<- TRUE
-    })
+  # warnings about them (#368, #338) are raised for the first refit only.
+  result <- .opal_say_once(
+    .opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...), new.env())
   x <- result$x
   mt <- result$mt
   x$fit$diagnostics$bias_adjustment <- list(
@@ -733,7 +728,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   .opal_warn_bias_below_one(x)
 }
 
-.opal_fit_start_classes <- c("opal_bias_adjust_below_one", "opal_composition_no_catch")
+.opal_fit_start_classes <- c("opal_bias_adjust_below_one", "opal_composition_no_catch",
+                             "opal_data_catch_invalid")
 
 # For functions that fit or sample several models (opal_profile(), opal_grid(),
 # opal_grid_mcmc()): evaluates `code`, one of the fits, without the warnings of

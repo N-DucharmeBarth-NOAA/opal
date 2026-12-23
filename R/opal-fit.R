@@ -1508,6 +1508,13 @@ print.opal_mcmc <- function(x, ...) {
 .opal_makeadfun_core_args <- c("func", "parameters", "map", "random", "silent")
 .opal_makeadfun_unsupported_args <- c("intern", "integrate", "profile", "ADreport")
 
+# The formals of `RTMB::MakeADFun()` before `...`: the names that match
+# arguments; anything else goes to `...`.
+.opal_makeadfun_formals <- function() {
+  formal <- names(formals(RTMB::MakeADFun))
+  formal[seq_len(match("...", formal) - 1L)]
+}
+
 # Each supplied name resolved as do.call() resolves it against
 # `RTMB::MakeADFun()`'s formals before `...`: formals matched exactly (by the
 # other supplied names and by the arguments opal injects itself) are taken
@@ -1515,8 +1522,7 @@ print.opal_mcmc <- function(x, ...) {
 # remaining formals by unique abbreviation. Names matching nothing stay as
 # they are (they go to `...`); an ambiguous abbreviation is an error.
 .opal_makeadfun_resolve_names <- function(supplied) {
-  formal <- names(formals(RTMB::MakeADFun))
-  formal <- formal[seq_len(match("...", formal) - 1L)]
+  formal <- .opal_makeadfun_formals()
   open <- setdiff(formal, c(.opal_makeadfun_core_args, supplied))
   vapply(supplied, function(name) {
     if (is.na(name) || !nzchar(name) || name %in% formal) return(name)
@@ -1534,7 +1540,7 @@ print.opal_mcmc <- function(x, ...) {
 # supplied, the names as resolved (full argument names) and the positions of
 # the unsupported entries: by default, rebuild the object; opal_read() names
 # how to recover a file (#279).
-.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL) {
+.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL, duplicates = FALSE) {
   if (!length(makeadfun_args)) return(invisible(makeadfun_args))
   supplied <- names(makeadfun_args)
   resolved <- .opal_makeadfun_resolve_names(supplied)
@@ -1570,6 +1576,18 @@ print.opal_mcmc <- function(x, ...) {
            remedy(supplied, resolved, unsupported)
          },
          call. = FALSE)
+  }
+  # Two entries naming one supported argument (r and ri: ridge.correct) fail
+  # inside MakeADFun() at the build. A stored object with them still reads, so
+  # opal_read() only warns, with its recovery advice (`duplicates`; #338).
+  if (duplicates && !is.null(remedy)) {
+    twice <- unique(resolved[duplicated(resolved) & resolved %in% .opal_makeadfun_formals()])
+    if (length(twice)) {
+      warning("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+              " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+              "), which MakeADFun() cannot match. ",
+              remedy(supplied, resolved, integer(0)), call. = FALSE)
+    }
   }
   invisible(makeadfun_args)
 }
