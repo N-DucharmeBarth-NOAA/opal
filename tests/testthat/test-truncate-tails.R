@@ -175,11 +175,15 @@ test_that("opal_setup() leaves out fleets and samples that are not fitted", {
 test_that("an import is checked, unchanged and with its compositions prepared again", {
   src <- setup_legacy_sources()$opal_baseline   # length and weight compositions
   data <- src$data
+  # Five samples of each fishery (the model has over 500 of lengths and 1100 of
+  # weights): the checks compare what the warnings say before and after the
+  # import, and setting up the whole tables takes most of a minute.
   prepare <- function(prefix) {
     counts <- as.data.frame(data[[paste0(prefix, "_obs_in")]] * data[[paste0(prefix, "_n")]])
     names(counts) <- data[[if (prefix == "lf") "len_lower" else "wt_lower"]]
     wide <- cbind(data.frame(fishery = data[[paste0(prefix, "_fishery")]], year = 1, month = 1,
                              ts = data[[paste0(prefix, "_year")]]), counts)
+    wide <- wide[stats::ave(wide$fishery, wide$fishery, FUN = seq_along) <= 5, ]
     args <- list(data, wide, "truncate", rep(5, data$n_fishery))
     names(args) <- c("data", paste0(prefix, c("_wide", "_tails", "_minbin")))
     do.call(paste0("prep_", prefix, "_data"), args)

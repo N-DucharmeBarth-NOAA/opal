@@ -510,16 +510,29 @@ test_that("summary() and its print name a parameter at a bound by slot (the reco
   expect_no_match(paste(utils::capture.output(print(s)), collapse = "\n"), "fleet_3:peak")
 })
 
+# The stored age-selectivity fit attached to a configured object. Taping this
+# model takes most of a minute, so the tests that only read the fit share it.
+age_sf_fit <- function() {
+  if (is.null(.opal_test_cache$age_sf_fit)) {
+    q <- function(x) suppressMessages(suppressWarnings(x))
+    old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
+    cfg <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
+    obj <- q(opal_build(q(opal_obj(q(opal_setup(cfg))))))
+    opt <- old$fit$opt
+    opt$objective <- as.numeric(opal_rtmb(obj)$fn(opt$par))
+    .opal_test_cache$age_sf_fit <- list(old = old, cfg = cfg, obj = obj,
+                                        fit = q(opal_attach_fit(obj, opt, check = FALSE)))
+  }
+  .opal_test_cache$age_sf_fit
+}
+
 test_that("the age-selectivity record path reads the engine ages (grid = ages * dt)", {
   skip_on_cran()
   q <- function(x) suppressMessages(suppressWarnings(x))
-  old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
-  cfg <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
-  obj <- q(opal_obj(q(opal_setup(cfg))))
-  expect_identical(obj$configuration$setup$sel_versions, .opal_adapter_context(cfg)$sel_version)
-  opt <- old$fit$opt
-  opt$objective <- as.numeric(.opal_refit_runtime(obj)$fn(opt$par))
-  fit <- q(opal_attach_fit(obj, opt, check = FALSE))
+  z <- age_sf_fit()
+  cfg <- z$cfg
+  fit <- z$fit
+  expect_identical(z$obj$configuration$setup$sel_versions, .opal_adapter_context(cfg)$sel_version)
   with_cfg <- q(opal_estimates(fit, cfg, sdreport = FALSE))
   from_record <- q(opal_estimates(fit, sdreport = FALSE))
   expect_identical(from_record, with_cfg)
@@ -558,12 +571,10 @@ test_that("the recorded selectivity versions are the adapter's, whatever the ver
 test_that("opal_estimates(fit, cfg) checks dt, the length units and the fleets against the record (B1)", {
   skip_on_cran()
   q <- function(x) suppressMessages(suppressWarnings(x))
-  old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
-  cfg025 <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
-  obj <- q(opal_obj(q(opal_setup(cfg025))))
-  opt <- old$fit$opt
-  opt$objective <- as.numeric(.opal_refit_runtime(obj)$fn(opt$par))
-  fit <- q(opal_attach_fit(obj, opt, check = FALSE))
+  age <- age_sf_fit()
+  old <- age$old
+  cfg025 <- age$cfg
+  fit <- age$fit
   expect_no_error(opal_estimates(fit, cfg025, sdreport = FALSE))
   # The same engine age steps with dt = 1 would report every age four times too large.
   cfg1 <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 1), old$parameters, old$map))
@@ -633,13 +644,7 @@ test_that("a record made stale by opal_update(map =) is not trusted, a profile's
 
 test_that("a fallback row has no version and an at-bounds name is not formatted from it (S2)", {
   skip_on_cran()
-  q <- function(x) suppressMessages(suppressWarnings(x))
-  old <- q(opal_read(system.file("extdata", "io_yft_age_sf_fit.rds", package = "opal")))
-  cfg <- q(opal_from_legacy(old$data, list(first_year = 1, dt = 0.25), old$parameters, old$map))
-  obj <- q(opal_obj(q(opal_setup(cfg))))
-  opt <- old$fit$opt
-  opt$objective <- as.numeric(.opal_refit_runtime(obj)$fn(opt$par))
-  fit <- q(opal_attach_fit(obj, opt, check = FALSE))
+  fit <- age_sf_fit()$fit
   nogrid <- unclass(fit)
   nogrid$configuration$setup["dt"] <- list(NULL)   # the age grid is unknown
   class(nogrid) <- class(fit)

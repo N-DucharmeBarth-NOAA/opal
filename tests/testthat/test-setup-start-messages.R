@@ -17,6 +17,26 @@ capture_messages <- function(expr) {
 
 opaka_cfg <- function() setup_legacy_config("opakapaka")
 
+# The legacy baseline (length and weight compositions) with the three largest
+# samples of each fleet and type, 42 of 1762: opal_setup() of the whole tables
+# takes 9 s. The tests that use it do not depend on the number of samples, and
+# keeping the largest ones leaves no fleet with a smaller median sample size.
+baseline_small_cfg <- function() {
+  if (is.null(.opal_test_cache$baseline_small_cfg)) {
+    cfg <- setup_legacy_config("opal_baseline")
+    d <- cfg$data$compositions
+    sample <- paste(d$fleet, d$type, d$year, d$month, d$season, d$sex)
+    total <- rowsum(d$count, sample, reorder = FALSE)[, 1L]
+    first <- d[!duplicated(sample), c("fleet", "type")]
+    by_fleet <- split(seq_along(total), list(first$fleet, first$type), drop = TRUE)
+    keep <- unlist(lapply(by_fleet, function(i) i[utils::head(order(-total[i]), 3L)]))
+    cfg$data$compositions <- d[sample %in% names(total)[keep], ]
+    cfg$data <- opal_data(cfg$data)
+    .opal_test_cache$baseline_small_cfg <- cfg
+  }
+  .opal_test_cache$baseline_small_cfg
+}
+
 # 1. A start that is not finite names its cause ------------------------------------------
 
 test_that("a non-finite start names the terms, the first step over the biomass and B0", {
@@ -68,8 +88,18 @@ test_that("the default preset's Dirichlet-multinomial start is diagnosed (io_yft
   bio <- biology(natural_mortality = 0.6, growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
                  growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
                  length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
-  cfg <- suppressMessages(opal_config(io_yft_obs, dt = 0.25, catch_method = "harvest_rate",
-                                      biology = bio))
+  # The warning is for the rows after `last_year`.
+  config <- function(...) suppressMessages(suppressWarnings(opal_config(
+    io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio, ...)))
+  # The run ends in 1988, soon after the step the message names (1986): the
+  # model is taped twice, and the whole period takes three times as long. It
+  # starts from the whole period's values, so it is the same model up to 1988.
+  full <- config()
+  cfg <- config(last_year = 1988)
+  key <- function(t) paste(t$quantity, t$parameter, t$version, t$target, t$group, t$index)
+  row <- match(key(cfg$parameters), key(full$parameters))
+  expect_false(anyNA(row))
+  cfg$parameters$init <- full$parameters$init[row]
   b0 <- cfg$parameters$init[cfg$parameters$parameter == "B0"]
   x <- opal_obj(setup_quiet(parameter_values(cfg, "B0", init = b0 / 20)))
   e <- tryCatch(suppressWarnings(opal_fit(x)), error = function(e) e)
@@ -180,7 +210,7 @@ test_that("samples that differ by sex are the stage message's, not several sampl
 # 3. Message fixes -------------------------------------------------------------------------
 
 test_that("setup_composition_n tests the effective n after n_cap and var_adjust", {
-  cfg <- setup_legacy_config("opal_baseline")
+  cfg <- baseline_small_cfg()
   rows <- cfg$likelihood$component %in% c("length_composition", "weight_composition")
   # The baseline's own var_adjust (10000-40000) already gives a small effective
   # n, so no message: the one it gave on dev recommended what was already set.
@@ -417,7 +447,7 @@ test_that("a one-year model's range errors are readable (N2)", {
 })
 
 test_that("no option is left after a setup that recomputes both composition types (G1)", {
-  cfg <- setup_legacy_config("opal_baseline")   # length and weight compositions
+  cfg <- baseline_small_cfg()   # length and weight compositions
   cfg$data$compositions$count[1] <- cfg$data$compositions$count[1] + 1
   expect_null(getOption("opal.dm_report_fisheries"))
   setup_quiet(cfg)
