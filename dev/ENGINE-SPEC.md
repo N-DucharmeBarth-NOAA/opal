@@ -215,14 +215,24 @@ biomass in their product, rates per step, ages in steps.
 | `index_records` | index row used |
 | `accumulators` | expected composition that the walk collects |
 | `composition_records` | composition sample used |
-| `partitions` | partition, with the index sets of the groups |
+| `partitions`, `partition_sets` | partition; and the partitions of each group, by name |
+| `length_bins` | length bin: `lower`, `upper`, `mid`; NULL without a length grid |
 | `versions`, `version_index` | version of a quantity; and the version of each target, step and partition |
+| `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants` |
 | `biology` | biology version |
+| `initial_removals` | fleet with an initial F: its position in `log_init_F_f`, and its selectivity version at step 1 (R23) |
+| `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment |
 | `settlement` | settlement event: step, deviation row, pool, partition set and share |
 | `deviation_map` | entry of M (section 7) |
-| `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables |
+| `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables; each parameter is a vector |
+| `constants` | input that 0.2.0 holds as data (M, maturity, ...): the same shape as `parameters`, so that estimating one later only moves it |
 | `index_obs`, `comp_obs` | flat vectors of the observations (R7) |
 | `options` | resolved choice (R4) |
+
+*(proposed, #298)* `opal_setup()` makes these tables for every configuration, so
+that what is wrong with them is reported there. It stores them as
+`setup$engine_inputs` from #301 on; until then `.opal_engine_inputs(setup$config)`
+gives them.
 
 ### 3.1 Events
 
@@ -332,9 +342,9 @@ have none.
 ### 3.3 Versions and biology
 
 `versions` holds, per version of a quantity, its form (from the registry,
-#297), basis, the positions of its values in the parameter list, and the
-form's options that are not parameters (for example spline knots, which run
-after stage 1b). The number of values comes from the registry and may depend
+#297) and basis, and the form's options that are not parameters (for example
+spline knots, which run after stage 1b); `version_values` holds the positions
+of its values. The number of values comes from the registry and may depend
 on those options; nothing assumes 6. `version_index` gives
 the version for each quantity, target, step and partition, resolved as
 CONFIG-SPEC section 5.6 says (`.opal_version_lookup()`).

@@ -135,10 +135,8 @@ opal_setup <- function(cfg) {
                             function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
                             function(cfg, issue) .opal_setup_message_bias_adjustment(cfg, inputs),
                             .opal_setup_message_bias_fixed,
-                            function(cfg, issue) if (!is.null(inputs)) {
-                              .opal_warn_compositions_without_catch(
-                                inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)
-                            },
+                            function(cfg, issue) .opal_warn_compositions_without_catch(
+                              inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar),
                             .opal_setup_message_defaults))
 
   # `sel_versions`: the active selectivity version of each fleet, as the adapter derived it
