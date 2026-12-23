@@ -35,6 +35,15 @@ benchmark_operation_pattern <- function() {
 
 benchmark_is_r_side <- function(case) case %in% benchmark_r_side_cases()
 
+# Peak RSS of a case that runs R code only has two levels for the same code,
+# depending on where R's last collections fall, so the same-runner A/B reports it
+# and gates the largest R heap (`peak_heap_bytes`) instead. A case that builds a
+# tape or fits keeps the RSS gate: native memory shows only there.
+benchmark_ab_enforced <- function(case, metric) {
+  !metric %in% benchmark_split_metrics() &
+    !(metric == "peak_rss_bytes" & benchmark_is_r_side(case))
+}
+
 # Reported with the total setup time, never gated: the adapter is the
 # "inputs" phase of opal_setup(), validation is the rest.
 benchmark_split_metrics <- function() c("adapter_seconds", "validation_seconds")
@@ -636,6 +645,14 @@ benchmark_hwm <- function() {
   as.numeric(strsplit(trimws(sub("^VmHWM:", "", line)), "[[:space:]]+")[[1L]][1L]) * 1024
 }
 
+# The largest R heap since the last gc(reset = TRUE): the "max used" cells of
+# gc() times their size (an Ncell is 56 bytes on a 64-bit build, 28 on a 32-bit
+# one; a Vcell is 8), so it is not rounded to the 0.1 Mb that gc() prints.
+benchmark_peak_heap <- function(usage = base::gc()) {
+  bytes <- c(Ncells = if (.Machine$sizeof.pointer == 8L) 56 else 28, Vcells = 8)
+  sum(usage[names(bytes), which(colnames(usage) == "max used")] * bytes)
+}
+
 benchmark_load <- function(library = NULL) {
   if (!is.null(library)) {
     library <- normalizePath(library, mustWork = TRUE)
@@ -680,7 +697,8 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
   warm <- !grepl("_(makeadfun|fit|fit_evals)$", case) &&
     !(case %in% benchmark_single_run_cases() && !memory)
   if (warm) measured_run()
-  gc()
+  # Resets "max used" for peak_heap_bytes, read right after the measured runs.
+  gc(reset = TRUE)
   if (grepl("_fit_evals$", case)) {
     # Count-only fits run once, not once for allocation plus N timing repeats.
     # Retain their one-shot timing and memory for the weekly trend artifacts.
@@ -700,6 +718,7 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
                             check = FALSE, filter_gc = !benchmark_is_r_side(case),
                             memory = memory)
   }
+  peak_heap <- if (benchmark_is_r_side(case)) benchmark_peak_heap()
   if (!is.null(adapter_trace)) adapter_trace$stop()
   peak <- benchmark_hwm()
   state <- attr(run, "benchmark_state")()
@@ -708,7 +727,8 @@ benchmark_child <- function(case = NULL, library = NULL, iterations = 20L, idle 
   values <- c(median_seconds = as.numeric(measured$median),
               mem_alloc_bytes = if (memory) as.numeric(measured$mem_alloc) else NA_real_,
               structural_bytes = as.numeric(utils::object.size(result)),
-              peak_rss_bytes = peak)
+              peak_rss_bytes = peak,
+              peak_heap_bytes = peak_heap)
   if (grepl("_setup$", case) && !is.null(adapter_trace)) {
     # Without the adapter (a library that lacks or renamed it) there are no
     # split rows, and benchmark_check_baseline() and the A/B comparison say so.
@@ -824,7 +844,10 @@ benchmark_tolerance <- function() {
 # they depend on the hosted CPU model when compared to a committed baseline.
 # Peak RSS of the same tree varies by about +/-10% between hosted runners
 # (#177), so against a committed baseline it is a creep check at
-# `rss_tolerance` (or `tolerance` if larger); same-runner A/B uses `tolerance`.
+# `rss_tolerance` (or `tolerance` if larger); same-runner A/B uses `tolerance`,
+# except for the R-only cases, whose RSS it does not gate (benchmark_ab_enforced()).
+# A `peak_heap_bytes` row that the committed baseline does not have yet is
+# recorded, not compared, until the next baseline refresh adds it.
 compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolerance(),
                                 same_runner = FALSE, rss_tolerance = 0.20) {
   if (is.list(baseline) && !is.data.frame(baseline)) baseline <- baseline$results
@@ -866,6 +889,13 @@ compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolera
     message("Not comparable (a library has no adapter timing): ",
             paste(result$case[split_na], result$metric[split_na], collapse = ", "))
   }
+  heap_new <- !same_runner & result$metric == "peak_heap_bytes" &
+    is.na(result$baseline) & is.finite(result$observed)
+  result$pass[heap_new] <- TRUE
+  if (any(heap_new)) {
+    message("Not gated (the baseline has no peak_heap_bytes row yet): ",
+            paste(result$case[heap_new], collapse = ", "))
+  }
   improved <- valid & result$ratio < 1 - result$limit
   if (any(improved, na.rm = TRUE)) {
     message("Performance improved beyond tolerance; refresh the benchmark baseline: ",
@@ -884,6 +914,7 @@ compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolera
   }
   attr(out, "not_comparable") <- c(paste(result$case[split_na], result$metric[split_na]),
                                    paste(lost$case, lost$metric))
+  attr(out, "no_heap_baseline") <- result$case[heap_new]
   out
 }
 
@@ -915,7 +946,8 @@ benchmark_metadata <- function() {
                               # Set by setup-opal-env on a runner with a faulty BLAS (#274).
                               "OPENBLAS_CORETYPE")),
        cpu = if (file.exists("/proc/cpuinfo")) unique(grep("^model name", readLines("/proc/cpuinfo"), value = TRUE)) else NA_character_,
-       peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor; limit +20% (or tolerance if larger) against the committed baseline, tolerance same-runner",
+       peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor; limit +20% (or tolerance if larger) against the committed baseline, tolerance same-runner (reported, not gated, for the R-only cases)",
+       peak_heap_method = "R-only cases: gc() 'max used' cells times their size, after gc(reset = TRUE) just before the measured runs; not reduced by an idle process",
        fit_evals_method = "Two-pass nlminb fits; Opakapaka count rows are medians over eight fixed starts; other fits use one start. Wrappers count actual calls; iterations summed across passes",
        source_md5 = tools::md5sum(c(file.path(root, "tests/testthat/helper-benchmark.R"),
                                   list.files(file.path(root, "data"), pattern = "\\.rda$",
@@ -1075,6 +1107,20 @@ write_benchmark_results <- function(results, out) {
     summary <- c(summary, "", "## Not comparable", "",
                  paste("Recorded but not compared (a library has no adapter timing):",
                        paste(note, collapse = ", ")))
+  }
+  if ("peak_heap_bytes" %in% results$metric) {
+    summary <- c(summary, "", "## Peak memory of the R-only cases", "",
+                 paste("`peak_heap_bytes` is the largest R heap during the measured runs.",
+                       "In the same-runner A/B it is gated and these cases' `peak_rss_bytes`",
+                       "is reported, not gated (column `enforced`): their RSS depends on when",
+                       "R collects garbage. Against the committed baseline, RSS stays gated."))
+    new <- attr(results, "no_heap_baseline")
+    if (length(new)) {
+      summary <- c(summary, "",
+                   paste("`peak_heap_bytes` is not gated here until the next baseline",
+                         "refresh adds its rows (the baseline has none for",
+                         paste0(paste(new, collapse = ", "), ").")))
+    }
   }
   writeLines(summary, file.path(out, "summary.md"))
   invisible(results)

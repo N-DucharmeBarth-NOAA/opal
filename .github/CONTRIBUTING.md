@@ -289,10 +289,22 @@ the job summaries report results even when a regression fails. Re-running a
 workflow deletes the previous attempt's artifacts (its job summary remains), so
 download them before re-running.
 
+For the R-side cases, which run R code only, the memory that `timing-ab` gates
+is `peak_heap_bytes`: the largest R heap during the measured runs (`gc(reset =
+TRUE)` just before, the "max used" cells of `gc()` right after, times their
+size). Their `peak_rss_bytes` is reported, not gated: it has two levels for the
+same code, depending on where R's last collections fall (`io_yft_setup`: about
+160 and 220 MB). The other cases build tapes or fit, where native memory shows
+only in RSS, and keep the RSS gate. The `memory` job reports
+`peak_heap_bytes` and does not gate it until a baseline refresh adds its rows
+(from then on it fails above `tolerance`); it gates RSS against the committed
+baseline for every case, as before.
+
 The default regression tolerance is `0.10` (10%). The exception is peak RSS
 against the committed baseline in the `memory` job, which fails above +20%, or
 above `tolerance` if that is larger (Known limitations, below); same-runner A/B
-peak RSS uses `tolerance`. Manual dispatch accepts a
+peak RSS uses `tolerance` (not gated for the R-side cases, above). Manual
+dispatch accepts a
 `tolerance` fraction and an `update_baseline` boolean. Set `update_baseline` to generate candidate
 baselines, or set `OPAL_BENCHMARK_UPDATE=true` locally. Download the artifacts,
 review the measured changes and metadata, and explicitly merge the memory
@@ -461,7 +473,8 @@ branch on R 4.6.2.
   both 5 MiB and 20%: a creep check, not a 10% gate. The six smoke cases
   (`opaka_fn`, `opaka_gr`, `io_yft_fn`, `io_yft_gr`, `io_yft_setup`,
   `opaka_setup`) are still gated at 10% by the same-runner A/B (median of
-  five rounds). Other cases (BET, tape
+  five rounds; for the two setup cases on the R heap, not on RSS). Other cases
+  (BET, tape
   construction, reports, `sdreport`, trajectories) can rise 10–20% unnoticed,
   and a baseline refresh resets the reference. Structural size, and allocation
   outside the fit cases, still gate them at 10%. For a PR likely to change

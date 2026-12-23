@@ -757,6 +757,74 @@ test_that("benchmark_child() skips the allocation probe and the io_yft_setup war
   expect_false(inherits(get("opal_setup", envir = asNamespace("opal")), "functionWithTrace"))
 })
 
+test_that("only the R-only cases record the largest R heap", {
+  skip_if_not_installed("bench")
+  for (layer in c("memory", "timing-ab")) {
+    result <- benchmark_child_layers("opaka_setup", layer)$result
+    heap <- result[result$metric == "peak_heap_bytes", ]
+    expect_identical(heap$units, "bytes")
+    expect_gt(heap$value, 0)
+  }
+  expect_false("peak_heap_bytes" %in%
+                 benchmark_child_layers("opaka_fn", "timing-ab")$result$metric)
+})
+
+test_that("the largest R heap is counted in cells, and sees memory freed again", {
+  usage <- matrix(c(1, 2, 3, 4), 2L, 2L,
+                  dimnames = list(c("Ncells", "Vcells"), c("used", "max used")))
+  ncell <- if (.Machine$sizeof.pointer == 8L) 56 else 28
+  expect_identical(benchmark_peak_heap(usage), 3 * ncell + 4 * 8)
+  gc(reset = TRUE)
+  before <- benchmark_peak_heap()
+  held <- numeric(8 * 1024^2)
+  rm(held)
+  expect_gt(benchmark_peak_heap() - before, 60 * 1024^2)
+})
+
+test_that("the A/B gates an R-only case's R heap, not its RSS", {
+  for (case in benchmark_r_side_cases()) {
+    expect_false(benchmark_ab_enforced(case, "peak_rss_bytes"), info = case)
+    expect_true(benchmark_ab_enforced(case, "peak_heap_bytes"), info = case)
+    expect_true(benchmark_ab_enforced(case, "median_seconds"), info = case)
+  }
+  # Tapes and fits keep the RSS gate, and the setup split is never gated.
+  for (case in setdiff(benchmark_case_names(), benchmark_r_side_cases())) {
+    expect_true(benchmark_ab_enforced(case, "peak_rss_bytes"), info = case)
+  }
+  expect_false(benchmark_ab_enforced("opaka_setup", "adapter_seconds"))
+  expect_identical(benchmark_ab_enforced("opaka_setup",
+                                         c("peak_rss_bytes", "peak_heap_bytes")),
+                   c(FALSE, TRUE))
+})
+
+test_that("a heap row the committed baseline lacks is recorded, not gated", {
+  baseline <- data.frame(case = "opaka_setup", metric = "peak_rss_bytes",
+                         value = 100 * 1024^2, units = "bytes")
+  observed <- rbind(baseline, data.frame(case = "opaka_setup", metric = "peak_heap_bytes",
+                                         value = 400 * 1024^2, units = "bytes"))
+  expect_message(comparison <- compare_to_baseline(observed, baseline), "Not gated")
+  expect_true(all(comparison$pass))
+  expect_identical(attr(comparison, "no_heap_baseline"), "opaka_setup")
+  out <- tempfile()
+  on.exit(unlink(out, recursive = TRUE))
+  attr(comparison, "benchmark_metadata") <- list(timestamp_utc = "unit test",
+                                                 git_sha = "unit test")
+  write_benchmark_results(comparison, out)
+  expect_match(paste(readLines(file.path(out, "summary.md")), collapse = "\n"),
+               "not gated here until the next baseline refresh.*opaka_setup")
+  # Once the baseline has the row it gates at the tolerance, and RSS stays gated.
+  observed$value <- c(125, 400 * 1.11) * 1024^2
+  stored <- rbind(baseline, data.frame(case = "opaka_setup", metric = "peak_heap_bytes",
+                                       value = 400 * 1024^2, units = "bytes"))
+  comparison <- compare_to_baseline(observed, stored, tolerance = 0.10)
+  expect_false(any(comparison$pass))
+  expect_length(attr(comparison, "no_heap_baseline"), 0L)
+  # A same-runner comparison never passes a row one side lacks, and any other
+  # missing row still fails.
+  expect_false(all(compare_to_baseline(observed, baseline, same_runner = TRUE)$pass))
+  expect_false(all(compare_to_baseline(observed, stored[2L, ])$pass))
+})
+
 test_that("A/B rounds: io_yft_setup alone gets more", {
   expect_identical(benchmark_case_rounds("io_yft_setup", 5L), 7L)
   expect_identical(benchmark_case_rounds("io_yft_setup", 10L), 10L)

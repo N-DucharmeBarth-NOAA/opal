@@ -118,9 +118,11 @@ benchmark_ab_main <- function() {
       x <- values[values$metric == metric, ]
       base <- x$value[x$version == "base"]
       head <- x$value[x$version == "head"]
-      # The setup split is reported, never gated, and is NA on a BASE without
-      # the internal adapter. R-side cases skip the allocation probe here (the
-      # memory job measures it), so their allocation is NA.
+      # peak_rss_bytes of an R-only case is reported, not gated
+      # (benchmark_ab_enforced()). The setup split is reported, never gated, and
+      # is NA on a BASE without the internal adapter. R-side cases skip the
+      # allocation probe here (the memory job measures it), so their allocation
+      # is NA.
       if (benchmark_ab_skips_metric(case, metric, base, head)) {
         if (metric %in% benchmark_split_metrics()) {
           not_comparable <- c(not_comparable, paste(case, metric))
@@ -150,7 +152,7 @@ benchmark_ab_main <- function() {
         row$lower <- NA_real_
         row$upper <- NA_real_
       }
-      row$enforced <- !metric %in% benchmark_split_metrics()
+      row$enforced <- benchmark_ab_enforced(case, metric)
       results[[length(results) + 1L]] <- row
     }
   }
