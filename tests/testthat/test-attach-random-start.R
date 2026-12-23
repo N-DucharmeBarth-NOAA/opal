@@ -30,10 +30,18 @@ test_that("the attach starts from the configured random effects and retries from
     .package = "opal"
   )
   expect_message(
-    expect_error(opal:::.opal_attach_fit(s$x, s$opt, check = FALSE,
-                                         random_start = modes),
-                 "failed from the configured random effects.*again from the fitted"),
+    failed <- expect_error(opal:::.opal_attach_fit(s$x, s$opt, check = FALSE,
+                                                   random_start = modes),
+                           "failed from the configured random effects.*again from the fitted",
+                           class = "opal_fit_attach_failed"),
     "Retrying from the fitted random effects")
+  # Classed like the other conditions; the text is that of the unclassed error.
+  expect_s3_class(failed, "opal_condition")
+  expect_identical(conditionMessage(failed), paste0(
+    "The final attach failed from the configured random effects (non-finite ",
+    "objective (mock)) and again from the fitted random effects (the second ",
+    "attach evaluation): non-finite objective (mock)"))
+  expect_null(conditionCall(failed))
   expect_length(starts, 2L)
   expect_equal(starts[[1]], rep(0, length(s$random)))
   expect_equal(starts[[2]], modes)

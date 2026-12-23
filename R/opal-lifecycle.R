@@ -205,9 +205,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
       gc(verbose = FALSE)
       second <- build_runtime(random_start)
       tryCatch(attach_runtime(second), error = function(e2) {
-        stop("The final attach failed from the configured random effects (",
-             retried, ") and again from the fitted random effects (the second ",
-             "attach evaluation): ", conditionMessage(e2), call. = FALSE)
+        .opal_abort("fit_attach_failed", paste0(
+          "The final attach failed from the configured random effects (",
+          retried, ") and again from the fitted random effects (the second ",
+          "attach evaluation): ", conditionMessage(e2)))
       })
     })
   }
@@ -688,14 +689,17 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
            "posterior of ", if (one) "this parameter" else "these parameters",
            " is truncated by the bounds and unreliable.")
   }
-  warningCondition(paste0(message, "\nAs in SS3, fix ",
+  text <- paste0(message, "\nAs in SS3, fix ",
     if (one) "the parameter" else "the parameters", " or change ",
     if (one) "its" else "their", " bounds: widen the bounds (opal_update(x, ",
     "bounds = ...), or lower/upper in parameter_values()) or fix ",
     if (one) "it" else "them", " (map to NA, or parameter_values(..., ",
-    "estimate = FALSE))."),
-    class = if (identical(context, "fit")) "opal_converged_at_bounds" else
-      "opal_posterior_at_bounds", call = NULL)
+    "estimate = FALSE)).")
+  if (identical(context, "fit")) {
+    .opal_condition("converged_at_bounds", text, "warning")
+  } else {
+    .opal_condition("posterior_at_bounds", text, "warning")
+  }
 }
 
 # Raw and KKT-masked maximum absolute gradient, and the expanded names
@@ -916,7 +920,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' errors). When parameters are held, the check warns (class
 #' `opal_converged_at_bounds`) that Hessian-based uncertainty and
 #' estimability for them are unreliable, and [opal_mcmc()] warns that their
-#' posteriors are truncated by the bounds. As SS3 users do, fix such a
+#' posteriors are truncated by the bounds (class
+#' `opal_posterior_at_bounds`). As SS3 users do, fix such a
 #' parameter or change its bounds: widen them (`opal_update(x, bounds = ...)`,
 #' or `lower`/`upper` in [parameter_values()]) or fix it (map it to `NA`, or
 #' `parameter_values(..., estimate = FALSE)`).

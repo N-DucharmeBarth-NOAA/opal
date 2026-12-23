@@ -2445,14 +2445,14 @@ These ids are raised after setup or outside it, in addition to those that
 the other tables of this section give for the same functions: building the
 object (9.1), composition samples without catch (`composition_no_catch`,
 9.4), a start that is not finite (9.6) and the bias adjustment (9.7).
-The class is `opal_<id>`. All but the two `*_at_bounds` warnings also carry
-`opal_condition`. The remaining warnings and errors of these functions have no
-id.
+The class is `opal_<id>`, with `opal_condition`. The remaining warnings and
+errors of these functions have no id.
 
 | Id | Kind | Raised when |
 |---|---|---|
-| `attach_eval_error` | E | `opal_fit()` or `opal_attach_fit()`: at `opt$par` the objective is not finite or does not reproduce `opt$objective`. In `opal_fit()` with random effects this first failure is retried when the fitted random effects are finite (next row); if the retry fails too, the error has no id |
+| `attach_eval_error` | E | `opal_fit()` or `opal_attach_fit()`: at `opt$par` the objective is not finite or does not reproduce `opt$objective`. In `opal_fit()` with random effects this first failure is retried when the fitted random effects are finite (next row); if the retry fails too, the error is `fit_attach_failed` |
 | `fit_attach_retry` | M | `opal_fit()` with random effects: the final attach from the configured random effects failed and is retried from the fitted ones |
+| `fit_attach_failed` | E | `opal_fit()` with random effects: the retried attach (previous row) fails too |
 | `init_bias_adj_default` | M | `opal_check(scope = "fit")`, also as run by a fit, and once per `opal_multistart()`: initial deviations are estimated and the data have no `init_bias_adj_a`, so 0 applies (#358); not repeated when `bias_adjust_below_one` (9.7) has said so |
 | `converged_at_bounds` | W | `opal_check(scope = "fit")`, also as run by a fit: parameters are held at their bounds, that is, the gradient points out of them (#288). Raised for a fit that fails the check too |
 | `posterior_at_bounds` | W | `opal_mcmc()`: parameters are held at their bounds at the fitted point, so their posterior is truncated (#288) |
