@@ -96,6 +96,7 @@ warning has a class of its own:
 | `opal_data_catch_invalid` | NA, NaN or infinite observed catch |
 | `opal_data_length_grid_workspace` | length vectors read from the workspace |
 | `opal_fit_object_not_rebuilt` | a model that cannot be rebuilt from its data |
+| `opal_makeadfun_args_duplicate` | a stored object that names one of the `makeadfun_args` twice |
 | `opal_setup_truncate_tails` | fish outside the size range with `"truncate"` |
 
 To accept one of them and keep the others, name its class:
@@ -130,8 +131,8 @@ class `opal_setup_dm_integerization`.
   and how to correct a stored object or a legacy fit (#338).
   `max_relative_catch_error` compares every negative catch cell with 0.
 - The advice for stored objects with unsupported `makeadfun_args` gives code
-  that also works when two abbreviations name one argument, and
-  `opal_from_fit()` and `opal_save()` give it for legacy fits (#338).
+  that also works when two abbreviations name one argument, `opal_read()` warns
+  about such an object, which cannot be built, and `opal_from_fit()` and `opal_save()` give it for legacy fits (#338).
 
 ## Documentation
 
