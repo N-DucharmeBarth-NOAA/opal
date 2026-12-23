@@ -290,15 +290,20 @@ workflow deletes the previous attempt's artifacts (its job summary remains), so
 download them before re-running.
 
 For the R-side cases, which run R code only, the memory that `timing-ab` gates
-is `peak_heap_bytes`: the largest R heap during the measured runs (`gc(reset =
-TRUE)` just before, the "max used" cells of `gc()` right after, times their
-size). Their `peak_rss_bytes` is reported, not gated: it has two levels for the
-same code, depending on where R's last collections fall (`io_yft_setup`: about
-160 and 220 MB). The other cases build tapes or fit, where native memory shows
-only in RSS, and keep the RSS gate. The `memory` job reports
-`peak_heap_bytes` and does not gate it until a baseline refresh adds its rows
-(from then on it fails above `tolerance`); it gates RSS against the committed
-baseline for every case, as before.
+is `peak_heap_bytes`: the R heap reached during the measured runs above what was
+in use before them (the "max used" cells of `gc()` after them, less the cells in
+use at `gc(reset = TRUE)` just before, times their size; the maxima of the two
+kinds of cell are added). A rise below 5 MiB passes. Their `peak_rss_bytes` is
+reported, with a warning above `tolerance`, and not gated: it has two levels for
+the same code (`io_yft_setup`: about 160 and 220 MB). The heap also depends on
+where R's collections fall, but varies less. It can still jump between two
+levels for the same code (`io_yft_data`: about 130 and 200 MiB), so read a
+failure of one of these cases against its rounds (`rounds.csv`). On pull requests
+only `io_yft_setup` and `opaka_setup` of these cases run in the A/B. The A/B does not
+cover their memory outside the measured runs (building inputs, warm-up), and
+native memory in them is checked only by the `memory` job's RSS against the
+committed baseline. The other cases build tapes or fit, where native memory
+shows only in RSS, and keep the RSS gate.
 
 The default regression tolerance is `0.10` (10%). The exception is peak RSS
 against the committed baseline in the `memory` job, which fails above +20%, or

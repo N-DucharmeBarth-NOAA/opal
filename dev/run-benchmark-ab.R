@@ -153,6 +153,9 @@ benchmark_ab_main <- function() {
         row$upper <- NA_real_
       }
       row$enforced <- benchmark_ab_enforced(case, metric)
+      if (!row$pass && !row$enforced) {
+        warning(case, ": ", metric, " rose beyond tolerance (reported, not gated)")
+      }
       results[[length(results) + 1L]] <- row
     }
   }
