@@ -865,6 +865,14 @@ stage 1b specification has started (#296).
 | MCMC without optimiser bounds, with a proper prior on every sampled parameter (#365) | Bayesian fits | After the harvest-rate cap (#351, stage 1b) and, *(proposed)*, scales that keep to natural limits (section 5.6) |
 | Prior sampling, pushforward to derived quantities, prior predictive checks and prior-posterior comparison (#366) | Bayesian fits | After #365; needs simulation with random deviations (#356) and the cap |
 | Uncertainty of reference points: draws from the Hessian or MCMC as an alternative to the delta method, and an MSY solver inside the model (feasible in a sandbox prototype) | Management quantities | Later, with the reference-point work |
+| A new year of data in an existing configuration, keeping the user's edits *(proposed)* | Every annual assessment update | Stage 4 |
+| Reference-point settings (fleet allocation, benchmark years, SPR targets) in the configuration, so that a saved model says how its reference points were defined *(proposed)* | Blue shark, all | With stage 2 |
+| Growth given as mean length and SD at age *(proposed)* | MULTIFAN-CL models | Stage 8; name reserved before |
+| Francis and McAllister-Ianelli reweighting that writes `var_adjust` *(proposed)* | Models with the multinomial | Stage 3 |
+| Composition sample rules: a minimum sample size, and tail compression as in Stock Synthesis *(proposed)* | Parity with SS3 and MULTIFAN-CL | After April |
+| Stock-recruit forms beyond Beverton-Holt *(proposed)* | Sensitivities | Longer term |
+| Recruitment by penalised polynomials, as in MULTIFAN-CL *(proposed)*. The engine study found that it fits fast but follows recruitment less well | Replicating MULTIFAN-CL models | With the MULTIFAN-CL converter, or dropped then |
+| Configuration, setup and fitting code easier to read, without a change in behaviour (#378) | Contributors | After stage 1b |
 | Article: annual steps with monthly catch against monthly steps (dt = 1/12) on the same data | Shows what the within-step timing rules change | With stage 6 or 10 |
 
 ### 8.3 Schedule
@@ -1088,6 +1096,20 @@ match SS3's hybrid F.
 - How do the tables name a deviation on one of several selectivity parameters
   (stage 5), a survival deviation by age, and an output by spawning pool
   (stage 7)?
+- How old are fish that settle part-way through a step at the later events of
+  that step: is age counted from the step start or from settlement? It sets the
+  length, weight and selectivity of the youngest fish in an annual blue shark
+  model with pupping during the year. To settle by stage 7.
+- How do annual movement rates become proportions that sum to at most 1 with
+  three or more areas, and where does movement at a fraction below 1 fall in the
+  order of events (stage 11b)?
+- Does opal need the recruitment-deviation options of Stock Synthesis: a
+  sum-to-zero constraint, and early, main and forecast periods? The converters
+  need an answer (#361, #362 cover fixing, tying and per-year deviations).
+- Are random effects by the Laplace approximation practical with several regions?
+  A timing experiment (build, gradient, Hessian) before stage 11b.
+- Which settings does a new row of a partitioned composition inherit: those of
+  the same sex and area first (stage 11a)?
 - Should spawning shares over overlapping partition groups (sex by area) be
   allowed, and does `partition()` write cell-level groups (stages 7, 11)?
 - Should priors on derived quantities, such as depletion, be supported?
