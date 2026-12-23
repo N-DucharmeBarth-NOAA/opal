@@ -338,7 +338,54 @@
     data$wf_rebin_matrix <- legacy_matrix
   }
   .opal_dm_rounding_message(data, prefix, capped = !is.null(cap))
+  if (tails == "truncate" && isTRUE(as.integer(switch) > 0L)) {
+    pooled <- logical(length(rows))
+    pooled[flat_order] <- registry$native_i
+    .opal_truncate_warning(data, prefix, lapply(rows, `[[`, "counts"), pooled)
+  }
   data
+}
+
+# The warning `setup_truncate_tails`, one per call (#380): with "truncate" the
+# end bins hold the fish outside the size range in the data
+# (.opal_pool_composition()), not in the prediction. `counts` are the used
+# samples in input order, `pooled` says which are on the model's own grid (only
+# those are pooled).
+.opal_truncate_warning <- function(data, prefix, counts, pooled) {
+  if (!length(counts)) return(invisible(NULL))
+  argument <- function(name) paste0(prefix, "_", name)
+  fishery <- data[[argument("fishery")]]
+  # Fish below the range, above it, and all, by sample.
+  fish <- vapply(seq_along(counts), function(i) {
+    x <- counts[[i]]
+    bin <- seq_along(x)
+    lo <- data[[argument("minbin")]][fishery[i]]
+    hi <- data[[argument("maxbin")]][fishery[i]]
+    c(if (pooled[i]) c(sum(x[bin < lo]), sum(x[bin > hi])) else c(0, 0), sum(x))
+  }, numeric(3))
+  removed <- data$removal_switch_f[fishery]
+  fitted <- if (is.null(removed)) TRUE else !(removed %in% 1)
+  outside <- fitted & fish[1L, ] + fish[2L, ] > 0
+  if (!any(outside)) return(invisible(NULL))
+  named <- sort(unique(fishery[outside]))
+  share <- vapply(named, function(f) {
+    of <- fishery == f
+    100 * sum(fish[1:2, of]) / sum(fish[3L, of])
+  }, numeric(1))
+  share <- ifelse(round(share, 1) == 0, "<0.1", format(round(share, 1), trim = TRUE, drop0trailing = TRUE))
+  ends <- c(argument("minbin"), argument("maxbin"))[
+    c(any(fish[1L, outside] > 0), any(fish[2L, outside] > 0))]
+  .opal_warn("setup_truncate_tails", paste0(
+    if (prefix == "lf") "Length" else "Weight", " compositions with ", argument("tails"),
+    " = \"truncate\": the data hold fish outside the size range set by ",
+    paste(ends, collapse = " and "),
+    ". They are added to the nearest end bin in the data but left out of the prediction, ",
+    "which can bias the fit, biomass included.\nShare of fish outside the range: ",
+    paste0("fishery ", named, " (", share, "%)", collapse = ", "), ". Ways out:",
+    "\n* add these fish to the end bins of the prediction too (the default): ",
+    argument("tails"), " = \"accumulate\"",
+    "\n* or leave these fish out of the data: set their counts to 0, so that the sample ",
+    "size is that of the fish inside the range"))
 }
 
 # A fleet is named for the fish its samples lose when at least this fraction of

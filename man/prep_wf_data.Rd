@@ -129,10 +129,10 @@ mapping rather than accumulating the entire converted length range.
 With \code{wf_tails = "truncate"}, their prediction matrices
 select native min/max rows without accumulating excluded prediction mass.
 Prediction tail policy does not change observed native min/max count
-pooling. So with \code{"truncate"} and \code{wf_minbin} or \code{wf_maxbin}
-inside the weight grid, the end bins hold the observed fish outside those
-bins but not the predicted ones, and are not comparable: use
-\code{"accumulate"} there.
+pooling. So use \code{"truncate"} only when the data hold no fish outside
+\code{wf_minbin} to \code{wf_maxbin}; otherwise a warning (class
+\code{opal_setup_truncate_tails}) names the fisheries. "Fish outside the size
+range" in the Details of \code{\link{prep_lf_data}} says when to use which.
 Native and custom weight operators remain distinct even when their displayed
 edges coincide, because their prediction tail handling can differ.
 Within each mapping type, schemes deduplicate observed edges within

@@ -272,8 +272,9 @@ test_that("native weight truncate selects intermediate rows without pooling tail
   x <- scheme_wide(lower = c(0, 2, 4, 6), counts = c(1, 2, 3, 4))
   expect_warning(a <- prep_wf_data(d, x, wf_minbin = c(2, 1),
     wf_maxbin = c(3, 4)), "narrower")
-  expect_warning(t <- prep_wf_data(d, x, wf_minbin = c(2, 1),
-    wf_maxbin = c(3, 4), wf_tails = "truncate"), "narrower")
+  expect_warning(expect_warning(t <- prep_wf_data(d, x, wf_minbin = c(2, 1),
+    wf_maxbin = c(3, 4), wf_tails = "truncate"), "narrower"),
+    class = "opal_setup_truncate_tails")
   expect_identical(t$wf_rebin_s[[1]], t$wf_rebin_matrix[2:3, , drop = FALSE])
   expect_equal(a$wf_rebin_s[[1]], rbind(c(1, 0, 0, 0), c(0, 1, 0, 0)))
   expect_equal(t$wf_rebin_s[[1]], rbind(c(0.5, 0, 0, 0), c(0, 0.5, 0, 0)))

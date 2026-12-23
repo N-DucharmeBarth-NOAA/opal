@@ -71,10 +71,8 @@ long input, which supplies both boundaries explicitly.}
 
 \item{lf_tails}{Prediction tail handling: \code{"accumulate"} (default)
 extends the outer matrix edges, or \code{"truncate"} excludes outside mass.
-With \code{lf_minbin} or \code{lf_maxbin} inside the length grid, observed
-fish outside those bins are pooled into the end bins either way, but
-\code{"truncate"} drops the predicted ones, so the observed and predicted
-end bins are then not comparable. Use \code{"accumulate"} there.}
+Use \code{"truncate"} only when the data hold no fish outside
+\code{lf_minbin} to \code{lf_maxbin}; see Details.}
 
 \item{lf_edge_tol}{Absolute edge tolerance; defaults to
 \code{1e-8 * data$len_bin_width}. Nearby model edges snap silently.}
@@ -173,6 +171,26 @@ quarter of the samples (not counting those left out) lose more than 5\% of
 their fish to bins that rounding empties, or that have a sample left out.
 Give \code{lf_switch} in this call: there is no message when it is changed in the
 data list afterwards.
+
+\strong{Fish outside the size range.} With \code{lf_minbin} or \code{lf_maxbin}
+inside the length grid, the observed fish outside those bins are added to the
+end bins, whatever \code{lf_tails} is.
+\itemize{
+\item \code{"accumulate"} does the same in the prediction: the end bins are minus
+and plus groups. Right for most models.
+\item \code{"truncate"} leaves the fish outside out of the prediction. Use it only
+when the data hold no fish outside the range, for example when fish below
+a minimum landing size were not sampled reliably and were left out. With
+fish outside, the end bins compare different things: in a simulation from
+the Opakapaka model (100 data sets, \code{sigma_R} fixed at its true value)
+with 5, 15 and 30\% of the fish outside, B0 was 86\%, 11\% and 606\% too high,
+against 1 to 2\% with \code{"accumulate"}. A warning (class
+\code{opal_setup_truncate_tails}) names the fisheries with fish outside and
+their share.
+}
+
+Compositions on bins of their own are not pooled, so they are not concerned.
+The check is made in this call: a data list prepared earlier is not checked.
 }
 \seealso{
 \code{\link{get_length_like}}, \code{\link{opal_model}}
