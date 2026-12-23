@@ -352,7 +352,13 @@
 # samples in input order, `pooled` says which are on the model's own grid (only
 # those are pooled).
 .opal_truncate_warning <- function(data, prefix, counts, pooled) {
-  if (!length(counts)) return(invisible(NULL))
+  text <- .opal_informing(.opal_truncate_text(data, prefix, counts, pooled))
+  if (!is.null(text)) .opal_warn("setup_truncate_tails", text)
+  invisible(NULL)
+}
+
+.opal_truncate_text <- function(data, prefix, counts, pooled) {
+  if (!length(counts)) return(NULL)
   argument <- function(name) paste0(prefix, "_", name)
   fishery <- data[[argument("fishery")]]
   # Fish below the range, above it, and all, by sample.
@@ -363,10 +369,8 @@
     hi <- data[[argument("maxbin")]][fishery[i]]
     c(if (pooled[i]) c(sum(x[bin < lo]), sum(x[bin > hi])) else c(0, 0), sum(x))
   }, numeric(3))
-  removed <- data$removal_switch_f[fishery]
-  fitted <- if (is.null(removed)) TRUE else !(removed %in% 1)
-  outside <- fitted & fish[1L, ] + fish[2L, ] > 0
-  if (!any(outside)) return(invisible(NULL))
+  outside <- .opal_fishery_fitted(data, prefix, fishery) & fish[1L, ] + fish[2L, ] > 0
+  if (!any(outside)) return(NULL)
   named <- sort(unique(fishery[outside]))
   share <- vapply(named, function(f) {
     of <- fishery == f
@@ -375,7 +379,7 @@
   share <- ifelse(round(share, 1) == 0, "<0.1", format(round(share, 1), trim = TRUE, drop0trailing = TRUE))
   ends <- c(argument("minbin"), argument("maxbin"))[
     c(any(fish[1L, outside] > 0), any(fish[2L, outside] > 0))]
-  .opal_warn("setup_truncate_tails", paste0(
+  paste0(
     if (prefix == "lf") "Length" else "Weight", " compositions with ", argument("tails"),
     " = \"truncate\": the data hold fish outside the size range set by ",
     paste(ends, collapse = " and "),
@@ -385,7 +389,7 @@
     "\n* add these fish to the end bins of the prediction too (the default): ",
     argument("tails"), " = \"accumulate\"",
     "\n* or leave these fish out of the data: set their counts to 0, so that the sample ",
-    "size is that of the fish inside the range"))
+    "size is that of the fish inside the range")
 }
 
 # A fleet is named for the fish its samples lose when at least this fraction of
@@ -439,12 +443,7 @@
   p <- pmax(x / rowsum(x, sample)[sample, 1L] * (1 + nbins[sample] * add) - add, 0)
   lost <- unname(rowsum(p * (ints == 0L), sample)[, 1L] / rowsum(p, sample)[, 1L])
   lost[n_int == 0] <- NA_real_
-  # A fleet is removed only where a flag says so: a list without the flags, or
-  # with fewer flags than fleets, removes none of the others.
-  removed <- data$removal_switch_f[fishery]
-  read <- if (is.null(removed)) rep(TRUE, length(fishery)) else
-    is.na(removed) | removed == 0
-  keep <- which(read)
+  keep <- which(.opal_fishery_fitted(data, prefix, fishery))
   if (!length(keep)) return(NULL)
   rows <- split(keep, fishery[keep])
   out <- data.frame(
@@ -473,8 +472,14 @@
 # it names (#369), and gives the ways out by the function's arguments. `capped`:
 # whether a cap was given.
 .opal_dm_rounding_message <- function(data, prefix, capped = FALSE) {
+  text <- .opal_informing(.opal_dm_rounding_text(data, prefix, capped))
+  if (!is.null(text)) .opal_inform("setup_dm_integerization", text)
+  invisible(NULL)
+}
+
+.opal_dm_rounding_text <- function(data, prefix, capped) {
   d <- .opal_dm_rounding(data, prefix)
-  if (is.null(d)) return(invisible(NULL))
+  if (is.null(d)) return(NULL)
   type <- if (prefix == "lf") "length" else "weight"
   argument <- function(name) paste0(prefix, "_", name)
   number <- function(x) {
@@ -507,10 +512,10 @@
       "or use the multinomial",
       if (adjusted) paste0(", which ", argument("var_adjust"), " is meant for"),
       ": ", argument("switch"), " = 1, with log_", prefix, "_tau fixed in the map (NA)"))
-  .opal_inform("setup_dm_integerization", paste0(
+  paste0(
     toupper(prefix), " Dirichlet-multinomial rounding: counts are rounded to whole numbers. ",
     if (any(d$above)) "Where bins that hold fish round to 0, the fitted distribution can be too narrow. ",
     if (any(d$left_out > 0L)) "Samples whose size rounds to 0 are left out of the fit. ",
     "Affected (", legend, "): ", paste0("fishery ", d$fishery, " (", detail, ")", collapse = ", "),
-    ". Ways out:", paste0("\n* ", ways, collapse = "")))
+    ". Ways out:", paste0("\n* ", ways, collapse = ""))
 }

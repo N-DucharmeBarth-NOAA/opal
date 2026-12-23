@@ -181,3 +181,80 @@ test_that("a length grid in the workspace is still named with odd fields in the 
                  "no `len_lower`, `len_upper` and `len_mid`", fixed = TRUE)
   }
 })
+
+test_that("the preparations run with flags and lambdas that cannot be read", {
+  wide <- function(prefix) {
+    w <- data.frame(fishery = 1:3, year = 1, month = 1, ts = 1)
+    w[if (prefix == "lf") c("10", "20", "30", "40") else as.character(1:4)] <-
+      list(c(0.2, 0, 1), c(0.2, 50, 2), c(4.6, 50, 3), c(0, 0, 4))
+    w
+  }
+  grid <- list(len_bin_start = 10, len_bin_width = 10, n_len = 4L, n_fishery = 3L,
+               lw_a = 0.001, lw_b = 2, wt_bin_start = 1, wt_bin_width = 1, n_wt = 4L)
+  prepare <- function(prefix, data) {
+    args <- list(data, wide(prefix), 3L, c(2, 2, 2), c(3, 3, 3), "truncate")
+    names(args) <- c("", "", paste0(prefix, c("_switch", "_minbin", "_maxbin", "_tails")))
+    collect(do.call(if (prefix == "lf") prep_lf_data else prep_wf_data, args))
+  }
+  both <- c("opal_setup_dm_integerization", "opal_setup_truncate_tails")
+  for (prefix in c("lf", "wf")) {
+    clean <- prepare(prefix, grid)
+    expect_setequal(names(clean$found), both)
+    bad <- list(removal_switch_f = "a", removal_switch_f = list(), removal_switch_f = mean,
+                removal_switch_f = NA, removal_switch_f = 0.5, lambdas = "a",
+                lambdas = list(lf = c(1, 1)), lambdas = list(other = 1), n_index = "a",
+                priors = "a", cpue_data = 1)
+    for (i in seq_along(bad)) {
+      data <- grid
+      data[names(bad)[i]] <- bad[i]
+      got <- prepare(prefix, data)
+      ours <- setdiff(names(clean$value), names(bad)[i])
+      expect_identical(got$value[ours], clean$value[ours])
+      if (names(bad)[i] != "removal_switch_f") expect_setequal(names(got$found), both)
+    }
+  }
+})
+
+test_that("a fishery with lambda 0 or a removal switch is not fitted, in any check", {
+  grid <- list(len_bin_start = 10, len_bin_width = 10, n_len = 4L, n_fishery = 3L,
+               lw_a = 0.001, lw_b = 2, wt_bin_start = 1, wt_bin_width = 1, n_wt = 4L)
+  prepare <- function(prefix, ...) {
+    data <- utils::modifyList(grid, list(...))
+    w <- data.frame(fishery = 1:2, year = 1, month = 1, ts = 1)
+    w[if (prefix == "lf") c("10", "20", "30", "40") else as.character(1:4)] <-
+      list(c(0.2, 0.2), c(0.2, 0.2), c(4.6, 4.6), c(0, 0))
+    args <- list(data, w, 3L, c(2, 2, 2), c(3, 3, 3), "truncate")
+    names(args) <- c("", "", paste0(prefix, c("_switch", "_minbin", "_maxbin", "_tails")))
+    found <- collect(do.call(if (prefix == "lf") prep_lf_data else prep_wf_data, args))$found
+    vapply(found, function(w) {
+      text <- conditionMessage(w)
+      paste(regmatches(text, gregexpr("fishery [0-9]", text))[[1L]], collapse = ", ")
+    }, character(1))
+  }
+  ids <- c("opal_setup_dm_integerization", "opal_setup_truncate_tails")
+  only <- function(text) stats::setNames(rep(text, 2L), ids)
+  for (prefix in c("lf", "wf")) {
+    both <- prepare(prefix)
+    expect_identical(both[ids], only("fishery 1, fishery 2"))
+    one <- prepare(prefix, lambdas = stats::setNames(list(c(0, 1, 1)), prefix))
+    expect_identical(one[ids], only("fishery 2"))
+    expect_length(prepare(prefix, lambdas = stats::setNames(list(0), prefix)), 0L)
+    # A small lambda still fits, and the other component's lambda does not count.
+    expect_identical(prepare(prefix, lambdas = stats::setNames(list(1e-6), prefix))[ids], both[ids])
+    expect_identical(prepare(prefix, lambdas = stats::setNames(list(0), setdiff(c("lf", "wf"), prefix)))[ids],
+                     both[ids])
+  }
+  # prep_lf_data() sets the switches to 0; the likelihood leaves out any other value.
+  for (removed in 1:2) {
+    expect_identical(prepare("wf", removal_switch_f = c(removed, 0, 0))[ids], only("fishery 2"))
+  }
+  expect_identical(prepare("wf", removal_switch_f = c(NA, 0, 0))[ids], only("fishery 1, fishery 2"))
+  expect_identical(prepare("wf", removal_switch_f_old = c(1, 1, 1))[ids], only("fishery 1, fishery 2"))
+  # The check at the start of a fit (#368).
+  data <- inputs$data
+  n <- function(...) nrow(.opal_compositions_without_catch(utils::modifyList(data, list(...)))$samples)
+  expect_identical(n(), 2L)
+  expect_identical(n(lambdas = list(lf = c(0, 1))), 1L)
+  expect_identical(n(lambdas = list(lf = 0, wf = 0)), 0L)
+  expect_identical(n(removal_switch_f = c(2L, 0L)), 0L)
+})
