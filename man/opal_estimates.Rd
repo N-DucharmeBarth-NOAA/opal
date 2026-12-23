@@ -2,7 +2,7 @@
 % Please edit documentation in R/opal-estimates.R
 \name{opal_estimates}
 \alias{opal_estimates}
-\title{Selectivity estimates in natural units}
+\title{Estimates by name and in table units}
 \usage{
 opal_estimates(fit, cfg = NULL, sdreport = NULL)
 }
@@ -10,43 +10,87 @@ opal_estimates(fit, cfg = NULL, sdreport = NULL)
 \item{fit}{A fitted \code{opal_obj}.}
 
 \item{cfg}{The \code{\link[=opal_config]{opal_config()}} (or \code{\link[=opal_setup]{opal_setup()}} result) the fit was made
-from, or \code{NULL} (the default). Without it the versions, forms and grids
-come from the fit's own record (an \code{opal_obj} made from
-\code{opal_obj(opal_setup(cfg))} keeps each fleet's selectivity version, the
-length units and \code{dt}; the engine's data give the forms and grids). A
-fit without that record (made before this record existed, or from a
-data list) and no \code{cfg} return the engine's names (\code{par_sel[k]}) and
-values, with no unit (so does a fit whose record \code{opal_update()} made
-stale by giving fleets that share a version different map rows or fixed
-values). A \code{cfg} that is not the fit's (other fleets, forms, bases, grids,
-\code{dt}, length units or versions, or one the engine cannot run) is an error
+from, or \code{NULL} (the default). Without it the names come from the fit's own
+record (an \code{opal_obj} made from \code{opal_obj(opal_setup(cfg))} keeps each
+fleet's selectivity version, the fleets, the calendar and who wrote each
+parameter's row). A fit without that record (made before it existed, or
+from a data list) and no \code{cfg} returns the engine's names and values: then
+\code{label} is \code{engine_name} and the keys, \code{unit} and \code{origin} are \code{NA}. If
+\code{opal_update()} gave fleets that share a selectivity version different map
+rows or fixed values, the selectivity rows are the engine's. A \code{cfg} that
+is not the fit's (other fleets, forms, bases, grids, \code{dt}, length units or
+versions, or one the engine cannot run) is an error
 (\code{opal_estimates_config}).}
 
 \item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it.
 Standard errors are \code{NA} when it cannot be computed.}
 }
 \value{
-A data frame with \code{label} (\code{"<version>:<slot>"}), \code{version},
-\code{slot}, \code{unit}, \code{estimate}, \code{se} and \code{engine_name}, one row per estimated
-element of \code{par_sel}. Where the version, form or grid is not known (a fit
-without the record and no \code{cfg}, or an element whose grid is missing) the
-row is the engine's: \code{label} and \code{engine_name} are \code{par_sel[k]}, \code{version},
-\code{slot} and \code{unit} are \code{NA} and \code{estimate} is the engine value.
+A data frame with
+\itemize{
+\item \code{label}: a name made from the table's keys: \verb{<version>:<slot>} for
+selectivity (age selectivity has the slots \code{a50}, \code{a95_minus_a50}, ...),
+\verb{<index or fleet>:<parameter>} (\code{llcpue:catchability},
+\code{longline:length_comp_theta}), \verb{<parameter>} (\code{B0}),
+\verb{<parameter>[year]} or \verb{[year, step k]} for deviations by step and
+\verb{<parameter>[age a]} by age (years). Labels are unique; where two would
+collide the quantity is added.
+\item \code{quantity}, \code{parameter}, \code{version}, \code{target}, \code{group}, \code{index}: the keys
+of \code{cfg$parameters}; \code{slot} (selectivity), \code{year} and \code{step_in_year} (rows
+by step) and \code{age} (rows by age, years).
+\item \code{unit}, \code{estimate}, \code{se}, \code{se_method} (see above). \code{B0} has the biomass
+unit only while spawning output is mature biomass (default fecundity, no
+user spawning potential); else its unit is \code{NA}.
+\item \code{effect} (\code{"fixed"} or \code{"random"}) and \code{shared}: the labels of the other
+elements held by the same estimate, \code{"; "}-separated, or \code{NA}.
+\item \code{at_bound}: \code{TRUE} when a fixed effect is held at a bound by the rule of
+\code{\link[=opal_check]{opal_check()}}'s \code{metrics$at_bounds} (within tolerance of the bound with
+the gradient pointing out of it). The gradient is the current fit check's,
+else the \code{sdreport}'s (computed or given); with neither (an unchecked fit
+and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}.
+\item \code{origin}: \code{"default"}, \code{"data"}, \code{"preset"} or \code{"user"}, the row's
+\code{origin} in the table when the model was built.
+\item \code{engine_name}: an element of a vector has its place in it; a random effect
+(not in \code{opt$par}) its place among the parameter's elements.
+}
+
+\code{year} is the model year, as in \code{cfg$calendar$year} and the \verb{years =}
+argument of \code{\link[=parameter_values]{parameter_values()}}, and \code{step_in_year} the step within it (\code{1}
+for annual steps), so a row can be given back to the verbs. With
+\code{year_start_month} other than 1 the model year differs from the calendar
+year (a model year is named by the calendar year it ends in).
 }
 \description{
-\code{opal_estimates()} returns, for every estimated selectivity slot of a
-fitted \code{\link[=opal_obj]{opal_obj()}}, the version and slot it belongs to, its estimate in
-the slot's natural unit (a length in the model's \code{length_units}, an age in
-years, a width, a shape or a probability) and a standard error by the
-delta method. The fit itself keeps the engine's slots: \code{engine_name} is
-the name \code{par_sel[k]} that \code{\link[=opal_par_index]{opal_par_index()}} and the fit's \code{opt$par} use.
+\code{opal_estimates()} returns one row for every estimate of a fitted
+\code{\link[=opal_obj]{opal_obj()}}: the parameter's keys in \code{cfg$parameters}, its value and
+standard error in the table's units, who wrote its row and whether it sits
+at a bound. The fit itself keeps the engine's parameters: \code{engine_name} is
+the name (\code{par_sel[4]}, \code{log_B0}) that \code{\link[=opal_par_index]{opal_par_index()}} and the fit's
+\code{opt$par} use. Fixed parameters have no row; an estimate shared by several
+elements (a map, a \code{share} label, fleets on one selectivity version) has one,
+the first element's, and \code{shared} names the others. Their table values can
+differ from the row's (for example, selectivity shared by versions with
+different forms).
 }
 \details{
-The standard error of a slot is the engine slot's standard error times the
-slope of its conversion: \code{s} for a location, \verb{exp(p) s} for a width or
-offset, \code{exp(p)} for a shape, \code{expit(p) (1 - expit(p))} for a probability,
-and half the estimate for a double normal width (\verb{s sqrt(log 2 exp(p))});
-\code{s} is the standard deviation of the grid (CONFIG-SPEC 5.12a).
+\strong{Standard errors} are in table units. Where the table value is a
+transform of the engine's parameter (a log, a rate per step, a selectivity
+slot) \code{se_method} is \code{"delta"}: the engine standard error times the slope of
+the transform (\verb{exp(p) s} for a log, \code{s} for a selectivity location, and so
+on; CONFIG-SPEC 5.12a). \code{"direct"} marks a value that needs none (a
+deviation, for example). Rows of random effects (\code{effect = "random"}) are
+predictions, not estimates: the value is the mode of the random effects and
+the standard error is the standard error of prediction of
+\code{\link[RTMB:sdreport]{RTMB::sdreport()}}'s random block (\code{diag.cov.random}), which includes the
+uncertainty of the fixed effects (an \code{sdreport} you give that was made with
+\code{ignore.parm.uncertainty = TRUE} does not).
+
+The standard error belongs to \code{estimate}, the back-transformed value: for a
+log-transformed parameter \code{estimate} is the exponential of the engine's
+estimate, so it estimates a median rather than a mean, and no bias
+correction is applied. A deviation is reported as
+the deviation itself (log scale), before bias adjustment, not as
+recruitment. \code{catchability} is the centred q (see \code{\link[=opal_catchability]{opal_catchability()}}).
 An estimated width the grid cannot inform is reported once, by
 \code{\link[=opal_setup]{opal_setup()}} (message \code{setup_selectivity_implausible_width}); this
 function does not repeat it.

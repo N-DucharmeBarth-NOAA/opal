@@ -88,7 +88,10 @@ opal_posterior <- function(x,
 #' Plot observed and fitted compositions
 #' @param x A fitted `opal_obj`.
 #' @param type Length (`"lf"`) or weight (`"wf"`) compositions.
-#' @param fishery Optional fishery indices to include.
+#' @param fishery Optional fisheries to include: their numbers or, for a model
+#'   built from a configuration, their fleet ids or labels (an unknown name is an
+#'   error of class `opal_composition_argument`). Such a model's panels are named
+#'   by fleet and calendar year (and season for sub-annual steps).
 #' @param scale Display proportions or probability densities. `"auto"` uses
 #'   density when bin widths differ or a fishery-year has different bin schemes.
 #' @return A ggplot with observed points and a fitted line at actual bin
@@ -107,6 +110,8 @@ plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
                              scale = c("auto", "proportion", "density")) {
   type <- match.arg(type)
   scale <- match.arg(scale)
+  named <- .opal_diagnostic_names(x)
+  if (!is.null(fishery)) fishery <- .opal_composition_fishery(fishery, named, x$data$n_fishery)
   object <- opal_rtmb(x, fresh = TRUE)
   p <- object$env$last.par.best
   rows <- .opal_composition_rows(x$data, object$env$parList(par = p), object$report(p), type)
@@ -115,6 +120,16 @@ plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
   df <- do.call(rbind, lapply(rows, function(z) data.frame(fishery = z$fishery,
     year = z$year, row = z$row, bin = z$bin, bin_lower = z$bin_lower,
     bin_upper = z$bin_upper, observed = z$observed / sum(z$observed), predicted = z$predicted)))
+  if (!is.null(named)) {
+    when <- .opal_step_time(named, rep(vapply(rows, `[[`, 1L, "step"),
+                                       vapply(rows, function(z) length(z$bin), 1L)))
+    df$year <- when$year
+    df$season <- when$season
+    # One strip line for the time, in time order.
+    shown <- if (named$per_year > 1L) paste(when$year, when$season) else as.character(when$year)
+    df$when <- factor(shown, levels = unique(shown[order(when$time)]))
+    df$fleet <- factor(named$fleet_labels[df$fishery], levels = named$fleet_labels)
+  }
   df$bin_mid <- (df$bin_lower + df$bin_upper) / 2
   width <- df$bin_upper - df$bin_lower
   if (scale == "auto") {
@@ -140,7 +155,8 @@ plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
       y = .data$predicted, yend = .data$predicted), alpha = 0.5) +
     ggplot2::geom_segment(ggplot2::aes(x = .data$bin_lower, xend = .data$bin_upper,
       yend = .data$observed), alpha = 0.5) +
-    ggplot2::facet_wrap(~fishery + year + row) +
+    (if (is.null(named)) ggplot2::facet_wrap(~fishery + year + row) else
+      ggplot2::facet_wrap(~fleet + when + row)) +
     ggplot2::labs(x = if (type == "lf") "Length" else "Weight",
       y = if (scale == "density") "Density" else "Proportion", caption = caption) + .opal_theme()
 }
@@ -206,4 +222,28 @@ plot_prior_posterior <- function(x, parameters = NULL) {
     ggplot2::facet_wrap(~parameter, scales = "free") +
     ggplot2::labs(x = "Stored parameter scale", y = "Density", caption = "Posterior histogram; prior line") +
     .opal_theme()
+}
+
+# `fishery` of plot_composition() as engine numbers: numbers as they are, or
+# fleet ids or labels of a configured model. An unknown name is an error.
+.opal_composition_fishery <- function(fishery, named, n_fishery) {
+  if (is.numeric(fishery)) return(fishery)
+  if (!is.character(fishery) || anyNA(fishery)) {
+    .opal_abort("composition_argument",
+                "plot_composition(): `fishery` must be fleet numbers or fleet names.")
+  }
+  if (is.null(named)) {
+    .opal_abort("composition_argument", paste0(
+      "plot_composition(): this model has no fleet names (it was not built from a ",
+      "configuration); give `fishery` as numbers."))
+  }
+  i <- match(fishery, named$fleets)
+  i[is.na(i)] <- match(fishery[is.na(i)], named$fleet_labels)
+  if (anyNA(i)) {
+    .opal_abort("composition_argument", sprintf(
+      "plot_composition(): unknown fleet(s) %s; fleets: %s.",
+      paste(sprintf("'%s'", fishery[is.na(i)]), collapse = ", "),
+      paste(named$fleets, collapse = ", ")))
+  }
+  i
 }

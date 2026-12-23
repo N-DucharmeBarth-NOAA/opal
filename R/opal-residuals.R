@@ -149,7 +149,7 @@
       input_row <- if (is.null(input_rows)) row_id else input_rows[[j]][i]
       prediction <- if (length(row_predictions)) row_predictions[[row_id]] else predictions[[j]][i, ]
       out[[row_id]] <- list(type = type, family = family, row = input_row, fishery = f,
-        year = year, bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
+        year = year, step = year_index, bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
         observed = obs, predicted = prediction,
         concentration = concentration, include = include,
         reason = if (lambda_zero) "lambda = 0" else
@@ -188,7 +188,14 @@
 #'   `reason` to tell the exclusions apart. OSA results stored before opal
 #'   0.2.4 keep the old `include`, which was also `TRUE` for some rows without a
 #'   residual, until `opal_osa()` is run again.
-#' @details For fixed-effect fits, CPUE uses its lognormal CDF, and composition
+#' @details For a model built from a configuration (`opal_obj(opal_setup(cfg))`)
+#'   the datasets are named by the index and the fleet labels (`CPUE llcpue`,
+#'   `LF Longline 1`; an index split into catchability versions adds the
+#'   version), `year` is the calendar year of the step, `season` its step of the
+#'   year (`NA` for annual steps) and `time` the start of the step in decimal
+#'   years. `fishery` and `row` stay the engine's numbers.
+#'
+#'   For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 #'   residuals use exact sequential binomial, beta, or beta-binomial CDFs for
 #'   multinomial, Dirichlet, or Dirichlet-multinomial observations. Parameters
 #'   are held at their fitted values. For random-effect models, RTMB's
@@ -273,6 +280,8 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   source <- if (latent) "RTMB marginal OSA" else "exact conditional CDF"
   pieces <- list()
   rounding_noticed <- FALSE
+  # Fleet, index and calendar names of a configured model (NULL: engine numbers).
+  named <- .opal_diagnostic_names(x)
   if (isTRUE(d$cpue_switch > 0L) && nrow(d$cpue_data)) {
     cpue <- d$cpue_data
     idx <- if (is.null(cpue$index)) rep(1L, nrow(cpue)) else cpue$index
@@ -289,12 +298,19 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     reason <- ifelse(!include, "lambda = 0",
       ifelse(is.finite(residual), "", "non-finite residual"))
     residual[reason != ""] <- NA_real_
-    pieces[[1L]] <- data.frame(dataset = paste("CPUE", idx), type = "cpue", family = "lognormal",
+    pieces[[1L]] <- data.frame(dataset = paste("CPUE", if (is.null(named)) idx else
+        named$index[idx]), type = "cpue", family = "lognormal",
       fishery = cpue$fishery, row = seq_len(nrow(cpue)), bin = NA_integer_,
       bin_lower = NA_real_, bin_upper = NA_real_,
-      year = d$first_yr + (cpue$ts - 1L) %/% d$n_season,
+      year = if (is.null(named)) d$first_yr + (cpue$ts - 1L) %/% d$n_season else
+        .opal_step_time(named, (cpue$ts - 1L) %/% d$n_season + 1L)$year,
       observation_index = seq_len(nrow(cpue)), observed = cpue$value, predicted = r$cpue_pred,
       residual = residual, include = reason == "", reason = reason, source = source)
+    if (!is.null(named)) {
+      when <- .opal_step_time(named, (cpue$ts - 1L) %/% d$n_season + 1L)
+      pieces[[1L]]$season <- when$season
+      pieces[[1L]]$time <- when$time
+    }
   }
   for (type in c("lf", "wf")) {
     rows <- .opal_composition_rows(d, p, r, type)
@@ -320,13 +336,21 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
           reason[exhausted & seq_len(k) < k] <- "exhausted counts"
         }
       }
-      data.frame(dataset = paste(toupper(type), row$fishery), type = type,
+      out <- data.frame(dataset = paste(toupper(type), if (is.null(named)) row$fishery else
+          named$fleet_labels[row$fishery]), type = type,
         family = c("multinomial", "Dirichlet", "Dirichlet-multinomial")[row$family],
         fishery = row$fishery, row = row$row, bin = row$bin,
         bin_lower = row$bin_lower, bin_upper = row$bin_upper, year = row$year,
         observation_index = row$observation_index, observed = row$observed,
         predicted = row$predicted, residual = z, include = row$include,
         reason = reason, source = source)
+      if (!is.null(named)) {
+        when <- .opal_step_time(named, row$step)
+        out$year <- when$year
+        out$season <- when$season
+        out$time <- when$time
+      }
+      out
     })
     df <- do.call(rbind, flat)
     if (latent && any(df$reason == "")) {
@@ -385,7 +409,8 @@ plot_osa_sdnr <- function(x, name = "osa") {
 #' Plot stored OSA residuals
 #' @param x An Opal object containing stored OSA diagnostics.
 #' @param name Name of the stored diagnostic result.
-#' @param type Plot residuals against model year or as normal quantiles.
+#' @param type Plot residuals against time (calendar years for a model built from
+#'   a configuration, else the model year) or as normal quantiles.
 #' @return A ggplot, faceted by dataset.
 #' @family assessment diagnostics
 #' @export
@@ -398,9 +423,12 @@ plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
       ggplot2::stat_qq() + ggplot2::stat_qq_line() +
       ggplot2::labs(x = "Standard normal quantile", y = "OSA residual")
   } else {
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$year, y = .data$residual)) +
+    # A configured model's residuals carry calendar time; others the model year.
+    calendar <- "time" %in% names(df)
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[[if (calendar) "time" else "year"]],
+                                          y = .data$residual)) +
       ggplot2::geom_hline(yintercept = 0, colour = "grey60") + ggplot2::geom_point() +
-      ggplot2::labs(x = "Model year", y = "OSA residual")
+      ggplot2::labs(x = if (calendar) "Year" else "Model year", y = "OSA residual")
   }
   p + ggplot2::facet_wrap(~dataset) + .opal_theme()
 }

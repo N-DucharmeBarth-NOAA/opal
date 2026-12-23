@@ -57,7 +57,9 @@ normal's \code{start} and \code{end} at 0.000123). Estimated: logistic \code{l50
 \code{ascending_width} and \code{descending_width} (\code{start} and \code{end} fixed);
 double Richards \code{ascending_l50}, \code{ascending_l95_minus_l50},
 \code{descending_offset} and \code{descending_l05_minus_l50} (\code{ascending_shape}
-and \code{descending_shape} fixed at 1). Without a length grid
+and \code{descending_shape} fixed at 1). For \code{selectivity_age} the slots are
+\code{a50}, \code{a95_minus_a50}, \code{ascending_a50}, \code{ascending_a95_minus_a50} and
+\code{descending_a05_minus_a50}. Without a length grid
 (\code{opal_config(length_bins = )}) or, for age selectivity, without \code{n_age}
 (\code{biology(n_age = )}), no rows are written, with a message.
 \code{"fixed"} (values given): one

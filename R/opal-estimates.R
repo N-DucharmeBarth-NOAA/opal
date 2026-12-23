@@ -1,49 +1,91 @@
-# Selectivity estimates by name and in natural units (#337) ------------------------------
+# Estimates by name and in table units (#337, #348) --------------------------------------
 #
-# dev/CONFIG-SPEC.md section 5.12a, "Fit outputs". The fit's selectivity
-# parameters are the engine's slots (`par_sel[k]`); `opal_estimates()` turns
-# each estimated one into its slot of a version, in natural units, with a
-# delta-method standard error.
+# dev/CONFIG-SPEC.md section 5.12a, "Fit outputs". The fit's parameters are
+# the engine's (`par_sel[k]`, `log_B0`); `opal_estimates()` turns each estimate
+# into its row of `parameters`, in table units, with a delta-method standard
+# error. Names come from R/opal-names.R.
 
-#' Selectivity estimates in natural units
+#' Estimates by name and in table units
 #'
-#' `opal_estimates()` returns, for every estimated selectivity slot of a
-#' fitted [opal_obj()], the version and slot it belongs to, its estimate in
-#' the slot's natural unit (a length in the model's `length_units`, an age in
-#' years, a width, a shape or a probability) and a standard error by the
-#' delta method. The fit itself keeps the engine's slots: `engine_name` is
-#' the name `par_sel[k]` that [opal_par_index()] and the fit's `opt$par` use.
+#' `opal_estimates()` returns one row for every estimate of a fitted
+#' [opal_obj()]: the parameter's keys in `cfg$parameters`, its value and
+#' standard error in the table's units, who wrote its row and whether it sits
+#' at a bound. The fit itself keeps the engine's parameters: `engine_name` is
+#' the name (`par_sel[4]`, `log_B0`) that [opal_par_index()] and the fit's
+#' `opt$par` use. Fixed parameters have no row; an estimate shared by several
+#' elements (a map, a `share` label, fleets on one selectivity version) has one,
+#' the first element's, and `shared` names the others. Their table values can
+#' differ from the row's (for example, selectivity shared by versions with
+#' different forms).
 #'
-#' The standard error of a slot is the engine slot's standard error times the
-#' slope of its conversion: `s` for a location, `exp(p) s` for a width or
-#' offset, `exp(p)` for a shape, `expit(p) (1 - expit(p))` for a probability,
-#' and half the estimate for a double normal width (`s sqrt(log 2 exp(p))`);
-#' `s` is the standard deviation of the grid (CONFIG-SPEC 5.12a).
+#' **Standard errors** are in table units. Where the table value is a
+#' transform of the engine's parameter (a log, a rate per step, a selectivity
+#' slot) `se_method` is `"delta"`: the engine standard error times the slope of
+#' the transform (`exp(p) s` for a log, `s` for a selectivity location, and so
+#' on; CONFIG-SPEC 5.12a). `"direct"` marks a value that needs none (a
+#' deviation, for example). Rows of random effects (`effect = "random"`) are
+#' predictions, not estimates: the value is the mode of the random effects and
+#' the standard error is the standard error of prediction of
+#' [RTMB::sdreport()]'s random block (`diag.cov.random`), which includes the
+#' uncertainty of the fixed effects (an `sdreport` you give that was made with
+#' `ignore.parm.uncertainty = TRUE` does not).
+#'
+#' The standard error belongs to `estimate`, the back-transformed value: for a
+#' log-transformed parameter `estimate` is the exponential of the engine's
+#' estimate, so it estimates a median rather than a mean, and no bias
+#' correction is applied. A deviation is reported as
+#' the deviation itself (log scale), before bias adjustment, not as
+#' recruitment. `catchability` is the centred q (see [opal_catchability()]).
 #' An estimated width the grid cannot inform is reported once, by
 #' [opal_setup()] (message `setup_selectivity_implausible_width`); this
 #' function does not repeat it.
 #'
 #' @param fit A fitted `opal_obj`.
 #' @param cfg The [opal_config()] (or [opal_setup()] result) the fit was made
-#'   from, or `NULL` (the default). Without it the versions, forms and grids
-#'   come from the fit's own record (an `opal_obj` made from
-#'   `opal_obj(opal_setup(cfg))` keeps each fleet's selectivity version, the
-#'   length units and `dt`; the engine's data give the forms and grids). A
-#'   fit without that record (made before this record existed, or from a
-#'   data list) and no `cfg` return the engine's names (`par_sel[k]`) and
-#'   values, with no unit (so does a fit whose record `opal_update()` made
-#'   stale by giving fleets that share a version different map rows or fixed
-#'   values). A `cfg` that is not the fit's (other fleets, forms, bases, grids,
-#'   `dt`, length units or versions, or one the engine cannot run) is an error
+#'   from, or `NULL` (the default). Without it the names come from the fit's own
+#'   record (an `opal_obj` made from `opal_obj(opal_setup(cfg))` keeps each
+#'   fleet's selectivity version, the fleets, the calendar and who wrote each
+#'   parameter's row). A fit without that record (made before it existed, or
+#'   from a data list) and no `cfg` returns the engine's names and values: then
+#'   `label` is `engine_name` and the keys, `unit` and `origin` are `NA`. If
+#'   `opal_update()` gave fleets that share a selectivity version different map
+#'   rows or fixed values, the selectivity rows are the engine's. A `cfg` that
+#'   is not the fit's (other fleets, forms, bases, grids, `dt`, length units or
+#'   versions, or one the engine cannot run) is an error
 #'   (`opal_estimates_config`).
 #' @param sdreport The `RTMB::sdreport()` of the fit, or `NULL` to compute it.
 #'   Standard errors are `NA` when it cannot be computed.
-#' @return A data frame with `label` (`"<version>:<slot>"`), `version`,
-#'   `slot`, `unit`, `estimate`, `se` and `engine_name`, one row per estimated
-#'   element of `par_sel`. Where the version, form or grid is not known (a fit
-#'   without the record and no `cfg`, or an element whose grid is missing) the
-#'   row is the engine's: `label` and `engine_name` are `par_sel[k]`, `version`,
-#'   `slot` and `unit` are `NA` and `estimate` is the engine value.
+#' @return A data frame with
+#' * `label`: a name made from the table's keys: `<version>:<slot>` for
+#'   selectivity (age selectivity has the slots `a50`, `a95_minus_a50`, ...),
+#'   `<index or fleet>:<parameter>` (`llcpue:catchability`,
+#'   `longline:length_comp_theta`), `<parameter>` (`B0`),
+#'   `<parameter>[year]` or `[year, step k]` for deviations by step and
+#'   `<parameter>[age a]` by age (years). Labels are unique; where two would
+#'   collide the quantity is added.
+#' * `quantity`, `parameter`, `version`, `target`, `group`, `index`: the keys
+#'   of `cfg$parameters`; `slot` (selectivity), `year` and `step_in_year` (rows
+#'   by step) and `age` (rows by age, years).
+#' * `unit`, `estimate`, `se`, `se_method` (see above). `B0` has the biomass
+#'   unit only while spawning output is mature biomass (default fecundity, no
+#'   user spawning potential); else its unit is `NA`.
+#' * `effect` (`"fixed"` or `"random"`) and `shared`: the labels of the other
+#'   elements held by the same estimate, `"; "`-separated, or `NA`.
+#' * `at_bound`: `TRUE` when a fixed effect is held at a bound by the rule of
+#'   [opal_check()]'s `metrics$at_bounds` (within tolerance of the bound with
+#'   the gradient pointing out of it). The gradient is the current fit check's,
+#'   else the `sdreport`'s (computed or given); with neither (an unchecked fit
+#'   and `sdreport = FALSE`), and for random effects, `at_bound` is `NA`.
+#' * `origin`: `"default"`, `"data"`, `"preset"` or `"user"`, the row's
+#'   `origin` in the table when the model was built.
+#' * `engine_name`: an element of a vector has its place in it; a random effect
+#'   (not in `opt$par`) its place among the parameter's elements.
+#'
+#' `year` is the model year, as in `cfg$calendar$year` and the `years =`
+#' argument of [parameter_values()], and `step_in_year` the step within it (`1`
+#' for annual steps), so a row can be given back to the verbs. With
+#' `year_start_month` other than 1 the model year differs from the calendar
+#' year (a model year is named by the calendar year it ends in).
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
@@ -65,81 +107,95 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   # The configuration must be the fit's before anything expensive runs.
   ctx <- .opal_estimates_context(cfg, fit)
   par <- opt$par
+  if (!is.null(fit$parameters) && !is.null(fit$map) &&
+      length(par) != sum(vapply(setdiff(names(fit$parameters), fit$random), function(name) {
+        map <- fit$map[[name]]
+        if (is.null(map)) length(fit$parameters[[name]]) else nlevels(factor(map))
+      }, integer(1)))) {
+    .opal_abort("estimates_argument", paste0(
+      "opal_estimates(): the fit's estimated parameters do not match its parameter list and map ",
+      "(was it changed after the fit?); refit it with opal_fit()."))
+  }
   se <- stats::setNames(rep(NA_real_, length(par)), names(par))
-  if (!isFALSE(sdreport) && any(names(par) == "par_sel")) {
+  random_se <- NULL
+  if (!isFALSE(sdreport) && (length(par) || length(fit$random))) {
     if (is.null(sdreport)) {
       sdreport <- tryCatch(suppressWarnings(RTMB::sdreport(opal_rtmb(fit))),
                            error = function(e) NULL)
     }
     est <- tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
     if (!is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
+    if (length(fit$random)) {
+      est <- tryCatch(suppressWarnings(summary(sdreport, "random")), error = function(e) NULL)
+      if (!is.null(est)) random_se <- unname(est[, "Std. Error"])
+    }
   }
-  suppressWarnings(.opal_estimates_table(cfg, par, se, fit, ctx))
+  suppressWarnings(.opal_estimates_table(cfg, par, se, fit, ctx, random_se,
+                                         if (!isFALSE(sdreport)) sdreport))
 }
 
-# The table behind opal_estimates(): `par` the fit's estimated engine
-# parameters (named as opt$par), `se` their standard errors.
-.opal_estimates_table <- function(cfg, par, se, fit, ctx = NULL) {
-  # opt$par repeats the parameter's name; its elements are `par_sel[k]` in order.
-  is_sel <- names(par) == "par_sel" | grepl("^par_sel\\[", names(par))
-  names_sel <- if (!any(is_sel)) character() else if (sum(is_sel) == 1L) "par_sel" else
-    paste0("par_sel[", seq_len(sum(is_sel)), "]")
-  par_sel <- stats::setNames(unname(par[is_sel]), names_sel)
-  se_sel <- stats::setNames(unname(se[is_sel]), names_sel)
-  par <- par_sel
-  se <- se_sel
-  empty <- data.frame(label = character(), version = character(), slot = character(),
-                      unit = character(), estimate = numeric(), se = numeric(),
-                      engine_name = character(), stringsAsFactors = FALSE)
-  if (!length(names_sel)) return(empty)
+# The table behind opal_estimates(): `par` estimated engine parameters (named
+# as opt$par; those not given keep the fit's values, with no standard error),
+# `se` their standard errors, `random_se` those of the random effects (in
+# block, then map level order).
+.opal_estimates_table <- function(cfg, par, se, fit, ctx = NULL, random_se = NULL,
+                                  sdreport = NULL) {
   if (is.null(ctx)) ctx <- .opal_estimates_context(cfg, fit)
-  # Without the record or a configuration the grid is not known: engine labels.
-  if (is.null(ctx)) return(.opal_estimates_engine_table(par, se, names_sel))
-  arrays <- opal_par_index(fit, names_sel, to = "array")
-  grids <- ctx$sel_grids
-  rows <- lapply(names_sel, function(name) {
-    cells <- arrays[[name]]
-    nums <- regmatches(cells, regexec("\\[(\\d+), (\\d+)\\]", cells))
-    f <- as.integer(vapply(nums, `[`, "", 2L))
-    j <- as.integer(vapply(nums, `[`, "", 3L))
-    quantity <- ctx$sel_quantity[f]
-    version <- ctx$sel_version[f]
-    form <- ctx$sel_form[f]
-    out <- lapply(seq_along(f), function(k) {
-      tab <- .opal_form_slots(quantity[k], form[k])
-      grid <- grids[[quantity[k]]]
-      if (is.null(tab) || is.null(grid)) {
-        # No grid or no named slots: the engine's name and value, so that every
-        # estimated element has a row.
-        return(data.frame(fleet = f[k], label = name, version = NA_character_, slot = NA_character_,
-                          unit = NA_character_, estimate = par[[name]], se = se[[name]],
-                          engine_name = name, stringsAsFactors = FALSE))
-      }
-      kind <- tab$kind[j[k]]
-      p <- par[[name]]
-      nat <- .opal_sel_to_natural(p, kind, grid$mu, grid$s)
-      slope <- switch(kind, loc = grid$s, width = , shape = nat, dnwidth = nat / 2,
-                      prob = nat * (1 - nat), 1)
-      data.frame(fleet = f[k], label = sprintf("%s:%s", version[k], tab$slot[j[k]]),
-                 version = version[k],
-                 slot = tab$slot[j[k]],
-                 unit = if (.opal_sel_kinds[[kind]]$unit) grid$unit else NA_character_,
-                 estimate = nat, se = se[[name]] * slope, engine_name = name,
-                 stringsAsFactors = FALSE)
-    })
-    do.call(rbind, out)
-  })
-  cells <- do.call(rbind, rows)
-  if (is.null(cells)) return(empty)
-  # The width message is opal_setup()'s alone (#347): estimates and plots
-  # do not repeat it. .opal_estimates_width_guard() has no caller in R/ now; it
-  # is kept, with its tests, for the fit outputs of stage 1b.
-  # One row per estimated element: a mirrored or shared element is one row,
-  # labelled by the first version that uses it.
-  out <- cells[!duplicated(cells$engine_name), , drop = FALSE]
-  out$fleet <- NULL
-  row.names(out) <- NULL
-  out
+  names_ctx <- .opal_names_context(fit, ctx, cfg)
+  elements <- .opal_fit_elements(fit, names_ctx)
+  rows <- if (is.null(elements)) NULL else .opal_estimate_rows(elements)
+  if (is.null(rows) || !nrow(rows)) return(.opal_estimates_empty())
+  fixed <- which(!rows$random)
+  # The fixed-effect values and standard errors are opt$par's own, matched by
+  # opt$par's names (`name[i]` where a name repeats).
+  given <- match(rows$engine_name[fixed], .opal_expand_parameter_names(names(par)))
+  rows$value[fixed[!is.na(given)]] <- unname(par)[given[!is.na(given)]]
+  row_se <- rep(NA_real_, nrow(rows))
+  row_se[fixed] <- unname(se)[given]
+  if (length(random_se) == sum(rows$random)) row_se[rows$random] <- random_se
+  table <- .opal_table_values(rows, names_ctx$dt)
+  row_se <- row_se * abs(table$slope)
+  at_bound <- rep(NA, nrow(rows))
+  at_bound[fixed] <- .opal_estimates_at_bound(fit, fit$fit$opt$par, sdreport)[
+    match(rows$engine_name[fixed], .opal_expand_parameter_names(names(fit$fit$opt$par)))]
+  method <- table$method
+  method[is.na(row_se)] <- NA_character_
+  data.frame(label = rows$label, quantity = rows$quantity, parameter = rows$parameter,
+             version = rows$version, target = rows$target, group = rows$group,
+             index = rows$index, slot = rows$slot, year = rows$year,
+             step_in_year = rows$step_in_year, age = rows$age, unit = rows$unit,
+             estimate = table$estimate, se = row_se, se_method = method,
+             effect = ifelse(rows$random, "random", "fixed"), shared = rows$shared,
+             at_bound = at_bound, origin = rows$origin, engine_name = rows$engine_name,
+             stringsAsFactors = FALSE)
+}
+
+# Which fixed effects are held at a bound, by opal's one rule (.opal_kkt_held(),
+# that of metrics$at_bounds): the current fit check's list, else the gradient of
+# the `sdreport` made at these parameters. NA where neither exists; the model is
+# not evaluated for this.
+.opal_estimates_at_bound <- function(fit, par, sdreport = NULL) {
+  record <- fit$validation$fit
+  if (!is.null(record) && is.data.frame(record$metrics$at_bounds) &&
+      .opal_validation_current(fit, "fit")) {
+    return(.opal_expand_parameter_names(names(par)) %in% record$metrics$at_bounds$parameter)
+  }
+  gradient <- as.vector(sdreport$gradient.fixed)
+  if (length(gradient) != length(par) ||
+      !isTRUE(all.equal(unname(sdreport$par.fixed), unname(par), tolerance = 1e-6))) {
+    return(rep(NA, length(par)))
+  }
+  .opal_kkt_held(par, gradient, fit$bounds$lower, fit$bounds$upper)
+}
+
+.opal_estimates_empty <- function() {
+  data.frame(label = character(), quantity = character(), parameter = character(),
+             version = character(), target = character(), group = character(),
+             index = integer(), slot = character(), year = integer(), step_in_year = integer(),
+             age = numeric(), unit = character(), estimate = numeric(), se = numeric(),
+             se_method = character(), effect = character(), shared = character(),
+             at_bound = logical(), origin = character(), engine_name = character(),
+             stringsAsFactors = FALSE)
 }
 
 # The configuration must be the fit's: the same fleets, selectivity forms,
@@ -160,6 +216,11 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   s <- fit$configuration$setup
   if (!is.null(s$fleets) && !identical(as.character(s$fleets), as.character(ctx$fleets))) {
     fail("the fleets differ from the fit's record")
+  }
+  if (!is.null(cfg) && !is.null(s$index_names) && !identical(
+    as.character(s$index_names),
+    as.character(.opal_plot_tables(cfg, ctx$sel_version)$index_names))) {
+    fail("the indices differ from the fit's record")
   }
   if (!is.null(s$dt) && !isTRUE(all.equal(as.numeric(s$dt), as.numeric(ctx$dt)))) {
     fail(sprintf("dt is %s in `cfg` and %s in the fit's record", format(ctx$dt), format(s$dt)))
@@ -227,9 +288,10 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
       value[] <- .opal_sel_to_natural(unname(par_sel[f, seq_len(nrow(tab))]), tab$kind, grid$mu,
                                       grid$s)
     }
+    shown <- if (q == "selectivity_age") tab$age else tab$slot
     u <- e[!duplicated(e$slot), , drop = FALSE]
-    value[u$slot] <- u$estimate
-    estimated <- stats::setNames(tab$slot %in% e$slot, tab$slot)
+    value[tab$slot[match(u$slot, shown)]] <- u$estimate
+    estimated <- stats::setNames(shown %in% e$slot, tab$slot)
     if (anyNA(value)) next
     for (finding in .opal_sel_width_findings(form, value, estimated, grid, q)) {
       .opal_inform("setup_selectivity_implausible_width",
@@ -326,44 +388,23 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
              engine_name = names_sel, stringsAsFactors = FALSE)
 }
 
-# Labels of a fit's selectivity elements, `par_sel[k]` -> "<version>:<slot>", for
-# summary() and opal_compare(): a named character vector (names are the expanded
-# `par_sel[k]`), or NULL when the object has no record or its layout cannot be read.
-.opal_sel_labels <- function(x) {
-  ctx <- tryCatch(.opal_sel_fit_context(x), error = function(e) NULL)
-  if (is.null(ctx)) return(NULL)
-  par <- x$fit$opt$par
-  is_sel <- !is.null(par) & (names(par) == "par_sel" | grepl("^par_sel\\[", names(par)))
-  if (is.null(par) || !any(is_sel)) return(NULL)
-  names_sel <- if (sum(is_sel) == 1L) "par_sel" else paste0("par_sel[", seq_len(sum(is_sel)), "]")
-  arrays <- tryCatch(opal_par_index(x, names_sel, to = "array"), error = function(e) NULL)
-  if (is.null(arrays)) return(NULL)
-  out <- vapply(names_sel, function(name) {
-    cell <- arrays[[name]][1L]
-    nums <- regmatches(cell, regexec("\\[(\\d+), (\\d+)\\]", cell))[[1L]]
-    if (length(nums) != 3L) return(NA_character_)
-    f <- as.integer(nums[2L])
-    j <- as.integer(nums[3L])
-    tab <- .opal_form_slots(ctx$sel_quantity[f], ctx$sel_form[f])
-    if (is.null(tab)) return(NA_character_)
-    sprintf("%s:%s", ctx$sel_version[f], tab$slot[j])
-  }, character(1))
-  out[!is.na(out)]
-}
-
-# The names of the parameters at their bounds for summary(): a selectivity element reads
-# "<version>:<slot> <value> <unit> (par_sel[k])", its value in natural units; any other name
-# is unchanged. Without a record it returns the names as they are.
+# The names of the parameters at their bounds for summary(): an element reads
+# "<label> <value> <unit> (<engine name>)", its value in table units; one that
+# cannot be named is unchanged. Without a record it returns the names as they are.
 .opal_sel_label_bounds <- function(x, at_bounds) {
-  if (!length(at_bounds) || !any(grepl("^par_sel(\\[|$)", at_bounds))) return(at_bounds)
+  if (!length(at_bounds) || is.null(x$configuration$setup)) return(at_bounds)
   par <- x$fit$opt$par
   e <- tryCatch(suppressWarnings(suppressMessages(
     .opal_estimates_table(NULL, par, stats::setNames(rep(NA_real_, length(par)), names(par)), x))),
     error = function(err) NULL)
-  if (is.null(e) || all(is.na(e$version))) return(at_bounds)
+  if (is.null(e)) return(at_bounds)
+  e <- e[e$effect == "fixed", , drop = FALSE]
+  # at_bounds names its elements as opal_fit() expands opt$par (`name[i]` when repeated).
+  expanded <- .opal_expand_parameter_names(names(par))
   vapply(at_bounds, function(name) {
     i <- match(name, e$engine_name)
-    if (is.na(i) || is.na(e$slot[i])) return(name)
+    if (is.na(i)) i <- match(name, expanded)
+    if (is.na(i) || e$label[i] == e$engine_name[i]) return(name)
     sprintf("%s %s%s (%s)", e$label[i], format(signif(e$estimate[i], 4)),
             if (is.na(e$unit[i])) "" else paste0(" ", e$unit[i]), name)
   }, character(1), USE.NAMES = FALSE)

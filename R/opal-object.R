@@ -422,7 +422,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                   metadata = metadata, phases = inputs$phases)
     # The tables that name the engine's steps, fleets and indices, for the
     # plots (#342); not part of the model identity.
-    x$configuration$setup <- .opal_plot_tables(data$config, data$sel_versions)
+    x$configuration$setup <- c(.opal_plot_tables(data$config, data$sel_versions), data$names)
     # Where the B0 start came from, for the message of a non-finite start (#347).
     b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
     x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_

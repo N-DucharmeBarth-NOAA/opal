@@ -32,6 +32,13 @@ Adds CPUE, length-composition, and weight-composition OSA diagnostics to an
 Opal object. Use \code{\link[=plot_osa_sdnr]{plot_osa_sdnr()}} for the dataset-level SDNR comparison.
 }
 \details{
+For a model built from a configuration (\code{opal_obj(opal_setup(cfg))})
+the datasets are named by the index and the fleet labels (\verb{CPUE llcpue},
+\verb{LF Longline 1}; an index split into catchability versions adds the
+version), \code{year} is the calendar year of the step, \code{season} its step of the
+year (\code{NA} for annual steps) and \code{time} the start of the step in decimal
+years. \code{fishery} and \code{row} stay the engine's numbers.
+
 For fixed-effect fits, CPUE uses its lognormal CDF, and composition
 residuals use exact sequential binomial, beta, or beta-binomial CDFs for
 multinomial, Dirichlet, or Dirichlet-multinomial observations. Parameters

@@ -151,3 +151,42 @@ test_that("every setup_ and stage_ id the package raises is in the catalogue", {
                     logical(1))
   expect_identical(raised[!in_spec], character())
 })
+
+# The ids given to .opal_abort(), .opal_warn() and .opal_inform() in R/, read
+# from the parsed code (so comments and strings elsewhere do not count). Ids
+# built in a variable (the stage_ ids) are covered by the test above.
+raised_ids <- function(r_dir) {
+  ids <- character()
+  walk <- function(x) {
+    if (is.call(x) && is.name(x[[1L]]) &&
+        as.character(x[[1L]]) %in% c(".opal_abort", ".opal_warn", ".opal_inform") &&
+        is.character(x[[2L]])) {
+      ids <<- c(ids, x[[2L]])
+    }
+    if (is.call(x) || is.pairlist(x) || is.expression(x)) {
+      parts <- as.list(x)
+      for (k in seq_along(parts)) {
+        if (!identical(parts[[k]], quote(expr = ))) walk(parts[[k]])
+      }
+    }
+  }
+  for (file in list.files(r_dir, "\\.R$", full.names = TRUE)) {
+    for (expression in parse(file, keep.source = FALSE)) walk(expression)
+  }
+  sort(unique(ids))
+}
+
+test_that("every id given to .opal_abort(), .opal_warn() or .opal_inform() has a row in section 9", {
+  path <- spec_path()
+  skip_if(is.null(path), "dev/CONFIG-SPEC.md is not in this tree (built package)")
+  r_dir <- file.path(source_root(), "R")
+  skip_if(!dir.exists(r_dir), "R/ sources are not in this tree")
+  lines <- readLines(path, warn = FALSE)
+  section <- lines[grep("^## 9\\. ", lines)[1L]:grep("^## 10\\. ", lines)[1L]]
+  # The first cell of each table row, which may name several ids.
+  first <- sub("^(\\|[^|]*\\|).*$", "\\1", section[grepl("^\\|", section)])
+  rows <- gsub("`", "", unlist(regmatches(first, gregexpr("`[a-z0-9_]+`", first))))
+  ids <- raised_ids(r_dir)
+  expect_true(all(c("setup_argument", "estimates_config", "composition_argument") %in% ids))
+  expect_identical(setdiff(ids, rows), character())
+})

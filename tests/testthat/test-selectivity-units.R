@@ -101,6 +101,7 @@ test_that("opal_estimates() reports estimated selectivity slots in natural units
   par <- fit$fit$opt$par
   par <- stats::setNames(unname(par[names(par) == "par_sel"]), paste0("par_sel[", 1:5, "]"))
   e <- .opal_estimates_table(cfg, par, stats::setNames(rep(1, 5), names(par)), fit)
+  e <- e[e$parameter %in% "selectivity", ]
   expect_identical(e$label, c("fleet_1:l50", "fleet_1:l95_minus_l50", "fleet_3:peak",
                               "fleet_3:descending_width", "fleet_3:end"))
   expect_identical(e$engine_name, names(par))
@@ -173,19 +174,17 @@ test_that("opal_estimates() gives one row per element and checks the configurati
   par <- fit$fit$opt$par
   par <- stats::setNames(unname(par[names(par) == "par_sel"]), paste0("par_sel[", 1:5, "]"))
   se <- stats::setNames(rep(1, 5), names(par))
-  # An element shared by two fleets is one row.
-  testthat::with_mocked_bindings(
-    {
-      e <- .opal_estimates_table(cfg, par, se, fit)
-      expect_identical(anyDuplicated(e$engine_name), 0L)
-      expect_identical(e$label[1], "fleet_1:l50")
-      expect_identical(nrow(e), 5L)
-    },
-    opal_par_index = function(x, names, to) {
-      out <- stats::setNames(as.list(sub("par_sel\\[(\\d)\\]", "par_sel[1, \\1]", names)), names)
-      out[["par_sel[1]"]] <- c("par_sel[1, 1]", "par_sel[2, 1]")
-      out
-    })
+  # An element shared by two fleets is one row (the fit's map shares fleet_2's
+  # first slot with fleet_1's).
+  shared <- fit
+  map <- matrix(as.integer(shared$map$par_sel), 3)
+  map[2, 1] <- map[1, 1]
+  shared$map$par_sel <- factor(as.vector(map))
+  e <- .opal_estimates_table(cfg, par, se, shared)
+  e <- e[e$parameter %in% "selectivity", ]
+  expect_identical(anyDuplicated(e$engine_name), 0L)
+  expect_identical(e$label[1], "fleet_1:l50")
+  expect_identical(nrow(e), 5L)
   # A configuration that is not the fit's: other fleets, or another form.
   other_forms <- suppressMessages(form(cfg, "selectivity_length", "fleet_1", "double_normal"))
   expect_error(.opal_estimates_table(other_forms, par, se, fit), class = "opal_estimates_config")
@@ -258,7 +257,7 @@ test_that("opal_estimates() works on a legacy age-selectivity fit of the same co
     opal_from_legacy(fit$data, list(first_year = 1, dt = 0.25), fit$parameters, fit$map)))
   e <- opal_estimates(fit, cfg, sdreport = FALSE)
   expect_gt(nrow(e), 0L)
-  expect_true(all(e$unit[!is.na(e$unit)] == "yr"))
+  expect_true(all(e$unit[e$parameter %in% "selectivity" & !is.na(e$unit)] == "yr"))
   expect_true(all(is.na(e$se)))
   # The engine evaluates age selectivity at seq(min_age, length n_age): another min_age is an error.
   shifted <- cfg
@@ -278,10 +277,15 @@ test_that("opal_estimates() on real fits: standard errors, sdreport = FALSE, inv
   cfg <- suppressMessages(suppressWarnings(
     opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
   e <- opal_estimates(fit, cfg)
+  e <- e[e$parameter %in% "selectivity", ]
   expect_identical(nrow(e), 5L)
   expect_true(all(is.finite(e$se)))
-  expect_identical(names(e), c("label", "version", "slot", "unit", "estimate", "se", "engine_name"))
+  expect_identical(names(e), c("label", "quantity", "parameter", "version", "target", "group",
+                               "index", "slot", "year", "step_in_year", "age", "unit", "estimate",
+                               "se", "se_method", "effect", "shared", "at_bound", "origin",
+                               "engine_name"))
   none <- opal_estimates(fit, cfg, sdreport = FALSE)
+  none <- none[none$parameter %in% "selectivity", ]
   expect_true(all(is.na(none$se)))
   expect_equal(none$estimate, e$estimate)
   expect_error(opal_estimates(fit, cfg, sdreport = "yes"), class = "opal_estimates_argument")
@@ -309,13 +313,14 @@ test_that("a single estimated par_sel element is named (S1)", {
   quick <- opaka_quickstart_inputs()
   cfg <- suppressMessages(suppressWarnings(
     opal_from_legacy(quick$data, list(first_year = 1949, dt = 1), quick$parameters, quick$map)))
-  testthat::with_mocked_bindings(
-    {
-      e <- .opal_estimates_table(cfg, c(par_sel = 0.1), c(par_sel = 1), fit)
-      expect_identical(e$engine_name, "par_sel")
-      expect_identical(e$label, "fleet_1:l50")
-    },
-    opal_par_index = function(x, names, to) list(par_sel = "par_sel[1, 1]"))
+  # The fit's map estimates one selectivity slot.
+  map <- rep(NA_integer_, length(fit$map$par_sel))
+  map[1] <- 1L
+  fit$map$par_sel <- factor(map)
+  e <- .opal_estimates_table(cfg, c(par_sel = 0.1), c(par_sel = 1), fit)
+  e <- e[e$parameter %in% "selectivity", ]
+  expect_identical(e$engine_name, "par_sel")
+  expect_identical(e$label, "fleet_1:l50")
 })
 
 test_that("the width guard looks at every version, shared elements included (B2)", {
@@ -362,7 +367,7 @@ test_that("width findings use the right wording for each form and age (B2, N4)",
     c(l50 = FALSE, l95_minus_l50 = TRUE, unused_3 = FALSE, unused_4 = FALSE, unused_5 = FALSE,
       unused_6 = FALSE), grid, "selectivity_age")
   expect_length(f, 1L)
-  expect_match(.opal_sel_width_message("v", f[[1]], grid), "A95 of 12 yr", fixed = TRUE)
+  expect_match(.opal_sel_width_message("v", f[[1]], grid), "a95 of 12 yr", fixed = TRUE)
   rich <- c(ascending_l50 = 5, ascending_l95_minus_l50 = 20, ascending_shape = 1,
             descending_offset = 20, descending_l05_minus_l50 = 20, descending_shape = 1)
   f <- .opal_sel_width_findings("double_richards", rich, rep(TRUE, 6) |> stats::setNames(names(rich)),
@@ -465,6 +470,7 @@ test_that("opal_estimates(fit) without cfg reads versions, forms and grids from 
   with_cfg <- opal_estimates(z$fit, z$cfg, sdreport = FALSE)
   without <- opal_estimates(z$fit, sdreport = FALSE)
   expect_identical(without, with_cfg)
+  without <- without[without$parameter %in% "selectivity", ]
   expect_true("fleet_3:peak" %in% without$label)
   expect_identical(without$unit[without$slot == "peak"], "cm")
   # A cfg that is not the fit's is still an error, and so is one with other versions.
@@ -480,6 +486,7 @@ test_that("a fit without the record gives engine names, not an error", {
                                                 package = "opal")))
   expect_null(old$configuration$setup$sel_versions)
   e <- opal_estimates(old, sdreport = FALSE)
+  e <- e[grepl("^par_sel", e$engine_name), ]
   expect_identical(e$label, paste0("par_sel[", 1:5, "]"))
   expect_true(all(is.na(e$unit)))
 })
@@ -489,7 +496,7 @@ test_that("summary() names parameters at bounds by slot with natural values", {
   z <- followup_fit()
   named <- .opal_sel_label_bounds(z$fit, c("par_sel[3]", "log_B0"))
   expect_match(named[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
-  expect_identical(named[2], "log_B0")
+  expect_match(named[2], "^B0 [0-9.e+]+ \\(log_B0\\)$")
   expect_identical(.opal_sel_labels(z$fit)[["par_sel[3]"]], "fleet_3:peak")
 })
 
@@ -515,14 +522,14 @@ test_that("opal_compare(parameters = TRUE) always has largest_diff_label, naming
   sel_diff <- q(opal_compare(a = z$fit, b = shifted(5, 3L), parameters = TRUE))
   expect_identical(sel_diff$largest_diff, c(NA_character_, "par_sel[3]"))
   expect_identical(sel_diff$largest_diff_label, c(NA_character_, "fleet_3:peak"))
-  # The largest difference is another parameter: the column is there, NA.
+  # The largest difference is another parameter: it is named by its table key (#348).
   opt <- z$fit$fit$opt
   opt$par[["log_B0"]] <- opt$par[["log_B0"]] + 0.05
   opt$objective <- as.numeric(runtime$fn(opt$par))
   other <- q(opal_compare(a = z$fit, b = q(opal_attach_fit(z$obj, opt, check = FALSE)),
                           parameters = TRUE))
   expect_identical(other$largest_diff, c(NA_character_, "log_B0"))
-  expect_identical(other$largest_diff_label, c(NA_character_, NA_character_))
+  expect_identical(other$largest_diff_label, c(NA_character_, "B0"))
   # The schema does not depend on the fits: the two comparisons bind into one table.
   expect_identical(names(sel_diff), names(other))
   expect_identical(nrow(rbind(as.data.frame(sel_diff), as.data.frame(other))), 4L)
@@ -544,7 +551,7 @@ test_that("summary() and its print name a parameter at a bound by slot (the reco
   s <- summary(f)
   expect_identical(s$at_bounds, c("par_sel[3]", "log_B0"))
   expect_match(s$at_bounds_labelled[1], "^fleet_3:peak [0-9.]+ cm \\(par_sel\\[3\\]\\)$")
-  expect_identical(s$at_bounds_labelled[2], "log_B0")
+  expect_match(s$at_bounds_labelled[2], "^B0 [0-9.e+]+ \\(log_B0\\)$")
   out <- paste(utils::capture.output(print(s)), collapse = "\n")
   expect_match(out, "fleet_3:peak", fixed = TRUE)
   expect_match(out, "at bounds:", fixed = TRUE)
@@ -566,7 +573,7 @@ test_that("the age-selectivity record path reads the engine ages (grid = ages * 
   with_cfg <- q(opal_estimates(fit, cfg, sdreport = FALSE))
   from_record <- q(opal_estimates(fit, sdreport = FALSE))
   expect_identical(from_record, with_cfg)
-  expect_true(all(from_record$unit[!is.na(from_record$unit)] == "yr"))
+  expect_true(all(from_record$unit[from_record$parameter %in% "selectivity" & !is.na(from_record$unit)] == "yr"))
   # fleet_01's peak is in years on the age grid (age classes of 0.25 yr), not in age steps.
   grid <- .opal_sel_fit_context(fit)$sel_grids$selectivity_age
   expect_equal(grid$mu, .opal_sel_grid(cfg, "selectivity_age")$mu)
@@ -649,7 +656,8 @@ test_that("a record made stale by opal_update(map =) is not trusted, a profile's
   obj <- q(opal_build(q(opal_obj(q(opal_setup(mirrored))))))
   expect_identical(.opal_sel_recorded_versions(obj), c("fleet_1", "fleet_1", "fleet_3"))
   fit <- q(opal_fit(obj, newton_steps = 0L))
-  expect_identical(opal_estimates(fit, sdreport = FALSE)$label[1:2],
+  e <- opal_estimates(fit, sdreport = FALSE)
+  expect_identical(e$label[e$parameter %in% "selectivity"][1:2],
                    c("fleet_1:l50", "fleet_1:l95_minus_l50"))
   # Fixing a shared element fixes it in both fleets: the record still holds.
   fixed <- obj
@@ -665,6 +673,7 @@ test_that("a record made stale by opal_update(map =) is not trusted, a profile's
   expect_null(.opal_sel_recorded_versions(unmirrored))
   un <- q(opal_build(opal_update(obj, map = unmirrored$map, bounds = NULL)))
   e <- opal_estimates(q(opal_fit(un, newton_steps = 0L)), sdreport = FALSE)
+  e <- e[grepl("^par_sel", e$engine_name), ]
   expect_identical(e$label, paste0("par_sel[", seq_len(nrow(e)), "]"))
   expect_false(anyDuplicated(e$label) > 0L)
   # The same stale record does not name the summary's at-bounds parameters either.

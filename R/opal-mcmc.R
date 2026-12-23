@@ -180,6 +180,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     if (is.null(gradient)) return(none)
   }
   held <- .opal_kkt_held(par, gradient, x$bounds$lower, x$bounds$upper)
-  .opal_at_bounds(par, gradient, x$bounds$lower, x$bounds$upper, held,
-                  .opal_expand_parameter_names(names(par)))
+  .opal_label_at_bounds(x, .opal_at_bounds(
+    par, gradient, x$bounds$lower, x$bounds$upper, held,
+    .opal_expand_parameter_names(names(par))))
 }
