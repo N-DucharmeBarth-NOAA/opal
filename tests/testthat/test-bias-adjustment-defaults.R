@@ -190,3 +190,31 @@ test_that("a converted legacy fit whose optimum is just outside a bound is refit
   expect_error(opal_build(opal_obj(converted$data, converted$parameters, converted$map,
                                    bounds = converted$bounds)), "outside the bounds")
 })
+
+test_that("adjustments that are all 0 are written, without the note on an absent vector", {
+  inputs <- opal_example_inputs()
+  data <- inputs$data
+  # Hardly any information on the initial deviations: SE above sigma_R.
+  data$lf_switch <- data$wf_switch <- 0L
+  data$cpue_data <- data$cpue_data[data$cpue_data$ts >= 19, ]
+  data$cpue_data$se <- 0.5
+  data$init_bias_adj_a <- NULL
+  parameters <- inputs$parameters
+  parameters$init_rdev_a <- rep(0, data$n_age)
+  map <- inputs$map
+  map$rdev_y <- map$init_rdev_a <- NULL
+  fit <- small_bias_quiet(opal_fit(opal_obj(data, parameters, map), newton_steps = 5L))
+  expect_identical(methot_taylor_ramp(fit)$b_a, numeric(data$n_age))
+  notes <- 0L
+  adjusted <- small_bias_quiet(withCallingHandlers(opal_bias_adjust(fit),
+    opal_init_bias_adj_default = function(m) notes <<- notes + 1L))
+  expect_identical(notes, 0L)
+  expect_identical(adjusted$data$init_bias_adj_a, numeric(data$n_age))
+  record <- adjusted$fit$diagnostics$bias_adjustment
+  expect_identical(record$init_bias_adj_a, numeric(data$n_age))
+  expect_null(record$previous$init_bias_adj_a)
+  # A block that is not estimated keeps its absent vector where that is the same.
+  map$init_rdev_a <- factor(rep(NA, data$n_age))
+  fit <- small_bias_quiet(opal_fit(opal_obj(data, parameters, map), newton_steps = 5L))
+  expect_null(small_bias_quiet(opal_bias_adjust(fit))$data$init_bias_adj_a)
+})
