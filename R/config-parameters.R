@@ -130,6 +130,14 @@
   if (spec$transform == "log") log(y) else y
 }
 
+# A reference age in steps that is a whole number but for rounding, as that number:
+# 7 / 12 years by steps of 1 / 12 is 7 + 1e-15 steps. The curves that are read at an age
+# class (cessation, K multipliers) compare exactly.
+.opal_whole_steps <- function(x) {
+  whole <- round(x)
+  ifelse(abs(x - whole) <= 1e-8, whole, x)
+}
+
 # The inverse: an engine value (0.2.0's parameter list or data field) in
 # table units.
 .opal_parameter_from_engine <- function(x, parameter, dt) {

@@ -601,22 +601,31 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
         "No timing for catch of '%s' in %s; a row that spans several steps needs its split rows in `timing`.",
         f, .opal_enumerate(d$year[parts$row[spanning & d$fleet[parts$row] == f]])))
     }
+    # The catch of each fleet and step, and its pulses: the rows of that step,
+    # else those of every step (step NA).
     fleet <- d$fleet[parts$row]
-    for (k in unique(paste(fleet, parts$step, sep = "\r"))) {
-      here <- paste(fleet, parts$step, sep = "\r") == k
-      f <- fleet[here][1]
-      step <- parts$step[here][1]
-      pulses <- tm[!split & tm$target == f & !is.na(tm$step) & tm$step == step, , drop = FALSE]
-      if (!nrow(pulses)) pulses <- tm[!split & tm$target == f & is.na(tm$step), , drop = FALSE]
-      if (!nrow(pulses)) {
-        .opal_abort("setup_timing_missing", sprintf(
-          "No timing for catch of '%s' in %d.", f, cfg$calendar$year[step]))
-      }
-      total <- sum(d$value[parts$row[here]])
-      pieces[[length(pieces) + 1L]] <- .opal_data_frame(list(
-        fleet = rep(f, nrow(pulses)), step = rep(step, nrow(pulses)),
-        fraction = pulses$fraction, value = total * pulses$share), nrow(pulses))
+    id <- paste(fleet, parts$step, sep = "\r")
+    first <- !duplicated(id)
+    fleet <- fleet[first]
+    step <- parts$step[first]
+    total <- vapply(split(d$value[parts$row], factor(id, id[first])), sum, numeric(1),
+                    USE.NAMES = FALSE)
+    pulses <- which(!split)
+    rows <- split(pulses, factor(paste(tm$target, tm$step, sep = "\r")[pulses],
+                                 unique(c(id[first], paste(fleet, NA, sep = "\r")))))
+    own <- rows[id[first]]
+    general <- lengths(own) == 0L
+    own[general] <- rows[paste(fleet[general], NA, sep = "\r")]
+    if (any(lengths(own) == 0L)) {
+      k <- which(lengths(own) == 0L)[1]
+      .opal_abort("setup_timing_missing", sprintf(
+        "No timing for catch of '%s' in %d.", fleet[k], cfg$calendar$year[step[k]]))
     }
+    n <- lengths(own, use.names = FALSE)
+    p <- unlist(own, use.names = FALSE)
+    pieces[[2L]] <- .opal_data_frame(list(
+      fleet = rep(fleet, n), step = rep(step, n), fraction = tm$fraction[p],
+      value = rep(total, n) * tm$share[p]), sum(n))
   }
   all <- do.call(rbind, pieces)
   id <- paste(all$fleet, all$step, all$fraction, sep = "\r")

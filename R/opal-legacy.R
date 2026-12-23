@@ -1303,6 +1303,40 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
          log_k_mult = length(ctx$k_mult_ages), 1L)
 }
 
+# The map of a parameter's elements: a factor (NA when fixed), or NULL when every
+# element is estimated by itself. Rows with one `share` label are one level, and
+# so are elements that one row serves (`row`, its number). `recorded`: the level
+# order to keep when the labels are the same. Also used by R/engine-inputs.R.
+.opal_parameter_map <- function(estimate, share, row, recorded = NULL) {
+  if (all(estimate) && all(is.na(share)) && !anyDuplicated(row)) return(NULL)
+  label <- ifelse(estimate, share, NA_character_)
+  fresh <- estimate & is.na(share)
+  whole <- suppressWarnings(as.numeric(unique(label[!is.na(label)])))
+  next_label <- max(c(0, whole[is.finite(whole) & whole == round(whole)]))
+  label[fresh] <- as.character(next_label + match(row[fresh], unique(row[fresh])))
+  levels <- unique(label[!is.na(label)])
+  if (!is.null(recorded) && setequal(recorded, levels)) {
+    levels <- recorded
+  } else {
+    num <- suppressWarnings(as.numeric(levels))
+    if (length(levels) && all(is.finite(num) & num == round(num))) levels <- levels[order(num)]
+  }
+  factor(label, levels = levels)
+}
+
+# Whether a parameter is a random effect. A random flag on a fixed row is ignored
+# when estimated rows exist (#338); a parameter fixed throughout and flagged random
+# still is one. Also used by R/engine-inputs.R.
+.opal_parameter_random <- function(estimate, random, parameter) {
+  flagged <- random[estimate]
+  if (any(random) && length(flagged) && any(flagged) && !all(flagged)) {
+    .opal_abort("stage_random_effects", sprintf(
+      "Random effects on some elements of '%s' only are not available on this engine (not scheduled; 0.2.0 integrates out whole parameters); the configuration is kept.",
+      parameter))
+  }
+  any(random) && (!length(flagged) || any(flagged))
+}
+
 # Parameter list, map, bounds, random effects and phases from the table.
 .opal_adapter_parameters <- function(cfg, ctx, record) {
   pt <- .opal_adapter_parameter_table(cfg, ctx)
@@ -1354,25 +1388,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (name == "par_sel") value <- matrix(value, ctx$n_fishery, .opal_legacy_sel_slots)
     parameters[[name]] <- value
     # Map: share labels, fresh labels per row, NA when fixed.
-    label <- ifelse(r$estimate, r$share, NA_character_)
-    fresh <- r$estimate & is.na(r$share)
-    if (any(!r$estimate) || any(!is.na(r$share)) || anyDuplicated(i[r$estimate])) {
-      used <- unique(label[!is.na(label)])
-      whole <- suppressWarnings(as.numeric(used))
-      next_label <- max(c(0, whole[is.finite(whole) & whole == round(whole)]))
-      ids <- unique(i[fresh])
-      new <- as.character(next_label + seq_along(ids))
-      label[fresh] <- new[match(i[fresh], ids)]
-      levels <- unique(label[!is.na(label)])
-      recorded <- record$levels[[name]]
-      if (!is.null(recorded) && setequal(recorded, levels)) {
-        levels <- recorded
-      } else {
-        num <- suppressWarnings(as.numeric(levels))
-        if (length(levels) && all(is.finite(num) & num == round(num))) levels <- levels[order(num)]
-      }
-      map[[name]] <- factor(label, levels = levels)
-    }
+    map[[name]] <- .opal_parameter_map(r$estimate, r$share, i, record$levels[[name]])
+    label <- if (is.null(map[[name]])) rep(NA_character_, n) else as.character(map[[name]])
     # A per-index parameter the source recycled from one value is written as
     # one value again while every index's row is the same element (one
     # share, or all fixed, with equal values and priors): the same objective,
@@ -1400,16 +1417,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     hi <- if (is.null(sel)) .opal_parameter_to_engine(r$upper, spec$parameter, dt) else sel$upper
     act <- if (is.null(map[[name]])) seq_len(n) else
       match(levels(map[[name]]), as.character(map[[name]]))
-    # A random flag on a fixed row is ignored when estimated rows exist (#338);
-    # a parameter fixed throughout and flagged random still goes to `random`.
     # Decided once, before the bounds: a fixed-effect parameter keeps its bounds.
-    flagged <- r$random[r$estimate]
-    if (any(r$random) && length(flagged) && any(flagged) && !all(flagged)) {
-      .opal_abort("stage_random_effects", sprintf(
-        "Random effects on some elements of '%s' only are not available on this engine (not scheduled; 0.2.0 integrates out whole parameters); the configuration is kept.",
-        spec$parameter))
-    }
-    is_random <- any(r$random) && (!length(flagged) || any(flagged))
+    is_random <- .opal_parameter_random(r$estimate, r$random, spec$parameter)
     if (!is_random) {
       lower[[name]] <- lo[act]
       upper[[name]] <- hi[act]
@@ -1502,8 +1511,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (nrow(catch)) {
     f <- match(catch$fleet, fleets)
     value <- catch$value
-    for (k in which(!is.na(units[f]) & !(units[f] %in% c("weight", "numbers")))) {
-      u <- units[f[k]]
+    for (u in setdiff(units[f], c(NA, "weight", "numbers"))) {
+      k <- which(units[f] == u)
       value[k] <- if (.opal_unit_dimension(u) == "mass") {
         .opal_unit_to_biomass(value[k], u, s("mass_units"), s("count_units"))
       } else .opal_unit_convert(value[k], u, s("count_units"))
@@ -1530,7 +1539,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   }
   for (name in .opal_legacy_data_fields) {
     v <- field(name)
-    if (!is.null(v)) data[[name]] <- v
+    if (!is.null(v)) data[[name]] <- if (name %in% c("A1", "A2")) .opal_whole_steps(v) else v
   }
   if (!is.null(pars$k_mult_ages)) data$k_mult_ages <- as.integer(pars$k_mult_ages)
   if (s("growth_plus_group") == "ss3_approximation") data$growth_plus_group_adjust <- TRUE
@@ -1777,16 +1786,20 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   out
 }
 
+# The weight of a likelihood term without targets (recruitment,
+# initial_recruitment, prior, penalty): 0 when it is not used, 1 without a row.
+.opal_scalar_lambda <- function(likelihood, component) {
+  i <- match(component, likelihood$component)
+  if (is.na(i)) return(1)
+  if (isTRUE(likelihood$use[i])) likelihood$lambda[i] else 0
+}
+
 # Likelihood weights to 0.2.0's lambdas; written only when one is not 1.
 .opal_adapter_lambdas <- function(data, cfg, ctx) {
   lik <- cfg$likelihood
   lambda <- function(component, targets = NULL) {
+    if (is.null(targets)) return(.opal_scalar_lambda(lik, component))
     r <- lik[lik$component == component, , drop = FALSE]
-    if (is.null(targets)) {
-      # A scalar term: its weight, 0 when it is not used.
-      if (!nrow(r)) return(1)
-      return(if (isTRUE(r$use[1])) r$lambda[1] else 0)
-    }
     v <- r$lambda[match(targets, r$target)]
     v[is.na(v)] <- 1
     v
@@ -1885,9 +1898,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     bu <- d$bin_units %||% rep(NA_character_, nrow(d))
     target_units <- if (type == "length") .opal_setting(cfg, "length_units") else
       .opal_setting(cfg, "mass_units")
-    for (k in which(!is.na(bu))) {
-      lower[k] <- .opal_unit_convert(lower[k], bu[k], target_units)
-      upper[k] <- .opal_unit_convert(upper[k], bu[k], target_units)
+    for (u in setdiff(bu, NA)) {
+      k <- which(bu == u)
+      lower[k] <- .opal_unit_convert(lower[k], u, target_units)
+      upper[k] <- .opal_unit_convert(upper[k], u, target_units)
     }
     long <- data.frame(fishery = fishery, year = step, month = rep(1, nrow(d)), ts = step,
                        bin_lower = lower, bin_upper = upper, count = d$count)
