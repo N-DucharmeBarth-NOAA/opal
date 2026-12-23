@@ -148,6 +148,12 @@ trigger a warning, as do weight schemes entirely outside the source range.
 Dirichlet-multinomial counts use half-up rounding of effective
 sample sizes and largest-remainder allocation. Observations that round to
 zero are skipped by the Dirichlet-multinomial likelihood.
+Rounding can narrow small samples: with the Dirichlet-multinomial, a message
+(class \code{opal_setup_dm_integerization}) names the fisheries where at least a
+quarter of the samples (not counting those left out) lose more than 5\% of
+their fish to bins that rounding empties, or that have a sample left out.
+Give \code{wf_switch} in this call: there is no message when it is changed in the
+data list afterwards.
 }
 \seealso{
 \code{\link{prep_lf_data}}, \code{\link{opal_model}}
