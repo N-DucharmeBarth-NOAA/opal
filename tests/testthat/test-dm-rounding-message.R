@@ -94,7 +94,7 @@ test_that("a direct prep_wf_data() call gives the weight component's rounding me
   expect_match(said, paste0(
     "(counts in wf_wide that are not scaled down), and estimate log_wf_tau only for fitted fisheries with samples ",
     "(NA in the map for the others)\n",
-    "* combine weight bins of the composition data (can help)\n",
+    "* combine weight bins of the composition data, with wf_upper_edge the upper edge of the last bin (can help)\n",
     "* or use the multinomial: wf_switch = 1, with log_wf_tau fixed in the map (NA)\n"), fixed = TRUE)
 })
 
@@ -215,6 +215,17 @@ test_that("each way out works as the message says", {
   grid <- list(len_bin_start = 10, len_bin_width = 1, n_len = 60L, n_fishery = 1L)
   expect_match(dm_messages(prep_lf_data(grid, fine, lf_switch = 3)), "combine length bins", fixed = TRUE)
   expect_length(dm_messages(prep_lf_data(grid, coarse, lf_switch = 3)), 0L)
+  # Weights: the last of the wider bins ends where the message says.
+  fine <- coarse <- row
+  fine[as.character(1:20)] <- as.list(c(8, rep(0.1, 9), 0.2, rep(0.1, 9)))
+  coarse[c("1", "11")] <- list(8.9, 1.1)
+  grid <- list(len_bin_start = 1, len_bin_width = 1, n_len = 100L, n_fishery = 1L, lw_a = 0.001,
+               lw_b = 2, wt_bin_start = 1, wt_bin_width = 1, n_wt = 20L)
+  expect_match(dm_messages(prep_wf_data(grid, fine, wf_switch = 3)),
+               "combine weight bins of the composition data, with wf_upper_edge the upper edge of the last bin",
+               fixed = TRUE)
+  expect_length(dm_messages(wide <- prep_wf_data(grid, coarse, wf_switch = 3, wf_upper_edge = 21)), 0L)
+  expect_equal(wide$wf_scheme_edges, list(c(1, 11, 21)))
   # 3: the multinomial's code, with the sizes scaled down.
   expect_length(dm_messages(small <- prep(lf_switch = 1, lf_var_adjust = rep(50, data$n_fishery))), 0L)
   expect_identical(small$lf_switch, 1L)

@@ -507,6 +507,8 @@
       "_tau only for fitted fisheries with samples (NA in the map for the others)"),
     if (any(d$above)) paste0(
       "combine ", type, " bins of the composition data",
+      # prep_wf_data() takes the last bin to be `wt_bin_width` wide.
+      if (prefix == "wf") ", with wf_upper_edge the upper edge of the last bin",
       " (can help", if (scaled) ", but no cure where var_adjust or a cap has scaled the sizes down", ")"),
     paste0(
       "or use the multinomial",
