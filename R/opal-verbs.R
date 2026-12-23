@@ -1241,10 +1241,16 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #'
 #' * **Bias adjustment of deviations.** A recruitment or initial-age deviation
 #'   that the call leaves fixed at 0 (`estimate` or `init` given) gets a bias
-#'   adjustment of 0: it has no variance to correct for. One that was fixed with
-#'   an adjustment of 0 and is estimated again gets 1. A deviation fixed at
-#'   another value keeps its adjustment. So a ramp is not kept through fixing
-#'   a deviation at 0 and freeing it: fixing writes 0, freeing 1.
+#'   adjustment of 0: it has no variance to correct for. One that was fixed at 0
+#'   with an adjustment of 0 and is estimated again, or fixed at another value,
+#'   gets 1. Any other adjustment stays. So a ramp is not kept through fixing
+#'   a deviation at 0 and freeing it: fixing writes 0, freeing 1. Nor through
+#'   fixing at 0 and then giving a value: that sets the adjustment to 1. Only
+#'   the matched deviations are changed; rows that the call adds are 1 for the
+#'   others. Without `initial_bias_adjustment` rows the model takes 0, also for
+#'   an initial-age deviation given another value. A
+#'   configuration without recruitment bias adjustment rows (1 everywhere) gets
+#'   them when recruitment deviations are fixed at 0.
 #' * **Default priors.** Under the default preset, a prior that is still the
 #'   default one (the default type and SD, weight 1, centred on the old starting
 #'   value) is centred on the new `init`. Any other prior stays. A prior set
@@ -1316,7 +1322,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   }
   default_prior <- if (!is.null(init)) .opal_has_default_prior(cfg, i)
   p <- cfg$parameters
-  before <- p$estimate
+  old <- p
   if (!is.null(init)) p$init[i] <- init
   if (!is.null(lower)) p$lower[i] <- lower
   if (!is.null(upper)) p$upper[i] <- upper
@@ -1333,7 +1339,7 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   }
   if (any(p$lower[i] > p$upper[i])) .opal_verb_value(verb, "lower", "at most upper")
   p$origin[i] <- "user"
-  if (!is.null(init) || !is.null(estimate)) p <- .opal_verb_deviation_bias(p, before, i)
+  if (!is.null(init) || !is.null(estimate)) p <- .opal_verb_deviation_bias(cfg, p, old, i)
   cfg$parameters <- p
   if (!is.null(init)) cfg <- .opal_verb_move_priors(cfg, default_prior)
   cfg

@@ -1059,8 +1059,11 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   x$bounds <- .opal_normalize_bounds(x$bounds, object$par)
   if (!baseline_model && !all(supplied) && !is.null(x$configuration$model) &&
       identical(.opal_stored_model(x$configuration$model), "opal_baseline")) {
-    .opal_message_bundled_unused(x$parameters, supplied,
-                                 sum(names(object$par) == "par_sel"))
+    given <- c("random", "phases", "control", "makeadfun_args", "metadata")[c(
+      length(x$random) > 0L, !is.null(x$phases), !is.null(x$control),
+      length(x$makeadfun_args) > 0L, length(x$provenance$metadata) > 0L)]
+    .opal_message_bundled_unused(x$parameters, x$map, supplied,
+                                 identical(x$configuration$origins$parameters, "default"), given)
   }
   if (any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)

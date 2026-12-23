@@ -34,14 +34,6 @@ small_cfg <- function() {
                     length_bins = c(start = 10, width = 5, count = 24)))
 }
 
-load_baseline_for_silent <- function() {
-  env <- new.env()
-  utils::data(list = c("opal_baseline_data", "opal_baseline_parameters", "opal_baseline_map"),
-              package = "opal", envir = env)
-  list(data = env$opal_baseline_data, parameters = env$opal_baseline_parameters,
-       map = env$opal_baseline_map)
-}
-
 bias <- function(cfg, parameter) cfg$parameters$init[cfg$parameters$parameter == parameter]
 
 test_that("init_from() names the parameters of the fit that have no row", {
@@ -125,7 +117,7 @@ test_that("opal_setup() says when deviations fixed at 0 keep a bias adjustment",
   # Said, not changed.
   expect_identical(r$value$inputs$data$init_bias_adj_a, rep(1, 8))
   # The printed call runs and removes the message.
-  fixed <- quiet(eval(parse(text = "parameter_values(cfg, \"initial_bias_adjustment\", init = 0, index = 1:8)")))
+  fixed <- spec379_run(spec379_calls(gsub("[[:space:]]+", " ", text)), cfg)
   expect_null(with_messages(opal_setup(fixed))$messages$setup_bias_adjustment_fixed)
 })
 
@@ -173,7 +165,7 @@ test_that("a selectivity prior moves by its slot's rule", {
   cfg <- small_cfg()
   i <- cfg$parameters$parameter == "selectivity" & cfg$parameters$index == 1
   old <- cfg$parameters[i, ]
-  skip_if(!nrow(old) || old$prior == "none", "no selectivity prior to move")
+  expect_identical(old$prior, "normal")
   r <- with_messages(parameter_values(cfg, "selectivity", slot = "l50", init = old$init + 5))
   new <- r$value$parameters[i, ]
   expect_identical(new$prior_par1, old$init + 5)
@@ -181,31 +173,11 @@ test_that("a selectivity prior moves by its slot's rule", {
   expect_length(r$messages$verb_prior_moved, 1)
 })
 
-test_that("a bundled baseline model with another layout says the map is not used", {
-  data <- load_baseline_for_silent()
-  d <- data$data
-  d$k_mult_ages <- 5L
-  parameters <- data$parameters
-  parameters$log_k_mult <- 0
-  r <- with_messages(opal_build(opal_obj(d, parameters, model = "baseline")))
-  text <- r$messages$obj_bundled_map_unused
-  expect_length(text, 1)
-  expect_match(text, "log_k_mult added", fixed = TRUE)
-  opal_baseline_map <- data$map
-  kept <- with_messages(opal_build(opal_obj(
-    d, parameters, map = opal_baseline_map[intersect(names(opal_baseline_map), names(parameters))],
-    model = "baseline")))
-  expect_identical(sum(names(opal_rtmb(kept$value)$par) == "par_sel"), 21L)
-  # The bundled layout is silent.
-  bundled <- with_messages(opal_build(opal_obj(data$data, model = "baseline")))
-  expect_null(bundled$messages$obj_bundled_map_unused)
-})
-
 test_that("init_from() takes the fit's bias adjustment with a fixed deviation", {
   cfg <- quiet(parameter_values(small_cfg(), "recruitment_deviation", estimate = FALSE))
   values <- list(rdev_y = c(0.3, 0, -0.2, 0, 0, 0))
   r <- with_messages(init_from(cfg, values))
-  # A parameter list has no vector: the engine's default, 1.
+  # A parameter list has no adjustment: as parameter_values() gives it, 1.
   expect_identical(bias(r$value, "recruitment_bias_adjustment"), c(1, 0, 1, 0, 0, 0))
   expect_match(r$messages$verb_bias_adjustment, "of 2 recruitment deviation(s)", fixed = TRUE)
 })
@@ -216,4 +188,7 @@ test_that("the printed initial_state() call keeps the initial F already there", 
   r <- with_messages(init_from(cfg, values))
   text <- r$messages$init_from_no_rows
   expect_match(text, 'initial_state(cfg, method = "equilibrium", deviations = TRUE)', fixed = TRUE)
+  added <- spec379_run(spec379_calls(gsub("[[:space:]]+", " ", text)), r$value)
+  expect_identical(added$parameters$init[added$parameters$parameter == "initial_f"], 0.25)
+  expect_null(with_messages(init_from(added, values))$messages$init_from_no_rows)
 })

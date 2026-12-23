@@ -70,12 +70,23 @@ test_that("a phase hold and a random deviation are not fixed", {
   expect_identical(spec379_b(out$value), rep(1, 6))
 })
 
-test_that("rows that do not exist are not added", {
+test_that("only recruitment rows are added, and only when deviations are fixed at 0", {
   cfg <- spec379_config()
   cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "recruitment_bias_adjustment", ]
-  value <- spec379_quiet(parameter_values(cfg, "recruitment_deviation", estimate = FALSE))
-  expect_identical(nrow(spec379_rows(value, "recruitment_bias_adjustment")), 0L)
-  expect_identical(nrow(value$parameters), nrow(cfg$parameters))
+  # Fixed at another value, or estimated: nothing is added.
+  other <- spec379_quiet(parameter_values(cfg, "recruitment_deviation", init = 0.1,
+                                          estimate = FALSE))
+  expect_identical(nrow(other$parameters), nrow(cfg$parameters))
+  value <- spec379_quiet(parameter_values(cfg, "recruitment_deviation", estimate = FALSE,
+                                          index = 1:2))
+  expect_identical(spec379_b(value), c(0, 0, 1, 1, 1, 1))
+  expect_identical(nrow(value$parameters), nrow(cfg$parameters) + 6L)
+  # Initial ages: absent is 0 there.
+  initial <- spec379_quiet(initial_state(spec379_config(), deviations = TRUE))
+  p <- initial$parameters
+  initial$parameters <- p[p$parameter != "initial_bias_adjustment", ]
+  value <- spec379_quiet(parameter_values(initial, "initial_deviation", estimate = FALSE))
+  expect_identical(nrow(value$parameters), nrow(initial$parameters))
 })
 
 test_that("an imported configuration changes b on a verb call, with the message", {

@@ -94,7 +94,7 @@ test_that("the printed call keeps the initial-state method", {
   expect_identical(other(cfg2), other(out$value))
 })
 
-test_that("theta without rows: named, with a call that runs", {
+test_that("theta without rows: a fitted object gets a call, a parameter list none", {
   cfg <- spec379_config()
   multinomial <- spec379_quiet(weights(cfg, "length_composition",
                                        distribution = "multinomial"))
@@ -102,20 +102,33 @@ test_that("theta without rows: named, with a call that runs", {
   multinomial$parameters <- p[p$parameter != "length_comp_theta", ]
   fit <- spec379_start(cfg)
   fit$log_lf_tau <- rep(log(3), 3)
+  # A list does not say whether theta was used: named, without a call.
   out <- spec379_capture(init_from(multinomial, fit), "init_from_no_rows")
   expect_identical(out$n, 1L)
   expect_match(out$text, "log_lf_tau", fixed = TRUE)
   expect_match(out$text, "'survey'", fixed = TRUE)
-  calls <- spec379_calls(out$text)
-  expect_gt(length(calls), 0L)
-  cfg2 <- spec379_run(calls, out$value)
-  again <- spec379_capture(init_from(cfg2, fit), "init_from_no_rows")
-  expect_identical(again$n, 0L)
-  expect_equal(spec379_rows(again$value, "length_comp_theta")$init, rep(3, 3),
-               tolerance = 1e-10)
+  expect_match(out$text, "only if the fitted model was Dirichlet", fixed = TRUE)
+  expect_identical(length(spec379_calls(out$text)), 0L)
   # theta = 1 (log 0) is what the model takes without a row.
   fit$log_lf_tau <- rep(0, 3)
   expect_identical(spec379_capture(init_from(multinomial, fit), "init_from_no_rows")$n, 0L)
+  # A fitted Dirichlet-multinomial model used every theta, also a theta of 1.
+  fitted <- spec379_build(cfg)
+  for (theta in c(3, 1)) {
+    fit$log_lf_tau <- rep(log(theta), 3)
+    fitted$fit <- list(parameters = fit)
+    out <- spec379_capture(init_from(multinomial, fitted), "init_from_no_rows")
+    expect_identical(out$n, 1L)
+    expect_match(out$text, "'survey'", fixed = TRUE)
+    calls <- spec379_calls(out$text)
+    expect_identical(length(calls), 1L)
+    cfg2 <- spec379_run(calls, out$value)
+    again <- spec379_capture(init_from(cfg2, fitted), "init_from_no_rows")
+    expect_identical(again$n, 0L)
+    expect_equal(spec379_rows(again$value, "length_comp_theta")$init, rep(theta, 3),
+                 tolerance = 1e-10)
+    expect_no_error(spec379_quiet(opal_setup(again$value)))
+  }
 })
 
 test_that("theta of a composition type cfg does not have is silent", {

@@ -1991,26 +1991,46 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   them, so versions added afterwards keep their own `init` (new versions
 #'   copy the values of the version they come from).
 #'
+#'   **Give the fitted object** (`fit`, an [opal_obj()] with a fit) where you
+#'   can: it says how the model was set up. A bare parameter list (for fits
+#'   made with opal 0.2.0) has no bias adjustment and no composition
+#'   distribution.
+#'
 #'   **Parameters without rows.** A value of the fit that the configuration
 #'   has no row for is not carried over, and a message names it, with the call
 #'   that adds its rows without changing anything else, or the rows to add
-#'   (unless it is the value the model takes without a row, e.g. an initial fishing mortality
-#'   of 1e-8, or the composition dispersion of a fitted multinomial model).
-#'   The [weights()] call printed for a dispersion sets the distribution of
-#'   those fleets: check it is the one you want. The call for the initial state is
-#'   [initial_state()]; for composition dispersion, [weights()]; other rows
-#'   come from [form()], `opal_config(biology = )` or a direct edit. A
-#'   deviation added with `deviations = TRUE` is fixed: estimate it again with
-#'   [parameter_values()]`(cfg, "initial_deviation", estimate = TRUE)` if the
-#'   fit did.
+#'   (unless it is the value the model takes without a row, e.g. an initial
+#'   fishing mortality of 0 or 1e-8). A fitted Dirichlet or
+#'   Dirichlet-multinomial model has every dispersion without a row named, with
+#'   the [weights()] call that adds them (it sets the distribution of those
+#'   fleets: check it is the one you want); a fitted multinomial model uses
+#'   none. For a parameter list the message names the dispersion values other
+#'   than 0 and prints no call: they matter only if the fitted model was
+#'   Dirichlet(-multinomial). The call for the initial state is
+#'   [initial_state()]; other rows come from [form()], `opal_config(biology = )`
+#'   or a direct edit.
 #'
-#'   **Bias adjustment.** A value other than 0 that goes into a fixed deviation
-#'   with a bias adjustment of 0 brings the fit's adjustment with it (the fit's
-#'   `bias_adj_y` or `init_bias_adj_a`; without them, 1 for recruitment and 0
-#'   for initial ages), and a message says so.
+#'   **Bias adjustment.** A fixed deviation and its adjustment belong together.
+#'   From a fitted object, every fixed deviation that is not 0 after the call,
+#'   or changed in it, takes the fit's adjustment (`bias_adj_y` or
+#'   `init_bias_adj_a`; without them, 1 for recruitment and 0 for initial
+#'   ages), whatever `cfg` had; one that was 0 and stays 0 keeps its own, so a
+#'   configuration given its own fit does not change. Where `cfg` has no bias
+#'   adjustment rows and the fit's differs, the message names it. From a
+#'   parameter list, a fixed deviation that goes from 0 to another value has an
+#'   adjustment of 0 replaced by 1, as [parameter_values()] gives it, one that
+#'   goes to 0 gets 0, and all others stay. The adjustment of **estimated**
+#'   deviations is not taken from the fit: set it with
+#'   [parameter_values()]`(cfg, "recruitment_bias_adjustment", init = )` or
+#'   `"initial_bias_adjustment"`. A deviation added with
+#'   `initial_state(deviations = TRUE)` is fixed. If the fit estimated it, use
+#'   `parameter_values(cfg, "initial_deviation", estimate = TRUE)`; that turns
+#'   an adjustment of 0 into 1, so if the fit used 0 (the engine's default for
+#'   initial ages) then run
+#'   `parameter_values(cfg, "initial_bias_adjustment", init = 0)`.
 #'
-#'   **Priors** do not move with `init_from()`, so the rebuilt model has the
-#'   fitted model's objective.
+#'   **Priors** stay as they are in `cfg`, so they add no difference from the
+#'   fitted model's objective only if `cfg` has the fit's priors.
 #'
 #'   The list form is the one of opal 0.2.0's engine, keyed by its
 #'   parameter names (`log_B0`, `par_sel`, ...). A form keyed by the
@@ -2078,7 +2098,7 @@ init_from <- function(cfg, fit) {
   .opal_legacy_check_shapes(values, ctx)
   # Values the configuration has no rows for, to say so once (#379).
   lost <- list()
-  from_fit <- integer()
+  b_up <- b_down <- integer()
   fit_data <- if (inherits(fit, "opal_obj")) fit$data
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
@@ -2117,14 +2137,15 @@ init_from <- function(cfg, fit) {
     pt$init[i[keep]] <- new
     if (changed) pt$origin[rows] <- "user"
     if (name %in% c("rdev_y", "init_rdev_a")) {
-      bias <- .opal_init_deviation_bias(pt, i[keep], which(keep), fit_data)
+      bias <- .opal_init_deviation_bias(pt, cfg$parameters, i[keep], which(keep), fit_data)
       pt <- bias$table
-      if (bias$n) {
-        from_fit[[if (name == "rdev_y") "recruitment_deviation" else "initial_deviation"]] <- bias$n
-      }
+      if (!is.null(bias$lost)) lost <- c(lost, list(bias$lost))
+      deviation <- if (name == "rdev_y") "recruitment_deviation" else "initial_deviation"
+      if (bias$up) b_up[[deviation]] <- bias$up
+      if (bias$down) b_down[[deviation]] <- bias$down
     }
   }
-  if (length(from_fit)) .opal_init_bias_message(from_fit)
+  if (length(b_up) || length(b_down)) .opal_init_bias_message(b_up, b_down, fit_data)
   # After the edit: the printed calls keep what is now in the rows.
   cfg$parameters <- pt
   if (length(lost)) .opal_init_message(cfg, lost, fit_data)

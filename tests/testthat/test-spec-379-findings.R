@@ -24,9 +24,15 @@ test_that("the printed initial_state() call keeps the bounds and phase of a row"
                                         phase = 3))
   fit <- spec379_build(spec379_config())$parameters
   fit$log_init_F_f <- log(c(0.1, 0.2, 1e-8))
+  # F rows with their own bounds are named; the initial ages get the call.
+  fit$init_rdev_a <- rep(0.1, 24)
   out <- spec379_capture(init_from(cfg, fit), "init_from_no_rows")
   expect_identical(out$n, 1L)
-  cfg2 <- spec379_run(spec379_calls(out$text), out$value)
+  calls <- spec379_calls(out$text)
+  expect_length(calls, 1L)
+  expect_match(calls, "deviations = TRUE", fixed = TRUE)
+  expect_no_match(calls, "initial_f")
+  cfg2 <- spec379_run(calls, out$value)
   row <- function(x) {
     r <- spec379_rows(x, "initial_f")
     r <- r[r$target == "ll", c("init", "lower", "upper", "estimate", "phase")]
