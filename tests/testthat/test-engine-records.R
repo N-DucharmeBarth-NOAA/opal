@@ -592,6 +592,9 @@ test_that("the size range applies to samples with other bins than the model's", 
   # A bin that lies partly inside is kept whole.
   e <- .opal_engine_inputs(on_five("truncate", min_size = 35, max_size = 60))
   expect_equal(e$schemes[[1]]$edges, c(30, 40, 50, 60, 70))
+  # `max_size` is the lower edge of a bin of the model, here 50 to 70 cm, which is kept.
+  wide <- engine_tails("truncate", max_size = 50, length_bins = c(start = 10, width = 20, count = 5))
+  expect_equal(.opal_engine_inputs(wide)$schemes[[1]]$edges, c(30, 40, 50, 60, 70))
   # A range without a bin of the sample: no fish inside, or all in the nearest bin.
   expect_identical(nrow(.opal_engine_inputs(on_five("truncate", min_size = 105, max_size = 110))$composition_records), 0L)
   e <- .opal_engine_inputs(on_five("accumulate", min_size = 105, max_size = 110))
