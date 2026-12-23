@@ -318,22 +318,6 @@
   }
 }
 
-# Biology vectors at length when the grid has as many bins as age classes:
-# 0.2.0 tells age from length by a vector's length (resolve_bio_vector()),
-# so it would read them at age.
-.opal_stage_check_vector_basis <- function(cfg, issue) {
-  n_age <- .opal_setting(cfg, "n_age")
-  n_len <- .opal_setting(cfg, "length_bin_count")
-  if (is.null(n_age) || is.null(n_len) || n_age != n_len) return(invisible(NULL))
-  v <- cfg$versions
-  bad <- v$form == "vector" & v$basis %in% "length"
-  if (any(bad)) {
-    .opal_stage_issue(issue, "stage_vector_basis", sprintf(
-      "Biology vectors at length (%s) while the length grid has as many bins as there are age classes (%d)",
-      .opal_enumerate(unique(v$quantity[bad])), as.integer(n_age)), "1b", "the new engine")
-  }
-}
-
 # The checks of the "engine" phase, in order.
 .opal_setup_stage_checks <- list(
   .opal_stage_check_catch,
@@ -344,5 +328,4 @@
   .opal_stage_check_initial_state,
   .opal_stage_check_partitions,
   .opal_stage_check_outputs,
-  .opal_stage_check_likelihood,
-  .opal_stage_check_vector_basis)
+  .opal_stage_check_likelihood)

@@ -49,7 +49,9 @@
 #' @param cfg An [opal_config()] object.
 #' @return An `opal_setup` object: a list with `config` (the configuration),
 #'   `inputs` (the engine's `data`, `parameters`, `map`, `bounds`, `random`
-#'   and `phases`; internal, may change between versions), `messages` (a data
+#'   and `phases`; internal, may change between versions; `NULL` for a model
+#'   that this version of the engine cannot build, such as one without length
+#'   bins: a message says why, and [opal_obj()] stops), `messages` (a data
 #'   frame of `phase`, `id`, `kind` and `text` for every message and warning
 #'   setup issued; `id` is NA for warnings of the engine's data preparation) and `engine` (`"0.2.0"` in this version). Pass it to
 #'   [opal_obj()].
@@ -106,24 +108,37 @@ opal_setup <- function(cfg) {
                            .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
-                    list(.opal_setup_message_catchability,
+                    list(.opal_setup_message_new_engine_only,
+                         .opal_setup_message_catchability,
                          .opal_setup_message_versions_without_data)))
   inputs <- NULL
   sel_versions <- context <- NULL
+  # `inputs`, for the 0.2.0 engine, are NULL for a model that only the new engine can
+  # run. The new engine's inputs are made for every model, so that what is wrong with
+  # them is said here; they are used by the diagnostics and not stored before #301.
+  engine_inputs <- NULL
   phase("inputs", list(function(cfg, issue) {
+    if (length(.opal_adapter_limits(cfg))) return(invisible(NULL))
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
                                   on_context = function(ctx) {
                                     sel_versions <<- ctx$sel_version
                                     context <<- ctx
                                   })
+  }, function(cfg, issue) {
+    # Not after an error of the adapter, which has said what is wrong.
+    if (!is.null(inputs) || length(.opal_adapter_limits(cfg))) {
+      engine_inputs <<- .opal_engine_inputs(cfg)
+    }
   }))
   state$inputs <- inputs
-  phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(cfg, inputs, issue),
-                            function(cfg, issue) .opal_setup_message_grid_short(cfg, inputs),
+  phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(engine_inputs, issue),
+                            function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
                             function(cfg, issue) .opal_setup_message_bias_adjustment(cfg, inputs),
                             .opal_setup_message_bias_fixed,
-                            function(cfg, issue) .opal_warn_compositions_without_catch(
-                              inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar),
+                            function(cfg, issue) if (!is.null(inputs)) {
+                              .opal_warn_compositions_without_catch(
+                                inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)
+                            },
                             .opal_setup_message_defaults))
 
   # `sel_versions`: the active selectivity version of each fleet, as the adapter derived it
@@ -158,6 +173,10 @@ print.opal_setup <- function(x, ...) {
   origins <- table(factor(pt$origin, levels = .opal_structure_options$origin))
   cat("Parameter rows by origin:",
       paste(sprintf("%s %d", names(origins), as.integer(origins)), collapse = ", "), "\n")
+  if (is.null(x$inputs)) {
+    cat(sprintf("Not built by opal_obj() in this version of opal: %s.\n",
+                paste(.opal_adapter_limits(cfg), collapse = "; ")))
+  }
   m <- x$messages
   if (!nrow(m)) {
     cat("Messages: none\n")
@@ -903,19 +922,41 @@ print.opal_setup <- function(x, ...) {
       "Setting 'n_age' is missing; biology() writes it (opal_config(biology = )), or add a ",
       "settings row; see the settings table in dev/CONFIG-SPEC.md."))
   }
-  # Every model needs the length grid, also one without length compositions or
-  # selectivity at length (#357). With selectivity at length, its checks report
-  # the missing grid (setup_selectivity_no_grid).
+  .opal_setup_check_length_grid(cfg, issue)
+}
+
+# A model needs length bins when something in it is at length (dev/ENGINE-SPEC.md
+# section 3.3). Parametric selectivity at length reports missing bins itself
+# (setup_selectivity_no_grid).
+.opal_setup_check_length_grid <- function(cfg, issue) {
+  if (!is.null(.opal_setting(cfg, "length_bin_count"))) return(invisible(NULL))
+  v <- cfg$versions
   slotted <- Filter(function(f) !is.null(.opal_form_slots("selectivity_length", f)),
                     .opal_form_names("selectivity_length"))
-  at_length <- cfg$versions$quantity == "selectivity_length" & cfg$versions$form %in% slotted
-  if (is.null(.opal_setting(cfg, "length_bin_count")) && !any(at_length)) {
-    issue("setup_setting", paste0(
-      "Settings 'length_bin_start', 'length_bin_width' and 'length_bin_count' are missing: ",
-      "every model needs length bins, also one without length compositions. Give them with ",
-      "opal_config(length_bins = c(start = , width = , count = )), or let ",
-      "opal_config(biology = biology(...)) take them from growth; see the settings table in ",
-      "dev/CONFIG-SPEC.md."))
+  if (any(v$quantity == "selectivity_length" & v$form %in% slotted)) return(invisible(NULL))
+  comps <- cfg$data$compositions
+  items <- character()
+  for (type in c("length", "weight")) {
+    fleets <- sort(unique(comps$fleet[comps$type == type]), method = "radix")
+    if (length(fleets)) {
+      items <- c(items, sprintf("the %s compositions of %s", type,
+                                .opal_enumerate(fleets, quote = TRUE)))
+    }
+  }
+  used <- unique(cfg$version_map[c("quantity", "version")])
+  if (!("weight" %in% used$quantity)) {
+    items <- c(items, "weight from the length-weight relationship")
+  }
+  at_length <- v$form == "vector" & v$basis %in% "length" &
+    paste(v$quantity, v$version, sep = "\r") %in% paste(used$quantity, used$version, sep = "\r")
+  if (any(at_length)) {
+    items <- c(items, sprintf("the %s vector at length",
+                              sort(unique(v$quantity[at_length]), method = "radix")))
+  }
+  if (length(items)) {
+    issue("setup_length_grid_missing", sprintf(
+      "The model has no length bins, but %s need them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age.",
+      .opal_enumerate(items, max = Inf)))
   }
 }
 
@@ -1126,33 +1167,63 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
+  .opal_setup_check_growth_ages(cfg, issue, value)
+}
+
+# What the growth curves need of the age classes. The engine would stop on these;
+# setup names them. `value(version, parameter)` is a row's value.
+.opal_setup_check_growth_ages <- function(cfg, issue, value) {
+  v <- cfg$versions[cfg$versions$quantity == "growth", , drop = FALSE]
+  dt <- .opal_setting(cfg, "dt")
+  options <- .opal_engine_options(cfg)
+  classes <- options$first_growth_age + seq_len(options$n_age) - 1
+  shown <- vapply(classes[c(1L, 2L, options$n_age)] * dt, function(x) format(signif(x, 6)), "")
+  ages <- sprintf("%s, %s, ..., %s years", shown[1], shown[2], shown[3])
+  between <- function(age) !is.na(age) && !(.opal_whole_steps(age / dt) %in% classes)
+  for (k in seq_len(nrow(v))) {
+    version <- v$version[k]
+    if (options$growth_plus_group == "ss3_approximation" && v$form[k] != "von_bertalanffy") {
+      issue("setup_setting", sprintf(
+        "Growth version '%s' (form \"%s\") cannot use growth_plus_group = \"ss3_approximation\": the approximation is defined for von Bertalanffy growth only. Set growth_plus_group to \"none\".",
+        version, v$form[k]))
+    }
+    first <- value(version, "growth_ref_age_1")
+    pt <- cfg$parameters
+    multipliers <- pt$parameter == "growth_k_multiplier" & pt$version %in% version
+    if (v$form[k] == "von_bertalanffy" && any(multipliers) && between(first)) {
+      issue("setup_parameter_value", sprintf(
+        "Growth version '%s' has K multipliers and growth_ref_age_1 = %s years, which is not the age of an age class (%s); the curve is built class by class from that age. Give the age of a class.",
+        version, format(first), ages))
+    }
+    if (v$form[k] == "cessation") {
+      for (parameter in c("growth_ref_age_1", "growth_ref_age_2")) {
+        age <- value(version, parameter)
+        if (between(age)) {
+          issue("setup_parameter_value", sprintf(
+            "Growth version '%s' (form \"cessation\") has %s = %s years, which is not the age of an age class (%s). Give the age of a class.",
+            version, parameter, format(age), ages))
+        }
+      }
+    }
+  }
 }
 
 # The plus group divides by 1 - exp(-M) at the terminal age (R7): natural
-# mortality there, after the engine resolves a vector at length to age
-# classes, is positive.
-.opal_setup_check_terminal_mortality <- function(cfg, inputs, issue) {
-  if (is.null(inputs)) return(invisible(NULL))
-  data <- inputs$data
-  m <- data$M
-  n_age <- data$n_age
-  n_len <- data$n_len
-  if (is.null(m) || is.null(n_age) || !is.numeric(m)) return(invisible(NULL))
-  terminal <- if (length(m) == n_age) {
-    m[n_age]
-  } else if (!is.null(n_len) && length(m) == n_len) {
-    # A vector at length: the engine averages it over each age's length
-    # distribution (the probability of length given age).
-    tryCatch({
-      g <- .opal_setup_growth_at_age(inputs)
-      lower <- data$len_lower %||%
-        (data$len_bin_start + (seq_len(n_len) - 1) * data$len_bin_width)
-      upper <- data$len_upper %||% (lower + data$len_bin_width)
-      pla <- get_pla(lower, upper, g$mu, g$sd)
-      c(t(pla) %*% m)[n_age]
-    }, error = function(e) NA_real_)
+# mortality there, after a vector at length is averaged over the lengths of the
+# class, is positive.
+.opal_setup_check_terminal_mortality <- function(engine, issue) {
+  version <- engine$biology$natural_mortality[1]
+  r <- engine$version_values[engine$version_values$version == version, , drop = FALSE]
+  m <- engine$constants$M[r$position]
+  n_age <- engine$options$n_age
+  terminal <- if (identical(engine$versions$basis[version], "length")) {
+    # The mean of M over the class's length distribution (the age-length key).
+    g <- .opal_engine_growth_at_start(engine)
+    bins <- engine$length_bins
+    pla <- get_pla(bins$lower, bins$upper, g$mean, g$sd)
+    c(t(pla) %*% m)[n_age]
   } else {
-    NA_real_
+    m[n_age]
   }
   if (!is.na(terminal) && !(is.finite(terminal) && terminal > 0)) {
     issue("setup_parameter_value", sprintf(
@@ -1736,49 +1807,17 @@ print.opal_setup <- function(x, ...) {
 # Phase "diagnostics": messages after the inputs are built ------------------------------
 
 # The model length grid ends below the largest fish: mean length + 2 SD of
-# the oldest age class, from the engine inputs by the growth functions the
-# model uses (opal_model(), module 1-2), at the start values. 0.2.0
-# renormalises each age's length distribution over the grid (no plus bin;
-# spec section 10 question 6), so the message names the grid's top.
-.opal_setup_growth_at_age <- function(inputs) {
-  data <- inputs$data
-  x <- c(inputs$parameters, data[setdiff(names(data), names(inputs$parameters))])
-  model <- x$growth_model %||% "vonB"
-  if (identical(model, "cessation")) {
-    mu <- get_growth(x$n_age, x$A1, x$A2, growth_model = "cessation",
-                     L0 = exp(x$log_L0), log_rmax = x$log_rmax, log_k_gc = x$log_k_gc,
-                     t50 = x$t50_gc, age_offset = x$growth_age_offset %||% 0)
-    l1 <- mu[x$A1]
-    l2 <- mu[x$A2]
-  } else {
-    l1 <- exp(x$log_L1)
-    l2 <- exp(x$log_L2)
-    mu <- get_growth(x$n_age, x$A1, x$A2, l1, l2, x$log_k, log_k_mult = x$log_k_mult,
-                     k_mult_ages = x$k_mult_ages,
-                     plus_group_adjust = isTRUE(x$growth_plus_group_adjust),
-                     growth_model = model,
-                     b = if (identical(model, "richards")) x$richards_b else NULL)
-  }
-  sd <- if (identical(x$growth_sd_model, "sd")) {
-    get_sd_at_age(mu, l1, l2, sd_model = "sd", log_SD1 = x$log_SD1, log_SD2 = x$log_SD2,
-                  A1 = x$A1, A2 = x$A2)
-  } else {
-    get_sd_at_age(mu, l1, l2, x$log_CV1, x$log_CV2)
-  }
-  list(mu = mu, sd = sd)
-}
-
-.opal_setup_message_grid_short <- function(cfg, inputs) {
-  if (is.null(inputs)) return(invisible(NULL))
-  data <- inputs$data
-  has <- function(name) !is.null(data[[name]])
-  top_length <- tryCatch({
-    g <- .opal_setup_growth_at_age(inputs)
-    n <- length(g$mu)
-    as.numeric(g$mu[n] + 2 * g$sd[n])
-  }, error = function(e) NA_real_)
-  if (!has("len_bin_start") || !has("n_len") || is.na(top_length)) return(invisible(NULL))
-  top_grid <- data$len_bin_start + data$n_len * data$len_bin_width
+# the oldest age class, from the new engine's inputs by the growth functions
+# the model uses, at the start values. The engine renormalises each age's
+# length distribution over the grid (no plus bin; spec section 10 question
+# 6), so the message names the grid's top.
+.opal_setup_message_grid_short <- function(cfg, engine) {
+  bins <- engine$length_bins
+  if (is.null(bins)) return(invisible(NULL))
+  g <- .opal_engine_growth_at_start(engine)
+  n <- length(g$mean)
+  top_length <- as.numeric(g$mean[n] + 2 * g$sd[n])
+  top_grid <- bins$lower[1] + nrow(bins) * .opal_setting(cfg, "length_bin_width")
   if (is.finite(top_length) && top_grid < top_length) {
     units <- .opal_setting(cfg, "length_units", "cm")
     .opal_inform("setup_bins_grid_short", sprintf(
@@ -1786,6 +1825,16 @@ print.opal_setup <- function(x, ...) {
       format(top_grid), units, format(signif(top_length, 4)), units))
   }
   invisible(NULL)
+}
+
+# A model that the 0.2.0 engine, which opal_obj() uses until #301, cannot run.
+.opal_setup_message_new_engine_only <- function(cfg, issue) {
+  reasons <- .opal_adapter_limits(cfg)
+  if (length(reasons)) {
+    .opal_inform("setup_new_engine_only", sprintf(
+      "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: %s. It needs the new engine (model contract v7).",
+      paste(reasons, collapse = "; ")))
+  }
 }
 
 # A catchability version fixed, or shared by several indices, on this engine

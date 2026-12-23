@@ -1084,6 +1084,21 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   invisible(TRUE)
 }
 
+# Why the 0.2.0 engine cannot run a configuration that the new engine will run
+# (dev/ENGINE-SPEC.md section 3.3): opal_setup() accepts it with `inputs` NULL, and
+# opal_obj() stops. Goes with the adapter.
+.opal_adapter_limits <- function(cfg) {
+  n_age <- .opal_setting(cfg, "n_age")
+  n_len <- .opal_setting(cfg, "length_bin_count")
+  if (is.null(n_len)) return("it has no length bins")
+  # 0.2.0 tells age from length by a vector's length (resolve_bio_vector()).
+  v <- cfg$versions
+  at_length <- v$form == "vector" & v$basis %in% "length"
+  if (is.null(n_age) || n_age != n_len || !any(at_length)) return(character())
+  sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
+          .opal_enumerate(unique(v$quantity[at_length])), as.integer(n_age))
+}
+
 # Positions, versions and the 0.2.0 indices of a configuration.
 .opal_adapter_context <- function(cfg) {
   fleets <- cfg$data$fleets$fleet

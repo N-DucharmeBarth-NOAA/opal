@@ -419,6 +419,12 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
         .opal_enumerate(paste0("`", names(given)[given], "`"))))
     }
     inputs <- data$inputs
+    reasons <- if (is.null(inputs)) .opal_adapter_limits(data$config)
+    if (length(reasons)) {
+      .opal_abort("setup_inputs_unavailable", sprintf(
+        "opal_obj(): this version of opal cannot build this configuration: %s. It needs the new engine, which comes with the first version of opal that has model contract v7; the configuration is kept and will run then.",
+        paste(reasons, collapse = "; ")))
+    }
     x <- opal_obj(inputs$data, parameters = inputs$parameters, map = inputs$map,
                   random = inputs$random %||% character(), bounds = inputs$bounds,
                   control = control, makeadfun_args = makeadfun_args,
