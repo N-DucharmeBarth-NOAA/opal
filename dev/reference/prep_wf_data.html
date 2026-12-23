@@ -273,7 +273,11 @@ Observed bins narrower than overlapping converted-length source bins
 trigger a warning, as do weight schemes entirely outside the source range.</p>
 <p>Dirichlet-multinomial counts use half-up rounding of effective
 sample sizes and largest-remainder allocation. Observations that round to
-zero are skipped by the Dirichlet-multinomial likelihood.</p>
+zero are skipped by the Dirichlet-multinomial likelihood.
+Rounding can narrow small samples: with the Dirichlet-multinomial, a message
+(<code>opal_setup_dm_integerization</code>) names the fleets where at least a quarter of
+the samples (not counting those left out) lose more than 5% of their fish to
+bins that rounding empties, or that have a sample left out.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

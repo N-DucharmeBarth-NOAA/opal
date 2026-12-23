@@ -140,7 +140,10 @@ unequal caps within a component set up only when the other fleets are
 Dirichlet-multinomial (SS3 <code>CompError 2</code>: concentration theta x the
 predicted proportions, effective sample size n (1 + theta) / (n + theta),
 at most 1 + theta). The linear form (SS3 <code>CompError 1</code>) is reserved as
-<code>"dirichlet_multinomial_linear"</code> and is not available yet.</p></dd>
+<code>"dirichlet_multinomial_linear"</code> and is not available yet.
+Its counts are rounded to whole numbers, which can narrow small samples;
+<code><a href="opal_setup.html">opal_setup()</a></code> names the fitted fleets where this is noticeable
+(<code>opal_setup_dm_integerization</code>).</p></dd>
 
 
 <dt id="arg-use">use<a class="anchor" aria-label="anchor" href="#arg-use"></a></dt>

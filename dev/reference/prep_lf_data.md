@@ -252,7 +252,12 @@ validating counts and edges. Bin alignment against the model's length
 structure is checked with the edge tolerance. Dirichlet-multinomial
 counts use half-up rounding of effective sample sizes and
 largest-remainder allocation. Observations that round to zero are
-skipped by the Dirichlet-multinomial likelihood.
+skipped by the Dirichlet-multinomial likelihood. Rounding can narrow
+small samples: with the Dirichlet-multinomial, a message
+(`opal_setup_dm_integerization`) names the fleets where at least a
+quarter of the samples (not counting those left out) lose more than 5%
+of their fish to bins that rounding empties, or that have a sample left
+out.
 
 ## See also
 

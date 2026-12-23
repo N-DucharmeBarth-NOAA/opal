@@ -294,19 +294,25 @@ setup1
 #> Indices: llcpue
 #> Parameters: 786 rows, 308 estimated (a shared element counts once)
 #> Parameter rows by origin: data 104, default 601, preset 0, user 81 
-#> Messages (5):
+#> Messages (6):
 #>   [message] setup_bins_rebinned: 1114 length samples of 'fishing_bb_1', 'fishing_gi_1', 'fishing_gi_4', 'fishing_hd_1', 'fishing_ll_1' and 10 more have bin edges off the model grid (width 5 cm from 10) and are rebinned by fractional overlap, uniform within a model bin (first: length bins of 'fishing_bb_1' in year 1983, season 1); largest share of a model bin split off: 0.4. 2 distinct bin mappings in all. Set composition_require_aligned = TRUE to make this an error.
 #>   [warning] engine: LF scheme 1 has observed bins narrower than the model grid.
+#>   [message] setup_dm_integerization: LF Dirichlet-multinomial rounding: counts are rounded to whole numbers. Where bins that hold fish round to 0, the fitted distribution can be too narrow. Affected (median sample size; samples that lose more than 5% of their fish, their median loss): fishing_gi_4 (5; 46.2%, 15.7%), fishing_hd_1 (5; 72.3%, 16.3%), fishing_ll_1 (3; 96%, 40%), fishing_ll_2 (2; 77.8%, 40%), fishing_ll_3 (2; 78.6%, 40%), fishing_ll_4 (3; 98.8%, 40%), fishing_other_4 (5; 61.1%, 37.4%), fishing_bb_1 (5; 52.6%, 14%), fishing_ps_1 (6; 99%, 40%), fishing_ps_2 (6; 100%, 29%), fishing_ps_4 (7; 100%, 36.4%). Ways out:
+#> * use the number of fish measured as the sample size
+#> * combine length bins of the composition data
+#> * or use the multinomial:
+#>     cfg <- weights(cfg, "length_composition", distribution = "multinomial")
 #>   [message] setup_bias_adjustment: The recruitment deviations are penalised fixed effects with a bias adjustment of 1: such a fit overstates unfished biomass (B0). After opal_fit(), opal_bias_adjust() refits with the Methot-Taylor adjustment.
 #>   [warning] composition_no_catch: 69 of 1241 composition samples are in steps where their fleet has no catch, so they are compared with a flat composition: 'fishing_bb_1': 24 length samples, in step 125 (model year 1983, step 1 of 4), step 126 (model year 1983, step 2 of 4), step 127 (model year 1983, step 3 of 4) and 21 more steps; 'fishing_ps_2': 29 length samples, in step 121 (model year 1982, step 1 of 4), step 122 (model year 1982, step 2 of 4), step 124 (model year 1982, step 4 of 4) and 26 more steps; 'fishing_ps_4': 16 length samples, in step 134 (model year 1985, step 2 of 4), step 135 (model year 1985, step 3 of 4), step 138 (model year 1986, step 2 of 4) and 13 more steps. Check for missing catch or a sample in the wrong step.
 #>   [message] setup_defaults: Estimated parameters starting from opal's defaults (origin "default" or "data"): stock_recruit 1, selectivity_length 34, catchability 1, composition_dispersion 16, recruitment_deviation 256. Change them with parameter_values() and priors(), or by editing cfg$parameters.
 setup1$messages[, c("phase", "kind", "id")]
-#>         phase    kind                    id
-#> 1  likelihood message   setup_bins_rebinned
-#> 2      inputs warning                  <NA>
-#> 3 diagnostics message setup_bias_adjustment
-#> 4 diagnostics warning  composition_no_catch
-#> 5 diagnostics message        setup_defaults
+#>         phase    kind                      id
+#> 1  likelihood message     setup_bins_rebinned
+#> 2      inputs warning                    <NA>
+#> 3      inputs message setup_dm_integerization
+#> 4 diagnostics message   setup_bias_adjustment
+#> 5 diagnostics warning    composition_no_catch
+#> 6 diagnostics message          setup_defaults
 ```
 
 The engine warning is about the same bins: SS3’s 195-198 cm bin is 3 cm
