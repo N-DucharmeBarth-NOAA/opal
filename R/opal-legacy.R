@@ -986,6 +986,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (!is.null(record$layout$map_names) && setequal(record$layout$map_names, names(pars$map)))
       pars$map <- pars$map[record$layout$map_names]
   }
+  .opal_adapter_dm_message(data, pars, cfg, ctx, stored = derived_ok)
   pars$data <- data
   pars[c("data", "parameters", "map", "bounds", "random", "phases")]
 }
@@ -1785,13 +1786,45 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   data
 }
 
-# prep_lf_data() / prep_wf_data() with the Dirichlet-multinomial integerisation
-# message limited to `fisheries` (their signatures are exported and stay as they
-# are). The option is set for this one call and restored on any exit (#347).
-.opal_prepare_reporting <- function(prepare, args, fisheries) {
-  old <- options(opal.dm_report_fisheries = fisheries)
+# prep_lf_data() / prep_wf_data() without their Dirichlet-multinomial rounding
+# message: .opal_adapter() reports from its final data list, by fleet name
+# (their signatures are exported and stay as they are). The option is set for
+# this one call and restored on any exit (#347, #369).
+.opal_prepare_quietly <- function(prepare, args) {
+  old <- options(opal.dm_report_fisheries = integer(0))
   on.exit(options(old))
   do.call(prepare, args)
+}
+
+# The Dirichlet-multinomial rounding message of each component, from the engine
+# inputs: prepared now or a legacy import's stored fields. A stored field may
+# have been capped before the import, which the tables do not say: the message
+# then allows for a cap.
+.opal_adapter_dm_message <- function(data, pars, cfg, ctx, stored) {
+  lik <- cfg$likelihood
+  n <- length(ctx$fleets)
+  for (prefix in c("lf", "wf")) {
+    type <- if (prefix == "lf") "length" else "weight"
+    r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+    at <- match(r$target, ctx$fleets)
+    theta <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta"), ,
+                            drop = FALSE]
+    row <- match(ctx$fleets, theta$target)
+    # The cap in use is the fitted fleets' (.opal_adapter_compositions()).
+    cap <- r$n_cap[r$use %in% TRUE & !is.na(r$n_cap)][1]
+    fleets <- data.frame(name = ctx$fleets, capped = rep(FALSE, n),
+                         table_cap = rep(cap, n),
+                         import = rep(!is.null(cfg$legacy), n),
+                         theta_row = !is.na(row), share = theta$share[row])
+    fleets$capped[at] <- stored | !is.na(r$n_cap)
+    # theta is estimated where the engine has the parameter and its map does
+    # not fix it (no map: every fleet's is estimated).
+    tau <- paste0("log_", prefix, "_tau")
+    map <- pars$map[[tau]]
+    fleets$estimated <- if (is.null(pars$parameters[[tau]])) rep(FALSE, n) else
+      if (is.null(map)) rep(TRUE, n) else !is.na(map)
+    .opal_dm_rounding_message(data, prefix, fleets)
+  }
 }
 
 # Compositions through prep_lf_data() and prep_wf_data() (CONFIG-SPEC 8.3).
@@ -1890,13 +1923,11 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     if (length(other)) args[[paste0(prefix, "_keep_fisheries")]] <- partial_keep
     tol <- .opal_setting(cfg, if (type == "length") "length_edge_tol" else "weight_edge_tol")
     if (!is.null(tol)) args[[paste0(prefix, "_edge_tol")]] <- tol
-    # The integerisation message names only the fleets fitted in this component.
-    fitted_fleets <- match(r$target[r$use], fleets)
     if (type == "length") {
       args$lf_allow_misaligned <- !isTRUE(.opal_setting(cfg, "composition_require_aligned"))
-      data <- .opal_prepare_reporting(prep_lf_data, args, fitted_fleets)
+      data <- .opal_prepare_quietly(prep_lf_data, args)
     } else {
-      data <- .opal_prepare_reporting(prep_wf_data, args, fitted_fleets)
+      data <- .opal_prepare_quietly(prep_wf_data, args)
     }
   }
   # removal_switch_f: 1 for a fleet whose every composition component with

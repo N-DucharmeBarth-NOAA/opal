@@ -782,6 +782,9 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #'   predicted proportions, effective sample size n (1 + theta) / (n + theta),
 #'   at most 1 + theta). The linear form (SS3 `CompError 1`) is reserved as
 #'   `"dirichlet_multinomial_linear"` and is not available yet.
+#'   Its counts are rounded to whole numbers, which can narrow small samples;
+#'   [opal_setup()] names the fitted fleets where this is noticeable
+#'   (`opal_setup_dm_integerization`).
 #' @param use `FALSE` leaves the target's data out of the likelihood.
 #' @param add_to_comp Compositions: constant added to proportions, `>= 0`. On
 #'   this engine the predicted side adds it to the predicted catch in the
