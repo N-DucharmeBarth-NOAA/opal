@@ -84,7 +84,20 @@ rows in table order.
 \details{
 \strong{Rows written:} \code{parameters}: the columns given, and \code{origin = "user"},
 of the matched rows. Values are checked by \code{opal_setup()} (#243) (e.g. \code{init}
-inside its bounds).
+inside its bounds). Two other things follow, each with a message:
+\itemize{
+\item \strong{Bias adjustment of deviations.} A recruitment or initial-age deviation
+that the call leaves fixed at 0 (\code{estimate} or \code{init} given) gets a bias
+adjustment of 0: it has no variance to correct for. One that was fixed with
+an adjustment of 0 and is estimated again gets 1. A deviation fixed at
+another value keeps its adjustment. So a ramp is not kept through fixing
+a deviation at 0 and freeing it: fixing writes 0, freeing 1.
+\item \strong{Default priors.} Under the default preset, a prior that is still the
+default one (the default type and SD, weight 1, centred on the old starting
+value) is centred on the new \code{init}. Any other prior stays. A prior set
+with \code{\link[=priors]{priors()}} that is identical to the default one cannot be told apart
+and moves too.
+}
 }
 \examples{
 # `year` is the calendar year; timing within it is `month` or `season`.

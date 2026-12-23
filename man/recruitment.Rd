@@ -51,7 +51,8 @@ deviations (\code{"per_step"}: one per step; \code{"per_year"}: one per model ye
 \code{"per_event"}: one per step and settlement time), the
 \code{recruitment_deviation} rows are rewritten (one per deviation, \code{init} 0,
 \code{estimate} as the existing rows) and so are the
-\code{recruitment_bias_adjustment} rows (\code{init} 1, fixed).
+\code{recruitment_bias_adjustment} rows (\code{init} 1, or 0 where the deviations
+are fixed; fixed).
 }
 
 On this version of the engine only the default (settlement at the

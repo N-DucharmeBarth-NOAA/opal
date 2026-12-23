@@ -29,6 +29,27 @@ versions with \code{\link[=vary]{vary()}}): elements are placed as the fit's mod
 them, so versions added afterwards keep their own \code{init} (new versions
 copy the values of the version they come from).
 
+\strong{Parameters without rows.} A value of the fit that the configuration
+has no row for is not carried over, and a message names it, with the call
+that adds its rows without changing anything else, or the rows to add
+(unless it is the value the model takes without a row, e.g. an initial fishing mortality
+of 1e-8, or the composition dispersion of a fitted multinomial model).
+The \code{\link[=weights]{weights()}} call printed for a dispersion sets the distribution of
+those fleets: check it is the one you want. The call for the initial state is
+\code{\link[=initial_state]{initial_state()}}; for composition dispersion, \code{\link[=weights]{weights()}}; other rows
+come from \code{\link[=form]{form()}}, \code{opal_config(biology = )} or a direct edit. A
+deviation added with \code{deviations = TRUE} is fixed: estimate it again with
+\code{\link[=parameter_values]{parameter_values()}}\verb{(cfg, "initial_deviation", estimate = TRUE)} if the
+fit did.
+
+\strong{Bias adjustment.} A value other than 0 that goes into a fixed deviation
+with a bias adjustment of 0 brings the fit's adjustment with it (the fit's
+\code{bias_adj_y} or \code{init_bias_adj_a}; without them, 1 for recruitment and 0
+for initial ages), and a message says so.
+
+\strong{Priors} do not move with \code{init_from()}, so the rebuilt model has the
+fitted model's objective.
+
 The list form is the one of opal 0.2.0's engine, keyed by its
 parameter names (\code{log_B0}, \code{par_sel}, ...). A form keyed by the
 parameters table's columns follows with the stage 1b engine, whose

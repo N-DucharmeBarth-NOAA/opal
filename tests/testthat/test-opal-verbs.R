@@ -807,7 +807,8 @@ test_that("initial_state(deviations = ) and timing(index, steps = ) equal the di
   dev$parameter <- rep(c("initial_deviation", "initial_bias_adjustment"), each = 3)
   dev$version <- NA_character_
   dev$index <- rep(1:3, 2)
-  dev$init <- rep(c(0, 1), each = 3)
+  # #379: deviations fixed at 0 get a bias adjustment of 0.
+  dev$init <- rep(0, 6)
   dev$lower <- rep(c(-5, -Inf), each = 3)
   dev$upper <- rep(c(5, Inf), each = 3)
   dev$estimate <- FALSE

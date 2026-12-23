@@ -530,7 +530,8 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
 #'   `"per_event"`: one per step and settlement time), the
 #'   `recruitment_deviation` rows are rewritten (one per deviation, `init` 0,
 #'   `estimate` as the existing rows) and so are the
-#'   `recruitment_bias_adjustment` rows (`init` 1, fixed).
+#'   `recruitment_bias_adjustment` rows (`init` 1, or 0 where the deviations
+#'   are fixed; fixed).
 #'
 #' On this version of the engine only the default (settlement at the
 #' spawning event, `"per_step"`) runs; other rows are kept and
@@ -612,8 +613,10 @@ recruitment <- function(cfg, pool = "stock", delay = 0L, fraction = NULL, group 
     new <- rbind(
       .opal_parameter_rows("recruitment_deviation", "recruitment_deviation", rep(0, n_dev), dt,
                            index = seq_len(n_dev), estimate = estimate, origin = "user"),
+      # Fixed (at 0) deviations have no variance to correct for (#359).
       .opal_parameter_rows("recruitment_deviation", "recruitment_bias_adjustment",
-                           rep(1, n_dev), dt, index = seq_len(n_dev), origin = "user"))
+                           rep(as.numeric(estimate), n_dev), dt, index = seq_len(n_dev),
+                           origin = "user"))
     cfg$parameters <- .opal_replace_rows(
       p, p$parameter %in% c("recruitment_deviation", "recruitment_bias_adjustment"), new)
   }
@@ -1234,7 +1237,19 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #'
 #' **Rows written:** `parameters`: the columns given, and `origin = "user"`,
 #' of the matched rows. Values are checked by `opal_setup()` (#243) (e.g. `init`
-#' inside its bounds).
+#' inside its bounds). Two other things follow, each with a message:
+#'
+#' * **Bias adjustment of deviations.** A recruitment or initial-age deviation
+#'   that the call leaves fixed at 0 (`estimate` or `init` given) gets a bias
+#'   adjustment of 0: it has no variance to correct for. One that was fixed with
+#'   an adjustment of 0 and is estimated again gets 1. A deviation fixed at
+#'   another value keeps its adjustment. So a ramp is not kept through fixing
+#'   a deviation at 0 and freeing it: fixing writes 0, freeing 1.
+#' * **Default priors.** Under the default preset, a prior that is still the
+#'   default one (the default type and SD, weight 1, centred on the old starting
+#'   value) is centred on the new `init`. Any other prior stays. A prior set
+#'   with [priors()] that is identical to the default one cannot be told apart
+#'   and moves too.
 #'
 #' @inheritParams priors
 #' @param init Starting (or fixed) value.
@@ -1299,7 +1314,9 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
     if (!ok) .opal_verb_value(verb, "phase", "whole numbers >= 1, or NA (phase 1)")
     phase <- as.integer(phase)
   }
+  default_prior <- if (!is.null(init)) .opal_has_default_prior(cfg, i)
   p <- cfg$parameters
+  before <- p$estimate
   if (!is.null(init)) p$init[i] <- init
   if (!is.null(lower)) p$lower[i] <- lower
   if (!is.null(upper)) p$upper[i] <- upper
@@ -1316,7 +1333,9 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
   }
   if (any(p$lower[i] > p$upper[i])) .opal_verb_value(verb, "lower", "at most upper")
   p$origin[i] <- "user"
+  if (!is.null(init) || !is.null(estimate)) p <- .opal_verb_deviation_bias(p, before, i)
   cfg$parameters <- p
+  if (!is.null(init)) cfg <- .opal_verb_move_priors(cfg, default_prior)
   cfg
 }
 
@@ -1442,9 +1461,11 @@ setting <- function(cfg, name, value, target = NA_character_) {
 #'   * `initial_f` (annual F; `target` = fishery, fixed): with `initial_f`
 #'     given, one row per fishery, replacing the existing rows;
 #'   * `initial_deviation` (`index` = age class, fixed) and
-#'     `initial_bias_adjustment` (1, fixed): with `deviations` `TRUE` (0) or
+#'     `initial_bias_adjustment` (fixed): with `deviations` `TRUE` (0) or
 #'     numbers (one per age class), replacing the existing rows; `FALSE`
-#'     removes them;
+#'     removes them. The bias adjustment is 0 where the deviation is 0 (it has
+#'     no variance to correct for) and 1 where it is not;
+#'     [parameter_values()] with `estimate = TRUE` sets it to 1 again;
 #'   * `initial_depletion` (proportion of unfished, fixed): with `depletion`
 #'     given, one row.
 #'
@@ -1544,8 +1565,9 @@ initial_state <- function(cfg, method = "equilibrium", initial_f = NULL, deviati
       cfg <- put(cfg, c("initial_deviation", "initial_bias_adjustment"), rbind(
         .opal_parameter_rows("initial_state", "initial_deviation", values, dt,
                              index = seq_len(k), origin = "user"),
-        .opal_parameter_rows("initial_state", "initial_bias_adjustment", rep(1, k), dt,
-                             index = seq_len(k), origin = "user")))
+        # No variance to correct for where the deviation is fixed at 0 (#359).
+        .opal_parameter_rows("initial_state", "initial_bias_adjustment",
+                             as.numeric(values != 0), dt, index = seq_len(k), origin = "user")))
     }
   }
   if (!is.null(depletion)) {

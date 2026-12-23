@@ -121,6 +121,7 @@ opal_setup <- function(cfg) {
   phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(cfg, inputs, issue),
                             function(cfg, issue) .opal_setup_message_grid_short(cfg, inputs),
                             function(cfg, issue) .opal_setup_message_bias_adjustment(cfg, inputs),
+                            .opal_setup_message_bias_fixed,
                             function(cfg, issue) .opal_warn_compositions_without_catch(
                               inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar),
                             .opal_setup_message_defaults))

@@ -44,7 +44,10 @@ and \code{bounds} that are not supplied are \link{opal_baseline_bounds} (when th
 is that one), also after \code{\link[=opal_update]{opal_update()}} changes the parameters or sets
 \code{bounds = NULL}, as long as the parameters have the bundled layout; with
 random effects the bounds of the random blocks are left out. Anything
-supplied is used as given.}
+supplied is used as given. Parameters of another layout (e.g. growth K
+multipliers or another growth form) cannot take the bundled map and
+bounds: those not supplied then come from \code{\link[=get_map]{get_map()}} and \code{\link[=get_bounds]{get_bounds()}},
+and a message says so.}
 
 \item{makeadfun_args}{Additional portable arguments for \code{RTMB::MakeADFun()}.
 \code{func}, \code{parameters}, \code{map}, \code{random} and \code{silent} are set by opal and
