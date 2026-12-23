@@ -17,10 +17,10 @@ capture_messages <- function(expr) {
 
 opaka_cfg <- function() setup_legacy_config("opakapaka")
 
-# The legacy baseline (length and weight compositions) with the three largest
-# samples of each fleet and type, 42 of 1762: opal_setup() of the whole tables
-# takes 9 s. The tests that use it do not depend on the number of samples, and
-# keeping the largest ones leaves no fleet with a smaller median sample size.
+# The legacy baseline (length and weight compositions) with the three or four
+# samples around the median size of each fleet and type: opal_setup() of all
+# 1762 samples takes 9 s. Each fleet keeps its median sample size, the figure
+# the large-n message goes by.
 baseline_small_cfg <- function() {
   if (is.null(.opal_test_cache$baseline_small_cfg)) {
     cfg <- setup_legacy_config("opal_baseline")
@@ -29,7 +29,10 @@ baseline_small_cfg <- function() {
     total <- rowsum(d$count, sample, reorder = FALSE)[, 1L]
     first <- d[!duplicated(sample), c("fleet", "type")]
     by_fleet <- split(seq_along(total), list(first$fleet, first$type), drop = TRUE)
-    keep <- unlist(lapply(by_fleet, function(i) i[utils::head(order(-total[i]), 3L)]))
+    keep <- unlist(lapply(by_fleet, function(i) {
+      n <- length(i)
+      i[order(total[i])][intersect(seq(ceiling(n / 2) - 1, floor(n / 2) + 2), seq_len(n))]
+    }))
     cfg$data$compositions <- d[sample %in% names(total)[keep], ]
     cfg$data <- opal_data(cfg$data)
     .opal_test_cache$baseline_small_cfg <- cfg

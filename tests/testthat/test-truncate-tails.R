@@ -177,13 +177,18 @@ test_that("an import is checked, unchanged and with its compositions prepared ag
   data <- src$data
   # Five samples of each fishery (the model has over 500 of lengths and 1100 of
   # weights): the checks compare what the warnings say before and after the
-  # import, and setting up the whole tables takes most of a minute.
+  # import, and setting up the whole tables takes most of a minute. The three
+  # with the largest share below the range (the first four bins) and the two
+  # with the smallest, so every fleet the whole tables name is still named.
   prepare <- function(prefix) {
     counts <- as.data.frame(data[[paste0(prefix, "_obs_in")]] * data[[paste0(prefix, "_n")]])
     names(counts) <- data[[if (prefix == "lf") "len_lower" else "wt_lower"]]
     wide <- cbind(data.frame(fishery = data[[paste0(prefix, "_fishery")]], year = 1, month = 1,
                              ts = data[[paste0(prefix, "_year")]]), counts)
-    wide <- wide[stats::ave(wide$fishery, wide$fishery, FUN = seq_along) <= 5, ]
+    below <- rowSums(counts[, 1:4]) / rowSums(counts)
+    wide <- wide[sort(unlist(lapply(split(order(-below), wide$fishery[order(-below)]), function(i) {
+      unique(c(utils::head(i, 3L), utils::tail(i, 2L)))
+    }), use.names = FALSE)), ]
     args <- list(data, wide, "truncate", rep(5, data$n_fishery))
     names(args) <- c("data", paste0(prefix, c("_wide", "_tails", "_minbin")))
     do.call(paste0("prep_", prefix, "_data"), args)
@@ -205,7 +210,8 @@ test_that("an import is checked, unchanged and with its compositions prepared ag
   stored <- truncate_warnings(opal_setup(cfg))
   expect_length(stored, 2L)
   expect_identical(shares(stored), shares(direct))
-  # A fleet that is not fitted at the import.
+  # A fleet that is not fitted at the import (and is named while it is).
+  expect_match(stored[1], paste0(cfg$data$fleets$fleet[data$lf_fishery_f[1]], " "), fixed = TRUE)
   off <- data
   off$removal_switch_f[off$lf_fishery_f[1]] <- 1L
   off <- suppressMessages(suppressWarnings(
