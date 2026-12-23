@@ -786,8 +786,10 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 
 # `warn = FALSE`: no warning about non-finite observed catch or a length grid
 # read from the workspace, for the plots, which only show a stored object
-# (#338), and for functions whose caller has warned.
-.opal_build <- function(x, silent = TRUE, warn = TRUE) {
+# (#338), and for functions whose caller has warned. `check_bounds = FALSE`: the
+# configured parameters may lie outside the bounds, for a refit that starts
+# elsewhere.
+.opal_build <- function(x, silent = TRUE, warn = TRUE, check_bounds = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
@@ -822,7 +824,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     x$configuration$origins$bounds <- "default"
   }
   x$bounds <- .opal_normalize_bounds(x$bounds, object$par)
-  if (any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
+  if (check_bounds && any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)
   }
   # The start was evaluated (and a random-effect runtime's inner start reset)
