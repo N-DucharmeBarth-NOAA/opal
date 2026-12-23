@@ -684,7 +684,7 @@ test_that("a library without the internal adapter is not traced", {
 
 # Runs benchmark_child() on a fake case with its heavy parts mocked, and
 # returns what it did: runs of the case, and the arguments given to bench::mark().
-benchmark_child_layers <- function(case, layer, trace = NULL) {
+benchmark_child_layers <- function(case, layer, trace = NULL, run = NULL, mock_gc = TRUE) {
   runs <- 0L
   marks <- list()
   old <- Sys.getenv("OPAL_BENCHMARK_LAYER", unset = NA_character_)
@@ -696,6 +696,7 @@ benchmark_child_layers <- function(case, layer, trace = NULL) {
     runs <<- runs + 1L
     structure(list(), class = "fake")
   }
+  if (!is.null(run)) fake_run <- run
   attr(fake_run, "benchmark_state") <- function() list(obj = NULL, fit = NULL, inputs = NULL)
   # benchmark_operation() lives in the helper environment, which
   # local_mocked_bindings() does not reach: swap it by hand.
@@ -703,10 +704,16 @@ benchmark_child_layers <- function(case, layer, trace = NULL) {
   original <- get("benchmark_operation", envir = helper_env)
   assign("benchmark_operation", function(case, ...) fake_run, envir = helper_env)
   # The collections of benchmark_child() are slow in a large test session.
-  assign("gc", function(...) invisible(NULL), envir = helper_env)
+  # The mock returns an empty heap, which peak_heap_bytes is measured above.
+  if (mock_gc) {
+    assign("gc", function(...) {
+      invisible(matrix(0, 2L, 2L, dimnames = list(c("Ncells", "Vcells"),
+                                                  c("used", "max used"))))
+    }, envir = helper_env)
+  }
   on.exit({
     assign("benchmark_operation", original, envir = helper_env)
-    rm("gc", envir = helper_env)
+    if (mock_gc) rm("gc", envir = helper_env)
   }, add = TRUE)
   if (!is.null(trace)) {
     original_trace <- get("benchmark_trace_adapter", envir = helper_env)
@@ -755,6 +762,154 @@ test_that("benchmark_child() skips the allocation probe and the io_yft_setup war
   expect_false(any(benchmark_split_metrics() %in% out$result$metric))
   # The adapter trace is removed after the case, also for setup cases.
   expect_false(inherits(get("opal_setup", envir = asNamespace("opal")), "functionWithTrace"))
+})
+
+test_that("only the R-only cases record the R heap, in timing-ab", {
+  skip_if_not_installed("bench")
+  has_heap <- function(case, layer) {
+    "peak_heap_bytes" %in% benchmark_child_layers(case, layer)$result$metric
+  }
+  expect_true(has_heap("opaka_setup", "timing-ab"))
+  expect_true(has_heap("io_yft_setup", "timing-ab"))
+  expect_false(has_heap("opaka_setup", "memory"))
+  expect_false(has_heap("opaka_fn", "timing-ab"))
+})
+
+test_that("the R heap excludes what was used before the measured runs", {
+  skip_if_not_installed("bench")
+  # 100 MiB in the warm-up run only; 20 MiB in the measured run.
+  calls <- 0L
+  run <- function() {
+    calls <<- calls + 1L
+    x <- numeric((if (calls == 1L) 100 else 20) * 1024^2 / 8)
+    length(x)
+  }
+  result <- benchmark_child_layers("opaka_setup", "timing-ab", run = run,
+                                   mock_gc = FALSE)$result
+  heap <- result$value[result$metric == "peak_heap_bytes"]
+  expect_gt(heap, 19 * 1024^2)
+  expect_lt(heap, 60 * 1024^2)
+})
+
+test_that("the R heap is counted in cells above those in use", {
+  usage <- function(used, max_used) {
+    matrix(c(used, max_used), 2L, 2L,
+           dimnames = list(c("Ncells", "Vcells"), c("used", "max used")))
+  }
+  ncell <- if (.Machine$sizeof.pointer == 8L) 56 else 28
+  expect_identical(benchmark_peak_heap(usage(c(1, 2), c(1, 2)), usage(c(9, 9), c(4, 7))),
+                   3 * ncell + 5 * 8)
+  expect_identical(benchmark_peak_heap(usage(c(9, 9), c(9, 9)), usage(c(1, 1), c(1, 1))), 0)
+  # A rise below 5 MiB passes, one above it gates at the tolerance.
+  heap <- function(mib) {
+    data.frame(case = "opaka_setup", metric = "peak_heap_bytes",
+               value = mib * 1024^2, units = "bytes")
+  }
+  passes <- function(mib) compare_to_baseline(heap(mib), heap(20), same_runner = TRUE)$pass
+  expect_true(passes(24.9))
+  expect_false(passes(25.1))
+})
+
+test_that("the A/B script fails an R-only case on memory only when both measures rise", {
+  skip_if_not_installed("callr")
+  root <- benchmark_root()
+  runner <- file.path(root, "dev", "run-benchmark-ab.R")
+  skip_if_not(file.exists(runner))
+  # A checkout whose harness takes its measurements from the library's name.
+  fake <- tempfile()
+  on.exit(unlink(fake, recursive = TRUE))
+  for (dir in c("tests/testthat", "base", "head", "out")) {
+    dir.create(file.path(fake, dir), recursive = TRUE)
+  }
+  real <- file.path(root, "tests", "testthat", c("helper-benchmark.R", "helper-performance.R"))
+  file.copy(real[2L], file.path(fake, "tests", "testthat"))
+  writeLines(c(
+    sprintf("source(%s)", deparse1(real[1L])),
+    "benchmark_missing_datasets <- function(...) {",
+    "  data.frame(case = character(), version = character(), missing = character())",
+    "}",
+    "run_benchmarks <- function(cases, library, ...) {",
+    "  head <- basename(library) == 'head'",
+    "  x <- data.frame(case = cases,",
+    "    metric = c('median_seconds', 'peak_rss_bytes', 'peak_heap_bytes'),",
+    "    value = c(1, if (head) as.numeric(Sys.getenv('FAKE_HEAD_RSS')) else 100,",
+    "              if (head) as.numeric(Sys.getenv('FAKE_HEAD_HEAP')) else 100) *",
+    "      c(1, 1024^2, 1024^2),",
+    "    units = c('seconds', 'bytes', 'bytes'))",
+    "  attr(x, 'benchmark_idle') <- list(hwm = 0, metadata = list(",
+    "    timestamp_utc = 'unit test', git_sha = 'harness'))",
+    "  x",
+    "}"), file.path(fake, "tests", "testthat", "helper-benchmark.R"))
+  ab <- function(head_rss, head_heap, accepted = "false") {
+    callr::r(function(runner) {
+      warnings <- character()
+      results <- withCallingHandlers({
+        source(runner, local = TRUE)
+        benchmark_ab_main()
+      }, warning = function(w) {
+        warnings <<- c(warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+      list(results = results, warnings = warnings)
+    }, args = list(runner), libpath = .libPaths(), env = c(
+      callr::rcmd_safe_env(), OPAL_BENCHMARK_ROOT = fake, OPAL_BENCHMARK_CASES = "opaka_setup",
+      OPAL_BENCHMARK_BASE_LIBRARY = file.path(fake, "base"),
+      OPAL_BENCHMARK_HEAD_LIBRARY = file.path(fake, "head"),
+      OPAL_BENCHMARK_OUT = file.path(fake, "out"), OPAL_BENCHMARK_ROUNDS = "5",
+      OPAL_BENCHMARK_TIMING_PROFILE = "full", OPAL_BENCHMARK_TOL = "0.10",
+      OPAL_BENCHMARK_ACCEPTED = accepted, FAKE_HEAD_RSS = head_rss, FAKE_HEAD_HEAP = head_heap))
+  }
+  memory <- function(out) {
+    out$results[out$results$metric %in% c("peak_rss_bytes", "peak_heap_bytes"), ]
+  }
+  out <- ab("100", "100")
+  expect_true(all(memory(out)$pass & memory(out)$enforced))
+  expect_false(any(grepl("reported, not gated", out$warnings)))
+  # One measure over: both rows are reported, not gated, and the warning names it.
+  for (over in c("peak_rss_bytes", "peak_heap_bytes")) {
+    out <- if (over == "peak_rss_bytes") ab("200", "100") else ab("100", "130")
+    rows <- memory(out)
+    expect_identical(rows$pass, rows$metric != over)
+    expect_false(any(rows$enforced))
+    expect_match(out$warnings, paste0("opaka_setup: ", over, " rose"), all = FALSE)
+  }
+  expect_error(ab("200", "130"), "peak_rss_bytes.*peak_heap_bytes")
+  # The maintainer's label still waives it.
+  expect_match(ab("200", "130", accepted = "true")$warnings,
+               "Maintainer accepted performance regression", all = FALSE)
+})
+
+test_that("an R-only case fails on memory only when RSS and heap both rise", {
+  mib <- function(rss, heap) c(peak_rss_bytes = rss, peak_heap_bytes = heap) * 1024^2
+  rule <- function(head, base = mib(100, 100)) benchmark_memory_rule(base, head, 0.10)
+  over <- function(x) unname(x$over)
+  # The four combinations: only "both" leaves two failing rows that gate.
+  neither <- rule(mib(109, 109))
+  expect_identical(over(neither), c(FALSE, FALSE))
+  expect_true(neither$enforced)
+  expect_null(neither$warning)
+  both <- rule(mib(120, 130))
+  expect_identical(over(both), c(TRUE, TRUE))
+  expect_true(both$enforced)
+  expect_null(both$warning)
+  rss <- rule(mib(120, 100))
+  expect_identical(over(rss), c(TRUE, FALSE))
+  expect_false(rss$enforced)
+  expect_match(rss$warning,
+               "peak_rss_bytes rose \\+20.0% \\(20.0 MiB.*peak_heap_bytes did not")
+  heap <- rule(mib(100, 130))
+  expect_identical(over(heap), c(FALSE, TRUE))
+  expect_false(heap$enforced)
+  expect_match(heap$warning, "peak_heap_bytes rose \\+30.0%.*peak_rss_bytes did not")
+  # Each measure needs 5 MiB as well as the tolerance.
+  expect_identical(over(rule(mib(24.9, 25.1), mib(20, 20))), c(FALSE, TRUE))
+  expect_identical(over(rule(mib(25.1, 24.9), mib(20, 20))), c(TRUE, FALSE))
+  # A missing value on either side stops instead of passing.
+  for (bad in list(mib(NA, 100), mib(100, NA), mib(100, 100)[1L], mib(100, 100)[2L],
+                   mib(100, 100)[0L])) {
+    expect_error(rule(bad), "needs peak_rss_bytes and peak_heap_bytes")
+    expect_error(rule(mib(100, 100), base = bad), "needs peak_rss_bytes and peak_heap_bytes")
+  }
 })
 
 test_that("A/B rounds: io_yft_setup alone gets more", {
