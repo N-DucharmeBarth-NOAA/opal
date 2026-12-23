@@ -33,8 +33,11 @@ form(cfg, quantity, target = NULL, form, basis = NULL)
 
 - form:
 
-  The form, e.g. `"logistic"`, `"double_normal"`, `"double_richards"`,
-  `"fixed"`, `"none"`, `"richards"`, `"cessation"`.
+  The form. Selectivity: `"logistic"`, `"double_normal"`,
+  `"double_richards"`, `"fixed"` or `"none"`; catchability:
+  `"estimated"` or `"analytic"`; growth: `"von_bertalanffy"`,
+  `"richards"` or `"cessation"`; growth variability: `"cv"` or `"sd"`.
+  The other quantities have one form.
 
 - basis:
 
@@ -71,19 +74,20 @@ The configuration.
     converts to the engine's slots. The starts are opal 0.2.0's,
     expressed in natural units (the double normal's `start` and `end` at
     0.000123). Estimated: logistic `l50` and `l95_minus_l50`; double
-    normal `peak`, `plateau_fraction` and the two widths; double
-    Richards `ascending_l50`, `ascending_l95_minus_l50`,
-    `descending_offset` and `descending_l05_minus_l50`. Without a length
-    grid (`opal_config(length_bins = )`) or, for age selectivity,
-    without `n_age` (`biology(n_age = )`), no rows are written, with a
-    message. `"fixed"` (values given): one `selectivity_at_age` row per
-    age class (setting `n_age`), or one `selectivity_at_length` row per
-    model length bin (the length grid), `init` 1, fixed, when that
-    setting exists; `"none"`: no rows. A form other than `"none"` also
-    sets the other selectivity component to `"none"` (when it is
-    active), and removes its rows, for the target and every fleet
-    sharing the changed version (stage 1a runs one component per fleet;
-    the same rule applies after
+    normal `peak`, `plateau_fraction`, `ascending_width` and
+    `descending_width` (`start` and `end` fixed); double Richards
+    `ascending_l50`, `ascending_l95_minus_l50`, `descending_offset` and
+    `descending_l05_minus_l50` (`ascending_shape` and `descending_shape`
+    fixed at 1). Without a length grid (`opal_config(length_bins = )`)
+    or, for age selectivity, without `n_age` (`biology(n_age = )`), no
+    rows are written, with a message. `"fixed"` (values given): one
+    `selectivity_at_age` row per age class (setting `n_age`), or one
+    `selectivity_at_length` row per model length bin (the length grid),
+    `init` 1, fixed, when that setting exists; `"none"`: no rows. A form
+    other than `"none"` also sets the other selectivity component to
+    `"none"` (when it is active), and removes its rows, for the target
+    and every fleet sharing the changed version (stage 1a runs one
+    component per fleet; the same rule applies after
     [`vary()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary.md)
     with
     [`by_mirror()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)).

@@ -90,8 +90,10 @@ population quantities.</p></dd>
 
 
 <dt id="arg-form">form<a class="anchor" aria-label="anchor" href="#arg-form"></a></dt>
-<dd><p>The form, e.g. <code>"logistic"</code>, <code>"double_normal"</code>,
-<code>"double_richards"</code>, <code>"fixed"</code>, <code>"none"</code>, <code>"richards"</code>, <code>"cessation"</code>.</p></dd>
+<dd><p>The form. Selectivity: <code>"logistic"</code>, <code>"double_normal"</code>,
+<code>"double_richards"</code>, <code>"fixed"</code> or <code>"none"</code>; catchability: <code>"estimated"</code> or
+<code>"analytic"</code>; growth: <code>"von_bertalanffy"</code>, <code>"richards"</code> or <code>"cessation"</code>;
+growth variability: <code>"cv"</code> or <code>"sd"</code>. The other quantities have one form.</p></dd>
 
 
 <dt id="arg-basis">basis<a class="anchor" aria-label="anchor" href="#arg-basis"></a></dt>
@@ -118,9 +120,11 @@ an age in years, a width, a shape or a probability; CONFIG-SPEC section
 5.12a), which <code><a href="opal_setup.html">opal_setup()</a></code> converts to the engine's slots. The
 starts are opal 0.2.0's, expressed in natural units (the double
 normal's <code>start</code> and <code>end</code> at 0.000123). Estimated: logistic <code>l50</code> and
-<code>l95_minus_l50</code>; double normal <code>peak</code>, <code>plateau_fraction</code> and the two
-widths; double Richards <code>ascending_l50</code>, <code>ascending_l95_minus_l50</code>,
-<code>descending_offset</code> and <code>descending_l05_minus_l50</code>. Without a length grid
+<code>l95_minus_l50</code>; double normal <code>peak</code>, <code>plateau_fraction</code>,
+<code>ascending_width</code> and <code>descending_width</code> (<code>start</code> and <code>end</code> fixed);
+double Richards <code>ascending_l50</code>, <code>ascending_l95_minus_l50</code>,
+<code>descending_offset</code> and <code>descending_l05_minus_l50</code> (<code>ascending_shape</code>
+and <code>descending_shape</code> fixed at 1). Without a length grid
 (<code>opal_config(length_bins = )</code>) or, for age selectivity, without <code>n_age</code>
 (<code>biology(n_age = )</code>), no rows are written, with a message.
 <code>"fixed"</code> (values given): one
