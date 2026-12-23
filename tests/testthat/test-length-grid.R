@@ -293,6 +293,30 @@ test_that("the workspace warning is not given where the model does not use the w
   assign("len_mid", inputs$data$len_mid, envir = globalenv())  # for the clean-up
 })
 
+test_that("a fit with the user's own optimiser gives the workspace warning once", {
+  skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
+  small <- small_opal_object(FALSE)
+  withr::defer(rm(list = grid_names, envir = globalenv()))
+  for (name in grid_names) assign(name, small$data[[name]], envir = globalenv())
+  optimise <- function(x) {
+    object <- opal_rtmb(x, fresh = TRUE)
+    stats::nlminb(object$par, object$fn, object$gr)
+  }
+  for (absent in list(grid_names, "len_mid")) {
+    x <- opal_obj(without_grid(small$data, absent), small$parameters, small$map)
+    route <- workspace_warnings(opal_attach_fit(x, optimise(x), check = FALSE))
+    expect_length(route$warned, 1L)
+    # The fit is a built object: attaching to it again says nothing.
+    again <- workspace_warnings(opal_attach_fit(route$value, route$value$fit$opt, check = FALSE))
+    expect_length(again$warned, 0L)
+    # opal_build() has warned.
+    built <- workspace_warnings(opal_build(x))
+    expect_length(built$warned, 1L)
+    attached <- workspace_warnings(opal_attach_fit(built$value, optimise(built$value), check = FALSE))
+    expect_length(attached$warned, 0L)
+  }
+})
+
 test_that("the workspace warning comes once per call", {
   skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
   small <- small_opal_object(FALSE)

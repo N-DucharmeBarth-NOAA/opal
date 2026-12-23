@@ -127,8 +127,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   .opal_validate_named_list(diagnostics, "diagnostics")
   .opal_obj_portable(diagnostics, "diagnostics")
   # opal_fit() has warned about non-finite catch; opal_check() names it here.
+  built <- !is.null(x$build)
   x <- .opal_build(x, warn = FALSE)
   .opal_obj_flag(check, "check")
+  # With the user's own optimiser on a runtime of opal_rtmb(), no call has
+  # warned about a length grid read from the workspace; opal_build() has.
+  if (!built) .opal_warn_length_grid_workspace(x$data)
   object <- .opal_refit_runtime(x)
   # Capture exactly the supplied point, even when it is worse than an earlier
   # evaluation. RTMB's best-so-far state must not silently substitute a point.
