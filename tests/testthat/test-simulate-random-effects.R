@@ -137,7 +137,7 @@ test_that("a rebuilt legacy fit keeps the random deviations that the map fixes",
   expect_true(all(is.finite(sim$cpue_log_obs)))
 
   # The same through opal_fit_object(), whether or not the fit is cached: the
-  # caller's object, which redraws the fixed deviation, is not kept.
+  # caller's object, which redraws the fixed deviation, is not used.
   for (use in c("first", "cached", "fresh")) {
     object <- suppressWarnings(opal_fit_object(fit, fresh = use == "fresh"))
     set.seed(1)
@@ -184,4 +184,23 @@ test_that("the runtime data have fixed deviations only when the map fixes some",
   expect_null(.opal_fixed_deviations(some, parameters, character()))
   expect_identical(.opal_fixed_deviations(some, parameters, "rdev_y"),
                    list(rdev_y = list(index = 1L, value = 0.1)))
+})
+
+test_that("a legacy fit that cannot be rebuilt keeps the caller's object, with one warning", {
+  # The stored data are not those of the object, which 0.2.3 accepted.
+  x <- small_opal_object(TRUE)
+  n <- length(x$parameters$rdev_y)
+  map <- x$map
+  map$rdev_y <- factor(c(NA, seq_len(n - 1L)))
+  raw <- suppressWarnings(RTMB::MakeADFun(cmb(opal_model, x$data), x$parameters, map = map,
+                                          random = "rdev_y", silent = TRUE))
+  opt <- suppressWarnings(nlminb(raw$par, raw$fn, raw$gr))
+  other <- x$data
+  other$catch_obs_ysf <- other$catch_obs_ysf * 1.01
+  fit <- suppressWarnings(suppressMessages(opal_fit(other, raw, opt)))
+  expect_warning(object <- opal_fit_object(fit), class = "opal_fit_object_not_rebuilt")
+  expect_identical(object$env, raw$env)
+  expect_no_warning(again <- opal_fit_object(fit))
+  expect_identical(again$env, raw$env)
+  expect_identical(opal_fit_report(fit), raw$report(raw$env$last.par.best))
 })
