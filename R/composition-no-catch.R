@@ -4,7 +4,9 @@
 # `step`, or NULL without any. They are read as R/model.R and R/likelihoods.R
 # read them: fleet j is `_fishery_f[j]`, with `_n_f[j]` samples in element j of
 # `_year_fi`, `_n_fi` and `_n_int_fi`; the flat `_year` and `_n` are split only
-# where a list is absent. Names are matched exactly (`[[`).
+# where a list is absent. Names are matched exactly (`[[`). Fleets and steps
+# are used as subscripts there, so they are read as subscripts: R cuts 12.5 to
+# 12. A sample whose step is no row of the prediction (NA) is left out.
 .opal_composition_samples <- function(data, p) {
   field <- function(name) data[[paste0(p, "_", name)]]
   switch_value <- field("switch")
@@ -14,15 +16,22 @@
   n_fi <- field("n_fi") %||% split(field("n"), field("fishery"))
   n_int_fi <- field("n_int_fi")
   n_f <- field("n_f")
+  n_step <- dim(data[["catch_obs_ysf"]])[1L]
+  # The rows that the subscripts `index` select, in order.
+  rows <- function(index) {
+    if (!is.logical(index)) index <- as.integer(index)
+    seq_len(max(n_step, index, na.rm = TRUE))[index]
+  }
   do.call(rbind, lapply(seq_along(n_f), function(j) {
-    f <- field("fishery_f")[j]
+    f <- as.integer(field("fishery_f")[j])
     i <- seq_len(n_f[j])
     n <- n_fi[[j]][i]
     if (switch_value == 3) {
       n <- if (is.null(n_int_fi)) floor(n + 0.5) else n_int_fi[[j]][i]
     }
-    keep <- which(data[["removal_switch_f"]][f] == 0 & n > 0)
-    data.frame(fleet = rep(f, length(keep)), step = year_fi[[j]][i][keep])
+    step <- rows(year_fi[[j]])[i]
+    keep <- which(data[["removal_switch_f"]][f] == 0 & n > 0 & !is.na(step))
+    data.frame(fleet = rep(f, length(keep)), step = step[keep])
   }))
 }
 
@@ -70,11 +79,15 @@
 # `fleets` (ids) and `calendar` (`step`, `year`, `step_in_year`) name them; without
 # them a fleet and a step are named by number.
 .opal_warn_compositions_without_catch <- function(data, fleets = NULL, calendar = NULL) {
-  # It only informs: data it cannot read must not stop a fit.
-  found <- tryCatch(.opal_compositions_without_catch(data), error = function(e) NULL)
-  if (is.null(found)) return(invisible(NULL))
+  text <- .opal_informing(.opal_compositions_without_catch_text(data, fleets, calendar))
+  if (!is.null(text)) .opal_warn("composition_no_catch", text)
+  invisible(NULL)
+}
+
+.opal_compositions_without_catch_text <- function(data, fleets, calendar) {
+  found <- .opal_compositions_without_catch(data)
   s <- found$samples
-  if (!nrow(s)) return(invisible(NULL))
+  if (!nrow(s)) return(NULL)
   step_label <- function(step) {
     i <- if (is.null(calendar)) NA_integer_ else match(step, calendar$step)
     if (is.na(i)) return(sprintf("step %d", step))
@@ -97,7 +110,7 @@
             if (nrow(r) == 1L) "sample" else "samples", paste(shown, collapse = ", "),
             if (more > 0L) sprintf(" and %d more steps", more) else "")
   }, character(1))
-  .opal_warn("composition_no_catch", sprintf(
+  sprintf(
     "%d of %d composition samples are in steps where their fleet has no catch, so they are compared with a flat composition: %s. Check for missing catch or a sample in the wrong step.",
-    nrow(s), sum(found$total), paste(items, collapse = "; ")))
+    nrow(s), sum(found$total), paste(items, collapse = "; "))
 }

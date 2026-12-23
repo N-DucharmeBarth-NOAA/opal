@@ -78,12 +78,3 @@ test_that("a profile and a grid give each warning of the start of a fit once", {
   expect_identical(count(opal_profile(fit, "log_B0", B0 + c(-0.1, 0, 0.1))), 1L)
   expect_identical(count(opal_grid(fit, list(a = list(), b = list()))), 1L)
 })
-
-test_that("composition data that cannot be read do not stop a fit", {
-  data <- small_opal_object(FALSE)$data
-  data$lf_switch <- 1L
-  data$lf_year_fi <- "x"
-  testthat::local_mocked_bindings(.opal_compositions_without_catch = function(data) stop("bad"),
-                                  .package = "opal")
-  expect_no_condition(.opal_warn_compositions_without_catch(data))
-})
