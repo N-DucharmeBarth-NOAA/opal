@@ -19,10 +19,8 @@
 #' check its dimensions when changing parameter structure. A replacement
 #' `data$catch_obs_ysf` with NA, NaN or infinite values is rejected with an
 #' error of class `opal_data_catch_invalid`, as in [opal_obj()]. A replacement
-#' `data` without `len_lower`, `len_upper` or `len_mid` gets them, or is an
-#' error of class `opal_data_length_grid`, as in [opal_obj()]. Filling `len_mid`
-#' changes the data, so it clears a stored fit made without it, even when
-#' `data` is the object's own list.
+#' `data` without `len_lower`, `len_upper` or `len_mid` gets them where it
+#' defines them, as in [opal_obj()]; the object's own list is kept as it is.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -42,7 +40,8 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     if (name == "data") {
       value <- .opal_sanitize_tables(value)
       .opal_validate_catch_observations(value)
-      value <- .opal_fill_length_grid(value)
+      # The object's own list again changes nothing, so its fit is kept.
+      if (!identical(value, old$data)) value <- .opal_fill_length_grid(value)
     }
     x[name] <- list(value)
     if (name %in% c("parameters", "map", "bounds")) {

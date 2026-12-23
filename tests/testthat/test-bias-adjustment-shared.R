@@ -30,25 +30,6 @@ test_that("elements fixed by the map are not shared", {
   expect_no_error(small_bias_quiet(opal_bias_adjust(x)))
 })
 
-test_that("opal_setup() does not advise opal_bias_adjust() for shared deviations", {
-  cfg <- setup_legacy_config("opakapaka")
-  cfg$parameters$init[cfg$parameters$parameter == "recruitment_bias_adjustment"] <- 1
-  cfg$parameters$init[cfg$parameters$parameter == "initial_bias_adjustment"] <- 1
-  for (parameter in c("recruitment_deviation", "initial_deviation")) {
-    shared <- cfg
-    rows <- which(shared$parameters$parameter == parameter)[10:11]
-    shared$parameters$share[rows] <- "pair"
-    shared$parameters$init[rows] <- shared$parameters$init[rows[1L]]
-    shared$parameters$phase[rows] <- shared$parameters$phase[rows[1L]]
-    setup <- NULL
-    expect_no_message(suppressWarnings(setup <- opal_setup(shared)),
-                      class = "opal_setup_bias_adjustment")
-    engine <- if (parameter == "recruitment_deviation") "rdev_y" else "init_rdev_a"
-    expect_true(anyDuplicated(as.integer(setup$inputs$map[[engine]])) > 0L)
-  }
-  expect_message(suppressWarnings(opal_setup(cfg)), class = "opal_setup_bias_adjustment")
-})
-
 test_that("integrated deviations that two elements share need 1/2, not 1", {
   # The warnings of a fit with the two elements of `parameter` sharing one
   # random effect (the others one each) and the adjustment `b`.

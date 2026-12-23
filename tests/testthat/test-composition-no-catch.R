@@ -78,26 +78,6 @@ test_that("catch before first_yr_catch is not applied, so its sample is listed",
   expect_identical(found$samples$fleet, c(1L, 2L))
 })
 
-test_that("opal_setup() warns once, naming fleets and calendar steps; its fit does not repeat it", {
-  inputs <- opaka_quickstart_inputs()
-  data <- inputs$data
-  # Fleet 1 loses its catch in the step of its first sample.
-  fleet <- data$lf_fishery[1]
-  step <- data$lf_year[1]
-  data$catch_obs_ysf[step, 1, fleet] <- 0
-  cfg <- suppressMessages(suppressWarnings(opal_from_legacy(
-    data, list(first_year = 1949, dt = 1), inputs$parameters, inputs$map)))
-  expect_warning(suppressMessages(opal_setup(cfg)), class = "opal_composition_no_catch")
-  found <- no_catch_warnings(setup <- suppressMessages(opal_setup(cfg)))
-  expect_length(found, 1L)
-  expect_match(found, sprintf("model year %d", 1948L + step), fixed = TRUE)
-  expect_match(found, sprintf("'%s'", cfg$data$fleets$fleet[fleet]), fixed = TRUE)
-  expect_identical(sum(setup$messages$id %in% "composition_no_catch"), 1L)
-  expect_length(no_catch_warnings(suppressMessages(opal_fit(opal_obj(setup), check = FALSE))), 0L)
-  # The data set as bundled has catch with every sample.
-  expect_identical(sum(setup_quiet(setup_legacy_config())$messages$id %in% "composition_no_catch"), 0L)
-})
-
 test_that("a step outside the catch array has no catch, and the fit runs", {
   # An unfished first period: the engine never reads the catch of steps before
   # `first_yr_catch`, so the array may stop short of them.

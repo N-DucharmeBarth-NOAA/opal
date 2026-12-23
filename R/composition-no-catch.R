@@ -67,10 +67,12 @@
 }
 
 # The warning: fleets, numbers of samples and the first steps by the calendar.
-# `fleets` (ids) and `calendar` are a configuration's; without them a fleet and
-# a step are named by number.
+# `fleets` (ids) and `calendar` (`step`, `year`, `step_in_year`) name them; without
+# them a fleet and a step are named by number.
 .opal_warn_compositions_without_catch <- function(data, fleets = NULL, calendar = NULL) {
-  found <- .opal_compositions_without_catch(data)
+  # It only informs: data it cannot read must not stop a fit.
+  found <- tryCatch(.opal_compositions_without_catch(data), error = function(e) NULL)
+  if (is.null(found)) return(invisible(NULL))
   s <- found$samples
   if (!nrow(s)) return(invisible(NULL))
   step_label <- function(step) {

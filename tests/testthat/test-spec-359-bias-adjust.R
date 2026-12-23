@@ -76,17 +76,12 @@ test_that("max_change compares the same form at the refit with the values used",
   }
 })
 
-test_that("opal_bias_adjust() drops old draws, keeps the setup record and passes `...` on", {
-  cfg <- parameter_values(setup_legacy_config("opakapaka"), "recruitment_bias_adjustment",
-                          init = 1)
-  first <- spec359_polished(spec359_quiet(opal_obj(opal_setup(cfg))))
-  expect_false(is.null(first$configuration$setup))
-  first <- spec359_quiet(opal_mcmc(first, sampler = mock_opal_sampler, check = FALSE, chains = 2L))
+test_that("opal_bias_adjust() drops old draws and passes `...` on", {
+  first <- spec359_quiet(opal_mcmc(spec359_b_one_fit(), sampler = mock_opal_sampler, check = FALSE, chains = 2L))
   expect_false(is.null(first$mcmc))
   out <- spec359_quiet(opal_bias_adjust(first, max_refits = 1, check = FALSE))
   expect_null(out$mcmc)
   expect_null(out$validation$fit)
-  expect_identical(out$configuration$setup, first$configuration$setup)
   expect_false(isTRUE(all.equal(out$data$bias_adj_y, first$data$bias_adj_y)))
 })
 

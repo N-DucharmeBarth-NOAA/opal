@@ -70,7 +70,7 @@ change configuration rather than assigning directly to scientific fields.
 A data list without \code{len_lower}, \code{len_upper} or \code{len_mid} gets them from
 \code{len_bin_start}, \code{len_bin_width} and \code{n_len}, or \code{len_mid} from the two edge
 vectors. A list that lacks an edge vector and does not define the grid is an
-error of class \code{opal_data_length_grid}.
+error of class \code{opal_data_length_grid} when the model is built.
 
 \code{phases} says in which estimation phases each element the map estimates is
 free, in one of two forms:

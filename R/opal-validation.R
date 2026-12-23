@@ -52,12 +52,18 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
                         penalty_tolerance, catch_tolerance)
 }
 
-.opal_diagnose_report <- function(data, parameters, report,
-                                  penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+# opal_diagnose()'s rule for its tolerances, shared with opal_bias_adjust().
+.opal_diagnose_tolerances <- function(penalty_tolerance, catch_tolerance) {
   tolerance <- c(penalty_tolerance, catch_tolerance)
   if (length(tolerance) != 2L || any(!is.finite(tolerance)) || any(tolerance < 0)) {
     stop("Biological tolerances must be non-negative finite scalars.", call. = FALSE)
   }
+  invisible(NULL)
+}
+
+.opal_diagnose_report <- function(data, parameters, report,
+                                  penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+  .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   valid <- function(z, positive = FALSE) is.numeric(z) && length(z) > 0L &&
     all(is.finite(z)) && all(if (positive) z > 0 else z >= 0)
   checks <- c(

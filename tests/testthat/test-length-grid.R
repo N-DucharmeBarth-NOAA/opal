@@ -70,99 +70,6 @@ test_that("opal_obj() and opal_update(data = ) fill the grid without changing th
   expect_equal(opal_build(updated)$build$objective, built$build$objective, tolerance = 1e-10)
 })
 
-test_that("an imported list without the grid gets it through opal_setup()", {
-  wc <- get_data("wcpo_bet", include_parameters = TRUE)
-  cfg <- suppressWarnings(suppressMessages(opal_from_legacy(
-    wc$data, list(first_year = 1952, dt = 0.25), wc$parameters, get_map(wc$parameters))))
-  setup <- suppressWarnings(suppressMessages(opal_setup(cfg)))
-  # The unchanged legacy record is used as stored, without the grid.
-  expect_false(any(grid_names %in% names(setup$inputs$data)))
-  # The same model as from the list: the same data, parameters and map.
-  x <- opal_obj(setup)
-  direct <- opal_obj(wc$data, wc$parameters, get_map(wc$parameters))
-  expect_true(all(grid_names %in% names(x$data)))
-  expect_identical(x[c("data", "parameters", "map")], direct[c("data", "parameters", "map")])
-})
-
-test_that("opal_from_legacy() imports only the uniform grid of the bin fields", {
-  inputs <- opaka_quickstart_inputs()
-  import <- function(data) {
-    suppressWarnings(suppressMessages(opal_from_legacy(
-      data, list(first_year = 1949, dt = 1), inputs$parameters, inputs$map)))
-  }
-  refused <- function(data, text) {
-    err <- expect_error(import(data), class = "opal_legacy_not_imported")
-    expect_match(conditionMessage(err), text, fixed = TRUE)
-  }
-  shift <- function(data, name) {
-    data[[name]] <- data[[name]] + 1
-    data
-  }
-  # Names on the fields do not matter.
-  named <- inputs$data
-  named$n_len <- c(bins = named$n_len)
-  expect_identical(import(named)$settings, import(inputs$data)$settings)
-  # Without len_mid: the last bin has another width, or the edges disagree.
-  no_mid <- without_grid(inputs$data, "len_mid")
-  wide <- no_mid
-  wide$len_upper[wide$n_len] <- wide$len_upper[wide$n_len] + 10
-  refused(wide, "`len_upper` is not the uniform grid")
-  long <- no_mid
-  long$len_upper <- c(long$len_upper, 100)
-  refused(long, "`len_upper` is not the uniform grid")
-  # Only one edge vector.
-  refused(shift(without_grid(inputs$data, c("len_upper", "len_mid")), "len_lower"),
-          "`len_lower` is not the uniform grid")
-  # A right len_mid with other edges.
-  refused(shift(shift(inputs$data, "len_lower"), "len_upper"),
-          "`len_lower` and `len_upper` are not the uniform grid")
-  # Fields that define no grid, with and without the vectors.
-  bare <- without_grid(inputs$data)
-  for (field in c("len_bin_start", "len_bin_width", "n_len")) {
-    refused(without_grid(bare, field), sprintf("`%s` is missing or not valid", field))
-  }
-  refused(without_grid(inputs$data, "n_len"), "`n_len` is missing or not valid")
-  for (bad in list(list(len_bin_width = 0), list(len_bin_width = "5"),
-                   list(len_bin_start = NA_real_), list(n_len = 2.5), list(n_len = c(17, 17)))) {
-    refused(utils::modifyList(bare, bad), sprintf("`%s` is missing or not valid", names(bad)))
-  }
-  # Part of the uniform grid is imported, and the record keeps the list as given.
-  cfg <- import(no_mid)
-  setup <- suppressWarnings(suppressMessages(opal_setup(cfg)))
-  expect_identical(setup$inputs$data, no_mid)
-})
-
-test_that("opal_setup() reports a missing length grid", {
-  dat <- opal_data(
-    catch = data.frame(fleet = "f1", year = 2001:2005, value = 100, units = "t"),
-    indices = data.frame(index = "idx1", fleet = "f1", year = 2001:2005, month = 6,
-                         value = c(1, 0.9, 1.1, 1, 0.95), sd_log = 0.2))
-  bio <- biology(
-    natural_mortality = 0.2, growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5),
-    growth_cv = c(0.1, 0.1), maturity = data.frame(age = 1:5, value = c(0, 0.5, 1, 1, 1)),
-    length_weight = c(a = 1e-5, b = 3), steepness = 0.8,
-    weight = data.frame(age = 1:5, value = 1:5), n_age = 5)
-  at_length <- suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate",
-                                            biology = bio))
-  at_age <- suppressMessages(form(at_length, "selectivity_age", form = "logistic"))
-  expect_s3_class(setup_quiet(at_age), "opal_setup")
-  no_grid <- function(cfg) {
-    cfg$settings <- cfg$settings[!cfg$settings$setting %in%
-                                   c("length_bin_start", "length_bin_width", "length_bin_count"), ]
-    cfg
-  }
-  err <- setup_error(no_grid(at_age))
-  expect_s3_class(err, "opal_setup_setting")
-  expect_match(conditionMessage(err), "every model needs length bins", fixed = TRUE)
-  expect_match(conditionMessage(err), "opal_config(length_bins = ", fixed = TRUE)
-  # The adapter's own error is classed too.
-  expect_error(opal:::.opal_setup_inputs(no_grid(at_age)), class = "opal_data_length_grid")
-  # With selectivity at length, its check reports the missing grid, once.
-  err <- setup_error(no_grid(at_length))
-  expect_s3_class(err, "opal_setup_selectivity_no_grid")
-  expect_no_match(conditionMessage(err), "every model needs length bins", fixed = TRUE)
-})
-
 test_that("a stored object without the grid builds after it is read back", {
   inputs <- opaka_quickstart_inputs()
   objective <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))$build$objective
@@ -194,30 +101,7 @@ test_that("a stored object that defines no grid is a classed error when it is bu
   expect_match(conditionMessage(err), "`len_bin_width`, from which", fixed = TRUE)
 })
 
-test_that("a list that defines no grid is a classed error naming the fields", {
-  inputs <- opaka_quickstart_inputs()
-  bare <- without_grid(inputs$data)
-  no_width <- without_grid(bare, "len_bin_width")
-  err <- expect_error(opal_obj(no_width, inputs$parameters, inputs$map),
-                      class = "opal_data_length_grid")
-  expect_match(conditionMessage(err), "no `len_lower`, `len_upper` and `len_mid`", fixed = TRUE)
-  expect_match(conditionMessage(err), "and `len_bin_width`, from which", fixed = TRUE)
-  expect_match(conditionMessage(err), "prep_lf_data()", fixed = TRUE)
-  none <- without_grid(bare, c("len_bin_start", "len_bin_width", "n_len"))
-  err <- expect_error(opal_obj(none, inputs$parameters, inputs$map),
-                      class = "opal_data_length_grid")
-  expect_match(conditionMessage(err), "`len_bin_start`, `len_bin_width` and `n_len`, from which",
-               fixed = TRUE)
-  x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
-  expect_error(opal_update(x, data = no_width), class = "opal_data_length_grid")
-  for (bad in list(list(len_bin_width = 0), list(len_bin_start = NA_real_),
-                   list(n_len = 2.5), list(n_len = c(17, 17)))) {
-    expect_error(opal_obj(utils::modifyList(bare, bad), inputs$parameters, inputs$map),
-                 class = "opal_data_length_grid", label = names(bad))
-  }
-})
-
-test_that("a grid with some of its vectors is completed when they agree, else refused", {
+test_that("a grid with some of its vectors is completed when they agree, else refused by the build", {
   inputs <- opaka_quickstart_inputs()
   data <- inputs$data
   for (drop in list("len_lower", "len_upper", "len_mid", c("len_lower", "len_upper"),
@@ -237,8 +121,9 @@ test_that("a grid with some of its vectors is completed when they agree, else re
   # One edge off the uniform grid does not define the other.
   off <- without_grid(data, c("len_upper", "len_mid"))
   off$len_lower <- off$len_lower + 1
-  err <- expect_error(opal_obj(off, inputs$parameters, inputs$map),
-                      class = "opal_data_length_grid")
+  x <- opal_obj(off, inputs$parameters, inputs$map)
+  expect_identical(x$data, off)
+  err <- expect_error(opal_build(x), class = "opal_data_length_grid")
   expect_match(conditionMessage(err),
                "no `len_upper` and `len_mid`, and its `len_lower` is not on the uniform grid",
                fixed = TRUE)
@@ -283,7 +168,72 @@ test_that("a list without len_mid whose n_len is not usable is left as it is", {
   expect_true(is.finite(x$build$objective))
 })
 
-test_that("filling len_mid clears a stored fit made without it", {
+test_that("a complete grid is neither checked nor changed", {
+  inputs <- opaka_quickstart_inputs()
+  data <- inputs$data
+  # Not the uniform grid of len_bin_start, len_bin_width and n_len.
+  data$len_lower <- data$len_lower + 1
+  x <- opal_obj(data, inputs$parameters, inputs$map)
+  expect_identical(x$data[grid_names], data[grid_names])
+  # The objective of the list as given, without the staged workflow.
+  direct <- RTMB::MakeADFun(cmb(opal_model, data), inputs$parameters, map = inputs$map,
+                            silent = TRUE)
+  expect_equal(opal_build(x)$build$objective, as.numeric(direct$fn(direct$par)),
+               tolerance = 1e-10)
+  updated <- opal_update(opal_obj(inputs$data, inputs$parameters, inputs$map), data = data)
+  expect_identical(updated$data[grid_names], data[grid_names])
+})
+
+test_that("a list that defines no grid is accepted, and a classed error when it is built", {
+  # opal 0.2.3 accepted such an object too, and failed when it was built.
+  inputs <- opaka_quickstart_inputs()
+  bare <- without_grid(inputs$data)
+  no_width <- without_grid(bare, "len_bin_width")
+  x <- opal_obj(no_width, inputs$parameters, inputs$map)
+  expect_identical(x$data, no_width)
+  err <- expect_error(opal_build(x), class = "opal_data_length_grid")
+  expect_match(conditionMessage(err), "no `len_lower`, `len_upper` and `len_mid`", fixed = TRUE)
+  expect_match(conditionMessage(err), "and `len_bin_width`, from which", fixed = TRUE)
+  expect_match(conditionMessage(err), "prep_lf_data()", fixed = TRUE)
+  expect_error(suppressWarnings(opal_fit(x)), class = "opal_data_length_grid")
+  none <- without_grid(bare, c("len_bin_start", "len_bin_width", "n_len"))
+  err <- expect_error(opal_build(opal_obj(none, inputs$parameters, inputs$map)),
+                      class = "opal_data_length_grid")
+  expect_match(conditionMessage(err), "`len_bin_start`, `len_bin_width` and `n_len`, from which",
+               fixed = TRUE)
+  y <- opal_update(opal_obj(inputs$data, inputs$parameters, inputs$map), data = no_width)
+  expect_identical(y$data, no_width)
+  expect_error(opal_build(y), class = "opal_data_length_grid")
+  for (bad in list(list(len_bin_width = 0), list(len_bin_start = NA_real_),
+                   list(n_len = 2.5), list(n_len = c(17, 17)))) {
+    x <- opal_obj(utils::modifyList(bare, bad), inputs$parameters, inputs$map)
+    expect_error(opal_build(x), class = "opal_data_length_grid", label = names(bad))
+  }
+})
+
+test_that("vectors in the workspace are used as before, with a warning at the build", {
+  # The engine reads a vector missing from the list from the workspace.
+  skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
+  inputs <- opaka_quickstart_inputs()
+  bare <- without_grid(inputs$data)
+  shifted <- inputs$data
+  shifted$len_upper[shifted$n_len] <- shifted$len_upper[shifted$n_len] + 10
+  expected <- opal_build(opal_obj(shifted, inputs$parameters, inputs$map))$build$objective
+  withr::defer(rm(list = grid_names, envir = globalenv()))
+  for (name in grid_names) assign(name, shifted[[name]], envir = globalenv())
+  x <- opal_obj(bare, inputs$parameters, inputs$map)
+  expect_identical(x$data, bare)
+  warned <- NULL
+  built <- withCallingHandlers(opal_build(x), opal_data_length_grid_workspace = function(w) {
+    warned <<- c(warned, conditionMessage(w))
+    invokeRestart("muffleWarning")
+  })
+  expect_match(warned[1L], "no `len_lower`, `len_upper` and `len_mid`, so the model reads them from your workspace",
+               fixed = TRUE)
+  expect_equal(built$build$objective, expected, tolerance = 1e-12)
+})
+
+test_that("an object's own data given again keep a fit stored without len_mid", {
   inputs <- opal_example_inputs()
   data <- inputs$data
   data$lf_switch <- 0L
@@ -299,27 +249,8 @@ test_that("filling len_mid clears a stored fit made without it", {
   opal_save(x, file)
   read <- opal_read(file)
   expect_false("len_mid" %in% names(read$data))
-  # Other changes keep the fit.
   expect_identical(opal_update(read, metadata = list(label = "a"))$fit, x$fit)
   updated <- opal_update(read, data = read$data)
-  expect_identical(updated$data$len_mid, data$len_mid)
-  expect_false(is.null(read$fit$opt))
-  expect_null(updated$fit$opt)
-  expect_null(updated$build)
-})
-
-test_that("a complete grid is neither checked nor changed", {
-  inputs <- opaka_quickstart_inputs()
-  data <- inputs$data
-  # Not the uniform grid of len_bin_start, len_bin_width and n_len.
-  data$len_lower <- data$len_lower + 1
-  x <- opal_obj(data, inputs$parameters, inputs$map)
-  expect_identical(x$data[grid_names], data[grid_names])
-  # The objective of the list as given, without the staged workflow.
-  direct <- RTMB::MakeADFun(cmb(opal_model, data), inputs$parameters, map = inputs$map,
-                            silent = TRUE)
-  expect_equal(opal_build(x)$build$objective, as.numeric(direct$fn(direct$par)),
-               tolerance = 1e-10)
-  updated <- opal_update(opal_obj(inputs$data, inputs$parameters, inputs$map), data = data)
-  expect_identical(updated$data[grid_names], data[grid_names])
+  expect_identical(updated$data, read$data)
+  expect_identical(updated$fit, x$fit)
 })

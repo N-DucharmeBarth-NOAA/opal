@@ -1,5 +1,4 @@
-# Spec tests for #359: the setup message and the warning of random-effect and
-# MCMC fits.
+# Spec tests for #359: the warning of random-effect and MCMC fits.
 
 quiet <- function(expr) suppressMessages(suppressWarnings(expr))
 quiet_messages <- function(expr) suppressMessages(expr)
@@ -101,51 +100,4 @@ test_that("opal_mcmc() warns for the bundled io_yft ramp", {
                   opal_bias_adjust_below_one = identity)
   expect_s3_class(hit, "opal_bias_adjust_below_one")
   expect_s3_class(hit, "warning")
-})
-
-# The setup message ------------------------------------------------------------
-
-opaka_cfg <- function() setup_legacy_config("opakapaka")
-
-one <- function(cfg, parameter = "recruitment_bias_adjustment") {
-  cfg$parameters$init[cfg$parameters$parameter == parameter] <- 1
-  cfg
-}
-
-setup_said <- function(cfg) spec359_raised(opal_setup(cfg), "setup_bias_adjustment")
-
-test_that("opal_setup() says once that penalised deviations with b = 1 overstate B0", {
-  cfg <- one(opaka_cfg())
-  run <- spec359_conditions(opal_setup(cfg))
-  hit <- Filter(function(c) inherits(c, "opal_setup_bias_adjustment"), run$conditions)
-  expect_length(hit, 1L)
-  expect_s3_class(hit[[1L]], "message")
-  expect_match(conditionMessage(hit[[1L]]), "opal_bias_adjust")
-  expect_match(conditionMessage(hit[[1L]]), "B0")
-  expect_identical(sum(run$value$messages$id %in% "setup_bias_adjustment"), 1L)
-  expect_true(all(run$value$inputs$data$bias_adj_y == 1))
-})
-
-test_that("initial deviations with b = 1 are enough for the message", {
-  cfg <- one(opaka_cfg(), "initial_bias_adjustment")
-  expect_message(suppressWarnings(opal_setup(cfg)),
-                 class = "opal_setup_bias_adjustment")
-})
-
-test_that("opal_setup() is silent without b = 1, and for random or fixed deviations", {
-  # The model's own ramp is below 1 everywhere.
-  expect_length(setup_said(opaka_cfg()), 0L)
-  dev <- c("recruitment_deviation", "initial_deviation")
-  cfg <- one(one(opaka_cfg()), "initial_bias_adjustment")
-  fixed <- cfg
-  fixed$parameters$estimate[fixed$parameters$parameter %in% dev] <- FALSE
-  expect_length(setup_said(fixed), 0L)
-  random <- cfg
-  random$parameters$random[random$parameters$parameter %in% dev] <- TRUE
-  expect_length(setup_said(random), 0L)
-})
-
-test_that("a configured fit does not repeat the setup message", {
-  x <- quiet(opal_obj(opal_setup(one(opaka_cfg()))))
-  expect_length(spec359_raised(spec359_start(x), "setup_bias_adjustment"), 0L)
 })

@@ -116,56 +116,10 @@ test_that("opal_mcmc() does not raise it", {
 })
 
 test_that("the bundled io_yft data warn", {
-  setup <- no_catch(opal_setup(setup_legacy_config("io_yft")))
-  expect_length(setup, 1L)
-  text <- conditionMessage(setup[[1L]])
-  for (key in c("fleet_10", "fleet_12", "fleet_13", "\\b69\\b")) expect_match(text, key)
-})
-
-# opal_setup() -----------------------------------------------------------------
-
-# Quarterly data, 2001-2004. Fleet "ll" has no catch in 2002 season 3 (step 7);
-# fleet "surv" is a survey without catch.
-quarterly_cfg <- function(samples) {
-  catch <- expand.grid(season = 1:4, year = 2001:2004)
-  catch <- catch[!(catch$year == 2002 & catch$season == 3), ]
-  catch <- data.frame(fleet = "ll", year = catch$year, season = catch$season, value = 100,
-                      units = "t")
-  comps <- do.call(rbind, lapply(samples, function(s) {
-    data.frame(fleet = s[[1L]], type = "length", year = s[[2L]], season = s[[3L]],
-               bin_lower = c(40, 50, 60), bin_upper = c(50, 60, 70), count = c(5, 12, 4))
-  }))
-  bio <- biology(natural_mortality = 0.2, growth = c(Linf = 100, k = 0.2, t0 = 0),
-                 growth_cv = c(0.1, 0.1), maturity = c(length_50 = 50, length_95 = 70),
-                 length_weight = c(a = 1e-5, b = 3), steepness = 0.8)
-  quiet(opal_config(opal_data(catch = catch, compositions = comps), dt = 0.25,
-                    catch_method = "harvest_rate", biology = bio))
-}
-
-test_that("opal_setup() warns once with fleet ids and calendar steps", {
-  cfg <- quarterly_cfg(list(list("ll", 2002, 1), list("ll", 2002, 3), list("surv", 2003, 2)))
-  run <- spec359_conditions(opal_setup(cfg))
-  hit <- Filter(function(c) inherits(c, "opal_composition_no_catch"), run$conditions)
+  hit <- no_catch(opal:::.opal_warn_compositions_without_catch(io_yft_data))
   expect_length(hit, 1L)
-  expect_s3_class(hit[[1L]], "warning")
   text <- conditionMessage(hit[[1L]])
-  expect_match(text, "\\bll\\b")
-  expect_match(text, "step 7\\b")
-  expect_match(text, "2002")
-  expect_match(text, "step 3 of 4")
-  expect_false(grepl("\\bsurv\\b", text))
-  expect_identical(sum(run$value$messages$id %in% "composition_no_catch"), 1L)
-  # A configured fit does not warn again.
-  x <- quiet(opal_obj(run$value))
-  expect_length(fit_warns(x), 0L)
-})
-
-test_that("an object whose data were replaced counts as a fit from a data list", {
-  x <- quiet(opal_obj(opal_setup(setup_legacy_config("opakapaka"))))
-  d <- x$data
-  d$catch_obs_ysf[10L, 1L, 1L] <- 0
-  y <- quiet(opal_update(x, data = d, parameters = x$parameters, map = x$map, bounds = x$bounds))
-  expect_length(fit_warns(y), 1L)
+  for (key in c("fleet 10", "fleet 12", "fleet 13", "\\b69\\b")) expect_match(text, key)
 })
 
 test_that("opal_bias_adjust() warns at most once per call", {

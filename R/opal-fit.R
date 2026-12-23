@@ -780,10 +780,11 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
   obj$par <- opt$par
   obj$opt <- opt
   # The caller's object does not know which random deviations the map fixes, so
-  # its simulate() redraws them (#356): the first use rebuilds such a model.
-  if (is.null(.opal_fixed_deviations(map, parameters, random))) {
-    .opal_cache_runtime_object(out, obj)
-  }
+  # its simulate() redraws them (#356): opal_fit_object() rebuilds such a model
+  # at the first use, and keeps this object only where that fails.
+  attr(obj, "opal_redraws_fixed") <-
+    if (!is.null(.opal_fixed_deviations(map, parameters, random))) TRUE
+  .opal_cache_runtime_object(out, obj)
   out
 }
 
@@ -1107,7 +1108,40 @@ opal_fit_object <- function(x, fresh = FALSE,
     obj <- rebuild_opal_object(
       x, strict = TRUE, silent = TRUE, cache = TRUE, integrity = integrity
     )
+  } else if (isTRUE(attr(obj, "opal_redraws_fixed"))) {
+    obj <- .opal_fit_object_keeping_fixed(x, obj, integrity)
   }
+  obj
+}
+
+# The runtime of a legacy fit whose map fixes random deviations, given the
+# object the caller fitted: rebuilt, so that simulate() keeps them (#356). If
+# that fails or is another model (the fit's `data` are not those of its object,
+# for example), the caller's object is kept, as before 0.2.4, with a warning,
+# given once. The report at the caller's parameters is the same either way.
+.opal_fit_object_keeping_fixed <- function(x, obj, integrity) {
+  rebuilt <- tryCatch(
+    rebuild_opal_object(x, strict = TRUE, silent = TRUE, cache = TRUE, integrity = integrity),
+    error = identity)
+  if (!inherits(rebuilt, "error")) {
+    best <- obj$env$last.par.best
+    same <- tryCatch(isTRUE(all.equal(
+      list(unname(rebuilt$env$f(best)), rebuilt$report(best)),
+      list(unname(obj$env$f(best)), obj$report(best)), tolerance = 1e-8)),
+      error = function(e) FALSE)
+    if (same) {
+      rebuilt$env$last.par.best <- best
+      return(rebuilt)
+    }
+    rebuilt <- simpleError("the stored data give another model")
+  }
+  attr(obj, "opal_redraws_fixed") <- NULL
+  .opal_cache_runtime_object(x, obj)
+  .opal_warn("fit_object_not_rebuilt", paste0(
+    "The model of this fit could not be rebuilt from its stored data (",
+    sub("\\.$", "", conditionMessage(rebuilt)), "), so the object given to opal_fit() is used. ",
+    "Its simulate() also draws the random deviations that the map fixes, and the fit ",
+    "cannot be used in another session."))
   obj
 }
 

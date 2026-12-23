@@ -344,7 +344,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' A data list without `len_lower`, `len_upper` or `len_mid` gets them from
 #' `len_bin_start`, `len_bin_width` and `n_len`, or `len_mid` from the two edge
 #' vectors. A list that lacks an edge vector and does not define the grid is an
-#' error of class `opal_data_length_grid`.
+#' error of class `opal_data_length_grid` when the model is built.
 #'
 #' `phases` says in which estimation phases each element the map estimates is
 #' free, in one of two forms:
@@ -758,7 +758,10 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' `opal_build()` checks an object's start once per session.
 #'
 #' A stored, unbuilt object whose data have no length grid gets it when it is
-#' built, or is an error of class `opal_data_length_grid`, as in [opal_obj()].
+#' built. A list that lacks an edge vector and does not define the grid is an
+#' error of class `opal_data_length_grid`. As before, a vector that is not in
+#' the data list but is a variable in your workspace is taken from there; a
+#' warning now says so.
 #' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples

@@ -131,32 +131,17 @@ get_lambdas <- function(data) {
 
 # opal_check()'s note on an absent init_bias_adj_a (#358): the model then
 # uses 0, whereas an absent bias_adj_y means 1. Says nothing when the map
-# fixes every initial deviation. For a model built from a configuration it
-# gives the commands: the note fires when `parameters` has no
-# initial_bias_adjustment rows, which parameter_values() cannot add, and
-# initial_state() alone would fix the deviations at 0.
+# fixes every initial deviation.
 .opal_inform_init_bias_adj <- function(x) {
   estimated <- !is.null(x$parameters$init_rdev_a) &&
     (is.null(x$map$init_rdev_a) || !all(is.na(x$map$init_rdev_a)))
   if (estimated && is.null(x$data$init_bias_adj_a)) {
-    text <- paste(
+    .opal_inform("init_bias_adj_default", paste(
       "Initial deviations (init_rdev_a) are estimated but the data have no",
       "init_bias_adj_a, so 0 applies (an absent bias_adj_y means 1). Zero is",
       "about right for a penalised fit, whose initial ages are poorly",
       "informed; random-effect and MCMC fits need 1. Supply init_bias_adj_a,",
-      "one value per age class, to set it.")
-    if (!is.null(x$configuration$setup)) {
-      text <- paste(c(text,
-        paste("In a configuration `cfg`, add its rows (initial_bias_adjustment, at 1);",
-              "the deviations keep theirs:"),
-        "  rows <- initial_state(cfg, deviations = TRUE)$parameters",
-        "  rows <- rows[rows$parameter == \"initial_bias_adjustment\", ]",
-        "  cfg$parameters <- rbind(cfg$parameters, rows)",
-        "For values other than 1, with `values` one per age class:",
-        "  cfg <- parameter_values(cfg, \"initial_bias_adjustment\", init = values)",
-        "Then run opal_setup() and opal_obj() again."), collapse = "\n")
-    }
-    .opal_inform("init_bias_adj_default", text)
+      "one value per age class, to set it."))
   }
   invisible(x)
 }
@@ -166,7 +151,7 @@ get_lambdas <- function(data) {
 # Priors already resolved (opal_profile() resolves them against the fitted
 # model's map) are kept, so a later map cannot drop further contributions.
 .opal_runtime_data <- function(data, map, parameters) {
-  data <- .opal_fill_length_grid(data)
+  data <- .opal_fill_length_grid(data, build = TRUE)
   if (isTRUE(get_lambdas(data)$prior_mapped_only) && length(data$priors) &&
       !isTRUE(attr(data$priors, "opal_mapped_only_resolved"))) {
     data$priors <- .opal_resolve_prior_lambdas(data$priors, map, parameters)
