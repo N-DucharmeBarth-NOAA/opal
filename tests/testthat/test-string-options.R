@@ -13,9 +13,11 @@ expect_code_deprecated <- function(expr, regexp) {
 }
 
 test_that("the code lookup holds the names the adapter uses", {
-  expect_identical(.opal_option_codes$sel_type_f, .opal_legacy_sel_forms)
-  expect_identical(.opal_option_codes$distribution, .opal_legacy_distributions)
-  expect_identical(.opal_option_codes$sel_type_f, c("logistic", "double_normal", "double_richards"))
+  expect_identical(.opal_option_codes("sel_type_f"),
+                   c("logistic", "double_normal", "double_richards"))
+  expect_identical(.opal_option_codes("sel_basis_f"), c("length", "age"))
+  expect_identical(.opal_option_codes("distribution"),
+                   c("multinomial", "dirichlet", "dirichlet_multinomial"))
 })
 
 test_that("sel_length() takes names; integer codes warn", {

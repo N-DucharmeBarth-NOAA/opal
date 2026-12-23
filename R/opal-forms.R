@@ -13,28 +13,38 @@
 # One entry. Functions are given by name (or, in a test, as a function), so
 # reading the registry loads nothing and needs no RTMB.
 #
-# * `parameters`: every parameter that is not an option. `own`: those only this
-#   form uses, which form() removes when the form changes (added to
-#   `parameters`). `optional`: those a version may leave out.
+# * `parameters`: every parameter that is not an option; "selectivity" for a
+#   selectivity form with slots. `own`: those only this form uses (added to
+#   `parameters`), which form() removes when the form changes. `optional`: those a
+#   version may leave out; setup reports an `own` one of these on another form.
 # * `slots`: named slots (.opal_form_slot_table()). Without them, `count` says
 #   how many elements a version has: a number, "age" (one per age class),
 #   "length" (one per model length bin), or the name of the option whose rows
-#   set it (one value per spline knot). NA: not set by the form.
-# * `options`: option parameters (fixed inputs of the form, reservation R6) with
-#   their default rows; numeric(): no default.
+#   set it (one value per spline knot). NA: one value each, or set by the basis
+#   of a "vector" form.
+# * `options`: option parameters (fixed inputs of the form, never estimated;
+#   reservation R6) with their default rows; numeric(): no default.
 # * `init`, `estimate`: without slots, the start of each element and the names
 #   of the parameters estimated by default.
 # * `transform`: of parameters and options that .opal_parameter_spec does not
 #   hold, by name ("none" when not named).
-# * `start(g)`: starts on the engine scale from the data (config-defaults.R).
-#   `check(version, value, grid, issue)`: setup's checks of this form only;
-#   `derived(value, grid, quantity)`: the derived quantity summary() shows
-#   (opal-selectivity-units.R). `engine`: the curve, for the stage 1b
-#   engine. Selectivity: f(x, par), or f(x, par, options) for a form with
-#   options, with `options` a named list of numeric vectors in `index` order.
+# * `start(g)`: starts on the engine scale from the compositions, one per slot.
+#   `g` is list(x, mu, sd, step, left, peak, right, slots): the grid, its mean, SD
+#   and step; the composition's mode and the lengths (ages) at half the mode below
+#   and above it; the slot table. Starts of estimated slots are kept inside their
+#   bounds.
+# * `check(version, value, grid, issue)`: setup's checks of this form only. `value`
+#   holds the natural values by slot name; `issue(id, text)` reports a problem, with
+#   `id` a message of CONFIG-SPEC 9.4 without "opal_".
+#   `derived(value, grid, quantity)`: the derived quantity summary() shows.
+#   `engine`: the curve, for the stage 1b engine. Selectivity: f(x, par), or
+#   f(x, par, options) for a form with options, with `options` a named list of
+#   numeric vectors in `index` order.
 #   Growth: the 0.2.0 functions, each with its own arguments (R/growth.R).
-# * `width_checks`: slot -> finding, in message order; `equal_grid`: the curve
-#   needs an equally spaced grid.
+# * `width_checks`: slot -> finding, in message order. "never95": the location
+#   plus this width lies above the grid (the form has exactly one "loc" slot);
+#   "flat", "rising": the width exceeds the grid's span, so the curve is nearly
+#   flat, or still rising. `equal_grid`: the curve needs an equally spaced grid.
 # * `code`: the 0.2.0 engine's code, for the adapter only; #309 removes it.
 # * `reserved`: valid in the tables, but not offered by form().
 # * `stage`, `title`, `id`: the stage that adds the form and its message.
@@ -52,7 +62,14 @@
 # The named slots of a form (CONFIG-SPEC section 5.12a), one row each; the row
 # number is the `index` of the parameter row. `slot`: the name a user writes;
 # `kind`: fixes the natural unit, row transform, prior family and conversion
-# (.opal_sel_kinds); `age`: the name summary() shows for age selectivity;
+# (.opal_sel_kinds). With p the engine value, mu and s the grid's mean and SD:
+#   "loc"      a length or age, mu + s * p;
+#   "width"    a width, s * exp(p);
+#   "dnwidth"  a double normal's half-width at half height, s * sqrt(log(2) * exp(p));
+#   "shape"    exp(p);
+#   "prob"     a proportion, 1 / (1 + exp(-p));
+#   "unused"   p, a slot the curve does not read.
+# `age`: the name summary() shows for age selectivity;
 # `init`, `lower`, `upper`: opal 0.2.0's start and bounds on the engine scale
 # (-7 and 7 are also the bounds of `selectivity` in .opal_parameter_spec).
 .opal_form_slot_table <- function(slot, kind, age = slot, init = 0, estimate = FALSE,
@@ -123,7 +140,7 @@
   vector <- function(parameter) list(target = NA_character_,
                                      forms = list(vector = e(parameter)))
   growth <- c("growth_L1", "growth_L2", "growth_k", "growth_ref_age_1", "growth_ref_age_2",
-              "growth_k_multiplier", "growth_age_offset")
+              "growth_age_offset")
   cessation <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")
   areas <- function(...) e(..., stage = "11b", title = "areas", id = "stage_area")
   discards <- function(...) e(..., reserved = TRUE, stage = "not scheduled",
@@ -137,16 +154,16 @@
     # The sources of the curves are cited in get_growth()'s help: Richards
     # (1959) as parameterised by Schnute (1981) and Stock Synthesis, and the
     # growth cessation model of Maunder et al. (2018), whose curve does not
-    # use L1, L2 and k. Default estimation is 0.2.0's get_map().
+    # use L1, L2 and k. Only von Bertalanffy takes K multipliers (Stock
+    # Synthesis GrowthModel 3). Default estimation is 0.2.0's get_map().
     growth = list(target = NA_character_, forms = list(
-      von_bertalanffy = e(growth, optional = c("growth_k_multiplier", "growth_age_offset"),
+      von_bertalanffy = e(growth, own = "growth_k_multiplier",
+                          optional = c("growth_k_multiplier", "growth_age_offset"),
                           engine = ".growth_vb", code = "vonB"),
-      richards = e(growth, own = "growth_richards_b",
-                   optional = c("growth_k_multiplier", "growth_age_offset"),
+      richards = e(growth, own = "growth_richards_b", optional = "growth_age_offset",
                    engine = ".growth_richards", code = "richards"),
       cessation = e(growth, own = cessation, estimate = cessation,
-                    optional = c("growth_L1", "growth_L2", "growth_k", "growth_k_multiplier",
-                                 "growth_age_offset"),
+                    optional = c("growth_L1", "growth_L2", "growth_k", "growth_age_offset"),
                     engine = ".growth_cessation", code = "cessation"))),
     growth_variability = list(target = NA_character_, forms = list(
       cv = e(c("growth_cv_1", "growth_cv_2")),
@@ -226,7 +243,17 @@
   if (count == "age") return(.opal_setting(cfg, "n_age"))
   if (count == "length") return(.opal_setting(cfg, "length_bin_count"))
   p <- cfg$parameters
-  sum(p$quantity == quantity & p$version %in% version & p$parameter == count)
+  sum(p$quantity == quantity & p$version %in% version & p$parameter == count &
+        p$group %in% .opal_default_group)
+}
+
+# The optional parameters that only one form of a quantity uses (the K
+# multipliers of von Bertalanffy growth): no default, and not for another form.
+.opal_form_own_optional <- function(quantity) {
+  unlist(lapply(.opal_form_names(quantity), function(form) {
+    entry <- .opal_form(quantity, form)
+    intersect(entry$own, entry$optional)
+  }))
 }
 
 # The parameters a version of a form must have rows of.
@@ -258,7 +285,7 @@
 }
 
 # The specification of a parameter or option that only the form registry
-# holds, else NULL.
+# holds, else NULL. Of the forms that share it, one this engine runs counts.
 .opal_form_parameter <- function(parameter) {
   if (parameter %in% .opal_parameter_spec$parameter) return(NULL)
   quantities <- character()
@@ -266,7 +293,7 @@
   for (q in names(.opal_forms)) for (entry in .opal_forms[[q]]$forms) {
     if (!(parameter %in% c(entry$parameters, names(entry$options)))) next
     quantities <- union(quantities, q)
-    if (is.null(found)) found <- entry
+    if (is.null(found) || (found$stage != "1a" && entry$stage == "1a")) found <- entry
   }
   if (is.null(found)) return(NULL)
   transform <- if (parameter %in% names(found$transform)) found$transform[[parameter]] else "none"
@@ -321,10 +348,12 @@
 # engine's data list keeps the integer codes; this is the one place that maps
 # a code to its name and back, for the adapter and for the exported functions
 # that accept either. Selectivity's codes are the form registry's.
-.opal_option_codes <- list(
-  sel_type_f = names(.opal_form_codes("selectivity_length")),
-  sel_basis_f = c("length", "age"),
-  distribution = c("multinomial", "dirichlet", "dirichlet_multinomial"))
+.opal_option_codes <- function(option) {
+  switch(option,
+         sel_type_f = names(.opal_form_codes("selectivity_length")),
+         sel_basis_f = c("length", "age"),
+         distribution = c("multinomial", "dirichlet", "dirichlet_multinomial"))
+}
 
 # Resolve an option argument to names. Names are checked against the codes'
 # names; integer codes (the 0.2.0 interface) map to their names, with the
@@ -334,7 +363,7 @@
 # classed error `opal_fn_option`: a form without a code (a cubic spline)
 # does not run on the 0.2.0 engine.
 .opal_option_names <- function(x, option, fn, arg = option, warn = TRUE) {
-  choices <- .opal_option_codes[[option]]
+  choices <- .opal_option_codes(option)
   if (is.factor(x)) x <- as.character(x)
   must_be <- function(shown) .opal_abort("fn_option", sprintf(
     "%s(): `%s` must be %s; got %s.", fn, arg,
@@ -366,7 +395,7 @@
     .opal_abort("fn_option", sprintf("%s(): `%s` must be a single distribution name.", fn, arg))
   }
   if (is.numeric(x) && !is.na(x) && x == 0) return(0L)
-  match(.opal_option_names(x, "distribution", fn, arg), .opal_option_codes$distribution)
+  match(.opal_option_names(x, "distribution", fn, arg), .opal_option_codes("distribution"))
 }
 
 # One form per row of the matrix a converter reads.

@@ -286,10 +286,10 @@
                                        shape = shape)
     }
   }
-  # The 95% point: the version's location plus this width.
-  location <- named[[match("loc", .opal_form_slots(quantity, form)$kind)]]
+  # The 95% point: the version's location (its one "loc" slot) plus this width.
   upper95 <- function(width) {
-    x <- location + named[[width]]
+    slots <- .opal_form_slots(quantity, form)
+    x <- named[[slots$slot[slots$kind == "loc"]]] + named[[width]]
     if (x > grid$xmax) {
       add(width, sprintf("%s of %s %s lies above the largest grid value, %s %s", a95, shown(x),
                          unit, shown(grid$xmax), unit), "never95")

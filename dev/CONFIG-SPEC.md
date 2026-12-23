@@ -953,7 +953,7 @@ SD (`get_priors()`), centred on the row's `init` (0.2.0 centres
 selectivity on 0; here every prior is centred on the start), and says so
 (`config_default_priors`): `B0` lognormal SD 1, `catchability` lognormal
 1.5 (5 for the uncentred q in stage 1b, section 10), `selectivity` the 0.2.0 normal SD 2 on the engine slot, written per slot in natural units (section 5.12a), `growth_L1` lognormal 0.1, `growth_L2` 0.2,
-`growth_k` and `growth_k_multiplier` 0.3, `growth_richards_b` normal 0.5,
+`growth_k` and (von Bertalanffy) `growth_k_multiplier` 0.3, `growth_richards_b` normal 0.5,
 `growth_L0` lognormal 0.1, `growth_rmax` 0.3, `growth_k_cessation` 0.5,
 `growth_t50` normal 2 steps (`2 * dt` years), `growth_cv_*` and
 `growth_sd_*` lognormal 0.3, `length_comp_theta` and `weight_comp_theta`
@@ -1115,7 +1115,7 @@ element's `index` is the model length bin.
 | | `selectivity_at_length` (`selectivity_length`, form `"fixed"`; `index` = model length bin) | proportion | none in 0.2.0 (stage 5) |
 | `growth` | `growth_L1`, `growth_L2`, `growth_L0` | `length_units` | `log` (`log_L1`, `log_L2`, `log_L0`) |
 | | `growth_k` | per year | `log(k * dt)` (`log_k`) |
-| | `growth_k_multiplier` | multiplier at an age | `log` (`log_k_mult`) |
+| | `growth_k_multiplier` (form `"von_bertalanffy"` only) | multiplier at an age | `log` (`log_k_mult`) |
 | | `growth_rmax`, `growth_k_cessation` | per year | `log(x * dt)` (`log_rmax`, `log_k_gc`) |
 | | `growth_t50`, `growth_age_offset` | years | `/ dt` (`t50_gc`, `growth_age_offset`) |
 | | `growth_ref_age_1`, `growth_ref_age_2` | years | `/ dt` (`A1`, `A2`, engine ages) |
@@ -2134,7 +2134,7 @@ the only place positions exist). Element order is R's vector order
 | `log_init_F_f` | O Y | `initial_f` | target = fleet | 1 |
 | `par_sel` | B O W Y | `selectivity` | version = fleet (import); the fleet's version in `version_map` (adapter) | slot 1-6 (column) |
 | `log_L1`, `log_L2`, `log_k`, `log_CV1`, `log_CV2` | B O W Y | `growth_L1`, `growth_L2`, `growth_k`, `growth_cv_1`, `growth_cv_2` | version `"base"` | 1 |
-| `log_k_mult` | Y | `growth_k_multiplier` | version `"base"` | age class `k_mult_ages - min_age + 1` (engine `min_age`, 1 when absent) |
+| `log_k_mult` | Y | `growth_k_multiplier` (von Bertalanffy only) | version `"base"` | age class `k_mult_ages - min_age + 1` (engine `min_age`, 1 when absent) |
 | `richards_b`, `log_L0`, `log_rmax`, `log_k_gc`, `t50_gc`, `log_SD1`, `log_SD2` | API | `growth_richards_b`, `growth_L0`, `growth_rmax`, `growth_k_cessation`, `growth_t50`, `growth_sd_1`, `growth_sd_2` | version `"base"` | 1 |
 
 Row `f` of `par_sel` holds the slots of the version `version_map` gives
@@ -2233,7 +2233,7 @@ the parameter list holds them; `versions.basis` from the vector length,
 | `weight`, `spawning_potential` | Y | same names |
 | `lw_a`, `lw_b` | B O W Y | `length_weight_a`, `length_weight_b` |
 | `A1`, `A2` | B O W Y | `growth_ref_age_1`, `growth_ref_age_2` (`A * dt` years) |
-| `k_mult_ages` | Y | `index` of the `growth_k_multiplier` rows (`index + min_age - 1`) |
+| `k_mult_ages` | Y | `index` of the `growth_k_multiplier` rows (`index + min_age - 1`; von Bertalanffy only) |
 | `growth_plus_group_adjust` | Y | `settings.growth_plus_group` (`TRUE` = `"ss3_approximation"`) |
 | `growth_model`, `growth_sd_model` | API | `versions.form` of `growth`, `growth_variability` |
 | `growth_age_offset` | API | `growth_age_offset` |
@@ -2531,7 +2531,7 @@ opal_config()), not {class}.").
 | `verb_value` | E | an argument of the wrong type, length or range (e.g. `slot` and `index` both given, a `slot` name not in the form of a matched version (section 5.12a), `lambda < 0`, a composition option on an index, a version name that exists, `by_blocks()`/`by_seasons()`/`by_partitions()` on a target with several or shared versions, `partition()` levels whose joined names collide) | "{verb}(): `{argument}` must be {rule}." |
 | `verb_setting_read_only` | E | `setting()` on a calendar, age or grid setting, or `preset`, that has a row; on `config_format` always ("setting(): 'config_format' records the format the configuration's tables were written in ({n} in this version of opal); it is not changed by hand.") | "setting(): '{name}' is fixed once it is set (the calendar, ages and grids set the per-step, per-age and per-bin rows); {remedy}." ({remedy}: "rebuild the configuration with opal_config(dt = )"; "min_age follows dt; ..."; "n_age is written by opal_config(biology = ); rebuild the configuration to change it"; "the weight grid is written by the legacy preset (opal_from_legacy(), from #242); ...") |
 | `verb_form_shared` | M | `form()` on a target that uses several versions or shares one; or a shared, active other selectivity component | "form(): {quantity} of '{target}' uses versions {versions}, also used by {targets}; the change applies to each." / "form(): {quantity} version '{version}' of '{target}' is also used by {targets}; '{target}' gets its own version '{own}' with form \"none\" and they keep '{version}'." |
-| `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability) |
+| `verb_form_reset` | M | `form()` with the form a version already has, when the version has rows to reset (selectivity and catchability: any rows; growth and growth variability: the form's own rows); or a change of form that removes rows without a default (`growth_k_multiplier`, which only von Bertalanffy growth uses) | "form(): {quantity} version '{version}' already has form \"{form}\"; its parameter rows are reset to the form's defaults." (selectivity, catchability) / "form(): {quantity} version '{version}' already has form \"{form}\"; its rows of {parameters} are reset to their defaults; {parameters}, without a default, are kept." (growth, growth variability; option rows) / "...; its rows are kept, because '{option}' has no default." (a form whose number of values such an option sets) / "form(): growth version '{version}' now has form \"{form}\", which does not use {parameters}; their rows are removed." |
 | `verb_form_values` | M | `form()` cannot derive a parameter the new form needs (no rows to derive it from; a fixed selectivity without `n_age` or a length grid; a parametric selectivity whose natural units need a grid with at least two length bins or `n_age`, section 5.12a) | "form(): {quantity} version '{version}' (form \"{form}\") needs {parameters}; add them as rows of `parameters` (or give the biological inputs with opal_config(biology = biology(...)))." / "form(): selectivity version '{version}' needs the {length bins / age classes} to convert natural units; give them with {opal_config(length_bins = ) / biology(n_age = )}." |
 | `verb_phase_table` | M | `parameter_values(phase = )` while `phases` has rows (it replaces the `phase` column, section 5.14; #242's import writes it for explicit 0.2.0 phases) | "parameter_values(): `phase` written, but `cfg$phases` has rows and replaces the phase column; edit `cfg$phases` (or empty it) for the phases to change." |
 
@@ -2565,7 +2565,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_dm_integerization` | M | a Dirichlet-multinomial composition observation whose effective sample size rounds to 0 (skipped; multinomial models never print it; #347) | "{LF\|WF} Dirichlet-multinomial integerization skipped {n} observations with total effective sample size {size}." |
 | `setup_catch_shares` | E | catch shares do not sum to 1 | "Catch shares of '{fleet}' sum to {sum} in {years}, not 1." |
 | `setup_fraction` | E | fraction outside range, or `f = 1` for a process that cannot use it; a catch, index or composition fraction in [0, 1) and an interval end finite, above its start and at most 1 are checked before the stage that runs them | "{process} of '{target}' has fraction {f}; use [0, 1){one}." |
-| `setup_parameter_value` | E | `init` outside bounds, NA, or wrong length for its quantity; a single-value parameter with an element other than 1; a required series or input with no rows (recruitment deviations, index observation terms); natural mortality at the terminal age not positive; equal growth reference ages; a zero Richards exponent | "Parameter '{parameter}' ({version}{target}, element {index}) is {problem}." |
+| `setup_parameter_value` | E | `init` outside bounds, NA, or wrong length for its quantity; a single-value parameter with an element other than 1; a required series or input with no rows (recruitment deviations, index observation terms); natural mortality at the terminal age not positive; equal growth reference ages; a zero Richards exponent; `growth_k_multiplier` rows on a growth form other than `"von_bertalanffy"`; an option row of a form estimated or random | "Parameter '{parameter}' ({version}{target}, element {index}) is {problem}." |
 | `setup_share_conflict` | E | elements sharing a level differ in estimate, bounds, transform or phases; one label on estimated rows of different quantities the engine keeps in one parameter (age and length selectivity); selectivity rows sharing a label that are of different slot kinds (section 5.12a, "Sharing") | "Parameter '{parameter}' elements sharing '{share}' differ in {what}." / "Selectivity rows sharing '{share}' are of different slot kinds ({version:slot, ...}); their natural values map to different engine values, so the shared estimate would not be the value written in each. Share slots of the same kind only (for example two widths)." |
 | `setup_prior` | E | prior parameters invalid for the type, or a type the parameter's transform cannot convert | "Prior on '{parameter}' (slot '{slot}' of version '{version}' for selectivity) is {type} with {problem}." (a logitnormal prior needs prior_par1 in (0, 1)) |
 | `setup_likelihood` | E | an observed index or composition fleet without a likelihood row (`use = FALSE` leaves it out on purpose); composition options invalid (bins outside the grid, `var_adjust <= 0`, `var_adjust` or `add_to_comp` missing on any composition row), or unequal `distribution`, `n_cap`, `add_to_comp` or `tails` within a component on this engine | "Likelihood for {component} of '{target}': {problem}." |

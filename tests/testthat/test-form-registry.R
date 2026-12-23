@@ -84,11 +84,28 @@ test_that("every entry is complete and what it names exists", {
     }
     slots <- entry$slots
     if (is.null(slots)) next
+    # form() writes the rows of the slots as "selectivity".
+    expect_identical(entry$parameters, "selectivity", info = info)
     expect_false(anyNA(slots), info = info)
     expect_true(all(slots$kind %in% names(.opal_sel_kinds)), info = info)
     expect_true(all(slots$init >= slots$lower & slots$init <= slots$upper), info = info)
     expect_true(all(names(entry$width_checks) %in% slots$slot), info = info)
+    expect_true(all(entry$width_checks %in% c("never95", "flat", "rising")), info = info)
+    # "never95" adds the width to the form's location.
+    if ("never95" %in% entry$width_checks) {
+      expect_identical(sum(slots$kind == "loc"), 1L, info = info)
+    }
   }
+  # Forms that share a parameter only the registry holds agree on its transform.
+  transforms <- list()
+  for (q in .opal_form_quantities()) for (f in .opal_form_names(q)) {
+    entry <- .opal_form(q, f)
+    for (p in setdiff(c(entry$parameters, names(entry$options)), .opal_parameter_spec$parameter)) {
+      tr <- if (p %in% names(entry$transform)) entry$transform[[p]] else "none"
+      transforms[[p]] <- unique(c(transforms[[p]], tr))
+    }
+  }
+  expect_true(all(lengths(transforms) == 1L))
   expect_identical(.opal_form_codes("selectivity_length"),
                    c(logistic = 1L, double_normal = 2L, double_richards = 3L))
   expect_identical(.opal_form_codes("selectivity_age"), .opal_form_codes("selectivity_length"))
@@ -225,10 +242,9 @@ walk_namespace <- function(visit) {
 
 test_that("no other function or data object lists the forms of a quantity", {
   skip_if(nzchar(Sys.getenv("R_COVR")), "covr rewrites the function bodies")
-  # The registry, the 0.2.0 names built from it, the 0.2.0 engine's own
-  # functions, and .opal_growth_curve(), which calls get_growth() (until #299).
-  allowed <- c(".opal_forms", ".opal_option_codes", ".opal_legacy_sel_forms",
-               ".opal_legacy_growth_codes", "sel_length", "get_growth", ".is_growth_model",
+  # The registry, the 0.2.0 engine's own functions, and .opal_growth_curve(),
+  # which calls get_growth() (until #299).
+  allowed <- c(".opal_forms", "sel_length", "get_growth", ".is_growth_model",
                ".is_growth_sd_model", ".validate_growth_options", ".validate_growth_values",
                ".opal_growth_curve")
   # "none", "fixed" and "vector" are values of other columns too.
@@ -428,10 +444,10 @@ toy_message <- function(form, fleet = "ll") sprintf(
   "Selectivity form '%s' of '%s' is not available on this engine.", form, fleet)
 
 # Setup passes every check and stops at the 0.2.0 adapter.
-expect_reaches_adapter <- function(cfg, form) {
+expect_reaches_adapter <- function(cfg, form, message = toy_message(form)) {
   e <- setup_error(cfg)
   expect_s3_class(e, "opal_setup_option")
-  expect_match(conditionMessage(e), toy_message(form), fixed = TRUE)
+  expect_match(conditionMessage(e), message, fixed = TRUE)
 }
 
 sel_quantities <- c("selectivity_length", "selectivity_age")
@@ -605,7 +621,11 @@ test_that("parameters, own parameters and default estimates (CONFIG-SPEC 5.12)",
   expect_true(all(cessation %in% entry$parameters))
   expect_identical(.opal_form("growth", "richards")$own, "growth_richards_b")
   expect_setequal(.opal_form("growth_variability", "sd")$own, c("growth_sd_1", "growth_sd_2"))
-  expect_length(.opal_form("growth", "von_bertalanffy")$own, 0L)
+  expect_identical(.opal_form("growth", "von_bertalanffy")$own, "growth_k_multiplier")
+  # The 0.2.0 engine takes K multipliers with von Bertalanffy growth only.
+  for (form in c("richards", "cessation")) {
+    expect_false("growth_k_multiplier" %in% .opal_form("growth", form)$parameters)
+  }
   expect_length(.opal_form("growth_variability", "cv")$own, 0L)
   expect_identical(.opal_form("catchability", "estimated")$parameters, "catchability")
   expect_identical(.opal_form("catchability", "estimated")$estimate, "catchability")
@@ -852,10 +872,17 @@ test_that("a toy growth form: own parameters and required ones", {
   if (!"toy_rate" %in% cfg$parameters$parameter) {
     row <- cfg$parameters[cfg$parameters$parameter == "growth_k", ]
     row$parameter <- "toy_rate"
+    row$transform <- "none"
     row$prior <- "none"
     row$prior_par1 <- row$prior_par2 <- NA_real_
     cfg$parameters <- rbind(cfg$parameters, row)
   }
+  expect_reaches_adapter(cfg, message = "Growth form 'toy_growth' is not available on this engine.")
+  # A single value: element 1 only.
+  m <- cfg
+  m$parameters$index[m$parameters$parameter == "toy_rate"] <- 99L
+  expect_match(small_text(opal_setup(m), "setup_parameter_value"),
+               "'toy_rate' (version 'base', element 99) is outside 1-1", fixed = TRUE)
   m <- cfg
   m$parameters <- m$parameters[m$parameters$parameter != "toy_rate", ]
   expect_identical(
@@ -889,4 +916,227 @@ test_that("a second form of a vector quantity: its vectors are still checked", {
   other <- setdiff(c("age", "length"), basis)
   got <- small_quiet(form(cfg, "maturity", form = "vector", basis = other))
   expect_identical(got$versions$basis[got$versions$quantity == "maturity"], other)
+})
+
+# K multipliers and new forms' edge cases -------------------------------------------------
+
+# small_config() with K multipliers at ages 3 and 6.
+multiplier_config <- function() {
+  cfg <- small_config()
+  row <- cfg$parameters[rep(which(cfg$parameters$parameter == "growth_k"), 2L), ]
+  row$parameter <- "growth_k_multiplier"
+  row$index <- c(3L, 6L)
+  row$init <- c(0.8, 1.2)
+  row$lower <- 0
+  row$upper <- Inf
+  row$prior <- "none"
+  row$prior_par1 <- row$prior_par2 <- NA_real_
+  row$estimate <- FALSE
+  cfg$parameters <- rbind(cfg$parameters, row)
+  cfg
+}
+
+test_that("K multipliers belong to von Bertalanffy growth", {
+  skip_on_cran()
+  cfg <- multiplier_config()
+  expect_no_error(small_quiet(opal_setup(cfg)))
+  multipliers <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "growth_k_multiplier"]
+  # Setting the form it has keeps them, as every row without a default.
+  expect_no_message(same <- form(cfg, "growth", form = "von_bertalanffy"))
+  expect_identical(multipliers(same), c(0.8, 1.2))
+  for (f in c("richards", "cessation")) {
+    got <- small_text(form(cfg, "growth", form = f), "verb_form_reset")
+    expect_identical(got, sprintf(paste0(
+      "form(): growth version 'base' now has form \"%s\", which does not use ",
+      "'growth_k_multiplier'; its rows are removed."), f))
+    new <- small_quiet(form(cfg, "growth", form = f))
+    expect_length(multipliers(new), 0L)
+    expect_no_error(small_quiet(opal_obj(opal_setup(new))))
+    # Rows written by hand.
+    new$parameters <- rbind(
+      new$parameters, cfg$parameters[cfg$parameters$parameter == "growth_k_multiplier", ])
+    expect_identical(small_text(opal_setup(new), "setup_parameter_value"), sprintf(paste0(
+      "Parameter 'growth_k_multiplier' (version 'base') is not used by growth form \"%s\"; ",
+      "remove its rows, or set a form that uses it with form()."), f))
+    # Setting the form it already has removes them too, and says so.
+    expect_identical(small_text(form(new, "growth", form = f), "verb_form_reset")[1], got)
+    expect_length(multipliers(small_quiet(form(new, "growth", form = f))), 0L)
+  }
+})
+
+test_that("a growth_richards_b left over on von Bertalanffy growth is accepted", {
+  skip_on_cran()
+  # 0.2.0 parameter lists may hold it; the engine ignores it.
+  src <- setup_legacy_sources()$opakapaka
+  parameters <- c(src$parameters, list(richards_b = 1))
+  map <- c(src$map, list(richards_b = factor(NA)))
+  cfg <- small_quiet(opal_from_legacy(src$data, src$calendar, parameters, map))
+  expect_true("growth_richards_b" %in% cfg$parameters$parameter)
+  expect_no_error(small_quiet(opal_setup(cfg)))
+})
+
+test_that("a form with slots needs no location slot", {
+  skip_on_cran()
+  local_form("selectivity_length", "toy_decay", .opal_form_entry(
+    "selectivity", engine = function(x, par) exp(-x / exp(par[1])),
+    slots = .opal_form_slot_table(slot = "decay_width", kind = "width", estimate = TRUE),
+    width_checks = c(decay_width = "flat")))
+  cfg <- small_quiet(form(small_config(), "selectivity_length", "ll", "toy_decay"))
+  expect_reaches_adapter(cfg, "toy_decay")
+  cfg$parameters$init[small_which(cfg, "selectivity")] <- 500
+  expect_match(small_text(opal_setup(cfg), "setup_selectivity_implausible_width"),
+               "decay_width of 'll' is 500 cm", fixed = TRUE)
+})
+
+test_that("option rows are fixed inputs with elements 1, 2, ...", {
+  skip_on_cran()
+  entry <- toy_knots()
+  entry$options$toy_gradient <- 0
+  local_form("selectivity_length", "toy_knots", entry)
+  cfg <- small_quiet(form(small_config(), "selectivity_length", "ll", "toy_knots"))
+  expect_reaches_adapter(cfg, "toy_knots")
+  for (p in c("toy_knot", "toy_gradient")) for (column in c("estimate", "random")) {
+    m <- cfg
+    m$parameters[[column]][small_which(m, p)[1]] <- TRUE
+    expect_identical(small_text(opal_setup(m), "setup_parameter_value"), sprintf(paste0(
+      "Parameter '%s' (version 'll') is a fixed input of form \"toy_knots\" and cannot be ",
+      "estimated; set estimate = FALSE and random = FALSE."), p), info = paste(p, column))
+  }
+  for (index in c(99L, -5L)) {
+    m <- cfg
+    m$parameters$index[small_which(m, "toy_gradient")] <- index
+    expect_match(small_text(opal_setup(m), "setup_parameter_value"),
+                 sprintf("'toy_gradient' (version 'll', element %d) is outside 1-1", index),
+                 fixed = TRUE)
+  }
+  # Rows of another group are not knots of the version.
+  m <- cfg
+  female <- m$parameters[small_which(m, "toy_knot"), ]
+  female$group <- "female"
+  m$parameters <- rbind(m$parameters, female)
+  expect_identical(.opal_form_count(m, "selectivity_length", "ll"), 3L)
+})
+
+test_that("a parameter shared by a later and a current form is the current one's", {
+  skip_on_cran()
+  local_form("selectivity_length", "toy_linear", .opal_form_entry(
+    "selectivity_spline_value", count = "selectivity_spline_knot",
+    options = list(selectivity_spline_knot = c(30, 60, 90)),
+    estimate = "selectivity_spline_value"))
+  expect_false(.opal_form_parameter("selectivity_spline_knot")$reserved)
+  expect_true(.opal_form_parameter("selectivity_spline_gradient_low")$reserved)
+  cfg <- small_quiet(form(small_config(), "selectivity_length", "ll", "toy_linear"))
+  expect_reaches_adapter(cfg, "toy_linear")
+})
+
+test_that("starts from the data stay inside the bounds of the slots", {
+  skip_on_cran()
+  toy <- function(lower, upper) .opal_form_entry(
+    "selectivity", start = function(g) c(-9, 9),
+    slots = .opal_form_slot_table(slot = c("mid", "spread"), kind = c("loc", "width"),
+                                  estimate = TRUE, lower = lower, upper = upper))
+  start <- function(lower, upper) {
+    local_form("selectivity_length", "toy_bounds", toy(lower, upper))
+    cfg <- small_quiet(form(small_config(), "selectivity_length", "ll", "toy_bounds"))
+    expect_reaches_adapter(cfg, "toy_bounds")
+    small_rows(cfg)$init
+  }
+  expect_equal(start(c(-2, -0.5), c(2, 0.5)), small_natural(c(-1.9, 0.45), c("loc", "width")))
+  expect_equal(start(c(-12, -12), c(12, 12)), small_natural(c(-9, 9), c("loc", "width")))
+  expect_equal(start(c(-7, -7), c(7, 7)), small_natural(c(-6.9, 6.9), c("loc", "width")))
+  # A fixed slot keeps its start.
+  local_form("selectivity_length", "toy_fixed", .opal_form_entry(
+    "selectivity", start = function(g) c(0, 6.95),
+    slots = .opal_form_slot_table(slot = c("mid", "spread"), kind = c("loc", "width"),
+                                  estimate = c(TRUE, FALSE))))
+  cfg <- small_quiet(form(small_config(), "selectivity_length", "ll", "toy_fixed"))
+  expect_equal(small_rows(cfg)$init, small_natural(c(0, 6.95), c("loc", "width")))
+})
+
+test_that("an optional parameter of a form with option rows may be left out", {
+  skip_on_cran()
+  local_form("selectivity_length", "toy_optional", .opal_form_entry(
+    c("toy_value", "toy_weight"), optional = "toy_weight", count = "toy_knot",
+    options = list(toy_knot = c(30, 60, 90)), estimate = "toy_value"))
+  cfg <- small_quiet(form(small_config(), "selectivity_length", "ll", "toy_optional"))
+  m <- cfg
+  m$parameters <- m$parameters[-small_which(m, "toy_weight"), ]
+  expect_reaches_adapter(m, "toy_optional")
+  # Rows that are given are counted.
+  m <- cfg
+  m$parameters <- m$parameters[-small_which(m, "toy_weight")[2], ]
+  expect_match(small_text(opal_setup(m), "setup_parameter_value"),
+               "'toy_weight' (version 'll') has 2 rows", fixed = TRUE)
+})
+
+test_that("the 0.2.0 codes are read from the registry when they are used", {
+  local_form("selectivity_length", "toy_two_slot", toy_two_slot(code = 4L))
+  expect_identical(.opal_option_names(4L, "sel_type_f", "f", warn = FALSE), "toy_two_slot")
+  # No file of the package reads the registry while it loads.
+  root <- spec338_root()
+  skip_if(is.null(root), "no source tree")
+  env <- new.env(parent = baseenv())
+  expect_no_error(sys.source(file.path(root, "R", "opal-legacy.R"), envir = env))
+})
+
+test_that("a catchability form without a 0.2.0 counterpart stops in the adapter", {
+  skip_on_cran()
+  local_form("catchability", "toy_q", .opal_form_entry("catchability", count = 1L, init = 1))
+  cfg <- small_config()
+  cfg$versions$form[cfg$versions$quantity == "catchability"] <- "toy_q"
+  expect_reaches_adapter(
+    cfg, message = "Catchability form 'toy_q' of 'cpue' is not available on this engine.")
+})
+
+test_that("defaults are written for versions with named slots only", {
+  skip_on_cran()
+  local_form("selectivity_length", "toy_knots", toy_knots())
+  cfg <- small_config()
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "selectivity", ]
+  for (f in c("toy_knots", "fixed")) {
+    cfg$versions$form[cfg$versions$quantity == "selectivity_length" &
+                        cfg$versions$version == "ll"] <- f
+    got <- small_quiet(.opal_config_selectivity(cfg))$cfg
+    expect_identical(nrow(small_rows(got)), 0L)
+    expect_identical(nrow(small_rows(got, "ps")), 6L)
+  }
+})
+
+test_that("a reset keeps option rows that have no default, with one message", {
+  skip_on_cran()
+  resets <- function(cfg) {
+    said <- small_capture(form(cfg, "selectivity_length", "ll", "toy_knots"))$conditions
+    vapply(said, function(m) sub("\n$", "", conditionMessage(m)), character(1))
+  }
+  local_form("selectivity_length", "toy_knots", toy_knots())
+  filled <- small_quiet(form(small_config(), "selectivity_length", "ll", "toy_knots"))
+  rows <- small_rows(filled)
+  # The knots have no default: nothing to reset to.
+  local_form("selectivity_length", "toy_knots", toy_knots(knots = numeric()))
+  expect_identical(resets(filled), paste0(
+    "form(): selectivity_length version 'll' already has form \"toy_knots\"; its rows are kept, ",
+    "because 'toy_knot' has no default."))
+  expect_identical(small_rows(small_quiet(form(filled, "selectivity_length", "ll", "toy_knots"))),
+                   rows)
+  # Without knots, form() asks for them.
+  empty <- filled
+  empty$parameters <- empty$parameters[-small_which(empty, "toy_knot"), ]
+  expect_match(small_text(form(empty, "selectivity_length", "ll", "toy_knots"),
+                          "verb_form_values"), "needs 'toy_knot'", fixed = TRUE)
+  # Another option has none: only its rows are kept.
+  entry <- toy_knots()
+  entry$options$toy_gradient <- numeric()
+  local_form("selectivity_length", "toy_knots", entry)
+  more <- filled
+  row <- more$parameters[small_which(more, "toy_knot")[1], ]
+  row$parameter <- "toy_gradient"
+  row$init <- 0.3
+  more$parameters <- rbind(more$parameters, row)
+  more$parameters$init[small_which(more, "toy_value")] <- 2
+  expect_identical(resets(more), paste0(
+    "form(): selectivity_length version 'll' already has form \"toy_knots\"; its rows of ",
+    "'toy_knot' and 'toy_value' are reset to their defaults; 'toy_gradient', without a default, ",
+    "is kept."))
+  got <- small_rows(small_quiet(form(more, "selectivity_length", "ll", "toy_knots")))
+  expect_equal(got$init, c(rows$init, 0.3))
 })

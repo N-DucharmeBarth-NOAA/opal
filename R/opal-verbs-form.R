@@ -312,8 +312,30 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   # A form the version already has resets its form's rows (verb_form_reset),
   # said only when there are rows to reset.
   reset <- announce && identical(form, old_form)
-  if (reset && nrow(old) && quantity %in% c("selectivity_length", "selectivity_age",
-                                            "catchability")) {
+  # The message of a reset that keeps rows without a default.
+  reset_some <- function(derived, kept) .opal_inform("verb_form_reset", sprintf(
+    "%s(): %s version '%s' already has form \"%s\"; %s%s.", verb, quantity, version, form,
+    if (length(derived)) sprintf("its rows of %s are reset to their defaults",
+                                 .opal_enumerate(derived, quote = TRUE)) else
+      "no row has a default to reset",
+    if (length(kept)) sprintf("; %s, without a default, %s kept",
+                              .opal_enumerate(kept, quote = TRUE),
+                              if (length(kept) == 1L) "is" else "are") else ""))
+  # A reset keeps option rows without a default, which are the user's; when the
+  # option that sets the number of values (spline knots) is one, it keeps all.
+  no_default <- names(entry$options)[lengths(entry$options) == 0L]
+  if (reset && nrow(old) && entry$count %in% no_default) {
+    old$origin <- rep("user", nrow(old))
+    if (!(entry$count %in% old$parameter)) needs(entry$count) else
+      .opal_inform("verb_form_reset", sprintf(
+        "%s(): %s version '%s' already has form \"%s\"; its rows are kept, because '%s' has no default.",
+        verb, quantity, version, form, entry$count))
+    return(old)
+  }
+  user <- old[reset & old$parameter %in% no_default, , drop = FALSE]
+  user$origin <- rep("user", nrow(user))
+  if (reset && nrow(old) && !nrow(user) &&
+      quantity %in% c("selectivity_length", "selectivity_age", "catchability")) {
     .opal_inform("verb_form_reset", sprintf(
       "%s(): %s version '%s' already has form \"%s\"; its parameter rows are reset to the form's defaults.",
       verb, quantity, version, form))
@@ -322,6 +344,12 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
     if (!length(entry$parameters)) return(none)
     if (is.null(entry$slots)) {
       rows <- .opal_form_element_rows(cfg, quantity, version, entry, dt)
+      if (nrow(user)) {
+        reset_some(intersect(old$parameter, rows$parameter), unique(user$parameter))
+        out <- rbind(rows, user)
+        row.names(out) <- NULL
+        return(out)
+      }
       if (!is.null(rows)) return(rows)
       needs(if (entry$count %in% names(entry$options)) entry$count else
         sprintf("%s (one per %s; the setting %s is not set)", entry$parameters,
@@ -353,10 +381,20 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
   specific <- unlist(lapply(.opal_form_names(quantity), function(f) .opal_form(quantity, f)$own))
   if (length(specific)) {
     # Every form-specific row is rewritten (a reset when the form is
-    # unchanged); the rows all forms share are kept.
-    keep <- old[!(old$parameter %in% specific), , drop = FALSE]
+    # unchanged); the rows all forms share are kept, and so are the form's own
+    # optional ones, which have no default (the K multipliers).
+    keep <- old[!(old$parameter %in% setdiff(specific, entry$optional)), , drop = FALSE]
     keep$origin <- rep("user", nrow(keep))
-    add <- entry$own
+    add <- setdiff(entry$own, entry$optional)
+    # Dropped rows that going back to a form that uses them would not restore.
+    lost <- intersect(setdiff(old$parameter, entry$parameters),
+                      .opal_form_own_optional(quantity))
+    if (length(lost)) {
+      .opal_inform("verb_form_reset", sprintf(
+        "%s(): %s version '%s' now has form \"%s\", which does not use %s; %s rows are removed.",
+        verb, quantity, version, form, .opal_enumerate(lost, quote = TRUE),
+        if (length(lost) == 1L) "its" else "their"))
+    }
     if (!length(add)) return(keep)
     # Inputs: this version's own rows; growth inputs of a growth-variability
     # version from the growth version that applies with it (the one of the
@@ -437,16 +475,7 @@ form <- function(cfg, quantity, target = NULL, form, basis = NULL) {
         quantity, parameter, x, dt, version = version, estimate = parameter %in% entry$estimate,
         origin = "user"))
     }
-    if (reset && length(c(derived, kept))) {
-      .opal_inform("verb_form_reset", sprintf(
-        "%s(): %s version '%s' already has form \"%s\"; %s%s.", verb, quantity, version, form,
-        if (length(derived)) sprintf("its rows of %s are reset to their defaults",
-                                     .opal_enumerate(derived, quote = TRUE)) else
-          "no row has a default to reset",
-        if (length(kept)) sprintf("; %s, without a default, %s kept",
-                                  .opal_enumerate(kept, quote = TRUE),
-                                  if (length(kept) == 1L) "is" else "are") else ""))
-    }
+    if (reset && length(c(derived, kept))) reset_some(derived, kept)
     if (length(missing)) needs(missing)
     out <- do.call(rbind, rows)
     row.names(out) <- NULL

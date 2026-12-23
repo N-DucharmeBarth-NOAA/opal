@@ -407,7 +407,8 @@ test_that("opal_from_legacy() messages and errors", {
 
 test_that("an invalid growth_model is a classed error that names the valid ones (#297)", {
   src <- setup_legacy_sources()$opakapaka
-  cases <- list("1" = 1, "'unknown'" = "unknown", "NA" = NA, "a factor" = factor("cessation"))
+  cases <- list("1" = 1, "'unknown'" = "unknown", "NA" = NA, "a factor" = factor("cessation"),
+                "character(0)" = character(0), "numeric(0)" = numeric(0))
   for (got in names(cases)) {
     data <- src$data
     data$growth_model <- cases[[got]]

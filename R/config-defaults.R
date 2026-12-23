@@ -235,12 +235,13 @@
 
 # Selectivity starts -------------------------------------------------------------------
 
-# Rows of every selectivity version with a form other than "none" that has
+# Rows of every selectivity version whose form has named slots that has
 # no rows yet, through .opal_selectivity_rows(): origin "data" when started
 # from compositions, else "default".
 .opal_config_selectivity <- function(cfg) {
   v <- cfg$versions
-  sel <- v$quantity %in% c("selectivity_length", "selectivity_age") & v$form != "none"
+  sel <- v$quantity %in% c("selectivity_length", "selectivity_age") &
+    lengths(Map(.opal_form_slots, v$quantity, v$form)) > 0L
   rows <- list()
   from_data <- character()
   pooled <- character()
@@ -354,7 +355,11 @@
   init <- start(list(x = x, mu = mean(x), sd = stats::sd(x), step = step,
                      left = min(shape$left, shape$peak - step), peak = shape$peak,
                      right = max(shape$right, shape$peak + step), slots = slots))
-  init[slots$estimate] <- pmin(pmax(init[slots$estimate], -6.9), 6.9)
+  # Estimated slots start inside their bounds: 0.1 from them, less for a narrow
+  # range (0.2.0's bounds of -7 and 7 give -6.9 to 6.9).
+  margin <- pmin(0.1, (slots$upper - slots$lower) / 20)
+  inside <- pmin(pmax(init, slots$lower + margin), slots$upper - margin)
+  init[slots$estimate] <- inside[slots$estimate]
   list(init = init, source = source)
 }
 
