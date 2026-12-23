@@ -28,9 +28,9 @@ saved, the checkpoints are used as before.
   for more). One refit left `B0` within 0.06% of the settled value on three
   models. Both need a converged fit (`newton_steps` helps), and refuse fits the
   formula does not apply to: random effects, a recruitment lambda other than 1,
-  a prior on the deviations, or a deviation shared by several steps or initial
-  ages. A penalised fit underestimates `sigma_R` when it is estimated, so fix
-  it where you can.
+  a prior with weight on the deviations, or a deviation shared by several steps
+  or initial ages. A penalised fit underestimates `sigma_R` when it is
+  estimated, so fix it where you can.
 
 ## New warnings and messages
 

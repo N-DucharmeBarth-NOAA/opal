@@ -40,7 +40,7 @@ be within \code{\link[=opal_check]{opal_check()}}'s tolerance.
 The formula takes the prior of the deviations to be \code{N(0, sigma_R^2)}. A fit
 with \code{data$lambdas$rec} (with estimated \code{rdev_y}) or \code{data$lambdas$init_rec}
 (with estimated \code{init_rdev_a}) other than 1, or with a prior on such a block
-in \code{data$priors}, is refused.
+in \code{data$priors}, is refused. A prior with a lambda of 0 does not count.
 
 It also takes each step, and each initial age, to have a deviation of its
 own. A fit in which the map gives several of them one shared deviation is
