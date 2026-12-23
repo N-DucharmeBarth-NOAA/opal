@@ -465,7 +465,7 @@
   count <- "use the number of fish measured as the sample size"
   if (direct) {
     measured <- sprintf(
-      "%s, with %s_var_adjust = 1%s, and estimate log_%s_tau only for fitted fisheries with samples (NA in the map for the others)",
+      "%s, with %s_var_adjust 1 for these fisheries%s, and estimate log_%s_tau only for fitted fisheries with samples (NA in the map for the others)",
       count, prefix, if (any(capped)) paste0(" and no ", prefix, "_cap") else "", prefix)
     multinomial <- sprintf("%s_switch = \"multinomial\"", prefix)
   } else {

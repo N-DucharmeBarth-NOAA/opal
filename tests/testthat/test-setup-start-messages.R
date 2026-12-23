@@ -568,7 +568,7 @@ test_that("a direct prep_lf_data() call gives the rounding message by fishery nu
     "Affected (median sample size; samples that lose more than 5% of their fish, their median loss): ",
     "fishery 2 (5; 100%, 6%), fishery 3 (0.3; 1 of 1 samples left out)."),
     fixed = TRUE)
-  expect_match(said, "with lf_var_adjust = 1", fixed = TRUE)
+  expect_match(said, "with lf_var_adjust 1 for these fisheries", fixed = TRUE)
   expect_match(said, "* or use the multinomial: lf_switch = \"multinomial\"", fixed = TRUE)
   # Exactly 5% is silent; the sample size is the one after lf_var_adjust.
   expect_length(dm_direct(list(c(4.75, 0.25))), 0L)
@@ -588,7 +588,7 @@ test_that("the cap is named and removed where one is set", {
   expect_no_match(dm_messages(opal_setup(small)), "n_cap", fixed = TRUE)
   expect_no_match(dm_direct(list(lose6)), "lf_cap", fixed = TRUE)
   expect_match(dm_direct(list(lose6), lf_cap = 100),
-               "with lf_var_adjust = 1 and no lf_cap, and estimate log_lf_tau only", fixed = TRUE)
+               "with lf_var_adjust 1 for these fisheries and no lf_cap, and estimate log_lf_tau only", fixed = TRUE)
 })
 
 test_that("bins that hold only addtocomp do not count as lost", {
@@ -615,8 +615,8 @@ test_that("a direct prep_wf_data() call gives the weight component's rounding me
   expect_match(said, "WF Dirichlet-multinomial rounding", fixed = TRUE)
   expect_match(said, "fishery 1 (5; 100%, 6%)",
                fixed = TRUE)
-  expect_match(said, "with wf_var_adjust = 1", fixed = TRUE)
-  expect_match(said, paste0("with wf_var_adjust = 1, and estimate log_wf_tau only for fitted fisheries with samples ",
+  expect_match(said, "with wf_var_adjust 1 for these fisheries", fixed = TRUE)
+  expect_match(said, paste0("with wf_var_adjust 1 for these fisheries, and estimate log_wf_tau only for fitted fisheries with samples ",
                             "(NA in the map for the others)\n",
                             "* combine weight bins of the composition data\n* or use the multinomial: ",
                             "wf_switch = \"multinomial\""), fixed = TRUE)
