@@ -215,6 +215,7 @@ biomass in their product, rates per step, ages in steps.
 | `index_records` | index row used |
 | `accumulators` | expected composition that the walk collects |
 | `composition_records` | composition sample used |
+| `schemes` | way to compare a sample with the model: `type`, `edges` (the bins kept), `tails`, and `rebin`, the matrix from the model's length bins to them, tails and pooling included |
 | `partitions`, `partition_sets` | partition, sorted by name; and the row numbers of the partitions of each group, a list by name: `"all"`, the other groups sorted by name, then the sets that only `biology` needs (section 3.3) |
 | `length_bins` | length bin: `lower`, `upper`, `mid`; NULL without a length grid |
 | `versions`, `version_index` | version of a quantity that a target uses, with the `"none"` versions of selectivity; and the version of each target, step and partition (section 3.3) |
@@ -433,8 +434,8 @@ needs it. 0.2.x needs a grid in every model; its checks for that, in
 `index_records`: `event`, `index`, `row` (of `data$indices`), `obs` (position
 in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`, `catchability`
 (versions), `in_weight`, `creep_step` (the row's position in its series, from
-0, in order of time and not of the table). Creep, hyperstability and extra SD
-are looked up by `index`.
+0, in order of time and not of the table), and the positions of the index's
+`creep`, `hyperstability` and `extra_sd` in their parameter vectors.
 
 `accumulators`:
 
@@ -447,10 +448,12 @@ are looked up by `index`.
 
 `composition_records`: `record`, `accumulator`, `component`, `n` (effective
 sample size), `scheme` (rebinning to the sample's bins), `obs_start` and
-`obs_end` (positions in `comp_obs`), the positions of the cells above 0 (R31),
-`log_norm` (R30), `distribution`, `dispersion` (position of theta), `biology`
-(the version whose key converts age to length), `lambda`, and the sample's key
-in `data$compositions`.
+`obs_end` (positions in `comp_obs`), `cells` (the bins above 0, R31, counted
+within the sample; all bins for the Dirichlet), `log_norm` (R30; NA for the
+Dirichlet), `distribution`, `constant` and `constant_form` (R32: added to
+`"proportions"` or `"numbers"`), `dispersion` (position of theta, or NA),
+`biology` (the version whose key converts age to length), `lambda`, and the
+sample's key in `data$compositions`.
 
 **R17.** *(proposed, #296)* One record per sample and one per index row, each
 with its row in the data. Every likelihood term, residual and simulated value
