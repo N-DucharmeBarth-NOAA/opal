@@ -289,26 +289,29 @@ the job summaries report results even when a regression fails. Re-running a
 workflow deletes the previous attempt's artifacts (its job summary remains), so
 download them before re-running.
 
-For the R-side cases, which run R code only, the memory that `timing-ab` gates
-is `peak_heap_bytes`: the R heap reached during the measured runs above what was
-in use before them (the "max used" cells of `gc()` after them, less the cells in
-use at `gc(reset = TRUE)` just before, times their size; the maxima of the two
-kinds of cell are added). A rise below 5 MiB passes. Their `peak_rss_bytes` is
-reported, with a warning above `tolerance`, and not gated: it has two levels for
-the same code (`io_yft_setup`: about 160 and 220 MB). The heap also depends on
-where R's collections fall, but varies less. It can still jump between two
-levels for the same code (`io_yft_data`: about 130 and 200 MiB), so read a
-failure of one of these cases against its rounds (`rounds.csv`). On pull requests
-only `io_yft_setup` and `opaka_setup` of these cases run in the A/B. The A/B does not
-cover their memory outside the measured runs (building inputs, warm-up), and
-native memory in them is checked only by the `memory` job's RSS against the
+For the R-side cases, which run R code only, `timing-ab` fails on memory only
+when **both** `peak_rss_bytes` and `peak_heap_bytes` rise beyond `tolerance` and
+by 5 MiB or more. `peak_heap_bytes` is the R heap reached during the measured
+runs above what was in use before them (the "max used" cells of `gc()` after
+them, less the cells in use at `gc(reset = TRUE)` just before, times their size;
+the maxima of the two kinds of cell are added). Each measure alone moves with
+the timing of R's collections for unchanged code; an increase held by
+`opal_setup()` raised both in every build tried, while PR 383 raised only the
+RSS. When only one rises, both are reported and a warning names it. Both can
+still jump together (`io_yft_data` has two levels of both), so read a failure
+against its rounds (`rounds.csv`). `performance-accepted` waives a failure as
+for any memory metric. On pull requests only `io_yft_setup` and `opaka_setup`
+of these cases run in the A/B. The A/B does not cover their memory outside the
+measured runs (building inputs, warm-up), and native memory in them that does
+not move the R heap is checked only by the `memory` job's RSS against the
 committed baseline. The other cases build tapes or fit, where native memory
-shows only in RSS, and keep the RSS gate.
+shows only in RSS, and are gated on RSS alone.
 
 The default regression tolerance is `0.10` (10%). The exception is peak RSS
 against the committed baseline in the `memory` job, which fails above +20%, or
 above `tolerance` if that is larger (Known limitations, below); same-runner A/B
-peak RSS uses `tolerance` (not gated for the R-side cases, above). Manual
+peak RSS uses `tolerance` (for the R-side cases, only together with the R heap,
+above). Manual
 dispatch accepts a
 `tolerance` fraction and an `update_baseline` boolean. Set `update_baseline` to generate candidate
 baselines, or set `OPAL_BENCHMARK_UPDATE=true` locally. Download the artifacts,
@@ -478,7 +481,8 @@ branch on R 4.6.2.
   both 5 MiB and 20%: a creep check, not a 10% gate. The six smoke cases
   (`opaka_fn`, `opaka_gr`, `io_yft_fn`, `io_yft_gr`, `io_yft_setup`,
   `opaka_setup`) are still gated at 10% by the same-runner A/B (median of
-  five rounds; for the two setup cases on the R heap, not on RSS). Other cases
+  five rounds; the two setup cases' memory only on RSS and R heap together).
+  Other cases
   (BET, tape
   construction, reports, `sdreport`, trajectories) can rise 10–20% unnoticed,
   and a baseline refresh resets the reference. Structural size, and allocation

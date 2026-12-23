@@ -118,9 +118,8 @@ benchmark_ab_main <- function() {
       x <- values[values$metric == metric, ]
       base <- x$value[x$version == "base"]
       head <- x$value[x$version == "head"]
-      # peak_rss_bytes of an R-only case is reported, not gated
-      # (benchmark_ab_enforced()). The setup split is reported, never gated, and
-      # is NA on a BASE without the internal adapter. R-side cases skip the
+      # The setup split is reported, never gated, and is NA on a BASE without
+      # the internal adapter. R-side cases skip the
       # allocation probe here (the memory job measures it), so their allocation
       # is NA.
       if (benchmark_ab_skips_metric(case, metric, base, head)) {
@@ -152,11 +151,23 @@ benchmark_ab_main <- function() {
         row$lower <- NA_real_
         row$upper <- NA_real_
       }
-      row$enforced <- benchmark_ab_enforced(case, metric)
-      if (!row$pass && !row$enforced) {
-        warning(case, ": ", metric, " rose beyond tolerance (reported, not gated)")
-      }
+      row$enforced <- !metric %in% benchmark_split_metrics()
       results[[length(results) + 1L]] <- row
+    }
+    # An R-only case's memory gates on peak RSS and peak heap together.
+    if (benchmark_is_r_side(case)) {
+      memory <- c("peak_rss_bytes", "peak_heap_bytes")
+      medians <- function(version) {
+        vapply(stats::setNames(memory, memory), function(metric) {
+          stats::median(values$value[values$version == version & values$metric == metric])
+        }, numeric(1))
+      }
+      rule <- benchmark_memory_rule(medians("base"), medians("head"), tolerance)
+      results <- lapply(results, function(row) {
+        if (row$case[1L] == case) row$enforced[row$metric %in% memory] <- rule$enforced
+        row
+      })
+      if (length(rule$warning)) warning(case, ": ", rule$warning)
     }
   }
   results <- do.call(rbind, results)

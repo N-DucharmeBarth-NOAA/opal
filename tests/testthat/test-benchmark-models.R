@@ -810,7 +810,7 @@ test_that("the R heap is counted in cells above those in use", {
   expect_false(passes(25.1))
 })
 
-test_that("the A/B script does not gate an R-only case's RSS", {
+test_that("the A/B script fails an R-only case on memory only when both measures rise", {
   skip_if_not_installed("callr")
   root <- benchmark_root()
   runner <- file.path(root, "dev", "run-benchmark-ab.R")
@@ -832,7 +832,7 @@ test_that("the A/B script does not gate an R-only case's RSS", {
     "  head <- basename(library) == 'head'",
     "  x <- data.frame(case = cases,",
     "    metric = c('median_seconds', 'peak_rss_bytes', 'peak_heap_bytes'),",
-    "    value = c(1, if (head) 200 else 100,",
+    "    value = c(1, if (head) as.numeric(Sys.getenv('FAKE_HEAD_RSS')) else 100,",
     "              if (head) as.numeric(Sys.getenv('FAKE_HEAD_HEAP')) else 100) *",
     "      c(1, 1024^2, 1024^2),",
     "    units = c('seconds', 'bytes', 'bytes'))",
@@ -840,7 +840,7 @@ test_that("the A/B script does not gate an R-only case's RSS", {
     "    timestamp_utc = 'unit test', git_sha = 'harness'))",
     "  x",
     "}"), file.path(fake, "tests", "testthat", "helper-benchmark.R"))
-  ab <- function(head_heap) {
+  ab <- function(head_rss, head_heap, accepted = "false") {
     callr::r(function(runner) {
       warnings <- character()
       results <- withCallingHandlers({
@@ -857,30 +857,59 @@ test_that("the A/B script does not gate an R-only case's RSS", {
       OPAL_BENCHMARK_HEAD_LIBRARY = file.path(fake, "head"),
       OPAL_BENCHMARK_OUT = file.path(fake, "out"), OPAL_BENCHMARK_ROUNDS = "5",
       OPAL_BENCHMARK_TIMING_PROFILE = "full", OPAL_BENCHMARK_TOL = "0.10",
-      OPAL_BENCHMARK_ACCEPTED = "false", FAKE_HEAD_HEAP = head_heap))
+      OPAL_BENCHMARK_ACCEPTED = accepted, FAKE_HEAD_RSS = head_rss, FAKE_HEAD_HEAP = head_heap))
   }
-  out <- ab("100")
-  rss <- out$results[out$results$metric == "peak_rss_bytes", ]
-  expect_false(rss$pass)
-  expect_false(rss$enforced)
-  expect_match(out$warnings, "peak_rss_bytes rose beyond tolerance", all = FALSE)
-  expect_error(ab("130"), "peak_heap_bytes")
+  memory <- function(out) {
+    out$results[out$results$metric %in% c("peak_rss_bytes", "peak_heap_bytes"), ]
+  }
+  out <- ab("100", "100")
+  expect_true(all(memory(out)$pass & memory(out)$enforced))
+  expect_false(any(grepl("reported, not gated", out$warnings)))
+  # One measure over: both rows are reported, not gated, and the warning names it.
+  for (over in c("peak_rss_bytes", "peak_heap_bytes")) {
+    out <- if (over == "peak_rss_bytes") ab("200", "100") else ab("100", "130")
+    rows <- memory(out)
+    expect_identical(rows$pass, rows$metric != over)
+    expect_false(any(rows$enforced))
+    expect_match(out$warnings, paste0("opaka_setup: ", over, " rose"), all = FALSE)
+  }
+  expect_error(ab("200", "130"), "peak_rss_bytes.*peak_heap_bytes")
+  # The maintainer's label still waives it.
+  expect_match(ab("200", "130", accepted = "true")$warnings,
+               "Maintainer accepted performance regression", all = FALSE)
 })
 
-test_that("the A/B gates an R-only case's R heap, not its RSS", {
-  for (case in benchmark_r_side_cases()) {
-    expect_false(benchmark_ab_enforced(case, "peak_rss_bytes"), info = case)
-    expect_true(benchmark_ab_enforced(case, "peak_heap_bytes"), info = case)
-    expect_true(benchmark_ab_enforced(case, "median_seconds"), info = case)
+test_that("an R-only case fails on memory only when RSS and heap both rise", {
+  mib <- function(rss, heap) c(peak_rss_bytes = rss, peak_heap_bytes = heap) * 1024^2
+  rule <- function(head, base = mib(100, 100)) benchmark_memory_rule(base, head, 0.10)
+  over <- function(x) unname(x$over)
+  # The four combinations: only "both" leaves two failing rows that gate.
+  neither <- rule(mib(109, 109))
+  expect_identical(over(neither), c(FALSE, FALSE))
+  expect_true(neither$enforced)
+  expect_null(neither$warning)
+  both <- rule(mib(120, 130))
+  expect_identical(over(both), c(TRUE, TRUE))
+  expect_true(both$enforced)
+  expect_null(both$warning)
+  rss <- rule(mib(120, 100))
+  expect_identical(over(rss), c(TRUE, FALSE))
+  expect_false(rss$enforced)
+  expect_match(rss$warning,
+               "peak_rss_bytes rose \\+20.0% \\(20.0 MiB.*peak_heap_bytes did not")
+  heap <- rule(mib(100, 130))
+  expect_identical(over(heap), c(FALSE, TRUE))
+  expect_false(heap$enforced)
+  expect_match(heap$warning, "peak_heap_bytes rose \\+30.0%.*peak_rss_bytes did not")
+  # Each measure needs 5 MiB as well as the tolerance.
+  expect_identical(over(rule(mib(24.9, 25.1), mib(20, 20))), c(FALSE, TRUE))
+  expect_identical(over(rule(mib(25.1, 24.9), mib(20, 20))), c(TRUE, FALSE))
+  # A missing value on either side stops instead of passing.
+  for (bad in list(mib(NA, 100), mib(100, NA), mib(100, 100)[1L], mib(100, 100)[2L],
+                   mib(100, 100)[0L])) {
+    expect_error(rule(bad), "needs peak_rss_bytes and peak_heap_bytes")
+    expect_error(rule(mib(100, 100), base = bad), "needs peak_rss_bytes and peak_heap_bytes")
   }
-  # Tapes and fits keep the RSS gate, and the setup split is never gated.
-  for (case in setdiff(benchmark_case_names(), benchmark_r_side_cases())) {
-    expect_true(benchmark_ab_enforced(case, "peak_rss_bytes"), info = case)
-  }
-  expect_false(benchmark_ab_enforced("opaka_setup", "adapter_seconds"))
-  expect_identical(benchmark_ab_enforced("opaka_setup",
-                                         c("peak_rss_bytes", "peak_heap_bytes")),
-                   c(FALSE, TRUE))
 })
 
 test_that("A/B rounds: io_yft_setup alone gets more", {

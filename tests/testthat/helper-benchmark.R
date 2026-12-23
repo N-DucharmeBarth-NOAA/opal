@@ -35,14 +35,31 @@ benchmark_operation_pattern <- function() {
 
 benchmark_is_r_side <- function(case) case %in% benchmark_r_side_cases()
 
-# Peak RSS of a case that runs R code only has two levels for the same code, so
-# the same-runner A/B reports it and gates `peak_heap_bytes` instead: the R heap
-# the measured runs reach above what was in use before them. That also depends on
-# where R's collections fall, but varies less. A case that builds a tape or fits
-# keeps the RSS gate: native memory shows only there.
-benchmark_ab_enforced <- function(case, metric) {
-  !metric %in% benchmark_split_metrics() &
-    !(metric == "peak_rss_bytes" & benchmark_is_r_side(case))
+# The memory rule of the same-runner A/B for a case that runs R code only: it
+# fails only when both its peak RSS and `peak_heap_bytes` (the R heap the
+# measured runs reach above what was in use before them) rise beyond `tolerance`
+# and by 5 MiB or more. Each measure alone moves with the timing of R's
+# collections for unchanged code; an increase held by opal_setup() raised both in
+# every build tried, while PR 383 raised only the RSS. A case that builds a tape
+# or fits is gated on RSS alone: native memory shows only there.
+# `base` and `head` are the two measures in bytes, named by metric. Returns which
+# measures are over, whether the memory rows gate (`enforced`: not when only one
+# is over) and, when only one is over, the warning to give.
+benchmark_memory_rule <- function(base, head, tolerance = benchmark_tolerance()) {
+  metrics <- c("peak_rss_bytes", "peak_heap_bytes")
+  base <- unname(base[metrics])
+  head <- unname(head[metrics])
+  if (!all(is.finite(c(base, head)))) {
+    stop("An R-only case needs peak_rss_bytes and peak_heap_bytes of both BASE and HEAD")
+  }
+  over <- stats::setNames(head - base >= 5 * 1024^2 & head > base * (1 + tolerance),
+                          metrics)
+  note <- if (sum(over) == 1L) {
+    sprintf("%s rose %+.1f%% (%.1f MiB; limit +%.0f%%) and %s did not: reported, not gated",
+            metrics[over], 100 * (head[over] / base[over] - 1),
+            (head[over] - base[over]) / 1024^2, 100 * tolerance, metrics[!over])
+  }
+  list(over = over, enforced = sum(over) != 1L, warning = note)
 }
 
 # Reported with the total setup time, never gated: the adapter is the
@@ -853,9 +870,9 @@ benchmark_tolerance <- function() {
 # they depend on the hosted CPU model when compared to a committed baseline.
 # Peak RSS of the same tree varies by about +/-10% between hosted runners
 # (#177), so against a committed baseline it is a creep check at
-# `rss_tolerance` (or `tolerance` if larger); same-runner A/B uses `tolerance`,
-# except for the R-only cases, whose RSS it does not gate (benchmark_ab_enforced()).
-# Both peak measures pass a rise below 5 MiB.
+# `rss_tolerance` (or `tolerance` if larger); same-runner A/B uses `tolerance`
+# (for the R-only cases, with benchmark_memory_rule()). Both peak measures pass a
+# rise below 5 MiB.
 compare_to_baseline <- function(observed, baseline, tolerance = benchmark_tolerance(),
                                 same_runner = FALSE, rss_tolerance = 0.20) {
   if (is.list(baseline) && !is.data.frame(baseline)) baseline <- baseline$results
@@ -947,7 +964,7 @@ benchmark_metadata <- function() {
                               # Set by setup-opal-env on a runner with a faulty BLAS (#274).
                               "OPENBLAS_CORETYPE")),
        cpu = if (file.exists("/proc/cpuinfo")) unique(grep("^model name", readLines("/proc/cpuinfo"), value = TRUE)) else NA_character_,
-       peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor; limit +20% (or tolerance if larger) against the committed baseline, tolerance same-runner (reported, not gated, for the R-only cases)",
+       peak_rss_method = "Linux VmHWM minus a fresh idle process loading opal and bench; 5 MiB comparison floor; limit +20% (or tolerance if larger) against the committed baseline, tolerance same-runner (R-only cases: gated only together with peak_heap_bytes)",
        peak_heap_method = paste("R-only cases in timing-ab: gc() 'max used' cells after the measured",
                                 "runs less the cells in use at gc(reset = TRUE) just before them,",
                                 "times their size; 5 MiB comparison floor"),
@@ -1114,10 +1131,10 @@ write_benchmark_results <- function(results, out) {
   if ("peak_heap_bytes" %in% results$metric) {
     summary <- c(summary, "", "## Peak memory of the R-only cases", "",
                  paste("`peak_heap_bytes` is the R heap reached during the measured runs above",
-                       "what was in use before them. It is gated, and these cases'",
-                       "`peak_rss_bytes` is reported, not gated (column `enforced`): the heap",
-                       "also depends on when R collects garbage, but varies less. Memory used",
-                       "outside the measured runs (building inputs, warm-up) is not covered."))
+                       "what was in use before them. In the same-runner A/B these cases fail on",
+                       "memory only when both it and `peak_rss_bytes` rise beyond the tolerance,",
+                       "since each alone moves with when R collects garbage. When only one does,",
+                       "both rows are reported, not gated (column `enforced`), with a warning."))
   }
   writeLines(summary, file.path(out, "summary.md"))
   invisible(results)
