@@ -769,7 +769,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' built. A list that lacks an edge vector and does not define the grid is an
 #' error of class `opal_data_length_grid`. As before, a vector that is not in
 #' the data list but is a variable in your workspace is taken from there; the
-#' functions above, and [opal_attach_fit()] for an object that is not built,
+#' functions above, [opal_attach_fit()] for an object that is not built, and
+#' [opal_from_fit()], `opal_read()` and `opal_save()` for a legacy `opal_fit`,
 #' now warn about it (class `opal_data_length_grid_workspace`).
 #' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow

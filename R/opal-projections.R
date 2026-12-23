@@ -1,7 +1,10 @@
 # Resolve posterior selection once, before entering legacy projection code.
 .opal_projection_input <- function(data, object = NULL, mcmc = NULL,
                                     uncertainty = NULL, dynamics = TRUE) {
-  if (inherits(data, "opal_fit")) data <- opal_from_fit(data)
+  if (inherits(data, "opal_fit")) {
+    # opal_build() below warns.
+    data <- .opal_from_fit(data, "portable", read = FALSE, warn = FALSE)
+  }
   if (!inherits(data, "opal_obj")) {
     if (!is.null(uncertainty)) stop("Use uncertainty with an opal_obj.", call. = FALSE)
     return(c(.opal_model_input(data, object), list(mcmc = mcmc)))

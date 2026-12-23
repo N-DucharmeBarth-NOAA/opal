@@ -1,5 +1,7 @@
 .opal_model_input <- function(data, object = NULL) {
-  if (inherits(data, "opal_fit")) data <- opal_from_fit(data)
+  if (inherits(data, "opal_fit")) {
+    data <- .opal_from_fit(data, "portable", read = FALSE, warn = FALSE)
+  }
   if (inherits(data, "opal_obj")) {
     if (!is.null(object)) stop("Do not supply a separate objective with an opal_obj.", call. = FALSE)
     data <- .opal_build(data, warn = FALSE)

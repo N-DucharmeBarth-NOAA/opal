@@ -366,3 +366,29 @@ test_that("an object's own data given again keep a fit stored without len_mid", 
   expect_identical(updated$data, read$data)
   expect_identical(updated$fit, x$fit)
 })
+
+test_that("converting a legacy fit gives the workspace warning once, a plot of it does not", {
+  skip_if(any(vapply(grid_names, exists, logical(1), envir = globalenv())))
+  small <- small_opal_object(FALSE)
+  withr::defer(rm(list = grid_names, envir = globalenv()))
+  for (name in grid_names) assign(name, small$data[[name]], envir = globalenv())
+  fitted <- suppressWarnings(opal_fit(opal_obj(without_grid(small$data), small$parameters, small$map),
+                                      check = FALSE))
+  legacy <- opal_fit(fitted$data, opal_rtmb(fitted, fresh = TRUE), fitted$fit$opt,
+                     bounds = fitted$bounds)
+  old <- withr::local_tempfile(fileext = ".rds")
+  save_opal_fit(legacy, old)
+  new <- withr::local_tempfile(fileext = ".rds")
+  for (call in list(function() opal_from_fit(legacy), function() opal_read(old),
+                    function() opal_read(old, rebuild = TRUE), function() opal_save(legacy, new),
+                    function() opal_read(new, rebuild = TRUE))) {
+    expect_length(workspace_warnings(call())$warned, 1L)
+  }
+  expect_length(workspace_warnings(opal_read(new))$warned, 0L)
+  expect_length(workspace_warnings(plot_catch(legacy))$warned, 0L)
+  expect_length(workspace_warnings(.opal_projection_input(legacy, uncertainty = "mvn"))$warned, 1L)
+  # With the grid in the list there is nothing to say.
+  data <- small$data
+  complete <- opal_fit(data, opal_rtmb(fitted, fresh = TRUE), fitted$fit$opt, bounds = fitted$bounds)
+  expect_length(workspace_warnings(opal_from_fit(complete))$warned, 0L)
+})

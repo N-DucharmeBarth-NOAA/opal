@@ -47,7 +47,9 @@ objective verification. No read operation optimises or samples.
 Assign the return value of \code{opal_read()} to resume work in another session.
 Use \code{rebuild = TRUE} to verify runtime reconstruction immediately; it then
 warns about observed catch that is NA, NaN or infinite, as \code{\link[=opal_build]{opal_build()}}
-does. A legacy \code{opal_fit} with such catch cannot be read or converted (an
+does. The model of a legacy \code{opal_fit} is always rebuilt, also by
+\code{\link[=opal_from_fit]{opal_from_fit()}} and \code{opal_save()}, with \code{\link[=opal_build]{opal_build()}}'s warning about a
+length grid read from your workspace. A legacy \code{opal_fit} with such catch cannot be read or converted (an
 error of class \code{opal_data_catch_invalid}): its estimates belong to the
 invalid catch. The error says how to correct the cells and fit again. Existing
 files are protected by default; set \code{overwrite = TRUE} deliberately when

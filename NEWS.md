@@ -54,8 +54,9 @@ They change no value. Those about a model are given once per call, also by
   no catch.
 - If length vectors (`len_lower`, `len_upper`, `len_mid`) are missing from the
   data list but are variables in your workspace, the model reads them there, as
-  before. The functions that build a model now warn about it. With your own
-  optimiser, `opal_attach_fit()` gives the warning (#357).
+  before. The functions that build a model now warn about it, as do those that
+  read, convert or save a legacy `opal_fit`. With your own optimiser,
+  `opal_attach_fit()` gives the warning (#357).
 - `opal_fit_object()`, `opal_fit_report()` and the other functions for fits of
   `opal_fit(data, obj, opt)` warn once when the map fixes some random
   deviations and the model rebuilt from the stored data does not agree with

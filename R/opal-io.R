@@ -21,8 +21,10 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 }
 
 # `read`: the fit was just read from a file by opal_read() (the recovery
-# advice names the file), else it is in memory (#338).
-.opal_from_fit <- function(x, integrity, read) {
+# advice names the file), else it is in memory (#338). `warn = FALSE`: no
+# warning about a length grid read from the workspace (#357), for the plots and
+# for a caller that warns itself.
+.opal_from_fit <- function(x, integrity, read, warn = TRUE) {
   # An unsupported makeadfun_args is explained before conversion fails
   # without the advice: for a fit given to opal_from_fit() and opal_save()
   # as for one read from a file (#328, #338).
@@ -67,6 +69,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   # The runtime was rebuilt and verified against the fit: opal_build() of the
   # converted object need not rebuild it (#270).
   .opal_cache_record_checked(.opal_obj_runtime_id(out))
+  if (warn) .opal_warn_length_grid_workspace(out$data)
   out
 }
 
@@ -93,7 +96,9 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' Assign the return value of `opal_read()` to resume work in another session.
 #' Use `rebuild = TRUE` to verify runtime reconstruction immediately; it then
 #' warns about observed catch that is NA, NaN or infinite, as [opal_build()]
-#' does. A legacy `opal_fit` with such catch cannot be read or converted (an
+#' does. The model of a legacy `opal_fit` is always rebuilt, also by
+#' [opal_from_fit()] and `opal_save()`, with [opal_build()]'s warning about a
+#' length grid read from your workspace. A legacy `opal_fit` with such catch cannot be read or converted (an
 #' error of class `opal_data_catch_invalid`): its estimates belong to the
 #' invalid catch. The error says how to correct the cells and fit again. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
