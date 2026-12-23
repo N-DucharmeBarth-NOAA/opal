@@ -751,3 +751,26 @@ test_that("the bounds warning gives a named bound in table units, then the engin
   expect_identical(.opal_table_bounds(held$fit, table),
                    c(paste(format(exp(9), digits = 6), "t"), NA_character_))
 })
+
+test_that("a form with fewer slots than par_sel has columns keeps every name", {
+  skip_on_cran()
+  held <- held_q()
+  x <- held$fit
+  six <- nm_quiet(opal_estimates(x))
+  # The logistic form registered with only the two slots it uses.
+  forms <- .opal_forms
+  slots <- forms$selectivity_length$forms$logistic$slots
+  forms$selectivity_length$forms$logistic$slots <- slots[1:2, ]
+  testthat::local_mocked_bindings(.opal_forms = forms, .package = "opal")
+  two <- nm_quiet(opal_estimates(x))
+  expect_identical(two, six)
+  expect_true(all(c("l50", "l95_minus_l50") %in% two$slot))
+  expect_true(all(c("B0", "CPUE north:catchability") %in% two$label))
+  expect_identical(.opal_sel_labels(x)[["log_cpue_q[1]"]], "CPUE north:catchability")
+  expect_no_error(utils::capture.output(nm_quiet(summary(x))))
+  if (requireNamespace("posterior", quietly = TRUE)) {
+    expect_warning(suppressMessages(opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE)),
+                   "CPUE north:catchability (log_cpue_q[1]) at its upper bound", fixed = TRUE,
+                   class = "opal_posterior_at_bounds")
+  }
+})

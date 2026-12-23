@@ -182,7 +182,8 @@
     for (i in seq_len(n)) {
       tab <- .opal_form_slots(out$quantity[i], sel$sel_form[f[i]])
       grid <- sel$sel_grids[[out$quantity[i]]]
-      if (is.null(tab) || is.null(grid)) {
+      # A form may have fewer slots than the engine's `par_sel` has columns.
+      if (is.null(tab) || is.null(grid) || j[i] > nrow(tab)) {
         out[i, ] <- .opal_engine_elements(1L)
         next
       }
