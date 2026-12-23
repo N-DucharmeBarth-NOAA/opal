@@ -840,6 +840,20 @@ test_that("a cap is removed only where it holds a size below the fish measured",
   out <- expect_way_out(cfg)
   expect_length(out$calls, 4L)
   expect_match(out$said, "(run all, in order: one alone does not help)", fixed = TRUE)
+  # The cap applies before var_adjust: 5 fish, var_adjust 0.9, a cap of 5.5.
+  cfg <- dm_cfg(list(list(lose6)))
+  cfg <- suppressMessages(weights(cfg, "length_composition", var_adjust = 0.9, n_cap = 5.5))
+  expect_no_match(dm_messages(opal_setup(cfg)), "n_cap", fixed = TRUE)
+  # The cap of a fleet that is not fitted is not the one in use, in any order.
+  for (on in c("f1", "f2")) {
+    off <- setdiff(c("f1", "f2"), on)
+    cfg <- scaled_cfg(var_adjust = 1)
+    cfg <- suppressMessages(weights(cfg, "length_composition", off, use = FALSE, n_cap = 50000))
+    cfg <- suppressMessages(weights(cfg, "length_composition", on, n_cap = 5))
+    said <- dm_messages(opal_setup(cfg))
+    expect_match(said, paste0(on, " (5; 100%, 6%)"), fixed = TRUE, info = on)
+    expect_match(said, "n_cap = NA)", fixed = TRUE, info = on)
+  }
 })
 
 # The Opakapaka fish measured, a sample per row, and an import whose length
@@ -860,6 +874,14 @@ dm_measured <- function(divide = 1, cap = NULL) {
                  lf_switch = "dirichlet_multinomial", lf_cap = cap, lf_addtocomp = 1e-10)))
   list(cfg = dm_import(src), fish = fish)
 }
+
+test_that("an import with a cap in its table is told to remove it", {
+  # 100 fish scaled to 5 before the import: a cap of 50 holds nothing until the
+  # counts are corrected.
+  cfg <- dm_measured(divide = 50)$cfg
+  cfg <- suppressMessages(weights(cfg, "length_composition", n_cap = 50))
+  expect_match(printed_calls(dm_messages(opal_setup(cfg)))[1], "n_cap = NA)", fixed = TRUE)
+})
 
 test_that("sizes scaled or capped before an import are corrected in the table, as the message says", {
   for (case in list(dm_measured(divide = 50), dm_measured(cap = 5))) {

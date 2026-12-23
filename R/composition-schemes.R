@@ -476,14 +476,17 @@
     comp <- paste0(type, "_composition")
     # One cap per component on this engine. It is removed where it holds a size
     # of a fleet named below the fish measured (now, or once var_adjust is 1).
+    # An import's fish measured may be more than its tables hold: any cap goes.
     binds <- FALSE
     cap <- fleets$table_cap[1]
     if (!is.na(cap)) {
       field <- function(f) data[[paste0(prefix, "_", f)]]
       of <- rep(as.integer(field("fishery_f")), field("n_f"))
       n <- unlist(field("n_fi") %||% split(field("n"), field("fishery")), use.names = FALSE)
-      size <- pmax(n, n * field("var_adjust")[of], na.rm = TRUE)
-      binds <- any(size[of %in% named] >= cap - 1e-8)
+      # The cap applies before var_adjust.
+      size <- n * field("var_adjust")[of]
+      binds <- fleets$import[1] ||
+        any(size[of %in% named] >= cap - 1e-8, na.rm = TRUE)
     }
     sizes <- adjusted || !all(fleets$theta_row[named])
     theta <- named[!fleets$estimated[named]]

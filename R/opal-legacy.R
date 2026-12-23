@@ -1810,8 +1810,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     theta <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta"), ,
                             drop = FALSE]
     row <- match(ctx$fleets, theta$target)
+    # The cap in use is the fitted fleets' (.opal_adapter_compositions()).
+    cap <- r$n_cap[r$use %in% TRUE & !is.na(r$n_cap)][1]
     fleets <- data.frame(name = ctx$fleets, capped = rep(FALSE, n),
-                         table_cap = rep(r$n_cap[!is.na(r$n_cap)][1], n),
+                         table_cap = rep(cap, n),
                          import = rep(!is.null(cfg$legacy), n),
                          theta_row = !is.na(row), share = theta$share[row])
     fleets$capped[at] <- stored | !is.na(r$n_cap)
