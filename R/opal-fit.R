@@ -110,6 +110,21 @@
   )
 }
 
+# The checksums of opal_model() that have the objective, gradient and report of
+# this version: `earlier` is that of opal 0.1.5 to 0.2.3, whose recruitment
+# priors came after the dynamics. That order matters only for simulate() (#356).
+# They count only while opal_model() is the one they were compared with
+# (`current`), so a later change of it must be compared anew.
+.opal_equivalent_signatures <- list(
+  current = "edd474ef83b700dd17ebdd15d6a3bcfc",
+  earlier = "2474a488ded56f0666bc51793ce127fb")
+
+.opal_signature_matches <- function(saved, current) {
+  identical(saved, current) ||
+    (identical(current, .opal_equivalent_signatures$current) &&
+       isTRUE(saved %in% .opal_equivalent_signatures$earlier))
+}
+
 .opal_normalize_bounds <- function(bounds, opt_par) {
   if (is.null(bounds)) return(NULL)
 
@@ -942,7 +957,7 @@ opal_fit_compatibility <- function(x) {
       "The saved fit uses a different opal scientific model contract."
     )
   }
-  if (!identical(x$model$signature, current$signature)) {
+  if (!.opal_signature_matches(x$model$signature, current$signature)) {
     warnings <- c(
       warnings,
       "The opal_model implementation checksum differs from the saved fit."
