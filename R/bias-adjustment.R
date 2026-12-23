@@ -710,7 +710,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # Returns which blocks were warned about.
 .opal_warn_bias_below_one <- function(x, sampled = FALSE) {
   found <- .opal_informing(.opal_bias_below_one(x, sampled))
-  if (!is.null(found$text)) .opal_warn("bias_adjust_below_one", found$text)
+  if (!is.null(found$text)) .opal_warn("bias_adjust_random", found$text)
   invisible(found$warned %||% c(recruitment = FALSE, initial = FALSE))
 }
 
@@ -772,7 +772,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   .opal_warn_bias_below_one(x)
 }
 
-.opal_fit_start_classes <- c("opal_bias_adjust_below_one", "opal_composition_no_catch",
+.opal_fit_start_classes <- c("opal_bias_adjust_random", "opal_composition_no_catch",
                              "opal_data_catch_invalid", "opal_data_length_grid_workspace")
 
 # For functions that fit or sample several models (opal_profile(), opal_grid(),

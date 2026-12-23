@@ -4,7 +4,7 @@
 start_warnings <- function(code) {
   found <- 0L
   withCallingHandlers(code, warning = function(w) {
-    if (inherits(w, "opal_bias_adjust_below_one")) found <<- found + 1L
+    if (inherits(w, "opal_bias_adjust_random")) found <<- found + 1L
     invokeRestart("muffleWarning")
   }, message = function(m) invokeRestart("muffleMessage"))
   found
@@ -47,7 +47,7 @@ test_that("an invalid argument is an error before any warning", {
                     list(start = c(a = 1, b = 2)), list(check_args = list(x = 1)))) {
     expect_s3_class(do.call(first, args), "error")
   }
-  expect_s3_class(first(), "opal_bias_adjust_below_one")
+  expect_s3_class(first(), "opal_bias_adjust_random")
 })
 
 test_that("a profile and a grid give each warning of the start of a fit once", {
@@ -94,7 +94,7 @@ shared_model <- function(b, level = c(1, 1, 2, 2, rep(NA, 8)), random = "rdev_y"
 bias_warning <- function(x, sampled = FALSE) {
   text <- NULL
   withCallingHandlers(.opal_warn_bias_below_one(x, sampled),
-    opal_bias_adjust_below_one = function(w) {
+    opal_bias_adjust_random = function(w) {
       text <<- c(text, conditionMessage(w))
       invokeRestart("muffleWarning")
     })

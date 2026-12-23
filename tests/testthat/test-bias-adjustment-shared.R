@@ -51,7 +51,7 @@ test_that("integrated deviations that two elements share need 1/2, not 1", {
     y <- opal_obj(data, p, map, random = parameter, bounds = x$bounds)
     found <- 0L
     withCallingHandlers(suppressMessages(opal_fit(y, check = FALSE)), warning = function(w) {
-      if (inherits(w, "opal_bias_adjust_below_one")) found <<- found + 1L
+      if (inherits(w, "opal_bias_adjust_random")) found <<- found + 1L
       invokeRestart("muffleWarning")
     })
     found

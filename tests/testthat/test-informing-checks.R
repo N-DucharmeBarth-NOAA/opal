@@ -66,7 +66,7 @@ test_that("data that the checks at the start of a fit cannot read do not stop th
   fields <- c("lf_year_fi", "lf_n_fi", "lf_n_int_fi", "lf_n_f", "lf_fishery_f", "lf_switch",
               "n_lf", "removal_switch_f", "lambdas", "catch_obs_ysf", "n_season",
               "first_yr_catch", "first_yr", "bias_adj_y", "init_bias_adj_a")
-  allowed <- c("opal_composition_no_catch", "opal_bias_adjust_below_one",
+  allowed <- c("opal_composition_no_catch", "opal_bias_adjust_random",
                "opal_init_bias_adj_default")
   for (field in fields) {
     for (value in bad_values) {
@@ -100,18 +100,18 @@ test_that("bias adjustment vectors of other shapes fit as before and still warn"
     short_fit(d, map, "rdev_y")
   }
   clean <- low(rep(0.5, 12L))
-  text <- conditionMessage(clean$found$opal_bias_adjust_below_one)
+  text <- conditionMessage(clean$found$opal_bias_adjust_random)
   expect_match(text, "12 of 12 recruitment deviations (`data$bias_adj_y`, mean 0.5)", fixed = TRUE)
   for (value in list(rep(0.5, 20L), matrix(0.5, 12L, 1L), stats::setNames(rep(0.5, 12L), letters[1:12]))) {
     got <- low(value)
     expect_identical(got$value$fit$opt$objective, clean$value$fit$opt$objective)
-    expect_identical(conditionMessage(got$found$opal_bias_adjust_below_one), text)
+    expect_identical(conditionMessage(got$found$opal_bias_adjust_random), text)
   }
   # NULL in the list is the engine's default, 1, and so is a similar name.
-  expect_null(low(NULL)$found$opal_bias_adjust_below_one)
+  expect_null(low(NULL)$found$opal_bias_adjust_random)
   d$bias_adj_y <- NULL
   d$bias_adj_years <- rep(0.1, 12L)
-  expect_null(short_fit(d, map, "rdev_y")$found$opal_bias_adjust_below_one)
+  expect_null(short_fit(d, map, "rdev_y")$found$opal_bias_adjust_random)
 })
 
 test_that("the note on initial deviations is not silenced by a similar name", {

@@ -12,7 +12,7 @@ bias_no_nan <- function(code) {
 }
 
 # The warnings of one class raised by `code`.
-bias_warnings <- function(code, class = "opal_bias_adjust_below_one") {
+bias_warnings <- function(code, class = "opal_bias_adjust_random") {
   found <- list()
   withCallingHandlers(code, warning = function(w) {
     if (inherits(w, class)) found[[length(found) + 1L]] <<- w
