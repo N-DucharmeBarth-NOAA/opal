@@ -207,9 +207,9 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 }
 
 # The non-finite cells split by value: NA, NaN and +Inf cannot be evaluated;
-# -Inf is evaluated, as no catch for the whole fleet (its sum is -Inf, so the
-# composition switch in R/model.R treats the fleet as having no catch), which
-# changes the model. A list of groups, each with `cells`, `what` and `reason`.
+# -Inf is evaluated: its cell removes no catch and the other cells do, but the
+# fleet's sum is -Inf, so the composition switch in R/model.R predicts the
+# fleet's compositions as for a fleet without catch. A list of groups, each with `cells`, `what` and `reason`.
 .opal_catch_nonfinite_groups <- function(d) {
   groups <- list()
   minus <- d$value %in% -Inf
@@ -221,7 +221,9 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   }
   if (any(minus)) {
     groups[[length(groups) + 1L]] <- list(cells = d[minus, , drop = FALSE], what = "-Inf",
-      reason = "-Inf is treated as no catch for the whole fleet, which changes the model.")
+      reason = paste0("-Inf makes the total catch of the fleet -Inf, so the model predicts its ",
+                      "compositions as if the fleet had no catch, although its other cells ",
+                      "still remove their catch."))
   }
   groups
 }

@@ -50,8 +50,9 @@ They change no value. Those about a model are given once per call, also by
   such a sample with a flat composition.
 - A stored object with `-Inf` observed catch (only possible in one made before
   0.2.3) still builds, fits and samples, now with a warning of class
-  `opal_data_catch_invalid` (#338). The model treats its whole fleet as having
-  no catch.
+  `opal_data_catch_invalid` (#338). The model predicts the compositions of
+  its fleet as if the fleet had no catch, although the fleet's other cells still
+  remove their catch.
 - If length vectors (`len_lower`, `len_upper`, `len_mid`) are missing from the
   data list but are variables in your workspace, the model reads them there, as
   before. The functions that build a model now warn about it, as do those that

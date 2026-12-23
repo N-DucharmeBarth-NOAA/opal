@@ -762,7 +762,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' [opal_project()] and `opal_read(rebuild = TRUE)`), warn about observed catch
 #' that is NA, NaN or infinite (class `opal_data_catch_invalid`). [opal_obj()]
 #' refuses such data, but an object stored by an earlier version can hold
-#' `-Inf`, which the model treats as no catch for the whole fleet. Correct the
+#' `-Inf`. That makes the fleet's total catch `-Inf`, so its compositions are
+#' predicted as if the fleet had no catch, although its other cells still remove
+#' their catch. Correct the
 #' cells with `opal_update(x, data = )`.
 #'
 #' A stored, unbuilt object whose data have no length grid gets it when it is

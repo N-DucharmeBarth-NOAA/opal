@@ -38,7 +38,9 @@ transient; save the assessment with \code{\link[=opal_save]{opal_save()}}, not t
 \code{\link[=opal_project]{opal_project()}} and \code{opal_read(rebuild = TRUE)}), warn about observed catch
 that is NA, NaN or infinite (class \code{opal_data_catch_invalid}). \code{\link[=opal_obj]{opal_obj()}}
 refuses such data, but an object stored by an earlier version can hold
-\code{-Inf}, which the model treats as no catch for the whole fleet. Correct the
+\code{-Inf}. That makes the fleet's total catch \code{-Inf}, so its compositions are
+predicted as if the fleet had no catch, although its other cells still remove
+their catch. Correct the
 cells with \code{opal_update(x, data = )}.
 
 A stored, unbuilt object whose data have no length grid gets it when it is
