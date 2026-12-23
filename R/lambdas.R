@@ -143,8 +143,9 @@ get_lambdas <- function(data) {
       "Initial deviations (init_rdev_a) are estimated but the data have no",
       "init_bias_adj_a, so 0 applies (an absent bias_adj_y means 1). Zero is",
       "about right for a penalised fit, whose initial ages are poorly",
-      "informed; random-effect and MCMC fits need 1. Supply init_bias_adj_a,",
-      "one value per age class, to set it.")
+      "informed; random-effect and MCMC fits need 1, or 1/m for a deviation",
+      "that m ages share. Supply init_bias_adj_a, one value per age class, to",
+      "set it.")
     if (!is.null(x$configuration$setup)) {
       text <- paste(c(text,
         paste("In a configuration `cfg`, add its rows (initial_bias_adjustment, at 1);",

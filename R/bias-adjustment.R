@@ -443,8 +443,10 @@
 #' one deviation per step or age, or set the adjustment yourself with
 #' `opal_update(data = )`.
 #'
-#' `sigma_R` is the fit's value. A penalised fit estimates `sigma_R` poorly,
-#' so fix it where you can.
+#' `sigma_R` is the fit's value. A penalised fit underestimates `sigma_R` when
+#' it is estimated, so fix it where you can: in 12 data sets simulated from
+#' opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6 of them)
+#' to 0.35.
 #'
 #' **The rule for b**, for recruitment deviations and initial ages alike:
 #' * an estimated deviation gets `1 - SE^2 / sigma_R^2`, limited to 0-1, and 0
@@ -531,6 +533,9 @@ methot_taylor_ramp <- function(fit) {
 #' effects, a recruitment lambda other than 1 or a prior on the deviations,
 #' several steps or initial ages sharing one deviation, or a fit that has not
 #' converged.
+#'
+#' Fix `sigma_R` where you can: a penalised fit underestimates it when it is
+#' estimated (see [methot_taylor_ramp()]).
 #'
 #' A message gives the number of deviations that are not estimated whose
 #' adjustment was changed.

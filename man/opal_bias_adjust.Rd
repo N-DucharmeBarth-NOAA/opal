@@ -64,6 +64,9 @@ effects, a recruitment lambda other than 1 or a prior on the deviations,
 several steps or initial ages sharing one deviation, or a fit that has not
 converged.
 
+Fix \code{sigma_R} where you can: a penalised fit underestimates it when it is
+estimated (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}).
+
 A message gives the number of deviations that are not estimated whose
 adjustment was changed.
 Parameters, map, bounds and optimiser control are unchanged. The refit is

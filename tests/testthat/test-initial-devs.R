@@ -72,7 +72,8 @@ test_that("opal_check() says when estimated initial deviations have no init_bias
   zero <- check(zero_fit)
   expect_length(absent$notes, 1L)
   expect_match(absent$notes, "no init_bias_adj_a, so 0 applies", fixed = TRUE)
-  expect_match(absent$notes, "random-effect and MCMC fits need 1", fixed = TRUE)
+  expect_match(absent$notes, "random-effect and MCMC fits need 1, or 1/m for a deviation that m ages share",
+               fixed = TRUE)
   # No configuration here, so its commands are left out.
   expect_no_match(absent$notes, "cfg", fixed = TRUE)
   expect_true(absent$validation$passes)
