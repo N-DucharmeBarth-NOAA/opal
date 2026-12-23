@@ -1086,17 +1086,16 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 
 # Why the 0.2.0 engine cannot run a configuration that the new engine will run
 # (dev/ENGINE-SPEC.md section 3.3): opal_setup() accepts it with `inputs` NULL, and
-# opal_obj() stops. Goes with the adapter.
+# opal_obj() stops. Goes with #301, when opal_obj() uses the new engine.
 .opal_adapter_limits <- function(cfg) {
   n_age <- .opal_setting(cfg, "n_age")
   n_len <- .opal_setting(cfg, "length_bin_count")
   if (is.null(n_len)) return("it has no length bins")
   # 0.2.0 tells age from length by a vector's length (resolve_bio_vector()).
-  v <- cfg$versions
-  at_length <- v$form == "vector" & v$basis %in% "length"
-  if (is.null(n_age) || n_age != n_len || !any(at_length)) return(character())
+  at_length <- .opal_vectors_at_length(cfg)
+  if (is.null(n_age) || n_age != n_len || !length(at_length)) return(character())
   sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
-          .opal_enumerate(unique(v$quantity[at_length])), as.integer(n_age))
+          .opal_enumerate(at_length), as.integer(n_age))
 }
 
 # Positions, versions and the 0.2.0 indices of a configuration.
@@ -1110,7 +1109,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   cal <- cfg$calendar
   dt <- .opal_setting(cfg, "dt")
   versions <- cfg$versions
+  vm <- cfg$version_map
   one_version <- function(quantity, target) {
+    row <- which(vm$quantity == quantity & vm$target %in% target)
+    # One row for every step and partition, the usual case, needs no lookup.
+    if (length(row) == 1L && is.na(vm$step[row]) && is.na(vm$month[row]) &&
+        vm$group[row] == .opal_default_group) return(vm$version[row])
     v <- unique(.opal_version_lookup(cfg, quantity, target)$version)
     if (length(v) != 1L) {
       .opal_abort("stage_versions", sprintf(
@@ -1135,10 +1139,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
         "Length and age selectivity both active for '%s' is not available on this engine until stage 5 (selectivity); the configuration is kept and will run then.",
         fleets[f]))
     }
-    if (fl == "none" && fa == "none") {
-      .opal_abort("setup_reference", sprintf(
-        "Fleet '%s' has neither length nor age selectivity (both forms \"none\").", fleets[f]))
-    }
+    # Not both "none": .opal_setup_check_fleet_selectivity().
     active_age <- fl == "none"
     sel_quantity[f] <- if (active_age) "selectivity_age" else "selectivity_length"
     sel_version[f] <- if (active_age) va else vl

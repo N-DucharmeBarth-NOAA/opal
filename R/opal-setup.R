@@ -117,6 +117,7 @@ opal_setup <- function(cfg) {
   # run. The new engine's inputs are made for every model, so that what is wrong with
   # them is said here; they are used by the diagnostics and not stored before #301.
   engine_inputs <- NULL
+  phase("inputs", list(.opal_setup_check_fleet_selectivity))
   phase("inputs", list(function(cfg, issue) {
     if (length(.opal_adapter_limits(cfg))) return(invisible(NULL))
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
@@ -923,6 +924,32 @@ print.opal_setup <- function(x, ...) {
   .opal_setup_check_length_grid(cfg, issue)
 }
 
+# The biology quantities whose version in use is a vector at length.
+.opal_vectors_at_length <- function(cfg) {
+  v <- cfg$versions
+  used <- paste(v$quantity, v$version, sep = "\r") %in%
+    paste(cfg$version_map$quantity, cfg$version_map$version, sep = "\r")
+  sort(unique(v$quantity[used & v$form == "vector" & v$basis %in% "length"]), method = "radix")
+}
+
+# Every fleet has selectivity, at length or at age. Only fleets that a "none" version
+# serves in both are looked up; the first without selectivity is named.
+.opal_setup_check_fleet_selectivity <- function(cfg, issue) {
+  quantities <- c("selectivity_length", "selectivity_age")
+  v <- cfg$versions
+  vm <- cfg$version_map
+  none <- lapply(quantities, function(q) v$version[v$quantity == q & v$form == "none"])
+  served <- Map(function(q, x) vm$target[vm$quantity == q & vm$version %in% x], quantities, none)
+  for (fleet in intersect(cfg$data$fleets$fleet, intersect(served[[1]], served[[2]]))) {
+    absent <- Map(function(q, x) .opal_version_lookup(cfg, q, fleet)$version %in% x,
+                  quantities, none)
+    if (any(absent[[1]] & absent[[2]])) {
+      .opal_abort("setup_reference", sprintf(
+        "Fleet '%s' has neither length nor age selectivity (both forms \"none\").", fleet))
+    }
+  }
+}
+
 # A model needs length bins when something in it is at length (dev/ENGINE-SPEC.md
 # section 3.3). Parametric selectivity at length reports missing bins itself
 # (setup_selectivity_no_grid).
@@ -941,20 +968,17 @@ print.opal_setup <- function(x, ...) {
                                 .opal_enumerate(fleets, quote = TRUE)))
     }
   }
-  used <- unique(cfg$version_map[c("quantity", "version")])
-  if (!("weight" %in% used$quantity)) {
+  verb <- if (length(items)) "need" else "needs"
+  if (!("weight" %in% cfg$version_map$quantity)) {
     items <- c(items, "weight from the length-weight relationship")
   }
-  at_length <- v$form == "vector" & v$basis %in% "length" &
-    paste(v$quantity, v$version, sep = "\r") %in% paste(used$quantity, used$version, sep = "\r")
-  if (any(at_length)) {
-    items <- c(items, sprintf("the %s vector at length",
-                              sort(unique(v$quantity[at_length]), method = "radix")))
-  }
+  at_length <- .opal_vectors_at_length(cfg)
+  if (length(at_length)) items <- c(items, sprintf("the %s vector at length", at_length))
   if (length(items)) {
+    if (length(items) > 1L) verb <- "need"
     issue("setup_length_grid_missing", sprintf(
-      "The model has no length bins, but %s need them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age.",
-      .opal_enumerate(items, max = Inf)))
+      "The model has no length bins, but %s %s them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age.",
+      .opal_enumerate(items, max = Inf), verb))
   }
 }
 
@@ -1192,6 +1216,15 @@ print.opal_setup <- function(x, ...) {
       issue("setup_parameter_value", sprintf(
         "Growth version '%s' has K multipliers and growth_ref_age_1 = %s years, which is not the age of an age class (%s); the curve is built class by class from that age. Give the age of a class.",
         version, format(first), ages))
+    }
+    index <- sort(pt$index[multipliers])
+    at <- .opal_k_multiplier_ages(index, options$first_age)
+    outside <- !(at %in% classes)
+    if (v$form[k] == "von_bertalanffy" && any(outside)) {
+      issue("setup_parameter_value", sprintf(
+        "Growth version '%s' has growth_k_multiplier rows at index %s (age %s years), but the growth curve has the ages %s only. Remove these rows.",
+        version, .opal_enumerate(index[outside]),
+        .opal_enumerate(format(signif(at[outside] * dt, 6), trim = TRUE)), ages))
     }
     if (v$form[k] == "cessation") {
       for (parameter in c("growth_ref_age_1", "growth_ref_age_2")) {

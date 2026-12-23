@@ -14,18 +14,22 @@
 # configuration's tables changes nothing (invariant 8).
 
 .opal_engine_inputs <- function(cfg) {
-  versions <- .opal_engine_versions(cfg)
-  version_index <- .opal_engine_version_index(cfg, versions)
+  names <- .opal_engine_version_names(cfg)
+  versions <- .opal_engine_versions(cfg, names)
+  version_index <- .opal_engine_version_index(cfg, versions, names)
+  rows <- .opal_engine_parameter_rows(cfg, versions)
+  partitions <- .opal_engine_partitions(cfg)
   inputs <- c(
     list(steps = .opal_engine_steps(cfg)),
-    .opal_engine_partitions(cfg),
+    partitions,
     list(length_bins = .opal_engine_length_bins(cfg), versions = versions,
          version_index = version_index),
-    .opal_engine_parameters(cfg, versions),
+    .opal_engine_parameters(cfg, versions, rows),
     list(options = .opal_engine_options(cfg)))
-  inputs$biology <- .opal_engine_biology(cfg, versions, version_index)
-  inputs$initial_removals <- .opal_engine_initial_removals(cfg, inputs)
-  constants <- .opal_engine_map_constants(inputs, cfg)
+  inputs$biology <- .opal_engine_biology(cfg, versions, version_index,
+                                         partitions$partition_sets)
+  inputs$initial_removals <- .opal_engine_initial_removals(inputs, rows)
+  constants <- .opal_engine_map_constants(inputs, cfg, rows = rows)
   inputs[names(constants)] <- constants
   inputs
 }
@@ -114,8 +118,8 @@
 
 # The versions in use. A version that no target uses at any step has no row, and its
 # parameters are not in the model.
-.opal_engine_versions <- function(cfg) {
-  used <- unique(.opal_engine_version_names(cfg)[c("quantity", "version")])
+.opal_engine_versions <- function(cfg, names = .opal_engine_version_names(cfg)) {
+  used <- unique(names[c("quantity", "version")])
   used <- used[order(used$quantity, used$version, method = "radix"), , drop = FALSE]
   v <- cfg$versions
   row <- match(paste(used$quantity, used$version, sep = "\r"),
@@ -125,8 +129,9 @@
                    nrow(used))
 }
 
-.opal_engine_version_index <- function(cfg, versions) {
-  out <- .opal_engine_version_names(cfg)
+.opal_engine_version_index <- function(cfg, versions,
+                                       names = .opal_engine_version_names(cfg)) {
+  out <- names
   out$version <- match(paste(out$quantity, out$version, sep = "\r"),
                        paste(versions$quantity, versions$name, sep = "\r"))
   out
@@ -166,7 +171,8 @@
 
 # One row per distinct biology: here always that of the start of the step (fraction 0),
 # so one per combination of versions and set of partitions that has it.
-.opal_engine_biology <- function(cfg, versions, version_index) {
+.opal_engine_biology <- function(cfg, versions, version_index,
+                                 partition_sets = .opal_engine_partitions(cfg)$partition_sets) {
   quantities <- .opal_engine_biology_quantities
   n_partition <- nrow(cfg$partitions)
   steps <- sort(unique(version_index$from_step[version_index$quantity %in% quantities]))
@@ -179,8 +185,7 @@
   members <- vapply(seq_along(id), function(k) {
     paste(at$partition[at$step == at$step[k] & id == id[k]], collapse = " ")
   }, character(1))
-  sets <- vapply(.opal_engine_partitions(cfg)$partition_sets, paste, character(1),
-                 collapse = " ")
+  sets <- vapply(partition_sets, paste, character(1), collapse = " ")
   first <- !duplicated(paste(id, members, sep = "\r"))
   set <- match(members[first], sets)
   if (anyNA(set)) {
@@ -201,12 +206,10 @@
 # vector; `position` in it; `row` in cfg$parameters; `version_row` in `versions`, or NA;
 # `estimate` with the dispersions of unused data held fixed. Rows of versions and
 # indices that the model does not use are left out. Values stay in table units.
-# `only`: the rows of these parameters.
-.opal_engine_parameter_rows <- function(cfg, versions, only = NULL) {
+.opal_engine_parameter_rows <- function(cfg, versions) {
   pt <- cfg$parameters
   pt$estimate <- .opal_setup_effective_estimate(cfg, pt)
   pt$row <- seq_len(nrow(pt))
-  if (!is.null(only)) pt <- pt[pt$parameter %in% only, , drop = FALSE]
   pt$version_row <- match(paste(pt$quantity, pt$version, sep = "\r"),
                           paste(versions$quantity, versions$name, sep = "\r"))
   # A dispersion of data that the configuration does not have stays, fixed or not:
@@ -249,9 +252,10 @@
 
 # The parameter vectors with their map, bounds, random effects and phases; the fixed
 # inputs that 0.2.0 holds as data (`constants`); and where the values of each version
-# are (`version_values`).
-.opal_engine_parameters <- function(cfg, versions) {
-  rows <- .opal_engine_parameter_rows(cfg, versions)
+# are (`version_values`). `bounds` has every element, also random effects, which the
+# optimiser's bounds leave out.
+.opal_engine_parameters <- function(cfg, versions,
+                                    rows = .opal_engine_parameter_rows(cfg, versions)) {
   rows <- rows[!(rows$parameter %in% .opal_engine_in_tables), , drop = FALSE]
   values <- .opal_engine_values(cfg, rows)
   source <- .opal_parameter_spec$source[match(rows$parameter, .opal_parameter_spec$parameter)]
@@ -309,15 +313,14 @@
 }
 
 # What depends on the map, the random set or the estimation mode (R9): made again by
-# this function when one of them changes. #361 gives the bias adjustments the rules of
-# R35; until then they are the rows of the `parameters` table in every mode.
+# this function when one of them changes. `random` and `mode` are not used yet: #361
+# gives the bias adjustments the rules of R35, which need both. Until then they are the
+# rows of the `parameters` table in every mode.
 .opal_engine_map_constants <- function(inputs, cfg, map = inputs$map, random = inputs$random,
-                                       mode = "fit") {
-  pt <- cfg$parameters
-  rows <- function(only) .opal_engine_parameter_rows(cfg, inputs$versions, only)
-  list(priors = .opal_engine_priors(cfg, rows(unique(pt$parameter[pt$prior != "none"])), map),
-       initial_ages = .opal_engine_initial_ages(
-         cfg, rows(c("initial_deviation", "initial_bias_adjustment"))))
+                                       mode = "fit",
+                                       rows = .opal_engine_parameter_rows(cfg, inputs$versions)) {
+  list(priors = .opal_engine_priors(cfg, rows, map),
+       initial_ages = .opal_engine_initial_ages(rows))
 }
 
 # One row per element with a prior, on the estimation scale. `use` is FALSE for an
@@ -359,8 +362,8 @@
 
 # The fleets with an initial F: where it is in `log_init_F_f`, and the selectivity of
 # step 1 that it acts with (R23). A fleet without an `initial_f` row removes nothing.
-.opal_engine_initial_removals <- function(cfg, inputs) {
-  rows <- .opal_engine_parameter_rows(cfg, inputs$versions, "initial_f")
+.opal_engine_initial_removals <- function(inputs, rows) {
+  rows <- rows[rows$parameter == "initial_f", , drop = FALSE]
   .opal_data_frame(list(
     fleet = rows$target, initial_f = rows$position,
     selectivity = .opal_engine_selectivity_at(inputs, rows$target, rep(1L, nrow(rows)))),
@@ -369,7 +372,7 @@
 
 # The initial deviation of each age class and its bias adjustment: 0 without a row, as
 # in 0.2.0 (#358). No rows without initial deviations.
-.opal_engine_initial_ages <- function(cfg, rows) {
+.opal_engine_initial_ages <- function(rows) {
   deviation <- rows[rows$parameter == "initial_deviation", , drop = FALSE]
   bias <- rows[rows$parameter == "initial_bias_adjustment", , drop = FALSE]
   b <- bias$init[match(deviation$index, bias$index)]
@@ -379,6 +382,12 @@
 }
 
 # Growth at the start values -----------------------------------------------------------
+
+# The age, in steps, of the K multiplier with this `index`: it counts from the model's
+# first age (CONFIG-SPEC section 8.2), while the ages of growth start at 1.
+.opal_k_multiplier_ages <- function(index, first_age) {
+  .opal_whole_steps(index + first_age - 1)
+}
 
 # Mean length and SD at age of the first biology version, for opal_setup()'s checks, by
 # the functions the engine uses.
@@ -407,8 +416,9 @@
     L2 <- exp(g$log_L2)
     mean <- get_growth(
       n_age, g$A1, g$A2, L1, L2, g$log_k, min_age = first, log_k_mult = g$log_k_mult,
-      # A multiplier's `index` is its age class.
-      k_mult_ages = if (length(g$log_k_mult)) growth$index$log_k_mult + first - 1,
+      k_mult_ages = if (length(g$log_k_mult)) {
+        .opal_k_multiplier_ages(growth$index$log_k_mult, inputs$options$first_age)
+      },
       plus_group_adjust = inputs$options$growth_plus_group == "ss3_approximation",
       growth_model = if (identical(form, "richards")) "richards" else "vonB",
       b = g$richards_b)

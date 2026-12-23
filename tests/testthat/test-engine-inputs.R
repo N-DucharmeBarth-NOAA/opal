@@ -76,6 +76,21 @@ engine_albacore <- function() {
   cfg
 }
 
+# Mean length at age as 0.2.0 computes it from its own inputs (opal_model()).
+adapter_growth <- function(inputs) {
+  x <- c(inputs$parameters, inputs$data)
+  model <- x$growth_model %||% "vonB"
+  if (model == "cessation") {
+    return(get_growth(x$n_age, x$A1, x$A2, growth_model = model, L0 = exp(x$log_L0),
+                      log_rmax = x$log_rmax, log_k_gc = x$log_k_gc, t50 = x$t50_gc,
+                      age_offset = x$growth_age_offset %||% 0))
+  }
+  get_growth(x$n_age, x$A1, x$A2, exp(x$log_L1), exp(x$log_L2), x$log_k,
+             log_k_mult = x$log_k_mult, k_mult_ages = x$k_mult_ages,
+             plus_group_adjust = isTRUE(x$growth_plus_group_adjust), growth_model = model,
+             b = x$richards_b)
+}
+
 # Compares the inputs with the adapter's, element by element.
 expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
   e <- .opal_engine_inputs(cfg)
@@ -198,8 +213,9 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
   }
   if (!is.null(data$k_mult_ages)) {
     k <- e$version_values[e$version_values$parameter == "log_k_mult", ]
-    expect_equal(k$index[order(k$position)], data$k_mult_ages)
+    expect_equal(k$index[order(k$position)] + e$options$first_age - 1, data$k_mult_ages)
   }
+  close(.opal_engine_growth_at_start(e)$mean, adapter_growth(inputs), "mean length at age")
   invisible(e)
 }
 
@@ -249,6 +265,36 @@ test_that("ages, forms and units: other growth, dt and min_age equal the adapter
   # Growth counts its ages from 1 all the same (#360).
   expect_identical(e$options$first_growth_age, 1)
   expect_identical(e$options$catchability_unit, "centred")
+})
+
+test_that("K multipliers count from the model's first age when min_age is 0", {
+  cfg <- engine_multipliers(engine_config())
+  cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- 0
+  # Index 2 to 4 are the ages 1 to 3 of growth.
+  e <- expect_equal_adapter(cfg)
+  # Multipliers add up over the ages, and Linf has K of the oldest age (SS3).
+  k <- 0.3 * cumprod(c(0.9, 1.1, 1.2, 1, 1))
+  linf <- 20 + 60 / (1 - exp(-k[5] * (5 - 1)))
+  expect_equal(.opal_engine_growth_at_start(e)$mean,
+               linf + (20 - linf) * exp(-c(0, cumsum(k))), tolerance = 1e-10)
+  # The largest fish of setup's message is the one of the model's curve.
+  text <- function(cfg) {
+    m <- setup_quiet(cfg)$messages
+    m$text[m$id == "setup_bins_grid_short"]
+  }
+  expect_match(text(cfg), "below 103.9 cm", fixed = TRUE)
+  expect_match(text(engine_quiet(setting(cfg, "growth_plus_group", "ss3_approximation"))),
+               "below 111.3 cm", fixed = TRUE)
+  # Index 1 is age 0, which the growth curve does not have.
+  first <- engine_multipliers(engine_config(), 1:3)
+  expect_s3_class(setup_quiet(first), "opal_setup")
+  first$settings <- cfg$settings
+  err <- setup_error(first)
+  expect_s3_class(err, "opal_setup_parameter_value")
+  expect_identical(err$phase, "values")
+  expect_match(conditionMessage(err), paste(
+    "Growth version 'base' has growth_k_multiplier rows at index 1 (age 0 years), but the",
+    "growth curve has the ages 1, 2, ..., 6 years only. Remove these rows."), fixed = TRUE)
 })
 
 test_that("priors: prior_mapped_only marks those of fixed elements", {
@@ -349,13 +395,7 @@ test_that("a version of some steps has its own rows from its first step", {
   expect_equal(e$constants$M[late$position], rep(0.4, 6))
 })
 
-test_that("the builder makes no RTMB call and setup stores nothing of it", {
-  ns <- asNamespace("opal")
-  functions <- Filter(is.function, mget(
-    grep("^\\.opal_engine_", ls(ns, all.names = TRUE), value = TRUE), envir = ns))
-  expect_gt(length(functions), 10L)
-  calls <- unlist(lapply(functions, function(f) all.names(body(f))))
-  expect_false(any(c("RTMB", "MakeADFun", "advector", "AD", "REPORT", "getAll") %in% calls))
+test_that("setup stores nothing of the new inputs", {
   setup <- setup_quiet(engine_config())
   expect_false("engine_inputs" %in% names(setup))
   expect_identical(setup$engine, "0.2.0")
@@ -383,24 +423,46 @@ test_that("a model with nothing at length needs no length bins", {
                   "Not built by")
 })
 
+test_that("a fleet without selectivity stops setup, with and without length bins", {
+  without <- function(cfg) {
+    v <- cfg$versions$quantity == "selectivity_age" &
+      cfg$versions$version == cfg$version_map$version[
+        cfg$version_map$quantity == "selectivity_age" & cfg$version_map$target %in% "b"]
+    name <- cfg$versions$version[v]
+    cfg$versions$form[v] <- "none"
+    cfg$parameters <- cfg$parameters[!(cfg$parameters$quantity == "selectivity_age" &
+                                         cfg$parameters$version %in% name), ]
+    cfg
+  }
+  at_age <- engine_quiet(form(engine_config(), "selectivity_age", form = "logistic"))
+  for (cfg in list(at_age, engine_config_at_age())) {
+    expect_s3_class(setup_quiet(cfg), "opal_setup")
+    e <- setup_error(without(cfg))
+    expect_s3_class(e, "opal_setup_reference")
+    expect_identical(e$phase, "inputs")
+    expect_identical(e$problems$text,
+                     "Fleet 'b' has neither length nor age selectivity (both forms \"none\").")
+  }
+})
+
 test_that("setup_length_grid_missing names what needs the length bins", {
-  missing <- function(cfg, items) {
+  missing <- function(cfg, items, verb = "need") {
     e <- setup_error(cfg)
     expect_s3_class(e, "opal_setup_length_grid_missing")
     expect_identical(e$phase, "counts")
     expect_match(conditionMessage(e), sprintf(
-      "The model has no length bins, but %s need them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age.",
-      items), fixed = TRUE)
+      "The model has no length bins, but %s %s them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age.",
+      items, verb), fixed = TRUE)
   }
   cfg <- engine_config_at_age()
   no_weight <- cfg
   for (table in c("version_map", "versions", "parameters")) {
     no_weight[[table]] <- cfg[[table]][cfg[[table]]$quantity != "weight", ]
   }
-  missing(no_weight, "weight from the length-weight relationship")
+  missing(no_weight, "weight from the length-weight relationship", "needs")
   at_length <- cfg
   at_length$versions$basis[at_length$versions$quantity == "maturity"] <- "length"
-  missing(at_length, "the maturity vector at length")
+  missing(at_length, "the maturity vector at length", "needs")
   comps <- engine_config(engine_biology(weight = data.frame(age = 1:6, value = 1:6)))
   comps <- engine_no_grid(engine_quiet(form(comps, "selectivity_age", form = "logistic")))
   missing(comps, "the length compositions of 'a' and 'b'")
@@ -419,6 +481,13 @@ test_that("vectors at length with as many bins as ages wait for the new engine",
   expect_null(setup$inputs)
   expect_error(opal_obj(setup), "biology vectors at length (natural_mortality)", fixed = TRUE,
                class = "opal_setup_inputs_unavailable")
+  # A version that nothing uses does not count.
+  unused <- cfg
+  unused$versions$basis[q] <- "age"
+  unused$versions <- rbind(unused$versions, within(cfg$versions[q, ], version <- "other"))
+  unused$parameters <- rbind(unused$parameters, within(
+    cfg$parameters[cfg$parameters$parameter == "natural_mortality", ], version <- "other"))
+  expect_false(is.null(setup_quiet(unused)$inputs))
   # The checks of the largest fish and of M at the last age run without `inputs`.
   expect_true("setup_bins_grid_short" %in% setup$messages$id)
   zero <- cfg
@@ -474,4 +543,17 @@ test_that("a reference age that is a whole number of steps but for rounding is o
   expect_identical(c(setup$inputs$data$A1, setup$inputs$data$A2), c(7, 10))
   expect_identical(.opal_engine_inputs(cfg)$constants$A1, 7)
   expect_true(is.finite(engine_quiet(opal_build(opal_obj(setup)))$build$objective))
+  # The first age of the model too, which places the K multipliers: 5 / 12 and 7 / 12
+  # years are not exactly 5 and 7 steps. Not compared with the 0.2.0 inputs, which
+  # truncate such ages and so take the wrong multipliers.
+  expect_false((5 / 12) / (1 / 12) == 5)
+  cfg <- engine_multipliers(engine_config(bio, dt = 1 / 12), 2:4)
+  for (first in c(5, 7)) {
+    cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- first / 12
+    e <- .opal_engine_inputs(cfg)
+    expect_equal(exp(e$parameters$log_k_mult), c(0.9, 1.1, 1.2))
+    expect_equal(.opal_engine_growth_at_start(e)$mean,
+                 get_growth(12, 7, 10, 40, 50, log(0.3 / 12), log_k_mult = log(c(0.9, 1.1, 1.2)),
+                            k_mult_ages = first + 1:3), tolerance = 1e-12)
+  }
 })

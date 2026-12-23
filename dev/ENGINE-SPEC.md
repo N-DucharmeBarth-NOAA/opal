@@ -218,7 +218,7 @@ biomass in their product, rates per step, ages in steps.
 | `partitions`, `partition_sets` | partition; and the partitions of each group, by name |
 | `length_bins` | length bin: `lower`, `upper`, `mid`; NULL without a length grid |
 | `versions`, `version_index` | version of a quantity; and the version of each target, step and partition |
-| `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants` |
+| `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants`. The `index` of a K multiplier counts from the model's first age: its age in steps is `index + first_age - 1` (`options`), while the ages of growth start at `first_growth_age` |
 | `biology` | biology version |
 | `initial_removals` | fleet with an initial F: its position in `log_init_F_f`, and its selectivity version at step 1 (R23) |
 | `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment |
@@ -370,10 +370,12 @@ prior of `io_yft` (SD 2), shared by 3 or 4 fleets, acts like one with SD 1.2 or
 default preset the rows of one label must have the same prior; setup stops and
 names them if they differ.
 
-`biology` has one row per distinct biology version: fraction, partition
-group, growth version. Each holds mean length and SD at age, the age-length
-key, weight, M, and spawning potential at age. In stage 1b every event uses
-biology at the start of the step, so there is one row per growth version.
+`biology` has one row per distinct biology: fraction, partition group, and the
+versions of growth, its variability, M, maturity, fecundity, sex ratio,
+spawning potential, weight and the length-weight relationship. Its curves are
+mean length and SD at age, the age-length key, weight, M, and spawning
+potential at age. In stage 1b every event uses biology at the start of the
+step, so there is one row per combination of these versions.
 All partitions share one group in stage 1b, so an event or record names one
 row; the sex partition (stage 11a) says how it names one per partition.
 A vector at length is converted by the key when its version's `basis` is
