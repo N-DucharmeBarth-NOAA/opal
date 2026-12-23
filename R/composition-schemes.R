@@ -358,8 +358,7 @@
 # affected: at least .opal_dm_rounding_samples of its samples that are not left
 # out lose more than 5% of their fish to rounding (the fish in bins that hold
 # fish before it and none after it), or a sample's size rounds to 0. NULL when
-# the
-# component is not Dirichlet-multinomial or has no samples (as
+# the component is not Dirichlet-multinomial or has no samples (as
 # .opal_composition_samples()), no fleet is affected, or the fields are missing
 # or do not fit together: the check never stops a preparation or a setup.
 .opal_dm_rounding <- function(data, prefix) {
@@ -433,10 +432,13 @@
 # direct call, which names fleets by number and the ways out by the preparation
 # function's arguments, and has `capped`: whether a cap was given.
 #
-# The printed calls run as printed, in order. weights() writes the sample sizes
-# and adds the theta rows that are missing (fixed under the legacy preset), so
-# parameter_values() comes after it; a fixed theta shared with other fleets is
-# estimated for all of them, as one share label needs.
+# The printed calls run as printed, in order, and only those that change
+# something are printed. weights() writes the sample sizes and adds the theta
+# rows that are missing (fixed under the legacy preset), so parameter_values()
+# comes after it; a fixed theta shared with other fleets is estimated for all
+# of them, as one share label needs. weights() cannot restore sizes that were
+# scaled or capped before an import (the tables hold the result), so for an
+# import the message says to correct the counts.
 .opal_dm_rounding_message <- function(data, prefix, fleets = NULL, capped = FALSE) {
   d <- .opal_dm_rounding(data, prefix)
   if (is.null(d)) return(invisible(NULL))
@@ -472,26 +474,40 @@
       if (length(x) > 1L) paste0("c(", paste(x, collapse = ", "), ")") else x
     }
     comp <- paste0(type, "_composition")
-    sizes <- adjusted || any(capped) || !all(fleets$theta_row[named])
+    # One cap per component on this engine. It is removed where it holds a size
+    # of a fleet named below the fish measured (now, or once var_adjust is 1).
+    binds <- FALSE
+    cap <- fleets$table_cap[1]
+    if (!is.na(cap)) {
+      field <- function(f) data[[paste0(prefix, "_", f)]]
+      of <- rep(as.integer(field("fishery_f")), field("n_f"))
+      n <- unlist(field("n_fi") %||% split(field("n"), field("fishery")), use.names = FALSE)
+      size <- pmax(n, n * field("var_adjust")[of], na.rm = TRUE)
+      binds <- any(size[of %in% named] >= cap - 1e-8)
+    }
+    sizes <- adjusted || !all(fleets$theta_row[named])
     theta <- named[!fleets$estimated[named]]
     if (length(theta)) {
       labels <- fleets$share[theta]
       theta <- sort(union(theta, which(fleets$share %in% labels[!is.na(labels)])))
     }
     calls <- c(
-      # One cap per component on this engine: it goes for every fleet.
-      if (any(fleets$table_cap)) sprintf(
-        "cfg <- weights(cfg, \"%s\", n_cap = NA)  # all fleets share one cap", comp),
+      if (binds) sprintf(
+        "cfg <- weights(cfg, \"%s\", n_cap = NA)  # removes the cap for all fleets, also those not named",
+        comp),
       if (sizes) sprintf(
-        "cfg <- weights(cfg, \"%s\", target = %s, distribution = \"dirichlet_multinomial\", var_adjust = 1, n_cap = NA)",
+        "cfg <- weights(cfg, \"%s\", target = %s, distribution = \"dirichlet_multinomial\", var_adjust = 1)",
         comp, quoted(name)),
-      if (length(theta)) sprintf(
-        "cfg <- parameter_values(cfg, \"%s_comp_theta\", target = %s, estimate = TRUE)",
-        type, quoted(fleets$name[theta])))
+      if (length(theta)) paste0(
+        sprintf("cfg <- parameter_values(cfg, \"%s_comp_theta\", target = %s, estimate = TRUE)",
+                type, quoted(fleets$name[theta])),
+        if (!all(theta %in% named)) "  # with the fleets that share theta"))
     measured <- paste0(
       count,
-      if (length(theta)) ", and estimate theta" ,
-      if (sizes && length(theta)) " (run both: one alone does not help)",
+      if (fleets$import[1]) " (first, if sizes were scaled or capped before the import, make each sample's counts in cfg$data$compositions sum to it)",
+      if (length(theta)) ", and estimate theta",
+      if (length(calls) == 2L) " (run both" else if (length(calls) > 2L) " (run all, in order",
+      if (length(calls) > 1L) paste0(if ((binds || adjusted) && length(theta)) ": one alone does not help", ")"),
       paste0("\n    ", calls, collapse = "")[length(calls) > 0L])
     multinomial <- sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", comp)
   }

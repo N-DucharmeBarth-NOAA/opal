@@ -1807,12 +1807,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
     type <- if (prefix == "lf") "length" else "weight"
     r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
     at <- match(r$target, ctx$fleets)
-    theta <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta") &
-                              cfg$parameters$group == "all" & !is.na(cfg$parameters$target), ,
+    theta <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta"), ,
                             drop = FALSE]
     row <- match(ctx$fleets, theta$target)
     fleets <- data.frame(name = ctx$fleets, capped = rep(FALSE, n),
-                         table_cap = rep(any(!is.na(r$n_cap)), n),
+                         table_cap = rep(r$n_cap[!is.na(r$n_cap)][1], n),
+                         import = rep(!is.null(cfg$legacy), n),
                          theta_row = !is.na(row), share = theta$share[row])
     fleets$capped[at] <- stored | !is.na(r$n_cap)
     # theta is estimated where the engine has the parameter and its map does

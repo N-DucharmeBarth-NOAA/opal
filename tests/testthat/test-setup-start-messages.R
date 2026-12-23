@@ -577,13 +577,15 @@ test_that("a direct prep_lf_data() call gives the rounding message by fishery nu
 })
 
 test_that("the cap is named and removed where one is set", {
-  cfg <- dm_cfg(list(list(lose6), list(whole)))
-  expect_no_match(dm_messages(opal_setup(cfg)), "n_cap", fixed = TRUE)
+  cfg <- dm_cfg(list(list(c(94, 6)), list(c(60, 40))))
   # Unequal caps do not set up on this engine: the same cap for both fleets.
-  capped <- suppressMessages(weights(cfg, "length_composition", n_cap = 100))
-  expect_match(dm_messages(opal_setup(capped)),
-               "cfg <- weights(cfg, \"length_composition\", n_cap = NA)  # all fleets share one cap",
-               fixed = TRUE)
+  capped <- suppressMessages(weights(cfg, "length_composition", n_cap = 5))
+  expect_match(dm_messages(opal_setup(capped)), paste0(
+    "cfg <- weights(cfg, \"length_composition\", n_cap = NA)",
+    "  # removes the cap for all fleets, also those not named"), fixed = TRUE)
+  # A cap above the fish measured changes nothing: no call.
+  small <- suppressMessages(weights(dm_cfg(list(list(lose6))), "length_composition", n_cap = 100))
+  expect_no_match(dm_messages(opal_setup(small)), "n_cap", fixed = TRUE)
   expect_no_match(dm_direct(list(lose6)), "lf_cap", fixed = TRUE)
   expect_match(dm_direct(list(lose6), lf_cap = 100),
                "with lf_var_adjust = 1 and no lf_cap, and estimate log_lf_tau only", fixed = TRUE)
@@ -649,7 +651,7 @@ test_that("an unchanged import reports rounding from its stored composition fiel
   }
   expect_identical(figures(said), expected)
   # The stored fields may have been capped before the import.
-  expect_match(said, "var_adjust = 1, n_cap = NA)", fixed = TRUE)
+  expect_match(said, "var_adjust = 1)", fixed = TRUE)
   # Prepared again from edited tables, no cap is set: with the sizes as the
   # counts, only theta is left to say.
   d <- cfg$data$compositions
@@ -786,6 +788,7 @@ test_that("the printed calls work where theta rows are absent, or absent for som
   for (absent in list(c("f1", "f2"), "f2")) {
     out <- expect_way_out(no_theta_rows(fixed_theta(scaled_cfg()), absent))
     expect_match(out$said, "(run both: one alone does not help)", fixed = TRUE)
+    expect_no_match(out$said, "before the import", fixed = TRUE)
   }
   # theta fixed with the rows there and the sizes as counted: the theta call alone.
   cfg <- fixed_theta(dm_cfg(list(list(lose6))))
@@ -809,7 +812,8 @@ test_that("a fixed theta shared with a fleet not named is estimated for both", {
   cfg$parameters$share[cfg$parameters$parameter == "length_comp_theta"] <- "s"
   out <- expect_way_out(cfg)
   expect_no_match(out$said, "f2 (", fixed = TRUE)
-  expect_match(out$calls, "target = c(\"f1\", \"f2\"), estimate = TRUE", fixed = TRUE, all = FALSE)
+  expect_match(out$calls, "target = c(\"f1\", \"f2\"), estimate = TRUE)  # with the fleets that share theta",
+               fixed = TRUE, all = FALSE)
   theta <- out$cfg$parameters[out$cfg$parameters$parameter == "length_comp_theta", ]
   expect_true(all(theta$estimate))
 })
@@ -819,11 +823,71 @@ test_that("the printed calls work with a cap and with names that need quoting", 
   cfg <- fixed_theta(scaled_cfg(fleet, var_adjust = 1))
   cfg <- suppressMessages(weights(cfg, "length_composition", n_cap = 5))
   calls <- printed_calls(dm_messages(opal_setup(cfg)))
-  expect_match(calls[1], "n_cap = NA)  # all fleets share one cap", fixed = TRUE)
+  expect_match(calls[1], "n_cap = NA)  # removes the cap for all fleets, also those not named", fixed = TRUE)
   done <- cfg
   for (call in calls[-length(calls)]) done <- run_call(call, done)
   expect_length(dm_messages(object <- opal_setup(done)), 0L)
   expect_true(all(object$inputs$data$lf_n == 100))
+})
+
+test_that("a cap is removed only where it holds a size below the fish measured", {
+  # A cap that holds nothing: no cap call, and the sizes call leaves it alone.
+  cfg <- suppressMessages(weights(scaled_cfg(), "length_composition", n_cap = 1000))
+  out <- expect_way_out(cfg)
+  expect_no_match(out$said, "n_cap", fixed = TRUE)
+  # 100 fish scaled to 5: a cap of 50 holds them only once var_adjust is 1.
+  cfg <- suppressMessages(weights(fixed_theta(scaled_cfg()), "length_composition", n_cap = 50))
+  out <- expect_way_out(cfg)
+  expect_length(out$calls, 4L)
+  expect_match(out$said, "(run all, in order: one alone does not help)", fixed = TRUE)
+})
+
+# The Opakapaka fish measured, a sample per row, and an import whose length
+# sizes were scaled down (`divide`) or capped before it, theta fixed.
+dm_measured <- function(divide = 1, cap = NULL) {
+  src <- setup_legacy_sources()$opakapaka
+  e <- new.env()
+  utils::data("opaka_lf", package = "opal", envir = e)
+  wide <- tidyr::pivot_wider(e$opaka_lf, id_cols = c("fishery", "year", "month", "ts"),
+                             names_from = "bin", values_from = "value", values_fill = 0)
+  wide <- wide[order(wide$fishery, wide$ts), ]
+  wide <- wide[wide$fishery %in% c(1, 3), ]
+  bins <- setdiff(names(wide), c("fishery", "year", "month", "ts"))
+  fish <- data.frame(fishery = wide$fishery, n = rowSums(wide[bins]))
+  wide[bins] <- wide[bins] / divide
+  src$data <- suppressMessages(suppressWarnings(
+    prep_lf_data(src$data, wide, lf_keep_fisheries = c(1, 3),
+                 lf_switch = "dirichlet_multinomial", lf_cap = cap, lf_addtocomp = 1e-10)))
+  list(cfg = dm_import(src), fish = fish)
+}
+
+test_that("sizes scaled or capped before an import are corrected in the table, as the message says", {
+  for (case in list(dm_measured(divide = 50), dm_measured(cap = 5))) {
+    cfg <- case$cfg
+    said <- dm_messages(opal_setup(cfg))
+    expect_match(said, paste0(
+      "as the sample size (first, if sizes were scaled or capped before the import, make each ",
+      "sample's counts in cfg$data$compositions sum to it), and estimate theta\n"), fixed = TRUE)
+    # weights() could change nothing: only theta, and the multinomial.
+    calls <- printed_calls(said)
+    expect_length(calls, 2L)
+    expect_match(calls[1], "parameter_values", fixed = TRUE)
+    # First the counts of each sample: they sum to the fish measured.
+    d <- cfg$data$compositions
+    for (fishery in c(1, 3)) {
+      rows <- which(d$type == "length" & d$fleet == paste0("fleet_", fishery))
+      sample <- match(d$year[rows], sort(unique(d$year[rows])))
+      total <- as.vector(tapply(d$count[rows], sample, sum))
+      measured <- case$fish$n[case$fish$fishery == fishery]
+      expect_length(total, length(measured))
+      d$count[rows] <- d$count[rows] * (measured / total)[sample]
+    }
+    cfg$data$compositions <- d
+    cfg <- run_call(calls[1], cfg)
+    expect_length(dm_messages(object <- opal_setup(cfg)), 0L)
+    # The sizes are the fish measured.
+    expect_equal(sort(unname(unlist(object$inputs$data$lf_n_fi))), sort(case$fish$n))
+  }
 })
 
 test_that("the theta call leaves out a fleet whose theta is estimated", {
