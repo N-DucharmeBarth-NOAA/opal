@@ -483,9 +483,10 @@
 #' The adjustment is for penalised fits only. Deviations that are integrated
 #' out (random effects) or sampled (MCMC) need 1, or 1/m for one that `m` steps
 #' or initial ages share, because the recruitment prior counts every copy (with
-#' a recruitment lambda of 1). A shared deviation with an adjustment above 1/m
-#' is not warned about, but 1 is too high there: for `m = 2` at `sigma_R` 0.52,
-#' mean recruitment comes out 6.5% too low.
+#' a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
+#' recruitment comes out 6.5% too low at `sigma_R` 0.52. [opal_fit()],
+#' [opal_multistart()] and [opal_mcmc()] warn about an adjustment below these
+#' values, and above 1/m for a shared deviation.
 #'
 #' @param fit A fitted `opal_obj` with deviations as fixed effects.
 #' @return A list: `b_y` (one value per step, by the rule above) and `se_y`
@@ -703,7 +704,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 }
 
 # The start of a fit or of sampling: integrated or sampled deviations need 1, or
-# 1/m for one that m elements share. Only values below that are warned about.
+# 1/m for one that m elements share. Values below that are warned about, and for
+# shared deviations also values above it (the default for recruitment, 1, is).
 # `sampled` is TRUE for MCMC, where every estimated deviation is sampled.
 # Returns which blocks were warned about.
 .opal_warn_bias_below_one <- function(x, sampled = FALSE) {
@@ -714,7 +716,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 
 # `warned`, by block, and the warning's `text` (NULL when there is none).
 .opal_bias_below_one <- function(x, sampled) {
-  items <- character()
+  lambdas <- get_lambdas(x$data)
+  low <- high <- character()
   warned <- c(recruitment = FALSE, initial = FALSE)
   for (key in names(.opal_bias_blocks)) {
     block <- .opal_bias_blocks[[key]]
@@ -725,18 +728,30 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     map <- x$map[[block$parameter]]
     level <- if (is.null(map)) seq_along(b) else as.integer(map)[free]
     copies <- tabulate(level)[level]
-    low <- !is.na(b) & b < 1 / copies - 1e-8
-    if (!any(low)) next
-    warned[[key]] <- TRUE
-    items <- c(items, sprintf(
-      "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(low), length(b), key, block$vector,
-      if (is.null(x$data[[block$vector]])) " is absent, which means 0" else "",
-      format(signif(mean(b, na.rm = TRUE), 3))))
+    item <- function(which) {
+      if (any(which)) sprintf(
+        "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(which), length(b), key, block$vector,
+        if (is.null(x$data[[block$vector]])) sprintf(" is absent, which means %d", block$absent) else "",
+        format(signif(mean(b, na.rm = TRUE), 3)))
+    }
+    below <- item(!is.na(b) & b < 1 / copies - 1e-8)
+    # With another lambda on the deviations, 1/m is not what they need.
+    above <- if (lambdas[[block$lambda]] == 1) {
+      item(!is.na(b) & copies > 1 & b > 1 / copies + 1e-8)
+    }
+    warned[[key]] <- !is.null(below) || !is.null(above)
+    low <- c(low, below)
+    high <- c(high, above)
   }
-  text <- if (length(items)) {
-    sprintf(
-      "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ).",
-      if (sampled) "sampled" else "integrated", paste(items, collapse = "; "))
+  kind <- if (sampled) "sampled" else "integrated"
+  text <- if (any(warned)) {
+    paste0(
+      if (length(low)) sprintf("Bias adjustment below 1 for %s deviations: %s. ", kind,
+                               paste(low, collapse = "; ")),
+      if (length(high)) sprintf(
+        "Bias adjustment above 1/m for %s deviations that m steps or initial ages share: %s. Their mean recruitment or initial numbers are then too low. ",
+        kind, paste(high, collapse = "; ")),
+      "Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ).")
   }
   list(warned = warned, text = text)
 }

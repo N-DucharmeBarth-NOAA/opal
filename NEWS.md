@@ -40,7 +40,10 @@ They change no value. Those about a model are given once per call, also by
 - `opal_fit()`, `opal_multistart()` and `opal_mcmc()` warn when deviations that
   are integrated out (random effects) or sampled have a bias adjustment below
   1, as with the ramp of the bundled opakapaka and `io_yft_data` examples
-  (#359). They need 1, or 1/m for a deviation that m steps or ages share.
+  (#359). They need 1, or 1/m for a deviation that m steps or ages share. A
+  shared deviation is also warned about above 1/m, which is where the default
+  of `bias_adj_y`, 1, puts it: mean recruitment is then too low, for example by
+  6.5% with two steps at a `sigma_R` of 0.52.
 - `opal_check()` says when initial deviations are estimated but the data have
   no `init_bias_adj_a` (#358). The model then uses 0, although an absent
   `bias_adj_y` means 1: about right for a penalised fit, not for random-effect
@@ -93,7 +96,7 @@ warning has a class of its own:
 
 | Class | Warning about |
 | --- | --- |
-| `opal_bias_adjust_below_one` | an adjustment below 1 with random or sampled deviations |
+| `opal_bias_adjust_below_one` | an adjustment below 1, or above 1/m for one that m steps or ages share, with random or sampled deviations |
 | `opal_composition_no_catch` | composition samples in steps without catch |
 | `opal_data_catch_invalid` | NA, NaN or infinite observed catch |
 | `opal_data_length_grid_workspace` | length vectors read from the workspace |

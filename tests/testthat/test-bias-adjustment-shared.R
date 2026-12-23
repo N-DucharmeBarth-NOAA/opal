@@ -59,7 +59,7 @@ test_that("integrated deviations that two elements share need 1/2, not 1", {
   for (parameter in c("rdev_y", "init_rdev_a")) {
     expect_identical(warned(parameter, 0.5), 0L, info = parameter)
     expect_identical(warned(parameter, 0.4), 1L, info = parameter)
-    expect_identical(warned(parameter, 1), 0L, info = parameter)
+    expect_identical(warned(parameter, 1), 1L, info = parameter)
     expect_identical(warned(parameter, 0.5, share = FALSE), 1L, info = parameter)
   }
 })
