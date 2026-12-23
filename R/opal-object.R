@@ -298,7 +298,7 @@ validate_opal_obj <- function(x, results = FALSE) {
       !identical(x$model$schema_version, current$schema_version)) {
     stop("This object uses a different scientific model contract.", call. = FALSE)
   }
-  if (!identical(x$model$signature, current$signature)) {
+  if (!.opal_signature_matches(x$model$signature, current$signature)) {
     warning("The model implementation checksum differs from the saved object.", call. = FALSE)
   }
   invisible(TRUE)

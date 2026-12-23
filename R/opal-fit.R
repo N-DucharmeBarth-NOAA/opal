@@ -110,6 +110,26 @@
   )
 }
 
+# The checksums of opal_model() that have the objective and report of this
+# version, and its gradient up to rounding: `earlier` is that of opal 0.1.5 to
+# 0.2.3, whose recruitment priors came after the dynamics. That order matters
+# only for simulate() (#356). They count only while opal_model() is the one they
+# were compared with (`current`), so a later change of it must be compared anew.
+# Each has two values, because .opal_text_checksum() writes the text with the
+# system's line ends: LF, and CRLF as on Windows. The CRLF values were calculated
+# on Linux from the same text with CRLF line ends, not tried on Windows.
+.opal_equivalent_signatures <- list(
+  current = c(lf = "edd474ef83b700dd17ebdd15d6a3bcfc",
+              crlf = "4b96f17387d3a12be2fff771344c4d7f"),
+  earlier = c(lf = "2474a488ded56f0666bc51793ce127fb",
+              crlf = "aa398708a97d185c3bed357074a7b8bc"))
+
+.opal_signature_matches <- function(saved, current) {
+  identical(saved, current) ||
+    (isTRUE(current %in% .opal_equivalent_signatures$current) &&
+       isTRUE(saved %in% unlist(.opal_equivalent_signatures)))
+}
+
 .opal_normalize_bounds <- function(bounds, opt_par) {
   if (is.null(bounds)) return(NULL)
 
@@ -965,7 +985,7 @@ opal_fit_compatibility <- function(x) {
       "The saved fit uses a different opal scientific model contract."
     )
   }
-  if (!identical(x$model$signature, current$signature)) {
+  if (!.opal_signature_matches(x$model$signature, current$signature)) {
     warnings <- c(
       warnings,
       "The opal_model implementation checksum differs from the saved fit."
