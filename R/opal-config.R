@@ -567,7 +567,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   catch <- catch[catch$value > 0, , drop = FALSE]
   tm <- cfg$timing[cfg$timing$process == "catch", , drop = FALSE]
   out <- .opal_data_frame(list(fleet = character(), step = integer(), fraction = numeric(),
-                               value = numeric()), 0L)
+                               fraction_end = numeric(), value = numeric()), 0L)
   if (!nrow(catch)) return(out)
   n_step <- nrow(cfg$calendar)
   key <- function(fleet, x) paste(fleet, x$year, x$month, x$season, sep = "\r")
@@ -586,7 +586,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   s <- s[keep, , drop = FALSE]
   j <- j[keep]
   pieces <- list(.opal_data_frame(list(fleet = s$target, step = s$step, fraction = s$fraction,
-                                       value = catch$value[j] * s$share), nrow(s)))
+                                       fraction_end = s$fraction_end, value = catch$value[j] * s$share), nrow(s)))
   rest <- which(!(row_key %in% split_key))
   if (length(rest)) {
     d <- catch[rest, , drop = FALSE]
@@ -625,10 +625,10 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     p <- unlist(own, use.names = FALSE)
     pieces[[2L]] <- .opal_data_frame(list(
       fleet = rep(fleet, n), step = rep(step, n), fraction = tm$fraction[p],
-      value = rep(total, n) * tm$share[p]), sum(n))
+      fraction_end = tm$fraction_end[p], value = rep(total, n) * tm$share[p]), sum(n))
   }
   all <- do.call(rbind, pieces)
-  id <- paste(all$fleet, all$step, all$fraction, sep = "\r")
+  id <- paste(all$fleet, all$step, all$fraction, all$fraction_end, sep = "\r")
   first <- !duplicated(id)
   out <- all[first, , drop = FALSE]
   out$value <- as.vector(rowsum(all$value, id, reorder = FALSE))

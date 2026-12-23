@@ -5,6 +5,9 @@
 # parameters, nothing else (R4). Names stay in the tables for messages and outputs.
 # Ages are in steps, rates per step, numbers in count_units, weights in mass_units.
 #
+# This file has the state: versions, biology, parameters and the initial state;
+# engine-records.R has catch, observations and events.
+#
 # Plain R, one function per table, no RTMB call (R3). The numbers come from the
 # configuration's tables, never from the 0.2.0 adapter's data list or from
 # `cfg$legacy`. opal_setup() makes the inputs of every configuration, so that what is
@@ -32,6 +35,27 @@
   biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
   inputs[names(biology)] <- biology
   inputs$initial_removals <- .opal_engine_initial_removals(inputs, rows)
+
+  # Time and data (engine-records.R).
+  catch <- .opal_engine_catch(cfg)
+  fished <- unique(catch$fleet)
+  catch <- catch[catch$step >= .opal_setting(cfg, "first_catch_step"), , drop = FALSE]
+  index <- .opal_engine_index_records(cfg, inputs, rows)
+  compositions <- .opal_engine_composition_records(cfg, inputs, rows)
+  collected <- .opal_engine_accumulators(cfg, compositions$records, catch, fished)
+  inputs$events <- .opal_engine_events(inputs, index, collected$accumulators, catch)
+  inputs$removals <- .opal_engine_removals(inputs, catch, collected$accumulators)
+  inputs$accumulators <- .opal_engine_accumulator_events(inputs$events, inputs$removals,
+                                                         collected$accumulators)
+  # The time of a record is that of its event or accumulator.
+  inputs$index_records <- .opal_engine_drop_time(
+    c(list(event = inputs$events$event[inputs$events$kind == "index"]), index))
+  inputs$index_obs <- log(index$value)
+  records <- compositions$records
+  inputs$composition_records <- .opal_engine_drop_time(
+    c(records["record"], list(accumulator = collected$of_record), records[-1L]))
+  inputs[c("comp_obs", "schemes")] <- compositions[c("comp_obs", "schemes")]
+
   constants <- .opal_engine_map_constants(inputs, cfg, rows = rows)
   inputs[names(constants)] <- constants
   inputs
@@ -207,6 +231,15 @@
          lapply(used, `[`, first)), n))
 }
 
+# The row of `biology` for each step. All partitions share one in stage 1b.
+.opal_engine_biology_at <- function(inputs, step) {
+  if (nrow(inputs$biology) == 1L) return(rep(1L, length(step)))
+  id <- lapply(.opal_engine_biology_quantities, function(q) {
+    .opal_engine_version_at(inputs$version_index, q, NA_character_, step)
+  })
+  match(do.call(paste, id), do.call(paste, inputs$biology[.opal_engine_biology_quantities]))
+}
+
 # Parameters ---------------------------------------------------------------------------
 
 # Rows of `parameters` that a table of the engine holds, not the parameter list.
@@ -328,13 +361,16 @@
 
 # What depends on the map, the random set or the estimation mode (R9): made again by
 # this function when one of them changes. `random` and `mode` are not used yet: #361
-# gives the bias adjustments the rules of R35, which need both. Until then they are the
+# gives the bias adjustments and the deviation map the rules of R33 to R35, which need both. Until then they are the
 # rows of the `parameters` table in every mode.
 .opal_engine_map_constants <- function(inputs, cfg, map = inputs$map, random = inputs$random,
                                        mode = "fit",
                                        rows = .opal_engine_parameter_rows(cfg, inputs$versions)) {
+  settlement <- .opal_engine_settlement(cfg, inputs, rows)
   list(priors = .opal_engine_priors(cfg, rows, map),
-       initial_ages = .opal_engine_initial_ages(rows))
+       initial_ages = .opal_engine_initial_ages(rows),
+       settlement = settlement,
+       deviation_map = .opal_engine_deviation_map(settlement, rows))
 }
 
 # One row per element with a prior, on the estimation scale. `use` is FALSE for an

@@ -392,22 +392,19 @@ test_that("catch method, timing and intervals", {
   e <- expect_setup_error(cfg, "stage_catch_timing", "until stage 6")
   expect_s3_class(e, "opal_stage_biology_timing")
   cfg$timing$fraction_end[k] <- 0.9
-  expect_setup_error(cfg, "stage_catch_interval", "until stage 10")
+  expect_setup_error(cfg, "setup_catch_interval", paste(
+    "`timing`: catch of 'fleet_1' has fraction_end = 0.9, but catch_method \"harvest_rate\" takes",
+    "the catch at one instant. Remove fraction_end."))
   cfg <- opaka()
   k <- which(cfg$timing$process == "index")[1]
+  cfg$timing$fraction_end[k] <- 0.5
+  expect_setup_error(cfg, "stage_catch_interval", "until stage 10")
+  cfg$timing$fraction_end[k] <- NA
   cfg$timing$fraction[k] <- 0.5
   expect_setup_error(cfg, "stage_observation_timing", "Observation timing")
   j <- which(cfg$likelihood$component == "length_composition")
   cfg$likelihood$form[j] <- "catch_weighted"
   expect_setup_error(cfg, "stage_composition_form", "Catch-weighted")
-})
-
-test_that("stage_year_start: model years not starting in January", {
-  data <- suppressMessages(opal_data(
-    fleets = data.frame(fleet = "a", type = "fishery", units = "t"),
-    catch = data.frame(fleet = "a", year = 2001:2003, value = 1, units = "t")))
-  cfg <- setup_small_config(data, year_start_month = 7L)
-  expect_setup_error(cfg, "stage_year_start", "until stage 1b")
 })
 
 test_that("spawning and recruitment", {
@@ -885,11 +882,11 @@ test_that("R1: catch, index and composition fractions are validated before their
     cfg$timing$fraction_end[i] <- end
     expect_setup_error(cfg, "setup_fraction", "interval")
   }
-  # A valid interval is still a stage message, not a format problem.
+  # A valid interval does not fit a method that takes the catch at one instant.
   cfg <- opaka()
   i <- which(cfg$timing$process == "catch")[1]
   cfg$timing$fraction_end[i] <- 0.5
-  expect_setup_error(cfg, "stage_catch_interval", "until stage 10")
+  expect_setup_error(cfg, "setup_catch_interval", "takes the catch at one instant")
 })
 
 test_that("R2: observed indices and composition fleets need a likelihood row", {

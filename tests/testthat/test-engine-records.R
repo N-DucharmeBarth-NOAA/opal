@@ -1,0 +1,711 @@
+# The inputs of the new engine, records part (#298; dev/ENGINE-SPEC.md sections 3.1, 3.2 and
+# 3.4): events, removals, settlement, accumulators, index and composition records and the
+# observations. The adapter's inputs for the 0.2.0 engine are an independent way to most of
+# them. The small models are in helper-engine-inputs.R.
+
+engine_set <- function(cfg, name, value) {
+  k <- which(cfg$settings$setting == name)
+  if (length(k)) {
+    cfg$settings$value[[k]] <- value
+  } else {
+    row <- cfg$settings[1, ]
+    row$setting <- name
+    row$value <- list(value)
+    cfg$settings <- rbind(cfg$settings, row)
+  }
+  cfg
+}
+
+# R10 and R11: every step runs from 0 to 1 without gaps, in the order of the specification.
+expect_ordered_events <- function(e) {
+  v <- e$events
+  n <- nrow(e$steps)
+  expect_identical(v$event, seq_len(nrow(v)))
+  expect_false(is.unsorted(v$step * 10 + v$fraction))
+  expect_identical(as.list(v[1, c("step", "fraction", "kind", "ref")]),
+                   list(step = 0L, fraction = 1, kind = "spawning", ref = 1L))
+  expect_identical(v$kind[nrow(v)], "terminal")
+  survival <- v[v$kind == "survival", ]
+  first <- !duplicated(survival$step)
+  final <- c(first[-1], TRUE)
+  expect_identical(survival$step[first], seq_len(n))
+  expect_true(all(survival$fraction[first] == 0) && all(survival$fraction_end[final] == 1))
+  expect_identical(survival$fraction[!first], survival$fraction_end[!final])
+  last <- v[v$fraction == 1 & v$step > 0 & v$kind != "terminal", ]
+  expect_identical(last$kind, rep(c("ageing", "spawning", "settlement"), n))
+  within <- v[v$fraction < 1, ]
+  rank <- match(within$kind, c("settlement", "spawning", "index", "snapshot", "removal", "survival"))
+  expect_false(is.unsorted((within$step + within$fraction) * 100 + rank))
+  expect_identical(!is.na(v$fished), v$kind == "survival")
+  expect_identical(is.na(v$biology), v$kind %in% c("ageing", "settlement", "terminal"))
+}
+
+# Compares the records with the adapter's inputs, field by field.
+expect_equal_adapter_records <- function(cfg, tolerance = 1e-12) {
+  e <- .opal_engine_inputs(cfg)
+  expect_ordered_events(e)
+  ctx <- NULL
+  data <- engine_quiet(.opal_setup_inputs(cfg, on_context = function(x) ctx <<- x))$data
+  if (!is.null(data$lf_n) && is.null(data$lf_scheme)) {
+    # Data prepared without schemes (io_yft) are on the model's own bins.
+    data$lf_scheme <- rep(1L, length(data$lf_n))
+    data$lf_nbins_i <- rep(data$n_len, length(data$lf_n))
+    data$lf_scheme_edges <- list(c(data$len_lower, data$len_upper[data$n_len]))
+    data$lf_rebin_s <- list(diag(data$n_len))
+  }
+  close <- function(x, y, label) {
+    expect_equal(as.numeric(x), as.numeric(y), tolerance = tolerance, label = label)
+  }
+  step_of <- function(event) e$events$step[event]
+  selectivity <- function(fleet, step) .opal_engine_selectivity_at(e, fleet, step)
+
+  # Catch.
+  r <- e$removals
+  catch <- array(0, dim(data$catch_obs_ysf))
+  catch[cbind(step_of(r$event), 1L, match(r$fleet, ctx$fleets))] <- r$catch
+  old <- data$catch_obs_ysf
+  old[seq_len(nrow(old)) < data$first_yr_catch - data$first_yr + 1, , ] <- 0
+  old[old < 0] <- 0
+  close(catch, old, "catch")
+  expect_true(all(r$catch > 0))
+  expect_identical(r$in_weight, data$catch_units_f[match(r$fleet, ctx$fleets)] == 1)
+  expect_identical(r$selectivity, selectivity(r$fleet, step_of(r$event)))
+
+  # Indices: 0.2.0's rows in order of index and time.
+  i <- e$index_records
+  if (nrow(i)) {
+    expect_identical(e$events$ref[i$event], i$obs)
+    cpue <- as.data.frame(data$cpue_data)
+    cpue$index <- cpue$index %||% rep(1L, nrow(cpue))
+    split <- ctx$index_split
+    used <- cfg$likelihood$target[cfg$likelihood$component == "index" & cfg$likelihood$use]
+    cpue <- cpue[split$index[cpue$index] %in% used, ]
+    cpue <- cpue[order(split$index[cpue$index], cpue$ts, method = "radix"), ]
+    k <- order(i$index, step_of(i$event), method = "radix")
+    expect_identical(i$index[k], split$index[cpue$index])
+    expect_identical(step_of(i$event)[k], as.integer(cpue$ts))
+    close(e$index_obs[i$obs][k], log(cpue$value), "index_obs")
+    close(i$sd_log[k], cpue$se, "sd_log")
+    expect_identical(i$in_weight[k], cpue$units == 1)
+    expect_identical(i$selectivity[k], selectivity(ctx$fleets[cpue$fishery], as.integer(cpue$ts)))
+    expect_identical(cfg$data$indices$index[i$row], i$index)
+    close(cfg$data$indices$value[i$row], exp(e$index_obs[i$obs]), "row")
+    expect_identical(i$creep_step[k], unlist(lapply(rle(i$index[k])$lengths, seq_len)) - 1L)
+  }
+
+  # Compositions.
+  records <- e$composition_records
+  accumulators <- e$accumulators
+  expect_identical(records$record, seq_len(nrow(records)))
+  expect_identical(records$obs_end, cumsum(records$obs_end - records$obs_start + 1L))
+  expect_identical(length(e$comp_obs), if (nrow(records)) max(records$obs_end) else 0L)
+  expect_identical(accumulators$fleet[records$accumulator], records$fleet)
+  legacy <- .opal_setting(cfg, "preset") == "legacy"
+  tm <- cfg$timing[cfg$timing$process == "composition", ]
+  key <- function(target, x) paste(target, x$year, x$month, x$season)
+  record_step <- tm$step[match(key(records$fleet, records), key(tm$target, tm))]
+  weights <- get_lambdas(data)
+  for (type in intersect(c("length", "weight"), records$type)) {
+    p <- if (type == "length") "lf" else "wf"
+    f <- function(name) data[[paste0(p, "_", name)]]
+    s <- records[records$type == type, ]
+    step <- record_step[records$type == type]
+    # 0.2.0 has the samples by fleet and time; ours are compared in that order.
+    n_int <- unlist(f("n_int_fi"))
+    fleet <- rep(ctx$fleets[f("fishery_f")], f("n_f"))
+    old <- data.frame(fleet = fleet, step = unlist(f("year_fi")), n = unlist(f("n_fi")),
+                      n_int = n_int, scheme = f("scheme"), bins = f("nbins_i"))
+    old$end <- cumsum(old$bins)
+    keep <- data$removal_switch_f[match(old$fleet, ctx$fleets)] == 0 &
+      (f("switch") != 3 | old$n_int > 0)
+    old <- old[keep, ]
+    k <- match(paste(old$fleet, old$step), paste(s$fleet, step))
+    expect_identical(sort(k), seq_len(nrow(s)))
+    s <- s[k, ]
+    rounded <- f("switch") == 3 && legacy
+    close(s$n, if (rounded) old$n_int else old$n, "n")
+    obs <- f(if (f("switch") == 1) "obs_flat" else if (f("switch") == 2) "obs_prop" else "obs_ints")
+    new <- Map(function(a, b) e$comp_obs[a:b], s$obs_start, s$obs_end)
+    if (f("switch") == 3 && !legacy) {
+      close(vapply(new, sum, 1), s$n, "comp_obs")
+    } else {
+      given <- Map(function(end, bins) obs[(end - bins + 1L):end], old$end, old$bins)
+      expect_identical(lengths(new), lengths(given))
+      close(unlist(new), unlist(given), "comp_obs")
+    }
+    dirichlet <- f("switch") == 2
+    expect_identical(s$cells, lapply(new, function(y) if (dirichlet) seq_along(y) else which(y > 0)))
+    close(s$log_norm, if (dirichlet) rep(NA, nrow(s)) else
+      lgamma(s$n + 1) - vapply(new, function(y) sum(lgamma(y + 1)), 1), "log_norm")
+    for (j in which(!duplicated(paste(s$scheme, old$scheme)))) {
+      scheme <- e$schemes[[s$scheme[j]]]
+      expect_identical(scheme$type, type)
+      close(scheme$edges, f("scheme_edges")[[old$scheme[j]]], "scheme edges")
+      close(scheme$rebin, f("rebin_s")[[old$scheme[j]]], "rebin")
+    }
+    expect_identical(unique(s$distribution),
+                     c("multinomial", "dirichlet", "dirichlet_multinomial")[f("switch")])
+    close(s$constant, rep(f("addtocomp"), nrow(s)), "constant")
+    close(s$lambda, rep_len(weights[[p]], length(ctx$fleets))[match(s$fleet, ctx$fleets)], "lambda")
+    tau <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta"), ]
+    expect_identical(s$dispersion, if (f("switch") == 1) rep(NA_integer_, nrow(s)) else
+      match(s$fleet, sort(tau$target, method = "radix")))
+  }
+  expect_true(all(records$constant_form == if (legacy) "numbers" else "proportions"))
+
+  # The form of the accumulators, and what adds to them.
+  if (legacy) {
+    fished <- ctx$fleets[apply(data$catch_obs_ysf, 3, sum) > 0]
+    expect_identical(accumulators$form == "catch_weighted", accumulators$fleet %in% fished)
+  }
+  snapshot <- e$events[e$events$kind == "snapshot", ]
+  expect_identical(snapshot$ref, which(accumulators$form == "snapshot"))
+  added <- split(c(snapshot$event, r$event),
+                 factor(c(snapshot$ref, r$accumulator), accumulators$accumulator))
+  some <- lengths(added) > 0L
+  expect_identical(is.na(accumulators$open), unname(!some))
+  expect_identical(accumulators$open[some], vapply(added[some], min, 1L, USE.NAMES = FALSE))
+  expect_identical(accumulators$close[some], vapply(added[some], max, 1L, USE.NAMES = FALSE))
+  steps <- unique(data.frame(accumulator = records$accumulator, step = record_step))
+  steps <- steps$step[order(steps$accumulator)]
+  expect_identical(length(steps), nrow(accumulators))
+  expect_identical(step_of(accumulators$open[some]), steps[some])
+  expect_identical(step_of(accumulators$close[some]), steps[some])
+
+  # Recruitment.
+  s <- e$settlement
+  expect_identical(s$step, seq_len(nrow(e$steps)))
+  expect_identical(e$events$ref[s$event], s$settlement)
+  close(s$bias_adjustment, data$bias_adj_y %||% rep(1, nrow(s)), "bias_adj_y")
+  m <- e$deviation_map
+  expect_identical(m$entries$column[s$deviation], s$step)
+  expect_identical(m$entries$weight, rep(1, nrow(s)))
+  expect_identical(m$r0, rep(0, nrow(s)))
+  invisible(e)
+}
+
+test_that("the records equal the adapter's for the bundled models", {
+  for (model in names(setup_legacy_sources())) {
+    e <- expect_equal_adapter_records(setup_legacy_config(model))
+    if (model == "opakapaka") expect_identical(nrow(e$events), 466L)
+    # Samples in a step without catch: an expected catch of 0, as in 0.2.0 (R18).
+    if (model == "io_yft") expect_identical(sum(is.na(e$accumulators$open)), 69L)
+  }
+  cfg <- engine_quiet(opal_config(
+    io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = engine_biology(
+      growth = c(L1 = 40, L2 = 140, k = 0.4, A1 = 0.25, A2 = 6), n_age = 24)))
+  e <- expect_equal_adapter_records(cfg)
+  # Under the default preset those samples are snapshots.
+  expect_false(anyNA(e$accumulators$open))
+  expect_true(all(e$accumulators$form == "snapshot"))
+})
+
+test_that("the records equal the adapter's for small models and every distribution", {
+  expect_equal_adapter_records(engine_swordfish())
+  for (cfg in list(engine_albacore(), engine_albacore(month = NA))) {
+    e <- expect_equal_adapter_records(cfg)
+    expect_s3_class(setup_quiet(cfg), "opal_setup")
+  }
+  for (preset in c("default", "legacy")) {
+    cfg <- engine_config(preset = preset)
+    k <- cfg$likelihood$component == "length_composition"
+    for (distribution in c("multinomial", "dirichlet", "dirichlet_multinomial")) {
+      cfg$likelihood$distribution[k] <- distribution
+      cfg$likelihood$add_to_comp[k] <- 1e-3
+      cfg$likelihood$n_cap[k] <- 50
+      cfg$likelihood$var_adjust[k] <- c(2, 5)
+      cfg$likelihood$lambda[k] <- c(1, 0.5)
+      if (distribution != "dirichlet" || preset == "legacy") expect_equal_adapter_records(cfg)
+      e <- .opal_engine_inputs(cfg)
+      expect_equal(e$composition_records$n[1:2], c(25, 10))
+      p <- c(1, 4, 9, 16, 20, 14, 8, 3, 1) / 76
+      with <- (p + 1e-3) / (1 + 9e-3)
+      # The constant is in the data once; for the default Dirichlet-multinomial not at all, and
+      # for the legacy Dirichlet twice (R54).
+      expected <- switch(distribution, multinomial = with * 25,
+        dirichlet = if (preset == "legacy") (with + 1e-3) / (1 + 9e-3) else with,
+        dirichlet_multinomial = if (preset == "default") p * 25 else
+          .opal_integerize_composition(with * 25, 25)$counts)
+      expect_equal(e$comp_obs[1:9], expected, tolerance = 1e-14)
+    }
+  }
+  # A sample whose n rounds to 0 is skipped only where the counts are rounded.
+  cfg$likelihood$var_adjust[k] <- c(2, 1000)
+  expect_identical(unique(.opal_engine_inputs(cfg)$composition_records$fleet), "a")
+  cfg <- engine_config()
+  cfg$likelihood$var_adjust[cfg$likelihood$component == "length_composition"] <- c(2, 1000)
+  expect_identical(unique(.opal_engine_inputs(cfg)$composition_records$fleet), c("a", "b"))
+})
+
+test_that("data left out of the likelihood have no records", {
+  cfg <- engine_config()
+  cfg$likelihood$use[cfg$likelihood$component == "length_composition" &
+                       cfg$likelihood$target %in% "a"] <- FALSE
+  cfg$likelihood$use[cfg$likelihood$component == "index"] <- FALSE
+  e <- .opal_engine_inputs(cfg)
+  expect_ordered_events(e)
+  expect_identical(unique(e$composition_records$fleet), "b")
+  expect_identical(nrow(e$index_records), 0L)
+  expect_identical(e$index_obs, numeric())
+  cfg$likelihood$use <- FALSE
+  e <- .opal_engine_inputs(cfg)
+  expect_ordered_events(e)
+  expect_identical(nrow(e$composition_records), 0L)
+  expect_identical(nrow(e$accumulators), 0L)
+  expect_identical(e$comp_obs, numeric())
+  expect_true(all(is.na(e$removals$accumulator)))
+})
+
+test_that("catch: units, first_catch_step and rows without catch", {
+  data <- engine_quiet(opal_data(
+    fleets = data.frame(fleet = c("tonnes", "fish", "pounds"), type = "fishery",
+                        units = c("t", "n", "lb")),
+    catch = rbind(data.frame(fleet = "tonnes", year = 2001:2004, value = c(5, 6, 0, 8), units = "t"),
+                  data.frame(fleet = "fish", year = 2001:2004, value = 3000, units = "n"),
+                  data.frame(fleet = "pounds", year = 2001:2004, value = 2000, units = "lb"))))
+  cfg <- engine_config(data = data, length_bins = c(start = 10, width = 10, count = 9))
+  cfg <- engine_set(cfg, "first_catch_step", 2L)
+  e <- expect_equal_adapter_records(cfg)
+  r <- e$removals
+  # Numbers in thousands, weight in kg x thousands: tonnes.
+  expect_equal(r$catch[r$fleet == "fish"], rep(3, 3))
+  expect_equal(r$catch[r$fleet == "pounds"], rep(2000 * 0.45359237 / 1000, 3))
+  expect_identical(e$events$step[r$event[r$fleet == "tonnes"]], c(2L, 4L))
+  expect_identical(r$in_weight, r$fleet != "fish")
+  expect_false("removal" %in% e$events$kind[e$events$step == 1])
+})
+
+# Model years ------------------------------------------------------------------------
+
+# The data of engine_data() with model years from October, and the same dates written three
+# months later, in years from January. Annual rows cannot be shifted: catch becomes twelve
+# monthly rows, and an index or composition row the month of its midpoint.
+engine_shifted_data <- function(annual) {
+  data <- engine_data(fleets = c("a", "b"), month = if (annual) NA_integer_ else 5L)
+  later <- function(d, month) {
+    m <- month + 3L
+    d$year <- d$year + (m > 12L)
+    d$month <- as.integer((m - 1L) %% 12L + 1L)
+    d
+  }
+  tables <- c("fleets", "catch", "indices", "compositions")
+  shifted <- lapply(stats::setNames(nm = tables), function(x) data[[x]])
+  if (annual) {
+    twelfths <- do.call(rbind, lapply(1:12, function(m) {
+      d <- later(shifted$catch, m)
+      d$value <- d$value / 12
+      d
+    }))
+    shifted$catch <- twelfths
+  } else {
+    shifted$catch <- later(shifted$catch, shifted$catch$month)
+  }
+  shifted$indices <- later(shifted$indices, shifted$indices$month)
+  month <- shifted$compositions$month
+  shifted$compositions <- later(shifted$compositions, ifelse(is.na(month), 7L, month))
+  list(october = data, january = engine_quiet(do.call(opal_data, shifted)))
+}
+
+test_that("model years from October equal those from January with the dates shifted", {
+  for (annual in c(FALSE, TRUE)) {
+    data <- engine_shifted_data(annual)
+    cfg <- list(
+      engine_config(data = data$october, year_start_month = 10L, first_year = 2001, last_year = 2004),
+      engine_config(data = data$january, first_year = 2001, last_year = 2004))
+    setup <- lapply(cfg, setup_quiet)
+    expect_s3_class(setup[[1]], "opal_setup")
+    e <- lapply(cfg, .opal_engine_inputs)
+    catch <- e[[1]]$removals$catch
+    # Annual catch by share of the months: October to December go to the next model year.
+    expect_equal(catch, if (annual) c(75, 75, rep(100, 6)) else rep(100, 8))
+    for (name in setdiff(names(e[[1]]), c("steps", "index_records", "composition_records"))) {
+      expect_equal(e[[1]][[name]], e[[2]][[name]], tolerance = 1e-12, label = name)
+    }
+    expect_equal(e[[1]]$index_records, e[[2]]$index_records)
+    time <- c("year", "month", "season")
+    records <- lapply(e, function(x) x$composition_records[setdiff(names(x$composition_records), time)])
+    expect_equal(records[[1]], records[[2]])
+    # The inputs of 0.2.0, but for the calendar labels it does not use.
+    inputs <- lapply(setup, function(s) {
+      s$inputs$data$cpue_data[c("year", "month")] <- NULL
+      s$inputs
+    })
+    expect_equal(inputs[[1]], inputs[[2]], tolerance = 1e-12)
+    obj <- lapply(setup, function(s) opal_rtmb(engine_quiet(opal_obj(s))))
+    at <- obj[[1]]$par + 0.01 * seq_along(obj[[1]]$par)
+    expect_equal(obj[[1]]$fn(at), obj[[2]]$fn(at), tolerance = 1e-10)
+    expect_equal(as.vector(obj[[1]]$gr(at)), as.vector(obj[[2]]$gr(at)), tolerance = 1e-8)
+  }
+})
+
+test_that("an annual row belongs to the model year of its midpoint", {
+  step <- function(start) {
+    cfg <- engine_config(data = engine_data(), year_start_month = start,
+                         first_year = 2001, last_year = 2006)
+    r <- .opal_engine_inputs(cfg)$composition_records
+    tm <- cfg$timing[cfg$timing$process == "composition" & cfg$timing$target == "a", ]
+    tm$step[tm$year == 2003]
+  }
+  # Mid-2003 is in October 2002 to September 2003; on 1 July the year that starts there.
+  expect_identical(step(10L), 3L)
+  expect_identical(step(7L), 4L)
+  expect_identical(step(6L), 4L)
+})
+
+# Below setup --------------------------------------------------------------------------
+
+test_that("steps shorter than a year, several partitions and other first ages", {
+  quarterly <- engine_config(
+    engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 0.25, A2 = 5), n_age = 24),
+    engine_data(month = 8L), dt = 0.25)
+  e <- expect_equal_adapter_records(quarterly)
+  expect_identical(unique(e$events$step[e$events$kind == "removal"]), seq(3L, 19L, by = 4L))
+  expect_identical(nrow(e$settlement), 20L)
+  cfg <- engine_config()
+  one <- .opal_engine_inputs(cfg)
+  for (age in c(0, 2)) {
+    e <- expect_equal_adapter_records(engine_set(cfg, "min_age", age))
+    expect_identical(e$events, one$events)
+  }
+  cfg$partitions <- cfg$partitions[c(1, 1), ]
+  cfg$partitions$partition <- c("p1", "p2")
+  cfg$partitions$morph <- c("m1", "m2")
+  e <- .opal_engine_inputs(cfg)
+  for (name in c("events", "removals", "accumulators", "index_records", "composition_records",
+                 "settlement")) {
+    expect_identical(e[[name]], one[[name]], label = name)
+  }
+})
+
+test_that("the biology of an event is that of its step", {
+  cfg <- engine_config()
+  v <- cfg$versions[cfg$versions$quantity == "natural_mortality", ]
+  v$version <- "late"
+  cfg$versions <- rbind(cfg$versions, v)
+  p <- cfg$parameters[cfg$parameters$quantity == "natural_mortality", ]
+  p$version <- "late"
+  cfg$parameters <- rbind(cfg$parameters, p)
+  m <- cfg$version_map[cfg$version_map$quantity == "natural_mortality", ][c(1, 1), ]
+  m$version <- "late"
+  m$step <- 4:5
+  cfg$version_map <- rbind(cfg$version_map, m)
+  e <- .opal_engine_inputs(cfg)
+  has <- !is.na(e$events$biology)
+  expect_identical(e$events$biology[has], ifelse(e$events$step[has] >= 4, 2L, 1L))
+  expect_identical(e$composition_records$biology, rep(c(1L, 1L, 1L, 2L, 2L), each = 2))
+})
+
+test_that("catch over an interval: the default timing follows the catch method", {
+  cfg <- engine_set(engine_config(), "catch_method", "continuous")
+  e <- .opal_engine_inputs(cfg)
+  expect_ordered_events(e)
+  removal <- e$events[e$events$kind == "removal", ]
+  expect_identical(removal$fraction, rep(0, 5))
+  expect_identical(removal$fraction_end, rep(1, 5))
+  expect_identical(e$events$fished[e$events$kind == "survival"], rep(FALSE, 5))
+  # A composition of a fleet whose catch takes the whole step is weighted by the catch.
+  expect_true(all(e$accumulators$form == "catch_weighted"))
+  expect_identical(e$events$step[e$accumulators$open], rep(1:5, each = 2))
+
+  catch <- which(cfg$timing$process == "catch")
+  edited <- cfg
+  edited$timing$fraction_end[catch] <- 0.5
+  e <- .opal_engine_inputs(edited)
+  expect_ordered_events(e)
+  s <- e$events[e$events$kind == "survival" & e$events$step == 2, ]
+  expect_identical(s$fraction, c(0, 0.5))
+  expect_identical(s$fished, c(FALSE, TRUE))
+
+  # An edited row stays as it is, also when its origin was not changed.
+  stop_with <- function(cfg, text) {
+    e <- expect_error(.opal_engine_inputs(cfg), class = "opal_setup_catch_interval")
+    expect_identical(conditionMessage(e), text)
+  }
+  open <- paste("`timing`: catch of 'a' has no fraction_end, but catch_method \"continuous\"",
+                "takes the catch over an interval. Give fraction_end.")
+  user <- late <- cfg
+  user$timing$origin[catch[1]] <- "user"
+  late$timing$fraction[catch[1]] <- 0.25
+  stop_with(user, open)
+  stop_with(late, open)
+  # Setup says that the method is not there yet.
+  expect_s3_class(setup_error(user), "opal_stage_catch_method")
+
+  index <- which(cfg$timing$process == "index")[1]
+  inside <- edited
+  inside$timing$fraction[index] <- 0.25
+  stop_with(inside, paste("`timing`: index of 'cpue' at fraction 0.25 of step 1 lies inside the",
+                          "interval 0 to 0.5 of the catch of 'a'. Move it to 0 or 0.5."))
+  inside$timing$fraction[index] <- 0.5
+  expect_ordered_events(.opal_engine_inputs(inside))
+  differ <- edited
+  differ$timing$fraction_end[catch[2]] <- 1
+  stop_with(differ, paste("`timing`: the catch of 'a' and 'b' at fraction 0 of step 1 has",
+                          "different fraction_end (0.5 and 1). Give them the same."))
+})
+
+test_that("a split annual catch row follows the catch method", {
+  cfg <- engine_config(year_start_month = 10L, first_year = 2001, last_year = 2004)
+  split <- cfg$timing$process == "catch" & !is.na(cfg$timing$year)
+  expect_true(any(split))
+  cfg <- engine_set(cfg, "catch_method", "continuous")
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(unique(e$events$fraction_end[e$events$kind == "removal"]), 1)
+  cfg$timing$fraction[which(split)[1]] <- 0.5
+  expect_error(.opal_engine_inputs(cfg), "has no fraction_end", class = "opal_setup_catch_interval")
+})
+
+test_that("several pulses in a step: one accumulator over all of them", {
+  cfg <- engine_config()
+  k <- which(cfg$timing$process == "catch" & cfg$timing$target == "a")
+  cfg$timing$share[k] <- 0.25
+  second <- cfg$timing[k, ]
+  second$fraction <- 0.5
+  second$share <- 0.75
+  cfg$timing <- rbind(cfg$timing, second)
+  e <- .opal_engine_inputs(cfg)
+  expect_ordered_events(e)
+  a <- e$removals[e$removals$fleet == "a", ]
+  expect_equal(a$catch[1:2], c(25, 75))
+  expect_identical(a$accumulator[1], a$accumulator[2])
+  x <- e$accumulators[a$accumulator[1], ]
+  expect_identical(x$form, "catch_weighted")
+  expect_identical(c(x$open, x$close), a$event[1:2])
+  # The other fleet has one pulse: a snapshot.
+  expect_identical(unique(e$accumulators$form[e$accumulators$fleet == "b"]), "snapshot")
+})
+
+test_that("a catch-weighted sample without catch in its step is a snapshot, with a message", {
+  data <- engine_data()
+  data$catch <- data$catch[!(data$catch$fleet == "b" & data$catch$year %in% c(2002, 2003)), ]
+  cfg <- engine_config(data = engine_quiet(opal_data(data)))
+  k <- cfg$likelihood$component == "length_composition"
+  cfg$likelihood$form[k] <- "catch_weighted"
+  expect_message(e <- .opal_engine_inputs(cfg), paste(
+    "2 length composition samples of 'b' ask for form \"catch_weighted\" in steps where the fleet",
+    "has no catch (first: step 2); they are compared with the numbers at age times the fleet's",
+    "selectivity."), fixed = TRUE, class = "opal_setup_composition_snapshot")
+  form <- e$accumulators$form
+  expect_identical(form == "snapshot", e$accumulators$fleet == "b" & seq_along(form) %in% c(4, 6))
+  expect_false(anyNA(e$accumulators$open))
+  # Setup does not say so of a model that the 0.2.0 engine runs, where it is not true.
+  expect_warning(m <- capture_messages(opal_setup(cfg)), class = "opal_composition_no_catch")
+  expect_no_match(m, "ask for form")
+  # It does for a model that waits for the new engine.
+  waits <- engine_config(data = engine_quiet(opal_data(data)),
+                         length_bins = c(start = 10, width = 15, count = 6))
+  waits$versions$basis[waits$versions$quantity == "natural_mortality"] <- "length"
+  waits$likelihood$form[k] <- "catch_weighted"
+  expect_true("setup_composition_snapshot" %in% setup_quiet(waits)$messages$id)
+  waits$likelihood$form[k] <- "auto"
+  expect_no_message(.opal_engine_inputs(waits), class = "opal_setup_composition_snapshot")
+})
+
+# Compositions -------------------------------------------------------------------------
+
+# One fleet's scheme and first sample when the size range is `min_size` to `max_size`.
+engine_tails <- function(tails, preset = "default", min_size = 30, max_size = 60, ...) {
+  cfg <- engine_config(preset = preset, ...)
+  k <- cfg$likelihood$component == "length_composition"
+  cfg$likelihood$tails[k] <- tails
+  cfg$likelihood$min_size[k] <- min_size
+  cfg$likelihood$max_size[k] <- max_size
+  cfg$likelihood$distribution[k] <- "multinomial"
+  cfg$likelihood$add_to_comp[k] <- 0
+  cfg
+}
+
+test_that("tails: fish outside min_size and max_size, in data and prediction (#380)", {
+  # Counts 1, 4 | 9, 16, 20, 14 | 8, 3, 1 in bins of 10 from 10: 60 is the last bin kept.
+  first <- function(cfg) {
+    e <- .opal_engine_inputs(cfg)
+    r <- e$composition_records[1, ]
+    s <- e$schemes[[r$scheme]]
+    expect_identical(length(e$schemes), 1L)
+    expect_equal(s$edges, c(30, 40, 50, 60, 70))
+    list(n = r$n, obs = e$comp_obs[r$obs_start:r$obs_end], tails = s$tails, rebin = s$rebin)
+  }
+  inner <- cbind(matrix(0, 4, 2), diag(4), matrix(0, 4, 3))
+  pooled <- inner
+  pooled[1, 1:2] <- 1
+  pooled[4, 7:9] <- 1
+  accumulate <- first(engine_tails("accumulate"))
+  expect_identical(accumulate$tails, "accumulate")
+  expect_equal(accumulate[c("n", "obs", "rebin")], list(n = 76, obs = c(14, 16, 20, 26), rebin = pooled))
+  truncate <- first(engine_tails("truncate"))
+  expect_identical(truncate$tails, "truncate")
+  expect_equal(truncate[c("n", "obs", "rebin")], list(n = 59, obs = c(9, 16, 20, 14), rebin = inner))
+  legacy <- engine_tails("truncate", "legacy")
+  x <- first(legacy)
+  expect_identical(x$tails, "truncate_predicted")
+  expect_equal(x[c("n", "obs", "rebin")], list(n = 76, obs = c(14, 16, 20, 26), rebin = inner))
+  expect_equal_adapter_records(legacy)
+  expect_equal_adapter_records(engine_tails("accumulate", "legacy"))
+  expect_equal_adapter_records(engine_tails("accumulate"))
+  # n is that of the fish inside before the cap and the adjustment.
+  capped <- engine_tails("truncate")
+  k <- capped$likelihood$component == "length_composition"
+  capped$likelihood$n_cap[k] <- 60
+  capped$likelihood$var_adjust[k] <- 2
+  expect_equal(first(capped)$n, 59 / 2)
+  capped$likelihood$n_cap[k] <- 50
+  expect_equal(first(capped)$n, 25)
+})
+
+test_that("tails: no fish inside, none outside, and the message of the legacy preset", {
+  cfg <- engine_tails("truncate")
+  d <- cfg$data$compositions
+  cfg$data$compositions$count[d$fleet == "a" & d$year == 2002 & d$bin_lower %in% 30:60] <- 0
+  r <- .opal_engine_inputs(cfg)$composition_records
+  expect_identical(r$year[r$fleet == "a"], c(2001L, 2003L, 2004L, 2005L))
+  # With no fish outside, the observations are the same under every rule.
+  same <- lapply(c("default", "legacy"), function(preset) lapply(c("accumulate", "truncate"), function(tails) {
+    cfg <- engine_tails(tails, preset)
+    d <- cfg$data$compositions
+    cfg$data$compositions$count[!(d$bin_lower %in% 30:60)] <- 0
+    e <- .opal_engine_inputs(cfg)
+    list(e$comp_obs, e$composition_records$n)
+  }))
+  same <- unlist(same, recursive = FALSE)
+  for (x in same[-1]) expect_equal(x, same[[1]])
+
+  # The legacy preset keeps the rule of 0.2.0, and setup warns where it matters.
+  expect_warning(suppressMessages(opal_setup(engine_tails("truncate", "legacy"))),
+                 "left out of the prediction", class = "opal_setup_truncate_tails")
+})
+
+test_that("the size range applies to samples with other bins than the model's", {
+  # Samples in bins of 10 cm on a grid of 5 cm from 0 to 120.
+  on_five <- function(tails, preset = "default", min_size = 30, max_size = 65) {
+    engine_tails(tails, preset, min_size, max_size, length_bins = c(start = 0, width = 5, count = 24))
+  }
+  e <- .opal_engine_inputs(on_five("accumulate"))
+  s <- e$schemes[[1]]
+  expect_equal(s$edges, c(30, 40, 50, 60, 70))
+  expect_equal(e$comp_obs[1:4], c(14, 16, 20, 26))
+  # Every predicted fish is in a bin, also those outside the sample's bins.
+  expect_equal(colSums(s$rebin), rep(1, 24))
+  expect_equal(which(s$rebin[1, ] == 1), 1:8)
+  e <- .opal_engine_inputs(on_five("truncate"))
+  expect_equal(colSums(e$schemes[[1]]$rebin), rep(c(0, 1, 0), c(6, 8, 10)))
+  expect_equal(e$comp_obs[1:4], c(9, 16, 20, 14))
+  # A bin that lies partly inside is kept whole.
+  e <- .opal_engine_inputs(on_five("truncate", min_size = 35, max_size = 60))
+  expect_equal(e$schemes[[1]]$edges, c(30, 40, 50, 60, 70))
+  # A range without a bin of the sample: no fish inside, or all in the nearest bin.
+  expect_identical(nrow(.opal_engine_inputs(on_five("truncate", min_size = 105, max_size = 110))$composition_records), 0L)
+  e <- .opal_engine_inputs(on_five("accumulate", min_size = 105, max_size = 110))
+  expect_equal(e$comp_obs[1:2], c(76, 76))
+  # 0.2.0 applies the range to samples on the model's bins only; the legacy preset too.
+  for (tails in c("accumulate", "truncate")) {
+    e <- expect_equal_adapter_records(on_five(tails, "legacy"))
+    expect_equal(e$schemes[[1]]$edges, seq(10, 100, by = 10))
+  }
+  # Bins that are not on the grid are split.
+  expect_equal_adapter_records(engine_config(length_bins = c(start = 10, width = 15, count = 6)))
+  expect_equal_adapter_records(engine_config(preset = "legacy",
+                                             length_bins = c(start = 10, width = 15, count = 6)))
+})
+
+# Weight samples of fleet a in bins of 2 kg from 0 to 10, in `units`.
+engine_weight_data <- function(units = NA_character_) {
+  data <- engine_data()
+  weight <- data.frame(fleet = "a", type = "weight", year = 2001:2005, month = NA_integer_,
+                       bin_lower = rep(c(0, 2, 4, 6, 8), each = 5), bin_upper = rep(c(2, 4, 6, 8, 10), each = 5),
+                       count = rep(c(5, 9, 6, 3, 1), each = 5))
+  length <- as.data.frame(data$compositions)
+  length <- length[setdiff(names(length), "bin_units")]
+  length <- length[length$fleet == "b", intersect(names(length), names(weight))]
+  if (!is.na(units)) {
+    lb <- c(lb = 1 / 0.45359237, kg = 1)[[units]]
+    weight[c("bin_lower", "bin_upper")] <- weight[c("bin_lower", "bin_upper")] * lb
+    weight$bin_units <- units
+    length$bin_units <- NA_character_
+  }
+  engine_quiet(opal_data(fleets = data$fleets, catch = data$catch, indices = data$indices,
+                         compositions = rbind(length, weight)))
+}
+
+engine_weight_grid <- function(cfg, start = 0, width = 2, count = 5L) {
+  cfg <- engine_set(cfg, "weight_bin_start", start)
+  cfg <- engine_set(cfg, "weight_bin_width", width)
+  engine_set(cfg, "weight_bin_count", count)
+}
+
+test_that("weight compositions map the length bins onto their own bins", {
+  cfg <- engine_config(data = engine_weight_data())
+  edges <- 1e-5 * seq(10, 100, by = 10)^3
+  # Without a weight grid 0.2.0 cannot run the model; the new engine needs none.
+  expect_message(suppressWarnings(setup <- opal_setup(cfg)), paste(
+    "weight compositions without the settings weight_bin_start, weight_bin_width and",
+    "weight_bin_count"), fixed = TRUE, class = "opal_setup_new_engine_only")
+  expect_null(setup$inputs)
+  expect_error(opal_obj(setup), class = "opal_setup_inputs_unavailable")
+  e <- .opal_engine_inputs(cfg)
+  r <- e$composition_records[e$composition_records$type == "weight", ][1, ]
+  s <- e$schemes[[r$scheme]]
+  expect_identical(s$type, "weight")
+  expect_equal(s$rebin, rebin_matrix(edges, seq(0, 10, by = 2)))
+  expect_equal(colSums(s$rebin), rep(1, 9))
+  expect_equal(e$comp_obs[r$obs_start:r$obs_end], c(5, 9, 6, 3, 1))
+  expect_identical(r$component, "weight_composition")
+  # The samples of one fleet and step share what the walk collects for them.
+  expect_identical(nrow(e$accumulators), 10L)
+  # Bins in pounds are the same bins.
+  pounds <- .opal_engine_inputs(engine_config(data = engine_weight_data("lb")))
+  expect_equal(pounds$schemes, e$schemes)
+  # With a weight grid both engines have the same records.
+  for (preset in c("default", "legacy")) {
+    for (grid in list(c(0, 2, 5), c(0, 1, 12), c(0, 2, 6))) {
+      with_grid <- engine_weight_grid(engine_config(data = engine_weight_data(), preset = preset),
+                                      grid[1], grid[2], as.integer(grid[3]))
+      expect_equal_adapter_records(with_grid)
+    }
+  }
+})
+
+test_that("weight compositions: the size range and fish above the weight grid", {
+  ranged <- function(tails, preset = "default", grid = TRUE, count = 5L) {
+    cfg <- engine_config(data = engine_weight_data(), preset = preset)
+    if (grid) cfg <- engine_weight_grid(cfg, count = count)
+    k <- cfg$likelihood$component == "weight_composition"
+    cfg$likelihood$min_size[k] <- 2
+    cfg$likelihood$max_size[k] <- 6
+    cfg$likelihood$tails[k] <- tails
+    cfg$likelihood$distribution[k] <- "multinomial"
+    cfg$likelihood$add_to_comp[k] <- 0
+    cfg
+  }
+  weight <- function(cfg) {
+    e <- .opal_engine_inputs(cfg)
+    r <- e$composition_records[e$composition_records$type == "weight", ][1, ]
+    list(obs = e$comp_obs[r$obs_start:r$obs_end], scheme = e$schemes[[r$scheme]])
+  }
+  for (grid in c(TRUE, FALSE)) {
+    a <- weight(ranged("accumulate", grid = grid))
+    expect_equal(a$scheme$edges, c(2, 4, 6, 8))
+    expect_equal(a$obs, c(14, 6, 4))
+    expect_equal(colSums(a$scheme$rebin), rep(1, 9))
+    expect_equal(weight(ranged("truncate", grid = grid))$obs, c(9, 6, 3))
+  }
+  expect_equal_adapter_records(ranged("accumulate", "legacy"))
+  expect_equal_adapter_records(ranged("truncate", "legacy"))
+  # Fish above the weight grid are in no bin in 0.2.0; "accumulate" has them in the last bin.
+  heavy <- function(preset) {
+    cfg <- engine_config(engine_biology(length_weight = c(a = 2e-5, b = 3)),
+                         engine_weight_data(), preset = preset)
+    weight(engine_weight_grid(cfg))$scheme$rebin
+  }
+  expect_equal(colSums(heavy("default")), rep(1, 9))
+  expect_lt(min(colSums(heavy("legacy"))), 0.1)
+})
+
+test_that("a model without catch timing stops in setup, with and without 0.2.0's inputs", {
+  for (cfg in list(engine_config(), engine_config_at_age())) {
+    expect_s3_class(setup_quiet(cfg), "opal_setup")
+    cfg$timing <- cfg$timing[cfg$timing$process != "catch", ]
+    e <- setup_error(cfg)
+    expect_s3_class(e, "opal_setup_timing_missing")
+    expect_match(conditionMessage(e), "No timing for catch of 'a' in 2001.", fixed = TRUE)
+  }
+})

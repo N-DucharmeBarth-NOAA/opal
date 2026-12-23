@@ -95,6 +95,7 @@ opal_setup <- function(cfg) {
                        .opal_setup_check_composition_samples,
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
+                       .opal_setup_check_catch_interval,
                        .opal_setup_check_biology))
   phase("values", list(.opal_setup_check_parameter_values,
                        .opal_setup_check_selectivity,
@@ -128,7 +129,12 @@ opal_setup <- function(cfg) {
   }, function(cfg, issue) {
     # Not after an error of the adapter, which has said what is wrong.
     if (!is.null(inputs) || length(.opal_adapter_limits(cfg))) {
-      engine_inputs <<- .opal_engine_inputs(cfg)
+      withCallingHandlers(engine_inputs <<- .opal_engine_inputs(cfg),
+                          opal_setup_composition_snapshot = function(m) {
+                            # Not so on the 0.2.0 engine, which says what it does itself
+                            # (composition_no_catch). Goes with #301.
+                            if (!is.null(inputs)) invokeRestart("muffleMessage")
+                          })
     }
   }))
   state$inputs <- inputs
@@ -916,6 +922,19 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
+# A method that takes the catch at one instant has no interval (dev/ENGINE-SPEC.md R12).
+.opal_setup_check_catch_interval <- function(cfg, issue) {
+  method <- .opal_setting(cfg, "catch_method")
+  if (identical(method, "continuous")) return(invisible(NULL))
+  tm <- cfg$timing
+  k <- which(tm$process == "catch" & !is.na(tm$fraction_end))
+  for (i in k[!duplicated(tm$target[k])]) {
+    issue("setup_catch_interval", sprintf(
+      "`timing`: catch of '%s' has fraction_end = %s, but catch_method \"%s\" takes the catch at one instant. Remove fraction_end.",
+      tm$target[i], format(tm$fraction_end[i]), method))
+  }
+}
+
 # Biology the engine needs (section 5.5; #246 writes it with
 # opal_config(biology = biology())): versions of growth, its variability,
 # M, maturity and length-weight, the setting n_age and the length grid.
@@ -1494,11 +1513,6 @@ print.opal_setup <- function(x, ...) {
                              format(w_start + w_count * w_width), format(w_width)))
         }
       }
-      if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) &&
-          lik$min_size[i] > lik$max_size[i]) {
-        problem(i, sprintf("min_size %s is above max_size %s", format(lik$min_size[i]),
-                           format(lik$max_size[i])))
-      }
     }
     if (comp == "length_composition" && !is.null(grid)) {
       lower <- grid[-length(grid)]
@@ -1510,10 +1524,10 @@ print.opal_setup <- function(x, ...) {
                              format(width)))
         }
       }
-      if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) && lik$min_size[i] > lik$max_size[i]) {
-        problem(i, sprintf("min_size %s is above max_size %s", format(lik$min_size[i]),
-                           format(lik$max_size[i])))
-      }
+    }
+    if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) && lik$min_size[i] > lik$max_size[i]) {
+      problem(i, sprintf("min_size %s is above max_size %s", format(lik$min_size[i]),
+                         format(lik$max_size[i])))
     }
   }
   # One value per composition component on this engine.

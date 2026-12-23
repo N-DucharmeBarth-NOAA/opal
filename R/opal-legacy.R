@@ -910,9 +910,9 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # random, phases) for opal_obj(). Internal and temporary (removed in stage
 # 1b). Fields are derived from the tables; the legacy record, when present,
 # restores the source's layout and engine-unused columns, and its values
-# while the rows they came from are unchanged.
+# while the rows they came from are unchanged. opal_setup() has checked the
+# configuration's structure (.opal_config_check()).
 .opal_adapter <- function(cfg, on_context = NULL) {
-  .opal_config_check(cfg)
   .opal_adapter_supported(cfg)
   record <- cfg$legacy
   ctx <- .opal_adapter_context(cfg)
@@ -1093,9 +1093,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   if (is.null(n_len)) return("it has no length bins")
   # 0.2.0 tells age from length by a vector's length (resolve_bio_vector()).
   at_length <- .opal_vectors_at_length(cfg)
-  if (is.null(n_age) || n_age != n_len || !length(at_length)) return(character())
-  sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
-          .opal_enumerate(at_length), as.integer(n_age))
+  # 0.2.0 takes weight samples through a weight grid of the model.
+  grid <- c("weight_bin_start", "weight_bin_width", "weight_bin_count")
+  c(if (!is.null(n_age) && n_age == n_len && length(at_length)) {
+      sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
+              .opal_enumerate(at_length), as.integer(n_age))
+    },
+    if (any(cfg$data$compositions$type == "weight") && !all(grid %in% cfg$settings$setting)) {
+      sprintf("weight compositions without the settings %s", .opal_enumerate(grid))
+    })
 }
 
 # Positions, versions and the 0.2.0 indices of a configuration.

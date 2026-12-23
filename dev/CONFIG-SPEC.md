@@ -506,9 +506,12 @@ distinct mappings), or rejected when `composition_require_aligned = TRUE`
 samples map the length grid, converted by the length-weight relationship,
 straight onto their own weight edges (always fractional, no message); the
 `weight_bin_*` settings serve only the legacy preset's two-stage mapping.
+The 0.2.0 engine needs them under both presets, so a model without them passes
+`opal_setup()` and waits for the new engine (`setup_new_engine_only`, #298).
 One mapping is built per distinct (type, edges in model units), whatever
 the fleet. Tail pooling (`min_size`, `max_size`) applies to every sample of
-the fleet and `tails` decides the plus and minus groups (section 5.10);
+the fleet (0.2.0, and so the legacy preset: only to samples on the model's own
+bins); a sample bin that lies partly inside the range is kept whole, and `tails` decides the plus and minus groups (section 5.10);
 data bin edges stay finite (section 3.4).
 
 **The model's units** are declared once, by `length_units`, `mass_units`
@@ -556,7 +559,8 @@ Every structure table (`partitions`, `partition_groups`, `versions`,
 `origin`: who wrote the row, `"default"` from `opal_config()`, `"preset"`
 under the legacy preset, `"data"` for rows set by the data, `"user"` for
 rows a user or verb writes. It is informational: setup checks only that it
-is one of these names (`setup_option`).
+is one of these names (`setup_option`), and the new engine reads it on catch
+rows of `timing` (section 5.4).
 
 Under the legacy preset (#242), every row `opal_config()` writes as a
 default, in every table that has `origin` (the structure tables, `timing`,
@@ -592,6 +596,12 @@ months span several steps (section 4.3), one row per step with the data
 row's `year`, `month` and `season`, its month share and origin `"data"`. A
 catch row whose months fall partly outside the calendar keeps only its
 parts inside (shares below 1 in total, `config_outside_calendar`).
+
+The new engine takes `fraction` and `fraction_end` of a catch row from
+`catch_method` while the row still is as `opal_config()` wrote it: origin
+`"default"` or `"preset"` (a split row: `"data"`), fraction 0 and no
+`fraction_end` (#298; `dev/ENGINE-SPEC.md` R12). An edited row stays, and one
+that does not fit the method is an error (`setup_catch_interval`).
 
 Both forms of catch row coexist, and setup resolves each catch data row
 like this (#239, `.opal_catch_steps()`):
@@ -1002,8 +1012,8 @@ lambdas in `parameters`).
 | `var_adjust` | dbl | | yes | 1 | Compositions: effective n = min(n, `n_cap`) / `var_adjust` |
 | `n_cap` | dbl | | yes | NA | Cap on n before `var_adjust` |
 | `add_to_comp` | dbl | | yes | `1e-8` | Robustifying constant. Stage 1a engine (0.2.0): added to the predicted catch at length or weight in number units, before normalising (`R/likelihoods.R`), not to proportions, so its effect depends on the model's number unit (`count_units`: legacy individuals vs thousands from `opal_setup()`); the fix is planned for stage 1b (#352). On the observed side the constant is added to the observed proportions in the data preparation (`R/composition-schemes.R`), which is unit-free |
-| `min_size`, `max_size` | dbl | | yes | grid ends | Lower edges of the first and last model bins kept; observed counts outside them are pooled into those end bins |
-| `tails` | chr | | yes | `"accumulate"` | Predicted proportions outside `min_size`/`max_size`: `"accumulate"` adds them to the end bins, `"truncate"` drops them (observations are pooled either way, so `"truncate"` is only for data without fish outside; `setup_truncate_tails` warns, #380) |
+| `min_size`, `max_size` | dbl | | yes | grid ends | Lower edges of the first and last model bins kept (of the sample's bins for weight compositions of a model without `weight_bin_*` settings); `tails` says what happens to the fish outside |
+| `tails` | chr | | yes | `"accumulate"` | Fish outside `min_size`/`max_size` (#380). `"accumulate"`: added to the end bins, in data and prediction. `"truncate"`: dropped on both sides, and n is that of the fish inside, before `n_cap` and `var_adjust`; a sample with none inside is not used. On the 0.2.0 engine, and under the legacy preset, `"truncate"` drops the predicted fish only: observed ones are added to the end bins, so it is only for data without fish outside; `setup_truncate_tails` warns |
 | `form` | chr | | yes | `"auto"` | Fishery compositions: `"auto"` (catch-weighted when several pulses or continuous F, else snapshot), `"snapshot"`, `"catch_weighted"` |
 | `length_time` | chr | | yes | `"observation"` | `"observation"` or `"pulse"` |
 | `origin` | chr | | no | | `"default"`, `"data"`, `"preset"`, `"user"` (informational, as in `timing`) |
@@ -1939,7 +1949,8 @@ used and that the default changes with those stages
 `"pope"` and `"continuous"` are accepted by the schema in stage 1a and
 rejected by `opal_setup()` with the stage that adds them. A configuration
 written in stage 1a keeps its timing rows when later stages change the
-defaults.
+defaults; its catch rows that were not edited follow `catch_method`
+(section 5.4).
 
 ### 5.14 `phases`
 
@@ -2691,7 +2702,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range; `growth_plus_group = "ss3_approximation"` with Richards or cessation growth (#298) | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." / "Growth version '{version}' (form \"{form}\") cannot use growth_plus_group = \"ss3_approximation\": the approximation is defined for von Bertalanffy growth only. Set growth_plus_group to \"none\"." |
 | `setup_length_grid_missing` | E | something that the model uses is at length and there are no length bins (#298; section 5.2). Not given when `setup_selectivity_no_grid` is | "The model has no length bins, but {items} need(s) them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age." ({items}: "the {length / weight} compositions of {fleets}", "weight from the length-weight relationship", "the selectivity at length of {fleets}", "the {quantity} vector at length") |
-| `setup_new_engine_only` | M | the 0.2.0 engine cannot run a configuration that the new engine will (#298). `opal_setup()` accepts it, with `inputs` NULL. Goes, with the line in `print()`, when `opal_obj()` uses the new engine (#301) | "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: {reasons}. It needs the new engine (model contract v7)." ({reasons}: "it has no length bins" / "biology vectors at length ({quantities}) on a length grid with as many bins as there are age classes ({n})") |
+| `setup_new_engine_only` | M | the 0.2.0 engine cannot run a configuration that the new engine will (#298). `opal_setup()` accepts it, with `inputs` NULL. Goes, with the line in `print()`, when `opal_obj()` uses the new engine (#301) | "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: {reasons}. It needs the new engine (model contract v7)." ({reasons}: "it has no length bins" / "biology vectors at length ({quantities}) on a length grid with as many bins as there are age classes ({n})" / "weight compositions without the settings weight_bin_start, weight_bin_width and weight_bin_count") |
 | `setup_inputs_unavailable` | E | `opal_obj()` is given the setup of such a configuration (#298). Goes with #301 | "opal_obj(): this version of opal cannot build this configuration: {reasons}. It needs the new engine, which comes with the first version of opal that has model contract v7; the configuration is kept and will run then." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' (slot '{slot}' of version '{version}' for selectivity) is estimated on the {expected} scale in this version; transform '{value}' is not available." |
 | `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1); a double normal `peak` within `1e-6 ascending_width` of the smallest grid value or `peak2` within `1e-6 descending_width` of the largest | "Selectivity '{slot}' of '{version}' is {value}{ unit}; it must be {requirement}." (the unit is omitted when the slot has none; on a logit slot a value of 0 or 1 adds "use 1e-4 or 0.999, or the logistic form"; at the double normal's grid-edge singularities: "move the peak off the grid edge or narrow the limb") |
@@ -2719,6 +2730,8 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_bins_grid_short` | M | the top of the length grid is below the largest fish (L-infinity + 2 SD of the oldest age; needs growth, #243/#246) | "The model length grid ends at {top} {units}, below {length} {units} (mean length + 2 SD of the oldest age); length-at-age is renormalised over the grid (no plus bin). Extend the grid with opal_config(length_bins = )." |
 | `setup_duplicate` | E | duplicated key in a structure table (#241) | "`{table}` has {n} rows with the same {key columns} (first: {row})." |
 | `setup_version_overlap` | E | two partition groups give one partition different versions at a step (#241) | "{quantity} of '{target}' has two versions in {year} for partition '{partition}' (groups overlap); give one version per partition and step." |
+| `setup_catch_interval` | E | a catch row of `timing` that does not fit `catch_method`, or something inside the interval of a catch (#298; section 5.4, `dev/ENGINE-SPEC.md` R12). The first is a check of the row counts; the others come from the engine's tables and are not reached by `opal_setup()` while `"continuous"` is a stage message | "`timing`: catch of '{fleet}' has fraction_end = {x}, but catch_method \"{method}\" takes the catch at one instant. Remove fraction_end." / "`timing`: catch of '{fleet}' has no fraction_end, but catch_method \"continuous\" takes the catch over an interval. Give fraction_end." / "`timing`: {process} of '{target}' at fraction {f} of step {s} lies inside the interval {a} to {b} of the catch of '{fleet}'. Move it to {a} or {b}." / "`timing`: the catch of {fleets} at fraction {f} of step {s} has different fraction_end ({values}). Give them the same." |
+| `setup_composition_snapshot` | M | composition rows with `form = "catch_weighted"` and samples in steps where the fleet has no catch, default preset (#298; `dev/ENGINE-SPEC.md` R18); one per fleet and type. Until #301 only for a model with `setup_new_engine_only`: the 0.2.0 engine compares these samples with a flat composition (`composition_no_catch`) | "{n} {type} composition samples of '{fleet}' ask for form \"catch_weighted\" in steps where the fleet has no catch (first: step {s}); they are compared with the numbers at age times the fleet's selectivity." |
 | `setup_partition_group` | E | group empty or partition unknown | "Partition group '{group}' {problem}." |
 | `setup_pool_share` | E | L or W shares do not sum to 1, or one is negative or missing (#241; W shares are per group) | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." / "Shares of {pool, group} '{name}' in `{table}` include a negative share ({x}); shares are numbers >= 0 that sum to 1." |
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, leave a phase with no free element, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
@@ -2776,7 +2789,7 @@ stage a configuration needs is reported at once (one phase).
 |---|---|---|
 | `stage_catch_method` | `catch_method = "pope"` / `"continuous"` | 6 / 10 (continuous F prototype by April, #236) |
 | `stage_catch_timing` | catch fraction other than 0 (the step start), or more than one pulse per fleet and step | 6 |
-| `stage_catch_interval` | `fraction_end` set (piecewise-constant F) | 10 |
+| `stage_catch_interval` | `fraction_end` set on an index, composition or other row that is not catch; on a catch row it is `setup_catch_interval` (section 9.4) | 10 |
 | `stage_observation_timing` | index or composition fraction other than 0 (the step start) | 6 |
 | `stage_composition_form` | `form` resolving to catch-weighted, `length_time = "pulse"` | 6 |
 | `stage_biology_timing` | biology at a fraction other than 0, `biology_timing = "interpolated"` | 5 |
@@ -2794,7 +2807,6 @@ stage a configuration needs is reported at once (one phase).
 | `stage_outputs` | `outputs` other than the default rows | 1b |
 | `stage_catch_likelihood` | `likelihood` component `"catch"`; the parameter `catch_sd` (R15) | not scheduled |
 | `stage_catchability_form` | catchability form `"analytic"` | 8 |
-| `stage_year_start` | `year_start_month != 1` with data in a split model year (annual data rows, which fall in two model years) | 1b |
 | `stage_age_data` * | the quantity `ageing_error`; the components `"age_composition"`, `"conditional_age_at_length"` (R10) | not scheduled |
 | `stage_retention` * | the quantities `retention` (form other than `"none"`) and `discard_mortality`; the components `"discard"`, `"retained_composition"` (R13) | not scheduled |
 | `stage_distribution` * | the composition distribution `"dirichlet_multinomial_linear"` | not scheduled |

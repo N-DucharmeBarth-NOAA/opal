@@ -1,80 +1,7 @@
 # The inputs of the new engine, state part (#298; dev/ENGINE-SPEC.md section 3):
 # partitions, length bins, versions, biology, parameters, priors and options.
-# The adapter's inputs for the 0.2.0 engine are an independent way to most of them.
-
-engine_quiet <- function(x) suppressMessages(suppressWarnings(x))
-
-engine_data <- function(years = 2001:2005, fleets = c("a", "b"), compositions = TRUE,
-                        month = NA_integer_) {
-  edges <- seq(10, 100, by = 10)
-  n <- length(edges) - 1L
-  comps <- do.call(rbind, lapply(fleets, function(f) do.call(rbind, lapply(years, function(y) {
-    data.frame(fleet = f, type = "length", year = y, month = month, bin_lower = edges[-n - 1L],
-               bin_upper = edges[-1L], count = c(1, 4, 9, 16, 20, 14, 8, 3, 1))
-  }))))
-  engine_quiet(opal_data(
-    fleets = data.frame(fleet = fleets, type = "fishery", units = "t"),
-    catch = data.frame(fleet = rep(fleets, each = length(years)), year = years, month = month,
-                       value = 100, units = "t"),
-    indices = data.frame(index = "cpue", fleet = fleets[1], year = years, month = 6L,
-                         value = seq(1.2, 0.8, length.out = length(years)), sd_log = 0.2),
-    compositions = if (compositions) comps))
-}
-
-engine_biology <- function(...) {
-  args <- utils::modifyList(list(
-    natural_mortality = 0.2, growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5),
-    growth_cv = c(0.1, 0.12), maturity = c(age_50 = 2, age_95 = 4), fecundity = 1,
-    length_weight = c(a = 1e-5, b = 3), steepness = 0.8, n_age = 6), list(...))
-  do.call(biology, args)
-}
-
-engine_config <- function(bio = engine_biology(), data = engine_data(), dt = 1, ...) {
-  engine_quiet(opal_config(data, dt = dt, catch_method = "harvest_rate", biology = bio, ...))
-}
-
-# Everything at age: no compositions, weight at age, selectivity at age.
-engine_config_at_age <- function(...) {
-  bio <- engine_biology(weight = data.frame(age = 1:6, value = 1:6), ...)
-  cfg <- engine_config(bio, engine_data(compositions = FALSE))
-  cfg <- engine_quiet(form(cfg, "selectivity_age", form = "logistic"))
-  engine_no_grid(cfg)
-}
-
-engine_no_grid <- function(cfg) {
-  cfg$settings <- cfg$settings[!grepl("^length_bin_|^length_edge", cfg$settings$setting), ]
-  cfg
-}
-
-engine_multipliers <- function(cfg, ages = 2:4) {
-  cfg$parameters <- rbind(cfg$parameters, .opal_parameter_rows(
-    "growth", "growth_k_multiplier", c(0.9, 1.1, 1.2)[seq_along(ages)],
-    .opal_setting(cfg, "dt"), version = "base", index = ages))
-  cfg
-}
-
-# Swordfish-like: a fleet split in two, a mirror, a double normal, no initial F.
-engine_swordfish <- function() {
-  cfg <- engine_config(data = engine_data(fleets = c("us_early", "us_late", "japan", "taiwan")))
-  cfg <- engine_quiet(form(cfg, "selectivity_length", "japan", "double_normal"))
-  engine_quiet(vary(cfg, "selectivity_length", "taiwan", by_mirror("japan")))
-}
-
-# Albacore-like: model years from October, K multipliers, SD growth, shared initial
-# deviations, initial F, a mirror.
-engine_albacore <- function() {
-  cfg <- engine_config(engine_biology(growth_variability = "sd"),
-                       engine_data(fleets = c("z", "m", "a"), month = 3L),
-                       year_start_month = 10L)
-  cfg <- engine_multipliers(cfg, 1:3)
-  cfg <- engine_quiet(vary(cfg, "selectivity_length", "m", by_mirror("z")))
-  cfg <- engine_quiet(initial_state(cfg, initial_f = c(z = 0.1, a = 0.3, m = 0.2),
-                                    deviations = c(0.1, 0, 0, 0, 0, 0)))
-  old <- cfg$parameters$parameter == "initial_deviation" & cfg$parameters$index >= 2
-  cfg$parameters$share[old] <- "ages_2_plus"
-  cfg$parameters$estimate[cfg$parameters$parameter == "initial_deviation"] <- TRUE
-  cfg
-}
+# The adapter's inputs for the 0.2.0 engine are an independent way to most of them. The
+# small models are in helper-engine-inputs.R.
 
 # Mean length at age as 0.2.0 computes it from its own inputs (opal_model()).
 adapter_growth <- function(inputs) {
@@ -387,7 +314,11 @@ test_that("the order of the rows of the tables changes nothing", {
   for (cfg in list(setup_legacy_config("opakapaka"), engine_swordfish(), engine_albacore(),
                    sexes)) {
     e <- .opal_engine_inputs(cfg)
-    expect_identical(.opal_engine_inputs(shuffle(cfg)), e)
+    turned <- .opal_engine_inputs(shuffle(cfg))
+    # Only the rows that the index records come from have other numbers.
+    expect_identical(turned$index_records$row, rev(seq_len(nrow(cfg$data$indices)))[e$index_records$row])
+    turned$index_records$row <- e$index_records$row
+    expect_identical(turned, e)
   }
 })
 

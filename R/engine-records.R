@@ -1,0 +1,460 @@
+# The inputs of the new engine: time and data (#298) ----------------------------------
+#
+# dev/ENGINE-SPEC.md sections 3.1, 3.2 and 3.4. `.opal_engine_inputs()` (engine-inputs.R)
+# calls the functions here: catch, index and composition records with their time (`step`,
+# `fraction`), the accumulators, then the events in the order of the walk. The final
+# tables name the event instead of the time.
+
+# The key of an observation or a catch row in `timing`.
+.opal_engine_time_key <- function(target, x) {
+  paste(target, x$year, x$month, x$season, sep = "\r")
+}
+
+# The edges of bins from their lower and upper edges.
+.opal_engine_edges <- function(lower, upper) c(lower, upper[length(upper)])
+
+# TRUE for a weight: "weight" (already in the model's units) or a named mass unit.
+.opal_engine_in_weight <- function(units) {
+  units %in% c("weight", .opal_unit_names("mass"))
+}
+
+# Catch ------------------------------------------------------------------------------
+
+# The catch of each fleet, step and time in the model's units, by time and fleet. Steps
+# before `first_catch_step` are included: the walk takes no catch there, but they say which
+# fleets have catch (.opal_engine_accumulators()).
+# A `timing` row that still is as opal_config() wrote it follows the catch method (R12):
+# "continuous" takes the catch over the whole step. The other methods take it at fraction
+# 0, as written; the times of "pope" come with that method (stage 6).
+.opal_engine_catch <- function(cfg) {
+  .opal_setup_check_catch_interval(cfg, .opal_abort)
+  if (identical(.opal_setting(cfg, "catch_method"), "continuous")) {
+    tm <- cfg$timing
+    open <- tm$process == "catch" & is.na(tm$fraction_end)
+    written <- ifelse(is.na(tm$year), tm$origin %in% c("default", "preset"),
+                      tm$origin == "data") & tm$fraction == 0
+    if (any(open & !written)) {
+      .opal_abort("setup_catch_interval", sprintf(
+        "`timing`: catch of '%s' has no fraction_end, but catch_method \"continuous\" takes the catch over an interval. Give fraction_end.",
+        tm$target[open & !written][1]))
+    }
+    cfg$timing$fraction_end[open] <- 1
+  }
+  x <- .opal_catch_steps(cfg)
+  units <- cfg$data$fleets$units[match(x$fleet, cfg$data$fleets$fleet)]
+  in_weight <- .opal_engine_in_weight(units)
+  for (u in setdiff(units, c("weight", "numbers"))) {
+    k <- units == u
+    x$value[k] <- if (in_weight[k][1]) {
+      .opal_unit_to_biomass(x$value[k], u, .opal_setting(cfg, "mass_units"),
+                            .opal_setting(cfg, "count_units"))
+    } else .opal_unit_convert(x$value[k], u, .opal_setting(cfg, "count_units"))
+  }
+  o <- order(x$step, x$fraction, x$fleet, method = "radix")
+  .opal_data_frame(list(step = x$step[o], fraction = x$fraction[o],
+                        fraction_end = x$fraction_end[o], fleet = x$fleet[o],
+                        catch = x$value[o], in_weight = in_weight[o]), length(o))
+}
+
+# Indices ----------------------------------------------------------------------------
+
+# One row per index row used, in order of time and name, with its `step`, `fraction` and
+# `value`. `creep_step` counts the rows of a series from 0.
+.opal_engine_index_records <- function(cfg, inputs, rows) {
+  d <- cfg$data$indices
+  tm <- cfg$timing[cfg$timing$process == "index", , drop = FALSE]
+  time <- match(.opal_engine_time_key(d$index, d), .opal_engine_time_key(tm$target, tm))
+  lik <- cfg$likelihood[cfg$likelihood$component == "index", , drop = FALSE]
+  fit <- match(d$index, lik$target)
+  step <- tm$step[time]
+  fraction <- tm$fraction[time]
+  k <- order(step, fraction, d$index, d$month, d$season, method = "radix")
+  k <- k[!is.na(step[k]) & lik$use[fit[k]]]
+  index <- d$index[k]
+  position <- function(parameter) {
+    r <- rows[rows$parameter == parameter, , drop = FALSE]
+    r$position[match(index, r$target)]
+  }
+  .opal_data_frame(list(
+    index = index, row = k, obs = seq_along(k), sd_log = d$sd_log[k], lambda = lik$lambda[fit[k]],
+    selectivity = .opal_engine_selectivity_at(inputs, d$fleet[k], step[k]),
+    catchability = .opal_engine_version_at(inputs$version_index, "catchability", index, step[k]),
+    in_weight = .opal_engine_in_weight(d$units[k]),
+    creep_step = as.integer(stats::ave(seq_along(k), index, FUN = seq_along)) - 1L,
+    creep = position("index_creep"), hyperstability = position("index_hyperstability"),
+    extra_sd = position("index_extra_sd"),
+    step = step[k], fraction = fraction[k], value = d$value[k]), length(k))
+}
+
+# Compositions -----------------------------------------------------------------------
+
+# What the bins of a type's samples are compared with, in the samples' unit: `source`, the
+# edges of the model's length bins (converted by the length-weight relationship for weight
+# samples); `grid`, the model's own bins of the type (the length bins, or the weight bins
+# of the `weight_bin_*` settings, or NULL), their `width`, and `tol`, below which two
+# edges are the same.
+.opal_engine_bin_grid <- function(cfg, inputs, type) {
+  edges <- .opal_engine_edges(inputs$length_bins$lower, inputs$length_bins$upper)
+  if (type == "length") {
+    width <- .opal_setting(cfg, "length_bin_width")
+    return(list(source = edges, grid = edges, width = width,
+                tol = .opal_setting(cfg, "length_edge_tol", 1e-8 * width),
+                units = .opal_setting(cfg, "length_units")))
+  }
+  ab <- lapply(c("lw_a", "lw_b"), function(name) {
+    r <- inputs$version_values
+    k <- r$version == inputs$biology$length_weight[1] & r$parameter == name
+    inputs$constants[[name]][r$position[k]]
+  })
+  source <- ab[[1]] * edges^ab[[2]]
+  width <- .opal_setting(cfg, "weight_bin_width")
+  start <- .opal_setting(cfg, "weight_bin_start")
+  list(source = source,
+       grid = if (!is.null(width)) start + (0:.opal_setting(cfg, "weight_bin_count")) * width,
+       width = width,
+       tol = .opal_setting(cfg, "weight_edge_tol", 1e-8 * (width %||% min(diff(source)))),
+       units = .opal_setting(cfg, "mass_units"))
+}
+
+# How a sample with the bins `edges` is compared with the model (CONFIG-SPEC section
+# 5.10): `first` and `last`, its bins from `min_size` to `max_size` (a bin that lies
+# partly inside is kept whole), and the scheme that maps the model's length bins to them.
+# The rule for fish outside them, `tails`, is
+#   "accumulate"          observed and predicted fish go to the end bins;
+#   "truncate"            observed and predicted fish are dropped;
+#   "truncate_predicted"  opal 0.2.0's "truncate", legacy preset only: observed fish go to
+#                         the end bins, predicted ones are dropped (#380).
+# Under the legacy preset only samples on the model's own bins have a size range, and those
+# by weight go through the model's weight bins, so that heavier fish are in none.
+.opal_engine_scheme <- function(type, edges, grid, min_size, max_size, tails, legacy) {
+  n <- length(edges) - 1L
+  tol <- grid$tol
+  native <- length(edges) == length(grid$grid) && all(abs(edges - grid$grid) <= tol)
+  first <- 1L
+  last <- n
+  if (native || !legacy) {
+    # `max_size` is the lower edge of the last bin kept.
+    top <- max_size + (grid$width %||% (2 * tol))
+    if (!is.na(min_size)) first <- sum(edges[-1L] <= min_size + tol) + 1L
+    if (!is.na(max_size)) last <- sum(edges[-(n + 1L)] < top - tol)
+  }
+  if (tails == "truncate" && first > last) return(NULL)
+  first <- min(first, n)
+  last <- max(last, first)
+  if (type == "length") {
+    nearest <- vapply(edges, function(e) which.min(abs(grid$source - e)), 1L)
+    on <- abs(edges - grid$source[nearest]) <= tol
+    edges[on] <- grid$source[nearest[on]]
+  }
+  kept <- edges[first:(last + 1L)]
+  from <- kept
+  if (tails == "accumulate") {
+    ends <- range(if (legacy && native) grid$grid else grid$source)
+    from[1L] <- min(from[1L], ends[1L])
+    from[length(from)] <- max(from[length(from)], ends[2L])
+  }
+  list(first = first, last = last,
+       scheme = list(type = type, edges = kept, tails = tails,
+                     rebin = rebin_matrix(grid$source, from)))
+}
+
+# The observed counts of one sample: `n`, the effective sample size, and `obs`, the counts
+# scaled to it (proportions for the Dirichlet), with the constant `add_to_comp` where the
+# data take it (R54). NULL for a sample without fish, or whose n rounds to 0 when the
+# legacy preset rounds the counts of the Dirichlet-multinomial.
+.opal_engine_observed <- function(count, first, last, lik, tails, legacy) {
+  count <- if (tails == "truncate") count[first:last] else
+    .opal_pool_composition(count, first, last)
+  total <- sum(count)
+  if (total == 0) return(NULL)
+  n <- min(total, lik$n_cap, na.rm = TRUE) / lik$var_adjust
+  add_constant <- function(p) (p + lik$add_to_comp) / sum(p + lik$add_to_comp)
+  p <- count / total
+  if (lik$distribution == "dirichlet_multinomial") {
+    if (!legacy) return(list(n = n, obs = p * n))
+    x <- .opal_integerize_composition(add_constant(p) * n, n)
+    if (x$size == 0L) return(NULL)
+    return(list(n = x$size, obs = x$counts))
+  }
+  p <- add_constant(p)
+  if (lik$distribution == "multinomial") return(list(n = n, obs = p * n))
+  list(n = n, obs = if (legacy) add_constant(p) else p)
+}
+
+# One row per composition sample used, in order of time, fleet and type, with its `step`
+# and `fraction`; the observations `comp_obs`; and the `schemes`.
+.opal_engine_composition_records <- function(cfg, inputs, rows) {
+  legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
+  d <- cfg$data$compositions
+  id <- .opal_comp_sample(d)
+  first <- which(!duplicated(id))
+  s <- d[first, c("fleet", "type", "year", "month", "season", "sex"), drop = FALSE]
+  tm <- cfg$timing[cfg$timing$process == "composition", , drop = FALSE]
+  time <- match(.opal_engine_time_key(s$fleet, s), .opal_engine_time_key(tm$target, tm))
+  s$step <- tm$step[time]
+  s$fraction <- tm$fraction[time]
+  s$component <- paste0(s$type, rep("_composition", nrow(s)))
+  lik <- cfg$likelihood
+  lik <- lik[match(paste(s$component, s$fleet), paste(lik$component, lik$target)), , drop = FALSE]
+
+  grids <- lapply(stats::setNames(nm = unique(s$type)), function(type) {
+    .opal_engine_bin_grid(cfg, inputs, type)
+  })
+  o <- order(id, d$bin_lower)
+  bins <- split(o, id[o])
+  schemes <- list()
+  known <- list()
+  records <- list()
+  k <- order(s$step, s$fleet, s$type, s$fraction, s$month, s$season, s$sex, method = "radix")
+  for (i in k[!is.na(s$step[k]) & lik$use[k]]) {
+    b <- bins[[i]]
+    r <- lik[i, ]
+    grid <- grids[[s$type[i]]]
+    edges <- .opal_engine_edges(d$bin_lower[b], d$bin_upper[b])
+    units <- d$bin_units[b[1]] %||% NA
+    if (!is.na(units)) edges <- .opal_unit_convert(edges, units, grid$units)
+    tails <- if (legacy && r$tails == "truncate") "truncate_predicted" else r$tails
+    key <- paste(c(s$type[i], tails, r$min_size, r$max_size, signif(edges, 10)), collapse = " ")
+    if (!(key %in% names(known))) {
+      x <- .opal_engine_scheme(s$type[i], edges, grid, r$min_size, r$max_size, tails, legacy)
+      if (!is.null(x)) {
+        # Samples with the same bins kept share a scheme, whatever their size range.
+        same <- vapply(schemes, identical, logical(1), x$scheme)
+        x$number <- if (any(same)) which(same) else length(schemes) + 1L
+        schemes[[x$number]] <- x$scheme
+      }
+      known[key] <- list(x)
+    }
+    x <- known[[key]]
+    if (is.null(x)) next
+    y <- .opal_engine_observed(d$count[b], x$first, x$last, r, tails, legacy)
+    if (is.null(y)) next
+    records[[length(records) + 1L]] <- c(y, list(sample = i, scheme = x$number))
+  }
+
+  i <- vapply(records, `[[`, 1L, "sample")
+  n <- vapply(records, function(x) as.numeric(x$n), 1)
+  obs <- lapply(records, `[[`, "obs")
+  end <- cumsum(lengths(obs))
+  s <- s[i, , drop = FALSE]
+  lik <- lik[i, , drop = FALSE]
+  dirichlet <- lik$distribution == "dirichlet"
+  # Constants of the multinomial that depend on the data only (R30).
+  log_norm <- lgamma(n + 1) - vapply(obs, function(y) sum(lgamma(y + 1)), numeric(1))
+  theta <- rows[rows$parameter %in% c("length_comp_theta", "weight_comp_theta"), , drop = FALSE]
+  dispersion <- theta$position[match(paste0(s$type, "_comp_theta ", s$fleet),
+                                     paste(theta$parameter, theta$target))]
+  list(records = .opal_data_frame(list(
+         record = seq_along(i), component = s$component, n = n,
+         scheme = vapply(records, `[[`, 1L, "scheme"), obs_start = end - lengths(obs) + 1L, obs_end = end,
+         # The cells with fish are enough (R31), but not for the Dirichlet.
+         cells = Map(function(y, all) if (all) seq_along(y) else which(y > 0), obs, dirichlet),
+         log_norm = ifelse(dirichlet, NA_real_, log_norm), distribution = lik$distribution,
+         constant = lik$add_to_comp,
+         constant_form = rep(if (legacy) "numbers" else "proportions", length(i)),
+         dispersion = ifelse(lik$distribution == "multinomial", NA_integer_, dispersion),
+         biology = .opal_engine_biology_at(inputs, s$step), lambda = lik$lambda,
+         fleet = s$fleet, type = s$type, year = s$year, month = s$month, season = s$season,
+         sex = s$sex, form = lik$form, step = s$step, fraction = s$fraction), length(i)),
+       comp_obs = as.numeric(unlist(obs)), schemes = schemes)
+}
+
+# The expected compositions that the walk collects, one per fleet and time of a snapshot
+# and one per fleet and step of a catch-weighted one (R17, R18). `accumulators` keep the
+# `step` and `fraction` of the snapshots; `of_record` is the accumulator of each record.
+# `catch` is the catch the walk takes, `fished` the fleets with any catch in the data.
+.opal_engine_accumulators <- function(cfg, records, catch, fished) {
+  form <- if (identical(.opal_setting(cfg, "preset"), "legacy")) {
+    # As 0.2.0: from the catch for every fleet that has some in any step.
+    ifelse(records$fleet %in% fished, "catch_weighted", "snapshot")
+  } else {
+    .opal_engine_composition_form(records, catch)
+  }
+  time <- ifelse(form == "snapshot", records$fraction, NA_real_)
+  key <- paste(records$step, records$fleet, time, sep = "\r")
+  k <- which(!duplicated(key))
+  k <- k[order(records$step[k], records$fleet[k], time[k], method = "radix")]
+  list(accumulators = .opal_data_frame(list(
+         accumulator = seq_along(k), fleet = records$fleet[k], form = form[k],
+         step = records$step[k], fraction = time[k]), length(k)),
+       of_record = match(key, key[k]))
+}
+
+# The form of each record under the default preset (R18): "auto" is catch-weighted when the
+# fleet takes its catch of the step in several pulses or over an interval. Without catch in
+# the step it is a snapshot, whatever the row asks for.
+.opal_engine_composition_form <- function(records, catch) {
+  at <- paste(catch$fleet, catch$step, sep = "\r")
+  key <- paste(records$fleet, records$step, sep = "\r")
+  spread <- key %in% at[duplicated(at) | !is.na(catch$fraction_end)]
+  asked <- records$form %in% "catch_weighted"
+  refused <- asked & !(key %in% at)
+  group <- paste(records$type, records$fleet, sep = "\r")
+  for (g in unique(group[refused])) {
+    k <- which(refused & group == g)
+    one <- length(k) == 1L
+    .opal_inform("setup_composition_snapshot", sprintf(
+      "%d %s composition %s of '%s' %s for form \"catch_weighted\" in steps where the fleet has no catch (first: step %d); %s compared with the numbers at age times the fleet's selectivity.",
+      length(k), records$type[k[1]], if (one) "sample" else "samples", records$fleet[k[1]],
+      if (one) "asks" else "ask", min(records$step[k]), if (one) "it is" else "they are"))
+  }
+  auto <- !asked & !(records$form %in% "snapshot")
+  ifelse((asked & !refused) | (auto & spread), "catch_weighted", "snapshot")
+}
+
+# The columns of a table of records without the ones that are only used on the way.
+.opal_engine_drop_time <- function(columns) {
+  columns <- columns[!(names(columns) %in% c("step", "fraction", "value", "form"))]
+  .opal_data_frame(columns, length(columns[[1L]]))
+}
+
+# Events -----------------------------------------------------------------------------
+
+# The kinds of events in the order they run at one time (R10): before the end of the step,
+# and at its end (fraction 1).
+.opal_engine_event_order <- list(
+  within = c("settlement", "spawning", "index", "snapshot", "removal", "survival"),
+  end = c("ageing", "spawning", "settlement", "terminal"))
+
+# The events in the order the walk runs them. `index`, `accumulators` and `catch` have the
+# times of their rows. Spawning and settlement are at the end of the step, the only time
+# setup accepts until stage 7.
+.opal_engine_events <- function(inputs, index, accumulators, catch) {
+  .opal_engine_check_intervals(index, accumulators, catch)
+  n <- nrow(inputs$steps)
+  steps <- seq_len(n)
+  snapshot <- which(accumulators$form == "snapshot")
+  removal <- which(!duplicated(paste(catch$step, catch$fraction)))
+  event <- function(kind, step, fraction = rep(1, length(step)), ref = rep(NA, length(step)),
+                    end = rep(NA_real_, length(step))) {
+    .opal_data_frame(list(step = step, fraction = fraction, fraction_end = end,
+                          kind = rep(kind, length(step)), ref = as.integer(ref)), length(step))
+  }
+  e <- rbind(
+    event("index", index$step, index$fraction, index$obs),
+    event("snapshot", accumulators$step[snapshot], accumulators$fraction[snapshot], snapshot),
+    event("removal", catch$step[removal], catch$fraction[removal], removal,
+          catch$fraction_end[removal]),
+    event("ageing", steps),
+    # The first record is the initial state, at the end of step 0.
+    event("spawning", c(0L, steps), ref = c(0L, steps) + 1L),
+    event("settlement", steps, ref = steps),
+    event("terminal", n))
+  survival <- .opal_engine_survival(n, e$step, e$fraction, e$fraction_end)
+  e <- rbind(e, event("survival", survival$step, survival$start, end = survival$end))
+  rank <- ifelse(e$fraction < 1, match(e$kind, .opal_engine_event_order$within),
+                 match(e$kind, .opal_engine_event_order$end))
+  e <- e[order(e$step, e$fraction, rank, e$ref), , drop = FALSE]
+  biology <- rep(NA_integer_, nrow(e))
+  uses <- !(e$kind %in% c("ageing", "settlement", "terminal"))
+  biology[uses] <- .opal_engine_biology_at(inputs, pmax(e$step[uses], 1L))
+  # A removal over an interval applies its natural mortality to the fished numbers.
+  owned <- paste(e$step, e$fraction)[e$kind == "removal" & !is.na(e$fraction_end)]
+  fished <- ifelse(e$kind == "survival", !(paste(e$step, e$fraction) %in% owned), NA)
+  .opal_data_frame(c(list(event = seq_len(nrow(e))), as.list(e),
+                     list(biology = biology, fished = fished)), nrow(e))
+}
+
+# The intervals from each time of a step at which something happens to the next, which
+# cover every step from 0 to 1 (R11).
+.opal_engine_survival <- function(n_step, step, fraction, fraction_end) {
+  step <- c(seq_len(n_step), step, step)
+  time <- c(rep(0, n_step), fraction, fraction_end)
+  k <- which(step >= 1L & time < 1 & !duplicated(paste(step, time)))
+  k <- k[order(step[k], time[k])]
+  step <- step[k]
+  time <- time[k]
+  last <- c(step[-1L] != step[-length(step)], TRUE)
+  list(step = step, start = time, end = ifelse(last, 1, c(time[-1L], NA)))
+}
+
+# Nothing happens inside the interval of a removal, and the removals of one time have the
+# same one (R12).
+.opal_engine_check_intervals <- function(index, accumulators, catch) {
+  owner <- which(!is.na(catch$fraction_end))
+  if (!length(owner)) return(invisible(NULL))
+  snapshot <- accumulators[accumulators$form == "snapshot", , drop = FALSE]
+  process <- rep(c("index", "composition", "catch"), c(nrow(index), nrow(snapshot), nrow(catch)))
+  target <- c(index$index, snapshot$fleet, catch$fleet)
+  step <- c(index$step, snapshot$step, catch$step)
+  fraction <- c(index$fraction, snapshot$fraction, catch$fraction)
+  for (k in owner) {
+    a <- catch$fraction[k]
+    b <- catch$fraction_end[k]
+    inside <- which(step == catch$step[k] & fraction > a & fraction < b)
+    if (length(inside)) {
+      i <- inside[1]
+      .opal_abort("setup_catch_interval", sprintf(
+        "`timing`: %s of '%s' at fraction %s of step %d lies inside the interval %s to %s of the catch of '%s'. Move it to %s or %s.",
+        process[i], target[i], format(fraction[i]), step[i], format(a), format(b),
+        catch$fleet[k], format(a), format(b)))
+    }
+    same <- catch$step == catch$step[k] & catch$fraction == a
+    if (!all(catch$fraction_end[same] %in% b)) {
+      .opal_abort("setup_catch_interval", sprintf(
+        "`timing`: the catch of %s at fraction %s of step %d has different fraction_end (%s). Give them the same.",
+        .opal_enumerate(catch$fleet[same], quote = TRUE), format(a), catch$step[k],
+        .opal_enumerate(catch$fraction_end[same])))
+    }
+  }
+}
+
+# The number of the event of `kind` at each step and time.
+.opal_engine_event_at <- function(events, kind, step, fraction) {
+  e <- events[events$kind == kind, , drop = FALSE]
+  e$event[match(paste(step, fraction), paste(e$step, e$fraction))]
+}
+
+# The catch that each removal event takes. `accumulator`: the catch-weighted composition of
+# the fleet and step.
+.opal_engine_removals <- function(inputs, catch, accumulators) {
+  weighted <- accumulators[accumulators$form == "catch_weighted", , drop = FALSE]
+  .opal_data_frame(list(
+    event = .opal_engine_event_at(inputs$events, "removal", catch$step, catch$fraction),
+    fleet = catch$fleet, catch = catch$catch, in_weight = catch$in_weight,
+    selectivity = .opal_engine_selectivity_at(inputs, catch$fleet, catch$step),
+    accumulator = weighted$accumulator[match(paste(catch$fleet, catch$step, sep = "\r"),
+                                             paste(weighted$fleet, weighted$step, sep = "\r"))]),
+    nrow(catch))
+}
+
+# The accumulators with the first and last event that add to them: NA when none does.
+.opal_engine_accumulator_events <- function(events, removals, accumulators) {
+  snapshots <- events[events$kind == "snapshot", , drop = FALSE]
+  event <- c(snapshots$event, removals$event)
+  accumulator <- factor(c(snapshots$ref, removals$accumulator), accumulators$accumulator)
+  added <- split(event, accumulator)
+  at <- function(f) {
+    vapply(added, function(x) if (length(x)) f(x) else NA_integer_, 1L, USE.NAMES = FALSE)
+  }
+  .opal_data_frame(c(accumulators[c("accumulator", "fleet", "form")],
+                     list(open = at(min), close = at(max))), nrow(accumulators))
+}
+
+# Recruitment ------------------------------------------------------------------------
+
+# The recruits of each step (R34: the step of their spawning), with the row of the
+# deviation map and the bias adjustment: 1 without a row, as in 0.2.0.
+.opal_engine_settlement <- function(cfg, inputs, rows) {
+  events <- inputs$events[inputs$events$kind == "settlement", , drop = FALSE]
+  n <- nrow(events)
+  r <- cfg$recruitment
+  bias <- rows[rows$parameter == "recruitment_bias_adjustment", , drop = FALSE]
+  b <- bias$init[match(events$step, bias$index)]
+  .opal_data_frame(list(
+    settlement = seq_len(n), event = events$event, step = events$step, deviation = seq_len(n),
+    pool = rep(match(r$pool, sort(unique(cfg$spawning$pool), method = "radix")), n),
+    partition_set = rep(match(r$group, names(inputs$partition_sets)), n),
+    share = rep(r$share, n), bias_adjustment = ifelse(is.na(b), 1, b)), n)
+}
+
+# M and r0 of `rdev = r0 + M z` (R33): the identity until #361.
+.opal_engine_deviation_map <- function(settlement, rows) {
+  deviation <- rows[rows$parameter == "recruitment_deviation", , drop = FALSE]
+  n <- nrow(settlement)
+  list(entries = .opal_data_frame(list(
+         row = settlement$deviation,
+         column = deviation$position[match(settlement$step, deviation$index)],
+         weight = rep(1, n)), n),
+       r0 = rep(0, n))
+}
