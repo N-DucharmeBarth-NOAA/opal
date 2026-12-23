@@ -495,11 +495,34 @@ even when a regression fails. Re-running a workflow deletes the previous
 attempt’s artifacts (its job summary remains), so download them before
 re-running.
 
+For the R-side cases, which run R code only, `timing-ab` fails on memory
+only when **both** `peak_rss_bytes` and `peak_heap_bytes` rise beyond
+`tolerance` and by 5 MiB or more. `peak_heap_bytes` is the R heap
+reached during the measured runs above what was in use before them (the
+“max used” cells of [`gc()`](https://rdrr.io/r/base/gc.html) after them,
+less the cells in use at `gc(reset = TRUE)` just before, times their
+size; the maxima of the two kinds of cell are added). Each measure alone
+moves with the timing of R’s collections for unchanged code; an increase
+held by
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+raised both in every build tried, while PR 383 raised only the RSS. When
+only one rises, both are reported and a warning names it. Both can still
+jump together (`io_yft_data` has two levels of both), so read a failure
+against its rounds (`rounds.csv`). `performance-accepted` waives a
+failure as for any memory metric. On pull requests only `io_yft_setup`
+and `opaka_setup` of these cases run in the A/B. The A/B does not cover
+their memory outside the measured runs (building inputs, warm-up), and
+native memory in them that does not move the R heap is checked only by
+the `memory` job’s RSS against the committed baseline. The other cases
+build tapes or fit, where native memory shows only in RSS, and are gated
+on RSS alone.
+
 The default regression tolerance is `0.10` (10%). The exception is peak
 RSS against the committed baseline in the `memory` job, which fails
 above +20%, or above `tolerance` if that is larger (Known limitations,
-below); same-runner A/B peak RSS uses `tolerance`. Manual dispatch
-accepts a `tolerance` fraction and an `update_baseline` boolean. Set
+below); same-runner A/B peak RSS uses `tolerance` (for the R-side cases,
+only together with the R heap, above). Manual dispatch accepts a
+`tolerance` fraction and an `update_baseline` boolean. Set
 `update_baseline` to generate candidate baselines, or set
 `OPAL_BENCHMARK_UPDATE=true` locally. Download the artifacts, review the
 measured changes and metadata, and explicitly merge the memory
@@ -685,25 +708,26 @@ the branch on R 4.6.2.
   baseline by both 5 MiB and 20%: a creep check, not a 10% gate. The six
   smoke cases (`opaka_fn`, `opaka_gr`, `io_yft_fn`, `io_yft_gr`,
   `io_yft_setup`, `opaka_setup`) are still gated at 10% by the
-  same-runner A/B (median of five rounds). Other cases (BET, tape
-  construction, reports, `sdreport`, trajectories) can rise 10–20%
-  unnoticed, and a baseline refresh resets the reference. Structural
-  size, and allocation outside the fit cases, still gate them at 10%.
-  For a PR likely to change memory, dispatch `benchmark.yaml` on its
-  branch with `base_ref` and `timing_profile: full`, which compares peak
-  RSS BASE versus HEAD on one runner for every case except
-  `io_yft_fit_evals`: that fit runs only once per revision, for its
-  counts, and the A/B keeps only its counts. A same-runner gate on every
-  case’s peak RSS (#177’s option 3) is not implemented. It would either
-  install BASE in the `memory` job (about doubling its ~6 minutes of
-  measurement and repeating `timing-ab`’s BASE selection) or add an
-  RSS-only pass over the non-smoke cases to the smoke profile of
-  `timing-ab` (reusing its libraries and waiver, but within the
-  30-minute PR step limit; the step now takes 11–16 minutes). Before
-  choosing its limit, measure each case’s single-run HEAD/BASE spread in
-  BASE=HEAD hosted runs: one run per side may be too noisy for 10% on
-  the smaller cases (Opakapaka medians of five rounds reached 1.07).
-  Revisit it if an RSS regression outside the smoke cases slips through.
+  same-runner A/B (median of five rounds; the two setup cases’ memory
+  only on RSS and R heap together). Other cases (BET, tape construction,
+  reports, `sdreport`, trajectories) can rise 10–20% unnoticed, and a
+  baseline refresh resets the reference. Structural size, and allocation
+  outside the fit cases, still gate them at 10%. For a PR likely to
+  change memory, dispatch `benchmark.yaml` on its branch with `base_ref`
+  and `timing_profile: full`, which compares peak RSS BASE versus HEAD
+  on one runner for every case except `io_yft_fit_evals`: that fit runs
+  only once per revision, for its counts, and the A/B keeps only its
+  counts. A same-runner gate on every case’s peak RSS (#177’s option 3)
+  is not implemented. It would either install BASE in the `memory` job
+  (about doubling its ~6 minutes of measurement and repeating
+  `timing-ab`’s BASE selection) or add an RSS-only pass over the
+  non-smoke cases to the smoke profile of `timing-ab` (reusing its
+  libraries and waiver, but within the 30-minute PR step limit; the step
+  now takes 11–16 minutes). Before choosing its limit, measure each
+  case’s single-run HEAD/BASE spread in BASE=HEAD hosted runs: one run
+  per side may be too noisy for 10% on the smaller cases (Opakapaka
+  medians of five rounds reached 1.07). Revisit it if an RSS regression
+  outside the smoke cases slips through.
 - **Runner hardware varies.** Fit counts and fit allocations depend on
   the CPU, so they are compared BASE versus HEAD on one runner, never
   against the committed baseline. Committed timing rows are reference
