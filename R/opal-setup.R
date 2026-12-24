@@ -1297,29 +1297,23 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# The plus group divides by 1 - exp(-M) at the terminal age (R7): natural
-# mortality there, after a vector at length is averaged over the lengths of the
-# class, is positive.
+# The plus group divides by 1 - exp(-M) at the terminal age (R7), so natural mortality there
+# is positive. At every age it is finite and not below 0. M is that of the engine's curves at
+# the starting values, whatever its form and basis.
 .opal_setup_check_terminal_mortality <- function(engine, issue) {
   n_age <- engine$options$n_age
-  # M at age of one biology; at length it is the mean over the length distribution of the
-  # age class (the age-length key), so it depends on growth too.
-  terminal <- function(row) {
-    version <- engine$biology$natural_mortality[row]
-    r <- engine$version_values[engine$version_values$version == version, , drop = FALSE]
-    m <- c(engine$parameters, engine$constants)$M[r$position]
-    if (!identical(engine$versions$basis[version], "length")) return(m[n_age])
-    g <- .opal_engine_growth_at_start(engine, row)
-    bins <- engine$length_bins
-    c(t(get_pla(bins$lower, bins$upper, g$mean, g$sd)) %*% m)[n_age]
-  }
   text <- character()
-  for (row in seq_len(nrow(engine$biology))) {
-    m <- terminal(row)
-    if (is.na(m) || (is.finite(m) && m > 0)) next
-    text <- c(text, sprintf(
-      "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",
-      format(m)))
+  for (biology in .opal_engine_curves(engine$parameters, engine)$biology) {
+    m <- biology$natural_mortality
+    if (!(is.finite(m[n_age]) && m[n_age] > 0)) {
+      text <- c(text, sprintf(
+        "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",
+        format(m[n_age])))
+    } else if (length(wrong <- which(!is.finite(m) | m < 0))) {
+      text <- c(text, sprintf(
+        "Natural mortality at age class %d is %s; it has to be finite and not below 0.",
+        wrong[1L], format(m[wrong[1L]])))
+    }
   }
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
