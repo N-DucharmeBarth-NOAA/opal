@@ -65,7 +65,8 @@ Defaults to \code{rep(1, n_fishery)} (no adjustment).}
 effective sample size is capped: \eqn{n_i = \min(n_i, \text{lf\_cap})}.
 Applied after proportions are computed so that observed compositions are
 unaffected.  Default \code{NULL} (no cap).  This is a Multifan-CL legacy
-feature.}
+feature: MULTIFAN-CL limits the effective sample size of a composition
+(Fournier et al. 1998).}
 
 \item{lf_addtocomp}{small non-negative numeric constant added to observed
 composition proportions after tail compression and before renormalisation.
@@ -181,6 +182,12 @@ Rounding can narrow small samples: with the Dirichlet-multinomial, a message
 (\code{opal_setup_dm_integerization}) names the fleets where at least a quarter of
 the samples (not counting those left out) lose more than 5\% of their fish to
 bins that rounding empties, or that have a sample left out.
+}
+\references{
+Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a
+length-based, age-structured model for fisheries stock assessment, with
+application to South Pacific albacore, \emph{Thunnus alalunga}. Can. J.
+Fish. Aquat. Sci. 55: 2105-2116. \doi{10.1139/f98-100}
 }
 \seealso{
 \code{\link{get_length_like}}, \code{\link{opal_model}}
