@@ -1636,10 +1636,11 @@ print.opal_mcmc <- function(x, ...) {
     formal <- .opal_makeadfun_formals()
     twice <- unique(resolved[duplicated(resolved) & resolved %in% formal])
     if (length(twice)) {
-      warning("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
-              " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
-              "), which MakeADFun() cannot match. ",
-              remedy(supplied, resolved, integer(0)), call. = FALSE)
+      text <- .opal_informing(paste0(
+        "`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+        " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+        "), which MakeADFun() cannot match. ", remedy(supplied, resolved, integer(0))))
+      if (!is.null(text)) .opal_warn("makeadfun_args_duplicate", text)
     }
   }
   invisible(makeadfun_args)
