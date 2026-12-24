@@ -702,11 +702,16 @@ test_that("an estimated parameter that the form does not use is named", {
   expect_length(said(cessation), 0L)
   expect_true("log_k" %in% names(.opal_engine_inputs(cessation)$parameters))
   expect_identical(said(estimate(cessation, "growth_k")),
-    "'growth_k' of version 'base' is estimated, but growth form \"cessation\" does not use it: the data say nothing about it. Set estimate = FALSE, or remove the rows.\n")
+    "'growth_k' of version 'base' is estimated, but growth form \"cessation\" does not use it: the data say nothing about it. To fix it, run cfg <- parameter_values(cfg, \"growth_k\", version = \"base\", estimate = FALSE)\n")
   expect_message(suppressWarnings(opal_setup(estimate(cessation, "growth_k"))),
                  class = "opal_setup_parameter_unused")
   expect_match(said(estimate(cessation, c("growth_L1", "growth_L2"))),
                "'growth_L1' and 'growth_L2' of version 'base' are estimated", fixed = TRUE)
+  # The printed calls run, and leave nothing to say.
+  cfg <- estimate(cessation, c("growth_L1", "growth_L2"))
+  eval(parse(text = sub(".*, run ", "", said(cfg))))
+  expect_length(said(cfg), 0L)
+  expect_identical(cfg$parameters$estimate, cessation$parameters$estimate)
   # Its gradient is 0: no data and no prior.
   obj <- engine_quiet(opal_build(opal_obj(setup_quiet(estimate(cessation, "growth_k")))))
   ad <- opal_rtmb(obj)

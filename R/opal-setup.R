@@ -1631,9 +1631,12 @@ print.opal_setup <- function(x, ...) {
     if (!length(unused)) next
     one <- length(unused) == 1L
     .opal_inform("setup_parameter_unused", sprintf(
-      "%s of version '%s' %s estimated, but %s form \"%s\" does not use %s: the data say nothing about %s. Set estimate = FALSE, or remove the rows.",
+      "%s of version '%s' %s estimated, but %s form \"%s\" does not use %s: the data say nothing about %s. To fix %s, run %s",
       .opal_enumerate(unused, quote = TRUE), v$version[k], if (one) "is" else "are",
-      v$quantity[k], v$form[k], if (one) "it" else "them", if (one) "it" else "them"))
+      v$quantity[k], v$form[k], if (one) "it" else "them", if (one) "it" else "them",
+      if (one) "it" else "them",
+      paste(sprintf("cfg <- parameter_values(cfg, %s, version = %s, estimate = FALSE)",
+                    .opal_quote(unused), .opal_quote(v$version[k])), collapse = "; ")))
   }
 }
 
