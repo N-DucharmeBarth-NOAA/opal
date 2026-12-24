@@ -393,7 +393,9 @@ version numbers in those tables. It stays in the inputs for the outputs that
 name what a target used at a step.
 
 **R15.** A curve is computed once per version and looked up by row, never
-copied per step or per fleet. The walk takes the version from the event's
+copied per step or per fleet. Curves of natural mortality, maturity and the like may
+read mean length at age, so they are computed once per version and growth curve; the
+mean over the lengths of a class, once per version and age-length key. The walk takes the version from the event's
 rows, so a curve that changes by step needs no change to the walk. The curve is
 made by the function that the registry names in the form's `engine` field. Each
 quantity has one set of arguments, listed at the top of `R/opal-forms.R` (#384):
