@@ -104,9 +104,11 @@ be calculated. It is the strongest kind of misfit, and is not in the SDNR.
 RTMB integrates the random effects with the Laplace approximation, as the
 likelihood of the fit does. The residuals have the error of this
 approximation, in this and in earlier versions of opal. In small test models
-with random recruitment, index residuals were off by up to about 0.02 with a
-\code{sigma_R} of 0.4, 0.1 with 0.6, and 1 with 1. With a \code{sigma_R} near 1, do not
-read a large index residual as misfit without another check. Composition
+with random recruitment and data without outliers, index residuals were off by
+up to about 0.02 with a \code{sigma_R} of 0.4, 0.1 with 0.6, and 1 with 1. After an
+outlier they can be off by more: 0.4 in one model with a \code{sigma_R} of 0.6.
+With a \code{sigma_R} near 1, or after an outlier, do not read a large index
+residual as misfit without another check. Composition
 residuals were off by up to 0.02 where the random effects moved the logits of
 neighbouring bins by a standard deviation of 1, and 0.04 with 2.
 
