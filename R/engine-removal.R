@@ -48,6 +48,10 @@
   } else if (length(taken$harvest_rate) != n_fleet || is.list(taken$harvest_rate)) {
     sprintf("`harvest_rate` with one element per fleet (%d here), not %d", n_fleet,
             length(taken$harvest_rate))
+  } else if (!is.null(taken$lost_penalty) &&
+               (length(taken$lost_penalty) != n_fleet || is.list(taken$lost_penalty))) {
+    sprintf("`lost_penalty` with one element per fleet (%d here), not %d", n_fleet,
+            length(taken$lost_penalty))
   } else if (!at_age(taken$numbers)) {
     "`numbers` with the ages and partitions of `N`"
   } else if (!all(vapply(taken$catch_at_age, at_age, NA))) {

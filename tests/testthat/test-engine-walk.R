@@ -430,6 +430,17 @@ test_that("a removal function that returns something else is an error (R12)", {
     x$harvest_rate <- sum(x$harvest_rate)
     x
   })), "`harvest_rate` with one element per fleet (2 here), not 1", fixed = TRUE)
+  # The lost-catch part of the penalty may be left out; when it is there, it is by fleet.
+  expect_identical(walk_run(model, removal = returns(function(x) {
+    x$lost_penalty <- NULL
+    x
+  }))$lost_catch_penalty, c(0, 0))
+  for (keep_history in c(FALSE, TRUE)) {
+    expect_error(walk_run(model, keep_history, removal = returns(function(x) {
+      x$lost_penalty <- sum(x$lost_penalty)
+      x
+    })), "`lost_penalty` with one element per fleet (2 here), not 1", fixed = TRUE)
+  }
 })
 
 test_that("a model without a length grid equals the same model with one", {

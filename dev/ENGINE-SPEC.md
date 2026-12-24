@@ -823,7 +823,7 @@ returns a list with
 | `lost_penalty` | optional: one value per fleet, the part of `penalty` on catch that finds no fish (R29); reported by removal row as `lost_catch_penalty` |
 
 The walk checks at every removal the names other than `lost_penalty`, one element per
-fleet, that `numbers` and each `catch_at_age` have the dimensions of `N`, and one value
+fleet (also of `lost_penalty` when it is there), that `numbers` and each `catch_at_age` have the dimensions of `N`, and one value
 for the cap and the penalty. A `"continuous"` removal has the same interface.
 
 ## 6. Observations and likelihoods
