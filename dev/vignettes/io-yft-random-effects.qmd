@@ -359,8 +359,8 @@ selectivity curves fit about equally well, and the chains move between them rare
 quantities hardly depend on which shape is used. The posterior of these selectivity
 parameters should not be used as a reference.
 
-The harvest rate cap of the model was not active in any draw (largest harvest rate
-`r sprintf("%.2f", max(sapply(nuts[c("nuts-fixed", "nuts-fixed-long", "nuts-estimated")], function(x) x$max_harvest_rate)))`). SparseNUTS does not
+The harvest rate cap of the model was not active in any draw of any run (largest harvest rate
+`r sprintf("%.2f", max(sapply(nuts, function(x) x$max_harvest_rate)))`). SparseNUTS does not
 report how often the objective could not be evaluated. The runs have no parameter bounds,
 because its dense metric does not allow them. The priors keep the parameters in range, but many
 draws have a selectivity parameter beyond the bounds that the optimised fits use.
@@ -374,7 +374,7 @@ holds the correlations.
 
 ```{r}
 #| label: tbl-metric
-#| tbl-cap: "Effective draws of the slowest main quantity. The work is counted in evaluations of the gradient, since the runs did not have the machine to themselves; minutes assume 14 ms per evaluation and 4 chains at once."
+#| tbl-cap: "Effective draws of the slowest main quantity, one run per metric (sigma_R 0.6, adapt_delta 0.9). The work is counted in evaluations of the gradient, since the runs did not have the machine to themselves; minutes assume 14 ms per evaluation and 4 chains at once, without warm-up."
 metric_row <- function(run, label) {
   x <- nuts[[run]]
   q <- x$quantities
@@ -385,7 +385,9 @@ metric_row <- function(run, label) {
              "Gradients per draw" = round(sampling / (x$settings$chains * x$settings$num_samples)),
              "Warm-up" = x$settings$num_warmup, "Slowest" = q$variable[slowest], "Bulk ESS" = round(ess),
              "ESS per 1000 gradients" = signif(1000 * ess / sampling, 2),
+             "with warm-up" = signif(1000 * ess / (sampling + sum(x$sampler$leapfrogs_warmup)), 2),
              "ESS per minute" = signif(ess / (sampling / 4 * 0.014 / 60), 2),
+             "Worst parameter ESS" = round(min(x$parameters$ess_bulk)),
              Divergent = sum(x$sampler$divergent), "R-hat" = sprintf("%.3f", max(q$rhat)),
              check.names = FALSE)
 }
@@ -406,7 +408,37 @@ default. The sampler then reads starting values on its own unbounded (logit) sca
 not help: the sampler package also evaluates the model at them as they are, which gives NaN
 here, and stops. All runs in this article have no bounds and are not affected.
 
-Draft: the stan and diagonal runs are being repeated; the conclusion follows from them.
+**Conclusion.** opal's default, `metric = "stan"`, is a good choice for a model of this size,
+provided that it is run without bounds until the starting values are fixed. In sampling it
+gives the most effective draws of the slowest quantity for the work done, it is the only one
+of the three with a bulk ESS above 400 for every parameter, and it needs no Hessian. The
+diagonal metric from the Hessian is close, and with its short warm-up it costs a little less
+overall. Each metric was run once, so the order of these two is uncertain. The dense metric
+is the most efficient for B0, but slow for U_MSY and for some selectivity parameters, and it
+misses the limits of @tbl-mcmc.
+
+```{r}
+#| include: false
+long_run <- nuts[["nuts-fixed-long"]]
+short_runs <- nuts[c("nuts-fixed", "metric-diag", "metric-stan")]
+pooled <- function(what) {
+  r <- long_run[[what]]
+  w <- sapply(short_runs, function(x) 1 / x[[what]]$mcse_mean^2)
+  m <- rowSums(w * sapply(short_runs, function(x) x[[what]]$mean)) / rowSums(w)
+  list(z = (m - r$mean) / sqrt(1 / rowSums(w) + r$mcse_mean^2), gap = (m - r$mean) / r$sd)
+}
+main <- pooled("quantities")
+all_parameters <- pooled("parameters")
+```
+
+The reference run uses the dense metric because it was made first; it reaches the limits with
+smaller steps and more draws. The three runs above, pooled, are within
+`r sprintf("%.2f", max(abs(main$gap)))` posterior standard deviations of it for every main
+quantity, or `r sprintf("%.1f", max(abs(main$z)))` Monte Carlo errors. Most main quantities are
+a little lower in the pooled runs. They are strongly correlated, so they move together: over
+all `r length(all_parameters$z)` parameters the differences are what Monte Carlo error gives
+(standard deviation `r sprintf("%.2f", sd(all_parameters$z))` in units of that error; 1 is
+expected).
 
 # Numbers for the new engine {#sec-numbers}
 
