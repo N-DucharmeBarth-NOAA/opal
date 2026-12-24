@@ -231,7 +231,7 @@ s299g_blocks <- function(preset) {
   r <- e$initial_removals
   v1 <- r$selectivity[r$fleet == "a"]
   vb <- r$selectivity[r$fleet == "b"]
-  v2 <- setdiff(e$versions$version[e$versions$quantity == "selectivity_age"], c(v1, vb))
+  v2 <- e$versions$version[e$versions$name == "a_2003"]
   set <- function(e, v, par) {
     at <- e$version_values$position[e$version_values$version == v]
     e$parameters$par_sel[at[1:2]] <- par
