@@ -190,7 +190,8 @@
     if (!is.na(limit[1])) first <- sum(on_grid[-1L] <= limit[1]) + 1L
     if (!is.na(limit[2])) {
       last <- if (is.null(own)) sum(edges[-(n + 1L)] <= limit[2]) else {
-        sum(on_grid[-(n + 1L)] < .opal_engine_snap(limit[2] + grid$width, own, grid$tol))
+        # The next edge of the grid: `max_size` plus the width can differ from it by rounding.
+        sum(on_grid[-(n + 1L)] < own[which.min(abs(own - limit[2])) + 1L])
       }
     }
   }

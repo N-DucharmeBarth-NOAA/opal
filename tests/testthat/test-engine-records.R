@@ -1394,3 +1394,56 @@ test_that("by hand: weight samples keep their own edges under the default preset
   expect_equal(e$comp_obs, c(6, 7))
   expect_identical(e$schemes[[1]]$edges, c(2.04, 4, 6))
 })
+
+test_that("by hand: the end of the size range at an edge tolerance of 0", {
+  # Bins from 0 by 0.3, one fish in each of 9. The bin that starts at 1.5 is the sixth. In
+  # numbers of the computer 1.5 + 0.3 is a little less than the grid's 6 x 0.3.
+  for (type in c("length", "weight")) {
+    cfg <- hand_config(hand_samples(list(rep(1, 9)), fleet = "a", type = type, year = 2002,
+                                    edges = (0:9) * 0.3))
+    cfg <- if (type == "length") {
+      engine_set(engine_set(cfg, "length_bin_start", 0), "length_bin_width", 0.3)
+    } else {
+      engine_weight_grid(cfg, 0, 0.3, 9L)
+    }
+    cfg <- engine_set(cfg, paste0(type, "_edge_tol"), 0)
+    e <- .opal_engine_inputs(hand_limits(cfg, NA, 1.5, "truncate"))
+    expect_identical(e$composition_records$n, 6)
+    expect_length(e$schemes[[1]]$edges, 7L)
+  }
+})
+
+test_that("by hand: legacy weight samples with other bins than the model's keep their edges", {
+  cfg <- hand_config(hand_samples(list(c(3, 4)), fleet = "a", type = "weight", year = 2002,
+                                  edges = c(0, 2.04, 6)), preset = "legacy")
+  cfg <- engine_set(engine_weight_grid(cfg, 0, 2, 3L), "weight_edge_tol", 0.05)
+  expect_identical(.opal_engine_inputs(cfg)$schemes[[1]]$edges, c(0, 2.04, 6))
+})
+
+test_that("by hand: a range without fish is said of a fleet and type, not of one sample", {
+  outside <- "opal_setup_composition_outside"
+  # From 20: nothing of 2001 (10 to 20 only), all of 2002 (30 to 40 only).
+  cfg <- hand_config(hand_samples(list(c(5, 0, 0), c(0, 0, 5)), fleet = "a", type = "length",
+                                  year = 2001:2002))
+  cfg <- hand_limits(cfg, 20, NA, "truncate")
+  expect_no_message(e <- .opal_engine_inputs(cfg), class = outside)
+  expect_identical(e$composition_records$year, 2002L)
+  # Samples that hold no fish at all: the range is not the reason.
+  none <- cfg
+  none$data$compositions$count[] <- 0
+  expect_no_message(.opal_engine_inputs(none), class = outside)
+  # A length sample outside its range, and a weight sample of the fleet without a range.
+  cfg <- hand_config(rbind(
+    hand_samples(list(c(5, 0, 0)), fleet = "a", type = "length", year = 2002),
+    hand_samples(list(c(1, 1)), fleet = "a", type = "weight", year = 2002, edges = c(0, 2, 4))))
+  k <- cfg$likelihood$component == "length_composition"
+  cfg$likelihood$min_size[k] <- 20
+  cfg$likelihood$tails[k] <- "truncate"
+  said <- character()
+  withCallingHandlers(.opal_engine_inputs(cfg), opal_setup_composition_outside = function(m) {
+    said <<- c(said, conditionMessage(m))
+    invokeRestart("muffleMessage")
+  })
+  expect_length(said, 1L)
+  expect_match(said, "The length compositions of 'a' have no fish inside", fixed = TRUE)
+})
