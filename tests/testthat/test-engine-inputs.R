@@ -108,7 +108,10 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
   }
   expect_identical(e$random, as.character(inputs$random))
 
-  for (name in names(e$constants)) close(e$constants[[name]], data[[name]], name)
+  # The initial F of a fleet without a value is in the code of 0.2.0, not in its data.
+  for (name in setdiff(names(e$constants), "log_init_F_f")) {
+    close(e$constants[[name]], data[[name]], name)
+  }
   close(e$length_bins$lower, data$len_lower, "len_lower")
   close(e$length_bins$upper, data$len_upper, "len_upper")
   close(e$length_bins$mid, data$len_mid, "len_mid")
@@ -175,11 +178,47 @@ test_that("the inputs equal the adapter's for small swordfish- and albacore-like
   expect_identical(e$versions$name[e$initial_removals$selectivity], c("a", "z", "z"))
   expect_identical(nlevels(e$map$init_rdev_a), 2L)
   expect_identical(length(unique(e$map$init_rdev_a[2:6])), 1L)
+  expect_identical(unique(e$initial_removals$source), "parameters")
   # A fleet without an initial F removes nothing; 0.2.0 needs a row for each.
   cfg <- engine_albacore()
   cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "initial_f" &
                                        cfg$parameters$target %in% "m"), ]
   expect_identical(.opal_engine_inputs(cfg)$initial_removals$fleet, c("a", "z"))
+  # Under the legacy preset it has the 1e-8 of 0.2.0, held in the constants.
+  cfg$settings$value[[which(cfg$settings$setting == "preset")]] <- "legacy"
+  e <- .opal_engine_inputs(cfg)
+  r <- e$initial_removals
+  expect_identical(r$fleet, c("a", "z", "m"))
+  expect_identical(r$source, c("parameters", "parameters", "constants"))
+  expect_identical(e$versions$name[r$selectivity], c("a", "z", "z"))
+  expect_identical(length(e$parameters$log_init_F_f), 2L)
+  expect_identical(e$constants$log_init_F_f[r$initial_f[3]], log(1e-8))
+})
+
+test_that("the options name the catch method and what the penalty reads", {
+  o <- .opal_engine_inputs(engine_config())$options
+  expect_identical(o$catch_method, "harvest_rate")
+  expect_identical(o$penalty_reads, "largest_rate")
+  expect_identical(c(o$cap_eps, o$catch_penalty_eps), c(0.001, 0.001))
+  o <- .opal_engine_inputs(setup_legacy_config("opakapaka"))$options
+  expect_identical(o$catch_method, "harvest_rate")
+  expect_identical(o$penalty_reads, "sum_of_rates")
+})
+
+test_that("a table without rows has columns without values", {
+  e <- .opal_engine_inputs(engine_config())
+  expect_identical(nrow(e$initial_removals), 0L)
+  expect_identical(unique(lengths(e$initial_removals)), 0L)
+})
+
+test_that("a model with one age class is refused", {
+  cfg <- engine_config()
+  cfg$settings$value[[which(cfg$settings$setting == "n_age")]] <- 1L
+  at_age <- c("natural_mortality", "maturity", "fecundity", "sex_ratio")
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$quantity %in% at_age &
+                                       cfg$parameters$index %in% 2:6), ]
+  expect_error(.opal_engine_inputs(cfg), "at least two age classes", class = "opal_setup_setting")
+  expect_error(suppressMessages(opal_setup(cfg)), "at least two age classes")
 })
 
 test_that("ages, forms and units: other growth, dt and min_age equal the adapter's", {
@@ -359,6 +398,32 @@ test_that("partitions: two that share everything have one row of biology", {
   expect_identical(nrow(e$version_index), 2L * nrow(one$version_index))
   expect_identical(e$biology, one$biology)
   expect_identical(e$parameters, one$parameters)
+  expect_no_error(.opal_engine_one_biology(e))
+})
+
+test_that("partitions that part or meet: the biology of a step, and no run of the engine", {
+  # Maturity "n" of area n and "other" of area s in some steps; else both have "n".
+  parted <- function(steps) {
+    cfg <- engine_quiet(vary(partition(engine_config(), areas = c("n", "s")), "maturity",
+                             by = by_partitions(c("n", "s"))))
+    m <- cfg$version_map[cfg$version_map$quantity == "maturity", ]
+    n <- m$version[m$group == "n"][1]
+    m <- m[match(rep(c("n", "s"), each = 5), m$group), ]
+    m$step <- rep(1:5, 2)
+    m$version[m$group == "s" & !(m$step %in% steps)] <- n
+    cfg$version_map <- rbind(cfg$version_map[cfg$version_map$quantity != "maturity", ], m)
+    .opal_engine_inputs(cfg)
+  }
+  e <- parted(3:5)
+  # Both; then each its own, area n with the same versions as before.
+  expect_identical(unname(e$partition_sets[e$biology$partition_set]), list(1:2, 1L, 2L))
+  expect_identical(e$biology$maturity[1], e$biology$maturity[2])
+  expect_identical(.opal_engine_biology_at(e, c(4L, 1L, 2L)), c(2L, 1L, 1L))
+  expect_error(.opal_engine_one_biology(e), "in step 3 partitions have different biologies")
+  e <- parted(1:2)
+  expect_identical(unname(e$partition_sets[e$biology$partition_set]), list(1L, 2L, 1:2))
+  expect_identical(.opal_engine_biology_at(e, 1:5), c(1L, 1L, 3L, 3L, 3L))
+  expect_error(.opal_engine_one_biology(e), "in step 1 partitions.*until stage 11a")
 })
 
 test_that("partitions that share a biology but are no group are a set of their own", {
@@ -866,7 +931,7 @@ test_that("by hand: every row of versions, version_index and biology", {
   for (q in names(same)) expect_identical(b[[q]], rep(same[[q]], 2), label = q)
   # Step 1: at length for "a", at age for "b", whose version at length is "none".
   expect_identical(e$initial_removals, data.frame(
-    fleet = c("a", "b"), initial_f = 1:2, selectivity = c(11L, 10L)))
+    fleet = c("a", "b"), initial_f = 1:2, source = "parameters", selectivity = c(11L, 10L)))
   expect_equal(e$parameters$log_init_F_f, log(c(0.3, 0.1)))
 })
 

@@ -171,6 +171,10 @@ expect_equal_adapter_records <- function(cfg, tolerance = 1e-12) {
   steps <- unique(data.frame(accumulator = records$accumulator, step = record_step))
   steps <- steps$step[order(steps$accumulator)]
   expect_identical(length(steps), nrow(accumulators))
+  snapshot <- accumulators$form == "snapshot"
+  expect_identical(is.na(accumulators$selectivity), !snapshot)
+  expect_identical(accumulators$selectivity[snapshot], .opal_engine_selectivity_at(
+    e, accumulators$fleet[snapshot], steps[snapshot]))
   expect_identical(step_of(accumulators$open[some]), steps[some])
   expect_identical(step_of(accumulators$close[some]), steps[some])
 
@@ -178,6 +182,10 @@ expect_equal_adapter_records <- function(cfg, tolerance = 1e-12) {
   s <- e$settlement
   expect_identical(s$step, seq_len(nrow(e$steps)))
   expect_identical(e$events$ref[s$event], s$settlement)
+  # The recruits come from the spawning output at the same end of step, just before.
+  spawning <- e$events[e$events$kind == "spawning", ]
+  expect_identical(s$spawning_record, s$step + 1L)
+  expect_identical(spawning$event[match(s$spawning_record, spawning$ref)], s$event - 1L)
   close(s$bias_adjustment, data$bias_adj_y %||% rep(1, nrow(s)), "bias_adj_y")
   m <- e$deviation_map
   expect_identical(m$entries$column[s$deviation], s$step)
@@ -942,7 +950,7 @@ test_that("by hand: a legacy sample of a fleet whose catch is all before the fir
   x <- .opal_engine_inputs(engine_set(cfg, "first_catch_step", 2L))$accumulators
   # R18: the fleet has catch in a step of the data, so 0.2.0 takes the sample from the catch.
   expect_identical(x, data.frame(accumulator = 1L, fleet = "a", form = "catch_weighted",
-                                 open = NA_integer_, close = NA_integer_))
+                                 selectivity = NA_integer_, open = NA_integer_, close = NA_integer_))
 })
 
 test_that("by hand: snapshots at two times of a step, and their events", {

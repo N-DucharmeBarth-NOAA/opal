@@ -20,6 +20,11 @@
 .opal_key <- function(...) paste(..., sep = "\r")
 
 .opal_engine_inputs <- function(cfg) {
+  if (.opal_setting(cfg, "n_age") < 2) {
+    .opal_abort("setup_setting", paste(
+      "Setting 'n_age' is 1. The model needs at least two age classes, the last of them a",
+      "plus group."))
+  }
   names <- .opal_engine_version_names(cfg)
   versions <- .opal_engine_versions(cfg, names)
   version_index <- .opal_engine_version_index(cfg, versions, names)
@@ -34,7 +39,7 @@
     list(options = .opal_engine_options(cfg)))
   biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
   inputs[names(biology)] <- biology
-  inputs$initial_removals <- .opal_engine_initial_removals(inputs, rows)
+  inputs <- .opal_engine_initial_removals(cfg, inputs, rows)
 
   # Time and data (engine-records.R).
   cfg$timing <- .opal_engine_times(cfg$timing)
@@ -43,7 +48,7 @@
   catch <- catch[catch$step >= .opal_setting(cfg, "first_catch_step"), , drop = FALSE]
   index <- .opal_engine_index_records(cfg, inputs, rows)
   compositions <- .opal_engine_composition_records(cfg, inputs, rows)
-  collected <- .opal_engine_accumulators(cfg, compositions$records, catch, fished)
+  collected <- .opal_engine_accumulators(cfg, inputs, compositions$records, catch, fished)
   inputs$events <- .opal_engine_events(inputs, index, collected$accumulators, catch)
   inputs$removals <- .opal_engine_removals(inputs, catch, collected$accumulators)
   inputs$accumulators <- .opal_engine_accumulator_events(inputs$events, inputs$removals,
@@ -101,6 +106,15 @@
        growth_plus_group = setting("growth_plus_group", "none"),
        initial_state = setting("initial_state", "equilibrium"),
        initial_f_pulses = 1L,
+       catch_method = setting("catch_method"),
+       # What the penalty on catch that cannot be taken reads (R29): the largest harvest
+       # rate at age, or, as opal 0.2.0, the sum of the fleets' rates.
+       penalty_reads = if (identical(setting("preset"), "legacy")) "sum_of_rates" else
+         "largest_rate",
+       # The widths over which the cap and the penalty set in. Two values, because #351
+       # varies them separately; not settings.
+       cap_eps = 0.001,
+       catch_penalty_eps = 0.001,
        catchability_unit = "centred",
        prior_mapped_only = isTRUE(setting("prior_mapped_only")),
        lambda_recruitment = weight("recruitment"),
@@ -234,13 +248,36 @@
          lapply(used, `[`, first)), n))
 }
 
-# The row of `biology` for each step. All partitions share one in stage 1b.
+# The row of `biology` for each step. An event or record names one row until stage 11a: that
+# of partition 1, whose set has every partition unless they differ.
 .opal_engine_biology_at <- function(inputs, step) {
+  # One row: every partition has it at every step.
   if (nrow(inputs$biology) == 1L) return(rep(1L, length(step)))
-  id <- lapply(.opal_engine_biology_quantities, function(q) {
-    .opal_engine_version_at(inputs$version_index, q, NA_character_, step)
-  })
-  match(do.call(paste, id), do.call(paste, inputs$biology[.opal_engine_biology_quantities]))
+  id <- vapply(inputs$partitions$partition, function(p) {
+    do.call(paste, lapply(.opal_engine_biology_quantities, function(q) {
+      .opal_engine_version_at(inputs$version_index, q, NA_character_, step, p)
+    }))
+  }, character(length(step)))
+  id <- matrix(id, nrow = length(step))
+  sharing <- apply(id == id[, 1L], 1L, function(x) paste(which(x), collapse = " "))
+  b <- inputs$biology
+  sets <- vapply(inputs$partition_sets[b$partition_set], paste, "", collapse = " ")
+  b$biology[match(.opal_key(id[, 1L], sharing),
+                  .opal_key(do.call(paste, b[.opal_engine_biology_quantities]), sets))]
+}
+
+# An error when an event needs a biology that not every partition has: the engine runs one
+# for all partitions until stage 11a. The tables are right, so this belongs to the use of the
+# engine and not to their builder; opal_setup() calls it from #301 on.
+.opal_engine_one_biology <- function(inputs) {
+  covers <- lengths(inputs$partition_sets[inputs$biology$partition_set])
+  part <- inputs$biology$biology[covers < nrow(inputs$partitions)]
+  k <- which(inputs$events$biology %in% part)[1]
+  if (!is.na(k)) {
+    stop("internal: in step ", max(inputs$events$step[k], 1L), " partitions have different ",
+         "biologies. The engine runs one biology for all partitions until stage 11a.",
+         call. = FALSE)
+  }
 }
 
 # Parameters ---------------------------------------------------------------------------
@@ -413,14 +450,24 @@
 
 # Initial state ------------------------------------------------------------------------
 
-# The fleets with an initial F: where it is in `log_init_F_f`, and the selectivity of
-# step 1 that it acts with (R23). A fleet without an `initial_f` row removes nothing.
-.opal_engine_initial_removals <- function(inputs, rows) {
+# `inputs` with `initial_removals`, the fleets with an initial F: its position in the
+# `log_init_F_f` of `source` ("parameters" or "constants"), and the selectivity of step 1
+# that it acts with (R23). A fleet without an `initial_f` row removes nothing under the
+# default preset. Under the legacy preset it has the 1e-8 of 0.2.0, a constant.
+.opal_engine_initial_removals <- function(cfg, inputs, rows) {
   rows <- rows[rows$parameter == "initial_f", , drop = FALSE]
-  .opal_data_frame(list(
-    fleet = rows$target, initial_f = rows$position,
-    selectivity = .opal_engine_selectivity_at(inputs, rows$target, rep(1L, nrow(rows)))),
-    nrow(rows))
+  without <- character()
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) {
+    without <- sort(setdiff(cfg$data$fleets$fleet, rows$target), method = "radix")
+    if (length(without)) inputs$constants$log_init_F_f <- rep(log(1e-8), length(without))
+  }
+  fleet <- c(rows$target, without)
+  inputs$initial_removals <- .opal_data_frame(list(
+    fleet = fleet, initial_f = c(rows$position, seq_along(without)),
+    source = rep(c("parameters", "constants"), c(nrow(rows), length(without))),
+    selectivity = .opal_engine_selectivity_at(inputs, fleet, rep(1L, length(fleet)))),
+    length(fleet))
+  inputs
 }
 
 # The initial deviation of each age class and its bias adjustment: 0 without a row, as
