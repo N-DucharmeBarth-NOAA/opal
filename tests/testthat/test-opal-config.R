@@ -679,16 +679,18 @@ test_that("the suggested model years give no second warning, and one month is si
   # 2004 January has 2 of 4 years: a fishing month, which 2001 does not have. So 2003.
   data <- opal_data(catch = rbind(fish(2001:2005, 2L), fish(2002:2004, 6L), fish(2003:2004, 1L)))
   config <- function(...) suppressMessages(opal_config(data, dt = 1, ...))
+  # The years given leave catch rows out, which is another warning.
+  other_years <- function(x) suppressWarnings(x, classes = "opal_config_outside_calendar")
   expect_warning(config(), paste("covers 1 of the 2 fishing months of model year 2005. .*Give",
                                  "first_year = 2003 and last_year = 2004 to leave every",
                                  "incomplete year out;"),
                  class = "opal_config_years_incomplete")
-  expect_no_warning(config(first_year = 2003, last_year = 2004),
+  expect_no_warning(other_years(config(first_year = 2003, last_year = 2004)),
                     class = "opal_config_years_incomplete")
   # A first year that the user gives is not moved.
   expect_warning(config(first_year = 2001), "Give last_year = 2004 to leave it out;",
                  class = "opal_config_years_incomplete")
-  expect_no_warning(config(first_year = 2001, last_year = 2004),
+  expect_no_warning(other_years(config(first_year = 2001, last_year = 2004)),
                     class = "opal_config_years_incomplete")
   # Catch in July only: one fishing month.
   july <- opal_data(catch = fish(2001:2003, 7L),
