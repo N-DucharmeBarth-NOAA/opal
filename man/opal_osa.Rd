@@ -73,7 +73,9 @@ large model: about 1.3 to 1.6 times as long as before opal 0.2.4 for counts,
 and about 12 times for the Dirichlet, whose density is integrated without a
 shortcut. A composition residual beyond about 36 on either side may not be
 calculated; it is then blank with the reason \code{"extreme outlier: ..."}, which
-names the side, or, for the Dirichlet, \code{"non-finite residual"}.
+names the side, or, for the Dirichlet, \code{"non-finite residual"}. The same
+holds for index residuals beyond about 24. An index residual above 2 takes
+several times as long as the others.
 
 In random-effect models the Dirichlet residual of a bin in which the model
 expects almost nothing usually cannot be calculated, and is blank with the
@@ -82,8 +84,9 @@ concentration (its expected share times the sample's concentration), or that
 of all bins after it together, is below about 1e-4, as in length bins far
 from the fish. It does not mean that the observation is unusual.
 
-Before opal 0.2.4 the composition residuals of random-effect models
-were wrong (#393); run \code{opal_osa()} again for results stored before.
+Before opal 0.2.4 the composition residuals of random-effect models were
+wrong, and index residuals beyond about 3.5 on either side came out near 3 to
+4 (#393); run \code{opal_osa()} again for results stored before.
 
 Rows assigned a zero likelihood lambda are excluded with reason
 \code{"lambda = 0"}. For fixed-effect fits, fractional CPUE, LF, or WF lambdas

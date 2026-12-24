@@ -68,8 +68,10 @@
 # oneStepPredict() the logits of these shares (.opal_logit_shares()), whose
 # density is smooth on the whole real line; a residual is the same on any
 # increasing scale. `logit` says that the observations are on that scale.
+# `index_shift` is added to the log indices and their means (.opal_osa_index()).
 .opal_osa_scale <- new.env(parent = emptyenv())
 .opal_osa_scale$logit <- FALSE
+.opal_osa_scale$index_shift <- 0
 
 .opal_ddirichlet <- function(x, alpha, log = FALSE) {
   if (!inherits(x, "osa") || !.opal_osa_scale$logit) {

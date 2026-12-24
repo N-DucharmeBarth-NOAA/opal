@@ -8,9 +8,9 @@
   stop at warnings"). New are two functions for the bias adjustment of
   penalised recruitment deviations (#359), and warnings about models that build
   and fit but may not be what you mean. The residuals that `opal_osa()` gives for
-  length and weight compositions change for fits with random effects: they were
-  wrong, so compute them again (#393; see "Bug fixes"). The changes are from the
-  "0.2.4 maintenance" milestone.
+  length and weight compositions, and for index outliers, change for fits with
+  random effects: they were wrong, so compute them again (#393; see "Bug
+  fixes"). The changes are from the "0.2.4 maintenance" milestone.
 
 ## Grids with stored checkpoints
 
@@ -125,8 +125,8 @@ class `opal_setup_dm_integerization`.
   0.1.0), for the multinomial, the Dirichlet and the Dirichlet-multinomial. Most
   of the wrong values looked normal, and only blank ones gave a warning. **If you
   have used composition residuals of a fit with random effects, run `opal_osa()`
-  again.** Fits, estimates and standard errors are not affected. Index residuals
-  and the residuals of fits without random effects do not change.
+  again.** Fits, estimates and standard errors are not affected. The residuals of
+  fits without random effects do not change.
   - Counts were compared with a range that did not stop at the fish left in the
     sample, and with interpolated probabilities. They are now compared with every
     whole number from 0 to the fish left. The Dirichlet had the same faults with
@@ -140,6 +140,12 @@ class `opal_setup_dm_integerization`.
     cannot be calculated. They are blank, with their own `reason` and a warning.
   - The calculation takes about 1.3 to 1.6 times as long as before for counts and
     about 12 times for the Dirichlet, which can be hours for a large model.
+- `opal_osa()` showed index outliers as too small in fits with random effects
+  (#393): a residual beyond about 3.5 on either side came out near 3 to 4,
+  whatever its size. It is now right up to about 24 on either side, and blank
+  with a `reason` and a warning beyond that. Other index residuals change by less
+  than 0.0001. The time stays the same, but each residual above 2 takes several
+  times as long as the others.
 - `simulate()` works for models with random recruitment or initial deviations
   (#356); it stopped with an error. The simulated observations follow the
   simulated deviations, and random deviations that the map fixes keep their

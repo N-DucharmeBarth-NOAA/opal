@@ -389,3 +389,99 @@ test_that("fits, reports and simulations keep the ordinary densities", {
   invisible(osa_table(osa_random_object(2L)))
   expect_false(opal:::.opal_osa_scale$logit)
 })
+
+# Log indices with errors `sd` and means log(exp(b u) + 1), u ~ N(0, su).
+index_toy <- function(y, sd, su, b) {
+  cpue_log_obs <- y
+  object <- RTMB::MakeADFun(function(parameters) {
+    cpue_log_obs <- RTMB::OBS(cpue_log_obs)
+    mean <- log(exp(b * parameters$u) + 1) + opal:::.opal_osa_scale$index_shift
+    -sum(RTMB::dnorm(cpue_log_obs, mean, sd, log = TRUE)) -
+      RTMB::dnorm(parameters$u, 0, su, log = TRUE)
+  }, list(u = 0), random = "u", silent = TRUE)
+  object$fn()
+  suppressWarnings(opal:::.opal_osa_index(object, seq_along(y)))
+}
+
+test_that("index residuals of outliers are exact, or blank with the reason", {
+  z <- c(-10, -8, -6, -5, -4, -3, -2, 0, 1, 3, 4, 5, 6, 8, 10)
+  mean <- log(2)
+  for (sd in c(0.05, 0.3, 1)) {
+    result <- index_toy(mean + sd * z, sd, 1e-6, 0 * z)
+    expect_equal(result$residual, z, tolerance = 1e-4, label = paste("sd", sd))
+    expect_identical(unique(result$reason), "")
+  }
+  far <- index_toy(mean + c(-60, 0, 60), 1, 1e-6, numeric(3))
+  expect_identical(is.na(far$residual), c(TRUE, FALSE, TRUE))
+  expect_match(far$reason[1], "extreme outlier.*far below")
+  expect_match(far$reason[3], "extreme outlier.*far above")
+  expect_identical(opal:::.opal_osa_scale$index_shift, 0)
+})
+
+test_that("index residuals agree with integration over the random effect", {
+  # Two indices with their own error and slope, one random effect. The first two
+  # observations of each are ordinary, the third is an outlier on either side.
+  b <- rep(c(1, 0.6), 3)
+  sd <- rep(c(0.3, 0.1), 3)
+  u <- seq(-9, 9, length.out = 40001) * 0.3
+  total <- function(v) max(v) + log(sum(exp(v - max(v))))
+  exact <- function(y) {
+    weight <- dnorm(u, 0, 0.3, log = TRUE)
+    vapply(seq_along(y), function(i) {
+      mean <- log(exp(b[i] * u) + 1)
+      tail <- function(lower) {
+        total(weight + pnorm(y[i], mean, sd[i], lower.tail = lower, log.p = TRUE)) - total(weight)
+      }
+      z <- if (tail(TRUE) < tail(FALSE)) qnorm(tail(TRUE), log.p = TRUE) else
+        -qnorm(tail(FALSE), log.p = TRUE)
+      weight <<- weight + dnorm(y[i], mean, sd[i], log = TRUE)
+      z
+    }, numeric(1))
+  }
+  for (size in c(3, 4, 5, 6, 8)) for (side in c(-1, 1)) {
+    y <- log(exp(b * 0.2) + 1) + sd * c(0.5, -1, 0.3, 0.8, side * size, -side * size)
+    # The outliers' distance from their prediction is set to `size` exactly.
+    for (k in 5:6) {
+      target <- if (k == 5) side * size else -side * size
+      y[k] <- uniroot(function(v) exact(replace(y, k, v))[k] - target,
+                      y[k] + c(-1, 1), extendInt = "upX", tol = 1e-10)$root
+    }
+    expect_equal(exact(y)[5:6], c(side, -side) * size, tolerance = 1e-6)
+    result <- index_toy(y, sd, 0.3, b)
+    expect_identical(unique(result$reason), "")
+    expect_lt(max(abs(result$residual - exact(y))), 5e-3, label = paste("size", side * size))
+  }
+})
+
+test_that("an index residual whose calculation fails is blank, not an error or an outlier", {
+  predict <- RTMB::oneStepPredict
+  local_mocked_bindings(oneStepPredict = function(obj, subset, ...) {
+    if (length(subset) == 1L) stop("no result")
+    predict(obj, subset = subset, ...)
+  }, .package = "RTMB")
+  r <- index_toy(log(2) + c(0, 5), 1, 1e-6, numeric(2))
+  expect_identical(r$reason, c("", "non-finite residual"))
+  expect_identical(is.na(r$residual), c(FALSE, TRUE))
+})
+
+test_that("opal_osa() gives the index outlier of a random-effect fit its size", {
+  x <- osa_random_object(1L)
+  data <- x$data
+  sigma <- opal_rtmb(x)$report()$cpue_sigma
+  predicted <- opal_rtmb(x)$report()$cpue_pred
+  z <- rep(c(0.5, -1), length.out = length(sigma))
+  z[1] <- 6
+  data$cpue_data$value <- predicted * exp(sigma * z)
+  y <- opal_build(opal_update(x, data = data))
+  o <- opal_rtmb(y)
+  y <- opal_attach_fit(y, list(par = o$par, objective = o$fn(o$par), convergence = 0L),
+                       check = FALSE)
+  report <- opal_rtmb(y)$report()
+  expected <- log(data$cpue_data$value / report$cpue_pred) / report$cpue_sigma
+  r <- suppressMessages(opal_derived(opal_osa(y), "osa"))$residuals
+  r <- r[r$type == "cpue", ]
+  expect_true(all(r$include))
+  expect_gt(max(abs(expected)), 4.5)
+  # The random effects have next to no variance here.
+  expect_equal(r$residual, expected, tolerance = 1e-3)
+})
