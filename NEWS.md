@@ -136,7 +136,10 @@ class `opal_setup_dm_integerization`.
     uses the unrounded counts.
   - Extreme outliers have a residual too, up to about 36 on either side. One that
     is out of reach is blank, and the `reason` and a warning say so.
-  - The calculation can take hours for a large model; see `?opal_osa`.
+  - Dirichlet residuals of bins in which the model expects almost nothing often
+    cannot be calculated. They are blank, with their own `reason` and a warning.
+  - The calculation takes about 1.3 to 1.6 times as long as before for counts and
+    about 12 times for the Dirichlet, which can be hours for a large model.
 - `simulate()` works for models with random recruitment or initial deviations
   (#356); it stopped with an error. The simulated observations follow the
   simulated deviations, and random deviations that the map fixes keep their

@@ -103,7 +103,7 @@ outside_exact <- function(r, sizes = osa_sizes) {
 # A model of a few samples (rows of `x`) without opal's dynamics. Bin j has
 # probability proportional to exp(eta[j] + u * j / k), with one normal random
 # effect u.
-toy_osa <- function(x, family, theta, sd, eta) {
+toy_osa <- function(x, family, theta, sd, eta, reason = FALSE) {
   k <- ncol(x)
   observed <- as.vector(t(x))
   model <- function(parameters) {
@@ -125,12 +125,14 @@ toy_osa <- function(x, family, theta, sd, eta) {
   object$fn()
   rows <- lapply(seq_len(nrow(x)), function(i) {
     list(family = family, include = TRUE, observed = x[i, ],
+         predicted = exp(eta), concentration = theta,
          observation_index = (i - 1L) * k + seq_len(k))
   })
   # Bins with nothing left, and the last one, have no residual.
   left <- t(apply(x, 1, function(v) rev(cumsum(rev(v)))))
   subset <- which(as.vector(t(left > 0 & col(x) < k)))
-  opal:::.opal_osa_composition(object, "observed", rows, subset)$residual
+  result <- opal:::.opal_osa_composition(object, "observed", rows, subset)
+  if (reason) result else result$residual
 }
 
 # The same residuals' ranges by integration over a grid of the random effect of
@@ -254,6 +256,44 @@ test_that("extreme outliers have exact residuals too, or say that they are out o
   expect_match(result$reason[1], "extreme outlier.*far above")
   expect_match(result$reason[2], "extreme outlier.*far below")
   expect_identical(result$reason[3:4], c("", "non-finite residual"))
+})
+
+test_that("a residual near 7 needs the walk to go on far below the observation", {
+  # The walk may stop only where nothing is left to add.
+  for (y in c(22, 24)) {
+    value <- toy_osa(matrix(c(y, 150, 150), 1), 1L, 50, 1e-6, log(c(0.01, 0.4, 0.59)))[1]
+    exact <- -qnorm(pbinom(c(y - 1, y), y + 300, 0.01, lower.tail = FALSE, log.p = TRUE),
+                    log.p = TRUE)
+    expect_true(value > exact[1] - 1e-4 && value < exact[2] + 1e-4, label = paste("count", y))
+  }
+})
+
+test_that("a Dirichlet bin with almost no expected share has its own reason", {
+  z <- function(share, observed) {
+    suppressWarnings(toy_osa(matrix(observed, 1), 2L, 1, 1e-6, log(share), reason = TRUE))
+  }
+  for (first in c(1e-6, 0.5)) {
+    r <- z(c(1e-7, 0.4, 0.6), c(first, 0.2, 0.8 - first))
+    expect_identical(is.na(r$residual), c(TRUE, FALSE))
+    expect_match(r$reason[1], "expected share almost zero")
+    expect_identical(r$reason[2], "")
+    expect_equal(r$residual[2], qnorm(pbeta(0.2 / (1 - first), 0.4, 0.6)), tolerance = 1e-3)
+  }
+  # The same for all bins after it together.
+  r <- z(c(0.4, 0.6, 1e-7), c(0.3, 0.7 - 1e-6, 1e-6))
+  expect_identical(is.na(r$residual), c(FALSE, TRUE))
+  expect_match(r$reason[2], "expected share almost zero")
+})
+
+test_that("a longer walk that fails leaves one blank residual, not an error", {
+  predict <- RTMB::oneStepPredict
+  local_mocked_bindings(oneStepPredict = function(obj, subset, ...) {
+    if (length(subset) == 1L) stop("no result")
+    predict(obj, subset = subset, ...)
+  }, .package = "RTMB")
+  r <- toy_osa(matrix(c(60, 150, 150), 1), 1L, 50, 1e-6, log(c(0.01, 0.4, 0.59)), reason = TRUE)
+  expect_identical(r$reason, c("non-finite residual", ""))
+  expect_identical(is.na(r$residual), c(TRUE, FALSE))
 })
 
 test_that("an outlier out of reach is named in the table and the warning", {

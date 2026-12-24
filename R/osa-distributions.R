@@ -12,8 +12,8 @@
 # the weight `w` of the bin and `rest` of the bins after it. A count above
 # `total` is impossible. Its log density cannot be -Inf, because the random
 # effects are then not found, so it is `impossible`: exp() of it is 0, also with
-# a small lambda, and the objective keeps enough digits to find them. The
-# density itself is evaluated at a count of 0 there, so that it stays finite, as
+# a lambda down to about 1e-3, and the objective keeps enough digits to find
+# them. The density itself is evaluated at a count of 0 there, so that it stays finite, as
 # it must in the bins that oneStepPredict() has switched off (keep = 0).
 .opal_dcounts_osa <- function(x, size, weight, density, impossible = -1e6) {
   order <- order(attr(x@keep, "ord"))

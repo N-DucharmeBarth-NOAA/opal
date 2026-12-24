@@ -207,11 +207,12 @@
 #'   `"excluded by likelihood"` (a removed fishery or a zero sample size),
 #'   `"exhausted counts"` (no counts left in this and the higher bins),
 #'   `"constrained final bin"`, `"extreme outlier: ..."` (the observation is
-#'   further from its prediction than can be calculated) or
+#'   further from its prediction than can be calculated),
+#'   `"expected share almost zero: ..."` (see below) or
 #'   `"non-finite residual"` (a numerical failure). The summary counts them all
-#'   in `excluded`, and the numerical failures also in `failures`. Multinomial
-#'   counts are rounded to the nearest
-#'   integer with `floor(count + 0.5)`, because the binomial distribution is one
+#'   in `excluded`, and the numerical failures also in `failures`.
+#'
+#'   Multinomial counts are rounded to the nearest integer with `floor(count + 0.5)`, because the binomial distribution is one
 #'   of whole numbers. A message is emitted
 #'   once per call if fractional counts in an included LF or WF row are rounded.
 #'   This diagnostic approximation does not change the fitted likelihood. In
@@ -224,9 +225,18 @@
 #'   residuals would have the same distributions as for fixed-effect fits. RTMB
 #'   evaluates the model for each of these numbers, unless its probability is
 #'   negligible, so the time grows with the sample sizes and can be hours for a
-#'   large model. A composition residual beyond about 36 on either side may not be
+#'   large model: about 1.3 to 1.6 times as long as before opal 0.2.4 for counts,
+#'   and about 12 times for the Dirichlet, whose density is integrated without a
+#'   shortcut. A composition residual beyond about 36 on either side may not be
 #'   calculated; it is then blank with the reason `"extreme outlier: ..."`, which
 #'   names the side, or, for the Dirichlet, `"non-finite residual"`.
+#'
+#'   In random-effect models the Dirichlet residual of a bin in which the model
+#'   expects almost nothing usually cannot be calculated, and is blank with the
+#'   reason `"expected share almost zero: ..."`. This happens where the bin's
+#'   concentration (its expected share times the sample's concentration), or that
+#'   of all bins after it together, is below about 1e-4, as in length bins far
+#'   from the fish. It does not mean that the observation is unusual.
 #'
 #'   Before opal 0.2.4 the composition residuals of random-effect models
 #'   were wrong (#393); run `opal_osa()` again for results stored before.
@@ -241,8 +251,9 @@
 #'   whose rows are excluded) makes the residuals come from a tempered joint
 #'   density that is not a proper predictive distribution. A warning is given
 #'   in both cases.
-#'   SDNR should be near one, but its interval is approximate because fitted
-#'   parameters and finite samples affect calibration. Catch is conditioned on
+#'   The SDNR leaves out blank residuals, also those of extreme outliers: look at
+#'   `excluded` and `reason` with it. It should be near one, but its interval is
+#'   approximate because fitted parameters and finite samples affect calibration. Catch is conditioned on
 #'   and has no observation likelihood; process priors are not observations.
 #' @family assessment diagnostics
 #' @export
@@ -310,8 +321,20 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     }
     .opal_osa_scale$logit <- TRUE
     on.exit(.opal_osa_scale$logit <- FALSE)
-    return(.opal_osa_residual(predict(subset = subset, range = c(-Inf, Inf),
-                                      splineApprox = FALSE)))
+    out <- .opal_osa_residual(predict(subset = subset, range = c(-Inf, Inf),
+                                      splineApprox = FALSE))
+    # With almost no concentration the density of the logit is so wide and flat
+    # that the integration fails. That says nothing about the observation.
+    smallest <- numeric(length(obj$env$obs[[observation]]))
+    for (row in rows) {
+      alpha <- row$concentration * row$predicted / sum(row$predicted)
+      rest <- c(rev(cumsum(rev(alpha)))[-1L], 0)
+      smallest[row$observation_index] <- pmin(alpha, rest)
+    }
+    if (nrow(out) == length(smallest)) out <- out[subset, ]
+    empty <- out$reason == "non-finite residual" & smallest[subset] < 1e-3
+    out$reason[empty] <- .opal_osa_empty
+    return(out)
   }
   counts <- obj$env$obs[[observation]]
   if (family == 1L) counts <- floor(counts + 0.5)
@@ -325,7 +348,10 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   }
   pred <- walk(25, subset = subset)
   for (k in .opal_osa_beyond(pred, 25)) {
-    pred[k, ] <- walk(.opal_osa_reach, subset = subset[k], conditional = subset[seq_len(k - 1L)])
+    # RTMB stops with an error if the only residual it was asked for fails.
+    pred[k, ] <- tryCatch(
+      walk(.opal_osa_reach, subset = subset[k], conditional = subset[seq_len(k - 1L)]),
+      error = function(e) NaN)
   }
   .opal_osa_residual(pred, u, .opal_osa_reach)
 }
@@ -334,6 +360,8 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 # to it and above it (nlcdf), up to one constant. The largest log ratio of the
 # integrals to the density: exp(709) is the largest number R can hold.
 .opal_osa_reach <- 650
+
+.opal_osa_empty <- "expected share almost zero: residual cannot be calculated"
 
 # Observations for which RTMB may have stopped before the bulk of the
 # distribution: an integral of more than exp(ytol) times the density.
@@ -460,6 +488,12 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     warning(extreme, " OSA residual", if (extreme > 1) "s are" else " is",
             " blank because the observation is an extreme outlier, beyond the range of ",
             "the calculation; see `reason`.", call. = FALSE)
+  }
+  empty <- sum(residuals$reason == .opal_osa_empty)
+  if (empty > 0) {
+    warning(empty, " OSA residual", if (empty > 1) "s are" else " is",
+            " blank because the model expects almost nothing in the bin, or in all ",
+            "bins after it; see `reason`.", call. = FALSE)
   }
   if (any(summary$failures > 0)) warning("Some OSA residuals are non-finite; inspect the exclusion reasons.", call. = FALSE)
   list(residuals = residuals, summary = summary, conf = conf,
