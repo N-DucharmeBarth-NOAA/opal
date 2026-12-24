@@ -40,7 +40,11 @@
 #   `derived(value, grid, quantity)`: the derived quantity summary() shows.
 #   `engine`: the function of the form, for the stage 1b engine (R/engine-curves.R).
 #   Selectivity: f(x, par), or f(x, par, options) for a form with options. `x` is the
-#   midpoints of the length bins, or the ages in steps; `par` the vector of the slots;
+#   midpoints of the length bins, or the ages in steps; `par` the vector of the slots,
+#   one element per slot and nothing else, on the estimation scale of the slot's kind
+#   (.opal_sel_to_engine()): a "loc" is (value - mean(x)) / sd(x), a "width" log(value /
+#   sd(x)), so the function takes mean(x) and sd(x) itself, as sel_logistic() does. Without
+#   slots `par` has the version's values, on the parameter's estimation scale;
 #   `options` a named list of numeric vectors in `index` order.
 #   Every other quantity: f(x, par, options). `par` is a list of the version's values on
 #   the estimation scale, each a vector in `index` order, named as in the parameter list
