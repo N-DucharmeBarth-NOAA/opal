@@ -291,7 +291,9 @@ and that row's shares sum to 2/3.
 
 The first and last model years taken from the data can hold only part of a
 year's catch: with annual catch they always do unless model years start in
-January. `config_years_incomplete` warns of it (#298); the default years stay.
+January. `opal_config()` keeps these years and `config_years_incomplete` warns
+of it (#298; decided 2026-12-24: the default years stay and there is no option.
+It is unlikely in practice, since analysts wait until the last year is final).
 
 | Case | Default | Option | Message |
 |---|---|---|---|
