@@ -214,6 +214,11 @@ test_that("an import is checked, unchanged and with its compositions prepared ag
   cfg <- suppressMessages(suppressWarnings(
     opal_from_legacy(data, src$calendar, src$parameters, src$map)))
   expect_gt(length(unlist(shares(direct))), 2L)
+  # The same fisheries as with all samples; fishery 8 is left out below.
+  expect_identical(regmatches(direct, gregexpr("fishery [0-9]+", direct)),
+                   list(paste("fishery", c(8, 9, 10, 14)),
+                        paste("fishery", c(1, 2, 3, 4, 6, 7, 15))))
+  expect_identical(data$lf_fishery_f[1], 8L)
   # Unchanged: the stored fields are used and nothing is prepared.
   prep_lf <- prep_lf_data
   prep_wf <- prep_wf_data
