@@ -48,7 +48,9 @@ projections. Metadata is merged, and optimiser controls and \code{phases} can
 change without invalidating results. A supplied map is retained unless explicitly replaced;
 check its dimensions when changing parameter structure. A replacement
 \code{data$catch_obs_ysf} with NA, NaN or infinite values is rejected with an
-error of class \code{opal_data_catch_invalid}, as in \code{\link[=opal_obj]{opal_obj()}}.
+error of class \code{opal_data_catch_invalid}, as in \code{\link[=opal_obj]{opal_obj()}}. A replacement
+\code{data} without \code{len_lower}, \code{len_upper} or \code{len_mid} gets them where it
+defines them, as in \code{\link[=opal_obj]{opal_obj()}}; the object's own list is kept as it is.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()
@@ -60,6 +62,7 @@ summary(labelled)
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
+\code{\link[=opal_bias_adjust]{opal_bias_adjust()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
 \code{\link[=opal_compare]{opal_compare()}},

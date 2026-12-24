@@ -40,8 +40,8 @@
 #'   `opal_data_catch_invalid`, so the check meets them only in a stored or
 #'   hand-edited object. `year` and `season` in `invalid_catch` are 1-based
 #'   indices into `catch_obs_ysf`. `max_relative_catch_error` compares the
-#'   finite non-negative cells with the prediction, and the negative cells of
-#'   kind `negative` with 0 (the catch the model removes there); it is `Inf`
+#'   finite non-negative cells with the prediction, and the negative cells (of
+#'   either kind) with 0, the catch the model removes there; it is `Inf`
 #'   only when no cell can be compared.
 #' @family assessment diagnostics
 #' @export
@@ -52,12 +52,18 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
                         penalty_tolerance, catch_tolerance)
 }
 
-.opal_diagnose_report <- function(data, parameters, report,
-                                  penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+# opal_diagnose()'s rule for its tolerances, shared with opal_bias_adjust().
+.opal_diagnose_tolerances <- function(penalty_tolerance, catch_tolerance) {
   tolerance <- c(penalty_tolerance, catch_tolerance)
   if (length(tolerance) != 2L || any(!is.finite(tolerance)) || any(tolerance < 0)) {
     stop("Biological tolerances must be non-negative finite scalars.", call. = FALSE)
   }
+  invisible(NULL)
+}
+
+.opal_diagnose_report <- function(data, parameters, report,
+                                  penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+  .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   valid <- function(z, positive = FALSE) is.numeric(z) && length(z) > 0L &&
     all(is.finite(z)) && all(if (positive) z > 0 else z >= 0)
   checks <- c(
@@ -83,10 +89,12 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   catch_error <- Inf
   obs <- .opal_catch_numeric(data$catch_obs_ysf)
   if (identical(dim(report$catch_pred_ysf), dim(obs))) {
-    # The model removes catch only where it is > 0: a negative cell of kind
-    # "negative" is compared with 0 (a positive or NaN prediction there fails).
+    # The model removes catch only where it is > 0: a negative cell (kind
+    # "negative" or "negative-changes-fleet") is compared with 0 (a positive
+    # or NaN prediction there fails). The second kind fails
+    # `catch_observations_valid` through its fleet's treatment, not here.
     target <- obs
-    neg <- issues[issues$kind == "negative", , drop = FALSE]
+    neg <- issues[issues$kind %in% c("negative", "negative-changes-fleet"), , drop = FALSE]
     if (nrow(neg)) target[cbind(neg$year, neg$season, neg$fleet)] <- 0
     ok <- is.finite(target) & target >= 0
     if (any(ok) && valid(report$catch_pred_ysf[ok])) {
@@ -189,30 +197,88 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
       " at 0. This fails `catch_observations_valid`; set ", if (nrow(d) == 1L) "it" else "the cells", " to 0."))
   }
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
-  if (nrow(d)) {
-    out <- c(out, paste0("Observed catch is NA, NaN or infinite in ", n_cells(d), ": ",
-      cells(d), ". The model cannot be evaluated with ", if (nrow(d) == 1L) "this value" else "these values",
-      ". This fails `catch_observations_valid`; give ", if (nrow(d) == 1L) "the cell" else "the cells",
-      " a finite catch, or 0 for no catch."))
+  for (g in .opal_catch_nonfinite_groups(d)) {
+    out <- c(out, paste0("Observed catch is ", g$what, " in ", n_cells(g$cells), ": ",
+      cells(g$cells), ". ", g$reason, " This fails `catch_observations_valid`; give ",
+      if (nrow(g$cells) == 1L) "the cell" else "the cells",
+      " a finite catch, or 0 for no catch", .opal_catch_remedy_text("object"), "."))
   }
   out
 }
 
-# The error for NA, NaN and infinite observed catch in data given to
-# opal_obj() or opal_update(): the engine would fail later with a bare message.
-.opal_validate_catch_observations <- function(data) {
-  issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
+# The non-finite cells split by value: NA, NaN and +Inf cannot be evaluated;
+# -Inf is evaluated: its cell removes no catch and the other cells do, but the
+# fleet's sum is -Inf, so the composition switch in R/model.R predicts the
+# fleet's compositions as for a fleet without catch. A list of groups, each with `cells`, `what` and `reason`.
+.opal_catch_nonfinite_groups <- function(d) {
+  groups <- list()
+  minus <- d$value %in% -Inf
+  if (any(!minus)) {
+    groups[[1L]] <- list(cells = d[!minus, , drop = FALSE],
+      what = "NA, NaN or +Inf",
+      reason = paste0("The model cannot be evaluated with ",
+                      if (sum(!minus) == 1L) "this value." else "these values."))
+  }
+  if (any(minus)) {
+    groups[[length(groups) + 1L]] <- list(cells = d[minus, , drop = FALSE], what = "-Inf",
+      reason = paste0("-Inf makes the total catch of the fleet -Inf, so the model predicts its ",
+                      "compositions as if the fleet had no catch, although its other cells ",
+                      "still remove their catch."))
+  }
+  groups
+}
+
+# How to correct a cell, by what holds it: "none" (data given to opal_obj() or
+# opal_update(): give them again), "object" (an opal_obj, built or stored:
+# opal_update(x, data = )) or "fit" (a legacy opal_fit, which opal_update()
+# does not take, and whose estimates belong to the invalid catch: correct the
+# cells, rebuild unfitted with opal_obj(), refit; "fit_file" when `x` is what
+# opal_read(file) found).
+.opal_catch_remedy_text <- function(remedy = c("none", "object", "fit", "fit_file")) {
+  remedy <- match.arg(remedy)
+  if (remedy == "none") return("")
+  if (remedy == "object") {
+    return(" (for a stored object, opal_update(x, data = ) with the corrected `catch_obs_ysf`)")
+  }
+  paste0(
+    " (for a legacy fit", if (remedy == "fit_file") ", where `x` is `readRDS(file)`",
+    ", whose estimates belong to the invalid catch and cannot be kept, ",
+    "set the cells in `x$data$catch_obs_ysf`, rebuild the model unfitted, e.g. `obj <- ",
+    "opal_obj(x$data, x$parameters, x$map, random = x$random, bounds = x$bounds, ",
+    "control = x$control, makeadfun_args = x$makeadfun_args, ",
+    "metadata = x$provenance$metadata)`, and fit it again with opal_fit(obj) (x$parameters are ",
+    "the estimates under the invalid catch; use your own starting parameters if you prefer))")
+}
+
+# The text about NA, NaN and infinite observed catch, or NULL when there is none.
+.opal_catch_nonfinite_text <- function(data, remedy) {
+  issues <- .opal_catch_observation_issues(data[["catch_obs_ysf"]])
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
-  if (!nrow(d)) return(invisible(NULL))
-  # The condition has the class vector and fields of dev's `.opal_abort()`
-  # (release-only: 0.2.x has no conditions.R), so code that catches
-  # `opal_data_catch_invalid` works on later versions too.
-  stop(structure(
-    list(message = sprintf(
-      "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite: %s. The model cannot be evaluated with them; give each a finite catch, or 0 for no catch.",
-      nrow(d), .opal_catch_cells(d, 5L)),
-      call = NULL, id = "data_catch_invalid"),
-    class = c("opal_data_catch_invalid", "opal_condition", "error", "condition")))
+  if (!nrow(d)) return(NULL)
+  detail <- vapply(.opal_catch_nonfinite_groups(d), function(g) {
+    paste0(nrow(g$cells), " ", g$what, ": ", .opal_catch_cells(g$cells, 5L), ". ", g$reason)
+  }, character(1))
+  sprintf(
+    "`catch_obs_ysf` has %d cell(s) that are NA, NaN or infinite. %s Give each a finite catch, or 0 for no catch%s.",
+    nrow(d), paste(detail, collapse = " "), .opal_catch_remedy_text(remedy))
+}
+
+# The error for such catch in data given to opal_obj() or opal_update(), or held
+# by a legacy fit to be converted.
+.opal_validate_catch_observations <- function(data, remedy = "none") {
+  text <- .opal_catch_nonfinite_text(data, remedy)
+  if (!is.null(text)) .opal_abort("data_catch_invalid", text)
+  invisible(NULL)
+}
+
+# The warning, of the same class, for an object that is built, fitted, sampled
+# or profiled. Only an object stored by an earlier version (or edited by hand)
+# can hold such catch. A warning, not an error: with -Inf these calls have
+# always run, on another model than the user meant (#338).
+.opal_warn_catch_observations <- function(data) {
+  text <- .opal_informing(.opal_catch_nonfinite_text(data, "object"))
+  if (!is.null(text)) .opal_warn("data_catch_invalid", text)
+  invisible(NULL)
 }
 
 # All posterior consumers share one draw order and require sampled latent states.

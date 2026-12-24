@@ -32,7 +32,62 @@ Use \code{opal_rtmb(assessment, fresh = TRUE)} for external optimisation,
 simulation, profiling, or other work that mutates RTMB state. The runtime is
 transient; save the assessment with \code{\link[=opal_save]{opal_save()}}, not the RTMB object.
 \code{opal_build()} checks an object's start once per session.
+
+\code{opal_build()}, and the functions that build (\code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_mcmc]{opal_mcmc()}},
+\code{\link[=opal_jitter]{opal_jitter()}}, \code{\link[=opal_multistart]{opal_multistart()}}, \code{\link[=opal_profile]{opal_profile()}}, \code{\link[=opal_grid]{opal_grid()}},
+\code{\link[=opal_project]{opal_project()}} and \code{opal_read(rebuild = TRUE)}), warn about observed catch
+that is NA, NaN or infinite (class \code{opal_data_catch_invalid}). \code{\link[=opal_obj]{opal_obj()}}
+refuses such data, but an object stored by an earlier version can hold
+\code{-Inf}. That makes the fleet's total catch \code{-Inf}, so its compositions are
+predicted as if the fleet had no catch, although its other cells still remove
+their catch. Correct the
+cells with \code{opal_update(x, data = )}.
+
+A stored, unbuilt object whose data have no length grid gets it when it is
+built. A list that lacks an edge vector and does not define the grid is an
+error of class \code{opal_data_length_grid}. As before, a vector that is not in
+the data list but is a variable in your workspace is taken from there; the
+functions above, \code{\link[=opal_attach_fit]{opal_attach_fit()}} for an object that is not built, and
+\code{\link[=opal_from_fit]{opal_from_fit()}}, \code{opal_read()} and \code{opal_save()} for a legacy \code{opal_fit},
+now warn about it (class \code{opal_data_length_grid_workspace}).
 }
+\section{Simulation}{
+
+\code{opal_rtmb(x)$simulate()} simulates the observations. Recruitment and
+initial deviations that are random effects are drawn first, from a normal
+distribution with mean 0 and SD \code{sigma_r}, and the observations use the
+drawn values; deviations fixed by the map keep their values. Fixed-effect
+deviations are not drawn. The same holds for \code{\link[=rebuild_opal_object]{rebuild_opal_object()}}.
+
+The bias adjustment is the model's: with \code{bias_adj_y} or \code{init_bias_adj_a}
+at \code{b} below 1 (an absent \code{init_bias_adj_a} is 0), mean recruitment in the
+simulations is above the stock-recruitment curve, and the mean initial
+numbers are above their equilibrium, by a factor
+\code{exp((1 - b) * sigma_r^2 / 2)}: 1.20 for \code{b} = 0 and \code{sigma_r} = 0.6.
+
+Limits:
+\itemize{
+\item Multinomial composition samples are drawn with their size cut to a whole
+number: a sample of 34.9 gives 34 fish, and one below 1 is empty. The
+likelihood uses the size as it is, so simulated samples carry less
+information than the data: in total 0.4\% fewer fish for the lengths of
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} and 5.1\% for those of \code{io_yft_data}. The
+Dirichlet and the Dirichlet-multinomial are not affected.
+\item Lambdas are not applied. With \code{lambdas$rec} other than 1 the objective
+implies an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws use
+\code{sigma_r}: at a lambda of 0.25, half the implied SD. The same goes for
+\code{lambdas$init_rec} and \code{init_rdev_a}, and the observations are drawn from
+their likelihoods without the \code{cpue}, \code{lf} and \code{wf} lambdas. Penalties
+(\code{lp_penalty}) do not affect the draws either.
+\item A prior in \code{data$priors} on a random deviation block makes \code{simulate()}
+fail.
+\item Random deviations that share a map level are drawn separately, not as one
+value.
+\item A model built directly with \code{RTMB::MakeADFun()} does not know which
+deviations the map fixes, so its \code{simulate()} redraws those too.
+}
+}
+
 \examples{
 inputs <- opaka_quickstart_inputs()
 assessment <- opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map))
@@ -45,6 +100,7 @@ runtime$fn(runtime$par)
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
+\code{\link[=opal_bias_adjust]{opal_bias_adjust()}},
 \code{\link[=opal_check]{opal_check()}},
 \code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},

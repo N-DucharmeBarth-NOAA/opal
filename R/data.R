@@ -5,7 +5,7 @@
 #' stock assessment modeling of western central Pacific bigeye tuna.
 #'
 #' @details
-#' ## Data structure (26 list elements)
+#' ## Data structure (25 list elements)
 #'
 #' **Age and time dimensions:**
 #' \describe{
@@ -37,19 +37,18 @@
 #'
 #' **CPUE data:**
 #' \describe{
-#'   \item{cpue_switch}{Indicator for CPUE inclusion (1 = included, typically for fishery 15).}
-#'   \item{n_index}{Number of distinct CPUE/survey indices (integer).}
-#'   \item{cpue_data}{Tibble with 268 rows and 9 columns containing standardized CPUE observations:
+#'   \item{cpue_switch}{Indicator for CPUE inclusion (1 = included).}
+#'   \item{cpue_data}{Tibble with 268 rows and 8 columns containing the
+#'     standardized CPUE observations of one index:
 #'     \itemize{
-#'       \item{year}: Calendar year (1952-2018)
-#'       \item{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
-#'       \item{ts}: Sequential timestep (1-268)
-#'       \item{fishery}: Fleet identifier (usually 15 for survey fleet)
-#'       \item{index}: Integer index identifier (1, 2, ..., n_index)
-#'       \item{metric}: Data type ("cpue")
-#'       \item{units}: Unit code (typically 2 for fishery 15)
-#'       \item{value}: Normalized CPUE observations
-#'       \item{se}: Log-space standard error of CPUE observations
+#'       \item \code{year}: Calendar year (1952-2018)
+#'       \item \code{month}: Quarter month (2, 5, 8, 11 for Q1-Q4)
+#'       \item \code{ts}: Sequential timestep (1-268)
+#'       \item \code{fishery}: Fleet identifier (15 in every row)
+#'       \item \code{metric}: Data type ("cpue")
+#'       \item \code{units}: Unit code (2 in every row)
+#'       \item \code{value}: Normalized CPUE observations
+#'       \item \code{se}: Log-space standard error of CPUE observations
 #'     }
 #'   }
 #' }
@@ -65,10 +64,10 @@
 #'     mortality rates.}
 #' }
 #'
-#' **Age bounds:**
+#' **Growth reference ages:**
 #' \describe{
-#'   \item{A1}{Minimum age for credibility interval (1).}
-#'   \item{A2}{Maximum age for credibility interval (40).}
+#'   \item{A1}{Age of the length `exp(log_L1)` (1).}
+#'   \item{A2}{Age of the length `exp(log_L2)` (40).}
 #' }
 #'
 #' **Selectivity:**
@@ -84,27 +83,26 @@
 #' \describe{
 #'   \item{priors}{List of 8 Bayesian prior specifications, each containing:
 #'     \itemize{
-#'       \item{type}: Prior distribution type ("normal", etc.)
-#'       \item{par1}: First parameter (mean or location)
-#'       \item{par2}: Second parameter (std dev or scale)
-#'       \item{index}: Parameter index in the model
+#'       \item \code{type}: Prior distribution type ("normal", etc.)
+#'       \item \code{par1}: First parameter (mean or location)
+#'       \item \code{par2}: Second parameter (std dev or scale)
+#'       \item \code{index}: Parameter index in the model
 #'     }
 #'     Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k, log_CV1, log_CV2.
 #'   }
 #' }
 #'
-#' **Length composition data:**
-#' \describe{
-#'   \item{lf_minbin}{Integer vector (n_fishery). Per-fishery minimum bin index
-#'     for lower-tail aggregation. Bins from 1 to `lf_minbin[f]` are summed
-#'     into bin `lf_minbin[f]`. Default is 1 (no aggregation).}
-#'   \item{lf_maxbin}{Integer vector (n_fishery). Per-fishery maximum bin index
-#'     for upper-tail aggregation. Bins from `lf_maxbin[f]` to n_len are summed
-#'     into bin `lf_maxbin[f]`. Default is n_len (no aggregation).}
-#' }
-#'
 #' @format A list with 25 named elements combining dimensions, biological parameters,
 #' observed data (catch and CPUE), and Bayesian priors for RTMB model initialization.
+#'
+#' @note These are the raw MFCL inputs. `catch_obs_ysf` holds MFCL's missing-catch
+#' code `-1` for fleet 12 in step 265 (2018 Q1); the engine fishes it as zero.
+#' The list has no compositions: add them
+#' from [wcpo_bet_lf] and [wcpo_bet_wf] with [prep_lf_data()] and
+#' [prep_wf_data()], after setting the weight bins (`wt_bin_start = 1`,
+#' `wt_bin_width = 1`, `n_wt = 200`). With [wcpo_bet_parameters] the objective
+#' is not finite at the bundled `log_B0`; [get_data()] shows how to build the
+#' model. For a fitted example see [opaka_quickstart_inputs()].
 #'
 #' @source Prepared from MFCL (Multifan-CL) model outputs and frequency files,
 #'   with biological parameters and priors derived from assessment modeling.
@@ -142,7 +140,8 @@
 #'   \item{log_cpue_q}{CPUE catchability coefficient (log-scale): 0}
 #'   \item{cpue_creep}{CPUE creep adjustment: 0}
 #'   \item{log_cpue_tau}{CPUE log-standard deviation (log-scale): -Inf}
-#'   \item{log_cpue_omega}{CPUE process error (log-scale): 0}
+#'   \item{log_cpue_omega}{CPUE hyperstability exponent (log-scale): 0 (an
+#'     exponent of 1)}
 #' }
 #'
 #' **Recruitment deviations:**
@@ -161,7 +160,7 @@
 #' **Growth parameters:**
 #' \describe{
 #'   \item{log_L1}{Log of length at age 1 (von Bertalanffy): 3.431379}
-#'   \item{log_L2}{Log of asymptotic length (von Bertalanffy): 5.03333}
+#'   \item{log_L2}{Log of length at age 40, `A2` (von Bertalanffy): 5.03333}
 #'   \item{log_k}{Log of growth rate parameter (von Bertalanffy): -2.32024}
 #'   \item{log_CV1}{Log of CV at young ages: -1.826289}
 #'   \item{log_CV2}{Log of CV at old ages: -2.230151}
@@ -170,7 +169,13 @@
 #' @format A list with 14 named elements containing estimated parameters from
 #' model optimization.
 #'
-#' @seealso [wcpo_bet_data] for the corresponding data object used in model fitting.
+#' @note Use these as starting values for the raw inputs in [wcpo_bet_data], not
+#' as a fitted model.
+#' The objective is not finite at `log_B0 = 12`, because the catches exceed the
+#' biomass: set a larger start, for example `log_B0 = 15`, before building or
+#' fitting. See [get_data()].
+#'
+#' @seealso [wcpo_bet_data] for the corresponding data object.
 #'
 #' @examples
 #' \dontrun{
@@ -178,7 +183,7 @@
 #'   str(wcpo_bet_parameters)
 #'   # Access growth parameters
 #'   exp(wcpo_bet_parameters$log_L1)  # L1 on real scale
-#'   exp(wcpo_bet_parameters$log_L2)  # Linf on real scale
+#'   exp(wcpo_bet_parameters$log_L2)  # L2 on real scale
 #'   exp(wcpo_bet_parameters$log_k)   # k on real scale
 #' }
 #'
@@ -373,7 +378,7 @@
 #' and converted to opal data conventions.
 #'
 #' @details
-#' ## Data structure (22 list elements)
+#' ## Data structure
 #'
 #' **Age and time dimensions:**
 #' \describe{
@@ -408,18 +413,19 @@
 #' **CPUE data:**
 #' \describe{
 #'   \item{cpue_switch}{Indicator for CPUE inclusion (1 = included).}
-#'   \item{cpue_data}{Data.table with 82 rows and 8 columns containing CPUE
+#'   \item{n_index}{Number of CPUE indices (2).}
+#'   \item{cpue_data}{Tibble with 82 rows and 9 columns containing CPUE
 #'     observations from two fleets:
 #'     \itemize{
-#'       \item{year}: Calendar year (1949-2023)
-#'       \item{month}: Observation month (7 for Comm fleet, 1 for ResFish)
-#'       \item{ts}: Sequential timestep (1-75)
-#'       \item{fishery}: Fleet identifier (1 = Comm, 3 = ResFish)
-#'       \item{index}: Integer index identifier (1 for Comm, 2 for ResFish)
-#'       \item{metric}: Data type ("cpue")
-#'       \item{units}: Unit code (1 for biomass)
-#'       \item{value}: CPUE observations
-#'       \item{se}: Log-space standard error (0.2 for Comm, 0.15 for ResFish)
+#'       \item \code{year}: Calendar year (1949-2023)
+#'       \item \code{month}: Observation month (7 for Comm fleet, 1 for ResFish)
+#'       \item \code{ts}: Sequential timestep (1-75)
+#'       \item \code{fishery}: Fleet identifier (1 = Comm, 3 = ResFish)
+#'       \item \code{index}: Integer index identifier (1 for Comm, 2 for ResFish)
+#'       \item \code{metric}: Data type ("cpue")
+#'       \item \code{units}: Unit code (1 for biomass)
+#'       \item \code{value}: CPUE observations
+#'       \item \code{se}: Log-space standard error (0.0001 in every row)
 #'     }
 #'     Comm fleet (fleet 1) covers 1949-2023 (75 obs). ResFish survey (fleet 3)
 #'     covers 2017-2023 (7 obs).
@@ -458,10 +464,11 @@
 #' \describe{
 #'   \item{priors}{List of 8 Bayesian prior specifications, each containing:
 #'     \itemize{
-#'       \item{type}: Prior distribution type ("none" = uninformative)
-#'       \item{par1}: First parameter (NA when type = "none")
-#'       \item{par2}: Second parameter (NA when type = "none")
-#'       \item{index}: Parameter index in the model
+#'       \item \code{type}: Prior distribution type ("normal" for all)
+#'       \item \code{par1}: First parameter (the mean, 0 for all)
+#'       \item \code{par2}: Second parameter (the standard deviation, 0.2 for all)
+#'       \item \code{index}: Position in this list of priors, not in
+#'         [opaka_parameters]
 #'     }
 #'     Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k,
 #'     log_CV1, log_CV2.
@@ -488,7 +495,7 @@
 #' The conversion is exact to machine precision (~1e-14). The VB growth
 #' coefficient k is unchanged between parameterizations.
 #'
-#' @format A list with 22 named elements combining dimensions, biological
+#' @format A named list combining dimensions, biological
 #' parameters, observed data (catch and CPUE), and Bayesian priors for RTMB
 #' model initialization.
 #'
@@ -496,7 +503,15 @@
 #'   (\code{data_echo.ss_new}, \code{control.ss_new}). Historical data only
 #'   (1949-2023), forecast period excluded.
 #'
-#' @seealso [opaka_parameters] for starting parameter values,
+#' @note These are raw inputs: [opal_obj()] does not build them as they are.
+#' [opaka_quickstart_inputs()] makes the model's data list from them: it sets the
+#' ages to 0-43 (`age_a`, `min_age`, and `A1` and `A2` with them), adds the sex
+#' ratio, the length compositions of [opaka_lf] and the recruitment bias
+#' adjustment, and replaces `priors`, whose indices do not match the
+#' parameter list.
+#'
+#' @seealso [opaka_quickstart_inputs()] for the model inputs made from these
+#'   data, [opaka_parameters] for the parameter values,
 #'   [opaka_lf] for length frequency composition data.
 #'
 #' @examples
@@ -519,17 +534,19 @@
 #' 'Opakapaka Stock Assessment Parameters
 #'
 #' A list of parameter values for the opakapaka stock assessment model,
-#' extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
-#' opal conventions. Contains growth parameters, recruitment deviations,
-#' selectivity curves, and other model parameters suitable as starting
-#' values for RTMB optimization.
+#' extracted from a fitted Stock Synthesis 3 (SS3) model. The growth parameters
+#' are converted to opal's parameterization; the selectivity parameters are
+#' SS3's. Contains growth parameters, recruitment deviations,
+#' selectivity curves, and other model parameters. They are not opal starting
+#' values as they are; see the note.
 #'
 #' @details
 #' ## Parameter structure (14 list elements)
 #'
 #' **Stock parameters:**
 #' \describe{
-#'   \item{log_B0}{Log initial recruitment/biomass (SS3's LN(R0)): 5.656}
+#'   \item{log_B0}{Log initial recruitment/biomass (SS3's LN(R0)), as
+#'     estimated by SS3}
 #'   \item{log_h}{Steepness parameter (log-scale): log(0.76) = -0.274}
 #'   \item{log_sigma_r}{Recruitment standard deviation (log-scale):
 #'     log(0.52) = -0.654}
@@ -538,10 +555,12 @@
 #' **Observation model parameters:**
 #' \describe{
 #'   \item{log_cpue_q}{CPUE catchability coefficients (log-scale). Vector of
-#'     length 2: -3.773 (Comm fleet), -6.253 (ResFish survey).}
+#'     length 2 (Comm fleet, ResFish survey), as estimated by SS3.}
 #'   \item{cpue_creep}{CPUE creep adjustment: 0}
-#'   \item{log_cpue_tau}{CPUE observation error (log-scale): -Inf (disabled)}
-#'   \item{log_cpue_omega}{CPUE process error (log-scale): 0}
+#'   \item{log_cpue_tau}{Extra CPUE standard deviation, combined in quadrature
+#'     with the standard errors of the data (log-scale): -Inf (none)}
+#'   \item{log_cpue_omega}{CPUE hyperstability exponent (log-scale): 0 (an
+#'     exponent of 1)}
 #' }
 #'
 #' **Recruitment deviations:**
@@ -554,13 +573,13 @@
 #' \describe{
 #'   \item{par_sel}{Selectivity parameters matrix (3 fisheries x 6 columns).
 #'     \itemize{
-#'       \item{Fleet 1 (Comm)}: Logistic. Cols 1-2 = inflection (36.1 cm),
-#'         95\% width (4.08 cm). Cols 3-6 unused.
-#'       \item{Fleet 2 (Non_comm)}: Logistic (fixed). Cols 1-2 = inflection
+#'       \item Fleet 1 (Comm): Logistic. Cols 1-2 = inflection
+#'         (about 36 cm), 95\% width (about 4 cm). Cols 3-6 unused.
+#'       \item Fleet 2 (Non_comm): Logistic (fixed). Cols 1-2 = inflection
 #'         (40 cm), 95\% width (11 cm). Cols 3-6 unused.
-#'       \item{Fleet 3 (ResFish)}: Double-normal (SS3 pattern 24). Cols 1-6 =
-#'         peak (20.5), top_logit (-1.06), ascend_se (-0.34), descend_se (4.11),
-#'         start_logit (-999), end_logit (-1.40).
+#'       \item Fleet 3 (ResFish): Double-normal (SS3 pattern 24). Cols 1-6 =
+#'         peak (about 21 cm), top_logit, ascend_se, descend_se, start_logit
+#'         (-999, an SS3 code; see [convert_ss3_selex_to_rtmb()]), end_logit.
 #'     }
 #'   }
 #' }
@@ -579,13 +598,24 @@
 #' }
 #'
 #' @format A list with 14 named elements containing parameters extracted from
-#' SS3 model optimization and converted to opal conventions.
+#' SS3 model optimization, with the growth parameters converted to opal's
+#' parameterization.
 #'
 #' @source Extracted from Stock Synthesis 3 parameter file (\code{ss.par})
 #'   and control file (\code{control.ss_new}). Growth parameters converted
 #'   from standard VB to Schnute parameterization with A1 = 1, A2 = n_age.
 #'
-#' @seealso [opaka_data] for the corresponding data object,
+#' @note These are raw inputs: [opal_obj()] does not build a model from them as
+#' they are. [opaka_quickstart_inputs()] makes the starting values from them:
+#' it converts `par_sel` from SS3's natural values to opal's selectivity
+#' parameters, starts `log_B0` at 9 (the value here is SS3's log R0), sets
+#' `log_cpue_tau` to `log(0.1)`, repeats `cpue_creep` and `log_cpue_omega` for
+#' the two indices, uses the first recruitment deviation for the initial age
+#' structure (`init_rdev_a`), moves the other deviations one year earlier (the
+#' last is 0), and adds `log_lf_tau` and `log_init_F_f`.
+#'
+#' @seealso [opaka_quickstart_inputs()] for the starting values made from these
+#'   parameters, [opaka_data] for the corresponding data object,
 #'   [opaka_lf] for length frequency composition data.
 #'
 #' @examples

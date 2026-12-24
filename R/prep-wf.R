@@ -34,7 +34,8 @@
 #'   This robustifies zero bins. Default \code{1e-08}.
 #' @param wf_upper_edge Final upper edge, or one per element of a list of wide
 #'   data frames. Defaults to the largest observed bin lower edge plus
-#'   \code{data$wt_bin_width}. Ignored for long input, which supplies both
+#'   \code{data$wt_bin_width}, so give it when the last bin is wider than that.
+#'   Ignored for long input, which supplies both
 #'   boundaries explicitly.
 #' @param wf_tails Prediction tail handling: \code{"accumulate"} (default)
 #'   extends custom scheme matrix edges to include the converted length range;
@@ -52,7 +53,11 @@
 #'   mapping rather than accumulating the entire converted length range.
 #'   With \code{wf_tails = "truncate"}, their prediction matrices
 #'   select native min/max rows without accumulating excluded prediction mass.
-#'   Prediction tail policy does not change observed native min/max count pooling.
+#'   Prediction tail policy does not change observed native min/max count
+#'   pooling. So use \code{"truncate"} only when the data hold no fish outside
+#'   \code{wf_minbin} to \code{wf_maxbin}; otherwise a warning (class
+#'   `opal_setup_truncate_tails`) names the fisheries. "Fish outside the size
+#'   range" in the Details of \code{\link{prep_lf_data}} says when to use which.
 #'   Native and custom weight operators remain distinct even when their displayed
 #'   edges coincide, because their prediction tail handling can differ.
 #'   Within each mapping type, schemes deduplicate observed edges within
@@ -107,6 +112,12 @@
 #' @details Dirichlet-multinomial counts use half-up rounding of effective
 #' sample sizes and largest-remainder allocation. Observations that round to
 #' zero are skipped by the Dirichlet-multinomial likelihood.
+#' Rounding can narrow small samples: with the Dirichlet-multinomial, a message
+#' (class `opal_setup_dm_integerization`) names the fisheries where at least a
+#' quarter of the samples (not counting those left out) lose more than 5% of
+#' their fish to bins that rounding empties, or that have a sample left out.
+#' Give `wf_switch` in this call: there is no message when it is changed in the
+#' data list afterwards.
 #' @seealso \code{\link{prep_lf_data}}, \code{\link{opal_model}}
 #' @export
 prep_wf_data <- function(data, wf_wide, wf_keep_fisheries = NULL,

@@ -67,6 +67,11 @@ from fit and MCMC checks. Results live in \verb{$fit}, \verb{$mcmc}, \verb{$vali
 \verb{$derived}; labels live in \verb{$provenance$metadata}. Use \code{\link[=opal_update]{opal_update()}} to
 change configuration rather than assigning directly to scientific fields.
 
+A data list without \code{len_lower}, \code{len_upper} or \code{len_mid} gets them from
+\code{len_bin_start}, \code{len_bin_width} and \code{n_len}, or \code{len_mid} from the two edge
+vectors. A list that lacks an edge vector and does not define the grid is an
+error of class \code{opal_data_length_grid} when the model is built.
+
 \code{phases} says in which estimation phases each element the map estimates is
 free, in one of two forms:
 \itemize{
@@ -108,6 +113,7 @@ summary(x)
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
+\code{\link[=opal_bias_adjust]{opal_bias_adjust()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
 \code{\link[=opal_compare]{opal_compare()}},

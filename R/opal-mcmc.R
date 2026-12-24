@@ -20,7 +20,7 @@
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
                              check_args = list()) {
   validate_opal_obj(x, results = TRUE)
-  x <- opal_build(x)
+  x <- .opal_build(x, warn = FALSE)  # opal_mcmc() has warned
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(settings, "settings")
   .opal_obj_portable(settings, "settings")
@@ -75,6 +75,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' checked, passing posterior. [opal_as_tmbfit()] exposes the selected samples
 #'   to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 #'   lambdas temper the posterior and are reported with a warning.
+#'
+#' The penalty for catch that cannot be taken adds the harvest rates of all
+#' fleets in a time step, also when they catch different ages, so it, and not the
+#' data, can set the lower limit of the posterior of `log_B0` (#351).
 #' @family assessment workflow
 #' @examples
 #' \dontrun{
@@ -144,6 +148,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
       is.data.frame(record$metrics$at_bounds)
     warning(.opal_at_bounds_warning(at_bounds, context = "posterior", listed = listed))
   }
+  warned <- .opal_warn_bias_below_one(x, sampled = TRUE)
   result <- tryCatch(do.call(fun, c(list(obj = object, globals = opal_globals()), args)),
                      error = identity)
   if (inherits(result, "error")) {
@@ -153,7 +158,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
     warning("MCMC failed; previous results retained: ", conditionMessage(result), call. = FALSE)
     return(.opal_obj_seal(x))
   }
-  opal_attach_mcmc(x, result, settings, check, check_args)
+  .opal_muffle_init_note(opal_attach_mcmc(x, result, settings, check, check_args), warned)
 }
 
 # The parameters at a bound at the fitted point (#288), as a data frame like

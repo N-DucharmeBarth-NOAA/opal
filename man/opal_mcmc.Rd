@@ -49,6 +49,10 @@ the assessment. After sampling, inspect \code{x$validation$mcmc} and
 checked, passing posterior. \code{\link[=opal_as_tmbfit]{opal_as_tmbfit()}} exposes the selected samples
 to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 lambdas temper the posterior and are reported with a warning.
+
+The penalty for catch that cannot be taken adds the harvest rates of all
+fleets in a time step, also when they catch different ages, so it, and not the
+data, can set the lower limit of the posterior of \code{log_B0} (#351).
 }
 \examples{
 \dontrun{
@@ -63,6 +67,7 @@ opal_save(assessment, "assessment-sampled.rds")
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
+\code{\link[=opal_bias_adjust]{opal_bias_adjust()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_check]{opal_check()}},
 \code{\link[=opal_compare]{opal_compare()}},

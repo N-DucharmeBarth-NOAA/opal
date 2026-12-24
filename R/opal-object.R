@@ -298,7 +298,7 @@ validate_opal_obj <- function(x, results = FALSE) {
       !identical(x$model$schema_version, current$schema_version)) {
     stop("This object uses a different scientific model contract.", call. = FALSE)
   }
-  if (!identical(x$model$signature, current$signature)) {
+  if (!.opal_signature_matches(x$model$signature, current$signature)) {
     warning("The model implementation checksum differs from the saved object.", call. = FALSE)
   }
   invisible(TRUE)
@@ -340,6 +340,11 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' from fit and MCMC checks. Results live in `$fit`, `$mcmc`, `$validation`, and
 #' `$derived`; labels live in `$provenance$metadata`. Use [opal_update()] to
 #' change configuration rather than assigning directly to scientific fields.
+#'
+#' A data list without `len_lower`, `len_upper` or `len_mid` gets them from
+#' `len_bin_start`, `len_bin_width` and `n_len`, or `len_mid` from the two edge
+#' vectors. A list that lacks an edge vector and does not define the grid is an
+#' error of class `opal_data_length_grid` when the model is built.
 #'
 #' `phases` says in which estimation phases each element the map estimates is
 #' free, in one of two forms:
@@ -386,6 +391,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   .opal_validate_named_list(metadata, "metadata")
   .validate_growth_values(data, parameters)
+  data <- .opal_fill_length_grid(data)
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
     data = data, parameters = parameters, map = map, random = random,
@@ -429,6 +435,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   get_lambdas(x$data)
   if (length(x$data$priors)) .opal_validate_priors(parameters, x$data$priors)
   data <- .opal_runtime_data(x$data, x$map, parameters)
+  data$fixed_deviations <- .opal_fixed_deviations(x$map, parameters, x$random)
   object <- do.call(RTMB::MakeADFun, c(list(
     func = cmb(opal_model, data), parameters = parameters, map = x$map,
     random = x$random, silent = silent), x$makeadfun_args))
@@ -749,6 +756,24 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' simulation, profiling, or other work that mutates RTMB state. The runtime is
 #' transient; save the assessment with [opal_save()], not the RTMB object.
 #' `opal_build()` checks an object's start once per session.
+#'
+#' `opal_build()`, and the functions that build ([opal_fit()], [opal_mcmc()],
+#' [opal_jitter()], [opal_multistart()], [opal_profile()], [opal_grid()],
+#' [opal_project()] and `opal_read(rebuild = TRUE)`), warn about observed catch
+#' that is NA, NaN or infinite (class `opal_data_catch_invalid`). [opal_obj()]
+#' refuses such data, but an object stored by an earlier version can hold
+#' `-Inf`. That makes the fleet's total catch `-Inf`, so its compositions are
+#' predicted as if the fleet had no catch, although its other cells still remove
+#' their catch. Correct the
+#' cells with `opal_update(x, data = )`.
+#'
+#' A stored, unbuilt object whose data have no length grid gets it when it is
+#' built. A list that lacks an edge vector and does not define the grid is an
+#' error of class `opal_data_length_grid`. As before, a vector that is not in
+#' the data list but is a variable in your workspace is taken from there; the
+#' functions above, [opal_attach_fit()] for an object that is not built, and
+#' [opal_from_fit()], `opal_read()` and `opal_save()` for a legacy `opal_fit`,
+#' now warn about it (class `opal_data_length_grid_workspace`).
 #' @seealso [opal_clear_cache()] for the cache of runtimes.
 #' @family assessment workflow
 #' @examples
@@ -757,18 +782,28 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' runtime <- opal_rtmb(assessment, fresh = TRUE)
 #' runtime$fn(runtime$par)
 #' @export
-opal_build <- function(x, silent = TRUE) {
+opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
+
+# `warn = FALSE`: no warning about non-finite observed catch or a length grid
+# read from the workspace, for the plots, which only show a stored object
+# (#338), and for functions whose caller has warned. `check_bounds = FALSE`: the
+# configured parameters may lie outside the bounds, for a refit that starts
+# elsewhere.
+.opal_build <- function(x, silent = TRUE, warn = TRUE, check_bounds = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
   .opal_cache_limit()
+  if (warn) .opal_warn_catch_observations(x$data)
   if (!is.null(x$build)) {
+    if (warn) .opal_warn_length_grid_workspace(x$data)
     # An object checked in this session (an unfitted start, or a fit attached
     # or verified) is not checked again, even if its runtime has left the
     # cache (#270); otherwise rebuild, check and cache.
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
+  x$data <- .opal_fill_length_grid(x$data)  # a stored, unbuilt object (#357)
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {
       stop("Supply parameters or an explicit bundled `model` configuration.", call. = FALSE)
@@ -783,12 +818,13 @@ opal_build <- function(x, silent = TRUE) {
   .opal_obj_parameters(x$parameters, x$map, x$random)
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
   object <- .opal_obj_make_runtime(x, silent)
+  if (warn) .opal_warn_length_grid_workspace(x$data)
   if (is.null(x$bounds)) {
     x$bounds <- get_bounds(object, x$parameters)
     x$configuration$origins$bounds <- "default"
   }
   x$bounds <- .opal_normalize_bounds(x$bounds, object$par)
-  if (any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
+  if (check_bounds && any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)
   }
   # The start was evaluated (and a random-effect runtime's inner start reset)
@@ -806,6 +842,38 @@ opal_build <- function(x, silent = TRUE) {
 #' @rdname opal_build
 #' @param fresh Build an isolated objective instead of accessing the cache
 #'   (which keeps a bounded number of runtimes; see [opal_clear_cache()]).
+#' @section Simulation:
+#' `opal_rtmb(x)$simulate()` simulates the observations. Recruitment and
+#' initial deviations that are random effects are drawn first, from a normal
+#' distribution with mean 0 and SD `sigma_r`, and the observations use the
+#' drawn values; deviations fixed by the map keep their values. Fixed-effect
+#' deviations are not drawn. The same holds for [rebuild_opal_object()].
+#'
+#' The bias adjustment is the model's: with `bias_adj_y` or `init_bias_adj_a`
+#' at `b` below 1 (an absent `init_bias_adj_a` is 0), mean recruitment in the
+#' simulations is above the stock-recruitment curve, and the mean initial
+#' numbers are above their equilibrium, by a factor
+#' `exp((1 - b) * sigma_r^2 / 2)`: 1.20 for `b` = 0 and `sigma_r` = 0.6.
+#'
+#' Limits:
+#' * Multinomial composition samples are drawn with their size cut to a whole
+#'   number: a sample of 34.9 gives 34 fish, and one below 1 is empty. The
+#'   likelihood uses the size as it is, so simulated samples carry less
+#'   information than the data: in total 0.4% fewer fish for the lengths of
+#'   [opaka_quickstart_inputs()] and 5.1% for those of `io_yft_data`. The
+#'   Dirichlet and the Dirichlet-multinomial are not affected.
+#' * Lambdas are not applied. With `lambdas$rec` other than 1 the objective
+#'   implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use
+#'   `sigma_r`: at a lambda of 0.25, half the implied SD. The same goes for
+#'   `lambdas$init_rec` and `init_rdev_a`, and the observations are drawn from
+#'   their likelihoods without the `cpue`, `lf` and `wf` lambdas. Penalties
+#'   (`lp_penalty`) do not affect the draws either.
+#' * A prior in `data$priors` on a random deviation block makes `simulate()`
+#'   fail.
+#' * Random deviations that share a map level are drawn separately, not as one
+#'   value.
+#' * A model built directly with `RTMB::MakeADFun()` does not know which
+#'   deviations the map fixes, so its `simulate()` redraws those too.
 #' @export
 opal_rtmb <- function(x, fresh = FALSE) {
   validate_opal_obj(x)

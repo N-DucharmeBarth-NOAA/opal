@@ -110,6 +110,26 @@
   )
 }
 
+# The checksums of opal_model() that have the objective and report of this
+# version, and its gradient up to rounding: `earlier` is that of opal 0.1.5 to
+# 0.2.3, whose recruitment priors came after the dynamics. That order matters
+# only for simulate() (#356). They count only while opal_model() is the one they
+# were compared with (`current`), so a later change of it must be compared anew.
+# Each has two values, because .opal_text_checksum() writes the text with the
+# system's line ends: LF, and CRLF as on Windows. The CRLF values were calculated
+# on Linux from the same text with CRLF line ends, not tried on Windows.
+.opal_equivalent_signatures <- list(
+  current = c(lf = "edd474ef83b700dd17ebdd15d6a3bcfc",
+              crlf = "4b96f17387d3a12be2fff771344c4d7f"),
+  earlier = c(lf = "2474a488ded56f0666bc51793ce127fb",
+              crlf = "aa398708a97d185c3bed357074a7b8bc"))
+
+.opal_signature_matches <- function(saved, current) {
+  identical(saved, current) ||
+    (isTRUE(current %in% .opal_equivalent_signatures$current) &&
+       isTRUE(saved %in% unlist(.opal_equivalent_signatures)))
+}
+
 .opal_normalize_bounds <- function(bounds, opt_par) {
   if (is.null(bounds)) return(NULL)
 
@@ -779,6 +799,11 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
 
   obj$par <- opt$par
   obj$opt <- opt
+  # The caller's object does not know which random deviations the map fixes, so
+  # its simulate() redraws them (#356): opal_fit_object() rebuilds such a model
+  # at the first use, and keeps this object only where that fails.
+  attr(obj, "opal_redraws_fixed") <-
+    if (!is.null(.opal_fixed_deviations(map, parameters, random))) TRUE
   .opal_cache_runtime_object(out, obj)
   out
 }
@@ -937,7 +962,7 @@ opal_fit_compatibility <- function(x) {
       "The saved fit uses a different opal scientific model contract."
     )
   }
-  if (!identical(x$model$signature, current$signature)) {
+  if (!.opal_signature_matches(x$model$signature, current$signature)) {
     warnings <- c(
       warnings,
       "The opal_model implementation checksum differs from the saved fit."
@@ -1001,9 +1026,12 @@ rebuild_opal_object <- function(x, strict = TRUE, check_objective = TRUE,
     warning(paste(compatibility$warnings, collapse = " "), call. = FALSE)
   }
 
+  # simulate() keeps the random deviations that the map fixes (#356).
+  data <- x$data
+  data$fixed_deviations <- .opal_fixed_deviations(x$map, x$parameters, x$random)
   makeadfun_args <- c(
     list(
-      func = cmb(opal_model, x$data),
+      func = cmb(opal_model, data),
       parameters = x$parameters,
       map = x$map,
       random = x$random
@@ -1100,7 +1128,40 @@ opal_fit_object <- function(x, fresh = FALSE,
     obj <- rebuild_opal_object(
       x, strict = TRUE, silent = TRUE, cache = TRUE, integrity = integrity
     )
+  } else if (isTRUE(attr(obj, "opal_redraws_fixed"))) {
+    obj <- .opal_fit_object_keeping_fixed(x, obj, integrity)
   }
+  obj
+}
+
+# The runtime of a legacy fit whose map fixes random deviations, given the
+# object the caller fitted: rebuilt, so that simulate() keeps them (#356). If
+# that fails or is another model (the fit's `data` are not those of its object,
+# for example), the caller's object is kept, as before 0.2.4, with a warning,
+# given once. The report at the caller's parameters is the same either way.
+.opal_fit_object_keeping_fixed <- function(x, obj, integrity) {
+  rebuilt <- tryCatch(
+    rebuild_opal_object(x, strict = TRUE, silent = TRUE, cache = TRUE, integrity = integrity),
+    error = identity)
+  if (!inherits(rebuilt, "error")) {
+    best <- obj$env$last.par.best
+    same <- tryCatch(isTRUE(all.equal(
+      list(unname(rebuilt$env$f(best)), rebuilt$report(best)),
+      list(unname(obj$env$f(best)), obj$report(best)), tolerance = 1e-8)),
+      error = function(e) FALSE)
+    if (same) {
+      rebuilt$env$last.par.best <- best
+      return(rebuilt)
+    }
+    rebuilt <- simpleError("the stored data give another model")
+  }
+  attr(obj, "opal_redraws_fixed") <- NULL
+  .opal_cache_runtime_object(x, obj)
+  .opal_warn("fit_object_not_rebuilt", paste0(
+    "The model of this fit could not be rebuilt from its stored data (",
+    sub("\\.$", "", conditionMessage(rebuilt)), "), so the object given to opal_fit() is used. ",
+    "Its simulate() also draws the random deviations that the map fixes, and the fit ",
+    "cannot be used in another session."))
   obj
 }
 
@@ -1467,6 +1528,13 @@ print.opal_mcmc <- function(x, ...) {
 .opal_makeadfun_core_args <- c("func", "parameters", "map", "random", "silent")
 .opal_makeadfun_unsupported_args <- c("intern", "integrate", "profile", "ADreport")
 
+# The formals of `RTMB::MakeADFun()` before `...`: the names that match
+# arguments; anything else goes to `...`.
+.opal_makeadfun_formals <- function() {
+  formal <- names(formals(RTMB::MakeADFun))
+  formal[seq_len(match("...", formal) - 1L)]
+}
+
 # Each supplied name resolved as do.call() resolves it against
 # `RTMB::MakeADFun()`'s formals before `...`: formals matched exactly (by the
 # other supplied names and by the arguments opal injects itself) are taken
@@ -1474,8 +1542,7 @@ print.opal_mcmc <- function(x, ...) {
 # remaining formals by unique abbreviation. Names matching nothing stay as
 # they are (they go to `...`); an ambiguous abbreviation is an error.
 .opal_makeadfun_resolve_names <- function(supplied) {
-  formal <- names(formals(RTMB::MakeADFun))
-  formal <- formal[seq_len(match("...", formal) - 1L)]
+  formal <- .opal_makeadfun_formals()
   open <- setdiff(formal, c(.opal_makeadfun_core_args, supplied))
   vapply(supplied, function(name) {
     if (is.na(name) || !nzchar(name) || name %in% formal) return(name)
@@ -1493,7 +1560,7 @@ print.opal_mcmc <- function(x, ...) {
 # supplied, the names as resolved (full argument names) and the positions of
 # the unsupported entries: by default, rebuild the object; opal_read() names
 # how to recover a file (#279).
-.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL) {
+.opal_check_makeadfun_args <- function(makeadfun_args, remedy = NULL, duplicates = FALSE) {
   if (!length(makeadfun_args)) return(invisible(makeadfun_args))
   supplied <- names(makeadfun_args)
   resolved <- .opal_makeadfun_resolve_names(supplied)
@@ -1529,6 +1596,19 @@ print.opal_mcmc <- function(x, ...) {
            remedy(supplied, resolved, unsupported)
          },
          call. = FALSE)
+  }
+  # Two entries naming one supported argument (r and ri: ridge.correct) fail
+  # inside MakeADFun() at the build. A stored object with them still reads, so
+  # opal_read() only warns, with its recovery advice (`duplicates`; #338).
+  if (duplicates && !is.null(remedy)) {
+    twice <- unique(resolved[duplicated(resolved) & resolved %in% .opal_makeadfun_formals()])
+    if (length(twice)) {
+      text <- .opal_informing(paste0(
+        "`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+        " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+        "), which MakeADFun() cannot match. ", remedy(supplied, resolved, integer(0))))
+      if (!is.null(text)) .opal_warn("makeadfun_args_duplicate", text)
+    }
   }
   invisible(makeadfun_args)
 }

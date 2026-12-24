@@ -42,6 +42,10 @@ effect blocks cannot. Shared map elements are fixed together. The
 original fit is the reference; a negative objective difference indicates
 that a conditional fit improved on it. Failed points are never interpolated.
 
+The penalty for catch that cannot be taken adds the harvest rates of all
+fleets in a time step, also when they catch different ages, so in a profile of
+\code{log_B0} it, and not the data, can set the lower limit (#351).
+
 The conditional fits are comparable with the original fit:
 \itemize{
 \item With \code{lambdas$prior_mapped_only = TRUE}, prior weights are resolved once

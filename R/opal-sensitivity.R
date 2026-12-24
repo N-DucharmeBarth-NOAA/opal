@@ -17,6 +17,10 @@
 #'   original fit is the reference; a negative objective difference indicates
 #'   that a conditional fit improved on it. Failed points are never interpolated.
 #'
+#'   The penalty for catch that cannot be taken adds the harvest rates of all
+#'   fleets in a time step, also when they catch different ages, so in a profile of
+#'   `log_B0` it, and not the data, can set the lower limit (#351).
+#'
 #'   The conditional fits are comparable with the original fit:
 #'
 #'   * With `lambdas$prior_mapped_only = TRUE`, prior weights are resolved once
@@ -60,6 +64,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   if (isTRUE(get_lambdas(x$data)$prior_mapped_only) && length(x$data$priors)) {
     update$data <- .opal_runtime_data(x$data, x$map, x$fit$parameters)
   }
+  said <- new.env()
   fits <- vector("list", length(values)); table <- components <- vector("list", length(values))
   for (i in seq_along(values)) {
     attempt <- tryCatch({
@@ -69,12 +74,15 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
       candidate <- do.call(opal_update, c(list(x, parameters = p, map = map,
         bounds = list(lower = unname(x$bounds$lower[-removed]), upper = unname(x$bounds$upper[-removed]))),
         update))
-      candidate <- opal_build(candidate)
+      candidate <- .opal_say_once(opal_build(candidate), said)
       object <- opal_rtmb(candidate)
       if (!length(object$par)) {
         candidate <- opal_attach_fit(candidate, list(par = object$par,
           objective = object$fn(object$par), convergence = 0L), check = FALSE)
-      } else candidate <- do.call(opal_fit, c(list(candidate, check = FALSE), fit_args))
+      } else {
+        candidate <- .opal_say_once(
+          do.call(opal_fit, c(list(candidate, check = FALSE), fit_args)), said)
+      }
       object <- opal_rtmb(candidate)
       # As in opal_check(), a parameter held at a bound does not count (#288).
       kkt <- if (length(object$par)) {
@@ -144,6 +152,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
   if (!is.null(directory)) dir.create(directory, recursive = TRUE, showWarnings = FALSE)
   models <- stats::setNames(vector("list", length(scenarios)), names(scenarios))
   rows <- vector("list", length(scenarios))
+  said <- new.env()
   for (i in seq_along(scenarios)) {
     label <- names(scenarios)[i]
     reused <- FALSE
@@ -152,7 +161,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
       .opal_validate_named_list(args, "scenario")
       if ("x" %in% names(args)) stop("A scenario cannot replace x.")
       candidate <- do.call(opal_update, c(list(x), args))
-      candidate <- opal_build(candidate)
+      candidate <- .opal_say_once(opal_build(candidate), said)
       # The phase plan is a fitting setting outside the identity. It enters the
       # key only when set, so checkpoints of unphased scenarios keep their keys.
       key <- list(identity = candidate$identity, control = candidate$control,
@@ -167,7 +176,8 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
         candidate <- saved$model
         reused <- TRUE
       } else {
-        candidate <- do.call(opal_fit, c(list(candidate, check = TRUE), fit_args))
+        candidate <- .opal_say_once(
+          do.call(opal_fit, c(list(candidate, check = TRUE), fit_args)), said)
         if (!is.null(path)) {
           saved <- list(key = key, model = candidate, payload_id = .opal_obj_hash(candidate))
           temporary <- tempfile(tmpdir = directory)
@@ -197,10 +207,11 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
 opal_grid_mcmc <- function(grid, ...) {
   if (!inherits(grid, "opal_grid")) stop("Supply an opal_grid.")
   grid$summary$mcmc_passes <- FALSE
+  said <- new.env()
   for (i in seq_along(grid$models)) {
     model <- grid$models[[i]]
     if (is.null(model) || !identical(summary(model)$checks$fit, "passed")) next
-    grid$models[[i]] <- opal_mcmc(model, ...)
+    grid$models[[i]] <- .opal_say_once(opal_mcmc(model, ...), said)
     grid$summary$mcmc_passes[i] <- identical(summary(grid$models[[i]])$checks$mcmc, "passed")
   }
   grid

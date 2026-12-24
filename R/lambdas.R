@@ -129,11 +129,33 @@ get_lambdas <- function(data) {
   priors
 }
 
+# opal_check()'s note on an absent init_bias_adj_a (#358): the model then
+# uses 0, whereas an absent bias_adj_y means 1. Says nothing when the map
+# fixes every initial deviation.
+.opal_inform_init_bias_adj <- function(x) {
+  absent <- .opal_informing({
+    level <- x$map[["init_rdev_a"]]
+    !is.null(x$parameters[["init_rdev_a"]]) && (is.null(level) || !all(is.na(level))) &&
+      is.null(x$data[["init_bias_adj_a"]])
+  })
+  if (isTRUE(absent)) {
+    .opal_inform("init_bias_adj_default", paste(
+      "Initial deviations (init_rdev_a) are estimated but the data have no",
+      "init_bias_adj_a, so 0 applies (an absent bias_adj_y means 1). Zero is",
+      "about right for a penalised fit, whose initial ages are poorly",
+      "informed; random-effect and MCMC fits need 1, or 1/m for a deviation",
+      "that m ages share. Supply init_bias_adj_a, one value per age class, to",
+      "set it."))
+  }
+  invisible(x)
+}
+
 # Data passed to MakeADFun by the staged workflow, with prior_mapped_only
 # applied. The model function cannot see the map, so this is resolved here.
 # Priors already resolved (opal_profile() resolves them against the fitted
 # model's map) are kept, so a later map cannot drop further contributions.
 .opal_runtime_data <- function(data, map, parameters) {
+  data <- .opal_fill_length_grid(data, build = TRUE)
   if (isTRUE(get_lambdas(data)$prior_mapped_only) && length(data$priors) &&
       !isTRUE(attr(data$priors, "opal_mapped_only_resolved"))) {
     data$priors <- .opal_resolve_prior_lambdas(data$priors, map, parameters)

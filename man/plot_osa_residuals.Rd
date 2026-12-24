@@ -21,6 +21,7 @@ Plot stored OSA residuals
 }
 \seealso{
 Other assessment diagnostics:
+\code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}},
 \code{\link[=opal_diagnose]{opal_diagnose()}},
 \code{\link[=opal_osa]{opal_osa()}},
 \code{\link[=plot_composition]{plot_composition()}},

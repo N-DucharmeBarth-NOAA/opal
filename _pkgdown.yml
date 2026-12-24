@@ -76,6 +76,7 @@ reference:
       - opal_fit
       - opal_jitter
       - opal_multistart
+      - opal_bias_adjust
       - opal_phases
       - opal_compare
       - opal_phase_records
@@ -95,6 +96,7 @@ reference:
   - title: Assessment diagnostics and summaries
     contents:
       - opal_diagnose
+      - methot_taylor_ramp
       - opal_osa
       - plot_osa_sdnr
       - plot_osa_residuals

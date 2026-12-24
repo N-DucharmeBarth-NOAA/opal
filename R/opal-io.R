@@ -17,8 +17,24 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
     validate_opal_obj(x, results = TRUE)
     return(x)
   }
-  integrity <- match.arg(integrity)
+  .opal_from_fit(x, match.arg(integrity), read = FALSE)
+}
+
+# `read`: the fit was just read from a file by opal_read() (the recovery
+# advice names the file), else it is in memory (#338). `warn = FALSE`: no
+# warning about a length grid read from the workspace (#357), for the plots and
+# for a caller that warns itself.
+.opal_from_fit <- function(x, integrity, read, warn = TRUE) {
+  # An unsupported makeadfun_args is explained before conversion fails
+  # without the advice: for a fit given to opal_from_fit() and opal_save()
+  # as for one read from a file (#328, #338).
+  if (inherits(x, "opal_fit")) {
+    .opal_read_check_args(x, if (read) "readRDS(file)" else "x", read = read)
+  }
   validate_opal_fit(x)
+  # opal_obj() below would refuse the data without a way out for a fit,
+  # which opal_update() does not take (#338).
+  .opal_validate_catch_observations(x$data, if (read) "fit_file" else "fit")
   # Legacy objectives are rebuilt without resolving prior_mapped_only, but the
   # staged workflow resolves it, so the saved objective could not be verified.
   if (.opal_prior_mapped_only_changes(x$data, x$map, x$parameters)) {
@@ -28,8 +44,8 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
          "elements, which legacy fits do not resolve. Refit it with opal_obj() ",
          "and opal_fit(), or keep the legacy objective: set ",
          "`x$data$lambdas$prior_mapped_only <- FALSE`, save the fit with ",
-         "save_opal_fit() to refresh its runtime identity, and read it with ",
-         "opal_read().", call. = FALSE)
+         "save_opal_fit() (to a new path, or with overwrite = TRUE) to refresh ",
+         "its runtime identity, and read it with opal_read().", call. = FALSE)
   }
   runtime <- opal_fit_object(x, fresh = TRUE, integrity = integrity)
   out <- opal_obj(x$data, x$parameters, x$map, x$random, x$bounds,
@@ -53,6 +69,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   # The runtime was rebuilt and verified against the fit: opal_build() of the
   # converted object need not rebuild it (#270).
   .opal_cache_record_checked(.opal_obj_runtime_id(out))
+  if (warn) .opal_warn_length_grid_workspace(out$data)
   out
 }
 
@@ -77,7 +94,13 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' @name opal_io
 #' @details
 #' Assign the return value of `opal_read()` to resume work in another session.
-#' Use `rebuild = TRUE` to verify runtime reconstruction immediately. Existing
+#' Use `rebuild = TRUE` to verify runtime reconstruction immediately; it then
+#' warns about observed catch that is NA, NaN or infinite, as [opal_build()]
+#' does. The model of a legacy `opal_fit` is always rebuilt, also by
+#' [opal_from_fit()] and `opal_save()`, with [opal_build()]'s warning about a
+#' length grid read from your workspace. A legacy `opal_fit` with such catch cannot be read or converted (an
+#' error of class `opal_data_catch_invalid`): its estimates belong to the
+#' invalid catch. The error says how to correct the cells and fit again. Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
 #' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
@@ -121,14 +144,15 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
 
 # Rejects an unsupported `makeadfun_args` of a stored object with the way to
 # recover its configuration (#279, #328). `source` is the code that reads the
-# stored object back from `file`.
-.opal_read_check_args <- function(x, source) {
+# stored object back from `file` (`read = TRUE`), or that names the legacy fit
+# in memory (`read = FALSE`; #338).
+.opal_read_check_args <- function(x, source, read = TRUE) {
   # Only a list is checked, its names first (as the object's own validation
   # does), so a malformed value keeps the usual error (#328).
   if (!is.list(x$makeadfun_args)) return(invisible(NULL))
   .opal_validate_named_list(x$makeadfun_args, "makeadfun_args")
-  .opal_check_makeadfun_args(x$makeadfun_args, remedy = function(supplied, resolved,
-                                                                 unsupported) {
+  .opal_check_makeadfun_args(x$makeadfun_args, duplicates = TRUE,
+                             remedy = function(supplied, resolved, unsupported) {
     # Abbreviated names are renamed to their full argument names first:
     # an abbreviation that resolves only while another entry is present
     # (int = NULL beside intern = TRUE) would be ambiguous once that entry
@@ -136,13 +160,22 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
     # `...`, inert) but is a prefix of a dropped argument (inter beside
     # intern = TRUE) would match it once it is dropped, so it is dropped
     # too.
-    formal <- names(formals(RTMB::MakeADFun))
-    formal <- formal[seq_len(match("...", formal) - 1L)]
-    drop <- union(unsupported, which(!resolved %in% formal & vapply(
-      resolved, function(name) any(startsWith(resolved[unsupported], name)), logical(1))))
-    quote <- function(x) encodeString(x, quote = "\"")
-    rename <- if (!identical(supplied, resolved) && length(drop) < length(resolved)) {
-      paste0("names(args) <- c(", paste(quote(resolved), collapse = ", "), "); ")
+    formal <- .opal_makeadfun_formals()
+    inert <- which(!resolved %in% formal & nzchar(resolved) & vapply(
+      resolved, function(name) any(startsWith(resolved[unsupported], name)), logical(1)))
+    drop <- union(unsupported, inert)
+    quoted <- function(x) encodeString(x, quote = "\"")
+    # The dropped entries go by position, then the kept ones are renamed:
+    # two entries can resolve to one argument (p and prof both to profile), and
+    # a drop by name would take the wrong one (#338).
+    # Entries that remain and resolve to the same argument (r and ri are both
+    # ridge.correct) cannot be built either way: only the first is kept.
+    again <- setdiff(seq_along(resolved), drop)
+    again <- again[duplicated(resolved[again])]
+    remove <- sort(c(drop, again))
+    kept <- setdiff(seq_along(resolved), remove)
+    rename <- if (length(kept) && !identical(supplied[kept], resolved[kept])) {
+      paste0("names(args) <- c(", paste(quoted(resolved[kept]), collapse = ", "), "); ")
     }
     # Dropping profile or integrate changes the layout of the parameters, so
     # the stored bounds (of the altered layout) no longer match the rebuilt
@@ -156,10 +189,30 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
     unreliable <- inherits(x, "opal_fit") &&
       (anyNA(unlist(x$parameters, use.names = FALSE)) ||
          (any(resolved[drop] %in% c("intern", "integrate")) && length(x$random) > 0L))
-    paste0("The file cannot be read with opal_read(); recover its ",
-           "configuration with readRDS(), drop ",
-           if (length(drop) > 1L) "the entries" else "the entry",
+    # Only duplicates (no unsupported entry) in an opal_obj: it reads, but cannot be built.
+    # A legacy fit is rebuilt on conversion, so duplicates stop it too.
+    cannot <- length(unsupported) > 0L || inherits(x, "opal_fit")
+    paste0(if (read) {
+             paste0("The file ", if (cannot) "cannot be read with opal_read()" else
+                      "reads, but its runtime cannot be built", "; recover its configuration with readRDS()")
+           } else {
+             paste0("The fit ", if (cannot) "cannot be converted with opal_from_fit() or saved with opal_save()" else
+                      "converts, but its runtime cannot be built", "; recover its configuration from the fit `x`")
+           },
+           ", drop ",
+           if (length(remove) > 1L) "the entries" else "the entry",
            " from `makeadfun_args`, and rebuild it with opal_obj()",
+           if (length(inert)) paste0(vapply(inert, function(i) {
+             target <- unique(resolved[unsupported][startsWith(resolved[unsupported], resolved[[i]])])
+             sprintf(" (`%s` matched no argument of MakeADFun(), so it is inert now, but it would match %s once %s dropped; it is dropped too)",
+                     supplied[[i]], paste0("`", target, "`", collapse = ", "),
+                     if (length(target) > 1L) "those are" else "that is")
+           }, character(1)), collapse = ""),
+           if (length(again)) paste0(vapply(again, function(i) {
+             first <- setdiff(which(resolved == resolved[[i]]), c(drop, again))[[1L]]
+             sprintf(" (`%s` names `%s`, which `%s` already names, and MakeADFun() cannot match one argument twice; `%s` is dropped and `%s` stays)",
+                     supplied[[i]], resolved[[i]], supplied[[first]], supplied[[i]], supplied[[first]])
+           }, character(1)), collapse = ""),
            if (layout) paste0(" (its stored bounds belong to the altered layout, so the ",
                               "example leaves them out and the default bounds apply; ",
                               "reapply custom bounds with opal_update())"),
@@ -171,10 +224,10 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
            ", e.g. ",
            "`y <- ", source, "; args <- y$makeadfun_args; ",
            "m <- y$configuration$model; ",
-           "bundled <- c(", paste(quote(names(.opal_bundled_model_aliases())), collapse = ", "),
-           "); ", rename,
-           paste0("args[[", quote(if (is.null(rename)) supplied[drop] else resolved[drop]),
-                  "]] <- NULL; ", collapse = ""),
+           "args <- args[-", if (length(remove) > 1L) paste0("c(", paste0(remove, "L", collapse = ", "), ")") else
+             paste0(remove, "L"), "]; ", rename,
+           "bundled <- c(", paste(quoted(names(.opal_bundled_model_aliases())), collapse = ", "),
+           "); ",
            "x <- opal_obj(y$data, ", if (unreliable) "parameters" else "y$parameters",
            ", y$map, random = y$random, ",
            if (!layout) "bounds = y$bounds, ", "control = y$control, ",
@@ -196,8 +249,7 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   if (inherits(saved, "opal_fit")) {
     # Legacy fits are checked before conversion, which would fail without the
     # advice (#328).
-    .opal_read_check_args(saved, "readRDS(file)")
-    return(opal_from_fit(saved, integrity))
+    return(.opal_from_fit(saved, integrity, read = TRUE))
   }
   if (!is.list(saved) || !identical(saved$format, "opal_obj") ||
       !identical(saved$version, 1L) ||
@@ -221,7 +273,11 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     # runtime is taken from the cache or rebuilt and checked by opal_rtmb():
     # opal_build() would skip an object checked earlier in this session, and
     # at a cache size of 0 the two would each build it (#270).
-    if (is.null(x$build)) x <- opal_build(x) else opal_rtmb(x)
+    if (is.null(x$build)) x <- opal_build(x) else {
+      .opal_warn_catch_observations(x$data)
+      .opal_warn_length_grid_workspace(x$data)
+      opal_rtmb(x)
+    }
   }
   x
 }

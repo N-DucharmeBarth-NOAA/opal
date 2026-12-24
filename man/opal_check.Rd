@@ -91,7 +91,11 @@ or fix it (map it to \code{NA}).
 Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example \code{log_cpue_q} for an index with
 \code{lambdas$cpue = 0}), and list those cases in \code{metrics$lambda_identifiability};
-this does not fail the check.
+this does not fail the check. A fit check also says (a message of class
+\code{opal_init_bias_adj_default}) when initial deviations are estimated and the
+data have no \code{init_bias_adj_a}, which then is 0: about right for a penalised
+fit, but random-effect and MCMC fits need 1, or
+1/m for a deviation that \code{m} ages share. The result is unchanged.
 
 The biology check also warns about negative observed catch (such as MFCL's
 \code{-1} code) in \code{metrics$biology$warnings}, with the cells in
@@ -113,6 +117,7 @@ assessment$validation$fit$metrics
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
 \code{\link[=opal_attach_mcmc]{opal_attach_mcmc()}},
+\code{\link[=opal_bias_adjust]{opal_bias_adjust()}},
 \code{\link[=opal_build]{opal_build()}},
 \code{\link[=opal_compare]{opal_compare()}},
 \code{\link[=opal_derived]{opal_derived()}},
