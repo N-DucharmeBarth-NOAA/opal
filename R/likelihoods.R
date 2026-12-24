@@ -232,7 +232,7 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
         if (lf_switch == 2) { # Dirichlet
           obs_i <- lf_obs_prop[(obs_offset + 1):(obs_offset + nbins)]
           alpha_i <- pred * n_i * exp(log_lf_tau[f])
-          lp[idx] <- -RTMBdist::ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
+          lp[idx] <- -.opal_ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
         }
         if (lf_switch == 3) { # Dirichlet-multinomial
           obs_i <- lf_obs_ints[(obs_offset + 1):(obs_offset + nbins)]
@@ -380,7 +380,7 @@ get_weight_like <- function(wf_obs_flat, wf_obs_ints, wf_obs_prop,
         if (wf_switch == 2) { # Dirichlet
           obs_i <- wf_obs_prop[(obs_offset + 1):(obs_offset + nbins)]
           alpha_i <- pred * n_i * exp(log_wf_tau[f])
-          lp[idx] <- -RTMBdist::ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
+          lp[idx] <- -.opal_ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
         }
         if (wf_switch == 3) { # Dirichlet-multinomial
           obs_i <- wf_obs_ints[(obs_offset + 1):(obs_offset + nbins)]

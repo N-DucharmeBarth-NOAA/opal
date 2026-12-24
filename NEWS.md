@@ -122,14 +122,15 @@ class `opal_setup_dm_integerization`.
 
 - `opal_osa()` gave wrong residuals for length and weight compositions in fits
   with random effects (#393). This was so in every version with `opal_osa()` (since
-  0.1.0), for the multinomial and the Dirichlet-multinomial. Most
+  0.1.0), for the multinomial, the Dirichlet and the Dirichlet-multinomial. Most
   of the wrong values looked normal, and only blank ones gave a warning. **If you
   have used composition residuals of a fit with random effects, run `opal_osa()`
   again.** Fits, estimates and standard errors are not affected. Index residuals
   and the residuals of fits without random effects do not change.
   - Counts were compared with a range that did not stop at the fish left in the
     sample, and with interpolated probabilities. They are now compared with every
-    whole number from 0 to the fish left.
+    whole number from 0 to the fish left. The Dirichlet had the same faults with
+    proportions.
   - Fractional multinomial counts are rounded to whole numbers for these
     residuals, with a message, as for fits without random effects. The fit still
     uses the unrounded counts.
