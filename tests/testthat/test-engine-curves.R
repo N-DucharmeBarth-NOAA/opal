@@ -257,3 +257,60 @@ test_that("a vector with one value and no basis is that value at every age", {
   expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]],
                .opal_engine_curves(six$parameters, six)$biology[[1]])
 })
+
+test_that("a curve that several rows of biology use is that of its own growth and key", {
+  # Growth changes in step 3 and its variability in step 4: rows (growth 1, CV 0.1),
+  # (growth 2, CV 0.1) and (growth 2, CV 0.3).
+  cfg <- engine_late("growth_variability", c(0.3, 0.3), from = 4L, cfg = engine_late(
+    "growth", c(40, 80, 0.3, 1, 5), cfg = engine_config(engine_biology(growth_cv = c(0.1, 0.1)))))
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(nrow(e$biology), 3L)
+  expect_identical(e$biology$growth[2], e$biology$growth[3])
+  expect_identical(e$biology$growth_variability[1], e$biology$growth_variability[2])
+  # M is 4 / (mean length at age). Maturity at length is 0 below 60 cm and 1 above.
+  forms <- .opal_forms
+  forms$natural_mortality$forms$by_length <- .opal_form_entry(
+    "natural_mortality", engine = function(x, par, options) 4 / options$length)
+  local_mocked_bindings(.opal_forms = forms)
+  e$versions$form[e$biology$natural_mortality[1]] <- "by_length"
+  v <- e$biology$maturity[1]
+  e$versions$form[v] <- "vector"
+  e$versions$basis[v] <- "length"
+  e$constants$by_hand <- rep(0:1, c(5, 4))
+  e$version_values <- rbind(e$version_values[e$version_values$version != v, ], data.frame(
+    version = v, index = 1:9, parameter = "by_hand", position = 1:9))
+  e$options$spawning_classes <- "all"
+  biology <- .opal_engine_curves(e$parameters, e)$biology
+  # Classes of 10 cm from 10 to 100 cm; L1 at age 1 and L2 = 80 at age 5, k 0.3.
+  gone <- (1 - exp(-0.3 * 0:5)) / (1 - exp(-0.3 * 4))
+  L1 <- c(20, 40, 40)
+  cv <- c(0.1, 0.1, 0.3)
+  for (b in 1:3) {
+    L <- L1[b] + (80 - L1[b]) * gone
+    key <- vapply(1:6, function(a) {
+      p <- diff(pnorm(seq(10, 100, by = 10), L[a], cv[b] * L[a]))
+      p / sum(p)
+    }, numeric(9))
+    label <- paste("row", b)
+    expect_equal(biology[[b]]$natural_mortality, 4 / L, tolerance = 1e-10, label = label)
+    expect_equal(biology[[b]]$weight, colSums(key * 1e-5 * seq(15, 95, by = 10)^3),
+                 tolerance = 1e-10, label = label)
+    expect_equal(biology[[b]]$spawning_potential, colSums(key[6:9, ]), tolerance = 1e-10,
+                 label = label)
+  }
+})
+
+test_that("a selectivity form without parameters gets an empty vector", {
+  forms <- .opal_forms
+  forms$selectivity_length$forms$none <- .opal_form_entry(
+    "selectivity", engine = function(x, par) {
+      rep(if (identical(par, numeric())) 1 else 0, length(x))
+    })
+  local_mocked_bindings(.opal_forms = forms)
+  e <- .opal_engine_inputs(engine_config())
+  v <- which(e$versions$quantity == "selectivity_length")
+  e$versions$form[v] <- "none"
+  e$version_values <- e$version_values[!e$version_values$version %in% v, ]
+  curves <- .opal_engine_curves(e$parameters, e)
+  expect_equal(curves$selectivity[[1]][[v[1]]], rep(1, 6), tolerance = 1e-10)
+})

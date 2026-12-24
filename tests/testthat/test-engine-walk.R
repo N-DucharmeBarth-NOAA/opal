@@ -325,10 +325,40 @@ test_that("the walk goes on from any state, a step at a time", {
       expect_equal(part$numbers, w$numbers[, , 2:3, drop = FALSE])
       expect_equal(part$compositions[[2]], w$compositions[[2]])
       expect_identical(is.na(part$harvest_rate), c(TRUE, FALSE, TRUE))
+      # Every record has its full length, NA where the steps walked so far do not reach.
+      for (name in c("spawning_output", "spawning_output_unfished")) {
+        expect_identical(part[[name]], c(w[[name]][1:3], NA), label = name)
+      }
+      for (name in c("cap", "removal_penalty", "recruits", "catch")) {
+        expect_identical(unname(part[[name]]), c(NA, unname(w[[name]][2]), NA), label = name)
+      }
+      expect_identical(names(part$cap), names(w$cap))
+      expect_true(all(is.na(part$compositions[[1]])) && all(is.na(part$compositions[[3]])))
     }
   }
   expect_identical(state$numbers, w$numbers_end)
   expect_identical(unlist(state$spawning_output), w$spawning_output)
+})
+
+test_that("a composition is NA where the walk did not reach it, and 0 without an event", {
+  # A snapshot in step 1, the same with a removal in step 2, and an accumulator without events.
+  events <- walk_events(2, list(list(list(kind = "snapshot", fraction = 0, ref = 1L)),
+                                list(remove_at())))
+  model <- walk_model(events, catches(events, 10, accumulator = 2L), n_accumulator = 3L)
+  initial <- .opal_initial_state(model$inputs$parameters, model$inputs, model$curves)
+  walk <- function(state, step) {
+    .opal_walk(state, events[events$step == step, ], model$inputs, model$curves,
+               initial$stock_recruit, rep(1, 2))
+  }
+  none <- matrix(NA_real_, 3, 1)
+  start <- walk(initial$state, 0)
+  expect_identical(start$compositions, list(none, none, matrix(0, 3, 1)))
+  first <- walk(start$state, 1)
+  # Selectivity 0, 1, 1 on 100, 50, 50.
+  expect_equal(first$compositions, list(matrix(c(0, 50, 50)), none, matrix(0, 3, 1)))
+  second <- walk(first$state, 2)
+  expect_identical(second$compositions[c(1, 3)], list(none, matrix(0, 3, 1)))
+  expect_equal(sum(second$compositions[[2]]), 10, tolerance = 1e-6)
 })
 
 test_that("catch that cannot be taken is reported by fleet and step (R53)", {
