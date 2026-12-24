@@ -628,8 +628,27 @@ test_that("reference_run() evaluates in opal 0.2.1 and passes errors on", {
   # inputs of one's own, live, with a random effect
   inputs <- reference_inputs("opaka")
   inputs$random <- "rdev_y"
-  expect_matches_reference(function() reference_record(reference_objective(inputs)),
-                           inputs = inputs)
+  # The objective and all reported values are equal in every bit. The gradient
+  # may differ in its last digits: since #356 the model evaluates the
+  # recruitment prior before the dynamics, so with random deviations the terms
+  # of the gradient are added in another order. Seen here on Intel Xeon 8573C
+  # only: 4.6e-13 in a gradient of up to 2.8e4 (1.7e-17). At other points
+  # other processors show it too.
+  tolerance <- c(gradient = 1e-15)
+  record <- reference_record(reference_objective(inputs))
+  expect_matches_reference(record, inputs = inputs, tolerance = tolerance)
+  # the tolerance is for the gradient alone, and still finds a small error
+  passes <- function(quantity, change) {
+    changed <- record
+    x <- changed$points$perturbed$values[[quantity]]
+    i <- which.max(abs(x))
+    changed$points$perturbed$values[[quantity]][i] <- change(x[i])
+    all(reference_compare(changed, record, tolerance = tolerance)$pass)
+  }
+  expect_true(passes("gradient", identity))
+  expect_false(passes("gradient", function(x) x * (1 + 1e-14)))
+  expect_false(passes("objective", function(x) x * (1 + 2^-52)))
+  expect_false(passes("spawning_biomass", function(x) x * (1 + 2^-52)))
 })
 
 test_that("a child with another opal is an error", {

@@ -37,6 +37,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Show the processor
+        # The last digits of a result can depend on it.
+        run: lscpu | grep 'Model name'
+
       - uses: ./.github/actions/setup-opal-env
 
       - name: Install opal 0.2.1 in its own library
