@@ -320,6 +320,12 @@ test_that("M08, M31: index units in weight or numbers; a series of one row has n
   expect_equal(r$in_weight[match(c("a1", "b1", "c1", "d1"), r$index)],
                c(TRUE, FALSE, TRUE, FALSE))
   expect_equal(r$creep_step, c(0, 0, 0, 0))
+  # One index record in the whole model.
+  cfg <- rv_index_config()
+  cfg$likelihood$use[cfg$likelihood$component == "index" & cfg$likelihood$target != "a1"] <- FALSE
+  r <- rv_build(cfg)$index_records
+  expect_equal(r$index, "a1")
+  expect_equal(r$creep_step, 0)
 })
 
 # Settings and units (M03-M05, M09-M11, M13) ----------------------------------------------------
