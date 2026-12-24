@@ -163,6 +163,13 @@ sel_length <- function(len, par, sel_type) {
 #' Only the full form is implemented (e and f both active). The simplified
 #' forms where e <= -999 or f <= -999 are not supported.
 #'
+#' The code closely follows size-selectivity pattern 24 of Stock Synthesis
+#' (Methot and Wetzel 2013): \code{SS_selex.tpl}, \code{case 24},
+#' \url{https://github.com/nmfs-ost/ss3-source-code} at commit \code{b2b0b03}
+#' (public domain, CC0 1.0). opal's parameters are scaled by the mean and SD of
+#' `x`, the initial and final selectivity are always used and the apical
+#' selectivity is 1.
+#'
 #' @param x Numeric vector of length-bin midpoints, or of ages for an
 #'   age-based fishery (`sel_basis_f = 2`); see [get_selectivity()]. The
 #'   values must be equally spaced, because `x[2] - x[1]` is used as the bin
@@ -184,6 +191,9 @@ sel_length <- function(len, par, sel_type) {
 #'     \item{`par[6]` (f)}{Final selectivity (real line, logit-space). Same transform as `e`.}
 #'   }
 #' @return Numeric vector of selectivity values in \[0, 1\].
+#' @references Methot, R.D. Jr. and Wetzel, C.R. 2013. Stock synthesis: A
+#'   biological and statistical framework for fish stock assessment and fishery
+#'   management. Fish. Res. 142: 86-99. \doi{10.1016/j.fishres.2012.10.012}
 #' @export
 #'
 sel_double_normal <- function(x, par) {

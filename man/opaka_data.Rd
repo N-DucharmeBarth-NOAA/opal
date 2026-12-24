@@ -12,7 +12,13 @@ model initialization.
 \source{
 Extracted from Stock Synthesis 3 (SS3 v3.30.19) model input files
 (\code{data_echo.ss_new}, \code{control.ss_new}). Historical data only
-(1949-2023), forecast period excluded.
+(1949-2023), forecast period excluded. The SS3 model is from the
+Opaka_simulation project of the NOAA Pacific Islands Fisheries Science
+Center (\url{https://github.com/noaa-pifsc/Opaka_simulation}; report by M.
+Oshima, M. Nadon, J. Syslo, H. Ma and F. Carvalho). It is a single-species
+model developed for research and to support the assessment of the main
+Hawaiian Islands Deep 7 bottomfish complex (Syslo et al. 2024); it has not
+been used for management.
 }
 \usage{
 opaka_data
@@ -167,6 +173,12 @@ parameter list.
   cat("Length bins:", opaka_data$n_len, "\n")
 }
 
+}
+\references{
+Syslo, J., Oshima, M., Ma, H., Ducharme-Barth, N., Nadon, M. and
+Carvalho, F. 2024. Benchmark stock assessment for the main Hawaiian Islands
+Deep 7 bottomfish complex in 2024 with catch projections through 2029. NOAA
+Tech. Memo. NMFS-PIFSC-157. \doi{10.25923/5ssg-8d54}
 }
 \seealso{
 \code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}} for the model inputs made from these

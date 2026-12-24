@@ -65,6 +65,16 @@ get_unfished_init <- function(B0, h, M_a, spawning_potential_a) {
 #'   \item{lp_penalty}{Penalty for constrained initial survival or recruitment.}
 #' }
 #' @importFrom RTMB ADoverload
+#' @details Steepness is that of Mace and Doonan (1988): recruitment at 20% of
+#'   unfished spawning biomass as a fraction of \eqn{R_0}, on the curve of
+#'   Beverton and Holt (1957).
+#' @references Beverton, R.J.H. and Holt, S.J. 1957. On the dynamics of exploited
+#'   fish populations. Fishery Investigations Series II, 19. Reprinted 1993,
+#'   \doi{10.1007/978-94-011-2106-4}
+#'
+#'   Mace, P.M. and Doonan, I.J. 1988. A generalised bioeconomic simulation model
+#'   for fish population dynamics. New Zealand Fisheries Assessment Research
+#'   Document 88/4.
 #' @export
 #'
 get_initial_numbers <- function(B0, h, M_a, spawning_potential_a,

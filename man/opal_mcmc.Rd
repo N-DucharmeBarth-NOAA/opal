@@ -59,6 +59,14 @@ summary(assessment)
 opal_save(assessment, "assessment-sampled.rds")
 }
 }
+\references{
+Sampling uses the SparseNUTS package by Cole Monnahan
+(\url{https://github.com/noaa-afsc/SparseNUTS}).
+
+Monnahan, C.C., Kristensen, K., Thorson, J.T. and Carpenter, B. 2026.
+Leveraging sparsity to improve No-U-Turn sampling efficiency for
+hierarchical Bayesian models. arXiv:2603.02437.
+}
 \seealso{
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},

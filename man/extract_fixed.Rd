@@ -15,3 +15,10 @@ A vector of fixed-effect estimates
 \description{
 \code{extract_fixed} extracts the best previous value of fixed effects, in a way that works for both mixed and fixed effect models
 }
+\details{
+Copied, with its title and arguments, from \code{extract_fixed()} of
+the TMBhelper package by James Thorson
+(\url{https://github.com/kaskr/TMB_contrib_R}, file
+\code{TMBhelper/R/extract_fixed.R}, version 1.4.0, commit \code{d275e52};
+GPL-3). Only the layout differs.
+}

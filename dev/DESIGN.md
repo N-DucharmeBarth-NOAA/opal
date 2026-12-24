@@ -193,6 +193,9 @@ billfish assessments and NPO albacore need.
 
 ## 4. Where opal is today
 
+The first version of opal was ported by Darcy Webber from his package sbt
+(quantifish/sbt).
+
 As of 0.2.3, opal's engine models one population vector over age, on a
 year-by-season layout. Catch is removed at the start of each season through
 harvest rates solved from the observed catch. Biology is evaluated at one time

@@ -45,7 +45,9 @@ get_recruitment_prior <- function(rdev, sigma_r, fixed = NULL) {
 
 #' Calculate recruitment
 #'
-#' Computes recruitment based on Beverton-Holt with depensation and log-normal deviations.
+#' Computes recruitment from the Beverton-Holt curve (Beverton and Holt 1957),
+#' with log-normal deviations and the bias correction
+#' \code{-bias_adj * sigma_r^2 / 2}.
 #'
 #' @param sbio Spawning biomass.
 #' @param rdev Recruitment deviations.
@@ -55,6 +57,14 @@ get_recruitment_prior <- function(rdev, sigma_r, fixed = NULL) {
 #' @param bias_adj Bias adjustment scalar (typically year-specific) applied to
 #'   the lognormal correction term.
 #' @return Recruitment value (numeric).
+#' @references
+#'   Beverton, R.J.H. and Holt, S.J. 1957. On the dynamics of exploited fish
+#'   populations. Fishery Investigations Series II, 19. Reprinted 1993,
+#'   \doi{10.1007/978-94-011-2106-4}
+#'
+#'   Mace, P.M. and Doonan, I.J. 1988. A generalised bioeconomic simulation model
+#'   for fish population dynamics (the steepness form of the curve). New Zealand
+#'   Fisheries Assessment Research Document 88/4.
 #' @export
 #' 
 get_recruitment <- function(sbio, rdev, B0, alpha, beta, sigma_r = 0.6, bias_adj = 1.0) {
@@ -74,6 +84,11 @@ get_recruitment <- function(sbio, rdev, B0, alpha, beta, sigma_r = 0.6, bias_adj
 #' @param max_bias_adj Numeric scalar for the maximum bias adjustment fraction.
 #' @return A numeric vector of length \code{length(years)} containing the bias
 #'   adjustment scalars.
+#' @details The four-point ramp is that of Stock Synthesis, after Methot and
+#'   Taylor (2011).
+#' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
+#'   variability of estimated recruitments in fishery assessment models. Can.
+#'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}
 #' @export
 get_bias_adj_vector <- function(years, do_rec_bias_ramp, bias_years, max_bias_adj) {
   if (is.numeric(do_rec_bias_ramp) && length(do_rec_bias_ramp) == 1L &&

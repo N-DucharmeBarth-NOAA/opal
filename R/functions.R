@@ -1,8 +1,12 @@
 #' Helper to make closure
 #' 
-#' @param f a \code{vector} of midpoints.
-#' @param d natural mortality at the reference size.
-#' @return a \code{vector}.
+#' @param f a function of the parameters and the data.
+#' @param d the data passed to \code{f}.
+#' @return a function of the parameters alone.
+#' @details Copied from the RTMB introduction vignette
+#'   (\url{https://github.com/kaskr/RTMB}, file
+#'   \code{RTMB/vignettes/RTMB-introduction.rmd}, RTMB 3.0, commit
+#'   \code{6acaffe}; GPL (>= 2)).
 #' @export
 #' 
 cmb <- function(f, d) function(p) f(p, d)
@@ -17,6 +21,11 @@ cmb <- function(f, d) function(p) f(p, d)
 #' @param obj The compiled object
 #' @param h optional argument containing pre-computed Hessian matrix
 #' @return A tagged list of the hessian and the message
+#' @details Adapted from \code{check_estimability()} of the TMBhelper package
+#'   by James Thorson (\url{https://github.com/kaskr/TMB_contrib_R}, file
+#'   \code{TMBhelper/R/check_estimability.R}, version 1.4.0, commit
+#'   \code{d275e52}; GPL-3). opal checks the absolute gradient and reports its
+#'   maximum, and switches \code{tracemgc} off while it runs.
 #' @importFrom stats optimHess
 #' @export
 #' 
@@ -62,6 +71,11 @@ check_estimability <- function(obj, h) {
 #' 
 #' @param obj The compiled object
 #' @return A vector of fixed-effect estimates
+#' @details Copied, with its title and arguments, from \code{extract_fixed()} of
+#'   the TMBhelper package by James Thorson
+#'   (\url{https://github.com/kaskr/TMB_contrib_R}, file
+#'   \code{TMBhelper/R/extract_fixed.R}, version 1.4.0, commit \code{d275e52};
+#'   GPL-3). Only the layout differs.
 #' 
 extract_fixed <- function(obj) {
   if (length(obj$env$random) == 0) {

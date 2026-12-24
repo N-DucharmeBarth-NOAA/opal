@@ -25,3 +25,12 @@ adjustment scalars.
 \description{
 Calculate Recruitment Bias Adjustment Ramp
 }
+\details{
+The four-point ramp is that of Stock Synthesis, after Methot and
+Taylor (2011).
+}
+\references{
+Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
+variability of estimated recruitments in fishery assessment models. Can.
+J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}
+}

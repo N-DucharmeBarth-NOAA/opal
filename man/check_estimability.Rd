@@ -20,3 +20,10 @@ with respect to fixed effects, to see if any linear combinations are not estimab
 uniquely estimated conditional upon model structure and available data, e.g., resulting
 in a likelihood ridge and singular, non-invertable Hessian matrix)
 }
+\details{
+Adapted from \code{check_estimability()} of the TMBhelper package
+by James Thorson (\url{https://github.com/kaskr/TMB_contrib_R}, file
+\code{TMBhelper/R/check_estimability.R}, version 1.4.0, commit
+\code{d275e52}; GPL-3). opal checks the absolute gradient and reports its
+maximum, and switches \code{tracemgc} off while it runs.
+}

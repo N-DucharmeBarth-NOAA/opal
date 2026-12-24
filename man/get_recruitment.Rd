@@ -24,5 +24,16 @@ the lognormal correction term.}
 Recruitment value (numeric).
 }
 \description{
-Computes recruitment based on Beverton-Holt with depensation and log-normal deviations.
+Computes recruitment from the Beverton-Holt curve (Beverton and Holt 1957),
+with log-normal deviations and the bias correction
+\code{-bias_adj * sigma_r^2 / 2}.
+}
+\references{
+Beverton, R.J.H. and Holt, S.J. 1957. On the dynamics of exploited fish
+populations. Fishery Investigations Series II, 19. Reprinted 1993,
+\doi{10.1007/978-94-011-2106-4}
+
+Mace, P.M. and Doonan, I.J. 1988. A generalised bioeconomic simulation model
+for fish population dynamics (the steepness form of the curve). New Zealand
+Fisheries Assessment Research Document 88/4.
 }
