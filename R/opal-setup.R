@@ -1279,24 +1279,27 @@ print.opal_setup <- function(x, ...) {
 # mortality there, after a vector at length is averaged over the lengths of the
 # class, is positive.
 .opal_setup_check_terminal_mortality <- function(engine, issue) {
-  version <- engine$biology$natural_mortality[1]
-  r <- engine$version_values[engine$version_values$version == version, , drop = FALSE]
-  m <- engine$constants$M[r$position]
   n_age <- engine$options$n_age
-  terminal <- if (identical(engine$versions$basis[version], "length")) {
-    # The mean of M over the class's length distribution (the age-length key).
-    g <- .opal_engine_growth_at_start(engine)
+  # M at age of one biology; at length it is the mean over the length distribution of the
+  # age class (the age-length key), so it depends on growth too.
+  terminal <- function(row) {
+    version <- engine$biology$natural_mortality[row]
+    r <- engine$version_values[engine$version_values$version == version, , drop = FALSE]
+    m <- c(engine$parameters, engine$constants)$M[r$position]
+    if (!identical(engine$versions$basis[version], "length")) return(m[n_age])
+    g <- .opal_engine_growth_at_start(engine, row)
     bins <- engine$length_bins
-    pla <- get_pla(bins$lower, bins$upper, g$mean, g$sd)
-    c(t(pla) %*% m)[n_age]
-  } else {
-    m[n_age]
+    c(t(get_pla(bins$lower, bins$upper, g$mean, g$sd)) %*% m)[n_age]
   }
-  if (!is.na(terminal) && !(is.finite(terminal) && terminal > 0)) {
-    issue("setup_parameter_value", sprintf(
+  text <- character()
+  for (row in seq_len(nrow(engine$biology))) {
+    m <- terminal(row)
+    if (is.na(m) || (is.finite(m) && m > 0)) next
+    text <- c(text, sprintf(
       "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",
-      format(terminal)))
+      format(m)))
   }
+  for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
 
 # Elements sharing a level (0.2.0 map levels) agree in what makes them one

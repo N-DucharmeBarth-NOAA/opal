@@ -687,6 +687,26 @@ test_that("vectors at length with as many bins as ages wait for the new engine",
   expect_identical(e$phase, "diagnostics")
 })
 
+test_that("mortality at the terminal age is checked for every biology", {
+  problems <- function(e) {
+    out <- character()
+    .opal_setup_check_terminal_mortality(e, function(id, text) out <<- c(out, text))
+    out
+  }
+  two <- engine_quiet(vary(partition(engine_config(), areas = c("a", "b")), "natural_mortality",
+                           by = by_partitions("b")))
+  expect_length(problems(.opal_engine_inputs(two)), 0L)
+  # Only the mortality of the second biology is 0 at the oldest age.
+  two$parameters$init[two$parameters$version %in% "base_b" & two$parameters$index == 6L] <- 0
+  e <- .opal_engine_inputs(two)
+  text <- "Natural mortality at the terminal age is 0; the plus group needs M > 0 there"
+  expect_match(problems(e), text)
+  # Estimated, it is a parameter and no longer a constant.
+  e$parameters$M <- e$constants$M
+  e$constants$M <- NULL
+  expect_match(problems(e), text)
+})
+
 test_that("setup names growth that the curves cannot take", {
   approximation <- function(cfg) engine_quiet(setting(cfg, "growth_plus_group", "ss3_approximation"))
   richards <- engine_config(engine_biology(

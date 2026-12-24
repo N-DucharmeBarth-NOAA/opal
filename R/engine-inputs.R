@@ -405,10 +405,10 @@
   .opal_whole_steps(index + first_age - 1)
 }
 
-# Mean length and SD at age of the first biology version, for opal_setup()'s checks, by
-# the functions the engine uses.
-.opal_engine_growth_at_start <- function(inputs) {
-  b <- inputs$biology[1L, ]
+# Mean length and SD at age of one row of `biology`, for opal_setup()'s checks, by the
+# functions the engine uses. Replaced by #299, whose curves the checks then read.
+.opal_engine_growth_at_start <- function(inputs, row = 1L) {
+  b <- inputs$biology[row, ]
   values <- function(version) {
     r <- inputs$version_values[inputs$version_values$version == version, , drop = FALSE]
     all <- c(inputs$parameters, inputs$constants)
