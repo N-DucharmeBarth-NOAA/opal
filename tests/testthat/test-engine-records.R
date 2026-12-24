@@ -1311,15 +1311,16 @@ test_that("weight samples: unused ones need no bins, and used ones need length_w
   expect_s3_class(setup_error(cfg), "opal_setup_no_version")
 })
 
-test_that("the order of the samples in time changes no scheme (B4, S1)", {
-  a <- c(10, 20, 100)
-  b <- c(10, 20 + 4e-7, 100)
+test_that("the order of the samples in time changes no scheme (B4)", {
+  # Further apart than the tolerance, though equal to 10 digits.
+  a <- c(10, 90, 100)
+  b <- c(10, 90 + 4e-9, 100)
   edges <- function(first, second) {
     samples <- rbind(hand_samples(list(c(1, 1)), fleet = "a", type = "length", year = 2001,
                                   edges = first),
                      hand_samples(list(c(1, 1)), fleet = "a", type = "length", year = 2002,
                                   edges = second))
-    e <- .opal_engine_inputs(engine_set(hand_config(samples), "length_edge_tol", 1e-8))
+    e <- .opal_engine_inputs(engine_set(hand_config(samples), "length_edge_tol", 1e-9))
     lapply(e$composition_records$scheme, function(k) e$schemes[[k]])
   }
   expect_identical(edges(a, b), rev(edges(b, a)))
