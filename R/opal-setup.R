@@ -1740,7 +1740,8 @@ print.opal_setup <- function(x, ...) {
 # heavily (#246's experiment: WCPO bigeye). One message per setup.
 .opal_setup_composition_n_limit <- 1000
 
-.opal_setup_message_composition_n <- function(cfg, samples) {
+.opal_setup_message_composition_n <- function(cfg,
+                                              samples = .opal_setup_composition_steps(cfg)) {
   if (!nrow(cfg$data$compositions)) return(invisible(NULL))
   lik <- cfg$likelihood
   items <- character()
