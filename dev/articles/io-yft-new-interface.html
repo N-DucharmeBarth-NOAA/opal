@@ -350,6 +350,7 @@
 <span><span class="co">#&gt; 6 diagnostics message          setup_defaults</span></span></code></pre></div>
 </div>
 <p>The engine warning is about the same bins: SS3’s 195-198 cm bin is 3 cm wide, narrower than the 5 cm grid, and the rebinning handles it. The first message is the one to read for these data. The fishery compositions use SS3’s data bins, whose upper edge 198 cm is the one edge that does not fall on the 5 cm grid (it ends the bin 195-198 and starts the plus bin 198-205, in the 1114 fishery samples), so <code><a href="../reference/opal_setup.html">opal_setup()</a></code> rebins those samples by fractional overlap and says so. Setting <code>composition_require_aligned = TRUE</code> would make it an error instead. The developer article measures what the rebinning does to the fit.</p>
+<p>The <code>composition_no_catch</code> warning is about the data, not the settings: 69 samples of <code>fishing_bb_1</code>, <code>fishing_ps_2</code> and <code>fishing_ps_4</code> are in quarters where their fleet has no catch, so the model has nothing to compare them with but a flat composition. In an assessment this is a question for whoever prepared the data; here the samples stay in, as in opal 0.2.0’s fit.</p>
 </section><section class="level2"><h3 id="fit">Fit<a class="anchor" aria-label="anchor" href="#fit"></a>
 </h3>
 <p>The fit is one call from the default starting values:</p>
@@ -365,30 +366,62 @@
 <span><span class="co">#&gt; Objective: 12396.87 </span></span>
 <span><span class="co">#&gt; Fit check: passed  | MCMC check: not run</span></span></code></pre></div>
 </div>
+<p>The fits to the data come first:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_cpue.html">plot_cpue</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div>
-<figure><p><img src="io-yft-new-interface_files/figure-html/fit1-plots-1.png" width="768"></p>
-</figure>
-</div>
-</div>
-<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span></code></pre></div>
-<div class="cell-output-display">
-<div>
-<figure><p><img src="io-yft-new-interface_files/figure-html/fit1-plots-2.png" width="768"></p>
+<figure><p><img src="io-yft-new-interface_files/figure-html/fit1-cpue-1.png" width="768"></p>
 </figure>
 </div>
 </div>
 </div>
 <p>A model built from the configuration plots in calendar time (the simulated data start in 1952 by convention) with the fishery and index names. The CPUE plot has one panel for each index and quarter, named in its strip, with the predicted line drawn within the quarter.</p>
+<p><code><a href="../reference/plot_composition.html">plot_composition()</a></code> takes fleets by name and draws one panel for each of their samples. <code>fishing_other_4</code> has few enough to read them all:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_composition.html">plot_composition</a></span><span class="op">(</span><span class="va">fit1</span>, fishery <span class="op">=</span> <span class="st">"fishing_other_4"</span><span class="op">)</span></span></code></pre></div>
+<div class="cell-output-display">
+<div>
+<figure><p><img src="io-yft-new-interface_files/figure-html/fit1-composition-1.png" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The samples are small (a median of five fish), so single panels say little; a misfit would show as the same departure in one sample after another. The points are what the likelihood sees: the Dirichlet-multinomial rounds the counts to whole fish, and for this fishery the rounding drops a good part of many samples (the <code>setup_dm_integerization</code> message above).</p>
+<p><code><a href="../reference/opal_estimates.html">opal_estimates()</a></code> returns every estimate under the keys of the configuration tables, in the tables’ units, with its standard error, whether it sits at a bound and who wrote its row. The index, the fishery just plotted and the biomass scale:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">est1</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_estimates.html">opal_estimates</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">est1</span>, <span class="va">label</span> <span class="op">==</span> <span class="st">"B0"</span> <span class="op">|</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^(llcpue|fishing_other_4):"</span>, <span class="va">label</span><span class="op">)</span>,</span>
+<span>       <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"label"</span>, <span class="st">"unit"</span>, <span class="st">"estimate"</span>, <span class="st">"se"</span>, <span class="st">"at_bound"</span>, <span class="st">"origin"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                                 label unit     estimate           se at_bound  origin</span></span>
+<span><span class="co">#&gt; 1                                  B0    t 2.459750e+06 1.417337e+05    FALSE    data</span></span>
+<span><span class="co">#&gt; 2                 llcpue:catchability &lt;NA&gt; 4.298319e+04 2.763536e+02    FALSE    data</span></span>
+<span><span class="co">#&gt; 11  fishing_other_4:length_comp_theta &lt;NA&gt; 1.441916e+01 6.142710e+00    FALSE default</span></span>
+<span><span class="co">#&gt; 18           llcpue:length_comp_theta &lt;NA&gt; 2.274543e+01 2.487157e+00    FALSE default</span></span>
+<span><span class="co">#&gt; 283               fishing_other_4:l50   cm 4.791497e+01 2.760714e+00    FALSE    data</span></span>
+<span><span class="co">#&gt; 291                        llcpue:l50   cm 1.040391e+02 8.060390e+00    FALSE    data</span></span>
+<span><span class="co">#&gt; 300     fishing_other_4:l95_minus_l50   cm 3.653877e+00 3.533994e+00    FALSE    data</span></span>
+<span><span class="co">#&gt; 308              llcpue:l95_minus_l50   cm 6.125674e+01 5.553207e+00    FALSE    data</span></span></code></pre></div>
+</div>
+<p><code>catchability</code> here is the centred q that the engine estimates, relative to the index’s mean prediction, so it is on the scale of the index itself; <code><a href="../reference/opal_catchability.html">opal_catchability()</a></code> gives q in index units per unit of vulnerable biomass or numbers. With the fit seen, the stock:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">fit1</span><span class="op">)</span></span></code></pre></div>
+<div class="cell-output-display">
+<div>
+<figure><p><img src="io-yft-new-interface_files/figure-html/fit1-biomass-1.png" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
 </section><section class="level2"><h3 id="composition-weighting">Composition weighting<a class="anchor" aria-label="anchor" href="#composition-weighting"></a>
 </h3>
 <p>The default composition likelihood is the Dirichlet-multinomial in its saturating parameterisation (SS3’s <code>CompError 2</code>, Thorson et al. 2017): its concentration is <code>theta</code> times the predicted proportions, whatever the sample size. Each fleet has a dispersion parameter <code>theta</code> (<code>length_comp_theta</code>); a sample of input size <code>n</code> counts as an effective <code>n (1 + theta) / (n + theta)</code>, which cannot exceed <code>1 + theta</code> however large <code>n</code> is. A fleet whose compositions are more variable than a multinomial of size <code>n</code> allows (because samples are not independent draws of fish) is down-weighted by what the data say, instead of by a number set by hand. <code><a href="../reference/opal_data_weights.html">opal_data_weights()</a></code> shows the result for every data set after a fit: the share of the objective, the input and effective sample sizes, and <code>theta</code>.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/opal_data_weights.html">opal_data_weights</a></span><span class="op">(</span><span class="va">fit1</span>, <span class="va">cfg1</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Data weights (objective 12396.871):</span></span>
 <span><span class="co">#&gt;  component           target          n_obs nll     share distribution          input_n effective_n</span></span>
@@ -438,7 +471,7 @@
 </div>
 <p>The effective sample sizes are below the nominal ones for most fleets (the <code>input_n</code> and <code>effective_n</code> columns). The multinomial, 0.2.0’s choice and the legacy preset’s, takes <code>n</code> at face value, and <code><a href="https://rdrr.io/r/stats/weights.html" class="external-link">weights()</a></code> switches to it in one line, which writes the <code>distribution</code> column of every length-composition row (<code>origin</code> becomes <code>"user"</code>) and removes the <code>theta</code> rows the Dirichlet-multinomial needs. Editing the table by hand the same way gives an <code><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical()</a></code> configuration: a verb is a shortcut for the edit, never a different model.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cfg1_mn</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/weights.html" class="external-link">weights</a></span><span class="op">(</span><span class="va">cfg1</span>, <span class="st">"length_composition"</span>, distribution <span class="op">=</span> <span class="st">"multinomial"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">cfg1_mn</span><span class="op">$</span><span class="va">likelihood</span>, <span class="va">component</span> <span class="op">==</span> <span class="st">"length_composition"</span>,</span>
 <span>       select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">target</span>, <span class="va">distribution</span>, <span class="va">origin</span><span class="op">)</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="op">]</span></span>
@@ -461,7 +494,7 @@
 </div>
 <p>The two weightings give different pictures of the stock. The multinomial fit (stored in the cache, made like the first, from the default starting values) ends at a different depletion (spawning biomass over <code>B0</code> at the start of the last quarter):</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  composition_likelihood <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Dirichlet-multinomial (default)"</span>, <span class="st">"multinomial"</span><span class="op">)</span>,</span>
 <span>  terminal_depletion <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">cache</span><span class="op">$</span><span class="va">part1</span><span class="op">$</span><span class="va">dirichlet_multinomial</span><span class="op">$</span><span class="va">terminal_depletion</span>,</span>
@@ -478,7 +511,7 @@
 </h3>
 <p>SS3’s biology is stored in <code>io_yft_data</code> as vectors at the 28 quarterly age classes. <code><a href="../reference/biology.html">biology()</a></code> takes them in place of the round numbers (natural mortality is per year, SS3’s per-quarter value times four):</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="va">io_yft_data</span>                      <span class="co"># SS3's biology at the 28 quarterly age classes</span></span>
 <span><span class="va">bio_ss3</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/biology.html">biology</a></span><span class="op">(</span></span>
 <span>  natural_mortality <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">M</span> <span class="op">*</span> <span class="fl">4</span>,        <span class="co"># SS3's value per quarter; biology() takes it per year</span></span>
@@ -495,7 +528,7 @@
 </h3>
 <p>The first model let the data weight each fleet’s length compositions (Dirichlet-multinomial, <code>theta</code> estimated). The SS3 model instead used the multinomial with a variance adjustment per fleet (SS3’s <code>mult_by_lencomp_N</code>), and no size compositions for the longline index. <code><a href="https://rdrr.io/r/stats/weights.html" class="external-link">weights()</a></code> writes both; its variance adjustment takes one value per fleet, named by fleet:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fisheries</span> <span class="op">&lt;-</span> <span class="va">obs</span><span class="op">$</span><span class="va">fleets</span><span class="op">$</span><span class="va">fleet</span><span class="op">[</span><span class="va">obs</span><span class="op">$</span><span class="va">fleets</span><span class="op">$</span><span class="va">type</span> <span class="op">==</span> <span class="st">"fishery"</span><span class="op">]</span></span>
 <span><span class="va">var_adjust</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/setNames.html" class="external-link">setNames</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">lf_var_adjust</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">16</span><span class="op">]</span>, <span class="va">fisheries</span><span class="op">)</span>   <span class="co"># SS3's variance adjustment per fleet</span></span>
 <span><span class="co"># multinomial for every fleet (default: Dirichlet-multinomial); this also drops the theta rows</span></span>
@@ -516,7 +549,7 @@
 </h3>
 <p>The 0.2.0 model split the longline index into four quarterly series, each with its own catchability, so that a seasonal pattern in what the index sees does not bias the biomass scale (the default is one catchability). <code><a href="../reference/vary.html">vary()</a></code> with <code><a href="../reference/vary-patterns.html">by_seasons()</a></code> writes one catchability version for each quarter of the year, and the <code>version_map</code> row of each step:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cfg_r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/vary.html">vary</a></span><span class="op">(</span><span class="va">cfg_r</span>, <span class="st">"catchability"</span>, <span class="st">"llcpue"</span>, by <span class="op">=</span> <span class="fu"><a href="../reference/vary-patterns.html">by_seasons</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">cfg_r</span><span class="op">$</span><span class="va">versions</span>, <span class="va">quantity</span> <span class="op">==</span> <span class="st">"catchability"</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"quantity"</span>, <span class="st">"version"</span>, <span class="st">"form"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;        quantity   version      form</span></span>
@@ -529,7 +562,7 @@
 </h3>
 <p>The default is a logistic (asymptotic) selectivity for every fleet, started from its length compositions. SS3 used dome-shaped (double normal) curves for most fisheries. <code><a href="../reference/form.html">form()</a></code> takes a vector of fleets; three longline fisheries and one purse seine fishery, which catch mostly large fish and whose catch shows no decline at the largest lengths, keep the logistic default. The parameters are named slots in the units of the fishery (centimetres, a proportion, a shape): the double normal’s <code>peak</code> (cm), <code>plateau_fraction</code>, <code>ascending_width</code> and <code>descending_width</code> (cm; a half-width of the descending limb, measured from the end of the plateau) and the end levels <code>start</code> and <code>end</code> (rows 1 to 6 of the table, in that order), so a slot is chosen by name with <code>slot =</code>. The length data of <code>fishing_other_4</code> do not inform its descending width, so that slot is fixed at its starting value (the default would estimate it):</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">asymptotic</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fishing_ll_1"</span>, <span class="st">"fishing_ll_2"</span>, <span class="st">"fishing_ll_4"</span>, <span class="st">"fishing_ps_4"</span><span class="op">)</span></span>
 <span><span class="va">cfg_r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/form.html">form</a></span><span class="op">(</span><span class="va">cfg_r</span>, <span class="st">"selectivity_length"</span>, <span class="fu"><a href="https://rdrr.io/r/base/sets.html" class="external-link">setdiff</a></span><span class="op">(</span><span class="va">fisheries</span>, <span class="va">asymptotic</span><span class="op">)</span>,</span>
 <span>              form <span class="op">=</span> <span class="st">"double_normal"</span><span class="op">)</span></span>
@@ -554,7 +587,7 @@
 <p>The values are in centimetres, so a prior is too: the default prior on a location such as <code>peak</code> is normal with a standard deviation of twice the standard deviation of the length grid (114 cm here), centred on the starting value, which is nearly flat. It keeps opal 0.2.0’s objective; choose a narrower one with <code>priors(slot = "peak", ...)</code> if the compositions are not enough, until the default priors are revisited.</p>
 <p>The three troll fisheries have one selectivity in SS3 (its pattern 15, a mirror). <code><a href="../reference/vary-patterns.html">by_mirror()</a></code> points the second and third at the first and removes their own parameters, so the shared curve is estimated once:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cfg_r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/vary.html">vary</a></span><span class="op">(</span><span class="va">cfg_r</span>, <span class="st">"selectivity_length"</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fishing_trol_2"</span>, <span class="st">"fishing_trol_4"</span><span class="op">)</span>,</span>
 <span>              by <span class="op">=</span> <span class="fu"><a href="../reference/vary-patterns.html">by_mirror</a></span><span class="op">(</span><span class="st">"fishing_trol_1"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">cfg_r</span><span class="op">$</span><span class="va">version_map</span>, <span class="va">quantity</span> <span class="op">==</span> <span class="st">"selectivity_length"</span> <span class="op">&amp;</span></span>
@@ -570,7 +603,7 @@
 </h3>
 <p>SS3’s growth model 3 gives the age classes 2-10 a multiplier on K, and approximates the plus group. No verb or <code><a href="../reference/biology.html">biology()</a></code> argument writes the multipliers yet, so this step is a direct edit of the <code>parameters</code> table: the rows are copies of the <code>growth_k</code> row with the multiplier as <code>init</code>, fixed (the default has no multipliers, i.e. von Bertalanffy). The plus-group approximation is a setting:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">k_mult</span> <span class="op">&lt;-</span> <span class="va">cfg_r</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="va">cfg_r</span><span class="op">$</span><span class="va">parameters</span><span class="op">$</span><span class="va">parameter</span> <span class="op">==</span> <span class="st">"growth_k"</span>, <span class="op">]</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">9</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="va">k_mult</span><span class="op">$</span><span class="va">parameter</span> <span class="op">&lt;-</span> <span class="st">"growth_k_multiplier"</span></span>
 <span><span class="va">k_mult</span><span class="op">$</span><span class="va">index</span> <span class="op">&lt;-</span> <span class="fl">2</span><span class="op">:</span><span class="fl">10</span>                                    <span class="co"># age classes with a multiplier</span></span>
@@ -591,7 +624,7 @@
 </h3>
 <p>SS3 ramps its bias adjustment of the recruitment deviations up over the years with informative data and back down at the end. <code><a href="../reference/get_bias_adj_vector.html">get_bias_adj_vector()</a></code> makes the ramp from its four break points (in model steps) and its maximum; the default, all ones, is the full adjustment (0 is none). The vector goes into the <code>recruitment_bias_adjustment</code> rows:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ramp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_bias_adj_vector.html">get_bias_adj_vector</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">256</span>, do_rec_bias_ramp <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>                            bias_years <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">29.7273</span>, <span class="fl">156.6903</span>, <span class="fl">246.8297</span>, <span class="fl">253.2922</span><span class="op">)</span>,</span>
 <span>                            max_bias_adj <span class="op">=</span> <span class="fl">0.7107</span><span class="op">)</span></span>
@@ -600,12 +633,12 @@
 </section><section class="level2"><h3 id="setup-fit-and-comparison-with-c2">Setup, fit and comparison with C2<a class="anchor" aria-label="anchor" href="#setup-fit-and-comparison-with-c2"></a>
 </h3>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">setup_r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg_r</span><span class="op">)</span></span></code></pre></div>
 </div>
 <p>The refined model fits from the default starting values in one call, <code>opal_fit(opal_obj(setup_r), newton_steps = 5L)</code>, which passes <code><a href="../reference/opal_check.html">opal_check()</a></code> (about 3 minutes, so stored; <code><a href="../reference/opal_attach_fit.html">opal_attach_fit()</a></code> attaches the result and runs the checks):</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb25"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_attach_fit.html">opal_attach_fit</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">setup_r</span><span class="op">)</span>, <span class="va">cache</span><span class="op">$</span><span class="va">refined</span><span class="op">$</span><span class="va">opt</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/opal_check.html">opal_check</a></span><span class="op">(</span><span class="va">fit_r</span><span class="op">)</span></span>
 <span><span class="co">#&gt; &lt;opal_obj&gt; fitted</span></span>
@@ -615,7 +648,7 @@
 </div>
 <p>C2 is rebuilt here from its stored parameters and the 0.2.0 data, <code>io_yft_data</code>, as a configuration of the same calendar (<code><a href="../reference/opal_from_legacy.html">opal_from_legacy()</a></code>), with no fit: its <code>B0</code> is the one in the table below. One call overlays the three models, and the fits to the data come first. Each model is a coloured line named in the legend; the <code>colours</code> vector gives it one colour in every plot, even when a plot shows only some of the models. The CPUE of the three models, on the observations of the first (grey):</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb26"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cfg_c2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_from_legacy.html">opal_from_legacy</a></span><span class="op">(</span><span class="va">io_yft_data</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>first_year <span class="op">=</span> <span class="fl">1952</span>, dt <span class="op">=</span> <span class="fl">0.25</span><span class="op">)</span>,</span>
 <span>                           <span class="va">cache</span><span class="op">$</span><span class="va">c2</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">io_yft_map</span><span class="op">)</span></span>
 <span><span class="va">c2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg_c2</span><span class="op">)</span><span class="op">)</span></span>
@@ -630,9 +663,36 @@
 </div>
 </div>
 </div>
-<p>The spawning biomass of the three models:</p>
+<p>The compositions of the same fishery in the refined model. Its selectivity is a double normal, and its multinomial likelihood takes the counts as they are, so the points are not those of the first model’s figure:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb29"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_composition.html">plot_composition</a></span><span class="op">(</span><span class="va">fit_r</span>, fishery <span class="op">=</span> <span class="st">"fishing_other_4"</span><span class="op">)</span></span></code></pre></div>
+<div class="cell-output-display">
+<div>
+<figure><p><img src="io-yft-new-interface_files/figure-html/r-composition-1.png" width="768"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Its estimates by name, with a catchability for each quarter and the selectivity in the slots of <code><a href="../reference/form.html">form()</a></code> (<code>descending_width</code> was fixed, so it has no row):</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb30"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">est_r</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_estimates.html">opal_estimates</a></span><span class="op">(</span><span class="va">fit_r</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">est_r</span>, <span class="va">label</span> <span class="op">==</span> <span class="st">"B0"</span> <span class="op">|</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^(llcpue_s[1-4]|fishing_other_4):"</span>, <span class="va">label</span><span class="op">)</span>,</span>
+<span>       <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"label"</span>, <span class="st">"unit"</span>, <span class="st">"estimate"</span>, <span class="st">"se"</span>, <span class="st">"at_bound"</span>, <span class="st">"origin"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                                label unit     estimate           se at_bound origin</span></span>
+<span><span class="co">#&gt; 1                                 B0 &lt;NA&gt; 4.096941e+06 2.966384e+05    FALSE   data</span></span>
+<span><span class="co">#&gt; 2             llcpue_s1:catchability &lt;NA&gt; 4.160000e+04 4.422880e+02    FALSE   user</span></span>
+<span><span class="co">#&gt; 3             llcpue_s2:catchability &lt;NA&gt; 4.326797e+04 5.177438e+02    FALSE   user</span></span>
+<span><span class="co">#&gt; 4             llcpue_s3:catchability &lt;NA&gt; 4.442445e+04 5.245916e+02    FALSE   user</span></span>
+<span><span class="co">#&gt; 5             llcpue_s4:catchability &lt;NA&gt; 4.288686e+04 5.115474e+02    FALSE   user</span></span>
+<span><span class="co">#&gt; 270             fishing_other_4:peak   cm 7.018920e+01 9.033624e+00    FALSE   user</span></span>
+<span><span class="co">#&gt; 285 fishing_other_4:plateau_fraction &lt;NA&gt; 4.939244e-01 9.138350e-02    FALSE   user</span></span>
+<span><span class="co">#&gt; 297  fishing_other_4:ascending_width   cm 1.091591e+01 5.422522e+00    FALSE   user</span></span></code></pre></div>
+</div>
+<p><code>B0</code> has no unit in this model: it is spawning output, and SS3’s spawning potential is not a mass. The spawning biomass of the three models:</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb31"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div>
@@ -643,7 +703,7 @@
 </div>
 <p>The refined model and C2 overlap almost everywhere, so the first model, the refined model and C2 show as two lines. The recruitment of the three models:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_recruitment.html">plot_recruitment</a></span><span class="op">(</span><span class="va">models</span>, labels <span class="op">=</span> <span class="va">labels</span>, colours <span class="op">=</span> <span class="va">colours</span><span class="op">)</span></span></code></pre></div>
 <div class="cell-output-display">
 <div>
@@ -654,7 +714,7 @@
 </div>
 <p>The refined model has the 310 free parameters of C2. After the fits to the data, its likelihood terms, <code>B0</code> and depletion are comparable with C2’s (the objectives are not, because the priors differ):</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb29"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cache</span><span class="op">$</span><span class="va">refined</span><span class="op">$</span><span class="va">comparison</span></span>
 <span><span class="co">#&gt;                      B0 terminal_depletion   lp_cpue    lp_lf   lp_rec</span></span>
 <span><span class="co">#&gt; C2 (opal 0.2.0) 4095647          0.3071791 -240.2550 14054.76 136.2832</span></span>
@@ -740,7 +800,7 @@
 <p>Random effects on a whole deviation vector run: <code>random = TRUE</code> on every <code>recruitment_deviation</code> row (<code><a href="../reference/opal_setup.html">opal_setup()</a></code> accepts it and the object’s random effects are <code>rdev_y</code>). <code>opal_obj(setup, random = )</code> is an error, because the random effects come from the configuration.</p>
 <p>Observations are evaluated at the start of the step (<code>f = 0</code>) here, which for this quarterly model is the start of the quarter; stage 6 moves them to the quarter’s midpoint. The current setup message for a request the engine cannot run is shown for Pope’s catch method:</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb30"><pre class="downlit sourceCode r">
+<div class="sourceCode cell-code" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cfg_pope</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">io_yft_obs</span>, dt <span class="op">=</span> <span class="fl">0.25</span>, catch_method <span class="op">=</span> <span class="st">"pope"</span>, biology <span class="op">=</span> <span class="va">bio</span><span class="op">)</span></span>
 <span><span class="co">#&gt; catch_method "pope" is not available on this engine until stage 6 (Pope's approximation with data-driven pulses); the configuration is kept and will run then (opal_setup() stops until then).</span></span>
 <span><span class="co">#&gt; Defaults derived from the data: length bins from 10 cm (the smallest lower edge), width 5 cm (the bins of every length sample's most common width fall on it), 39 bins (to 205 cm, the largest upper edge). 1114 of 1241 length samples have edges off this grid; opal_setup() rebins them (composition_require_aligned = FALSE).</span></span>

@@ -84,7 +84,9 @@ prep_lf_data(
   positive integer (or `NULL`). When supplied, each effective sample
   size is capped: \\n_i = \min(n_i, \text{lf\\cap})\\. Applied after
   proportions are computed so that observed compositions are unaffected.
-  Default `NULL` (no cap). This is a Multifan-CL legacy feature.
+  Default `NULL` (no cap). This is a Multifan-CL legacy feature:
+  MULTIFAN-CL limits the effective sample size of a composition
+  (Fournier et al. 1998).
 
 - lf_addtocomp:
 
@@ -262,6 +264,14 @@ small samples: with the Dirichlet-multinomial, a message
 quarter of the samples (not counting those left out) lose more than 5%
 of their fish to bins that rounding empties, or that have a sample left
 out.
+
+## References
+
+Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a
+length-based, age-structured model for fisheries stock assessment, with
+application to South Pacific albacore, *Thunnus alalunga*. Can. J. Fish.
+Aquat. Sci. 55: 2105-2116.
+[doi:10.1139/f98-100](https://doi.org/10.1139/f98-100)
 
 ## See also
 

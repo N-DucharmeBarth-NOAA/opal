@@ -218,6 +218,16 @@ been capped before the import. A prepared data list given straight to
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
 is not checked.
 
+## References
+
+The cap `n_cap` follows that of MULTIFAN-CL:
+
+Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a
+length-based, age-structured model for fisheries stock assessment, with
+application to South Pacific albacore, *Thunnus alalunga*. Can. J. Fish.
+Aquat. Sci. 55: 2105-2116.
+[doi:10.1139/f98-100](https://doi.org/10.1139/f98-100)
+
 ## See also
 
 Other configuration verbs:

@@ -326,6 +326,13 @@ rebins those samples by fractional overlap and says so. Setting
 `composition_require_aligned = TRUE` would make it an error instead. The
 developer article measures what the rebinning does to the fit.
 
+The `composition_no_catch` warning is about the data, not the settings:
+69 samples of `fishing_bb_1`, `fishing_ps_2` and `fishing_ps_4` are in
+quarters where their fleet has no catch, so the model has nothing to
+compare them with but a flat composition. In an assessment this is a
+question for whoever prepared the data; here the samples stay in, as in
+opal 0.2.0’s fit.
+
 ### Fit
 
 The fit is one call from the default starting values:
@@ -355,24 +362,73 @@ opal_check(fit1)
 #> Fit check: passed  | MCMC check: not run
 ```
 
+The fits to the data come first:
+
 ``` r
 
 plot_cpue(fit1)
 ```
 
-![](io-yft-new-interface_files/figure-html/fit1-plots-1.png)
+![](io-yft-new-interface_files/figure-html/fit1-cpue-1.png)
+
+A model built from the configuration plots in calendar time (the
+simulated data start in 1952 by convention) with the fishery and index
+names. The CPUE plot has one panel for each index and quarter, named in
+its strip, with the predicted line drawn within the quarter.
+
+[`plot_composition()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/plot_composition.md)
+takes fleets by name and draws one panel for each of their samples.
+`fishing_other_4` has few enough to read them all:
+
+``` r
+
+plot_composition(fit1, fishery = "fishing_other_4")
+```
+
+![](io-yft-new-interface_files/figure-html/fit1-composition-1.png)
+
+The samples are small (a median of five fish), so single panels say
+little; a misfit would show as the same departure in one sample after
+another. The points are what the likelihood sees: the
+Dirichlet-multinomial rounds the counts to whole fish, and for this
+fishery the rounding drops a good part of many samples (the
+`setup_dm_integerization` message above).
+
+[`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md)
+returns every estimate under the keys of the configuration tables, in
+the tables’ units, with its standard error, whether it sits at a bound
+and who wrote its row. The index, the fishery just plotted and the
+biomass scale:
+
+``` r
+
+est1 <- opal_estimates(fit1)
+subset(est1, label == "B0" | grepl("^(llcpue|fishing_other_4):", label),
+       c("label", "unit", "estimate", "se", "at_bound", "origin"))
+#>                                 label unit     estimate           se at_bound  origin
+#> 1                                  B0    t 2.459750e+06 1.417337e+05    FALSE    data
+#> 2                 llcpue:catchability <NA> 4.298319e+04 2.763536e+02    FALSE    data
+#> 11  fishing_other_4:length_comp_theta <NA> 1.441916e+01 6.142710e+00    FALSE default
+#> 18           llcpue:length_comp_theta <NA> 2.274543e+01 2.487157e+00    FALSE default
+#> 283               fishing_other_4:l50   cm 4.791497e+01 2.760714e+00    FALSE    data
+#> 291                        llcpue:l50   cm 1.040391e+02 8.060390e+00    FALSE    data
+#> 300     fishing_other_4:l95_minus_l50   cm 3.653877e+00 3.533994e+00    FALSE    data
+#> 308              llcpue:l95_minus_l50   cm 6.125674e+01 5.553207e+00    FALSE    data
+```
+
+`catchability` here is the centred q that the engine estimates, relative
+to the index’s mean prediction, so it is on the scale of the index
+itself;
+[`opal_catchability()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_catchability.md)
+gives q in index units per unit of vulnerable biomass or numbers. With
+the fit seen, the stock:
 
 ``` r
 
 plot_biomass_spawning(fit1)
 ```
 
-![](io-yft-new-interface_files/figure-html/fit1-plots-2.png)
-
-A model built from the configuration plots in calendar time (the
-simulated data start in 1952 by convention) with the fishery and index
-names. The CPUE plot has one panel for each index and quarter, named in
-its strip, with the predicted line drawn within the quarter.
+![](io-yft-new-interface_files/figure-html/fit1-biomass-1.png)
 
 ### Composition weighting
 
@@ -752,7 +808,42 @@ plot_cpue(models, labels = labels, colours = colours)
 
 ![](io-yft-new-interface_files/figure-html/r-cpue-1.png)
 
-The spawning biomass of the three models:
+The compositions of the same fishery in the refined model. Its
+selectivity is a double normal, and its multinomial likelihood takes the
+counts as they are, so the points are not those of the first model’s
+figure:
+
+``` r
+
+plot_composition(fit_r, fishery = "fishing_other_4")
+```
+
+![](io-yft-new-interface_files/figure-html/r-composition-1.png)
+
+Its estimates by name, with a catchability for each quarter and the
+selectivity in the slots of
+[`form()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/form.md)
+(`descending_width` was fixed, so it has no row):
+
+``` r
+
+est_r <- opal_estimates(fit_r)
+subset(est_r, label == "B0" | grepl("^(llcpue_s[1-4]|fishing_other_4):", label),
+       c("label", "unit", "estimate", "se", "at_bound", "origin"))
+#>                                label unit     estimate           se at_bound origin
+#> 1                                 B0 <NA> 4.096941e+06 2.966384e+05    FALSE   data
+#> 2             llcpue_s1:catchability <NA> 4.160000e+04 4.422880e+02    FALSE   user
+#> 3             llcpue_s2:catchability <NA> 4.326797e+04 5.177438e+02    FALSE   user
+#> 4             llcpue_s3:catchability <NA> 4.442445e+04 5.245916e+02    FALSE   user
+#> 5             llcpue_s4:catchability <NA> 4.288686e+04 5.115474e+02    FALSE   user
+#> 270             fishing_other_4:peak   cm 7.018920e+01 9.033624e+00    FALSE   user
+#> 285 fishing_other_4:plateau_fraction <NA> 4.939244e-01 9.138350e-02    FALSE   user
+#> 297  fishing_other_4:ascending_width   cm 1.091591e+01 5.422522e+00    FALSE   user
+```
+
+`B0` has no unit in this model: it is spawning output, and SS3’s
+spawning potential is not a mass. The spawning biomass of the three
+models:
 
 ``` r
 
