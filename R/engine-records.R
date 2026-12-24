@@ -240,16 +240,18 @@
   lik <- cfg$likelihood
   lik <- lik[match(paste(s$component, s$fleet), paste(lik$component, lik$target)), , drop = FALSE]
 
-  grids <- lapply(stats::setNames(nm = unique(s$type)), function(type) {
-    .opal_engine_bin_grid(cfg, inputs, type)
-  })
   o <- order(id, d$bin_lower)
   bins <- split(o, id[o])
   schemes <- list()
   known <- list()
   records <- list()
   k <- order(s$step, s$fleet, s$type, s$fraction, s$month, s$season, s$sex, method = "radix")
-  for (i in k[!is.na(s$step[k]) & lik$use[k]]) {
+  k <- k[!is.na(s$step[k]) & lik$use[k]]
+  # Samples that are not used need no bins of the model.
+  grids <- lapply(stats::setNames(nm = unique(s$type[k])), function(type) {
+    .opal_engine_bin_grid(cfg, inputs, type)
+  })
+  for (i in k) {
     b <- bins[[i]]
     r <- lik[i, ]
     grid <- grids[[s$type[i]]]

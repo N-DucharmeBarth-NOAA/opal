@@ -950,10 +950,8 @@ print.opal_setup <- function(x, ...) {
   missing <- setdiff(.opal_setup_biology_quantities, have)
   # A weight version replaces the length-weight relationship (R12), unless
   # weight compositions need it to map their bins to the length grid.
-  if ("weight" %in% have) {
-    comps <- cfg$data$compositions
-    needs_mapping <- any(comps$type == "weight") && is.null(.opal_setting(cfg, "weight_bin_width"))
-    if (!needs_mapping) missing <- setdiff(missing, "length_weight")
+  if ("weight" %in% have && !any(cfg$data$compositions$type == "weight")) {
+    missing <- setdiff(missing, "length_weight")
   }
   if (length(missing)) {
     issue("setup_no_version", sprintf(
