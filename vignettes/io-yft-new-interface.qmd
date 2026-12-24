@@ -168,6 +168,12 @@ samples), so `opal_setup()` rebins those samples by fractional overlap and says
 so. Setting `composition_require_aligned = TRUE` would make it an error
 instead. The developer article measures what the rebinning does to the fit.
 
+The `composition_no_catch` warning is about the data, not the settings: 69
+samples of `fishing_bb_1`, `fishing_ps_2` and `fishing_ps_4` are in quarters
+where their fleet has no catch, so the model has nothing to compare them with
+but a flat composition. In an assessment this is a question for whoever
+prepared the data; here the samples stay in, as in opal 0.2.0's fit.
+
 ## Fit
 
 The fit is one call from the default starting values:
@@ -189,16 +195,54 @@ fit1 <- opal_attach_fit(opal_obj(setup1), cache$part1$dirichlet_multinomial$opt)
 opal_check(fit1)
 ```
 
+The fits to the data come first:
+
 ```{r}
-#| label: fit1-plots
+#| label: fit1-cpue
 plot_cpue(fit1)
-plot_biomass_spawning(fit1)
 ```
 
 A model built from the configuration plots in calendar time (the simulated data
 start in 1952 by convention) with the fishery and index names. The CPUE plot has
 one panel for each index and quarter, named in its strip, with the predicted
 line drawn within the quarter.
+
+`plot_composition()` takes fleets by name and draws one panel for each of their
+samples. `fishing_other_4` has few enough to read them all:
+
+```{r}
+#| label: fit1-composition
+#| fig-height: 8
+plot_composition(fit1, fishery = "fishing_other_4")
+```
+
+The samples are small (a median of five fish), so single panels say little; a
+misfit would show as the same departure in one sample after another. The points
+are what the likelihood sees: the Dirichlet-multinomial rounds the counts to
+whole fish, and for this fishery the rounding drops a good part of many samples
+(the `setup_dm_integerization` message above).
+
+`opal_estimates()` returns every estimate under the keys of the configuration
+tables, in the tables' units, with its standard error, whether it sits at a
+bound and who wrote its row. The index, the fishery just plotted and the
+biomass scale:
+
+```{r}
+#| label: fit1-estimates
+est1 <- opal_estimates(fit1)
+subset(est1, label == "B0" | grepl("^(llcpue|fishing_other_4):", label),
+       c("label", "unit", "estimate", "se", "at_bound", "origin"))
+```
+
+`catchability` here is the centred q that the engine estimates, relative to the
+index's mean prediction, so it is on the scale of the index itself;
+`opal_catchability()` gives q in index units per unit of vulnerable biomass or
+numbers. With the fit seen, the stock:
+
+```{r}
+#| label: fit1-biomass
+plot_biomass_spawning(fit1)
+```
 
 ## Composition weighting
 
@@ -459,7 +503,28 @@ colours <- c("First model" = "#27A7BE", "Refined model" = "#013282", "C2 (opal 0
 plot_cpue(models, labels = labels, colours = colours)
 ```
 
-The spawning biomass of the three models:
+The compositions of the same fishery in the refined model. Its selectivity is a
+double normal, and its multinomial likelihood takes the counts as they are, so
+the points are not those of the first model's figure:
+
+```{r}
+#| label: r-composition
+#| fig-height: 8
+plot_composition(fit_r, fishery = "fishing_other_4")
+```
+
+Its estimates by name, with a catchability for each quarter and the selectivity
+in the slots of `form()` (`descending_width` was fixed, so it has no row):
+
+```{r}
+#| label: r-estimates
+est_r <- opal_estimates(fit_r)
+subset(est_r, label == "B0" | grepl("^(llcpue_s[1-4]|fishing_other_4):", label),
+       c("label", "unit", "estimate", "se", "at_bound", "origin"))
+```
+
+`B0` has no unit in this model: it is spawning output, and SS3's spawning
+potential is not a mass. The spawning biomass of the three models:
 
 ```{r}
 #| label: r-plot
