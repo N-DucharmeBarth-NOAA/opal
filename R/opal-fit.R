@@ -1169,7 +1169,7 @@ opal_fit_object <- function(x, fresh = FALSE,
 # object the caller fitted: rebuilt, so that simulate() keeps them (#356). If
 # that fails or is another model (the fit's `data` are not those of its object,
 # for example), the caller's object is kept, as before 0.2.4, with a warning,
-# given once. The report at the caller's parameters is the same either way.
+# given once. The report at the caller's parameters is the same to 1e-8 either way.
 .opal_fit_object_keeping_fixed <- function(x, obj, integrity) {
   rebuilt <- tryCatch(
     rebuild_opal_object(x, strict = TRUE, silent = TRUE, cache = TRUE, integrity = integrity),
