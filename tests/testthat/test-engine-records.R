@@ -140,7 +140,9 @@ expect_equal_adapter_records <- function(cfg, tolerance = 1e-12) {
     for (j in which(!duplicated(paste(s$scheme, old$scheme)))) {
       scheme <- e$schemes[[s$scheme[j]]]
       expect_identical(scheme$type, type)
-      close(scheme$edges, f("scheme_edges")[[old$scheme[j]]], "scheme edges")
+      # 0.2.0 keeps the edges as observed; here those within the tolerance are the grid's.
+      expect_lte(max(abs(scheme$edges - f("scheme_edges")[[old$scheme[j]]])),
+                 (f("edge_tol") %||% 0) + 1e-12)
       close(scheme$rebin, f("rebin_s")[[old$scheme[j]]], "rebin")
     }
     expect_identical(unique(s$distribution),
@@ -1188,4 +1190,183 @@ test_that("by hand: the SD and the extra SD of an index record are its own", {
   # "b1" has the first extra SD and the second hyperstability.
   expect_identical(r$extra_sd, rep(c(NA, 1L), 3))
   expect_identical(r$hyperstability, rep(1:2, 3))
+})
+
+# After the Gemini review of the records ------------------------------------------------
+# Limits, tolerances and units other than the defaults, compared with 0.2.0's inputs under
+# the legacy preset.
+
+# Bins of the model for lengths (10 to 50 by 10) and weights (0 to 10 by 2, mapped from
+# lengths 10 to 100), in units of `u` = c(length, mass) per cm and kg.
+hand_grid <- function(cfg, type, tolerance, units = c("cm", "kg", "1000s"), u = c(1, 1)) {
+  grid <- if (type == "length") c(10, 10) * u[1] else c(0, 2) * u[2]
+  cfg <- engine_set(cfg, "length_units", units[1])
+  cfg <- engine_set(engine_set(cfg, "mass_units", units[2]), "count_units", units[3])
+  cfg <- engine_set(engine_set(cfg, "length_bin_start", 10 * u[1]), "length_bin_width", 10 * u[1])
+  cfg <- engine_set(cfg, "length_bin_count", if (type == "length") 4L else 9L)
+  # W = a L^b in other units.
+  k <- cfg$parameters$parameter == "length_weight_a"
+  cfg$parameters$init[k] <- cfg$parameters$init[k] * u[2] / u[1]^3
+  if (type == "weight") {
+    cfg <- engine_set(engine_set(cfg, "weight_bin_start", grid[1]), "weight_bin_width", grid[2])
+    cfg <- engine_set(cfg, "weight_bin_count", 5L)
+  }
+  engine_set(cfg, paste0(type, "_edge_tol"), tolerance * u[if (type == "length") 1 else 2])
+}
+
+hand_limits <- function(cfg, min_size, max_size, tails) {
+  k <- grepl("composition", cfg$likelihood$component)
+  cfg$likelihood$min_size[k] <- min_size
+  cfg$likelihood$max_size[k] <- max_size
+  cfg$likelihood$tails[k] <- tails
+  cfg
+}
+
+test_that("edges and limits near a grid edge: as 0.2.0 under the legacy preset (B1)", {
+  grids <- list(length = seq(10, 50, by = 10), weight = seq(0, 10, by = 2))
+  u <- list(list(c("cm", "kg", "1000s"), c(1, 1)), list(c("mm", "lb", "n"), c(10, 1 / 0.45359237)))
+  n_kept <- integer()
+  for (type in names(grids)) for (tolerance in c(0.05, 0.2, 0.5)) {
+    unit <- u[[if (tolerance == 0.05) 1 else 2]]
+    edges <- grids[[type]]
+    inner <- 2:(length(edges) - 1L)
+    count <- list(seq(10, by = 10, length.out = length(edges) - 1L))
+    for (part in c(-0.9, 0.9)) {
+      # Every inner edge is moved by 0.9 of the tolerance, up or down.
+      moved <- edges
+      moved[inner] <- moved[inner] + part * tolerance
+      cfg <- hand_config(hand_samples(count, fleet = "a", type = type, year = 2002, edges = moved),
+                         preset = "legacy")
+      cfg$data$compositions$bin_units <- if (type == "length") "cm" else "kg"
+      cfg <- hand_grid(cfg, type, tolerance, unit[[1]], unit[[2]])
+      scale <- unit[[2]][if (type == "length") 1 else 2]
+      for (tails in c("accumulate", "truncate")) for (off in c(-0.9, 0.9)) {
+        limits <- (edges[c(2, 3)] + off * tolerance) * scale
+        for (x in list(c(NA, NA), limits, c(limits[1], NA), c(NA, limits[2]), limits[c(1, 1)])) {
+          e <- expect_equal_adapter_records(hand_limits(cfg, x[1], x[2], tails), 1e-10)
+          n_kept <- c(n_kept, length(e$comp_obs))
+        }
+      }
+    }
+  }
+  # The limits did leave out bins: 1 bin, 2 bins, and all of them.
+  expect_true(all(c(1, 2, 4, 5) %in% n_kept))
+})
+
+test_that("bins that are not the model's: as 0.2.0 under the legacy preset, at any tolerance", {
+  for (type in c("length", "weight")) for (tolerance in c(0, 0.05, 0.5)) {
+    edges <- if (type == "length") c(10, 20.3, 33, 50) else c(0, 1.3, 4.3, 7)
+    cfg <- hand_config(hand_samples(list(c(5, 6, 7)), fleet = "a", type = type, year = 2002,
+                                    edges = edges), preset = "legacy")
+    for (tails in c("accumulate", "truncate")) {
+      grid <- if (type == "length") 20 else 2
+      expect_equal_adapter_records(hand_limits(hand_grid(cfg, type, tolerance), grid, grid, tails),
+                                   1e-10)
+    }
+  }
+})
+
+test_that("the size range without model bins of the type does not depend on a tolerance of 0", {
+  cfg <- hand_config(hand_samples(list(c(5, 10, 15, 20)), fleet = "a", type = "weight",
+                                  year = 2002, edges = c(0, 2, 4, 6, 8)))
+  records <- function(tolerance, min_size, max_size) {
+    cfg <- hand_limits(cfg, min_size, max_size, "truncate")
+    .opal_engine_inputs(engine_set(cfg, "weight_edge_tol", tolerance))[
+      c("composition_records", "comp_obs", "schemes")]
+  }
+  for (x in list(c(2, 4), c(2, 2), c(0, 6), c(NA, 4), c(4, NA))) {
+    expect_identical(records(0, x[1], x[2]), records(1e-6, x[1], x[2]))
+    expect_identical(nrow(records(0, x[1], x[2])$composition_records), 1L)
+  }
+  # Limits off by less than the tolerance are the same ones.
+  expect_identical(records(0.05, 2.04, 3.96), records(0.05, 2, 4))
+})
+
+test_that("weight samples: unused ones need no bins, and used ones need length_weight (B2)", {
+  samples <- hand_samples(list(c(2, 2)), fleet = "a", type = "weight", year = 2002,
+                          edges = c(0, 0.5, 1))
+  at_age <- function(cfg, year = 2002) {
+    cfg <- engine_no_grid(engine_quiet(form(cfg, "selectivity_age", form = "logistic")))
+    cfg$data$compositions$year <- as.integer(year)
+    cfg
+  }
+  data <- engine_data(compositions = FALSE)
+  data <- engine_quiet(opal_data(fleets = data$fleets, catch = data$catch, compositions = samples))
+  bio <- engine_biology(weight = data.frame(age = 1:6, value = 1:6))
+  unused <- at_age(engine_config(bio, data))
+  unused$likelihood$use[unused$likelihood$component == "weight_composition"] <- FALSE
+  outside <- at_age(engine_config(bio, data), 1990)
+  outside$timing <- outside$timing[outside$timing$process != "composition", ]
+  for (cfg in list(unused, outside)) {
+    expect_no_warning(e <- .opal_engine_inputs(cfg))
+    expect_identical(nrow(e$composition_records), 0L)
+    expect_false(anyNA(setup_quiet(cfg)$messages$id))
+  }
+  # A weight grid of 0.2.0 does not replace the length-weight relationship.
+  cfg <- engine_config(bio, data, length_bins = c(start = 10, width = 10, count = 9))
+  cfg <- engine_weight_grid(cfg, 0, 0.5, 2L)
+  for (table in c("versions", "version_map", "parameters")) {
+    cfg[[table]] <- cfg[[table]][!(cfg[[table]]$quantity %in% "length_weight"), ]
+  }
+  expect_s3_class(setup_error(cfg), "opal_setup_no_version")
+})
+
+test_that("the order of the samples in time changes no scheme (B4, S1)", {
+  a <- c(10, 20, 100)
+  b <- c(10, 20 + 4e-7, 100)
+  edges <- function(first, second) {
+    samples <- rbind(hand_samples(list(c(1, 1)), fleet = "a", type = "length", year = 2001,
+                                  edges = first),
+                     hand_samples(list(c(1, 1)), fleet = "a", type = "length", year = 2002,
+                                  edges = second))
+    e <- .opal_engine_inputs(engine_set(hand_config(samples), "length_edge_tol", 1e-8))
+    lapply(e$composition_records$scheme, function(k) e$schemes[[k]])
+  }
+  expect_identical(edges(a, b), rev(edges(b, a)))
+  expect_false(identical(edges(a, b)[[1]]$rebin, edges(a, b)[[2]]$rebin))
+})
+
+test_that("size limits are checked without model bins too, and a range without fish is said (S2)", {
+  samples <- hand_samples(list(c(5, 10, 15), c(1, 2, 3)), fleet = c("a", "b"), type = "weight",
+                          year = 2002, edges = c(0, 2, 4, 6))
+  cfg <- hand_config(samples)
+  for (column in c("min_size", "max_size")) for (x in c(-5, Inf, -Inf, NaN)) {
+    bad <- cfg
+    bad$likelihood[[column]][bad$likelihood$component == "weight_composition"] <- x
+    expect_match(conditionMessage(setup_error(bad)),
+                 sprintf("%s %s; use a number >= 0, or NA for no limit", column, format(x)),
+                 fixed = TRUE)
+    expect_s3_class(setup_error(bad), "opal_setup_likelihood")
+  }
+  outside <- hand_limits(cfg, NA, NA, "truncate")
+  k <- which(outside$likelihood$component == "weight_composition" &
+               outside$likelihood$target == "a")
+  outside$likelihood[k, c("min_size", "max_size")] <- list(100, 200)
+  text <- paste("weight compositions of 'a' have no fish inside the size range",
+                "(min_size 100, max_size 200):")
+  expect_message(e <- .opal_engine_inputs(outside), paste(text, "they are not used."),
+                 fixed = TRUE, class = "opal_setup_composition_outside")
+  expect_identical(e$composition_records$fleet, "b")
+  expect_true("setup_composition_outside" %in% setup_quiet(outside)$messages$id)
+  outside$likelihood$tails[] <- "accumulate"
+  expect_message(.opal_engine_inputs(outside), paste(text, "all fish go to the end bins."),
+                 fixed = TRUE, class = "opal_setup_composition_outside")
+  expect_no_message(.opal_engine_inputs(cfg), class = "opal_setup_composition_outside")
+  # A model that still runs on the 0.2.0 engine does not get the message.
+  waits <- hand_grid(hand_limits(hand_config(hand_samples(
+    list(c(5, 0, 0, 0)), fleet = "a", type = "length", year = 2002, edges = seq(10, 50, 10))),
+    30, 40, "truncate"), "length", 1e-7)
+  expect_message(.opal_engine_inputs(waits), class = "opal_setup_composition_outside")
+  expect_false("setup_composition_outside" %in% setup_quiet(waits)$messages$id)
+})
+
+test_that("the events of the indices do not depend on the names of the series (D1)", {
+  cfg <- hand_indices()
+  a <- cfg$timing$process == "index" & cfg$timing$target == "a1"
+  cfg$timing$fraction[a] <- 0.5
+  e <- .opal_engine_inputs(cfg)
+  r <- e$index_records
+  expect_identical(e$events$ref[r$event], r$obs)
+  expect_identical(e$events$fraction[r$event] == 0.5, r$index == "a1")
+  expect_equal(cfg$data$indices$value[r$row], exp(e$index_obs[r$obs]))
 })

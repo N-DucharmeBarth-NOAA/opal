@@ -288,8 +288,9 @@ that of CONFIG-SPEC section 4.4. At a fraction below 1: settlement,
 spawning, index and snapshot records, removal. Then `survival` to the next
 fraction. At fraction 1: (movement, stage 11b), ageing, spawning,
 settlement. *(proposed, #298)* Times of catch, indices and compositions,
-interval ends included, that agree to 1e-9 are one time: 0 or 1 when they are
-that near to it, else the smallest of them. All other times stay as given.
+interval ends included, that agree to 1e-9 (1e-9 itself included) are one
+time: 0 or 1 when they are that near to it, else the smallest of them. All
+other times stay as given.
 
 **R11. Survival is explicit.** *(proposed, #296)* Each step's `survival` rows
 cover it from 0 to 1 without gaps or overlaps, whether or not there is catch.
@@ -477,7 +478,8 @@ accumulator.
 
 *(proposed, #298)* `removals` are in order of time and fleet, `index_records` of
 time and index name (rows of one series at one time by their own midpoint),
-`accumulators` of step, fleet and time, and `composition_records` of step, fleet,
+`accumulators` of step, fleet and time (a catch-weighted one has no time and comes
+after those that have one), and `composition_records` of step, fleet,
 type and time. `schemes` are numbered as the records first use them, and samples
 that keep the same bins under the same rule share one. The walk and the
 likelihood do not read every column. `schemes$rebin` is what the prediction needs:
