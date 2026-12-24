@@ -524,7 +524,9 @@ test_that("youngest class, default: an error when only it spawns", {
                           maturity = data.frame(age = 1:6, value = value))
     cfg <- engine_config(bio, engine_data(compositions = FALSE), preset = "default")
     cfg <- engine_no_grid(engine_quiet(form(cfg, "selectivity_age", form = "logistic")))
-    engine_quiet(.opal_engine_inputs(engine_quiet(opal_setup(cfg))$config))
+    x <- engine_quiet(.opal_engine_inputs(engine_quiet(opal_setup(cfg))$config))
+    # Until #301 the tape builder makes this check, not opal_setup().
+    s299_tape(x, function(p, x) sum(s299_engine(x, FALSE, p)$spawning_output), silent = TRUE)
   }
   expect_type(build(c(1, 1, 0, 0, 0, 0)), "list")
   expect_error(build(c(1, 0, 0, 0, 0, 0)), "spawn|youngest", ignore.case = TRUE)

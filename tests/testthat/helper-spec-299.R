@@ -14,36 +14,9 @@ s299_register <- function(env = parent.frame()) {
 
 s299_df <- function(...) data.frame(..., stringsAsFactors = FALSE)
 
-# Whether the youngest age class counts in spawning output (decision of 2026-12-24):
-# "out" under the default preset, neither in B0 nor in the walk; "in" under the legacy
-# preset, 0.2.0's rule. The builder writes a named form in `options`; its name is the
-# builder's, so it is read off the inputs of the two presets: the option that is not one
-# of the known ones and differs between them. NULL while there is none.
-s299_youngest_option <- function() {
-  if (is.null(.opal_test_cache$s299_youngest)) {
-    known <- c("n_age", "first_age", "first_growth_age", "growth_plus_group", "initial_state",
-               "initial_f_pulses", "catchability_unit", "prior_mapped_only",
-               "lambda_recruitment", "lambda_initial_recruitment", "lambda_prior",
-               "lambda_penalty", "catch_method", "penalty_reads", "cap_eps",
-               "catch_penalty_eps")
-    options_of <- function(preset) {
-      bio <- engine_biology(weight = data.frame(age = 1:6, value = 1:6))
-      cfg <- engine_config(bio, engine_data(compositions = FALSE), preset = preset)
-      cfg <- engine_no_grid(engine_quiet(form(cfg, "selectivity_age", form = "logistic")))
-      engine_quiet(.opal_engine_inputs(cfg))$options
-    }
-    default <- options_of("default")
-    legacy <- options_of("legacy")
-    new <- setdiff(names(default), known)
-    new <- new[!vapply(new, function(k) identical(default[[k]], legacy[[k]]), logical(1))]
-    if (!length(new)) return(NULL)
-    stopifnot(length(new) == 1L)
-    .opal_test_cache$s299_youngest <- list(name = new, out = default[[new]],
-                                           `in` = legacy[[new]])
-  }
-  .opal_test_cache$s299_youngest
-}
-
+# `youngest`: whether the youngest age class counts in spawning output, as the form in
+# `options$spawning_classes` (decision of 2026-12-24): "out" under the default preset,
+# neither in B0 nor in the walk; "in" under the legacy preset, 0.2.0's rule.
 # A model. `S`: survival over one step at age, so M per step = -log(S). `sel`: named
 # list of selectivity at age, one per fleet. `catch`, `index`, `snapshot`: one row per
 # removal of a fleet, index value and snapshot, with `step`, `fraction` and `fleet`
@@ -251,8 +224,7 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
             bias_adjustment = rep_len(z_bias, n_age))
   }
   n_dev <- nrow(settlement)
-  form <- s299_youngest_option()
-  out <- list(
+  list(
     steps = s299_df(step = seq_len(n_step), year = 2000L + seq_len(n_step), step_in_year = 1L,
                     t_start = 2000 + seq_len(n_step), dt = 1),
     events = events, removals = removals, index_records = index_records,
@@ -280,9 +252,7 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
                    lambda_penalty = 1, catch_method = "harvest_rate",
                    penalty_reads = penalty_reads, cap_eps = cap_eps,
                    catch_penalty_eps = catch_penalty_eps,
-                   s299_youngest = youngest))     # read by s299_loop() only
-  if (!is.null(form)) out$options[[form$name]] <- form[[youngest]]
-  out
+                   spawning_classes = c(out = "from_second", `in` = "all")[[youngest]]))
 }
 
 # The cap of ENGINE-SPEC section 5 in plain numbers, without overflow.
@@ -317,7 +287,7 @@ s299_loop <- function(x, p = x$parameters, keep_history = TRUE) {
   w <- value(b$weight, "weight")
   f <- value(b$sex_ratio, "sex_ratio") * value(b$maturity, "maturity") *
     value(b$fecundity, "fecundity")
-  if (identical(x$options$s299_youngest, "out")) f[1] <- 0
+  if (identical(x$options$spawning_classes, "from_second")) f[1] <- 0
   n_age <- length(M)
   n_part <- nrow(x$partitions)
   n_step <- nrow(x$steps)
