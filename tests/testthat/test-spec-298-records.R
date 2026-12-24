@@ -2,8 +2,7 @@
 # catch timing, model years, accumulators, records, observations, settlement.
 # Written from dev/ENGINE-SPEC.md, dev/CONFIG-SPEC.md and the accepted design,
 # not from the builder. Expected values are worked out by hand in the comments,
-# except in the tests marked "as 0.2.0". The expected times of catch_method "pope" come
-# with that method (stage 6).
+# except in the tests marked "as 0.2.0".
 
 r298_quiet <- function(x) suppressMessages(suppressWarnings(x))
 
@@ -145,6 +144,16 @@ test_that("R3: events and records are made with no RTMB call", {
   expect_true(all(c("steps", "events", "removals", "index_records", "accumulators",
                     "composition_records", "schemes", "index_obs", "comp_obs", "settlement",
                     "deviation_map") %in% names(x)))
+})
+
+test_that("design section 2: the steps are the calendar", {
+  skip_on_cran()
+  s <- r298_inputs(r298_config())$steps
+  expect_equal(s$step, 1:3)
+  expect_equal(s$year, 2001:2003)
+  expect_equal(s$step_in_year, c(1, 1, 1))
+  expect_equal(s$t_start, c(2001, 2002, 2003))
+  expect_equal(s$dt, c(1, 1, 1))
 })
 
 test_that("R10, R13: the full event table of a three-step model (ENGINE-SPEC 3.1)", {
@@ -735,7 +744,8 @@ test_that("R18: asking for catch_weighted in a step without catch gives a messag
       invokeRestart("muffleMessage")
     }))
   expect_length(text, 1L)
-  expect_match(paste(text, collapse = ""), "1 length composition samples? of 'longline'")
+  expect_match(paste(text, collapse = ""), "1 length composition sample of 'longline'",
+               fixed = TRUE)
   expect_match(paste(text, collapse = ""), "first: step 2", fixed = TRUE)
   expect_equal(r298_accumulator_of(x, 2001)$form, "catch_weighted")
   expect_equal(r298_accumulator_of(x, 2002)$form, "snapshot")
