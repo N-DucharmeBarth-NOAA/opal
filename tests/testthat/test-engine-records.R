@@ -1371,3 +1371,26 @@ test_that("the events of the indices do not depend on the names of the series (D
   expect_identical(e$events$fraction[r$event] == 0.5, r$index == "a1")
   expect_equal(cfg$data$indices$value[r$row], exp(e$index_obs[r$obs]))
 })
+
+test_that("by hand: bins of width 0.1, whose edges are not exact numbers", {
+  # 1 fish in each of 9 bins: from the first bin to the one with lower edge (k - 1) / 10
+  # there are k, whatever the rounding of that edge.
+  cfg <- hand_config(hand_samples(list(rep(1, 9)), fleet = "a", type = "length", year = 2002,
+                                  edges = (0:9) / 10))
+  cfg <- engine_set(engine_set(cfg, "length_bin_start", 0), "length_bin_width", 0.1)
+  cfg <- engine_set(cfg, "length_edge_tol", 1e-9)
+  for (k in 1:9) {
+    e <- .opal_engine_inputs(hand_limits(cfg, NA, (k - 1) / 10, "truncate"))
+    expect_identical(e$composition_records$n, as.numeric(k))
+  }
+})
+
+test_that("by hand: weight samples keep their own edges under the default preset", {
+  cfg <- hand_config(hand_samples(list(c(5, 6, 7)), fleet = "a", type = "weight", year = 2002,
+                                  edges = c(0, 2.04, 4, 6)))
+  cfg <- engine_set(engine_weight_grid(cfg, 0, 2, 3L), "weight_edge_tol", 0.05)
+  # From 2 kg: the bin that starts at 2.04, within the tolerance.
+  e <- .opal_engine_inputs(hand_limits(cfg, 2, NA, "truncate"))
+  expect_equal(e$comp_obs, c(6, 7))
+  expect_identical(e$schemes[[1]]$edges, c(2.04, 4, 6))
+})
