@@ -81,7 +81,7 @@
   u <- Map(function(catch, V) catch / (V + 1e-6), catch, V)
   H <- Reduce(`+`, Map(function(u, sel) u * sel, u, selectivity))
   hmax <- max(H)
-  penalty <- .opal_catch_penalty(u, hmax, options)
+  penalty <- .opal_catch_penalty(u, .opal_whole_catch_rate(hmax, V, catch, selectivity), options)
   lost <- .opal_lost_catch_penalty(V, catch, options)
   cap <- .opal_harvest_cap(hmax, options$cap_eps)
   u <- lapply(u, function(u) u * cap)
@@ -100,13 +100,28 @@
 }
 
 # The penalty on catch that cannot be taken, from the rates before the cap (R29): about the
-# square of what `demand` lacks to stay below 1, over eps, and 0 to rounding well below 1.
-# `demand` is the largest harvest rate at age or, as in 0.2.0, the sum of the fleets' rates.
-.opal_catch_penalty <- function(harvest_rate, hmax, options) {
+# square of the excess of `demand` over 1, over eps, and 0 to rounding well below 1. `demand`
+# is `largest`, the largest harvest rate at age that takes the whole catch, or, as in 0.2.0,
+# the sum of the fleets' rates; `largest` is then not evaluated.
+.opal_catch_penalty <- function(harvest_rate, largest, options) {
   demand <- switch(options$penalty_reads,
-    largest_rate = hmax,
+    largest_rate = largest,
     sum_of_rates = Reduce(`+`, harvest_rate))
   posfun(1 - demand, options$catch_penalty_eps)$penalty
+}
+
+# The largest harvest rate at age that takes the whole catch, or a little more (R29). `hmax` has
+# the 1e-6 in it and falls to 0 with V, so that a fleet with more catch than fish would lower
+# the penalty by finding fewer. Each fleet's missing part, at its largest selectivity, is
+#   catch max(sel) (1 / (V + 1e-24) - 1 / (V + 1e-6)),
+# written so that no digits are lost. Adding it to `hmax` is exact for one fleet. For several
+# it can be too much where a fleet finds almost no fish; the exact rate needs a second set of
+# rates at age, over a fifth of the tape on some models.
+.opal_whole_catch_rate <- function(hmax, V, catch, selectivity) {
+  missing <- Map(function(V, catch, sel) {
+    catch * max(sel) * 1e-6 / ((V + 1e-24) * (V + 1e-6))
+  }, V, catch, selectivity)
+  hmax + Reduce(`+`, missing)
 }
 
 # The penalty by fleet on catch that finds almost no fish (R29), with V what the fleet can take:

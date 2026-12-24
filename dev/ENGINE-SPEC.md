@@ -672,8 +672,10 @@ removal(N, e):                         # every fleet r of the event, from the sa
   u[r]    = catch[r] / (V[r] + 1e-6)             # harvest rate where sel is 1
   H       = sum_r(u[r] * sel[r])                 # harvest rate at age, uncapped
   hmax    = max(H)                               # over ages and partitions
-  demand  = hmax                                 # or sum(u), the legacy form (R4, R29)
+  demand  = hmax + sum_r catch[r] * max(sel[r]) * 1e-6 / ((V[r] + 1e-24) * (V[r] + 1e-6))
+                                                 # or sum(u), the legacy form (R4, R29)
   penalty = penalty + posfun(1 - demand, eps = 0.001)$penalty
+                    + sum_r(lost-catch term)     # R29; not in the legacy form
   hlim    = 1 - eps * log(2)
   cap     = 1 / (1 + eps * log(1 + exp((hmax / hlim - 1) / eps)))   # logspace_add()
   u[r]    = u[r] * cap
@@ -728,8 +730,8 @@ cuts about 0.02% of the catch at a harvest rate of 0.9 and 0.2% at 0.95 (0.03%
 and 0.3% in the form above). A softer cap also moves legacy fits: at sharpness
 50 the factor differs from 1 by more than 1e-10 once `hmax` exceeds about 0.6,
 so the choice has to meet invariant 4. What the penalty reads is decided
-(2026-12-22): under the default preset the uncapped `hmax`, as the cap does;
-under the legacy preset `sum(u)`, as 0.2.0 (invariant 4). `sum(u)` adds fleets
+(2026-12-22): under the default preset the largest harvest rate at age, as the cap
+does, but the rate that would take the whole catch (below); under the legacy preset `sum(u)`, as 0.2.0 (invariant 4). `sum(u)` adds fleets
 that fish different ages, so it charges catch that can be taken: two fleets at
 55% that share no ages have a cap factor of 1 and a penalty of 10.2, and
 `opal_baseline` with log B0 lowered by 0.05 has a penalty of 109 (the rest of
@@ -751,8 +753,8 @@ event adds
   penalty = excess^2 / eps
 ```
 
-* The two terms charge two factors, the cap and the share found, so nothing is
-  counted twice.
+* Nothing is counted twice. The penalty on the rate says that the catch is more
+  than the fish, this one that the fleet does not find them.
 * It is the logarithm of the share found because the share lost goes flat at 1,
   where the selectivity most needs a push. With 740 units of weight, the gradient
   on the log of a flat selectivity is -983 at 1e-9 and -51,259 at 1e-20.
@@ -767,6 +769,37 @@ event adds
 * A curve that has underflowed at all ages, with a derivative of 0, gets no push
   from this term.
 * The legacy preset has no such term. `penalty_reads` selects both rules.
+
+The rate that the penalty reads is not the `hmax` of the cap (decided 2026-12-24,
+#351). The 1e-6 in `u` makes `hmax` fall to 0 with `V`. Where a catch is also more
+than the fish that the fleet can reach, moving the selectivity off the fish would
+then lower the total penalty: with 100 fish and a catch of 300 from 4,004 on the
+fish to 731 at a selectivity of 1e-8. The penalty therefore reads a bound on the
+rate that takes the whole catch,
+
+```
+  demand = hmax + sum_r catch[r] * max(sel[r]) * 1e-6 / ((V[r] + 1e-24) * (V[r] + 1e-6))
+```
+
+with `max(sel[r])` over ages and partitions. The last factor is
+`1 / (V[r] + 1e-24) - 1 / (V[r] + 1e-6)`, written so that no digits are lost. For one
+fleet this demand depends on the shape of the curve and not on its height, so only
+the lost-catch term acts on the height, and it pushes back.
+
+* **It is a bound.** The exact rate is `max(sum_r catch[r] * sel[r] / (V[r] + 1e-24))`.
+  The bound adds each fleet's missing part at that fleet's own largest age. It
+  equals the exact rate for one fleet and is never below it for several. It is
+  noticeably above it only where a fleet that finds almost no fish (`V` near 1e-6
+  or less) fishes other ages than those with the largest rate. For a fleet with an
+  ordinary `V` the missing part is about 1e-6 / `V` of its rate.
+* **Why not the exact rate.** It needs the rates of every fleet at every age a second
+  time: +20.7% of the tape on `io_yft`, +27.7% on `wcpo_bet`, +6.5% on
+  `opal_baseline` and +15.5% on Opakapaka. The bound adds +1.8%, +1.7%, +0.4% and
+  +1.0%. Both are 0 to rounding for a model that takes its catch, so its estimates do
+  not depend on the choice, and in a small model both bring back the same number of
+  starts, to within 2 of 100.
+* The cap, the harvest rates, the numbers and what is reported about the catch still
+  read `u` and `hmax`.
 
 The walk makes no assumption that only `"harvest_rate"` has. The function of
 every catch method has the arguments
@@ -1389,7 +1422,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
-| Infeasible-catch penalty | reads `hmax`, and the catch that finds no fish (R29) | reads `sum(u)`: no change | #351 |
+| Infeasible-catch penalty | reads a bound on the largest rate at age that takes the whole catch, and the catch that finds no fish (R29) | reads `sum(u)`: no change | #351 |
 | b of a future deviation given as a fixed value *(proposed, #310)* | 0 (R46) | 1: no change | #310 |
 
 Penalised legacy fits below that `hmax` therefore reproduce 0.2.0 (invariant
