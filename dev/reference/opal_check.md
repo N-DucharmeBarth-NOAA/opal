@@ -140,6 +140,16 @@ stored in `x$validation[[scope]]`, including metrics, settings, and the
 identity of the checked result. These checks do not establish scientific
 adequacy of a model or projection scenario.
 
+R-hat and the bulk and tail effective sample sizes are those of Vehtari
+et al. (2021), computed by the posterior package.
+
+## References
+
+Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and Bürkner, P.-C.
+2021. Rank-normalization, folding, and localization: An improved R-hat
+for assessing convergence of MCMC (with discussion). Bayesian Analysis
+16: 667-718. [doi:10.1214/20-BA1221](https://doi.org/10.1214/20-BA1221)
+
 ## See also
 
 Other assessment workflow:

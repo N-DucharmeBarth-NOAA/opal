@@ -64,3 +64,17 @@ Numeric vector of selectivity values in \[0, 1\].
 
 Only the full form is implemented (e and f both active). The simplified
 forms where e \<= -999 or f \<= -999 are not supported.
+
+The code closely follows size-selectivity pattern 24 of Stock Synthesis
+(Methot and Wetzel 2013): `SS_selex.tpl`, `case 24`,
+<https://github.com/nmfs-ost/ss3-source-code> at commit `b2b0b03`
+(public domain, CC0 1.0). opal's parameters are scaled by the mean and
+SD of `x`, the initial and final selectivity are always used and the
+apical selectivity is 1.
+
+## References
+
+Methot, R.D. Jr. and Wetzel, C.R. 2013. Stock synthesis: A biological
+and statistical framework for fish stock assessment and fishery
+management. Fish. Res. 142: 86-99.
+[doi:10.1016/j.fishres.2012.10.012](https://doi.org/10.1016/j.fishres.2012.10.012)

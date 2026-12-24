@@ -70,6 +70,15 @@ exposes the selected samples to SparseNUTS plotting and diagnostic
 tools. Non-unit likelihood or prior lambdas temper the posterior and are
 reported with a warning.
 
+## References
+
+Sampling uses the SparseNUTS package by Cole Monnahan
+(<https://github.com/noaa-afsc/SparseNUTS>).
+
+Monnahan, C.C., Kristensen, K., Thorson, J.T. and Carpenter, B. 2026.
+Leveraging sparsity to improve No-U-Turn sampling efficiency for
+hierarchical Bayesian models. arXiv:2603.02437.
+
 ## See also
 
 Other assessment workflow:

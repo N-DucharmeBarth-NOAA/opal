@@ -114,6 +114,18 @@ large negative values give ~0, large positive values give ~1.</p></dd>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Only the full form is implemented (e and f both active). The simplified
 forms where e &lt;= -999 or f &lt;= -999 are not supported.</p>
+<p>The code closely follows size-selectivity pattern 24 of Stock Synthesis
+(Methot and Wetzel 2013): <code>SS_selex.tpl</code>, <code>case 24</code>,
+<a href="https://github.com/nmfs-ost/ss3-source-code" class="external-link">https://github.com/nmfs-ost/ss3-source-code</a> at commit <code>b2b0b03</code>
+(public domain, CC0 1.0). opal's parameters are scaled by the mean and SD of
+<code>x</code>, the initial and final selectivity are always used and the apical
+selectivity is 1.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
+    <p>Methot, R.D. Jr. and Wetzel, C.R. 2013. Stock synthesis: A
+biological and statistical framework for fish stock assessment and fishery
+management. Fish. Res. 142: 86-99. <a href="https://doi.org/10.1016/j.fishres.2012.10.012" class="external-link">doi:10.1016/j.fishres.2012.10.012</a></p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

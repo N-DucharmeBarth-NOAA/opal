@@ -33,3 +33,15 @@ get_bias_adj_vector(years, do_rec_bias_ramp, bias_years, max_bias_adj)
 
 A numeric vector of length `length(years)` containing the bias
 adjustment scalars.
+
+## Details
+
+The four-point ramp is that of Stock Synthesis, after Methot and Taylor
+(2011).
+
+## References
+
+Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
+variability of estimated recruitments in fishery assessment models. Can.
+J. Fish. Aquat. Sci. 68: 1744-1760.
+[doi:10.1139/f2011-092](https://doi.org/10.1139/f2011-092)

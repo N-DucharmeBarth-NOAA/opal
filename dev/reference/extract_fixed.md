@@ -18,3 +18,11 @@ extract_fixed(obj)
 ## Value
 
 A vector of fixed-effect estimates
+
+## Details
+
+Copied, with its title and arguments, from `extract_fixed()` of the
+TMBhelper package by James Thorson
+(<https://github.com/kaskr/TMB_contrib_R>, file
+`TMBhelper/R/extract_fixed.R`, version 1.4.0, commit `d275e52`; GPL-3).
+Only the layout differs.

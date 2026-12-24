@@ -12,12 +12,19 @@ cmb(f, d)
 
 - f:
 
-  a `vector` of midpoints.
+  a function of the parameters and the data.
 
 - d:
 
-  natural mortality at the reference size.
+  the data passed to `f`.
 
 ## Value
 
-a `vector`.
+a function of the parameters alone.
+
+## Details
+
+Copied from the RTMB introduction vignette
+(<https://github.com/kaskr/RTMB>, file
+`RTMB/vignettes/RTMB-introduction.rmd`, RTMB 3.0, commit `6acaffe`; GPL
+(\>= 2)).

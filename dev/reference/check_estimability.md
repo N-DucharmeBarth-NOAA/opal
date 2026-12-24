@@ -25,3 +25,11 @@ check_estimability(obj, h)
 ## Value
 
 A tagged list of the hessian and the message
+
+## Details
+
+Adapted from `check_estimability()` of the TMBhelper package by James
+Thorson (<https://github.com/kaskr/TMB_contrib_R>, file
+`TMBhelper/R/check_estimability.R`, version 1.4.0, commit `d275e52`;
+GPL-3). opal checks the absolute gradient and reports its maximum, and
+switches `tracemgc` off while it runs.

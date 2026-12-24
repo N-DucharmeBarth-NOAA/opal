@@ -104,3 +104,17 @@ unchanged. A positive penalty marks a constrained trial state, not a
 valid fished equilibrium, and must be included in the fitting objective
 (as it is in
 [`opal_model()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_model.md)).
+
+Steepness is that of Mace and Doonan (1988): recruitment at 20% of
+unfished spawning biomass as a fraction of \\R_0\\, on the curve of
+Beverton and Holt (1957).
+
+## References
+
+Beverton, R.J.H. and Holt, S.J. 1957. On the dynamics of exploited fish
+populations. Fishery Investigations Series II, 19. Reprinted 1993,
+[doi:10.1007/978-94-011-2106-4](https://doi.org/10.1007/978-94-011-2106-4)
+
+Mace, P.M. and Doonan, I.J. 1988. A generalised bioeconomic simulation
+model for fish population dynamics. New Zealand Fisheries Assessment
+Research Document 88/4.

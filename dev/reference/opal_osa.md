@@ -96,6 +96,19 @@ because fitted parameters and finite samples affect calibration. Catch
 is conditioned on and has no observation likelihood; process priors are
 not observations.
 
+## References
+
+Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and Nielsen,
+A. 2017. Validation of ecological state space models using the Laplace
+approximation. Environ. Ecol. Stat. 24: 317-339.
+[doi:10.1007/s10651-017-0372-4](https://doi.org/10.1007/s10651-017-0372-4)
+
+Trijoulet, V., Albertsen, C.M., Kristensen, K., Legault, C.M., Miller,
+T.J. and Nielsen, A. 2023. Model validation for compositional data in
+stock assessment models: Calculating residuals with correct properties.
+Fish. Res. 257: 106487.
+[doi:10.1016/j.fishres.2022.106487](https://doi.org/10.1016/j.fishres.2022.106487)
+
 ## See also
 
 Other assessment diagnostics:
