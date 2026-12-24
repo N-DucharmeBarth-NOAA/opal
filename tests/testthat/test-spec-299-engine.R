@@ -843,6 +843,10 @@ test_that("dt = 1/4 with quarters as steps equals 0.2.0 with quarters as years",
   x <- s299_quarterly()
   expect_equal(nrow(x$steps), 8L)
   expect_equal(x$constants$M, rep(0.2, 4))
+  # The 0.2.0 calls below have no initial F. The legacy preset writes a constant one of
+  # 1e-8, which moves the start by about 1e-8, so it is taken out of the engine's tables.
+  expect_equal(x$constants$log_init_F_f, log(1e-8))
+  x$initial_removals <- x$initial_removals[0, ]
   p <- x$parameters
   p$rdev_y <- 0.3 * sin(1:8)
   r <- s299_engine(x, parameters = p)
