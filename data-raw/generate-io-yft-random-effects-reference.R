@@ -354,12 +354,36 @@ if (stage == "metric-diag") run_nuts("metric-diag", "fixed", metric = "diag", wa
 if (startsWith(stage, "consistency-")) {
   seed <- as.integer(sub("consistency-", "", stage))
   fit <- readRDS(out("laplace-estimated"))
-  x <- make_object("estimated", random = TRUE)
-  start <- quiet(opal_rtmb(make_object("estimated")))$env$parList(par = fit$last_par)
+  # The index fleet's size data are switched off, so nothing simulates them, and
+  # RTMB leaves out a data vector that is simulated in part: all length data. They
+  # are taken out of the data; the objective must not change.
+  simulated_object <- function(random) {
+    cfg <- make_config("estimated", random = random)
+    cfg$data$compositions <- subset(cfg$data$compositions, fleet != "llcpue")
+    cfg$likelihood <- subset(cfg$likelihood,
+                             !(component == "length_composition" & target == "llcpue"))
+    quiet(opal_obj(opal_setup(cfg)))
+  }
+  x <- simulated_object(TRUE)
+  # checkConsistency() puts the observations in front of the parameters, and opal
+  # finds the parameter of a prior by its position: show it the model's own only.
+  model_parameters <- names(x$parameters)
+  original <- opal::evaluate_priors
+  utils::assignInNamespace("evaluate_priors", function(parameters, priors) {
+    original(parameters[model_parameters], priors)
+  }, "opal")
+  joint <- quiet(opal_rtmb(simulated_object(FALSE)))
+  full <- quiet(opal_rtmb(make_object("estimated")))
+  difference <- joint$fn(fit$last_par) - full$fn(fit$last_par)
+  say("objective without the unused size data: difference %.3g", difference)
+  stopifnot(abs(difference) < 1e-8,
+            !is.null(joint$simulate(fit$last_par, complete = TRUE)$lf_obs_flat))
+  start <- joint$env$parList(par = fit$last_par)
   obj <- quiet(opal_rtmb(quiet(opal_update(x, parameters = start))))
   stopifnot(max(abs(obj$par - fit$par)) < 1e-10)
   set.seed(seed)
-  check <- timed(RTMB::checkConsistency(obj, par = fit$par, n = 30L))
+  n <- as.integer(Sys.getenv("OPAL_CONSISTENCY_N", "30"))
+  check <- timed(RTMB::checkConsistency(obj, par = fit$par, n = n))
   priors <- x$data$priors
   prior_gradient <- unlist(lapply(unique(names(fit$par)), function(name) {
     values <- start[[name]]
