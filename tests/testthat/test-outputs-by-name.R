@@ -496,7 +496,8 @@ test_that("standard errors are at the fit's estimates after a better point was e
     x <- nm_quiet(opal_fit(small_opal_object(random = random), newton_steps = 0L,
                            control = list(iter.max = 2, eval.max = 4)))
     expected <- nm_quiet(opal_estimates(x, sdreport = RTMB::sdreport(
-      opal_rtmb(x, fresh = TRUE), par.fixed = x$fit$opt$par)))
+      opal_rtmb(x, fresh = TRUE), par.fixed = x$fit$opt$par,
+      hessian.fixed = .opal_fit_hessian(opal_rtmb(x, fresh = TRUE), x$fit$opt$par))))
     obj <- opal_rtmb(x)
     nm_quiet(stats::nlminb(x$fit$opt$par, obj$fn, obj$gr, control = list(iter.max = 20)))
     best <- obj$env$last.par.best

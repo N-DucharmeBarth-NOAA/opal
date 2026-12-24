@@ -197,15 +197,12 @@ test_that("a configured model names the parameter at its bound in table units", 
   parked <- no_se_park(fit, match("log_B0", names(par)))
   fit <- parked$fit
   side <- parked$side
-  report <- spec348_sdreport(fit)
-  # The attached point is not a minimum either: that message is expected too.
-  z <- no_se_message(suppressMessages(opal_estimates(fit, sdreport = report),
-                                      classes = "opal_estimates_hessian"),
+  z <- no_se_message(opal_estimates(fit, sdreport = spec348_sdreport(fit)),
                      "opal_estimates_at_bound")
   expect_true(all(is.na(z$value$se)))
   b0 <- z$value[z$value$engine_name == "log_B0", ]
   expect_true(b0$at_bound)
-  expect_match(z$text, sprintf("B0 (log_B0) at its %s bound (init = %s %s)", side,
+  expect_match(z$text, sprintf("B0 (log_B0) at its %s bound (init = %s, in %s)", side,
                                format(exp(par[["log_B0"]]), digits = 10), b0$unit), fixed = TRUE)
 })
 
@@ -220,27 +217,33 @@ test_that("a parameter held at a bound and a Hessian that is not positive defini
   expect_true(all(is.na(e$se)))
 })
 
+test_that("several parameters at bounds: each named, their positions in the bounds code", {
+  x <- no_se_indefinite()
+  x <- no_se_park(no_se_park(x, 1L)$fit, 3L)$fit
+  z <- no_se_message(suppressMessages(opal_estimates(x), classes = "opal_estimates_hessian"),
+                     "opal_estimates_at_bound")
+  expect_match(z$text, "parameters are held at a bound: log_B0 at its", fixed = TRUE)
+  expect_match(z$text, ", log_cpue_q at its", fixed = TRUE)
+  expect_identical(no_se_bounds(z$text, x), lapply(x$bounds, function(b) unname(b)[2L]))
+})
+
 test_that("the Hessian test leaves out a parameter held at a bound, as opal_check() does", {
   fit <- no_se_bounded()
-  report <- no_se_sdreport(fit)
-  # As where the curvature of the held parameter is negative: the whole Hessian
-  # fails the test, the free block passes it.
-  report$pdHess <- FALSE
   real <- opal:::.opal_hessian_pd
   blocks <- integer()
   local_mocked_bindings(.opal_hessian_pd = function(hessian) {
     blocks <<- c(blocks, nrow(as.matrix(hessian)))
+    # As where the curvature of the held parameter is negative: the whole
+    # Hessian fails the test, the free block passes it.
     if (nrow(as.matrix(hessian)) == 2L) list(positive = FALSE, method = "none") else real(hessian)
   }, .package = "opal")
-  expect_no_message(no_se_message(opal_estimates(fit, sdreport = report),
-                                  "opal_estimates_at_bound"))
+  expect_no_message(no_se_message(opal_estimates(fit), "opal_estimates_at_bound"))
   expect_identical(blocks, 1L)
-  # A current check's answer is used, and no Hessian is computed again.
+  # A current check's answer is used, and no Hessian is tested again.
   checked <- suppressWarnings(opal_check(fit))
   expect_true(checked$validation$fit$metrics$positive_hessian)
   blocks <- integer()
-  expect_no_message(no_se_message(opal_estimates(checked, sdreport = report),
-                                  "opal_estimates_at_bound"))
+  expect_no_message(no_se_message(opal_estimates(checked), "opal_estimates_at_bound"))
   expect_length(blocks, 0L)
 })
 
@@ -339,31 +342,49 @@ test_that("following the advice works: a slot mirrored by another fleet", {
                which(level %in% level[1L]))
 })
 
-test_that("a given sdreport is tested on the exact Hessian, not its own pdHess", {
-  fit <- no_se_indefinite()
+test_that("a given sdreport is judged by its own pdHess on an unchecked fit", {
+  fit <- no_se_good()
   report <- no_se_sdreport(fit)
-  report$pdHess <- TRUE
+  report$pdHess <- FALSE
   expect_message(opal_estimates(fit, sdreport = report), class = "opal_estimates_hessian")
+  # A current check decides instead.
+  checked <- suppressWarnings(opal_check(fit))
+  expect_no_message(opal_estimates(checked, sdreport = report))
 })
 
-test_that("an unchecked and a checked fit agree where the fit is nearly flat", {
+# A fit so flat that a numerical Hessian calls it positive definite and the
+# exact one does not.
+test_that("nearly flat: a given numerical sdreport shows values until the fit is checked", {
   for (free in list(c("log_cpue_q", "log_cpue_omega"), c("log_k", "log_L2"),
                     c("cpue_creep", "log_cpue_q"))) {
     fit <- no_se_quiet(opal_fit(no_se_obj(free), check = FALSE, newton_steps = 5L))
+    report <- no_se_sdreport(fit)
+    expect_true(report$pdHess)
+    # opal's own sdreport has the exact Hessian: blank without a check.
+    z <- no_se_message(opal_estimates(fit), "opal_estimates_hessian")
+    expect_true(all(is.na(z$value$se)))
+    expect_no_message(e <- opal_estimates(fit, sdreport = report))
+    expect_true(all(is.finite(e$se)))
     checked <- suppressWarnings(opal_check(fit))
-    pd <- checked$validation$fit$metrics$positive_hessian
-    bound <- any(checked$validation$fit$metrics$at_bounds$parameter != "")
-    blank <- !pd || bound
-    for (report in list(NULL, no_se_sdreport(fit))) {
-      for (x in list(fit, checked)) {
-        e <- no_se_quiet(opal_estimates(x, sdreport = report))
-        expect_identical(all(is.na(e$se)), blank)
-      }
+    expect_false(checked$validation$fit$metrics$positive_hessian)
+    for (given in list(NULL, report)) {
+      z <- no_se_message(opal_estimates(checked, sdreport = given), "opal_estimates_hessian")
+      expect_length(z$text, 1L)
+      expect_true(all(is.na(z$value$se)))
     }
   }
 })
 
-test_that("the Hessian is computed once, and not for a checked fit given its sdreport", {
+test_that("opal's own sdreport is given opal_check()'s Hessian", {
+  fit <- no_se_good()
+  se <- opal_estimates(fit)$se
+  real <- opal:::.opal_fit_hessian
+  local_mocked_bindings(.opal_fit_hessian = function(obj, par) 4 * as.matrix(real(obj, par)),
+                        .package = "opal")
+  expect_equal(opal_estimates(fit)$se, se / 2, tolerance = 1e-6)
+})
+
+test_that("the Hessian is computed once, and not for a given sdreport", {
   fit <- no_se_good()
   report <- no_se_sdreport(fit)
   checked <- suppressWarnings(opal_check(fit))
@@ -381,9 +402,8 @@ test_that("the Hessian is computed once, and not for a checked fit given its sdr
   }
   calls <- 0L
   opal_estimates(checked, sdreport = report)
-  expect_identical(calls, 0L)
   opal_estimates(fit, sdreport = report)
-  expect_identical(calls, 1L)
+  expect_identical(calls, 0L)
 })
 
 test_that("a stale fit check is not used", {
@@ -392,6 +412,7 @@ test_that("a stale fit check is not used", {
   expect_false(bad$validation$fit$metrics$positive_hessian)
   good$validation$fit <- bad$validation$fit
   expect_false(opal:::.opal_validation_current(good, "fit"))
+  expect_false(summary(good)$hessian_not_pd)
   expect_no_message(e <- opal_estimates(good))
   expect_true(all(is.finite(e$se)))
 })

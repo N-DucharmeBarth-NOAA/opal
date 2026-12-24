@@ -118,13 +118,12 @@ asked for (computed, or from the \code{sdreport} you give), \strong{every} \code
 \itemize{
 \item the Hessian is not positive definite (message class
 \code{opal_estimates_hessian}): the point is not a well-determined minimum,
-even where \code{RTMB::sdreport()} gives finite values for some parameters. The
-test is that of \code{\link[=opal_check]{opal_check()}} (parameters strictly held at a bound are
-left out): its stored result when the fit has a current check, else the
-test applied to the same Hessian (exact for fixed effects), which the
-\code{sdreport} computed here also uses. For an \code{sdreport} you give, the exact
-Hessian is computed once for the test; with random effects, or where it
-cannot be computed, your \code{sdreport}'s own \code{pdHess} is trusted;
+even where \code{RTMB::sdreport()} gives finite values for some parameters. A
+current \code{\link[=opal_check]{opal_check()}} of the fit decides. Without one, the \code{sdreport}
+computed here is tested as \code{\link[=opal_check]{opal_check()}} tests (the same Hessian, exact
+for fixed effects; parameters strictly held at a bound are left out). On
+an unchecked fit opal relies on the test of an \code{sdreport} you give
+(\code{pdHess}); run \code{\link[=opal_check]{opal_check()}} to be sure;
 \item a parameter is held at a bound (\code{opal_estimates_at_bound}), by the rule of
 \code{at_bound}, whether or not the Hessian is positive definite: the fit is not
 at an interior optimum. The message names the parameters and their bounds.

@@ -75,13 +75,12 @@
 #' `se_method` is `NA`, those of random effects included, if
 #' * the Hessian is not positive definite (message class
 #'   `opal_estimates_hessian`): the point is not a well-determined minimum,
-#'   even where `RTMB::sdreport()` gives finite values for some parameters. The
-#'   test is that of [opal_check()] (parameters strictly held at a bound are
-#'   left out): its stored result when the fit has a current check, else the
-#'   test applied to the same Hessian (exact for fixed effects), which the
-#'   `sdreport` computed here also uses. For an `sdreport` you give, the exact
-#'   Hessian is computed once for the test; with random effects, or where it
-#'   cannot be computed, your `sdreport`'s own `pdHess` is trusted;
+#'   even where `RTMB::sdreport()` gives finite values for some parameters. A
+#'   current [opal_check()] of the fit decides. Without one, the `sdreport`
+#'   computed here is tested as [opal_check()] tests (the same Hessian, exact
+#'   for fixed effects; parameters strictly held at a bound are left out). On
+#'   an unchecked fit opal relies on the test of an `sdreport` you give
+#'   (`pdHess`); run [opal_check()] to be sure;
 #' * a parameter is held at a bound (`opal_estimates_at_bound`), by the rule of
 #'   `at_bound`, whether or not the Hessian is positive definite: the fit is not
 #'   at an interior optimum. The message names the parameters and their bounds.
@@ -222,20 +221,15 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
 }
 
 # Is the Hessian positive definite by opal_check()'s rule (#288, #388)? The
-# current fit check's answer, else opal_check()'s test on the parameters not
-# strictly held at a bound, on the Hessian sdreport() was given here or, for an
-# sdreport the user gave, on the exact one computed now. With random effects, or
-# where it cannot be computed, a given sdreport's own `pdHess` decides.
+# current fit check's answer. Without one, opal_check()'s test on the parameters
+# not strictly held at a bound, on the Hessian opal gave its own sdreport(); a
+# given sdreport (or one whose Hessian could not be computed) is judged by its
+# own `pdHess`.
 .opal_estimates_hessian_pd <- function(fit, sdreport) {
   checked <- .opal_estimates_checked_pd(fit)
   if (!is.null(checked)) return(checked)
   par <- fit$fit$opt$par
   hessian <- attr(sdreport, "opal_hessian")
-  if (is.null(hessian) && !length(fit$random)) {
-    hessian <- tryCatch(suppressWarnings(.opal_at_fit(fit, function(obj) {
-      as.matrix(.opal_fit_hessian(obj, par))
-    })), error = function(e) NULL)
-  }
   gradient <- as.vector(sdreport$gradient.fixed)
   if (is.null(hessian) || length(gradient) != length(par)) return(isTRUE(sdreport$pdHess))
   held <- .opal_kkt_held(par, gradient, fit$bounds$lower, fit$bounds$upper)
@@ -288,7 +282,9 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   # In the verb's units and to enough digits to be given back to it.
   bound <- .opal_table_bounds(fit, at_bounds, digits = 10)
   engine <- vapply(at_bounds$bound_value, format, character(1), digits = 10)
-  bound <- ifelse(is.na(bound), paste("engine value", engine), paste("init =", bound))
+  # The unit goes after the code, so that `init = <value>` can be pasted.
+  bound <- ifelse(is.na(bound), paste("engine value", engine),
+                  paste("init =", sub(" ", ", in ", bound, fixed = TRUE)))
   n <- length(names)
   shown <- seq_len(min(n, 5L))
   where <- paste(sprintf("%s at its %s bound (%s)", label, side, bound)[shown], collapse = ", ")

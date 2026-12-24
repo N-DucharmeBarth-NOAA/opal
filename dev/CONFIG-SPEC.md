@@ -1753,9 +1753,9 @@ changing the fit object's identity or its engine side (#337, #342, #348).
     the test on the parameters not strictly held at a bound, applied to the
     Hessian `opal_check()` uses (`estimates_hessian`). The `sdreport` computed
     here is given that Hessian (`hessian.fixed`; exact for fixed effects), so
-    its standard errors come from the same matrix. For a given `sdreport` the
-    exact Hessian is computed once; with random effects, or where it cannot be
-    computed, its own `pdHess` decides.
+    its standard errors come from the same matrix. A given `sdreport` is judged
+    by the current fit check, else by its own `pdHess`: on an unchecked fit
+    opal relies on the sdreport's own test; run `opal_check()` to be sure.
   * Held at a bound is the rule behind `at_bound`, also where the Hessian is
     positive definite: the fit is not at an interior optimum
     (`estimates_at_bound`, which names the parameters and their bounds in table
