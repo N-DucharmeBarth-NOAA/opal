@@ -102,7 +102,7 @@ test_that("names with quotes, backslashes, spaces and accents give calls that ru
                                    biology = bio))
   moved <- spec379_capture(parameter_values(cfg, "catchability", init = 2), "verb_prior_moved")
   expect_identical(moved$n, 1L)
-  back <- spec379_run(spec379_calls(moved$text), moved$value)
+  back <- spec379_run(moved$restore, moved$value)
   expect_identical(spec379_rows(back, "catchability")$prior_par1,
                    spec379_rows(cfg, "catchability")$prior_par1)
   multinomial <- spec379_quiet(weights(cfg, "length_composition", distribution = "multinomial"))
@@ -161,8 +161,8 @@ test_that("the printed priors() call leaves another group's prior alone", {
   cfg <- spec379_quiet(parameter_values(cfg, "length_comp_theta", target = "ll", init = c(2, 5)))
   r <- spec379_capture(parameter_values(cfg, "length_comp_theta", target = "ll",
                                         group = "all", init = 3), "verb_prior_moved")
-  expect_match(r$text, 'group = "all"', fixed = TRUE)
-  back <- spec379_run(spec379_calls(r$text), r$value)
+  expect_match(r$restore, 'group = "all"', fixed = TRUE)
+  back <- spec379_run(r$restore, r$value)
   expect_identical(spec379_rows(back, "length_comp_theta")$prior_par1,
                    spec379_rows(cfg, "length_comp_theta")$prior_par1)
 })

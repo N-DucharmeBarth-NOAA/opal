@@ -1261,7 +1261,10 @@ priors <- function(cfg, parameter, target = NULL, version = NULL, prior, par1 = 
 #'   default one (the default type and SD, weight 1, centred on the old starting
 #'   value) is centred on the new `init`. Any other prior stays. A prior set
 #'   with [priors()] that is identical to the default one cannot be told apart
-#'   and moves too.
+#'   and moves too. To centre a moved prior elsewhere, set it with [priors()]
+#'   (e.g. `par1` the old value). The message names the rows; its condition
+#'   (class `opal_verb_prior_moved`) carries in `restore` the [priors()] call
+#'   that centres the first of them on its old value again.
 #'
 #' @inheritParams priors
 #' @param init Starting (or fixed) value.

@@ -45,7 +45,7 @@ test_that("several rows with different old centres get their own new ones", {
   expect_match(out$text, "'ll'", fixed = TRUE)
   expect_match(out$text, "'survey'", fixed = TRUE)
   expect_identical(spec379_rows(out$value, "length_comp_theta")$prior_par1, c(5, 6, 7))
-  calls <- spec379_calls(out$text)
+  calls <- out$restore
   expect_identical(length(calls), 1L)
   back <- spec379_run(calls, out$value)
   expect_equal(spec379_rows(back, "length_comp_theta")$prior_par1, c(2, 6, 7),
