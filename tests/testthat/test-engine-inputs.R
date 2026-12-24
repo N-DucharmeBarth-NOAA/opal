@@ -595,6 +595,37 @@ test_that("only what the model uses needs length bins", {
   expect_match(conditionMessage(e), "but the selectivity at length of 'a' needs them.", fixed = TRUE)
 })
 
+test_that("a biology vector of several values says whether it is at age or at length", {
+  stops <- function(cfg, n) {
+    e <- setup_error(cfg)
+    expect_s3_class(e, "opal_setup_parameter_value")
+    expect_identical(e$phase, "counts")
+    expect_identical(e$problems$text, sprintf(
+      "Parameter 'maturity' (version 'base') has %d rows, but `versions`$basis does not say whether they are at age or at length; set it to \"age\" (one row per age class) or \"length\" (one row per length bin).",
+      n))
+  }
+  without <- function(cfg, n = 6L) {
+    cfg$versions$basis[cfg$versions$quantity == "maturity"] <- NA
+    i <- which(cfg$parameters$parameter == "maturity")
+    rows <- cfg$parameters[rep(i[1], n), ]
+    rows$index <- seq_len(n)
+    cfg$parameters <- rbind(cfg$parameters[-i, ], rows)
+    cfg
+  }
+  # Also a number of rows that fits the ages, with and without length bins.
+  for (cfg in list(engine_config(), engine_config_at_age())) {
+    stops(without(cfg), 6L)
+    stops(without(cfg, 20L), 20L)
+    expect_s3_class(setup_quiet(without(cfg, 1L)), "opal_setup")
+  }
+  # An import always has one: the bundled models have vectors at age and at length.
+  basis <- unlist(lapply(names(setup_legacy_sources()), function(model) {
+    v <- setup_legacy_config(model)$versions
+    v$basis[v$form == "vector"]
+  }))
+  expect_setequal(basis, c("age", "length"))
+})
+
 test_that("vectors at length with as many bins as ages wait for the new engine", {
   cfg <- engine_config(length_bins = c(start = 10, width = 15, count = 6))
   q <- cfg$versions$quantity == "natural_mortality"

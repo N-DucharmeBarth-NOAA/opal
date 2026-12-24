@@ -637,7 +637,7 @@ print.opal_setup <- function(x, ...) {
   }
   # Per length bin.
   for (rows in groups(pt$parameter == "selectivity_at_length")) check(rows, n_len, "length bins")
-  # Biology vectors, by basis.
+  # Biology vectors, by basis: never told from their length. One value needs none.
   vector_q <- Filter(function(q) "vector" %in% .opal_form_names(q, reserved = FALSE),
                      .opal_form_quantities())
   for (rows in groups(pt$quantity %in% vector_q & pt$parameter == pt$quantity)) {
@@ -647,13 +647,10 @@ print.opal_setup <- function(x, ...) {
       check(rows, n_len, "length bins")
     } else if (identical(basis, "age")) {
       check(rows, n_age, "age classes", one = "age class")
-    } else {
-      n <- length(rows)
-      if (!is.null(n_age) && !is.null(n_len) && !(n %in% c(n_age, n_len)) && n != 1L) {
-        issue("setup_parameter_value", sprintf(
-          "Parameter '%s' (version '%s') has %d rows, neither one per age class (%d) nor one per length bin (%d); set the version's basis and give one row per element.",
-          r$parameter, r$version, n, as.integer(n_age), as.integer(n_len)))
-      }
+    } else if (length(rows) > 1L) {
+      issue("setup_parameter_value", sprintf(
+        "Parameter '%s' (version '%s') has %d rows, but `versions`$basis does not say whether they are at age or at length; set it to \"age\" (one row per age class) or \"length\" (one row per length bin).",
+        r$parameter, r$version, length(rows)))
     }
   }
   # Elements whose number the form sets (form registry): selectivity's slots,
