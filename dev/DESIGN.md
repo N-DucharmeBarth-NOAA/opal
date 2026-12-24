@@ -1015,6 +1015,9 @@ match SS3's hybrid F.
 | One estimated value can be shared by several selectivity versions (`share`; #296, 2026-12-22) | IO yellowfin uses it; merging the versions would drop prior terms |
 | `get_f()` returns the harvest rate of each removal, and annual F as the sum of `-log(1 - H)` (#296, #311, 2026-12-22) | The engine works in harvest rates; analysts expect F |
 | Quantities can be reported after a fit, at the stored optimum (#303, 2026-12-17) | No refit to obtain another standard error |
+| Compositions keep both `tails` settings; `"accumulate"` is the default, and with stage 1b `"truncate"` drops fish outside the size range in data and prediction (#380, 2026-12-23) | 0.2.0 dropped only the predicted ones: with 5% of the fish outside, B0 came out 86% too high in simulated data. That rule stays under the legacy preset only |
+| The objective does not change for an estimated `sigma_r`; one optional function offers refits that update it (default) and the weighting of Stock Synthesis (#377, 2026-12-23) | In simulated data a penalised fit put `sigma_r` 38 to 74% too low, the update within 5% where the data were informative |
+| Users can register functional forms from a script, and the engine calls the function that a form's registry entry names (#384, 2026-12-23) | A new form needs no change to the engine; fits name their forms |
 
 ## 10. Out of scope
 
