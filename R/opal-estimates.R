@@ -75,8 +75,16 @@
 #'   Hessian: a current check or opal's own computation decides that.
 #'   Standard errors are `NA` when it cannot be computed; see **When there are
 #'   no standard errors** for when they are withheld.
+#' @param max_distance The largest distance from the optimum, in standard
+#'   errors, at which standard errors are given: one non-negative number, `Inf`
+#'   allowed. The default, 0.01, comes from fits of several models stopped
+#'   short: within it nearly all standard errors were within 10% of those at the
+#'   optimum, while beyond it some were wrong by a factor of several. A larger
+#'   value shows them for a fit up to that far, with a warning
+#'   (`opal_estimates_distance_override`); a smaller one is stricter.
 #' @section When there are no standard errors:
-#' opal gives no standard error that is not valid. When standard errors are
+#' opal gives no standard error that is not valid, unless you ask for those of a
+#' fit short of its optimum with `max_distance`. When standard errors are
 #' asked for (computed, or from the `sdreport` you give), **every** `se` and
 #' `se_method` is `NA`, those of random effects included, if
 #' * the Hessian is not positive definite (message class
@@ -102,7 +110,8 @@
 #'   Where `at_bound` cannot be known (`NA`), only the Hessian decides;
 #' * the fit stopped short of its optimum, or a parameter is outside its bounds
 #'   (`opal_estimates_not_optimum`): the largest Newton step over the parameters
-#'   not held at a bound is more than 0.01 of that parameter's standard error.
+#'   not held at a bound is more than `max_distance` (0.01) of that parameter's
+#'   standard error.
 #'   This is an estimate from the slope and curvature at the fitted point, and
 #'   it does not detect another, better minimum: see [opal_multistart()];
 #' * `RTMB::sdreport()` or the Hessian fails, no finite value comes out, or
@@ -147,7 +156,8 @@
 #' year (a model year is named by the calendar year it ends in).
 #' @family assessment workflow
 #' @export
-opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
+opal_estimates <- function(fit, cfg = NULL, sdreport = NULL,
+                           max_distance = .opal_estimates_max_distance) {
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
@@ -158,6 +168,12 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     .opal_abort("estimates_argument", paste0(
       "opal_estimates(): `sdreport` must be NULL (computed), FALSE (no standard errors) or an ",
       "RTMB::sdreport() object."))
+  }
+  if (!is.numeric(max_distance) || length(max_distance) != 1L || is.na(max_distance) ||
+        max_distance < 0) {
+    .opal_abort("estimates_argument", paste(
+      "opal_estimates(): `max_distance` must be one non-negative number (standard errors",
+      "from the optimum); Inf is allowed."))
   }
   opt <- fit$fit$opt
   if (is.null(opt$par)) {
@@ -241,7 +257,13 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   short <- if (asked && length(par) && !not_pd && !is.null(judge)) {
     .opal_estimates_distance(fit, judge)
   }
-  if (!is.null(short) && short$distance <= .opal_estimates_max_distance) short <- NULL
+  # The user may allow a longer distance, and is then warned; nothing else is
+  # theirs to override.
+  overridden <- NULL
+  if (!is.null(short) && short$distance <= max_distance) {
+    if (short$distance > .opal_estimates_max_distance) overridden <- short
+    short <- NULL
+  }
   none <- !any(is.finite(se)) && !any(is.finite(random_se))
   # opal gives no standard error that is not valid (#388).
   if (not_pd || any(held) || any(outside) || !is.null(short) || !is.null(failure)) {
@@ -262,7 +284,12 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     }
     .opal_estimates_inform_se(fit, cfg, ctx, table, par, held, not_pd, failure,
                               sdreport$gradient.fixed)
-    .opal_estimates_inform_optimum(table, par, outside, short)
+    # Named only where it would show them.
+    option <- !not_pd && !any(held) && !any(outside) && is.null(failure)
+    .opal_estimates_inform_optimum(fit, table, par, outside, short, option)
+    if (!is.null(overridden) && option && (any(is.finite(se)) || any(is.finite(random_se)))) {
+      .opal_estimates_warn_distance(table, par, overridden)
+    }
     if (conditional && !not_pd && !any(held) && !any(outside) && is.null(short)) {
       .opal_inform("estimates_conditional_se", paste(
         "opal_estimates(): the sdreport you gave leaves out the uncertainty of the fixed",
@@ -316,7 +343,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
 }
 
 # The largest distance from the optimum, in standard errors, at which they are
-# still given.
+# given unless the user asks for more (`max_distance`).
 .opal_estimates_max_distance <- 0.01
 
 # How far the fit stopped from its optimum, in standard errors: the largest
@@ -355,30 +382,56 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   list(distance = distance[[i]], index = free[[i]])
 }
 
+# The distance found, for a message.
+.opal_estimates_short_text <- function(table, par, short) {
+  name <- .opal_expand_parameter_names(names(par))[short$index]
+  sprintf("the fit stopped about %s standard errors short of its optimum (largest: %s)",
+          format(signif(short$distance, 2)), .opal_estimates_label(table, name))
+}
+
+.opal_estimates_label <- function(table, name) {
+  l <- table$label[match(name, table$engine_name)]
+  ifelse(is.na(l) | l == name, name, sprintf("%s (%s)", l, name))
+}
+
 # Says that the fit is not at its optimum (#388).
-.opal_estimates_inform_optimum <- function(table, par, outside, short) {
+.opal_estimates_inform_optimum <- function(fit, table, par, outside, short, option) {
   if (!any(outside) && is.null(short)) return(invisible())
   names <- .opal_expand_parameter_names(names(par))
-  label <- function(name) {
-    l <- table$label[match(name, table$engine_name)]
-    ifelse(is.na(l) | l == name, name, sprintf("%s (%s)", l, name))
-  }
   count <- if (nrow(table) == 1L) "The standard error is NA." else {
     sprintf("All %d standard errors are NA.", nrow(table))
   }
   why <- c(
     if (any(outside)) {
-      paste("outside the bounds:", paste(utils::head(label(names[outside]), 5L), collapse = ", "))
+      paste("outside the bounds:",
+            paste(utils::head(.opal_estimates_label(table, names[outside]), 5L), collapse = ", "))
     },
-    if (!is.null(short)) {
-      sprintf("the fit stopped about %s standard errors short of its optimum (largest: %s)",
-              format(signif(short$distance, 2)), label(names[short$index]))
-    })
-  .opal_inform("estimates_not_optimum", sprintf(paste(
+    if (!is.null(short)) .opal_estimates_short_text(table, par, short))
+  anyway <- if (option && !is.null(short)) {
+    # Rounded up, so that the value works as printed.
+    unit <- 10^(floor(log10(short$distance)) - 1)
+    value <- ceiling(short$distance / unit * (1 + 1e-8)) * unit
+    sprintf(" Or, to see them anyway, use opal_estimates(..., max_distance = %s).",
+            format(value))
+  }
+  passed <- if (!is.null(short) && isTRUE(.opal_estimates_record(fit)$passes)) {
+    paste(" opal_check() passed because the slope is small, but a poorly informed parameter",
+          "can still be some way from its optimum.")
+  }
+  .opal_inform("estimates_not_optimum", paste0(sprintf(paste(
     "opal_estimates(): %s. %s Continue the fit, for example with",
     "opal_fit(fit, newton_steps = 5, control = list(iter.max = 1000, eval.max = 2000)),",
     "and check it with opal_check()."),
-    paste(why, collapse = "; "), count))
+    paste(why, collapse = "; "), count), anyway, passed))
+}
+
+# Says that standard errors are shown beyond opal's own limit, at the user's
+# `max_distance` (#388).
+.opal_estimates_warn_distance <- function(table, par, short) {
+  .opal_warn("estimates_distance_override", sprintf(paste(
+    "opal_estimates(): standard errors are shown although %s; opal withholds them above %s,",
+    "because they can be wrong by a factor of several."),
+    .opal_estimates_short_text(table, par, short), format(.opal_estimates_max_distance)))
 }
 
 # Says why every standard error asked for is NA (#388): one message per problem.

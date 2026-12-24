@@ -81,11 +81,11 @@ test_that("random effects: the marginal distance", {
   }
 })
 
-test_that("a parameter outside its bounds", {
+# 5e-9 outside a bound its gradient points away from: not held.
+no_se_outside <- function() {
   x <- no_se_good()
   bounds <- x$bounds
   par <- x$fit$opt$par
-  # 5e-9 below a lower bound its gradient points away from: not held.
   g <- as.vector(opal_rtmb(x)$gr(par))
   side <- if (g[[2L]] < 0) "lower" else "upper"
   bounds[[side]][2L] <- par[[2L]] + if (side == "lower") 5e-9 else -5e-9
@@ -93,6 +93,11 @@ test_that("a parameter outside its bounds", {
   inside$log_cpue_q <- par[[2L]] + if (side == "lower") 0.1 else -0.1
   out <- no_se_quiet(opal_update(x, parameters = inside, bounds = bounds))
   out <- no_se_quiet(opal_attach_fit(out, x$fit$opt, check = FALSE))
+  out
+}
+
+test_that("a parameter outside its bounds", {
+  out <- no_se_outside()
   z <- no_se_classes(opal_estimates(out))
   expect_identical(z$seen, "opal_estimates_not_optimum")
   expect_true(all(is.na(z$value$se)))
@@ -210,4 +215,124 @@ test_that("the limit is .opal_estimates_max_distance", {
   expect_no_message(opal_estimates(no_se_short(0.9 * limit)))
   expect_identical(no_se_classes(opal_estimates(no_se_short(1.1 * limit)))$seen,
                    "opal_estimates_not_optimum")
+})
+
+# What opal_estimates() signals, messages and warnings, with their texts.
+no_se_signals <- function(code) {
+  seen <- character()
+  text <- character()
+  keep <- function(c, restart) {
+    seen <<- c(seen, class(c)[1L])
+    text <<- c(text, conditionMessage(c))
+    invokeRestart(restart)
+  }
+  value <- withCallingHandlers(code, message = function(c) keep(c, "muffleMessage"),
+                               warning = function(c) keep(c, "muffleWarning"))
+  list(value = value, seen = seen, text = paste(text, collapse = " "))
+}
+
+test_that("max_distance must be one non-negative number", {
+  fit <- no_se_good()
+  for (bad in list(-1, NA, NA_real_, NaN, c(0.1, 0.2), numeric(), "1", NULL, TRUE)) {
+    expect_error(opal_estimates(fit, max_distance = bad), class = "opal_estimates_argument",
+                 info = deparse(bad))
+  }
+  for (good in list(0.01, 1L, Inf)) {
+    expect_no_error(no_se_quiet(opal_estimates(fit, max_distance = good)))
+  }
+  expect_identical(formals(opal_estimates)$max_distance,
+                   quote(.opal_estimates_max_distance))
+  expect_identical(names(formals(opal_estimates)),
+                   c("fit", "cfg", "sdreport", "max_distance"))
+})
+
+test_that("a larger max_distance shows them, with a warning every time", {
+  limit <- opal:::.opal_estimates_max_distance
+  short <- no_se_short(5 * limit)
+  for (given in list(NULL, no_se_sdreport(short))) {
+    for (max_distance in c(10 * limit, Inf)) {
+      for (again in 1:2) {
+        z <- no_se_signals(opal_estimates(short, sdreport = given, max_distance = max_distance))
+        expect_identical(z$seen, "opal_estimates_distance_override")
+        expect_true(all(is.finite(z$value$se)))
+      }
+    }
+  }
+  expect_warning(opal_estimates(short, max_distance = Inf),
+                 class = "opal_estimates_distance_override")
+  d <- format(signif(no_se_true_distance(short), 2))
+  expect_match(z$text, paste0(
+    "standard errors are shown although the fit stopped about ", d,
+    " standard errors short of its optimum (largest: log_cpue_q); opal withholds them above ",
+    format(limit), ", because they can be wrong by a factor of several."), fixed = TRUE)
+  below <- no_se_signals(opal_estimates(short, max_distance = 2 * limit))
+  expect_identical(below$seen, "opal_estimates_not_optimum")
+  expect_true(all(is.na(below$value$se)))
+})
+
+test_that("the message's max_distance works as printed", {
+  short <- no_se_short(5 * opal:::.opal_estimates_max_distance)
+  text <- no_se_signals(opal_estimates(short))$text
+  expect_match(text, "Or, to see them anyway, use opal_estimates(..., max_distance = ",
+               fixed = TRUE)
+  value <- as.numeric(sub(".*max_distance = ([0-9.e+-]+|Inf)\\).*", "\\1", text))
+  z <- no_se_signals(opal_estimates(short, max_distance = value))
+  expect_identical(z$seen, "opal_estimates_distance_override")
+  expect_true(all(is.finite(z$value$se)))
+  expect_lt(value, 1.2 * no_se_true_distance(short))
+})
+
+test_that("a smaller max_distance is stricter, and nothing is warned within the limit", {
+  limit <- opal:::.opal_estimates_max_distance
+  close <- no_se_short(0.5 * limit)
+  z <- no_se_signals(opal_estimates(close, max_distance = 0.1 * limit))
+  expect_identical(z$seen, "opal_estimates_not_optimum")
+  expect_true(all(is.na(z$value$se)))
+  for (max_distance in c(limit, Inf)) {
+    expect_no_warning(expect_no_message(opal_estimates(close, max_distance = max_distance)))
+  }
+})
+
+test_that("max_distance is for the distance only", {
+  cases <- list(opal_estimates_at_bound = no_se_bounded(),
+                opal_estimates_hessian = no_se_indefinite(),
+                opal_estimates_hessian = no_se_singular(),
+                opal_estimates_not_optimum = no_se_outside())
+  for (i in seq_along(cases)) {
+    z <- no_se_signals(opal_estimates(cases[[i]], max_distance = Inf))
+    expect_identical(z$seen, names(cases)[i], info = i)
+    expect_true(all(is.na(z$value$se)), info = i)
+    expect_no_match(no_se_signals(opal_estimates(cases[[i]]))$text, "max_distance",
+                    fixed = TRUE)
+  }
+})
+
+test_that("a passed opal_check() is answered", {
+  sentence <- paste("opal_check() passed because the slope is small, but a poorly informed",
+                    "parameter can still be some way from its optimum.")
+  short <- no_se_short(5 * opal:::.opal_estimates_max_distance)
+  passed <- suppressWarnings(opal_check(short, "fit", gradient_tolerance = 100))
+  failed <- suppressWarnings(opal_check(short, "fit", gradient_tolerance = 1e-12))
+  expect_true(passed$validation$fit$passes)
+  expect_false(failed$validation$fit$passes)
+  expect_match(no_se_signals(opal_estimates(passed))$text, sentence, fixed = TRUE)
+  for (fit in list(short, failed)) {
+    expect_no_match(no_se_signals(opal_estimates(fit))$text, "passed because", fixed = TRUE)
+  }
+  expect_identical(no_se_signals(opal_estimates(passed, max_distance = Inf))$seen,
+                   "opal_estimates_distance_override")
+})
+
+test_that("random effects: max_distance", {
+  x <- no_se_quiet(opal_build(small_opal_object(random = TRUE)))
+  bounds <- x$bounds
+  bounds$lower[1L] <- 5
+  x <- no_se_quiet(opal_build(opal_update(x, bounds = bounds)))
+  away <- no_se_random()$fit$opt
+  away$par[] <- away$par - 2
+  away$objective <- as.numeric(opal_rtmb(x)$fn(away$par))
+  moved <- no_se_quiet(opal_attach_fit(x, away, check = FALSE))
+  z <- no_se_signals(opal_estimates(moved, max_distance = Inf))
+  expect_identical(z$seen, "opal_estimates_distance_override")
+  expect_true(all(is.finite(z$value$se[z$value$effect == "random"])))
 })

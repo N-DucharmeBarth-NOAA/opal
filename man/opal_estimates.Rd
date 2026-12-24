@@ -4,7 +4,12 @@
 \alias{opal_estimates}
 \title{Estimates by name and in table units}
 \usage{
-opal_estimates(fit, cfg = NULL, sdreport = NULL)
+opal_estimates(
+  fit,
+  cfg = NULL,
+  sdreport = NULL,
+  max_distance = .opal_estimates_max_distance
+)
 }
 \arguments{
 \item{fit}{A fitted \code{opal_obj}.}
@@ -44,6 +49,14 @@ Such an sdreport says nothing about the
 Hessian: a current check or opal's own computation decides that.
 Standard errors are \code{NA} when it cannot be computed; see \strong{When there are
 no standard errors} for when they are withheld.}
+
+\item{max_distance}{The largest distance from the optimum, in standard
+errors, at which standard errors are given: one non-negative number, \code{Inf}
+allowed. The default, 0.01, comes from fits of several models stopped
+short: within it nearly all standard errors were within 10\% of those at the
+optimum, while beyond it some were wrong by a factor of several. A larger
+value shows them for a fit up to that far, with a warning
+(\code{opal_estimates_distance_override}); a smaller one is stricter.}
 }
 \value{
 A data frame with
@@ -118,7 +131,8 @@ function does not repeat it.
 }
 \section{When there are no standard errors}{
 
-opal gives no standard error that is not valid. When standard errors are
+opal gives no standard error that is not valid, unless you ask for those of a
+fit short of its optimum with \code{max_distance}. When standard errors are
 asked for (computed, or from the \code{sdreport} you give), \strong{every} \code{se} and
 \code{se_method} is \code{NA}, those of random effects included, if
 \itemize{
@@ -145,7 +159,8 @@ value.
 Where \code{at_bound} cannot be known (\code{NA}), only the Hessian decides;
 \item the fit stopped short of its optimum, or a parameter is outside its bounds
 (\code{opal_estimates_not_optimum}): the largest Newton step over the parameters
-not held at a bound is more than 0.01 of that parameter's standard error.
+not held at a bound is more than \code{max_distance} (0.01) of that parameter's
+standard error.
 This is an estimate from the slope and curvature at the fitted point, and
 it does not detect another, better minimum: see \code{\link[=opal_multistart]{opal_multistart()}};
 \item \code{RTMB::sdreport()} or the Hessian fails, no finite value comes out, or
