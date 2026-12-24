@@ -504,14 +504,22 @@
 
 # The part of the unfished spawning output that the youngest age class would have, which
 # the form "from_second" leaves out (R23); 0 under the form "all". An error when no other
-# class has any: B0 is then out of reach at any recruitment.
+# class has any: B0 is then out of reach at any recruitment; and under both forms when no
+# class has any at all.
 .opal_engine_youngest_spawning <- function(inputs) {
-  if (inputs$options$spawning_classes == "all") return(0)
+  all_classes <- inputs$options$spawning_classes == "all"
   inputs$options$spawning_classes <- "all"
   curves <- .opal_engine_curves(inputs$parameters, inputs)
   biology <- curves$biology[[.opal_engine_first_biology(inputs$events)]]
   unfished <- .opal_survivorship(exp(-biology$natural_mortality), .opal_first_entry(inputs))
   output <- unfished * biology$spawning_potential
+  if (!(sum(output) > 0)) {
+    .opal_abort("setup_parameter_value", paste(
+      "Spawning output is zero at every age at the starting values, so B0 cannot be reached.",
+      "Maturity, fecundity and the sex ratio at age are multiplied: give them values above 0",
+      "at an age in common."))
+  }
+  if (all_classes) return(0)
   others <- sum(output[-1L, ])
   if (!(others > 1e-12 * sum(output))) {
     .opal_abort("setup_spawning_youngest_only", paste(

@@ -641,7 +641,9 @@ stock with spawning output there settles below B0. On the bundled models the
 change would move numbers at age by up to 1.2e-7. When class 1 has more than
 0.1% of the unfished spawning output at the starting values, setup says so
 (`setup_spawning_youngest`), and it stops when no other class has any
-(`setup_spawning_youngest_only`), both from #301 on.
+(`setup_spawning_youngest_only`), both from #301 on. Under every preset it stops when
+spawning output is 0 at every age, for example with maturity and fecundity that have no
+age in common.
 
 **R24.** One survivorship function serves the initial state, the unfished
 state, `opal_msy()` and projections (invariant 11).
