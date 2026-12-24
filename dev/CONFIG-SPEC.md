@@ -2555,7 +2555,9 @@ errors of these functions have no id.
 The checks that only inform (`composition_no_catch`, `setup_dm_integerization`,
 `setup_truncate_tails`, `setup_bias_adjustment`, `bias_adjust_below_one` and
 `init_bias_adj_default`) never stop a preparation, a setup or a fit, and say
-nothing where they cannot read the data. Fleets and steps in a data list are read as subscripts, as the
+nothing where they cannot read the data. The three on compositions share one
+rule for a fitted fleet: its removal switch is 0 (or absent) and its lambda is
+not 0. Fleets and steps in a data list are read as subscripts, as the
 likelihood reads them (step 12.5 is step 12).
 
 | Id | Kind | Raised when |

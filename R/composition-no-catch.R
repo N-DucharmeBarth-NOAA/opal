@@ -1,12 +1,26 @@
 # Composition samples without catch (#368) ----------------------------------------------
 
-# The `p` ("lf" or "wf") samples the engine puts in the likelihood, as `fleet` and
-# `step`, or NULL without any. They are read as R/model.R and R/likelihoods.R
-# read them: fleet j is `_fishery_f[j]`, with `_n_f[j]` samples in element j of
-# `_year_fi`, `_n_fi` and `_n_int_fi`; the flat `_year` and `_n` are split only
-# where a list is absent. Names are matched exactly (`[[`). Fleets and steps
-# are used as subscripts there, so they are read as subscripts: R cuts 12.5 to
-# 12. A sample whose step is no row of the prediction (NA) is left out.
+# Whether the likelihood of a component (`prefix` "lf" or "wf") fits each of the
+# fisheries `fishery`: one rule for the checks that only inform. A fishery is
+# left out where its removal switch says so or its lambda is 0. A list without
+# the switches, or with fewer than fisheries, removes none of the others, and
+# lambdas that cannot be read (an error when the model is built) leave out none.
+.opal_fishery_fitted <- function(data, prefix, fishery) {
+  fishery <- as.integer(fishery)
+  at <- function(x) if (is.null(x)) rep(NA, length(fishery)) else x[fishery]
+  removed <- at(data[["removal_switch_f"]])
+  lambda <- at(tryCatch(get_lambdas(data)[[prefix]], error = function(e) NULL))
+  (is.na(removed) | removed == 0) & !(lambda %in% 0)
+}
+
+# The `p` ("lf" or "wf") samples the engine puts in the likelihood with a lambda
+# above 0, as `fleet` and `step`, or NULL without any. They are read as
+# R/model.R and R/likelihoods.R read them: fleet j is `_fishery_f[j]`, with
+# `_n_f[j]` samples in element j of `_year_fi`, `_n_fi` and `_n_int_fi`; the flat
+# `_year` and `_n` are split only where a list is absent. Names are matched
+# exactly (`[[`). Fleets and steps are used as subscripts there, so they are read
+# as subscripts: R cuts 12.5 to 12. A sample whose step is no row of the
+# prediction (NA) is left out.
 .opal_composition_samples <- function(data, p) {
   field <- function(name) data[[paste0(p, "_", name)]]
   switch_value <- field("switch")
@@ -16,6 +30,8 @@
   n_fi <- field("n_fi") %||% split(field("n"), field("fishery"))
   n_int_fi <- field("n_int_fi")
   n_f <- field("n_f")
+  fleets <- as.integer(field("fishery_f"))
+  fitted <- .opal_fishery_fitted(data, p, fleets)
   n_step <- dim(data[["catch_obs_ysf"]])[1L]
   # The rows that the subscripts `index` select, in order.
   rows <- function(index) {
@@ -23,15 +39,14 @@
     seq_len(max(n_step, index, na.rm = TRUE))[index]
   }
   do.call(rbind, lapply(seq_along(n_f), function(j) {
-    f <- as.integer(field("fishery_f")[j])
     i <- seq_len(n_f[j])
     n <- n_fi[[j]][i]
     if (switch_value == 3) {
       n <- if (is.null(n_int_fi)) floor(n + 0.5) else n_int_fi[[j]][i]
     }
     step <- rows(year_fi[[j]])[i]
-    keep <- which(data[["removal_switch_f"]][f] == 0 & n > 0 & !is.na(step))
-    data.frame(fleet = rep(f, length(keep)), step = step[keep])
+    keep <- which(fitted[j] & n > 0 & !is.na(step))
+    data.frame(fleet = rep(fleets[j], length(keep)), step = step[keep])
   }))
 }
 
@@ -49,7 +64,6 @@
   total <- c(length = 0L, weight = 0L)
   catch <- data[["catch_obs_ysf"]]
   if (length(dim(catch)) != 3L) return(list(samples = none, total = total))
-  lambdas <- get_lambdas(data)
   first <- if (is.null(data[["first_yr_catch"]]) || is.null(data[["first_yr"]])) 1L else
     data[["first_yr_catch"]] - data[["first_yr"]] + 1L
   seasons <- seq_len(min(dim(catch)[2L], data[["n_season"]]))
@@ -61,7 +75,6 @@
     p <- if (type == "length") "lf" else "wf"
     used <- .opal_composition_samples(data, p)
     if (is.null(used)) next
-    used <- used[which(lambdas[[p]][used$fleet] > 0), , drop = FALSE]
     total[[type]] <- nrow(used)
     inside <- which(used$step >= 1L & used$step <= nrow(fished) & used$fleet <= ncol(fished))
     step_fished <- logical(nrow(used))

@@ -376,8 +376,7 @@
     hi <- data[[paste0(prefix, "_maxbin")]][fishery[i]]
     c(if (pooled[i]) c(sum(x[bin < lo]), sum(x[bin > hi])) else c(0, 0), sum(x))
   }, numeric(3))
-  removed <- data$removal_switch_f[fishery]
-  fitted <- !is.na(name[fishery]) & (if (is.null(removed)) TRUE else !(removed %in% 1))
+  fitted <- !is.na(name[fishery]) & .opal_fishery_fitted(data, prefix, fishery)
   outside <- fitted & fish[1L, ] + fish[2L, ] > 0
   if (!any(outside)) return(NULL)
   named <- sort(unique(fishery[outside]))
@@ -480,12 +479,7 @@
   p <- pmax(x / rowsum(x, sample)[sample, 1L] * (1 + nbins[sample] * add) - add, 0)
   lost <- unname(rowsum(p * (ints == 0L), sample)[, 1L] / rowsum(p, sample)[, 1L])
   lost[n_int == 0] <- NA_real_
-  # A fleet is removed only where a flag says so: a list without the flags, or
-  # with fewer flags than fleets, removes none of the others.
-  removed <- data$removal_switch_f[fishery]
-  read <- if (is.null(removed)) rep(TRUE, length(fishery)) else
-    is.na(removed) | removed == 0
-  keep <- which(read)
+  keep <- which(.opal_fishery_fitted(data, prefix, fishery))
   if (!length(keep)) return(NULL)
   rows <- split(keep, fishery[keep])
   out <- data.frame(
