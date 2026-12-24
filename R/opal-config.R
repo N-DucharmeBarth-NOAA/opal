@@ -223,6 +223,11 @@
 #' @param year_start_month Month (1-12) in which a model year starts.
 #' @param first_year,last_year First and last model years; `NULL` for the
 #'   range of the data. Data outside them are not used (with a warning).
+#'   When they come from the data, and the catch starts after the first
+#'   fishing month of the first year or stops before the last fishing month
+#'   of the last year, a warning says so: the harvest rate of such a year is
+#'   too low. Annual catch does this at both ends when model years do not
+#'   start in January.
 #' @param length_bins The model's length bins, `c(start = , width = , count =
 #'   )` in the model's length units (`"cm"`); `NULL` derives them from the
 #'   length compositions.
@@ -280,6 +285,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   years <- .opal_config_years(data, dt, year_start_month, first_year, last_year)
   calendar <- .opal_calendar(years[1], years[2], dt, year_start_month)
   if (year_start_month != 1L) .opal_config_year_start_message(data, dt, year_start_month)
+  .opal_config_incomplete_years(data, years, c(is.null(first_year), is.null(last_year)),
+                                year_start_month)
   timing <- .opal_config_timing(data, calendar, years, dt, year_start_month)
   .opal_config_fleets_without_data(data)
 
@@ -430,9 +437,80 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   c(first_year, last_year)
 }
 
+# A warning when the catch data start inside the first model year or stop inside the last
+# one, and that year comes from the data (`derived`, for each end): annual catch does so
+# whenever model years do not start in January, and the harvest rate of such a year is too
+# low. A month is a fishing month if at least half of the model years with catch have catch
+# in it, so that a closed season is not a gap. Data that start or stop inside a year miss
+# its outer months, so only the first fishing month of the first year and the last one of
+# the last year are asked for; other months may be empty. A row with value 0 covers its
+# months. Accepted limit: a month counts when any fleet has catch in it, so the end of one
+# fleet's data is not seen while another has catch.
+.opal_config_incomplete_years <- function(data, years, derived, year_start_month) {
+  d <- data$catch
+  if (!any(derived) || !any(d$value > 0)) return(invisible(NULL))
+  part <- .opal_row_timing(d, data$seasons, years[1], 1 / 12, year_start_month, split = TRUE)
+  part <- part[part$year >= years[1] & part$year <= years[2], , drop = FALSE]
+  if (!any(d$value[part$row] > 0)) return(invisible(NULL))
+  all_years <- years[1]:years[2]
+  # Which months of each model year have rows, one row per year.
+  months_with <- function(rows) {
+    m <- matrix(FALSE, length(all_years), 12L)
+    m[cbind(part$year - years[1] + 1L, part$step_in_year)[rows, , drop = FALSE]] <- TRUE
+    m
+  }
+  caught <- months_with(d$value[part$row] > 0)
+  covered <- months_with(TRUE)
+  fished <- rowSums(caught) > 0
+  # The test for the model years from y[1] to y[2]: the fishing months, whether each year
+  # has the first and the last of them, and which ends are taken from the data and short.
+  test <- function(y) {
+    inside <- all_years >= y[1] & all_years <= y[2]
+    months <- which(colMeans(caught[fished & inside, , drop = FALSE]) >= 0.5)
+    if (!length(months)) return(list(short = c(FALSE, FALSE)))
+    starts <- covered[, months[1L]]
+    stops <- covered[, months[length(months)]]
+    list(months = months, starts = starts, stops = stops,
+         short = derived & !c(starts[all_years == y[1]], stops[all_years == y[2]]))
+  }
+  found <- test(years)
+  if (!any(found$short)) return(invisible(NULL))
+
+  # The remedy: from or to the nearest year inside with catch that has the month. Fewer
+  # years can have other fishing months, so the years are tested again until they pass.
+  keep <- years
+  now <- found
+  while (any(now$short) && keep[1] <= keep[2]) {
+    first <- all_years[fished & now$starts & all_years > keep[1]]
+    last <- all_years[fished & now$stops & all_years < keep[2]]
+    nearest <- c(min(first, Inf), max(last, -Inf))
+    keep[now$short] <- nearest[now$short]
+    if (keep[1] <= keep[2]) now <- test(keep)
+  }
+  moved <- keep != years
+  remedy <- if (keep[1] <= keep[2]) {
+    sprintf("Give %s to leave %s out", paste(c("first_year", "last_year")[moved], "=",
+                                             keep[moved], collapse = " and "),
+            if (any(moved & !found$short)) "every incomplete year" else
+              if (sum(moved) == 1L) "it" else "them")
+  } else {
+    "Add the missing catch, or give first_year and last_year"
+  }
+  n <- length(found$months)
+  .opal_warn("config_years_incomplete", sprintf(
+    paste("The catch covers %s. The harvest rate of a year with catch missing is too low.",
+          "%s; if nothing was caught in the other months, add catch rows with value 0."),
+    paste(sprintf("%d of the %d %s of model year %d",
+                  as.integer(rowSums(covered[c(1L, length(all_years)), found$months, drop = FALSE])),
+                  n, if (n == 12L) "months" else if (n == 1L) "fishing month" else "fishing months",
+                  years)[found$short], collapse = " and "),
+    remedy))
+}
+
 .opal_config_year_start_message <- function(data, dt, year_start_month) {
   moved <- 0L
-  for (table in c("catch", "indices", "compositions")) {
+  # Catch is split by month, so its rows do not move as a whole.
+  for (table in c("indices", "compositions")) {
     d <- data[[table]]
     if (!nrow(d)) next
     # Composition samples count once, not once per bin.
@@ -446,7 +524,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   .opal_inform("config_year_start", sprintf(
     "Model years run from %s to %s and are named by the calendar year they end in; %d %s moved to the next model year.",
     month.name[year_start_month], month.name[year_start_month - 1L], moved,
-    if (moved == 1L) "row" else "rows"))
+    if (moved == 1L) "observation" else "observations"))
 }
 
 # Fleets with no catch, index or composition rows (e.g. after empty
@@ -567,7 +645,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   catch <- catch[catch$value > 0, , drop = FALSE]
   tm <- cfg$timing[cfg$timing$process == "catch", , drop = FALSE]
   out <- .opal_data_frame(list(fleet = character(), step = integer(), fraction = numeric(),
-                               value = numeric()), 0L)
+                               fraction_end = numeric(), value = numeric()), 0L)
   if (!nrow(catch)) return(out)
   n_step <- nrow(cfg$calendar)
   key <- function(fleet, x) paste(fleet, x$year, x$month, x$season, sep = "\r")
@@ -586,6 +664,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   s <- s[keep, , drop = FALSE]
   j <- j[keep]
   pieces <- list(.opal_data_frame(list(fleet = s$target, step = s$step, fraction = s$fraction,
+                                       fraction_end = s$fraction_end,
                                        value = catch$value[j] * s$share), nrow(s)))
   rest <- which(!(row_key %in% split_key))
   if (length(rest)) {
@@ -625,10 +704,10 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     p <- unlist(own, use.names = FALSE)
     pieces[[2L]] <- .opal_data_frame(list(
       fleet = rep(fleet, n), step = rep(step, n), fraction = tm$fraction[p],
-      value = rep(total, n) * tm$share[p]), sum(n))
+      fraction_end = tm$fraction_end[p], value = rep(total, n) * tm$share[p]), sum(n))
   }
   all <- do.call(rbind, pieces)
-  id <- paste(all$fleet, all$step, all$fraction, sep = "\r")
+  id <- paste(all$fleet, all$step, all$fraction, all$fraction_end, sep = "\r")
   first <- !duplicated(id)
   out <- all[first, , drop = FALSE]
   out$value <- as.vector(rowsum(all$value, id, reorder = FALSE))

@@ -79,6 +79,8 @@ opal_setup <- function(cfg) {
   state$messages <- .opal_setup_messages_empty()
   state$cfg <- cfg
   phase <- function(name, checks) .opal_setup_phase(state, name, checks)
+  # The composition samples in the calendar's steps, made once for the checks that use them.
+  samples <- function(cfg) state$samples <- state$samples %||% .opal_setup_composition_steps(cfg)
 
   phase("format", list(.opal_setup_check_format, .opal_setup_check_setting_targets,
                        .opal_setup_check_integer_codes))
@@ -92,9 +94,12 @@ opal_setup <- function(cfg) {
                        .opal_setup_check_likelihood_rows,
                        .opal_setup_check_required_parameters,
                        .opal_setup_check_observation_timing,
-                       .opal_setup_check_composition_samples,
+                       function(cfg, issue) {
+                         .opal_setup_check_composition_samples(cfg, issue, samples(cfg))
+                       },
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
+                       .opal_setup_check_catch_interval,
                        .opal_setup_check_biology))
   phase("values", list(.opal_setup_check_parameter_values,
                        .opal_setup_check_selectivity,
@@ -104,7 +109,7 @@ opal_setup <- function(cfg) {
   phase("likelihood", list(.opal_setup_check_likelihood_values,
                            .opal_setup_check_composition_bins,
                            .opal_setup_message_units,
-                           .opal_setup_message_composition_n,
+                           function(cfg, issue) .opal_setup_message_composition_n(cfg, samples(cfg)),
                            .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
@@ -128,13 +133,18 @@ opal_setup <- function(cfg) {
   }, function(cfg, issue) {
     # Not after an error of the adapter, which has said what is wrong.
     if (!is.null(inputs) || length(.opal_adapter_limits(cfg))) {
-      engine_inputs <<- .opal_engine_inputs(cfg)
+      # Not so on the 0.2.0 engine, which says what it does itself (composition_no_catch,
+      # setup_truncate_tails). Goes with #301.
+      new_engine <- function(m) if (!is.null(inputs)) invokeRestart("muffleMessage")
+      withCallingHandlers(engine_inputs <<- .opal_engine_inputs(cfg),
+                          opal_setup_composition_snapshot = new_engine,
+                          opal_setup_composition_outside = new_engine)
     }
   }))
   state$inputs <- inputs
   phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(engine_inputs, issue),
                             function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
-                            function(cfg, issue) .opal_setup_message_bias_adjustment(cfg, engine_inputs),
+                            function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
                             .opal_setup_message_bias_fixed,
                             function(cfg, issue) .opal_warn_compositions_without_catch(
                               inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar),
@@ -768,8 +778,8 @@ print.opal_setup <- function(x, ...) {
 # The composition samples that fall in a step of the calendar (#347), one row
 # per sample (as .opal_comp_sample() tells them apart) with its `step` and its
 # total `count`: the samples the engine uses. Samples outside the model years
-# are dropped with the others' message. Shared by the samples check and the
-# sample-size message. Only these columns are carried, which keeps the
+# are dropped with the others' message. opal_setup() makes them once, for the
+# samples check and the sample-size message. Only these columns are carried, which keeps the
 # allocations of opal_setup() small (the memory gate).
 .opal_setup_composition_steps <- function(cfg) {
   d <- cfg$data$compositions
@@ -804,10 +814,10 @@ print.opal_setup <- function(x, ...) {
 # of different sexes are not several samples of one step: compositions by sex
 # are the stage message's (stage 11a). One problem per fleet and type, naming
 # its steps and giving the first as an example.
-.opal_setup_check_composition_samples <- function(cfg, issue) {
-  if (!nrow(cfg$data$compositions)) return(invisible(NULL))
-  d <- .opal_setup_composition_steps(cfg)
-  if (!nrow(d)) return(invisible(NULL))
+.opal_setup_check_composition_samples <- function(cfg, issue,
+                                                  samples = .opal_setup_composition_steps(cfg)) {
+  if (!nrow(cfg$data$compositions) || !nrow(samples)) return(invisible(NULL))
+  d <- samples
   key <- paste(d$fleet, d$type, d$sex, d$step, sep = "\r")
   several <- d[key %in% key[duplicated(key)], , drop = FALSE]
   if (!nrow(several)) return(invisible(NULL))
@@ -916,6 +926,19 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
+# A method that takes the catch at one instant has no interval (dev/ENGINE-SPEC.md R12).
+.opal_setup_check_catch_interval <- function(cfg, issue) {
+  method <- .opal_setting(cfg, "catch_method")
+  if (identical(method, "continuous")) return(invisible(NULL))
+  tm <- cfg$timing
+  k <- which(tm$process == "catch" & !is.na(tm$fraction_end))
+  for (i in k[!duplicated(tm$target[k])]) {
+    issue("setup_catch_interval", sprintf(
+      "`timing`: catch of '%s' has fraction_end = %s, but catch_method \"%s\" takes the catch at one instant. Remove fraction_end.",
+      tm$target[i], format(tm$fraction_end[i]), method))
+  }
+}
+
 # Biology the engine needs (section 5.5; #246 writes it with
 # opal_config(biology = biology())): versions of growth, its variability,
 # M, maturity and length-weight, the setting n_age and the length grid.
@@ -927,10 +950,8 @@ print.opal_setup <- function(x, ...) {
   missing <- setdiff(.opal_setup_biology_quantities, have)
   # A weight version replaces the length-weight relationship (R12), unless
   # weight compositions need it to map their bins to the length grid.
-  if ("weight" %in% have) {
-    comps <- cfg$data$compositions
-    needs_mapping <- any(comps$type == "weight") && is.null(.opal_setting(cfg, "weight_bin_width"))
-    if (!needs_mapping) missing <- setdiff(missing, "length_weight")
+  if ("weight" %in% have && !any(cfg$data$compositions$type == "weight")) {
+    missing <- setdiff(missing, "length_weight")
   }
   if (length(missing)) {
     issue("setup_no_version", sprintf(
@@ -1478,6 +1499,8 @@ print.opal_setup <- function(x, ...) {
         option(column, value, .opal_likelihood_options[[column]])
       }
     }
+    # The size limits that no message has named yet.
+    limits <- c("min_size", "max_size")
     # Weight compositions on the weight grid (the legacy preset's two-stage
     # mapping; C7).
     if (comp == "weight_composition" && !is.null(.opal_setting(cfg, "weight_bin_width"))) {
@@ -1486,34 +1509,38 @@ print.opal_setup <- function(x, ...) {
       w_count <- .opal_setting(cfg, "weight_bin_count")
       w_lower <- w_start + (seq_len(w_count) - 1) * w_width
       w_tol <- .opal_setting(cfg, "weight_edge_tol", 1e-8 * w_width)
-      for (column in c("min_size", "max_size")) {
+      for (column in limits) {
         x <- lik[[column]][i]
         if (!is.na(x) && !any(abs(w_lower - x) <= w_tol)) {
+          limits <- setdiff(limits, column)
           problem(i, sprintf("%s %s is not the lower edge of a model weight bin (the weight grid runs %s-%s by %s)",
                              column, format(x), format(w_start),
                              format(w_start + w_count * w_width), format(w_width)))
         }
       }
-      if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) &&
-          lik$min_size[i] > lik$max_size[i]) {
-        problem(i, sprintf("min_size %s is above max_size %s", format(lik$min_size[i]),
-                           format(lik$max_size[i])))
-      }
     }
     if (comp == "length_composition" && !is.null(grid)) {
       lower <- grid[-length(grid)]
-      for (column in c("min_size", "max_size")) {
+      for (column in limits) {
         x <- lik[[column]][i]
         if (!is.na(x) && !any(abs(lower - x) <= tol)) {
+          limits <- setdiff(limits, column)
           problem(i, sprintf("%s %s is not the lower edge of a model length bin (the grid runs %s-%s by %s)",
                              column, format(x), format(grid[1]), format(grid[length(grid)]),
                              format(width)))
         }
       }
-      if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) && lik$min_size[i] > lik$max_size[i]) {
-        problem(i, sprintf("min_size %s is above max_size %s", format(lik$min_size[i]),
-                           format(lik$max_size[i])))
+    }
+    # Also where the model has no bins of the type. NaN is not NA (no limit).
+    for (column in limits) {
+      x <- lik[[column]][i]
+      if (is.nan(x) || (!is.na(x) && (!is.finite(x) || x < 0))) {
+        problem(i, sprintf("%s %s; use a number >= 0, or NA for no limit", column, format(x)))
       }
+    }
+    if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) && lik$min_size[i] > lik$max_size[i]) {
+      problem(i, sprintf("min_size %s is above max_size %s", format(lik$min_size[i]),
+                         format(lik$max_size[i])))
     }
   }
   # One value per composition component on this engine.
@@ -1722,17 +1749,16 @@ print.opal_setup <- function(x, ...) {
 # heavily (#246's experiment: WCPO bigeye). One message per setup.
 .opal_setup_composition_n_limit <- 1000
 
-.opal_setup_message_composition_n <- function(cfg, issue) {
-  # Only the rows the model uses: those in the calendar's steps.
+.opal_setup_message_composition_n <- function(cfg,
+                                              samples = .opal_setup_composition_steps(cfg)) {
   if (!nrow(cfg$data$compositions)) return(invisible(NULL))
-  comps <- .opal_setup_composition_steps(cfg)
   lik <- cfg$likelihood
   items <- character()
   for (type in c("length", "weight")) {
     r <- lik[lik$component == paste0(type, "_composition") & lik$use %in% TRUE &
                lik$distribution %in% "multinomial", , drop = FALSE]
     for (f in r$target) {
-      d <- comps[comps$type == type & comps$fleet == f, , drop = FALSE]
+      d <- samples[samples$type == type & samples$fleet == f, , drop = FALSE]
       if (!nrow(d)) next
       n <- d$count
       # The effective n after n_cap and var_adjust (CONFIG-SPEC 5.9): the

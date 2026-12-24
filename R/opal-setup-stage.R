@@ -44,10 +44,12 @@
       "Catch timing other than one pulse at the step start (fleet %s)",
       .opal_enumerate(fleets, quote = TRUE)), "6", "data-driven timing")
   }
-  if (any(!is.na(tm$fraction_end))) {
+  # Catch intervals that do not fit the catch method are setup_catch_interval's.
+  interval <- tm[tm$process != "catch" & !is.na(tm$fraction_end), , drop = FALSE]
+  if (nrow(interval)) {
     .opal_stage_issue(issue, "stage_catch_interval", sprintf(
-      "Catch intervals (`fraction_end`, fleet %s)",
-      .opal_enumerate(unique(tm$target[!is.na(tm$fraction_end)]), quote = TRUE)),
+      "Intervals of events other than catch (`fraction_end`, %s)",
+      .opal_enumerate(unique(paste0(interval$process, " '", interval$target, "'")))),
       "10", "continuous F")
   }
   obs <- tm[tm$process %in% c("index", "composition") & tm$fraction != 0, , drop = FALSE]
@@ -75,17 +77,6 @@
       .opal_stage_issue(issue, "stage_biology_timing",
                         "Biology at event times other than the step start", "5",
                         "versions and biology timing")
-    }
-  }
-  # year_start_month other than 1 with annual data rows, which span two
-  # model years.
-  ysm <- .opal_setting(cfg, "year_start_month")
-  if (!identical(as.integer(ysm), 1L)) {
-    annual <- function(d) nrow(d) && any(is.na(d$month) & is.na(d$season))
-    if (annual(cfg$data$catch) || annual(cfg$data$indices) || annual(cfg$data$compositions)) {
-      .opal_stage_issue(issue, "stage_year_start", sprintf(
-        "Model years starting in %s with annual data rows (which fall in two model years)",
-        month.name[ysm]), "1b", "the new engine")
     }
   }
 }
