@@ -454,6 +454,47 @@ benchmark_fit <- function(obj, parameters, record = FALSE, start = obj$par,
   list(opt = opt, counts = counts, passes = passes, events = events)
 }
 
+# The bet_fit case: a fit of fixed length from a fixed start away from the
+# optimum. The bundled parameters are the SC22 estimates, from which nlminb()
+# changes nothing. The start moves every element by up to `amplitude`, the same
+# on every run (no random numbers), and nlminb() stops after `iterations`
+# iterations, so the work does not depend on how a fit converges. A run that
+# stops earlier is an error: it would measure something else.
+benchmark_fit_bounded <- function(obj, parameters, bounds = NULL, iterations = 40L,
+                                  amplitude = 0.1) {
+  if (is.null(bounds)) bounds <- opal::get_bounds(obj, parameters)
+  start <- pmin(pmax(obj$par + amplitude * sin(seq_along(obj$par)), bounds$lower),
+                bounds$upper)
+  counts <- c(fn_evals = 0L, gr_evals = 0L, iterations = 0L)
+  fn <- function(par) {
+    counts["fn_evals"] <<- counts["fn_evals"] + 1L
+    obj$fn(par)
+  }
+  gr <- function(par) {
+    counts["gr_evals"] <<- counts["gr_evals"] + 1L
+    obj$gr(par)
+  }
+  # A trial step outside the model's domain gives NaN, which nlminb() shortens:
+  # it warns each time.
+  opt <- withCallingHandlers(
+    stats::nlminb(start, fn, gr, lower = bounds$lower, upper = bounds$upper,
+                  control = list(eval.max = 10L * iterations, iter.max = iterations)),
+    warning = function(w) {
+      if (identical(conditionMessage(w), "NA/NaN function evaluation")) {
+        invokeRestart("muffleWarning")
+      }
+    })
+  counts["iterations"] <- opt$iterations
+  if (opt$iterations != iterations) {
+    stop("The bounded benchmark fit stopped after ", opt$iterations, " of ",
+         iterations, " iterations: ", opt$message)
+  }
+  if (!is.finite(opt$objective) || any(!is.finite(obj$gr(opt$par)))) {
+    stop("Non-finite objective or gradient at the end of the bounded benchmark fit.")
+  }
+  list(opt = opt, counts = counts, start = start)
+}
+
 benchmark_fit_starts <- function(obj, parameters, first = NULL, bounds = NULL) {
   if (is.null(bounds)) bounds <- opal::get_bounds(obj, parameters)
   old_seed <- if (exists(".Random.seed", .GlobalEnv)) .GlobalEnv$.Random.seed else NULL
@@ -636,7 +677,11 @@ benchmark_operation <- function(case, trajectory_dir =
     fn = function() obj$fn(next_par()),
     gr = function() obj$gr(next_par()),
     fit = function() {
-      fit <<- benchmark_fit(obj, inputs$parameters, bounds = inputs$bounds)
+      fit <<- if (identical(model, "bet")) {
+        benchmark_fit_bounded(obj, inputs$parameters, bounds = inputs$bounds)
+      } else {
+        benchmark_fit(obj, inputs$parameters, bounds = inputs$bounds)
+      }
       fit$opt
     },
     fit_evals = function() {

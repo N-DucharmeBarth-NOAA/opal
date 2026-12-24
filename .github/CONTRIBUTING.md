@@ -239,6 +239,9 @@ gated through `opaka_fn` and `opaka_gr`. The full profile also compares
 baseline records these metrics as trends (Opakapaka counts as medians over
 the eight starts); it still gates the fit cases' peak RSS (at +20%, below)
 and structural size, which do not depend on the path.
+`bet_fit` is not a fit to convergence: the bundled bigeye parameters are the
+estimates, so it starts from a fixed point away from them and stops after 40
+`nlminb()` iterations (`benchmark_fit_bounded()`), and fails if it stops earlier.
 
 Weekly `timing-ab` retains the full 25-case, ten-round suite, comparing two
 separately installed copies of the same exact `dev` SHA. This checks

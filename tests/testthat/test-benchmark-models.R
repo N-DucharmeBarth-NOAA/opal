@@ -310,6 +310,101 @@ test_that("benchmark fits and starts keep to the supplied bounds (#321)", {
   }
 })
 
+# A two-parameter Rosenbrock objective with its optimum at `par`, as the bundled
+# bigeye parameters are.
+bounded_toy <- function() {
+  obj <- list(par = c(a = 1, b = 1))
+  obj$fn <- function(x) 100 * (x[[2L]] - x[[1L]]^2)^2 + (1 - x[[1L]])^2
+  obj$gr <- function(x) c(-400 * x[[1L]] * (x[[2L]] - x[[1L]]^2) - 2 * (1 - x[[1L]]),
+                          200 * (x[[2L]] - x[[1L]]^2))
+  obj
+}
+bounded_toy_bounds <- list(lower = c(-2, -2), upper = c(2, 1.05))
+
+test_that("the bounded fit does a fixed number of iterations from a fixed start", {
+  obj <- bounded_toy()
+  calls <- c(fn = 0L, gr = 0L)
+  counted <- obj
+  counted$fn <- function(x) {
+    calls["fn"] <<- calls["fn"] + 1L
+    obj$fn(x)
+  }
+  counted$gr <- function(x) {
+    calls["gr"] <<- calls["gr"] + 1L
+    obj$gr(x)
+  }
+  set.seed(42)
+  seed <- .Random.seed
+  fit <- benchmark_fit_bounded(counted, list(a = 1, b = 1), bounds = bounded_toy_bounds,
+                               iterations = 2L)
+  expect_identical(.Random.seed, seed)
+  # Away from the optimum, the same on every run, and inside the bounds (the
+  # second element is clipped to its upper bound).
+  expect_equal(unname(fit$start), c(1 + 0.1 * sin(1), 1.05))
+  expect_identical(fit$opt$iterations, 2L)
+  expect_identical(fit$counts[["iterations"]], 2L)
+  # One more gr() call than counted: the check of the gradient at the end.
+  expect_equal(unname(fit$counts[c("fn_evals", "gr_evals")]), unname(calls) - c(0L, 1L))
+  expect_lt(fit$opt$objective, obj$fn(fit$start))
+  expect_identical(benchmark_fit_bounded(obj, list(a = 1, b = 1), bounds = bounded_toy_bounds,
+                                         iterations = 2L), fit)
+})
+
+test_that("a bounded fit that ends early or not finite is an error", {
+  obj <- bounded_toy()
+  expect_error(benchmark_fit_bounded(obj, list(a = 1, b = 1), bounds = bounded_toy_bounds,
+                                     iterations = 500L),
+               "stopped after [0-9]+ of 500 iterations")
+  obj$gr <- function(x) c(NaN, NaN)
+  expect_error(suppressWarnings(benchmark_fit_bounded(
+    obj, list(a = 1, b = 1), bounds = bounded_toy_bounds, iterations = 2L)))
+  # A gradient that is not finite only at the end, where the fit is checked.
+  obj <- bounded_toy()
+  gr <- obj$gr
+  calls <- 0L
+  obj$gr <- function(x) {
+    calls <<- calls + 1L
+    gr(x)
+  }
+  fit <- benchmark_fit_bounded(obj, list(a = 1, b = 1), bounds = bounded_toy_bounds,
+                               iterations = 2L)
+  last <- calls
+  calls <- 0L
+  obj$gr <- function(x) {
+    calls <<- calls + 1L
+    if (calls == last) c(NaN, NaN) else gr(x)
+  }
+  expect_error(benchmark_fit_bounded(obj, list(a = 1, b = 1), bounds = bounded_toy_bounds,
+                                     iterations = 2L), "Non-finite objective or gradient")
+})
+
+test_that("bet_fit is the bounded fit and the other fit cases run to convergence", {
+  # benchmark_operation() lives in the helper environment, which
+  # local_mocked_bindings() does not reach: swap its inputs and objective by hand.
+  helper_env <- environment(benchmark_operation)
+  originals <- mget(c("benchmark_inputs", "benchmark_objective", "benchmark_fit_bounded"),
+                    envir = helper_env)
+  on.exit(list2env(originals, envir = helper_env), add = TRUE)
+  assign("benchmark_inputs", function(model) {
+    list(parameters = list(a = 1, b = 1), bounds = bounded_toy_bounds)
+  }, envir = helper_env)
+  assign("benchmark_objective", function(inputs) bounded_toy(), envir = helper_env)
+  assign("benchmark_fit_bounded", function(...) {
+    originals$benchmark_fit_bounded(..., iterations = 2L)
+  }, envir = helper_env)
+  state <- function(case) {
+    run <- benchmark_operation(case, tempfile())
+    run()
+    attr(run, "benchmark_state")()$fit
+  }
+  bounded <- state("bet_fit")
+  expect_identical(bounded$counts[["iterations"]], 2L)
+  expect_false(is.null(bounded$start))
+  full <- state("opaka_fit")
+  expect_identical(full$opt$convergence, 0L)
+  expect_length(full$passes, 2L)
+})
+
 test_that("trajectory sampling preserves exact ordered reference evaluations", {
   events <- lapply(seq_len(20L), function(i) {
     list(kind = if (i %% 2L) "fn" else "gr", par = i, value = i)
