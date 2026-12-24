@@ -105,8 +105,7 @@ opal_setup <- function(cfg) {
                            .opal_setup_check_composition_bins,
                            .opal_setup_message_units,
                            .opal_setup_message_composition_n,
-                           .opal_setup_message_dispersion_unused,
-                           .opal_setup_message_parameter_unused))
+                           .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
                     list(.opal_setup_message_new_engine_only,
@@ -139,6 +138,7 @@ opal_setup <- function(cfg) {
                             .opal_setup_message_bias_fixed,
                             function(cfg, issue) .opal_warn_compositions_without_catch(
                               inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar),
+                            .opal_setup_message_parameter_unused,
                             .opal_setup_message_defaults))
 
   # `sel_versions`: the active selectivity version of each fleet, as the adapter derived it
