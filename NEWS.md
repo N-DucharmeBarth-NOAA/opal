@@ -137,8 +137,8 @@ class `opal_setup_dm_integerization`.
     residuals, with a message, as for fits without random effects. The fit still
     uses the unrounded counts.
   - Extreme outliers have a residual too: counts up to about 36 on either side,
-    the Dirichlet at least up to 7. A count residual that is out of reach is
-    blank, and the `reason` and a warning say so.
+    the Dirichlet beyond 7 where the integration succeeds. A count residual that
+    is out of reach is blank, and the `reason` and a warning say so.
   - Dirichlet residuals of bins in which the model expects almost nothing often
     cannot be calculated. They are blank, with their own `reason` and a warning.
     Another Dirichlet residual that cannot be calculated is blank as well; its

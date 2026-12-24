@@ -118,8 +118,8 @@ index_toy <- function(y, sd, su, b, curve = function(u) log(exp(b * u) + 1)) {
 
 # A model of a few samples (rows of `x`) without opal's dynamics. Bin j has
 # probability proportional to exp(eta[j] + u * j / k), with one normal random
-# effect u.
-toy_osa <- function(x, family, theta, sd, eta, reason = FALSE) {
+# effect u. `lambda` is the weight of the samples in the likelihood.
+toy_osa <- function(x, family, theta, sd, eta, reason = FALSE, lambda = 1) {
   k <- ncol(x)
   observed <- as.vector(t(x))
   model <- function(parameters) {
@@ -129,7 +129,7 @@ toy_osa <- function(x, family, theta, sd, eta, reason = FALSE) {
       p <- exp(eta + parameters$u * seq_len(k) / k)
       p <- p / sum(p)
       y <- observed[(i - 1L) * k + seq_len(k)]
-      value <- value - switch(family,
+      value <- value - lambda * switch(family,
         opal:::.opal_dmultinom(y, prob = p, log = TRUE, size = sum(x[i, ])),
         opal:::.opal_ddirichlet(y, alpha = theta * p, log = TRUE),
         opal:::.opal_ddirmult(y, size = sum(x[i, ]), alpha = theta * p, log = TRUE))
@@ -141,7 +141,7 @@ toy_osa <- function(x, family, theta, sd, eta, reason = FALSE) {
   object$fn()
   rows <- lapply(seq_len(nrow(x)), function(i) {
     list(family = family, include = TRUE, observed = x[i, ],
-         predicted = exp(eta), concentration = theta, lambda = 1,
+         predicted = exp(eta), concentration = theta, lambda = lambda,
          observation_index = (i - 1L) * k + seq_len(k))
   })
   # Bins with nothing left, and the last one, have no residual.
@@ -440,6 +440,23 @@ test_that("fish in bins where the model expects none leave exact residuals", {
   expect_exact_ends(rbind(c(0, 0, 9, 3), c(0, 20, 9, 3), c(9, 0, 0, 1)), 1,
                     c(1e-12, 1e-12, 0.4, 0.6))
   expect_exact_ends(rbind(c(3, 0, 397)), 1, c(1, 1e-10, 1e-10))
+})
+
+test_that("fish in empty bins leave exact residuals with a lambda other than 1", {
+  # The probabilities are those of the density to the power lambda, scaled to sum
+  # to 1. The gap between count 0 and everything left is lambda times as deep.
+  x <- c(3, 0, 30)
+  p <- c(1, 1e-8, 1e-8) / (1 + 2e-8)
+  for (lambda in c(0.5, 4)) {
+    exact <- t(vapply(1:2, function(k) {
+      n <- sum(x[k:3])
+      q <- lambda * (lchoose(n, 0:n) + lbeta(0:n + p[k], n - 0:n + sum(p[(k + 1):3])))
+      q <- exp(q - max(q)) / sum(exp(q - max(q)))
+      c(sum(q[0:n < x[k]]), sum(q[0:n <= x[k]]))
+    }, numeric(2)))
+    value <- toy_ends(matrix(x, 1), 3L, 1, 1e-6, log(p), lambda = lambda)
+    expect_lt(max(abs(value - exact)), 1e-6, label = paste("lambda", lambda))
+  }
 })
 
 test_that("the same for every place and number of empty bins", {
@@ -746,17 +763,19 @@ test_that("index residuals are right where the mean is curved in the random effe
   # that gives y.
   u <- seq(-30, 30, length.out = 200001)
   total <- function(v) max(v) + log(sum(exp(v - max(v))))
-  check <- function(curve, at, sd) for (v in at) {
-    y <- curve(v)
+  check <- function(curve, at, sd, observed = curve(at)) for (k in seq_along(observed)) {
+    y <- observed[k]
     tail <- vapply(c(TRUE, FALSE), function(lower) {
       total(dnorm(u, log = TRUE) + pnorm(y, curve(u), sd, lower.tail = lower, log.p = TRUE)) -
         total(dnorm(u, log = TRUE))
     }, numeric(1))
     exact <- if (tail[1] < tail[2]) qnorm(tail[1], log.p = TRUE) else -qnorm(tail[2], log.p = TRUE)
     r <- index_toy(y, sd, 1, curve = curve)
-    expect_lt(abs(r$residual - exact), 0.02, label = paste("error at", v, "with sd", sd))
+    expect_lt(abs(r$residual - exact), 0.02, label = paste("error at", y, "with sd", sd))
   }
-  check(function(u) log(exp(u) + 1), c(-3, 2.2, 2.6, 3, 3.4, 4, 5, 6.6), 0.02)
+  check(function(u) log(exp(u) + 1), c(-3, 2.2, 2.6, 3, 3.4, 4, 5, 6.6, 18), 0.02)
+  # On the left, where the curve is flat: an exact residual of -12.
+  check(function(u) log(exp(u) + 1), sd = 0.02, observed = -0.21034)
   check(function(u) log(exp(u) + 1), c(-3, 2.2, 4, 8), 0.1)
   # A walk far longer than needed misses the narrow part near the observation.
   check(function(u) exp(0.6 * u), c(3, 8), 0.05)
