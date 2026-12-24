@@ -7,13 +7,19 @@
 cmb(f, d)
 }
 \arguments{
-\item{f}{a \code{vector} of midpoints.}
+\item{f}{a function of the parameters and the data.}
 
-\item{d}{natural mortality at the reference size.}
+\item{d}{the data passed to \code{f}.}
 }
 \value{
-a \code{vector}.
+a function of the parameters alone.
 }
 \description{
 Helper to make closure
+}
+\details{
+Copied from the RTMB introduction vignette
+(\url{https://github.com/kaskr/RTMB}, file
+\code{RTMB/vignettes/RTMB-introduction.rmd}, RTMB 3.0, commit
+\code{6acaffe}; GPL (>= 2)).
 }

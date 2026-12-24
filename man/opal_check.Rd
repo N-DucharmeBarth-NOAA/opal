@@ -109,12 +109,21 @@ for a negative catch stays failed until \code{opal_check()} is run again.
 The record is stored in \code{x$validation[[scope]]}, including metrics, settings,
 and the identity of the checked result. These checks do not establish
 scientific adequacy of a model or projection scenario.
+
+R-hat and the bulk and tail effective sample sizes are those of Vehtari et
+al. (2021), computed by the \pkg{posterior} package.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
 assessment <- opal_check(assessment, scope = "fit")
 assessment$validation$fit$metrics
+}
+\references{
+Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. and Bürkner,
+P.-C. 2021. Rank-normalization, folding, and localization: An improved
+R-hat for assessing convergence of MCMC (with discussion). Bayesian
+Analysis 16: 667-718. \doi{10.1214/20-BA1221}
 }
 \seealso{
 Other assessment workflow:
