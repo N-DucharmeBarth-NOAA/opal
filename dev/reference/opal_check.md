@@ -111,9 +111,10 @@ parameters are held, the check warns (class `opal_converged_at_bounds`)
 that Hessian-based uncertainty and estimability for them are unreliable,
 and
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md)
-warns that their posteriors are truncated by the bounds. As SS3 users
-do, fix such a parameter or change its bounds: widen them
-(`opal_update(x, bounds = ...)`, or `lower`/`upper` in
+warns that their posteriors are truncated by the bounds (class
+`opal_posterior_at_bounds`). As SS3 users do, fix such a parameter or
+change its bounds: widen them (`opal_update(x, bounds = ...)`, or
+`lower`/`upper` in
 [`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md))
 or fix it (map it to `NA`, or
 `parameter_values(..., estimate = FALSE)`).

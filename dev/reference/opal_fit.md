@@ -209,8 +209,9 @@ optimisation from the configured random effects, as a first fit does,
 not from those of the stored fit. If the final attach from there errors
 (a non-finite objective, or one that differs from the optimised
 objective), it is retried once from the random effects found by the
-optimisation, with a message (class `opal_fit_attach_retry`); the retry
-is recorded in `assessment$fit$diagnostics$optimisation$attach`
+optimisation, with a message (class `opal_fit_attach_retry`; if the
+retry fails too, the error has class `opal_fit_attach_failed`); the
+retry is recorded in `assessment$fit$diagnostics$optimisation$attach`
 (`retried`, `error`; `NULL` when no retry happened, so test it with
 `isTRUE(...$attach$retried)`), and `last_par_best` of such a fit can
 differ from a first attach's in about the ninth digit. Refitting such a
@@ -347,10 +348,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -405,10 +406,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746117
+#> [1] 0.09746106
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704807e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -424,7 +425,7 @@ assessment$validation$fit
 #> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
-#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
+#> [1] "2285177b8c676f79af109ab2140b069c"
 #> 
 #> 
 #> $version
@@ -448,10 +449,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-23 23:00:53 UTC"
+#> [1] "2026-12-24 06:33:56 UTC"
 #> 
 #> $payload_id
-#> [1] "d4424f9b8339c8ae25b1325d08e8e412"
+#> [1] "2ba4e2d62aaf87dcfb2819ec6c74aabb"
 #> 
 # }
 ```

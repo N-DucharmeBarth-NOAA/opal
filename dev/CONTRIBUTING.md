@@ -167,6 +167,10 @@ full CSV.
 - Prefer cached builds, direct tests of decision helpers and the smaller
   bundled models (opakapaka, io_yft) unless the test is about a large
   fixture’s structure.
+- Test integrity comes before test speed. A change that speeds up tests
+  keeps every expectation and tolerance, shows with deliberate breaks of
+  the guarded code that the old and the new tests both fail, and has a
+  separate reviewer repeat a sample of them.
 - Refreshing `_test-times.csv`: the maintainer does it with the
   end-of-milestone benchmark baseline refresh, from the `test-times`
   artifact of the latest dev push run or of the weekly scheduled run on

@@ -158,7 +158,8 @@ the check; <code>status</code> is also <code>"check failed"</code> when the chec
 errors). When parameters are held, the check warns (class
 <code>opal_converged_at_bounds</code>) that Hessian-based uncertainty and
 estimability for them are unreliable, and <code><a href="opal_mcmc.html">opal_mcmc()</a></code> warns that their
-posteriors are truncated by the bounds. As SS3 users do, fix such a
+posteriors are truncated by the bounds (class
+<code>opal_posterior_at_bounds</code>). As SS3 users do, fix such a
 parameter or change its bounds: widen them (<code>opal_update(x, bounds = ...)</code>,
 or <code>lower</code>/<code>upper</code> in <code><a href="parameter_values.html">parameter_values()</a></code>) or fix it (map it to <code>NA</code>, or
 <code>parameter_values(..., estimate = FALSE)</code>).</p>
