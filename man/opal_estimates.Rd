@@ -38,7 +38,8 @@ errors. One of other parameters, or made at other values of them or of
 those not estimated (or, with random effects, at other modes), is an error
 (\code{opal_estimates_argument}). One made with \code{ignore.parm.uncertainty = TRUE}
 gives no standard error for the fixed effects; those of the random effects
-are given, without the fixed effects' uncertainty, and a message says so.
+are given, without the fixed effects' uncertainty, and a message says so
+(\code{opal_estimates_conditional_se}).
 Such an sdreport says nothing about the
 Hessian: a current check or opal's own computation decides that.
 Standard errors are \code{NA} when it cannot be computed; see \strong{When there are
@@ -152,7 +153,7 @@ the fit's current \code{\link[=opal_check]{opal_check()}} ended in an error
 (\code{opal_estimates_no_se}).
 }
 
-A fit with both of the first two problems gets both messages. The other
+A fit with several of the first three problems gets each message. The other
 columns, the estimates and \code{at_bound} included, are filled as usual. A
 single \code{NA} with a positive-definite Hessian and no parameter at a bound is
 not reported.

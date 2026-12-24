@@ -18,9 +18,10 @@ no_se_true_distance <- function(fit) {
 }
 
 test_that("a fit short of its optimum has no standard errors", {
-  short <- no_se_short(0.5)
+  limit <- opal:::.opal_estimates_max_distance
+  short <- no_se_short(5 * limit)
   d <- no_se_true_distance(short)
-  expect_gt(d, 0.1)
+  expect_gt(d, limit)
   for (given in list(NULL, no_se_sdreport(short))) {
     z <- no_se_classes(opal_estimates(short, sdreport = given))
     expect_identical(z$seen, "opal_estimates_not_optimum")
@@ -38,12 +39,13 @@ test_that("a fit short of its optimum has no standard errors", {
 })
 
 test_that("a fit close to its optimum keeps them", {
-  close <- no_se_short(0.05)
-  expect_lt(no_se_true_distance(close), 0.1)
+  limit <- opal:::.opal_estimates_max_distance
+  close <- no_se_short(0.5 * limit)
+  expect_lt(no_se_true_distance(close), limit)
   expect_no_message(e <- opal_estimates(close))
   expect_true(all(is.finite(e$se)))
   expect_no_message(opal_estimates(close, sdreport = no_se_sdreport(close)))
-  expect_no_message(opal_estimates(no_se_short(0.5), sdreport = FALSE))
+  expect_no_message(opal_estimates(no_se_short(5 * limit), sdreport = FALSE))
 })
 
 test_that("the stand-in sdreport with the true gradient of a start loses them", {
@@ -136,7 +138,7 @@ test_that("a deviation is named by its year and step, an age's by its index", {
 test_that("ignore.parm.uncertainty = TRUE with random effects is said", {
   fit <- no_se_random()
   text <- no_se_message(opal_estimates(fit, sdreport = no_se_ignored(fit)),
-                        "opal_estimates_no_se")$text
+                        "opal_estimates_conditional_se")$text
   expect_length(text, 1L)
   expect_match(text, "leaves out the uncertainty of the fixed effects", fixed = TRUE)
   expect_match(text, "those of the random effects do not include it", fixed = TRUE)
@@ -188,4 +190,24 @@ test_that("the bound is printed, not the estimate within its tolerance", {
   local_mocked_bindings(.opal_bound_tolerance = function(...) 1e-6, .package = "opal")
   text <- no_se_message(opal_estimates(near), "opal_estimates_at_bound")$text
   expect_match(text, paste("engine value", format(value + 5e-9, digits = 10)), fixed = TRUE)
+})
+
+test_that("the advice works for a fit that ran out of iterations", {
+  i <- opaka_quickstart_inputs()
+  x <- no_se_quiet(opal_build(opal_obj(i$data, i$parameters, map = i$map)))
+  fit <- no_se_quiet(opal_fit(x, check = FALSE, control = list(iter.max = 20, eval.max = 40)))
+  text <- no_se_message(opal_estimates(fit), "opal_estimates_not_optimum")$text
+  call <- regmatches(text, regexpr("opal_fit\\(fit, .*\\)\\)(?=, and)", text, perl = TRUE))
+  expect_length(call, 1L)
+  again <- no_se_quiet(eval(parse(text = call)))
+  expect_no_message(e <- opal_estimates(again))
+  expect_true(all(is.finite(e$se)))
+  expect_true(again$validation$fit$passes)
+})
+
+test_that("the limit is .opal_estimates_max_distance", {
+  limit <- opal:::.opal_estimates_max_distance
+  expect_no_message(opal_estimates(no_se_short(0.9 * limit)))
+  expect_identical(no_se_classes(opal_estimates(no_se_short(1.1 * limit)))$seen,
+                   "opal_estimates_not_optimum")
 })

@@ -69,7 +69,8 @@
 #'   those not estimated (or, with random effects, at other modes), is an error
 #'   (`opal_estimates_argument`). One made with `ignore.parm.uncertainty = TRUE`
 #'   gives no standard error for the fixed effects; those of the random effects
-#'   are given, without the fixed effects' uncertainty, and a message says so.
+#'   are given, without the fixed effects' uncertainty, and a message says so
+#'   (`opal_estimates_conditional_se`).
 #'   Such an sdreport says nothing about the
 #'   Hessian: a current check or opal's own computation decides that.
 #'   Standard errors are `NA` when it cannot be computed; see **When there are
@@ -108,7 +109,7 @@
 #'   the fit's current [opal_check()] ended in an error
 #'   (`opal_estimates_no_se`).
 #'
-#' A fit with both of the first two problems gets both messages. The other
+#' A fit with several of the first three problems gets each message. The other
 #' columns, the estimates and `at_bound` included, are filled as usual. A
 #' single `NA` with a positive-definite Hessian and no parameter at a bound is
 #' not reported.
@@ -263,7 +264,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
                               sdreport$gradient.fixed)
     .opal_estimates_inform_optimum(table, par, outside, short)
     if (conditional && !not_pd && !any(held) && !any(outside) && is.null(short)) {
-      .opal_inform("estimates_no_se", paste(
+      .opal_inform("estimates_conditional_se", paste(
         "opal_estimates(): the sdreport you gave leaves out the uncertainty of the fixed",
         "effects (ignore.parm.uncertainty = TRUE): their standard errors are NA and those",
         "of the random effects do not include it."))
@@ -375,7 +376,8 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     })
   .opal_inform("estimates_not_optimum", sprintf(paste(
     "opal_estimates(): %s. %s Continue the fit, for example with",
-    "opal_fit(fit, newton_steps = 5), and check it with opal_check()."),
+    "opal_fit(fit, newton_steps = 5, control = list(iter.max = 1000, eval.max = 2000)),",
+    "and check it with opal_check()."),
     paste(why, collapse = "; "), count))
 }
 

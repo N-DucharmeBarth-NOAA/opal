@@ -9,7 +9,7 @@ test_that("ignore.parm.uncertainty = TRUE: no standard error of zero for a fixed
     fixed <- z$value$effect == "fixed"
     expect_true(all(is.na(z$value$se[fixed])) && all(is.na(z$value$se_method[fixed])))
     expect_true(all(z$value$se[!fixed] > 0))
-    expect_identical(z$seen, "opal_estimates_no_se")
+    expect_identical(z$seen, "opal_estimates_conditional_se")
   }
   good <- no_se_good()
   z <- no_se_message(opal_estimates(good, sdreport = no_se_ignored(good)),
