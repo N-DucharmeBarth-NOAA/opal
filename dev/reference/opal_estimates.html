@@ -83,7 +83,7 @@ different forms).</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_estimates</span><span class="op">(</span><span class="va">fit</span>, cfg <span class="op">=</span> <span class="cn">NULL</span>, sdreport <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">opal_estimates</span><span class="op">(</span><span class="va">fit</span>, cfg <span class="op">=</span> <span class="cn">NULL</span>, sdreport <span class="op">=</span> <span class="cn">NULL</span>, max_distance <span class="op">=</span> <span class="fl">0.01</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -119,12 +119,31 @@ check those too.</p></dd>
 
 
 <dt id="arg-sdreport">sdreport<a class="anchor" aria-label="anchor" href="#arg-sdreport"></a></dt>
-<dd><p>The <code>RTMB::sdreport()</code> of the fit, or <code>NULL</code> to compute it at
-the fit's estimates
-(<code>RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)</code>).
-One made at other parameter values (or, with random effects, at other
-modes of them) is an error (<code>opal_estimates_argument</code>).
-Standard errors are <code>NA</code> when it cannot be computed.</p></dd>
+<dd><p>The <code>RTMB::sdreport()</code> of the fit; <code>NULL</code> (the default) to
+compute it at the fit's estimates, with <code><a href="opal_check.html">opal_check()</a></code>'s Hessian (given as
+<code>hessian.fixed</code>; exact for fixed effects); or <code>FALSE</code> for no standard
+errors. One of other parameters, or made at other values of them or of
+those not estimated (or, with random effects, at other modes), is an error
+(<code>opal_estimates_argument</code>). One made with <code>ignore.parm.uncertainty = TRUE</code>
+gives no standard error for the fixed effects; those of the random effects
+are given, without the fixed effects' uncertainty, and a message says so
+(<code>opal_estimates_conditional_se</code>).
+Such an sdreport says nothing about the
+Hessian: a current check or opal's own computation decides that.
+Standard errors are <code>NA</code> when it cannot be computed; see <strong>When there are
+no standard errors</strong> for when they are withheld.</p></dd>
+
+
+<dt id="arg-max-distance">max_distance<a class="anchor" aria-label="anchor" href="#arg-max-distance"></a></dt>
+<dd><p>The largest distance from the optimum, in standard
+errors, at which standard errors are given: one non-negative number, <code>Inf</code>
+allowed. The default, 0.01, comes from fits of several models stopped
+short: within it nearly all standard errors were within 10% of those at the
+optimum, while beyond it some were wrong by a factor of several. A larger
+value shows them for a fit up to that far, with a warning
+(<code>opal_estimates_distance_override</code>); a smaller one is stricter. For a
+parameter the data say almost nothing about, its own standard error can
+still be wrong inside the limit.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -148,8 +167,8 @@ elements held by the same estimate, <code>"; "</code>-separated, or <code>NA</co
 <code><a href="opal_check.html">opal_check()</a></code>'s <code>metrics$at_bounds</code> (within tolerance of the bound with
 the gradient pointing out of it). The gradient is the current fit check's,
 else the <code>sdreport</code>'s (computed or given); with neither (an unchecked fit
-and <code>sdreport = FALSE</code>), and for random effects, <code>at_bound</code> is <code>NA</code>. The standard
-error of a parameter held at a bound is not meaningful.</p></li>
+and <code>sdreport = FALSE</code>), and for random effects, <code>at_bound</code> is <code>NA</code>. With a
+parameter at a bound no standard error is given (see above).</p></li>
 <li><p><code>origin</code>: <code>"default"</code>, <code>"data"</code>, <code>"preset"</code> or <code>"user"</code>, the row's
 <code>origin</code> in the table when the model was built.</p></li>
 <li><p><code>engine_name</code>: an element of a vector has its place in it; a random effect
@@ -182,6 +201,48 @@ recruitment. <code>catchability</code> is the centred q (see <code><a href="opal
 An estimated width the grid cannot inform is reported once, by
 <code><a href="opal_setup.html">opal_setup()</a></code> (message <code>setup_selectivity_implausible_width</code>); this
 function does not repeat it.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="when-there-are-no-standard-errors">When there are no standard errors<a class="anchor" aria-label="anchor" href="#when-there-are-no-standard-errors"></a></h2>
+
+
+<p>opal gives no standard error that is not valid, unless you ask for those of a
+fit short of its optimum with <code>max_distance</code>. When standard errors are
+asked for (computed, or from the <code>sdreport</code> you give), <strong>every</strong> <code>se</code> and
+<code>se_method</code> is <code>NA</code>, those of random effects included, if</p><ul><li><p>the Hessian is not positive definite (message class
+<code>opal_estimates_hessian</code>): the point is not a well-determined minimum,
+even where <code>RTMB::sdreport()</code> gives finite values for some parameters. A
+current <code><a href="opal_check.html">opal_check()</a></code> of the fit decides. Without one, the <code>sdreport</code>
+computed here is tested as <code><a href="opal_check.html">opal_check()</a></code> tests (the same Hessian, exact
+for fixed effects; parameters held at a bound with a gradient above
+<code><a href="opal_check.html">opal_check()</a></code>'s tolerance are left out). On
+an unchecked fit opal relies on the test of an <code>sdreport</code> you give
+(<code>pdHess</code>); run <code><a href="opal_check.html">opal_check()</a></code> to be sure;</p></li>
+<li><p>a parameter is held at a bound (<code>opal_estimates_at_bound</code>), by the rule of
+<code>at_bound</code>, whether or not the Hessian is positive definite: the fit is not
+at an interior optimum. The message names the parameters and their bounds.
+Fix each at its bound and refit: <code><a href="parameter_values.html">parameter_values()</a></code> with
+<code>init = &lt;the bound&gt;</code> (in table units, as the message prints it) and
+<code>estimate = FALSE</code>, for every row that shares the estimate; for a model
+without a configuration (the message then gives engine values)
+<code><a href="opal_update.html">opal_update()</a></code> with the fitted parameters, a map made with <code><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor()</a></code>
+with <code>NA</code> there and <code>bounds</code> without it (unnamed, as the message prints
+them). The standard errors of the others are then valid, given the fixed
+value.
+Where <code>at_bound</code> cannot be known (<code>NA</code>), only the Hessian decides;</p></li>
+<li><p>the fit stopped short of its optimum, or a parameter is outside its bounds
+(<code>opal_estimates_not_optimum</code>): the largest Newton step over the parameters
+not held at a bound is more than <code>max_distance</code> (0.01) of that parameter's
+standard error.
+This is an estimate from the slope and curvature at the fitted point, and
+it does not detect another, better minimum: see <code><a href="opal_multistart.html">opal_multistart()</a></code>;</p></li>
+<li><p><code>RTMB::sdreport()</code> or the Hessian fails, no finite value comes out, or
+the fit's current <code><a href="opal_check.html">opal_check()</a></code> ended in an error
+(<code>opal_estimates_no_se</code>).</p></li>
+</ul><p>A fit with several of the first three problems gets each message. The other
+columns, the estimates and <code>at_bound</code> included, are filled as usual. A
+single <code>NA</code> with a positive-definite Hessian and no parameter at a bound is
+not reported.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

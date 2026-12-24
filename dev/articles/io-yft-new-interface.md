@@ -407,13 +407,13 @@ subset(est1, label == "B0" | grepl("^(llcpue|fishing_other_4):", label),
        c("label", "unit", "estimate", "se", "at_bound", "origin"))
 #>                                 label unit     estimate           se at_bound  origin
 #> 1                                  B0    t 2.459750e+06 1.417337e+05    FALSE    data
-#> 2                 llcpue:catchability <NA> 4.298319e+04 2.763536e+02    FALSE    data
-#> 11  fishing_other_4:length_comp_theta <NA> 1.441916e+01 6.142710e+00    FALSE default
-#> 18           llcpue:length_comp_theta <NA> 2.274543e+01 2.487157e+00    FALSE default
-#> 283               fishing_other_4:l50   cm 4.791497e+01 2.760714e+00    FALSE    data
-#> 291                        llcpue:l50   cm 1.040391e+02 8.060390e+00    FALSE    data
-#> 300     fishing_other_4:l95_minus_l50   cm 3.653877e+00 3.533994e+00    FALSE    data
-#> 308              llcpue:l95_minus_l50   cm 6.125674e+01 5.553207e+00    FALSE    data
+#> 2                 llcpue:catchability <NA> 4.298319e+04 2.763527e+02    FALSE    data
+#> 11  fishing_other_4:length_comp_theta <NA> 1.441916e+01 6.142709e+00    FALSE default
+#> 18           llcpue:length_comp_theta <NA> 2.274543e+01 2.487163e+00    FALSE default
+#> 283               fishing_other_4:l50   cm 4.791497e+01 2.760369e+00    FALSE    data
+#> 291                        llcpue:l50   cm 1.040391e+02 8.061217e+00    FALSE    data
+#> 300     fishing_other_4:l95_minus_l50   cm 3.653877e+00 3.534029e+00    FALSE    data
+#> 308              llcpue:l95_minus_l50   cm 6.125674e+01 5.553119e+00    FALSE    data
 ```
 
 `catchability` here is the centred q that the engine estimates, relative
@@ -831,14 +831,14 @@ est_r <- opal_estimates(fit_r)
 subset(est_r, label == "B0" | grepl("^(llcpue_s[1-4]|fishing_other_4):", label),
        c("label", "unit", "estimate", "se", "at_bound", "origin"))
 #>                                label unit     estimate           se at_bound origin
-#> 1                                 B0 <NA> 4.096941e+06 2.966384e+05    FALSE   data
+#> 1                                 B0 <NA> 4.096941e+06 2.967459e+05    FALSE   data
 #> 2             llcpue_s1:catchability <NA> 4.160000e+04 4.422880e+02    FALSE   user
 #> 3             llcpue_s2:catchability <NA> 4.326797e+04 5.177438e+02    FALSE   user
 #> 4             llcpue_s3:catchability <NA> 4.442445e+04 5.245916e+02    FALSE   user
 #> 5             llcpue_s4:catchability <NA> 4.288686e+04 5.115474e+02    FALSE   user
-#> 270             fishing_other_4:peak   cm 7.018920e+01 9.033624e+00    FALSE   user
-#> 285 fishing_other_4:plateau_fraction <NA> 4.939244e-01 9.138350e-02    FALSE   user
-#> 297  fishing_other_4:ascending_width   cm 1.091591e+01 5.422522e+00    FALSE   user
+#> 270             fishing_other_4:peak   cm 7.018920e+01 9.033466e+00    FALSE   user
+#> 285 fishing_other_4:plateau_fraction <NA> 4.939244e-01 9.138248e-02    FALSE   user
+#> 297  fishing_other_4:ascending_width   cm 1.091591e+01 5.422427e+00    FALSE   user
 ```
 
 `B0` has no unit in this model: it is spawning output, and SS3’s

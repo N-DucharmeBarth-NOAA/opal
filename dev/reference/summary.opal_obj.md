@@ -29,12 +29,17 @@ print(x, ...)
 
 [`summary()`](https://rdrr.io/r/base/summary.html) returns a compact
 list (stage, scientific version, number of parameters, objective,
-`checks`, `mcmc`, `at_bounds`, `at_bounds_labelled`, `attempts`,
-`metadata` and `phases`). `at_bounds` is a character vector with the
-names of the parameters the current fit check found at a bound (empty
-when none, or when the check is missing or stale). For an object made
-from a configuration (`opal_obj(opal_setup(cfg))`), `at_bounds_labelled`
-names each parameter at its bound by its label (as in
+`checks`, `mcmc`, `at_bounds`, `at_bounds_labelled`, `failed_on`,
+`attempts`, `metadata` and `phases`). `failed_on` names every reason a
+failed, current fit check has stored (an error, the optimiser, the
+gradient, the Hessian, bounds, the population, biology and catch; empty
+otherwise), which [`print()`](https://rdrr.io/r/base/print.html) shows
+on a line of its own; it shows the parameters at bounds beside the
+check's result. `at_bounds` is a character vector with the names of the
+parameters the current fit check found at a bound (empty when none, or
+when the check is missing or stale). For an object made from a
+configuration (`opal_obj(opal_setup(cfg))`), `at_bounds_labelled` names
+each parameter at its bound by its label (as in
 [`opal_estimates()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_estimates.md))
 with its value in table units (`fleet_3:peak 195.3 cm (par_sel[3])`,
 `B0 8444 t (log_B0)`); `at_bounds` keeps the engine names. Print methods

@@ -16,7 +16,7 @@ selectivity shared by versions with different forms).
 ## Usage
 
 ``` r
-opal_estimates(fit, cfg = NULL, sdreport = NULL)
+opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01)
 ```
 
 ## Arguments
@@ -56,12 +56,32 @@ opal_estimates(fit, cfg = NULL, sdreport = NULL)
 
 - sdreport:
 
-  The `RTMB::sdreport()` of the fit, or `NULL` to compute it at the
-  fit's estimates
-  (`RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)`). One
-  made at other parameter values (or, with random effects, at other
-  modes of them) is an error (`opal_estimates_argument`). Standard
-  errors are `NA` when it cannot be computed.
+  The `RTMB::sdreport()` of the fit; `NULL` (the default) to compute it
+  at the fit's estimates, with
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)'s
+  Hessian (given as `hessian.fixed`; exact for fixed effects); or
+  `FALSE` for no standard errors. One of other parameters, or made at
+  other values of them or of those not estimated (or, with random
+  effects, at other modes), is an error (`opal_estimates_argument`). One
+  made with `ignore.parm.uncertainty = TRUE` gives no standard error for
+  the fixed effects; those of the random effects are given, without the
+  fixed effects' uncertainty, and a message says so
+  (`opal_estimates_conditional_se`). Such an sdreport says nothing about
+  the Hessian: a current check or opal's own computation decides that.
+  Standard errors are `NA` when it cannot be computed; see **When there
+  are no standard errors** for when they are withheld.
+
+- max_distance:
+
+  The largest distance from the optimum, in standard errors, at which
+  standard errors are given: one non-negative number, `Inf` allowed. The
+  default, 0.01, comes from fits of several models stopped short: within
+  it nearly all standard errors were within 10% of those at the optimum,
+  while beyond it some were wrong by a factor of several. A larger value
+  shows them for a fit up to that far, with a warning
+  (`opal_estimates_distance_override`); a smaller one is stricter. For a
+  parameter the data say almost nothing about, its own standard error
+  can still be wrong inside the limit.
 
 ## Value
 
@@ -92,8 +112,8 @@ A data frame with
   `metrics$at_bounds` (within tolerance of the bound with the gradient
   pointing out of it). The gradient is the current fit check's, else the
   `sdreport`'s (computed or given); with neither (an unchecked fit and
-  `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. The
-  standard error of a parameter held at a bound is not meaningful.
+  `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. With
+  a parameter at a bound no standard error is given (see above).
 
 - `origin`: `"default"`, `"data"`, `"preset"` or `"user"`, the row's
   `origin` in the table when the model was built.
@@ -134,6 +154,62 @@ An estimated width the grid cannot inform is reported once, by
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
 (message `setup_selectivity_implausible_width`); this function does not
 repeat it.
+
+## When there are no standard errors
+
+opal gives no standard error that is not valid, unless you ask for those
+of a fit short of its optimum with `max_distance`. When standard errors
+are asked for (computed, or from the `sdreport` you give), **every**
+`se` and `se_method` is `NA`, those of random effects included, if
+
+- the Hessian is not positive definite (message class
+  `opal_estimates_hessian`): the point is not a well-determined minimum,
+  even where `RTMB::sdreport()` gives finite values for some parameters.
+  A current
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  of the fit decides. Without one, the `sdreport` computed here is
+  tested as
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  tests (the same Hessian, exact for fixed effects; parameters held at a
+  bound with a gradient above
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)'s
+  tolerance are left out). On an unchecked fit opal relies on the test
+  of an `sdreport` you give (`pdHess`); run
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  to be sure;
+
+- a parameter is held at a bound (`opal_estimates_at_bound`), by the
+  rule of `at_bound`, whether or not the Hessian is positive definite:
+  the fit is not at an interior optimum. The message names the
+  parameters and their bounds. Fix each at its bound and refit:
+  [`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
+  with `init = <the bound>` (in table units, as the message prints it)
+  and `estimate = FALSE`, for every row that shares the estimate; for a
+  model without a configuration (the message then gives engine values)
+  [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
+  with the fitted parameters, a map made with
+  [`factor()`](https://rdrr.io/r/base/factor.html) with `NA` there and
+  `bounds` without it (unnamed, as the message prints them). The
+  standard errors of the others are then valid, given the fixed value.
+  Where `at_bound` cannot be known (`NA`), only the Hessian decides;
+
+- the fit stopped short of its optimum, or a parameter is outside its
+  bounds (`opal_estimates_not_optimum`): the largest Newton step over
+  the parameters not held at a bound is more than `max_distance` (0.01)
+  of that parameter's standard error. This is an estimate from the slope
+  and curvature at the fitted point, and it does not detect another,
+  better minimum: see
+  [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md);
+
+- `RTMB::sdreport()` or the Hessian fails, no finite value comes out, or
+  the fit's current
+  [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_check.md)
+  ended in an error (`opal_estimates_no_se`).
+
+A fit with several of the first three problems gets each message. The
+other columns, the estimates and `at_bound` included, are filled as
+usual. A single `NA` with a positive-definite Hessian and no parameter
+at a bound is not reported.
 
 ## See also
 
