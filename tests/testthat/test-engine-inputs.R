@@ -1060,3 +1060,10 @@ test_that("by hand: a prior in years is one in steps", {
   expect_identical(p$distribution, "normal")
   expect_equal(c(p$par1, p$par2), c(16, 6))
 })
+
+test_that("options: an initial state other than the default is passed on", {
+  # Setup refuses it until stage 9; the builder says which one was asked for.
+  cfg <- engine_config()
+  cfg$settings$value[[which(cfg$settings$setting == "initial_state")]] <- "spin_up"
+  expect_identical(.opal_engine_inputs(cfg)$options$initial_state, "spin_up")
+})
