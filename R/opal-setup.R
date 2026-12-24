@@ -105,7 +105,8 @@ opal_setup <- function(cfg) {
                            .opal_setup_check_composition_bins,
                            .opal_setup_message_units,
                            .opal_setup_message_composition_n,
-                           .opal_setup_message_dispersion_unused))
+                           .opal_setup_message_dispersion_unused,
+                           .opal_setup_message_parameter_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
                     list(.opal_setup_message_new_engine_only,
@@ -1611,6 +1612,29 @@ print.opal_setup <- function(x, ...) {
     items, what, constant) else sprintf(
     "Dispersion parameters %s are not estimated: %s are left out (use = FALSE), so the likelihood does not depend on them. They are held at their start values%s; set use = TRUE to estimate them again.",
     .opal_enumerate(items), what, constant))
+}
+
+# setup_parameter_unused: estimated rows of a version in use that its form does not read,
+# such as growth_k under cessation growth. They reach the optimizer, which cannot move them.
+.opal_setup_message_parameter_unused <- function(cfg, issue) {
+  used <- .opal_setup_in_use(cfg)
+  pt <- used$parameters
+  pt <- pt[pt$estimate %in% TRUE & !is.na(pt$version), , drop = FALSE]
+  v <- used$versions
+  for (k in seq_len(nrow(v))) {
+    entry <- .opal_form(v$quantity[k], v$form[k])
+    if (is.null(entry) || !identical(entry$stage, "1a")) next
+    reads <- c(setdiff(entry$parameters, entry$optional), entry$own, names(entry$options),
+               paste0(v$quantity[k], c("_deviation", "_deviation_sd")))
+    unused <- setdiff(pt$parameter[pt$quantity == v$quantity[k] & pt$version == v$version[k]],
+                      reads)
+    if (!length(unused)) next
+    one <- length(unused) == 1L
+    .opal_inform("setup_parameter_unused", sprintf(
+      "%s of version '%s' %s estimated, but %s form \"%s\" does not use %s: the data say nothing about %s. Set estimate = FALSE, or remove the rows.",
+      .opal_enumerate(unused, quote = TRUE), v$version[k], if (one) "is" else "are",
+      v$quantity[k], v$form[k], if (one) "it" else "them", if (one) "it" else "them"))
+  }
 }
 
 # Composition bins onto the model grid (#241's rule): setup_bins errors and

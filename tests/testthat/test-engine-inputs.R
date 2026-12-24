@@ -687,6 +687,43 @@ test_that("vectors at length with as many bins as ages wait for the new engine",
   expect_identical(e$phase, "diagnostics")
 })
 
+test_that("an estimated parameter that the form does not use is named", {
+  said <- function(cfg) {
+    m <- setup_quiet(cfg)$messages
+    m$text[m$id %in% "setup_parameter_unused"]
+  }
+  estimate <- function(cfg, parameters) {
+    cfg$parameters$estimate[cfg$parameters$parameter %in% parameters] <- TRUE
+    cfg
+  }
+  # Cessation growth keeps the rows of L1, L2 and K, which it does not use. Fixed, they are
+  # in the tables and change nothing.
+  cessation <- engine_config(engine_biology(growth_form = "cessation"))
+  expect_length(said(cessation), 0L)
+  expect_true("log_k" %in% names(.opal_engine_inputs(cessation)$parameters))
+  expect_identical(said(estimate(cessation, "growth_k")),
+    "'growth_k' of version 'base' is estimated, but growth form \"cessation\" does not use it: the data say nothing about it. Set estimate = FALSE, or remove the rows.\n")
+  expect_message(suppressWarnings(opal_setup(estimate(cessation, "growth_k"))),
+                 class = "opal_setup_parameter_unused")
+  expect_match(said(estimate(cessation, c("growth_L1", "growth_L2"))),
+               "'growth_L1' and 'growth_L2' of version 'base' are estimated", fixed = TRUE)
+  # Its gradient is 0: no data and no prior.
+  obj <- engine_quiet(opal_build(opal_obj(setup_quiet(estimate(cessation, "growth_k")))))
+  ad <- opal_rtmb(obj)
+  expect_identical(as.vector(ad$gr(ad$par))[names(ad$par) == "log_k"], 0)
+  # A leftover Richards exponent under von Bertalanffy growth; the CVs under SDs.
+  left <- engine_config()
+  left$parameters <- rbind(left$parameters, .opal_parameter_rows(
+    "growth", "growth_richards_b", 1.2, 1, version = "base", index = 1L))
+  expect_length(said(left), 0L)
+  expect_match(said(estimate(left, "growth_richards_b")), "form \"von_bertalanffy\"", fixed = TRUE)
+  # What a form uses is not named.
+  expect_length(said(estimate(engine_multipliers(engine_config()),
+                              c("growth_L1", "growth_L2", "growth_k", "growth_k_multiplier"))), 0L)
+  expect_length(said(estimate(engine_config(engine_biology(growth_variability = "sd")),
+                              c("growth_sd_1", "growth_sd_2"))), 0L)
+})
+
 test_that("mortality at the terminal age is checked for every biology", {
   problems <- function(e) {
     out <- character()
