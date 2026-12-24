@@ -479,7 +479,13 @@ accumulator.
 time and index name (rows of one series at one time by their own midpoint),
 `accumulators` of step, fleet and time, and `composition_records` of step, fleet,
 type and time. `schemes` are numbered as the records first use them, and samples
-that keep the same bins under the same rule share one.
+that keep the same bins under the same rule share one. The walk and the
+likelihood do not read every column. `schemes$rebin` is what the prediction needs:
+`edges` are for simulated data (#363) and for residuals and plots of a sample's
+own bins (#312), `type` and `tails` say how `rebin` was made. `open` and `close`
+of an accumulator are for a mode that keeps it only while something adds to it.
+Index and composition records name their events and accumulators by number, never
+by their place in a table.
 
 **R18. Form.** `"auto"` resolves as CONFIG-SPEC section 4.6 states: a snapshot
 for a survey, or for a fleet with one pulse in the step; catch-weighted over
@@ -1428,6 +1434,7 @@ Proposed, by the issue that settles each:
 | With a settlement delay d, what do the first d settlements read? Their spawning events lie before the first step, and `recruitment_deviation` has no row for them. Proposed: the spawning output of the initial state, deviation 0 and b = 0. Deviations whose recruits settle after the last step have no data and are fixed at 0. In stage 1b the delay is 0 | stage 7 |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
 | The builder does not read the `group` of `likelihood` rows, of composition thetas or of recruitment bias adjustments: it takes the first row of a target or index, without a message. Setup refuses such models until then | stage 11a |
+| Every weight sample is mapped with the length-weight relationship of the first biology. With several `length_weight` versions the maps, and so the schemes, depend on the version at the step of the sample. Setup refuses such models until then | stage 8 |
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |

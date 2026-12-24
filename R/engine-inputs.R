@@ -49,8 +49,9 @@
   inputs$accumulators <- .opal_engine_accumulator_events(inputs$events, inputs$removals,
                                                          collected$accumulators)
   # The time of a record is that of its event or accumulator.
+  at_index <- inputs$events[inputs$events$kind == "index", , drop = FALSE]
   inputs$index_records <- .opal_engine_drop_time(
-    c(list(event = inputs$events$event[inputs$events$kind == "index"]), index))
+    c(list(event = at_index$event[match(index$obs, at_index$ref)]), index))
   inputs$index_obs <- log(index$value)
   records <- compositions$records
   inputs$composition_records <- .opal_engine_drop_time(
