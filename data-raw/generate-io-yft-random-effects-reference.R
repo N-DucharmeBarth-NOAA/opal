@@ -17,12 +17,13 @@
 # laplace-start-0.9   laplace-estimated           the same name: that fit from sigma_R 0.9
 # laplace-no-prior    laplace-estimated           the same name: that fit without a prior on sigma_R
 # nuts-fixed          penalised                   nuts-fixed (sigma_R 0.6)
+# nuts-fixed-0.99     penalised                   the same name: smaller steps, other starts
 # nuts-estimated      laplace-estimated           nuts-estimated
 # metric-stan, metric-diag  penalised             the same names (sigma_R 0.6)
 # consistency-<seed>  laplace-estimated           the same name: 30 simulated data sets
 # quantities-<fit>    that fit                    the same name, for each of pen-b1, pen, pen-at-estimate,
 #                                                 laplace-fixed, laplace-estimated,
-#                                                 nuts-fixed, nuts-estimated
+#                                                 nuts-fixed, nuts-fixed-0.99, nuts-estimated
 #
 # Times and the machine are in the article.
 
@@ -298,7 +299,14 @@ run_nuts <- function(name, sigma_r, metric = "dense", chains = 4L, warmup = 500L
   say("%s: %.0f s", name, run$seconds)
 }
 if (stage == "nuts-fixed") run_nuts("nuts-fixed", "fixed")
-if (stage == "nuts-estimated") run_nuts("nuts-estimated", "estimated", seed = 20261225L)
+# nuts-fixed has 98 divergent transitions in 4000 (2.5%), so the run is repeated
+# with smaller steps and other starts, and sigma_R is estimated with smaller steps.
+if (stage == "nuts-fixed-0.99") {
+  run_nuts("nuts-fixed-0.99", "fixed", adapt_delta = 0.99, seed = 20261226L)
+}
+if (stage == "nuts-estimated") {
+  run_nuts("nuts-estimated", "estimated", adapt_delta = 0.95, seed = 20261225L)
+}
 # Metrics compared on the model with sigma_R 0.6: opal's default (the diagonal
 # metric that Stan adapts, with the object's bounds) and the diagonal of the
 # Hessian's inverse. They are short: the measure is effective draws per minute.
