@@ -396,6 +396,18 @@ s299_loop <- function(x, p = x$parameters, keep_history = TRUE) {
       demand <- if (x$options$penalty_reads == "sum_of_rates") sum(u) else hmax
       v_pen <- eps_pen * RTMB::logspace_add((eps_pen - (1 - demand)) / eps_pen, 0)
       pen <- v_pen * v_pen / eps_pen
+      # Catch that a fleet cannot find (#351, decision of 2026-12-24), default preset
+      # only: per fleet with a catch, from what it can take before the removal.
+      if (x$options$penalty_reads == "largest_rate") {
+        for (m in which(rm$catch[rows] > 0)) {
+          row <- rows[m]
+          can_take <- sum(hsum(N) * sel(rm$selectivity[row]) *
+                            (if (rm$in_weight[row]) w else 1))
+          over <- log((can_take + 1e-6) / (can_take + 1e-30)) - 1e-6
+          over <- (abs(over) + over) / 2
+          pen <- pen + over * over / eps_pen
+        }
+      }
       hlim <- 1 - eps * log(2)
       cap <- 1 / (1 + eps * RTMB::logspace_add((hmax / hlim - 1) / eps, 0))
       penalty <- penalty + pen
