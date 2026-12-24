@@ -981,6 +981,7 @@ test_that("by hand: which elements are fixed, for every parameter", {
   cfg <- engine_config(engine_biology(growth_variability = "sd"))
   cfg <- engine_quiet(initial_state(cfg, initial_f = c(a = 0.3, b = 0.1),
                                     deviations = rep(0, 6)))
+  cfg <- engine_multipliers(cfg)
   cfg$parameters$estimate <- FALSE
   estimated <- cfg$parameters$parameter %in% c("B0", "recruitment_deviation") |
     (cfg$parameters$parameter == "initial_deviation" & cfg$parameters$index > 4L)
