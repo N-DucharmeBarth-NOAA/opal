@@ -701,3 +701,90 @@ test_that("finding 9: the bias adjustment message comes also without 0.2.0 input
   expect_length(text(with), 1L)
   expect_equal(text(without), text(with))
 })
+
+# Cessation and Richards growth; age offset; weight-composition dispersion ------------------------
+
+t298_cessation <- function(dt = 1) {
+  # Reference ages at the first and last of the five age classes.
+  bio <- t298_bio(growth_form = "cessation",
+                  growth = c(L1 = 12, L2 = 30, k = 0.3, A1 = dt, A2 = 5 * dt))
+  cfg <- t298_config(bio = bio, dt = dt)
+  set <- function(cfg, parameter, value) t298_set(cfg, parameter, "init", value)
+  cfg <- set(cfg, "growth_L0", 10)
+  cfg <- set(cfg, "growth_rmax", 8)
+  cfg <- set(cfg, "growth_k_cessation", 0.5)
+  cfg <- set(cfg, "growth_t50", 2)
+  offset <- cfg$parameters[cfg$parameters$parameter == "growth_t50", ]
+  offset$parameter <- "growth_age_offset"
+  offset$init <- -0.5
+  offset$estimate <- FALSE
+  cfg$parameters <- rbind(cfg$parameters, offset)
+  cfg
+}
+
+test_that("cessation growth: parameters and age offset, converted to steps", {
+  skip_on_cran()
+  for (dt in c(1, 0.25)) {
+    x <- t298_inputs(t298_cessation(dt))
+    value <- function(parameter) t298_values(x, "growth", "base", parameter)
+    expect_equal(x$versions$form[t298_version(x, "growth", "base")], "cessation")
+    expect_equal(value("log_L0"), log(10), label = paste("log_L0 at dt", dt))
+    expect_equal(value("log_rmax"), log(8 * dt), label = paste("log_rmax at dt", dt))
+    expect_equal(value("log_k_gc"), log(0.5 * dt), label = paste("log_k_gc at dt", dt))
+    expect_equal(value("t50_gc"), 2 / dt, label = paste("t50 at dt", dt))
+    expect_equal(value("growth_age_offset"), -0.5 / dt, label = paste("age offset at dt", dt))
+    expect_true("growth_age_offset" %in% names(x$constants))
+  }
+})
+
+test_that("Richards growth: the shape is unchanged, k is per step", {
+  skip_on_cran()
+  cfg <- t298_config(bio = t298_bio(growth_form = "richards"), dt = 0.25)
+  cfg <- t298_set(cfg, "growth_richards_b", "init", 2)
+  cfg <- t298_set(cfg, "growth_k", "init", 0.3)
+  x <- t298_inputs(cfg)
+  value <- function(parameter) t298_values(x, "growth", "base", parameter)
+  expect_equal(x$versions$form[t298_version(x, "growth", "base")], "richards")
+  expect_equal(value("richards_b"), 2)
+  expect_equal(value("log_k"), log(0.3 * 0.25))
+  expect_equal(c(value("log_L1"), value("log_L2")), log(c(12, 30)))
+})
+
+test_that("cessation growth: mean length and SD at age at the start values", {
+  skip_on_cran()
+  g <- .opal_engine_growth_at_start(t298_inputs(t298_cessation()))
+  # Maunder et al. (2018) Eq. 2 at absolute age t = class (1 to 5) - 0.5.
+  t <- (1:5) - 0.5
+  mean <- 10 + 8 * ((log(exp(-0.5 * 2) + 1) - log(exp(0.5 * (t - 2)) + 1)) / 0.5 + t)
+  # No L1 and L2: the CVs (0.1, 0.2) are those of the lengths at A1 = 1 and A2 = 5.
+  cv <- 0.1 + 0.1 * (mean - mean[1]) / (mean[5] - mean[1])
+  expect_equal(as.numeric(g$mean), mean)
+  expect_equal(as.numeric(g$sd), mean * cv)
+})
+
+test_that("Richards growth: mean length and SD at age at the start values", {
+  skip_on_cran()
+  cfg <- t298_config(bio = t298_bio(growth_form = "richards"))
+  cfg <- t298_set(cfg, "growth_richards_b", "init", 2)
+  g <- .opal_engine_growth_at_start(t298_inputs(cfg))
+  # Schnute's Richards curve with b = 2 between (1, 12) and (5, 30).
+  mean <- sqrt(12^2 + (30^2 - 12^2) * (1 - exp(-0.3 * (0:4))) / (1 - exp(-0.3 * 4)))
+  cv <- 0.1 + 0.1 * (mean - 12) / 18
+  expect_equal(as.numeric(g$mean), mean)
+  expect_equal(as.numeric(g$sd), mean * cv)
+})
+
+test_that("parameters: the dispersion of weight compositions", {
+  skip_on_cran()
+  data <- t298_quiet(opal_data(
+    fleets = data.frame(fleet = "longline", type = "fishery", units = "t"),
+    catch = data.frame(fleet = "longline", year = 2001:2002, value = 10, units = "t"),
+    compositions = t298_bins("longline", 2001, c(1, 2, 3, 4), type = "weight")))
+  cfg <- t298_set(t298_config(data, preset = "default"), "weight_comp_theta", "init", 3)
+  # Built below setup: the 0.2.0 engine needs weight grid settings as well.
+  x <- t298_build(cfg)
+  expect_equal(unname(x$parameters$log_wf_tau), log(3))
+  expect_equal(unname(t298_levels(x, "log_wf_tau")) != "NA", TRUE)
+  b <- x$bounds[x$bounds$parameter == "log_wf_tau", ]
+  expect_equal(b$position, 1L)
+})
