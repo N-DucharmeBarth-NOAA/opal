@@ -19,6 +19,15 @@
 
 .opal_inform <- function(id, text) message(.opal_condition(id, text, "message"))
 
+# What a check that only informs finds or says: the value of `code`, or NULL
+# when the data cannot be read, without the warnings of reading them. Such a
+# check must never stop what the model or the preparation accepts, so all of
+# its computation and text goes in here. Raise the condition itself outside, so
+# that `options(warn = 2)` and the user's handlers see it.
+.opal_informing <- function(code) {
+  tryCatch(suppressWarnings(code), error = function(e) NULL)
+}
+
 # A short list of values for a message: "a, b and c", or the first `max`
 # values and how many more. `quote` puts single quotes around each value;
 # `conjunction` joins the last value ("or" for a list of options).

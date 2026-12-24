@@ -1865,30 +1865,36 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 # have been capped before the import, which the tables do not say: the message
 # then allows for a cap.
 .opal_adapter_dm_message <- function(data, pars, cfg, ctx, stored) {
+  for (prefix in c("lf", "wf")) {
+    fleets <- .opal_informing(.opal_adapter_dm_fleets(prefix, pars, cfg, ctx, stored))
+    if (!is.null(fleets)) .opal_dm_rounding_message(data, prefix, fleets)
+  }
+}
+
+# What the ways out of the message need of the configuration, one row per fleet.
+.opal_adapter_dm_fleets <- function(prefix, pars, cfg, ctx, stored) {
   lik <- cfg$likelihood
   n <- length(ctx$fleets)
-  for (prefix in c("lf", "wf")) {
-    type <- if (prefix == "lf") "length" else "weight"
-    r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
-    at <- match(r$target, ctx$fleets)
-    theta <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta"), ,
-                            drop = FALSE]
-    row <- match(ctx$fleets, theta$target)
-    # The cap in use is the fitted fleets' (.opal_adapter_compositions()).
-    cap <- r$n_cap[r$use %in% TRUE & !is.na(r$n_cap)][1]
-    fleets <- data.frame(name = ctx$fleets, capped = rep(FALSE, n),
-                         table_cap = rep(cap, n),
-                         import = rep(!is.null(cfg$legacy), n),
-                         theta_row = !is.na(row), share = theta$share[row])
-    fleets$capped[at] <- stored | !is.na(r$n_cap)
-    # theta is estimated where the engine has the parameter and its map does
-    # not fix it (no map: every fleet's is estimated).
-    tau <- paste0("log_", prefix, "_tau")
-    map <- pars$map[[tau]]
-    fleets$estimated <- if (is.null(pars$parameters[[tau]])) rep(FALSE, n) else
-      if (is.null(map)) rep(TRUE, n) else !is.na(map)
-    .opal_dm_rounding_message(data, prefix, fleets)
-  }
+  type <- if (prefix == "lf") "length" else "weight"
+  r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+  at <- match(r$target, ctx$fleets)
+  theta <- cfg$parameters[cfg$parameters$parameter == paste0(type, "_comp_theta"), ,
+                          drop = FALSE]
+  row <- match(ctx$fleets, theta$target)
+  # The cap in use is the fitted fleets' (.opal_adapter_compositions()).
+  cap <- r$n_cap[r$use %in% TRUE & !is.na(r$n_cap)][1]
+  fleets <- data.frame(name = ctx$fleets, capped = rep(FALSE, n),
+                       table_cap = rep(cap, n),
+                       import = rep(!is.null(cfg$legacy), n),
+                       theta_row = !is.na(row), share = theta$share[row])
+  fleets$capped[at] <- stored | !is.na(r$n_cap)
+  # theta is estimated where the engine has the parameter and its map does
+  # not fix it (no map: every fleet's is estimated).
+  tau <- paste0("log_", prefix, "_tau")
+  map <- pars$map[[tau]]
+  fleets$estimated <- if (is.null(pars$parameters[[tau]])) rep(FALSE, n) else
+    if (is.null(map)) rep(TRUE, n) else !is.na(map)
+  fleets
 }
 
 # Compositions through prep_lf_data() and prep_wf_data() (CONFIG-SPEC 8.3).

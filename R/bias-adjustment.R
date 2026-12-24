@@ -719,23 +719,29 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # opal_setup(): penalised deviations with a bias adjustment of 1. From the new engine's
 # inputs, so that a model that 0.2.0 cannot run has the message too.
 .opal_setup_message_bias_adjustment <- function(engine) {
+  text <- .opal_informing(.opal_setup_text_bias_adjustment(engine))
+  if (!is.null(text)) .opal_inform("setup_bias_adjustment", text)
+  invisible(NULL)
+}
+
+.opal_setup_text_bias_adjustment <- function(engine) {
   inputs <- .opal_bias_engine_inputs(engine)
   # Silent where opal_bias_adjust() would refuse the fit.
   refused <- vapply(.opal_bias_blocks, function(block) {
     any(.opal_bias_estimated(inputs, block$parameter)) &&
       length(.opal_bias_refusals(inputs, block)) > 0L
   }, logical(1))
-  if (length(.opal_bias_random(inputs)) || any(refused)) return(invisible(NULL))
+  if (length(.opal_bias_random(inputs)) || any(refused)) return(NULL)
   affected <- vapply(.opal_bias_blocks, function(block) {
     free <- .opal_bias_estimated(inputs, block$parameter)
     # Every estimated one: a ramp with a maximum of 1 is a correct adjustment.
     any(free) && all(abs(.opal_bias_values(inputs, block)[free] - 1) <= 1e-8)
   }, logical(1))
-  if (!any(affected)) return(invisible(NULL))
+  if (!any(affected)) return(NULL)
   what <- paste(c("recruitment", "initial")[affected], collapse = " and ")
-  .opal_inform("setup_bias_adjustment", sprintf(
+  sprintf(
     "The %s deviations are penalised fixed effects with a bias adjustment of 1: such a fit overstates unfished biomass (B0). After opal_fit(), opal_bias_adjust() refits with the Methot-Taylor adjustment.",
-    what))
+    what)
 }
 
 # The start of a fit or of sampling: integrated or sampled deviations need 1, or
@@ -743,6 +749,13 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # `sampled` is TRUE for MCMC, where every estimated deviation is sampled.
 # Returns which blocks were warned about.
 .opal_warn_bias_below_one <- function(x, sampled = FALSE) {
+  found <- .opal_informing(.opal_bias_below_one(x, sampled))
+  if (!is.null(found$text)) .opal_warn("bias_adjust_below_one", found$text)
+  invisible(found$warned %||% c(recruitment = FALSE, initial = FALSE))
+}
+
+# `warned`, by block, and the warning's `text` (NULL when there is none).
+.opal_bias_below_one <- function(x, sampled) {
   items <- character()
   warned <- c(recruitment = FALSE, initial = FALSE)
   for (key in names(.opal_bias_blocks)) {
@@ -760,14 +773,14 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     items <- c(items, sprintf(
       "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(low), length(b), key, block$vector,
       if (is.null(x$data[[block$vector]])) " is absent, which means 0" else "",
-      format(signif(mean(b), 3))))
+      format(signif(mean(b, na.rm = TRUE), 3))))
   }
-  if (length(items)) {
-    .opal_warn("bias_adjust_below_one", sprintf(
+  text <- if (length(items)) {
+    sprintf(
       "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.",
-      if (sampled) "sampled" else "integrated", paste(items, collapse = "; ")))
+      if (sampled) "sampled" else "integrated", paste(items, collapse = "; "))
   }
-  invisible(warned)
+  list(warned = warned, text = text)
 }
 
 # Evaluates `code` without the opal_check() note that the initial deviations

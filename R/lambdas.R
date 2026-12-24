@@ -136,9 +136,12 @@ get_lambdas <- function(data) {
 # initial_bias_adjustment rows, which parameter_values() cannot add, and
 # initial_state() alone would fix the deviations at 0.
 .opal_inform_init_bias_adj <- function(x) {
-  estimated <- !is.null(x$parameters$init_rdev_a) &&
-    (is.null(x$map$init_rdev_a) || !all(is.na(x$map$init_rdev_a)))
-  if (estimated && is.null(x$data$init_bias_adj_a)) {
+  absent <- .opal_informing({
+    level <- x$map[["init_rdev_a"]]
+    !is.null(x$parameters[["init_rdev_a"]]) && (is.null(level) || !all(is.na(level))) &&
+      is.null(x$data[["init_bias_adj_a"]])
+  })
+  if (isTRUE(absent)) {
     text <- paste(
       "Initial deviations (init_rdev_a) are estimated but the data have no",
       "init_bias_adj_a, so 0 applies (an absent bias_adj_y means 1). Zero is",

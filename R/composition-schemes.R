@@ -358,7 +358,13 @@
 # those are pooled). `fleets` are opal_setup()'s names, NA for a fleet that is
 # not fitted; NULL for a direct call, which names fisheries by number.
 .opal_truncate_warning <- function(data, prefix, counts, pooled, fleets = NULL) {
-  if (!length(counts)) return(invisible(NULL))
+  text <- .opal_informing(.opal_truncate_text(data, prefix, counts, pooled, fleets))
+  if (!is.null(text)) .opal_warn("setup_truncate_tails", text)
+  invisible(NULL)
+}
+
+.opal_truncate_text <- function(data, prefix, counts, pooled, fleets) {
+  if (!length(counts)) return(NULL)
   direct <- is.null(fleets)
   name <- if (direct) paste("fishery", seq_len(data$n_fishery)) else fleets
   fishery <- data[[paste0(prefix, "_fishery")]]
@@ -373,7 +379,7 @@
   removed <- data$removal_switch_f[fishery]
   fitted <- !is.na(name[fishery]) & (if (is.null(removed)) TRUE else !(removed %in% 1))
   outside <- fitted & fish[1L, ] + fish[2L, ] > 0
-  if (!any(outside)) return(invisible(NULL))
+  if (!any(outside)) return(NULL)
   named <- sort(unique(fishery[outside]))
   share <- vapply(named, function(f) {
     of <- fishery == f
@@ -387,7 +393,7 @@
   accumulate <- if (direct) sprintf("%s = \"accumulate\"", argument) else paste0(
     sprintf("\n    cfg <- weights(cfg, \"%s_composition\", tails = \"accumulate\")", type),
     if (length(unique(fishery[fitted])) > 1L) "  # for all fleets")
-  .opal_warn("setup_truncate_tails", paste0(
+  paste0(
     if (prefix == "lf") "Length" else "Weight", " compositions with ", argument,
     " = \"truncate\": the data hold fish outside the size range set by ",
     paste(ends, collapse = " and "),
@@ -399,7 +405,7 @@
     "\n* or leave these fish out of the data: set their counts to 0",
     if (!direct) " in cfg$data$compositions",
     ", so that the sample size is that of the fish inside the range",
-    if (!direct) ", then run\n    cfg$data <- opal_data(cfg$data)  # drops samples with no fish left"))
+    if (!direct) ", then run\n    cfg$data <- opal_data(cfg$data)  # drops samples with no fish left")
 }
 
 # The same for an unchanged import: its stored fields hold the proportions by
@@ -408,16 +414,18 @@
 # .opal_legacy_comp_rows().
 .opal_truncate_warning_stored <- function(data, prefix, fleets) {
   field <- function(name) data[[paste0(prefix, "_", name)]]
-  if (!identical(field("tails"), "truncate") || !isTRUE(field("switch") > 0) ||
-      is.null(field("native_i"))) {
-    return(invisible(NULL))
-  }
-  p <- field("obs_in")
-  if (is.matrix(p)) p <- lapply(seq_len(nrow(p)), function(i) p[i, ])
-  counts <- Map(`*`, p, field("n"))
-  pooled <- logical(length(p))
-  pooled[unlist(field("row_fi") %||% split(seq_along(p), field("fishery")))] <- field("native_i")
-  .opal_truncate_warning(data, prefix, counts, pooled, fleets)
+  stored <- .opal_informing({
+    if (identical(field("tails"), "truncate") && isTRUE(field("switch") > 0) &&
+        !is.null(field("native_i"))) {
+      p <- field("obs_in")
+      if (is.matrix(p)) p <- lapply(seq_len(nrow(p)), function(i) p[i, ])
+      pooled <- logical(length(p))
+      pooled[unlist(field("row_fi") %||% split(seq_along(p), field("fishery")))] <- field("native_i")
+      list(counts = Map(`*`, p, field("n")), pooled = pooled)
+    }
+  })
+  if (is.null(stored)) return(invisible(NULL))
+  .opal_truncate_warning(data, prefix, stored$counts, stored$pooled, fleets)
 }
 
 # A fleet is named for the fish its samples lose when at least this fraction of
@@ -515,8 +523,14 @@
 # scaled or capped before an import (the tables hold the result), so for an
 # import the message says to correct the counts.
 .opal_dm_rounding_message <- function(data, prefix, fleets = NULL, capped = FALSE) {
+  text <- .opal_informing(.opal_dm_rounding_text(data, prefix, fleets, capped))
+  if (!is.null(text)) .opal_inform("setup_dm_integerization", text)
+  invisible(NULL)
+}
+
+.opal_dm_rounding_text <- function(data, prefix, fleets, capped) {
   d <- .opal_dm_rounding(data, prefix)
-  if (is.null(d)) return(invisible(NULL))
+  if (is.null(d)) return(NULL)
   direct <- is.null(fleets)
   type <- if (prefix == "lf") "length" else "weight"
   named <- d$fishery
@@ -601,10 +615,10 @@
       "or use the multinomial",
       if (adjusted) paste0(", which ", if (direct) paste0(prefix, "_"), "var_adjust is meant for"),
       if (direct) ": " else ":\n    ", multinomial))
-  .opal_inform("setup_dm_integerization", paste0(
+  paste0(
     toupper(prefix), " Dirichlet-multinomial rounding: counts are rounded to whole numbers. ",
     if (any(d$above)) "Where bins that hold fish round to 0, the fitted distribution can be too narrow. ",
     if (any(d$left_out > 0L)) "Samples whose size rounds to 0 are left out of the fit. ",
     "Affected (", legend, "): ", paste0(name, " (", detail, ")", collapse = ", "),
-    ". Ways out:", paste0("\n* ", ways, collapse = "")))
+    ". Ways out:", paste0("\n* ", ways, collapse = ""))
 }
