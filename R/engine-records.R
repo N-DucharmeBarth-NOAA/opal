@@ -80,6 +80,13 @@
                         catch = x$value[o], in_weight = in_weight[o]), length(o))
 }
 
+# The midpoint of the months of each row of `d`, in years.
+.opal_engine_midpoint <- function(cfg, d) {
+  .opal_row_timing(d[c("year", "month", "season")], cfg$data$seasons,
+                   .opal_setting(cfg, "first_year"), .opal_setting(cfg, "dt"),
+                   .opal_setting(cfg, "year_start_month"))$t
+}
+
 # Indices ----------------------------------------------------------------------------
 
 # One row per index row used, in order of time and name, with its `step`, `fraction` and
@@ -92,11 +99,10 @@
   fit <- match(d$index, lik$target)
   step <- tm$step[time]
   fraction <- tm$fraction[time]
-  # Rows of one series at the same step and fraction are in order of their own time. Month
-  # and season only order rows with the same midpoint.
-  t <- .opal_row_timing(d[c("year", "month", "season")], cfg$data$seasons,
-                        .opal_setting(cfg, "first_year"), .opal_setting(cfg, "dt"),
-                        .opal_setting(cfg, "year_start_month"))$t
+  # Rows of one series at the same step and fraction are in order of their own time.
+  # opal_data() accepts no two rows with the same midpoint; should there be some, month and
+  # season keep their order from depending on that of the data.
+  t <- .opal_engine_midpoint(cfg, d)
   k <- order(step, fraction, d$index, t, d$month, d$season, method = "radix")
   k <- k[!is.na(step[k]) & lik$use[fit[k]]]
   index <- d$index[k]
@@ -245,7 +251,8 @@
   schemes <- list()
   known <- list()
   records <- list()
-  k <- order(s$step, s$fleet, s$type, s$fraction, s$month, s$season, s$sex, method = "radix")
+  k <- order(s$step, s$fleet, s$type, s$fraction, .opal_engine_midpoint(cfg, s), s$month, s$season,
+             s$sex, method = "radix")
   k <- k[!is.na(s$step[k]) & lik$use[k]]
   # Samples that are not used need no bins of the model.
   grids <- lapply(stats::setNames(nm = unique(s$type[k])), function(type) {
