@@ -611,6 +611,50 @@ test_that("a first or last model year with part of the catch gives a warning", {
                "covers 3 of the 6 fishing months of model year 2004")
 })
 
+test_that("empty months inside the first and last model year give no warning", {
+  # Monthly catch 2001 to 2005 without the months `empty` (counted from January 2001).
+  config <- function(empty) {
+    catch <- expand.grid(month = 1:12, year = 2001:2005)[-empty, ]
+    dat <- opal_data(catch = data.frame(fleet = "a", catch, value = 1, units = "t"))
+    suppressMessages(opal_config(dat, dt = 1, catch_method = "harvest_rate"))
+  }
+  incomplete <- "opal_config_years_incomplete"
+  # February and November 2001, March and November 2005: the data cover both years.
+  expect_no_warning(config(c(2, 11, 51, 59)), class = incomplete)
+  # January 2001: the data can have started in February.
+  expect_warning(config(1), "covers 11 of the 12 months of model year 2001. .*first_year = 2002 ",
+                 class = incomplete)
+  # December 2005: they can have stopped in November.
+  expect_warning(config(60), "covers 11 of the 12 months of model year 2005. .*last_year = 2004 ",
+                 class = incomplete)
+  # Catch that stops in June 2005: 2004 is suggested although its May is empty.
+  expect_warning(config(c(41, 55:60)),
+                 "covers 6 of the 12 months of model year 2005. .*last_year = 2004 ",
+                 class = incomplete)
+  # No month has catch in half of the years: nothing is expected.
+  scattered <- data.frame(fleet = "a", year = 2001:2003, month = c(1, 5, 9), value = 1, units = "t")
+  expect_no_warning(suppressMessages(opal_config(opal_data(catch = scattered), dt = 1)))
+})
+
+test_that("the suggested model years are not incomplete themselves", {
+  catch <- data.frame(fleet = "a", year = 2001:2015, value = 200, units = "t")
+  config <- function(index_years, ...) {
+    index <- data.frame(index = "i", fleet = "a", year = index_years, value = 1, sd_log = 0.2,
+                        units = "t")
+    suppressMessages(opal_config(opal_data(catch = catch, indices = index), dt = 1,
+                                 year_start_month = 10, ...))
+  }
+  # Model year 2016 has October to December 2015 only, and 2001 January to September.
+  expect_warning(config(2001:2017), paste("9 of the 12 months of model year 2001 and 0 of the 12",
+                                          "months of model year 2017. .*first_year = 2002 and",
+                                          "last_year = 2015 to leave them out"),
+                 class = "opal_config_years_incomplete")
+  expect_warning(config(1999:2015), paste("0 of the 12 months of model year 1999 and 3 of the 12",
+                                          "months of model year 2016. .*first_year = 2002 and",
+                                          "last_year = 2015 to leave them out"),
+                 class = "opal_config_years_incomplete")
+})
+
 test_that("a model year that only observations reach has no catch", {
   catch <- data.frame(fleet = "a", year = 2001:2010, value = 1, units = "t")
   index <- data.frame(index = "i", fleet = "a", year = 2001:2012, value = 1, sd_log = 0.2,

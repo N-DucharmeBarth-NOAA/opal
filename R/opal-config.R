@@ -223,9 +223,11 @@
 #' @param year_start_month Month (1-12) in which a model year starts.
 #' @param first_year,last_year First and last model years; `NULL` for the
 #'   range of the data. Data outside them are not used (with a warning).
-#'   A year taken from the data whose catch covers only some of its months
-#'   gives a warning: its harvest rate is too low. Annual catch does so at
-#'   both ends when model years do not start in January.
+#'   When they come from the data, and the catch starts after the first
+#'   fishing month of the first year or stops before the last fishing month
+#'   of the last year, a warning says so: the harvest rate of such a year is
+#'   too low. Annual catch does this at both ends when model years do not
+#'   start in January.
 #' @param length_bins The model's length bins, `c(start = , width = , count =
 #'   )` in the model's length units (`"cm"`); `NULL` derives them from the
 #'   length compositions.
@@ -435,11 +437,15 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   c(first_year, last_year)
 }
 
-# A warning when the catch covers only part of the first or the last model year and that
-# year comes from the data (`derived`, for each end): annual catch does so whenever model
-# years do not start in January, and the harvest rate of such a year is too low. A month
-# counts if at least half of the model years with catch have catch in it, so that the
-# closed season of a fishery is not a gap. A row with value 0 covers its months.
+# A warning when the catch data start inside the first model year or stop inside the last
+# one, and that year comes from the data (`derived`, for each end): annual catch does so
+# whenever model years do not start in January, and the harvest rate of such a year is too
+# low. A month is a fishing month if at least half of the model years with catch have catch
+# in it, so that a closed season is not a gap. Data that start or stop inside a year miss
+# its outer months, so only the first fishing month of the first year and the last one of
+# the last year are asked for; other months may be empty. A row with value 0 covers its
+# months. Accepted limit: a month counts when any fleet has catch in it, so the end of one
+# fleet's data is not seen while another has catch.
 .opal_config_incomplete_years <- function(data, years, derived, year_start_month) {
   d <- data$catch
   if (!any(derived) || !any(d$value > 0)) return(invisible(NULL))
@@ -456,14 +462,18 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   caught <- months_with(d$value[part$row] > 0)
   fished <- rowSums(caught) > 0
   expected <- colMeans(caught[fished, , drop = FALSE]) >= 0.5
-  covered <- rowSums(months_with(TRUE)[, expected, drop = FALSE])
+  if (!any(expected)) return(invisible(NULL))
+  covered <- months_with(TRUE)[, expected, drop = FALSE]
+  starts <- covered[, 1L]
+  stops <- covered[, sum(expected)]
   ends <- c(1L, length(all_years))
-  short <- derived & covered[ends] < sum(expected)
+  short <- derived & !c(starts[ends[1]], stops[ends[2]])
   if (!any(short)) return(invisible(NULL))
 
-  # The remedy: from or to the nearest year inside with catch.
-  inside <- all_years[fished]
-  keep <- c(min(inside[inside > years[1]], Inf), max(inside[inside < years[2]], -Inf))
+  # The remedy: from or to the nearest year inside with catch that passes the same test.
+  first <- all_years[fished & starts]
+  last <- all_years[fished & stops]
+  keep <- c(min(first[first > years[1]], Inf), max(last[last < years[2]], -Inf))
   keep[!short] <- years[!short]
   remedy <- if (all(is.finite(keep)) && keep[1] <= keep[2]) {
     sprintf("Give %s to leave %s out", paste(c("first_year", "last_year")[short], "=",
@@ -475,7 +485,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   .opal_warn("config_years_incomplete", sprintf(
     paste("The catch covers %s. The harvest rate of a year with catch missing is too low.",
           "%s; if nothing was caught in the other months, add catch rows with value 0."),
-    paste(sprintf("%d of the %d %s of model year %d", as.integer(covered[ends][short]),
+    paste(sprintf("%d of the %d %s of model year %d", as.integer(rowSums(covered)[ends][short]),
                   sum(expected), if (all(expected)) "months" else "fishing months",
                   all_years[ends][short]), collapse = " and "),
     remedy))
