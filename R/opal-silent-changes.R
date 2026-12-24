@@ -551,6 +551,43 @@
   .opal_inform("verb_bias_adjustment", paste0("init_from(): ", text))
 }
 
+# Deviations that are 0 in the fitted object and that `cfg` holds at 0 (fixed,
+# or without a row) with another bias adjustment than the fit's: nothing is
+# changed, but the objective differs. `row`: the row of each element of the
+# fit's `value`, NA without one.
+.opal_init_kept_bias <- function(pt, old, row, value, name, fit_data) {
+  initial <- name == "init_rdev_a"
+  default <- if (initial) 0 else 1
+  source <- fit_data[[if (initial) "init_bias_adj_a" else "bias_adj_y"]]
+  n <- length(value)
+  fit_b <- if (length(source) >= n) source[seq_len(n)] else rep(default, n)
+  have <- rep(default, n)
+  at <- which(!is.na(row))
+  if (length(at)) {
+    b <- .opal_bias_rows(pt, row[at])
+    have[at[!is.na(b)]] <- pt$init[b[!is.na(b)]]
+  }
+  held <- is.na(row) | (old$init[row] %in% 0 & !pt$estimate[row])
+  differ <- which(value %in% 0 & held & abs(have - fit_b) > 1e-8)
+  if (!length(differ)) return(NULL)
+  list(index = differ, fit = unique(fit_b[differ]), cfg = unique(have[differ]))
+}
+
+# `kept`: .opal_init_kept_bias() by deviation parameter.
+.opal_init_kept_bias_message <- function(kept) {
+  if (!length(kept)) return(invisible(NULL))
+  value <- function(x) if (length(x) == 1L) format(x) else "several values"
+  what <- vapply(names(kept), function(parameter) {
+    k <- kept[[parameter]]
+    sprintf("%d %s deviation(s), '%s' at index %s: %s in the fit, %s in `cfg`",
+            length(k$index), .opal_deviation_noun[[parameter]], .opal_deviation_bias[[parameter]],
+            .opal_index_words(k$index), value(k$fit), value(k$cfg))
+  }, "")
+  .opal_inform("init_from_bias_kept", sprintf(
+    "init_from(): the fit used another bias adjustment than `cfg` on deviations fixed at 0 (%s). `cfg` keeps its own, so its starting objective differs from the fit's although no parameter does. To use the fit's, give those adjustment rows the fit's values.",
+    paste(what, collapse = "; ")))
+}
+
 # Bundled WCPO bigeye model --------------------------------------------------------
 
 # opal_build() of model = "baseline" with parameters of another layout: the map

@@ -2016,7 +2016,10 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   `init_bias_adj_a`; without them, 1 for recruitment and 0 for initial
 #'   ages), whatever `cfg` had; one that was 0 and stays 0 keeps its own, so a
 #'   configuration given its own fit does not change. Where `cfg` has no bias
-#'   adjustment rows and the fit's differs, the message names it. From a
+#'   adjustment rows and the fit's differs, the message names it. A deviation
+#'   that is 0 in the fit and fixed at 0 in `cfg` (or without a row) with
+#'   another adjustment than the fit's is named too: no number changes, but the
+#'   starting objective differs from the fit's. From a
 #'   parameter list, a fixed deviation that goes from 0 to another value has an
 #'   adjustment of 0 replaced by 1, as [parameter_values()] gives it, one that
 #'   goes to 0 gets 0, and all others stay. The adjustment of **estimated**
@@ -2099,6 +2102,7 @@ init_from <- function(cfg, fit) {
   # Values the configuration has no rows for, to say so once (#379).
   lost <- list()
   b_up <- b_down <- integer()
+  b_kept <- list()
   fit_data <- if (inherits(fit, "opal_obj")) fit$data
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
@@ -2143,9 +2147,13 @@ init_from <- function(cfg, fit) {
       deviation <- if (name == "rdev_y") "recruitment_deviation" else "initial_deviation"
       if (bias$up) b_up[[deviation]] <- bias$up
       if (bias$down) b_down[[deviation]] <- bias$down
+      if (!is.null(fit_data)) {
+        b_kept[[deviation]] <- .opal_init_kept_bias(pt, cfg$parameters, i, value, name, fit_data)
+      }
     }
   }
   if (length(b_up) || length(b_down)) .opal_init_bias_message(b_up, b_down, fit_data)
+  .opal_init_kept_bias_message(b_kept)
   # After the edit: the printed calls keep what is now in the rows.
   cfg$parameters <- pt
   if (length(lost)) .opal_init_message(cfg, lost, fit_data)

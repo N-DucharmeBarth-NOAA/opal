@@ -197,3 +197,52 @@ test_that("added adjustment rows are 0 only for the deviations the call names", 
   expect_identical(spec379_b(r$value), c(1, 1, 1, 1, 1, 0))
   expect_match(r$text, "of 1 recruitment deviation(s) to 0", fixed = TRUE)
 })
+
+test_that("a fleet the fit left out is not reported, although cfg uses it", {
+  left_out <- spec379_quiet(weights(spec379_config(), "length_composition",
+                                    distribution = "dirichlet_multinomial"))
+  left_out <- spec379_quiet(weights(left_out, "length_composition", target = "survey",
+                                    use = FALSE))
+  fitted <- theta_fit(left_out)
+  cfg <- spec379_config()
+  p <- cfg$parameters
+  cfg$parameters <- p[p$parameter != "length_comp_theta", ]
+  r <- spec379_capture(init_from(cfg, fitted), "init_from_no_rows")
+  expect_identical(r$n, 1L)
+  expect_match(r$text, "'ll'", fixed = TRUE)
+  expect_no_match(r$text, "survey")
+})
+
+test_that("zeros that keep another adjustment than the fit's are named, not changed", {
+  # An older script's fit: fixed initial deviations of 0 with b = 1.
+  cfg <- spec379_quiet(initial_state(spec379_config(), initial_f = 0.05, deviations = TRUE))
+  old <- spec379_quiet(parameter_values(cfg, "initial_bias_adjustment", init = 1))
+  fit <- fit_of(old)
+  r <- spec379_capture(init_from(cfg, fit), "init_from_bias_kept")
+  expect_identical(r$n, 1L)
+  expect_match(r$text, "24 initial-age deviation(s)", fixed = TRUE)
+  expect_match(r$text, "index 1-24: 1 in the fit, 0 in `cfg`", fixed = TRUE)
+  expect_identical(spec379_b(r$value, "initial"), rep(0, 24))
+  expect_false(abs(spec379_build(r$value)$build$objective - fit$fit$opt$objective) < 1e-3)
+  # The fit's values: no message.
+  expect_identical(spec379_capture(init_from(old, fit), "init_from_bias_kept")$n, 0L)
+  # Estimated in cfg: their adjustment is not the fit's to give (#373).
+  free <- spec379_quiet(parameter_values(cfg, "initial_deviation", estimate = TRUE))
+  free <- spec379_quiet(parameter_values(free, "initial_bias_adjustment", init = 0))
+  expect_identical(spec379_capture(init_from(free, fit), "init_from_bias_kept")$n, 0L)
+  # Without any initial-state rows the adjustment is 0 too.
+  expect_identical(spec379_capture(init_from(spec379_config(), fit),
+                                   "init_from_bias_kept")$n, 1L)
+})
+
+test_that("recruitment zeros that keep another adjustment are named", {
+  cfg <- fixed(spec379_config(), "recruitment_deviation")
+  fit <- fit_of(spec379_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 1)))
+  zero <- spec379_quiet(parameter_values(cfg, "recruitment_bias_adjustment", init = 0))
+  r <- spec379_capture(init_from(zero, fit), "init_from_bias_kept")
+  expect_identical(r$n, 1L)
+  expect_match(r$text, "6 recruitment deviation(s)", fixed = TRUE)
+  expect_identical(spec379_b(r$value), rep(0, 6))
+  expect_identical(spec379_capture(init_from(cfg, fit), "init_from_bias_kept")$n,
+                   as.integer(any(spec379_b(cfg) != 1)))
+})

@@ -247,6 +247,7 @@ test_that("fixed non-zero initial deviations bring the fit's b with them", {
   expect_match(again$text, "bias adjustment")
   expect_identical(spec379_capture(init_from(cfg2, x), "init_from_no_rows")$n, 0L)
   r <- spec379_rows(again$value, "initial_deviation")
+  expect_identical(nrow(r), 24L)
   expect_false(any(r$estimate))
   expect_equal(spec379_b(again$value, "initial"), b)
   expect_equal(spec379_build(again$value)$build$objective, x$fit$opt$objective,

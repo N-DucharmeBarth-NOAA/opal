@@ -36,7 +36,10 @@ test_that("another layout says the map is not used, and the printed call keeps i
   x <- printed(out$text, data = case$data, parameters = case$parameters)
   # The bundled selectivity values, and the added parameters fixed.
   expect_identical(nlevels(x$map$par_sel), 21L)
+  expect_length(x$map$log_k_mult, 2)
   expect_true(all(is.na(x$map$log_k_mult)))
+  # The whole bundled map, as the parameters have no block it lacks.
+  expect_no_match(out$text, "opal_baseline_map[", fixed = TRUE)
   # With map and bounds both supplied there is nothing to say.
   both <- spec379_capture(
     opal_build(opal_obj(case$data, case$parameters, map = get_map(case$parameters),
@@ -61,7 +64,10 @@ test_that("Richards and SD growth with default parameters: the call runs", {
     expect_match(text, "map and bounds")
     x <- printed(text, data = data)
     expect_identical(nlevels(x$map$par_sel), 21L)
-    expect_true(all(is.na(unlist(x$map[intersect(added, c("richards_b", "log_SD1"))]))))
+    checked <- intersect(added, c("richards_b", "log_SD1"))
+    expect_length(checked, 1L)
+    expect_true(all(checked %in% names(x$map)))
+    expect_true(all(is.na(unlist(x$map[checked]))))
   }
 })
 

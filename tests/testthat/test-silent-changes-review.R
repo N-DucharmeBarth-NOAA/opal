@@ -88,6 +88,7 @@ test_that("the messages use plain names and ranges", {
   expect_no_match(text, "more")
   # A slot the logistic form does not read is not named.
   i <- cfg$parameters$parameter == "selectivity" & cfg$parameters$index > 2
+  expect_true(any(cfg$parameters$prior[i] != "none"))
   if (any(cfg$parameters$prior[i] != "none")) {
     unused <- spec379_capture(parameter_values(cfg, "selectivity", index = 3, init = 0.5),
                               "verb_prior_moved")
