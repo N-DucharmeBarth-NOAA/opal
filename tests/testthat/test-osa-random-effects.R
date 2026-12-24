@@ -152,9 +152,9 @@ toy_osa <- function(x, family, theta, sd, eta, reason = FALSE) {
 
 # The same residuals' ranges by integration over a grid of the random effect of
 # the group, in base R.
-toy_exact <- function(x, family, theta, sd, eta) {
+toy_exact <- function(x, family, theta, sd, eta, grid = 4001) {
   k <- ncol(x)
-  u <- seq(-9, 9, length.out = 4001) * sd
+  u <- seq(-9, 9, length.out = grid) * sd
   weight <- dnorm(u, 0, sd)
   p <- outer(seq_len(k), u, function(j, u) exp(eta[j] + u * j / k))
   p <- t(p) / colSums(p)
@@ -171,7 +171,9 @@ toy_exact <- function(x, family, theta, sd, eta) {
       cdf <- function(q) {
         if (q < 0) return(0 * u)
         if (family == 1L) return(pbinom(q, left, p[, j] / (p[, j] + after)))
-        rowSums(vapply(0:q, function(y) dbetabinom(y, left, theta * p[, j], theta * after), u))
+        total <- 0
+        for (y in 0:q) total <- total + dbetabinom(y, left, theta * p[, j], theta * after)
+        total
       }
       upto <- cdf(x[i, j])
       below <- cdf(x[i, j] - 1)
@@ -448,6 +450,39 @@ test_that("with a real random effect the residuals agree with integration", {
   }
 })
 
+test_that("large samples with a strong random effect have the right residuals", {
+  # The random effect moves the logits of neighbouring bins by SD 1 or 2, and
+  # 2000 fish, or a concentration of 2000, say what it was. The last sample
+  # contradicts the first. The ends of a residual's range are compared.
+  residual <- opal:::.opal_osa_residual
+  draw <- 0
+  local_mocked_bindings(.opal_osa_residual = function(pred, u = 0, ...) {
+    residual(pred, u = u * 0 + draw, ...)
+  }, .package = "opal")
+  eta <- log(c(0.3, 0.4, 0.3))
+  counts <- rbind(c(330, 780, 890), c(200, 700, 1100))
+  for (family in 1:3) for (sd in c(3, 6)) {
+    x <- if (family == 2L) counts / 2000 else counts
+    label <- paste("family", family, "sd", sd)
+    exact <- toy_exact(x, family, 2000, sd, eta, grid = 3001)
+    # A finer grid changes nothing.
+    if (sd == 6) {
+      expect_equal(toy_exact(x, family, 2000, sd, eta, grid = 6001), exact, tolerance = 1e-9,
+                   label = label)
+    }
+    exact <- qnorm(exact)
+    for (end in if (family == 2L) 2 else 1:2) {
+      draw <- if (family == 2L) 0 else 2 - end
+      error <- toy_osa(x, family, 2000, sd, eta) - exact[, end]
+      # RTMB's Laplace approximation: the first bin, where the random effect is
+      # not known yet, is the least exact. The help states these sizes.
+      expect_lt(max(abs(error)), if (sd == 3) 0.005 else 0.015, label = label)
+      expect_lt(max(abs(error[-1])), 0.001, label = label)
+    }
+    expect_lt(min(exact[, 2]), -5)
+  }
+})
+
 test_that("residuals of simulated data have mean 0 and SD 1", {
   eta <- log(c(0.05, 0.3, 0.4, 0.2, 0.05))
   k <- length(eta)
@@ -602,18 +637,32 @@ test_that("an index residual whose calculation fails is blank, not an error or a
   expect_identical(r$reason, "non-finite residual")
 })
 
-test_that("ordinary index residuals are exact when the index error is small", {
-  # One observation y ~ N(b u, sd), u ~ N(0, 1): exact by hand. RTMB's method
-  # "cdf" gives 0.7 for 0.5 with an error of 0.2, and 1.34 with 0.02.
-  for (sd in c(0.02, 0.2)) for (z in c(-1, 0.5, 3, 6)) {
-    cpue_log_obs <- z * sqrt(1 + sd^2)
-    object <- RTMB::MakeADFun(function(parameters) {
-      cpue_log_obs <- RTMB::OBS(cpue_log_obs)
-      -RTMB::dnorm(cpue_log_obs, parameters$u + opal:::.opal_osa_scale$index_shift, sd,
-                   log = TRUE) - RTMB::dnorm(parameters$u, 0, 1, log = TRUE)
-    }, list(u = 0), random = "u", silent = TRUE)
-    object$fn()
-    expect_equal(opal:::.opal_osa_index(object, 1L)$residual, z, tolerance = 1e-4)
+test_that("index residuals are exact when the index error is small", {
+  # One observation y ~ N(u, sd), u ~ N(0, 1): exact by hand. RTMB's method
+  # "cdf" gives 0.7 for 0.5 with an error of 0.2, and 1.34 with 0.02. Residuals
+  # above 2 are computed again; nothing may change there.
+  z <- c(-6, -2.1, -2.01, -1.99, -1.9, -1, 0.5, 1, 1.9, 1.99, 2.01, 2.1, 6)
+  for (sd in c(0.02, 0.2, 0.5)) {
+    value <- vapply(z, function(z) {
+      cpue_log_obs <- z * sqrt(1 + sd^2)
+      object <- RTMB::MakeADFun(function(parameters) {
+        cpue_log_obs <- RTMB::OBS(cpue_log_obs)
+        -RTMB::dnorm(cpue_log_obs, parameters$u + opal:::.opal_osa_scale$index_shift, sd,
+                     log = TRUE) - RTMB::dnorm(parameters$u, 0, 1, log = TRUE)
+      }, list(u = 0), random = "u", silent = TRUE)
+      object$fn()
+      walk <- function(...) {
+        opal:::.opal_osa_residual(opal:::.opal_osa_predict(object, 1L,
+          observation.name = "cpue_log_obs", method = "oneStepGeneric", discrete = FALSE,
+          seed = NULL, ...))$residual
+      }
+      c(walk(), walk(ytol = 30, ystep = 0.3, maxit = 2000),
+        opal:::.opal_osa_index(object, 1L)$residual)
+    }, numeric(3))
+    expect_lt(max(abs(value[3, ] - z)), 2e-5, label = paste("sd", sd))
+    # RTMB's default walk and the longer one, on both sides of the switch.
+    near <- abs(z) < 3
+    expect_lt(max(abs(value[1, near] - value[2, near])), 2e-5, label = paste("sd", sd))
   }
 })
 
