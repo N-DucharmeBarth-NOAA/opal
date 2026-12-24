@@ -60,11 +60,12 @@ remain in the table with \code{include = FALSE} and the \code{reason}: \code{"la
 \code{"excluded by likelihood"} (a removed fishery or a zero sample size),
 \code{"exhausted counts"} (no counts left in this and the higher bins),
 \code{"constrained final bin"}, \code{"extreme outlier: ..."} (the observation is
-further from its prediction than can be calculated) or
+further from its prediction than can be calculated),
+\code{"expected share almost zero: ..."} (see below) or
 \code{"non-finite residual"} (a numerical failure). The summary counts them all
-in \code{excluded}, and the numerical failures also in \code{failures}. Multinomial
-counts are rounded to the nearest
-integer with \code{floor(count + 0.5)}, because the binomial distribution is one
+in \code{excluded}, and the numerical failures also in \code{failures}.
+
+Multinomial counts are rounded to the nearest integer with \code{floor(count + 0.5)}, because the binomial distribution is one
 of whole numbers. A message is emitted
 once per call if fractional counts in an included LF or WF row are rounded.
 This diagnostic approximation does not change the fitted likelihood. In
@@ -77,9 +78,18 @@ to the fish left in its sample. If the random effects had no variance, the
 residuals would have the same distributions as for fixed-effect fits. RTMB
 evaluates the model for each of these numbers, unless its probability is
 negligible, so the time grows with the sample sizes and can be hours for a
-large model. A composition residual beyond about 36 on either side may not be
+large model: about 1.3 to 1.6 times as long as before opal 0.2.4 for counts,
+and about 12 times for the Dirichlet, whose density is integrated without a
+shortcut. A composition residual beyond about 36 on either side may not be
 calculated; it is then blank with the reason \code{"extreme outlier: ..."}, which
 names the side, or, for the Dirichlet, \code{"non-finite residual"}.
+
+In random-effect models the Dirichlet residual of a bin in which the model
+expects almost nothing usually cannot be calculated, and is blank with the
+reason \code{"expected share almost zero: ..."}. This happens where the bin's
+concentration (its expected share times the sample's concentration), or that
+of all bins after it together, is below about 1e-4, as in length bins far
+from the fish. It does not mean that the observation is unusual.
 
 Before opal 0.2.4 the composition residuals of random-effect models
 were wrong (#393); run \code{opal_osa()} again for results stored before.
@@ -94,8 +104,9 @@ lambda, so any non-unit lambda (other than a zero observation lambda,
 whose rows are excluded) makes the residuals come from a tempered joint
 density that is not a proper predictive distribution. A warning is given
 in both cases.
-SDNR should be near one, but its interval is approximate because fitted
-parameters and finite samples affect calibration. Catch is conditioned on
+The SDNR leaves out blank residuals, also those of extreme outliers: look at
+\code{excluded} and \code{reason} with it. It should be near one, but its interval is
+approximate because fitted parameters and finite samples affect calibration. Catch is conditioned on
 and has no observation likelihood; process priors are not observations.
 }
 \references{
