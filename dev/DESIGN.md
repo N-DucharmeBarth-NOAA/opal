@@ -1,6 +1,6 @@
 # opal design: goals, architecture and roadmap
 
-Living document. Last revised 2026-12-22, against opal 0.2.3
+Living document. Last revised 2026-12-24, against opal 0.2.4
 (`opal_model_contract_v6`) plus the stage 1a work merged to `dev` since.
 
 `.github/copilot-instructions.md` and `.github/CONTRIBUTING.md` describe how
