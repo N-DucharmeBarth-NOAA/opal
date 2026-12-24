@@ -1542,6 +1542,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 |---|---|---|---|
 | 4.2, 4.3, 5, 6 (parts kept from 0.2.0) | Population walk, initial state, harvest rate from known catch, index likelihood | | opal 0.2.0, which builds on the `sbt` package of Quantifish for the CCSBT |
 | 3.3, 4.2 | Growth: Schnute form of the von Bertalanffy curve; Richards curve; growth cessation | Schnute (1981); Richards (1959); Maunder et al. (2018) | opal 0.2.0; the Richards curve as in Stock Synthesis |
+| 3.3, 4.2 | Normal distribution of length at age in the age-length key; SD at age by `CV_Growth_Pattern` | | Stock Synthesis (`SS_ALK.tpl`), MULTIFAN-CL (Fournier, Hampton and Sibert 1998), opal 0.2.0 |
 | 3.3, 4.2 | Double Richards selectivity | Maunder (2025) | opal 0.2.0 |
 | 4.2, 4.3 | Stock-recruit curve, with steepness | Beverton and Holt (1957); steepness: Mace and Doonan (1988) | opal 0.2.0 |
 | R26, R29 | `posfun()`: penalty and smooth lower limit | AD Model Builder's `posfun` | opal 0.2.0; smooth form from the TMB discussion kaskr/adcomp#7 |
@@ -1551,7 +1552,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | R35 | Bias adjustment of recruitment, and its ramp | Methot and Taylor (2011) | Stock Synthesis |
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023) | RTMB's `oneStepPredict()` and `OBS()` |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
-| R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL and opal 0.2.0 |
+| R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL (Fournier, Hampton and Sibert 1998) and opal 0.2.0 |
 | 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
 
 * Baranov, F.I. (1918). On the question of the biological basis of fisheries.
@@ -1560,8 +1561,13 @@ it in the code (`.github/CONTRIBUTING.md`).
 * Candy, S.G. (2008). Estimation of effective sample size for catch-at-age and
   catch-at-length data using simulated data from the Dirichlet-multinomial
   distribution. CCAMLR Science 15, 115-138.
-* Kim, K. (2026). Fisheries Research 303, 107890.
-  doi:10.1016/j.fishres.2026.107890.
+* Fournier, D.A., Hampton, J. and Sibert, J.R. (1998). MULTIFAN-CL: a length-based,
+  age-structured model for fisheries stock assessment, with application to South
+  Pacific albacore, Thunnus alalunga. Canadian Journal of Fisheries and Aquatic
+  Sciences 55, 2105-2116.
+* Kim, K. (2026). Parameterisation and feasibility treatment in a Bayesian stock
+  assessment model fitted with Hamiltonian Monte Carlo. Fisheries Research 303,
+  107890. doi:10.1016/j.fishres.2026.107890.
 * Mace, P.M. and Doonan, I.J. (1988). A generalised bioeconomic simulation
   model for fish population dynamics.
 * Maunder, M. (2025). Double Richards selectivity. Unpublished technical note,
@@ -1577,7 +1583,7 @@ it in the code (`.github/CONTRIBUTING.md`).
   statistical framework for fish stock assessment and fishery management.
   Fisheries Research 142, 86-99.
 * Richards, F.J. (1959). A flexible growth function for empirical use. Journal
-  of Experimental Botany 10, 290-300.
+  of Experimental Botany 10, 290-301.
 * Schnute, J. (1981). A versatile growth model with statistically stable
   parameters. Canadian Journal of Fisheries and Aquatic Sciences 38,
   1128-1140.

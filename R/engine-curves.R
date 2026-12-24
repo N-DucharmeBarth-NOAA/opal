@@ -13,11 +13,11 @@
 # Sources
 # * Growth: von Bertalanffy curve as parameterised by Schnute (1981); Richards (1959), as
 #   in Schnute (1981) and Stock Synthesis; growth cessation of Maunder et al. (2018). K at
-#   age, the plus-group length and SD at age (CV_Growth_Pattern 0 and 2): Stock Synthesis
-#   (Methot and Wetzel 2013; SS_biofxn.tpl). The curves are those of opal 0.2.0
+#   age and the plus-group length (SS_biofxn.tpl) and SD at age (CV_Growth_Pattern 0 and 2,
+#   SS_ALK.tpl): Stock Synthesis (Methot and Wetzel 2013). The curves are those of opal 0.2.0
 #   (R/growth.R, with the full references in the help of get_growth()).
 # * Age-length key, a normal distribution of length at age: as in Stock Synthesis and
-#   MULTIFAN-CL (Fournier et al. 1990); get_pla() of opal 0.2.0.
+#   MULTIFAN-CL (Fournier, Hampton and Sibert 1998); get_pla() of opal 0.2.0.
 # * Recruitment: Beverton and Holt (1957), with the steepness of Mace and Doonan (1988);
 #   the code follows opal 0.2.0 (get_initial_numbers(), get_recruitment()), which Darcy
 #   Webber ported from their package sbt.
