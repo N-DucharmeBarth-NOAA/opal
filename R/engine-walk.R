@@ -205,8 +205,6 @@
   vulnerable <- vector("list", nrow(index))
   compositions <- rep(list(matrix(0, nrow(N), n_partition)), nrow(accumulators))
   penalty <- 0
-  # A removal function has one form of value: its first is looked at.
-  checked <- FALSE
   # What the numeric pass keeps: the numbers at the start of each step, by event the
   # removal's value, and by row of `settlement` the recruits.
   starts <- !duplicated(events$step) & events$step > 0L
@@ -243,8 +241,7 @@
                          curves$selectivity[[b]][removals$selectivity[k]], biology$weight,
                          if (!is.na(interval)) biology$natural_mortality * interval,
                          inputs$options)
-        if (!checked) .opal_check_removal(taken, length(k))
-        checked <- TRUE
+        .opal_check_removal(taken, length(k), dim(N))
         N <- taken$numbers
         penalty <- penalty + taken$penalty
         for (i in which(!is.na(removals$accumulator[k]))) {

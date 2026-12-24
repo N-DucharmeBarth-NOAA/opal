@@ -20,29 +20,41 @@
 # * `options`: the engine's (`inputs$options`).
 # * The value is a list: `numbers` after the removal and its interval, `catch_at_age` (a list
 #   by fleet, in numbers), `harvest_rate` by fleet, `cap` (1: all the catch is taken) and
-#   `penalty`.
+#   `penalty`. `numbers` and each `catch_at_age` have the dimensions of `N`. On the tape a
+#   product keeps them only with `N` on the left: `N * x`, not `x * N`.
 .opal_removal_method <- function(name) {
   switch(name,
     harvest_rate = .opal_harvest_rate_removal,
     stop("internal: the engine has no catch method \"", name, "\".", call. = FALSE))
 }
 
-# An error when the value of a removal function is not that list. Names and lengths only: it
-# may be on the tape.
-.opal_check_removal <- function(taken, n_fleet) {
+# An error when the value of a removal function is not that list, with numbers of the shape
+# of `N` and one element per fleet: R would recycle a value of another size. Names, lengths
+# and dimensions only: it may be on the tape.
+.opal_check_removal <- function(taken, n_fleet, shape) {
   wanted <- c("numbers", "catch_at_age", "harvest_rate", "cap", "penalty")
   missing <- setdiff(wanted, if (is.list(taken)) names(taken))
   if (length(missing)) {
     stop("The function of a catch method returns a list with ", .opal_enumerate(wanted, 5L),
          "; missing: ", .opal_enumerate(missing), ".", call. = FALSE)
   }
-  for (name in c("catch_at_age", "harvest_rate")) {
-    n <- length(taken[[name]])
-    if (n != n_fleet || (name == "catch_at_age" && !is.list(taken[[name]]))) {
-      stop("The function of a catch method returns `", name, "` with one element per fleet",
-           if (name == "catch_at_age") ", in a list", " (", n_fleet, " here), not ", n, ".",
-           call. = FALSE)
-    }
+  at_age <- function(x) !is.list(x) && identical(dim(x), shape)
+  one <- function(x) !is.list(x) && length(x) == 1L
+  wrong <- if (length(taken$catch_at_age) != n_fleet || !is.list(taken$catch_at_age)) {
+    sprintf("`catch_at_age` with one element per fleet, in a list (%d here), not %d", n_fleet,
+            length(taken$catch_at_age))
+  } else if (length(taken$harvest_rate) != n_fleet || is.list(taken$harvest_rate)) {
+    sprintf("`harvest_rate` with one element per fleet (%d here), not %d", n_fleet,
+            length(taken$harvest_rate))
+  } else if (!at_age(taken$numbers)) {
+    "`numbers` with the ages and partitions of `N`"
+  } else if (!all(vapply(taken$catch_at_age, at_age, NA))) {
+    "`catch_at_age` with the ages and partitions of `N` for each fleet"
+  } else if (!one(taken$cap) || !one(taken$penalty)) {
+    "`cap` and `penalty` as one value each"
+  }
+  if (length(wrong)) {
+    stop("The function of a catch method returns ", wrong, ".", call. = FALSE)
   }
 }
 
@@ -69,7 +81,7 @@
   cap <- .opal_harvest_cap(hmax, options$cap_eps)
   u <- lapply(u, function(u) u * cap)
   list(numbers = N * (1 - H * cap),
-       catch_at_age = Map(function(u, sel) u * sel * N, u, selectivity),
+       catch_at_age = Map(function(u, sel) N * (u * sel), u, selectivity),
        harvest_rate = do.call(c, u), cap = cap, penalty = penalty)
 }
 
