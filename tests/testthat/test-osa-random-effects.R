@@ -102,12 +102,13 @@ outside_exact <- function(r, sizes = osa_sizes) {
   }, numeric(1)))
 }
 
-# Log indices with errors `sd` and means log(exp(b u) + 1), u ~ N(0, su).
-index_toy <- function(y, sd, su, b) {
+# Log indices with errors `sd` and means log(exp(b u) + 1), or `curve(u)`, with
+# u ~ N(0, su).
+index_toy <- function(y, sd, su, b, curve = function(u) log(exp(b * u) + 1)) {
   cpue_log_obs <- y
   object <- RTMB::MakeADFun(function(parameters) {
     cpue_log_obs <- RTMB::OBS(cpue_log_obs)
-    mean <- log(exp(b * parameters$u) + 1) + opal:::.opal_osa_scale$index_shift
+    mean <- curve(parameters$u) + opal:::.opal_osa_scale$index_shift
     -sum(RTMB::dnorm(cpue_log_obs, mean, sd, log = TRUE)) -
       RTMB::dnorm(parameters$u, 0, su, log = TRUE)
   }, list(u = 0), random = "u", silent = TRUE)
@@ -140,7 +141,7 @@ toy_osa <- function(x, family, theta, sd, eta, reason = FALSE) {
   object$fn()
   rows <- lapply(seq_len(nrow(x)), function(i) {
     list(family = family, include = TRUE, observed = x[i, ],
-         predicted = exp(eta), concentration = theta,
+         predicted = exp(eta), concentration = theta, lambda = 1,
          observation_index = (i - 1L) * k + seq_len(k))
   })
   # Bins with nothing left, and the last one, have no residual.
@@ -303,6 +304,20 @@ test_that("a Dirichlet bin with almost no expected share has its own reason", {
   expect_match(r$reason[2], "expected share almost zero")
 })
 
+test_that("the reason of a failed Dirichlet bin depends on its concentration", {
+  local_mocked_bindings(.opal_osa_predict = function(obj, subset, ...) {
+    nan <- rep(NaN, length(subset))
+    data.frame(nll = nan, nlcdf.lower = nan, nlcdf.upper = nan, residual = nan)
+  }, .package = "opal")
+  for (a in 10^seq(-9, 2, by = 0.5)) {
+    r <- toy_osa(matrix(c(0.2, 0.3, 0.5), 1), 2L, 1000, 1e-6, log(c(a, 400, 600 - a) / 1000),
+                 reason = TRUE)
+    empty <- c(a < 1e-3 * (1 - 1e-6), FALSE)
+    expect_identical(startsWith(r$reason, "expected share almost zero"), empty)
+    expect_identical(startsWith(r$reason, "could not be calculated"), !empty)
+  }
+})
+
 # RTMB's result when the calculation failed for every observation it was asked for.
 rtmb_all_failed <- function() {
   pred <- NaN
@@ -386,6 +401,84 @@ test_that("every count from 0 to the fish left has its exact residual", {
       expect_identical(is.na(z[!open]), rep(FALSE, sum(!open)), label = label)
       expect_lt(max(0, abs(pnorm(z) - exact[, end])[!open]), 1e-6, label = label)
     }
+  }
+})
+
+# The ends of the residuals' ranges by opal_osa()'s method, as probabilities:
+# the random draw is 1 (lower) or 0 (upper).
+toy_ends <- function(...) {
+  residual <- opal:::.opal_osa_residual
+  draw <- 0
+  local_mocked_bindings(.opal_osa_residual = function(pred, u = 0, ...) {
+    residual(pred, u = draw, ...)
+  }, .package = "opal")
+  upper <- pnorm(toy_osa(...))
+  draw <- 1
+  # Nothing is below count 0. The draw of 1 leaves rounding errors there.
+  lower <- suppressWarnings(toy_osa(...))
+  cbind(ifelse(is.na(lower), 0, pnorm(lower)), upper)
+}
+
+expect_exact_ends <- function(x, theta, p) {
+  p <- p / sum(p)
+  exact <- do.call(rbind, lapply(seq_len(nrow(x)), function(i) exact_range(x[i, ], p, 3L, theta)))
+  exact <- exact[!is.na(exact[, 1]), , drop = FALSE]
+  value <- toy_ends(x, 3L, theta, 1e-6, log(p))
+  expect_lt(max(abs(value - exact)), 1e-6,
+            label = paste("theta", theta, "shares", toString(signif(p, 2)), "fish", sum(x[1, ])))
+}
+
+test_that("fish in bins where the model expects none leave exact residuals", {
+  # With almost no expected share in a bin and in all after it, the bin's count is
+  # 0 or everything left. A walk that stopped between the two gave an
+  # ordinary-looking residual from the whole normal distribution.
+  for (share in c(1e-6, 1e-8, 1e-10, 1e-15)) for (theta in c(0.01, 0.5, 1, 30)) {
+    expect_exact_ends(rbind(c(3, 0, 30), c(3, 30, 0), c(3, 14, 16)), theta, c(1, share, share))
+  }
+  # Unequal ones, empty bins further left, and many fish.
+  expect_exact_ends(rbind(c(3, 0, 30), c(3, 30, 0)), 1, c(1, 1e-10, 1e-13))
+  expect_exact_ends(rbind(c(0, 0, 9, 3), c(0, 20, 9, 3), c(9, 0, 0, 1)), 1,
+                    c(1e-12, 1e-12, 0.4, 0.6))
+  expect_exact_ends(rbind(c(3, 0, 397)), 1, c(1, 1e-10, 1e-10))
+})
+
+test_that("the same for every place and number of empty bins", {
+  skip_if_not(identical(Sys.getenv("OPAL_EXTENDED_TESTS"), "true"), "Extended tests only.")
+  shares <- c(0.3, 0.1, 0.4, 0.05, 0.15)
+  empty <- unlist(lapply(1:4, function(m) combn(5, m, simplify = FALSE)), recursive = FALSE)
+  for (n in c(4, 30)) {
+    pairs <- combn(5, 2)
+    x <- rbind(diag(n, 5), t(apply(pairs, 2, function(k) replace(numeric(5), k, c(n - 1, 1)))))
+    for (bins in empty) for (add in c(1e-8, 1e-12)) for (theta in c(0.01, 1, 100)) {
+      expect_exact_ends(x[seq(1 + length(bins) %% 2, nrow(x), by = 2), ], theta,
+                        replace(shares, bins, 0) + add)
+    }
+  }
+})
+
+test_that("opal_osa() is right where a fit's sample has fish the model does not expect", {
+  set.seed(5)
+  sample <- c(0, 0, 3, numeric(10), 0, 57)
+  x <- osa_random_object(3L, change = function(d) {
+    # Bins 14 and 15 lie far above the largest fish.
+    d$len_upper[13:15] <- c(200, 300, 400)
+    d$len_lower[14:15] <- c(200, 300)
+    d$len_mid <- (d$len_lower + d$len_upper) / 2
+    d$lf_addtocomp <- 1e-12
+    if (length(d$lf_obs_ints)) {
+      d$lf_obs_ints[16:30] <- as.integer(sample)
+      d$lf_obs_flat[16:30] <- sample
+    }
+    d
+  })
+  for (seed in 1:4) {
+    r <- osa_table(x, seed = seed)
+    if (seed == 1) {
+      own <- r[r$type == "lf" & r$row == 2, ]
+      expect_identical(own$observed, sample)
+      expect_lt(max(own$predicted[14:15]), 1e-11)
+    }
+    expect_lt(outside_exact(r[r$type == "lf", ]), 1e-3)
   }
 })
 
@@ -597,18 +690,84 @@ test_that("fits, reports and simulations keep the ordinary densities", {
 })
 
 test_that("index residuals of outliers are exact, or blank with the reason", {
-  z <- c(-10, -8, -6, -5, -4, -3, -2, 0, 1, 3, 4, 5, 6, 8, 10)
+  z <- c(-10, -6, -4, -3, -2, 0, 1, 3, 5, 8)
   mean <- log(2)
   for (sd in c(0.05, 0.3, 1)) {
     result <- index_toy(mean + sd * z, sd, 1e-6, 0 * z)
     expect_equal(result$residual, z, tolerance = 1e-4, label = paste("sd", sd))
     expect_identical(unique(result$reason), "")
   }
-  far <- index_toy(mean + c(-60, 0, 60), 1, 1e-6, numeric(3))
-  expect_identical(is.na(far$residual), c(TRUE, FALSE, TRUE))
-  expect_match(far$reason[1], "extreme outlier.*far below")
-  expect_match(far$reason[3], "extreme outlier.*far above")
+  far <- index_toy(mean + c(0, 60), 1, 1e-6, numeric(2))
+  expect_identical(is.na(far$residual), c(FALSE, TRUE))
+  expect_match(far$reason[2], "extreme outlier.*far above")
   expect_identical(opal:::.opal_osa_scale$index_shift, 0)
+})
+
+test_that("walks of every length are compared until the index residual is right", {
+  # A stand-in for RTMB, exact for a standard normal observation z: the
+  # integrals end where the log density has changed by `ytol`.
+  z <- 0
+  difference <- function(a, b) a + log1p(-exp(pmin(b - a, 0)))
+  local_mocked_bindings(.opal_osa_predict = function(obj, subset, ytol = 10, ...) {
+    outer <- sqrt(z^2 + 2 * ytol)
+    inner <- if (z^2 / 2 > ytol) sqrt(z^2 - 2 * ytol) else -outer
+    bulk <- if (inner > 0) {
+      difference(pnorm(-inner, log.p = TRUE), pnorm(-abs(z), log.p = TRUE))
+    } else {
+      log(pnorm(abs(z)) - pnorm(inner))
+    }
+    tail <- difference(pnorm(-abs(z), log.p = TRUE), pnorm(-outer, log.p = TRUE))
+    pred <- data.frame(nll = z^2 / 2 + log(2 * pi) / 2, nlcdf.lower = -bulk, nlcdf.upper = -tail,
+                       residual = NA)
+    if (z < 0) pred[c("nlcdf.lower", "nlcdf.upper")] <- pred[c("nlcdf.upper", "nlcdf.lower")]
+    pred$residual <- opal:::.opal_osa_residual(pred)$residual
+    pred
+  }, .package = "opal")
+  object <- list(env = new.env())
+  object$env$obs <- list(cpue_log_obs = 0)
+  size <- c(seq(0, 45, by = 0.1), 60, 100, 1000)
+  for (z in c(size, -size)) {
+    r <- opal:::.opal_osa_index(object, 1L)
+    if (abs(z) < 31) {
+      expect_lt(abs(r$residual - z), 2e-3, label = paste("error at", z))
+    } else if (abs(z) > 32) {
+      expect_identical(r$residual, NA_real_, label = paste("residual at", z))
+    }
+    if (is.na(r$residual)) {
+      expect_match(r$reason, paste("extreme outlier.*far", if (z > 0) "above" else "below"),
+                   label = paste("reason at", z))
+    }
+  }
+})
+
+test_that("index residuals are right where the mean is curved in the random effect", {
+  # The error is small next to the random effect, so the density bends sharply.
+  # u ~ N(0, 1), and the curves increase: the residual of y is close to the u
+  # that gives y.
+  u <- seq(-30, 30, length.out = 200001)
+  total <- function(v) max(v) + log(sum(exp(v - max(v))))
+  check <- function(curve, at, sd) for (v in at) {
+    y <- curve(v)
+    tail <- vapply(c(TRUE, FALSE), function(lower) {
+      total(dnorm(u, log = TRUE) + pnorm(y, curve(u), sd, lower.tail = lower, log.p = TRUE)) -
+        total(dnorm(u, log = TRUE))
+    }, numeric(1))
+    exact <- if (tail[1] < tail[2]) qnorm(tail[1], log.p = TRUE) else -qnorm(tail[2], log.p = TRUE)
+    r <- index_toy(y, sd, 1, curve = curve)
+    expect_lt(abs(r$residual - exact), 0.02, label = paste("error at", v, "with sd", sd))
+  }
+  check(function(u) log(exp(u) + 1), c(-3, 2.2, 2.6, 3, 3.4, 4, 5, 6.6), 0.02)
+  check(function(u) log(exp(u) + 1), c(-3, 2.2, 4, 8), 0.1)
+  # A walk far longer than needed misses the narrow part near the observation.
+  check(function(u) exp(0.6 * u), c(3, 8), 0.05)
+})
+
+test_that("index residuals do not depend on where the log index lies", {
+  # RTMB's integral of the mean fails near 0 without the shift.
+  for (mean in c(-3, 0, 0.3)) for (z in c(-8, -4, 2.5, 8)) {
+    r <- index_toy(mean + z * sqrt(1 + 0.05^2), 0.05, 1, curve = function(u) mean + u)
+    expect_equal(r$residual, z, tolerance = 1e-4, label = paste("mean", mean, "exact", z))
+  }
 })
 
 test_that("index residuals agree with integration over the random effect", {
