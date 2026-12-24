@@ -77,6 +77,8 @@
   if (!inherits(x, "osa") || !.opal_osa_scale$logit) {
     return(RTMBdist::ddirichlet(x = x, alpha = alpha, log = log))
   }
+  if (!isTRUE(log)) stop("OSA requires log densities.")
+  if (ncol(x@keep) != 1L) stop("Dirichlet OSA requires method = 'oneStepGeneric'.")
   order <- order(attr(x@keep, "ord"))
   x <- x[order]
   alpha <- alpha[order]

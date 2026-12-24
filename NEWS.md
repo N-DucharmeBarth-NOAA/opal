@@ -129,17 +129,24 @@ class `opal_setup_dm_integerization`.
   fits without random effects do not change.
   - Counts were compared with a range that did not stop at the fish left in the
     sample, and with interpolated probabilities. They are now compared with every
-    whole number from 0 to the fish left. The Dirichlet had the same faults with
-    proportions.
+    whole number from 0 to the fish left.
+  - The Dirichlet proportions were not taken one after the other, each as a share
+    of what the bins before it leave, and their probabilities were interpolated.
+    The density of the logit of each share is now integrated.
   - Fractional multinomial counts are rounded to whole numbers for these
     residuals, with a message, as for fits without random effects. The fit still
     uses the unrounded counts.
-  - Extreme outliers have a residual too, up to about 36 on either side. One that
-    is out of reach is blank, and the `reason` and a warning say so.
+  - Extreme outliers have a residual too: counts up to about 36 on either side,
+    the Dirichlet at least up to 7. One that is out of reach is blank, and the
+    `reason` and a warning say so.
   - Dirichlet residuals of bins in which the model expects almost nothing often
     cannot be calculated. They are blank, with their own `reason` and a warning.
-  - The calculation takes about 1.3 to 1.6 times as long as before for counts and
-    about 12 times for the Dirichlet, which can be hours for a large model.
+  - `opal_osa()` no longer stops when no residual of a stream can be calculated.
+    They are blank, with their `reason`.
+  - The calculation can take longer. In a model with 12 random deviations and 120
+    fish in each sample, 96 residuals took 16 seconds for the multinomial (15
+    before), 25 for the Dirichlet-multinomial (12) and 122 for the Dirichlet (20).
+    Large models need hours; see `?opal_osa`.
 - `opal_osa()` showed index outliers as too small in fits with random effects
   (#393): a residual beyond about 3.5 on either side came out near 3 to 4,
   whatever its size. It is now right up to about 24 on either side, and blank

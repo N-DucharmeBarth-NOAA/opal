@@ -51,7 +51,9 @@ osa_random_object <- function(family, sizes = osa_sizes, sd = 1e-4,
         year_fi = list(1:2, 1:2), n_fi = list(sizes[1:2], sizes[3:4]),
         minbin = c(1L, 1L), maxbin = c(15L, 10L), obs_flat = y,
         obs_ints = as.integer(y), obs_prop = y)
-      if (fractional) fields$obs_flat <- y + ifelse(y > 0, c(-0.4, 0.3, 0.1, -0.2), 0.2)
+      # 2.5 becomes 3 here and 2 with round().
+      if (fractional) fields$obs_flat <- ifelse(y == 3, 2.5,
+        y + ifelse(y > 0, c(-0.4, 0.3, 0.1, -0.2), 0.2))
       names(fields) <- paste0(type, "_", names(fields))
       d[names(fields)] <- fields
       d[[paste0("n_", type)]] <- 4L
@@ -98,6 +100,19 @@ outside_exact <- function(r, sizes = osa_sizes) {
     u <- pnorm(z$residual[-nrow(z)][use])
     max(range[use, 1] - u, u - range[use, 2])
   }, numeric(1)))
+}
+
+# Log indices with errors `sd` and means log(exp(b u) + 1), u ~ N(0, su).
+index_toy <- function(y, sd, su, b) {
+  cpue_log_obs <- y
+  object <- RTMB::MakeADFun(function(parameters) {
+    cpue_log_obs <- RTMB::OBS(cpue_log_obs)
+    mean <- log(exp(b * parameters$u) + 1) + opal:::.opal_osa_scale$index_shift
+    -sum(RTMB::dnorm(cpue_log_obs, mean, sd, log = TRUE)) -
+      RTMB::dnorm(parameters$u, 0, su, log = TRUE)
+  }, list(u = 0), random = "u", silent = TRUE)
+  object$fn()
+  suppressWarnings(opal:::.opal_osa_index(object, seq_along(y)))
 }
 
 # A model of a few samples (rows of `x`) without opal's dynamics. Bin j has
@@ -197,6 +212,7 @@ test_that("fractional multinomial counts are rounded, as for fixed-effect fits",
   set.seed(31)
   x <- osa_random_object(1L, fractional = TRUE)
   expect_message(opal_osa(x), "Fractional multinomial counts are rounded")
+  expect_true(2.5 %in% x$data$lf_obs_flat && 2.5 %in% x$data$wf_obs_flat)
   r <- osa_table(x)
   expect_lt(outside_exact(r), 1e-4)
   # The table shows the data, not the rounded counts.
@@ -285,15 +301,117 @@ test_that("a Dirichlet bin with almost no expected share has its own reason", {
   expect_match(r$reason[2], "expected share almost zero")
 })
 
-test_that("a longer walk that fails leaves one blank residual, not an error", {
+# RTMB's result when the calculation failed for every observation it was asked for.
+rtmb_all_failed <- function() {
+  pred <- NaN
+  pred$nlcdf.lower
+}
+
+test_that("a longer walk that fails leaves one blank residual, and other errors stop", {
   predict <- RTMB::oneStepPredict
+  failure <- rtmb_all_failed
   local_mocked_bindings(oneStepPredict = function(obj, subset, ...) {
-    if (length(subset) == 1L) stop("no result")
+    if (length(subset) == 1L) return(failure())
     predict(obj, subset = subset, ...)
   }, .package = "RTMB")
-  r <- toy_osa(matrix(c(60, 150, 150), 1), 1L, 50, 1e-6, log(c(0.01, 0.4, 0.59)), reason = TRUE)
+  z <- function() {
+    toy_osa(matrix(c(60, 150, 150), 1), 1L, 50, 1e-6, log(c(0.01, 0.4, 0.59)), reason = TRUE)
+  }
+  r <- z()
   expect_identical(r$reason, c("non-finite residual", ""))
   expect_identical(is.na(r$residual), c(TRUE, FALSE))
+  failure <- function() stop("something else")
+  expect_error(z(), "something else")
+  expect_error(index_toy(log(2) + c(0, 5), 1, 1e-6, numeric(2)), "something else")
+  expect_true(getOption("show.error.messages", TRUE))
+})
+
+test_that("a stream whose residuals all fail is blank with its reason, quietly", {
+  # Really failing: one Dirichlet sample of two bins, one with no expected share.
+  output <- capture.output(type = "message", {
+    r <- toy_osa(matrix(c(0.3, 0.7), 1), 2L, 1, 1e-6, log(c(1e-7, 1)), reason = TRUE)
+  })
+  expect_identical(output, character())
+  expect_identical(r$residual, NA_real_)
+  expect_match(r$reason, "expected share almost zero")
+  # All streams of a fit, the index included.
+  set.seed(72)
+  for (family in 1:2) {
+    x <- osa_random_object(family)
+    local_mocked_bindings(oneStepPredict = function(...) rtmb_all_failed(), .package = "RTMB")
+    warnings <- capture_warnings(r <- suppressMessages(opal_derived(opal_osa(x), "osa")))
+    expect_match(warnings, "non-finite", all = FALSE)
+    expect_false(any(r$residuals$include))
+    expect_true("non-finite residual" %in% r$residuals$reason[r$residuals$type == "cpue"])
+    expect_false(any(r$residuals$reason == ""))
+  }
+})
+
+test_that("every count from 0 to the fish left has its exact residual", {
+  # The ends of a residual's range: its random draw is 1 (lower) or 0 (upper).
+  residual <- opal:::.opal_osa_residual
+  draw <- 0
+  local_mocked_bindings(.opal_osa_residual = function(pred, u = 0, ...) {
+    residual(pred, u = draw, ...)
+  }, .package = "opal")
+  samples <- function(n) {
+    x <- as.matrix(expand.grid(0:n, 0:n))
+    x <- x[rowSums(x) <= n, , drop = FALSE]
+    unname(cbind(x, n - rowSums(x)))
+  }
+  p <- c(0.15, 0.5, 0.35)
+  # Equal sizes (one fish, or a bin with all), unequal sizes, large samples.
+  cases <- c(lapply(c(1, 2, 5), samples), list(do.call(rbind, lapply(1:4, samples)),
+    matrix(c(1, 0, 0), 1), rbind(c(40, 0, 0), c(0, 40, 0), c(0, 0, 40))))
+  for (family in c(1L, 3L)) for (theta in if (family == 1L) 1 else c(0.5, 20)) for (x in cases) {
+    exact <- do.call(rbind, lapply(seq_len(nrow(x)), function(i) {
+      do.call(rbind, lapply(1:2, function(k) {
+        n <- sum(x[i, k:3])
+        if (n == 0) return(NULL)
+        a <- p[k]
+        b <- sum(p[(k + 1):3])
+        q <- if (family == 1L) dbinom(0:n, n, a / (a + b)) else
+          exp(lchoose(n, 0:n) + lbeta(0:n + theta * a, n - 0:n + theta * b) -
+                lbeta(theta * a, theta * b))
+        c(sum(q[0:n < x[i, k]]), sum(q[0:n <= x[i, k]]))
+      }))
+    }))
+    label <- paste("family", family, "theta", theta, "largest", max(x))
+    for (end in 1:2) {
+      draw <- 2 - end
+      z <- suppressWarnings(toy_osa(x, family, theta, 1e-6, log(p), reason = TRUE))$residual
+      open <- if (end == 1L) exact[, 1] == 0 else exact[, 2] > 1 - 1e-12
+      expect_identical(is.na(z[!open]), rep(FALSE, sum(!open)), label = label)
+      expect_lt(max(0, abs(pnorm(z) - exact[, end])[!open]), 1e-6, label = label)
+    }
+  }
+})
+
+test_that("Dirichlet shares near 0 and 1 have exact residuals", {
+  for (theta in c(0.5, 20)) for (first in c(1e-8, 1e-3, 0.5, 0.999, 1 - 1e-8)) {
+    x <- c(first, c(0.4, 0.6) * (1 - first))
+    r <- toy_osa(matrix(x, 1), 2L, theta, 1e-6, log(c(0.15, 0.5, 0.35)), reason = TRUE)
+    tail <- function(share, a, b) {
+      up <- pbeta(1 - share, b * theta, a * theta, log.p = TRUE)
+      low <- pbeta(share, a * theta, b * theta, log.p = TRUE)
+      if (low < up) qnorm(low, log.p = TRUE) else -qnorm(up, log.p = TRUE)
+    }
+    exact <- c(tail(first, 0.15, 0.85), tail(0.4, 0.5, 0.35))
+    ok <- !is.na(r$residual)
+    expect_true(all(ok | abs(exact) > 7))
+    expect_true(all(grepl("extreme outlier.*far above", r$reason[!ok])))
+    expect_equal(r$residual[ok], exact[ok], tolerance = 1e-4, label = paste(theta, first))
+  }
+})
+
+test_that("a Dirichlet outlier that cannot be calculated is named, with its side", {
+  for (side in c(-1, 1)) {
+    share <- plogis(side * 1.6)
+    r <- toy_osa(matrix(c(share, c(0.5, 0.5) * (1 - share)), 1), 2L, 200, 1e-6,
+                 log(c(0.5, 0.25, 0.25)), reason = TRUE)
+    expect_identical(is.na(r$residual), c(TRUE, FALSE))
+    expect_match(r$reason[1], paste("extreme outlier.*far", if (side > 0) "above" else "below"))
+  }
 })
 
 test_that("an outlier out of reach is named in the table and the warning", {
@@ -377,6 +495,37 @@ test_that("the probabilities of the possible counts sum to 1, and others are 0",
   for (family in c(1L, 3L)) for (bin in 1:2) density(family, bin)
 })
 
+test_that("the densities take the bins in RTMB's order, and only its generic method", {
+  osa <- methods::getClass("osa", where = asNamespace("RTMB"))
+  p <- c(0.2, 0.3, 0.5)
+  value <- function(density, x, columns = 1L, ...) {
+    x <- methods::new(osa, x = x, keep = matrix(1, 3, columns))
+    # Bin 2 first, then bin 1, then bin 3.
+    attr(x@keep, "ord") <- c(1, 0, 2)
+    density(x, ...)
+  }
+  x <- c(4, 3, 5)
+  expect_equal(value(opal:::.opal_dmultinom, x, prob = p, log = TRUE, size = 12),
+    dbinom(3, 12, 0.3, log = TRUE) + dbinom(4, 9, 0.2 / 0.7, log = TRUE))
+  # The product is the same in any order; the count above the fish left is not.
+  expect_equal(value(opal:::.opal_dmultinom, c(4, 9, 0), prob = p, log = TRUE, size = 12),
+    dbinom(9, 12, 0.3, log = TRUE) - 1e6)
+  expect_equal(value(opal:::.opal_ddirmult, c(4, 9, 0), size = 12, alpha = 5 * p, log = TRUE),
+    lchoose(12, 9) + lbeta(9 + 1.5, 3 + 3.5) - lbeta(1.5, 3.5) - 1e6)
+  local({
+    scale <- opal:::.opal_osa_scale
+    scale$logit <- TRUE
+    on.exit(scale$logit <- FALSE)
+    logit <- c(0.3, -1.2, 0)
+    beta <- function(l, a, b) dbeta(plogis(l), a, b, log = TRUE) + dlogis(l, log = TRUE)
+    expect_equal(value(opal:::.opal_ddirichlet, logit, alpha = 5 * p, log = TRUE),
+      beta(-1.2, 1.5, 3.5) + beta(0.3, 1, 2.5))
+    expect_error(value(opal:::.opal_ddirichlet, logit, alpha = p), "log densities")
+    expect_error(value(opal:::.opal_ddirichlet, logit, 3L, alpha = p, log = TRUE),
+                 "oneStepGeneric")
+  })
+})
+
 test_that("fits, reports and simulations keep the ordinary densities", {
   p <- c(0.2, 0.3, 0.5)
   counts <- c(2.25, 3.5, 4.25)
@@ -389,19 +538,6 @@ test_that("fits, reports and simulations keep the ordinary densities", {
   invisible(osa_table(osa_random_object(2L)))
   expect_false(opal:::.opal_osa_scale$logit)
 })
-
-# Log indices with errors `sd` and means log(exp(b u) + 1), u ~ N(0, su).
-index_toy <- function(y, sd, su, b) {
-  cpue_log_obs <- y
-  object <- RTMB::MakeADFun(function(parameters) {
-    cpue_log_obs <- RTMB::OBS(cpue_log_obs)
-    mean <- log(exp(b * parameters$u) + 1) + opal:::.opal_osa_scale$index_shift
-    -sum(RTMB::dnorm(cpue_log_obs, mean, sd, log = TRUE)) -
-      RTMB::dnorm(parameters$u, 0, su, log = TRUE)
-  }, list(u = 0), random = "u", silent = TRUE)
-  object$fn()
-  suppressWarnings(opal:::.opal_osa_index(object, seq_along(y)))
-}
 
 test_that("index residuals of outliers are exact, or blank with the reason", {
   z <- c(-10, -8, -6, -5, -4, -3, -2, 0, 1, 3, 4, 5, 6, 8, 10)
@@ -456,12 +592,29 @@ test_that("index residuals agree with integration over the random effect", {
 test_that("an index residual whose calculation fails is blank, not an error or an outlier", {
   predict <- RTMB::oneStepPredict
   local_mocked_bindings(oneStepPredict = function(obj, subset, ...) {
-    if (length(subset) == 1L) stop("no result")
+    if (length(subset) == 1L) return(rtmb_all_failed())
     predict(obj, subset = subset, ...)
   }, .package = "RTMB")
   r <- index_toy(log(2) + c(0, 5), 1, 1e-6, numeric(2))
   expect_identical(r$reason, c("", "non-finite residual"))
   expect_identical(is.na(r$residual), c(FALSE, TRUE))
+  r <- index_toy(log(2), 1, 1e-6, 0)
+  expect_identical(r$reason, "non-finite residual")
+})
+
+test_that("ordinary index residuals are exact when the index error is small", {
+  # One observation y ~ N(b u, sd), u ~ N(0, 1): exact by hand. RTMB's method
+  # "cdf" gives 0.7 for 0.5 with an error of 0.2, and 1.34 with 0.02.
+  for (sd in c(0.02, 0.2)) for (z in c(-1, 0.5, 3, 6)) {
+    cpue_log_obs <- z * sqrt(1 + sd^2)
+    object <- RTMB::MakeADFun(function(parameters) {
+      cpue_log_obs <- RTMB::OBS(cpue_log_obs)
+      -RTMB::dnorm(cpue_log_obs, parameters$u + opal:::.opal_osa_scale$index_shift, sd,
+                   log = TRUE) - RTMB::dnorm(parameters$u, 0, 1, log = TRUE)
+    }, list(u = 0), random = "u", silent = TRUE)
+    object$fn()
+    expect_equal(opal:::.opal_osa_index(object, 1L)$residual, z, tolerance = 1e-4)
+  }
 })
 
 test_that("opal_osa() gives the index outlier of a random-effect fit its size", {

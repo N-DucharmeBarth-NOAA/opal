@@ -64,25 +64,34 @@ random-effect models the counts of the stream (LF or WF) whose residuals are
 computed are rounded, also where they inform the random effects; the other
 stream stays as it was fitted. No new pseudocounts are added.
 
-In random-effect models each count is compared with the whole numbers from 0
-to the fish left in its sample. If the random effects had no variance, the
-residuals would have the same distributions as for fixed-effect fits. RTMB
-evaluates the model for each of these numbers, unless its probability is
-negligible, so the time grows with the sample sizes and can be hours for a
-large model: about 1.3 to 1.6 times as long as before opal 0.2.4 for counts,
-and about 12 times for the Dirichlet, whose density is integrated without a
-shortcut. A composition residual beyond about 36 on either side may not be
-calculated; it is then blank with the reason \code{"extreme outlier: ..."}, which
-names the side, or, for the Dirichlet, \code{"non-finite residual"}. The same
-holds for index residuals beyond about 24. An index residual above 2 takes
-several times as long as the others.
+For the counts (multinomial and Dirichlet-multinomial) of random-effect
+models, each count is compared with the whole numbers from 0 to the fish left
+in its sample. If the random effects had no variance, the residuals would have
+the same distributions as for fixed-effect fits. RTMB evaluates the model for
+each of these numbers, unless its probability is negligible, so the time grows
+with the sample sizes. A residual beyond about 36 on either side cannot be
+calculated and is blank, with the reason \code{"extreme outlier: ..."}, which names
+the side.
 
-In random-effect models the Dirichlet residual of a bin in which the model
-expects almost nothing usually cannot be calculated, and is blank with the
-reason \code{"expected share almost zero: ..."}. This happens where the bin's
-concentration (its expected share times the sample's concentration), or that
-of all bins after it together, is below about 1e-4, as in length bins far
+For the Dirichlet of random-effect models, the density of the logit of each
+bin's share of what is left is integrated numerically, without a shortcut.
+This is slow whatever the sample size. A residual beyond about 7 on either
+side can be blank, as an extreme outlier. The residual of a bin in which the
+model expects almost nothing usually cannot be calculated either, and is blank
+with the reason \code{"expected share almost zero: ..."}. This happens where the
+bin's concentration (its expected share times the sample's concentration), or
+that of all bins after it together, is below about 1e-4, as in length bins far
 from the fish. It does not mean that the observation is unusual.
+
+Index residuals of random-effect models are blank, as extreme outliers, beyond
+about 24 on either side. One above 2 takes several times as long as the others.
+
+The time grows with the number of residuals and random effects. On one
+computer, the 96 composition residuals of a model with 12 random deviations
+and 120 fish in each sample took 16 seconds for the multinomial (15 before
+opal 0.2.4), 25 for the Dirichlet-multinomial (12) and 122 for the Dirichlet
+(20). A model with 43 random deviations, 1197 composition residuals and
+samples of up to 755 fish needs hours.
 
 Before opal 0.2.4 the composition residuals of random-effect models were
 wrong, and index residuals beyond about 3.5 on either side came out near 3 to
