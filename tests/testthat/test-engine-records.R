@@ -759,3 +759,263 @@ test_that("a model without catch timing stops in setup, with and without 0.2.0's
     expect_match(conditionMessage(e), "No timing for catch of 'a' in 2001.", fixed = TRUE)
   }
 })
+
+# Checks by hand -----------------------------------------------------------------------
+# What test-spec-298-records.R does not see. The values are worked out here from the
+# specification, not taken from the adapter.
+
+# Samples in bins of 10 cm from 10, one row per sample: `count` is a list.
+hand_samples <- function(count, ..., edges = c(10, 20, 30, 40)) {
+  n <- length(edges) - 1L
+  keys <- data.frame(...)[rep(seq_along(count), each = n), , drop = FALSE]
+  data.frame(keys, bin_lower = edges[-n - 1L], bin_upper = edges[-1L], count = unlist(count),
+             row.names = NULL)
+}
+
+hand_config <- function(compositions, ..., distribution = "multinomial", constant = 0) {
+  data <- engine_quiet(opal_data(
+    fleets = data.frame(fleet = c("b", "a"), type = "fishery", units = "t"),
+    catch = data.frame(fleet = rep(c("b", "a"), each = 3), year = 2001:2003, value = 1:6,
+                       units = "t"),
+    compositions = compositions, seasons = data.frame(season = rep(1:4, each = 3), month = 1:12)))
+  cfg <- engine_config(data = data, length_bins = c(start = 10, width = 10, count = 9), ...)
+  k <- grepl("composition", cfg$likelihood$component)
+  cfg$likelihood$distribution[k] <- distribution
+  cfg$likelihood$add_to_comp[k] <- constant
+  cfg
+}
+
+test_that("by hand: the keys and constants of composition records", {
+  samples <- hand_samples(list(c(1, 2, 1), c(3, 0, 1)), fleet = "a", type = "length", year = 2002,
+                          season = 1L, sex = c("female", "male"))
+  for (preset in c("default", "legacy")) {
+    r <- .opal_engine_inputs(hand_config(samples, preset = preset))$composition_records
+    expect_identical(r$sex, c("female", "male"))
+    expect_identical(r$season, c(1L, 1L))
+    expect_identical(r$month, c(NA_integer_, NA_integer_))
+    expect_identical(r$constant_form, rep(if (preset == "legacy") "numbers" else "proportions", 2))
+    # 4! / (1! 2! 1!) = 12 and 4! / (3! 0! 1!) = 4 ways to draw the fish.
+    expect_equal(r$log_norm, log(c(12, 4)))
+    expect_identical(r$dispersion, c(NA_integer_, NA_integer_))
+  }
+  r <- .opal_engine_inputs(hand_config(samples, distribution = "dirichlet"))$composition_records
+  expect_identical(r$log_norm, c(NA_real_, NA_real_))
+  expect_identical(r$cells, list(1:3, 1:3))
+  expect_identical(r$dispersion, c(1L, 1L))
+})
+
+test_that("by hand: the observations of every distribution", {
+  # 7 fish over 0.7 make n = 10; the constant is 0.1.
+  obs <- function(distribution, preset) {
+    cfg <- hand_config(hand_samples(list(c(1, 2, 4)), fleet = "a", type = "length", year = 2002),
+                       distribution = distribution, constant = 0.1, preset = preset)
+    cfg$likelihood$var_adjust[grepl("composition", cfg$likelihood$component)] <- 0.7
+    e <- .opal_engine_inputs(cfg)
+    expect_equal(e$composition_records$n, 10)
+    e$comp_obs
+  }
+  once <- (c(1, 2, 4) / 7 + 0.1) / 1.3
+  twice <- (once + 0.1) / 1.3
+  for (preset in c("default", "legacy")) expect_equal(obs("multinomial", preset), 10 * once)
+  expect_equal(obs("dirichlet", "default"), once)
+  expect_equal(obs("dirichlet", "legacy"), twice)
+  expect_equal(obs("dirichlet_multinomial", "default"), 10 * c(1, 2, 4) / 7)
+  # 1.87, 2.97 and 5.16 fish as whole fish.
+  expect_equal(obs("dirichlet_multinomial", "legacy"), c(2, 3, 5))
+})
+
+test_that("by hand: the order of the records and the schemes they share", {
+  weights <- hand_samples(list(c(2, 2)), fleet = "a", type = "weight", year = 2002,
+                          edges = c(0, 0.5, 1))
+  lengths <- hand_samples(list(c(1, 2, 1), c(4, 0, 0), c(0, 1, 1)), fleet = c("b", "a", "b"),
+                          type = "length", year = c(2002, 2003, 2003))
+  other <- hand_samples(list(c(5, 5)), fleet = "b", type = "length", year = 2001,
+                        edges = c(10, 30, 40))
+  cfg <- hand_config(rbind(lengths, weights, other))
+  e <- .opal_engine_inputs(cfg)
+  r <- e$composition_records
+  # By step, fleet and type.
+  expect_identical(paste(r$year, r$fleet, r$type),
+                   c("2001 b length", "2002 a weight", "2002 b length", "2003 a length",
+                     "2003 b length"))
+  expect_identical(r$scheme, c(1L, 2L, 3L, 3L, 3L))
+  expect_equal(lapply(e$schemes, `[[`, "edges"),
+               list(c(10, 30, 40), c(0, 0.5, 1), c(10, 20, 30, 40)))
+  expect_equal(e$comp_obs[r$obs_start[4]:r$obs_end[4]], c(4, 0, 0))
+  expect_identical(e$accumulators$fleet, c("b", "a", "b", "a", "b"))
+  expect_identical(r$accumulator, 1:5)
+  # A size range of "b" only: its samples of 2002 and 2003 have bins of their own.
+  k <- cfg$likelihood$component == "length_composition" & cfg$likelihood$target %in% "b"
+  cfg$likelihood$min_size[k] <- 20
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(e$composition_records$scheme, c(1L, 2L, 3L, 4L, 3L))
+  expect_equal(e$schemes[[3]]$edges, c(20, 30, 40))
+  # A range that leaves nothing out is no difference.
+  cfg$likelihood$min_size[k] <- 10
+  expect_identical(.opal_engine_inputs(cfg)$composition_records$scheme, c(1L, 2L, 3L, 3L, 3L))
+})
+
+test_that("by hand: bin edges within the tolerance are those of the model", {
+  cfg <- hand_config(hand_samples(list(c(1, 2, 1)), fleet = "a", type = "length", year = 2002,
+                                  edges = c(10.3, 20.3, 30.3, 40.3)))
+  edges <- function(cfg) .opal_engine_inputs(cfg)$schemes[[1]]$edges
+  expect_equal(edges(cfg), c(10.3, 20.3, 30.3, 40.3))
+  s <- .opal_engine_inputs(engine_set(cfg, "length_edge_tol", 0.5))$schemes[[1]]
+  expect_equal(s$edges, c(10, 20, 30, 40))
+  # The bins of 10 to 100 cm: the first two alone, the rest in the last one.
+  expect_equal(s$rebin, rbind(c(1, rep(0, 8)), c(0, 1, rep(0, 7)), c(0, 0, rep(1, 7))))
+})
+
+# Two indices in the same years, `a1` later in each year than `b1`, and one that is not used.
+hand_indices <- function() {
+  row <- function(index, fleet, month, units, value) {
+    data.frame(index = index, fleet = fleet, year = 2004:2001, month = month, value = value,
+               sd_log = 0.2, units = units)
+  }
+  data <- engine_quiet(opal_data(
+    fleets = data.frame(fleet = c("b", "a"), type = "fishery", units = "t"),
+    catch = data.frame(fleet = rep(c("b", "a"), each = 4), year = 2001:2004, value = 1:8,
+                       units = "t"),
+    indices = rbind(row("c1", "a", 5L, "t", 1), row("b1", "b", 2L, "t", 24:21),
+                    row("a1", "a", 8L, "numbers", 14:11))))
+  cfg <- engine_config(data = data, length_bins = c(start = 10, width = 10, count = 9),
+                       last_year = 2003)
+  cfg$likelihood$use[cfg$likelihood$target %in% "c1"] <- FALSE
+  cfg
+}
+
+test_that("by hand: index records of several indices, versions and times", {
+  cfg <- hand_indices()
+  cfg <- engine_quiet(vary(cfg, "selectivity_length", "a", by_blocks(2003)))
+  cfg <- engine_quiet(vary(cfg, "catchability", "b1", by_blocks(2002)))
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "index_creep" &
+                                       cfg$parameters$target %in% c("a1", "c1")), ]
+  e <- .opal_engine_inputs(cfg)
+  r <- e$index_records
+  # At one time by name. 2004 is no model year, and "c1" is not used.
+  expect_identical(r$index, rep(c("a1", "b1"), 3))
+  expect_equal(exp(e$index_obs), c(11, 21, 12, 22, 13, 23))
+  # The rows of the data: c1 in rows 1 to 4, b1 in 5 to 8, a1 in 9 to 12, latest year first.
+  expect_identical(r$row, c(12L, 8L, 11L, 7L, 10L, 6L))
+  expect_identical(r$obs, 1:6)
+  expect_identical(e$events$step[r$event], rep(1:3, each = 2))
+  expect_identical(r$in_weight, rep(c(FALSE, TRUE), 3))
+  expect_identical(r$creep_step, rep(0:2, each = 2))
+  name <- function(quantity, version) {
+    expect_true(all(e$versions$quantity[version] == quantity))
+    e$versions$name[version]
+  }
+  first <- name("selectivity_length", r$selectivity[c(1, 3, 5)])
+  expect_identical(first[1], first[2])
+  expect_false(first[3] == first[1])
+  expect_identical(name("selectivity_length", r$selectivity[c(2, 4, 6)]), rep("b", 3))
+  q <- name("catchability", r$catchability[c(2, 4, 6)])
+  expect_identical(q[2], q[3])
+  expect_false(q[1] == q[2])
+  # Only "b1" has creep; the hyperstability is there for a1, b1 and c1.
+  expect_identical(r$creep, rep(c(NA, 1L), 3))
+  expect_identical(r$hyperstability, rep(1:2, 3))
+  # The time of "b1" in 2002 moves only that record.
+  cfg$timing$fraction[cfg$timing$target %in% "b1" & cfg$timing$year %in% 2002] <- 0.5
+  e <- .opal_engine_inputs(cfg)
+  expect_equal(e$events$fraction[e$index_records$event], c(0, 0, 0, 0.5, 0, 0))
+})
+
+test_that("by hand: removals by fleet, and the selectivity of their step", {
+  cfg <- engine_quiet(vary(hand_indices(), "selectivity_length", "a", by_blocks(2003)))
+  e <- .opal_engine_inputs(cfg)
+  r <- e$removals
+  expect_identical(r$fleet, rep(c("a", "b"), 3))
+  expect_equal(r$catch, c(5, 1, 6, 2, 7, 3))
+  version <- r$selectivity[r$fleet == "a"]
+  expect_identical(version[1], version[2])
+  expect_false(version[3] == version[2])
+  expect_identical(unique(e$versions$name[r$selectivity[r$fleet == "b"]]), "b")
+})
+
+test_that("by hand: a legacy sample of a fleet whose catch is all before the first catch step", {
+  samples <- hand_samples(list(c(1, 2, 1)), fleet = "a", type = "length", year = 2003)
+  cfg <- hand_config(samples, preset = "legacy")
+  cfg$data$catch <- cfg$data$catch[!(cfg$data$catch$fleet == "a" & cfg$data$catch$year > 2001), ]
+  x <- .opal_engine_inputs(engine_set(cfg, "first_catch_step", 2L))$accumulators
+  # R18: the fleet has catch in a step of the data, so 0.2.0 takes the sample from the catch.
+  expect_identical(x, data.frame(accumulator = 1L, fleet = "a", form = "catch_weighted",
+                                 open = NA_integer_, close = NA_integer_))
+})
+
+test_that("by hand: snapshots at two times of a step, and their events", {
+  samples <- hand_samples(list(c(1, 2, 1), c(1, 1, 1)), fleet = "a", type = "length", year = 2002,
+                          season = c(1L, 3L))
+  cfg <- hand_config(samples)
+  cfg$timing$fraction[cfg$timing$process == "composition" & cfg$timing$season %in% 3L] <- 0.5
+  cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- "snapshot"
+  # Two pulses for "a", at 0 and 0.5: "auto" would weight both samples by the catch.
+  k <- which(cfg$timing$process == "catch" & cfg$timing$target == "a")
+  cfg$timing$share[k] <- 0.5
+  cfg$timing <- rbind(cfg$timing, within(cfg$timing[k, ], fraction <- 0.5))
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(e$accumulators$form, c("snapshot", "snapshot"))
+  expect_equal(e$events$fraction[e$accumulators$open], c(0, 0.5))
+  expect_identical(e$accumulators$open, e$accumulators$close)
+  s <- e$events[e$events$step == 2 & e$events$fraction < 1, ]
+  expect_identical(s$kind, rep(c("snapshot", "removal", "survival"), 2))
+  expect_equal(s$fraction_end, c(NA, NA, 0.5, NA, NA, 1))
+  # The catch of each time belongs to its own event: 2002 has 5 t of "a" and 2 t of "b".
+  r <- e$removals[e$events$step[e$removals$event] == 2, ]
+  expect_equal(e$events$fraction[r$event], c(0, 0, 0.5))
+  expect_equal(r$catch, c(2.5, 2, 2.5))
+  cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- "auto"
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(e$accumulators$form, "catch_weighted")
+  expect_identical(e$composition_records$accumulator, c(1L, 1L))
+})
+
+test_that("by hand: settlement and the deviation map name the right rows", {
+  cfg <- partition(engine_config(), sex = c("male", "female"))
+  # Two spawning pools; recruits of the second one are female, half of them. Setup refuses
+  # this until later stages; the pointers are the builder's.
+  cfg$spawning <- cfg$spawning[c(1, 1), ]
+  cfg$spawning$pool <- c("west", "east")
+  cfg$recruitment$pool <- "west"
+  cfg$recruitment$group <- "female"
+  cfg$recruitment$share <- 0.5
+  p <- cfg$parameters
+  adjustment <- p$parameter == "recruitment_bias_adjustment"
+  p$init[adjustment] <- p$index[adjustment] / 10
+  # No deviation in step 1 and no adjustment in step 2.
+  cfg$parameters <- p[!(p$parameter == "recruitment_deviation" & p$index == 1L) &
+                        !(adjustment & p$index == 2L), ]
+  e <- .opal_engine_inputs(cfg)
+  s <- e$settlement
+  expect_identical(s$step, 1:5)
+  expect_identical(e$events$kind[s$event], rep("settlement", 5))
+  expect_identical(e$events$step[s$event], 1:5)
+  expect_identical(s$pool, rep(2L, 5))
+  expect_identical(names(e$partition_sets)[s$partition_set], rep("female", 5))
+  expect_equal(s$share, rep(0.5, 5))
+  expect_equal(s$bias_adjustment, c(0.1, 1, 0.3, 0.4, 0.5))
+  expect_identical(e$deviation_map$entries$column, c(NA, 1:4))
+  expect_equal(e$deviation_map$entries$weight, rep(1, 5))
+})
+
+test_that("by hand: the dispersion, weight in the likelihood and biology of a record", {
+  weights <- hand_samples(list(c(2, 2)), fleet = "b", type = "weight", year = 2002,
+                          edges = c(0, 0.5, 1))
+  lengths <- hand_samples(list(c(1, 2, 1), c(4, 0, 0)), fleet = c("b", "a"), type = "length",
+                          year = 2002:2003)
+  cfg <- hand_config(rbind(lengths, weights), distribution = "dirichlet_multinomial")
+  row <- function(type, fleet) which(cfg$likelihood$component == paste0(type, "_composition") &
+                                       cfg$likelihood$target %in% fleet)
+  cfg$likelihood$lambda[c(row("length", "b"), row("weight", "b"), row("length", "a"))] <- 2:4
+  cfg <- engine_quiet(vary(cfg, "natural_mortality", by = by_blocks(2003)))
+  e <- .opal_engine_inputs(cfg)
+  r <- e$composition_records
+  expect_identical(paste(r$fleet, r$type), c("b length", "b weight", "a length"))
+  expect_equal(r$lambda, 2:4)
+  # Thetas by fleet: a and b for lengths, only b for weights.
+  expect_identical(r$dispersion, c(2L, 1L, 1L))
+  # Another natural mortality from 2003 on.
+  expect_identical(r$biology, c(1L, 1L, 2L))
+  uses <- e$events$kind %in% c("spawning", "removal", "survival")
+  expect_identical(e$events$biology[uses], 1L + (e$events$step[uses] == 3L))
+})

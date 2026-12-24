@@ -223,7 +223,7 @@ biomass in their product, rates per step, ages in steps.
 | `biology` | distinct biology (section 3.3) |
 | `initial_removals` | fleet with an initial F: its position in `log_init_F_f`, and its selectivity version at step 1 (R23); sorted by fleet name. A fleet without an initial F has no row |
 | `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment (0 without a row, #358); sorted by age class. No rows without initial deviations |
-| `settlement` | settlement event: step, deviation row, pool, partition set and share |
+| `settlement` | settlement event: its `event` and `step` (that of the spawning, R34), the row of the deviation map, spawning pool, partition set, share and bias adjustment (1 without a row); in order of time |
 | `deviation_map` | entry of M (section 7) |
 | `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables; each parameter is a vector. `phases` is below |
 | `constants` | input that 0.2.0 holds as data (M, maturity, `growth_age_offset` in steps, ...): the same shape as `parameters`, so that estimating one later only moves it |
@@ -231,7 +231,8 @@ biomass in their product, rates per step, ages in steps.
 | `options` | resolved choice (R4): below |
 
 Row numbers, positions, steps, years, age classes and bins are integers; names,
-forms and bases are text; `use` is logical; everything else is a double. A table
+forms and bases are text; `use`, `in_weight` and `fished` are logical;
+everything else is a double. A table
 without rows has the same columns with the same types.
 
 `options` is a list: `n_age` (integer); `first_age` and `first_growth_age`, in
@@ -471,6 +472,12 @@ with its row in the data. Every likelihood term, residual and simulated value
 is traced to its data row through the record. Samples that share an
 expectation (length and weight samples of one fleet and time) share an
 accumulator.
+
+*(proposed, #298)* `removals` are in order of time and fleet, `index_records` of
+time and index name (rows of one series at one time by their own midpoint),
+`accumulators` of step, fleet and time, and `composition_records` of step, fleet,
+type and time. `schemes` are numbered as the records first use them, and samples
+that keep the same bins under the same rule share one.
 
 **R18. Form.** `"auto"` resolves as CONFIG-SPEC section 4.6 states: a snapshot
 for a survey, or for a fleet with one pulse in the step; catch-weighted over
