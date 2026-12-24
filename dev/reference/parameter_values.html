@@ -189,7 +189,10 @@ them when recruitment deviations are fixed at 0.</p></li>
 default one (the default type and SD, weight 1, centred on the old starting
 value) is centred on the new <code>init</code>. Any other prior stays. A prior set
 with <code><a href="priors.html">priors()</a></code> that is identical to the default one cannot be told apart
-and moves too.</p></li>
+and moves too. To centre a moved prior elsewhere, set it with <code><a href="priors.html">priors()</a></code>
+(e.g. <code>par1</code> the old value). The message names the rows; its condition
+(class <code>opal_verb_prior_moved</code>) carries in <code>restore</code> the <code><a href="priors.html">priors()</a></code> call
+that centres the first of them on its old value again.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -222,7 +225,7 @@ and moves too.</p></li>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">parameter_values</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"catchability"</span>, init <span class="op">=</span> <span class="fl">0.5</span>, lower <span class="op">=</span> <span class="fl">0.01</span>, upper <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> parameter_values(): the default prior of catchability (version 'longline_cpue') is now centred on the new starting value. To centre it elsewhere: cfg &lt;- priors(cfg, "catchability", version = "longline_cpue", prior = "lognormal", par1 = 1.0259855680060181, par2 = 1.5).</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> parameter_values(): default prior of catchability (version 'longline_cpue') moved with the new start (see ?parameter_values).</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">parameter_values</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"recruitment_deviation"</span>, estimate <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> parameter_values(): set the bias adjustment of 3 recruitment deviation(s) to 0: fixed at 0, they have no variance to correct for. To set another value: cfg &lt;- parameter_values(cfg, "recruitment_bias_adjustment", init = 1, index = 1:3).</span>
 <span class="r-in"><span><span class="co"># Step-indexed rows by model year (`index` is the model step):</span></span></span>

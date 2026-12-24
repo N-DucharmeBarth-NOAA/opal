@@ -137,7 +137,12 @@ with a message:
   prior set with
   [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md)
   that is identical to the default one cannot be told apart and moves
-  too.
+  too. To centre a moved prior elsewhere, set it with
+  [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md)
+  (e.g. `par1` the old value). The message names the rows; its condition
+  (class `opal_verb_prior_moved`) carries in `restore` the
+  [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md)
+  call that centres the first of them on its old value again.
 
 ## See also
 
@@ -170,7 +175,7 @@ cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 #> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
 #> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5)
-#> parameter_values(): the default prior of catchability (version 'longline_cpue') is now centred on the new starting value. To centre it elsewhere: cfg <- priors(cfg, "catchability", version = "longline_cpue", prior = "lognormal", par1 = 1.0259855680060181, par2 = 1.5).
+#> parameter_values(): default prior of catchability (version 'longline_cpue') moved with the new start (see ?parameter_values).
 cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
 #> parameter_values(): set the bias adjustment of 3 recruitment deviation(s) to 0: fixed at 0, they have no variance to correct for. To set another value: cfg <- parameter_values(cfg, "recruitment_bias_adjustment", init = 1, index = 1:3).
 # Step-indexed rows by model year (`index` is the model step):
