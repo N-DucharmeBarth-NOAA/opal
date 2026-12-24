@@ -839,3 +839,27 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 }
 
 .opal_fit_start_classes <- c("opal_bias_adjust_value", "opal_composition_no_catch")
+
+# For functions that fit or sample several models (opal_profile(), opal_grid(),
+# opal_grid_mcmc()): evaluates `code`, one of the fits, without the warnings of
+# the start of a fit, and opal_check()'s note on init_bias_adj_a, whose text is
+# already in `said` (an environment shared by the fits). A text that differs
+# between the models is given for each. With options(warn = 2) a warning stops
+# its fit, so none is held back: every such fit then fails, not the first ones only.
+.opal_say_once <- function(code, said) {
+  repeated <- function(condition) {
+    text <- conditionMessage(condition)
+    known <- text %in% said$text
+    said$text <- c(said$text, text)
+    known
+  }
+  withCallingHandlers(code,
+    warning = function(w) {
+      if (inherits(w, .opal_fit_start_classes) && repeated(w) && getOption("warn") < 2) {
+        invokeRestart("muffleWarning")
+      }
+    },
+    opal_init_bias_adj_default = function(m) {
+      if (repeated(m)) invokeRestart("muffleMessage")
+    })
+}
