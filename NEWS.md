@@ -134,6 +134,8 @@ class `opal_setup_dm_integerization`.
   - Fractional multinomial counts are rounded to whole numbers for these
     residuals, with a message, as for fits without random effects. The fit still
     uses the unrounded counts.
+  - Extreme outliers have a residual too, up to about 36 on either side. One that
+    is out of reach is blank, and the `reason` and a warning say so.
   - The calculation can take hours for a large model; see `?opal_osa`.
 - `simulate()` works for models with random recruitment or initial deviations
   (#356); it stopped with an error. The simulated observations follow the

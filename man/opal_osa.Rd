@@ -50,9 +50,11 @@ fisheries, zero lambdas, zero sample sizes, exhausted counts, and numerical fail
 remain in the table with \code{include = FALSE} and the \code{reason}: \code{"lambda = 0"},
 \code{"excluded by likelihood"} (a removed fishery or a zero sample size),
 \code{"exhausted counts"} (no counts left in this and the higher bins),
-\code{"constrained final bin"} or \code{"non-finite residual"} (a numerical
-failure). The summary counts them all in \code{excluded}, and the numerical
-failures also in \code{failures}. Multinomial counts are rounded to the nearest
+\code{"constrained final bin"}, \code{"extreme outlier: ..."} (the observation is
+further from its prediction than can be calculated) or
+\code{"non-finite residual"} (a numerical failure). The summary counts them all
+in \code{excluded}, and the numerical failures also in \code{failures}. Multinomial
+counts are rounded to the nearest
 integer with \code{floor(count + 0.5)}, because the binomial distribution is one
 of whole numbers. A message is emitted
 once per call if fractional counts in an included LF or WF row are rounded.
@@ -66,9 +68,11 @@ to the fish left in its sample. If the random effects had no variance, the
 residuals would have the same distributions as for fixed-effect fits. RTMB
 evaluates the model for each of these numbers, unless its probability is
 negligible, so the time grows with the sample sizes and can be hours for a
-large model. RTMB gives no finite value for a residual above about 8 (reason
-\code{"non-finite residual"}), and one below about -9 can be more extreme than
-shown. Before opal 0.2.4 the composition residuals of random-effect models
+large model. A composition residual beyond about 36 on either side may not be
+calculated; it is then blank with the reason \code{"extreme outlier: ..."}, which
+names the side, or, for the Dirichlet, \code{"non-finite residual"}.
+
+Before opal 0.2.4 the composition residuals of random-effect models
 were wrong (#393); run \code{opal_osa()} again for results stored before.
 
 Rows assigned a zero likelihood lambda are excluded with reason
