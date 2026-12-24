@@ -256,6 +256,7 @@
 # The row of `biology` for each step. An event or record names one row until stage 11a: that
 # of partition 1, whose set has every partition unless they differ.
 .opal_engine_biology_at <- function(inputs, step) {
+  if (!length(step)) return(integer())
   # One row: every partition has it at every step.
   if (nrow(inputs$biology) == 1L) return(rep(1L, length(step)))
   id <- vapply(inputs$partitions$partition, function(p) {

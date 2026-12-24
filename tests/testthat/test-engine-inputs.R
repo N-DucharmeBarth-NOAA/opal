@@ -1110,3 +1110,12 @@ test_that("options: an initial state other than the default is passed on", {
   cfg$settings$value[[which(cfg$settings$setting == "initial_state")]] <- "spin_up"
   expect_identical(.opal_engine_inputs(cfg)$options$initial_state, "spin_up")
 })
+
+test_that("biology that changes by step needs no compositions", {
+  cfg <- engine_late("maturity", c(0, 0, 0, 1, 1, 1), cfg = engine_config_at_age())
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(nrow(e$biology), 2L)
+  expect_identical(nrow(e$composition_records), 0L)
+  expect_identical(.opal_engine_biology_at(e, integer()), integer())
+  expect_identical(.opal_engine_biology_at(e, 1:5), c(1L, 1L, 2L, 2L, 2L))
+})
