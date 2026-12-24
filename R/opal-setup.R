@@ -539,10 +539,24 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
+# The configuration without the versions that no target uses, and without their
+# parameters: what the checks of counts and of selectivity look at.
+.opal_setup_in_use <- function(cfg) {
+  v <- cfg$versions
+  key <- .opal_key(v$quantity, v$version)
+  unused <- !(key %in% .opal_key(cfg$version_map$quantity, cfg$version_map$version))
+  if (!any(unused)) return(cfg)
+  cfg$versions <- v[!unused, , drop = FALSE]
+  cfg$parameters <- cfg$parameters[!(.opal_key(cfg$parameters$quantity, cfg$parameters$version)
+                                     %in% key[unused]), , drop = FALSE]
+  cfg
+}
+
 # The number of per-step, per-age, per-bin and per-slot rows against the
 # calendar, the age classes, the length grid and the form registry (gap U6:
 # these settings are read-only, so stale rows come from direct edits).
 .opal_setup_check_row_counts <- function(cfg, issue) {
+  cfg <- .opal_setup_in_use(cfg)
   pt <- cfg$parameters
   n_step <- nrow(cfg$calendar)
   n_age <- .opal_setting(cfg, "n_age")
@@ -775,6 +789,16 @@ print.opal_setup <- function(x, ...) {
   samples[which(samples$step >= 1L & samples$step <= nrow(cfg$calendar)), , drop = FALSE]
 }
 
+# The fleets with compositions of `type` that the model uses: in a step of the calendar and
+# with a likelihood row that is in use.
+.opal_setup_composition_fleets <- function(cfg, type) {
+  if (!any(cfg$data$compositions$type == type)) return(character())
+  samples <- .opal_setup_composition_steps(cfg)
+  lik <- cfg$likelihood
+  used <- lik$target[lik$component == paste0(type, "_composition") & lik$use %in% TRUE]
+  sort(unique(samples$fleet[samples$type == type & samples$fleet %in% used]), method = "radix")
+}
+
 # One composition sample per fleet, type (and sex) and step (CONFIG-SPEC 5.4,
 # #347): the engine takes one observation of a fleet per step and stops with a
 # message that names neither fleet nor step. Samples are told apart as
@@ -926,10 +950,8 @@ print.opal_setup <- function(x, ...) {
 
 # The biology quantities whose version in use is a vector at length.
 .opal_vectors_at_length <- function(cfg) {
-  v <- cfg$versions
-  used <- paste(v$quantity, v$version, sep = "\r") %in%
-    paste(cfg$version_map$quantity, cfg$version_map$version, sep = "\r")
-  sort(unique(v$quantity[used & v$form == "vector" & v$basis %in% "length"]), method = "radix")
+  v <- .opal_setup_in_use(cfg)$versions
+  sort(unique(v$quantity[v$form == "vector" & v$basis %in% "length"]), method = "radix")
 }
 
 # Every fleet has selectivity, at length or at age. Only fleets that a "none" version
@@ -956,14 +978,14 @@ print.opal_setup <- function(x, ...) {
 # (setup_selectivity_no_grid).
 .opal_setup_check_length_grid <- function(cfg, issue) {
   if (!is.null(.opal_setting(cfg, "length_bin_count"))) return(invisible(NULL))
-  v <- cfg$versions
-  slotted <- Filter(function(f) !is.null(.opal_form_slots("selectivity_length", f)),
-                    .opal_form_names("selectivity_length"))
-  if (any(v$quantity == "selectivity_length" & v$form %in% slotted)) return(invisible(NULL))
-  comps <- cfg$data$compositions
+  v <- .opal_setup_in_use(cfg)$versions
+  at_length <- v[v$quantity == "selectivity_length" & v$form != "none", , drop = FALSE]
+  slotted <- vapply(at_length$form, function(f) !is.null(.opal_form_slots("selectivity_length", f)),
+                    logical(1))
+  if (any(slotted)) return(invisible(NULL))
   items <- character()
   for (type in c("length", "weight")) {
-    fleets <- sort(unique(comps$fleet[comps$type == type]), method = "radix")
+    fleets <- .opal_setup_composition_fleets(cfg, type)
     if (length(fleets)) {
       items <- c(items, sprintf("the %s compositions of %s", type,
                                 .opal_enumerate(fleets, quote = TRUE)))
@@ -973,8 +995,14 @@ print.opal_setup <- function(x, ...) {
   if (!("weight" %in% cfg$version_map$quantity)) {
     items <- c(items, "weight from the length-weight relationship")
   }
-  at_length <- .opal_vectors_at_length(cfg)
-  if (length(at_length)) items <- c(items, sprintf("the %s vector at length", at_length))
+  if (nrow(at_length)) {
+    vm <- cfg$version_map
+    fleets <- vm$target[vm$quantity == "selectivity_length" & vm$version %in% at_length$version]
+    items <- c(items, sprintf("the selectivity at length of %s", .opal_enumerate(
+      sort(unique(fleets), method = "radix"), quote = TRUE)))
+  }
+  vectors <- .opal_vectors_at_length(cfg)
+  if (length(vectors)) items <- c(items, sprintf("the %s vector at length", vectors))
   if (length(items)) {
     if (length(items) > 1L) verb <- "need"
     issue("setup_length_grid_missing", sprintf(

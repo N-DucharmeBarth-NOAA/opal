@@ -481,7 +481,8 @@ times that length), with the smallest width of 1, 2 or 5 times a power of
 only when something in it is at length: a length or weight composition,
 selectivity at length, weight from the length-weight relationship, or a
 biological vector with basis `"length"` (#298; `dev/ENGINE-SPEC.md` section
-3.3). `opal_setup()` stops when one of these is present without a grid
+3.3). Only what the model uses counts: compositions in a step of the calendar
+and with `use = TRUE`, and versions that a target uses. `opal_setup()` stops when one of these is present without a grid
 (`setup_length_grid_missing`). A model without any of them passes
 `opal_setup()` with no grid, and runs on the new engine; until then
 `opal_obj()` stops for it (`setup_inputs_unavailable`). A user grid is checked against the data in setup like the
@@ -2637,7 +2638,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_config_format` * | E | `config_format` above the package's (reservation R1) | "This configuration's tables are in format {n}, written by a newer version of opal; this version reads format {m}. Update opal to use it." |
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range; `growth_plus_group = "ss3_approximation"` with Richards or cessation growth (#298) | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." / "Growth version '{version}' (form \"{form}\") cannot use growth_plus_group = \"ss3_approximation\": the approximation is defined for von Bertalanffy growth only. Set growth_plus_group to \"none\"." |
-| `setup_length_grid_missing` | E | something in the model is at length and there are no length bins (#298; section 5.2). Not given when `setup_selectivity_no_grid` is | "The model has no length bins, but {items} need(s) them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age." ({items}: "the {length / weight} compositions of {fleets}", "weight from the length-weight relationship", "the {quantity} vector at length") |
+| `setup_length_grid_missing` | E | something that the model uses is at length and there are no length bins (#298; section 5.2). Not given when `setup_selectivity_no_grid` is | "The model has no length bins, but {items} need(s) them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age." ({items}: "the {length / weight} compositions of {fleets}", "weight from the length-weight relationship", "the selectivity at length of {fleets}", "the {quantity} vector at length") |
 | `setup_new_engine_only` | M | the 0.2.0 engine cannot run a configuration that the new engine will (#298). `opal_setup()` accepts it, with `inputs` NULL. Goes, with the line in `print()`, when `opal_obj()` uses the new engine (#301) | "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: {reasons}. It needs the new engine (model contract v7)." ({reasons}: "it has no length bins" / "biology vectors at length ({quantities}) on a length grid with as many bins as there are age classes ({n})") |
 | `setup_inputs_unavailable` | E | `opal_obj()` is given the setup of such a configuration (#298). Goes with #301 | "opal_obj(): this version of opal cannot build this configuration: {reasons}. It needs the new engine, which comes with the first version of opal that has model contract v7; the configuration is kept and will run then." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' (slot '{slot}' of version '{version}' for selectivity) is estimated on the {expected} scale in this version; transform '{value}' is not available." |
@@ -2686,6 +2687,7 @@ covers per-step, per-age, per-bin and per-slot row counts against the
 calendar, `n_age`, the length grid and the form registry ("is outside
 1-{n} ({steps, age classes, length bins, slots of form ...})" / "has {n}
 rows but needs one per {element} ({m}); elements {list} are missing"),
+for the versions that a target uses,
 since those settings are read-only and stale rows come from direct edits
 (gap U6), rows with no `index`, required parameters of a form in use
 with no rows (a form's parameters less its optional ones, form registry;

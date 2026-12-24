@@ -552,6 +552,49 @@ test_that("setup_length_grid_missing names what needs the length bins", {
   missing(both, "the length compositions of 'a' and 'b' and the maturity vector at length")
 })
 
+test_that("only what the model uses needs length bins", {
+  at_age <- engine_config_at_age()
+  # A length-logistic version that no fleet uses, with and without its rows.
+  spare <- at_age
+  spare$versions <- rbind(spare$versions, .opal_data_frame(list(
+    quantity = "selectivity_length", version = "spare", form = "logistic", basis = NA_character_,
+    deviation = "none", effect = "fixed", origin = "user"), 1L))
+  expect_s3_class(setup_quiet(spare), "opal_setup")
+  rows <- engine_config()$parameters
+  rows <- rows[rows$parameter == "selectivity" & rows$version == "a", ]
+  rows$version <- "spare"
+  spare$parameters <- rbind(spare$parameters, rows)
+  expect_s3_class(setup_quiet(spare), "opal_setup")
+  # Used by a fleet it needs them.
+  spare$version_map$version[spare$version_map$quantity == "selectivity_length" &
+                              spare$version_map$target %in% "b"] <- "spare"
+  expect_s3_class(setup_error(spare), "opal_setup_selectivity_no_grid")
+
+  # Compositions outside the calendar, or with use = FALSE.
+  comps <- engine_config(engine_biology(weight = data.frame(age = 1:6, value = 1:6)))
+  comps <- engine_no_grid(engine_quiet(form(comps, "selectivity_age", form = "logistic")))
+  expect_s3_class(setup_error(comps), "opal_setup_length_grid_missing")
+  outside <- comps
+  outside$data$compositions$year <- outside$data$compositions$year - 10L
+  outside$timing <- outside$timing[!grepl("composition", outside$timing$process), ]
+  expect_s3_class(setup_quiet(outside), "opal_setup")
+  unused <- comps
+  of_a <- unused$likelihood$component == "length_composition" & unused$likelihood$target %in% "a"
+  unused$likelihood$use[of_a] <- FALSE
+  expect_match(conditionMessage(setup_error(unused)),
+               "but the length compositions of 'b' need them.", fixed = TRUE)
+  unused$likelihood$use <- unused$likelihood$component != "length_composition"
+  expect_s3_class(setup_quiet(unused), "opal_setup")
+
+  # Selectivity given per length bin.
+  fixed <- at_age
+  fixed$versions$form[fixed$versions$quantity == "selectivity_length" &
+                        fixed$versions$version == "a"] <- "fixed"
+  e <- setup_error(fixed)
+  expect_s3_class(e, "opal_setup_length_grid_missing")
+  expect_match(conditionMessage(e), "but the selectivity at length of 'a' needs them.", fixed = TRUE)
+})
+
 test_that("vectors at length with as many bins as ages wait for the new engine", {
   cfg <- engine_config(length_bins = c(start = 10, width = 15, count = 6))
   q <- cfg$versions$quantity == "natural_mortality"
