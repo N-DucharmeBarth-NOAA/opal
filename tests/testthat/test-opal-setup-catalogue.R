@@ -21,7 +21,7 @@ setup_catalogue_tested <- c(
   "setup_selectivity_grid",
   # added by #298
   "setup_length_grid_missing", "setup_new_engine_only", "setup_inputs_unavailable",
-  "setup_catch_interval", "setup_composition_snapshot",
+  "setup_catch_interval", "setup_composition_snapshot", "setup_composition_outside",
   # 9.5
   "stage_catch_method", "stage_catch_timing", "stage_catch_interval",
   "stage_observation_timing", "stage_composition_form", "stage_biology_timing",
@@ -48,7 +48,8 @@ setup_catalogue_elsewhere <- c(
   setup_length_grid_missing = "test-engine-inputs.R",
   setup_new_engine_only = "test-engine-inputs.R",
   setup_inputs_unavailable = "test-engine-inputs.R",
-  setup_composition_snapshot = "test-engine-records.R")
+  setup_composition_snapshot = "test-engine-records.R",
+  setup_composition_outside = "test-engine-records.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
 # run the tests from the installed package), else the checkout the tests run

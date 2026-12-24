@@ -162,7 +162,9 @@
 
 # How a sample with the bins `edges` is compared with the model (CONFIG-SPEC section
 # 5.10): `first` and `last`, its bins from `min_size` to `max_size` (a bin that lies
-# partly inside is kept whole), and the scheme that maps the model's length bins to them.
+# partly inside is kept whole); `none`, TRUE when there are none, which leaves the nearest
+# bin, or no scheme under "truncate"; and the scheme that maps the model's length bins to
+# them.
 # The rule for fish outside them, `tails`, is
 #   "accumulate"          observed and predicted fish go to the end bins;
 #   "truncate"            observed and predicted fish are dropped;
@@ -192,7 +194,8 @@
       }
     }
   }
-  if (tails == "truncate" && first > last) return(NULL)
+  none <- first > last
+  if (tails == "truncate" && none) return(list(none = TRUE))
   first <- min(first, n)
   last <- max(last, first)
   kept <- edges[first:(last + 1L)]
@@ -202,7 +205,7 @@
     from[1L] <- min(from[1L], ends[1L])
     from[length(from)] <- max(from[length(from)], ends[2L])
   }
-  list(first = first, last = last,
+  list(first = first, last = last, none = none,
        scheme = list(type = type, edges = kept, tails = tails,
                      rebin = rebin_matrix(grid$source, from)))
 }
@@ -230,6 +233,22 @@
   list(n = n, obs = if (legacy) add_constant(p) else p)
 }
 
+# A message for each fleet and type whose samples have fish, but none inside the size range.
+.opal_engine_message_outside <- function(samples, lik, fish, inside) {
+  id <- .opal_key(samples$type, samples$fleet)
+  for (g in unique(id[fish > 0])) {
+    k <- which(id == g)
+    if (sum(inside[k]) > 0) next
+    r <- lik[k[1], ]
+    range <- c(if (!is.na(r$min_size)) sprintf("min_size %s", format(r$min_size)),
+               if (!is.na(r$max_size)) sprintf("max_size %s", format(r$max_size)))
+    .opal_inform("setup_composition_outside", sprintf(
+      "The %s compositions of '%s' have no fish inside the size range (%s): %s.",
+      samples$type[k[1]], samples$fleet[k[1]], paste(range, collapse = ", "),
+      if (r$tails == "truncate") "they are not used" else "all fish go to the end bins"))
+  }
+}
+
 # One row per composition sample used, in order of time, fleet and type, with its `step`
 # and `fraction`; the observations `comp_obs`; and the `schemes`.
 .opal_engine_composition_records <- function(cfg, inputs, rows) {
@@ -251,6 +270,8 @@
   schemes <- list()
   known <- list()
   records <- list()
+  # The fish of each sample, and those inside its size range.
+  fish <- inside <- numeric(nrow(s))
   k <- order(s$step, s$fleet, s$type, s$fraction, .opal_engine_midpoint(cfg, s), s$month, s$season,
              s$sex, method = "radix")
   k <- k[!is.na(s$step[k]) & lik$use[k]]
@@ -271,7 +292,7 @@
                  collapse = " ")
     if (!(key %in% names(known))) {
       x <- .opal_engine_scheme(s$type[i], edges, grid, r$min_size, r$max_size, tails, legacy)
-      if (!is.null(x)) {
+      if (!is.null(x$scheme)) {
         # Samples with the same bins kept share a scheme, whatever their size range.
         same <- vapply(schemes, identical, logical(1), x$scheme)
         x$number <- if (any(same)) which(same) else length(schemes) + 1L
@@ -280,11 +301,15 @@
       known[key] <- list(x)
     }
     x <- known[[key]]
-    if (is.null(x)) next
+    fish[i] <- sum(d$count[b])
+    if (!x$none) inside[i] <- sum(d$count[b][x$first:x$last])
+    if (is.null(x$scheme)) next
     y <- .opal_engine_observed(d$count[b], x$first, x$last, r, tails, legacy)
     if (is.null(y)) next
     records[[length(records) + 1L]] <- c(y, list(sample = i, scheme = x$number))
   }
+
+  .opal_engine_message_outside(s[k, , drop = FALSE], lik[k, , drop = FALSE], fish[k], inside[k])
 
   i <- vapply(records, `[[`, 1L, "sample")
   n <- vapply(records, function(x) as.numeric(x$n), 1)

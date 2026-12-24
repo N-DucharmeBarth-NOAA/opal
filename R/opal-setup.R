@@ -133,12 +133,12 @@ opal_setup <- function(cfg) {
   }, function(cfg, issue) {
     # Not after an error of the adapter, which has said what is wrong.
     if (!is.null(inputs) || length(.opal_adapter_limits(cfg))) {
+      # Not so on the 0.2.0 engine, which says what it does itself (composition_no_catch,
+      # setup_truncate_tails). Goes with #301.
+      new_engine <- function(m) if (!is.null(inputs)) invokeRestart("muffleMessage")
       withCallingHandlers(engine_inputs <<- .opal_engine_inputs(cfg),
-                          opal_setup_composition_snapshot = function(m) {
-                            # Not so on the 0.2.0 engine, which says what it does itself
-                            # (composition_no_catch). Goes with #301.
-                            if (!is.null(inputs)) invokeRestart("muffleMessage")
-                          })
+                          opal_setup_composition_snapshot = new_engine,
+                          opal_setup_composition_outside = new_engine)
     }
   }))
   state$inputs <- inputs
@@ -1499,6 +1499,8 @@ print.opal_setup <- function(x, ...) {
         option(column, value, .opal_likelihood_options[[column]])
       }
     }
+    # The size limits that no message has named yet.
+    limits <- c("min_size", "max_size")
     # Weight compositions on the weight grid (the legacy preset's two-stage
     # mapping; C7).
     if (comp == "weight_composition" && !is.null(.opal_setting(cfg, "weight_bin_width"))) {
@@ -1507,9 +1509,10 @@ print.opal_setup <- function(x, ...) {
       w_count <- .opal_setting(cfg, "weight_bin_count")
       w_lower <- w_start + (seq_len(w_count) - 1) * w_width
       w_tol <- .opal_setting(cfg, "weight_edge_tol", 1e-8 * w_width)
-      for (column in c("min_size", "max_size")) {
+      for (column in limits) {
         x <- lik[[column]][i]
         if (!is.na(x) && !any(abs(w_lower - x) <= w_tol)) {
+          limits <- setdiff(limits, column)
           problem(i, sprintf("%s %s is not the lower edge of a model weight bin (the weight grid runs %s-%s by %s)",
                              column, format(x), format(w_start),
                              format(w_start + w_count * w_width), format(w_width)))
@@ -1518,13 +1521,21 @@ print.opal_setup <- function(x, ...) {
     }
     if (comp == "length_composition" && !is.null(grid)) {
       lower <- grid[-length(grid)]
-      for (column in c("min_size", "max_size")) {
+      for (column in limits) {
         x <- lik[[column]][i]
         if (!is.na(x) && !any(abs(lower - x) <= tol)) {
+          limits <- setdiff(limits, column)
           problem(i, sprintf("%s %s is not the lower edge of a model length bin (the grid runs %s-%s by %s)",
                              column, format(x), format(grid[1]), format(grid[length(grid)]),
                              format(width)))
         }
+      }
+    }
+    # Also where the model has no bins of the type. NaN is not NA (no limit).
+    for (column in limits) {
+      x <- lik[[column]][i]
+      if (is.nan(x) || (!is.na(x) && (!is.finite(x) || x < 0))) {
+        problem(i, sprintf("%s %s; use a number >= 0, or NA for no limit", column, format(x)))
       }
     }
     if (!is.na(lik$min_size[i]) && !is.na(lik$max_size[i]) && lik$min_size[i] > lik$max_size[i]) {
