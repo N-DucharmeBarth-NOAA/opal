@@ -64,9 +64,12 @@ The configuration.
     given, one row per fishery, replacing the existing rows;
 
   - `initial_deviation` (`index` = age class, fixed) and
-    `initial_bias_adjustment` (1, fixed): with `deviations` `TRUE` (0)
-    or numbers (one per age class), replacing the existing rows; `FALSE`
-    removes them;
+    `initial_bias_adjustment` (fixed): with `deviations` `TRUE` (0) or
+    numbers (one per age class), replacing the existing rows; `FALSE`
+    removes them. The bias adjustment is 0 where the deviation is 0 (it
+    has no variance to correct for) and 1 where it is not;
+    [`parameter_values()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/parameter_values.md)
+    with `estimate = TRUE` sets it to 1 again;
 
   - `initial_depletion` (proportion of unfished, fixed): with
     `depletion` given, one row.

@@ -589,7 +589,7 @@
 </div>
 </section><section class="level2"><h3 id="recruitment-bias-adjustment">Recruitment bias adjustment<a class="anchor" aria-label="anchor" href="#recruitment-bias-adjustment"></a>
 </h3>
-<p>SS3 ramps its bias adjustment of the recruitment deviations up over the years with informative data and back down at the end. <code><a href="../reference/get_bias_adj_vector.html">get_bias_adj_vector()</a></code> makes the ramp from its four break points (in model steps) and its maximum; the default is no adjustment (all ones). The vector goes into the <code>recruitment_bias_adjustment</code> rows:</p>
+<p>SS3 ramps its bias adjustment of the recruitment deviations up over the years with informative data and back down at the end. <code><a href="../reference/get_bias_adj_vector.html">get_bias_adj_vector()</a></code> makes the ramp from its four break points (in model steps) and its maximum; the default, all ones, is the full adjustment (0 is none). The vector goes into the <code>recruitment_bias_adjustment</code> rows:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ramp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_bias_adj_vector.html">get_bias_adj_vector</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">256</span>, do_rec_bias_ramp <span class="op">=</span> <span class="cn">TRUE</span>,</span>

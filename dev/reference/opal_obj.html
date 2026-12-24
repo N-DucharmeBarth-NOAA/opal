@@ -125,7 +125,10 @@ and <code>bounds</code> that are not supplied are <a href="opal_baseline_bounds.
 is that one), also after <code><a href="opal_update.html">opal_update()</a></code> changes the parameters or sets
 <code>bounds = NULL</code>, as long as the parameters have the bundled layout; with
 random effects the bounds of the random blocks are left out. Anything
-supplied is used as given.</p></dd>
+supplied is used as given. Parameters of another layout (e.g. growth K
+multipliers or another growth form) cannot take the bundled map and
+bounds: those not supplied then come from <code><a href="get_map.html">get_map()</a></code> and <code><a href="get_bounds.html">get_bounds()</a></code>,
+and a message says so.</p></dd>
 
 
 <dt id="arg-makeadfun-args">makeadfun_args<a class="anchor" aria-label="anchor" href="#arg-makeadfun-args"></a></dt>

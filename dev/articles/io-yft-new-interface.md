@@ -695,8 +695,8 @@ SS3 ramps its bias adjustment of the recruitment deviations up over the
 years with informative data and back down at the end.
 [`get_bias_adj_vector()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_bias_adj_vector.md)
 makes the ramp from its four break points (in model steps) and its
-maximum; the default is no adjustment (all ones). The vector goes into
-the `recruitment_bias_adjustment` rows:
+maximum; the default, all ones, is the full adjustment (0 is none). The
+vector goes into the `recruitment_bias_adjustment` rows:
 
 ``` r
 

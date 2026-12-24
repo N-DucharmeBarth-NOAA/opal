@@ -114,7 +114,30 @@ The configuration.
 **Rows written:** `parameters`: the columns given, and
 `origin = "user"`, of the matched rows. Values are checked by
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
-(#243) (e.g. `init` inside its bounds).
+(#243) (e.g. `init` inside its bounds). Two other things follow, each
+with a message:
+
+- **Bias adjustment of deviations.** A recruitment or initial-age
+  deviation that the call leaves fixed at 0 (`estimate` or `init` given)
+  gets a bias adjustment of 0: it has no variance to correct for. One
+  that was fixed at 0 with an adjustment of 0 and is estimated again, or
+  fixed at another value, gets 1. Any other adjustment stays. So a ramp
+  is not kept through fixing a deviation at 0 and freeing it: fixing
+  writes 0, freeing 1. Nor through fixing at 0 and then giving a value:
+  that sets the adjustment to 1. Only the matched deviations are
+  changed; rows that the call adds are 1 for the others. Without
+  `initial_bias_adjustment` rows the model takes 0, also for an
+  initial-age deviation given another value. A configuration without
+  recruitment bias adjustment rows (1 everywhere) gets them when
+  recruitment deviations are fixed at 0.
+
+- **Default priors.** Under the default preset, a prior that is still
+  the default one (the default type and SD, weight 1, centred on the old
+  starting value) is centred on the new `init`. Any other prior stays. A
+  prior set with
+  [`priors()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/priors.md)
+  that is identical to the default one cannot be told apart and moves
+  too.
 
 ## See also
 
@@ -147,9 +170,12 @@ cfg <- opal_config(dat, dt = 1, catch_method = "harvest_rate")
 #> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.
 #> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().
 cfg <- parameter_values(cfg, "catchability", init = 0.5, lower = 0.01, upper = 5)
+#> parameter_values(): the default prior of catchability (version 'longline_cpue') is now centred on the new starting value. To centre it elsewhere: cfg <- priors(cfg, "catchability", version = "longline_cpue", prior = "lognormal", par1 = 1.0259855680060181, par2 = 1.5).
 cfg <- parameter_values(cfg, "recruitment_deviation", estimate = FALSE)
+#> parameter_values(): set the bias adjustment of 3 recruitment deviation(s) to 0: fixed at 0, they have no variance to correct for. To set another value: cfg <- parameter_values(cfg, "recruitment_bias_adjustment", init = 1, index = 1:3).
 # Step-indexed rows by model year (`index` is the model step):
 cfg <- parameter_values(cfg, "recruitment_deviation", years = 2002, estimate = TRUE)
+#> parameter_values(): set the bias adjustment of 1 recruitment deviation(s) to 1: now estimated (0 is for deviations fixed at 0). To set another value: cfg <- parameter_values(cfg, "recruitment_bias_adjustment", init = 0, index = 2).
 cfg$parameters[1:2, c("parameter", "version", "index", "init", "lower", "upper", "estimate")]
 #>      parameter       version index init lower upper estimate
 #> 1 catchability longline_cpue     1  0.5  0.01     5     TRUE

@@ -126,7 +126,8 @@ deviations (<code>"per_step"</code>: one per step; <code>"per_year"</code>: one 
 <code>"per_event"</code>: one per step and settlement time), the
 <code>recruitment_deviation</code> rows are rewritten (one per deviation, <code>init</code> 0,
 <code>estimate</code> as the existing rows) and so are the
-<code>recruitment_bias_adjustment</code> rows (<code>init</code> 1, fixed).</p></li>
+<code>recruitment_bias_adjustment</code> rows (<code>init</code> 1, or 0 where the deviations
+are fixed; fixed).</p></li>
 </ul><p>On this version of the engine only the default (settlement at the
 spawning event, <code>"per_step"</code>) runs; other rows are kept and
 <code><a href="opal_setup.html">opal_setup()</a></code> (#243) reports the stage that adds them (stage 7).</p>

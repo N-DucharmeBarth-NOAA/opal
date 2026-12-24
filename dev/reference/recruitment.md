@@ -70,7 +70,8 @@ The configuration.
   year; `"per_event"`: one per step and settlement time), the
   `recruitment_deviation` rows are rewritten (one per deviation, `init`
   0, `estimate` as the existing rows) and so are the
-  `recruitment_bias_adjustment` rows (`init` 1, fixed).
+  `recruitment_bias_adjustment` rows (`init` 1, or 0 where the
+  deviations are fixed; fixed).
 
 On this version of the engine only the default (settlement at the
 spawning event, `"per_step"`) runs; other rows are kept and

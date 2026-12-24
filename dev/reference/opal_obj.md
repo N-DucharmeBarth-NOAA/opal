@@ -78,6 +78,13 @@ opal_obj(
   changes the parameters or sets `bounds = NULL`, as long as the
   parameters have the bundled layout; with random effects the bounds of
   the random blocks are left out. Anything supplied is used as given.
+  Parameters of another layout (e.g. growth K multipliers or another
+  growth form) cannot take the bundled map and bounds: those not
+  supplied then come from
+  [`get_map()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_map.md)
+  and
+  [`get_bounds()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/get_bounds.md),
+  and a message says so.
 
 - makeadfun_args:
 

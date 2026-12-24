@@ -114,9 +114,11 @@ setting <code>n_age</code>); <code>NULL</code> leaves the rows unchanged.</p></d
 <li><p><code>parameters</code>, <code>quantity = "initial_state"</code>:</p><ul><li><p><code>initial_f</code> (annual F; <code>target</code> = fishery, fixed): with <code>initial_f</code>
 given, one row per fishery, replacing the existing rows;</p></li>
 <li><p><code>initial_deviation</code> (<code>index</code> = age class, fixed) and
-<code>initial_bias_adjustment</code> (1, fixed): with <code>deviations</code> <code>TRUE</code> (0) or
+<code>initial_bias_adjustment</code> (fixed): with <code>deviations</code> <code>TRUE</code> (0) or
 numbers (one per age class), replacing the existing rows; <code>FALSE</code>
-removes them;</p></li>
+removes them. The bias adjustment is 0 where the deviation is 0 (it has
+no variance to correct for) and 1 where it is not;
+<code><a href="parameter_values.html">parameter_values()</a></code> with <code>estimate = TRUE</code> sets it to 1 again;</p></li>
 <li><p><code>initial_depletion</code> (proportion of unfished, fixed): with <code>depletion</code>
 given, one row.</p></li>
 </ul></li>

@@ -173,8 +173,24 @@ with either are errors. Values given for the matched rows (<code>init</code>,
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p><strong>Rows written:</strong> <code>parameters</code>: the columns given, and <code>origin = "user"</code>,
 of the matched rows. Values are checked by <code><a href="opal_setup.html">opal_setup()</a></code> (#243) (e.g. <code>init</code>
-inside its bounds).</p>
-    </div>
+inside its bounds). Two other things follow, each with a message:</p><ul><li><p><strong>Bias adjustment of deviations.</strong> A recruitment or initial-age deviation
+that the call leaves fixed at 0 (<code>estimate</code> or <code>init</code> given) gets a bias
+adjustment of 0: it has no variance to correct for. One that was fixed at 0
+with an adjustment of 0 and is estimated again, or fixed at another value,
+gets 1. Any other adjustment stays. So a ramp is not kept through fixing
+a deviation at 0 and freeing it: fixing writes 0, freeing 1. Nor through
+fixing at 0 and then giving a value: that sets the adjustment to 1. Only
+the matched deviations are changed; rows that the call adds are 1 for the
+others. Without <code>initial_bias_adjustment</code> rows the model takes 0, also for
+an initial-age deviation given another value. A
+configuration without recruitment bias adjustment rows (1 everywhere) gets
+them when recruitment deviations are fixed at 0.</p></li>
+<li><p><strong>Default priors.</strong> Under the default preset, a prior that is still the
+default one (the default type and SD, weight 1, centred on the old starting
+value) is centred on the new <code>init</code>. Any other prior stays. A prior set
+with <code><a href="priors.html">priors()</a></code> that is identical to the default one cannot be told apart
+and moves too.</p></li>
+</ul></div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>Other configuration verbs:
@@ -206,9 +222,12 @@ inside its bounds).</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Defaults derived from the data: catchability longline_cpue 1.026 (the geometric mean of the index; bounds 0.001 to 10 times it); no selectivity rows for 'longline' yet: natural units need the model length bins (opal_config(length_bins = ), or length compositions) or, for age selectivity, the age classes (biology(n_age = )); form() writes them once they exist.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Default priors (opal 0.2.0's prior types and SDs, centred on the starting values, on each parameter's estimation scale): catchability lognormal SD 1.5 (of the log). Change them with priors().</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">parameter_values</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"catchability"</span>, init <span class="op">=</span> <span class="fl">0.5</span>, lower <span class="op">=</span> <span class="fl">0.01</span>, upper <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> parameter_values(): the default prior of catchability (version 'longline_cpue') is now centred on the new starting value. To centre it elsewhere: cfg &lt;- priors(cfg, "catchability", version = "longline_cpue", prior = "lognormal", par1 = 1.0259855680060181, par2 = 1.5).</span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">parameter_values</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"recruitment_deviation"</span>, estimate <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> parameter_values(): set the bias adjustment of 3 recruitment deviation(s) to 0: fixed at 0, they have no variance to correct for. To set another value: cfg &lt;- parameter_values(cfg, "recruitment_bias_adjustment", init = 1, index = 1:3).</span>
 <span class="r-in"><span><span class="co"># Step-indexed rows by model year (`index` is the model step):</span></span></span>
 <span class="r-in"><span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu">parameter_values</span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"recruitment_deviation"</span>, years <span class="op">=</span> <span class="fl">2002</span>, estimate <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> parameter_values(): set the bias adjustment of 1 recruitment deviation(s) to 1: now estimated (0 is for deviations fixed at 0). To set another value: cfg &lt;- parameter_values(cfg, "recruitment_bias_adjustment", init = 0, index = 2).</span>
 <span class="r-in"><span><span class="va">cfg</span><span class="op">$</span><span class="va">parameters</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"parameter"</span>, <span class="st">"version"</span>, <span class="st">"index"</span>, <span class="st">"init"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"estimate"</span><span class="op">)</span><span class="op">]</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      parameter       version index init lower upper estimate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 catchability longline_cpue     1  0.5  0.01     5     TRUE</span>
