@@ -491,47 +491,9 @@
   .opal_whole_steps(index + first_age - 1)
 }
 
-# Mean length and SD at age of one row of `biology`, for opal_setup()'s checks, by the
-# functions the engine uses. Replaced by #299, whose curves the checks then read.
+# Mean length and SD at age of one row of `biology` at the start values, for
+# opal_setup()'s checks.
 .opal_engine_growth_at_start <- function(inputs, row = 1L) {
-  b <- inputs$biology[row, ]
-  values <- function(version) {
-    r <- inputs$version_values[inputs$version_values$version == version, , drop = FALSE]
-    all <- c(inputs$parameters, inputs$constants)
-    list(index = split(r$index, r$parameter),
-         value = lapply(split(r, r$parameter), function(x) all[[x$parameter[1]]][x$position]))
-  }
-  growth <- values(b$growth)
-  g <- growth$value
-  n_age <- inputs$options$n_age
-  first <- inputs$options$first_growth_age
-  form <- inputs$versions$form[b$growth]
-  if (identical(form, "cessation")) {
-    mean <- get_growth(n_age, g$A1, g$A2, growth_model = "cessation", min_age = first,
-                       L0 = exp(g$log_L0), log_rmax = g$log_rmax, log_k_gc = g$log_k_gc,
-                       t50 = g$t50_gc, age_offset = g$growth_age_offset %||% 0)
-    ages <- first + seq_len(n_age) - 1
-    L1 <- mean[match(g$A1, ages)]
-    L2 <- mean[match(g$A2, ages)]
-  } else {
-    L1 <- exp(g$log_L1)
-    L2 <- exp(g$log_L2)
-    mean <- get_growth(
-      n_age, g$A1, g$A2, L1, L2, g$log_k, min_age = first, log_k_mult = g$log_k_mult,
-      k_mult_ages = if (length(g$log_k_mult)) {
-        .opal_k_multiplier_ages(growth$index$log_k_mult, inputs$options$first_age)
-      },
-      plus_group_adjust = inputs$options$growth_plus_group == "ss3_approximation",
-      growth_model = if (identical(form, "richards")) "richards" else "vonB",
-      b = g$richards_b)
-  }
-  v <- values(b$growth_variability)$value
-  sd <- if (identical(inputs$versions$form[b$growth_variability], "sd")) {
-    # get_sd_at_age() counts age classes from 1.
-    get_sd_at_age(mean, L1, L2, sd_model = "sd", log_SD1 = v$log_SD1, log_SD2 = v$log_SD2,
-                  A1 = g$A1 - first + 1, A2 = g$A2 - first + 1)
-  } else {
-    get_sd_at_age(mean, L1, L2, v$log_CV1, v$log_CV2)
-  }
-  list(mean = mean, sd = sd)
+  g <- .opal_engine_growth_at_age(inputs$biology[row, ], inputs$parameters, inputs)
+  list(mean = g$length, sd = g$sd)
 }

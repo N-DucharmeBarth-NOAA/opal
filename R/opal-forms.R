@@ -38,10 +38,37 @@
 #   `issue(id, text)` reports a problem, with `id` a message of CONFIG-SPEC 9.4
 #   without "opal_".
 #   `derived(value, grid, quantity)`: the derived quantity summary() shows.
-#   `engine`: the curve, for the stage 1b engine. Selectivity: f(x, par), or
-#   f(x, par, options) for a form with options, with `options` a named list of
-#   numeric vectors in `index` order.
-#   Growth: the 0.2.0 functions, each with its own arguments (R/growth.R).
+#   `engine`: the function of the form, for the stage 1b engine (R/engine-curves.R).
+#   Selectivity: f(x, par), or f(x, par, options) for a form with options. `x` is the
+#   midpoints of the length bins, or the ages in steps; `par` the vector of the slots;
+#   `options` a named list of numeric vectors in `index` order.
+#   Every other quantity: f(x, par, options). `par` is a list of the version's values on
+#   the estimation scale, each a vector in `index` order, named as in the parameter list
+#   (0.2.0's names, e.g. log_L1; the parameter's own name if 0.2.0 has none). `options`
+#   is a list with the option rows, `index` (as `par`: the index of each value), and
+#   what the table gives. All values may be on RTMB's tape: no branch on them.
+#     quantity             x                    options                      value
+#     growth               ages                 first_age (of the model),    list(length =
+#                                               plus_group                   mean length at x,
+#                                               ("none",                     reference_age =,
+#                                               "ss3_approximation")         reference_length =)
+#     growth_variability   mean length at age   age, reference_age,          SD at age
+#                                               reference_length
+#     natural_mortality,   ages, or the bin     length (mean length at age;  value at x
+#     maturity, fecundity, midpoints when the   NULL without length bins)
+#     weight, sex_ratio,   version's basis is
+#     spawning_potential   "length"
+#     length_weight        bin midpoints        none                         weight
+#     stock_recruit        NULL                 spawning_per_recruit         list(B0, R0,
+#                                               (spawning output of one      alpha, beta,
+#                                               recruit, unfished)           recruits = f(SB),
+#                                                                            equilibrium =
+#                                                                            f(spawning output
+#                                                                            of one recruit))
+#   `reference_age` and `reference_length` are lists of two.
+#   Of stock_recruit the engine uses R0, recruits and equilibrium. B0, alpha and beta are only
+#   reported: a form without them may leave them out, and the engine's output then has none.
+#   The engine checks lengths and names (.opal_check_form_value()).
 # * `width_checks`: slot -> finding, in message order. "never95": the location
 #   plus this width lies above the grid (the form has exactly one "loc" slot);
 #   "flat", "rising": the width exceeds the grid's span, so the curve is nearly
@@ -138,8 +165,8 @@
     cubic_spline = spline(),
     cubic_spline_monotone = spline(),
     none = e()))
-  vector <- function(parameter) list(target = NA_character_,
-                                     forms = list(vector = e(parameter)))
+  vector <- function(parameter) list(
+    target = NA_character_, forms = list(vector = e(parameter, engine = ".opal_vector_at")))
   growth <- c("growth_L1", "growth_L2", "growth_k", "growth_ref_age_1", "growth_ref_age_2",
               "growth_age_offset")
   cessation <- c("growth_L0", "growth_rmax", "growth_k_cessation", "growth_t50")
@@ -160,16 +187,16 @@
     growth = list(target = NA_character_, forms = list(
       von_bertalanffy = e(growth, own = "growth_k_multiplier",
                           optional = c("growth_k_multiplier", "growth_age_offset"),
-                          engine = ".growth_vb", code = "vonB"),
+                          engine = ".opal_growth_von_bertalanffy", code = "vonB"),
       richards = e(growth, own = "growth_richards_b", optional = "growth_age_offset",
-                   engine = ".growth_richards", code = "richards"),
+                   engine = ".opal_growth_richards", code = "richards"),
       cessation = e(growth, own = cessation, estimate = cessation,
                     optional = c("growth_L1", "growth_L2", "growth_k", "growth_age_offset"),
-                    engine = ".growth_cessation", code = "cessation"))),
+                    engine = ".opal_growth_cessation", code = "cessation"))),
     growth_variability = list(target = NA_character_, forms = list(
-      cv = e(c("growth_cv_1", "growth_cv_2")),
+      cv = e(c("growth_cv_1", "growth_cv_2"), engine = ".opal_growth_sd_cv"),
       sd = e(c("growth_cv_1", "growth_cv_2"), own = c("growth_sd_1", "growth_sd_2"),
-             optional = c("growth_cv_1", "growth_cv_2")))),
+             optional = c("growth_cv_1", "growth_cv_2"), engine = ".opal_growth_sd_sd"))),
     natural_mortality = vector("natural_mortality"),
     maturity = vector("maturity"),
     fecundity = vector("fecundity"),
@@ -177,9 +204,9 @@
     spawning_potential = vector("spawning_potential"),
     sex_ratio = vector("sex_ratio"),
     length_weight = list(target = NA_character_, forms = list(
-      power = e(c("length_weight_a", "length_weight_b")))),
+      power = e(c("length_weight_a", "length_weight_b"), engine = ".opal_length_weight"))),
     stock_recruit = list(target = "pool", forms = list(
-      beverton_holt = e(c("B0", "steepness", "sigma_r")))),
+      beverton_holt = e(c("B0", "steepness", "sigma_r"), engine = ".opal_beverton_holt"))),
     survival = list(target = NA_character_, forms = list(
       none = e(stage = "not scheduled", title = "survival process error",
                id = "stage_survival_error"))),

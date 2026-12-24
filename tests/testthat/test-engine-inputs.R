@@ -34,29 +34,7 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
     expect_identical(nrow(r), 1L)
     r$version
   }
-  # The engine's position of every element of a 0.2.0 parameter.
-  positions <- function(name) {
-    p <- inputs$parameters[[name]]
-    if (name == "par_sel") {
-      at <- array(NA_integer_, dim(as.matrix(p)))
-      for (f in seq_along(ctx$fleets)) {
-        v <- version(ctx$sel_quantity[f], ctx$fleets[f])
-        r <- e$version_values[e$version_values$version == v, ]
-        at[f, r$index] <- r$position
-      }
-      return(as.vector(at))
-    }
-    if (name == "log_cpue_q") {
-      return(vapply(ctx$indices, function(i) {
-        e$version_values$position[e$version_values$version == version("catchability", i)]
-      }, 1L, USE.NAMES = FALSE))
-    }
-    opal <- .opal_parameter_spec$parameter[match(name, .opal_parameter_spec$engine)]
-    target <- cfg$parameters$target[cfg$parameters$parameter == opal]
-    if (all(is.na(target))) return(seq_along(p))
-    order <- if (length(p) == length(ctx$fleets)) ctx$fleets else ctx$indices
-    match(order, sort(target, method = "radix"))
-  }
+  positions <- function(name) engine_positions(name, e, cfg, inputs, ctx)
   opal_names <- .opal_parameter_spec$parameter[match(names(inputs$parameters),
                                                      .opal_parameter_spec$engine)]
   given <- names(inputs$parameters)[opal_names %in% cfg$parameters$parameter]

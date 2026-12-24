@@ -572,8 +572,10 @@ print.opal_biology <- function(x, ...) {
 # ages are 1, ..., n_age whatever the setting min_age (R/model.R). The curve
 # is indexed by engine age; passing min_age here would part it from the
 # engine (#246 review N3, not applied).
-# The switch names the forms because it calls the 0.2.0 engine's get_growth():
-# #299 replaces it by the `engine` functions of the form registry.
+# The switch names the forms because it calls the 0.2.0 engine's get_growth(). The
+# `engine` functions of the form registry give the same curves from values on the log
+# scale, so the start values derived here would change in their last digits: it goes
+# with get_growth() (#309). A growth form from a user's script needs it before (#384).
 .opal_growth_curve <- function(values, form, n_age, dt) {
   e <- function(parameter) .opal_parameter_to_engine(values[[parameter]], parameter, dt)
   A1 <- .opal_whole_steps(e("growth_ref_age_1"))

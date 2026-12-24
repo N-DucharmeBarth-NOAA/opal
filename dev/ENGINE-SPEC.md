@@ -393,7 +393,23 @@ name what a target used at a step.
 
 **R15.** A curve is computed once per version and looked up by row, never
 copied per step or per fleet. The walk takes the version from the event's
-rows, so a curve that changes by step needs no change to the walk.
+rows, so a curve that changes by step needs no change to the walk. The curve is
+made by the function that the registry names in the form's `engine` field. Each
+quantity has one set of arguments, listed at the top of `R/opal-forms.R` (#384):
+`f(x, par, options)` with `par` a named list, except for selectivity, which has
+`f(x, par)` with `par` the vector of its slots, and `options` only for a form that
+has option rows. A new form of growth, natural mortality or recruitment is an
+entry and a function. The engine stops, naming quantity, version and form, when a
+function does not return one value for each `x`, or, for growth and stock-recruit,
+the names that the engine uses. A stock-recruit form must return `R0`, `recruits`
+and `equilibrium`. `B0`, `alpha` and `beta` are only reported: when the form does
+not return them, the output does not have them.
+
+*(proposed, #299)* **Starting values of a new form** of growth or catchability:
+the entry's `init` may be a list named by parameter, in the units of the table.
+`form()` writes those rows and asks by name for a parameter that has none, as
+it does now; it never assumes 0. This is built with the first form that needs it
+(#384).
 
 **R16. `share` across versions stays.** `parameters.share` remains valid
 between rows of different versions after stage 1b: rows with one label are one
@@ -435,7 +451,7 @@ partitions differ, it is the row of partition 1; the tables are right, and the
 engine is not run on them: setup stops (`.opal_engine_one_biology()`, from #301
 on). The builder stops if there are fewer than two age classes.
 *(proposed, #299)* A biological vector with one value and no `basis`, which
-setup takes, is that value at every age. 0.2.0's `opal_obj()` stops on it.
+setup takes, is that value at every age. The model of 0.2.0 stops on it.
 A vector at length is converted by the key when its version's `basis` is
 `"length"`; its length is never used to guess, and setup stops on a vector of
 several values without a `basis` (#298).

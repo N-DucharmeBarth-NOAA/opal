@@ -1,0 +1,265 @@
+# The curves of the new engine (#299) ------------------------------------------------
+#
+# dev/ENGINE-SPEC.md sections 3.3 and 4.2. The engine makes every curve of a model before
+# the walk, once per version: mean length and SD at age, the age-length key, weight,
+# natural mortality, spawning potential and selectivity at age.
+#
+# First the process functions, one per form. The form registry (R/opal-forms.R) names
+# them in the field `engine`, with their arguments: `f(x, par, options)`. The rest of this
+# file calls what the registry names and has no list of forms, so a new form of growth,
+# natural mortality or recruitment is an entry of the registry and a function (#384).
+# Ages are in steps and rates per step.
+#
+# Sources
+# * Growth: von Bertalanffy curve as parameterised by Schnute (1981); Richards (1959), as
+#   in Schnute (1981) and Stock Synthesis; growth cessation of Maunder et al. (2018). K at
+#   age, the plus-group length and SD at age (CV_Growth_Pattern 0 and 2): Stock Synthesis
+#   (Methot and Wetzel 2013; SS_biofxn.tpl). The curves are those of opal 0.2.0
+#   (R/growth.R, with the full references in the help of get_growth()).
+# * Age-length key, a normal distribution of length at age: as in Stock Synthesis and
+#   MULTIFAN-CL (Fournier et al. 1990); get_pla() of opal 0.2.0.
+# * Recruitment: Beverton and Holt (1957), with the steepness of Mace and Doonan (1988);
+#   the code follows opal 0.2.0 (get_initial_numbers(), get_recruitment()), which Darcy
+#   Webber ported from their package sbt.
+# * Selectivity: R/selectivity.R, with its sources (SS_selex.tpl; Maunder 2025).
+
+# Process functions ------------------------------------------------------------------
+
+# Growth: `x` is the ages, one per age class. `par` has the values of the version by name,
+# as 0.2.0 names them; `options$index$log_k_mult` is the index of each K multiplier.
+.opal_growth_von_bertalanffy <- function(x, par, options) {
+  L1 <- exp(par$log_L1)
+  L2 <- exp(par$log_L2)
+  multiplier_ages <- if (length(par$log_k_mult)) {
+    .opal_k_multiplier_ages(options$index$log_k_mult, options$first_age)
+  }
+  list(length = .growth_vb(length(x), par$A1, par$A2, L1, L2, par$log_k, min_age = x[1],
+                           log_k_mult = par$log_k_mult, k_mult_ages = multiplier_ages,
+                           plus_group_adjust = options$plus_group == "ss3_approximation"),
+       reference_age = list(par$A1, par$A2), reference_length = list(L1, L2))
+}
+
+.opal_growth_richards <- function(x, par, options) {
+  L1 <- exp(par$log_L1)
+  L2 <- exp(par$log_L2)
+  list(length = .growth_richards(length(x), par$A1, par$A2, L1, L2, par$log_k,
+                                 b = par$richards_b, min_age = x[1]),
+       reference_age = list(par$A1, par$A2), reference_length = list(L1, L2))
+}
+
+# This curve has no lengths among its parameters: those at the reference ages, which the
+# SD at age needs, are read from it.
+.opal_growth_cessation <- function(x, par, options) {
+  length <- .growth_cessation(length(x), exp(par$log_L0), par$log_rmax, par$log_k_gc,
+                              par$t50_gc, min_age = x[1],
+                              age_offset = par$growth_age_offset %||% 0)
+  list(length = length, reference_age = list(par$A1, par$A2),
+       reference_length = list(length[match(par$A1, x)], length[match(par$A2, x)]))
+}
+
+# Growth variability: the SD of length at age, `x` being the mean length at age. The CV,
+# or the SD, is linear in the mean length between the reference lengths.
+.opal_growth_sd_cv <- function(x, par, options) {
+  L <- options$reference_length
+  get_sd_at_age(x, L[[1]], L[[2]], par$log_CV1, par$log_CV2)
+}
+
+# Outside the reference ages the SD is constant. get_sd_at_age() counts age classes from 1.
+.opal_growth_sd_sd <- function(x, par, options) {
+  L <- options$reference_length
+  class <- lapply(options$reference_age, function(age) age - options$age[1] + 1)
+  get_sd_at_age(x, L[[1]], L[[2]], sd_model = "sd", log_SD1 = par$log_SD1,
+                log_SD2 = par$log_SD2, A1 = class[[1]], A2 = class[[2]])
+}
+
+# A vector: its values are those at `x`, one per age class or length bin. A single value holds
+# at every `x`.
+.opal_vector_at <- function(x, par, options) {
+  v <- par[[1]]
+  if (length(v) == 1L) v[rep(1L, length(x))] else v
+}
+
+.opal_length_weight <- function(x, par, options) {
+  get_weight_at_length(x, par$lw_a, par$lw_b)
+}
+
+# Beverton-Holt recruitment from the unfished spawning output B0 and the steepness h, the
+# part of R0 that recruits at 0.2 B0:
+#   R = alpha SB / (beta + SB),  alpha = 4 h R0 / (5 h - 1),  beta = B0 (1 - h) / (5 h - 1).
+# `equilibrium` is the recruitment that maintains itself when a recruit gives the spawning
+# output phi over its life: SB = phi R in the equation above.
+.opal_beverton_holt <- function(x = NULL, par, options) {
+  B0 <- exp(par$log_B0)
+  h <- exp(par$log_h)
+  R0 <- B0 / options$spawning_per_recruit
+  alpha <- (4 * h * R0) / (5 * h - 1)
+  beta <- (B0 * (1 - h)) / (5 * h - 1)
+  list(B0 = B0, R0 = R0, alpha = alpha, beta = beta,
+       recruits = function(SB) (alpha * SB) / (beta + SB),
+       equilibrium = function(phi) alpha - beta / phi)
+}
+
+# Curves of a model ------------------------------------------------------------------
+
+# The values of a version, by the name of the vector that holds them: `par`; `options`, the
+# option rows of its form, by the name of the option; and `index`, the index of each value.
+.opal_engine_version_values <- function(version, parameters, inputs) {
+  rows <- inputs$version_values
+  rows <- rows[rows$version == version, , drop = FALSE]
+  rows <- rows[order(rows$index), , drop = FALSE]
+  by <- split(rows, factor(rows$parameter, unique(rows$parameter)))
+  value <- lapply(by, function(r) {
+    held <- parameters[[r$parameter[1]]]
+    if (is.null(held)) held <- inputs$constants[[r$parameter[1]]]
+    held[r$position]
+  })
+  v <- inputs$versions[version, ]
+  option <- names(value) %in% names(.opal_form(v$quantity, v$form)$options)
+  list(par = value[!option], options = value[option], index = lapply(by, `[[`, "index"))
+}
+
+# An error when the function of a form does not return what R/opal-forms.R lists: R would
+# recycle a curve of another length. `n` values are wanted, or a list with the `names`, which
+# are those the engine uses. Names and lengths only: the values may be on the tape.
+.opal_check_form_value <- function(value, v, n = NULL) {
+  names <- switch(v$quantity,
+    growth = c("length", "reference_age", "reference_length"),
+    stock_recruit = c("R0", "recruits", "equilibrium"))
+  wrong <- if (!is.null(names)) {
+    missing <- setdiff(names, if (is.list(value)) names(value))
+    if (length(missing)) {
+      paste0("a list with ", .opal_enumerate(names, 6L), "; missing: ",
+             .opal_enumerate(missing, 6L))
+    } else if (v$quantity == "growth" && length(value$length) != n) {
+      sprintf("a mean length for each of the %d ages, not %d", n, length(value$length))
+    } else if (v$quantity == "growth" && (length(value$reference_age) != 2L ||
+                                            length(value$reference_length) != 2L)) {
+      "two reference ages and two reference lengths"
+    }
+  } else if (is.list(value) || length(value) != n) {
+    sprintf("a vector with one value for each of its %d points, not %s", n,
+            if (is.list(value)) "a list" else length(value))
+  }
+  if (length(wrong)) {
+    stop(sprintf("The function of the form \"%s\" of %s (version '%s') has to return %s.",
+                 v$form, v$quantity, v$name, wrong), call. = FALSE)
+  }
+  value
+}
+
+# The curve of a version at `x`, by the function of its form.
+.opal_engine_curve <- function(version, x, parameters, inputs, options = list()) {
+  v <- inputs$versions[version, ]
+  values <- .opal_engine_version_values(version, parameters, inputs)
+  f <- .opal_form_function(v$quantity, v$form, "engine")
+  .opal_check_form_value(
+    f(x, values$par, c(options, values$options, list(index = values$index))), v, length(x))
+}
+
+# A curve at length as the mean over the lengths of each age class (its column of `key`).
+.opal_engine_at_age <- function(key, at_length) as.vector(t(key) %*% at_length)
+
+# Mean length and SD at age of a biology row.
+.opal_engine_growth_at_age <- function(row, parameters, inputs) {
+  o <- inputs$options
+  age <- o$first_growth_age + seq_len(o$n_age) - 1
+  g <- .opal_engine_curve(row$growth, age, parameters, inputs, list(
+    first_age = o$first_age, plus_group = o$growth_plus_group))
+  sd <- .opal_engine_curve(row$growth_variability, g$length, parameters, inputs, list(
+    age = age, reference_age = g$reference_age, reference_length = g$reference_length))
+  list(length = g$length, sd = sd)
+}
+
+# The curves at age of a biology row. `growth` is NULL without length bins: then nothing in
+# the model is at length.
+.opal_engine_biology_at_age <- function(row, growth, parameters, inputs) {
+  o <- inputs$options
+  age <- o$first_age + seq_len(o$n_age) - 1
+  mid <- inputs$length_bins$mid
+  # NULL when the model has no version of the quantity.
+  at_age <- function(quantity) {
+    version <- row[[quantity]]
+    if (is.na(version)) return(NULL)
+    at_length <- identical(inputs$versions$basis[version], "length")
+    y <- .opal_engine_curve(version, if (at_length) mid else age, parameters, inputs,
+                            list(length = growth$length))
+    if (at_length) .opal_engine_at_age(growth$key, y) else y
+  }
+  weight <- at_age("weight")
+  if (is.null(weight) && !is.na(row$length_weight)) {
+    weight <- .opal_engine_at_age(growth$key, .opal_engine_curve(row$length_weight, mid,
+                                                                 parameters, inputs))
+  }
+  spawning_potential <- at_age("spawning_potential")
+  if (is.null(spawning_potential)) {
+    mature <- at_age("maturity")
+    sex_ratio <- at_age("sex_ratio")
+    if (!is.null(sex_ratio)) mature <- sex_ratio * mature
+    spawning_potential <- mature * at_age("fecundity")
+  }
+  c(list(length = growth$length, sd = growth$sd, key = growth$key), list(
+    weight = weight, natural_mortality = at_age("natural_mortality"),
+    spawning_potential = spawning_potential))
+}
+
+# Selectivity at age of a version: its form's curve at the ages, or at the midpoints of the
+# length bins and then at age by `key`. `par` is the vector of the form's slots.
+.opal_engine_selectivity <- function(version, key, parameters, inputs) {
+  v <- inputs$versions[version, ]
+  o <- inputs$options
+  values <- .opal_engine_version_values(version, parameters, inputs)
+  f <- .opal_form_function(v$quantity, v$form, "engine")
+  curve <- function(x) {
+    y <- if (length(values$options)) f(x, values$par[[1]], values$options) else
+      f(x, values$par[[1]])
+    .opal_check_form_value(y, v, length(x))
+  }
+  if (v$quantity == "selectivity_age") return(curve(o$first_age + seq_len(o$n_age) - 1))
+  .opal_engine_at_age(key, curve(inputs$length_bins$mid))
+}
+
+# The pairs of a biology row and a selectivity version that the walk or the initial state
+# uses.
+.opal_engine_selectivity_pairs <- function(inputs) {
+  e <- inputs$events
+  snapshot <- e[e$kind == "snapshot", , drop = FALSE]
+  index <- e[e$kind == "index", , drop = FALSE]
+  initial <- inputs$initial_removals$selectivity
+  unique(data.frame(
+    biology = c(e$biology[match(inputs$removals$event, e$event)], snapshot$biology,
+                index$biology, rep(.opal_engine_first_biology(e), length(initial))),
+    version = c(inputs$removals$selectivity, inputs$accumulators$selectivity[snapshot$ref],
+                inputs$index_records$selectivity[index$ref], initial)))
+}
+
+# The biology of step 1, which the record of the initial state names.
+.opal_engine_first_biology <- function(events) events$biology[events$kind == "spawning"][1]
+
+# Every curve of the model: `biology`, one entry per biology row, and `selectivity`, by
+# biology row and version. Rows with the same growth share one key.
+.opal_engine_curves <- function(parameters, inputs) {
+  rows <- inputs$biology
+  same_growth <- paste(rows$growth, rows$growth_variability)
+  first <- match(same_growth, same_growth)
+  growth <- vector("list", nrow(rows))
+  bins <- inputs$length_bins
+  if (!is.null(bins)) for (b in unique(first)) {
+    g <- .opal_engine_growth_at_age(rows[b, ], parameters, inputs)
+    # [length bin, age class]
+    g$key <- get_pla(bins$lower, bins$upper, g$length, g$sd)
+    growth[[b]] <- g
+  }
+  biology <- lapply(seq_len(nrow(rows)), function(b) {
+    .opal_engine_biology_at_age(rows[b, ], growth[[first[b]]], parameters, inputs)
+  })
+  pairs <- .opal_engine_selectivity_pairs(inputs)
+  selectivity <- rep(list(vector("list", nrow(inputs$versions))), nrow(rows))
+  for (s in unique(pairs$version)) {
+    used <- pairs$biology[pairs$version == s]
+    for (g in unique(first[used])) {
+      curve <- .opal_engine_selectivity(s, growth[[g]]$key, parameters, inputs)
+      for (b in used[first[used] == g]) selectivity[[b]][[s]] <- curve
+    }
+  }
+  list(biology = biology, selectivity = selectivity)
+}
