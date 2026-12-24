@@ -754,7 +754,7 @@ returns a list with
 | `numbers` | the numbers after the removal, and after its interval |
 | `catch_at_age` | a list, one element per fleet: catch at age in numbers |
 | `harvest_rate` | one value per fleet |
-| `cap` | the factor on the rates; 1 when all the catch is taken |
+| `cap` | the factor on the rates; 1 when it cuts no catch (a fleet that finds almost no fish still does not take all of it, R53) |
 | `penalty` | the event's penalty |
 
 The walk checks the names, and one element per fleet, at the first removal. A

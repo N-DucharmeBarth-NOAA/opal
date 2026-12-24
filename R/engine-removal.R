@@ -19,7 +19,7 @@
 #   it then applies itself (R12), or NULL when it takes the catch at one instant.
 # * `options`: the engine's (`inputs$options`).
 # * The value is a list: `numbers` after the removal and its interval, `catch_at_age` (a list
-#   by fleet, in numbers), `harvest_rate` by fleet, `cap` (1: all the catch is taken) and
+#   by fleet, in numbers), `harvest_rate` by fleet, `cap` (1: it cuts no catch) and
 #   `penalty`. `numbers` and each `catch_at_age` have the dimensions of `N`. On the tape a
 #   product keeps them only with `N` on the left: `N * x`, not `x * N`.
 .opal_removal_method <- function(name) {

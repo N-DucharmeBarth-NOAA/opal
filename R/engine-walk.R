@@ -18,7 +18,8 @@
 
 # The model at `parameters`. On the tape (R25) it returns the records that likelihoods and
 # default outputs need: `spawning_output` and `spawning_output_unfished` (element k: the
-# start of step k), `vulnerable` by index record, `compositions` by accumulator (numbers at
+# start of step k; from step 2 on, before its recruits settle, which matters only where the
+# youngest class spawns), `vulnerable` by index record, `compositions` by accumulator (numbers at
 # age), `penalty` (the total, with `initial_penalty`), the numbers after the last step
 # (`numbers_end`, `numbers_unfished_end`), the curves, and the stock-recruit values.
 # `keep_history = TRUE` is the numeric pass, which adds numbers at age by step, recruits, and
