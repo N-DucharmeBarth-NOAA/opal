@@ -82,27 +82,33 @@ blank with one of two reasons:
 \item \code{"expected share almost zero: ..."}: the model expects almost nothing in the
 bin. This usually happens where the bin's concentration (its expected share
 times the sample's concentration), or that of all bins after it together,
-is below about 1e-4, as in length bins far from the fish. It does not mean
-that the observation is unusual.
+is below about 1e-4, as in length bins far from the fish. It says
+nothing about whether the observation is unusual.
 \item \code{"could not be calculated: ..."}: either an extreme outlier (a residual
 beyond about 7 on either side), or a failure of the integration, which can
-leave an ordinary residual blank at a concentration of thousands with
-strong random effects. RTMB does not tell which. Compare the observed with
-the predicted share.
+leave an ordinary residual blank too. In tests this happened from a
+concentration of about 1000 on, with strong random effects from a few hundred
+on, and at 100,000 to about one residual in five. RTMB does not tell which of
+the two it is. Compare the observed with the predicted share.
 }
 
 Index residuals of random-effect models are blank, as extreme outliers, beyond
-about 24 on either side. One above 2 takes several times as long as the others.
+about 31 on either side. One above 2 takes several times as long as the others,
+and one above 10 up to a minute in a small model and possibly hours in a
+large one.
 
 A count or index residual blank as an extreme outlier is not a missing
 result: the observation lies so far from its prediction that the value cannot
 be calculated. It is the strongest kind of misfit, and is not in the SDNR.
 
-RTMB integrates the random effects with the Laplace approximation. In tests
-against exact integration its error was below 0.01 in composition residuals
-where the random effects moved the logits of neighbouring bins by a standard
-deviation of up to 1, and up to 0.03 with 2; in index residuals below 0.03,
-and once 0.1 with random effects of standard deviation 2.
+RTMB integrates the random effects with the Laplace approximation, as the
+likelihood of the fit does. The residuals have the error of this
+approximation, in this and in earlier versions of opal. In small test models
+with random recruitment, index residuals were off by up to about 0.02 with a
+\code{sigma_R} of 0.4, 0.1 with 0.6, and 1 with 1. With a \code{sigma_R} near 1, do not
+read a large index residual as misfit without another check. Composition
+residuals were off by up to 0.02 where the random effects moved the logits of
+neighbouring bins by a standard deviation of 1, and 0.04 with 2.
 
 The time grows with the number of residuals and random effects. On one
 computer, the 96 composition residuals of a model with 12 random deviations

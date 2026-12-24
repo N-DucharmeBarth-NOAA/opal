@@ -151,7 +151,7 @@
       out[[row_id]] <- list(type = type, family = family, row = input_row, fishery = f,
         year = year, bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
         observed = obs, predicted = prediction,
-        concentration = concentration, include = include,
+        concentration = concentration, lambda = lambdas[[type]][f], include = include,
         reason = if (lambda_zero) "lambda = 0" else
           if (include) "" else "excluded by likelihood",
         observation_index = offset - length(bins) + seq_along(bins))
@@ -237,26 +237,32 @@
 #'   - `"expected share almost zero: ..."`: the model expects almost nothing in the
 #'     bin. This usually happens where the bin's concentration (its expected share
 #'     times the sample's concentration), or that of all bins after it together,
-#'     is below about 1e-4, as in length bins far from the fish. It does not mean
-#'     that the observation is unusual.
+#'     is below about 1e-4, as in length bins far from the fish. It says
+#'     nothing about whether the observation is unusual.
 #'   - `"could not be calculated: ..."`: either an extreme outlier (a residual
 #'     beyond about 7 on either side), or a failure of the integration, which can
-#'     leave an ordinary residual blank at a concentration of thousands with
-#'     strong random effects. RTMB does not tell which. Compare the observed with
-#'     the predicted share.
+#'     leave an ordinary residual blank too. In tests this happened from a
+#'     concentration of about 1000 on, with strong random effects from a few hundred
+#'     on, and at 100,000 to about one residual in five. RTMB does not tell which of
+#'     the two it is. Compare the observed with the predicted share.
 #'
 #'   Index residuals of random-effect models are blank, as extreme outliers, beyond
-#'   about 24 on either side. One above 2 takes several times as long as the others.
+#'   about 31 on either side. One above 2 takes several times as long as the others,
+#'   and one above 10 up to a minute in a small model and possibly hours in a
+#'   large one.
 #'
 #'   A count or index residual blank as an extreme outlier is not a missing
 #'   result: the observation lies so far from its prediction that the value cannot
 #'   be calculated. It is the strongest kind of misfit, and is not in the SDNR.
 #'
-#'   RTMB integrates the random effects with the Laplace approximation. In tests
-#'   against exact integration its error was below 0.01 in composition residuals
-#'   where the random effects moved the logits of neighbouring bins by a standard
-#'   deviation of up to 1, and up to 0.03 with 2; in index residuals below 0.03,
-#'   and once 0.1 with random effects of standard deviation 2.
+#'   RTMB integrates the random effects with the Laplace approximation, as the
+#'   likelihood of the fit does. The residuals have the error of this
+#'   approximation, in this and in earlier versions of opal. In small test models
+#'   with random recruitment, index residuals were off by up to about 0.02 with a
+#'   `sigma_R` of 0.4, 0.1 with 0.6, and 1 with 1. With a `sigma_R` near 1, do not
+#'   read a large index residual as misfit without another check. Composition
+#'   residuals were off by up to 0.02 where the random effects moved the logits of
+#'   neighbouring bins by a standard deviation of 1, and 0.04 with 2.
 #'
 #'   The time grows with the number of residuals and random effects. On one
 #'   computer, the 96 composition residuals of a model with 12 random deviations
@@ -344,6 +350,15 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 # gives another value than the next. The log indices are moved away from 0 for
 # this, because RTMB also integrates their mean, which fails when it is near 0.
 #
+# The points must stay close (`ystep`, the largest change between two of them) in
+# the longer walks too. Where the mean is curved in the random effects, the
+# density bends sharply within a few index errors, and a spline through points
+# further apart misses that: with ytol / 300, right residuals of 18 and 22 became
+# blank. `maxit` is never reached: a walk goes up and down over at most 3 * ytol,
+# by at least ystep / 8 at a time. The walks get longer in small steps, because
+# integrate() can miss the part near the observation in a walk that is much
+# longer than needed.
+#
 # method = "cdf" would be much faster, but its Laplace approximation is of a
 # normal distribution function, which is a step where the index error is small
 # next to the random effects. With an error of 0.2 times their effect on the
@@ -364,10 +379,10 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   }
   for (k in again) {
     last <- out$residual[k]
-    for (ytol in c(30, 100, 300, .opal_osa_reach)) {
+    for (ytol in c(30, 45, 70, 100, 150, 225, 340, 500, .opal_osa_reach)) {
       z <- .opal_osa_residual(predict(subset = subset[k],
-        conditional = subset[seq_len(k - 1L)], ytol = ytol, ystep = ytol / 100,
-        maxit = 2000))$residual
+        conditional = subset[seq_len(k - 1L)], ytol = ytol, ystep = 0.3,
+        maxit = 80 * ytol))$residual
       agree <- isTRUE(abs(z - last) < 1e-3)
       last <- z
       if (agree) break
@@ -375,10 +390,11 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     if (agree) {
       out$residual[k] <- z
     } else {
-      # The longest walk ends too early only beyond about 35, and then gives a
-      # value near 30. Anything else is a failure of the calculation.
+      # The walk of 500 ends too early beyond about 31, and the longest, beyond
+      # about 35, still gives more than 30. Anything else is a failure of the
+      # calculation.
       out$residual[k] <- NA_real_
-      far <- is.finite(z) && abs(z) > 25
+      far <- is.finite(z) && abs(z) > 30
       out$reason[k] <- if (far) .opal_osa_extreme(z > 0) else "non-finite residual"
     }
   }
@@ -396,6 +412,18 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 # not matter. If another count is more than exp(25) times as probable, the
 # observation is an outlier, and the walk may have stopped before it reached the
 # bulk of the distribution: that residual is computed again with a longer walk.
+#
+# The beta-binomial (Dirichlet-multinomial) needs more. With shapes a and b far
+# below 1, for the bin and for those after it, nearly all probability is on 0 and
+# on all n fish left. From count 0, the probabilities between fall to about
+# 4a / n of that of 0, from n to 4b / n, before the other end follows, whose
+# probability is a / b (or b / a) as large. If the walk is longer than
+# 25 + log(n / (4 max(a, b))) and still stops between the ends, then the end
+# missed is less than exp(-25) of the observed one. A lambda multiplies all logs.
+# The shapes are those at the fitted random effects. If the prediction from the
+# data before it has shapes d times as small, 25 becomes 25 - log(d), which is
+# still ample.
+# The binomial (multinomial) has one peak, and so no such gap.
 # RTMB's `discreteSupport` would give the same, but is one range for all
 # samples: every bin would then cost as much as one of the largest sample.
 #
@@ -444,8 +472,18 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     # count, or RTMB takes the observed one for a part of the upper tail.
     predict(range = c(0, largest + 1), adaptive = FALSE, ytol = ytol, maxit = largest + 1, ...)
   }
-  pred <- walk(25, subset = subset)
-  for (k in .opal_osa_beyond(pred, 25)) {
+  ytol <- 25
+  if (family == 3L) for (row in rows) if (row$include) {
+    after <- function(v) rev(cumsum(rev(v)))[-1L]
+    alpha <- row$concentration * row$predicted / sum(row$predicted)
+    left <- rev(cumsum(rev(row$observed)))
+    gap <- log(left[-length(left)] / (4 * pmax(alpha[-length(alpha)], after(alpha))))
+    gap <- gap[row$observation_index[-length(left)] %in% subset]
+    ytol <- max(ytol, 25 + row$lambda * gap, na.rm = TRUE)
+  }
+  ytol <- min(ytol, .opal_osa_reach)
+  pred <- walk(ytol, subset = subset)
+  for (k in .opal_osa_beyond(pred, ytol)) {
     longer <- walk(.opal_osa_reach, subset = subset[k], conditional = subset[seq_len(k - 1L)])
     pred[k, names(longer)] <- longer
   }

@@ -151,10 +151,15 @@ class `opal_setup_dm_integerization`.
     Large models need hours; see `?opal_osa`.
 - `opal_osa()` showed index outliers as too small in fits with random effects
   (#393): a residual beyond about 3.5 on either side came out near 3 to 4,
-  whatever its size. It is now right up to about 24 on either side, and blank
-  with a `reason` and a warning beyond that. Other index residuals change by less
-  than 0.0001. The time stays the same, but each residual above 2 takes several
-  times as long as the others.
+  whatever its size. It is now calculated up to about 31 on either side, and
+  blank with a `reason` and a warning beyond that. Residuals below 2 do not change,
+  those between 2 and 3 by up to about 0.04 with a `sigma_R` of 1 and less with a
+  smaller one. Each residual above 2 takes several times as long as the others,
+  and an extreme one up to a minute in a small model and possibly hours in a
+  large one.
+- With a `sigma_R` near 1, index residuals of random-effect fits can be off by
+  about 1, because of the Laplace approximation that the fit uses too. This is
+  not new; the help of `opal_osa()` gives the sizes (#393).
 - `simulate()` works for models with random recruitment or initial deviations
   (#356); it stopped with an error. The simulated observations follow the
   simulated deviations, and random deviations that the map fixes keep their
