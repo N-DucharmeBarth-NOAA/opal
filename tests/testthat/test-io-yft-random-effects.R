@@ -9,6 +9,13 @@ io_yft_re_reference <- function() {
   readRDS(test_path("_reference", "io-yft-random-effects.rds"))
 }
 
+# The model is set up once for the file (17 of its 60 s).
+io_yft_re_shared <- new.env(parent = emptyenv())
+io_yft_re_model <- function() {
+  if (is.null(io_yft_re_shared$x)) io_yft_re_shared$x <- io_yft_re_object()
+  io_yft_re_shared$x
+}
+
 # RTMB's tape of the random-effect Hessian is much smaller with this option.
 local_compressed_hessian <- function(env = parent.frame()) {
   old <- TMB::config(DLL = "RTMB")$tmbad.sparse_hessian_compress
@@ -23,7 +30,7 @@ test_that("the Laplace objective of the yellowfin model is the stored one (exten
   io_yft_require_article()
   local_compressed_hessian()
   reference <- io_yft_re_reference()
-  laplace <- io_yft_re_laplace(io_yft_re_config(random = TRUE), reference)
+  laplace <- io_yft_re_laplace(io_yft_re_model(), reference)
   expect_identical(laplace$random, 20L)
   expect_equal(laplace$objective, reference$laplace$objective, tolerance = 1e-8)
   # the gradient's largest element is about 160
@@ -37,8 +44,7 @@ test_that("the log posterior and a short NUTS chain are the stored ones (extende
   skip_if_not_installed("StanEstimators")
   io_yft_require_article()
   reference <- io_yft_re_reference()
-  cfg <- io_yft_re_config()
-  obj <- suppressWarnings(opal_rtmb(opal_obj(opal_setup_quiet(cfg))))
+  obj <- suppressWarnings(opal_rtmb(io_yft_re_model()))
   values <- t(apply(reference$draws, 1L, function(p) {
     report <- obj$report(p)
     c(objective = obj$fn(p), B0 = report$B0, depletion = io_yft_terminal_depletion(report))
@@ -47,7 +53,7 @@ test_that("the log posterior and a short NUTS chain are the stored ones (extende
 
   # Same seed, start and metric. Rounding differences grow along a chain, so the draws are
   # compared in posterior standard deviations and with a wide tolerance.
-  nuts <- io_yft_re_nuts(cfg, reference)
+  nuts <- io_yft_re_nuts(obj, reference)
   expect_equal(nuts$sampler$n_leapfrog__, reference$nuts$sampler$n_leapfrog__)
   expect_equal(nuts$sampler$divergent__, reference$nuts$sampler$divergent__)
   sd <- sqrt(reference$metric)
