@@ -75,6 +75,12 @@
   share
 }
 
+# The share of the first recruits that enters each partition.
+.opal_first_entry <- function(inputs) {
+  .opal_settling_share(inputs$settlement[inputs$settlement$step == 1L, ],
+                       inputs$partition_sets, nrow(inputs$partitions))
+}
+
 # The equilibrium at the start of step 1 (R23): unfished numbers give R0 and the
 # stock-recruit curve from B0 and steepness; numbers under the initial F, the recruitment of
 # the fished state. Deviations by age class multiply both.
@@ -83,9 +89,7 @@
   b <- .opal_engine_first_biology(inputs$events)
   M <- curves$biology[[b]]$natural_mortality
   spawning_potential <- curves$biology[[b]]$spawning_potential
-  entry <- .opal_settling_share(inputs$settlement[inputs$settlement$step == 1L, ],
-                                inputs$partition_sets, nrow(inputs$partitions))
-
+  entry <- .opal_first_entry(inputs)
   unfished <- .opal_survivorship(exp(-M), entry)
   version <- which(inputs$versions$quantity == "stock_recruit")
   stock_recruit <- .opal_engine_curve(version, NULL, parameters, inputs, list(
@@ -320,8 +324,10 @@
 # opal_obj() builds the new engine (#301).
 .opal_engine_object <- function(inputs, objective, parameters = inputs$parameters,
                                 map = inputs$map, random = inputs$random, ...) {
-  # As opal_setup() from #301 on.
+  # As opal_setup() from #301 on: errors for biology that differs by partition, and when no
+  # class can replace the stock.
   .opal_engine_one_biology(inputs)
+  .opal_engine_youngest_spawning(inputs)
   RTMB::MakeADFun(function(p) objective(p, inputs), parameters, map = map,
                   random = if (length(random)) random, ...)
 }

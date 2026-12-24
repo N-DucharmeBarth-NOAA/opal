@@ -211,6 +211,7 @@ test_that("rows of settlement: their shares and their deviations", {
     # Deviation 1 is half of parameter 2; deviation 2 is 0.2 and parameter 1.
     deviation_map = list(r0 = c(0, 0.2),
                          entries = data.frame(row = 1:2, column = 2:1, weight = c(0.5, 1))))
+  expect_equal(.opal_first_entry(inputs), c(0.125, 0.875))
   expect_equal(.opal_recruitment_multiplier(list(rdev_y = c(0.1, 0.5), log_sigma_r = log(0.4)),
                                             inputs), exp(c(0.3, 0.25 - 0.08, 0.3)))
 })
@@ -508,4 +509,63 @@ test_that("a first age that is a whole number of steps but for rounding is one",
     par <- .opal_engine_version_values(version, e$parameters, e)$par[[1]]
     expect_identical(w$selectivity[[1]][[version]], sel_logistic(first + 0:11, par), label = label)
   }
+})
+
+# M = log 2 and three classes: unfished numbers per recruit (1, 1/2, 1/2). Spawning
+# potential at age `potential`, B0 150 and steepness 0.6.
+engine_youngest <- function(potential, preset = "default") {
+  bio <- engine_biology(natural_mortality = log(2), n_age = 3, steepness = 0.6,
+                        growth = c(L1 = 20, L2 = 60, k = 0.3, A1 = 1, A2 = 3),
+                        maturity = data.frame(age = 1:3, value = 1),
+                        fecundity = data.frame(age = 1:3, value = potential))
+  cfg <- engine_config(bio, preset = preset)
+  e <- .opal_engine_inputs(engine_quiet(cfg))
+  e$parameters$log_B0 <- log(150)
+  # Deviations of 0 are then mean recruitment.
+  e$settlement$bias_adjustment[] <- 0
+  e
+}
+
+test_that("an unfished stock stays at B0 when the youngest class could spawn (R23)", {
+  # The youngest class is as fecund as the next. It is left out: (1/2 + 2 x 1/2) R0 = 150.
+  e <- engine_youngest(c(1, 1, 2))
+  expect_identical(e$options$spawning_classes, "from_second")
+  w <- .opal_engine(e$parameters, e, keep_history = TRUE)
+  expect_equal(w$biology[[1]]$spawning_potential, c(0, 1, 2))
+  expect_equal(w$R0, 100)
+  steps <- nrow(e$steps)
+  expect_equal(w$spawning_output_unfished, rep(150, steps + 1L), tolerance = 1e-12)
+  expect_equal(w$numbers_unfished, array(c(100, 50, 50), c(3, 1, steps + 1L)), tolerance = 1e-12)
+
+  # As in 0.2.0 it counts in B0, (1 + 1/2 + 2 x 1/2) R0 = 150, but not later, when it is
+  # still empty: 30 + 2 x 30 = 90. With alpha 4 x 0.6 x 60 / 2 = 72 and beta 30 there are
+  # 72 x 90 / 120 = 54 recruits. Then 27 + 2 x 30 = 87, 72 x 87 / 117 = 53.538462 recruits,
+  # and 53.538462 / 2 + 2 x (27 + 30) / 2 = 83.769231.
+  e <- engine_youngest(c(1, 1, 2), preset = "legacy")
+  expect_identical(e$options$spawning_classes, "all")
+  w <- .opal_engine(e$parameters, e, keep_history = TRUE)
+  expect_equal(w$R0, 60)
+  expect_equal(w$spawning_output_unfished[1:4], c(150, 90, 87, 83.769231), tolerance = 1e-8)
+  expect_equal(w$recruits_unfished[1:2], c(54, 53.538462), tolerance = 1e-8)
+})
+
+test_that("setup can say how much spawning output of the youngest class is left out", {
+  # 1 of 1 + 1/2 + 2 x 1/2 = 2.5: 40%.
+  expect_message(share <- .opal_engine_spawning_message(engine_youngest(c(1, 1, 2))),
+                 "the youngest age class, 40% of.*Shorter time steps",
+                 class = "opal_setup_spawning_youngest")
+  expect_equal(share, 0.4)
+  # 0.1% and less is not worth a message, and the rule of 0.2.0 leaves nothing out.
+  expect_no_message(.opal_engine_spawning_message(engine_youngest(c(0.0009, 1, 1))))
+  expect_message(.opal_engine_spawning_message(engine_youngest(c(0.0015, 0.5, 0.5))), "0.3%")
+  expect_no_message(.opal_engine_spawning_message(engine_youngest(c(1, 1, 2), "legacy")))
+  # Until #301 opal_setup() says nothing: its models run on the engine of 0.2.0.
+  setup <- setup_quiet(engine_config(engine_biology(maturity = 1)))
+  expect_false(any(grepl("^setup_spawning_youngest", setup$messages$id)))
+
+  only <- engine_youngest(c(1, 0, 0))
+  expect_error(.opal_engine_spawning_message(only), "No age class but the youngest",
+               class = "opal_setup_spawning_youngest_only")
+  expect_error(.opal_engine_object(only, function(p, inputs) .opal_engine(p, inputs)$penalty),
+               class = "opal_setup_spawning_youngest_only")
 })

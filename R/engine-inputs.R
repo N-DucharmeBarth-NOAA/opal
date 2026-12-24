@@ -107,6 +107,10 @@
        initial_state = setting("initial_state", "equilibrium"),
        initial_f_pulses = 1L,
        catch_method = setting("catch_method"),
+       # The age classes with spawning output (R23): fish do not spawn in the step in which
+       # they recruit, or, as in opal 0.2.0, the youngest class counts in B0 only.
+       spawning_classes = if (identical(setting("preset"), "legacy")) "all" else
+         "from_second",
        # What the penalty on catch that cannot be taken reads (R29): the largest harvest
        # rate at age, or, as opal 0.2.0, the sum of the fleets' rates.
        penalty_reads = if (identical(setting("preset"), "legacy")) "sum_of_rates" else
@@ -482,7 +486,7 @@
                         bias_adjustment = b), nrow(deviation))
 }
 
-# Growth at the start values -----------------------------------------------------------
+# Checks at the start values -----------------------------------------------------------
 
 # The age, in steps, of the K multiplier with this `index`: it counts from the model's
 # first age (CONFIG-SPEC section 8.2), while the ages of growth start at 1. The
@@ -496,4 +500,37 @@
 .opal_engine_growth_at_start <- function(inputs, row = 1L) {
   g <- .opal_engine_growth_at_age(inputs$biology[row, ], inputs$parameters, inputs)
   list(mean = g$length, sd = g$sd)
+}
+
+# The part of the unfished spawning output that the youngest age class would have, which
+# the form "from_second" leaves out (R23); 0 under the form "all". An error when no other
+# class has any: B0 is then out of reach at any recruitment.
+.opal_engine_youngest_spawning <- function(inputs) {
+  if (inputs$options$spawning_classes == "all") return(0)
+  inputs$options$spawning_classes <- "all"
+  curves <- .opal_engine_curves(inputs$parameters, inputs)
+  biology <- curves$biology[[.opal_engine_first_biology(inputs$events)]]
+  unfished <- .opal_survivorship(exp(-biology$natural_mortality), .opal_first_entry(inputs))
+  output <- unfished * biology$spawning_potential
+  others <- sum(output[-1L, ])
+  if (!(others > 1e-12 * sum(output))) {
+    .opal_abort("setup_spawning_youngest_only", paste(
+      "No age class but the youngest has spawning output, and fish do not spawn in the step",
+      "in which they recruit, so the stock cannot replace itself. Check maturity and",
+      "fecundity at age, or use shorter time steps (`dt`)."))
+  }
+  sum(output[1L, ]) / sum(output)
+}
+
+# opal_setup() calls this from #301 on: until then its models run on the engine of 0.2.0,
+# where the youngest class counts.
+.opal_engine_spawning_message <- function(inputs) {
+  share <- .opal_engine_youngest_spawning(inputs)
+  if (share > 0.001) {
+    .opal_inform("setup_spawning_youngest", sprintf(paste(
+      "Fish do not spawn in the step in which they recruit: the youngest age class, %s%% of",
+      "the unfished spawning output at the starting values, is left out of B0 and of spawning",
+      "output. Shorter time steps (`dt`) leave out less."), format(signif(100 * share, 2))))
+  }
+  invisible(share)
 }

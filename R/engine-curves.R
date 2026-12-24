@@ -197,6 +197,10 @@
     if (!is.null(sex_ratio)) mature <- sex_ratio * mature
     spawning_potential <- mature * at_age("fecundity")
   }
+  # Fish do not spawn in the step in which they recruit (R23).
+  if (o$spawning_classes == "from_second") {
+    spawning_potential <- spawning_potential * as.numeric(seq_len(o$n_age) > 1)
+  }
   c(list(length = growth$length, sd = growth$sd, key = growth$key), list(
     weight = weight, natural_mortality = at_age("natural_mortality"),
     spawning_potential = spawning_potential))

@@ -175,7 +175,9 @@ test_that("two pulses in a step equal two seasons of 0.2.0", {
 })
 
 test_that("the default preset differs from 0.2.0 only where the specification says", {
-  cfg <- engine_quiet(initial_state(engine_config(), initial_f = c(a = 0.05, b = 0.02)))
+  # The youngest class has no spawning output here: where it has some, the two differ (R23).
+  bio <- engine_biology(maturity = data.frame(age = 1:6, value = c(0, 0.5, 0.9, 1, 1, 1)))
+  cfg <- engine_quiet(initial_state(engine_config(bio), initial_f = c(a = 0.05, b = 0.02)))
   both <- walk_both(cfg)
   both$parameters$log_B0 <- log(1e5)
   expect_equal_engines(both, exact = unfished)

@@ -152,6 +152,20 @@ test_that("rows of biology with one growth and two variabilities have two keys",
   expect_gt(max(abs(b[[1]]$key - b[[2]]$key)), 0.01)
 })
 
+test_that("spawning potential: given, or sex ratio x maturity x fecundity", {
+  potential <- function(...) {
+    e <- .opal_engine_inputs(engine_config(engine_biology(...)))
+    .opal_engine_curves(e$parameters, e)$biology[[1]]$spawning_potential
+  }
+  # The youngest class does not spawn (R23).
+  expect_equal(potential(spawning_potential = data.frame(age = 1:6, value = 2:7)),
+               c(0, 3:7))
+  expect_equal(potential(maturity = data.frame(age = 1:6, value = 1:6 / 10),
+                         fecundity = data.frame(age = 1:6, value = 7:2),
+                         sex_ratio = data.frame(age = 1:6, value = rep(c(0.5, 0.25), 3))),
+               c(0, 0.25 * 0.2 * 6, 0.5 * 0.3 * 5, 0.25 * 0.4 * 4, 0.5 * 0.5 * 3, 0.25 * 0.6 * 2))
+})
+
 test_that("curves at length are taken at the midpoints of the bins, then at age by the key", {
   e <- .opal_engine_inputs(engine_config())
   e$parameters$par_sel[1:2] <- c(0.3, -0.5)

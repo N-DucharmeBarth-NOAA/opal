@@ -239,6 +239,7 @@ without rows has the same columns with the same types.
 steps; `growth_plus_group` (`"none"` or `"ss3_approximation"`);
 `initial_state`; `initial_f_pulses` (integer); `catch_method`;
 `penalty_reads` (R29: `"largest_rate"`; `"sum_of_rates"` under the legacy
+preset); `spawning_classes` (R23: `"from_second"`; `"all"` under the legacy
 preset); `cap_eps` and `catch_penalty_eps`, the `eps` of the cap and of the
 penalty (section 5), both 0.001 and no settings; `catchability_unit`;
 `prior_mapped_only` (logical); and the weights `lambda_recruitment`,
@@ -600,7 +601,9 @@ order.
 
 `k` is the settlement row's `spawning_record`: in stage 1b recruits come from
 the spawning output of the same step boundary, before they enter. `SB` at a step boundary is
-taken after ageing, with age class 1 still empty. Settlement adds to the class:
+taken after ageing, with age class 1 still empty: fish do not spawn in the step
+in which they recruit. Under the default preset the spawning potential of class
+1 is 0, so B0 follows the same rule (R23). Settlement adds to the class:
 several settlement events in a step (stage 7) then need no other rule.
 
 For `n_season = 1` this is the sequence of `do_dynamics()`, with its arrays
@@ -622,6 +625,19 @@ that share of F). A fleet with no `initial_f` row removes nothing under the
 default preset. Under the legacy preset it has the initial F of 0.2.0, 1e-8,
 held in `constants$log_init_F_f`: without it the spawning output of
 `opal_baseline` differs from 0.2.0's by up to 1e-6.
+
+Under the default preset age class 1 has no spawning output, neither in B0 nor
+in the walk (2026-12-24, #299): its spawning potential is 0 in the curves
+(`options$spawning_classes = "from_second"`), so an unfished stock stays at B0
+(DESIGN.md, invariant 11). It would be odd for fish to contribute to spawning
+in the step in which they recruit; the case is rare, and shorter steps deal
+with it. The legacy preset keeps 0.2.0's rule (`"all"`): class 1 counts in B0,
+but the walk takes spawning output before the class is filled, so an unfished
+stock with spawning output there settles below B0. On the bundled models the
+change would move numbers at age by up to 1.2e-7. When class 1 has more than
+0.1% of the unfished spawning output at the starting values, setup says so
+(`setup_spawning_youngest`), and it stops when no other class has any
+(`setup_spawning_youngest_only`), both from #301 on.
 
 **R24.** One survivorship function serves the initial state, the unfished
 state, `opal_msy()` and projections (invariant 11).
@@ -1385,7 +1401,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #298 engine inputs | Same numbers as the adapter's data list for every bundled model, with the exceptions of CONFIG-SPEC section 8.5; under the legacy preset also for other bins and size ranges, except that two samples whose bin edges are not the grid's and agree within the edge tolerance keep their own `rebin` (0.2.0 gives the second one the first one's, so that its result depends on the order of the samples; the difference is of the size of the tolerance, 1e-8 of a bin by default); the legacy event table of section 3.1; R14 with an October year; a vector at length on a grid with `n_age` bins; a model with everything at age and no grid, and the error when something at length has none; the swordfish B7 and albacore M3 configurations; default catch timing follows the method and edited rows stay (R12); no RTMB call; an event inside an owned interval, and a `fraction_end` on a pulse, are errors (R12); an annual row whose midpoint is on a July start of the model year goes to the year that starts there (R14); length and weight samples of one fleet and time share one accumulator (R17); a composition in a step without catch becomes a snapshot under the default preset, with a message when `"catch_weighted"` was asked (R18); `creep_step` does not depend on row order; `survival` rows cover every step from 0 to 1 (R11) |
 | #299 engine core | Equal to the reference; a quarterly model with `dt = 1/4`; two seasons with pulses at 0 and 0.5; two identical partitions equal one; a test-only `"continuous"` removal that owns its interval, unfished numbers included; a Laplace value that does not depend on earlier evaluations (#232); tape and time no worse than 0.2.0 beyond the cap's allowance (R28); a model with no length grid (3.3) equal to the same model with one; the readability check (R51); `initial_f` gives the same initial numbers with one pulse and with two under the default preset (R23); the numeric pass gives the values on the tape (R25); the engine calls the function that a form's registry entry names and holds no list of forms, and new process functions (growth, stock-recruit, natural mortality) have one documented set of arguments per quantity (#384); a rule for the starting values of growth and catchability forms |
 | #300 likelihoods | Golden Opakapaka test; the help warns against a large `add_to_comp` (R54); the Dirichlet-multinomial on unrounded data equals SS3's formula on the same inputs, and `RTMBdist::ddirmult()` on whole counts, with a gradient check; rounded against unrounded data repeated on a real model, with estimates and theta (R56); objective = sum of terms; each distribution alone; optimised forms equal to plain (R30); one function in its three branches (R7): simulation and residuals for each distribution, the Dirichlet included, and for a model with random effects (R52); timing on the bundled models against a separate density over all samples; several samples per fleet and step; samples of one component with different `distribution`, `n_cap`, `add_to_comp` and `tails`; an all-zero prediction gives a finite objective and gradient (R32); the prior of a shared value counts once under the default preset and once per element under the legacy preset (R57); `simulate()` works for a model with random recruitment and initial-age deviations (4.2); R options change neither the objective nor simulated data (R4); setup stops and names both rows when one label has two priors (R57); a Dirichlet-multinomial whose theta runs to its bound gives the message (R56); two samples in one step import (section 1); compositions simulated with 5, 15 and 30% of the fish outside the range recover B0 and selectivity at 50% under both `tails` settings, within the error of the study in #380, and with none outside `"truncate"` is unchanged; the prior of a value that a user's verb shares counts once under the legacy preset too (R57) |
-| #301 object workflow | the contract is `opal_model_contract_v7` (R2); `opal_estimates()` and `opal_data_weights()` need no `cfg` (R5); R6; `RTMB::TapeConfig()` is the same after a compressed build, also one that fails (R8); fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter; `opal_read(rebuild = TRUE)` names the real cause when the inner optimisation failed; `setup$names` and the active selectivity versions come from the new tables, so models with no length grid keep their labels; the warning `setup_truncate_tails` is given for the legacy preset only; the message on import for creep out of time order; fits name their forms (#384) |
+| #301 object workflow | the contract is `opal_model_contract_v7` (R2); `opal_estimates()` and `opal_data_weights()` need no `cfg` (R5); R6; `RTMB::TapeConfig()` is the same after a compressed build, also one that fails (R8); fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter; `opal_read(rebuild = TRUE)` names the real cause when the inner optimisation failed; `setup$names` and the active selectivity versions come from the new tables, so models with no length grid keep their labels; the warning `setup_truncate_tails` is given for the legacy preset only; the message on import for creep out of time order; `opal_setup()` calls `.opal_engine_one_biology()` (3.3) and `.opal_engine_spawning_message()`, whose message and error would be wrong while its models run on 0.2.0's engine (R23); fits name their forms (#384) |
 | #302 catchability | R37-R41; the same objective at the start before and after migration, and the same fit with the prior on q removed; the prior with SD 5 on real models with several indices: B0 with and without it (R38) |
 | #303 outputs | Default `sdreport()` as 0.2.0; every accepted row kind; a row added after a fit; `recruitment` with ages or a `target`, and `vulnerable_biomass` of a fleet, are rejected (R45) |
 | #304 tails | Legacy unchanged; `"accumulate"` equals a stored SS3 matrix to 1e-8 |
@@ -1452,10 +1468,11 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-23 (#301) | Effort creep follows time for imported indices too, with a message on import | 3.4 |
 | 2026-12-23 (#384) | A form can be registered from a user's own script, without editing or rebuilding opal, and can then be contributed to opal (`opal_register_form()` is a working name): selectivity with #305, growth and natural mortality with stage 8. Design that follows from it, not itself decided by the user: the engine calls the function that a registry entry names; process functions have a fixed, documented set of arguments; stored fits name their forms | 12 (#299, #301) |
 | 2026-12-24 (#397, #310) | `project_dynamics()` with uncertainty from the fit, and `get_cor_pairs()`, stop with a classed error when a parameter is held at a bound or the Hessian is not positive definite; nothing is held fixed silently | R46 |
+| 2026-12-24 (#299) | Default preset: age class 1 does not count in spawning output, neither in B0 nor in the walk, so an unfished stock stays at B0; the legacy preset keeps 0.2.0's rule | R23 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
-R23 keeps 0.2.0's initial state (invariant 4), and R46 has 0.2.0's scope of
+R23 keeps 0.2.0's initial state, but for the row of 2026-12-24 (invariant 4), and R46 has 0.2.0's scope of
 projections (DESIGN.md section 8.1, stage 1b).
 
 Proposed, by the issue that settles each:
@@ -1501,6 +1518,7 @@ Proposed, by the issue that settles each:
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |
 | Are the tails of length at age accumulated under the default preset? | #304 (section 11) |
+| With spawning within the step (stage 7), does a class count that recruited earlier in the same step? The project lead finds that odd too, so the default is to leave it out, as in R23; to be confirmed then | stage 7 |
 | Default spawning fraction (stage 7); estimated selectivity by step (5); split catch parts at their own fractions (6); analytic q (8) | the stages named |
 | Does continuous F stay the planned default, and how many Newton steps does it need? | stage 10 (section 11) |
 
