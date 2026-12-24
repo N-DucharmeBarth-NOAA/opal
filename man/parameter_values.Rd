@@ -102,7 +102,10 @@ them when recruitment deviations are fixed at 0.
 default one (the default type and SD, weight 1, centred on the old starting
 value) is centred on the new \code{init}. Any other prior stays. A prior set
 with \code{\link[=priors]{priors()}} that is identical to the default one cannot be told apart
-and moves too.
+and moves too. To centre a moved prior elsewhere, set it with \code{\link[=priors]{priors()}}
+(e.g. \code{par1} the old value). The message names the rows; its condition
+(class \code{opal_verb_prior_moved}) carries in \code{restore} the \code{\link[=priors]{priors()}} call
+that centres the first of them on its old value again.
 }
 }
 \examples{

@@ -132,11 +132,16 @@ test_that("a default prior moves with a new starting value, and another stays", 
   expect_identical(prior(r$value), c(3, old[2]))
   text <- r$messages$verb_prior_moved
   expect_length(text, 1)
+  # One short line that names the parameter.
+  expect_match(text, "^parameter_values\\(\\): default prior of catchability .*moved with the new start \\(see \\?parameter_values\\)\\.\n$")
+  expect_lt(nchar(text), 140)
   # A second call moves it again.
   second <- with_messages(parameter_values(r$value, "catchability", init = 4))
   expect_identical(prior(second$value)[1], 4)
   # The printed call restores the old centre.
-  call <- sub("\\.$", "", sub("^.*elsewhere: cfg <- ", "", sub("\n$", "", text)))
+  restore <- tryCatch(parameter_values(cfg, "catchability", init = 3),
+                      opal_verb_prior_moved = function(m) m$restore)
+  call <- sub("^cfg <- ", "", restore)
   restored <- quiet(eval(parse(text = call), list(cfg = r$value)))
   expect_equal(prior(restored), old)
   # The user's prior stays.

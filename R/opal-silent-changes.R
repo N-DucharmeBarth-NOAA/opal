@@ -257,11 +257,13 @@
             sprintf("par1 = %s", format(old[1L], digits = 17L)),
             sprintf("par2 = %s", format(p$prior_par2[k], digits = 17L)))
   one <- length(j) == 1L
-  .opal_inform("verb_prior_moved", sprintf(
-    "parameter_values(): the default %s of %s %s now centred on the new starting %s. To centre %s elsewhere: cfg <- priors(cfg, %s).",
-    if (one) "prior" else "priors", .opal_enumerate(label), if (one) "is" else "are",
-    if (one) "value" else "values", if (one) "it" else "the first of them",
-    paste(args, collapse = ", ")))
+  # One short line: a build can make many such calls. The priors() call that
+  # keeps the old centre goes on the condition, not into the text.
+  cnd <- .opal_condition("verb_prior_moved", sprintf(
+    "parameter_values(): default %s of %s moved with the new start (see ?parameter_values).",
+    if (one) "prior" else "priors", .opal_enumerate(label)), "message")
+  cnd$restore <- sprintf("cfg <- priors(cfg, %s)", paste(args, collapse = ", "))
+  message(cnd)
   cfg
 }
 

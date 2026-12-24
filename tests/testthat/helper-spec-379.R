@@ -5,14 +5,18 @@ spec379_quiet <- function(expr) suppressMessages(suppressWarnings(expr))
 # The value of `expr` and every message or warning of class opal_<id> it raised.
 spec379_capture <- function(expr, id) {
   found <- list()
+  restore <- character()
   class <- paste0("opal_", id)
   value <- withCallingHandlers(
     suppressWarnings(expr),
     message = function(m) {
-      if (inherits(m, class)) found[[length(found) + 1L]] <<- conditionMessage(m)
+      if (inherits(m, class)) {
+        found[[length(found) + 1L]] <<- conditionMessage(m)
+        restore <<- c(restore, m$restore)
+      }
       invokeRestart("muffleMessage")
     })
-  list(value = value, n = length(found),
+  list(value = value, n = length(found), restore = restore,
        text = paste(gsub("[[:space:]]+", " ", unlist(found)), collapse = " || "))
 }
 
