@@ -523,30 +523,6 @@ test_that("reserved parameters are stage messages, not format errors", {
   expect_setup_error(cfg, "stage_catch_likelihood", "The parameter 'catch_sd'")
 })
 
-test_that("stage_vector_basis: biology vectors at length when n_len equals n_age", {
-  # biology() refuses such vectors (#246); setup re-checks an edited
-  # configuration: vectors written at age, one version's basis then edited.
-  edges <- seq(10, 110, by = 10)
-  comps <- do.call(rbind, lapply(2001:2003, function(y) data.frame(
-    fleet = "a", type = "length", year = y, bin_lower = edges[-11], bin_upper = edges[-1],
-    count = 1:10)))
-  data <- suppressMessages(opal_data(
-    fleets = data.frame(fleet = "a", type = "fishery", units = "t"),
-    catch = data.frame(fleet = "a", year = 2001:2003, value = 100, units = "t"),
-    compositions = comps))
-  skip_if_not(exists("biology", mode = "function"), "needs biology() (#246)")
-  bio <- biology(natural_mortality = 0.2, growth = c(Linf = 100, k = 0.2, t0 = 0),
-                 growth_cv = c(0.1, 0.1), maturity = c(age_50 = 4, age_95 = 6), fecundity = 1,
-                 length_weight = c(a = 1e-5, b = 3), steepness = 0.8, n_age = 10)
-  cfg <- suppressMessages(suppressWarnings(
-    opal_config(data, dt = 1, catch_method = "harvest_rate", biology = bio)))
-  expect_identical(.opal_setting(cfg, "length_bin_count"), .opal_setting(cfg, "n_age"))
-  cfg$versions$basis[cfg$versions$quantity == "maturity"] <- "length"
-  e <- expect_setup_error(cfg, "stage_vector_basis", "Biology vectors at length (maturity)")
-  expect_identical(e$phase, "engine")
-  expect_identical(nrow(e$problems), 1L)
-})
-
 test_that("setup_catch_shares: pulses of a fleet and step sum to 1", {
   cfg <- opaka()
   k <- which(cfg$timing$process == "catch")[1]

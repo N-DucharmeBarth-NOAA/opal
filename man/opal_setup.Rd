@@ -19,7 +19,9 @@ opal_setup(cfg)
 \value{
 An \code{opal_setup} object: a list with \code{config} (the configuration),
 \code{inputs} (the engine's \code{data}, \code{parameters}, \code{map}, \code{bounds}, \code{random}
-and \code{phases}; internal, may change between versions), \code{messages} (a data
+and \code{phases}; internal, may change between versions; \code{NULL} for a model
+that this version of the engine cannot build, such as one without length
+bins: a message says why, and \code{\link[=opal_obj]{opal_obj()}} stops), \code{messages} (a data
 frame of \code{phase}, \code{id}, \code{kind} and \code{text} for every message and warning
 setup issued; \code{id} is NA for warnings of the engine's data preparation) and \code{engine} (\code{"0.2.0"} in this version). Pass it to
 \code{\link[=opal_obj]{opal_obj()}}.

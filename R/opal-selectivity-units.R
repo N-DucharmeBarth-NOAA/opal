@@ -382,6 +382,7 @@
 # equally spaced under a form that needs it, the form's own `check`, a width the
 # grid cannot inform.
 .opal_setup_check_selectivity <- function(cfg, issue) {
+  cfg <- .opal_setup_in_use(cfg)
   p <- cfg$parameters
   v <- cfg$versions
   # Rows of partition groups other than "all" are offsets (stage 11a), not natural values.

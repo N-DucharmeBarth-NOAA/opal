@@ -151,10 +151,9 @@ test_that("opal_setup() reports a missing length grid", {
                                    c("length_bin_start", "length_bin_width", "length_bin_count"), ]
     cfg
   }
-  err <- setup_error(no_grid(at_age))
-  expect_s3_class(err, "opal_setup_setting")
-  expect_match(conditionMessage(err), "every model needs length bins", fixed = TRUE)
-  expect_match(conditionMessage(err), "opal_config(length_bins = ", fixed = TRUE)
+  # Nothing of this model is at length: it needs no grid (#298), but the 0.2.0
+  # engine does.
+  expect_s3_class(setup_quiet(no_grid(at_age)), "opal_setup")
   # The adapter's own error is classed too.
   expect_error(opal:::.opal_setup_inputs(no_grid(at_age)), class = "opal_data_length_grid")
   # With selectivity at length, its check reports the missing grid, once,
@@ -163,7 +162,7 @@ test_that("opal_setup() reports a missing length grid", {
   for (cfg in list(at_length, double)) {
     err <- setup_error(no_grid(cfg))
     expect_s3_class(err, "opal_setup_selectivity_no_grid")
-    expect_no_match(conditionMessage(err), "every model needs length bins", fixed = TRUE)
+    expect_false(inherits(err, "opal_setup_length_grid_missing"))
   }
 })
 

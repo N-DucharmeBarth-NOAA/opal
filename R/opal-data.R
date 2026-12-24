@@ -310,7 +310,11 @@ opal_data <- function(fleets = NULL, catch = NULL, indices = NULL,
   .opal_data_frame(lapply(columns, .opal_na, n = 0L), 0L)
 }
 
+# A data frame of `n` rows without data.frame()'s conversions.
 .opal_data_frame <- function(columns, n) {
+  if (any(lengths(columns) != n)) {
+    stop("internal: a table of ", n, " rows has columns of other lengths.", call. = FALSE)
+  }
   structure(columns, class = "data.frame", row.names = .set_row_names(n))
 }
 

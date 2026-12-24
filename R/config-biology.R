@@ -576,8 +576,8 @@ print.opal_biology <- function(x, ...) {
 # #299 replaces it by the `engine` functions of the form registry.
 .opal_growth_curve <- function(values, form, n_age, dt) {
   e <- function(parameter) .opal_parameter_to_engine(values[[parameter]], parameter, dt)
-  A1 <- e("growth_ref_age_1")
-  A2 <- e("growth_ref_age_2")
+  A1 <- .opal_whole_steps(e("growth_ref_age_1"))
+  A2 <- .opal_whole_steps(e("growth_ref_age_2"))
   offset <- if (is.null(values$growth_age_offset)) 0 else e("growth_age_offset")
   switch(form,
          von_bertalanffy = get_growth(n_age, A1, A2, values$growth_L1, values$growth_L2,

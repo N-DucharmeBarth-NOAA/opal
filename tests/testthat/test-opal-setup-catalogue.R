@@ -19,6 +19,8 @@ setup_catalogue_tested <- c(
   "setup_selectivity_value", "setup_selectivity_no_grid", "setup_selectivity_plateau",
   "setup_selectivity_implausible_width", "setup_selectivity_outside_grid",
   "setup_selectivity_grid",
+  # added by #298
+  "setup_length_grid_missing", "setup_new_engine_only", "setup_inputs_unavailable",
   # 9.5
   "stage_catch_method", "stage_catch_timing", "stage_catch_interval",
   "stage_observation_timing", "stage_composition_form", "stage_biology_timing",
@@ -26,7 +28,7 @@ setup_catalogue_tested <- c(
   "stage_deviations", "stage_random_effects", "stage_survival_error", "stage_initial_state",
   "stage_sex", "stage_area", "stage_morph", "stage_outputs", "stage_catch_likelihood",
   "stage_catchability_form", "stage_year_start", "stage_age_data", "stage_retention",
-  "stage_distribution", "stage_vector_basis")
+  "stage_distribution")
 
 # Tested in other files (the id and the file).
 setup_catalogue_elsewhere <- c(
@@ -36,11 +38,15 @@ setup_catalogue_elsewhere <- c(
   setup_legacy_random_bounds = "test-opal-legacy.R",
   setup_bins_rebinned = "test-io-yft-new-interface-part1.R",
   setup_dispersion_unused = "test-verb-gaps.R",
+  setup_parameter_unused = "test-engine-inputs.R",
   setup_composition_samples = "test-setup-start-messages.R",
   setup_dm_integerization = "test-setup-start-messages.R",
   setup_truncate_tails = "test-truncate-tails.R",
   config_selectivity_clamped = "test-opal-legacy.R",
-  setup_bias_adjustment_fixed = "test-silent-changes.R")
+  setup_bias_adjustment_fixed = "test-silent-changes.R",
+  setup_length_grid_missing = "test-engine-inputs.R",
+  setup_new_engine_only = "test-engine-inputs.R",
+  setup_inputs_unavailable = "test-engine-inputs.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
 # run the tests from the installed package), else the checkout the tests run

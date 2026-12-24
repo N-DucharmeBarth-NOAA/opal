@@ -1,0 +1,451 @@
+# The inputs of the new engine (#298) ------------------------------------------------
+#
+# dev/ENGINE-SPEC.md section 3. `.opal_engine_inputs()` turns a checked configuration
+# into tables that refer to each other by row number: the engine reads them and the
+# parameters, nothing else (R4). Names stay in the tables for messages and outputs.
+# Ages are in steps, rates per step, numbers in count_units, weights in mass_units.
+#
+# Plain R, one function per table, no RTMB call (R3). The numbers come from the
+# configuration's tables, never from the 0.2.0 adapter's data list or from
+# `cfg$legacy`. opal_setup() makes the inputs of every configuration, so that what is
+# wrong is reported there, but does not store them before #301.
+#
+# Tables sort by name in the C locale, so that the order of the rows of the
+# configuration's tables changes nothing (invariant 8).
+
+# One text per row from its key columns, to match the rows of two tables.
+.opal_key <- function(...) paste(..., sep = "\r")
+
+.opal_engine_inputs <- function(cfg) {
+  names <- .opal_engine_version_names(cfg)
+  versions <- .opal_engine_versions(cfg, names)
+  version_index <- .opal_engine_version_index(cfg, versions, names)
+  rows <- .opal_engine_parameter_rows(cfg, versions)
+  partitions <- .opal_engine_partitions(cfg)
+  inputs <- c(
+    list(steps = .opal_engine_steps(cfg)),
+    partitions,
+    list(length_bins = .opal_engine_length_bins(cfg), versions = versions,
+         version_index = version_index),
+    .opal_engine_parameters(cfg, versions, rows),
+    list(options = .opal_engine_options(cfg)))
+  biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
+  inputs[names(biology)] <- biology
+  inputs$initial_removals <- .opal_engine_initial_removals(inputs, rows)
+  constants <- .opal_engine_map_constants(inputs, cfg, rows = rows)
+  inputs[names(constants)] <- constants
+  inputs
+}
+
+.opal_engine_steps <- function(cfg) {
+  cfg$calendar[c("step", "year", "step_in_year", "t_start", "dt")]
+}
+
+# `partitions`, by name, and `partition_sets`: the partitions of each group, "all" first.
+.opal_engine_partitions <- function(cfg) {
+  p <- cfg$partitions[order(cfg$partitions$partition, method = "radix"), , drop = FALSE]
+  sets <- lapply(.opal_group_members(cfg), function(x) sort(match(x, p$partition)))
+  groups <- c(.opal_default_group,
+              sort(setdiff(names(sets), .opal_default_group), method = "radix"))
+  list(partitions = .opal_data_frame(list(
+         partition = seq_len(nrow(p)), name = p$partition, sex = p$sex, area = p$area,
+         morph = p$morph, natal_origin = p$natal_origin), nrow(p)),
+       partition_sets = sets[groups])
+}
+
+# The length bins, or NULL: a model with nothing at length needs none.
+.opal_engine_length_bins <- function(cfg) {
+  mid <- .opal_grid_mids(cfg)
+  if (is.null(mid)) return(NULL)
+  width <- .opal_setting(cfg, "length_bin_width")
+  lower <- .opal_setting(cfg, "length_bin_start") + (seq_along(mid) - 1) * width
+  .opal_data_frame(list(bin = seq_along(mid), lower = lower, upper = lower + width,
+                        mid = lower + width / 2), length(mid))
+}
+
+# The choices that are not values: each is a named form, never the preset (R4).
+.opal_engine_options <- function(cfg) {
+  setting <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
+  weight <- function(component) .opal_scalar_lambda(cfg$likelihood, component)
+  list(n_age = as.integer(setting("n_age")),
+       first_age = .opal_whole_steps(setting("min_age") / setting("dt")),
+       # opal 0.2.0 counts the ages of growth from 1, whatever `min_age` is (#360).
+       first_growth_age = 1,
+       growth_plus_group = setting("growth_plus_group", "none"),
+       initial_state = setting("initial_state", "equilibrium"),
+       initial_f_pulses = 1L,
+       catchability_unit = "centred",
+       prior_mapped_only = isTRUE(setting("prior_mapped_only")),
+       lambda_recruitment = weight("recruitment"),
+       lambda_initial_recruitment = weight("initial_recruitment"),
+       lambda_prior = weight("prior"),
+       lambda_penalty = weight("penalty"))
+}
+
+# Versions -----------------------------------------------------------------------------
+
+# The version name of every quantity, target and partition, from step `from_step` on:
+# `version_map` resolved as CONFIG-SPEC section 5.6 says. A quantity reserved for a
+# later stage is left out, and so is catchability of an index without observations.
+.opal_engine_version_names <- function(cfg) {
+  vm <- cfg$version_map
+  vm <- vm[vm$quantity %in% .opal_form_quantities(reserved = FALSE) &
+             (vm$quantity != "catchability" | vm$target %in% cfg$data$indices$index), ,
+           drop = FALSE]
+  vm <- vm[order(vm$quantity, vm$target, method = "radix"), , drop = FALSE]
+  id <- .opal_key(vm$quantity, vm$target)
+  # One version for every step and partition: its row says it all.
+  plain <- is.na(vm$step) & is.na(vm$month) & vm$group == .opal_default_group
+  one <- plain & !(id %in% id[!plain | duplicated(id)])
+  partitions <- sort(cfg$partitions$partition, method = "radix")
+  n <- length(partitions)
+  each <- function(x) rep(x, each = n)
+  pieces <- list(.opal_data_frame(list(
+    quantity = each(vm$quantity[one]), target = each(vm$target[one]),
+    partition = rep(seq_len(n), sum(one)), from_step = rep(1L, n * sum(one)),
+    version = each(vm$version[one])), n * sum(one)))
+  for (k in which(!one & !duplicated(id))) {
+    v <- .opal_version_lookup(cfg, vm$quantity[k], vm$target[k])
+    p <- match(v$partition, partitions)
+    new <- c(TRUE, v$version[-1L] != v$version[-nrow(v)] | p[-1L] != p[-nrow(v)])
+    pieces[[length(pieces) + 1L]] <- .opal_data_frame(list(
+      quantity = rep(vm$quantity[k], sum(new)), target = rep(vm$target[k], sum(new)),
+      partition = p[new], from_step = v$step[new], version = v$version[new]), sum(new))
+  }
+  out <- do.call(rbind, pieces)
+  out <- out[order(out$quantity, out$target, out$partition, out$from_step, method = "radix"), ,
+             drop = FALSE]
+  row.names(out) <- NULL
+  out
+}
+
+# The versions in use. A version that no target uses at any step has no row, and its
+# parameters are not in the model.
+.opal_engine_versions <- function(cfg, names = .opal_engine_version_names(cfg)) {
+  used <- unique(names[c("quantity", "version")])
+  used <- used[order(used$quantity, used$version, method = "radix"), , drop = FALSE]
+  v <- cfg$versions
+  row <- match(.opal_key(used$quantity, used$version), .opal_key(v$quantity, v$version))
+  .opal_data_frame(list(version = seq_len(nrow(used)), quantity = used$quantity,
+                        name = used$version, form = v$form[row], basis = v$basis[row]),
+                   nrow(used))
+}
+
+.opal_engine_version_index <- function(cfg, versions,
+                                       names = .opal_engine_version_names(cfg)) {
+  out <- names
+  out$version <- match(.opal_key(out$quantity, out$version),
+                       .opal_key(versions$quantity, versions$name))
+  out
+}
+
+# The version of `quantity` for each target, step and partition (vectors, recycled to
+# the longest); NA when the model has no version of the quantity.
+.opal_engine_version_at <- function(version_index, quantity, target, step, partition = 1L) {
+  if (!length(target) || !length(step)) return(integer())
+  n <- max(length(target), length(step), length(partition))
+  rows <- version_index[version_index$quantity == quantity, , drop = FALSE]
+  wanted <- .opal_key(rep_len(target, n), rep_len(partition, n))
+  step <- rep_len(step, n)
+  given <- .opal_key(rows$target, rows$partition)
+  out <- rep(NA_integer_, n)
+  # `from_step` increases within a target and partition: the last one reached holds.
+  for (k in seq_len(nrow(rows))) {
+    out[wanted == given[k] & step >= rows$from_step[k]] <- rows$version[k]
+  }
+  out
+}
+
+# The selectivity version of each fleet and step: at length, or at age when the one at
+# length is "none" (one component per fleet in stage 1b).
+.opal_engine_selectivity_at <- function(inputs, fleet, step) {
+  at_length <- .opal_engine_version_at(inputs$version_index, "selectivity_length", fleet, step)
+  at_age <- .opal_engine_version_at(inputs$version_index, "selectivity_age", fleet, step)
+  none <- is.na(at_length) | inputs$versions$form[at_length] %in% "none"
+  at_length[none] <- at_age[none]
+  at_length
+}
+
+# Biology ------------------------------------------------------------------------------
+
+# The quantities whose versions a biology row names.
+.opal_engine_biology_quantities <- c(
+  "growth", "growth_variability", "natural_mortality", "maturity", "fecundity", "sex_ratio",
+  "spawning_potential", "weight", "length_weight")
+
+# One row per distinct biology: here always that of the start of the step (fraction 0),
+# so one per combination of versions and set of partitions that has it. Returns `biology`
+# and `partition_sets`, with the sets of partitions that share a biology but are no group
+# of the configuration after its groups.
+.opal_engine_biology <- function(cfg, versions, version_index,
+                                 partition_sets = .opal_engine_partitions(cfg)$partition_sets) {
+  quantities <- .opal_engine_biology_quantities
+  n_partition <- nrow(cfg$partitions)
+  steps <- sort(unique(version_index$from_step[version_index$quantity %in% quantities]))
+  at <- expand.grid(partition = seq_len(n_partition), step = steps)
+  used <- lapply(stats::setNames(quantities, quantities), function(q) {
+    .opal_engine_version_at(version_index, q, NA_character_, at$step, at$partition)
+  })
+  id <- do.call(paste, used)
+  # The partitions that share a biology at a step, as one set of `partition_sets`.
+  members <- lapply(seq_along(id), function(k) {
+    at$partition[at$step == at$step[k] & id == id[k]]
+  })
+  first <- !duplicated(.opal_key(id, vapply(members, paste, "", collapse = " ")))
+  members <- members[first]
+  new <- unique(members[!(members %in% partition_sets)])
+  # A name that a group has already gets a number.
+  names <- make.unique(c(names(partition_sets), vapply(new, function(x) {
+    paste("partitions", paste(x, collapse = " "))
+  }, "")))
+  partition_sets <- stats::setNames(c(partition_sets, new), names)
+  n <- sum(first)
+  list(partition_sets = partition_sets,
+       biology = .opal_data_frame(c(
+         list(biology = seq_len(n), fraction = rep(0, n),
+              partition_set = match(members, partition_sets)),
+         lapply(used, `[`, first)), n))
+}
+
+# Parameters ---------------------------------------------------------------------------
+
+# Rows of `parameters` that a table of the engine holds, not the parameter list.
+.opal_engine_in_tables <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
+
+# The `parameters` rows of the model, in the order of the engine's vectors: `name`, the
+# vector; `position` in it; `row` in cfg$parameters; `version_row` in `versions`, or NA;
+# `estimate` with the dispersions of unused data held fixed. Rows of versions and
+# indices that the model does not use are left out. Values stay in table units.
+.opal_engine_parameter_rows <- function(cfg, versions) {
+  pt <- cfg$parameters
+  pt$estimate <- .opal_setup_effective_estimate(cfg, pt)
+  pt$row <- seq_len(nrow(pt))
+  pt$version_row <- match(.opal_key(pt$quantity, pt$version),
+                          .opal_key(versions$quantity, versions$name))
+  # A dispersion of data that the configuration does not have stays, fixed or not:
+  # 0.2.0 has it too.
+  versioned <- pt$quantity %in% .opal_form_quantities()
+  pt <- pt[(!versioned | !is.na(pt$version_row)) &
+             (pt$quantity != "index_observation" | pt$target %in% cfg$data$indices$index), ,
+           drop = FALSE]
+  # 0.2.0's name, else (a parameter that only a form declares) opal's.
+  spec <- match(pt$parameter, .opal_parameter_spec$parameter)
+  name <- .opal_parameter_spec$engine[spec]
+  name[is.na(name)] <- pt$parameter[is.na(name)]
+  pt$name <- name
+  pt <- pt[order(spec, pt$parameter, pt$version_row, pt$target, pt$group, pt$index,
+                 method = "radix"), , drop = FALSE]
+  pt$position <- stats::ave(seq_len(nrow(pt)), pt$name, FUN = seq_along)
+  row.names(pt) <- NULL
+  pt
+}
+
+# init, lower and upper of the rows on the estimation scale (R19).
+.opal_engine_values <- function(cfg, rows) {
+  dt <- .opal_setting(cfg, "dt")
+  out <- list(init = rows$init, lower = rows$lower, upper = rows$upper)
+  k <- which(rows$parameter == "selectivity")
+  if (length(k)) {
+    at <- .opal_sel_rows_to_engine(rows[k, , drop = FALSE],
+                                   .opal_sel_context(cfg, rows[k, , drop = FALSE]))
+    for (column in names(out)) out[[column]][k] <- at[[column]]
+  }
+  for (parameter in setdiff(rows$parameter, "selectivity")) {
+    k <- which(rows$parameter == parameter)
+    for (column in names(out)) {
+      out[[column]][k] <- .opal_parameter_to_engine(out[[column]][k], parameter, dt)
+    }
+  }
+  k <- rows$parameter %in% c("growth_ref_age_1", "growth_ref_age_2")
+  out$init[k] <- .opal_whole_steps(out$init[k])
+  out
+}
+
+# The parameter vectors with their map, bounds, random effects and phases; the fixed
+# inputs that 0.2.0 holds as data (`constants`); and where the values of each version
+# are (`version_values`). `bounds` has every element, also random effects, which the
+# optimiser's bounds leave out.
+.opal_engine_parameters <- function(cfg, versions,
+                                    rows = .opal_engine_parameter_rows(cfg, versions)) {
+  rows <- rows[!(rows$parameter %in% .opal_engine_in_tables), , drop = FALSE]
+  values <- .opal_engine_values(cfg, rows)
+  source <- .opal_parameter_spec$source[match(rows$parameter, .opal_parameter_spec$parameter)]
+  constant <- source %in% "data"
+  names_of <- function(k) unique(rows$name[k])
+  at <- split(seq_len(nrow(rows)), factor(rows$name, unique(rows$name)))
+  parameters <- lapply(at[names_of(!constant)], function(k) values$init[k])
+  constants <- lapply(at[names_of(constant)], function(k) values$init[k])
+
+  map <- list()
+  random <- character()
+  for (name in names(parameters)) {
+    r <- rows[at[[name]], c("parameter", "estimate", "share", "random", "row")]
+    map[[name]] <- .opal_parameter_map(r$estimate, r$share, r$row)
+    if (.opal_parameter_random(r$estimate, r$random, r$parameter[1])) random <- c(random, name)
+  }
+
+  k <- which(!constant)
+  bounds <- .opal_data_frame(list(parameter = rows$name[k], position = rows$position[k],
+                                  lower = values$lower[k], upper = values$upper[k]), length(k))
+  k <- which(!is.na(rows$version_row))
+  k <- k[order(rows$version_row[k])]
+  version_values <- .opal_data_frame(list(
+    version = rows$version_row[k], index = as.integer(rows$index[k]), parameter = rows$name[k],
+    position = rows$position[k]), length(k))
+  list(version_values = version_values, parameters = parameters, constants = constants,
+       map = map, bounds = bounds, random = random,
+       phases = .opal_engine_phases(cfg, rows[!constant, , drop = FALSE], map))
+}
+
+# The phases, in the two forms opal_fit() takes: the `phases` table as a list per phase
+# of what is free (NA where the map fixes it); else the phase of each element, for the
+# parameters with a phase after the first. NULL when no estimated element has one.
+.opal_engine_phases <- function(cfg, rows, map) {
+  at <- split(seq_len(nrow(rows)), factor(rows$name, unique(rows$name)))
+  ph <- cfg$phases
+  if (nrow(ph)) {
+    key <- function(x) {
+      .opal_key(x$quantity, x$parameter, x$version, x$target, x$group, x$index)
+    }
+    row_key <- key(rows)
+    return(lapply(sort(unique(ph$phase)), function(phase) {
+      p <- ph[ph$phase == phase, , drop = FALSE]
+      free <- p$free[match(row_key, key(p))]
+      out <- lapply(at[unique(rows$name[rows$parameter %in% p$parameter])], function(k) {
+        is.na(free[k]) | free[k]
+      })
+      for (name in intersect(names(out), names(map))) out[[name]][is.na(map[[name]])] <- NA
+      out
+    }))
+  }
+  phase <- rows$phase
+  phase[is.na(phase)] <- 1L
+  phase[!rows$estimate] <- NA_integer_
+  late <- unique(rows$name[phase %in% setdiff(phase, c(NA, 1L))])
+  if (!length(late)) return(NULL)
+  lapply(at[late], function(k) phase[k])
+}
+
+# What depends on the map, the random set or the estimation mode (R9): made again by
+# this function when one of them changes. `random` and `mode` are not used yet: #361
+# gives the bias adjustments the rules of R35, which need both. Until then they are the
+# rows of the `parameters` table in every mode.
+.opal_engine_map_constants <- function(inputs, cfg, map = inputs$map, random = inputs$random,
+                                       mode = "fit",
+                                       rows = .opal_engine_parameter_rows(cfg, inputs$versions)) {
+  list(priors = .opal_engine_priors(cfg, rows, map),
+       initial_ages = .opal_engine_initial_ages(rows))
+}
+
+# One row per element with a prior, on the estimation scale. `use` is FALSE for an
+# element that the map fixes when only the priors of estimated ones count.
+.opal_engine_priors <- function(cfg, rows, map) {
+  dt <- .opal_setting(cfg, "dt")
+  source <- .opal_parameter_spec$source[match(rows$parameter, .opal_parameter_spec$parameter)]
+  rows <- rows[rows$prior != "none" & !(source %in% "data"), , drop = FALSE]
+  type <- rows$prior
+  par1 <- par2 <- rep(NA_real_, nrow(rows))
+  k <- which(rows$parameter == "selectivity")
+  if (length(k)) {
+    r <- rows[k, , drop = FALSE]
+    at <- .opal_sel_priors_to_engine(r, .opal_sel_context(cfg, r))
+    type[k] <- "normal"
+    par1[k] <- at$par1
+    par2[k] <- at$par2
+  }
+  id <- .opal_key(rows$parameter, rows$prior)
+  for (i in setdiff(which(!duplicated(id)), k)) {
+    j <- which(id == id[i])
+    at <- .opal_prior_to_engine(rows$prior[i], rows$prior_par1[j], rows$prior_par2[j],
+                                rows$parameter[i], dt)
+    type[j] <- at$type
+    par1[j] <- at$par1
+    par2[j] <- at$par2
+  }
+  fixed <- vapply(seq_len(nrow(rows)), function(i) {
+    m <- map[[rows$name[i]]]
+    !is.null(m) && is.na(m[rows$position[i]])
+  }, logical(1))
+  mapped_only <- isTRUE(.opal_setting(cfg, "prior_mapped_only"))
+  .opal_data_frame(list(parameter = rows$name, position = rows$position, distribution = type,
+                        par1 = par1, par2 = par2, lambda = rows$prior_lambda,
+                        use = !(mapped_only & fixed)), nrow(rows))
+}
+
+# Initial state ------------------------------------------------------------------------
+
+# The fleets with an initial F: where it is in `log_init_F_f`, and the selectivity of
+# step 1 that it acts with (R23). A fleet without an `initial_f` row removes nothing.
+.opal_engine_initial_removals <- function(inputs, rows) {
+  rows <- rows[rows$parameter == "initial_f", , drop = FALSE]
+  .opal_data_frame(list(
+    fleet = rows$target, initial_f = rows$position,
+    selectivity = .opal_engine_selectivity_at(inputs, rows$target, rep(1L, nrow(rows)))),
+    nrow(rows))
+}
+
+# The initial deviation of each age class and its bias adjustment: 0 without a row, as
+# in 0.2.0 (#358). No rows without initial deviations.
+.opal_engine_initial_ages <- function(rows) {
+  deviation <- rows[rows$parameter == "initial_deviation", , drop = FALSE]
+  bias <- rows[rows$parameter == "initial_bias_adjustment", , drop = FALSE]
+  b <- bias$init[match(deviation$index, bias$index)]
+  b[is.na(b)] <- 0
+  .opal_data_frame(list(age_class = as.integer(deviation$index),
+                        deviation = deviation$position,
+                        bias_adjustment = b), nrow(deviation))
+}
+
+# Growth at the start values -----------------------------------------------------------
+
+# The age, in steps, of the K multiplier with this `index`: it counts from the model's
+# first age (CONFIG-SPEC section 8.2), while the ages of growth start at 1. The
+# adapter uses it too.
+.opal_k_multiplier_ages <- function(index, first_age) {
+  .opal_whole_steps(index + first_age - 1)
+}
+
+# Mean length and SD at age of one row of `biology`, for opal_setup()'s checks, by the
+# functions the engine uses. Replaced by #299, whose curves the checks then read.
+.opal_engine_growth_at_start <- function(inputs, row = 1L) {
+  b <- inputs$biology[row, ]
+  values <- function(version) {
+    r <- inputs$version_values[inputs$version_values$version == version, , drop = FALSE]
+    all <- c(inputs$parameters, inputs$constants)
+    list(index = split(r$index, r$parameter),
+         value = lapply(split(r, r$parameter), function(x) all[[x$parameter[1]]][x$position]))
+  }
+  growth <- values(b$growth)
+  g <- growth$value
+  n_age <- inputs$options$n_age
+  first <- inputs$options$first_growth_age
+  form <- inputs$versions$form[b$growth]
+  if (identical(form, "cessation")) {
+    mean <- get_growth(n_age, g$A1, g$A2, growth_model = "cessation", min_age = first,
+                       L0 = exp(g$log_L0), log_rmax = g$log_rmax, log_k_gc = g$log_k_gc,
+                       t50 = g$t50_gc, age_offset = g$growth_age_offset %||% 0)
+    ages <- first + seq_len(n_age) - 1
+    L1 <- mean[match(g$A1, ages)]
+    L2 <- mean[match(g$A2, ages)]
+  } else {
+    L1 <- exp(g$log_L1)
+    L2 <- exp(g$log_L2)
+    mean <- get_growth(
+      n_age, g$A1, g$A2, L1, L2, g$log_k, min_age = first, log_k_mult = g$log_k_mult,
+      k_mult_ages = if (length(g$log_k_mult)) {
+        .opal_k_multiplier_ages(growth$index$log_k_mult, inputs$options$first_age)
+      },
+      plus_group_adjust = inputs$options$growth_plus_group == "ss3_approximation",
+      growth_model = if (identical(form, "richards")) "richards" else "vonB",
+      b = g$richards_b)
+  }
+  v <- values(b$growth_variability)$value
+  sd <- if (identical(inputs$versions$form[b$growth_variability], "sd")) {
+    # get_sd_at_age() counts age classes from 1.
+    get_sd_at_age(mean, L1, L2, sd_model = "sd", log_SD1 = v$log_SD1, log_SD2 = v$log_SD2,
+                  A1 = g$A1 - first + 1, A2 = g$A2 - first + 1)
+  } else {
+    get_sd_at_age(mean, L1, L2, v$log_CV1, v$log_CV2)
+  }
+  list(mean = mean, sd = sd)
+}
