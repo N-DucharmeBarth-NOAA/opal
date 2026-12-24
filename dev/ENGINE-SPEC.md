@@ -401,8 +401,9 @@ quantity has one set of arguments, listed at the top of `R/opal-forms.R` (#384):
 `f(x, par)` with `par` the vector of its slots, and `options` only for a form that
 has option rows. A new form of growth, natural mortality or recruitment is an
 entry and a function. The engine stops, naming quantity, version and form, when a
-function does not return one value for each `x`, or, for growth and stock-recruit,
-the names that the engine uses. A stock-recruit form must return `R0`, `recruits`
+function does not return a vector with one value for each `x` (a matrix is refused),
+or, for growth and stock-recruit, the names that the engine uses with their types.
+A selectivity form without parameters gets an empty `par`. A stock-recruit form must return `R0`, `recruits`
 and `equilibrium`. `B0`, `alpha` and `beta` are only reported: when the form does
 not return them, the output does not have them.
 

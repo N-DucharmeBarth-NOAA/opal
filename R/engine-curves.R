@@ -120,25 +120,39 @@
 
 # An error when the function of a form does not return what R/opal-forms.R lists: R would
 # recycle a curve of another length. `n` values are wanted, or a list with the `names`, which
-# are those the engine uses. Names and lengths only: the values may be on the tape.
+# are those the engine uses. Names, types and lengths only: the values may be on the tape.
 .opal_check_form_value <- function(value, v, n = NULL) {
+  vector_of <- function(x, n) {
+    !is.list(x) && !is.function(x) && is.null(dim(x)) && length(x) == n
+  }
+  two_values <- function(x) {
+    is.list(x) && length(x) == 2L && vector_of(x[[1L]], 1L) && vector_of(x[[2L]], 1L)
+  }
   names <- switch(v$quantity,
     growth = c("length", "reference_age", "reference_length"),
     stock_recruit = c("R0", "recruits", "equilibrium"))
-  wrong <- if (!is.null(names)) {
-    missing <- setdiff(names, if (is.list(value)) names(value))
-    if (length(missing)) {
-      paste0("a list with ", .opal_enumerate(names, 6L), "; missing: ",
-             .opal_enumerate(missing, 6L))
-    } else if (v$quantity == "growth" && length(value$length) != n) {
-      sprintf("a mean length for each of the %d ages, not %d", n, length(value$length))
-    } else if (v$quantity == "growth" && (length(value$reference_age) != 2L ||
-                                            length(value$reference_length) != 2L)) {
-      "two reference ages and two reference lengths"
+  missing <- setdiff(names, if (is.list(value)) names(value))
+  what <- function(x) {
+    if (is.list(x)) "a list" else if (is.function(x)) "a function" else if (is.null(dim(x)))
+      length(x) else paste("a matrix of", paste(dim(x), collapse = " by "))
+  }
+  wrong <- if (length(missing)) {
+    paste0("a list with ", .opal_enumerate(names, 6L), "; missing: ",
+           .opal_enumerate(missing, 6L))
+  } else if (v$quantity == "growth") {
+    if (!vector_of(value$length, n)) {
+      sprintf("a mean length for each of the %d ages, not %s", n, what(value$length))
+    } else if (!two_values(value$reference_age) || !two_values(value$reference_length)) {
+      "two reference ages and two reference lengths, each a list of two single values"
     }
-  } else if (is.list(value) || length(value) != n) {
-    sprintf("a vector with one value for each of its %d points, not %s", n,
-            if (is.list(value)) "a list" else length(value))
+  } else if (v$quantity == "stock_recruit") {
+    if (!vector_of(value$R0, 1L)) {
+      "one value of R0"
+    } else if (!is.function(value$recruits) || !is.function(value$equilibrium)) {
+      "`recruits` and `equilibrium` as functions"
+    }
+  } else if (!vector_of(value, n)) {
+    sprintf("a vector with one value for each of its %d points, not %s", n, what(value))
   }
   if (length(wrong)) {
     stop(sprintf("The function of the form \"%s\" of %s (version '%s') has to return %s.",
@@ -213,9 +227,10 @@
   o <- inputs$options
   values <- .opal_engine_version_values(version, parameters, inputs)
   f <- .opal_form_function(v$quantity, v$form, "engine")
+  # Empty for a form without parameters.
+  par <- if (length(values$par)) values$par[[1]] else numeric()
   curve <- function(x) {
-    y <- if (length(values$options)) f(x, values$par[[1]], values$options) else
-      f(x, values$par[[1]])
+    y <- if (length(values$options)) f(x, par, values$options) else f(x, par)
     .opal_check_form_value(y, v, length(x))
   }
   if (v$quantity == "selectivity_age") return(curve(o$first_age + seq_len(o$n_age) - 1))

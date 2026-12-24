@@ -68,7 +68,9 @@
 #   `reference_age` and `reference_length` are lists of two.
 #   Of stock_recruit the engine uses R0, recruits and equilibrium. B0, alpha and beta are only
 #   reported: a form without them may leave them out, and the engine's output then has none.
-#   The engine checks lengths and names (.opal_check_form_value()).
+#   The engine checks names, types and lengths (.opal_check_form_value()). A curve is a vector:
+#   a matrix is refused, also with one column. `par` of a selectivity form without parameters
+#   is empty (numeric()).
 # * `width_checks`: slot -> finding, in message order. "never95": the location
 #   plus this width lies above the grid (the form has exactly one "loc" slot);
 #   "flat", "rising": the width exceeds the grid's span, so the curve is nearly
