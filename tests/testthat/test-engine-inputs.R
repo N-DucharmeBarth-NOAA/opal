@@ -143,7 +143,7 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
     expect_equal(k$index[order(k$position)] + e$options$first_age - 1, data$k_mult_ages)
   }
   # What the message on bias adjustments reads.
-  new <- .opal_bias_engine_inputs(cfg, e)
+  new <- .opal_bias_engine_inputs(e)
   for (block in .opal_bias_blocks) {
     expect_identical(.opal_bias_estimated(new, block$parameter),
                      .opal_bias_estimated(inputs, block$parameter))

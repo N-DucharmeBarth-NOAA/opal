@@ -7,7 +7,7 @@
 
 # The key of an observation or a catch row in `timing`.
 .opal_engine_time_key <- function(target, x) {
-  paste(target, x$year, x$month, x$season, sep = "\r")
+  .opal_key(target, x$year, x$month, x$season)
 }
 
 # The edges of bins from their lower and upper edges.
@@ -247,19 +247,22 @@
   dirichlet <- lik$distribution == "dirichlet"
   # Constants of the multinomial that depend on the data only (R30).
   log_norm <- lgamma(n + 1) - vapply(obs, function(y) sum(lgamma(y + 1)), numeric(1))
-  theta <- rows[rows$parameter %in% c("length_comp_theta", "weight_comp_theta"), , drop = FALSE]
-  dispersion <- theta$position[match(paste0(s$type, "_comp_theta ", s$fleet),
-                                     paste(theta$parameter, theta$target))]
+  log_norm[dirichlet] <- NA
+  parameter <- c(length = "length_comp_theta", weight = "weight_comp_theta")
+  theta <- rows[rows$parameter %in% parameter, , drop = FALSE]
+  dispersion <- theta$position[match(.opal_key(parameter[s$type], s$fleet),
+                                     .opal_key(theta$parameter, theta$target))]
+  dispersion[lik$distribution == "multinomial"] <- NA
   list(records = .opal_data_frame(list(
          record = seq_along(i), component = s$component, n = n,
          scheme = vapply(records, `[[`, 1L, "scheme"),
          obs_start = end - lengths(obs) + 1L, obs_end = end,
          # The cells with fish are enough (R31), but not for the Dirichlet.
          cells = Map(function(y, all) if (all) seq_along(y) else which(y > 0), obs, dirichlet),
-         log_norm = ifelse(dirichlet, NA_real_, log_norm), distribution = lik$distribution,
+         log_norm = log_norm, distribution = lik$distribution,
          constant = lik$add_to_comp,
          constant_form = rep(if (legacy) "numbers" else "proportions", length(i)),
-         dispersion = ifelse(lik$distribution == "multinomial", NA_integer_, dispersion),
+         dispersion = dispersion,
          biology = .opal_engine_biology_at(inputs, s$step), lambda = lik$lambda,
          fleet = s$fleet, type = s$type, year = s$year, month = s$month, season = s$season,
          sex = s$sex, form = lik$form, step = s$step, fraction = s$fraction), length(i)),
@@ -273,12 +276,13 @@
 .opal_engine_accumulators <- function(cfg, records, catch, fished) {
   form <- if (identical(.opal_setting(cfg, "preset"), "legacy")) {
     # As 0.2.0: from the catch for every fleet that has some in any step.
-    ifelse(records$fleet %in% fished, "catch_weighted", "snapshot")
+    c("snapshot", "catch_weighted")[1L + (records$fleet %in% fished)]
   } else {
     .opal_engine_composition_form(records, catch)
   }
-  time <- ifelse(form == "snapshot", records$fraction, NA_real_)
-  key <- paste(records$step, records$fleet, time, sep = "\r")
+  time <- records$fraction
+  time[form != "snapshot"] <- NA
+  key <- .opal_key(records$step, records$fleet, time)
   k <- which(!duplicated(key))
   k <- k[order(records$step[k], records$fleet[k], time[k], method = "radix")]
   list(accumulators = .opal_data_frame(list(
@@ -291,12 +295,12 @@
 # fleet takes its catch of the step in several pulses or over an interval. Without catch in
 # the step it is a snapshot, whatever the row asks for.
 .opal_engine_composition_form <- function(records, catch) {
-  at <- paste(catch$fleet, catch$step, sep = "\r")
-  key <- paste(records$fleet, records$step, sep = "\r")
+  at <- .opal_key(catch$fleet, catch$step)
+  key <- .opal_key(records$fleet, records$step)
   spread <- key %in% at[duplicated(at) | !is.na(catch$fraction_end)]
   asked <- records$form %in% "catch_weighted"
   refused <- asked & !(key %in% at)
-  group <- paste(records$type, records$fleet, sep = "\r")
+  group <- .opal_key(records$type, records$fleet)
   for (g in unique(group[refused])) {
     k <- which(refused & group == g)
     one <- length(k) == 1L
@@ -308,7 +312,7 @@
       if (one) "asks" else "ask", min(records$step[k]), if (one) "it is" else "they are"))
   }
   auto <- !asked & !(records$form %in% "snapshot")
-  ifelse((asked & !refused) | (auto & spread), "catch_weighted", "snapshot")
+  c("snapshot", "catch_weighted")[1L + ((asked & !refused) | (auto & spread))]
 }
 
 # The columns of a table of records without the ones that are only used on the way.
@@ -424,8 +428,8 @@
     event = .opal_engine_event_at(inputs$events, "removal", catch$step, catch$fraction),
     fleet = catch$fleet, catch = catch$catch, in_weight = catch$in_weight,
     selectivity = .opal_engine_selectivity_at(inputs, catch$fleet, catch$step),
-    accumulator = weighted$accumulator[match(paste(catch$fleet, catch$step, sep = "\r"),
-                                             paste(weighted$fleet, weighted$step, sep = "\r"))]),
+    accumulator = weighted$accumulator[match(.opal_key(catch$fleet, catch$step),
+                                             .opal_key(weighted$fleet, weighted$step))]),
     nrow(catch))
 }
 

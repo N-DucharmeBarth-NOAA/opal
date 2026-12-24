@@ -256,6 +256,21 @@ test_that("data left out of the likelihood have no records", {
   expect_true(all(is.na(e$removals$accumulator)))
 })
 
+test_that("a table without rows has the columns and types of one with rows", {
+  types <- function(x) vapply(x, typeof, "")
+  tables <- c("events", "removals", "accumulators", "index_records", "composition_records",
+              "settlement")
+  full <- .opal_engine_inputs(engine_config())
+  cfg <- engine_config()
+  cfg$likelihood$use <- FALSE
+  cfg$data$catch$value <- 0
+  empty <- .opal_engine_inputs(cfg)
+  for (name in tables) expect_identical(types(empty[[name]]), types(full[[name]]), label = name)
+  rows <- vapply(empty[tables], nrow, 1L)
+  expect_identical(names(rows)[rows == 0L], tables[2:5])
+  expect_identical(empty$schemes, list())
+})
+
 test_that("catch: units, first_catch_step and rows without catch", {
   data <- engine_quiet(opal_data(
     fleets = data.frame(fleet = c("tonnes", "fish", "pounds"), type = "fishery",
@@ -499,6 +514,34 @@ test_that("a catch-weighted sample without catch in its step is a snapshot, with
   expect_true("setup_composition_snapshot" %in% setup_quiet(waits)$messages$id)
   waits$likelihood$form[k] <- "auto"
   expect_no_message(.opal_engine_inputs(waits), class = "opal_setup_composition_snapshot")
+})
+
+# Several rows of a series in one step (review of part 2): the order is that of their
+# midpoints, not of month or season numbers.
+engine_series <- function(rows, ...) {
+  catch <- data.frame(fleet = "longline", year = 2001:2003, value = 10, units = "t")
+  indices <- data.frame(index = "cpue", fleet = "longline", rows, value = 1, sd_log = 0.2,
+                        units = "t")
+  quarters <- data.frame(season = rep(1:4, each = 3), month = 1:12)
+  engine_config(data = engine_quiet(opal_data(catch = catch, indices = indices, seasons = quarters)),
+                ...)
+}
+
+test_that("3.4: creep_step follows time within a step", {
+  # Model years from July: November 2001 comes before February 2002, both in model year 2002.
+  rows <- data.frame(year = c(2001, 2002, 2002, 2003), month = c(11, 2, 11, 2))
+  cfg <- engine_series(rows, year_start_month = 7)
+  r <- .opal_engine_inputs(cfg)$index_records
+  expect_equal(r$creep_step[order(r$row)], 0:3)
+  # Model years from January: the first quarter (midpoint mid-February) comes before November.
+  rows <- data.frame(year = c(2001, 2001, 2002, 2002), month = c(11, NA, 11, NA),
+                     season = c(NA, 1, NA, 1))
+  cfg <- engine_series(rows)
+  r <- .opal_engine_inputs(cfg)$index_records
+  expect_equal(r$creep_step[order(r$row)], c(1, 0, 3, 2))
+  # The 0.2.0 inputs count creep in the order November, first quarter (not changed before #301).
+  data <- setup_quiet(cfg)$inputs$data
+  expect_equal(data$cpue_data$month, c(11, NA, 11, NA))
 })
 
 # Compositions -------------------------------------------------------------------------
