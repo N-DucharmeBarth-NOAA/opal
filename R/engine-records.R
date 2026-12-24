@@ -259,7 +259,9 @@
     units <- d$bin_units[b[1]] %||% NA
     if (!is.na(units)) edges <- .opal_unit_convert(edges, units, grid$units)
     tails <- if (legacy && r$tails == "truncate") "truncate_predicted" else r$tails
-    key <- paste(c(s$type[i], tails, r$min_size, r$max_size, signif(edges, 10)), collapse = " ")
+    # In full precision: edges further apart than the tolerance are different bins.
+    key <- paste(c(s$type[i], tails, sprintf("%.17g", c(r$min_size, r$max_size, edges))),
+                 collapse = " ")
     if (!(key %in% names(known))) {
       x <- .opal_engine_scheme(s$type[i], edges, grid, r$min_size, r$max_size, tails, legacy)
       if (!is.null(x)) {
