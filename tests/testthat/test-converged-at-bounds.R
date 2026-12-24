@@ -34,8 +34,10 @@ test_that("an interior optimum is checked as before (#288)", {
 
 test_that("a fit converged at a bound passes with a warning naming the parameter (#288)", {
   fits <- quickstart_fits()
-  expect_warning(checked <- opal_check(fits$at_bound),
-                 class = "opal_converged_at_bounds")
+  warned <- expect_warning(checked <- opal_check(fits$at_bound),
+                           class = "opal_converged_at_bounds")
+  expect_s3_class(warned, "opal_condition")
+  expect_null(conditionCall(warned))
   expect_warning(opal_check(fits$at_bound),
                  paste0("converged at bounds: log_B0 at its upper bound .*\n",
                         "As in SS3, fix the parameter or change its bounds"))
@@ -157,8 +159,10 @@ test_that("opal_mcmc() warns about posteriors of parameters at bounds (#288)", {
   skip_if_not_installed("posterior")
   fits <- quickstart_fits()
   checked <- suppressWarnings(opal_check(fits$at_bound))
-  expect_warning(opal_mcmc(checked, sampler = mock_opal_sampler, check = FALSE),
-                 class = "opal_posterior_at_bounds")
+  warned <- expect_warning(opal_mcmc(checked, sampler = mock_opal_sampler, check = FALSE),
+                           class = "opal_posterior_at_bounds")
+  expect_s3_class(warned, "opal_condition")
+  expect_null(conditionCall(warned))
   # Not for an interior fit.
   interior <- opal_check(fits$interior)
   expect_no_warning(opal_mcmc(interior, sampler = mock_opal_sampler, check = FALSE),

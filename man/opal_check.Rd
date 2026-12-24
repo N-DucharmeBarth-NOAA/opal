@@ -86,7 +86,8 @@ the check; \code{status} is also \code{"check failed"} when the check itself
 errors). When parameters are held, the check warns (class
 \code{opal_converged_at_bounds}) that Hessian-based uncertainty and
 estimability for them are unreliable, and \code{\link[=opal_mcmc]{opal_mcmc()}} warns that their
-posteriors are truncated by the bounds. As SS3 users do, fix such a
+posteriors are truncated by the bounds (class
+\code{opal_posterior_at_bounds}). As SS3 users do, fix such a
 parameter or change its bounds: widen them (\code{opal_update(x, bounds = ...)},
 or \code{lower}/\code{upper} in \code{\link[=parameter_values]{parameter_values()}}) or fix it (map it to \code{NA}, or
 \code{parameter_values(..., estimate = FALSE)}).

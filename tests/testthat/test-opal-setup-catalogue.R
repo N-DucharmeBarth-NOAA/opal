@@ -153,7 +153,8 @@ test_that("every setup_ and stage_ id the package raises is in the catalogue", {
   expect_identical(raised[!in_spec], character())
 })
 
-# The ids given to .opal_abort(), .opal_warn() and .opal_inform() in R/, and the
+# The ids given to .opal_abort(), .opal_warn(), .opal_inform() and
+# .opal_condition() in R/, and the
 # opal_ classes given to warningCondition(), errorCondition() and
 # messageCondition(), read from the parsed code (so comments and strings
 # elsewhere do not count). Ids built in a variable (the stage_ ids) are covered
@@ -172,7 +173,8 @@ raised_ids <- function(r_dir) {
       ids <<- c(ids, sub("^opal_", "", grep("^opal_[a-z0-9_]+$", classes, value = TRUE)))
     }
     if (is.call(x) && is.name(x[[1L]]) &&
-        as.character(x[[1L]]) %in% c(".opal_abort", ".opal_warn", ".opal_inform") &&
+        as.character(x[[1L]]) %in%
+          c(".opal_abort", ".opal_warn", ".opal_inform", ".opal_condition") &&
         is.character(x[[2L]])) {
       ids <<- c(ids, x[[2L]])
     }
