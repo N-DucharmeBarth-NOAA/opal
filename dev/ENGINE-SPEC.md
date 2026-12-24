@@ -759,8 +759,9 @@ returns a list with
 | `cap` | the factor on the rates; 1 when it cuts no catch (a fleet that finds almost no fish still does not take all of it, R53) |
 | `penalty` | the event's penalty |
 
-The walk checks the names, and one element per fleet, at the first removal. A
-`"continuous"` removal has the same interface.
+The walk checks at every removal the names, one element per fleet, that `numbers` and
+each `catch_at_age` have the dimensions of `N`, and one value for the cap and the
+penalty. A `"continuous"` removal has the same interface.
 
 ## 6. Observations and likelihoods
 
