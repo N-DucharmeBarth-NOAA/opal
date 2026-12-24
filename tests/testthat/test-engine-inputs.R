@@ -358,6 +358,30 @@ test_that("the order of the rows of the tables changes nothing", {
   }
 })
 
+test_that("a table without rows is a data frame with the columns of one with rows", {
+  tables <- function(cfg) Filter(is.data.frame, .opal_engine_inputs(cfg))
+  # No initial F, no initial deviations, and no priors, versions or bounds.
+  empty <- engine_config()
+  empty$parameters$prior <- "none"
+  expect_identical(vapply(tables(empty)[c("initial_removals", "initial_ages", "priors")], nrow, 1L),
+                   c(initial_removals = 0L, initial_ages = 0L, priors = 0L))
+  nothing <- empty
+  for (table in c("version_map", "parameters")) nothing[[table]] <- nothing[[table]][0, ]
+  expect_true(all(vapply(tables(nothing)[c("versions", "version_index", "version_values",
+                                           "biology", "bounds")], nrow, 1L) == 0L))
+  types <- function(x) lapply(x, vapply, typeof, "")
+  full <- tables(engine_albacore())
+  expect_true(all(vapply(full, nrow, 1L) > 0L))
+  for (cfg in list(empty, nothing)) {
+    x <- tables(cfg)
+    expect_identical(types(x), types(full))
+    for (name in names(x)) expect_true(all(lengths(x[[name]]) == nrow(x[[name]])), label = name)
+  }
+  expect_error(.opal_data_frame(list(a = integer(), b = NA), 0L), "columns of other lengths")
+  expect_identical(.opal_whole_steps(c(NA_real_, NA)), c(NA_real_, NA))
+  expect_identical(.opal_whole_steps(numeric()), numeric())
+})
+
 test_that("partitions: two that share everything have one row of biology", {
   cfg <- engine_config()
   one <- .opal_engine_inputs(cfg)

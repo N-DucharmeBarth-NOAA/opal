@@ -134,8 +134,9 @@
 # 7 / 12 years by steps of 1 / 12 is 7 + 1e-15 steps. The curves that are read at an age
 # class (cessation, K multipliers) compare exactly.
 .opal_whole_steps <- function(x) {
-  whole <- round(x)
-  ifelse(abs(x - whole) <= 1e-8, whole, x)
+  near <- !is.na(x) & abs(x - round(x)) <= 1e-8
+  x[near] <- round(x[near])
+  x
 }
 
 # The inverse: an engine value (0.2.0's parameter list or data field) in

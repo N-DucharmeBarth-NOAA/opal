@@ -140,6 +140,7 @@
 # The version of `quantity` for each target, step and partition (vectors, recycled to
 # the longest); NA when the model has no version of the quantity.
 .opal_engine_version_at <- function(version_index, quantity, target, step, partition = 1L) {
+  if (!length(target) || !length(step)) return(integer())
   n <- max(length(target), length(step), length(partition))
   rows <- version_index[version_index$quantity == quantity, , drop = FALSE]
   wanted <- paste(rep_len(target, n), rep_len(partition, n), sep = "\r")
@@ -159,7 +160,8 @@
   at_length <- .opal_engine_version_at(inputs$version_index, "selectivity_length", fleet, step)
   at_age <- .opal_engine_version_at(inputs$version_index, "selectivity_age", fleet, step)
   none <- is.na(at_length) | inputs$versions$form[at_length] %in% "none"
-  ifelse(none, at_age, at_length)
+  at_length[none] <- at_age[none]
+  at_length
 }
 
 # Biology ------------------------------------------------------------------------------
@@ -221,7 +223,8 @@
   # 0.2.0's name, else (a parameter that only a form declares) opal's.
   spec <- match(pt$parameter, .opal_parameter_spec$parameter)
   name <- .opal_parameter_spec$engine[spec]
-  pt$name <- ifelse(is.na(name), pt$parameter, name)
+  name[is.na(name)] <- pt$parameter[is.na(name)]
+  pt$name <- name
   pt <- pt[order(spec, pt$parameter, pt$version_row, pt$target, pt$index, method = "radix"), ,
            drop = FALSE]
   pt$position <- stats::ave(seq_len(nrow(pt)), pt$name, FUN = seq_along)
@@ -376,9 +379,10 @@
   deviation <- rows[rows$parameter == "initial_deviation", , drop = FALSE]
   bias <- rows[rows$parameter == "initial_bias_adjustment", , drop = FALSE]
   b <- bias$init[match(deviation$index, bias$index)]
+  b[is.na(b)] <- 0
   .opal_data_frame(list(age_class = as.integer(deviation$index),
                         deviation = deviation$position,
-                        bias_adjustment = ifelse(is.na(b), 0, b)), nrow(deviation))
+                        bias_adjustment = b), nrow(deviation))
 }
 
 # Growth at the start values -----------------------------------------------------------
