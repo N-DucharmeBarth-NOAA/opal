@@ -218,3 +218,32 @@ test_that("adjustments that are all 0 are written, without the note on an absent
   fit <- small_bias_quiet(opal_fit(opal_obj(data, parameters, map), newton_steps = 5L))
   expect_null(small_bias_quiet(opal_bias_adjust(fit))$data$init_bias_adj_a)
 })
+
+test_that("a prior on the deviations that counts for nothing is no reason to refuse", {
+  fit <- small_bias_fit(rec_free = c(TRUE, FALSE), rec = c(0, 0.1))
+  expected <- methot_taylor_ramp(fit)
+  index <- which(names(fit$parameters) == "rdev_y")
+  with_prior <- function(lambda = NULL, lambdas = NULL) {
+    data <- fit$data
+    data$priors$rdev_y <- list(type = "normal", par1 = 0.1, par2 = 1, lambda = lambda, index = index)
+    data$lambdas <- lambdas
+    small_bias_quiet(opal_fit(opal_obj(data, fit$parameters, fit$map), newton_steps = 5L,
+                              check = FALSE))
+  }
+  # Without weight: for the element, for all priors, or on the fixed step only,
+  # where the prior is a constant.
+  for (y in list(with_prior(0), with_prior(c(0, 0)), with_prior(c(0, 2)),
+                 with_prior(1, list(prior = 0)),
+                 with_prior(c(0, 2), list(prior_mapped_only = TRUE)))) {
+    expect_equal(methot_taylor_ramp(y)$b_y, expected$b_y, tolerance = 1e-5)
+    expect_no_error(small_bias_quiet(opal_bias_adjust(y)))
+  }
+  expect_no_error(methot_taylor_ramp(small_bias_quiet(opal_fit(
+    opal_set_prior_lambda(with_prior(1), "rdev_y", 0), newton_steps = 5L))))
+  for (y in list(with_prior(), with_prior(1), with_prior(c(0.1, 0)),
+                 with_prior(1, list(prior = 0.1)),
+                 with_prior(1, list(prior_mapped_only = TRUE)))) {
+    expect_error(methot_taylor_ramp(y), class = "opal_bias_adjust_prior")
+    expect_error(opal_bias_adjust(y), class = "opal_bias_adjust_prior")
+  }
+})

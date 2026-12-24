@@ -110,11 +110,24 @@
   estimated
 }
 
+# Whether an estimated element of `parameter` has a prior that counts: one whose
+# own lambda and the lambda of all priors are not 0, as in evaluate_priors() and
+# opal_model(). `prior_mapped_only` only takes the weight off elements that the
+# map fixes, which do not count here anyway.
+.opal_bias_has_prior <- function(x, parameter) {
+  if (get_lambdas(x$data)$prior == 0) return(FALSE)
+  estimated <- .opal_bias_estimated(x, parameter)
+  any(vapply(x$data[["priors"]], function(p) {
+    identical(names(x$parameters)[p$index], parameter) &&
+      any(rep_len(p$lambda %||% 1, length(estimated))[estimated] != 0)
+  }, logical(1)))
+}
+
 # Why the formula does not apply to an estimated block, named by kind: b = 1 -
 # SE^2 / sigma_R^2 takes the prior of a deviation to be N(0, sigma_R^2). A
-# recruitment lambda other than 1, or a prior on the block, changes it
-# ("prior"); so does a deviation shared by several elements, which the
-# recruitment prior counts once per element ("shared"; elements the map fixes
+# recruitment lambda other than 1, or a prior on the block with a weight above
+# 0, changes it ("prior"); so does a deviation shared by several elements, which
+# the recruitment prior counts once per element ("shared"; elements the map fixes
 # share nothing). Shared by the refusal and by the opal_setup() message.
 .opal_bias_refusals <- function(x, block) {
   found <- character()
@@ -122,8 +135,7 @@
   if (lambda != 1) {
     found <- c(prior = sprintf("`data$lambdas$%s` is %s", block$lambda, format(lambda)))
   }
-  on <- vapply(x$data$priors, function(p) p$index, numeric(1))
-  if (block$parameter %in% names(x$parameters)[on]) {
+  if (.opal_bias_has_prior(x, block$parameter)) {
     found <- c(found, prior = sprintf("`data$priors` has a prior on `%s`", block$parameter))
   }
   level <- as.integer(x$map[[block$parameter]])
@@ -429,7 +441,7 @@
 #' The formula takes the prior of the deviations to be `N(0, sigma_R^2)`. A fit
 #' with `data$lambdas$rec` (with estimated `rdev_y`) or `data$lambdas$init_rec`
 #' (with estimated `init_rdev_a`) other than 1, or with a prior on such a block
-#' in `data$priors`, is refused.
+#' in `data$priors`, is refused. A prior with a lambda of 0 does not count.
 #'
 #' It also takes each step, and each initial age, to have a deviation of its
 #' own. A fit in which the map gives several of them one shared deviation is
@@ -716,9 +728,15 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
        data = list(bias_adj_y = engine$settlement$bias_adjustment,
                    init_bias_adj_a = engine$initial_ages$bias_adjustment,
                    lambdas = list(rec = engine$options$lambda_recruitment,
-                                  init_rec = engine$options$lambda_initial_recruitment),
-                   priors = lapply(match(priors, names(engine$parameters)),
-                                   function(i) list(index = i))))
+                                  init_rec = engine$options$lambda_initial_recruitment,
+                                  prior = engine$options$lambda_prior),
+                   priors = lapply(match(priors, names(engine$parameters)), function(i) {
+                     rows <- engine$priors[engine$priors$use &
+                       engine$priors$parameter == names(engine$parameters)[i], , drop = FALSE]
+                     lambda <- numeric(length(engine$parameters[[i]]))
+                     lambda[rows$position] <- rows$lambda
+                     list(index = i, lambda = lambda)
+                   })))
 }
 
 # opal_setup(): penalised deviations with a bias adjustment of 1. From the new engine's
