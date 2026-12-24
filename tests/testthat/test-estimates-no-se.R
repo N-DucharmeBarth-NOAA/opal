@@ -64,13 +64,14 @@ test_that("an indefinite Hessian that can be inverted is reported", {
     fit <- no_se_indefinite(check)
     if (check) expect_false(fit$validation$fit$metrics$positive_hessian)
     z <- no_se_message(opal_estimates(fit), "opal_estimates_hessian")
-    se <- z$value$se
-    # Some standard errors look ordinary, others are NA; they stay as they are.
-    expect_true(any(is.finite(se)) && anyNA(se))
+    # sdreport() itself gives some ordinary-looking values here; none is shown.
+    raw <- no_se_quiet(summary(no_se_sdreport(fit), "fixed"))[, "Std. Error"]
+    expect_true(any(is.finite(raw)) && anyNA(raw))
+    expect_true(all(is.na(z$value$se)) && all(is.na(z$value$se_method)))
+    expect_true(all(is.finite(z$value$estimate)))
     expect_length(z$text, 1L)
     expect_match(z$text, "not positive definite", fixed = TRUE)
-    expect_match(z$text, sprintf("%d of %d standard errors are NA", sum(is.na(se)), length(se)),
-                 fixed = TRUE)
+    expect_match(z$text, sprintf("All %d standard errors are NA", nrow(z$value)), fixed = TRUE)
     expect_match(z$text, "opal_check()", fixed = TRUE)
   }
 })
@@ -79,7 +80,9 @@ test_that("a given sdreport of a point that is no minimum is reported", {
   fit <- no_se_indefinite()
   report <- no_se_sdreport(fit)
   expect_false(report$pdHess)
-  expect_message(opal_estimates(fit, sdreport = report), class = "opal_estimates_hessian")
+  z <- no_se_message(opal_estimates(fit, sdreport = report), "opal_estimates_hessian")
+  expect_length(z$text, 1L)
+  expect_true(all(is.na(z$value$se)))
 })
 
 test_that("a singular Hessian is reported with no standard error at all", {
@@ -123,15 +126,87 @@ test_that("sdreport = FALSE is quiet", {
   expect_no_message(opal_estimates(no_se_indefinite(), sdreport = FALSE))
 })
 
-test_that("a parameter held at a bound is left out of the Hessian test, as in opal_check()", {
+# The optimum with log_cpue_q's upper bound below it: held, with a clear gradient.
+no_se_bounded <- function() {
   x <- no_se_good()
-  # log_cpue_q's upper bound below its optimum: held, with a clear gradient.
   bounds <- x$bounds
   bounds$upper[["log_cpue_q"]] <- -0.05
   parameters <- x$fit$parameters
   parameters$log_cpue_q <- -0.1
   bounded <- no_se_quiet(opal_build(opal_update(x, parameters = parameters, bounds = bounds)))
-  fit <- no_se_at(bounded, c(x$fit$opt$par[["log_B0"]], -0.05))
+  no_se_quiet(opal_fit(bounded, check = FALSE, newton_steps = 5L))
+}
+
+test_that("a parameter held at a bound: no standard errors, and the advice gives them", {
+  fit <- no_se_bounded()
+  report <- no_se_sdreport(fit)
+  expect_true(report$pdHess)
+  for (check in c(FALSE, TRUE)) {
+    if (check) {
+      fit <- suppressWarnings(opal_check(fit))
+      expect_true(fit$validation$fit$passes)
+    }
+    expect_no_message(z <- no_se_message(opal_estimates(fit, sdreport = report),
+                                         "opal_estimates_at_bound"))
+    expect_length(z$text, 1L)
+    expect_match(z$text, "log_cpue_q at its upper bound (engine value -0.05)", fixed = TRUE)
+    expect_match(z$text, "estimate = FALSE", fixed = TRUE)
+    expect_match(z$text, "given the fixed value", fixed = TRUE)
+    expect_true(all(is.na(z$value$se)) && all(is.na(z$value$se_method)))
+    expect_identical(z$value$at_bound, z$value$engine_name == "log_cpue_q")
+  }
+  # The advice, for a model without a configuration: map it to NA and refit.
+  map <- fit$map
+  map$log_cpue_q <- factor(NA)
+  fixed <- no_se_quiet(opal_build(opal_update(fit, parameters = fit$fit$parameters, map = map,
+                                              bounds = list(lower = fit$bounds$lower["log_B0"],
+                                                            upper = fit$bounds$upper["log_B0"]))))
+  fixed <- no_se_quiet(opal_fit(fixed, check = FALSE, newton_steps = 5L))
+  expect_no_message(e <- opal_estimates(fixed))
+  expect_true(all(is.finite(e$se)))
+})
+
+# `fit` with the bound of its estimate `i` moved onto the estimate, on the side
+# its gradient points out of.
+no_se_park <- function(fit, i) {
+  par <- fit$fit$opt$par
+  gradient <- as.vector(opal_rtmb(fit)$gr(par))
+  side <- if (gradient[i] < 0) "upper" else "lower"
+  bounds <- fit$bounds
+  bounds[[side]][i] <- par[[i]]
+  parked <- no_se_quiet(opal_update(fit, parameters = fit$fit$parameters, bounds = bounds))
+  list(fit = no_se_quiet(opal_attach_fit(parked, fit$fit$opt, check = FALSE)), side = side)
+}
+
+test_that("a configured model names the parameter at its bound in table units", {
+  fit <- spec348_attach(spec348_obj(spec348_config()))
+  par <- fit$fit$opt$par
+  # log_B0 parked on a bound.
+  parked <- no_se_park(fit, match("log_B0", names(par)))
+  fit <- parked$fit
+  side <- parked$side
+  report <- spec348_sdreport(fit)
+  z <- no_se_message(opal_estimates(fit, sdreport = report), "opal_estimates_at_bound")
+  expect_true(all(is.na(z$value$se)))
+  b0 <- z$value[z$value$engine_name == "log_B0", ]
+  expect_true(b0$at_bound)
+  expect_match(z$text, sprintf("B0 (log_B0) at its %s bound (%s %s)", side,
+                               format(exp(par[["log_B0"]]), digits = 6), b0$unit), fixed = TRUE)
+})
+
+test_that("a parameter held at a bound and a Hessian that is not positive definite: both", {
+  x <- no_se_park(no_se_indefinite(), 1L)$fit
+  seen <- character()
+  e <- withCallingHandlers(opal_estimates(x), message = function(m) {
+    seen <<- c(seen, class(m)[1L])
+    invokeRestart("muffleMessage")
+  })
+  expect_identical(seen, c("opal_estimates_hessian", "opal_estimates_at_bound"))
+  expect_true(all(is.na(e$se)))
+})
+
+test_that("the Hessian test leaves out a parameter held at a bound, as opal_check() does", {
+  fit <- no_se_bounded()
   report <- no_se_sdreport(fit)
   # As where the curvature of the held parameter is negative: the whole Hessian
   # fails the test, the free block passes it.
@@ -142,13 +217,15 @@ test_that("a parameter held at a bound is left out of the Hessian test, as in op
     blocks <<- c(blocks, nrow(as.matrix(hessian)))
     if (nrow(as.matrix(hessian)) == 2L) list(positive = FALSE, method = "none") else real(hessian)
   }, .package = "opal")
-  expect_no_message(opal_estimates(fit, sdreport = report))
+  expect_no_message(no_se_message(opal_estimates(fit, sdreport = report),
+                                  "opal_estimates_at_bound"))
   expect_identical(blocks, 1L)
   # A current check's answer is used, and no Hessian is computed again.
   checked <- suppressWarnings(opal_check(fit))
   expect_true(checked$validation$fit$metrics$positive_hessian)
   blocks <- integer()
-  expect_no_message(opal_estimates(checked, sdreport = report))
+  expect_no_message(no_se_message(opal_estimates(checked, sdreport = report),
+                                  "opal_estimates_at_bound"))
   expect_length(blocks, 0L)
 })
 
@@ -162,6 +239,6 @@ test_that("random effects: the fixed-effect Hessian decides", {
   moved <- no_se_quiet(opal_attach_fit(x, away, check = FALSE))
   z <- no_se_message(opal_estimates(moved), "opal_estimates_hessian")
   expect_length(z$text, 1L)
-  expect_true(all(is.na(z$value$se[z$value$effect == "fixed"])))
-  expect_true(any(is.finite(z$value$se[z$value$effect == "random"])))
+  expect_true(any(z$value$effect == "random"))
+  expect_true(all(is.na(z$value$se)))
 })

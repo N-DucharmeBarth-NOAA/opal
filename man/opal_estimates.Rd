@@ -36,17 +36,8 @@ the fit's estimates
 (\code{RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)}).
 One made at other parameter values (or, with random effects, at other
 modes of them) is an error (\code{opal_estimates_argument}).
-Standard errors are \code{NA} when it cannot be computed. When standard errors
-are asked for (computed or given) and cannot be trusted, a message says why,
-how many are \code{NA} and to run \code{\link[=opal_check]{opal_check()}}: the Hessian is not positive
-definite (class \code{opal_estimates_hessian}; the standard errors that are not
-\code{NA} are not valid either, and are returned as they are), or
-\code{RTMB::sdreport()} failed or gave no finite value
-(\code{opal_estimates_no_se}). The Hessian test is that of \code{\link[=opal_check]{opal_check()}}
-(parameters strictly held at a bound are left out): its stored result when
-the fit has a current check, else the \code{sdreport}'s \code{pdHess} and, only when
-that is \code{FALSE}, the Hessian is computed to apply the test. A fit with only
-some \code{NA} standard errors and a positive-definite Hessian is not reported.}
+Standard errors are \code{NA} when it cannot be computed; see \strong{When there are
+no standard errors} for when they are withheld.}
 }
 \value{
 A data frame with
@@ -70,8 +61,8 @@ elements held by the same estimate, \code{"; "}-separated, or \code{NA}.
 \code{\link[=opal_check]{opal_check()}}'s \code{metrics$at_bounds} (within tolerance of the bound with
 the gradient pointing out of it). The gradient is the current fit check's,
 else the \code{sdreport}'s (computed or given); with neither (an unchecked fit
-and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}. The standard
-error of a parameter held at a bound is not meaningful.
+and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}. With a
+parameter at a bound no standard error is given (see above).
 \item \code{origin}: \code{"default"}, \code{"data"}, \code{"preset"} or \code{"user"}, the row's
 \code{origin} in the table when the model was built.
 \item \code{engine_name}: an element of a vector has its place in it; a random effect
@@ -119,6 +110,36 @@ An estimated width the grid cannot inform is reported once, by
 \code{\link[=opal_setup]{opal_setup()}} (message \code{setup_selectivity_implausible_width}); this
 function does not repeat it.
 }
+\section{When there are no standard errors}{
+
+opal gives no standard error that is not valid. When standard errors are
+asked for (computed, or from the \code{sdreport} you give), \strong{every} \code{se} and
+\code{se_method} is \code{NA}, those of random effects included, if
+\itemize{
+\item the Hessian is not positive definite (message class
+\code{opal_estimates_hessian}): the point is not a well-determined minimum,
+even where \code{RTMB::sdreport()} gives finite values for some parameters. The
+test is that of \code{\link[=opal_check]{opal_check()}} (parameters strictly held at a bound are
+left out): its stored result when the fit has a current check, else the
+\code{sdreport}'s \code{pdHess} and, only when that is \code{FALSE}, the Hessian is
+computed to apply the test;
+\item a parameter is held at a bound (\code{opal_estimates_at_bound}), by the rule of
+\code{at_bound}, whether or not the Hessian is positive definite: the fit is not
+at an interior optimum. The message names the parameters and their bounds.
+Fix each at that value (\code{\link[=parameter_values]{parameter_values()}} with \code{estimate = FALSE}, or
+map it to \code{NA} for a model without a configuration) and refit; the
+standard errors of the others are then valid, given the fixed value.
+Where \code{at_bound} cannot be known (\code{NA}), only the Hessian decides;
+\item \code{RTMB::sdreport()} fails or gives no finite value
+(\code{opal_estimates_no_se}).
+}
+
+A fit with both of the first two problems gets both messages. The other
+columns, the estimates and \code{at_bound} included, are filled as usual. A
+single \code{NA} with a positive-definite Hessian and no parameter at a bound is
+not reported.
+}
+
 \seealso{
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
