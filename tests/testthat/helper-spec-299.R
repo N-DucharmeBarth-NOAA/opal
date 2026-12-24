@@ -393,7 +393,20 @@ s299_loop <- function(x, p = x$parameters, keep_history = TRUE) {
       }
       hmax <- total[1]
       for (a in seq_len(n_age)[-1]) hmax <- (hmax + total[a] + abs(hmax - total[a])) / 2
-      demand <- if (x$options$penalty_reads == "sum_of_rates") sum(u) else hmax
+      # Default preset: the penalty reads the rate that would take the whole catch, with
+      # 1e-24 where the cap's rate has 1e-6 (#351, after the review).
+      demand <- if (x$options$penalty_reads == "sum_of_rates") sum(u) else {
+        whole <- numeric(n_age) + B0 * 0
+        for (m in seq_along(rows)) {
+          row <- rows[m]
+          s_a <- sel(rm$selectivity[row])
+          can_take <- sum(hsum(N) * s_a * (if (rm$in_weight[row]) w else 1))
+          whole <- whole + rm$catch[row] * s_a / (can_take + 1e-24)
+        }
+        top <- whole[1]
+        for (a in seq_len(n_age)[-1]) top <- (top + whole[a] + abs(top - whole[a])) / 2
+        top
+      }
       v_pen <- eps_pen * RTMB::logspace_add((eps_pen - (1 - demand)) / eps_pen, 0)
       pen <- v_pen * v_pen / eps_pen
       # Catch that a fleet cannot find (#351, decision of 2026-12-24), default preset

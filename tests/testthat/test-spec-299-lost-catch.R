@@ -5,7 +5,10 @@
 #   L       = log((V + 1e-6) / (V + 1e-24))
 #   excess  = max(0, L - 1e-6)
 #   penalty = excess^2 / eps,   eps = catch_penalty_eps = 0.001
-# is added to the event's penalty, under the default preset only. helper-spec-299.R has the
+# is added to the event's penalty, under the default preset only. After the review, the rate
+# that the penalty on high rates reads under that preset is the one that would take the whole
+# catch, sum over fleets of catch sel(a) / (V + 1e-24), largest over ages; the cap, the
+# harvest rates and the catch keep the 1e-6. helper-spec-299.R has the
 # hand-written input tables and the reference walk, which has the rule too.
 #
 # Numbers at age in the direct calls, (100, 80, 100) with weight (1, 3, 4): 740 in weight and
@@ -126,17 +129,18 @@ test_that("a high rate at an ordinary V: only the penalty on the rate", {
   # 800 fish of 400.
   x <- s299l_remove(rep(100, 4), 800, FALSE, list(rep(1, 4)), weight = rep(1, 4))
   s299l_ratio(x$penalty, 1002.001, 1e-7)
-  s299l_ratio(x$penalty, s299l_rate(800 / (400 + 1e-6)))
+  s299l_ratio(x$penalty, s299l_rate(800 / (400 + 1e-24)))
   s299l_ratio(x$cap, (1 - 0.001 * log(2)) / 2, 1e-7)
 })
 
 test_that("both losses in one event add up", {
   skip_on_cran()
-  # V = 7.4e-7 and a catch of 3480: the rate at every age is 3480 x 1e-9 / 1.74e-6 = 2.
+  # V = 7.4e-7 and a catch of 3480: the rate at every age is 3480 x 1e-9 / 1.74e-6 = 2, which
+  # the cap reads. The penalty reads 3480 x 1e-9 / 7.4e-7 = 3480 / 740.
   x <- s299l_remove(N_H, 3480, TRUE, list(flat(1e-9)))
   hmax <- 3480 * 1e-9 / (7.4e-7 + 1e-6)
-  s299l_ratio(x$penalty, s299l_rate(hmax) + s299l_term(7.4e-7))
-  s299l_ratio(x$penalty, 1002.001 + 731.0, 1e-4)
+  s299l_ratio(x$penalty, s299l_rate(3480 / 740) + s299l_term(7.4e-7))
+  s299l_ratio(x$penalty, 13717.41 + 731.01, 1e-5)
   s299l_ratio(x$cap, (1 - 0.001 * log(2)) / 2, 1e-7)
   # The two factors are two losses: found x cap of the catch is taken.
   s299l_ratio(sum(x$catch_at_age[[1]] * c(1, 3, 4)), 3480 * (0.74 / 1.74) * x$cap)
@@ -287,4 +291,176 @@ test_that("walk: the legacy preset has no such term", {
   expect_identical(as.numeric(r$penalty), 0)
   # The catch is still reported.
   expect_identical(.opal_catch_not_taken(r, x)$fleet, "one")
+})
+
+# The rate that the penalty reads (after the review) --------------------------------------
+
+# 100 fish. The harvest rates, the cap and the catch keep the 1e-6: `u` and `hmax` here.
+N_100 <- c(40, 30, 30)
+
+# Cap, rates and catch at age of an event, from the rates with 1e-6.
+s299l_expect_taken <- function(x, N, catch, selectivity, weight = c(1, 1, 1)) {
+  u <- vapply(seq_along(catch), function(r) {
+    catch[r] / (sum(N * selectivity[[r]] * weight) + 1e-6)
+  }, 1)
+  H <- Reduce(`+`, Map(`*`, u, selectivity))
+  cap <- s299_cap_by_hand(max(H))
+  s299l_ratio(x$cap, cap, 1e-10)
+  s299l_ratio(x$harvest_rate, u * cap, 1e-10)
+  expect_equal(c(x$numbers), N * (1 - H * cap), tolerance = 1e-10)
+  for (r in seq_along(catch)) {
+    expect_equal(c(x$catch_at_age[[r]]), u[r] * cap * selectivity[[r]] * N,
+                 tolerance = 1e-10)
+  }
+}
+
+# The whole penalty at log selectivity, and its derivative, on the tape.
+s299l_of_log <- function(N, catch, shape, weight = c(1, 1, 1), options = s299l_options()) {
+  RTMB::MakeTape(function(p) {
+    "c" <- RTMB::ADoverload("c")
+    s <- exp(p[1])
+    s299l_remove(N, catch, FALSE, list(c(s * shape[1], s * shape[2], s * shape[3])),
+                 weight = weight, options = options)$penalty
+  }, 0)
+}
+
+test_that("a catch of three times the fish: moving off them never lowers the penalty", {
+  skip_on_cran()
+  one <- s299l_remove(N_100, 300, FALSE, list(flat(1)), weight = c(1, 1, 1))
+  off <- s299l_remove(N_100, 300, FALSE, list(flat(1e-8)), weight = c(1, 1, 1))
+  # The rate that takes it all is 3 at both: (0.001 + 2)^2 / 0.001.
+  s299l_ratio(one$penalty, 4004.001)
+  # V = 1e-6 at 1e-8, half of the catch is lost as well: log(2).
+  s299l_ratio(off$penalty, 4004.001 + (log(2) - 1e-6)^2 / 0.001)
+  expect_gt(off$penalty, one$penalty)
+  expect_identical(as.numeric(one$lost_penalty), 0)
+  s299l_ratio(off$lost_penalty, (log(2) - 1e-6)^2 / 0.001)
+  # As before: cap hlim / 3 on the fish, hlim / 1.5 off them.
+  s299l_expect_taken(one, N_100, 300, list(flat(1)))
+  s299l_expect_taken(off, N_100, 300, list(flat(1e-8)))
+  s299l_ratio(c(one$cap, off$cap), (1 - 0.001 * log(2)) / c(3, 1.5), 1e-7)
+  # The derivative with respect to log selectivity: the first part has none, the second
+  # -(log(2) - 1e-6) / 0.001, about -693.
+  tape <- s299l_of_log(N_100, 300, c(1, 1, 1))
+  s299l_ratio(tape$jacobian(log(1e-8)), -(log(2) - 1e-6) / 0.001, 1e-6)
+  expect_lt(abs(c(tape$jacobian(0))), 1e-9)
+  expect_true(all(diff(vapply(10^-(0:14), function(s) tape(log(s)), 1)) > -1e-8))
+})
+
+test_that("the same with a curve that is not flat", {
+  skip_on_cran()
+  shape <- c(0.2, 1, 0.5)
+  w <- c(1, 3, 4)
+  # In weight: 100 x 0.2 + 80 x 3 + 100 x 0.5 x 4 = 460, and a catch of 1380.
+  one <- s299l_remove(N_H, 1380, TRUE, list(shape))
+  s <- 1e-6 / 460
+  off <- s299l_remove(N_H, 1380, TRUE, list(s * shape))
+  # The largest rate, at age 2 where the curve is 1, is 3 at both.
+  s299l_ratio(one$penalty, 4004.001)
+  s299l_ratio(off$penalty, 4004.001 + (log(2) - 1e-6)^2 / 0.001)
+  s299l_expect_taken(one, N_H, 1380, list(shape), w)
+  s299l_expect_taken(off, N_H, 1380, list(s * shape), w)
+  s299l_ratio(off$cap, (1 - 0.001 * log(2)) / 1.5, 1e-7)
+  tape <- RTMB::MakeTape(function(p) {
+    "c" <- RTMB::ADoverload("c")
+    v <- exp(p[1])
+    s299l_remove(N_H, 1380, TRUE, list(c(0.2 * v, v, 0.5 * v)),
+                 options = s299l_options())$penalty
+  }, log(s))
+  s299l_ratio(tape$jacobian(log(s)), -(log(2) - 1e-6) / 0.001, 1e-6)
+})
+
+test_that("two fleets, one off the fish, both on the same age", {
+  skip_on_cran()
+  # Fleet b has V = 100 x 1e-8. Rates that take it all: 1.5 + 1.5 = 3 at every age. The cap
+  # reads 1.5 + 0.75 = 2.25.
+  sel <- list(flat(1), flat(1e-8))
+  x <- s299l_remove(N_100, c(150, 150), c(FALSE, FALSE), sel, weight = c(1, 1, 1))
+  s299l_ratio(x$penalty, 4004.001 + (log(2) - 1e-6)^2 / 0.001)
+  s299l_expect_taken(x, N_100, c(150, 150), sel)
+  s299l_ratio(x$cap, (1 - 0.001 * log(2)) / 2.25, 1e-7)
+
+  # Curves that differ: a has (0, 0.5, 1), V = 140, catch 280: rates 1 and 2 at ages 2 and
+  # 3. b has 1e-8 (1, 1, 0), V = 1.8e-6, catch 270: rate 1.5 at ages 1 and 2. The penalty's
+  # largest is 2.5 at age 2; the cap's is 2, at age 3.
+  sel <- list(c(0, 0.5, 1), 1e-8 * c(1, 1, 0))
+  x <- s299l_remove(N_H, c(280, 270), c(FALSE, FALSE), sel, weight = c(1, 1, 1))
+  s299l_ratio(x$penalty, s299l_rate(2.5) + (log(2.8 / 1.8) - 1e-6)^2 / 0.001)
+  s299l_expect_taken(x, N_H, c(280, 270), sel)
+  s299l_ratio(x$cap, (1 - 0.001 * log(2)) / 2, 1e-7)
+})
+
+test_that("an ordinary V below the limit: exactly 0; a high rate there keeps its value", {
+  skip_on_cran()
+  # A rate of 0.2: the penalty on the rate underflows to 0.
+  x <- s299l_remove(N_100, 20, FALSE, list(flat(1)), weight = c(1, 1, 1))
+  expect_identical(as.numeric(x$penalty), 0)
+  # 1e-6 of 100 fish makes no difference that shows beyond 1e-7.
+  x <- s299l_remove(N_100, 300, FALSE, list(flat(1)), weight = c(1, 1, 1))
+  s299l_ratio(x$penalty, s299l_rate(300 / (100 + 1e-6)), 1e-7)
+  # A fleet with a catch of 0 adds nothing to the rate or the rest.
+  x <- s299l_remove(N_100, c(300, 0), c(FALSE, FALSE), list(flat(1), flat(0)),
+                    weight = c(1, 1, 1))
+  s299l_ratio(x$penalty, 4004.001)
+})
+
+test_that("legacy preset: the rates of the penalty keep the 1e-6", {
+  skip_on_cran()
+  # u = 300 / (V + 1e-6) = 1.5e8.
+  x <- s299l_remove(N_100, 300, FALSE, list(flat(1e-8)), weight = c(1, 1, 1),
+                    preset = "legacy")
+  s299l_ratio(x$penalty, s299l_rate(300 * 1 / (100 * 1e-8 + 1e-6)), 1e-12)
+  s299l_expect_taken(x, N_100, 300, list(flat(1e-8)))
+})
+
+test_that("cap_eps and catch_penalty_eps are each used in their own place", {
+  skip_on_cran()
+  options <- s299l_options()
+  options$cap_eps <- 0.05
+  options$catch_penalty_eps <- 0.002
+  x <- s299l_remove(N_100, 300, FALSE, list(flat(1e-8)), weight = c(1, 1, 1),
+                    options = options)
+  # The cap, softer, on 1.5 (the rate with 1e-6).
+  s299l_ratio(x$cap, s299_cap_by_hand(300e-8 / 2e-6, 0.05), 1e-10)
+  # Both parts of the penalty with 0.002: (0.002 + 2)^2 / 0.002 and (log(2) - 1e-6)^2 / 0.002.
+  lost <- (log(2) - 1e-6)^2 / 0.002
+  s299l_ratio(x$lost_penalty, lost)
+  s299l_ratio(x$penalty, 2004.002 + lost)
+})
+
+test_that("walk: the lost-catch penalty is reported for each fleet and event of its own", {
+  skip_on_cran()
+  s299_register()
+  # a takes its catch; b and `one` find almost nothing, by different amounts, in two steps.
+  catch <- s299l_catch(rep(1:2, each = 3), rep(c("a", "b", "one"), 2),
+                       c(104, 14, 14, 50, 7, 7))
+  sel <- list(a = c(0, 0.5, 1), b = 1e-9 * c(1, 0.5, 0), one = 3e-8 * c(1, 1, 1))
+  x <- s299l_model(n_step = 2L, catch = catch, sel = sel)
+  r <- .opal_engine(x$parameters, x, keep_history = TRUE)
+  # The rows of `removals` are in the order of `catch`.
+  expect_identical(x$removals$fleet, catch$fleet)
+  by_hand <- vapply(seq_len(6), function(i) {
+    s299l_term(sum(r$numbers[, 1, catch$step[i]] * sel[[catch$fleet[i]]] * c(1, 3, 4)))
+  }, 1)
+  expect_identical(as.numeric(r$lost_catch_penalty[c(1, 4)]), c(0, 0))
+  s299l_ratio(r$lost_catch_penalty[-c(1, 4)], by_hand[-c(1, 4)])
+  expect_gt(min(abs(diff(by_hand[c(2, 3, 5, 6)]))), 1)
+  s299l_ratio(r$penalty, sum(by_hand))
+  s299l_ratio(r$penalty, s299_loop(x)$penalty)
+})
+
+test_that("walk: a catch beyond the fish, off them: the reference walk and the gradient", {
+  skip_on_cran()
+  s299_register()
+  for (s in c(1, 1e-8)) {
+    # Model H, 280 fish: three times as many to be caught.
+    x <- s299l_model(catch = s299l_catch(1, "one", 840, FALSE), sel = s299l_sel(s))
+    r <- .opal_engine(x$parameters, x, keep_history = TRUE)
+    s299l_ratio(r$penalty, s299_loop(x)$penalty)
+    V <- s * sum(r$numbers[, 1, 1])
+    s299l_ratio(r$penalty, s299l_rate(3) + s299l_term(V))
+  }
+  obj <- .opal_engine_object(x, function(p, x) .opal_engine(p, x)$penalty, silent = TRUE)
+  d <- obj$gr(obj$par)[names(obj$par) == "par_sel"]
+  expect_lt(sum(d[7:9]) * 1e-8, -100)
 })
