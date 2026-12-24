@@ -215,19 +215,42 @@ biomass in their product, rates per step, ages in steps.
 | `index_records` | index row used |
 | `accumulators` | expected composition that the walk collects |
 | `composition_records` | composition sample used |
-| `partitions`, `partition_sets` | partition; and the partitions of each group, by name |
+| `partitions`, `partition_sets` | partition, sorted by name; and the row numbers of the partitions of each group, a list by name: `"all"`, the other groups sorted by name, then the sets that only `biology` needs (section 3.3) |
 | `length_bins` | length bin: `lower`, `upper`, `mid`; NULL without a length grid |
-| `versions`, `version_index` | version of a quantity; and the version of each target, step and partition |
+| `versions`, `version_index` | version of a quantity that a target uses, with the `"none"` versions of selectivity; and the version of each target, step and partition (section 3.3) |
 | `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants`. The `index` of a K multiplier counts from the model's first age: its age in steps is `index + first_age - 1` (`options`), while the ages of growth start at `first_growth_age` |
-| `biology` | biology version |
-| `initial_removals` | fleet with an initial F: its position in `log_init_F_f`, and its selectivity version at step 1 (R23) |
-| `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment |
+| `biology` | distinct biology (section 3.3) |
+| `initial_removals` | fleet with an initial F: its position in `log_init_F_f`, and its selectivity version at step 1 (R23); sorted by fleet name. A fleet without an initial F has no row |
+| `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment (0 without a row, #358); sorted by age class. No rows without initial deviations |
 | `settlement` | settlement event: step, deviation row, pool, partition set and share |
 | `deviation_map` | entry of M (section 7) |
-| `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables; each parameter is a vector |
-| `constants` | input that 0.2.0 holds as data (M, maturity, ...): the same shape as `parameters`, so that estimating one later only moves it |
+| `parameters`, `map`, `bounds`, `priors`, `random`, `phases` | as today, from the `parameters` and `phases` tables; each parameter is a vector. `phases` is below |
+| `constants` | input that 0.2.0 holds as data (M, maturity, `growth_age_offset` in steps, ...): the same shape as `parameters`, so that estimating one later only moves it |
 | `index_obs`, `comp_obs` | flat vectors of the observations (R7) |
-| `options` | resolved choice (R4) |
+| `options` | resolved choice (R4): below |
+
+Row numbers, positions, age classes, bins and indices are integers; names,
+forms and bases are text; `use` is logical; everything else is a double. A table
+without rows has the same columns with the same types.
+
+`options` is a list: `n_age` (integer); `first_age` and `first_growth_age`, in
+steps; `growth_plus_group` (`"none"` or `"ss3_approximation"`);
+`initial_state`; `initial_f_pulses` (integer); `catchability_unit`;
+`prior_mapped_only` (logical); and the weights `lambda_recruitment`,
+`lambda_initial_recruitment`, `lambda_prior` and `lambda_penalty`, each 0 when
+its likelihood row has `use = FALSE`.
+
+`phases` is NULL when every estimated element starts in phase 1. From the
+`phase` column of `parameters` it is a list by parameter, of those with a later
+phase, with the phase of each element. From the `phases` table it is a list with
+one entry per phase, each a list by parameter of what is free in it. In both, an
+element that is not estimated is NA.
+
+A row of `parameters` that the version's form does not use (`growth_L1`,
+`growth_L2` and `growth_k` under cessation growth, or a leftover
+`growth_richards_b`) is in `parameters` or `constants` and in `version_values`
+all the same, and no curve reads it. When it is estimated it reaches the
+optimizer with gradient 0; setup names it (`setup_parameter_unused`).
 
 *(proposed, #298)* `opal_setup()` makes these tables for every configuration, so
 that what is wrong with them is reported there. It stores them as
@@ -347,7 +370,12 @@ spline knots, which run after stage 1b); `version_values` holds the positions
 of its values. The number of values comes from the registry and may depend
 on those options; nothing assumes 6. `version_index` gives
 the version for each quantity, target, step and partition, resolved as
-CONFIG-SPEC section 5.6 says (`.opal_version_lookup()`).
+CONFIG-SPEC section 5.6 says (`.opal_version_lookup()`). It has one row per
+quantity, target and partition at step 1 and one at each step where the version
+changes (`from_step`): a version holds until the next row. Setup and the
+builders of the events and records resolve versions with it; the walk reads the
+version numbers in those tables. It stays in the inputs for the outputs that
+name what a target used at a step.
 
 **R15.** A curve is computed once per version and looked up by row, never
 copied per step or per fleet. The walk takes the version from the event's
@@ -370,20 +398,30 @@ prior of `io_yft` (SD 2), shared by 3 or 4 fleets, acts like one with SD 1.2 or
 default preset the rows of one label must have the same prior; setup stops and
 names them if they differ.
 
-`biology` has one row per distinct biology: fraction, partition group, and the
+`biology` has one row per distinct biology: fraction, partition set, and the
 versions of growth, its variability, M, maturity, fecundity, sex ratio,
 spawning potential, weight and the length-weight relationship. Its curves are
 mean length and SD at age, the age-length key, weight, M, and spawning
 potential at age. In stage 1b every event uses biology at the start of the
-step, so there is one row per combination of these versions.
-All partitions share one group in stage 1b, so an event or record names one
+step, so there is one row per combination of these versions and set of
+partitions that has it. NA is a quantity without a version. Maturity, fecundity
+and sex ratio are named when they have a version, also beside a version of
+spawning potential, which then replaces their product.
+*(proposed, #298)* The partitions that share a biology at a step need not be a
+group of the configuration (mortality by area for one of three areas). Such a set
+is added to `partition_sets` after the groups, named by its row numbers
+(`"partitions 2 3"`; with `.1` when a group has that name).
+All partitions share one biology in stage 1b, so an event or record names one
 row; the sex partition (stage 11a) says how it names one per partition.
 A vector at length is converted by the key when its version's `basis` is
-`"length"`; its length is never used to guess.
+`"length"`; its length is never used to guess, and setup stops on a vector of
+several values without a `basis` (#298).
 
-*(proposed, #298)* A model needs a length grid only when something in it is at
-length: a length or weight composition, selectivity at length, weight from the
+*(proposed, #298)* A model needs a length grid only when something that it
+uses is at length: a length or weight composition, selectivity at length, weight from the
 length-weight relationship, or a biological vector with basis `"length"`.
+Compositions outside the calendar or with `use = FALSE`, and versions that no
+target uses, do not count.
 Without any of these it runs with no grid, and the mean length, SD and key are
 not made (CONFIG-SPEC section 5.2 writes no grid without length compositions).
 When one of them is present and the grid is missing, setup stops and names what
