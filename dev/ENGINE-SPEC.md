@@ -229,7 +229,7 @@ biomass in their product, rates per step, ages in steps.
 | `index_obs`, `comp_obs` | flat vectors of the observations (R7) |
 | `options` | resolved choice (R4): below |
 
-Row numbers, positions, age classes, bins and indices are integers; names,
+Row numbers, positions, steps, years, age classes and bins are integers; names,
 forms and bases are text; `use` is logical; everything else is a double. A table
 without rows has the same columns with the same types.
 
