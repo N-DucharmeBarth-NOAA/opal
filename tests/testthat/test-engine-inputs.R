@@ -344,7 +344,8 @@ test_that("the order of the rows of the tables changes nothing", {
   shuffle <- function(cfg) {
     turn <- function(d) if (nrow(d) > 1L) d[rev(seq_len(nrow(d))), , drop = FALSE] else d
     for (table in c("settings", "timing", "versions", "version_map", "recruitment", "spawning",
-                    "parameters", "phases", "likelihood", "outputs")) {
+                    "parameters", "phases", "likelihood", "outputs", "partitions",
+                    "partition_groups")) {
       if (is.data.frame(cfg[[table]])) cfg[[table]] <- turn(cfg[[table]])
     }
     for (table in c("fleets", "catch", "indices", "compositions")) {
@@ -352,7 +353,24 @@ test_that("the order of the rows of the tables changes nothing", {
     }
     cfg
   }
-  for (cfg in list(setup_legacy_config("opakapaka"), engine_swordfish(), engine_albacore())) {
+  # Two sexes with their own mortality, by group, and a K for the "female" group only, whose
+  # rows and phases differ from those of "all" in the group alone.
+  sexes <- engine_quiet(vary(partition(engine_config(), sex = c("male", "female")),
+                             "natural_mortality", by = by_partitions(c("female", "male"))))
+  k <- sexes$parameters[sexes$parameters$parameter == "growth_k", ]
+  sexes$parameters$estimate[sexes$parameters$parameter == "growth_k"] <- TRUE
+  k <- within(k, { group <- "female"; init <- 0.1; estimate <- TRUE })
+  sexes$parameters <- rbind(sexes$parameters, k)
+  rows <- sexes$parameters[sexes$parameters$parameter == "growth_k",
+                           c("quantity", "parameter", "version", "target", "group", "index")]
+  sexes$phases <- rbind(cbind(phase = 1L, rows, free = c(FALSE, TRUE)),
+                        cbind(phase = 2L, rows, free = TRUE))
+  e <- .opal_engine_inputs(sexes)
+  expect_identical(e$partitions$name, c("female", "male"))
+  expect_equal(exp(e$parameters$log_k), c(0.3, 0.1))
+  expect_identical(lapply(e$phases, `[[`, "log_k"), list(c(FALSE, TRUE), c(TRUE, TRUE)))
+  for (cfg in list(setup_legacy_config("opakapaka"), engine_swordfish(), engine_albacore(),
+                   sexes)) {
     e <- .opal_engine_inputs(cfg)
     expect_identical(.opal_engine_inputs(shuffle(cfg)), e)
   }
@@ -395,6 +413,34 @@ test_that("partitions: two that share everything have one row of biology", {
   expect_identical(nrow(e$version_index), 2L * nrow(one$version_index))
   expect_identical(e$biology, one$biology)
   expect_identical(e$parameters, one$parameters)
+})
+
+test_that("partitions that share a biology but are no group are a set of their own", {
+  areas <- partition(engine_config(), areas = c("a", "b", "c"))
+  e <- .opal_engine_inputs(engine_quiet(vary(areas, "natural_mortality",
+                                             by = by_partitions("a"))))
+  expect_identical(e$partitions$name, c("a", "b", "c"))
+  # The groups of the configuration, then the set that only the biology needs.
+  expect_identical(e$partition_sets, list(all = 1:3, a = 1L, b = 2L, c = 3L,
+                                          `partitions 2 3` = 2:3))
+  expect_identical(e$biology$partition_set, c(2L, 5L))
+  expect_identical(e$versions$name[e$biology$natural_mortality], c("base_a", "base"))
+  # A group that has the name already keeps it.
+  taken <- partition(engine_config(), areas = c("a", "b", "c"), morphs = "partitions 2 3")
+  e <- .opal_engine_inputs(engine_quiet(vary(taken, "natural_mortality",
+                                             by = by_partitions("a"))))
+  expect_identical(e$partition_sets[["partitions 2 3"]], 1:3)
+  expect_identical(e$partition_sets[["partitions 2 3.1"]], 2:3)
+  # Mortality by sex and maturity by area: one biology per partition, each a set.
+  crossed <- partition(engine_config(), sex = c("female", "male"), areas = c("n", "s"))
+  crossed <- engine_quiet(vary(crossed, "natural_mortality", by = by_partitions("female")))
+  crossed <- engine_quiet(vary(crossed, "maturity", by = by_partitions("n")))
+  e <- .opal_engine_inputs(crossed)
+  expect_identical(e$partitions$name, c("female_n", "female_s", "male_n", "male_s"))
+  expect_identical(unname(e$partition_sets[e$biology$partition_set]), list(1L, 2L, 3L, 4L))
+  used <- function(column) e$versions$name[e$biology[[column]]]
+  expect_identical(used("natural_mortality"), c("base_female", "base_female", "base", "base"))
+  expect_identical(used("maturity"), c("base_n", "base", "base_n", "base"))
 })
 
 test_that("a version of some steps has its own rows from its first step", {

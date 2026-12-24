@@ -13,6 +13,9 @@
 # Tables sort by name in the C locale, so that the order of the rows of the
 # configuration's tables changes nothing (invariant 8).
 
+# One text per row from its key columns, to match the rows of two tables.
+.opal_key <- function(...) paste(..., sep = "\r")
+
 .opal_engine_inputs <- function(cfg) {
   names <- .opal_engine_version_names(cfg)
   versions <- .opal_engine_versions(cfg, names)
@@ -26,8 +29,8 @@
          version_index = version_index),
     .opal_engine_parameters(cfg, versions, rows),
     list(options = .opal_engine_options(cfg)))
-  inputs$biology <- .opal_engine_biology(cfg, versions, version_index,
-                                         partitions$partition_sets)
+  biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
+  inputs[names(biology)] <- biology
   inputs$initial_removals <- .opal_engine_initial_removals(inputs, rows)
   constants <- .opal_engine_map_constants(inputs, cfg, rows = rows)
   inputs[names(constants)] <- constants
@@ -38,9 +41,9 @@
   cfg$calendar[c("step", "year", "step_in_year", "t_start", "dt")]
 }
 
-# `partitions`, and `partition_sets`: the partitions of each group, "all" first.
+# `partitions`, by name, and `partition_sets`: the partitions of each group, "all" first.
 .opal_engine_partitions <- function(cfg) {
-  p <- cfg$partitions
+  p <- cfg$partitions[order(cfg$partitions$partition, method = "radix"), , drop = FALSE]
   sets <- lapply(.opal_group_members(cfg), function(x) sort(match(x, p$partition)))
   groups <- c(.opal_default_group,
               sort(setdiff(names(sets), .opal_default_group), method = "radix"))
@@ -90,11 +93,11 @@
              (vm$quantity != "catchability" | vm$target %in% cfg$data$indices$index), ,
            drop = FALSE]
   vm <- vm[order(vm$quantity, vm$target, method = "radix"), , drop = FALSE]
-  id <- paste(vm$quantity, vm$target, sep = "\r")
+  id <- .opal_key(vm$quantity, vm$target)
   # One version for every step and partition: its row says it all.
   plain <- is.na(vm$step) & is.na(vm$month) & vm$group == .opal_default_group
   one <- plain & !(id %in% id[!plain | duplicated(id)])
-  partitions <- cfg$partitions$partition
+  partitions <- sort(cfg$partitions$partition, method = "radix")
   n <- length(partitions)
   each <- function(x) rep(x, each = n)
   pieces <- list(.opal_data_frame(list(
@@ -122,8 +125,7 @@
   used <- unique(names[c("quantity", "version")])
   used <- used[order(used$quantity, used$version, method = "radix"), , drop = FALSE]
   v <- cfg$versions
-  row <- match(paste(used$quantity, used$version, sep = "\r"),
-               paste(v$quantity, v$version, sep = "\r"))
+  row <- match(.opal_key(used$quantity, used$version), .opal_key(v$quantity, v$version))
   .opal_data_frame(list(version = seq_len(nrow(used)), quantity = used$quantity,
                         name = used$version, form = v$form[row], basis = v$basis[row]),
                    nrow(used))
@@ -132,8 +134,8 @@
 .opal_engine_version_index <- function(cfg, versions,
                                        names = .opal_engine_version_names(cfg)) {
   out <- names
-  out$version <- match(paste(out$quantity, out$version, sep = "\r"),
-                       paste(versions$quantity, versions$name, sep = "\r"))
+  out$version <- match(.opal_key(out$quantity, out$version),
+                       .opal_key(versions$quantity, versions$name))
   out
 }
 
@@ -143,9 +145,9 @@
   if (!length(target) || !length(step)) return(integer())
   n <- max(length(target), length(step), length(partition))
   rows <- version_index[version_index$quantity == quantity, , drop = FALSE]
-  wanted <- paste(rep_len(target, n), rep_len(partition, n), sep = "\r")
+  wanted <- .opal_key(rep_len(target, n), rep_len(partition, n))
   step <- rep_len(step, n)
-  given <- paste(rows$target, rows$partition, sep = "\r")
+  given <- .opal_key(rows$target, rows$partition)
   out <- rep(NA_integer_, n)
   # `from_step` increases within a target and partition: the last one reached holds.
   for (k in seq_len(nrow(rows))) {
@@ -172,7 +174,9 @@
   "spawning_potential", "weight", "length_weight")
 
 # One row per distinct biology: here always that of the start of the step (fraction 0),
-# so one per combination of versions and set of partitions that has it.
+# so one per combination of versions and set of partitions that has it. Returns `biology`
+# and `partition_sets`, with the sets of partitions that share a biology but are no group
+# of the configuration after its groups.
 .opal_engine_biology <- function(cfg, versions, version_index,
                                  partition_sets = .opal_engine_partitions(cfg)$partition_sets) {
   quantities <- .opal_engine_biology_quantities
@@ -184,19 +188,23 @@
   })
   id <- do.call(paste, used)
   # The partitions that share a biology at a step, as one set of `partition_sets`.
-  members <- vapply(seq_along(id), function(k) {
-    paste(at$partition[at$step == at$step[k] & id == id[k]], collapse = " ")
-  }, character(1))
-  sets <- vapply(partition_sets, paste, character(1), collapse = " ")
-  first <- !duplicated(paste(id, members, sep = "\r"))
-  set <- match(members[first], sets)
-  if (anyNA(set)) {
-    stop("internal: partitions ", members[first][is.na(set)][1],
-         " share a biology but are no partition group.", call. = FALSE)
-  }
+  members <- lapply(seq_along(id), function(k) {
+    at$partition[at$step == at$step[k] & id == id[k]]
+  })
+  first <- !duplicated(.opal_key(id, vapply(members, paste, "", collapse = " ")))
+  members <- members[first]
+  new <- unique(members[!(members %in% partition_sets)])
+  # A name that a group has already gets a number.
+  names <- make.unique(c(names(partition_sets), vapply(new, function(x) {
+    paste("partitions", paste(x, collapse = " "))
+  }, "")))
+  partition_sets <- stats::setNames(c(partition_sets, new), names)
   n <- sum(first)
-  .opal_data_frame(c(list(biology = seq_len(n), fraction = rep(0, n), partition_set = set),
-                     lapply(used, `[`, first)), n)
+  list(partition_sets = partition_sets,
+       biology = .opal_data_frame(c(
+         list(biology = seq_len(n), fraction = rep(0, n),
+              partition_set = match(members, partition_sets)),
+         lapply(used, `[`, first)), n))
 }
 
 # Parameters ---------------------------------------------------------------------------
@@ -212,8 +220,8 @@
   pt <- cfg$parameters
   pt$estimate <- .opal_setup_effective_estimate(cfg, pt)
   pt$row <- seq_len(nrow(pt))
-  pt$version_row <- match(paste(pt$quantity, pt$version, sep = "\r"),
-                          paste(versions$quantity, versions$name, sep = "\r"))
+  pt$version_row <- match(.opal_key(pt$quantity, pt$version),
+                          .opal_key(versions$quantity, versions$name))
   # A dispersion of data that the configuration does not have stays, fixed or not:
   # 0.2.0 has it too.
   versioned <- pt$quantity %in% .opal_form_quantities()
@@ -225,8 +233,8 @@
   name <- .opal_parameter_spec$engine[spec]
   name[is.na(name)] <- pt$parameter[is.na(name)]
   pt$name <- name
-  pt <- pt[order(spec, pt$parameter, pt$version_row, pt$target, pt$index, method = "radix"), ,
-           drop = FALSE]
+  pt <- pt[order(spec, pt$parameter, pt$version_row, pt$target, pt$group, pt$index,
+                 method = "radix"), , drop = FALSE]
   pt$position <- stats::ave(seq_len(nrow(pt)), pt$name, FUN = seq_along)
   row.names(pt) <- NULL
   pt
@@ -296,7 +304,9 @@
   at <- split(seq_len(nrow(rows)), factor(rows$name, unique(rows$name)))
   ph <- cfg$phases
   if (nrow(ph)) {
-    key <- function(x) paste(x$quantity, x$parameter, x$version, x$target, x$index, sep = "\r")
+    key <- function(x) {
+      .opal_key(x$quantity, x$parameter, x$version, x$target, x$group, x$index)
+    }
     row_key <- key(rows)
     return(lapply(sort(unique(ph$phase)), function(phase) {
       p <- ph[ph$phase == phase, , drop = FALSE]
@@ -342,7 +352,7 @@
     par1[k] <- at$par1
     par2[k] <- at$par2
   }
-  id <- paste(rows$parameter, rows$prior, sep = "\r")
+  id <- .opal_key(rows$parameter, rows$prior)
   for (i in setdiff(which(!duplicated(id)), k)) {
     j <- which(id == id[i])
     at <- .opal_prior_to_engine(rows$prior[i], rows$prior_par1[j], rows$prior_par2[j],
