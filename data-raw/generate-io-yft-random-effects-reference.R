@@ -19,7 +19,7 @@
 # nuts-fixed          penalised                   nuts-fixed (sigma_R 0.6)
 # nuts-fixed-long     penalised                   the same name: smaller steps, more draws
 # nuts-estimated      laplace-estimated           nuts-estimated
-# metric-stan, metric-stan-bounded, metric-diag  penalised  the same names (sigma_R 0.6)
+# metric-stan, metric-diag  penalised             the same names (sigma_R 0.6)
 # consistency-<seed>  laplace-estimated           the same name: 30 simulated data sets
 # sdreport-<fit>      that Laplace fit            the same name: standard errors, bias correction
 # delta-<fit>         that fit                    the same name: standard errors of the quantities
@@ -28,7 +28,7 @@
 # quantities-<fit>    that fit                    the same name, for each of pen-b1, pen, pen-at-estimate,
 #                                                 laplace-fixed, laplace-estimated,
 #                                                 nuts-fixed, nuts-fixed-long, nuts-estimated,
-#                                                 metric-stan, metric-stan-bounded, metric-diag
+#                                                 metric-stan, metric-diag
 #
 # Times and the machine are in the article.
 
@@ -313,29 +313,18 @@ nuts_starts <- function(target, chains, seed, spread = 2) {
   })
 }
 run_nuts <- function(name, sigma_r, metric = "dense", chains = 4L, warmup = 500L, draws = 1000L,
-                     adapt_delta = 0.9, seed = 20261224L, bounded = FALSE) {
+                     adapt_delta = 0.9, seed = 20261224L) {
   target <- nuts_target(sigma_r)
   x <- target$x
-  if (!bounded) {     # SparseNUTS takes bounds with the metrics "stan" and "unit" only
-    free <- stats::setNames(rep(Inf, length(target$centre)), names(target$centre))
-    x <- quiet(opal_update(x, bounds = list(lower = -free, upper = free)))
-  }
-  starts <- nuts_starts(target, chains, seed)
-  if (bounded) {
-    # With finite bounds the sampler reads starting values on its own unbounded
-    # (logit) scale, and opal_mcmc() does not convert them: log_B0 = 15.3 with
-    # bounds 0 and 22 would start at 22 * plogis(15.3) = 21.999995.
-    lower <- x$bounds$lower
-    upper <- x$bounds$upper
-    stopifnot(is.finite(lower), is.finite(upper))
-    # A start outside a bound (some selectivity parameters) is moved inside it.
-    starts <- lapply(starts, function(s) {
-      as.numeric(stats::qlogis(pmin(pmax((s - lower) / (upper - lower), 0.01), 0.99)))
-    })
-  }
+  # No bounds: SparseNUTS refuses them with the metrics "dense" and "diag". With the
+  # metric "stan" it takes them, but reads the starting values on its unbounded (logit)
+  # scale: log_B0 = 15.3 with bounds 0 and 22 starts at 22 * plogis(15.3) = 21.999995.
+  # Converted values do not help, because the model is first evaluated at them as they are.
+  free <- stats::setNames(rep(Inf, length(target$centre)), names(target$centre))
+  x <- quiet(opal_update(x, bounds = list(lower = -free, upper = free)))
   settings <- list(metric = metric, chains = chains, cores = chains, num_warmup = warmup,
                    num_samples = draws, seed = seed, control = list(adapt_delta = adapt_delta),
-                   init = starts, refresh = 100L, print = FALSE)
+                   init = nuts_starts(target, chains, seed), refresh = 100L, print = FALSE)
   if (metric %in% c("dense", "diag")) settings$Qinv <- target$Qinv
   run <- timed(do.call(opal_mcmc, c(list(x, check = FALSE), settings)))
   save_out(list(x = run$value, seconds = run$seconds, name = name,
@@ -354,15 +343,11 @@ if (stage == "nuts-estimated") {
   run_nuts("nuts-estimated", "estimated", adapt_delta = 0.95, seed = 20261225L)
 }
 # Metrics compared on the model with sigma_R 0.6: the diagonal metric that Stan
-# adapts during a longer warm-up (opal's default), the same with the object's
-# bounds, and the diagonal of the Hessian's inverse. They are short: the measure
-# is effective draws per gradient evaluation.
+# adapts during the warm-up (opal's default) and the diagonal of the Hessian's
+# inverse, with as many draws as nuts-fixed (dense). The measure is effective
+# draws per gradient evaluation.
 if (stage == "metric-stan") {
-  run_nuts("metric-stan", "fixed", metric = "stan", warmup = 500L, draws = 150L)
-}
-if (stage == "metric-stan-bounded") {
-  run_nuts("metric-stan-bounded", "fixed", metric = "stan", bounded = TRUE, warmup = 500L,
-           draws = 150L)
+  run_nuts("metric-stan", "fixed", metric = "stan", warmup = 500L, draws = 1000L)
 }
 if (stage == "metric-diag") {
   run_nuts("metric-diag", "fixed", metric = "diag", warmup = 150L, draws = 1000L)
@@ -573,8 +558,7 @@ sampler <- function(m) {
   }))
 }
 if (stage == "cache") {
-  runs <- c("nuts-fixed", "nuts-fixed-long", "nuts-estimated", "metric-stan", "metric-stan-bounded",
-            "metric-diag")
+  runs <- c("nuts-fixed", "nuts-fixed-long", "nuts-estimated", "metric-stan", "metric-diag")
   nuts <- lapply(stats::setNames(runs, runs), function(name) {
     d <- nuts_draws(name)
     n <- dim(d$quantities)[1L]

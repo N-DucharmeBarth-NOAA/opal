@@ -391,20 +391,20 @@ metric_row <- function(run, label) {
 }
 metrics <- rbind(metric_row("nuts-fixed", "dense, from the Hessian"),
                  metric_row("metric-diag", "diagonal, from the Hessian"),
-                 metric_row("metric-stan", "stan (opal's default), no bounds"),
-                 metric_row("metric-stan-bounded", "stan (opal's default), with bounds"))
+                 metric_row("metric-stan", "stan (opal's default)"))
 knitr::kable(metrics)
 ```
 
-The two metrics from the Hessian need the Hessian (minutes) and a short warm-up. The stan
-metric has to be learned, so its warm-up here is 500 iterations instead of 150.
+The dense and diagonal metrics need the Hessian of a fit first. The stan metric needs no
+fit, but it has to be learned, so its warm-up has to be long enough.
 
 **Starting values with bounds.** `opal_mcmc()` uses the stan metric and the object's bounds by
 default. The sampler then reads starting values on its own unbounded (logit) scale, but
 `opal_mcmc()` passes them unconverted. A log B0 of 15.3 with bounds 0 and 22 starts at
-22 plogis(15.3) = 21.999995, practically at the bound. In a first run made that way all four
-chains stayed near the bound and never reached the posterior. The bounded run in the table was
-given converted starting values. The other runs have no bounds and are not affected.
+22 plogis(15.3) = 21.999995, practically at the bound. In a run made that way
+(4 chains, 300 iterations each) no chain reached the posterior. Converting the values first does
+not help: the sampler package also evaluates the model at them as they are, which gives NaN
+here, and stops. All runs in this article have no bounds and are not affected.
 
 Draft: the stan and diagonal runs are being repeated; the conclusion follows from them.
 
