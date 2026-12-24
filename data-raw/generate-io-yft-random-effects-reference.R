@@ -13,6 +13,8 @@
 # penalised           -                           pen-b1, pen (sigma_R 0.6)
 # laplace-fixed       penalised                   laplace-fixed (sigma_R 0.6)
 # laplace-estimated   penalised                   laplace-estimated
+# laplace-start-0.9   laplace-estimated           the same name: that fit from sigma_R 0.9
+# laplace-no-prior    laplace-estimated           the same name: that fit without a prior on sigma_R
 # nuts-fixed          penalised                   nuts-fixed (sigma_R 0.6)
 # nuts-estimated      laplace-estimated           nuts-estimated
 # metric-stan, metric-diag  penalised             the same names (sigma_R 0.6)
@@ -68,15 +70,18 @@ article_config <- function() {
 # (the likelihood does not go to 0 as sigma_R does). SD 1 on the log scale is
 # the width of opal's default prior on B0.
 sigma_r_prior <- list(centre = 0.6, sd = 1)
-make_config <- function(sigma_r = c("fixed", "estimated"), random = FALSE, value = 0.6) {
+make_config <- function(sigma_r = c("fixed", "estimated"), random = FALSE, value = 0.6,
+                        prior = TRUE) {
   sigma_r <- match.arg(sigma_r)
   cfg <- article_config()
   row <- cfg$parameters$parameter == "sigma_r"
   cfg$parameters$init[row] <- value
   if (sigma_r == "estimated") {
     cfg$parameters$estimate[row] <- TRUE
-    cfg <- priors(cfg, "sigma_r", prior = "lognormal", par1 = sigma_r_prior$centre,
-                  par2 = sigma_r_prior$sd)
+    if (prior) {
+      cfg <- priors(cfg, "sigma_r", prior = "lognormal", par1 = sigma_r_prior$centre,
+                    par2 = sigma_r_prior$sd)
+    }
   }
   cfg$parameters$random[cfg$parameters$parameter == "recruitment_deviation"] <- random
   cfg
@@ -109,9 +114,13 @@ if (stage == "penalised") {
 # fit's covariance, inside the object's bounds, and finished with Newton steps
 # on a Hessian from central differences of the exact Laplace gradient. The
 # objective, the inner optimisation and the checks are opal's and TMB's own.
-laplace_fit <- function(sigma_r, cores = 2L, start_sigma_r = 0.6) {
+# `hessian_from`: a finished fit whose Hessian serves the Newton steps, for a
+# fit made only to compare its optimum (`hessian` in the result is then NULL).
+laplace_fit <- function(sigma_r, cores = 2L, start_sigma_r = 0.6, prior = TRUE,
+                        name = paste0("laplace-", sigma_r), hessian_from = NULL) {
   pen <- readRDS(out("pen-b1"))$value
-  x <- with_start(make_object(sigma_r, random = TRUE), pen$fit$parameters, start_sigma_r)
+  x <- with_start(make_object(sigma_r, random = TRUE, prior = prior), pen$fit$parameters,
+                  start_sigma_r)
   stopifnot(identical(x$random, "rdev_y"), all(x$data$bias_adj_y == 1))
   built <- timed(quiet(opal_rtmb(x)))
   obj <- built$value
@@ -150,7 +159,7 @@ laplace_fit <- function(sigma_r, cores = 2L, start_sigma_r = 0.6) {
   p <- at(opt$par)
   say("nlminb: %s, %.6f", opt$message, opt$objective)
   save_out(list(p = p, opt = opt, trace = trace, last = obj$env$last.par.best),
-           paste0("laplace-", sigma_r, "-nlminb"))
+           paste0(name, "-nlminb"))
   # Hessian of the Laplace objective, by central differences of its gradient
   se <- sqrt(diag(S))
   hessian <- function(p) {
@@ -172,7 +181,12 @@ laplace_fit <- function(sigma_r, cores = 2L, start_sigma_r = 0.6) {
     obj$env$value.best <- value
     (H + t(H)) / 2
   }
-  H <- hessian(p)
+  if (is.null(hessian_from)) {
+    H <- hessian(p)
+  } else {
+    H <- readRDS(out(hessian_from))$hessian
+    if (!prior) H[!other, !other] <- H[!other, !other] - 1 / sigma_r_prior$sd^2
+  }
   say("Hessian: smallest eigenvalue %.3g", min(eigen(H, only.values = TRUE)$values))
   polish <- NULL
   for (step in 1:4) {
@@ -186,18 +200,26 @@ laplace_fit <- function(sigma_r, cores = 2L, start_sigma_r = 0.6) {
   value <- as.numeric(obj$fn(p))
   gradient <- as.numeric(obj$gr(p))
   last <- obj$env$last.par
-  result <- list(par = p, objective = value, gradient = gradient, hessian = H, last_par = last,
+  result <- list(par = p, objective = value, gradient = gradient,
+                 hessian = if (is.null(hessian_from)) H, last_par = last,
                  opt = opt, trace = trace, newton = polish, seconds = proc.time()[["elapsed"]] - t0,
                  build_seconds = built$seconds, at_bound = p <= lower | p >= upper,
                  inner_gradient = max(abs(obj$env$f(last, order = 1)[obj$env$random])),
                  random_hessian = range(eigen(as.matrix(Matrix::forceSymmetric(
                    obj$env$spHess(last, random = TRUE), "L")), only.values = TRUE)$values))
-  save_out(result, paste0("laplace-", sigma_r))
+  save_out(result, name)
   say("done: %.6f, max |g| %.3g, inner max |g| %.3g, %.0f s", value, max(abs(gradient)),
       result$inner_gradient, result$seconds)
 }
 if (stage == "laplace-fixed") laplace_fit("fixed")
 if (stage == "laplace-estimated") laplace_fit("estimated", start_sigma_r = 0.4)
+if (stage == "laplace-start-0.9") {
+  laplace_fit("estimated", start_sigma_r = 0.9, name = stage, hessian_from = "laplace-estimated")
+}
+if (stage == "laplace-no-prior") {
+  laplace_fit("estimated", start_sigma_r = 0.6, prior = FALSE, name = stage,
+              hessian_from = "laplace-estimated")
+}
 
 # NUTS -----------------------------------------------------------------------------
 # The covariance of all parameters (fixed effects and deviations) that a Laplace
@@ -313,7 +335,8 @@ quantities_at <- function(obj, par, fleet_weights, msy = TRUE) {
   n <- length(r$static_depletion_y) - 1L          # the start of the last step
   value <- c(B0 = r$B0, R0 = r$R0, sigma_r = r$sigma_r,
              spawning_biomass = r$spawning_biomass_y[n], depletion = r$static_depletion_y[n],
-             dynamic_depletion = r$dynamic_depletion_y[n], penalty = sum(r$lp_penalty))
+             dynamic_depletion = r$dynamic_depletion_y[n], penalty = sum(r$lp_penalty),
+             max_harvest_rate = max(r$hrate_ysa))
   recruits <- r$number_ysa[-1L, 1L, 1L]
   value <- c(value, mean_recruitment = mean(recruits),
              recent_recruitment = mean(utils::tail(recruits, 40L)))
