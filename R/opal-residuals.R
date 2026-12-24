@@ -267,9 +267,11 @@
 #'   RTMB integrates the random effects with the Laplace approximation, as the
 #'   likelihood of the fit does. The residuals have the error of this
 #'   approximation, in this and in earlier versions of opal. In small test models
-#'   with random recruitment, index residuals were off by up to about 0.02 with a
-#'   `sigma_R` of 0.4, 0.1 with 0.6, and 1 with 1. With a `sigma_R` near 1, do not
-#'   read a large index residual as misfit without another check. Composition
+#'   with random recruitment and data without outliers, index residuals were off by
+#'   up to about 0.02 with a `sigma_R` of 0.4, 0.1 with 0.6, and 1 with 1. After an
+#'   outlier they can be off by more: 0.4 in one model with a `sigma_R` of 0.6.
+#'   With a `sigma_R` near 1, or after an outlier, do not read a large index
+#'   residual as misfit without another check. Composition
 #'   residuals were off by up to 0.02 where the random effects moved the logits of
 #'   neighbouring bins by a standard deviation of 1, and 0.04 with 2.
 #'
@@ -372,7 +374,11 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 # the longer walks too. Where the mean is curved in the random effects, the
 # density bends sharply within a few index errors, and a spline through points
 # further apart misses that: with ytol / 300, right residuals of 18 and 22 became
-# blank. `maxit` is never reached: a walk goes up and down over at most 3 * ytol,
+# blank. A smaller step is not better either: with a sigma_R of 0.6 or more the
+# Laplace density itself can jump, and in the opal models checked against exact
+# values, 0.3 was closer than 0.06 (-13.38 and -7.83 where -12.96 is exact, with
+# a sigma_R of 1).
+# `maxit` is never reached: a walk goes up and down over at most 3 * ytol,
 # by at least ystep / 8 at a time. The walks get longer in small steps, because
 # integrate() can miss the part near the observation in a walk that is much
 # longer than needed.
