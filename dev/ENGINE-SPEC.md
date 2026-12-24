@@ -682,10 +682,14 @@ Opakapaka, the smallest model: +14.0% there, +4.9% on `io_yft` and +1.5% on
 `opal_baseline`. It reads one event's numbers only.
 
 **R53. Catch not taken.** The numeric pass reports, per removal event, the
-factor and, per fleet, the catch not taken, `catch * (1 - cap)`. When more
+factor and, per fleet, the catch not taken: the catch in the data minus the
+catch that the model takes, whatever the reason. It is not `catch * (1 - cap)`:
+a fleet that finds almost no vulnerable fish loses its catch to the 1e-6 in the
+denominator of `u`, while the rate at age stays low and the factor 1. When more
 than 1e-6 of a fleet's catch in a removal event is not taken at the estimates,
 the fit says so and names the fleet and step *(the threshold: proposed,
-#351)*.
+#351)*. A fleet with less than about 1 unit of vulnerable stock always passes
+that threshold.
 
 **R29. The penalty, and the sharpness of the cap.** The penalty's scale and
 the cap's sharpness, `1 / eps`, are settled in #351 by an MCMC test that
@@ -704,12 +708,33 @@ the objective rises by 39) with a largest rate of 0.49. *(proposed, #351)* The
 place of the penalty is fixed: one term per removal event, added to the
 reported penalty, computed beside the cap. Its interface is a function of the
 event's rates before the cap that returns one value; under the default preset
-it is 0 to rounding when the catch can easily be taken.
+it is 0 to rounding when the catch can easily be taken. *(open, #351)* The
+default penalty does not see catch that is lost to the 1e-6 (R53), so an
+optimiser can move a selectivity off all fish for no penalty; proposed: under
+the default preset the penalty reads that loss too.
 
-The walk makes no assumption that only `"harvest_rate"` has: a removal
-returns the numbers after it, the catch at age of the fleets that feed an
-accumulator, and a penalty. A `"continuous"` removal has the same interface
-and owns its interval (R12).
+The walk makes no assumption that only `"harvest_rate"` has. The function of
+every catch method has the arguments
+
+`f(N, catch, in_weight, selectivity, weight, mortality_in_interval, options)`
+
+with `N` the numbers `[age, partition]`; `catch` and `in_weight` one element per
+fleet of the event; `selectivity` a list with a curve per fleet and `weight` the
+weight at age (a curve is a vector at age, or a matrix `[age, partition]`);
+`mortality_in_interval` M times the length of the interval that the removal owns,
+or NULL for an instantaneous one (R12); and `options` those of the inputs. It
+returns a list with
+
+| Name | Value |
+|---|---|
+| `numbers` | the numbers after the removal, and after its interval |
+| `catch_at_age` | a list, one element per fleet: catch at age in numbers |
+| `harvest_rate` | one value per fleet |
+| `cap` | the factor on the rates; 1 when all the catch is taken |
+| `penalty` | the event's penalty |
+
+The walk checks the names, and one element per fleet, at the first removal. A
+`"continuous"` removal has the same interface.
 
 ## 6. Observations and likelihoods
 
@@ -1445,7 +1470,7 @@ Proposed, by the issue that settles each:
 | #304 | `length_grid_tails` (9.1, R49) |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
-| #351 | the threshold of R53; the place and the interface of the penalty of R29 |
+| #351 | the threshold of R53; the place and the interface of the penalty of R29, and whether it reads catch lost to the 1e-6 |
 | #360 | R43 |
 | #361 | R33 (the linear form, the density on z, phases), the initial-age deviations of section 7, R34 (`index` and `years`), R35 (the items marked so, the b of draws), R36 |
 | #363 | R54 (simulation and the constant), `opal_simulate()` (12) |
