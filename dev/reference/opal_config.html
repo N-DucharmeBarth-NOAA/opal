@@ -130,7 +130,12 @@ Defaults from the data). <code>NULL</code> writes no biology rows.</p></dd>
 
 <dt id="arg-first-year-last-year">first_year, last_year<a class="anchor" aria-label="anchor" href="#arg-first-year-last-year"></a></dt>
 <dd><p>First and last model years; <code>NULL</code> for the
-range of the data. Data outside them are not used (with a warning).</p></dd>
+range of the data. Data outside them are not used (with a warning).
+When they come from the data, and the catch starts after the first
+fishing month of the first year or stops before the last fishing month
+of the last year, a warning says so: the harvest rate of such a year is
+too low. Annual catch does this at both ends when model years do not
+start in January.</p></dd>
 
 
 <dt id="arg-length-bins">length_bins<a class="anchor" aria-label="anchor" href="#arg-length-bins"></a></dt>
