@@ -401,19 +401,41 @@ test_that("Dirichlet shares near 0 and 1 have exact residuals", {
     exact <- c(tail(first, 0.15, 0.85), tail(0.4, 0.5, 0.35))
     ok <- !is.na(r$residual)
     expect_true(all(ok | abs(exact) > 7))
-    expect_true(all(grepl("extreme outlier.*far above", r$reason[!ok])))
+    expect_true(all(startsWith(r$reason[!ok], "could not be calculated")))
     expect_equal(r$residual[ok], exact[ok], tolerance = 1e-4, label = paste(theta, first))
   }
 })
 
-test_that("a Dirichlet outlier that cannot be calculated is named, with its side", {
+test_that("a blank Dirichlet residual is not called an extreme outlier", {
+  p <- c(0.5, 0.25, 0.25)
   for (side in c(-1, 1)) {
     share <- plogis(side * 1.6)
-    r <- toy_osa(matrix(c(share, c(0.5, 0.5) * (1 - share)), 1), 2L, 200, 1e-6,
-                 log(c(0.5, 0.25, 0.25)), reason = TRUE)
+    r <- toy_osa(matrix(c(share, c(0.5, 0.5) * (1 - share)), 1), 2L, 200, 1e-6, log(p),
+                 reason = TRUE)
     expect_identical(is.na(r$residual), c(TRUE, FALSE))
-    expect_match(r$reason[1], paste("extreme outlier.*far", if (side > 0) "above" else "below"))
+    expect_match(r$reason[1], "^could not be calculated: an extreme outlier, or a failure")
   }
+  # An ordinary residual (exact: -0.03) that RTMB cannot integrate.
+  x <- rbind(c(330, 780, 890), c(230, 750, 1020)) / 2000
+  r <- toy_osa(x, 2L, 2000, 6, log(c(0.3, 0.4, 0.3)), reason = TRUE)
+  blank <- is.na(r$residual)
+  expect_true(all(startsWith(r$reason[blank], "could not be calculated")))
+  # The table, its summary and the warning of a fit.
+  set.seed(73)
+  x <- osa_random_object(2L)
+  predict <- RTMB::oneStepPredict
+  local_mocked_bindings(oneStepPredict = function(obj, observation.name, ...) {
+    pred <- predict(obj, observation.name = observation.name, ...)
+    if (observation.name == "lf_obs_prop") pred[2, ] <- NaN
+    pred
+  }, .package = "RTMB")
+  warnings <- capture_warnings(result <- opal_derived(opal_osa(x), "osa"))
+  expect_match(warnings, "1 Dirichlet OSA residual could not be calculated", all = FALSE)
+  expect_no_match(warnings, "non-finite|is an extreme outlier")
+  r <- result$residuals
+  expect_identical(sum(startsWith(r$reason, "could not be calculated")), 1L)
+  expect_identical(sum(result$summary$failures), 1L)
+  expect_identical(sum(result$summary$n), sum(r$include))
 })
 
 test_that("an outlier out of reach is named in the table and the warning", {

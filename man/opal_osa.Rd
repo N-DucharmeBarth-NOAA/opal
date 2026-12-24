@@ -61,13 +61,14 @@ remain in the table with \code{include = FALSE} and the \code{reason}: \code{"la
 \code{"exhausted counts"} (no counts left in this and the higher bins),
 \code{"constrained final bin"}, \code{"extreme outlier: ..."} (the observation is
 further from its prediction than can be calculated),
-\code{"expected share almost zero: ..."} (see below) or
-\code{"non-finite residual"} (a numerical failure). The summary counts them all
-in \code{excluded}, and the numerical failures also in \code{failures}.
+\code{"expected share almost zero: ..."} or \code{"could not be calculated: ..."} (both
+for the Dirichlet, see below) or \code{"non-finite residual"} (a numerical
+failure). The summary counts them all in \code{excluded}, and those of the last
+two reasons also in \code{failures}.
 
-Multinomial counts are rounded to the nearest integer with \code{floor(count + 0.5)}, because the binomial distribution is one
-of whole numbers. A message is emitted
-once per call if fractional counts in an included LF or WF row are rounded.
+Multinomial counts are rounded to the nearest integer with
+\code{floor(count + 0.5)}, because the binomial distribution is one of whole
+numbers. A message is emitted once per call if fractional counts in an included LF or WF row are rounded.
 This diagnostic approximation does not change the fitted likelihood. In
 random-effect models the counts of the stream (LF or WF) whose residuals are
 computed are rounded, also where they inform the random effects; the other
@@ -84,22 +85,27 @@ the side.
 
 For the Dirichlet of random-effect models, the density of the logit of each
 bin's share of what is left is integrated numerically, without a shortcut.
-This is slow whatever the sample size. A residual beyond about 7 on either
-side can be blank, as an extreme outlier. With a concentration of thousands
-and strong random effects, the integration can also fail for an ordinary
-residual, which is then blank too. The residual of a bin in which the
-model expects almost nothing usually cannot be calculated either, and is blank
-with the reason \code{"expected share almost zero: ..."}. This happens where the
-bin's concentration (its expected share times the sample's concentration), or
-that of all bins after it together, is below about 1e-4, as in length bins far
-from the fish. It does not mean that the observation is unusual.
+This is slow whatever the sample size, and it can fail. The residual is then
+blank with one of two reasons:
+\itemize{
+\item \code{"expected share almost zero: ..."}: the model expects almost nothing in the
+bin. This usually happens where the bin's concentration (its expected share
+times the sample's concentration), or that of all bins after it together,
+is below about 1e-4, as in length bins far from the fish. It does not mean
+that the observation is unusual.
+\item \code{"could not be calculated: ..."}: either an extreme outlier (a residual
+beyond about 7 on either side), or a failure of the integration, which can
+leave an ordinary residual blank at a concentration of thousands with
+strong random effects. RTMB does not tell which. Compare the observed with
+the predicted share.
+}
 
 Index residuals of random-effect models are blank, as extreme outliers, beyond
 about 24 on either side. One above 2 takes several times as long as the others.
 
-A residual blank as an extreme outlier is not a missing result: the
-observation lies so far from its prediction that the value cannot be
-calculated. It is the strongest kind of misfit, and is not in the SDNR.
+A count or index residual blank as an extreme outlier is not a missing
+result: the observation lies so far from its prediction that the value cannot
+be calculated. It is the strongest kind of misfit, and is not in the SDNR.
 
 RTMB integrates the random effects with the Laplace approximation. In tests
 against exact integration its error was below 0.01 in composition residuals
@@ -128,10 +134,10 @@ lambda, so any non-unit lambda (other than a zero observation lambda,
 whose rows are excluded) makes the residuals come from a tempered joint
 density that is not a proper predictive distribution. A warning is given
 in both cases.
-The SDNR leaves out blank residuals, also those of extreme outliers: look at
-\code{excluded} and \code{reason} with it. It should be near one, but its interval is
-approximate because fitted parameters and finite samples affect calibration. Catch is conditioned on
-and has no observation likelihood; process priors are not observations.
+The SDNR leaves out blank residuals, whatever their reason, so also extreme
+outliers: look at \code{excluded} and \code{reason} with it. It should be near one, but
+its interval is approximate because fitted parameters and finite samples
+affect calibration. Catch is conditioned on and has no observation likelihood; process priors are not observations.
 }
 \references{
 Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and

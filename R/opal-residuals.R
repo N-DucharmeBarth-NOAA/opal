@@ -217,13 +217,14 @@
 #'   `"exhausted counts"` (no counts left in this and the higher bins),
 #'   `"constrained final bin"`, `"extreme outlier: ..."` (the observation is
 #'   further from its prediction than can be calculated),
-#'   `"expected share almost zero: ..."` (see below) or
-#'   `"non-finite residual"` (a numerical failure). The summary counts them all
-#'   in `excluded`, and the numerical failures also in `failures`.
+#'   `"expected share almost zero: ..."` or `"could not be calculated: ..."` (both
+#'   for the Dirichlet, see below) or `"non-finite residual"` (a numerical
+#'   failure). The summary counts them all in `excluded`, and those of the last
+#'   two reasons also in `failures`.
 #'
-#'   Multinomial counts are rounded to the nearest integer with `floor(count + 0.5)`, because the binomial distribution is one
-#'   of whole numbers. A message is emitted
-#'   once per call if fractional counts in an included LF or WF row are rounded.
+#'   Multinomial counts are rounded to the nearest integer with
+#'   `floor(count + 0.5)`, because the binomial distribution is one of whole
+#'   numbers. A message is emitted once per call if fractional counts in an included LF or WF row are rounded.
 #'   This diagnostic approximation does not change the fitted likelihood. In
 #'   random-effect models the counts of the stream (LF or WF) whose residuals are
 #'   computed are rounded, also where they inform the random effects; the other
@@ -240,22 +241,25 @@
 #'
 #'   For the Dirichlet of random-effect models, the density of the logit of each
 #'   bin's share of what is left is integrated numerically, without a shortcut.
-#'   This is slow whatever the sample size. A residual beyond about 7 on either
-#'   side can be blank, as an extreme outlier. With a concentration of thousands
-#'   and strong random effects, the integration can also fail for an ordinary
-#'   residual, which is then blank too. The residual of a bin in which the
-#'   model expects almost nothing usually cannot be calculated either, and is blank
-#'   with the reason `"expected share almost zero: ..."`. This happens where the
-#'   bin's concentration (its expected share times the sample's concentration), or
-#'   that of all bins after it together, is below about 1e-4, as in length bins far
-#'   from the fish. It does not mean that the observation is unusual.
+#'   This is slow whatever the sample size, and it can fail. The residual is then
+#'   blank with one of two reasons:
+#'   - `"expected share almost zero: ..."`: the model expects almost nothing in the
+#'     bin. This usually happens where the bin's concentration (its expected share
+#'     times the sample's concentration), or that of all bins after it together,
+#'     is below about 1e-4, as in length bins far from the fish. It does not mean
+#'     that the observation is unusual.
+#'   - `"could not be calculated: ..."`: either an extreme outlier (a residual
+#'     beyond about 7 on either side), or a failure of the integration, which can
+#'     leave an ordinary residual blank at a concentration of thousands with
+#'     strong random effects. RTMB does not tell which. Compare the observed with
+#'     the predicted share.
 #'
 #'   Index residuals of random-effect models are blank, as extreme outliers, beyond
 #'   about 24 on either side. One above 2 takes several times as long as the others.
 #'
-#'   A residual blank as an extreme outlier is not a missing result: the
-#'   observation lies so far from its prediction that the value cannot be
-#'   calculated. It is the strongest kind of misfit, and is not in the SDNR.
+#'   A count or index residual blank as an extreme outlier is not a missing
+#'   result: the observation lies so far from its prediction that the value cannot
+#'   be calculated. It is the strongest kind of misfit, and is not in the SDNR.
 #'
 #'   RTMB integrates the random effects with the Laplace approximation. In tests
 #'   against exact integration its error was below 0.01 in composition residuals
@@ -284,10 +288,10 @@
 #'   whose rows are excluded) makes the residuals come from a tempered joint
 #'   density that is not a proper predictive distribution. A warning is given
 #'   in both cases.
-#'   The SDNR leaves out blank residuals, also those of extreme outliers: look at
-#'   `excluded` and `reason` with it. It should be near one, but its interval is
-#'   approximate because fitted parameters and finite samples affect calibration. Catch is conditioned on
-#'   and has no observation likelihood; process priors are not observations.
+#'   The SDNR leaves out blank residuals, whatever their reason, so also extreme
+#'   outliers: look at `excluded` and `reason` with it. It should be near one, but
+#'   its interval is approximate because fitted parameters and finite samples
+#'   affect calibration. Catch is conditioned on and has no observation likelihood; process priors are not observations.
 #' @references Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and
 #'   Nielsen, A. 2017. Validation of ecological state space models using the
 #'   Laplace approximation. Environ. Ecol. Stat. 24: 317-339.
@@ -432,26 +436,18 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     out <- .opal_osa_residual(predict(subset = subset, range = c(-Inf, Inf),
                                       splineApprox = FALSE))
     # Why the integration failed. With almost no concentration the density of the
-    # logit is too wide and flat, which says nothing about the observation. It
-    # also fails from about 7 on, for an observation in the far tail of its
-    # distribution at the fitted values.
-    smallest <- lower <- upper <- numeric(length(obj$env$obs[[observation]]))
+    # logit is too wide and flat, which says nothing about the observation. It can
+    # also fail for an observation far in the tail (from about 7 on), and at a high
+    # concentration for an ordinary one. RTMB does not tell these two apart.
+    smallest <- numeric(length(obj$env$obs[[observation]]))
     for (row in rows) if (row$include) {
-      k <- length(row$observed)
-      after <- function(v) rev(cumsum(rev(v)))[-1L]
+      k <- length(row$predicted)
       alpha <- row$concentration * row$predicted / sum(row$predicted)
-      a <- alpha[-k]
-      b <- after(alpha)
-      share <- row$observed[-k] / (row$observed[-k] + after(row$observed))
-      i <- row$observation_index[-k]
-      smallest[i] <- pmin(a, b)
-      lower[i] <- stats::pbeta(share, a, b, log.p = TRUE)
-      upper[i] <- stats::pbeta(share, a, b, lower.tail = FALSE, log.p = TRUE)
+      smallest[row$observation_index[-k]] <- pmin(alpha[-k], rev(cumsum(rev(alpha)))[-1L])
     }
     failed <- out$reason == "non-finite residual"
-    far <- failed & pmin(lower, upper)[subset] < stats::pnorm(-7, log.p = TRUE)
-    out$reason[far] <- .opal_osa_extreme(upper < lower)[subset][far]
-    out$reason[failed & smallest[subset] < 1e-3] <- .opal_osa_empty
+    out$reason[failed] <- ifelse(smallest[subset][failed] < 1e-3, .opal_osa_empty,
+                                 .opal_osa_unknown)
     return(out)
   }
   counts <- obj$env$obs[[observation]]
@@ -480,6 +476,8 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 .opal_osa_reach <- 650
 
 .opal_osa_empty <- "expected share almost zero: residual cannot be calculated"
+.opal_osa_unknown <-
+  "could not be calculated: an extreme outlier, or a failure of the integration"
 
 .opal_osa_extreme <- function(above) {
   paste0("extreme outlier: beyond the range of the calculation (far ",
@@ -618,7 +616,7 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   groups <- split(residuals, factor(residuals$dataset, levels = unique(residuals$dataset)))
   summary <- do.call(rbind, lapply(groups, function(z) cbind(
     data.frame(dataset = z$dataset[1], family = z$family[1], source = z$source[1],
-      excluded = sum(z$reason != ""), failures = sum(z$reason == "non-finite residual")),
+      excluded = sum(z$reason != ""), failures = sum(z$reason %in% c("non-finite residual", .opal_osa_unknown))),
     .opal_sdnr(z$residual, conf))))
   rownames(summary) <- NULL
   extreme <- sum(startsWith(residuals$reason, "extreme outlier"))
@@ -633,7 +631,13 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
             " blank because the model expects almost nothing in the bin, or in all ",
             "bins after it; see `reason`.", call. = FALSE)
   }
-  if (any(summary$failures > 0)) warning("Some OSA residuals are non-finite; inspect the exclusion reasons.", call. = FALSE)
+  unknown <- sum(residuals$reason == .opal_osa_unknown)
+  if (unknown > 0) {
+    warning(unknown, " Dirichlet OSA residual", if (unknown > 1) "s" else "",
+            " could not be calculated: an extreme outlier, or a failure of the ",
+            "integration; see `reason`.", call. = FALSE)
+  }
+  if (any(residuals$reason == "non-finite residual")) warning("Some OSA residuals are non-finite; inspect the exclusion reasons.", call. = FALSE)
   list(residuals = residuals, summary = summary, conf = conf,
        conditioning = "Fitted parameters; other observation streams held observed")
 }
