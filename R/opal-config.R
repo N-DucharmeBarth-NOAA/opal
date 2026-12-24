@@ -442,7 +442,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
 # closed season of a fishery is not a gap. A row with value 0 covers its months.
 .opal_config_incomplete_years <- function(data, years, derived, year_start_month) {
   d <- data$catch
-  if (!any(d$value > 0)) return(invisible(NULL))
+  if (!any(derived) || !any(d$value > 0)) return(invisible(NULL))
   part <- .opal_row_timing(d, data$seasons, years[1], 1 / 12, year_start_month, split = TRUE)
   part <- part[part$year >= years[1] & part$year <= years[2], , drop = FALSE]
   if (!any(d$value[part$row] > 0)) return(invisible(NULL))
