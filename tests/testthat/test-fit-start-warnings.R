@@ -77,6 +77,11 @@ test_that("a profile and a grid give each warning of the start of a fit once", {
   B0 <- fit$parameters$log_B0
   expect_identical(count(opal_profile(fit, "log_B0", B0 + c(-0.1, 0, 0.1))), 1L)
   expect_identical(count(opal_grid(fit, list(a = list(), b = list()))), 1L)
+  # A warning that is an error stops each fit, not the first ones only.
+  strict <- withr::with_options(list(warn = 2),
+    suppressMessages(opal_grid(fit, list(a = list(), b = list(), c = list()))))
+  expect_match(strict$summary$error, "their fleet has no catch", fixed = TRUE)
+  expect_length(strict$summary$error, 3L)
 })
 
 # A model with the first two pairs of recruitment deviations shared (levels
