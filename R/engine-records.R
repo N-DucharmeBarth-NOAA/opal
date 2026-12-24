@@ -35,7 +35,8 @@
                       tm$origin == "data") & tm$fraction == 0
     if (any(open & !written)) {
       .opal_abort("setup_catch_interval", sprintf(
-        "`timing`: catch of '%s' has no fraction_end, but catch_method \"continuous\" takes the catch over an interval. Give fraction_end.",
+        paste("`timing`: catch of '%s' has no fraction_end, but catch_method \"continuous\"",
+              "takes the catch over an interval. Give fraction_end."),
         tm$target[open & !written][1]))
     }
     cfg$timing$fraction_end[open] <- 1
@@ -68,7 +69,12 @@
   fit <- match(d$index, lik$target)
   step <- tm$step[time]
   fraction <- tm$fraction[time]
-  k <- order(step, fraction, d$index, d$month, d$season, method = "radix")
+  # Rows of one series at the same step and fraction are in order of their own time. Month
+  # and season only order rows with the same midpoint.
+  t <- .opal_row_timing(d[c("year", "month", "season")], cfg$data$seasons,
+                        .opal_setting(cfg, "first_year"), .opal_setting(cfg, "dt"),
+                        .opal_setting(cfg, "year_start_month"))$t
+  k <- order(step, fraction, d$index, t, d$month, d$season, method = "radix")
   k <- k[!is.na(step[k]) & lik$use[fit[k]]]
   index <- d$index[k]
   position <- function(parameter) {
@@ -246,7 +252,8 @@
                                      paste(theta$parameter, theta$target))]
   list(records = .opal_data_frame(list(
          record = seq_along(i), component = s$component, n = n,
-         scheme = vapply(records, `[[`, 1L, "scheme"), obs_start = end - lengths(obs) + 1L, obs_end = end,
+         scheme = vapply(records, `[[`, 1L, "scheme"),
+         obs_start = end - lengths(obs) + 1L, obs_end = end,
          # The cells with fish are enough (R31), but not for the Dirichlet.
          cells = Map(function(y, all) if (all) seq_along(y) else which(y > 0), obs, dirichlet),
          log_norm = ifelse(dirichlet, NA_real_, log_norm), distribution = lik$distribution,
@@ -294,7 +301,9 @@
     k <- which(refused & group == g)
     one <- length(k) == 1L
     .opal_inform("setup_composition_snapshot", sprintf(
-      "%d %s composition %s of '%s' %s for form \"catch_weighted\" in steps where the fleet has no catch (first: step %d); %s compared with the numbers at age times the fleet's selectivity.",
+      paste("%d %s composition %s of '%s' %s for form \"catch_weighted\" in steps where the",
+            "fleet has no catch (first: step %d); %s compared with the numbers at age times the",
+            "fleet's selectivity."),
       length(k), records$type[k[1]], if (one) "sample" else "samples", records$fleet[k[1]],
       if (one) "asks" else "ask", min(records$step[k]), if (one) "it is" else "they are"))
   }
@@ -385,14 +394,16 @@
     if (length(inside)) {
       i <- inside[1]
       .opal_abort("setup_catch_interval", sprintf(
-        "`timing`: %s of '%s' at fraction %s of step %d lies inside the interval %s to %s of the catch of '%s'. Move it to %s or %s.",
+        paste("`timing`: %s of '%s' at fraction %s of step %d lies inside the interval %s to %s",
+              "of the catch of '%s'. Move it to %s or %s."),
         process[i], target[i], format(fraction[i]), step[i], format(a), format(b),
         catch$fleet[k], format(a), format(b)))
     }
     same <- catch$step == catch$step[k] & catch$fraction == a
     if (!all(catch$fraction_end[same] %in% b)) {
       .opal_abort("setup_catch_interval", sprintf(
-        "`timing`: the catch of %s at fraction %s of step %d has different fraction_end (%s). Give them the same.",
+        paste("`timing`: the catch of %s at fraction %s of step %d has different fraction_end",
+              "(%s). Give them the same."),
         .opal_enumerate(catch$fleet[same], quote = TRUE), format(a), catch$step[k],
         .opal_enumerate(catch$fraction_end[same])))
     }

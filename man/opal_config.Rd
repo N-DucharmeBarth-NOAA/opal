@@ -46,7 +46,10 @@ Defaults from the data). \code{NULL} writes no biology rows.}
 \item{year_start_month}{Month (1-12) in which a model year starts.}
 
 \item{first_year, last_year}{First and last model years; \code{NULL} for the
-range of the data. Data outside them are not used (with a warning).}
+range of the data. Data outside them are not used (with a warning).
+A year taken from the data whose catch covers only some of its months
+gives a warning: its harvest rate is too low. Annual catch does so at
+both ends when model years do not start in January.}
 
 \item{length_bins}{The model's length bins, \code{c(start = , width = , count = )} in the model's length units (\code{"cm"}); \code{NULL} derives them from the
 length compositions.}

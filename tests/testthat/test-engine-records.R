@@ -644,6 +644,10 @@ test_that("weight compositions map the length bins onto their own bins", {
     "weight_bin_count"), fixed = TRUE, class = "opal_setup_new_engine_only")
   expect_null(setup$inputs)
   expect_error(opal_obj(setup), class = "opal_setup_inputs_unavailable")
+  # The legacy preset maps weight samples through that grid, so it still needs one.
+  legacy <- engine_config(data = engine_weight_data(), preset = "legacy")
+  expect_error(setup_quiet(legacy), "Weight compositions need the weight grid settings",
+               class = "opal_setup_bins")
   e <- .opal_engine_inputs(cfg)
   r <- e$composition_records[e$composition_records$type == "weight", ][1, ]
   s <- e$schemes[[r$scheme]]

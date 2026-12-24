@@ -289,6 +289,10 @@ adds a model year for its December. To keep the data's first year, give
 `first_year`: the December part is then dropped (`config_outside_calendar`)
 and that row's shares sum to 2/3.
 
+The first and last model years taken from the data can hold only part of a
+year's catch: with annual catch they always do unless model years start in
+January. `config_years_incomplete` warns of it (#298); the default years stay.
+
 | Case | Default | Option | Message |
 |---|---|---|---|
 | Coarser (annual catch, quarterly `dt`; any row spanning steps) | Split by month share: one `timing` row per step with the row's time and `share` = its months in the step / its months (`1 / n` for annual catch) | Any shares per data row and step | `config_catch_split` |
@@ -506,8 +510,9 @@ distinct mappings), or rejected when `composition_require_aligned = TRUE`
 samples map the length grid, converted by the length-weight relationship,
 straight onto their own weight edges (always fractional, no message); the
 `weight_bin_*` settings serve only the legacy preset's two-stage mapping.
-The 0.2.0 engine needs them under both presets, so a model without them passes
-`opal_setup()` and waits for the new engine (`setup_new_engine_only`, #298).
+The legacy preset stops without them (`setup_bins`). The 0.2.0 engine needs them
+under the default preset too, so such a model without them passes `opal_setup()`
+and waits for the new engine (`setup_new_engine_only`, #298).
 One mapping is built per distinct (type, edges in model units), whatever
 the fleet. Tail pooling (`min_size`, `max_size`) applies to every sample of
 the fleet (0.2.0, and so the legacy preset: only to samples on the model's own
@@ -600,7 +605,8 @@ parts inside (shares below 1 in total, `config_outside_calendar`).
 The new engine takes `fraction` and `fraction_end` of a catch row from
 `catch_method` while the row still is as `opal_config()` wrote it: origin
 `"default"` or `"preset"` (a split row: `"data"`), fraction 0 and no
-`fraction_end` (#298; `dev/ENGINE-SPEC.md` R12). An edited row stays, and one
+`fraction_end` (#298; `dev/ENGINE-SPEC.md` R12; for `"pope"` from stage 6 on).
+An edited row stays, and one
 that does not fit the method is an error (`setup_catch_interval`).
 
 Both forms of catch row coexist, and setup resolves each catch data row
@@ -2637,6 +2643,7 @@ Ids marked * were added by #239, ** by #241.
 | `config_structure` * | E | an `opal_config` given to `opal_config()` has missing, extra or reordered tables, a table with other columns or types, or `data` not as `opal_data()` stores it | "An opal_config must be a list of the tables {tables}, in this order." / "`{table}` must be a data frame with columns {column (type), ...}." / "The configuration's `data` is not an opal_data object as opal_data() stores it; rebuild it with opal_data()." |
 | `config_catch_method_stage` * | M | `catch_method` `"pope"` or `"continuous"` | "catch_method \"{x}\" is not available on this engine until stage {n} ({title}); the configuration is kept and will run then (opal_setup() stops until then)." |
 | `config_years_extended` * | M | `first_year` defaults to a model year before the data's earliest `year` (a catch row's months, or an observation's midpoint, reach into it) | "Model years start in {first}, before the data's first year ({year}): rows of {year} cover months of model year {first} (a season across the year end, or year_start_month)." |
+| `config_years_incomplete` * | W | the first or last model year comes from the data and the catch does not cover all its months (#298). The months that count are those with catch in at least half of the model years with catch, so a closed season is no gap; catch rows with value 0 cover their months. One warning for both ends; none for a year given as `first_year` or `last_year`, nor in an import | "The catch covers {n} of the {12} months of model year {first} and {n} of the {12} months of model year {last}. The harvest rate of a year with catch missing is too low. Give first_year = {year} and last_year = {year} to leave them out; if nothing was caught in the other months, add catch rows with value 0." ("fishing months" when fewer than 12 count; the years are the nearest ones inside with catch. Without such years: "Add the missing catch, or give first_year and last_year; ...") |
 | `config_fleet_no_data` * | M | a fleet has no catch, index or composition rows (e.g. after empty samples were dropped) | "Fleet '{fleet}' has no catch, index or composition data; kept in the configuration." ("Fleets ... have" for several) |
 | `config_catch_method_default` | M | `catch_method` not given | "Catch method: \"{method}\", the method this version of the engine runs. The default becomes \"pope\" at stage 6 and \"continuous\" at stage 10; set catch_method to keep a method." |
 | `config_dt_default` | M | `dt` not given | "No step length given: using annual steps (dt = 1)." |
@@ -2644,7 +2651,7 @@ Ids marked * were added by #239, ** by #241.
 | `config_catch_method` | E | unknown method | "catch_method '{x}' is not known; use \"continuous\", \"pope\" or \"harvest_rate\"." |
 | `config_preset` | E | unknown preset | "preset '{x}' is not known; use \"default\" or \"legacy\"." |
 | `config_legacy_method` | M | legacy preset with another method | "The legacy preset with catch_method = \"{x}\" no longer reproduces opal 0.2.0." |
-| `config_year_start` | M | `year_start_month != 1` | "Model years run from {month1} to {month2} and are named by the calendar year they end in; {n} rows moved to the next model year." ({n}: catch rows, index rows and composition samples whose midpoint lies in a model year other than the one it has when years start in January) |
+| `config_year_start` | M | `year_start_month != 1` | "Model years run from {month1} to {month2} and are named by the calendar year they end in; {n} observations moved to the next model year." ({n}: index rows and composition samples whose midpoint lies in a model year other than the one it has when years start in January) |
 | `config_outside_calendar` | W | data outside `first_year`-`last_year` | "{n} rows of `{table}` fall outside model years {first}-{last} and are not used." (one line per table; "1 row ... falls ... is"), and for catch rows partly outside: "{n} rows of `catch` fall partly outside model years {first}-{last}; only the months inside are used." |
 | `config_catch_split` | M | a catch row's months span more than one step (section 4.3) | "Catch of {fleets} is reported for periods that span more than one step; split across the steps by month share. Edit the catch shares in `timing` to change this." |
 | `config_catch_pulse_month` | M | finer catch, one pulse (from stage 6; not raised while catch is at `f = 0`) | "Catch of {fleets} is reported by month; one pulse per step at the catch-weighted month. Use timing() for one pulse per month." |
@@ -2702,7 +2709,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range; `growth_plus_group = "ss3_approximation"` with Richards or cessation growth (#298) | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." / "Growth version '{version}' (form \"{form}\") cannot use growth_plus_group = \"ss3_approximation\": the approximation is defined for von Bertalanffy growth only. Set growth_plus_group to \"none\"." |
 | `setup_length_grid_missing` | E | something that the model uses is at length and there are no length bins (#298; section 5.2). Not given when `setup_selectivity_no_grid` is | "The model has no length bins, but {items} need(s) them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age." ({items}: "the {length / weight} compositions of {fleets}", "weight from the length-weight relationship", "the selectivity at length of {fleets}", "the {quantity} vector at length") |
-| `setup_new_engine_only` | M | the 0.2.0 engine cannot run a configuration that the new engine will (#298). `opal_setup()` accepts it, with `inputs` NULL. Goes, with the line in `print()`, when `opal_obj()` uses the new engine (#301) | "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: {reasons}. It needs the new engine (model contract v7)." ({reasons}: "it has no length bins" / "biology vectors at length ({quantities}) on a length grid with as many bins as there are age classes ({n})" / "weight compositions without the settings weight_bin_start, weight_bin_width and weight_bin_count") |
+| `setup_new_engine_only` | M | the 0.2.0 engine cannot run a configuration that the new engine will (#298). `opal_setup()` accepts it, with `inputs` NULL. Goes, with the line in `print()`, when `opal_obj()` uses the new engine (#301) | "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: {reasons}. It needs the new engine (model contract v7)." ({reasons}: "it has no length bins" / "biology vectors at length ({quantities}) on a length grid with as many bins as there are age classes ({n})" / "weight compositions without the settings weight_bin_start, weight_bin_width and weight_bin_count", default preset only) |
 | `setup_inputs_unavailable` | E | `opal_obj()` is given the setup of such a configuration (#298). Goes with #301 | "opal_obj(): this version of opal cannot build this configuration: {reasons}. It needs the new engine, which comes with the first version of opal that has model contract v7; the configuration is kept and will run then." |
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' (slot '{slot}' of version '{version}' for selectivity) is estimated on the {expected} scale in this version; transform '{value}' is not available." |
 | `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1); a double normal `peak` within `1e-6 ascending_width` of the smallest grid value or `peak2` within `1e-6 descending_width` of the largest | "Selectivity '{slot}' of '{version}' is {value}{ unit}; it must be {requirement}." (the unit is omitted when the slot has none; on a logit slot a value of 0 or 1 adds "use 1e-4 or 0.999, or the logistic form"; at the double normal's grid-edge singularities: "move the peak off the grid edge or narrow the limb") |

@@ -79,6 +79,8 @@ opal_setup <- function(cfg) {
   state$messages <- .opal_setup_messages_empty()
   state$cfg <- cfg
   phase <- function(name, checks) .opal_setup_phase(state, name, checks)
+  # The composition samples in the calendar's steps, made once for the checks that use them.
+  samples <- function(cfg) state$samples <- state$samples %||% .opal_setup_composition_steps(cfg)
 
   phase("format", list(.opal_setup_check_format, .opal_setup_check_setting_targets,
                        .opal_setup_check_integer_codes))
@@ -92,7 +94,9 @@ opal_setup <- function(cfg) {
                        .opal_setup_check_likelihood_rows,
                        .opal_setup_check_required_parameters,
                        .opal_setup_check_observation_timing,
-                       .opal_setup_check_composition_samples,
+                       function(cfg, issue) {
+                         .opal_setup_check_composition_samples(cfg, issue, samples(cfg))
+                       },
                        .opal_setup_check_split_steps,
                        .opal_setup_check_catch_shares,
                        .opal_setup_check_catch_interval,
@@ -105,7 +109,7 @@ opal_setup <- function(cfg) {
   phase("likelihood", list(.opal_setup_check_likelihood_values,
                            .opal_setup_check_composition_bins,
                            .opal_setup_message_units,
-                           .opal_setup_message_composition_n,
+                           function(cfg, issue) .opal_setup_message_composition_n(cfg, samples(cfg)),
                            .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
@@ -774,8 +778,8 @@ print.opal_setup <- function(x, ...) {
 # The composition samples that fall in a step of the calendar (#347), one row
 # per sample (as .opal_comp_sample() tells them apart) with its `step` and its
 # total `count`: the samples the engine uses. Samples outside the model years
-# are dropped with the others' message. Shared by the samples check and the
-# sample-size message. Only these columns are carried, which keeps the
+# are dropped with the others' message. opal_setup() makes them once, for the
+# samples check and the sample-size message. Only these columns are carried, which keeps the
 # allocations of opal_setup() small (the memory gate).
 .opal_setup_composition_steps <- function(cfg) {
   d <- cfg$data$compositions
@@ -810,10 +814,10 @@ print.opal_setup <- function(x, ...) {
 # of different sexes are not several samples of one step: compositions by sex
 # are the stage message's (stage 11a). One problem per fleet and type, naming
 # its steps and giving the first as an example.
-.opal_setup_check_composition_samples <- function(cfg, issue) {
-  if (!nrow(cfg$data$compositions)) return(invisible(NULL))
-  d <- .opal_setup_composition_steps(cfg)
-  if (!nrow(d)) return(invisible(NULL))
+.opal_setup_check_composition_samples <- function(cfg, issue,
+                                                  samples = .opal_setup_composition_steps(cfg)) {
+  if (!nrow(cfg$data$compositions) || !nrow(samples)) return(invisible(NULL))
+  d <- samples
   key <- paste(d$fleet, d$type, d$sex, d$step, sep = "\r")
   several <- d[key %in% key[duplicated(key)], , drop = FALSE]
   if (!nrow(several)) return(invisible(NULL))
@@ -1736,17 +1740,15 @@ print.opal_setup <- function(x, ...) {
 # heavily (#246's experiment: WCPO bigeye). One message per setup.
 .opal_setup_composition_n_limit <- 1000
 
-.opal_setup_message_composition_n <- function(cfg, issue) {
-  # Only the rows the model uses: those in the calendar's steps.
+.opal_setup_message_composition_n <- function(cfg, samples) {
   if (!nrow(cfg$data$compositions)) return(invisible(NULL))
-  comps <- .opal_setup_composition_steps(cfg)
   lik <- cfg$likelihood
   items <- character()
   for (type in c("length", "weight")) {
     r <- lik[lik$component == paste0(type, "_composition") & lik$use %in% TRUE &
                lik$distribution %in% "multinomial", , drop = FALSE]
     for (f in r$target) {
-      d <- comps[comps$type == type & comps$fleet == f, , drop = FALSE]
+      d <- samples[samples$type == type & samples$fleet == f, , drop = FALSE]
       if (!nrow(d)) next
       n <- d$count
       # The effective n after n_cap and var_adjust (CONFIG-SPEC 5.9): the

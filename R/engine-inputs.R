@@ -361,8 +361,8 @@
 
 # What depends on the map, the random set or the estimation mode (R9): made again by
 # this function when one of them changes. `random` and `mode` are not used yet: #361
-# gives the bias adjustments and the deviation map the rules of R33 to R35, which need both. Until then they are the
-# rows of the `parameters` table in every mode.
+# gives the bias adjustments and the deviation map the rules of R33 to R35, which need
+# both. Until then they are the rows of the `parameters` table in every mode.
 .opal_engine_map_constants <- function(inputs, cfg, map = inputs$map, random = inputs$random,
                                        mode = "fit",
                                        rows = .opal_engine_parameter_rows(cfg, inputs$versions)) {
