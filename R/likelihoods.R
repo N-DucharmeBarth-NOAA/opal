@@ -178,6 +178,7 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
   
   # OBS-mark only the vector used by the active likelihood
   lf_input_ints <- lf_obs_ints
+  lf_input_flat <- lf_obs_flat
   if (lf_switch == 1) lf_obs_flat <- OBS(lf_obs_flat) # unrounded counts
   if (lf_switch == 2) lf_obs_prop <- OBS(lf_obs_prop) # proportions
   if (lf_switch == 3) lf_obs_ints <- OBS(lf_obs_ints) # integer counts
@@ -228,7 +229,9 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
       if (include) {
         if (lf_switch == 1) { # Multinomial
           obs_i <- lf_obs_flat[(obs_offset + 1):(obs_offset + nbins)]
-          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE)
+          # `size` serves OSA residuals only, whose counts are rounded (opal_osa()).
+          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE,
+            size = sum(floor(lf_input_flat[(obs_offset + 1):(obs_offset + nbins)] + 0.5)))
         }
         if (lf_switch == 2) { # Dirichlet
           obs_i <- lf_obs_prop[(obs_offset + 1):(obs_offset + nbins)]
@@ -316,6 +319,7 @@ get_weight_like <- function(wf_obs_flat, wf_obs_ints, wf_obs_prop,
   "[<-" <- ADoverload("[<-")
   "c" <- ADoverload("c")
   wf_input_ints <- wf_obs_ints
+  wf_input_flat <- wf_obs_flat
   n_f <- length(wf_n_f)
   wf_pred <- vector("list", n_f)
   wf_pred_row <- vector("list", n_wf)
@@ -377,7 +381,9 @@ get_weight_like <- function(wf_obs_flat, wf_obs_ints, wf_obs_prop,
       if (include) {
         if (wf_switch == 1) { # Multinomial
           obs_i <- wf_obs_flat[(obs_offset + 1):(obs_offset + nbins)]
-          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE)
+          # `size` serves OSA residuals only, whose counts are rounded (opal_osa()).
+          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE,
+            size = sum(floor(wf_input_flat[(obs_offset + 1):(obs_offset + nbins)] + 0.5)))
         }
         if (wf_switch == 2) { # Dirichlet
           obs_i <- wf_obs_prop[(obs_offset + 1):(obs_offset + nbins)]

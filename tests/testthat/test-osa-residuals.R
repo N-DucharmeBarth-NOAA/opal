@@ -112,7 +112,7 @@ test_that("OSA rounding notices exclude integer, other-family and inactive count
   }
 })
 
-test_that("latent OSA does not announce fixed-effect multinomial rounding", {
+test_that("latent OSA announces multinomial rounding once, in its own words", {
   x <- osa_fixture(1L, fractional = TRUE)
   map <- x$map
   map$rdev_y <- NULL
@@ -123,7 +123,9 @@ test_that("latent OSA does not announce fixed-effect multinomial rounding", {
     list(residual = rep(0, length(subset)))
   }, .package = "RTMB")
   result <- osa_messages(x)
-  expect_length(result$messages, 0L)
+  expect_length(result$messages, 1L)
+  expect_match(result$messages, "Fractional multinomial counts are rounded")
+  expect_no_match(result$messages, "fixed-effect")
   expect_setequal(observations, c("cpue_log_obs", "lf_obs_flat", "wf_obs_flat"))
   residuals <- opal_derived(result$value, "osa")$residuals
   expect_true(all(residuals$source == "RTMB marginal OSA"))

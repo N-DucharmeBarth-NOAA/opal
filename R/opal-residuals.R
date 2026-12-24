@@ -217,13 +217,25 @@
 #'   `"exhausted counts"` (no counts left in this and the higher bins),
 #'   `"constrained final bin"` or `"non-finite residual"` (a numerical
 #'   failure). The summary counts them all in `excluded`, and the numerical
-#'   failures also in `failures`. For fixed-effect fits, multinomial counts are
-#'   rounded to the nearest integer using `floor(count + 0.5)` for the
-#'   sequential binomial PIT. A message is emitted
+#'   failures also in `failures`. Multinomial counts are rounded to the nearest
+#'   integer with `floor(count + 0.5)`, because the binomial distribution is one
+#'   of whole numbers. A message is emitted
 #'   once per call if fractional counts in an included LF or WF row are rounded.
-#'   This diagnostic approximation does not change the fitted likelihood.
-#'   The latent RTMB OSA path does not round observations. No new pseudocounts
-#'   are added.
+#'   This diagnostic approximation does not change the fitted likelihood. In
+#'   random-effect models the counts of the stream (LF or WF) whose residuals are
+#'   computed are rounded, also where they inform the random effects; the other
+#'   stream stays as it was fitted. No new pseudocounts are added.
+#'
+#'   In random-effect models each count is compared with the whole numbers from 0
+#'   to the fish left in its sample. If the random effects had no variance, the
+#'   residuals would have the same distributions as for fixed-effect fits. RTMB
+#'   evaluates the model for each of these numbers, unless its probability is
+#'   negligible, so the time grows with the sample sizes and can be hours for a
+#'   large model. RTMB gives no finite value for a residual above about 8 (reason
+#'   `"non-finite residual"`), and one below about -9 can be more extreme than
+#'   shown. Before opal 0.2.4 the count residuals of random-effect models
+#'   were wrong (#393); run `opal_osa()` again for results stored before.
+#'
 #'   Rows assigned a zero likelihood lambda are excluded with reason
 #'   `"lambda = 0"`. For fixed-effect fits, fractional CPUE, LF, or WF lambdas
 #'   temper the fitted estimates, but the residuals use the untempered
@@ -282,6 +294,34 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   invisible(NULL)
 }
 
+# One-step-ahead residuals of the composition observations `subset` of a model
+# with random effects, on a runtime `obj` of its own.
+#
+# Counts: RTMB sums the probabilities of whole numbers up and down from the
+# observed count. With adaptive = FALSE it evaluates each of them, so nothing is
+# interpolated, and it stops at 0, at the first count above the fish left (see
+# .opal_dcounts_osa()), or where the probability has changed by a factor of
+# exp(ytol). exp(-50) is below the rounding error of the sum, even for 1e5
+# counts. RTMB's `discreteSupport` would give the same, but is one range for all
+# samples: every bin would then cost as much as one of the largest sample.
+.opal_osa_composition <- function(obj, observation, rows, subset) {
+  family <- rows[[1L]]$family
+  args <- list(obj = obj, observation.name = observation, method = "oneStepGeneric",
+    discrete = family != 2L, subset = subset, seed = NULL, trace = FALSE)
+  if (family == 2L) {
+    args <- c(args, list(range = c(0, 1)))
+  } else {
+    counts <- obj$env$obs[[observation]]
+    if (family == 1L) counts <- floor(counts + 0.5)
+    obj$env$obs[[observation]] <- counts
+    largest <- max(vapply(rows, function(row) {
+      if (row$include) sum(counts[row$observation_index]) else 0
+    }, numeric(1)))
+    args <- c(args, list(range = c(0, largest), adaptive = FALSE, ytol = 50, maxit = largest + 1))
+  }
+  do.call(RTMB::oneStepPredict, args)$residual
+}
+
 .opal_residual_result <- function(x, conf) {
   obj <- opal_rtmb(x, fresh = TRUE)
   r <- obj$report(obj$env$last.par.best)
@@ -326,12 +366,13 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   for (type in c("lf", "wf")) {
     rows <- .opal_composition_rows(d, p, r, type)
     if (!length(rows)) next
-    if (!latent && !rounding_noticed && any(vapply(rows, function(row) {
+    if (!rounding_noticed && any(vapply(rows, function(row) {
       row$include && row$family == 1L && length(row$predicted) > 1L &&
         any(row$observed != floor(row$observed + 0.5))
     }, logical(1)))) {
       message("Fractional multinomial counts are rounded to the nearest integer ",
-              "for fixed-effect composition PIT residuals.")
+              if (latent) "for one-step-ahead composition residuals." else
+                "for fixed-effect composition PIT residuals.")
       rounding_noticed <- TRUE
     }
     flat <- lapply(rows, function(row) {
@@ -368,11 +409,8 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
       family <- rows[[1L]]$family
       observation <- paste0(type, "_", c("obs_flat", "obs_prop", "obs_ints")[family])
       select <- which(df$reason == "")
-      args <- list(obj = opal_rtmb(x, fresh = TRUE), observation.name = observation,
-        method = "oneStepGeneric", discrete = family != 2L,
-        subset = df$observation_index[select], seed = NULL, trace = FALSE)
-      args$range <- if (family == 2L) c(0, 1) else c(0, Inf)
-      residual <- do.call(RTMB::oneStepPredict, args)$residual
+      residual <- .opal_osa_composition(opal_rtmb(x, fresh = TRUE), observation,
+        rows, df$observation_index[select])
       if (length(residual) == nrow(df)) residual <- residual[select]
       if (length(residual) != length(select)) stop("RTMB returned an incompatible OSA layout.")
       df$residual[select] <- residual

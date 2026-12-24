@@ -61,13 +61,25 @@ remain in the table with \code{include = FALSE} and the \code{reason}: \code{"la
 \code{"exhausted counts"} (no counts left in this and the higher bins),
 \code{"constrained final bin"} or \code{"non-finite residual"} (a numerical
 failure). The summary counts them all in \code{excluded}, and the numerical
-failures also in \code{failures}. For fixed-effect fits, multinomial counts are
-rounded to the nearest integer using \code{floor(count + 0.5)} for the
-sequential binomial PIT. A message is emitted
+failures also in \code{failures}. Multinomial counts are rounded to the nearest
+integer with \code{floor(count + 0.5)}, because the binomial distribution is one
+of whole numbers. A message is emitted
 once per call if fractional counts in an included LF or WF row are rounded.
-This diagnostic approximation does not change the fitted likelihood.
-The latent RTMB OSA path does not round observations. No new pseudocounts
-are added.
+This diagnostic approximation does not change the fitted likelihood. In
+random-effect models the counts of the stream (LF or WF) whose residuals are
+computed are rounded, also where they inform the random effects; the other
+stream stays as it was fitted. No new pseudocounts are added.
+
+In random-effect models each count is compared with the whole numbers from 0
+to the fish left in its sample. If the random effects had no variance, the
+residuals would have the same distributions as for fixed-effect fits. RTMB
+evaluates the model for each of these numbers, unless its probability is
+negligible, so the time grows with the sample sizes and can be hours for a
+large model. RTMB gives no finite value for a residual above about 8 (reason
+\code{"non-finite residual"}), and one below about -9 can be more extreme than
+shown. Before opal 0.2.4 the count residuals of random-effect models
+were wrong (#393); run \code{opal_osa()} again for results stored before.
+
 Rows assigned a zero likelihood lambda are excluded with reason
 \code{"lambda = 0"}. For fixed-effect fits, fractional CPUE, LF, or WF lambdas
 temper the fitted estimates, but the residuals use the untempered
