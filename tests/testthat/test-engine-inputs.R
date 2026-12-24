@@ -687,6 +687,46 @@ test_that("setup names growth that the curves cannot take", {
         "Growth version 'base' (form \"cessation\") has growth_ref_age_2 = 9 years")
 })
 
+test_that("setup stops on equal reference ages for every growth form", {
+  # The form's words for what divides by the difference.
+  divides <- c(von_bertalanffy = "the curve", richards = "the curve",
+               cessation = "the spread of length at age")
+  for (form in names(divides)) {
+    growth <- c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5, b = if (form == "richards") 1.4)
+    cfg <- engine_config(engine_biology(growth = growth, growth_form = form))
+    cfg$parameters$init[cfg$parameters$parameter == "growth_ref_age_2"] <- 1
+    e <- setup_error(cfg)
+    expect_s3_class(e, "opal_setup_parameter_value")
+    expect_identical(e$phase, "values")
+    expect_identical(e$problems$text, sprintf(
+      "Growth version 'base' has the same reference age twice (growth_ref_age_1 = growth_ref_age_2 = 1); %s divides by their difference, so give two different ages.",
+      divides[[form]]))
+  }
+  # Equal in steps, but not as numbers of years.
+  bio <- engine_biology(growth = c(L1 = 40, L2 = 50, k = 0.3, A1 = 7 / 12, A2 = 10 / 12),
+                        maturity = 1, n_age = 12)
+  cfg <- engine_config(bio, dt = 1 / 12)
+  same <- 7 * (1 / 12)
+  expect_false(same == 7 / 12)
+  cfg$parameters$init[cfg$parameters$parameter == "growth_ref_age_2"] <- same
+  expect_match(conditionMessage(setup_error(cfg)), "has the same reference age twice")
+})
+
+test_that("setup lists the ages of the classes, however few there are", {
+  shown <- c("1 year", "1 and 2 years", "1, 2 and 3 years", "1, 2, ..., 4 years",
+             "1, 2, ..., 5 years")
+  for (n in seq_along(shown)) {
+    cfg <- engine_config(engine_biology(growth_form = "cessation", maturity = 1))
+    cfg$settings$value[[which(cfg$settings$setting == "n_age")]] <- n
+    issues <- character()
+    cfg$parameters$init[cfg$parameters$parameter == "growth_ref_age_1"] <- 0.5
+    .opal_setup_check_growth_values(cfg, function(id, text) issues <<- c(issues, text))
+    expect_match(issues[1], sprintf(
+      "has growth_ref_age_1 = 0.5 years, which is not the age of an age class (%s). Give",
+      shown[n]), fixed = TRUE)
+  }
+})
+
 test_that("a reference age that is a whole number of steps but for rounding is one", {
   # 7 / 12 years by steps of 1 / 12 is not exactly 7 steps.
   expect_false((7 / 12) / (1 / 12) == 7)

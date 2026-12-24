@@ -1183,8 +1183,8 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# Growth values the curves divide by (R8): the two reference ages of the
-# von Bertalanffy and Richards forms differ, and Richards' exponent is not 0.
+# Growth values that are divided by (R8): the two reference ages differ, and Richards'
+# exponent is not 0.
 .opal_setup_check_growth_values <- function(cfg, issue) {
   pt <- cfg$parameters
   v <- cfg$versions
@@ -1193,18 +1193,22 @@ print.opal_setup <- function(x, ...) {
                    pt$index %in% 1L]
     if (length(x) == 1L) x else NA_real_
   }
-  # The curves divide by the difference of the reference ages. Assumed of every
-  # form that requires `growth_k`, which holds for the forms the engine has.
-  with_k <- Filter(function(form) "growth_k" %in% .opal_form_required("growth", form),
-                   .opal_form_names("growth"))
-  for (k in which(v$quantity == "growth" & v$form %in% with_k)) {
+  # Compared in steps, as the engine reads them. The von Bertalanffy and Richards curves
+  # divide by the difference of the reference ages; under cessation growth the spread of
+  # length at age divides by the difference of the lengths there.
+  steps <- function(age) .opal_whole_steps(age / .opal_setting(cfg, "dt"))
+  with_ages <- Filter(function(form) {
+    all(c("growth_ref_age_1", "growth_ref_age_2") %in% .opal_form_required("growth", form))
+  }, .opal_form_names("growth"))
+  for (k in which(v$quantity == "growth" & v$form %in% with_ages)) {
     version <- v$version[k]
     a1 <- value(version, "growth_ref_age_1")
     a2 <- value(version, "growth_ref_age_2")
-    if (!is.na(a1) && !is.na(a2) && a1 == a2) {
+    if (!is.na(a1) && !is.na(a2) && steps(a1) == steps(a2)) {
       issue("setup_parameter_value", sprintf(
-        "Growth version '%s' has the same reference age twice (growth_ref_age_1 = growth_ref_age_2 = %s); the curve divides by their difference, so give two different ages.",
-        version, format(a1)))
+        "Growth version '%s' has the same reference age twice (growth_ref_age_1 = growth_ref_age_2 = %s); %s divides by their difference, so give two different ages.",
+        version, format(a1),
+        if (v$form[k] == "cessation") "the spread of length at age" else "the curve"))
     }
     if (identical(v$form[k], "richards")) {
       b <- value(version, "growth_richards_b")
@@ -1227,8 +1231,12 @@ print.opal_setup <- function(x, ...) {
   classes <- options$first_growth_age + seq_len(options$n_age) - 1
   # Each age by itself: format() of several gives them all the same number of decimals.
   years <- function(steps) vapply(steps * dt, function(x) format(signif(x, 6)), "")
-  shown <- years(classes[c(1L, 2L, options$n_age)])
-  ages <- sprintf("%s, %s, ..., %s years", shown[1], shown[2], shown[3])
+  ages <- if (options$n_age > 3L) {
+    sprintf("%s, ..., %s years", paste(years(classes[1:2]), collapse = ", "),
+            years(classes[options$n_age]))
+  } else {
+    paste(.opal_enumerate(years(classes)), if (options$n_age == 1L && dt == 1) "year" else "years")
+  }
   between <- function(age) !is.na(age) && !(.opal_whole_steps(age / dt) %in% classes)
   for (k in seq_len(nrow(v))) {
     version <- v$version[k]
