@@ -1004,8 +1004,10 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 
 # `catch = FALSE` lets a stored -Inf catch through (the plots show a stored
 # object and are inspection, like opal_report()); NA, NaN and +Inf can never
-# be evaluated and are still refused (#338).
-.opal_build <- function(x, silent = TRUE, catch = TRUE) {
+# be evaluated and are still refused (#338). `check_bounds = FALSE`: the
+# configured parameters may lie outside the bounds, for a refit that starts
+# elsewhere.
+.opal_build <- function(x, silent = TRUE, catch = TRUE, check_bounds = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
@@ -1073,7 +1075,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     .opal_message_bundled_unused(x$parameters, x$map, supplied,
                                  identical(x$configuration$origins$parameters, "default"), given)
   }
-  if (any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
+  if (check_bounds && any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)
   }
   # The start was evaluated (and a random-effect runtime's inner start reset)

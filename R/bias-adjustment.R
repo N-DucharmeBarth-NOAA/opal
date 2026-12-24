@@ -313,7 +313,10 @@
   x$mcmc_history <- list()
   x$derived <- list()
   x$validation <- list()
-  x <- opal_fit(.opal_obj_seal(x), start = start, ...)
+  # The parameters of a converted legacy fit are its optimum, which can be
+  # outside a bound by as much; the fit starts from `start`, not from them.
+  x <- .opal_build(.opal_obj_seal(x), check_bounds = FALSE)
+  x <- opal_fit(x, start = start, ...)
   x["phases"] <- list(phases)
   .opal_obj_seal(x)
 }

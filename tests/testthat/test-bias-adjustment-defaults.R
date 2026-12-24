@@ -163,3 +163,30 @@ test_that("the fit check runs once, on the last refit", {
   expect_true(y$validation$fit$passes)
   expect_true(opal:::.opal_validation_current(y, "fit"))
 })
+
+test_that("a converted legacy fit whose optimum is just outside a bound is refitted", {
+  fit <- small_bias_fit(rec_free = c(TRUE, TRUE))
+  bounds <- fit$bounds
+  bounds$lower[1L] <- fit$fit$opt$par[[1L]] + 1e-10
+  legacy <- small_bias_quiet(opal_fit(fit$data, opal_rtmb(fit, fresh = TRUE), fit$fit$opt,
+                                      bounds = bounds))
+  converted <- opal_from_fit(legacy)
+  expect_lt(converted$parameters[[names(fit$fit$opt$par)[1L]]], converted$bounds$lower[[1L]])
+  file <- withr::local_tempfile(fileext = ".rds")
+  save_opal_fit(legacy, file)
+  control <- list(eval.max = 5000L, iter.max = 5000L)
+  results <- list(small_bias_quiet(opal_bias_adjust(converted)),
+                  small_bias_quiet(opal_bias_adjust(opal_read(file), max_refits = 2L)),
+                  small_bias_quiet(opal_bias_adjust(converted, control = control)))
+  for (adjusted in results) {
+    expect_identical(adjusted$parameters, converted$parameters)
+    expect_identical(adjusted$bounds, converted$bounds)
+    expect_true(all(adjusted$fit$opt$par >= adjusted$bounds$lower))
+    expect_equal(adjusted$data$bias_adj_y[1:2], methot_taylor_ramp(converted)$b_y, tolerance = 0.05)
+    # The result can be fitted and saved like any other.
+    expect_no_error(small_bias_quiet(opal_fit(adjusted, check = FALSE)))
+  }
+  # Such a start is still an error in a first fit.
+  expect_error(opal_build(opal_obj(converted$data, converted$parameters, converted$map,
+                                   bounds = converted$bounds)), "outside the bounds")
+})
