@@ -1327,8 +1327,10 @@ print.opal_setup <- function(x, ...) {
   # The phases each element is free in (both phase forms; C6). Invalid phase
   # rows are the phases check's to report.
   free <- tryCatch(.opal_setup_free_phases(cfg), error = function(e) NULL)
-  for (k in unique(paste(s$quantity, s$parameter, s$share, sep = "\r"))) {
-    in_k <- paste(s$quantity, s$parameter, s$share, sep = "\r") == k
+  # An element that shares its level with no other has nothing to agree with.
+  key <- paste(s$quantity, s$parameter, s$share, sep = "\r")
+  for (k in intersect(key, key[duplicated(key)])) {
+    in_k <- key == k
     r <- s[in_k, , drop = FALSE]
     differ <- c(estimate = "estimate", bounds = "lower", bounds = "upper",
                 transform = "transform", random = "random")
@@ -1363,8 +1365,9 @@ print.opal_setup <- function(x, ...) {
   est <- s[s$estimate %in% TRUE, , drop = FALSE]
   engine <- .opal_parameter_spec$engine[match(est$parameter, .opal_parameter_spec$parameter)]
   unit <- ifelse(is.na(engine), paste(est$quantity, est$parameter), engine)
-  for (k in unique(paste(unit, est$share, sep = "\r"))) {
-    r <- est[paste(unit, est$share, sep = "\r") == k, , drop = FALSE]
+  key <- paste(unit, est$share, sep = "\r")
+  for (k in intersect(key, key[duplicated(key)])) {
+    r <- est[key == k, , drop = FALSE]
     kinds <- unique(paste(r$quantity, r$parameter))
     if (length(kinds) > 1L) {
       issue("setup_share_conflict", sprintf(
