@@ -85,7 +85,9 @@ inputs of the model, which <code><a href="opal_obj.html">opal_obj()</a></code> t
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An <code>opal_setup</code> object: a list with <code>config</code> (the configuration),
 <code>inputs</code> (the engine's <code>data</code>, <code>parameters</code>, <code>map</code>, <code>bounds</code>, <code>random</code>
-and <code>phases</code>; internal, may change between versions), <code>messages</code> (a data
+and <code>phases</code>; internal, may change between versions; <code>NULL</code> for a model
+that this version of the engine cannot build, such as one without length
+bins: a message says why, and <code><a href="opal_obj.html">opal_obj()</a></code> stops), <code>messages</code> (a data
 frame of <code>phase</code>, <code>id</code>, <code>kind</code> and <code>text</code> for every message and warning
 setup issued; <code>id</code> is NA for warnings of the engine's data preparation) and <code>engine</code> (<code>"0.2.0"</code> in this version). Pass it to
 <code><a href="opal_obj.html">opal_obj()</a></code>.</p>

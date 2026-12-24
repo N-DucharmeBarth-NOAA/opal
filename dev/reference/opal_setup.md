@@ -35,10 +35,14 @@ print(x, ...)
 
 An `opal_setup` object: a list with `config` (the configuration),
 `inputs` (the engine's `data`, `parameters`, `map`, `bounds`, `random`
-and `phases`; internal, may change between versions), `messages` (a data
-frame of `phase`, `id`, `kind` and `text` for every message and warning
-setup issued; `id` is NA for warnings of the engine's data preparation)
-and `engine` (`"0.2.0"` in this version). Pass it to
+and `phases`; internal, may change between versions; `NULL` for a model
+that this version of the engine cannot build, such as one without length
+bins: a message says why, and
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
+stops), `messages` (a data frame of `phase`, `id`, `kind` and `text` for
+every message and warning setup issued; `id` is NA for warnings of the
+engine's data preparation) and `engine` (`"0.2.0"` in this version).
+Pass it to
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
 
 ## Details
