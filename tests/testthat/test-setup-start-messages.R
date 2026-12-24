@@ -716,8 +716,18 @@ test_that("a direct prep_wf_data() call gives the weight component's rounding me
   expect_match(said, "with wf_var_adjust 1 for these fisheries", fixed = TRUE)
   expect_match(said, paste0("with wf_var_adjust 1 for these fisheries, and estimate log_wf_tau only for fitted fisheries with samples ",
                             "(NA in the map for the others)\n",
-                            "* combine weight bins of the composition data (can help)\n* or use the multinomial: ",
+                            "* combine weight bins of the composition data, with wf_upper_edge the upper edge of the last bin (can help)\n* or use the multinomial: ",
                             "wf_switch = \"multinomial\", with log_wf_tau fixed in the map (NA)\n"), fixed = TRUE)
+  # The way out by wider bins: the last one ends where the message says.
+  fine <- coarse <- data.frame(fishery = 1, year = 1, month = 1, ts = 1)
+  fine[as.character(1:20)] <- as.list(c(8, rep(0.1, 9), 0.2, rep(0.1, 9)))
+  coarse[c("1", "11")] <- list(8.9, 1.1)
+  data[c("wt_bin_start", "wt_bin_width", "n_wt")] <- list(1, 1, 20L)
+  expect_match(dm_messages(prep_wf_data(data, fine, wf_switch = "dirichlet_multinomial")),
+               "combine weight bins of the composition data, with wf_upper_edge", fixed = TRUE)
+  expect_length(dm_messages(prepared <- prep_wf_data(
+    data, coarse, wf_switch = "dirichlet_multinomial", wf_upper_edge = 21)), 0L)
+  expect_equal(prepared$wf_scheme_edges, list(c(1, 11, 21)))
 })
 
 test_that("an unchanged import reports rounding from its stored composition fields", {

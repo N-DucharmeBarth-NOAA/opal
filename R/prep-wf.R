@@ -45,7 +45,8 @@
 #'   Default \code{1e-08}.
 #' @param wf_upper_edge Final upper edge, or one per element of a list of wide
 #'   data frames. Defaults to the largest observed bin lower edge plus
-#'   \code{data$wt_bin_width}. Ignored for long input, which supplies both
+#'   \code{data$wt_bin_width}, so give it when the last bin is wider than that.
+#'   Ignored for long input, which supplies both
 #'   boundaries explicitly.
 #' @param wf_tails Prediction tail handling: \code{"accumulate"} (default)
 #'   extends custom scheme matrix edges to include the converted length range;
