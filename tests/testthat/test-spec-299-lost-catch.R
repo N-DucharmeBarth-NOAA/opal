@@ -6,9 +6,12 @@
 #   excess  = max(0, L - 1e-6)
 #   penalty = excess^2 / eps,   eps = catch_penalty_eps = 0.001
 # is added to the event's penalty, under the default preset only. After the review, the rate
-# that the penalty on high rates reads under that preset is the one that would take the whole
-# catch, sum over fleets of catch sel(a) / (V + 1e-24), largest over ages; the cap, the
-# harvest rates and the catch keep the 1e-6. helper-spec-299.R has the
+# that the penalty on high rates reads under that preset is a bound on the one that would take
+# the whole catch:
+#   hmax + sum over fleets of catch max(sel) 1e-6 / ((V + 1e-24) (V + 1e-6))
+# with hmax the largest rate with 1e-6 and max(sel) the fleet's own largest selectivity. It is
+# the exact rate for one fleet. The cap, the harvest rates and the catch keep the 1e-6.
+# helper-spec-299.R has the
 # hand-written input tables and the reference walk, which has the rule too.
 #
 # Numbers at age in the direct calls, (100, 80, 100) with weight (1, 3, 4): 740 in weight and
@@ -381,11 +384,13 @@ test_that("two fleets, one off the fish, both on the same age", {
   s299l_ratio(x$cap, (1 - 0.001 * log(2)) / 2.25, 1e-7)
 
   # Curves that differ: a has (0, 0.5, 1), V = 140, catch 280: rates 1 and 2 at ages 2 and
-  # 3. b has 1e-8 (1, 1, 0), V = 1.8e-6, catch 270: rate 1.5 at ages 1 and 2. The penalty's
-  # largest is 2.5 at age 2; the cap's is 2, at age 3.
+  # 3. b has 1e-8 (1, 1, 0), V = 1.8e-6, catch 270: rate 270 / 280 at ages 1 and 2 with the
+  # 1e-6, and 1.5 to take it all. The cap's largest rate is 2, at age 3. The bound adds there
+  # what b misses, 1.5 - 270 / 280, though b does not fish age 3: the exact rate is 2.5.
   sel <- list(c(0, 0.5, 1), 1e-8 * c(1, 1, 0))
   x <- s299l_remove(N_H, c(280, 270), c(FALSE, FALSE), sel, weight = c(1, 1, 1))
-  s299l_ratio(x$penalty, s299l_rate(2.5) + (log(2.8 / 1.8) - 1e-6)^2 / 0.001)
+  bound <- 2 + 270e-8 / 1.8e-6 - 270e-8 / 2.8e-6
+  s299l_ratio(x$penalty, s299l_rate(bound) + (log(2.8 / 1.8) - 1e-6)^2 / 0.001)
   s299l_expect_taken(x, N_H, c(280, 270), sel)
   s299l_ratio(x$cap, (1 - 0.001 * log(2)) / 2, 1e-7)
 })
@@ -463,4 +468,31 @@ test_that("walk: a catch beyond the fish, off them: the reference walk and the g
   obj <- .opal_engine_object(x, function(p, x) .opal_engine(p, x)$penalty, silent = TRUE)
   d <- obj$gr(obj$par)[names(obj$par) == "par_sel"]
   expect_lt(sum(d[7:9]) * 1e-8, -100)
+})
+
+test_that("two fleets on different ages: the penalty's rate is a bound on the exact one", {
+  skip_on_cran()
+  w <- c(1, 1, 1)
+  # a has the 30 oldest fish and 60 to take: a rate of 2. b has 1e-8 on the 70 others,
+  # V = 7e-7, and 17 to take: 0.1 with the 1e-6, 17e-8 / 7e-7 to take it all.
+  sel <- list(c(0, 0, 1), c(1e-8, 1e-8, 0))
+  x <- s299l_remove(N_100, c(60, 17), c(FALSE, FALSE), sel, weight = w)
+  lost <- (log(1.7 / 0.7) - 1e-6)^2 / 0.001
+  # The exact rate is 2, at age 3. The bound has b's missing part, 1 / 7, on top.
+  bound <- 2 + 17e-8 / 7e-7 - 17e-8 / 1.7e-6
+  s299l_ratio(bound, 2 + 1 / 7, 1e-12)
+  s299l_ratio(x$penalty, s299l_rate(bound) + lost)
+  s299l_ratio(x$lost_penalty[2], lost)
+  expect_gt(x$penalty, s299l_rate(2) + lost)
+  s299l_expect_taken(x, N_100, c(60, 17), sel)
+
+  # Both off the fish: a has 1e-8 on age 3, V = 3e-7, 39 to take (0.3 with the 1e-6, 1.3 to
+  # take it all). The missing parts of both add to the largest rate, 0.3 at age 3.
+  sel <- list(c(0, 0, 1e-8), c(1e-8, 1e-8, 0))
+  x <- s299l_remove(N_100, c(39, 17), c(FALSE, FALSE), sel, weight = w)
+  both <- (log(1.3 / 0.3) - 1e-6)^2 / 0.001 + lost
+  bound <- 0.3 + (1.3 - 0.3) + 1 / 7
+  s299l_ratio(x$penalty, s299l_rate(bound) + both)
+  expect_gt(x$penalty, s299l_rate(1.3) + both)
+  s299l_expect_taken(x, N_100, c(39, 17), sel)
 })

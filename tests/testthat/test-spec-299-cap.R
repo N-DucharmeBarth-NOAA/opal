@@ -210,10 +210,11 @@ test_that("R26/R53: a cap on two overlapping fleets: accumulators, balance, pena
     deaths <- (N - caa) * (1 - c(0.8, 0.5, 0.6))
     s299c_equal(sum(r$numbers_end), sum(N) - sum(caa) - sum(deaths) + r$recruits)
     expect_true(all(r$numbers_end > 0))
-    # Default preset: the largest rate that takes the whole catch, with 1e-24 where the
-    # cap's rates have 1e-6. Legacy: the sum of the rates with the 1e-6.
-    whole <- 126 / (140 + 1e-24) * sel$g + 119 / (170 + 1e-24) * sel$k
-    demand <- if (reads == "largest_rate") max(whole) else sum(u)
+    # Default preset: the largest rate, and for each fleet what the 1e-6 keeps from the
+    # rate that takes its whole catch, at its largest selectivity (1 for both), with 1e-24
+    # in place of 1e-6. Legacy: the sum of the rates with the 1e-6.
+    missing <- c(126, 119) * 1e-6 / ((c(140, 170) + 1e-24) * (c(140, 170) + 1e-6))
+    demand <- if (reads == "largest_rate") max(H) + sum(missing) else sum(u)
     s299c_equal(r$penalty, s299c_penalty_by_hand(demand))
     out <- s299c_not_taken(r, x)
     expect_equal(out$fleet, c("g", "k"))
