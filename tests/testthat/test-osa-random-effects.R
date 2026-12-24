@@ -25,8 +25,9 @@ exact_range <- function(observed, p, family, theta = NULL) {
 }
 
 # A small model with length and weight samples of very different sizes, drawn
-# from its own predictions. Fishery 2 has fewer bins; the smallest sample
-# has no fish in its last bins.
+# from its own predictions. The last bin of fishery 1 is almost empty, as in most
+# real samples; before the fix, the sum over larger counts ended after as many
+# fish as the last bin held. Fishery 2 has fewer bins and a well-filled last one.
 osa_sizes <- c(4, 60, 20, 35)
 osa_random_object <- function(family, sizes = osa_sizes, sd = 1e-4,
                               fractional = FALSE, change = identity) {
@@ -36,6 +37,10 @@ osa_random_object <- function(family, sizes = osa_sizes, sd = 1e-4,
   data$wf_rebin_matrix <- diag(15L)
   parameters <- x$parameters
   parameters$log_sigma_r <- log(sd)
+  parameters$log_L1 <- log(26)
+  parameters$log_L2 <- log(38)
+  parameters$log_CV2 <- log(0.1)
+  parameters$par_sel[, 1] <- c(28, 30)
   parameters$log_lf_tau[] <- parameters$log_wf_tau[] <- if (family == 2L) 0 else log(30)
   bins <- c(15L, 15L, 10L, 10L)
   build <- function(samples) {
@@ -65,9 +70,7 @@ osa_random_object <- function(family, sizes = osa_sizes, sd = 1e-4,
         return(q / sum(q))
       }
       if (family == 3L) p <- rgamma(bins[i], 30 * p)
-      y <- as.numeric(rmultinom(1, sizes[i], p))
-      if (i == 1L) y <- c(y[1:9], sum(y[10:15]), numeric(5))
-      y
+      as.numeric(rmultinom(1, sizes[i], p))
     })
   })
   x <- build(samples)
@@ -127,7 +130,7 @@ toy_osa <- function(x, family, theta, sd, eta) {
   # Bins with nothing left, and the last one, have no residual.
   left <- t(apply(x, 1, function(v) rev(cumsum(rev(v)))))
   subset <- which(as.vector(t(left > 0 & col(x) < k)))
-  opal:::.opal_osa_composition(object, "observed", rows, subset)
+  opal:::.opal_osa_composition(object, "observed", rows, subset)$residual
 }
 
 # The same residuals' ranges by integration over a grid of the random effect of
@@ -222,6 +225,52 @@ test_that("large samples and outliers keep exact residuals", {
   expect_gt(z, 4.5)
   expect_equal(z, qnorm(pbeta(0.2, 0.25, 49.75, lower.tail = FALSE), lower.tail = FALSE),
                tolerance = 1e-3)
+})
+
+test_that("extreme outliers have exact residuals too, or say that they are out of reach", {
+  p <- c(0.01, 0.4, 0.59)
+  z <- function(sample, family, theta) {
+    toy_osa(matrix(sample, 1), family, theta, sd = 1e-6, eta = log(p))[1]
+  }
+  tail <- function(logp) -qnorm(logp, log.p = TRUE)
+  for (y in c(25, 120)) {
+    exact <- tail(pbinom(c(y - 1, y), y + 300, 0.01, lower.tail = FALSE, log.p = TRUE))
+    value <- z(c(y, 150, 150), 1L, 50)
+    expect_true(value > exact[1] - 1e-4 && value < exact[2] + 1e-4, label = paste("count", y))
+  }
+  # None of 1000 fish where 400 are expected: less than -20.
+  value <- toy_osa(matrix(c(0, 999, 1), 1), 1L, 50, sd = 1e-6, eta = log(c(0.4, 0.3, 0.3)))[1]
+  expect_lt(value, qnorm(1000 * log(0.6), log.p = TRUE) + 1e-4)
+  expect_gt(value, qnorm(1000 * log(0.6), log.p = TRUE) - 3)
+  exact <- tail(pbeta(0.2, 10, 990, lower.tail = FALSE, log.p = TRUE))
+  expect_equal(z(c(0.2, 0.4, 0.4), 2L, 1000), exact, tolerance = 1e-4)
+  # Out of reach: blank, with the side. A failure of the calculation is no outlier.
+  reach <- opal:::.opal_osa_reach
+  pred <- data.frame(nll = c(reach + 5, reach + 5, 1, NaN),
+                     nlcdf.lower = c(0, reach + 5, 1, NaN),
+                     nlcdf.upper = c(reach + 5, 0, 1, NaN), residual = c(Inf, -Inf, 0, NaN))
+  result <- opal:::.opal_osa_residual(pred, reach = reach)
+  expect_identical(is.na(result$residual), c(TRUE, TRUE, FALSE, TRUE))
+  expect_match(result$reason[1], "extreme outlier.*far above")
+  expect_match(result$reason[2], "extreme outlier.*far below")
+  expect_identical(result$reason[3:4], c("", "non-finite residual"))
+})
+
+test_that("an outlier out of reach is named in the table and the warning", {
+  set.seed(71)
+  x <- osa_random_object(1L)
+  local_mocked_bindings(oneStepPredict = function(obj, observation.name, subset, ...) {
+    n <- length(subset)
+    pred <- data.frame(nll = rep(0, n), nlcdf.lower = 0, nlcdf.upper = 0, residual = 0)
+    if (observation.name == "lf_obs_flat") pred$nll[1] <- 1000
+    pred
+  }, .package = "RTMB")
+  expect_warning(result <- opal_derived(opal_osa(x), "osa"), "extreme outlier")
+  r <- result$residuals
+  row <- which(r$type == "lf")[1]
+  expect_match(r$reason[row], "extreme outlier")
+  expect_false(r$include[row])
+  expect_identical(sum(result$summary$failures), 0L)
 })
 
 test_that("with a real random effect the residuals agree with integration", {

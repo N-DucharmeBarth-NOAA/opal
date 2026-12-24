@@ -215,9 +215,11 @@
 #'   remain in the table with `include = FALSE` and the `reason`: `"lambda = 0"`,
 #'   `"excluded by likelihood"` (a removed fishery or a zero sample size),
 #'   `"exhausted counts"` (no counts left in this and the higher bins),
-#'   `"constrained final bin"` or `"non-finite residual"` (a numerical
-#'   failure). The summary counts them all in `excluded`, and the numerical
-#'   failures also in `failures`. Multinomial counts are rounded to the nearest
+#'   `"constrained final bin"`, `"extreme outlier: ..."` (the observation is
+#'   further from its prediction than can be calculated) or
+#'   `"non-finite residual"` (a numerical failure). The summary counts them all
+#'   in `excluded`, and the numerical failures also in `failures`. Multinomial
+#'   counts are rounded to the nearest
 #'   integer with `floor(count + 0.5)`, because the binomial distribution is one
 #'   of whole numbers. A message is emitted
 #'   once per call if fractional counts in an included LF or WF row are rounded.
@@ -231,9 +233,11 @@
 #'   residuals would have the same distributions as for fixed-effect fits. RTMB
 #'   evaluates the model for each of these numbers, unless its probability is
 #'   negligible, so the time grows with the sample sizes and can be hours for a
-#'   large model. RTMB gives no finite value for a residual above about 8 (reason
-#'   `"non-finite residual"`), and one below about -9 can be more extreme than
-#'   shown. Before opal 0.2.4 the composition residuals of random-effect models
+#'   large model. A composition residual beyond about 36 on either side may not be
+#'   calculated; it is then blank with the reason `"extreme outlier: ..."`, which
+#'   names the side, or, for the Dirichlet, `"non-finite residual"`.
+#'
+#'   Before opal 0.2.4 the composition residuals of random-effect models
 #'   were wrong (#393); run `opal_osa()` again for results stored before.
 #'
 #'   Rows assigned a zero likelihood lambda are excluded with reason
@@ -301,8 +305,11 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 # observed count. With adaptive = FALSE it evaluates each of them, so nothing is
 # interpolated, and it stops at 0, at the first count above the fish left (see
 # .opal_dcounts_osa()), or where the probability has changed by a factor of
-# exp(ytol). exp(-50) is below the rounding error of the sum, even for 1e5
-# counts. RTMB's `discreteSupport` would give the same, but is one range for all
+# exp(ytol). What lies below exp(-25) of the observed count's probability does
+# not matter. If another count is more than exp(25) times as probable, the
+# observation is an outlier, and the walk may have stopped before it reached the
+# bulk of the distribution: that residual is computed again with a longer walk.
+# RTMB's `discreteSupport` would give the same, but is one range for all
 # samples: every bin would then cost as much as one of the largest sample.
 #
 # Proportions: RTMB integrates the density of the logit shares numerically
@@ -310,25 +317,69 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 # when a bin's concentration is far below 1.
 .opal_osa_composition <- function(obj, observation, rows, subset) {
   family <- rows[[1L]]$family
-  args <- list(obj = obj, observation.name = observation, method = "oneStepGeneric",
-    discrete = family != 2L, subset = subset, seed = NULL, trace = FALSE)
+  predict <- function(...) {
+    # RTMB's own randomisation (`seed`) is not used; the caller's state is kept.
+    RTMB::oneStepPredict(obj, observation.name = observation, method = "oneStepGeneric",
+      discrete = family != 2L, seed = 1L, trace = FALSE, ...)
+  }
   if (family == 2L) {
     for (row in rows) if (row$include) {
       obj$env$obs[[observation]][row$observation_index] <- .opal_logit_shares(row$observed)
     }
     .opal_osa_scale$logit <- TRUE
     on.exit(.opal_osa_scale$logit <- FALSE)
-    args <- c(args, list(range = c(-Inf, Inf), splineApprox = FALSE))
-  } else {
-    counts <- obj$env$obs[[observation]]
-    if (family == 1L) counts <- floor(counts + 0.5)
-    obj$env$obs[[observation]] <- counts
-    largest <- max(vapply(rows, function(row) {
-      if (row$include) sum(counts[row$observation_index]) else 0
-    }, numeric(1)))
-    args <- c(args, list(range = c(0, largest), adaptive = FALSE, ytol = 50, maxit = largest + 1))
+    return(.opal_osa_residual(predict(subset = subset, range = c(-Inf, Inf),
+                                      splineApprox = FALSE)))
   }
-  do.call(RTMB::oneStepPredict, args)$residual
+  counts <- obj$env$obs[[observation]]
+  if (family == 1L) counts <- floor(counts + 0.5)
+  obj$env$obs[[observation]] <- counts
+  largest <- max(vapply(rows, function(row) {
+    if (row$include) sum(counts[row$observation_index]) else 0
+  }, numeric(1)))
+  u <- stats::runif(length(subset))
+  walk <- function(ytol, ...) {
+    predict(range = c(0, largest), adaptive = FALSE, ytol = ytol, maxit = largest + 1, ...)
+  }
+  pred <- walk(25, subset = subset)
+  for (k in .opal_osa_beyond(pred, 25)) {
+    pred[k, ] <- walk(.opal_osa_reach, subset = subset[k], conditional = subset[seq_len(k - 1L)])
+  }
+  .opal_osa_residual(pred, u, .opal_osa_reach)
+}
+
+# RTMB gives -log of the density at the observation (nll) and of its integral up
+# to it and above it (nlcdf), up to one constant. The largest log ratio of the
+# integrals to the density: exp(709) is the largest number R can hold.
+.opal_osa_reach <- 650
+
+# Observations for which RTMB may have stopped before the bulk of the
+# distribution: an integral of more than exp(ytol) times the density.
+.opal_osa_beyond <- function(pred, ytol) {
+  which(pred$nll - pmin(pred$nlcdf.lower, pred$nlcdf.upper) > ytol)
+}
+
+# Residuals from RTMB's integrals. RTMB's own are Inf above about 8, where one
+# minus the probability is lost in rounding; here each is computed from the
+# smaller tail. `u` randomises counts within the probability of the observed one.
+# A residual out of `reach` is NA, with the reason and the side.
+.opal_osa_residual <- function(pred, u = 0, reach = Inf) {
+  z <- pred$residual
+  reason <- rep("", length(z))
+  if (!is.null(pred$nll)) {
+    below <- exp(pred$nll - pred$nlcdf.lower)
+    above <- exp(pred$nll - pred$nlcdf.upper)
+    lower <- log(below - u) - log(below + above)
+    upper <- log(above + u) - log(below + above)
+    z <- ifelse(lower < upper, stats::qnorm(lower, log.p = TRUE),
+                -stats::qnorm(upper, log.p = TRUE))
+    beyond <- .opal_osa_beyond(pred, reach)
+    z[beyond] <- NA_real_
+    reason[beyond] <- paste0("extreme outlier: beyond the range of the calculation (far ",
+      ifelse(below > above, "above", "below"), " its prediction)")[beyond]
+  }
+  reason[reason == "" & !is.finite(z)] <- "non-finite residual"
+  data.frame(residual = z, reason = reason)
 }
 
 .opal_residual_result <- function(x, conf) {
@@ -418,11 +469,12 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
       family <- rows[[1L]]$family
       observation <- paste0(type, "_", c("obs_flat", "obs_prop", "obs_ints")[family])
       select <- which(df$reason == "")
-      residual <- .opal_osa_composition(opal_rtmb(x, fresh = TRUE), observation,
+      result <- .opal_osa_composition(opal_rtmb(x, fresh = TRUE), observation,
         rows, df$observation_index[select])
-      if (length(residual) == nrow(df)) residual <- residual[select]
-      if (length(residual) != length(select)) stop("RTMB returned an incompatible OSA layout.")
-      df$residual[select] <- residual
+      if (nrow(result) == nrow(df)) result <- result[select, ]
+      if (nrow(result) != length(select)) stop("RTMB returned an incompatible OSA layout.")
+      df$residual[select] <- result$residual
+      df$reason[select] <- result$reason
     }
     df$reason[df$reason == "" & !is.finite(df$residual)] <- "non-finite residual"
     df$residual[df$reason != ""] <- NA_real_
@@ -438,6 +490,12 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
       excluded = sum(z$reason != ""), failures = sum(z$reason == "non-finite residual")),
     .opal_sdnr(z$residual, conf))))
   rownames(summary) <- NULL
+  extreme <- sum(startsWith(residuals$reason, "extreme outlier"))
+  if (extreme > 0) {
+    warning(extreme, " OSA residual", if (extreme > 1) "s are" else " is",
+            " blank because the observation is an extreme outlier, beyond the range of ",
+            "the calculation; see `reason`.", call. = FALSE)
+  }
   if (any(summary$failures > 0)) warning("Some OSA residuals are non-finite; inspect the exclusion reasons.", call. = FALSE)
   list(residuals = residuals, summary = summary, conf = conf,
        conditioning = "Fitted parameters; other observation streams held observed")
