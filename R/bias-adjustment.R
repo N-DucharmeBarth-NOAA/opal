@@ -698,9 +698,26 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     if (sum(counts) == 1L) "has" else "have"))
 }
 
-# opal_setup(): penalised deviations with a bias adjustment of 1.
-.opal_setup_message_bias_adjustment <- function(cfg, inputs) {
-  if (is.null(inputs)) return(invisible(NULL))
+# What the functions above read of a model, from the new engine's inputs (R/engine-inputs.R):
+# the deviations with their map, bias adjustments, lambdas and priors. The recruitment
+# rows are in the `settlement` table once part 2 of #298 is in.
+.opal_bias_engine_inputs <- function(cfg, engine) {
+  rows <- cfg$parameters[order(cfg$parameters$index), , drop = FALSE]
+  recruitment <- rows$init[rows$parameter == "recruitment_bias_adjustment"]
+  priors <- unique(engine$priors$parameter[engine$priors$use])
+  list(parameters = engine$parameters, map = engine$map, random = engine$random,
+       data = list(bias_adj_y = if (length(recruitment)) recruitment,
+                   init_bias_adj_a = engine$initial_ages$bias_adjustment,
+                   lambdas = list(rec = engine$options$lambda_recruitment,
+                                  init_rec = engine$options$lambda_initial_recruitment),
+                   priors = lapply(match(priors, names(engine$parameters)),
+                                   function(i) list(index = i))))
+}
+
+# opal_setup(): penalised deviations with a bias adjustment of 1. From the new engine's
+# inputs, so that a model that 0.2.0 cannot run has the message too.
+.opal_setup_message_bias_adjustment <- function(cfg, engine) {
+  inputs <- .opal_bias_engine_inputs(cfg, engine)
   # Silent where opal_bias_adjust() would refuse the fit.
   refused <- vapply(.opal_bias_blocks, function(block) {
     any(.opal_bias_estimated(inputs, block$parameter)) &&

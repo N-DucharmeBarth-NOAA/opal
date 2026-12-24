@@ -215,6 +215,15 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
     k <- e$version_values[e$version_values$parameter == "log_k_mult", ]
     expect_equal(k$index[order(k$position)] + e$options$first_age - 1, data$k_mult_ages)
   }
+  # What the message on bias adjustments reads.
+  new <- .opal_bias_engine_inputs(cfg, e)
+  for (block in .opal_bias_blocks) {
+    expect_identical(.opal_bias_estimated(new, block$parameter),
+                     .opal_bias_estimated(inputs, block$parameter))
+    close(.opal_bias_values(new, block), .opal_bias_values(inputs, block), block$vector)
+    expect_identical(.opal_bias_refusals(new, block), .opal_bias_refusals(inputs, block))
+  }
+  expect_identical(.opal_bias_random(new), as.character(.opal_bias_random(inputs)))
   close(.opal_engine_growth_at_start(e)$mean, adapter_growth(inputs), "mean length at age")
   invisible(e)
 }
@@ -503,6 +512,26 @@ test_that("a model with nothing at length needs no length bins", {
   # A model that runs prints no such line.
   expect_no_match(paste(capture.output(print(setup_quiet(engine_config()))), collapse = "\n"),
                   "Not built by")
+})
+
+test_that("the message on bias adjustments does not need the 0.2.0 inputs", {
+  said <- function(cfg) {
+    setup <- setup_quiet(cfg)
+    list(inputs = !is.null(setup$inputs),
+         text = setup$messages$text[setup$messages$id %in% "setup_bias_adjustment"])
+  }
+  one <- function(cfg) {
+    cfg$parameters$init[cfg$parameters$parameter == "recruitment_bias_adjustment"] <- 1
+    cfg
+  }
+  with <- said(one(engine_config()))
+  without <- said(one(engine_config_at_age()))
+  expect_identical(c(with$inputs, without$inputs), c(TRUE, FALSE))
+  expect_match(with$text, "The recruitment deviations are penalised fixed effects")
+  expect_identical(without$text, with$text)
+  none <- one(engine_config_at_age())
+  none$parameters$init[none$parameters$parameter == "recruitment_bias_adjustment"] <- 0.5
+  expect_length(said(none)$text, 0L)
 })
 
 test_that("a fleet without selectivity stops setup, with and without length bins", {
