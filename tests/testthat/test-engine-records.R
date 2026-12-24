@@ -1373,14 +1373,14 @@ test_that("the events of the indices do not depend on the names of the series (D
 })
 
 test_that("by hand: bins of width 0.1, whose edges are not exact numbers", {
-  # 1 fish in each of 9 bins: from the first bin to the one with lower edge (k - 1) / 10
+  # 1 fish in each of 9 bins from 0.3: up to the bin with lower edge (k + 2) / 10
   # there are k, whatever the rounding of that edge.
   cfg <- hand_config(hand_samples(list(rep(1, 9)), fleet = "a", type = "length", year = 2002,
-                                  edges = (0:9) / 10))
-  cfg <- engine_set(engine_set(cfg, "length_bin_start", 0), "length_bin_width", 0.1)
+                                  edges = (3:12) / 10))
+  cfg <- engine_set(engine_set(cfg, "length_bin_start", 0.3), "length_bin_width", 0.1)
   cfg <- engine_set(cfg, "length_edge_tol", 1e-9)
   for (k in 1:9) {
-    e <- .opal_engine_inputs(hand_limits(cfg, NA, (k - 1) / 10, "truncate"))
+    e <- .opal_engine_inputs(hand_limits(cfg, NA, (k + 2) / 10, "truncate"))
     expect_identical(e$composition_records$n, as.numeric(k))
   }
 })
