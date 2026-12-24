@@ -1,25 +1,6 @@
 # More of opal_estimates()' withheld standard errors (#388): what a given
 # sdreport may be, the printed advice, and failing checks.
 
-no_se_classes <- function(code) {
-  seen <- character()
-  value <- withCallingHandlers(code, message = function(m) {
-    seen <<- c(seen, class(m)[1L])
-    invokeRestart("muffleMessage")
-  })
-  list(value = value, seen = seen)
-}
-
-no_se_random <- function() {
-  x <- no_se_quiet(opal_build(small_opal_object(random = TRUE)))
-  no_se_quiet(opal_fit(x, check = FALSE))
-}
-
-no_se_ignored <- function(fit) {
-  no_se_quiet(RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par,
-                             ignore.parm.uncertainty = TRUE))
-}
-
 test_that("ignore.parm.uncertainty = TRUE: no standard error of zero for a fixed effect", {
   fit <- no_se_random()
   checked <- suppressWarnings(opal_check(fit))
@@ -28,7 +9,7 @@ test_that("ignore.parm.uncertainty = TRUE: no standard error of zero for a fixed
     fixed <- z$value$effect == "fixed"
     expect_true(all(is.na(z$value$se[fixed])) && all(is.na(z$value$se_method[fixed])))
     expect_true(all(z$value$se[!fixed] > 0))
-    expect_identical(z$seen, character())
+    expect_identical(z$seen, "opal_estimates_no_se")
   }
   good <- no_se_good()
   z <- no_se_message(opal_estimates(good, sdreport = no_se_ignored(good)),
@@ -94,17 +75,6 @@ test_that("a true sdreport of the fit is accepted, also when saved and read", {
                                              sdreport = no_se_sdreport(configured))))
 })
 
-# `fit` of a configured model with the estimate of `engine` parked on a bound.
-no_se_parked_cfg <- function(cfg, engine) {
-  fit <- spec348_attach(spec348_obj(cfg))
-  i <- match(engine, spec348_names(fit$fit$opt$par))
-  no_se_park(fit, i)$fit
-}
-
-# The text of the at-bound message, whatever else is said.
-no_se_bound_message <- function(code) no_se_message(suppressMessages(code,
-  classes = "opal_estimates_hessian"), "opal_estimates_at_bound")$text
-
 test_that("a given `cfg` puts the printed bound in table units", {
   cfg <- spec348_config()
   fit <- no_se_parked_cfg(cfg, "log_B0")
@@ -122,7 +92,7 @@ test_that("a given `cfg` puts the printed bound in table units", {
   expect_no_match(text, "parameter_values", fixed = TRUE)
   # With one the verb only.
   text <- no_se_bound_message(opal_estimates(fit, sdreport = spec348_sdreport(fit)))
-  expect_no_match(text, "opal_update", fixed = TRUE)
+  expect_no_match(text, "opal_update() with parameters", fixed = TRUE)
 })
 
 test_that("equal bounds: the side opal_check() names", {
@@ -198,7 +168,7 @@ test_that("a Hessian that fails is not replaced by a numerical one", {
   expect_identical(z$seen, "opal_estimates_no_se")
   expect_true(all(is.na(z$value$se)))
   text <- no_se_message(opal_estimates(fit), "opal_estimates_no_se")$text
-  expect_match(text, "failed (no second derivatives)", fixed = TRUE)
+  expect_match(text, "the Hessian could not be computed (no second derivatives)", fixed = TRUE)
 })
 
 test_that("a fit check that ended in an error has not passed", {

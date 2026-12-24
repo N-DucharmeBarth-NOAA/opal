@@ -37,7 +37,9 @@ compute it at the fit's estimates, with \code{\link[=opal_check]{opal_check()}}'
 errors. One of other parameters, or made at other values of them or of
 those not estimated (or, with random effects, at other modes), is an error
 (\code{opal_estimates_argument}). One made with \code{ignore.parm.uncertainty = TRUE}
-gives no standard error for the fixed effects, and says nothing about the
+gives no standard error for the fixed effects; those of the random effects
+are given, without the fixed effects' uncertainty, and a message says so.
+Such an sdreport says nothing about the
 Hessian: a current check or opal's own computation decides that.
 Standard errors are \code{NA} when it cannot be computed; see \strong{When there are
 no standard errors} for when they are withheld.}
@@ -140,6 +142,11 @@ with \code{NA} there and \code{bounds} without it (unnamed, as the message print
 them). The standard errors of the others are then valid, given the fixed
 value.
 Where \code{at_bound} cannot be known (\code{NA}), only the Hessian decides;
+\item the fit stopped short of its optimum, or a parameter is outside its bounds
+(\code{opal_estimates_not_optimum}): the largest Newton step over the parameters
+not held at a bound is more than 0.1 of that parameter's standard error.
+This is an estimate from the slope and curvature at the fitted point, and
+it does not detect another, better minimum: see \code{\link[=opal_multistart]{opal_multistart()}};
 \item \code{RTMB::sdreport()} or the Hessian fails, no finite value comes out, or
 the fit's current \code{\link[=opal_check]{opal_check()}} ended in an error
 (\code{opal_estimates_no_se}).

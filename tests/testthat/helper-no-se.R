@@ -141,3 +141,33 @@ no_se_follow <- function(cfg, key, block, element) {
 
 }
 
+
+no_se_classes <- function(code) {
+  seen <- character()
+  value <- withCallingHandlers(code, message = function(m) {
+    seen <<- c(seen, class(m)[1L])
+    invokeRestart("muffleMessage")
+  })
+  list(value = value, seen = seen)
+}
+
+no_se_random <- function() {
+  x <- no_se_quiet(opal_build(small_opal_object(random = TRUE)))
+  no_se_quiet(opal_fit(x, check = FALSE))
+}
+
+no_se_ignored <- function(fit) {
+  no_se_quiet(RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par,
+                             ignore.parm.uncertainty = TRUE))
+}
+
+# `fit` of a configured model with the estimate of `engine` parked on a bound.
+no_se_parked_cfg <- function(cfg, engine) {
+  fit <- spec348_attach(spec348_obj(cfg))
+  i <- match(engine, spec348_names(fit$fit$opt$par))
+  no_se_park(fit, i)$fit
+}
+
+# The text of the at-bound message, whatever else is said.
+no_se_bound_message <- function(code) no_se_message(suppressMessages(code,
+  classes = "opal_estimates_hessian"), "opal_estimates_at_bound")$text
