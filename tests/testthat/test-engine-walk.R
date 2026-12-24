@@ -390,7 +390,9 @@ test_that("catch that a fleet finds no fish for is not taken, with a factor of 1
     w <- walk_run(model)
     taken <- 50 * 200 * s / (200 * s + 1e-6)
     expect_equal(w$cap, 1, ignore_attr = TRUE)
-    expect_equal(w$penalty, 0, tolerance = 1e-12)
+    # The rate at age is low, so only the penalty on lost catch sees it (R29).
+    expect_gt(w$lost_catch_penalty, 0)
+    expect_equal(w$penalty - w$lost_catch_penalty, 0, tolerance = 1e-8)
     expect_equal(w$catch, taken, tolerance = 1e-9)
     expect_equal(w$catch_not_taken, 50 - taken, tolerance = 1e-9)
     expect_equal(.opal_catch_not_taken(w, model$inputs)$not_taken, 50 - taken, tolerance = 1e-9)

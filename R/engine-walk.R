@@ -312,8 +312,9 @@
 # The values of the numeric pass, from what the walk kept: `numbers` and `numbers_unfished`
 # [age, partition, step], recruits included, with one step more than was walked; recruits by
 # row of `settlement`, before `share`; by row of `removals` the catch at age in numbers, the
-# harvest rate after the cap, the catch in the row's unit and the catch not taken (that of
-# the data minus the catch, R53); and by removal event the cap and its penalty.
+# harvest rate after the cap, the catch in the row's unit, the catch not taken (that of the
+# data minus the catch, R53) and the penalty on catch that finds no fish (R29); and by removal
+# event the cap and the whole penalty.
 .opal_walk_history <- function(kept, events, inputs, curves) {
   by_step <- function(x) array(unlist(x), c(dim(x[[1L]]), length(x)))
   r <- inputs$removals
@@ -321,7 +322,7 @@
   walked <- match(r$event, names(kept$taken))
   position <- stats::ave(seq_len(n), r$event, FUN = seq_along)
   catch_at_age <- vector("list", n)
-  harvest_rate <- catch <- not_taken <- rep(NA_real_, n)
+  harvest_rate <- catch <- not_taken <- lost_penalty <- rep(NA_real_, n)
   for (i in which(!is.na(walked))) {
     taken <- kept$taken[[walked[i]]]
     at_age <- taken$catch_at_age[[position[i]]]
@@ -330,6 +331,7 @@
     harvest_rate[i] <- taken$harvest_rate[position[i]]
     catch[i] <- sum(if (r$in_weight[i]) at_age * curves$biology[[b]]$weight else at_age)
     not_taken[i] <- r$catch[i] - catch[i]
+    lost_penalty[i] <- (taken$lost_penalty %||% numeric(position[i]))[position[i]]
   }
   removal_events <- inputs$events$event[inputs$events$kind == "removal"]
   by_event <- function(name) {
@@ -338,7 +340,7 @@
   list(numbers = by_step(kept$numbers), numbers_unfished = by_step(kept$numbers_unfished),
        recruits = kept$recruits, recruits_unfished = kept$recruits_unfished,
        catch_at_age = catch_at_age, harvest_rate = harvest_rate, catch = catch,
-       catch_not_taken = not_taken, cap = by_event("cap"),
+       catch_not_taken = not_taken, lost_catch_penalty = lost_penalty, cap = by_event("cap"),
        removal_penalty = by_event("penalty"))
 }
 

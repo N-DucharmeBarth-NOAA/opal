@@ -668,7 +668,8 @@ fleet is solved from its known catch at one instant. `"pope"` and
 
 ```
 removal(N, e):                         # every fleet r of the event, from the same N
-  u[r]    = catch[r] / (sum(N * sel[r] * w[r]) + 1e-6)   # harvest rate where sel is 1
+  V[r]    = sum(N * sel[r] * w[r])                # what the fleet can take
+  u[r]    = catch[r] / (V[r] + 1e-6)             # harvest rate where sel is 1
   H       = sum_r(u[r] * sel[r])                 # harvest rate at age, uncapped
   hmax    = max(H)                               # over ages and partitions
   demand  = hmax                                 # or sum(u), the legacy form (R4, R29)
@@ -695,7 +696,8 @@ this `eps`) and never reaches 1. The factor is computed in this reciprocal
 form because it is then between 0 and 1 at every rate and every `eps`: a
 difference such as `1 - excess / hmax` loses its digits at very small and very
 large rates, and can be negative. How sharply the cap acts, `eps`, is open
-(R29).
+(R29). The cap is one of two ways to lose catch: the model takes
+`catch * V / (V + 1e-6) * cap` (R53).
 
 **R27. Why the largest rate at age.** Adding each fleet's own largest rate is
 cheaper (0.7% to 3.8% of the tape) but cuts catch that could be taken when
@@ -711,7 +713,8 @@ Opakapaka, the smallest model: +14.0% there, +4.9% on `io_yft` and +1.5% on
 factor and, per fleet, the catch not taken: the catch in the data minus the
 catch that the model takes, whatever the reason. It is not `catch * (1 - cap)`:
 a fleet that finds almost no vulnerable fish loses its catch to the 1e-6 in the
-denominator of `u`, while the rate at age stays low and the factor 1. When more
+denominator of `u`, while the rate at age stays low and the factor 1. The
+penalty on that loss (R29) is reported beside it, per fleet. When more
 than 1e-6 of a fleet's catch in a removal event is not taken at the estimates,
 the fit says so and names the fleet and step *(the threshold: proposed,
 #351)*. A fleet with less than about 1 unit of vulnerable stock always passes
@@ -734,10 +737,36 @@ the objective rises by 39) with a largest rate of 0.49. *(proposed, #351)* The
 place of the penalty is fixed: one term per removal event, added to the
 reported penalty, computed beside the cap. Its interface is a function of the
 event's rates before the cap that returns one value; under the default preset
-it is 0 to rounding when the catch can easily be taken. *(open, #351)* The
-default penalty does not see catch that is lost to the 1e-6 (R53), so an
-optimiser can move a selectivity off all fish for no penalty; proposed: under
-the default preset the penalty reads that loss too.
+it is 0 to rounding when the catch can easily be taken.
+
+Under the default preset the penalty also covers catch that is lost because a
+fleet's selectivity finds almost no fish (decided 2026-12-24, #351). The rate at
+age is then low, so `hmax` does not show it, and an optimiser could move a
+selectivity off all fish for no penalty. Each fleet with a catch above 0 in the
+event adds
+
+```
+  L       = log((V[r] + 1e-6) / (V[r] + 1e-24))      # -log(share found)
+  excess  = max(0, L - 1e-6)
+  penalty = excess^2 / eps
+```
+
+* The two terms charge two factors, the cap and the share found, so nothing is
+  counted twice.
+* It is the logarithm of the share found because the share lost goes flat at 1,
+  where the selectivity most needs a push. With 740 units of weight, the gradient
+  on the log of a flat selectivity is -983 at 1e-9 and -51,259 at 1e-20.
+* The limit of 1e-6 is that of the message of R53. Value and gradient are exactly
+  0 for a `V` of 1 or more, so a model that takes its catch does not change.
+* The size of the catch does not matter, only the share of it that is lost.
+* The 1e-24 keeps value and gradient finite at a `V` of exactly 0. The double
+  Richards curve is a difference that can round to 0 while its derivative does
+  not. From 150 such starts in a small model, `nlminb()` converged in all with
+  1e-24 and in 146 with 1e-30, which gives gradients of up to 4.5e17 there
+  (3.4e11 with 1e-24). A larger number would weaken the push at 1e-20.
+* A curve that has underflowed at all ages, with a derivative of 0, gets no push
+  from this term.
+* The legacy preset has no such term. `penalty_reads` selects both rules.
 
 The walk makes no assumption that only `"harvest_rate"` has. The function of
 every catch method has the arguments
@@ -757,11 +786,12 @@ returns a list with
 | `catch_at_age` | a list, one element per fleet: catch at age in numbers |
 | `harvest_rate` | one value per fleet |
 | `cap` | the factor on the rates; 1 when it cuts no catch (a fleet that finds almost no fish still does not take all of it, R53) |
-| `penalty` | the event's penalty |
+| `penalty` | the event's penalty, both terms |
+| `lost_penalty` | optional: one value per fleet, the part of `penalty` on catch that finds no fish (R29); reported by removal row as `lost_catch_penalty` |
 
-The walk checks at every removal the names, one element per fleet, that `numbers` and
-each `catch_at_age` have the dimensions of `N`, and one value for the cap and the
-penalty. A `"continuous"` removal has the same interface.
+The walk checks at every removal the names other than `lost_penalty`, one element per
+fleet, that `numbers` and each `catch_at_age` have the dimensions of `N`, and one value
+for the cap and the penalty. A `"continuous"` removal has the same interface.
 
 ## 6. Observations and likelihoods
 
@@ -1359,7 +1389,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
-| Infeasible-catch penalty | reads `hmax` (R29) | reads `sum(u)`: no change | #351 |
+| Infeasible-catch penalty | reads `hmax`, and the catch that finds no fish (R29) | reads `sum(u)`: no change | #351 |
 | b of a future deviation given as a fixed value *(proposed, #310)* | 0 (R46) | 1: no change | #310 |
 
 Penalised legacy fits below that `hmax` therefore reproduce 0.2.0 (invariant
@@ -1421,7 +1451,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #310 projections | Equal to the reference, for the fit and for draws, apart from b and the end window of `project_rec_devs()` under the default preset (R46); `get_*(source = )` and `plot_projections()` read a stored projection; `n_proj` counts steps, and the pulses of a step are the second dimension of the catch array (R46); with uncertainty from the fit, `project_dynamics()` and `get_cor_pairs()` stop with a classed error on a fit with a parameter held at a bound and on one whose Hessian is not positive definite (R46, #397) |
 | #311 `get_*()` | Equal the 0.2.0 report after the stated aggregation; annual summaries of a quarterly model; every plot except `plot_projections()` runs; `get_f()` with two fleets, two pulses in a quarterly step and a cap that acts, against a hand calculation (R44); plots of fitted models have panels or colours by partition; `plot_cpue()` shows each index on its own scale, by default or by an argument |
 | #312 downstream | Each function equals its 0.2.1 result except for the changes stated under R49; `opal_osa()` uses every cell, and whole counts except for the Dirichlet (R7, R56); one survivorship function; after `opal_osa()` on fractional data the fit's objective is unchanged (R7, builds keyed by data); `opal_data_weights()` accepts fits with random effects; `opal_compare()` and `opal_multistart()` show the gradient that decides, as `opal_check()` does, and say when a fit converged at bounds |
-| #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset; R53; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e200 and at sharpness 20; at sharpness 1000 the factor is exactly 1 at an `hmax` of 0 and 1e-13; tape as in R28; the MCMC test for the penalty and the sharpness |
+| #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset; R53; the penalty on catch that finds no fish (decided 2026-12-24): exactly 0 at a `V` of 1 or more, and its gradient pushes a selectivity of 1e-9 and of 1e-20 back; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e200 and at sharpness 20; at sharpness 1000 the factor is exactly 1 at an `hmax` of 0 and 1e-13; tape as in R28; the MCMC test for the penalty and the sharpness |
 | #352 `add_to_comp` | Both sides (R32, R54), predictions only for the Dirichlet-multinomial under the default preset: default preset independent of `count_units`; legacy unchanged; p sums to 1 |
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); under the legacy preset a deviation shared by m steps has b = 1/m when integrated or sampled, simulated draws of it have SD `sigma_r / sqrt(m)`, and mean recruitment is unbiased (R35, R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 for its unshared deviations (R36) |
 | #377 `sigma_r` between refits | On a subset of the study's data sets both methods reproduce its results or better ones; the term of Stock Synthesis' weighting equals SS3's formula on a small example, and opal's own penalty with b = 1 everywhere; a `sigma_r` that collapses, reaches a limit or does not settle gives no estimate, and the function says why; both methods return a fit with `sigma_r` fixed; a penalised fit that estimates `sigma_r` directly gives a message; fits that do not call the function are unchanged |
@@ -1478,6 +1508,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-23 (#301) | Effort creep follows time for imported indices too, with a message on import | 3.4 |
 | 2026-12-23 (#384) | A form can be registered from a user's own script, without editing or rebuilding opal, and can then be contributed to opal (`opal_register_form()` is a working name): selectivity with #305, growth and natural mortality with stage 8. Design that follows from it, not itself decided by the user: the engine calls the function that a registry entry names; process functions have a fixed, documented set of arguments; stored fits name their forms | 12 (#299, #301) |
 | 2026-12-24 (#397, #310) | `project_dynamics()` with uncertainty from the fit, and `get_cor_pairs()`, stop with a classed error when a parameter is held at a bound or the Hessian is not positive definite; nothing is held fixed silently | R46 |
+| 2026-12-24 (#351) | Default preset: the infeasible-catch penalty also covers catch that is lost because a fleet's selectivity finds almost no fish, and it is reported; the legacy preset is unchanged | R29, R53 |
 | 2026-12-24 (#299) | Default preset: age class 1 does not count in spawning output, neither in B0 nor in the walk, so an unfished stock stays at B0; the legacy preset keeps 0.2.0's rule | R23 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
@@ -1499,7 +1530,7 @@ Proposed, by the issue that settles each:
 | #304 | `length_grid_tails` (9.1, R49) |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
-| #351 | the threshold of R53; the place and the interface of the penalty of R29, and whether it reads catch lost to the 1e-6 |
+| #351 | the threshold of R53; the place and the interface of the penalty of R29 |
 | #360 | R43 |
 | #361 | R33 (the linear form, the density on z, phases), the initial-age deviations of section 7, R34 (`index` and `years`), R35 (the items marked so, the b of draws), R36 |
 | #363 | R54 (simulation and the constant), `opal_simulate()` (12) |

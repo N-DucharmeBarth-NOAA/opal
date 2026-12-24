@@ -20,8 +20,10 @@
 # * `options`: the engine's (`inputs$options`).
 # * The value is a list: `numbers` after the removal and its interval, `catch_at_age` (a list
 #   by fleet, in numbers), `harvest_rate` by fleet, `cap` (1: it cuts no catch) and
-#   `penalty`. `numbers` and each `catch_at_age` have the dimensions of `N`. On the tape a
-#   product keeps them only with `N` on the left: `N * x`, not `x * N`.
+#   `penalty`, the event's total. `lost_penalty`, the part of it by fleet for catch that
+#   finds no fish, may be left out: it is then reported as 0. `numbers` and each
+#   `catch_at_age` have the dimensions of `N`. On the tape a product keeps them only with `N`
+#   on the left: `N * x`, not `x * N`.
 .opal_removal_method <- function(name) {
   switch(name,
     harvest_rate = .opal_harvest_rate_removal,
@@ -62,7 +64,8 @@
 #   u[r]   = catch[r] / sum(N sel[r] w)      harvest rate where selectivity is 1
 #   H      = sum_r u[r] sel[r]               harvest rate at age, hmax its largest value
 #   N      = N (1 - cap H)
-# with w left out for catch in numbers. As in 0.2.0, 1e-6 keeps the division finite.
+# with w left out for catch in numbers. As in 0.2.0, 1e-6 keeps the division finite: a fleet
+# takes catch x V / (V + 1e-6) x cap, with V the sum. Each of the two factors has its penalty.
 .opal_harvest_rate_removal <- function(N, catch, in_weight, selectivity, weight,
                                        mortality_in_interval, options) {
   if (!is.null(mortality_in_interval)) {
@@ -70,19 +73,22 @@
          call. = FALSE)
   }
   "c" <- ADoverload("c")
-  u <- lapply(seq_along(catch), function(r) {
+  V <- lapply(seq_along(catch), function(r) {
     vulnerable <- N * selectivity[[r]]
     if (in_weight[r]) vulnerable <- vulnerable * weight
-    catch[r] / (sum(vulnerable) + 1e-6)
+    sum(vulnerable)
   })
+  u <- Map(function(catch, V) catch / (V + 1e-6), catch, V)
   H <- Reduce(`+`, Map(function(u, sel) u * sel, u, selectivity))
   hmax <- max(H)
   penalty <- .opal_catch_penalty(u, hmax, options)
+  lost <- .opal_lost_catch_penalty(V, catch, options)
   cap <- .opal_harvest_cap(hmax, options$cap_eps)
   u <- lapply(u, function(u) u * cap)
   list(numbers = N * (1 - H * cap),
        catch_at_age = Map(function(u, sel) N * (u * sel), u, selectivity),
-       harvest_rate = do.call(c, u), cap = cap, penalty = penalty)
+       harvest_rate = do.call(c, u), cap = cap, penalty = penalty + sum(lost),
+       lost_penalty = lost)
 }
 
 # The factor on the harvest rates of an event that keeps the largest rate at age, `hmax`,
@@ -101,6 +107,26 @@
     largest_rate = hmax,
     sum_of_rates = Reduce(`+`, harvest_rate))
   posfun(1 - demand, options$catch_penalty_eps)$penalty
+}
+
+# The penalty by fleet on catch that finds almost no fish (R29), with V what the fleet can take:
+#   L = -log(V / (V + 1e-6)),  penalty = max(0, L - 1e-6)^2 / eps.
+# The logarithm of the share found, not the share lost, which goes flat at 1: L grows by the
+# same amount with every factor of 10 by which a selectivity falls, down to a V of about 1e-24.
+# That number keeps it finite at a V of 0: a curve can round to 0 with a derivative that does
+# not (double Richards), and a smaller number gives gradients that stop nlminb() early.
+# It is exactly 0, as is its gradient, for a V of 1 or more, and without catch. Not in 0.2.0,
+# so not where the penalty reads the sum of the rates.
+.opal_lost_catch_penalty <- function(V, catch, options) {
+  "c" <- ADoverload("c")
+  if (options$penalty_reads == "sum_of_rates") return(numeric(length(catch)))
+  do.call(c, Map(function(V, catch) {
+    # A catch on the tape is above 0.
+    if (!inherits(catch, "advector") && catch <= 0) return(0)
+    excess <- log((V + 1e-6) / (V + 1e-24)) - 1e-6
+    # max(0, excess), without a branch.
+    ((excess + abs(excess)) / 2)^2 / options$catch_penalty_eps
+  }, V, catch))
 }
 
 # The catch that the model could not take at the parameters of a numeric pass (`walk`, from

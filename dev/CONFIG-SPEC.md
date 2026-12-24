@@ -2965,7 +2965,8 @@ papers cited are listed at the end of `dev/ENGINE-SPEC.md`.
   is final. The legacy preset keeps the centred q (#302).
 - The harvest-rate cap limits the largest harvest rate at age, summed over
   fleets, with one factor per removal event, under both presets. Under the
-  default preset the catch penalty reads the same quantity; the legacy preset
+  default preset the catch penalty reads the same quantity, and the catch that
+  is lost because a fleet's selectivity finds almost no fish; the legacy preset
   keeps the sum of the fleets' rates. The scale of the penalty and the
   sharpness of the cap are open (#351).
 - Under the default preset the youngest age class does not count in spawning
