@@ -96,6 +96,10 @@
 # `tolerance` of the catch is left (R53), cut by the cap or lost to the 1e-6 above.
 # `not_taken` is in the unit of `catch`.
 .opal_catch_not_taken <- function(walk, inputs, tolerance = 1e-6) {
+  if (is.null(walk$catch_not_taken)) {
+    stop("internal: `.opal_catch_not_taken()` needs the engine's value with `keep_history = TRUE`.",
+         call. = FALSE)
+  }
   r <- inputs$removals
   k <- which(walk$catch_not_taken > tolerance * r$catch)
   .opal_data_frame(list(step = inputs$events$step[match(r$event[k], inputs$events$event)],
