@@ -172,8 +172,8 @@ s299g_two_biologies <- function() {
     length_weight = NA_integer_, weight = 6:7, natural_mortality = 10L,
     maturity = NA_integer_, fecundity = NA_integer_, sex_ratio = NA_integer_,
     spawning_potential = 8:9)
-  # Logistic with a50 = 50 (the last two values are the mean and SD that place it) and a
-  # width of 0.25: 0 at 25, 1 at 75.
+  # Logistic with a50 at the mean of the bins, 50 (the first value is 0; a logistic curve
+  # reads the first two), and a narrow width: 0 at 25, 1 at 75.
   e$parameters <- utils::modifyList(e$parameters, list(
     par_sel = c(0, log(0.01), 0, 0, 50, 25),
     log_L1 = log(c(15, 65)), log_L2 = log(c(35, 85)), log_k = rep(log(log(2)), 2),
