@@ -551,9 +551,11 @@ stage 1b model.
 **R21.** The unfished numbers are walked beside the fished ones and stay on
 the tape: dynamic depletion is a default output with a standard error.
 
-**R22.** *(proposed, #296)* The state has a slot for a random effect per step
-(process error on numbers), empty in stage 1b. Operators take a state and
-return a state, so filling it later does not change them.
+**R22.** *(proposed, #296, #299)* A walk starts from a state and returns one: a
+list with the numbers and the spawning records so far. A random effect per step
+(process error on numbers) is one more element of it when that comes; stage 1b
+has no empty field for it. Operators take numbers and return numbers, so they
+do not change.
 
 ### 4.2 Pseudocode
 
@@ -1493,6 +1495,8 @@ Proposed, by the issue that settles each:
 | The builder does not read the `group` of `likelihood` rows, of composition thetas or of recruitment bias adjustments: it takes the first row of a target or index, without a message. Setup refuses such models until then | stage 11a |
 | Every weight sample is mapped with the length-weight relationship of the first biology. With several `length_weight` versions the maps, and so the schemes, depend on the version at the step of the sample. Setup refuses such models until then | stage 8 |
 | The cap has one factor per removal event. With several areas, a catch that cannot be taken in one area would then cut the catch of every area. One factor per area, or per group of fleets that share fish? | stage 11b |
+| Selectivity functions get a vector by slot, those of every other quantity a named list and `options` (R15). One signature for all? To decide before users write forms | #305, with #384 |
+| The initial state and the walk have one stock-recruit curve; `settlement$pool` is there and unused. Several spawning pools need a curve per pool | stage 7 |
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |

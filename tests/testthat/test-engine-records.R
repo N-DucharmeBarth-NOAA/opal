@@ -420,6 +420,15 @@ test_that("the biology of an event is that of its step", {
   expect_identical(e$composition_records$biology, rep(c(1L, 1L, 1L, 2L, 2L), each = 2))
 })
 
+test_that("a snapshot has the selectivity of its own step", {
+  late <- c(60, 10, 0, 0, 0, 0)
+  e <- .opal_engine_inputs(engine_late("selectivity_length", late, name = "a"))
+  version <- which(e$versions$quantity == "selectivity_length" & e$versions$name == "late")
+  a <- e$accumulators[e$accumulators$fleet == "a", ]
+  expect_identical(a$form, rep("snapshot", 5))
+  expect_identical(a$selectivity == version, c(FALSE, FALSE, TRUE, TRUE, TRUE))
+})
+
 test_that("catch over an interval: the default timing follows the catch method", {
   cfg <- engine_set(engine_config(), "catch_method", "continuous")
   e <- .opal_engine_inputs(cfg)
