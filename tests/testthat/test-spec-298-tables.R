@@ -370,6 +370,11 @@ test_that("weight at age and spawning potential: their versions, biology and con
   x <- t298_inputs(t298_config(bio = bio))
   expect_equal(x$biology$weight, t298_version(x, "weight", "base"))
   expect_equal(x$biology$spawning_potential, t298_version(x, "spawning_potential", "base"))
+  # biology() writes maturity and fecundity of 1 at every age beside a spawning potential.
+  expect_equal(x$biology$maturity, t298_version(x, "maturity", "base"))
+  expect_equal(x$biology$fecundity, t298_version(x, "fecundity", "base"))
+  expect_equal(t298_values(x, "maturity", "base", "maturity"), rep(1, 5))
+  expect_equal(t298_values(x, "fecundity", "base", "fecundity"), rep(1, 5))
   expect_equal(t298_values(x, "weight", "base", "weight"), c(2, 3, 5, 7, 11))
   expect_equal(t298_values(x, "spawning_potential", "base", "spawning_potential"),
                c(0, 1, 2, 3, 4))
@@ -448,6 +453,29 @@ test_that("random and bounds: random elements are listed and keep their bounds",
   k <- b[b$parameter == "log_B0", ]
   expect_equal(c(k$position, k$lower, k$upper), c(1, log(100), log(1000)))
   expect_equal(nrow(b), sum(lengths(x$parameters)))
+})
+
+test_that("random: a share label ties random elements too", {
+  skip_on_cran()
+  cfg <- t298_set(t298_config(), "recruitment_deviation", "random", TRUE)
+  cfg <- t298_set(cfg, "recruitment_deviation", "share", "dev", rows = c(1L, 3L))
+  x <- t298_inputs(cfg)
+  expect_equal(x$random, "rdev_y")
+  level <- t298_levels(x, "rdev_y")
+  expect_false(anyNA(level))
+  expect_equal(level[1], level[3])
+  expect_false(level[1] == level[2])
+})
+
+test_that("parameters: elements by fleet name, whatever the order of the rows", {
+  skip_on_cran()
+  cfg <- t298_config(preset = "default")
+  theta <- cfg$parameters$parameter == "length_comp_theta"
+  cfg$parameters$init[theta & cfg$parameters$target %in% "longline"] <- 2
+  cfg$parameters$init[theta & cfg$parameters$target %in% "survey"] <- 4
+  expect_equal(unname(t298_inputs(cfg)$parameters$log_lf_tau), log(c(2, 4)))
+  cfg$parameters <- cfg$parameters[rev(seq_len(nrow(cfg$parameters))), ]
+  expect_equal(unname(t298_inputs(cfg)$parameters$log_lf_tau), log(c(2, 4)))
 })
 
 test_that("phases: none, the parameter column, the table, and only fixed rows", {
@@ -564,6 +592,8 @@ test_that("options: every field", {
   expect_identical(as.numeric(o$first_age), 1)
   expect_equal(o$first_growth_age, 1)
   expect_equal(o$growth_plus_group, "none")
+  approximation <- t298_setting(t298_config(), "growth_plus_group", "ss3_approximation")
+  expect_equal(t298_inputs(approximation)$options$growth_plus_group, "ss3_approximation")
   expect_equal(o$initial_state, "equilibrium")
   expect_equal(o$initial_f_pulses, 1)
   expect_equal(o$catchability_unit, "centred")
