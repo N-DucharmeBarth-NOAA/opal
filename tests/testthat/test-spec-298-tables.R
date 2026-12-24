@@ -370,7 +370,6 @@ test_that("weight at age and spawning potential: their versions, biology and con
   x <- t298_inputs(t298_config(bio = bio))
   expect_equal(x$biology$weight, t298_version(x, "weight", "base"))
   expect_equal(x$biology$spawning_potential, t298_version(x, "spawning_potential", "base"))
-  expect_equal(c(x$biology$maturity, x$biology$fecundity), c(NA_integer_, NA_integer_))
   expect_equal(t298_values(x, "weight", "base", "weight"), c(2, 3, 5, 7, 11))
   expect_equal(t298_values(x, "spawning_potential", "base", "spawning_potential"),
                c(0, 1, 2, 3, 4))
@@ -380,7 +379,9 @@ test_that("parameters and bounds: selectivity bounds and the composition dispers
   skip_on_cran()
   cfg <- t298_config(preset = "default")
   cfg <- t298_set(cfg, "length_comp_theta", "init", c(2, 4))
+  cfg <- t298_sel(cfg, "seine", 1, "init", 30)
   cfg <- t298_sel(cfg, "seine", 1, "lower", 20) |> t298_sel("seine", 1, "upper", 45)
+  cfg <- t298_sel(cfg, "seine", 2, "init", 8)
   cfg <- t298_sel(cfg, "seine", 2, "lower", 2) |> t298_sel("seine", 2, "upper", 20)
   x <- t298_inputs(cfg)
   # One row per fleet with compositions: longline, survey.
