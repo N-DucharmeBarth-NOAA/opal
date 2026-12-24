@@ -384,9 +384,20 @@ if (startsWith(stage, "consistency-")) {
   start <- joint$env$parList(par = fit$last_par)
   obj <- quiet(opal_rtmb(quiet(opal_update(x, parameters = start))))
   stopifnot(max(abs(obj$par - fit$par)) < 1e-10)
-  set.seed(seed)
+  # In batches with a seed each, saved as they finish: a stopped run carries on.
   n <- as.integer(Sys.getenv("OPAL_CONSISTENCY_N", "30"))
-  check <- timed(RTMB::checkConsistency(obj, par = fit$par, n = n))
+  size <- 5L
+  batches <- lapply(seq_len(ceiling(n / size)), function(i) {
+    part <- sprintf("%s-part-%02d", stage, i)
+    if (!file.exists(out(part))) {
+      set.seed(1000L * seed + i)
+      save_out(timed(RTMB::checkConsistency(obj, par = fit$par, n = min(size, n - (i - 1L) * size))), part)
+      say("%s: %.0f s", part, readRDS(out(part))$seconds)
+    }
+    readRDS(out(part))
+  })
+  check <- list(value = do.call(c, lapply(batches, function(b) unclass(b$value))),
+                seconds = sum(vapply(batches, `[[`, numeric(1), "seconds")))
   priors <- x$data$priors
   prior_gradient <- unlist(lapply(unique(names(fit$par)), function(name) {
     values <- start[[name]]
