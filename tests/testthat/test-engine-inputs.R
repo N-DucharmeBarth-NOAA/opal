@@ -1109,3 +1109,17 @@ test_that("by hand: the growth of each biology", {
   expect_equal(.opal_engine_growth_at_start(e, 1L)$mean[c(1, 5)], c(20, 80))
   expect_equal(.opal_engine_growth_at_start(e, 2L)$mean[c(1, 5)], c(20, 100))
 })
+
+test_that("by hand: a prior in years is one in steps", {
+  bio <- engine_biology(growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 0.25, A2 = 5),
+                        growth_form = "cessation", n_age = 24)
+  cfg <- engine_config(bio, dt = 0.25)
+  k <- cfg$parameters$parameter == "growth_t50"
+  cfg$parameters$prior[k] <- "normal"
+  cfg$parameters$prior_par1[k] <- 4
+  cfg$parameters$prior_par2[k] <- 1.5
+  p <- .opal_engine_inputs(cfg)$priors
+  p <- p[p$parameter == "t50_gc", ]
+  expect_identical(p$distribution, "normal")
+  expect_equal(c(p$par1, p$par2), c(16, 6))
+})
