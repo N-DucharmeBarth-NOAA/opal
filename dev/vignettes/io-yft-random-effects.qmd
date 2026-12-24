@@ -172,11 +172,19 @@ gap <- function(fit, run, v) {
 key <- setdiff(names(names_q), "sigma_r")
 gaps <- function(fit) unlist(lapply(c("0.6", "estimated"), function(r) sapply(key, gap, fit = fit, run = r)))
 s_est <- q_nuts("nuts-estimated", "sigma_r")
+small <- unlist(lapply(c("Penalised", "Laplace"), function(fit) {
+  lapply(c("0.6", "estimated"), function(r) {
+    sapply(setdiff(key, c("u_msy", "b_over_bmsy")), gap, fit = fit, run = r)
+  })
+}))
 ```
 
 Over the quantities of the table the Laplace fits are at most
 `r sprintf("%.2f", max(gaps("Laplace")))` posterior standard deviations from MCMC, and the
-penalised fits at most `r sprintf("%.2f", max(gaps("Penalised")))`.
+penalised fits at most `r sprintf("%.2f", max(gaps("Penalised")))`. The largest gap of both is
+in U_MSY: about 0.177 at the best values and 0.173 for the posterior mean. For B0, MSY and the
+corrected biomass and depletion all gaps are below
+`r sprintf("%.2f", max(small) + 0.005)` standard deviations.
 
 **sigma_R is well below 0.6.** The Laplace estimate is
 `r f3(q_fit("laplace-estimated", "sigma_r")$estimate)` and the posterior mean
@@ -352,7 +360,7 @@ quantities hardly depend on which shape is used. The posterior of these selectiv
 parameters should not be used as a reference.
 
 The harvest rate cap of the model was not active in any draw (largest harvest rate
-`r sprintf("%.2f", max(sapply(nuts, function(x) x$max_harvest_rate)))`). SparseNUTS does not
+`r sprintf("%.2f", max(sapply(nuts[c("nuts-fixed", "nuts-fixed-long", "nuts-estimated")], function(x) x$max_harvest_rate)))`). SparseNUTS does not
 report how often the objective could not be evaluated. The runs have no parameter bounds,
 because its dense metric does not allow them. The priors keep the parameters in range, but many
 draws have a selectivity parameter beyond the bounds that the optimised fits use.
@@ -375,7 +383,7 @@ metric_row <- function(run, label) {
   ess <- q$ess_bulk[slowest]
   data.frame(Metric = label, Draws = x$settings$chains * x$settings$num_samples,
              "Gradients per draw" = round(sampling / (x$settings$chains * x$settings$num_samples)),
-             "Slowest" = q$variable[slowest], "Bulk ESS" = round(ess),
+             "Warm-up" = x$settings$num_warmup, "Slowest" = q$variable[slowest], "Bulk ESS" = round(ess),
              "ESS per 1000 gradients" = signif(1000 * ess / sampling, 2),
              "ESS per minute" = signif(ess / (sampling / 4 * 0.014 / 60), 2),
              Divergent = sum(x$sampler$divergent), "R-hat" = sprintf("%.3f", max(q$rhat)),
@@ -383,12 +391,22 @@ metric_row <- function(run, label) {
 }
 metrics <- rbind(metric_row("nuts-fixed", "dense, from the Hessian"),
                  metric_row("metric-diag", "diagonal, from the Hessian"),
-                 metric_row("metric-stan", "stan (opal's default)"))
+                 metric_row("metric-stan", "stan (opal's default), no bounds"),
+                 metric_row("metric-stan-bounded", "stan (opal's default), with bounds"))
 knitr::kable(metrics)
 ```
 
-The recommendation is the dense metric from the Hessian of a penalised or Laplace fit for
-full-size models. The default is not changed here.
+The two metrics from the Hessian need the Hessian (minutes) and a short warm-up. The stan
+metric has to be learned, so its warm-up here is 500 iterations instead of 150.
+
+**Starting values with bounds.** `opal_mcmc()` uses the stan metric and the object's bounds by
+default. The sampler then reads starting values on its own unbounded (logit) scale, but
+`opal_mcmc()` passes them unconverted. A log B0 of 15.3 with bounds 0 and 22 starts at
+22 plogis(15.3) = 21.999995, practically at the bound. In a first run made that way all four
+chains stayed near the bound and never reached the posterior. The bounded run in the table was
+given converted starting values. The other runs have no bounds and are not affected.
+
+Draft: the stan and diagonal runs are being repeated; the conclusion follows from them.
 
 # Numbers for the new engine {#sec-numbers}
 
