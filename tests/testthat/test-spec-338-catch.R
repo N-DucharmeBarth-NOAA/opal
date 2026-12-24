@@ -15,7 +15,7 @@ test_that("A1: NA, NaN and +Inf warn 'cannot be evaluated', per value, as kind n
     w <- opal:::.opal_catch_observation_warning(issues)
     expect_length(w, 1L)
     expect_match(w, "The model cannot be evaluated with this value.", fixed = TRUE)
-    expect_false(grepl("treated as no catch", w, fixed = TRUE))
+    expect_false(grepl("as if the fleet had no catch", w, fixed = TRUE))
     expect_match(w, "finite catch, or 0 for no catch", fixed = TRUE)
     expect_match(w, "fails `catch_observations_valid`", fixed = TRUE)
   }
@@ -25,12 +25,12 @@ test_that("A1: NA, NaN and +Inf warn 'cannot be evaluated', per value, as kind n
   expect_match(w, "give the cells a finite catch, or 0 for no catch", fixed = TRUE)
 })
 
-test_that("A1: -Inf warns that it is treated as no catch for the whole fleet", {
+test_that("A1: -Inf warns that the compositions are predicted as if the fleet had no catch", {
   issues <- issues_of(list(-Inf))
   expect_identical(issues$kind, "non-finite")
   w <- opal:::.opal_catch_observation_warning(issues)
   expect_length(w, 1L)
-  expect_match(w, "-Inf is treated as no catch for the whole fleet, which changes the model.",
+  expect_match(w, "-Inf makes the total catch of the fleet -Inf, so the model predicts its compositions as if the fleet had no catch",
                fixed = TRUE)
   expect_false(grepl("cannot be evaluated", w, fixed = TRUE))
   expect_match(w, "finite catch, or 0 for no catch", fixed = TRUE)
@@ -38,7 +38,7 @@ test_that("A1: -Inf warns that it is treated as no catch for the whole fleet", {
   # Several -Inf cells: the same sentence, plural cells.
   w <- opal:::.opal_catch_observation_warning(issues_of(list(-Inf, -Inf)))
   expect_length(w, 1L)
-  expect_match(w, "-Inf is treated as no catch for the whole fleet, which changes the model.",
+  expect_match(w, "-Inf makes the total catch of the fleet -Inf, so the model predicts its compositions as if the fleet had no catch",
                fixed = TRUE)
   expect_match(w, "give the cells a finite catch", fixed = TRUE)
 })
@@ -49,7 +49,7 @@ test_that("A1: both groups give two warnings, in order; the error is one message
   w <- opal:::.opal_catch_observation_warning(issues)
   expect_length(w, 2L)
   expect_match(w[[1L]], "cannot be evaluated with this value", fixed = TRUE)
-  expect_match(w[[2L]], "-Inf is treated as no catch for the whole fleet", fixed = TRUE)
+  expect_match(w[[2L]], "-Inf makes the total catch of the fleet -Inf, so the model predicts its compositions as if the fleet had no catch", fixed = TRUE)
   for (message in w) expect_match(message, "finite catch, or 0 for no catch", fixed = TRUE)
   a <- array(100, dim = c(5, 1, 2))
   a[1, 1, 1] <- -Inf
@@ -59,7 +59,7 @@ test_that("A1: both groups give two warnings, in order; the error is one message
   expect_s3_class(err, "opal_data_catch_invalid")
   message <- conditionMessage(err)
   first <- regexpr("cannot be evaluated with this value", message, fixed = TRUE)
-  second <- regexpr("-Inf is treated as no catch for the whole fleet, which changes the model",
+  second <- regexpr("-Inf makes the total catch of the fleet -Inf, so the model predicts its compositions as if the fleet had no catch",
                     message, fixed = TRUE)
   expect_gt(first, 0)
   expect_gt(second, first)
@@ -76,11 +76,11 @@ test_that("A1: the error carries the per-value wording for each value", {
     expect_s3_class(err, "opal_data_catch_invalid")
     expect_match(conditionMessage(err), "fleet 2, year 2, season 1, step 2: ", fixed = TRUE)
     if (identical(value, -Inf)) {
-      expect_match(conditionMessage(err), "treated as no catch for the whole fleet", fixed = TRUE)
+      expect_match(conditionMessage(err), "as if the fleet had no catch", fixed = TRUE)
       expect_false(grepl("cannot be evaluated", conditionMessage(err), fixed = TRUE))
     } else {
       expect_match(conditionMessage(err), "cannot be evaluated with", fixed = TRUE)
-      expect_false(grepl("treated as no catch", conditionMessage(err), fixed = TRUE))
+      expect_false(grepl("as if the fleet had no catch", conditionMessage(err), fixed = TRUE))
     }
   }
   # Valid input next to the rule: negative and zero catch are not rejected.
@@ -93,7 +93,7 @@ test_that("A1: the error carries the per-value wording for each value", {
 test_that("A1: the warning is emitted by opal_check whatever it decides, and still fails the check", {
   fit <- spec338_stored(suppressWarnings(suppressMessages(opal_fit(small_opal_object(), check = FALSE))), -Inf)
   res <- spec338_conditions(opal_check(fit))
-  expect_match(res$warnings, "-Inf is treated as no catch for the whole fleet, which changes the model",
+  expect_match(res$warnings, "-Inf makes the total catch of the fleet -Inf, so the model predicts its compositions as if the fleet had no catch",
                fixed = TRUE, all = FALSE)
   expect_false(any(grepl("cannot be evaluated", res$warnings, fixed = TRUE)))
   d <- opal_diagnose(fit)
@@ -169,7 +169,7 @@ test_that("A4: a stored -Inf object still diagnoses, checks, reports and updates
   expect_no_error(opal_rtmb(fitted))
   checked <- spec338_conditions(opal_check(fitted))
   expect_null(checked$error)
-  expect_match(checked$warnings, "-Inf is treated as no catch", fixed = TRUE, all = FALSE)
+  expect_match(checked$warnings, "-Inf makes the total catch", fixed = TRUE, all = FALSE)
   expect_s3_class(opal_update(fitted, control = list(eval.max = 50L)), "opal_obj")
   lambdas <- get_lambdas(fitted$data)
   lambdas$penalty <- 2
@@ -278,4 +278,25 @@ test_that("A6: io_yft and opal_baseline objects accept their clean data (opal_ob
   }
   # The negative -1 of wcpo_bet is not rejected by the build guard.
   expect_no_error(opal:::.opal_validate_catch_observations(objects$wcpo_bet$data))
+})
+
+test_that("A1: -Inf does to the model what its message says", {
+  inputs <- opal_example_inputs()
+  data <- inputs$data
+  data$catch_obs_ysf[2L, 1L, 1L] <- 0
+  zero <- opal_obj(data, inputs$parameters, inputs$map)
+  minus <- zero
+  minus$data$catch_obs_ysf[2L, 1L, 1L] <- -Inf
+  minus <- .opal_obj_seal(minus)
+  a <- opal_report(opal_build(zero))
+  # opal_build() refuses it; opal_report() shows a stored object.
+  expect_error(opal_build(minus), class = "opal_data_catch_invalid")
+  b <- opal_report(minus)
+  # The other cells remove the same catch from the same stock.
+  expect_gt(b$catch_pred_ysf[1L, 1L, 1L], 0)
+  expect_identical(b$catch_pred_ysf, a$catch_pred_ysf)
+  expect_identical(b$number_ysa, a$number_ysa)
+  # The compositions of fleet 1 are predicted otherwise, those of fleet 2 not.
+  expect_false(isTRUE(all.equal(b$lf_pred[[1L]], a$lf_pred[[1L]])))
+  expect_identical(b$lf_pred[[2L]], a$lf_pred[[2L]])
 })

@@ -977,9 +977,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' built, or is an error of class `opal_data_length_grid`, as in [opal_obj()].
 #'
 #' `opal_build()` also rejects observed catch that is NA, NaN or infinite (a
-#' stored object from an earlier version can hold `-Inf`, which the model
-#' treats as no catch for the whole fleet) with an error of class
-#' `opal_data_catch_invalid`; correct the cells with `opal_update(x, data = )`.
+#' stored object from an earlier version can hold `-Inf`) with an error of class
+#' `opal_data_catch_invalid`. `-Inf` makes the fleet's total catch `-Inf`, so its
+#' compositions would be predicted as if the fleet had no catch, although its
+#' other cells still remove their catch. Correct the cells with
+#' `opal_update(x, data = )`.
 #' So do the functions that build: [opal_fit()], [opal_mcmc()], [opal_jitter()],
 #' [opal_multistart()], [opal_grid()], [opal_profile()], [opal_project()] and
 #' `opal_read(rebuild = TRUE)`. Reading, [opal_diagnose()], [opal_check()],

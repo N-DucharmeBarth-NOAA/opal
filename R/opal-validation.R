@@ -248,9 +248,10 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 }
 
 # The non-finite cells split by value: NA, NaN and +Inf cannot be evaluated;
-# -Inf is evaluated, as no catch for the whole fleet (its sum is -Inf, so the
-# composition switch in R/model.R treats the fleet as having no catch), which
-# changes the model. A list of groups, each with `cells`, `what` and `reason`.
+# -Inf is evaluated: its cell removes no catch and the other cells do, but the
+# fleet's sum is -Inf, so the composition switch in R/model.R predicts the
+# fleet's compositions as for a fleet without catch. A list of groups, each with
+# `cells`, `what` and `reason`.
 .opal_catch_nonfinite_groups <- function(d) {
   groups <- list()
   minus <- d$value %in% -Inf
@@ -262,7 +263,9 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   }
   if (any(minus)) {
     groups[[length(groups) + 1L]] <- list(cells = d[minus, , drop = FALSE], what = "-Inf",
-      reason = "-Inf is treated as no catch for the whole fleet, which changes the model.")
+      reason = paste0("-Inf makes the total catch of the fleet -Inf, so the model predicts its ",
+                      "compositions as if the fleet had no catch, although its other cells ",
+                      "still remove their catch."))
   }
   groups
 }
@@ -302,8 +305,8 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 .opal_validate_catch_observations <- function(data, remedy = "none", minus_inf = TRUE) {
   issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
   d <- issues[issues$kind == "non-finite", , drop = FALSE]
-  # Inspection (the plots) accepts -Inf, which the model evaluates, as no catch
-  # for the whole fleet; NA, NaN and +Inf can never be evaluated (#338).
+  # Inspection (the plots) accepts -Inf, which the model evaluates; NA, NaN and
+  # +Inf can never be evaluated (#338).
   if (!minus_inf) d <- d[!(d$value %in% -Inf), , drop = FALSE]
   if (!nrow(d)) return(invisible(NULL))
   groups <- .opal_catch_nonfinite_groups(d)
