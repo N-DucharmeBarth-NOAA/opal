@@ -1036,3 +1036,156 @@ test_that("by hand: samples of two fleets on one date keep their own times", {
     "`timing`: composition of 'b' at fraction 0.5 of step 2 lies inside the interval 0 to 1",
     "of the catch of 'a'. Move it to 0 or 1."), fixed = TRUE, class = "opal_setup_catch_interval")
 })
+
+test_that("by hand: times that are equal but for rounding are one time (R10)", {
+  sum3 <- 0.1 + 0.2
+  expect_false(sum3 == 0.3)
+  # In 2002: a removal of "a" and snapshots of "a" and "b", each at 0.3 or at the sum.
+  samples <- hand_samples(list(c(1, 2, 1), c(1, 1, 1)), fleet = c("a", "b"), type = "length",
+                          year = 2002)
+  cfg <- hand_config(samples)
+  cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- "snapshot"
+  at <- function(cfg, process, target, fraction) {
+    k <- cfg$timing$process == process & cfg$timing$target == target
+    cfg$timing$fraction[k] <- fraction
+    cfg
+  }
+  for (x in list(c(0.3, sum3, 0.3), c(sum3, 0.3, sum3), c(0.3, 0.3, sum3))) {
+    y <- at(at(at(cfg, "catch", "a", x[1]), "composition", "a", x[2]), "composition", "b", x[3])
+    y <- at(y, "catch", "b", 0)
+    e <- .opal_engine_inputs(y)
+    s <- e$events[e$events$step == 2 & e$events$fraction < 1, ]
+    expect_identical(s$kind, c("removal", "survival", rep("snapshot", 2), "removal", "survival"))
+    expect_identical(s$fraction, c(0, 0, 0.3, 0.3, 0.3, 0.3))
+    expect_identical(s$fraction_end, c(NA, 0.3, NA, NA, NA, 1))
+    # The other steps have the removals of "b" at 0 and "a" at the smaller value.
+    expect_identical(unique(e$events$fraction[e$events$kind == "removal"]), c(0, 0.3))
+  }
+  # Two pulses of one fleet at one time are one removal.
+  k <- which(cfg$timing$process == "catch" & cfg$timing$target == "a")
+  cfg$timing$fraction[k] <- 0.3
+  cfg$timing$share[k] <- 0.5
+  cfg$timing <- rbind(cfg$timing, within(cfg$timing[k, ], fraction <- sum3))
+  e <- .opal_engine_inputs(cfg)
+  expect_equal(e$removals$catch[e$removals$fleet == "a"], 4:6)
+})
+
+test_that("by hand: other times stay exactly as they are", {
+  timing <- hand_indices()$timing
+  k <- which(timing$process == "index")[1:4]
+  timing$fraction[k] <- c(1 / 3, 1 / 3 + 1e-8, 2 / 3, 1 / 7)
+  expect_identical(.opal_engine_times(timing), timing)
+  # Beside two that agree, too: 1/3 to 12 decimals would not be 1/3.
+  timing$fraction[k] <- c(1 / 3, 0.3, 0.1 + 0.2, 1 / 7)
+  expect_identical(.opal_engine_times(timing)$fraction[k], c(1 / 3, 0.3, 0.3, 1 / 7))
+  # The start of the step is 0. Spawning is not a time of these tables.
+  timing$fraction[k] <- c(1e-12, 0, 0.5, 0.5)
+  expect_identical(.opal_engine_times(timing)$fraction[k], c(0, 0, 0.5, 0.5))
+})
+
+test_that("by hand: the ends of catch intervals follow the same rule", {
+  cfg <- hand_config(hand_samples(list(c(1, 2, 1)), fleet = "a", type = "length", year = 2002))
+  cfg <- engine_set(cfg, "catch_method", "continuous")
+  cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- "snapshot"
+  catch <- cfg$timing$process == "catch"
+  cfg$timing$fraction_end[catch] <- c(0.3, 0.1 + 0.2)
+  # The end 0.1 + 0.2 of one fleet's catch is the 0.3 of the other's, and of the sample.
+  cfg$timing$fraction[cfg$timing$process == "composition"] <- 0.1 + 0.2 - 1e-12
+  e <- .opal_engine_inputs(cfg)
+  s <- e$events[e$events$step == 2 & e$events$fraction < 1, ]
+  expect_identical(s$kind, c("removal", "survival", "snapshot", "survival"))
+  expect_identical(s$fraction_end[1], s$fraction[3])
+  expect_identical(s$fished, c(NA, FALSE, NA, TRUE))
+  # An end just below 1 is the end of the step: no survival is left after it.
+  cfg$timing$fraction_end[catch] <- 1 - 1e-12
+  cfg$timing$fraction[cfg$timing$process == "composition"] <- 0
+  e <- .opal_engine_inputs(cfg)
+  s <- e$events[e$events$step == 1 & e$events$fraction < 1, ]
+  expect_identical(s$kind, c("removal", "survival"))
+  expect_identical(s$fraction_end, c(1, 1))
+  # What the rule makes invalid is the error that setup gives for the same times.
+  cfg$timing$fraction_end[catch] <- 1e-12
+  expect_error(.opal_engine_inputs(cfg), "has an interval from 0 to 0;", fixed = TRUE,
+               class = "opal_setup_fraction")
+  cfg$timing$fraction_end[catch] <- 1
+  cfg$timing$fraction[cfg$timing$process == "composition"] <- 1 - 1e-12
+  expect_error(.opal_engine_inputs(cfg), "Composition of 'a' has fraction 1; use [0, 1).",
+               fixed = TRUE, class = "opal_setup_fraction")
+})
+
+test_that("by hand: only the survival of steps with a catch interval is not fished", {
+  data <- engine_data(fleets = "a", compositions = FALSE)
+  data$catch <- data$catch[data$catch$year != 2003, ]
+  cfg <- engine_set(engine_config(data = data, length_bins = c(start = 10, width = 10, count = 9)),
+                    "catch_method", "continuous")
+  cfg$timing$fraction[cfg$timing$process == "index"] <- 0
+  v <- .opal_engine_inputs(cfg)$events
+  v <- v[v$kind == "survival", ]
+  expect_identical(v$step, 1:5)
+  expect_identical(v$fished, c(FALSE, FALSE, TRUE, FALSE, FALSE))
+})
+
+test_that("by hand: a size range of one bin, the year of the data and an n that is not whole", {
+  sample <- hand_samples(list(c(1, 2, 1)), fleet = "a", type = "length", year = 2002)
+  cfg <- hand_config(sample)
+  k <- cfg$likelihood$component == "length_composition"
+  cfg$likelihood[k, c("min_size", "max_size")] <- 20
+  cfg$likelihood$tails[k] <- "truncate"
+  e <- .opal_engine_inputs(cfg)
+  expect_equal(e$composition_records$n, 2)
+  expect_equal(e$comp_obs, 2)
+  expect_equal(e$schemes[[1]]$edges, c(20, 30))
+  # November 2002 is in the model year 2003, which starts in October 2002.
+  sample$month <- 11L
+  e <- .opal_engine_inputs(hand_config(sample, year_start_month = 10L))
+  r <- e$composition_records
+  expect_identical(as.integer(r$year), 2002L)
+  expect_identical(r$month, 11L)
+  step <- e$events$step[e$accumulators$close[r$accumulator]]
+  expect_equal(e$steps$year[step], 2003)
+  # 4 fish over 0.7, with a constant.
+  cfg <- hand_config(sample, distribution = "dirichlet_multinomial", constant = 0.1)
+  cfg$likelihood$var_adjust[cfg$likelihood$component == "length_composition"] <- 0.7
+  r <- .opal_engine_inputs(cfg)$composition_records
+  expect_equal(r$n, 4 / 0.7)
+  expect_identical(r$constant, 0.1)
+})
+
+test_that("by hand: records keep their own distribution, constant and order in a step", {
+  weights <- hand_samples(list(c(2, 2)), fleet = "a", type = "weight", year = 2003,
+                          edges = c(0, 0.5, 1))
+  lengths <- hand_samples(list(c(1, 2, 1), c(1, 1, 1)), fleet = "a", type = "length",
+                          year = c(2002, 2002))
+  lengths$season <- rep(c(1L, 3L), each = 3)
+  weights$season <- NA_integer_
+  cfg <- hand_config(rbind(lengths, weights))
+  k <- match(c("length_composition", "weight_composition"), cfg$likelihood$component)
+  cfg$likelihood$distribution[k] <- c("multinomial", "dirichlet")
+  cfg$likelihood$add_to_comp[k] <- c(0.1, 0.2)
+  cfg$likelihood$form[k] <- "snapshot"
+  # The sample of season 3 is taken before that of season 1.
+  time <- cfg$timing$process == "composition" & cfg$timing$season %in% 1L
+  cfg$timing$fraction[time] <- 0.5
+  e <- .opal_engine_inputs(cfg)
+  r <- e$composition_records
+  expect_identical(r$type, c("length", "length", "weight"))
+  expect_identical(r$season, c(3L, 1L, NA))
+  expect_equal(r$n, c(3, 4, 4))
+  expect_equal(e$events$fraction[e$accumulators$open[r$accumulator]], c(0, 0.5, 0))
+  expect_identical(r$distribution, c("multinomial", "multinomial", "dirichlet"))
+  expect_identical(r$constant, c(0.1, 0.1, 0.2))
+})
+
+test_that("by hand: the SD and the extra SD of an index record are its own", {
+  cfg <- hand_indices()
+  # The rows of the data: c1, b1, a1, each from 2004 to 2001.
+  cfg$data$indices$sd_log <- (1:12) / 100
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "index_extra_sd" &
+                                       cfg$parameters$target %in% "a1"), ]
+  r <- .opal_engine_inputs(cfg)$index_records
+  expect_identical(r$index, rep(c("a1", "b1"), 3))
+  expect_equal(r$sd_log, c(12, 8, 11, 7, 10, 6) / 100)
+  # "b1" has the first extra SD and the second hyperstability.
+  expect_identical(r$extra_sd, rep(c(NA, 1L), 3))
+  expect_identical(r$hyperstability, rep(1:2, 3))
+})

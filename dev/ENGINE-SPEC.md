@@ -287,7 +287,9 @@ gives them.
 that of CONFIG-SPEC section 4.4. At a fraction below 1: settlement,
 spawning, index and snapshot records, removal. Then `survival` to the next
 fraction. At fraction 1: (movement, stage 11b), ageing, spawning,
-settlement.
+settlement. *(proposed, #298)* Times of catch, indices and compositions,
+interval ends included, that agree to 1e-9 are one time: 0 or 1 when they are
+that near to it, else the smallest of them. All other times stay as given.
 
 **R11. Survival is explicit.** *(proposed, #296)* Each step's `survival` rows
 cover it from 0 to 1 without gaps or overlaps, whether or not there is catch.
@@ -1425,6 +1427,7 @@ Proposed, by the issue that settles each:
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
 | With a settlement delay d, what do the first d settlements read? Their spawning events lie before the first step, and `recruitment_deviation` has no row for them. Proposed: the spawning output of the initial state, deviation 0 and b = 0. Deviations whose recruits settle after the last step have no data and are fixed at 0. In stage 1b the delay is 0 | stage 7 |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
+| The builder does not read the `group` of `likelihood` rows, of composition thetas or of recruitment bias adjustments: it takes the first row of a target or index, without a message. Setup refuses such models until then | stage 11a |
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |

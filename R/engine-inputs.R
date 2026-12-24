@@ -37,6 +37,7 @@
   inputs$initial_removals <- .opal_engine_initial_removals(inputs, rows)
 
   # Time and data (engine-records.R).
+  cfg$timing <- .opal_engine_times(cfg$timing)
   catch <- .opal_engine_catch(cfg)
   fished <- unique(catch$fleet)
   catch <- catch[catch$step >= .opal_setting(cfg, "first_catch_step"), , drop = FALSE]

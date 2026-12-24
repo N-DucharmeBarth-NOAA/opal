@@ -18,6 +18,29 @@
   units %in% c("weight", .opal_unit_names("mass"))
 }
 
+# Times that are equal but for rounding ----------------------------------------------
+
+# `timing` with one value for the times of catch, indices and compositions that agree to
+# 1e-9, so that sorting and keys see them as the same time (0.3 and 0.1 + 0.2): the start
+# or end of the step (0 or 1), else the smallest of them. All other times stay exactly as
+# they are. All steps together, because a catch row without a step holds for every step.
+.opal_engine_times <- function(timing) {
+  used <- timing$process %in% c("catch", "index", "composition")
+  known <- sort(unique(c(timing$fraction[used], timing$fraction_end[used])))
+  time <- known
+  kept <- c(0, 1)
+  for (i in seq_along(known)) {
+    same <- kept[abs(kept - known[i]) <= 1e-9]
+    if (length(same)) time[i] <- same[1] else kept <- c(kept, known[i])
+  }
+  if (identical(time, known)) return(timing)
+  timing$fraction[used] <- time[match(timing$fraction[used], known)]
+  timing$fraction_end[used] <- time[match(timing$fraction_end[used], known)]
+  # A time can now be the end of the step, or an interval empty.
+  .opal_check_event_times(timing)
+  timing
+}
+
 # Catch ------------------------------------------------------------------------------
 
 # The catch of each fleet, step and time in the model's units, by time and fleet. Steps
