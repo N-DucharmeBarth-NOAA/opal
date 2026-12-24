@@ -4,12 +4,7 @@
 \alias{opal_estimates}
 \title{Estimates by name and in table units}
 \usage{
-opal_estimates(
-  fit,
-  cfg = NULL,
-  sdreport = NULL,
-  max_distance = .opal_estimates_max_distance
-)
+opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01)
 }
 \arguments{
 \item{fit}{A fitted \code{opal_obj}.}
@@ -56,7 +51,9 @@ allowed. The default, 0.01, comes from fits of several models stopped
 short: within it nearly all standard errors were within 10\% of those at the
 optimum, while beyond it some were wrong by a factor of several. A larger
 value shows them for a fit up to that far, with a warning
-(\code{opal_estimates_distance_override}); a smaller one is stricter.}
+(\code{opal_estimates_distance_override}); a smaller one is stricter. For a
+parameter the data say almost nothing about, its own standard error can
+still be wrong inside the limit.}
 }
 \value{
 A data frame with

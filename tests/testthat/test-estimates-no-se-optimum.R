@@ -240,8 +240,9 @@ test_that("max_distance must be one non-negative number", {
   for (good in list(0.01, 1L, Inf)) {
     expect_no_error(no_se_quiet(opal_estimates(fit, max_distance = good)))
   }
-  expect_identical(formals(opal_estimates)$max_distance,
-                   quote(.opal_estimates_max_distance))
+  # The user's number (#388), and the help shows it.
+  expect_identical(formals(opal_estimates)$max_distance, 0.01)
+  expect_identical(opal:::.opal_estimates_max_distance, 0.01)
   expect_identical(names(formals(opal_estimates)),
                    c("fit", "cfg", "sdreport", "max_distance"))
 })
@@ -335,4 +336,32 @@ test_that("random effects: max_distance", {
   z <- no_se_signals(opal_estimates(moved, max_distance = Inf))
   expect_identical(z$seen, "opal_estimates_distance_override")
   expect_true(all(is.finite(z$value$se[z$value$effect == "random"])))
+})
+
+test_that("held and short: max_distance is not offered and nothing is warned", {
+  held <- no_se_bounded()
+  par <- held$fit$opt$par
+  par[1L] <- par[1L] - 2
+  fit <- no_se_at(held, unname(par))
+  z <- no_se_signals(opal_estimates(fit))
+  expect_identical(z$seen, c("opal_estimates_at_bound", "opal_estimates_not_optimum"))
+  expect_no_match(z$text, "max_distance", fixed = TRUE)
+  z <- no_se_signals(opal_estimates(fit, max_distance = Inf))
+  expect_identical(z$seen, "opal_estimates_at_bound")
+  expect_true(all(is.na(z$value$se)))
+})
+
+test_that("the printed max_distance does not depend on R's print options", {
+  short <- no_se_short(5.4321 * opal:::.opal_estimates_max_distance)
+  for (new in list(list(OutDec = ","), list(digits = 1L))) {
+    local({
+      old <- options(new)
+      on.exit(options(old))
+      text <- no_se_signals(opal_estimates(short))$text
+      code <- regmatches(text, regexpr("max_distance = [^)]*", text))
+      value <- eval(parse(text = sub("max_distance = ", "", code)))
+      z <- no_se_signals(opal_estimates(short, max_distance = value))
+      expect_identical(z$seen, "opal_estimates_distance_override", info = names(new))
+    })
+  }
 })

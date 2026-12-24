@@ -81,7 +81,9 @@
 #'   short: within it nearly all standard errors were within 10% of those at the
 #'   optimum, while beyond it some were wrong by a factor of several. A larger
 #'   value shows them for a fit up to that far, with a warning
-#'   (`opal_estimates_distance_override`); a smaller one is stricter.
+#'   (`opal_estimates_distance_override`); a smaller one is stricter. For a
+#'   parameter the data say almost nothing about, its own standard error can
+#'   still be wrong inside the limit.
 #' @section When there are no standard errors:
 #' opal gives no standard error that is not valid, unless you ask for those of a
 #' fit short of its optimum with `max_distance`. When standard errors are
@@ -156,8 +158,7 @@
 #' year (a model year is named by the calendar year it ends in).
 #' @family assessment workflow
 #' @export
-opal_estimates <- function(fit, cfg = NULL, sdreport = NULL,
-                           max_distance = .opal_estimates_max_distance) {
+opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
@@ -344,7 +345,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL,
 
 # The largest distance from the optimum, in standard errors, at which they are
 # given unless the user asks for more (`max_distance`).
-.opal_estimates_max_distance <- 0.01
+.opal_estimates_max_distance <- formals(opal_estimates)$max_distance
 
 # How far the fit stopped from its optimum, in standard errors: the largest
 # Newton step, solve(H, gradient), over the parameters not held at a bound, each
@@ -412,7 +413,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL,
     unit <- 10^(floor(log10(short$distance)) - 1)
     value <- ceiling(short$distance / unit * (1 + 1e-8)) * unit
     sprintf(" Or, to see them anyway, use opal_estimates(..., max_distance = %s).",
-            format(value))
+            format(value, digits = 15, decimal.mark = "."))
   }
   passed <- if (!is.null(short) && isTRUE(.opal_estimates_record(fit)$passes)) {
     paste(" opal_check() passed because the slope is small, but a poorly informed parameter",
