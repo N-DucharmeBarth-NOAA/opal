@@ -145,6 +145,15 @@
        units = .opal_setting(cfg, "mass_units"))
 }
 
+# `x`, with every value within `tol` of a value of `to` replaced by the nearest one.
+.opal_engine_snap <- function(x, to, tol) {
+  for (i in which(!is.na(x))) {
+    nearest <- to[which.min(abs(to - x[i]))]
+    if (length(nearest) && abs(nearest - x[i]) <= tol) x[i] <- nearest
+  }
+  x
+}
+
 # How a sample with the bins `edges` is compared with the model (CONFIG-SPEC section
 # 5.10): `first` and `last`, its bins from `min_size` to `max_size` (a bin that lies
 # partly inside is kept whole), and the scheme that maps the model's length bins to them.
@@ -157,28 +166,33 @@
 # by weight go through the model's weight bins, so that heavier fish are in none.
 .opal_engine_scheme <- function(type, edges, grid, min_size, max_size, tails, legacy) {
   n <- length(edges) - 1L
-  tol <- grid$tol
-  native <- length(edges) == length(grid$grid) && all(abs(edges - grid$grid) <= tol)
+  own <- grid$grid
+  native <- length(edges) == length(own) && all(abs(edges - own) <= grid$tol)
+  # Edges and limits that are a grid edge but for the tolerance are that edge, so that the
+  # comparisons below are exact. Weight samples keep their own edges in the scheme, except
+  # on the legacy preset's weight bins.
+  on_grid <- .opal_engine_snap(edges, own, grid$tol)
+  if (type == "length" || (legacy && native)) edges <- on_grid
   first <- 1L
   last <- n
   if (native || !legacy) {
-    # `max_size` is the lower edge of the last bin kept.
-    top <- max_size + (grid$width %||% (2 * tol))
-    if (!is.na(min_size)) first <- sum(edges[-1L] <= min_size + tol) + 1L
-    if (!is.na(max_size)) last <- sum(edges[-(n + 1L)] < top - tol)
+    # `min_size` and `max_size` are the lower edges of the first and last bin kept: of the
+    # model's bins, or of the sample's own when the model has none of this type.
+    limit <- .opal_engine_snap(c(min_size, max_size), own %||% edges, grid$tol)
+    if (!is.na(limit[1])) first <- sum(on_grid[-1L] <= limit[1]) + 1L
+    if (!is.na(limit[2])) {
+      last <- if (is.null(own)) sum(edges[-(n + 1L)] <= limit[2]) else {
+        sum(on_grid[-(n + 1L)] < .opal_engine_snap(limit[2] + grid$width, own, grid$tol))
+      }
+    }
   }
   if (tails == "truncate" && first > last) return(NULL)
   first <- min(first, n)
   last <- max(last, first)
-  if (type == "length") {
-    nearest <- vapply(edges, function(e) which.min(abs(grid$source - e)), 1L)
-    on <- abs(edges - grid$source[nearest]) <= tol
-    edges[on] <- grid$source[nearest[on]]
-  }
   kept <- edges[first:(last + 1L)]
   from <- kept
   if (tails == "accumulate") {
-    ends <- range(if (legacy && native) grid$grid else grid$source)
+    ends <- range(if (legacy && native) own else grid$source)
     from[1L] <- min(from[1L], ends[1L])
     from[length(from)] <- max(from[length(from)], ends[2L])
   }
