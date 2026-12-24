@@ -1096,3 +1096,20 @@ test_that("an initial deviation belongs to its age class, not to its place in th
   s299_equal(w$numbers[, 1, 1], by_hand)
   s299_equal(w$numbers_unfished[, 1, 1], by_hand)
 })
+
+test_that("weight and selectivity at length are read at the bin midpoints, then by the key", {
+  forms <- .opal_forms
+  forms$selectivity_length$forms$s299_reads_length <- .opal_form_entry(
+    "selectivity", engine = function(x, par) x / 100)
+  local_mocked_bindings(.opal_forms = forms)
+  x <- engine_quiet(.opal_engine_inputs(engine_quiet(opal_setup(engine_config()))$config))
+  s <- unique(x$removals$selectivity)[1]
+  expect_identical(x$versions$quantity[s], "selectivity_length")
+  x$versions$form[s] <- "s299_reads_length"
+  w <- s299_engine(x)
+  key <- w$biology[[1]]$key
+  mid <- (x$length_bins$lower + x$length_bins$upper) / 2
+  # engine_biology(): weight = 1e-5 length^3.
+  s299_equal(w$biology[[1]]$weight, colSums(key * (1e-5 * mid^3)))
+  s299_equal(w$selectivity[[1]][[s]], colSums(key * (mid / 100)))
+})
