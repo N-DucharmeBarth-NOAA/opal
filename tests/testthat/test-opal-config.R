@@ -670,3 +670,31 @@ test_that("a model year that only observations reach has no catch", {
                  "Add the missing catch, or give first_year and last_year;",
                  class = "opal_config_years_incomplete")
 })
+
+test_that("the suggested model years give no second warning, and one month is singular", {
+  fish <- function(year, month) data.frame(fleet = "a", year = year, month = month, value = 1,
+                                           units = "t")
+  # February in every year, June in 2002 to 2004, January in 2003 and 2004. Of the five
+  # years, 3 have June (a fishing month) and 2 January (none). 2005 has no June. In 2001 to
+  # 2004 January has 2 of 4 years: a fishing month, which 2001 does not have. So 2003.
+  data <- opal_data(catch = rbind(fish(2001:2005, 2L), fish(2002:2004, 6L), fish(2003:2004, 1L)))
+  config <- function(...) suppressMessages(opal_config(data, dt = 1, ...))
+  expect_warning(config(), paste("covers 1 of the 2 fishing months of model year 2005. .*Give",
+                                 "first_year = 2003 and last_year = 2004 to leave every",
+                                 "incomplete year out;"),
+                 class = "opal_config_years_incomplete")
+  expect_no_warning(config(first_year = 2003, last_year = 2004),
+                    class = "opal_config_years_incomplete")
+  # A first year that the user gives is not moved.
+  expect_warning(config(first_year = 2001), "Give last_year = 2004 to leave it out;",
+                 class = "opal_config_years_incomplete")
+  expect_no_warning(config(first_year = 2001, last_year = 2004),
+                    class = "opal_config_years_incomplete")
+  # Catch in July only: one fishing month.
+  july <- opal_data(catch = fish(2001:2003, 7L),
+                    indices = data.frame(index = "i", fleet = "a", year = 2001:2004, value = 1,
+                                         sd_log = 0.2, units = "t"))
+  expect_warning(suppressMessages(opal_config(july, dt = 1)),
+                 "0 of the 1 fishing month of model year 2004.", fixed = TRUE,
+                 class = "opal_config_years_incomplete")
+})

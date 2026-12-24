@@ -460,34 +460,50 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     m
   }
   caught <- months_with(d$value[part$row] > 0)
+  covered <- months_with(TRUE)
   fished <- rowSums(caught) > 0
-  expected <- colMeans(caught[fished, , drop = FALSE]) >= 0.5
-  if (!any(expected)) return(invisible(NULL))
-  covered <- months_with(TRUE)[, expected, drop = FALSE]
-  starts <- covered[, 1L]
-  stops <- covered[, sum(expected)]
-  ends <- c(1L, length(all_years))
-  short <- derived & !c(starts[ends[1]], stops[ends[2]])
-  if (!any(short)) return(invisible(NULL))
+  # The test for the model years from y[1] to y[2]: the fishing months, whether each year
+  # has the first and the last of them, and which ends are taken from the data and short.
+  test <- function(y) {
+    inside <- all_years >= y[1] & all_years <= y[2]
+    months <- which(colMeans(caught[fished & inside, , drop = FALSE]) >= 0.5)
+    if (!length(months)) return(list(short = c(FALSE, FALSE)))
+    starts <- covered[, months[1L]]
+    stops <- covered[, months[length(months)]]
+    list(months = months, starts = starts, stops = stops,
+         short = derived & !c(starts[all_years == y[1]], stops[all_years == y[2]]))
+  }
+  found <- test(years)
+  if (!any(found$short)) return(invisible(NULL))
 
-  # The remedy: from or to the nearest year inside with catch that passes the same test.
-  first <- all_years[fished & starts]
-  last <- all_years[fished & stops]
-  keep <- c(min(first[first > years[1]], Inf), max(last[last < years[2]], -Inf))
-  keep[!short] <- years[!short]
-  remedy <- if (all(is.finite(keep)) && keep[1] <= keep[2]) {
-    sprintf("Give %s to leave %s out", paste(c("first_year", "last_year")[short], "=",
-                                             keep[short], collapse = " and "),
-            if (sum(short) == 1L) "it" else "them")
+  # The remedy: from or to the nearest year inside with catch that has the month. Fewer
+  # years can have other fishing months, so the years are tested again until they pass.
+  keep <- years
+  now <- found
+  while (any(now$short) && keep[1] <= keep[2]) {
+    first <- all_years[fished & now$starts & all_years > keep[1]]
+    last <- all_years[fished & now$stops & all_years < keep[2]]
+    nearest <- c(min(first, Inf), max(last, -Inf))
+    keep[now$short] <- nearest[now$short]
+    if (keep[1] <= keep[2]) now <- test(keep)
+  }
+  moved <- keep != years
+  remedy <- if (keep[1] <= keep[2]) {
+    sprintf("Give %s to leave %s out", paste(c("first_year", "last_year")[moved], "=",
+                                             keep[moved], collapse = " and "),
+            if (any(moved & !found$short)) "every incomplete year" else
+              if (sum(moved) == 1L) "it" else "them")
   } else {
     "Add the missing catch, or give first_year and last_year"
   }
+  n <- length(found$months)
   .opal_warn("config_years_incomplete", sprintf(
     paste("The catch covers %s. The harvest rate of a year with catch missing is too low.",
           "%s; if nothing was caught in the other months, add catch rows with value 0."),
-    paste(sprintf("%d of the %d %s of model year %d", as.integer(rowSums(covered)[ends][short]),
-                  sum(expected), if (all(expected)) "months" else "fishing months",
-                  all_years[ends][short]), collapse = " and "),
+    paste(sprintf("%d of the %d %s of model year %d",
+                  as.integer(rowSums(covered[c(1L, length(all_years)), found$months, drop = FALSE])),
+                  n, if (n == 12L) "months" else if (n == 1L) "fishing month" else "fishing months",
+                  years)[found$short], collapse = " and "),
     remedy))
 }
 
