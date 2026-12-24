@@ -55,9 +55,9 @@ or changed in it, takes the fit's adjustment (\code{bias_adj_y} or
 ages), whatever \code{cfg} had; one that was 0 and stays 0 keeps its own, so a
 configuration given its own fit does not change. Where \code{cfg} has no bias
 adjustment rows and the fit's differs, the message names it. A deviation
-that is 0 in the fit and fixed at 0 in \code{cfg} (or without a row) with
+that is 0 in the fit and held at 0 in \code{cfg} (fixed, or without a row) with
 another adjustment than the fit's is named too: no number changes, but the
-starting objective differs from the fit's. From a
+starting objective can differ from the fit's. From a
 parameter list, a fixed deviation that goes from 0 to another value has an
 adjustment of 0 replaced by 1, as \code{\link[=parameter_values]{parameter_values()}} gives it, one that
 goes to 0 gets 0, and all others stay. The adjustment of \strong{estimated}

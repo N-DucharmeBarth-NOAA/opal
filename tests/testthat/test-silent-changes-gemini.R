@@ -230,9 +230,34 @@ test_that("zeros that keep another adjustment than the fit's are named, not chan
   free <- spec379_quiet(parameter_values(cfg, "initial_deviation", estimate = TRUE))
   free <- spec379_quiet(parameter_values(free, "initial_bias_adjustment", init = 0))
   expect_identical(spec379_capture(init_from(free, fit), "init_from_bias_kept")$n, 0L)
+  # Rows to set: nothing about adding them.
+  expect_no_match(r$text, "add them first", fixed = TRUE)
   # Without any initial-state rows the adjustment is 0 too.
-  expect_identical(spec379_capture(init_from(spec379_config(), fit),
-                                   "init_from_bias_kept")$n, 1L)
+  none <- spec379_quiet(initial_state(spec379_config(), initial_f = 0.05))
+  r <- spec379_capture(init_from(none, fit), "init_from_bias_kept")
+  expect_identical(r$n, 1L)
+  # There are no rows to set: the message says what adds them, and that works.
+  expect_match(r$text, "add them first with initial_state(cfg, deviations = TRUE)", fixed = TRUE)
+  added <- spec379_quiet(initial_state(none, deviations = TRUE))
+  added <- spec379_quiet(parameter_values(added, "initial_bias_adjustment", init = 1))
+  again <- spec379_capture(init_from(added, fit), "init_from_bias_kept")
+  expect_identical(again$n, 0L)
+  expect_equal(spec379_build(again$value)$build$objective, fit$fit$opt$objective,
+               tolerance = 1e-8)
+})
+
+test_that("an ordinary fit's zero in fixed deviations: held at 0, the objective can differ", {
+  # The last recruitment deviation of a fit is estimated at exactly 0.
+  cfg <- spec379_config()
+  fit <- fit_of(cfg)
+  zero <- fixed(cfg, "recruitment_deviation")
+  r <- spec379_capture(init_from(zero, fit), "init_from_bias_kept")
+  expect_identical(r$n, 1L)
+  expect_match(r$text, "deviations that are 0 in the fit and held at 0 in `cfg`", fixed = TRUE)
+  expect_match(r$text, "1 recruitment deviation(s), 'recruitment_bias_adjustment' at index 6",
+               fixed = TRUE)
+  expect_match(r$text, "can differ from the fit's", fixed = TRUE)
+  expect_equal(spec379_build(r$value)$build$objective, fit$fit$opt$objective, tolerance = 1e-8)
 })
 
 test_that("recruitment zeros that keep another adjustment are named", {
@@ -243,6 +268,16 @@ test_that("recruitment zeros that keep another adjustment are named", {
   expect_identical(r$n, 1L)
   expect_match(r$text, "6 recruitment deviation(s)", fixed = TRUE)
   expect_identical(spec379_b(r$value), rep(0, 6))
+  # Without adjustment rows: the call the message names adds them.
+  bare <- cfg
+  bare$parameters <- bare$parameters[bare$parameters$parameter != "recruitment_bias_adjustment", ]
+  fit_low <- fit_of(zero)
+  r <- spec379_capture(init_from(bare, fit_low), "init_from_bias_kept")
+  expect_identical(r$n, 1L)
+  call <- "parameter_values(cfg, \"recruitment_deviation\", estimate = FALSE)"
+  expect_match(r$text, paste("add them first with", call), fixed = TRUE)
+  added <- spec379_quiet(eval(parse(text = call), list(cfg = bare)))
+  expect_identical(spec379_capture(init_from(added, fit_low), "init_from_bias_kept")$n, 0L)
   expect_identical(spec379_capture(init_from(cfg, fit), "init_from_bias_kept")$n,
                    as.integer(any(spec379_b(cfg) != 1)))
 })

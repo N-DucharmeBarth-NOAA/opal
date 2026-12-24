@@ -562,15 +562,18 @@
   n <- length(value)
   fit_b <- if (length(source) >= n) source[seq_len(n)] else rep(default, n)
   have <- rep(default, n)
+  none <- rep(TRUE, n)  # no adjustment row in `cfg`
   at <- which(!is.na(row))
   if (length(at)) {
     b <- .opal_bias_rows(pt, row[at])
     have[at[!is.na(b)]] <- pt$init[b[!is.na(b)]]
+    none[at[!is.na(b)]] <- FALSE
   }
   held <- is.na(row) | (old$init[row] %in% 0 & !pt$estimate[row])
   differ <- which(value %in% 0 & held & abs(have - fit_b) > 1e-8)
   if (!length(differ)) return(NULL)
-  list(index = differ, fit = unique(fit_b[differ]), cfg = unique(have[differ]))
+  list(index = differ, fit = unique(fit_b[differ]), cfg = unique(have[differ]),
+       none = any(none[differ]))
 }
 
 # `kept`: .opal_init_kept_bias() by deviation parameter.
@@ -583,9 +586,16 @@
             length(k$index), .opal_deviation_noun[[parameter]], .opal_deviation_bias[[parameter]],
             .opal_index_words(k$index), value(k$fit), value(k$cfg))
   }, "")
+  # Where `cfg` has no adjustment row there is none to set: say what adds it.
+  add <- c(initial_deviation = "initial_state(cfg, deviations = TRUE)",
+           recruitment_deviation = "parameter_values(cfg, \"recruitment_deviation\", estimate = FALSE)")
+  add <- add[names(kept)[vapply(kept, function(k) k$none, NA)]]
+  first <- if (length(add)) sprintf(
+    " Where `cfg` has no such rows, add them first with %s and call init_from() again.",
+    paste(add, collapse = " and ")) else ""
   .opal_inform("init_from_bias_kept", sprintf(
-    "init_from(): the fit used another bias adjustment than `cfg` on deviations fixed at 0 (%s). `cfg` keeps its own, so its starting objective differs from the fit's although no parameter does. To use the fit's, give those adjustment rows the fit's values.",
-    paste(what, collapse = "; ")))
+    "init_from(): the fit used another bias adjustment than `cfg` on deviations that are 0 in the fit and held at 0 in `cfg` (%s). `cfg` keeps its own, so its starting objective can differ from the fit's although no parameter does. To use the fit's, give those adjustment rows the fit's values.%s",
+    paste(what, collapse = "; "), first))
 }
 
 # Bundled WCPO bigeye model --------------------------------------------------------

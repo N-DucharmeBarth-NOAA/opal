@@ -97,3 +97,10 @@ test_that("no call is printed when a shared block has another size", {
   parameters$log_cpue_q <- c(parameters$log_cpue_q, 0)
   expect_no_match(said(parameters), "To keep")
 })
+
+test_that("without a bundled block, the printed call takes only the map's blocks it has", {
+  parameters <- opal_baseline_parameters
+  parameters$log_wf_tau <- NULL
+  x <- printed(said(parameters), data = opal_baseline_data, parameters = parameters)
+  expect_true(all(names(x$map) %in% names(parameters)))
+})
