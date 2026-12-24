@@ -1022,3 +1022,90 @@ test_that("by hand: phases of rows without one, of fixed rows and of a group", {
   expect_identical(e$phases, list(list(log_L1 = NA, log_k = c(FALSE, TRUE)),
                                   list(log_L1 = NA, log_k = c(TRUE, TRUE))))
 })
+
+test_that("by hand: the priors that count, and none on a fixed input", {
+  cfg <- engine_config()
+  p <- cfg$parameters
+  p$prior <- "none"
+  # Slots 1 (estimated) and 3 (fixed) of "a", and an age of maturity, a fixed input.
+  k <- which((p$parameter == "selectivity" & p$version == "a" & p$index %in% c(1L, 3L)) |
+               (p$parameter == "maturity" & p$index == 1L))
+  p$prior[k] <- "normal"
+  p$prior_par1[k] <- 1
+  p$prior_par2[k] <- 2
+  p$prior_lambda[k] <- 1
+  cfg$parameters <- p
+  prior <- .opal_engine_inputs(cfg)$priors
+  expect_identical(prior[c("parameter", "position", "use")],
+                   data.frame(parameter = "par_sel", position = c(1L, 3L), use = TRUE))
+  cfg <- engine_quiet(setting(cfg, "prior_mapped_only", TRUE))
+  expect_identical(.opal_engine_inputs(cfg)$priors$use, c(TRUE, FALSE))
+})
+
+test_that("by hand: the initial catch is taken with the selectivity of step 1", {
+  cfg <- engine_quiet(initial_state(engine_config(), initial_f = c(a = 0.3, b = 0.1)))
+  cfg <- engine_quiet(vary(cfg, "selectivity_length", "b", by_blocks(2002)))
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(e$versions$name[e$initial_removals$selectivity], c("a", "b_2001"))
+})
+
+test_that("by hand: SDs of length at age between the reference ages", {
+  bio <- engine_biology(growth = c(L1 = 40, L2 = 80, k = 0.3, A1 = 2, A2 = 5),
+                        growth_variability = "sd")
+  g <- .opal_engine_growth_at_start(.opal_engine_inputs(engine_config(bio)))
+  # 4 cm at age 2 and 9.6 cm at age 5, linear in length between them (get_sd_at_age()'s
+  # help) and constant outside. The length has gone this share of the way from 40 to 80 cm:
+  share <- (1 - exp(-0.3 * c(1, 2))) / (1 - exp(-0.3 * 3))
+  expect_equal(g$sd, c(4, 4, 4 + 5.6 * share, 9.6, 9.6))
+})
+
+test_that("by hand: the bounds of every element, with those of the table on their scale", {
+  cfg <- engine_config()
+  cfg$parameters$lower <- c(log = 0, none = -Inf)[cfg$parameters$transform]
+  cfg$parameters$upper <- Inf
+  bound <- function(cfg, parameter, lower, upper) {
+    k <- cfg$parameters$parameter == parameter
+    cfg$parameters$lower[k] <- lower
+    cfg$parameters$upper[k] <- upper
+    cfg
+  }
+  cfg <- bound(cfg, "B0", 100, 1e4)
+  cfg <- bound(cfg, "recruitment_deviation", -2, 3)
+  cfg <- bound(cfg, "growth_cv_2", 0.05, 0.5)
+  e <- .opal_engine_inputs(cfg)
+  b <- e$bounds
+  n <- lengths(e$parameters)
+  expect_identical(b$parameter, rep(names(n), n))
+  expect_identical(b$position, unlist(lapply(n, seq_len), use.names = FALSE))
+  # A row per element: the values of the others are infinite.
+  expect_equal(unname(unlist(b[b$parameter == "log_B0", c("lower", "upper")])), log(c(100, 1e4)))
+  expect_equal(b$lower[b$parameter == "rdev_y"], rep(-2, 5))
+  expect_equal(b$upper[b$parameter == "rdev_y"], rep(3, 5))
+  # The last row of the table.
+  expect_identical(b$parameter[nrow(b)], "log_CV2")
+  expect_equal(c(b$lower[nrow(b)], b$upper[nrow(b)]), log(c(0.05, 0.5)))
+})
+
+test_that("by hand: the bias adjustment of an initial age is that of its index", {
+  cfg <- engine_quiet(initial_state(engine_config(), deviations = rep(0, 6)))
+  k <- which(cfg$parameters$parameter == "initial_bias_adjustment")
+  cfg$parameters$init[k] <- cfg$parameters$index[k] / 10
+  # No row for age class 3, and the others in reverse order.
+  cfg$parameters[k, ] <- cfg$parameters[rev(k), ]
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "initial_bias_adjustment" &
+                                       cfg$parameters$index == 3L), ]
+  a <- .opal_engine_inputs(cfg)$initial_ages
+  expect_identical(a$age_class, 1:6)
+  expect_equal(a$bias_adjustment, c(0.1, 0.2, 0, 0.4, 0.5, 0.6))
+})
+
+test_that("by hand: the growth of each biology", {
+  cfg <- engine_quiet(vary(partition(engine_config(), areas = c("n", "s")), "growth",
+                           by = by_partitions("s")))
+  large <- cfg$parameters$parameter == "growth_L2" & cfg$parameters$version %in% "base_s"
+  cfg$parameters$init[large] <- 100
+  e <- .opal_engine_inputs(cfg)
+  # The mean lengths at the reference ages 1 and 5.
+  expect_equal(.opal_engine_growth_at_start(e, 1L)$mean[c(1, 5)], c(20, 80))
+  expect_equal(.opal_engine_growth_at_start(e, 2L)$mean[c(1, 5)], c(20, 100))
+})
