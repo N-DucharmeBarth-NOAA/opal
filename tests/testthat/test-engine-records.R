@@ -1019,3 +1019,20 @@ test_that("by hand: the dispersion, weight in the likelihood and biology of a re
   uses <- e$events$kind %in% c("spawning", "removal", "survival")
   expect_identical(e$events$biology[uses], 1L + (e$events$step[uses] == 3L))
 })
+
+test_that("by hand: samples of two fleets on one date keep their own times", {
+  samples <- hand_samples(list(c(1, 2, 1), c(1, 1, 1)), fleet = c("a", "b"), type = "length",
+                          year = 2002)
+  cfg <- hand_config(samples)
+  k <- cfg$timing$process == "composition" & cfg$timing$target == "b"
+  cfg$timing$fraction[k] <- 0.5
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(e$accumulators$fleet, c("a", "b"))
+  expect_equal(e$events$fraction[e$accumulators$open], c(0, 0.5))
+  # A snapshot inside the interval of a removal is an error, as an index is (R12).
+  cfg <- engine_set(cfg, "catch_method", "continuous")
+  cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- "snapshot"
+  expect_error(.opal_engine_inputs(cfg), paste(
+    "`timing`: composition of 'b' at fraction 0.5 of step 2 lies inside the interval 0 to 1",
+    "of the catch of 'a'. Move it to 0 or 1."), fixed = TRUE, class = "opal_setup_catch_interval")
+})
