@@ -276,14 +276,16 @@
 
 # The data vectors that `form` takes from `mt`, for the fit `x`. A block the
 # model does not have keeps its vector, and so does an absent vector whose
-# default the values equal.
-.opal_bias_vectors <- function(mt, x, form) {
+# default the values equal, unless the block has deviations in `estimated`.
+.opal_bias_vectors <- function(mt, x, form, estimated) {
   new <- list(bias_adj_y = if (form == "ramp") mt$ramp_y else mt$b_y,
               init_bias_adj_a = mt$b_a)
-  out <- lapply(.opal_bias_blocks, function(block) {
+  out <- lapply(names(.opal_bias_blocks), function(key) {
+    block <- .opal_bias_blocks[[key]]
     value <- new[[block$vector]]
     current <- x$data[[block$vector]]
-    if (!length(value) || (is.null(current) && all(value == block$absent))) current else value
+    default <- !any(estimated[[key]]) && is.null(current) && all(value == block$absent)
+    if (!length(value) || default) current else value
   })
   stats::setNames(out, vapply(.opal_bias_blocks, function(b) b$vector, character(1)))
 }
@@ -379,7 +381,7 @@
 .opal_bias_iterate <- function(fit, form, fn, max_refits, tolerance, ...) {
   estimated <- .opal_bias_check_fit(fit, fn)
   mt <- .opal_bias_compute(fit, fn, estimated)
-  vectors <- .opal_bias_vectors(mt, fit, form)
+  vectors <- .opal_bias_vectors(mt, fit, form, estimated)
   args <- .opal_bias_refit_args(fit, ...)
   # The fit check runs once, on the last refit: max_change does not use it.
   check <- args[["check"]] %||% TRUE
@@ -396,7 +398,7 @@
                              gradient_tolerance = args$check_args$gradient_tolerance)
     max_change <- NA_real_
     if (!is.null(mt)) {
-      vectors <- .opal_bias_vectors(mt, x, form)
+      vectors <- .opal_bias_vectors(mt, x, form, estimated)
       max_change <- max(abs(.opal_bias_in_use(x, vectors) - .opal_bias_in_use(x, used)))
     }
     if (n_refits >= max_refits || is.na(max_change) || max_change <= tolerance) break
@@ -664,8 +666,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     form = form, sigma_r = mt$sigma_r, bias_adj_y = result$used$bias_adj_y,
     init_bias_adj_a = result$used$init_bias_adj_a, se_y = mt$se_y, se_a = mt$se_a,
     ramp = mt$ramp, rmse = mt$rmse, at_bound = mt$at_bound,
-    previous = list(bias_adj_y = fit$data$bias_adj_y,
-                    init_bias_adj_a = fit$data$init_bias_adj_a),
+    previous = list(bias_adj_y = fit$data[["bias_adj_y"]],
+                    init_bias_adj_a = fit$data[["init_bias_adj_a"]]),
     first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,
                  B0 = opal_report(fit)$B0),
     n_refits = result$n_refits, max_change = result$max_change,
