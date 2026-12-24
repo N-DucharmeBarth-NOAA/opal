@@ -403,7 +403,7 @@ s299_loop <- function(x, p = x$parameters, keep_history = TRUE) {
           row <- rows[m]
           can_take <- sum(hsum(N) * sel(rm$selectivity[row]) *
                             (if (rm$in_weight[row]) w else 1))
-          over <- log((can_take + 1e-6) / (can_take + 1e-30)) - 1e-6
+          over <- log((can_take + 1e-6) / (can_take + 1e-24)) - 1e-6
           over <- (abs(over) + over) / 2
           pen <- pen + over * over / eps_pen
         }

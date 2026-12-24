@@ -2,7 +2,7 @@
 # decision of 2026-12-24). Written from the rule, not from the engine. For each fleet with a
 # catch above 0 in a removal event, V = sum(N sel w) before the removal (without w for a
 # catch in numbers), over ages and partitions, without the 1e-6, and
-#   L       = log((V + 1e-6) / (V + 1e-30))
+#   L       = log((V + 1e-6) / (V + 1e-24))
 #   excess  = max(0, L - 1e-6)
 #   penalty = excess^2 / eps,   eps = catch_penalty_eps = 0.001
 # is added to the event's penalty, under the default preset only. helper-spec-299.R has the
@@ -25,12 +25,12 @@ s299l_remove <- function(N, catch, in_weight, selectivity, weight = c(1, 3, 4),
 
 # The new term by hand.
 s299l_term <- function(V) {
-  max(0, log((V + 1e-6) / (V + 1e-30)) - 1e-6)^2 / 0.001
+  max(0, log((V + 1e-6) / (V + 1e-24)) - 1e-6)^2 / 0.001
 }
 # Its derivative with respect to log(selectivity) at every age, where V moves as V does.
 s299l_slope <- function(V) {
-  2 * max(0, log((V + 1e-6) / (V + 1e-30)) - 1e-6) / 0.001 *
-    (V / (V + 1e-6) - V / (V + 1e-30))
+  2 * max(0, log((V + 1e-6) / (V + 1e-24)) - 1e-6) / 0.001 *
+    (V / (V + 1e-6) - V / (V + 1e-24))
 }
 # The penalty of section 5 on a demand.
 s299l_rate <- function(demand) {
@@ -77,16 +77,19 @@ test_that("the gradient pushes the selectivity back, at 1e-9 and at 1e-20", {
   expect_lt(g, 0)
   s299l_ratio(g, by_hand)
   s299l_ratio(g, s299l_slope(7.4e-7))
-  # The same tape at 1e-20: almost all is lost, L = log(1e-6 / 7.4e-18) = 25.63 and the slope
-  # is -2 L / eps, about -51260. It does not vanish.
+  # The same tape at 1e-20: almost all is lost. V = 7.4e-18, and the guard 1e-24 is 1.4e-7 of
+  # it: L = log((V + 1e-6) / (V + 1e-24)) = 25.63, and the slope, -2 (L - 1e-6) / eps times
+  # V / (V + 1e-24) - V / (V + 1e-6), is about -51259. It does not vanish.
   g <- c(tape$jacobian(log(1e-20)))
-  by_hand <- -2 * (log((7.4e-18 + 1e-6) / 7.4e-18) - 1e-6) / 0.001
+  by_hand <- -2 * (log((7.4e-18 + 1e-6) / (7.4e-18 + 1e-24)) - 1e-6) / 0.001 *
+    (7.4e-18 / (7.4e-18 + 1e-24) - 7.4e-18 / (7.4e-18 + 1e-6))
   s299l_ratio(g, by_hand, 1e-6)
   expect_lt(g, -51000)
   s299l_ratio(tape(log(1e-20)), s299l_term(7.4e-18))
-  # Each factor of 10 lower adds log(10) to L.
+  # A factor of 10 lower adds log(10) to L, less what the guard takes back, about 1.2e-7.
   s299l_ratio(sqrt(c(tape(log(1e-20))) * 0.001) - sqrt(c(tape(log(1e-19))) * 0.001),
-              log(10), 1e-6)
+              log((7.4e-18 + 1e-6) / (7.4e-18 + 1e-24)) -
+                log((7.4e-17 + 1e-6) / (7.4e-17 + 1e-24)), 1e-8)
 })
 
 test_that("V about the limit: exactly 0 above it, the small value below", {
@@ -185,8 +188,8 @@ test_that("V is over partitions, and in numbers or in weight as the catch is", {
 test_that("selectivity exactly 0: a finite penalty and gradient", {
   skip_on_cran()
   x <- s299l_remove(N_H, 104, TRUE, list(flat(0)))
-  # L = log(1e-6 / 1e-30) = 24 log(10).
-  s299l_ratio(x$penalty, (24 * log(10) - 1e-6)^2 / 0.001)
+  # L = log(1e-6 / 1e-24) = 18 log(10).
+  s299l_ratio(x$penalty, (18 * log(10) - 1e-6)^2 / 0.001)
   expect_true(all(is.finite(x$numbers)))
   expect_equal(c(x$numbers), N_H, tolerance = 1e-14)
   options <- s299l_options()
