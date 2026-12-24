@@ -150,7 +150,7 @@ get_lambdas <- function(data) {
         paste("In a configuration `cfg`, add its rows (initial_bias_adjustment, at 1);",
               "the deviations keep theirs:"),
         "  rows <- initial_state(cfg, deviations = TRUE)$parameters",
-        "  rows <- rows[rows$parameter == \"initial_bias_adjustment\", ]",
+        "  rows <- transform(rows[rows$parameter == \"initial_bias_adjustment\", ], init = 1)",
         "  cfg$parameters <- rbind(cfg$parameters, rows)",
         "For values other than 1, with `values` one per age class:",
         "  cfg <- parameter_values(cfg, \"initial_bias_adjustment\", init = values)",

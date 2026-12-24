@@ -47,9 +47,11 @@ per age class, and the initial depletion.
 \item \code{initial_f} (annual F; \code{target} = fishery, fixed): with \code{initial_f}
 given, one row per fishery, replacing the existing rows;
 \item \code{initial_deviation} (\code{index} = age class, fixed) and
-\code{initial_bias_adjustment} (1, fixed): with \code{deviations} \code{TRUE} (0) or
+\code{initial_bias_adjustment} (fixed): with \code{deviations} \code{TRUE} (0) or
 numbers (one per age class), replacing the existing rows; \code{FALSE}
-removes them;
+removes them. The bias adjustment is 0 where the deviation is 0 (it has
+no variance to correct for) and 1 where it is not;
+\code{\link[=parameter_values]{parameter_values()}} with \code{estimate = TRUE} sets it to 1 again;
 \item \code{initial_depletion} (proportion of unfished, fixed): with \code{depletion}
 given, one row.
 }

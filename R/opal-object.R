@@ -331,7 +331,10 @@ validate_opal_obj <- function(x, results = FALSE) {
 #'   is that one), also after [opal_update()] changes the parameters or sets
 #'   `bounds = NULL`, as long as the parameters have the bundled layout; with
 #'   random effects the bounds of the random blocks are left out. Anything
-#'   supplied is used as given.
+#'   supplied is used as given. Parameters of another layout (e.g. growth K
+#'   multipliers or another growth form) cannot take the bundled map and
+#'   bounds: those not supplied then come from [get_map()] and [get_bounds()],
+#'   and a message says so.
 #' @param makeadfun_args Additional portable arguments for `RTMB::MakeADFun()`.
 #'   `func`, `parameters`, `map`, `random` and `silent` are set by opal and
 #'   cannot be supplied, abbreviated or not. `intern`, `integrate`, `profile` and
@@ -1035,6 +1038,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   # parameters, as long as they have the bundled layout. Each is decided
   # separately, and anything supplied wins.
   baseline_model <- .opal_baseline_model_p(x$configuration$model, x$parameters)
+  supplied <- c(map = !is.null(x$map), bounds = !is.null(x$bounds))
   if (is.null(x$map)) {
     x$map <- if (baseline_model) .load_bundled_object("opal_baseline_map") else
       get_map(x$parameters)
@@ -1053,6 +1057,14 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     x$configuration$origins$bounds <- "default"
   }
   x$bounds <- .opal_normalize_bounds(x$bounds, object$par)
+  if (!baseline_model && !all(supplied) && !is.null(x$configuration$model) &&
+      identical(.opal_stored_model(x$configuration$model), "opal_baseline")) {
+    given <- c("random", "phases", "control", "makeadfun_args", "metadata")[c(
+      length(x$random) > 0L, !is.null(x$phases), !is.null(x$control),
+      length(x$makeadfun_args) > 0L, length(x$provenance$metadata) > 0L)]
+    .opal_message_bundled_unused(x$parameters, x$map, supplied,
+                                 identical(x$configuration$origins$parameters, "default"), given)
+  }
   if (any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)
   }
