@@ -552,13 +552,14 @@
     share = rep(r$share, n), bias_adjustment = ifelse(is.na(b), 1, b)), n)
 }
 
-# M and r0 of `rdev = r0 + M z` (R33): the identity until #361.
+# M and r0 of `rdev = r0 + M z` (R33): the identity until #361. A step without a row of
+# `recruitment_deviation` has no entry, so its deviation is 0.
 .opal_engine_deviation_map <- function(settlement, rows) {
   deviation <- rows[rows$parameter == "recruitment_deviation", , drop = FALSE]
-  n <- nrow(settlement)
+  column <- deviation$position[match(settlement$step, deviation$index)]
+  k <- which(!is.na(column))
   list(entries = .opal_data_frame(list(
-         row = settlement$deviation,
-         column = deviation$position[match(settlement$step, deviation$index)],
-         weight = rep(1, n)), n),
-       r0 = rep(0, n))
+         row = settlement$deviation[k], column = column[k],
+         weight = rep(1, length(k))), length(k)),
+       r0 = rep(0, nrow(settlement)))
 }

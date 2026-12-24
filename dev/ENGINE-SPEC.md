@@ -957,6 +957,7 @@ not estimated pulls an estimated `sigma_r` down.
 | `deviations = "per_year"` | indicator: the steps of one model year share a column; `sigma_r` is then an annual SD |
 | `deviations = "per_event"` | as `"per_step"` with one `recruitment` row |
 | row with `estimate = FALSE` | a zero row, the value in `r0` |
+| no row for a step | a zero row, 0 in `r0` |
 | rows with one `share` label | one column |
 
 Initial-age deviations follow R33 in the same way: under the default preset a
