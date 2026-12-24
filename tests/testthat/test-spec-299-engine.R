@@ -1054,3 +1054,45 @@ test_that("#232: a Laplace value does not depend on earlier evaluations", {
   expect_equal(obj$fn(obj$par), value, tolerance = 1e-9)
   expect_equal(make()$fn(obj$par), value, tolerance = 1e-9)
 })
+
+# Added after mutation testing: nothing above or in the worker's tests failed when these
+# were broken (SD at age, sex ratio, the ages a selectivity curve is read at, and the age
+# class of an initial deviation).
+test_that("SD at age, spawning potential and selectivity at age by hand, first age 2", {
+  forms <- .opal_forms
+  forms$selectivity_age$forms$s299_reads_age <- .opal_form_entry(
+    "selectivity", engine = function(x, par) x / 10)
+  local_mocked_bindings(.opal_forms = forms)
+  bio <- engine_biology(
+    maturity = data.frame(age = 1:6, value = c(0.5, 0.6, 0.7, 0.8, 0.9, 1)),
+    fecundity = data.frame(age = 1:6, value = c(2, 3, 4, 5, 6, 7)),
+    sex_ratio = data.frame(age = 1:6, value = c(0.5, 0.5, 0.4, 0.3, 0.2, 0.1)))
+  x <- engine_quiet(.opal_engine_inputs(engine_quiet(opal_setup(
+    engine_quiet(form(engine_config(bio), "selectivity_age", form = "logistic"))))$config))
+  w <- s299_engine(x)
+  # L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3; the CV is linear in length from 0.1 to 0.12
+  # between them and, as in 0.2.0, goes on outside under the CV form (age 6 is longer than L2).
+  r <- exp(-0.3)
+  L <- 20 + 60 * (1 - r^(0:5)) / (1 - r^4)
+  s299_equal(w$biology[[1]]$sd, L * (0.1 + 0.02 * (L - 20) / 60))
+  # Sex ratio x maturity x fecundity, without the youngest class.
+  s299_equal(w$biology[[1]]$spawning_potential,
+             c(0, 0.5 * 0.6 * 3, 0.4 * 0.7 * 4, 0.3 * 0.8 * 5, 0.2 * 0.9 * 6, 0.1 * 1 * 7))
+
+  # A form is given the ages, not the numbers of the classes.
+  x$options$first_age <- 2
+  s <- unique(x$removals$selectivity)[1]
+  x$versions$form[s] <- "s299_reads_age"
+  s299_equal(s299_engine(x)$selectivity[[1]][[s]], (2:7) / 10)
+})
+
+test_that("an initial deviation belongs to its age class, not to its place in the vector", {
+  x <- s299_model()
+  x$initial_ages <- s299_df(age_class = 2L, deviation = 1L, bias_adjustment = 0.5)
+  x$parameters$init_rdev_a <- 0.2
+  w <- s299_engine(x)
+  # Model H: N0 = (100, 80, 100), sigma 0.6.
+  by_hand <- c(100, 80 * exp(0.2 - 0.25 * 0.36), 100)
+  s299_equal(w$numbers[, 1, 1], by_hand)
+  s299_equal(w$numbers_unfished[, 1, 1], by_hand)
+})
