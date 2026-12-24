@@ -20,10 +20,11 @@
 .opal_key <- function(...) paste(..., sep = "\r")
 
 .opal_engine_inputs <- function(cfg) {
-  if (.opal_setting(cfg, "n_age") < 2) {
-    .opal_abort("setup_setting", paste(
-      "Setting 'n_age' is 1. The model needs at least two age classes, the last of them a",
-      "plus group."))
+  n_age <- .opal_setting(cfg, "n_age")
+  if (n_age < 2) {
+    .opal_abort("setup_setting", sprintf(paste(
+      "Setting 'n_age' is %s. The model needs at least two age classes, the last of them a",
+      "plus group."), format(n_age)))
   }
   names <- .opal_engine_version_names(cfg)
   versions <- .opal_engine_versions(cfg, names)
