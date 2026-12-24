@@ -879,3 +879,146 @@ test_that("an imported model keeps the ages of its K multipliers after a verb", 
   expect_identical(data$k_mult_ages, 7:9)
   expect_equal(exp(.opal_adapter(edited)$parameters$log_k_mult), c(0.9, 1.1, 1.2))
 })
+
+# Checks by hand -----------------------------------------------------------------------
+# Every row of the tables that test-spec-298-tables.R checks in part only. The values are
+# worked out here from the specification, not taken from the adapter.
+
+# Fleet "a" has selectivity at length, "b" at age, both with an initial F. Mortality has
+# another version from step 4 on, one that nothing uses, and `version_map` names an index
+# without observations.
+engine_by_hand <- function() {
+  cfg <- engine_config(engine_biology(growth_variability = "sd"))
+  cfg <- engine_quiet(form(cfg, "selectivity_age", "b", "logistic"))
+  cfg <- engine_quiet(initial_state(cfg, initial_f = c(a = 0.3, b = 0.1)))
+  version <- cfg$versions[cfg$versions$quantity == "natural_mortality", ]
+  rows <- cfg$parameters[cfg$parameters$parameter == "natural_mortality", ]
+  for (name in c("late", "spare")) {
+    cfg$versions <- rbind(cfg$versions, within(version, version <- name))
+    cfg$parameters <- rbind(cfg$parameters, within(rows, { version <- name; init <- 0.4 }))
+  }
+  map <- cfg$version_map[cfg$version_map$quantity == "natural_mortality", ][c(1, 1), ]
+  gone <- cfg$version_map[cfg$version_map$quantity == "catchability", ]
+  gone$target <- "gone"
+  cfg$version_map <- rbind(cfg$version_map, within(map, { version <- "late"; step <- 4:5 }), gone)
+  cfg
+}
+
+test_that("by hand: every row of versions, version_index and biology", {
+  e <- .opal_engine_inputs(engine_by_hand())
+  quantity <- c("catchability", "fecundity", "growth", "growth_variability", "length_weight",
+                "maturity", "natural_mortality", "natural_mortality", "selectivity_age",
+                "selectivity_age", "selectivity_length", "selectivity_length", "sex_ratio",
+                "stock_recruit")
+  expect_identical(e$versions$quantity, quantity)
+  expect_identical(e$versions$name, c("cpue", "base", "base", "base", "base", "base", "base",
+                                      "late", "a", "b", "a", "b", "base", "stock"))
+  expect_identical(e$versions$form[9:12], c("none", "logistic", "logistic", "none"))
+  # The rows are in the same order, each version once: only "late" starts after step 1.
+  i <- e$version_index
+  expect_identical(i$quantity, quantity)
+  expect_identical(i$target, c("cpue", rep(NA, 7), "a", "b", "a", "b", NA, "stock"))
+  expect_identical(i$partition, rep(1L, 14))
+  expect_identical(i$from_step, c(rep(1L, 7), 4L, rep(1L, 6)))
+  expect_identical(i$version, 1:14)
+  # From step 4 the other mortality, with everything else as before.
+  b <- e$biology
+  expect_identical(b$biology, 1:2)
+  expect_identical(b$natural_mortality, 7:8)
+  same <- c(fecundity = 2L, growth = 3L, growth_variability = 4L, length_weight = 5L,
+            maturity = 6L, sex_ratio = 13L)
+  for (q in names(same)) expect_identical(b[[q]], rep(same[[q]], 2), label = q)
+  # Step 1: at length for "a", at age for "b", whose version at length is "none".
+  expect_identical(e$initial_removals, data.frame(
+    fleet = c("a", "b"), initial_f = 1:2, selectivity = c(11L, 10L)))
+  expect_equal(e$parameters$log_init_F_f, log(c(0.3, 0.1)))
+})
+
+test_that("by hand: every value of a version, and none of a version that is not used", {
+  cfg <- engine_by_hand()
+  p <- cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "a"
+  # Length bins of 10 cm from 10: mids 15 to 95, mean 55, SD sqrt(750).
+  cfg$parameters$init[p] <- c(50, 20, 0.5, 1, 2, 3)
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(length(e$constants$M), 12L)
+  expect_equal(e$constants$M, rep(c(0.2, 0.4), each = 6))
+  # Growth SDs are the CV times the length: 0.1 x 20 and 0.12 x 80.
+  expect_equal(exp(c(e$parameters$log_SD1, e$parameters$log_SD2)), c(2, 9.6))
+  # "b" (version 10, at age) comes before "a" (version 11, at length). Slots that the
+  # logistic does not use keep their values.
+  expect_equal(e$parameters$par_sel[7:12],
+               c((50 - 55) / sqrt(750), log(20 / sqrt(750)), 0.5, 1, 2, 3))
+  v <- e$version_values
+  expect_identical(v$version, sort(v$version))
+  expect_identical(v$index[v$version == 11L], 1:6)
+  expect_identical(v$position[v$version == 11L], 7:12)
+  expect_identical(v$index[v$version == 8L], 1:6)
+  expect_identical(v$position[v$version == 8L], 7:12)
+  expect_identical(tail(v[v$version == 14L, ], 3)$index, rep(1L, 3))
+})
+
+test_that("by hand: a dispersion of compositions that are not used is fixed", {
+  cfg <- engine_config()
+  free <- .opal_engine_inputs(cfg)
+  expect_null(free$map$log_lf_tau)
+  cfg$likelihood$use[cfg$likelihood$component == "length_composition" &
+                       cfg$likelihood$target %in% "b"] <- FALSE
+  expect_identical(is.na(.opal_engine_inputs(cfg)$map$log_lf_tau), c(FALSE, TRUE))
+})
+
+test_that("by hand: partitions in another order give the same version_index", {
+  cfg <- partition(engine_config(), areas = c("n", "s"))
+  cfg <- engine_quiet(vary(cfg, "natural_mortality", by = by_partitions("n")))
+  cfg$partitions <- cfg$partitions[2:1, ]
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(e$partitions$name, c("n", "s"))
+  i <- e$version_index[e$version_index$quantity == "natural_mortality", ]
+  expect_identical(i$partition, 1:2)
+  expect_identical(e$versions$name[i$version], c("base_n", "base"))
+})
+
+test_that("by hand: which elements are fixed, for every parameter", {
+  cfg <- engine_config(engine_biology(growth_variability = "sd"))
+  cfg <- engine_quiet(initial_state(cfg, initial_f = c(a = 0.3, b = 0.1),
+                                    deviations = rep(0, 6)))
+  cfg$parameters$estimate <- FALSE
+  estimated <- cfg$parameters$parameter %in% c("B0", "recruitment_deviation") |
+    (cfg$parameters$parameter == "initial_deviation" & cfg$parameters$index > 4L)
+  cfg$parameters$estimate[estimated] <- TRUE
+  e <- .opal_engine_inputs(cfg)
+  fixed <- lapply(names(e$parameters), function(name) {
+    m <- e$map[[name]]
+    if (is.null(m)) rep(FALSE, length(e$parameters[[name]])) else is.na(m)
+  })
+  names(fixed) <- names(e$parameters)
+  expected <- lapply(e$parameters, function(x) rep(TRUE, length(x)))
+  expected$log_B0 <- FALSE
+  expected$rdev_y <- rep(FALSE, 5)
+  expected$init_rdev_a <- rep(c(TRUE, FALSE), c(4, 2))
+  expect_identical(fixed, expected)
+})
+
+test_that("by hand: phases of rows without one, of fixed rows and of a group", {
+  # Slot 1 of "a" without a phase starts in phase 1, slot 2 in phase 2; slot 3 is fixed.
+  cfg <- engine_config()
+  a <- cfg$parameters$parameter == "selectivity" & cfg$parameters$version == "a"
+  cfg$parameters$phase[cfg$parameters$parameter == "selectivity"] <- NA
+  cfg$parameters$phase[a & cfg$parameters$index == 2L] <- 2L
+  expect_identical(.opal_engine_inputs(cfg)$phases,
+                   list(par_sel = c(1L, 2L, rep(NA, 4), 1L, 1L, rep(NA, 4))))
+  # A K of the group "female" after that of "all", whatever the order of the rows; the
+  # table frees it in both phases and that of "all" in the second. L1 is fixed.
+  cfg <- partition(engine_config(), sex = c("male", "female"))
+  k <- which(cfg$parameters$parameter == "growth_k")
+  cfg$parameters$estimate[k] <- TRUE
+  female <- within(cfg$parameters[k, ], { group <- "female"; init <- 0.1 })
+  cfg$parameters <- rbind(female, cfg$parameters)
+  rows <- cfg$parameters[cfg$parameters$parameter %in% c("growth_k", "growth_L1"),
+                         c("quantity", "parameter", "version", "target", "group", "index")]
+  free <- rows$group == "female"
+  cfg$phases <- rbind(cbind(phase = 1L, rows, free = free), cbind(phase = 2L, rows, free = TRUE))
+  e <- .opal_engine_inputs(cfg)
+  expect_equal(exp(e$parameters$log_k), c(0.3, 0.1))
+  expect_identical(e$phases, list(list(log_L1 = NA, log_k = c(FALSE, TRUE)),
+                                  list(log_L1 = NA, log_k = c(TRUE, TRUE))))
+})
