@@ -25,7 +25,7 @@ bias_obj <- function(b = 1, init_b = 1, random = character(), fix_rec = integer(
   quiet(opal_obj(d, p, map, random = random))
 }
 
-below_one <- function(expr) spec359_raised(expr, "bias_adjust_random")
+below_one <- function(expr) spec359_raised(expr, "bias_adjust_value")
 
 sample_once <- function(x) {
   opal_mcmc(x, sampler = mock_opal_sampler, check = FALSE, chains = 2L)
@@ -35,7 +35,7 @@ test_that("a random-effect fit with b below 1 warns once per call, values unchan
   x <- bias_obj(b = 0.8, random = "rdev_y")
   for (call in 1:2) {
     run <- spec359_conditions(spec359_start(x))
-    hit <- Filter(function(c) inherits(c, "opal_bias_adjust_random"), run$conditions)
+    hit <- Filter(function(c) inherits(c, "opal_bias_adjust_value"), run$conditions)
     expect_length(hit, 1L)
     expect_s3_class(hit[[1L]], "warning")
     expect_match(conditionMessage(hit[[1L]]), "bias_adj_y")
@@ -58,7 +58,7 @@ test_that("opal_mcmc() warns once for any sampled deviation with b below 1", {
   for (name in names(cases)) {
     x <- cases[[name]]
     run <- spec359_conditions(sample_once(x))
-    hit <- Filter(function(c) inherits(c, "opal_bias_adjust_random"), run$conditions)
+    hit <- Filter(function(c) inherits(c, "opal_bias_adjust_value"), run$conditions)
     expect_length(hit, 1L)
     expect_identical(run$value$data, x$data, info = name)
     expect_false(is.null(run$value$mcmc), info = name)
@@ -81,7 +81,7 @@ test_that("a random-effect opakapaka fit warns once", {
   map$rdev_y <- factor(level)
   x <- quiet(opal_obj(inputs$data, inputs$parameters, map, random = "rdev_y"))
   run <- spec359_conditions(spec359_start(x))
-  hit <- Filter(function(c) inherits(c, "opal_bias_adjust_random"), run$conditions)
+  hit <- Filter(function(c) inherits(c, "opal_bias_adjust_value"), run$conditions)
   expect_length(hit, 1L)
   expect_identical(run$value$data$bias_adj_y, inputs$data$bias_adj_y)
 })
@@ -97,7 +97,7 @@ test_that("opal_mcmc() warns for the bundled io_yft ramp", {
   y <- quiet(opal_obj(io_yft_data, io_yft_parameters, io_yft_map))
   no_sampling <- function(obj, ...) stop("no sampling")
   hit <- tryCatch(quiet_messages(opal_mcmc(y, sampler = no_sampling, check = FALSE)),
-                  opal_bias_adjust_random = identity)
-  expect_s3_class(hit, "opal_bias_adjust_random")
+                  opal_bias_adjust_value = identity)
+  expect_s3_class(hit, "opal_bias_adjust_value")
   expect_s3_class(hit, "warning")
 })

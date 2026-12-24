@@ -4,7 +4,7 @@
 start_warnings <- function(code) {
   found <- 0L
   withCallingHandlers(code, warning = function(w) {
-    if (inherits(w, "opal_bias_adjust_random")) found <<- found + 1L
+    if (inherits(w, "opal_bias_adjust_value")) found <<- found + 1L
     invokeRestart("muffleWarning")
   }, message = function(m) invokeRestart("muffleMessage"))
   found
@@ -47,7 +47,7 @@ test_that("an invalid argument is an error before any warning", {
                     list(start = c(a = 1, b = 2)), list(check_args = list(x = 1)))) {
     expect_s3_class(do.call(first, args), "error")
   }
-  expect_s3_class(first(), "opal_bias_adjust_random")
+  expect_s3_class(first(), "opal_bias_adjust_value")
 })
 
 test_that("a profile and a grid give each warning of the start of a fit once", {
@@ -94,7 +94,7 @@ shared_model <- function(b, level = c(1, 1, 2, 2, rep(NA, 8)), random = "rdev_y"
 bias_warning <- function(x, sampled = FALSE) {
   text <- NULL
   withCallingHandlers(.opal_warn_bias_below_one(x, sampled),
-    opal_bias_adjust_random = function(w) {
+    opal_bias_adjust_value = function(w) {
       text <<- c(text, conditionMessage(w))
       invokeRestart("muffleWarning")
     })
@@ -114,6 +114,7 @@ test_that("a shared integrated or sampled deviation with an adjustment above 1/m
   # 1/m is right, whatever the other steps have.
   expect_null(bias_warning(shared_model(c(rep(0.5, 4), rep(1, 8)))))
   expect_null(bias_warning(shared_model(rep(1 / 3, 12), level = rep(1:4, each = 3))))
+  expect_null(bias_warning(shared_model(rep(0.333, 12), level = rep(1:4, each = 3))))
   # Values on both sides: one warning that says both.
   both <- bias_warning(shared_model(c(0.2, 0.5, 1, 1, rep(1, 8))))
   expect_length(both, 1L)
@@ -124,6 +125,7 @@ test_that("a shared integrated or sampled deviation with an adjustment above 1/m
   expect_null(bias_warning(shared_model(NULL, random = character())))
   # With another recruitment lambda, 1/m is not the value that is needed.
   expect_null(bias_warning(shared_model(NULL, lambdas = list(rec = 0.5))))
+  expect_null(bias_warning(shared_model(rep(0.25, 12), lambdas = list(rec = 2))))
   # It comes at the start of a fit, once.
   expect_identical(start_warnings(short(shared_model(NULL))), 1L)
 })

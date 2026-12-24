@@ -710,7 +710,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # Returns which blocks were warned about.
 .opal_warn_bias_below_one <- function(x, sampled = FALSE) {
   found <- .opal_informing(.opal_bias_below_one(x, sampled))
-  if (!is.null(found$text)) .opal_warn("bias_adjust_random", found$text)
+  if (!is.null(found$text)) .opal_warn("bias_adjust_value", found$text)
   invisible(found$warned %||% c(recruitment = FALSE, initial = FALSE))
 }
 
@@ -722,6 +722,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   for (key in names(.opal_bias_blocks)) {
     block <- .opal_bias_blocks[[key]]
     if (!sampled && !block$parameter %in% x$random) next
+    # With another lambda on the deviations, 1/m is not what they need.
+    if (lambdas[[block$lambda]] != 1) next
     free <- .opal_bias_estimated(x, block$parameter)
     if (!any(free)) next
     b <- .opal_bias_values(x, block)[free]
@@ -734,11 +736,9 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
         if (is.null(x$data[[block$vector]])) sprintf(" is absent, which means %d", block$absent) else "",
         format(signif(mean(b, na.rm = TRUE), 3)))
     }
-    below <- item(!is.na(b) & b < 1 / copies - 1e-8)
-    # With another lambda on the deviations, 1/m is not what they need.
-    above <- if (lambdas[[block$lambda]] == 1) {
-      item(!is.na(b) & copies > 1 & b > 1 / copies + 1e-8)
-    }
+    # The tolerance allows a rounded 1/m (0.333 for three steps).
+    below <- item(!is.na(b) & b < 1 / copies - 1e-3)
+    above <- item(!is.na(b) & copies > 1 & b > 1 / copies + 1e-3)
     warned[[key]] <- !is.null(below) || !is.null(above)
     low <- c(low, below)
     high <- c(high, above)
@@ -772,7 +772,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   .opal_warn_bias_below_one(x)
 }
 
-.opal_fit_start_classes <- c("opal_bias_adjust_random", "opal_composition_no_catch",
+.opal_fit_start_classes <- c("opal_bias_adjust_value", "opal_composition_no_catch",
                              "opal_data_catch_invalid", "opal_data_length_grid_workspace")
 
 # For functions that fit or sample several models (opal_profile(), opal_grid(),

@@ -1,6 +1,6 @@
 # opal 0.2.4
 
-- 2026/12/23: Maintenance release (bug fixes) on top of 0.2.3. There is no
+- 2026/12/24: Maintenance release (bug fixes) on top of 0.2.3. There is no
   change to the scientific model contract: it stays `opal_model_contract_v6`,
   and fits saved with 0.2.0 to 0.2.3 read unchanged. No fitted value changes,
   and nothing that 0.2.3 built, fitted or read is refused; only scripts that
@@ -96,7 +96,7 @@ warning has a class of its own:
 
 | Class | Warning about |
 | --- | --- |
-| `opal_bias_adjust_random` | an adjustment below 1, or above 1/m for one that m steps or ages share, with random or sampled deviations |
+| `opal_bias_adjust_value` | an adjustment below 1, or above 1/m for one that m steps or ages share, with random or sampled deviations |
 | `opal_composition_no_catch` | composition samples in steps without catch |
 | `opal_data_catch_invalid` | NA, NaN or infinite observed catch |
 | `opal_data_length_grid_workspace` | length vectors read from the workspace |
@@ -107,7 +107,7 @@ warning has a class of its own:
 To accept one of them and keep the others, name its class:
 
 ```r
-fit <- suppressWarnings(opal_mcmc(fit), classes = "opal_bias_adjust_random")
+fit <- suppressWarnings(opal_mcmc(fit), classes = "opal_bias_adjust_value")
 ```
 
 The note of `opal_check()` is a message of class `opal_init_bias_adj_default`
@@ -137,7 +137,8 @@ class `opal_setup_dm_integerization`.
   `max_relative_catch_error` compares every negative catch cell with 0.
 - The advice for stored objects with unsupported `makeadfun_args` gives code
   that also works when two abbreviations name one argument, `opal_read()` warns
-  about such an object, which cannot be built, and `opal_from_fit()` and `opal_save()` give it for legacy fits (#338).
+  about such an object, which cannot be built, and `opal_from_fit()` and
+  `opal_save()` give it for legacy fits (#338).
 
 ## Documentation
 
