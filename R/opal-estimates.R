@@ -62,12 +62,68 @@
 #'   that the years are the fit's. Nor can it recognise a `cfg` with the same
 #'   number of fleets or indices in another order (or with other names), so
 #'   check those too.
-#' @param sdreport The `RTMB::sdreport()` of the fit, or `NULL` to compute it at
-#'   the fit's estimates
-#'   (`RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)`).
-#'   One made at other parameter values (or, with random effects, at other
-#'   modes of them) is an error (`opal_estimates_argument`).
-#'   Standard errors are `NA` when it cannot be computed.
+#' @param sdreport The `RTMB::sdreport()` of the fit; `NULL` (the default) to
+#'   compute it at the fit's estimates, with [opal_check()]'s Hessian (given as
+#'   `hessian.fixed`; exact for fixed effects); or `FALSE` for no standard
+#'   errors. One of other parameters, or made at other values of them or of
+#'   those not estimated (or, with random effects, at other modes), is an error
+#'   (`opal_estimates_argument`). One made with `ignore.parm.uncertainty = TRUE`
+#'   gives no standard error for the fixed effects; those of the random effects
+#'   are given, without the fixed effects' uncertainty, and a message says so
+#'   (`opal_estimates_conditional_se`).
+#'   Such an sdreport says nothing about the
+#'   Hessian: a current check or opal's own computation decides that.
+#'   Standard errors are `NA` when it cannot be computed; see **When there are
+#'   no standard errors** for when they are withheld.
+#' @param max_distance The largest distance from the optimum, in standard
+#'   errors, at which standard errors are given: one non-negative number, `Inf`
+#'   allowed. The default, 0.01, comes from fits of several models stopped
+#'   short: within it nearly all standard errors were within 10% of those at the
+#'   optimum, while beyond it some were wrong by a factor of several. A larger
+#'   value shows them for a fit up to that far, with a warning
+#'   (`opal_estimates_distance_override`); a smaller one is stricter. For a
+#'   parameter the data say almost nothing about, its own standard error can
+#'   still be wrong inside the limit.
+#' @section When there are no standard errors:
+#' opal gives no standard error that is not valid, unless you ask for those of a
+#' fit short of its optimum with `max_distance`. When standard errors are
+#' asked for (computed, or from the `sdreport` you give), **every** `se` and
+#' `se_method` is `NA`, those of random effects included, if
+#' * the Hessian is not positive definite (message class
+#'   `opal_estimates_hessian`): the point is not a well-determined minimum,
+#'   even where `RTMB::sdreport()` gives finite values for some parameters. A
+#'   current [opal_check()] of the fit decides. Without one, the `sdreport`
+#'   computed here is tested as [opal_check()] tests (the same Hessian, exact
+#'   for fixed effects; parameters held at a bound with a gradient above
+#'   [opal_check()]'s tolerance are left out). On
+#'   an unchecked fit opal relies on the test of an `sdreport` you give
+#'   (`pdHess`); run [opal_check()] to be sure;
+#' * a parameter is held at a bound (`opal_estimates_at_bound`), by the rule of
+#'   `at_bound`, whether or not the Hessian is positive definite: the fit is not
+#'   at an interior optimum. The message names the parameters and their bounds.
+#'   Fix each at its bound and refit: [parameter_values()] with
+#'   `init = <the bound>` (in table units, as the message prints it) and
+#'   `estimate = FALSE`, for every row that shares the estimate; for a model
+#'   without a configuration (the message then gives engine values)
+#'   [opal_update()] with the fitted parameters, a map made with [factor()]
+#'   with `NA` there and `bounds` without it (unnamed, as the message prints
+#'   them). The standard errors of the others are then valid, given the fixed
+#'   value.
+#'   Where `at_bound` cannot be known (`NA`), only the Hessian decides;
+#' * the fit stopped short of its optimum, or a parameter is outside its bounds
+#'   (`opal_estimates_not_optimum`): the largest Newton step over the parameters
+#'   not held at a bound is more than `max_distance` (0.01) of that parameter's
+#'   standard error.
+#'   This is an estimate from the slope and curvature at the fitted point, and
+#'   it does not detect another, better minimum: see [opal_multistart()];
+#' * `RTMB::sdreport()` or the Hessian fails, no finite value comes out, or
+#'   the fit's current [opal_check()] ended in an error
+#'   (`opal_estimates_no_se`).
+#'
+#' A fit with several of the first three problems gets each message. The other
+#' columns, the estimates and `at_bound` included, are filled as usual. A
+#' single `NA` with a positive-definite Hessian and no parameter at a bound is
+#' not reported.
 #' @return A data frame with
 #' * `label`: a name made from the table's keys: `<version>:<slot>` for
 #'   selectivity (age selectivity has the slots `a50`, `a95_minus_a50`, ...),
@@ -88,8 +144,8 @@
 #'   [opal_check()]'s `metrics$at_bounds` (within tolerance of the bound with
 #'   the gradient pointing out of it). The gradient is the current fit check's,
 #'   else the `sdreport`'s (computed or given); with neither (an unchecked fit
-#'   and `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. The standard
-#'   error of a parameter held at a bound is not meaningful.
+#'   and `sdreport = FALSE`), and for random effects, `at_bound` is `NA`. With a
+#'   parameter at a bound no standard error is given (see above).
 #' * `origin`: `"default"`, `"data"`, `"preset"` or `"user"`, the row's
 #'   `origin` in the table when the model was built.
 #' * `engine_name`: an element of a vector has its place in it; a random effect
@@ -102,7 +158,7 @@
 #' year (a model year is named by the calendar year it ends in).
 #' @family assessment workflow
 #' @export
-opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
+opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
@@ -113,6 +169,12 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
     .opal_abort("estimates_argument", paste0(
       "opal_estimates(): `sdreport` must be NULL (computed), FALSE (no standard errors) or an ",
       "RTMB::sdreport() object."))
+  }
+  if (!is.numeric(max_distance) || length(max_distance) != 1L || is.na(max_distance) ||
+        max_distance < 0) {
+    .opal_abort("estimates_argument", paste(
+      "opal_estimates(): `max_distance` must be one non-negative number (standard errors",
+      "from the optimum); Inf is allowed."))
   }
   opt <- fit$fit$opt
   if (is.null(opt$par)) {
@@ -132,11 +194,22 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   }
   se <- stats::setNames(rep(NA_real_, length(par)), names(par))
   random_se <- NULL
-  if (!isFALSE(sdreport) && (length(par) || length(fit$random))) {
-    if (is.null(sdreport)) {
-      sdreport <- tryCatch(suppressWarnings(.opal_estimates_sdreport(fit)),
-                           error = function(e) NULL)
-    }
+  asked <- !isFALSE(sdreport) && (length(par) > 0L || length(fit$random) > 0L)
+  # Why there can be no standard error at all, apart from the Hessian and the
+  # bounds.
+  failure <- NULL
+  ignored <- FALSE
+  own <- function() {
+    tryCatch(suppressWarnings(.opal_estimates_sdreport(fit)), error = function(e) {
+      what <- if (inherits(e, "opal_no_hessian")) "the Hessian could not be computed" else {
+        "RTMB::sdreport() failed"
+      }
+      failure <<- sprintf("%s (%s)", what, trimws(conditionMessage(e)))
+      NULL
+    })
+  }
+  if (asked) {
+    if (is.null(sdreport)) sdreport <- own()
     # A supplied sdreport of another point would give its standard errors to
     # these estimates.
     if (!is.null(sdreport) && !.opal_sdreport_matches(sdreport, fit, par)) {
@@ -144,42 +217,419 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
         "opal_estimates(): `sdreport` was not made at this fit's estimates; leave it NULL, or ",
         "give RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)."))
     }
-    est <- tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
-    if (!is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
-    if (length(fit$random)) {
+    est <- if (!is.null(sdreport)) {
+      tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
+    }
+    ignored <- .opal_sdreport_ignores_fixed(sdreport, par)
+    if (!ignored && !is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
+    if (!is.null(sdreport) && length(fit$random)) {
       est <- tryCatch(suppressWarnings(summary(sdreport, "random")), error = function(e) NULL)
       if (!is.null(est)) random_se <- unname(est[, "Std. Error"])
     }
   }
-  suppressWarnings(.opal_estimates_table(cfg, par, se, fit, ctx, random_se,
-                                         if (!isFALSE(sdreport)) sdreport))
+  # A check that ended in an error has not passed. Without an sdreport only a
+  # current check can say (NULL from the record).
+  error <- .opal_estimates_check_error(fit)
+  if (asked && !is.null(error)) {
+    failure <- sprintf("opal_check() of this fit ended in an error (%s)", trimws(error))
+  }
+  # An sdreport that left the fixed effects out says nothing about the Hessian:
+  # without a current check, opal's own decides.
+  judge <- sdreport
+  if (asked && ignored && length(par) && is.null(error)) judge <- own()
+  not_pd <- asked && length(par) > 0L && is.null(error) && if (is.null(judge)) {
+    isFALSE(.opal_estimates_checked_pd(fit))
+  } else !.opal_estimates_hessian_pd(fit, judge)
+  if (asked && length(par) && is.null(sdreport)) {
+    gradient <- tryCatch(.opal_at_fit(fit, function(obj) as.vector(obj$gr(par))),
+                         error = function(e) NULL)
+    if (!is.null(gradient)) sdreport <- list(par.fixed = par, gradient.fixed = gradient)
+  }
+  held <- if (asked && length(par)) {
+    .opal_estimates_at_bound(fit, par, sdreport) %in% TRUE
+  } else logical(length(par))
+  # Nor at a point short of the optimum or outside the bounds (#388, the user's
+  # decision of 2026-12-24).
+  outside <- logical(length(par))
+  if (asked && length(par)) {
+    outside <- (par < rep_len(as.numeric(fit$bounds$lower %||% -Inf), length(par)) |
+                  par > rep_len(as.numeric(fit$bounds$upper %||% Inf), length(par))) %in% TRUE
+  }
+  short <- if (asked && length(par) && !not_pd && !is.null(judge)) {
+    .opal_estimates_distance(fit, judge)
+  }
+  # The user may allow a longer distance, and is then warned; nothing else is
+  # theirs to override.
+  overridden <- NULL
+  if (!is.null(short) && short$distance <= max_distance) {
+    if (short$distance > .opal_estimates_max_distance) overridden <- short
+    short <- NULL
+  }
+  none <- !any(is.finite(se)) && !any(is.finite(random_se))
+  # opal gives no standard error that is not valid (#388).
+  if (not_pd || any(held) || any(outside) || !is.null(short) || !is.null(failure)) {
+    se[] <- NA_real_
+    random_se <- NULL
+  }
+  # The random effects' standard errors of such an sdreport are given, as asked,
+  # and said to be conditional.
+  conditional <- ignored && is.null(failure) && any(is.finite(random_se))
+  table <- suppressWarnings(.opal_estimates_table(cfg, par, se, fit, ctx, random_se,
+                                                  if (!isFALSE(sdreport)) sdreport))
+  if (asked && nrow(table)) {
+    if (is.null(failure) && none && !any(held) && !any(outside) && is.null(short)) {
+      failure <- if (ignored) {
+        paste("the sdreport you gave leaves out the uncertainty of the fixed effects",
+              "(ignore.parm.uncertainty = TRUE)")
+      } else "RTMB::sdreport() gave no finite standard error"
+    }
+    .opal_estimates_inform_se(fit, cfg, ctx, table, par, held, not_pd, failure,
+                              sdreport$gradient.fixed)
+    # Named only where it would show them.
+    option <- !not_pd && !any(held) && !any(outside) && is.null(failure)
+    .opal_estimates_inform_optimum(fit, table, par, outside, short, option)
+    if (!is.null(overridden) && option && (any(is.finite(se)) || any(is.finite(random_se)))) {
+      .opal_estimates_warn_distance(table, par, overridden)
+    }
+    if (conditional && !not_pd && !any(held) && !any(outside) && is.null(short)) {
+      .opal_inform("estimates_conditional_se", paste(
+        "opal_estimates(): the sdreport you gave leaves out the uncertainty of the fixed",
+        "effects (ignore.parm.uncertainty = TRUE): their standard errors are NA and those",
+        "of the random effects do not include it."))
+    }
+  }
+  table
 }
 
-# Was `sdreport` made at the fit's estimates `par` and, with random effects, at
-# the fit's modes of them (kept in `last_par_best`)?
-.opal_sdreport_matches <- function(sdreport, fit, par) {
-  same <- function(x, y) {
-    length(x) == length(y) &&
-      (!length(y) || isTRUE(all.equal(unname(x), unname(y), tolerance = 1e-6)))
+# The fit check's record, when it is current.
+.opal_estimates_record <- function(fit) {
+  record <- fit$validation$fit
+  if (is.null(record) || !.opal_validation_current(fit, "fit")) return(NULL)
+  record
+}
+
+# The current fit check's answer on the Hessian, or NULL without one.
+.opal_estimates_checked_pd <- function(fit) {
+  positive <- .opal_estimates_record(fit)$metrics$positive_hessian
+  if (!is.logical(positive)) return(NULL)
+  isTRUE(positive)
+}
+
+# The error the current fit check ended in, or NULL.
+.opal_estimates_check_error <- function(fit) .opal_estimates_record(fit)$error
+
+# Was `sdreport` made with ignore.parm.uncertainty = TRUE? It then holds zeros
+# for the fixed effects' covariance, which no positive-definite Hessian gives.
+.opal_sdreport_ignores_fixed <- function(sdreport, par) {
+  length(par) > 0L && is.matrix(sdreport$cov.fixed) && isTRUE(all(sdreport$cov.fixed == 0))
+}
+
+# Is the Hessian positive definite by opal_check()'s rule (#288, #388)? The
+# current fit check's answer. Without one, opal_check()'s test on the parameters
+# not strictly held at a bound, on the Hessian opal gave its own sdreport(); a
+# given sdreport (or one whose Hessian could not be computed) is judged by its
+# own `pdHess`.
+.opal_estimates_hessian_pd <- function(fit, sdreport) {
+  checked <- .opal_estimates_checked_pd(fit)
+  if (!is.null(checked)) return(checked)
+  par <- fit$fit$opt$par
+  hessian <- attr(sdreport, "opal_hessian")
+  gradient <- as.vector(sdreport$gradient.fixed)
+  if (is.null(hessian) || length(gradient) != length(par)) return(isTRUE(sdreport$pdHess))
+  held <- .opal_kkt_held(par, gradient, fit$bounds$lower, fit$bounds$upper)
+  active <- .opal_kkt_active(held, gradient, formals(opal_check)$gradient_tolerance)
+  if (all(active)) return(TRUE)
+  tryCatch(.opal_hessian_pd(hessian[!active, !active, drop = FALSE])$positive,
+           error = function(e) FALSE)
+}
+
+# The largest distance from the optimum, in standard errors, at which they are
+# given unless the user asks for more (`max_distance`).
+.opal_estimates_max_distance <- formals(opal_estimates)$max_distance
+
+# How far the fit stopped from its optimum, in standard errors: the largest
+# Newton step, solve(H, gradient), over the parameters not held at a bound, each
+# over its own standard error. `H` is the Hessian opal gave its own sdreport()
+# (no second one is computed); for a given sdreport, its covariance, with any
+# held parameters taken out of it (the inverse of the free block of `H`). NULL
+# where it cannot be told.
+.opal_estimates_distance <- function(fit, sdreport) {
+  par <- fit$fit$opt$par
+  gradient <- as.vector(sdreport$gradient.fixed)
+  if (length(gradient) != length(par)) return(NULL)
+  held <- .opal_kkt_held(par, gradient, fit$bounds$lower, fit$bounds$upper)
+  free <- which(!held)
+  if (!length(free)) return(NULL)
+  hessian <- attr(sdreport, "opal_hessian")
+  covariance <- tryCatch(if (!is.null(hessian)) {
+    solve(as.matrix(hessian)[free, free, drop = FALSE])
+  } else {
+    v <- as.matrix(sdreport$cov.fixed)
+    if (any(held)) {
+      v[free, free, drop = FALSE] - v[free, held, drop = FALSE] %*%
+        solve(v[held, held, drop = FALSE], v[held, free, drop = FALSE])
+    } else v
+  }, error = function(e) NULL)
+  if (is.null(covariance)) return(NULL)
+  se <- suppressWarnings(sqrt(diag(covariance)))
+  # A parameter without a standard error of its own leaves the others to say.
+  ok <- is.finite(covariance)
+  diag(ok) <- is.finite(se) & se > 0
+  covariance[!ok] <- 0
+  distance <- abs(as.vector(covariance %*% gradient[free])) / se
+  distance[!(is.finite(se) & se > 0)] <- NA_real_
+  if (!any(is.finite(distance))) return(NULL)
+  i <- which.max(distance)
+  list(distance = distance[[i]], index = free[[i]])
+}
+
+# The distance found, for a message.
+.opal_estimates_short_text <- function(table, par, short) {
+  name <- .opal_expand_parameter_names(names(par))[short$index]
+  sprintf("the fit stopped about %s standard errors short of its optimum (largest: %s)",
+          format(signif(short$distance, 2)), .opal_estimates_label(table, name))
+}
+
+.opal_estimates_label <- function(table, name) {
+  l <- table$label[match(name, table$engine_name)]
+  ifelse(is.na(l) | l == name, name, sprintf("%s (%s)", l, name))
+}
+
+# Says that the fit is not at its optimum (#388).
+.opal_estimates_inform_optimum <- function(fit, table, par, outside, short, option) {
+  if (!any(outside) && is.null(short)) return(invisible())
+  names <- .opal_expand_parameter_names(names(par))
+  count <- if (nrow(table) == 1L) "The standard error is NA." else {
+    sprintf("All %d standard errors are NA.", nrow(table))
   }
-  if (!same(sdreport$par.fixed, par)) return(FALSE)
+  why <- c(
+    if (any(outside)) {
+      paste("outside the bounds:",
+            paste(utils::head(.opal_estimates_label(table, names[outside]), 5L), collapse = ", "))
+    },
+    if (!is.null(short)) .opal_estimates_short_text(table, par, short))
+  anyway <- if (option && !is.null(short)) {
+    # Rounded up, so that the value works as printed.
+    unit <- 10^(floor(log10(short$distance)) - 1)
+    value <- ceiling(short$distance / unit * (1 + 1e-8)) * unit
+    sprintf(" Or, to see them anyway, use opal_estimates(..., max_distance = %s).",
+            format(value, digits = 15, decimal.mark = "."))
+  }
+  passed <- if (!is.null(short) && isTRUE(.opal_estimates_record(fit)$passes)) {
+    paste(" opal_check() passed because the slope is small, but a poorly informed parameter",
+          "can still be some way from its optimum.")
+  }
+  .opal_inform("estimates_not_optimum", paste0(sprintf(paste(
+    "opal_estimates(): %s. %s Continue the fit, for example with",
+    "opal_fit(fit, newton_steps = 5, control = list(iter.max = 1000, eval.max = 2000)),",
+    "and check it with opal_check()."),
+    paste(why, collapse = "; "), count), anyway, passed))
+}
+
+# Says that standard errors are shown beyond opal's own limit, at the user's
+# `max_distance` (#388).
+.opal_estimates_warn_distance <- function(table, par, short) {
+  .opal_warn("estimates_distance_override", sprintf(paste(
+    "opal_estimates(): standard errors are shown although %s; opal withholds them above %s,",
+    "because they can be wrong by a factor of several."),
+    .opal_estimates_short_text(table, par, short), format(.opal_estimates_max_distance)))
+}
+
+# Says why every standard error asked for is NA (#388): one message per problem.
+.opal_estimates_inform_se <- function(fit, cfg, ctx, table, par, held, not_pd, failure,
+                                      gradient) {
+  count <- if (nrow(table) == 1L) "The standard error is NA." else {
+    sprintf("All %d standard errors are NA.", nrow(table))
+  }
+  if (not_pd) {
+    .opal_inform("estimates_hessian", paste(
+      "opal_estimates(): the Hessian at the fitted point is not positive definite.", count,
+      "Check the fit with opal_check()."))
+  }
+  if (any(held)) {
+    .opal_inform("estimates_at_bound", .opal_estimates_bound_text(fit, cfg, ctx, table, par,
+                                                                  held, count, not_pd,
+                                                                  gradient))
+  }
+  if (!not_pd && !is.null(failure)) {
+    # A check that ended in an error has been run.
+    next_step <- if (is.null(.opal_estimates_check_error(fit))) {
+      "Check the fit with opal_check()."
+    } else "opal_check() cannot pass the fit until that error is solved."
+    .opal_inform("estimates_no_se",
+                 sprintf("opal_estimates(): %s. %s %s", failure, count, next_step))
+  }
+  invisible()
+}
+
+# Positions as the message's R code writes them: "3" or "c(3, 7)".
+.opal_deparse_positions <- function(i) {
+  if (length(i) == 1L) as.character(i) else sprintf("c(%s)", paste(i, collapse = ", "))
+}
+
+# A bound as the message prints it, to enough digits to be given back to the
+# verb: 10, or 17 where 10 would round a value next to 0 or 1 onto it.
+.opal_estimates_format_bound <- function(value) {
+  out <- format(value, digits = 10)
+  if (as.numeric(out) %in% c(0, 1) && as.numeric(out) != value) {
+    out <- format(value, digits = 17)
+  }
+  out
+}
+
+# The parameters held at a bound, named as in the table and with the bound, and
+# what to do about them: by the verb, with the bound in table units, where the
+# fit has a configuration that names every one; else by the map, with the
+# engine's values.
+.opal_estimates_bound_text <- function(fit, cfg, ctx, table, par, held, count, not_pd,
+                                       gradient) {
+  names <- .opal_expand_parameter_names(names(par))[held]
+  # The side opal_check() names: its own record's, else by the gradient.
+  side <- if (is.data.frame(at <- .opal_estimates_record(fit)$metrics$at_bounds)) {
+    at$bound[match(names, at$parameter)]
+  } else ifelse(as.vector(gradient)[held] > 0, "lower", "upper")
+  lower <- rep_len(as.numeric(fit$bounds$lower), length(par))[held]
+  upper <- rep_len(as.numeric(fit$bounds$upper), length(par))[held]
+  bound <- ifelse(side == "upper", upper, lower)
+  row <- match(names, table$engine_name)
+  label <- table$label[row]
+  label <- ifelse(is.na(label) | label == names, names, sprintf("%s (%s)", label, names))
+  # The table of the same model with these parameters at their bounds, for the
+  # bounds in table units.
+  configured <- !is.null(cfg) || !is.null(fit$configuration$setup)
+  units <- if (configured) {
+    moved <- par
+    moved[held] <- bound
+    tryCatch(suppressWarnings(.opal_estimates_table(
+      cfg, moved, stats::setNames(rep(NA_real_, length(par)), names(par)), fit, ctx)),
+      error = function(e) NULL)
+  }
+  j <- match(names, units$engine_name)
+  verb <- configured && !anyNA(j) && all(units$label[j] != names)
+  value <- if (verb) {
+    paste0("init = ", vapply(units$estimate[j], .opal_estimates_format_bound, character(1)),
+           ifelse(is.na(units$unit[j]), "", paste0(", in ", units$unit[j])))
+  } else paste("engine value", vapply(bound, format, character(1), digits = 10))
+  # What names one element of a vector to the verb.
+  year <- table$year[row]
+  key <- ifelse(!is.na(year),
+                paste0("; years = ", year, ", step_in_year = ", table$step_in_year[row]),
+                ifelse(!is.na(table$age[row]), paste0("; index = ", table$index[row]), ""))
+  if (verb) value <- paste0(value, key)
+  # An estimate shared by several rows is fixed by fixing every one of them.
+  shared <- table$shared[row]
+  value <- paste0(value, ifelse(is.na(shared), "",
+                                paste0("; shared with ", shared, ", to be fixed with it")))
+  n <- length(names)
+  shown <- seq_len(min(n, 5L))
+  where <- paste(sprintf("%s at its %s bound (%s)", label, side, value)[shown], collapse = ", ")
+  if (n > 5L) where <- paste0(where, " and ", n - 5L, " more")
+  one <- n == 1L
+  advice <- if (all(held) && !length(fit$random)) {
+    "No other parameter is estimated, so there is no other standard error to get."
+  } else if (all(held)) {
+    paste("No fixed effect would be left after fixing", if (one) "it," else "them,",
+          "and opal_fit() cannot refit a model without a fixed effect.")
+  } else {
+    paste0(
+      "Fix ", if (one) "it at its bound" else "each at its bound", " and refit: ",
+      if (verb) {
+        paste("parameter_values(..., init = <the bound>, estimate = FALSE), with the keys",
+              "shown; repeat the changes you made with opal_update()")
+      } else {
+        paste0("opal_update() with parameters = fit$fit$parameters, a map made with factor() ",
+               "that has NA there (`name[k]` is the k-th free element, or map level, of ",
+               "`name`) and bounds = lapply(fit$bounds, function(b) unname(b)[-",
+               .opal_deparse_positions(which(held)), "])")
+      },
+      if (not_pd) "; then check the refit with opal_check()." else {
+        paste0("; the standard errors of the others are then valid, given the fixed value",
+               if (one) "." else "s.")
+      })
+  }
+  paste0(
+    "opal_estimates(): ", if (one) "a parameter is" else "parameters are",
+    " held at a bound: ", where, ". The fit is not at an interior optimum. ", count, " ",
+    advice, " The `at_bound` column marks ", if (one) "it." else "them.")
+}
+
+# Was `sdreport` made at the fit's estimates `par` of the same parameters, with
+# the same values of those not estimated and, with random effects, at the fit's
+# modes of them (kept in `last_par_best`)?
+.opal_sdreport_matches <- function(sdreport, fit, par) {
+  same <- function(x, y, tolerance) {
+    length(x) == length(y) &&
+      isTRUE(all(abs(unname(x) - unname(y)) <= tolerance * pmax(1, abs(unname(y)))))
+  }
+  named <- function(x, y) !length(y) || identical(names(x), names(y))
+  if (!named(sdreport$par.fixed, par) || !same(sdreport$par.fixed, par, 1e-8)) return(FALSE)
+  if (!.opal_sdreport_same_fixed(sdreport, fit)) return(FALSE)
   best <- fit$fit$last_par_best
   if (!length(fit$random) || is.null(names(best))) return(TRUE)
-  same(sdreport$par.random, best[names(best) %in% fit$random])
+  modes <- best[names(best) %in% fit$random]
+  named(sdreport$par.random, modes) && same(sdreport$par.random, modes, 1e-6)
+}
+
+# The values that are not estimated, where the sdreport holds them (in the
+# parameter list of its environment, each mapped block's full values with the
+# fixed elements marked -1).
+.opal_sdreport_same_fixed <- function(sdreport, fit) {
+  have <- if (is.environment(sdreport$env)) sdreport$env$parameters
+  want <- fit$fit$parameters
+  if (!is.list(have) || is.null(want)) return(TRUE)
+  if (!setequal(names(have), names(want))) return(FALSE)
+  for (name in names(have)) {
+    map <- attr(have[[name]], "map")
+    if (is.null(map)) next
+    full <- attr(have[[name]], "shape")
+    if (length(full) != length(want[[name]])) return(FALSE)
+    fixed <- which(map < 0)
+    if (!isTRUE(all.equal(as.numeric(full[fixed]), as.numeric(want[[name]][fixed]),
+                          tolerance = 1e-8))) {
+      return(FALSE)
+    }
+  }
+  TRUE
 }
 
 # The sdreport at the fit's own estimates. The cached objective may hold another
 # point that a user evaluated, which sdreport() would start from; it starts from
 # the fit's instead, and the objective's record of points is left as it was.
+# It gets opal_check()'s Hessian (exact for fixed effects; sdreport() would
+# differentiate numerically), so that both judge one matrix (#388); the matrix
+# is kept on the result for that test. A Hessian that cannot be computed is an
+# error: sdreport() would put a numerical one in its place.
 .opal_estimates_sdreport <- function(fit) {
+  par <- fit$fit$opt$par
+  .opal_at_fit(fit, function(obj) {
+    hessian <- if (length(par)) {
+      tryCatch(as.matrix(.opal_fit_hessian(obj, par)), error = function(e) {
+        class(e) <- c("opal_no_hessian", class(e))
+        stop(e)
+      })
+    }
+    report <- RTMB::sdreport(obj, par.fixed = par, hessian.fixed = hessian)
+    attr(report, "opal_hessian") <- hessian
+    report
+  })
+}
+
+# Calls `f` with the fit's objective, started at the fit's modes of the random
+# effects, and leaves the objective's record of points as it was.
+.opal_at_fit <- function(fit, f) {
   obj <- opal_rtmb(fit)
   env <- obj$env
   slots <- c("last.par", "last.par1", "last.par2", "last.par.ok", "last.par.best", "value.best")
-  held <- mget(slots[vapply(slots, exists, logical(1), envir = env, inherits = FALSE)],
-               envir = env)
+  slots <- slots[vapply(slots, exists, logical(1), envir = env, inherits = FALSE)]
+  held <- mget(slots, envir = env)
   on.exit(list2env(held, envir = env))
-  if (!is.null(fit$fit$last_par_best)) env$last.par.best <- fit$fit$last_par_best
-  RTMB::sdreport(obj, par.fixed = fit$fit$opt$par)
+  if (!is.null(fit$fit$last_par_best)) {
+    # As .opal_runtime_reset_random(): an inner solve may start from any of them.
+    for (slot in intersect(slots, c("last.par", "last.par1", "last.par2", "last.par.best"))) {
+      assign(slot, fit$fit$last_par_best, envir = env)
+    }
+  }
+  f(obj)
 }
 
 # The table behind opal_estimates(): `par` estimated engine parameters (named

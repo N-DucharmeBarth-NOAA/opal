@@ -493,10 +493,13 @@ test_that("each element keeps its own row's origin", {
 test_that("standard errors are at the fit's estimates after a better point was evaluated", {
   skip_on_cran()
   for (random in c(FALSE, TRUE)) {
+    # Stopped close enough to the optimum to have standard errors (#388), and
+    # still short of it, so that a better point can be evaluated.
     x <- nm_quiet(opal_fit(small_opal_object(random = random), newton_steps = 0L,
-                           control = list(iter.max = 2, eval.max = 4)))
+                           control = list(iter.max = 4, eval.max = 8)))
     expected <- nm_quiet(opal_estimates(x, sdreport = RTMB::sdreport(
-      opal_rtmb(x, fresh = TRUE), par.fixed = x$fit$opt$par)))
+      opal_rtmb(x, fresh = TRUE), par.fixed = x$fit$opt$par,
+      hessian.fixed = .opal_fit_hessian(opal_rtmb(x, fresh = TRUE), x$fit$opt$par))))
     obj <- opal_rtmb(x)
     nm_quiet(stats::nlminb(x$fit$opt$par, obj$fn, obj$gr, control = list(iter.max = 20)))
     best <- obj$env$last.par.best
@@ -505,6 +508,8 @@ test_that("standard errors are at the fit's estimates after a better point was e
     expect_false(isTRUE(all.equal(unname(fixed), unname(x$fit$opt$par), tolerance = 1e-6)),
                  info = paste("random", random))
     e <- nm_quiet(opal_estimates(x))
+    # Without this, NA would be compared with NA.
+    expect_true(all(is.finite(e$se)), info = paste("random", random))
     expect_equal(e$se, expected$se, tolerance = 1e-6, info = paste("random", random))
     expect_identical(obj$env$last.par.best, best)
     expect_identical(obj$env$value.best, value)

@@ -634,7 +634,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # The bounds of named parameters at their bounds in table units, with the unit:
 # the values parameter_values() takes. NA where a parameter has no name.
-.opal_table_bounds <- function(x, at_bounds) {
+.opal_table_bounds <- function(x, at_bounds, digits = 6) {
   out <- rep(NA_character_, nrow(at_bounds))
   named <- .opal_named_rows(x)
   if (is.null(named)) return(out)
@@ -643,7 +643,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (!any(known)) return(out)
   rows <- rows[known, , drop = FALSE]
   rows$value <- at_bounds$bound_value[known]
-  value <- vapply(.opal_table_values(rows, named$dt)$estimate, format, character(1), digits = 6)
+  value <- vapply(.opal_table_values(rows, named$dt)$estimate, format, character(1),
+                  digits = digits)
   out[known] <- paste0(value, ifelse(is.na(rows$unit), "", paste0(" ", rows$unit)))
   out
 }
@@ -762,6 +763,15 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   }
   vectors <- pd$eigen$vectors
   as.vector(vectors %*% (crossprod(vectors, b) / pd$eigen$values))
+}
+
+# The Hessian of a fit's objective at `par`. RTMB exposes he() for Laplace
+# models, but calling it is unsupported: differentiate the marginal gradient
+# instead of the joint objective.
+.opal_fit_hessian <- function(obj, par) {
+  if (!length(obj$env$random) && is.function(obj$he)) {
+    obj$he(par)
+  } else stats::optimHess(par, obj$fn, obj$gr)
 }
 
 # Bounded Newton steps from an optimiser's stopping point (issue #178).
@@ -976,11 +986,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       object <- opal_rtmb(x, fresh = TRUE)
       par <- x$fit$opt$par
       gradient <- object$gr(par)
-      # RTMB exposes he() for Laplace models, but calling it is unsupported.
-      # Differentiate the marginal gradient instead of the joint objective.
-      hessian <- if (!length(object$env$random) && is.function(object$he)) {
-        object$he(par)
-      } else stats::optimHess(par, object$fn, object$gr)
+      hessian <- .opal_fit_hessian(object, par)
       # Parameters held at a bound (#288): a constrained optimum. The gradient
       # and the positive-definite Hessian are judged on the free parameters
       # (second-order KKT conditions), as SS3 accepts convergence at bounds.

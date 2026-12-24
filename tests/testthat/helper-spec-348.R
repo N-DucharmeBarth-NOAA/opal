@@ -66,7 +66,15 @@ spec348_sdreport <- function(fit) {
               value = numeric(), sd = numeric(), env = new.env())
   dimnames(out$cov.fixed) <- list(names(par), names(par))
   runtime <- spec348_quiet(opal:::.opal_refit_runtime(fit))
-  if (!length(fit$random)) out$gradient.fixed <- matrix(as.vector(runtime$gr(par)), 1L)
+  # A stand-in for the sdreport of a finished fit (#388): the gradient is 0
+  # except at a bound, where it can point out of it. (With the gradient of the
+  # configured start, opal_estimates() would say the fit had stopped short and
+  # give no standard error; these tests are of names, units and order.)
+  if (!length(fit$random)) {
+    g <- as.vector(runtime$gr(par))
+    g[!(par - fit$bounds$lower <= 1e-6 | fit$bounds$upper - par <= 1e-6)] <- 0
+    out$gradient.fixed <- matrix(g, 1L)
+  }
   if (length(fit$random)) {
     runtime <- opal::opal_rtmb(fit)
     r <- runtime$env$random

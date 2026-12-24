@@ -4,7 +4,7 @@
 \alias{opal_estimates}
 \title{Estimates by name and in table units}
 \usage{
-opal_estimates(fit, cfg = NULL, sdreport = NULL)
+opal_estimates(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01)
 }
 \arguments{
 \item{fit}{A fitted \code{opal_obj}.}
@@ -31,12 +31,29 @@ that the years are the fit's. Nor can it recognise a \code{cfg} with the same
 number of fleets or indices in another order (or with other names), so
 check those too.}
 
-\item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it at
-the fit's estimates
-(\code{RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)}).
-One made at other parameter values (or, with random effects, at other
-modes of them) is an error (\code{opal_estimates_argument}).
-Standard errors are \code{NA} when it cannot be computed.}
+\item{sdreport}{The \code{RTMB::sdreport()} of the fit; \code{NULL} (the default) to
+compute it at the fit's estimates, with \code{\link[=opal_check]{opal_check()}}'s Hessian (given as
+\code{hessian.fixed}; exact for fixed effects); or \code{FALSE} for no standard
+errors. One of other parameters, or made at other values of them or of
+those not estimated (or, with random effects, at other modes), is an error
+(\code{opal_estimates_argument}). One made with \code{ignore.parm.uncertainty = TRUE}
+gives no standard error for the fixed effects; those of the random effects
+are given, without the fixed effects' uncertainty, and a message says so
+(\code{opal_estimates_conditional_se}).
+Such an sdreport says nothing about the
+Hessian: a current check or opal's own computation decides that.
+Standard errors are \code{NA} when it cannot be computed; see \strong{When there are
+no standard errors} for when they are withheld.}
+
+\item{max_distance}{The largest distance from the optimum, in standard
+errors, at which standard errors are given: one non-negative number, \code{Inf}
+allowed. The default, 0.01, comes from fits of several models stopped
+short: within it nearly all standard errors were within 10\% of those at the
+optimum, while beyond it some were wrong by a factor of several. A larger
+value shows them for a fit up to that far, with a warning
+(\code{opal_estimates_distance_override}); a smaller one is stricter. For a
+parameter the data say almost nothing about, its own standard error can
+still be wrong inside the limit.}
 }
 \value{
 A data frame with
@@ -60,8 +77,8 @@ elements held by the same estimate, \code{"; "}-separated, or \code{NA}.
 \code{\link[=opal_check]{opal_check()}}'s \code{metrics$at_bounds} (within tolerance of the bound with
 the gradient pointing out of it). The gradient is the current fit check's,
 else the \code{sdreport}'s (computed or given); with neither (an unchecked fit
-and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}. The standard
-error of a parameter held at a bound is not meaningful.
+and \code{sdreport = FALSE}), and for random effects, \code{at_bound} is \code{NA}. With a
+parameter at a bound no standard error is given (see above).
 \item \code{origin}: \code{"default"}, \code{"data"}, \code{"preset"} or \code{"user"}, the row's
 \code{origin} in the table when the model was built.
 \item \code{engine_name}: an element of a vector has its place in it; a random effect
@@ -109,6 +126,51 @@ An estimated width the grid cannot inform is reported once, by
 \code{\link[=opal_setup]{opal_setup()}} (message \code{setup_selectivity_implausible_width}); this
 function does not repeat it.
 }
+\section{When there are no standard errors}{
+
+opal gives no standard error that is not valid, unless you ask for those of a
+fit short of its optimum with \code{max_distance}. When standard errors are
+asked for (computed, or from the \code{sdreport} you give), \strong{every} \code{se} and
+\code{se_method} is \code{NA}, those of random effects included, if
+\itemize{
+\item the Hessian is not positive definite (message class
+\code{opal_estimates_hessian}): the point is not a well-determined minimum,
+even where \code{RTMB::sdreport()} gives finite values for some parameters. A
+current \code{\link[=opal_check]{opal_check()}} of the fit decides. Without one, the \code{sdreport}
+computed here is tested as \code{\link[=opal_check]{opal_check()}} tests (the same Hessian, exact
+for fixed effects; parameters held at a bound with a gradient above
+\code{\link[=opal_check]{opal_check()}}'s tolerance are left out). On
+an unchecked fit opal relies on the test of an \code{sdreport} you give
+(\code{pdHess}); run \code{\link[=opal_check]{opal_check()}} to be sure;
+\item a parameter is held at a bound (\code{opal_estimates_at_bound}), by the rule of
+\code{at_bound}, whether or not the Hessian is positive definite: the fit is not
+at an interior optimum. The message names the parameters and their bounds.
+Fix each at its bound and refit: \code{\link[=parameter_values]{parameter_values()}} with
+\verb{init = <the bound>} (in table units, as the message prints it) and
+\code{estimate = FALSE}, for every row that shares the estimate; for a model
+without a configuration (the message then gives engine values)
+\code{\link[=opal_update]{opal_update()}} with the fitted parameters, a map made with \code{\link[=factor]{factor()}}
+with \code{NA} there and \code{bounds} without it (unnamed, as the message prints
+them). The standard errors of the others are then valid, given the fixed
+value.
+Where \code{at_bound} cannot be known (\code{NA}), only the Hessian decides;
+\item the fit stopped short of its optimum, or a parameter is outside its bounds
+(\code{opal_estimates_not_optimum}): the largest Newton step over the parameters
+not held at a bound is more than \code{max_distance} (0.01) of that parameter's
+standard error.
+This is an estimate from the slope and curvature at the fitted point, and
+it does not detect another, better minimum: see \code{\link[=opal_multistart]{opal_multistart()}};
+\item \code{RTMB::sdreport()} or the Hessian fails, no finite value comes out, or
+the fit's current \code{\link[=opal_check]{opal_check()}} ended in an error
+(\code{opal_estimates_no_se}).
+}
+
+A fit with several of the first three problems gets each message. The other
+columns, the estimates and \code{at_bound} included, are filled as usual. A
+single \code{NA} with a positive-definite Hessian and no parameter at a bound is
+not reported.
+}
+
 \seealso{
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},

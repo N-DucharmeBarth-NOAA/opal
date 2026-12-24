@@ -20,7 +20,12 @@
 \value{
 \code{summary()} returns a compact list (stage, scientific version,
 number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds},
-\code{at_bounds_labelled}, \code{attempts}, \code{metadata} and \code{phases}). \code{at_bounds} is
+\code{at_bounds_labelled}, \code{failed_on}, \code{attempts}, \code{metadata} and \code{phases}).
+\code{failed_on} names every reason a failed, current fit check has stored (an
+error, the optimiser, the gradient, the Hessian, bounds, the population,
+biology and catch; empty otherwise), which \code{print()} shows on a line of its
+own; it shows the parameters at bounds beside the check's result.
+\code{at_bounds} is
 a character vector with the names of the parameters the current fit check
 found at a bound (empty when none, or when the check is missing or stale).
 For an object made from a configuration (\code{opal_obj(opal_setup(cfg))}),
