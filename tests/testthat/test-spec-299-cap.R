@@ -68,7 +68,8 @@ test_that("R29: the engine takes each eps from the options", {
                   catch_penalty_eps = 0.2)
   r <- s299c_engine(x)
   s299c_equal(r$cap, s299_cap_by_hand(u, 0.05))       # about 0.985: the softer cap acts
-  s299c_equal(r$penalty, s299c_penalty_by_hand(u, 0.2))
+  # The penalty reads the rate that takes the whole catch: 1e-24 where the cap has 1e-6.
+  s299c_equal(r$penalty, s299c_penalty_by_hand(252 / (280 + 1e-24), 0.2))
 })
 
 test_that("#351: the factor is exactly 1 at 0 and 1e-13, and up to 0.96", {
@@ -209,7 +210,10 @@ test_that("R26/R53: a cap on two overlapping fleets: accumulators, balance, pena
     deaths <- (N - caa) * (1 - c(0.8, 0.5, 0.6))
     s299c_equal(sum(r$numbers_end), sum(N) - sum(caa) - sum(deaths) + r$recruits)
     expect_true(all(r$numbers_end > 0))
-    demand <- if (reads == "largest_rate") max(H) else sum(u)
+    # Default preset: the largest rate that takes the whole catch, with 1e-24 where the
+    # cap's rates have 1e-6. Legacy: the sum of the rates with the 1e-6.
+    whole <- 126 / (140 + 1e-24) * sel$g + 119 / (170 + 1e-24) * sel$k
+    demand <- if (reads == "largest_rate") max(whole) else sum(u)
     s299c_equal(r$penalty, s299c_penalty_by_hand(demand))
     out <- s299c_not_taken(r, x)
     expect_equal(out$fleet, c("g", "k"))
@@ -227,7 +231,8 @@ test_that("R26: the largest rate is over ages, with the numbers over partitions"
   s299c_equal(out$harvest_rate, u * cap)
   s299c_equal(out$numbers, N * (1 - u * cap * c(0.4, 0, 1)))
   expect_true(all(out$numbers > 0))
-  s299c_equal(out$penalty, s299c_penalty_by_hand(u))
+  # The penalty reads the rate that takes the whole catch, with 1e-24 in place of 1e-6.
+  s299c_equal(out$penalty, s299c_penalty_by_hand(280 / (140 + 1e-24)))
 })
 
 # Catch that cannot be taken ------------------------------------------------------------
@@ -248,8 +253,10 @@ test_that("#351: an infeasible catch leaves positive numbers, under both demands
     s299c_equal(r$catch_not_taken, 840 * (1 - cap * 280 / (280 + 1e-6)))
     s299c_ratio(r$numbers_end[2:3], c(0.8 * left[1], 0.5 * left[2] + 0.6 * left[3]), 1e-8)
     expect_true(all(r$numbers_end > 0 & is.finite(r$numbers_end)))
-    # One fleet on all ages: both demands are u; v = u - 0.999, penalty about 4004.
-    s299c_equal(r$penalty, s299c_penalty_by_hand(u))
+    # One fleet on all ages: v = demand - 0.999, penalty about 4004. The default preset's
+    # demand has 1e-24 in the denominator, the legacy preset's is u.
+    demand <- if (reads == "largest_rate") 840 / (280 + 1e-24) else u
+    s299c_equal(r$penalty, s299c_penalty_by_hand(demand))
     s299c_equal(r$penalty, 4004.001, tolerance = 1e-6)
     s299c_equal(r$removal_penalty, r$penalty)
   }
