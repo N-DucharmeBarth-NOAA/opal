@@ -329,6 +329,12 @@ test_that("phases have the two forms of the configuration", {
   expect_identical(.opal_engine_inputs(cfg)$phases, list(par_sel = c(slot, slot)))
   old <- engine_quiet(.opal_setup_inputs(cfg))$phases
   expect_identical(as.integer(t(matrix(old$par_sel, nrow = 2))), c(slot, slot))
+  # The phase of a row that is not estimated is not used.
+  fixed <- engine_config()
+  k <- fixed$parameters$parameter == "growth_k"
+  expect_false(any(fixed$parameters$estimate[k]))
+  fixed$parameters$phase[k] <- 2L
+  expect_null(.opal_engine_inputs(fixed)$phases)
   # The `phases` table: what is free in each phase, NA where the map fixes it.
   cfg <- engine_config()
   free <- cfg$parameters[cfg$parameters$parameter == "selectivity" & cfg$parameters$estimate, ]

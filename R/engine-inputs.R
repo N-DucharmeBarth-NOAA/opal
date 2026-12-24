@@ -299,7 +299,7 @@
 
 # The phases, in the two forms opal_fit() takes: the `phases` table as a list per phase
 # of what is free (NA where the map fixes it); else the phase of each element, for the
-# parameters with a phase after the first. NULL without phases.
+# parameters with a phase after the first. NULL when no estimated element has one.
 .opal_engine_phases <- function(cfg, rows, map) {
   at <- split(seq_len(nrow(rows)), factor(rows$name, unique(rows$name)))
   ph <- cfg$phases
@@ -312,17 +312,18 @@
       p <- ph[ph$phase == phase, , drop = FALSE]
       free <- p$free[match(row_key, key(p))]
       out <- lapply(at[unique(rows$name[rows$parameter %in% p$parameter])], function(k) {
-        ifelse(is.na(free[k]), TRUE, free[k])
+        is.na(free[k]) | free[k]
       })
       for (name in intersect(names(out), names(map))) out[[name]][is.na(map[[name]])] <- NA
       out
     }))
   }
-  late <- unique(rows$name[rows$phase %in% setdiff(rows$phase, c(NA, 1L))])
+  phase <- rows$phase
+  phase[is.na(phase)] <- 1L
+  phase[!rows$estimate] <- NA_integer_
+  late <- unique(rows$name[phase %in% setdiff(phase, c(NA, 1L))])
   if (!length(late)) return(NULL)
-  lapply(at[late], function(k) {
-    ifelse(rows$estimate[k], ifelse(is.na(rows$phase[k]), 1L, rows$phase[k]), NA_integer_)
-  })
+  lapply(at[late], function(k) phase[k])
 }
 
 # What depends on the map, the random set or the estimation mode (R9): made again by
