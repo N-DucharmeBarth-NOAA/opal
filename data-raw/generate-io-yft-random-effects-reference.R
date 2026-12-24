@@ -22,6 +22,8 @@
 # metric-stan, metric-diag  penalised             the same names (sigma_R 0.6)
 # consistency-<seed>  laplace-estimated           the same name: 30 simulated data sets
 # sdreport-<fit>      that Laplace fit            the same name: standard errors, bias correction
+# delta-<fit>         that fit                    the same name: standard errors of the quantities
+# test-reference      laplace-estimated, nuts-estimated  tests/testthat/_reference/io-yft-random-effects.rds
 # quantities-<fit>    that fit                    the same name, for each of pen-b1, pen, pen-at-estimate,
 #                                                 laplace-fixed, laplace-estimated,
 #                                                 nuts-fixed, nuts-fixed-long, nuts-estimated
@@ -477,4 +479,58 @@ if (startsWith(stage, "quantities-")) {
   save_out(result, stage)
   print(signif(cbind(estimate = result$estimate$value, mean = colMeans(result$draws$value),
                      sd = apply(result$draws$value, 2, stats::sd)), 5))
+}
+
+# Standard errors of the same quantities for the optimised fits: the delta method, with
+# derivatives by central differences and the covariance of all parameters together.
+if (startsWith(stage, "delta-")) {
+  name <- sub("delta-", "", stage)
+  fit <- readRDS(out(name))
+  penalised <- startsWith(name, "pen")
+  x <- if (penalised) fit$value else make_object(if (name == "laplace-fixed") "fixed" else "estimated")
+  obj <- quiet(opal_rtmb(x, fresh = TRUE))
+  centre <- if (penalised) x$fit$opt$par else fit$last_par
+  V <- if (penalised) solve(obj$he(centre)) else laplace_covariance(fit, obj)
+  fleet_weights <- readRDS(out("quantities-pen"))$fleet_weights
+  se <- sqrt(diag(V))
+  at <- function(p) quantities_at(obj, p, fleet_weights)$value
+  J <- do.call(cbind, parallel::mclapply(seq_along(centre), function(j) {
+    step <- replace(numeric(length(centre)), j, 0.01 * se[j])
+    (at(centre + step) - at(centre - step)) / (0.02 * se[j])
+  }, mc.cores = 4L))
+  value <- at(centre)
+  result <- list(name = name, estimate = value,
+                 se = stats::setNames(sqrt(rowSums((J %*% V) * J)), names(value)))
+  print(round(cbind(result$estimate, result$se), 4))
+  save_out(result, stage)
+}
+
+# The stored values of tests/testthat/test-io-yft-random-effects.R ---------------------
+# One evaluation of the Laplace objective with the last 20 deviations random and
+# the others fixed at the fit's (all 256 take minutes to build), the log posterior
+# and two quantities at three draws, and a short NUTS chain from one of them.
+if (stage == "test-reference") {
+  fit <- readRDS(out("laplace-estimated"))
+  m <- readRDS(out("nuts-estimated"))$x$mcmc
+  joint <- quiet(opal_rtmb(make_object("estimated")))
+  covariance <- laplace_covariance(fit, joint)
+  draws <- unname(t(vapply(1:3, function(chain) {
+    as.numeric(m$samples[m$warmup + 500L, chain, m$par_names])
+  }, numeric(length(m$par_names)))))
+  colnames(draws) <- names(fit$last_par)
+  report <- apply(draws, 1L, function(p) {
+    r <- joint$report(p)
+    c(objective = joint$fn(p), B0 = r$B0,
+      depletion = r$static_depletion_y[length(r$static_depletion_y) - 1L])
+  })
+  reference <- list(par = fit$par, mode = fit$last_par, draws = draws, draw_values = t(report),
+                    metric = diag(covariance), opal = as.character(utils::packageVersion("opal")))
+  source("tests/testthat/helper-io-yft-random-effects.R")
+  config <- make_config("estimated", random = TRUE)
+  laplace <- timed(io_yft_re_laplace(config, reference))
+  chain <- timed(io_yft_re_nuts(make_config("estimated"), reference))
+  say("Laplace %.0f s, NUTS %.0f s", laplace$seconds, chain$seconds)
+  reference$laplace <- laplace$value
+  reference$nuts <- chain$value
+  saveRDS(reference, "tests/testthat/_reference/io-yft-random-effects.rds", version = 3)
 }
