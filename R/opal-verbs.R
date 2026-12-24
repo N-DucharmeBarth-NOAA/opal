@@ -870,6 +870,12 @@ spawning <- function(cfg, pool = "stock", group = "all", fraction = NULL,
 #' cfg2 <- weights(cfg2, "length_composition", var_adjust = c(longline = 0.4, seine = 1.1))
 #' cfg2$likelihood[cfg2$likelihood$component == "length_composition",
 #'                 c("target", "var_adjust")]
+#' @references The cap `n_cap` follows that of MULTIFAN-CL:
+#'
+#'   Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a
+#'   length-based, age-structured model for fisheries stock assessment, with
+#'   application to South Pacific albacore, *Thunnus alalunga*. Can. J. Fish.
+#'   Aquat. Sci. 55: 2105-2116. \doi{10.1139/f98-100}
 #' @export
 weights.opal_config <- function(object, component, target = NULL, group = "all", lambda = NULL,
                                 var_adjust = NULL, n_cap = NULL, distribution = NULL,
