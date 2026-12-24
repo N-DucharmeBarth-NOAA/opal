@@ -119,7 +119,8 @@ test_that("R26: a catch below 0.96 is taken in full", {
   u <- 266 / (280 + 1e-6)
   expect_identical(s299c_num(r$cap), 1)
   s299c_equal(r$harvest_rate, u)
-  s299c_equal(r$catch_not_taken, 0)
+  # The 1e-6 of u; the difference of two catches has fewer digits.
+  s299c_equal(r$catch_not_taken, 266 * 1e-6 / (280 + 1e-6), tolerance = 1e-6)
   s299c_equal(r$numbers_end[2:3], (1 - u) * c(80, 100))
   s299c_equal(r$penalty, 0, tolerance = 1e-12)
 })
@@ -166,7 +167,8 @@ test_that("#351: many small rates with sum(u) near 1 are not capped", {
   s299c_equal(r$numbers[, 1, 1], c(100, 80, 64, 51.2, 204.8))
   expect_identical(s299c_num(r$cap), 1)
   s299c_equal(r$harvest_rate, rep(0.21, 5), tolerance = 1e-7)
-  s299c_equal(r$catch_not_taken, rep(0, 5))
+  # Of each catch, 0.21 V, the 1e-6 of u leaves 0.21 V 1e-6 / (V + 1e-6).
+  s299c_equal(r$catch_not_taken, rep(0.21 * 1e-6, 5), tolerance = 1e-6)
   s299c_equal(r$penalty, 0, tolerance = 1e-12)
   q <- s299c_engine(s299c_shark("sum_of_rates"))
   expect_identical(s299c_num(q$cap), 1)
@@ -195,7 +197,9 @@ test_that("R26/R53: a cap on two overlapping fleets: accumulators, balance, pena
       s299c_equal(r$catch_at_age[[f]], taken[[f]])
       s299c_equal(r$compositions[[f]], taken[[f]])       # after the cap
     }
-    s299c_equal(r$catch_not_taken, c(126, 119) * (1 - cap))
+    # Taken: u cap V = catch cap V / (V + 1e-6), with V 140 and 170.
+    left_over <- c(126, 119) * (1 - cap * c(140, 170) / (c(140, 170) + 1e-6))
+    s299c_equal(r$catch_not_taken, left_over)
     s299c_equal(r$catch + r$catch_not_taken, c(126, 119), tolerance = 1e-7)
     # Every age is scaled, age 1 too: left = N (1 - H cap).
     left <- N * (1 - H * cap)
@@ -209,7 +213,7 @@ test_that("R26/R53: a cap on two overlapping fleets: accumulators, balance, pena
     s299c_equal(r$penalty, s299c_penalty_by_hand(demand))
     out <- s299c_not_taken(r, x)
     expect_equal(out$fleet, c("g", "k"))
-    s299c_equal(out$not_taken, c(126, 119) * (1 - cap))
+    s299c_equal(out$not_taken, left_over)
   }
 })
 
@@ -241,7 +245,7 @@ test_that("#351: an infeasible catch leaves positive numbers, under both demands
   for (reads in c("largest_rate", "sum_of_rates")) {
     r <- s299c_engine(s299c_infeasible(reads = reads))
     s299c_equal(r$cap, cap)
-    s299c_equal(r$catch_not_taken, 840 * (1 - cap))
+    s299c_equal(r$catch_not_taken, 840 * (1 - cap * 280 / (280 + 1e-6)))
     s299c_ratio(r$numbers_end[2:3], c(0.8 * left[1], 0.5 * left[2] + 0.6 * left[3]), 1e-8)
     expect_true(all(r$numbers_end > 0 & is.finite(r$numbers_end)))
     # One fleet on all ages: both demands are u; v = u - 0.999, penalty about 4004.
@@ -335,13 +339,16 @@ test_that("R53: the factor and the catch not taken are reported per event and fl
   r <- s299c_engine(x)
   expect_length(r$cap, 2)
   expect_identical(s299c_num(r$cap[1]), 1)
-  s299c_equal(r$catch_not_taken, 2800 * (1 - r$cap) * c(0, 1))
+  # Taken: catch cap V / (V + 1e-6), with V the numbers at the start of each step.
+  V <- colSums(r$numbers[, 1, 1:2])
+  left_over <- c(28, 2800) * (1 - r$cap * V / (V + 1e-6))
+  s299c_equal(r$catch_not_taken, left_over, tolerance = 1e-6)
   out <- s299c_not_taken(r, x)
   expect_equal(nrow(out), 1L)
   expect_equal(out$step, 2L)
   expect_equal(out$fleet, "one")
   s299c_equal(out$catch, 2800)
-  s299c_equal(out$not_taken, 2800 * (1 - r$cap[2]))
+  s299c_equal(out$not_taken, left_over[2])
 })
 
 test_that("R53: named only when more than 1e-6 of a fleet's catch is not taken", {

@@ -408,8 +408,8 @@ s299_loop <- function(x, p = x$parameters, keep_history = TRUE) {
         for (j in seq_len(n_part)) taken[, j] <- u[m] * cap * s_a * N[, j]
         catch_at_age[[row]] <- taken
         rate[row] <- u[m] * cap
-        not_taken[row] <- rm$catch[row] * (1 - cap)
         took[row] <- sum(hsum(taken) * (if (rm$in_weight[row]) w else 1))
+        not_taken[row] <- rm$catch[row] - took[row]
         acc <- rm$accumulator[row]
         if (!is.na(acc)) A[[acc]] <- A[[acc]] + taken
       }
