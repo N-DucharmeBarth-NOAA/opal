@@ -13,13 +13,14 @@
 # penalised           -                           pen-b1, pen (sigma_R 0.6)
 # laplace-fixed       penalised                   laplace-fixed (sigma_R 0.6)
 # laplace-estimated   penalised                   laplace-estimated
+# penalised-at-estimate  laplace-estimated        pen-at-estimate (sigma_R of that fit)
 # laplace-start-0.9   laplace-estimated           the same name: that fit from sigma_R 0.9
 # laplace-no-prior    laplace-estimated           the same name: that fit without a prior on sigma_R
 # nuts-fixed          penalised                   nuts-fixed (sigma_R 0.6)
 # nuts-estimated      laplace-estimated           nuts-estimated
 # metric-stan, metric-diag  penalised             the same names (sigma_R 0.6)
 # consistency-<seed>  laplace-estimated           the same name: 30 simulated data sets
-# quantities-<fit>    that fit                    the same name, for each of pen-b1, pen,
+# quantities-<fit>    that fit                    the same name, for each of pen-b1, pen, pen-at-estimate,
 #                                                 laplace-fixed, laplace-estimated,
 #                                                 nuts-fixed, nuts-estimated
 #
@@ -106,6 +107,16 @@ if (stage == "penalised") {
   say("bias adjusted: %.6f in %.0f s", adjusted$value$fit$opt$objective, adjusted$seconds)
   print(adjusted$value$fit$diagnostics$bias_adjustment[c("n_refits", "max_change", "tolerance_met")])
   save_out(adjusted, "pen")
+}
+# The same at the sigma_R that the Laplace fit estimates
+if (stage == "penalised-at-estimate") {
+  sigma_r <- exp(readRDS(out("laplace-estimated"))$par[["log_sigma_r"]])
+  first <- timed(quiet(opal_fit(make_object("fixed", value = sigma_r), newton_steps = 5L,
+                                start = readRDS(out("pen"))$value$fit$opt$par)))
+  adjusted <- timed(opal_bias_adjust(first$value, max_refits = 10L, newton_steps = 5L))
+  say("sigma_R %.4f, bias adjusted: %.6f in %.0f s", sigma_r,
+      adjusted$value$fit$opt$objective, adjusted$seconds)
+  save_out(adjusted, "pen-at-estimate")
 }
 
 # Laplace fits ---------------------------------------------------------------------
