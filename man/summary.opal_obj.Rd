@@ -20,7 +20,10 @@
 \value{
 \code{summary()} returns a compact list (stage, scientific version,
 number of parameters, objective, \code{checks}, \code{mcmc}, \code{at_bounds},
-\code{at_bounds_labelled}, \code{attempts}, \code{metadata} and \code{phases}). \code{at_bounds} is
+\code{at_bounds_labelled}, \code{hessian_not_pd}, \code{attempts}, \code{metadata} and
+\code{phases}). \code{hessian_not_pd} is \code{TRUE} when the current fit check found the
+Hessian not positive definite; \code{print()} shows that, and the parameters at
+bounds, beside the fit check's result. \code{at_bounds} is
 a character vector with the names of the parameters the current fit check
 found at a bound (empty when none, or when the check is missing or stale).
 For an object made from a configuration (\code{opal_obj(opal_setup(cfg))}),

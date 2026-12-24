@@ -1217,7 +1217,10 @@ opal_report <- function(x) {
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `attempts`, `metadata` and `phases`). `at_bounds` is
+#'   `at_bounds_labelled`, `hessian_not_pd`, `attempts`, `metadata` and
+#'   `phases`). `hessian_not_pd` is `TRUE` when the current fit check found the
+#'   Hessian not positive definite; `print()` shows that, and the parameters at
+#'   bounds, beside the fit check's result. `at_bounds` is
 #'   a character vector with the names of the parameters the current fit check
 #'   found at a bound (empty when none, or when the check is missing or stale).
 #'   For an object made from a configuration (`opal_obj(opal_setup(cfg))`),
@@ -1249,6 +1252,9 @@ summary.opal_obj <- function(object, ...) {
       retained = object$mcmc$iter,
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
     at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
+    # What the current fit check stored (#388); nothing is computed here.
+    hessian_not_pd = !is.null(fit_record) && .opal_validation_current(object, "fit") &&
+      isFALSE(fit_record$metrics$positive_hessian),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
     class = c("summary.opal_obj", "list"))
@@ -1261,11 +1267,12 @@ print.summary.opal_obj <- function(x, ...) {
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   fit <- x$checks$fit
-  if (length(x$at_bounds)) {
-    fit <- paste0(fit, " (at bounds: ",
-                  .opal_at_bounds_names(data.frame(parameter = x$at_bounds_labelled %||%
-                                                     x$at_bounds)), ")")
-  }
+  why <- c(if (isTRUE(x$hessian_not_pd)) "Hessian not positive definite",
+           if (length(x$at_bounds)) {
+             paste0("at bounds: ", .opal_at_bounds_names(data.frame(
+               parameter = x$at_bounds_labelled %||% x$at_bounds)))
+           })
+  if (length(why)) fit <- paste0(fit, " (", paste(why, collapse = "; "), ")")
   cat("Fit check:", fit, " | MCMC check:", x$checks$mcmc, "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {

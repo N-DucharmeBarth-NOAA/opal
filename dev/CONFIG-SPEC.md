@@ -1761,6 +1761,9 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   * A fit with both problems gets both messages. `estimates_no_se` where the
     Hessian passes or cannot be tested and `sdreport()` failed or gave no
     finite value.
+  * `print()`/`summary()` of an `opal_obj` computes no standard error; beside
+    the fit check's result it shows what the current check stored: "Hessian not
+    positive definite" and the parameters at bounds.
 * **Bounds and checks.** `metrics$at_bounds` of the fit check has a `label`
   column beside `parameter` (the engine name; the two are equal without the
   record). For a model with the record its warnings and the progress line of `opal_fit(verbose = 1)` read

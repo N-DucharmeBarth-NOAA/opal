@@ -242,3 +242,19 @@ test_that("random effects: the fixed-effect Hessian decides", {
   expect_true(any(z$value$effect == "random"))
   expect_true(all(is.na(z$value$se)))
 })
+
+test_that("summary() says why where the stored fit check knows", {
+  unchecked <- no_se_indefinite()
+  expect_false(summary(unchecked)$hessian_not_pd)
+  expect_output(print(unchecked), "Fit check: not run  |", fixed = TRUE)
+  checked <- no_se_indefinite(check = TRUE)
+  expect_true(summary(checked)$hessian_not_pd)
+  expect_identical(summary(checked)$checks$fit, "failed")
+  expect_output(print(checked), "Fit check: failed (Hessian not positive definite)",
+                fixed = TRUE)
+  both <- suppressWarnings(opal_check(no_se_park(unchecked, 1L)$fit))
+  expect_output(print(both),
+                "Fit check: failed \\(Hessian not positive definite; at bounds: log_B0\\)")
+  good <- suppressWarnings(opal_check(no_se_good()))
+  expect_output(print(good), "Fit check: passed  |", fixed = TRUE)
+})
