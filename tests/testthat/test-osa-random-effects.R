@@ -112,7 +112,7 @@ toy_osa <- function(x, family, theta, sd, eta) {
       y <- observed[(i - 1L) * k + seq_len(k)]
       value <- value - switch(family,
         opal:::.opal_dmultinom(y, prob = p, log = TRUE, size = sum(x[i, ])),
-        stop("not used"),
+        opal:::.opal_ddirichlet(y, alpha = theta * p, log = TRUE),
         opal:::.opal_ddirmult(y, size = sum(x[i, ]), alpha = theta * p, log = TRUE))
     }
     value + 0 * parameters$fixed
@@ -166,16 +166,16 @@ toy_exact <- function(x, family, theta, sd, eta) {
 }
 
 test_that("with random effects of almost no variance the residuals have the exact distribution", {
-  for (family in c(1L, 3L)) {
+  for (family in 1:3) {
     set.seed(10 + family)
     r <- osa_table(osa_random_object(family))
     expect_lt(outside_exact(r), 1e-4, label = paste("family", family))
-    expect_identical(any(r$reason == "exhausted counts"), TRUE)
+    expect_identical(any(r$reason == "exhausted counts"), family != 2L)
   }
 })
 
 test_that("samples left out do not disturb the other samples", {
-  for (family in c(1L, 3L)) {
+  for (family in 1:3) {
     set.seed(20 + family)
     r <- osa_table(osa_random_object(family, change = function(d) {
       d$lambdas <- list(lf = c(0, 1))
@@ -218,13 +218,17 @@ test_that("large samples and outliers keep exact residuals", {
   range <- pbinom(c(6, 5), 50, 0.005, lower.tail = FALSE)
   expect_true(z > qnorm(range[2], lower.tail = FALSE) - 1e-3 &&
                 z < qnorm(range[1], lower.tail = FALSE) + 1e-3)
+  z <- x(2L, c(0.2, 0.3, 0.5))[1]
+  expect_gt(z, 4.5)
+  expect_equal(z, qnorm(pbeta(0.2, 0.25, 49.75, lower.tail = FALSE), lower.tail = FALSE),
+               tolerance = 1e-3)
 })
 
 test_that("with a real random effect the residuals agree with integration", {
   eta <- log(c(0.1, 0.3, 0.35, 0.2, 0.05))
   counts <- rbind(c(1, 5, 16, 14, 4), c(0, 12, 20, 0, 0), c(9, 31, 60, 41, 9))
   shares <- (counts + 1) / rowSums(counts + 1)
-  for (family in c(1L, 3L)) {
+  for (family in 1:3) {
     x <- if (family == 2L) shares else counts
     exact <- toy_exact(x, family, theta = 40, sd = 0.8, eta = eta)
     u <- pnorm(toy_osa(x, family, theta = 40, sd = 0.8, eta = eta))
@@ -240,7 +244,7 @@ test_that("with a real random effect the residuals agree with integration", {
 test_that("residuals of simulated data have mean 0 and SD 1", {
   eta <- log(c(0.05, 0.3, 0.4, 0.2, 0.05))
   k <- length(eta)
-  for (family in c(1L, 3L)) {
+  for (family in 1:3) {
     set.seed(50 + family)
     # Each set has a random effect of its own, and three samples.
     z <- unlist(lapply(1:40, function(set) {
@@ -288,4 +292,11 @@ test_that("fits, reports and simulations keep the ordinary densities", {
   p <- c(0.2, 0.3, 0.5)
   counts <- c(2.25, 3.5, 4.25)
   expect_identical(opal:::.opal_dmultinom(counts, p, size = 10), opal:::.opal_dmultinom(counts, p))
+  shares <- c(0.1, 0.3, 0.6)
+  expect_identical(opal:::.opal_ddirichlet(shares, 9 * p, log = TRUE),
+                   RTMBdist::ddirichlet(shares, 9 * p, log = TRUE))
+  # Computing residuals leaves no trace for other users of the density.
+  set.seed(61)
+  invisible(osa_table(osa_random_object(2L)))
+  expect_false(opal:::.opal_osa_scale$logit)
 })

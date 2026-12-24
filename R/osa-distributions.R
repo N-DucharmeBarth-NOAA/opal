@@ -2,8 +2,8 @@
 # are RTMBdist's and RTMB's. While opal_osa() computes the residuals of a fit
 # with random effects (RTMB passes an "osa" object), a composition is the
 # product of the distributions of each bin given the bins before it: binomial
-# (multinomial) or beta-binomial (Dirichlet-multinomial), as in
-# .opal_composition_pit(). The last bin is what is left and has no term.
+# (multinomial), beta-binomial (Dirichlet-multinomial) or beta (Dirichlet), as
+# in .opal_composition_pit(). The last bin is what is left and has no term.
 # These densities have the indicators of method = "oneStepGeneric" only.
 
 # Counts. `size` is the number of fish in the sample, as data: oneStepPredict()
@@ -61,4 +61,36 @@
   r <- lgamma(sum(x) + 1) - sum(lgamma(x + 1)) +
     sum(x[x != 0] * log(prob[x != 0]))
   if (log) r else exp(r)
+}
+
+# Proportions. A bin's share of what is left lies between 0 and 1, and its beta
+# density can be infinite at both ends. opal_osa() therefore gives
+# oneStepPredict() the logits of these shares (.opal_logit_shares()), whose
+# density is smooth on the whole real line; a residual is the same on any
+# increasing scale. `logit` says that the observations are on that scale.
+.opal_osa_scale <- new.env(parent = emptyenv())
+.opal_osa_scale$logit <- FALSE
+
+.opal_ddirichlet <- function(x, alpha, log = FALSE) {
+  if (!inherits(x, "osa") || !.opal_osa_scale$logit) {
+    return(RTMBdist::ddirichlet(x = x, alpha = alpha, log = log))
+  }
+  order <- order(attr(x@keep, "ord"))
+  x <- x[order]
+  alpha <- alpha[order]
+  n <- length(x)
+  ans <- 0
+  if (n > 1L) for (i in seq_len(n - 1L)) {
+    a <- alpha[i]
+    b <- sum(alpha[seq.int(i + 1L, n)])
+    ans <- ans + x@keep[i, 1L] *
+      (-a * RTMB::logspace_add(0, -x@x[i]) - b * RTMB::logspace_add(0, x@x[i]) -
+         lgamma(a) - lgamma(b) + lgamma(a + b))
+  }
+  ans
+}
+
+# Logit of each bin's share of the proportions left; 0 for the last bin.
+.opal_logit_shares <- function(p) {
+  c(log(p[-length(p)]) - log(rev(cumsum(rev(p)))[-1L]), 0)
 }

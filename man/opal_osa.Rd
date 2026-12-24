@@ -77,7 +77,7 @@ evaluates the model for each of these numbers, unless its probability is
 negligible, so the time grows with the sample sizes and can be hours for a
 large model. RTMB gives no finite value for a residual above about 8 (reason
 \code{"non-finite residual"}), and one below about -9 can be more extreme than
-shown. Before opal 0.2.4 the count residuals of random-effect models
+shown. Before opal 0.2.4 the composition residuals of random-effect models
 were wrong (#393); run \code{opal_osa()} again for results stored before.
 
 Rows assigned a zero likelihood lambda are excluded with reason

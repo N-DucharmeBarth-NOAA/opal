@@ -233,7 +233,7 @@
 #'   negligible, so the time grows with the sample sizes and can be hours for a
 #'   large model. RTMB gives no finite value for a residual above about 8 (reason
 #'   `"non-finite residual"`), and one below about -9 can be more extreme than
-#'   shown. Before opal 0.2.4 the count residuals of random-effect models
+#'   shown. Before opal 0.2.4 the composition residuals of random-effect models
 #'   were wrong (#393); run `opal_osa()` again for results stored before.
 #'
 #'   Rows assigned a zero likelihood lambda are excluded with reason
@@ -304,12 +304,21 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 # exp(ytol). exp(-50) is below the rounding error of the sum, even for 1e5
 # counts. RTMB's `discreteSupport` would give the same, but is one range for all
 # samples: every bin would then cost as much as one of the largest sample.
+#
+# Proportions: RTMB integrates the density of the logit shares numerically
+# (splineApprox = FALSE). Its spline misses the sharp bend that the density has
+# when a bin's concentration is far below 1.
 .opal_osa_composition <- function(obj, observation, rows, subset) {
   family <- rows[[1L]]$family
   args <- list(obj = obj, observation.name = observation, method = "oneStepGeneric",
     discrete = family != 2L, subset = subset, seed = NULL, trace = FALSE)
   if (family == 2L) {
-    args <- c(args, list(range = c(0, 1)))
+    for (row in rows) if (row$include) {
+      obj$env$obs[[observation]][row$observation_index] <- .opal_logit_shares(row$observed)
+    }
+    .opal_osa_scale$logit <- TRUE
+    on.exit(.opal_osa_scale$logit <- FALSE)
+    args <- c(args, list(range = c(-Inf, Inf), splineApprox = FALSE))
   } else {
     counts <- obj$env$obs[[observation]]
     if (family == 1L) counts <- floor(counts + 0.5)

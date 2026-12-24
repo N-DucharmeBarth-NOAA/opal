@@ -82,7 +82,8 @@ opal_globals <- function() {
     evaluate_priors = evaluate_priors,
     .opal_validate_priors = .opal_validate_priors,
     .opal_ddirmult = .opal_ddirmult,
-    .opal_dmultinom = .opal_dmultinom)
+    .opal_dmultinom = .opal_dmultinom,
+    .opal_ddirichlet = .opal_ddirichlet)
 }
 
 #' The opal model
