@@ -17,13 +17,14 @@
 # laplace-start-0.9   laplace-estimated           the same name: that fit from sigma_R 0.9
 # laplace-no-prior    laplace-estimated           the same name: that fit without a prior on sigma_R
 # nuts-fixed          penalised                   nuts-fixed (sigma_R 0.6)
-# nuts-fixed-0.99     penalised                   the same name: smaller steps, other starts
+# nuts-fixed-long     penalised                   the same name: smaller steps, more draws
 # nuts-estimated      laplace-estimated           nuts-estimated
 # metric-stan, metric-diag  penalised             the same names (sigma_R 0.6)
 # consistency-<seed>  laplace-estimated           the same name: 30 simulated data sets
+# sdreport-<fit>      that Laplace fit            the same name: standard errors, bias correction
 # quantities-<fit>    that fit                    the same name, for each of pen-b1, pen, pen-at-estimate,
 #                                                 laplace-fixed, laplace-estimated,
-#                                                 nuts-fixed, nuts-fixed-0.99, nuts-estimated
+#                                                 nuts-fixed, nuts-fixed-long, nuts-estimated
 #
 # Times and the machine are in the article.
 
@@ -233,6 +234,33 @@ if (stage == "laplace-no-prior") {
               hessian_from = "laplace-estimated")
 }
 
+# Derived quantities of a Laplace fit ------------------------------------------------
+# TMB's sdreport(): delta-method standard errors, and the bias correction of
+# Thorson and Kristensen (2016). Without it a quantity is evaluated at the mode of
+# the deviations, which is not its mean when it is not linear in them.
+if (startsWith(stage, "sdreport-")) {
+  name <- sub("sdreport-", "", stage)
+  fit <- readRDS(out(name))
+  sigma_r <- if (name == "laplace-fixed") "fixed" else "estimated"
+  prior <- name != "laplace-no-prior"
+  H <- fit$hessian
+  if (is.null(H)) {
+    H <- readRDS(out("laplace-estimated"))$hessian
+    at <- names(fit$par) == "log_sigma_r"
+    if (!prior) H[at, at] <- H[at, at] - 1 / sigma_r_prior$sd^2
+  }
+  x <- make_object(sigma_r, random = TRUE, prior = prior)
+  start <- quiet(opal_rtmb(make_object(sigma_r, prior = prior)))$env$parList(par = fit$last_par)
+  obj <- quiet(opal_rtmb(quiet(opal_update(x, parameters = start))))
+  stopifnot(max(abs(obj$par - fit$par)) < 1e-10)
+  invisible(obj$fn(fit$par))
+  report <- timed(RTMB::sdreport(obj, par.fixed = fit$par, hessian.fixed = H,
+                                 bias.correct = TRUE, bias.correct.control = list(sd = FALSE)))
+  s <- summary(report$value, "report")
+  say("%s: %d quantities in %.0f s", stage, nrow(s), report$seconds)
+  save_out(list(name = name, report = s, seconds = report$seconds), stage)
+}
+
 # NUTS -----------------------------------------------------------------------------
 # The covariance of all parameters (fixed effects and deviations) that a Laplace
 # fit implies: the uncertainty of the deviations given the fixed effects, plus
@@ -299,10 +327,11 @@ run_nuts <- function(name, sigma_r, metric = "dense", chains = 4L, warmup = 500L
   say("%s: %.0f s", name, run$seconds)
 }
 if (stage == "nuts-fixed") run_nuts("nuts-fixed", "fixed")
-# nuts-fixed has 98 divergent transitions in 4000 (2.5%), so the run is repeated
-# with smaller steps and other starts, and sigma_R is estimated with smaller steps.
-if (stage == "nuts-fixed-0.99") {
-  run_nuts("nuts-fixed-0.99", "fixed", adapt_delta = 0.99, seed = 20261226L)
+# nuts-fixed has 98 divergent transitions in 4000 (2.5%) and too few effective draws
+# of U_MSY (389), so it is repeated with smaller steps, more draws and other starts;
+# sigma_R is estimated with smaller steps from the outset.
+if (stage == "nuts-fixed-long") {
+  run_nuts("nuts-fixed-long", "fixed", adapt_delta = 0.98, draws = 1500L, seed = 20261226L)
 }
 if (stage == "nuts-estimated") {
   run_nuts("nuts-estimated", "estimated", adapt_delta = 0.95, seed = 20261225L)
