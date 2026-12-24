@@ -35,11 +35,7 @@ in C++.
 opal builds on the `sbt` package developed by
 [Quantifish](https://www.quantifish.co.nz/) for the CCSBT southern
 bluefin tuna assessment, and draws on design elements from SS3,
-MULTIFAN-CL, WHAM, SPoRC, and CASAL2. The first version of opal was ported by
-Darcy Webber from his package sbt (quantifish/sbt). The growth and
-double-normal selectivity code, the recruitment bias-adjustment ramp and the
-Dirichlet-multinomial form follow SS3; the composition sample-size cap follows
-MULTIFAN-CL; the help pages give the references. opal is being developed in support
+MULTIFAN-CL, WHAM, SPoRC, and CASAL2. It is being developed in support
 of **WCPFC Project 123: Scoping the next generation of tuna stock
 assessment software**.
 
