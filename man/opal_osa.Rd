@@ -85,7 +85,9 @@ the side.
 For the Dirichlet of random-effect models, the density of the logit of each
 bin's share of what is left is integrated numerically, without a shortcut.
 This is slow whatever the sample size. A residual beyond about 7 on either
-side can be blank, as an extreme outlier. The residual of a bin in which the
+side can be blank, as an extreme outlier. With a concentration of thousands
+and strong random effects, the integration can also fail for an ordinary
+residual, which is then blank too. The residual of a bin in which the
 model expects almost nothing usually cannot be calculated either, and is blank
 with the reason \code{"expected share almost zero: ..."}. This happens where the
 bin's concentration (its expected share times the sample's concentration), or
@@ -94,6 +96,16 @@ from the fish. It does not mean that the observation is unusual.
 
 Index residuals of random-effect models are blank, as extreme outliers, beyond
 about 24 on either side. One above 2 takes several times as long as the others.
+
+A residual blank as an extreme outlier is not a missing result: the
+observation lies so far from its prediction that the value cannot be
+calculated. It is the strongest kind of misfit, and is not in the SDNR.
+
+RTMB integrates the random effects with the Laplace approximation. In tests
+against exact integration its error was below 0.01 in composition residuals
+where the random effects moved the logits of neighbouring bins by a standard
+deviation of up to 1, and up to 0.03 with 2; in index residuals below 0.03,
+and once 0.1 with random effects of standard deviation 2.
 
 The time grows with the number of residuals and random effects. On one
 computer, the 96 composition residuals of a model with 12 random deviations
