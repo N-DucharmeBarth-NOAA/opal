@@ -31,11 +31,14 @@ that the years are the fit's. Nor can it recognise a \code{cfg} with the same
 number of fleets or indices in another order (or with other names), so
 check those too.}
 
-\item{sdreport}{The \code{RTMB::sdreport()} of the fit, or \code{NULL} to compute it at
-the fit's estimates
-(\code{RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)}).
-One made at other parameter values (or, with random effects, at other
-modes of them) is an error (\code{opal_estimates_argument}).
+\item{sdreport}{The \code{RTMB::sdreport()} of the fit; \code{NULL} (the default) to
+compute it at the fit's estimates, with \code{\link[=opal_check]{opal_check()}}'s Hessian (given as
+\code{hessian.fixed}; exact for fixed effects); or \code{FALSE} for no standard
+errors. One of other parameters, or made at other values of them or of
+those not estimated (or, with random effects, at other modes), is an error
+(\code{opal_estimates_argument}). One made with \code{ignore.parm.uncertainty = TRUE}
+gives no standard error for the fixed effects, and says nothing about the
+Hessian: a current check or opal's own computation decides that.
 Standard errors are \code{NA} when it cannot be computed; see \strong{When there are
 no standard errors} for when they are withheld.}
 }
@@ -121,7 +124,8 @@ asked for (computed, or from the \code{sdreport} you give), \strong{every} \code
 even where \code{RTMB::sdreport()} gives finite values for some parameters. A
 current \code{\link[=opal_check]{opal_check()}} of the fit decides. Without one, the \code{sdreport}
 computed here is tested as \code{\link[=opal_check]{opal_check()}} tests (the same Hessian, exact
-for fixed effects; parameters strictly held at a bound are left out). On
+for fixed effects; parameters held at a bound with a gradient above
+\code{\link[=opal_check]{opal_check()}}'s tolerance are left out). On
 an unchecked fit opal relies on the test of an \code{sdreport} you give
 (\code{pdHess}); run \code{\link[=opal_check]{opal_check()}} to be sure;
 \item a parameter is held at a bound (\code{opal_estimates_at_bound}), by the rule of
@@ -129,12 +133,15 @@ an unchecked fit opal relies on the test of an \code{sdreport} you give
 at an interior optimum. The message names the parameters and their bounds.
 Fix each at its bound and refit: \code{\link[=parameter_values]{parameter_values()}} with
 \verb{init = <the bound>} (in table units, as the message prints it) and
-\code{estimate = FALSE}; for a model without a configuration use
-\code{\link[=opal_update]{opal_update()}} with the fitted parameters, a map with \code{NA} there and
-\code{bounds} without it (unnamed, as the message prints them). The standard
-errors of the others are then valid, given the fixed value.
+\code{estimate = FALSE}, for every row that shares the estimate; for a model
+without a configuration (the message then gives engine values)
+\code{\link[=opal_update]{opal_update()}} with the fitted parameters, a map made with \code{\link[=factor]{factor()}}
+with \code{NA} there and \code{bounds} without it (unnamed, as the message prints
+them). The standard errors of the others are then valid, given the fixed
+value.
 Where \code{at_bound} cannot be known (\code{NA}), only the Hessian decides;
-\item \code{RTMB::sdreport()} fails or gives no finite value
+\item \code{RTMB::sdreport()} or the Hessian fails, no finite value comes out, or
+the fit's current \code{\link[=opal_check]{opal_check()}} ended in an error
 (\code{opal_estimates_no_se}).
 }
 

@@ -1212,15 +1212,41 @@ opal_report <- function(x) {
   object$report(object$env$last.par.best)
 }
 
+# Why the current fit check did not pass, from what it stored (#388); nothing is
+# computed here.
+.opal_check_failed_on <- function(object) {
+  record <- object$validation$fit
+  if (is.null(record) || !.opal_validation_current(object, "fit") || isTRUE(record$passes)) {
+    return(character())
+  }
+  m <- record$metrics
+  tolerance <- record$settings$gradient_tolerance
+  large <- !is.null(m$max_gradient_kkt) &&
+    !(is.finite(m$max_gradient) && is.finite(m$max_gradient_kkt) &&
+        m$max_gradient_kkt <= tolerance)
+  as.character(c(
+    if (!is.null(record$error)) "the check ended in an error",
+    if (!is.null(m$convergence) && !identical(as.integer(m$convergence), 0L)) {
+      "the optimiser did not report convergence"
+    },
+    if (large) paste("gradient above", format(tolerance)),
+    if (isFALSE(m$positive_hessian)) "Hessian not positive definite",
+    if (isFALSE(m$inside_bounds)) "parameters outside their bounds",
+    if (isFALSE(m$valid_population)) "population not valid",
+    if (isFALSE(m$biology$passes)) "biology or catch checks"))
+}
+
 #' Summarise a staged Opal assessment
 #' @param x,object An `opal_obj` or its summary.
 #' @param ... Unused arguments.
 #' @return `summary()` returns a compact list (stage, scientific version,
 #'   number of parameters, objective, `checks`, `mcmc`, `at_bounds`,
-#'   `at_bounds_labelled`, `hessian_not_pd`, `attempts`, `metadata` and
-#'   `phases`). `hessian_not_pd` is `TRUE` when the current fit check found the
-#'   Hessian not positive definite; `print()` shows that, and the parameters at
-#'   bounds, beside the fit check's result. `at_bounds` is
+#'   `at_bounds_labelled`, `failed_on`, `attempts`, `metadata` and `phases`).
+#'   `failed_on` names every reason a failed, current fit check has stored (an
+#'   error, the optimiser, the gradient, the Hessian, bounds, the population,
+#'   biology and catch; empty otherwise), which `print()` shows on a line of its
+#'   own; it shows the parameters at bounds beside the check's result.
+#'   `at_bounds` is
 #'   a character vector with the names of the parameters the current fit check
 #'   found at a bound (empty when none, or when the check is missing or stale).
 #'   For an object made from a configuration (`opal_obj(opal_setup(cfg))`),
@@ -1253,8 +1279,7 @@ summary.opal_obj <- function(object, ...) {
       predates_fit = !identical(object$mcmc$fit_id, object$identity$fit)),
     at_bounds = at_bounds, at_bounds_labelled = .opal_sel_label_bounds(object, at_bounds),
     # What the current fit check stored (#388); nothing is computed here.
-    hessian_not_pd = !is.null(fit_record) && .opal_validation_current(object, "fit") &&
-      isFALSE(fit_record$metrics$positive_hessian),
+    failed_on = .opal_check_failed_on(object),
     attempts = length(object$mcmc_history), metadata = object$provenance$metadata,
     phases = .opal_phases_summary(object)),
     class = c("summary.opal_obj", "list"))
@@ -1267,13 +1292,12 @@ print.summary.opal_obj <- function(x, ...) {
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   fit <- x$checks$fit
-  why <- c(if (isTRUE(x$hessian_not_pd)) "Hessian not positive definite",
-           if (length(x$at_bounds)) {
-             paste0("at bounds: ", .opal_at_bounds_names(data.frame(
-               parameter = x$at_bounds_labelled %||% x$at_bounds)))
-           })
-  if (length(why)) fit <- paste0(fit, " (", paste(why, collapse = "; "), ")")
+  if (length(x$at_bounds)) {
+    fit <- paste0(fit, " (at bounds: ", .opal_at_bounds_names(data.frame(
+      parameter = x$at_bounds_labelled %||% x$at_bounds)), ")")
+  }
   cat("Fit check:", fit, " | MCMC check:", x$checks$mcmc, "\n")
+  if (length(x$failed_on)) cat("Failed on:", paste(x$failed_on, collapse = "; "), "\n")
   .opal_phases_print(x$phases)
   if (!is.null(x$mcmc)) {
     cat("MCMC:", x$mcmc$chains, "chains;", x$mcmc$retained, "retained iterations\n")

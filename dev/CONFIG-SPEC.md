@@ -1747,8 +1747,8 @@ changing the fit object's identity or its engine side (#337, #342, #348).
 * **No standard error that is not valid** (user's decision, 2026-12-24, #388).
   When standard errors are asked for (computed, or a given `sdreport`), every
   `se` and `se_method` is `NA`, random effects included, if the Hessian is not
-  positive definite or a parameter is held at a bound; estimates and the other
-  columns, `at_bound` included, stay.
+  positive definite, a parameter is held at a bound, or they cannot be had;
+  estimates and the other columns, `at_bound` included, stay.
   * The Hessian test is `opal_check()`'s: the current fit check's answer, else
     the test on the parameters not strictly held at a bound, applied to the
     Hessian `opal_check()` uses (`estimates_hessian`). The `sdreport` computed
@@ -1756,18 +1756,28 @@ changing the fit object's identity or its engine side (#337, #342, #348).
     its standard errors come from the same matrix. A given `sdreport` is judged
     by the current fit check, else by its own `pdHess`: on an unchecked fit
     opal relies on the sdreport's own test; run `opal_check()` to be sure.
+  * A given `sdreport` must be of the fit: the same names of fixed and random
+    parameters, the same values of them and of those not estimated, else
+    `estimates_argument`. One made with `ignore.parm.uncertainty = TRUE` gives
+    no standard error for fixed effects and says nothing about the Hessian, so
+    the current check, else opal's own test, decides.
   * Held at a bound is the rule behind `at_bound`, also where the Hessian is
     positive definite: the fit is not at an interior optimum
-    (`estimates_at_bound`, which names the parameters and their bounds in table
-    units and says to fix them and refit; the others' standard errors are then
-    valid, given the fixed values). Where `at_bound` cannot be known, only the
-    Hessian decides. Nothing is recalculated with a parameter fixed.
+    (`estimates_at_bound`). The message names the parameters, the side
+    `opal_check()` names, and the rows sharing an estimate, and gives the
+    advice that fits the model: with a configuration (the fit's record or
+    `cfg`) the bounds in table units and `parameter_values()`; without one the
+    engine values and `opal_update()` with a map and `bounds`. The others'
+    standard errors are then valid, given the fixed values. Where `at_bound`
+    cannot be known, only the Hessian decides. Nothing is recalculated with a
+    parameter fixed.
   * A fit with both problems gets both messages. `estimates_no_se` where the
-    Hessian passes or cannot be tested and `sdreport()` failed or gave no
-    finite value.
-  * `print()`/`summary()` of an `opal_obj` computes no standard error; beside
-    the fit check's result it shows what the current check stored: "Hessian not
-    positive definite" and the parameters at bounds.
+    Hessian does not fail and `sdreport()` or the Hessian cannot be computed,
+    no finite value comes out, or the current check ended in an error (it has
+    not passed).
+  * `print()`/`summary()` of an `opal_obj` computes no standard error: it shows
+    the parameters at bounds beside the fit check's result and, on a line of
+    its own, every reason a failed current check stored.
 * **Bounds and checks.** `metrics$at_bounds` of the fit check has a `label`
   column beside `parameter` (the engine name; the two are equal without the
   record). For a model with the record its warnings and the progress line of `opal_fit(verbose = 1)` read
@@ -2788,9 +2798,9 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, or one made at other parameter values or random-effect modes, a `fit` without a fit, or one whose estimates do not match its parameter list and map | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `fit` has no fit; run opal_fit() first." / "... the fit's estimated parameters do not match its parameter list and map (was it changed after the fit?); refit it with opal_fit()." |
 | `init_from_no_rows` | M | `init_from()` met values of the fit that `parameters` has no row for and that the model would not take without one (section 6.1; #379); once per call. A call is printed only where it changes nothing else (`initial_state()` only where the existing `initial_f` rows have its bounds, phase, share and no prior); dispersion values from a bare list get no call, nor does a `weights()` call that would leave a component with two distributions; only fleets whose compositions the configuration (and a fitted object) uses are named. Bias adjustment rows are asked for as one row for every recruitment deviation or age class | "init_from(): `cfg` has no rows for some of the fit's parameters, so these values are not carried over: {quantity} ({name}){of which}; ... To keep them, run {calls of initial_state() / weights()} and then init_from() again. / ... add rows to cfg$parameters for '{parameter}' ({version, target, index}), then call init_from() again. See ?init_from." |
 | `init_from_bias_kept` | M | `init_from()` met deviations that are 0 in a fitted object and held at 0 in `parameters` (fixed, or without a row) with another bias adjustment than the fit's (section 6.1; #379); once per call. Nothing is changed | "init_from(): the fit used another bias adjustment than `cfg` on deviations that are 0 in the fit and held at 0 in `cfg` ({n} {recruitment\|initial-age} deviation(s), '{parameter}' at index {indices}: {value} in the fit, {value} in `cfg`). `cfg` keeps its own, so its starting objective can differ from the fit's although no parameter does. To use the fit's, give those adjustment rows the fit's values." followed, where `cfg` has no adjustment rows, by " Where `cfg` has no such rows, add them first with {call} and call init_from() again." |
-| `estimates_hessian` | M | `opal_estimates()` was asked for standard errors (computed or a given `sdreport`) and the Hessian is not positive definite (section 5.12a); all standard errors are `NA` | "opal_estimates(): the Hessian at the fitted point is not positive definite. All {n} standard errors are NA. Check the fit with opal_check()." |
-| `estimates_at_bound` | M | `opal_estimates()` was asked for standard errors and a parameter is held at a bound (section 5.12a); all standard errors are `NA` | "opal_estimates(): {a parameter is / parameters are} held at a bound: {label (engine name)} at its {lower/upper} bound ({init = value and unit / engine value x}){, ...; first five, and k more}. The fit is not at an interior optimum. All {n} standard errors are NA. Fix {it / each} at its bound and refit: with a configuration, parameter_values(..., init = <the bound>, estimate = FALSE); without one, opal_update() with parameters = fit$fit$parameters, a map with NA there (`name[k]` is the k-th free element, or map level, of `name`) and bounds = lapply(fit$bounds, function(b) unname(b)[-{positions in opt$par}]){; the standard errors of the others are then valid, given the fixed value(s). / ; then check the refit with opal_check(). (where the Hessian is not positive definite either)} The `at_bound` column marks {it / them}." |
-| `estimates_no_se` | M | `opal_estimates()` was asked for standard errors and `sdreport()` failed or gave no finite value (not repeated where `estimates_hessian` says why) | "opal_estimates(): {RTMB::sdreport() failed ({error}) / RTMB::sdreport() gave no finite standard error}. All {n} standard errors are NA. Check the fit with opal_check()." |
+| `estimates_hessian` | M | `opal_estimates()` was asked for standard errors and the Hessian is not positive definite (section 5.12a); all standard errors are `NA` | "opal_estimates(): the Hessian at the fitted point is not positive definite. {All {n} standard errors are NA. / The standard error is NA.} Check the fit with opal_check()." |
+| `estimates_at_bound` | M | `opal_estimates()` was asked for standard errors and a parameter is held at a bound (section 5.12a); all standard errors are `NA` | "opal_estimates(): {a parameter is / parameters are} held at a bound: {label (engine name)} at its {lower / upper} bound ({init = {value}, in {unit} / engine value {value}}{; shared with {labels}, to be fixed with it}){, ... and {k} more}. The fit is not at an interior optimum. {All {n} standard errors are NA.} {Fix it at its bound and refit: {parameter_values(..., init = <the bound>, estimate = FALSE) / opal_update() with ..., a map and bounds}; the standard errors of the others are then valid, given the fixed value. / No other parameter is estimated, so there is no other standard error to get.} The `at_bound` column marks it." (with a Hessian that is not positive definite too: "; then check the refit with opal_check().") |
+| `estimates_no_se` | M | `opal_estimates()` was asked for standard errors, the Hessian does not fail, and they cannot be had (section 5.12a) | "opal_estimates(): {RTMB::sdreport() failed ({error}) / RTMB::sdreport() gave no finite standard error / the sdreport you gave leaves out the uncertainty of the fixed effects (ignore.parm.uncertainty = TRUE) / opal_check() of this fit ended in an error ({error})}. {All {n} standard errors are NA.} Check the fit with opal_check()." |
 | `setup_legacy_random_bounds` | M | bounds other than 0.2.0's on rows of a random-effect parameter (#242; the engine bounds fixed effects only) | "Bounds of '{parameter}' are not used: it is a random effect, and the engine bounds fixed effects only." |
 | `fn_integer_code_deprecated` | W | integer code passed to an exported function (#245) | "{fn}(): integer {arg} codes are deprecated; use \"{name}\"." |
 | `fn_option` | E | unknown option value passed to an exported function (#245) | "{fn}(): `{arg}` must be {names}; got {value}." |
