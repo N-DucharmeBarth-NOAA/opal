@@ -764,6 +764,15 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   as.vector(vectors %*% (crossprod(vectors, b) / pd$eigen$values))
 }
 
+# The Hessian of a fit's objective at `par`. RTMB exposes he() for Laplace
+# models, but calling it is unsupported: differentiate the marginal gradient
+# instead of the joint objective.
+.opal_fit_hessian <- function(obj, par) {
+  if (!length(obj$env$random) && is.function(obj$he)) {
+    obj$he(par)
+  } else stats::optimHess(par, obj$fn, obj$gr)
+}
+
 # Bounded Newton steps from an optimiser's stopping point (issue #178).
 #
 # nlminb stops on relative objective change, which on a flat surface can leave
@@ -976,11 +985,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       object <- opal_rtmb(x, fresh = TRUE)
       par <- x$fit$opt$par
       gradient <- object$gr(par)
-      # RTMB exposes he() for Laplace models, but calling it is unsupported.
-      # Differentiate the marginal gradient instead of the joint objective.
-      hessian <- if (!length(object$env$random) && is.function(object$he)) {
-        object$he(par)
-      } else stats::optimHess(par, object$fn, object$gr)
+      hessian <- .opal_fit_hessian(object, par)
       # Parameters held at a bound (#288): a constrained optimum. The gradient
       # and the positive-definite Hessian are judged on the free parameters
       # (second-order KKT conditions), as SS3 accepts convergence at bounds.

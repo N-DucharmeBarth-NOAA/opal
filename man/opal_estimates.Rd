@@ -36,7 +36,17 @@ the fit's estimates
 (\code{RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)}).
 One made at other parameter values (or, with random effects, at other
 modes of them) is an error (\code{opal_estimates_argument}).
-Standard errors are \code{NA} when it cannot be computed.}
+Standard errors are \code{NA} when it cannot be computed. When standard errors
+are asked for (computed or given) and cannot be trusted, a message says why,
+how many are \code{NA} and to run \code{\link[=opal_check]{opal_check()}}: the Hessian is not positive
+definite (class \code{opal_estimates_hessian}; the standard errors that are not
+\code{NA} are not valid either, and are returned as they are), or
+\code{RTMB::sdreport()} failed or gave no finite value
+(\code{opal_estimates_no_se}). The Hessian test is that of \code{\link[=opal_check]{opal_check()}}
+(parameters strictly held at a bound are left out): its stored result when
+the fit has a current check, else the \code{sdreport}'s \code{pdHess} and, only when
+that is \code{FALSE}, the Hessian is computed to apply the test. A fit with only
+some \code{NA} standard errors and a positive-definite Hessian is not reported.}
 }
 \value{
 A data frame with

@@ -67,7 +67,17 @@
 #'   (`RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)`).
 #'   One made at other parameter values (or, with random effects, at other
 #'   modes of them) is an error (`opal_estimates_argument`).
-#'   Standard errors are `NA` when it cannot be computed.
+#'   Standard errors are `NA` when it cannot be computed. When standard errors
+#'   are asked for (computed or given) and cannot be trusted, a message says why,
+#'   how many are `NA` and to run [opal_check()]: the Hessian is not positive
+#'   definite (class `opal_estimates_hessian`; the standard errors that are not
+#'   `NA` are not valid either, and are returned as they are), or
+#'   `RTMB::sdreport()` failed or gave no finite value
+#'   (`opal_estimates_no_se`). The Hessian test is that of [opal_check()]
+#'   (parameters strictly held at a bound are left out): its stored result when
+#'   the fit has a current check, else the `sdreport`'s `pdHess` and, only when
+#'   that is `FALSE`, the Hessian is computed to apply the test. A fit with only
+#'   some `NA` standard errors and a positive-definite Hessian is not reported.
 #' @return A data frame with
 #' * `label`: a name made from the table's keys: `<version>:<slot>` for
 #'   selectivity (age selectivity has the slots `a50`, `a95_minus_a50`, ...),
@@ -132,10 +142,15 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
   }
   se <- stats::setNames(rep(NA_real_, length(par)), names(par))
   random_se <- NULL
-  if (!isFALSE(sdreport) && (length(par) || length(fit$random))) {
+  asked <- !isFALSE(sdreport) && (length(par) > 0L || length(fit$random) > 0L)
+  failure <- NULL
+  if (asked) {
     if (is.null(sdreport)) {
       sdreport <- tryCatch(suppressWarnings(.opal_estimates_sdreport(fit)),
-                           error = function(e) NULL)
+                           error = function(e) {
+                             failure <<- conditionMessage(e)
+                             NULL
+                           })
     }
     # A supplied sdreport of another point would give its standard errors to
     # these estimates.
@@ -144,15 +159,77 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
         "opal_estimates(): `sdreport` was not made at this fit's estimates; leave it NULL, or ",
         "give RTMB::sdreport(opal_rtmb(fit), par.fixed = fit$fit$opt$par)."))
     }
-    est <- tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
+    est <- if (!is.null(sdreport)) {
+      tryCatch(suppressWarnings(summary(sdreport, "fixed")), error = function(e) NULL)
+    }
     if (!is.null(est) && nrow(est) == length(par)) se[] <- est[, "Std. Error"]
-    if (length(fit$random)) {
+    if (!is.null(sdreport) && length(fit$random)) {
       est <- tryCatch(suppressWarnings(summary(sdreport, "random")), error = function(e) NULL)
       if (!is.null(est)) random_se <- unname(est[, "Std. Error"])
     }
   }
-  suppressWarnings(.opal_estimates_table(cfg, par, se, fit, ctx, random_se,
-                                         if (!isFALSE(sdreport)) sdreport))
+  not_pd <- asked && !is.null(sdreport) && length(par) > 0L &&
+    !.opal_estimates_hessian_pd(fit, sdreport)
+  if (not_pd && .opal_estimates_blank_not_pd) {
+    se[] <- NA_real_
+    random_se <- NULL
+  }
+  table <- suppressWarnings(.opal_estimates_table(cfg, par, se, fit, ctx, random_se,
+                                                  if (!isFALSE(sdreport)) sdreport))
+  if (asked) .opal_estimates_inform_se(table$se, not_pd, failure)
+  table
+}
+
+# Open (#388): should all standard errors be NA when the Hessian is not positive
+# definite? FALSE leaves them as sdreport() gives them.
+.opal_estimates_blank_not_pd <- FALSE
+
+# Is the Hessian positive definite by opal_check()'s rule (#288, #388)? The
+# current fit check's answer, else TRUE where sdreport() factorised the whole
+# Hessian, else opal_check()'s test on the parameters not strictly held at a
+# bound. Only that last case computes a Hessian.
+.opal_estimates_hessian_pd <- function(fit, sdreport) {
+  record <- fit$validation$fit
+  if (!is.null(record) && is.logical(record$metrics$positive_hessian) &&
+      .opal_validation_current(fit, "fit")) {
+    return(isTRUE(record$metrics$positive_hessian))
+  }
+  if (isTRUE(sdreport$pdHess)) return(TRUE)
+  par <- fit$fit$opt$par
+  tryCatch(suppressWarnings(.opal_at_fit(fit, function(obj) {
+    gradient <- as.vector(obj$gr(par))
+    held <- .opal_kkt_held(par, gradient, fit$bounds$lower, fit$bounds$upper)
+    active <- .opal_kkt_active(held, gradient, formals(opal_check)$gradient_tolerance)
+    if (all(active)) return(TRUE)
+    hessian <- as.matrix(.opal_fit_hessian(obj, par))
+    .opal_hessian_pd(hessian[!active, !active, drop = FALSE])$positive
+  })), error = function(e) FALSE)
+}
+
+# One message when the standard errors asked for cannot be used (#388): `se`
+# is the table's column, `not_pd` the Hessian test's answer and `failure` the
+# error of sdreport(), if any.
+.opal_estimates_inform_se <- function(se, not_pd, failure = NULL) {
+  n <- length(se)
+  missing <- sum(is.na(se))
+  if (!n || (!not_pd && missing < n)) return(invisible())
+  count <- if (missing == n) {
+    sprintf("All %d standard errors are NA.", n)
+  } else if (!missing) {
+    sprintf("None of the %d standard errors is NA, but none is valid.", n)
+  } else {
+    sprintf("%d of %d standard errors are NA, and the others are not valid either.",
+            missing, n)
+  }
+  why <- if (not_pd) {
+    "the Hessian at the fitted point is not positive definite"
+  } else if (!is.null(failure)) {
+    sprintf("RTMB::sdreport() failed (%s)", trimws(failure))
+  } else {
+    "RTMB::sdreport() gave no finite standard error"
+  }
+  .opal_inform(if (not_pd) "estimates_hessian" else "estimates_no_se",
+               sprintf("opal_estimates(): %s. %s Check the fit with opal_check().", why, count))
 }
 
 # Was `sdreport` made at the fit's estimates `par` and, with random effects, at
@@ -172,6 +249,12 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
 # point that a user evaluated, which sdreport() would start from; it starts from
 # the fit's instead, and the objective's record of points is left as it was.
 .opal_estimates_sdreport <- function(fit) {
+  .opal_at_fit(fit, function(obj) RTMB::sdreport(obj, par.fixed = fit$fit$opt$par))
+}
+
+# Calls `f` with the fit's objective, started at the fit's modes of the random
+# effects, and leaves the objective's record of points as it was.
+.opal_at_fit <- function(fit, f) {
   obj <- opal_rtmb(fit)
   env <- obj$env
   slots <- c("last.par", "last.par1", "last.par2", "last.par.ok", "last.par.best", "value.best")
@@ -179,7 +262,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
                envir = env)
   on.exit(list2env(held, envir = env))
   if (!is.null(fit$fit$last_par_best)) env$last.par.best <- fit$fit$last_par_best
-  RTMB::sdreport(obj, par.fixed = fit$fit$opt$par)
+  f(obj)
 }
 
 # The table behind opal_estimates(): `par` estimated engine parameters (named
