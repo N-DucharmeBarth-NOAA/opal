@@ -7,8 +7,10 @@
   turn warnings into errors can stop at the new warnings (see "Scripts that
   stop at warnings"). New are two functions for the bias adjustment of
   penalised recruitment deviations (#359), and warnings about models that build
-  and fit but may not be what you mean. The changes are from the "0.2.4
-  maintenance" milestone.
+  and fit but may not be what you mean. The residuals that `opal_osa()` gives for
+  length and weight compositions change for fits with random effects: they were
+  wrong, so compute them again (#393; see "Bug fixes"). The changes are from the
+  "0.2.4 maintenance" milestone.
 
 ## Grids with stored checkpoints
 
@@ -118,6 +120,20 @@ class `opal_setup_dm_integerization`.
 
 ## Bug fixes
 
+- `opal_osa()` gave wrong residuals for length and weight compositions in fits
+  with random effects (#393). This was so in every version with `opal_osa()` (since
+  0.1.0), for the multinomial and the Dirichlet-multinomial. Most
+  of the wrong values looked normal, and only blank ones gave a warning. **If you
+  have used composition residuals of a fit with random effects, run `opal_osa()`
+  again.** Fits, estimates and standard errors are not affected. Index residuals
+  and the residuals of fits without random effects do not change.
+  - Counts were compared with a range that did not stop at the fish left in the
+    sample, and with interpolated probabilities. They are now compared with every
+    whole number from 0 to the fish left.
+  - Fractional multinomial counts are rounded to whole numbers for these
+    residuals, with a message, as for fits without random effects. The fit still
+    uses the unrounded counts.
+  - The calculation can take hours for a large model; see `?opal_osa`.
 - `simulate()` works for models with random recruitment or initial deviations
   (#356); it stopped with an error. The simulated observations follow the
   simulated deviations, and random deviations that the map fixes keep their
@@ -130,8 +146,8 @@ class `opal_setup_dm_integerization`.
   how to build each model.
 - `opal_osa()`: `include` in the residual table is `TRUE` only where there is a
   residual (#349). It was also `TRUE` for, among others, the last bin of each
-  composition, which has none. The residuals are the same. Stored results keep
-  the old column until `opal_osa()` is run again.
+  composition, which has none. This does not change the residuals. Stored
+  results keep the old column until `opal_osa()` is run again.
 - Messages about NA, NaN or infinite observed catch say what each value does
   and how to correct a stored object or a legacy fit (#338).
   `max_relative_catch_error` compares every negative catch cell with 0.

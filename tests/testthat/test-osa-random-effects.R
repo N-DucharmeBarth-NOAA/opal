@@ -1,0 +1,291 @@
+# Composition residuals of fits with random effects: opal_osa() through
+# RTMB::oneStepPredict(). Reference values are computed here, from the binomial,
+# beta and beta-binomial distributions and by integration in base R.
+
+dbetabinom <- function(y, n, a, b) {
+  exp(lchoose(n, y) + lbeta(y + a, n - y + b) - lbeta(a, b))
+}
+
+# Probability below and up to each bin's count (equal for the Dirichlet), given
+# the bins before it. `p` sums to 1, `theta` is the total concentration.
+exact_range <- function(observed, p, family, theta = NULL) {
+  k <- length(p)
+  if (family == 1L) observed <- floor(observed + 0.5)
+  t(vapply(seq_len(k - 1L), function(i) {
+    left <- sum(observed[i:k])
+    after <- sum(p[(i + 1):k])
+    if (family == 2L) {
+      return(rep(pbeta(observed[i] / left, theta * p[i], theta * after), 2))
+    }
+    if (left == 0) return(c(NA_real_, NA_real_))
+    mass <- if (family == 1L) dbinom(0:left, left, p[i] / (p[i] + after)) else
+      dbetabinom(0:left, left, theta * p[i], theta * after)
+    c(sum(mass[0:left < observed[i]]), sum(mass[0:left <= observed[i]]))
+  }, numeric(2)))
+}
+
+# A small model with length and weight samples of very different sizes, drawn
+# from its own predictions. Fishery 2 has fewer bins; the smallest sample
+# has no fish in its last bins.
+osa_sizes <- c(4, 60, 20, 35)
+osa_random_object <- function(family, sizes = osa_sizes, sd = 1e-4,
+                              fractional = FALSE, change = identity) {
+  x <- small_opal_object(TRUE)
+  data <- x$data
+  data$n_wt <- 15L
+  data$wf_rebin_matrix <- diag(15L)
+  parameters <- x$parameters
+  parameters$log_sigma_r <- log(sd)
+  parameters$log_lf_tau[] <- parameters$log_wf_tau[] <- if (family == 2L) 0 else log(30)
+  bins <- c(15L, 15L, 10L, 10L)
+  build <- function(samples) {
+    d <- data
+    for (type in c("lf", "wf")) {
+      y <- unlist(samples[[type]])
+      fields <- list(switch = family, n_f = c(2L, 2L), fishery_f = 1:2,
+        year_fi = list(1:2, 1:2), n_fi = list(sizes[1:2], sizes[3:4]),
+        minbin = c(1L, 1L), maxbin = c(15L, 10L), obs_flat = y,
+        obs_ints = as.integer(y), obs_prop = y)
+      if (fractional) fields$obs_flat <- y + ifelse(y > 0, c(-0.4, 0.3, 0.1, -0.2), 0.2)
+      names(fields) <- paste0(type, "_", names(fields))
+      d[names(fields)] <- fields
+      d[[paste0("n_", type)]] <- 4L
+    }
+    opal_build(opal_update(x, data = change(d), parameters = parameters))
+  }
+  first <- lapply(seq_along(sizes), function(i) {
+    if (family == 2L) rep(1 / bins[i], bins[i]) else c(sizes[i], numeric(bins[i] - 1L))
+  })
+  report <- opal_rtmb(build(list(lf = first, wf = first)))$report()
+  samples <- lapply(list(lf = report$lf_pred_row, wf = report$wf_pred_row), function(predicted) {
+    lapply(seq_along(sizes), function(i) {
+      p <- predicted[[i]]
+      if (family == 2L) {
+        q <- rgamma(bins[i], sizes[i] * p) + 1e-9
+        return(q / sum(q))
+      }
+      if (family == 3L) p <- rgamma(bins[i], 30 * p)
+      y <- as.numeric(rmultinom(1, sizes[i], p))
+      if (i == 1L) y <- c(y[1:9], sum(y[10:15]), numeric(5))
+      y
+    })
+  })
+  x <- build(samples)
+  o <- opal_rtmb(x)
+  opal_attach_fit(x, list(par = o$par, objective = o$fn(o$par), convergence = 0L),
+                  check = FALSE)
+}
+
+osa_table <- function(x, ...) {
+  result <- suppressMessages(opal_derived(opal_osa(x, ...), "osa"))$residuals
+  result[result$type != "cpue", ]
+}
+
+# Largest distance of the residuals' probabilities from the exact range.
+outside_exact <- function(r, sizes = osa_sizes) {
+  family <- match(r$family[1], c("multinomial", "Dirichlet", "Dirichlet-multinomial"))
+  samples <- split(r, paste(r$type, r$row))
+  max(vapply(samples, function(z) {
+    if (!any(z$include)) return(0)
+    theta <- if (family == 2L) sizes[z$row[1]] else 30
+    range <- exact_range(z$observed, z$predicted, family, theta)
+    use <- z$include[-nrow(z)]
+    # Every bin with fish left has a residual.
+    if (!identical(use, !is.na(range[, 1]))) return(Inf)
+    u <- pnorm(z$residual[-nrow(z)][use])
+    max(range[use, 1] - u, u - range[use, 2])
+  }, numeric(1)))
+}
+
+# A model of a few samples (rows of `x`) without opal's dynamics. Bin j has
+# probability proportional to exp(eta[j] + u * j / k), with one normal random
+# effect u.
+toy_osa <- function(x, family, theta, sd, eta) {
+  k <- ncol(x)
+  observed <- as.vector(t(x))
+  model <- function(parameters) {
+    observed <- RTMB::OBS(observed)
+    value <- -sum(RTMB::dnorm(parameters$u, 0, sd, log = TRUE))
+    for (i in seq_len(nrow(x))) {
+      p <- exp(eta + parameters$u * seq_len(k) / k)
+      p <- p / sum(p)
+      y <- observed[(i - 1L) * k + seq_len(k)]
+      value <- value - switch(family,
+        opal:::.opal_dmultinom(y, prob = p, log = TRUE, size = sum(x[i, ])),
+        stop("not used"),
+        opal:::.opal_ddirmult(y, size = sum(x[i, ]), alpha = theta * p, log = TRUE))
+    }
+    value + 0 * parameters$fixed
+  }
+  object <- RTMB::MakeADFun(model, list(fixed = 0, u = 0),
+                            random = "u", silent = TRUE)
+  object$fn()
+  rows <- lapply(seq_len(nrow(x)), function(i) {
+    list(family = family, include = TRUE, observed = x[i, ],
+         observation_index = (i - 1L) * k + seq_len(k))
+  })
+  # Bins with nothing left, and the last one, have no residual.
+  left <- t(apply(x, 1, function(v) rev(cumsum(rev(v)))))
+  subset <- which(as.vector(t(left > 0 & col(x) < k)))
+  opal:::.opal_osa_composition(object, "observed", rows, subset)
+}
+
+# The same residuals' ranges by integration over a grid of the random effect of
+# the group, in base R.
+toy_exact <- function(x, family, theta, sd, eta) {
+  k <- ncol(x)
+  u <- seq(-9, 9, length.out = 4001) * sd
+  weight <- dnorm(u, 0, sd)
+  p <- outer(seq_len(k), u, function(j, u) exp(eta[j] + u * j / k))
+  p <- t(p) / colSums(p)
+  out <- NULL
+  for (i in seq_len(nrow(x))) for (j in seq_len(k - 1L)) {
+    left <- sum(x[i, j:k])
+    after <- rowSums(p[, (j + 1):k, drop = FALSE])
+    if (left <= 0) next
+    if (family == 2L) {
+      share <- x[i, j] / left
+      upto <- below <- pbeta(share, theta * p[, j], theta * after)
+      mass <- dbeta(share, theta * p[, j], theta * after)
+    } else {
+      cdf <- function(q) {
+        if (q < 0) return(0 * u)
+        if (family == 1L) return(pbinom(q, left, p[, j] / (p[, j] + after)))
+        rowSums(vapply(0:q, function(y) dbetabinom(y, left, theta * p[, j], theta * after), u))
+      }
+      upto <- cdf(x[i, j])
+      below <- cdf(x[i, j] - 1)
+      mass <- upto - below
+    }
+    out <- rbind(out, c(sum(weight * below), sum(weight * upto)) / sum(weight))
+    # The next bins are given this one.
+    weight <- weight * mass
+    weight <- weight / sum(weight)
+  }
+  out
+}
+
+test_that("with random effects of almost no variance the residuals have the exact distribution", {
+  for (family in c(1L, 3L)) {
+    set.seed(10 + family)
+    r <- osa_table(osa_random_object(family))
+    expect_lt(outside_exact(r), 1e-4, label = paste("family", family))
+    expect_identical(any(r$reason == "exhausted counts"), TRUE)
+  }
+})
+
+test_that("samples left out do not disturb the other samples", {
+  for (family in c(1L, 3L)) {
+    set.seed(20 + family)
+    r <- osa_table(osa_random_object(family, change = function(d) {
+      d$lambdas <- list(lf = c(0, 1))
+      d$wf_n_fi[[1]][1] <- 0
+      d
+    }))
+    expect_lt(outside_exact(r), 1e-4, label = paste("family", family))
+    expect_setequal(r$row[r$type == "lf" & r$include], 3:4)
+    expect_setequal(r$row[r$type == "wf" & r$include], 2:4)
+  }
+})
+
+test_that("fractional multinomial counts are rounded, as for fixed-effect fits", {
+  set.seed(31)
+  x <- osa_random_object(1L, fractional = TRUE)
+  expect_message(opal_osa(x), "Fractional multinomial counts are rounded")
+  r <- osa_table(x)
+  expect_lt(outside_exact(r), 1e-4)
+  # The table shows the data, not the rounded counts.
+  expect_identical(r$observed[r$type == "lf"], x$data$lf_obs_flat)
+  set.seed(31)
+  whole <- osa_table(osa_random_object(1L))
+  expect_equal(r$residual, whole$residual, tolerance = 1e-4)
+})
+
+test_that("large samples and outliers keep exact residuals", {
+  sizes <- c(3, 400, 150, 1)
+  for (family in c(1L, 3L)) {
+    set.seed(40 + family)
+    r <- osa_table(osa_random_object(family, sizes = sizes))
+    expect_lt(outside_exact(r, sizes), 1e-4, label = paste("family", family))
+  }
+  # Six fish where almost none is expected, and a share far above its mean.
+  x <- function(family, sample) {
+    toy_osa(matrix(sample, 1), family, theta = 50, sd = 1e-4,
+            eta = log(c(0.005, 0.395, 0.6)))
+  }
+  p <- c(0.005, 0.395, 0.6)
+  z <- x(1L, c(6, 10, 34))[1]
+  range <- pbinom(c(6, 5), 50, 0.005, lower.tail = FALSE)
+  expect_true(z > qnorm(range[2], lower.tail = FALSE) - 1e-3 &&
+                z < qnorm(range[1], lower.tail = FALSE) + 1e-3)
+})
+
+test_that("with a real random effect the residuals agree with integration", {
+  eta <- log(c(0.1, 0.3, 0.35, 0.2, 0.05))
+  counts <- rbind(c(1, 5, 16, 14, 4), c(0, 12, 20, 0, 0), c(9, 31, 60, 41, 9))
+  shares <- (counts + 1) / rowSums(counts + 1)
+  for (family in c(1L, 3L)) {
+    x <- if (family == 2L) shares else counts
+    exact <- toy_exact(x, family, theta = 40, sd = 0.8, eta = eta)
+    u <- pnorm(toy_osa(x, family, theta = 40, sd = 0.8, eta = eta))
+    expect_length(u, nrow(exact))
+    # RTMB integrates with the Laplace approximation, hence the tolerance.
+    expect_lt(max(exact[, 1] - u, u - exact[, 2]), 0.001, label = paste("family", family))
+    # The random effect matters: without it the residuals would be elsewhere.
+    fixed <- toy_exact(x, family, theta = 40, sd = 1e-6, eta = eta)
+    expect_gt(max(fixed[, 1] - u, u - fixed[, 2]), 0.05)
+  }
+})
+
+test_that("residuals of simulated data have mean 0 and SD 1", {
+  eta <- log(c(0.05, 0.3, 0.4, 0.2, 0.05))
+  k <- length(eta)
+  for (family in c(1L, 3L)) {
+    set.seed(50 + family)
+    # Each set has a random effect of its own, and three samples.
+    z <- unlist(lapply(1:40, function(set) {
+      p <- exp(eta + rnorm(1, 0, 0.8) * seq_len(k) / k)
+      x <- t(vapply(c(8, 25, 60), function(size) {
+        q <- if (family == 1L) p else rgamma(k, 40 * p / sum(p))
+        if (family == 2L) q / sum(q) else as.numeric(rmultinom(1, size, q))
+      }, numeric(k)))
+      toy_osa(x, family, theta = 40, sd = 0.8, eta = eta)
+    }))
+    n <- length(z)
+    expect_true(all(is.finite(z)))
+    # Within 3.5 standard errors.
+    expect_lt(abs(mean(z)) * sqrt(n), 3.5, label = paste("family", family))
+    expect_lt(abs(sd(z) - 1) * sqrt(2 * n), 3.5, label = paste("family", family))
+    expect_gt(ks.test(z, "pnorm")$p.value, 1e-3, label = paste("family", family))
+  }
+})
+
+test_that("the probabilities of the possible counts sum to 1, and others are 0", {
+  p <- c(0.2, 0.3, 0.5)
+  observed <- c(4, 3, 5)
+  osa <- methods::getClass("osa", where = asNamespace("RTMB"))
+  density <- function(family, bin) {
+    model <- function(parameters) {
+      x <- methods::new(osa, x = parameters$x, keep = cbind(parameters$keep))
+      attr(x@keep, "ord") <- 0:2
+      if (family == 1L) opal:::.opal_dmultinom(x, p, log = TRUE, size = 12) else
+        opal:::.opal_ddirmult(x, 12, 5 * p, log = TRUE)
+    }
+    start <- list(x = observed, keep = as.numeric(1:3 == bin))
+    tape <- RTMB::MakeADFun(model, start, silent = TRUE)
+    left <- sum(observed[bin:3])
+    value <- vapply(0:20, function(y) {
+      tape$fn(c(replace(observed, bin, y), start$keep))
+    }, numeric(1))
+    expect_true(all(is.finite(value)))
+    expect_true(all(exp(value[0:20 > left]) == 0))
+    expect_equal(sum(exp(value)), 1, tolerance = 1e-12)
+  }
+  for (family in c(1L, 3L)) for (bin in 1:2) density(family, bin)
+})
+
+test_that("fits, reports and simulations keep the ordinary densities", {
+  p <- c(0.2, 0.3, 0.5)
+  counts <- c(2.25, 3.5, 4.25)
+  expect_identical(opal:::.opal_dmultinom(counts, p, size = 10), opal:::.opal_dmultinom(counts, p))
+})
