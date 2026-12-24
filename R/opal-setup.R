@@ -1303,8 +1303,7 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_check_terminal_mortality <- function(engine, issue) {
   n_age <- engine$options$n_age
   text <- character()
-  for (biology in .opal_engine_curves(engine$parameters, engine)$biology) {
-    m <- biology$natural_mortality
+  for (m in .opal_engine_mortality_at_start(engine)) {
     if (!(is.finite(m[n_age]) && m[n_age] > 0)) {
       text <- c(text, sprintf(
         "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",

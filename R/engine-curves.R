@@ -183,43 +183,62 @@
   }
 }
 
+# The growth curve of a biology row, once per version: mean length at age and the reference
+# ages and lengths.
+.opal_engine_growth_curve <- function(row, parameters, inputs, once) {
+  o <- inputs$options
+  once(paste("growth", row$growth), .opal_engine_curve(
+    row$growth, o$first_growth_age + seq_len(o$n_age) - 1, parameters, inputs,
+    list(first_age = o$first_age, plus_group = o$growth_plus_group)))
+}
+
 # Mean length and SD at age of a biology row.
 .opal_engine_growth_at_age <- function(row, parameters, inputs, once = .opal_once()) {
   o <- inputs$options
   age <- o$first_growth_age + seq_len(o$n_age) - 1
-  g <- once(paste("growth", row$growth), .opal_engine_curve(
-    row$growth, age, parameters, inputs,
-    list(first_age = o$first_age, plus_group = o$growth_plus_group)))
+  g <- .opal_engine_growth_curve(row, parameters, inputs, once)
   sd <- .opal_engine_curve(row$growth_variability, g$length, parameters, inputs, list(
     age = age, reference_age = g$reference_age, reference_length = g$reference_length))
   list(length = g$length, sd = sd)
 }
 
+# The age-length key of a biology row, [length bin, age class].
+.opal_engine_key <- function(growth, inputs) {
+  get_pla(inputs$length_bins$lower, inputs$length_bins$upper, growth$length, growth$sd)
+}
+
+# The mean of a curve at length over the lengths of each age class, once per version and key.
+.opal_engine_mean_at_age <- function(version, at_length, row, growth, once) {
+  once(paste("at age", version, row$growth, row$growth_variability),
+       .opal_engine_at_age(growth$key, at_length))
+}
+
+# One quantity at age of a biology row, or NULL when the model has no version of it. The
+# function of a form may read the mean length at age, so its curve is made once per version
+# and growth curve.
+.opal_engine_quantity_at_age <- function(quantity, row, growth, parameters, inputs, once) {
+  version <- row[[quantity]]
+  if (is.na(version)) return(NULL)
+  o <- inputs$options
+  at_length <- identical(inputs$versions$basis[version], "length")
+  x <- if (at_length) inputs$length_bins$mid else o$first_age + seq_len(o$n_age) - 1
+  y <- once(paste("curve", version, row$growth), .opal_engine_curve(
+    version, x, parameters, inputs, list(length = growth$length)))
+  if (at_length) .opal_engine_mean_at_age(version, y, row, growth, once) else y
+}
+
 # The curves at age of a biology row. `growth` is NULL without length bins: then nothing in
-# the model is at length. The function of a form may read the mean length at age, so its curve
-# is made once per version and growth curve, and the mean of a curve at length once per
-# version and key.
+# the model is at length.
 .opal_engine_biology_at_age <- function(row, growth, parameters, inputs, once) {
   o <- inputs$options
-  age <- o$first_age + seq_len(o$n_age) - 1
-  mid <- inputs$length_bins$mid
-  # NULL when the model has no version of the quantity.
   at_age <- function(quantity) {
-    version <- row[[quantity]]
-    if (is.na(version)) return(NULL)
-    at_length <- identical(inputs$versions$basis[version], "length")
-    y <- once(paste("curve", version, row$growth), .opal_engine_curve(
-      version, if (at_length) mid else age, parameters, inputs, list(length = growth$length)))
-    if (at_length) mean_at_age(version, y) else y
-  }
-  mean_at_age <- function(version, y) {
-    once(paste("at age", version, row$growth, row$growth_variability),
-         .opal_engine_at_age(growth$key, y))
+    .opal_engine_quantity_at_age(quantity, row, growth, parameters, inputs, once)
   }
   weight <- at_age("weight")
   if (is.null(weight) && !is.na(row$length_weight)) {
-    weight <- mean_at_age(row$length_weight, once(paste("curve", row$length_weight),
-      .opal_engine_curve(row$length_weight, mid, parameters, inputs)))
+    y <- once(paste("curve", row$length_weight), .opal_engine_curve(
+      row$length_weight, inputs$length_bins$mid, parameters, inputs))
+    weight <- .opal_engine_mean_at_age(row$length_weight, y, row, growth, once)
   }
   spawning_potential <- at_age("spawning_potential")
   if (is.null(spawning_potential)) {
@@ -283,11 +302,9 @@
   same_growth <- paste(rows$growth, rows$growth_variability)
   first <- match(same_growth, same_growth)
   growth <- vector("list", nrow(rows))
-  bins <- inputs$length_bins
-  if (!is.null(bins)) for (b in unique(first)) {
+  if (!is.null(inputs$length_bins)) for (b in unique(first)) {
     g <- .opal_engine_growth_at_age(rows[b, ], parameters, inputs, once)
-    # [length bin, age class]
-    g$key <- get_pla(bins$lower, bins$upper, g$length, g$sd)
+    g$key <- .opal_engine_key(g, inputs)
     growth[[b]] <- g
   }
   biology <- lapply(seq_len(nrow(rows)), function(b) {
@@ -303,4 +320,22 @@
     }
   }
   list(biology = biology, selectivity = selectivity)
+}
+
+# Natural mortality at age of each biology row at the starting values, for opal_setup()'s
+# check: a list. Of growth it makes what M can read: the key only for M at length.
+.opal_engine_mortality_at_start <- function(inputs) {
+  once <- .opal_once()
+  p <- inputs$parameters
+  lapply(seq_len(nrow(inputs$biology)), function(b) {
+    row <- inputs$biology[b, ]
+    growth <- NULL
+    if (identical(inputs$versions$basis[row$natural_mortality], "length")) {
+      growth <- .opal_engine_growth_at_age(row, p, inputs, once)
+      growth$key <- .opal_engine_key(growth, inputs)
+    } else if (!is.null(inputs$length_bins)) {
+      growth <- .opal_engine_growth_curve(row, p, inputs, once)
+    }
+    .opal_engine_quantity_at_age("natural_mortality", row, growth, p, inputs, once)
+  })
 }
