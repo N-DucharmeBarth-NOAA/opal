@@ -180,7 +180,8 @@
 # Runs `events`, all or those of some steps, from `state`: a list with `numbers`,
 # `numbers_unfished` and the spawning output of both so far, lists by spawning record. A
 # random effect on the state (R22) would be one more element of it. The value has the state
-# at the end and the records on the way; `penalty` is that of the removals.
+# at the end and the records on the way; `penalty` is that of the removals. A record or a row
+# that the model has and `events` do not reach is NA.
 .opal_walk <- function(state, events, inputs, curves, stock_recruit, recruitment_multiplier,
                        removal = .opal_removal_method(inputs$options$catch_method),
                        keep_history = FALSE) {
@@ -210,8 +211,8 @@
   # removal's value, and by row of `settlement` the recruits.
   starts <- !duplicated(events$step) & events$step > 0L
   kept <- list(numbers = list(), numbers_unfished = list(), taken = list(),
-               recruits = numeric(nrow(settlement)),
-               recruits_unfished = numeric(nrow(settlement)))
+               recruits = rep(NA_real_, nrow(settlement)),
+               recruits_unfished = rep(NA_real_, nrow(settlement)))
 
   for (e in seq_len(nrow(events))) {
     if (keep_history && starts[e]) {
@@ -278,8 +279,18 @@
       stop("internal: unknown event \"", events$kind[e], "\".", call. = FALSE))
   }
 
-  c(list(spawning_output = do.call(c, SB), spawning_output_unfished = do.call(c, SB0),
-         vulnerable = if (length(vulnerable)) do.call(c, vulnerable) else numeric(),
+  # A list by record as a vector of `n`.
+  by_record <- function(x, n) {
+    length(x) <- max(n, length(x))
+    x[vapply(x, is.null, NA)] <- NA_real_
+    if (length(x)) do.call(c, x) else numeric()
+  }
+  n_spawning <- sum(inputs$events$kind == "spawning")
+  compositions[.opal_walk_not_reached(events, inputs)] <-
+    list(matrix(NA_real_, nrow(N), n_partition))
+  c(list(spawning_output = by_record(SB, n_spawning),
+         spawning_output_unfished = by_record(SB0, n_spawning),
+         vulnerable = by_record(vulnerable, nrow(index)),
          compositions = compositions, penalty = penalty,
          state = list(numbers = N, numbers_unfished = N0, spawning_output = SB,
                       spawning_output_unfished = SB0)),
@@ -288,6 +299,16 @@
       kept$numbers_unfished <- c(kept$numbers_unfished, list(N0))
       .opal_walk_history(kept, events, inputs, curves)
     })
+}
+
+# The accumulators that only events of the model outside `events` add to. One that no event
+# adds to is 0 (R18).
+.opal_walk_not_reached <- function(events, inputs) {
+  adds <- function(e) {
+    c(e$ref[e$kind == "snapshot"],
+      inputs$removals$accumulator[inputs$removals$event %in% e$event])
+  }
+  setdiff(stats::na.omit(adds(inputs$events)), adds(events))
 }
 
 # The values of the numeric pass, from what the walk kept: `numbers` and `numbers_unfished`
@@ -312,11 +333,15 @@
     catch[i] <- sum(if (r$in_weight[i]) at_age * curves$biology[[b]]$weight else at_age)
     not_taken[i] <- r$catch[i] - catch[i]
   }
+  removal_events <- inputs$events$event[inputs$events$kind == "removal"]
+  by_event <- function(name) {
+    vapply(as.character(removal_events), function(id) kept$taken[[id]][[name]] %||% NA_real_, 1)
+  }
   list(numbers = by_step(kept$numbers), numbers_unfished = by_step(kept$numbers_unfished),
        recruits = kept$recruits, recruits_unfished = kept$recruits_unfished,
        catch_at_age = catch_at_age, harvest_rate = harvest_rate, catch = catch,
-       catch_not_taken = not_taken, cap = vapply(kept$taken, `[[`, 1, "cap"),
-       removal_penalty = vapply(kept$taken, `[[`, 1, "penalty"))
+       catch_not_taken = not_taken, cap = by_event("cap"),
+       removal_penalty = by_event("penalty"))
 }
 
 # A tape of `objective(parameters, inputs)`, a function that calls .opal_engine() itself: it

@@ -557,6 +557,9 @@ list with the numbers and the spawning records so far. A random effect per step
 (process error on numbers) is one more element of it when that comes; stage 1b
 has no empty field for it. Operators take numbers and return numbers, so they
 do not change.
+A walk over some of the steps returns its records at their full length, with NA for
+what it did not reach: spawning output, index quantities, compositions, recruits and
+the values of removals. Only the numbers by step cover just the steps walked.
 
 ### 4.2 Pseudocode
 
