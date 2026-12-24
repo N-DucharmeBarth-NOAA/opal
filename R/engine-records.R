@@ -302,15 +302,19 @@
       known[key] <- list(x)
     }
     x <- known[[key]]
-    fish[i] <- sum(d$count[b])
-    if (!x$none) inside[i] <- sum(d$count[b][x$first:x$last])
+    count <- d$count[b]
+    fish[i] <- sum(count)
+    whole <- x$first == 1L && x$last == length(count)
+    if (!x$none) inside[i] <- if (whole) fish[i] else sum(count[x$first:x$last])
     if (is.null(x$scheme)) next
-    y <- .opal_engine_observed(d$count[b], x$first, x$last, r, tails, legacy)
+    y <- .opal_engine_observed(count, x$first, x$last, r, tails, legacy)
     if (is.null(y)) next
     records[[length(records) + 1L]] <- c(y, list(sample = i, scheme = x$number))
   }
 
-  .opal_engine_message_outside(s[k, , drop = FALSE], lik[k, , drop = FALSE], fish[k], inside[k])
+  if (any(fish > 0 & inside == 0)) {
+    .opal_engine_message_outside(s[k, , drop = FALSE], lik[k, , drop = FALSE], fish[k], inside[k])
+  }
 
   i <- vapply(records, `[[`, 1L, "sample")
   n <- vapply(records, function(x) as.numeric(x$n), 1)
@@ -490,8 +494,8 @@
 
 # The number of the event of `kind` at each step and time.
 .opal_engine_event_at <- function(events, kind, step, fraction) {
-  e <- events[events$kind == kind, , drop = FALSE]
-  e$event[match(paste(step, fraction), paste(e$step, e$fraction))]
+  k <- which(events$kind == kind)
+  events$event[k[match(paste(step, fraction), paste(events$step[k], events$fraction[k]))]]
 }
 
 # The catch that each removal event takes. `accumulator`: the catch-weighted composition of
@@ -509,9 +513,9 @@
 
 # The accumulators with the first and last event that add to them: NA when none does.
 .opal_engine_accumulator_events <- function(events, removals, accumulators) {
-  snapshots <- events[events$kind == "snapshot", , drop = FALSE]
-  event <- c(snapshots$event, removals$event)
-  accumulator <- factor(c(snapshots$ref, removals$accumulator), accumulators$accumulator)
+  snapshot <- which(events$kind == "snapshot")
+  event <- c(events$event[snapshot], removals$event)
+  accumulator <- factor(c(events$ref[snapshot], removals$accumulator), accumulators$accumulator)
   added <- split(event, accumulator)
   at <- function(f) {
     vapply(added, function(x) if (length(x)) f(x) else NA_integer_, 1L, USE.NAMES = FALSE)
