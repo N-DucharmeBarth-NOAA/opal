@@ -94,7 +94,10 @@ get_cpue_like <- function(cpue_data, parameters, number_ysa, sel_fya, weight_fya
   cpue_log_obs <- log(cpue_data$value)
   cpue_log_obs <- OBS(cpue_log_obs)
   if (cpue_switch > 0) {
-    lp[] <- -dnorm(x = cpue_log_obs, mean = cpue_log_pred, sd = cpue_sigma, log = TRUE)
+    cpue_log_mean <- cpue_log_pred
+    shift <- .opal_osa_scale$index_shift # 0 except in .opal_osa_index()
+    if (shift != 0) cpue_log_mean <- cpue_log_mean + shift
+    lp[] <- -dnorm(x = cpue_log_obs, mean = cpue_log_mean, sd = cpue_sigma, log = TRUE)
   }
   cpue_pred <- exp(cpue_log_pred)
   REPORT(cpue_pred)

@@ -238,7 +238,9 @@
 #'   and about 12 times for the Dirichlet, whose density is integrated without a
 #'   shortcut. A composition residual beyond about 36 on either side may not be
 #'   calculated; it is then blank with the reason `"extreme outlier: ..."`, which
-#'   names the side, or, for the Dirichlet, `"non-finite residual"`.
+#'   names the side, or, for the Dirichlet, `"non-finite residual"`. The same
+#'   holds for index residuals beyond about 24. An index residual above 2 takes
+#'   several times as long as the others.
 #'
 #'   In random-effect models the Dirichlet residual of a bin in which the model
 #'   expects almost nothing usually cannot be calculated, and is blank with the
@@ -247,8 +249,9 @@
 #'   of all bins after it together, is below about 1e-4, as in length bins far
 #'   from the fish. It does not mean that the observation is unusual.
 #'
-#'   Before opal 0.2.4 the composition residuals of random-effect models
-#'   were wrong (#393); run `opal_osa()` again for results stored before.
+#'   Before opal 0.2.4 the composition residuals of random-effect models were
+#'   wrong, and index residuals beyond about 3.5 on either side came out near 3 to
+#'   4 (#393); run `opal_osa()` again for results stored before.
 #'
 #'   Rows assigned a zero likelihood lambda are excluded with reason
 #'   `"lambda = 0"`. For fixed-effect fits, fractional CPUE, LF, or WF lambdas
@@ -307,6 +310,52 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
             "distribution.", call. = FALSE)
   }
   invisible(NULL)
+}
+
+# One-step-ahead residuals of the index observations `subset`. RTMB evaluates the
+# objective at points up and down from the observation until it has changed by
+# `ytol`, 10 by default, and integrates a spline through them. An outlier's walk
+# then ends before the bulk of the distribution, and its residual came out near 3
+# to 4 whatever its size. A residual above 2 is therefore computed again with
+# longer and longer walks until two of them agree: a walk that ends too early
+# gives another value than the next. The log indices are moved away from 0 for
+# this, because RTMB also integrates their mean, which fails when it is near 0.
+.opal_osa_index <- function(obj, subset) {
+  predict <- function(...) {
+    RTMB::oneStepPredict(obj, observation.name = "cpue_log_obs", method = "oneStepGeneric",
+      discrete = FALSE, seed = NULL, trace = FALSE, ...)
+  }
+  first <- predict(subset = subset)$residual
+  if (length(first) > length(subset)) first <- first[subset]
+  out <- data.frame(residual = first, reason = rep("", length(first)))
+  again <- which(!is.finite(first) | abs(first) > 2)
+  if (length(again)) {
+    .opal_osa_scale$index_shift <- 100
+    on.exit(.opal_osa_scale$index_shift <- 0)
+    obj$env$obs$cpue_log_obs <- obj$env$obs$cpue_log_obs + .opal_osa_scale$index_shift
+  }
+  for (k in again) {
+    last <- out$residual[k]
+    for (ytol in c(30, 100, 300, .opal_osa_reach)) {
+      # RTMB stops with an error if the only residual it was asked for fails.
+      z <- tryCatch(.opal_osa_residual(predict(subset = subset[k],
+        conditional = subset[seq_len(k - 1L)], ytol = ytol, ystep = ytol / 100,
+        maxit = 2000))$residual, error = function(e) NA_real_)
+      agree <- isTRUE(abs(z - last) < 1e-3)
+      last <- z
+      if (agree) break
+    }
+    if (agree) {
+      out$residual[k] <- z
+    } else {
+      # The longest walk ends too early only beyond about 35, and then gives a
+      # value near 30. Anything else is a failure of the calculation.
+      out$residual[k] <- NA_real_
+      far <- is.finite(z) && abs(z) > 25
+      out$reason[k] <- if (far) .opal_osa_extreme(z > 0) else "non-finite residual"
+    }
+  }
+  out
 }
 
 # One-step-ahead residuals of the composition observations `subset` of a model
@@ -381,6 +430,11 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 
 .opal_osa_empty <- "expected share almost zero: residual cannot be calculated"
 
+.opal_osa_extreme <- function(above) {
+  paste0("extreme outlier: beyond the range of the calculation (far ",
+         ifelse(above, "above", "below"), " its prediction)")
+}
+
 # Observations for which RTMB may have stopped before the bulk of the
 # distribution: an integral of more than exp(ytol) times the density.
 .opal_osa_beyond <- function(pred, ytol) {
@@ -403,8 +457,7 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
                 -stats::qnorm(upper, log.p = TRUE))
     beyond <- .opal_osa_beyond(pred, reach)
     z[beyond] <- NA_real_
-    reason[beyond] <- paste0("extreme outlier: beyond the range of the calculation (far ",
-      ifelse(below > above, "above", "below"), " its prediction)")[beyond]
+    reason[beyond] <- .opal_osa_extreme(below > above)[beyond]
   }
   reason[reason == "" & !is.finite(z)] <- "non-finite residual"
   data.frame(residual = z, reason = reason)
@@ -426,16 +479,15 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     idx <- if (is.null(cpue$index)) rep(1L, nrow(cpue)) else cpue$index
     include <- get_lambdas(d)$cpue[idx] != 0
     residual <- (log(cpue$value) - log(r$cpue_pred)) / r$cpue_sigma
+    reason <- ifelse(include, "", "lambda = 0")
     if (latent && any(include)) {
-      conditional <- RTMB::oneStepPredict(obj, observation.name = "cpue_log_obs",
-        method = "oneStepGeneric", discrete = FALSE, subset = which(include),
-        seed = NULL, trace = FALSE)$residual
-      if (length(conditional) == nrow(cpue)) conditional <- conditional[include]
+      conditional <- .opal_osa_index(obj, which(include))
       residual <- rep(NA_real_, nrow(cpue))
-      residual[include] <- conditional
+      residual[include] <- conditional$residual
+      reason[include] <- conditional$reason
+    } else {
+      reason[include & !is.finite(residual)] <- "non-finite residual"
     }
-    reason <- ifelse(!include, "lambda = 0",
-      ifelse(is.finite(residual), "", "non-finite residual"))
     residual[reason != ""] <- NA_real_
     pieces[[1L]] <- data.frame(dataset = paste("CPUE", if (is.null(named)) idx else
         named$index[idx]), type = "cpue", family = "lognormal",
