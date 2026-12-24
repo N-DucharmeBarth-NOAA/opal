@@ -319,16 +319,31 @@ test_that("R29: one term per removal event, added to the reported penalty", {
   s299_register()
   # Two pulses of fleets c and d in one step, and a floored initial state.
   catch <- data.frame(step = 1, fraction = c(0, 0, 0.5, 0.5), fleet = c("c", "d", "c", "d"),
-                      catch = c(20, 20, 8, 8))
+                      catch = c(60, 30, 30, 4))
   sel <- list(c = c(1, 1, 0), d = c(0, 0, 1), i = c(0, 0, 1), j = c(0, 0, 1))
   x <- s299_model(sel = sel, initial_f = c(i = -log(0.4), j = -log(0.4)), catch = catch,
                   penalty_reads = "sum_of_rates")
   r <- s299c_engine(x)
-  s299c_equal(r$initial_penalty, 40.401)        # x3 = -0.2, as in the engine tests
-  expect_length(r$removal_penalty, 2)
-  demand <- c(sum(r$harvest_rate[1:2] / r$cap[1]), sum(r$harvest_rate[3:4] / r$cap[2]))
-  s299c_equal(r$removal_penalty, s299c_penalty_by_hand(demand))
-  s299c_equal(r$penalty, r$initial_penalty + sum(r$removal_penalty))
+  # Initial state: fleets i and j take 0.6 of age 3 each, so x = -0.2 there and the floor
+  # is 0.001 / (2 + 200), with a penalty of 0.201^2 / 0.001.
+  s299c_equal(r$initial_penalty, 40.401)
+  S <- c(0.8, 0.5, 0.6)
+  L <- c(1, 0.8, 0.8 * 0.5 / (1 - 0.6 * 0.001 / 202))
+  R <- 1200 / 11 - 60 / sum(L * c(0, 2, 5))
+  N <- R * L
+  # First pulse: c sees ages 1 and 2, d age 3. About 0.361 and 0.811: below the cap each,
+  # 1.17 together, which is what this preset's penalty reads.
+  V <- c(N[1] + N[2], N[3])
+  u <- c(60, 30) / (V + 1e-6)
+  # Half a step of survival, then the second pulse: about 0.348 and 0.741, 1.09 together.
+  N <- N * (1 - c(u[1], u[1], u[2])) * sqrt(S)
+  V2 <- c(N[1] + N[2], N[3])
+  u2 <- c(30, 4) / (V2 + 1e-6)
+  s299c_equal(r$cap, c(1, 1))
+  s299c_equal(r$harvest_rate, c(u, u2))
+  s299c_equal(r$removal_penalty, s299c_penalty_by_hand(c(sum(u), sum(u2))))
+  expect_gt(min(s299c_num(r$removal_penalty)), 5)
+  s299c_equal(r$penalty, 40.401 + sum(s299c_penalty_by_hand(c(sum(u), sum(u2)))))
 })
 
 # Catch not taken (R53) ---------------------------------------------------------------
@@ -337,11 +352,20 @@ test_that("R53: the factor and the catch not taken are reported per event and fl
   s299_register()
   x <- s299_model(n_step = 2, catch = s299c_catch(c(1, 2), c("one", "one"), c(28, 2800)))
   r <- s299c_engine(x)
-  expect_length(r$cap, 2)
-  expect_identical(s299c_num(r$cap[1]), 1)
-  # Taken: catch cap V / (V + 1e-6), with V the numbers at the start of each step.
-  V <- colSums(r$numbers[, 1, 1:2])
-  left_over <- c(28, 2800) * (1 - r$cap * V / (V + 1e-6))
+  # Step 1: 280 fish, a rate of 0.1. (100, 80, 100) are left as (90, 72, 90), survive as
+  # (72, 36, 54) and age to (0, 72, 90). Spawning output 72 x 2 + 90 x 5 = 594, recruits
+  # 1200/11 x 594 / (60 + 594).
+  u1 <- 28 / (280 + 1e-6)
+  left <- c(100, 80, 100) * (1 - u1) * c(0.8, 0.5, 0.6)
+  SB <- 2 * left[1] + 5 * (left[2] + left[3])
+  V <- c(280, 1200 / 11 * SB / (60 + SB) + left[1] + left[2] + left[3])
+  # Step 2: 2800 of about 261 fish, a rate of about 10.7, cut to hlim.
+  u <- c(28, 2800) / (V + 1e-6)
+  cap <- c(1, s299_cap_by_hand(u[2]))
+  s299c_equal(colSums(r$numbers[, 1, 1:2]), V)
+  s299c_equal(r$cap, cap)
+  s299c_equal(r$harvest_rate, u * cap)
+  left_over <- c(28, 2800) * (1 - cap * V / (V + 1e-6))
   s299c_equal(r$catch_not_taken, left_over, tolerance = 1e-6)
   out <- s299c_not_taken(r, x)
   expect_equal(nrow(out), 1L)
