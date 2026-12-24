@@ -1196,10 +1196,10 @@ test_that("by hand: the SD and the extra SD of an index record are its own", {
 # Limits, tolerances and units other than the defaults, compared with 0.2.0's inputs under
 # the legacy preset.
 
-# Bins of the model for lengths (10 to 50 by 10) and weights (0 to 10 by 2, mapped from
+# Bins of the model for lengths (10 to 50 by 10) and weights (1 to 11 by 2, mapped from
 # lengths 10 to 100), in units of `u` = c(length, mass) per cm and kg.
 hand_grid <- function(cfg, type, tolerance, units = c("cm", "kg", "1000s"), u = c(1, 1)) {
-  grid <- if (type == "length") c(10, 10) * u[1] else c(0, 2) * u[2]
+  grid <- if (type == "length") c(10, 10) * u[1] else c(1, 2) * u[2]
   cfg <- engine_set(cfg, "length_units", units[1])
   cfg <- engine_set(engine_set(cfg, "mass_units", units[2]), "count_units", units[3])
   cfg <- engine_set(engine_set(cfg, "length_bin_start", 10 * u[1]), "length_bin_width", 10 * u[1])
@@ -1223,7 +1223,7 @@ hand_limits <- function(cfg, min_size, max_size, tails) {
 }
 
 test_that("edges and limits near a grid edge: as 0.2.0 under the legacy preset (B1)", {
-  grids <- list(length = seq(10, 50, by = 10), weight = seq(0, 10, by = 2))
+  grids <- list(length = seq(10, 50, by = 10), weight = seq(1, 11, by = 2))
   u <- list(list(c("cm", "kg", "1000s"), c(1, 1)), list(c("mm", "lb", "n"), c(10, 1 / 0.45359237)))
   n_kept <- integer()
   for (type in names(grids)) for (tolerance in c(0.05, 0.2, 0.5)) {
@@ -1255,11 +1255,11 @@ test_that("edges and limits near a grid edge: as 0.2.0 under the legacy preset (
 
 test_that("bins that are not the model's: as 0.2.0 under the legacy preset, at any tolerance", {
   for (type in c("length", "weight")) for (tolerance in c(0, 0.05, 0.5)) {
-    edges <- if (type == "length") c(10, 20.3, 33, 50) else c(0, 1.3, 4.3, 7)
+    edges <- if (type == "length") c(10, 20.3, 33, 50) else c(1, 2.3, 5.3, 8)
     cfg <- hand_config(hand_samples(list(c(5, 6, 7)), fleet = "a", type = type, year = 2002,
                                     edges = edges), preset = "legacy")
     for (tails in c("accumulate", "truncate")) {
-      grid <- if (type == "length") 20 else 2
+      grid <- if (type == "length") 20 else 3
       expect_equal_adapter_records(hand_limits(hand_grid(cfg, type, tolerance), grid, grid, tails),
                                    1e-10)
     }
