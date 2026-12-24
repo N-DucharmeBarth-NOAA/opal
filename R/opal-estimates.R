@@ -102,7 +102,7 @@
 #'   Where `at_bound` cannot be known (`NA`), only the Hessian decides;
 #' * the fit stopped short of its optimum, or a parameter is outside its bounds
 #'   (`opal_estimates_not_optimum`): the largest Newton step over the parameters
-#'   not held at a bound is more than 0.1 of that parameter's standard error.
+#'   not held at a bound is more than 0.01 of that parameter's standard error.
 #'   This is an estimate from the slope and curvature at the fitted point, and
 #'   it does not detect another, better minimum: see [opal_multistart()];
 #' * `RTMB::sdreport()` or the Hessian fails, no finite value comes out, or
@@ -317,7 +317,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL) {
 
 # The largest distance from the optimum, in standard errors, at which they are
 # still given.
-.opal_estimates_max_distance <- 0.1
+.opal_estimates_max_distance <- 0.01
 
 # How far the fit stopped from its optimum, in standard errors: the largest
 # Newton step, solve(H, gradient), over the parameters not held at a bound, each

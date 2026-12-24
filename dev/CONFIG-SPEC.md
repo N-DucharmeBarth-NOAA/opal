@@ -1775,7 +1775,7 @@ changing the fit object's identity or its engine side (#337, #342, #348).
     parameter fixed.
   * **Short of the optimum** (user's decision, 2026-12-24, #388). With
     distance = max over the parameters not held at a bound of
-    |solve(H, gradient)| / se, more than 0.1 gives no standard error
+    |solve(H, gradient)| / se, more than 0.01 gives no standard error
     (`estimates_not_optimum`), as does a parameter outside its bounds. `H` is
     the Hessian of the test above (no second one; for random effects the
     marginal one); for a given `sdreport`, its `cov.fixed` and

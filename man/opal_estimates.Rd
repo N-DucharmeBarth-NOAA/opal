@@ -145,7 +145,7 @@ value.
 Where \code{at_bound} cannot be known (\code{NA}), only the Hessian decides;
 \item the fit stopped short of its optimum, or a parameter is outside its bounds
 (\code{opal_estimates_not_optimum}): the largest Newton step over the parameters
-not held at a bound is more than 0.1 of that parameter's standard error.
+not held at a bound is more than 0.01 of that parameter's standard error.
 This is an estimate from the slope and curvature at the fitted point, and
 it does not detect another, better minimum: see \code{\link[=opal_multistart]{opal_multistart()}};
 \item \code{RTMB::sdreport()} or the Hessian fails, no finite value comes out, or
