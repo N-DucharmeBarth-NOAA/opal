@@ -314,6 +314,10 @@ its fractions follow the method. Changing the catch method is then one
 setting (invariant 7). In stage 1b this changes nothing: `"harvest_rate"` is
 the only method that runs, at fraction 0.
 
+The builder puts the catch of `"pope"` at the catch-weighted month from stage 6
+on, with that method. Until then setup refuses `"pope"`, and the builder keeps
+fraction 0.
+
 Example: step 3 of an annual model under the legacy preset, two fleets with
 catch, one index, one composition of a survey and one of longline. `ref` of a
 `spawning` row is the number of the spawning record; the record at step 0 is
