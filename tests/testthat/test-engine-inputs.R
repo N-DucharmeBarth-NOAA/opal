@@ -593,6 +593,7 @@ for (months in c(1, 2, 4)) {
       cfg <- engine_multipliers(engine_config(bio, dt = dt), 2:4)
       cfg$settings$value[[which(cfg$settings$setting == "min_age")]] <- years
       e <- expect_equal_adapter(cfg)
+      expect_identical(e$options$first_age, first)
       expect_equal(.opal_engine_growth_at_start(e)$mean,
                    get_growth(12, 7, 10, 40, 50, log(0.3 * dt),
                               log_k_mult = log(c(0.9, 1.1, 1.2)),

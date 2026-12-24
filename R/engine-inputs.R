@@ -65,7 +65,7 @@
   setting <- function(name, default = NULL) .opal_setting(cfg, name) %||% default
   weight <- function(component) .opal_scalar_lambda(cfg$likelihood, component)
   list(n_age = as.integer(setting("n_age")),
-       first_age = setting("min_age") / setting("dt"),
+       first_age = .opal_whole_steps(setting("min_age") / setting("dt")),
        # opal 0.2.0 counts the ages of growth from 1, whatever `min_age` is (#360).
        first_growth_age = 1,
        growth_plus_group = setting("growth_plus_group", "none"),
