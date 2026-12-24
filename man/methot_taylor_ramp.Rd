@@ -87,9 +87,10 @@ lie outside the model period. The ramp is an approximation to \code{b_y}: see
 The adjustment is for penalised fits only. Deviations that are integrated
 out (random effects) or sampled (MCMC) need 1, or 1/m for one that \code{m} steps
 or initial ages share, because the recruitment prior counts every copy (with
-a recruitment lambda of 1). A shared deviation with an adjustment above 1/m
-is not warned about, but 1 is too high there: for \code{m = 2} at \code{sigma_R} 0.52,
-mean recruitment comes out 6.5\% too low.
+a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
+recruitment comes out 6.5\% too low at \code{sigma_R} 0.52. \code{\link[=opal_fit]{opal_fit()}},
+\code{\link[=opal_multistart]{opal_multistart()}} and \code{\link[=opal_mcmc]{opal_mcmc()}} warn about an adjustment below these
+values, and above 1/m for a shared deviation.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
