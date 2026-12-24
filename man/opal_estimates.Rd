@@ -121,14 +121,19 @@ asked for (computed, or from the \code{sdreport} you give), \strong{every} \code
 even where \code{RTMB::sdreport()} gives finite values for some parameters. The
 test is that of \code{\link[=opal_check]{opal_check()}} (parameters strictly held at a bound are
 left out): its stored result when the fit has a current check, else the
-\code{sdreport}'s \code{pdHess} and, only when that is \code{FALSE}, the Hessian is
-computed to apply the test;
+test applied to the same Hessian (exact for fixed effects), which the
+\code{sdreport} computed here also uses. For an \code{sdreport} you give, the exact
+Hessian is computed once for the test; with random effects, or where it
+cannot be computed, your \code{sdreport}'s own \code{pdHess} is trusted;
 \item a parameter is held at a bound (\code{opal_estimates_at_bound}), by the rule of
 \code{at_bound}, whether or not the Hessian is positive definite: the fit is not
 at an interior optimum. The message names the parameters and their bounds.
-Fix each at that value (\code{\link[=parameter_values]{parameter_values()}} with \code{estimate = FALSE}, or
-map it to \code{NA} for a model without a configuration) and refit; the
-standard errors of the others are then valid, given the fixed value.
+Fix each at its bound and refit: \code{\link[=parameter_values]{parameter_values()}} with
+\verb{init = <the bound>} (in table units, as the message prints it) and
+\code{estimate = FALSE}; for a model without a configuration use
+\code{\link[=opal_update]{opal_update()}} with the fitted parameters, a map with \code{NA} there and
+\code{bounds} without it (unnamed, as the message prints them). The standard
+errors of the others are then valid, given the fixed value.
 Where \code{at_bound} cannot be known (\code{NA}), only the Hessian decides;
 \item \code{RTMB::sdreport()} fails or gives no finite value
 (\code{opal_estimates_no_se}).

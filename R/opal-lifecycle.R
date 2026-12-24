@@ -634,7 +634,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # The bounds of named parameters at their bounds in table units, with the unit:
 # the values parameter_values() takes. NA where a parameter has no name.
-.opal_table_bounds <- function(x, at_bounds) {
+.opal_table_bounds <- function(x, at_bounds, digits = 6) {
   out <- rep(NA_character_, nrow(at_bounds))
   named <- .opal_named_rows(x)
   if (is.null(named)) return(out)
@@ -643,7 +643,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   if (!any(known)) return(out)
   rows <- rows[known, , drop = FALSE]
   rows$value <- at_bounds$bound_value[known]
-  value <- vapply(.opal_table_values(rows, named$dt)$estimate, format, character(1), digits = 6)
+  value <- vapply(.opal_table_values(rows, named$dt)$estimate, format, character(1),
+                  digits = digits)
   out[known] <- paste0(value, ifelse(is.na(rows$unit), "", paste0(" ", rows$unit)))
   out
 }
