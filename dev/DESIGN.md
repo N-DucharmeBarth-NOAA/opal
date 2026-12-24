@@ -461,8 +461,9 @@ Separately:
   the same rule;
   in 0.2.x their adjustment stays off (b = 0) unless values are supplied, and
   opal says so when they are estimated without any (#358). From 0.2.4
-  opal warns when a random-effect or MCMC fit has b below 1, or no values for
-  the initial ages (#359); the reset
+  opal warns when a random-effect or MCMC fit has b below 1, no values for the
+  initial ages, or b above 1/m for a deviation that m steps or ages share
+  (#359); the reset
   to b = 1 comes with contract v7 (#361). *(Proposed, #296)* Draws from MCMC
   keep the adjustment they were sampled with, and every quantity computed from
   them uses it, also when the fit they started from was penalised. A ramp
