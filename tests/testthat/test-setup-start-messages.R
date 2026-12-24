@@ -20,7 +20,8 @@ opaka_cfg <- function() setup_legacy_config("opakapaka")
 # The legacy baseline (length and weight compositions) with the three or four
 # samples around the median size of each fleet and type: opal_setup() of all
 # 1762 samples takes 9 s. Each fleet keeps its median sample size, the figure
-# the large-n message goes by.
+# the large-n message goes by. A sum over a fleet's samples in its place is not
+# caught on so few, so the rule itself also runs on the whole tables.
 baseline_small_cfg <- function() {
   if (is.null(.opal_test_cache$baseline_small_cfg)) {
     cfg <- setup_legacy_config("opal_baseline")
@@ -91,14 +92,14 @@ test_that("the default preset's Dirichlet-multinomial start is diagnosed (io_yft
   bio <- biology(natural_mortality = 0.6, growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
                  growth_cv = 0.1, maturity = c(length_50 = 75, length_95 = 100),
                  length_weight = c(a = 2.459e-05, b = 2.9667), steepness = 0.8)
-  # The warning is for the rows after `last_year`.
-  config <- function(...) suppressMessages(suppressWarnings(opal_config(
-    io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio, ...)))
+  config <- function(...) suppressMessages(opal_config(
+    io_yft_obs, dt = 0.25, catch_method = "harvest_rate", biology = bio, ...))
   # The run ends in 1988, soon after the step the message names (1986): the
   # model is taped twice, and the whole period takes three times as long. It
-  # starts from the whole period's values, so it is the same model up to 1988.
+  # starts from the whole period's values. The warning muffled is for the rows
+  # after `last_year`.
   full <- config()
-  cfg <- config(last_year = 1988)
+  cfg <- suppressWarnings(config(last_year = 1988))
   key <- function(t) paste(t$quantity, t$parameter, t$version, t$target, t$group, t$index)
   row <- match(key(cfg$parameters), key(full$parameters))
   expect_false(anyNA(row))
@@ -142,6 +143,12 @@ test_that("a harvest rate that is not finite is not called an excess", {
   object <- list(report = function(p) list(hrate_ysfa = h, lp_cpue = NaN), par = NULL)
   lines <- opal:::.opal_start_findings(object, list(parameters = list(log_B0 = log(5)), fit = list()))
   expect_true(any(lines == "The harvest rates are not finite in step 1."))
+})
+
+test_that("a term is named when only some of its values are not finite", {
+  object <- list(report = function(p) list(lp_lf = c(1, NaN, 2), B0 = 10), par = NULL)
+  lines <- opal:::.opal_start_findings(object, list(parameters = list(log_B0 = log(10)), fit = list()))
+  expect_true(any(startsWith(lines, "Not finite at the start: lp_lf (1 of 3 values)")))
 })
 
 test_that("the B0 line needs no report", {
@@ -226,6 +233,18 @@ test_that("setup_composition_n tests the effective n after n_cap and var_adjust"
   capped <- cfg
   capped$likelihood$n_cap[rows] <- 50
   expect_false(any(grepl("large input sample sizes", capture_messages(opal_setup(capped)))))
+  # The same four cases on the whole tables, by the rule alone (about 1 s): with
+  # n capped at 50 a sum over a fleet's samples passes 1000 only with over 20.
+  whole <- setup_legacy_config("opal_baseline")
+  large <- function(likelihood) {
+    whole$likelihood <- likelihood
+    any(grepl("large input sample sizes",
+              capture_messages(opal:::.opal_setup_message_composition_n(whole))))
+  }
+  expect_false(large(whole$likelihood))
+  expect_true(large(cfg$likelihood))
+  expect_false(large(adjusted$likelihood))
+  expect_false(large(capped$likelihood))
 })
 
 test_that("the integerisation message is the Dirichlet-multinomial's", {
@@ -369,6 +388,27 @@ test_that("setup_composition_n looks at the rows the model uses (S3)", {
   expect_true(any(grepl("large input sample sizes", capture_messages(opal_setup(build(2500, 10))))))
   # Small in the model years, large outside them: not flagged (it was).
   expect_false(any(grepl("large input sample sizes", capture_messages(opal_setup(build(10, 2500))))))
+})
+
+test_that("setup_composition_n goes by each fleet's median sample, against 1000", {
+  catch <- data.frame(fleet = "f1", year = 2001:2005, value = 100, units = "t")
+  # One sample a year, of two bins; `n` is the fish in each sample.
+  said <- function(n) {
+    comp <- data.frame(fleet = "f1", type = "length", year = rep(2001:2005, each = 2),
+                       bin_lower = rep(c(10, 20), 5), bin_upper = rep(c(20, 30), 5),
+                       count = rep(n / 2, each = 2))
+    cfg <- suppressWarnings(suppressMessages(opal_config(
+      opal_data(catch = catch, compositions = comp), dt = 1, catch_method = "harvest_rate",
+      length_bins = c(start = 10, width = 10, count = 2), biology = mn_bio())))
+    cfg <- suppressMessages(weights(cfg, "length_composition", distribution = "multinomial",
+                                    n_cap = NA, var_adjust = 1))
+    capture_messages(opal:::.opal_setup_message_composition_n(cfg))
+  }
+  # Median above 1000 with the smallest sample below it; 2000 is well under 5000.
+  expect_match(said(c(100, 100, 2000, 2000, 2000)), "'f1' length (median 2000)",
+               fixed = TRUE, all = FALSE)
+  # Median below 1000 with the largest sample above it.
+  expect_false(any(grepl("large input sample sizes", said(c(100, 100, 100, 9000, 9000)))))
 })
 
 test_that("the integerisation message leaves out fleets that are not fitted (S4)", {

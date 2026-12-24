@@ -180,18 +180,31 @@ test_that("an import is checked, unchanged and with its compositions prepared ag
   # import, and setting up the whole tables takes most of a minute. The three
   # with the largest share below the range (the first four bins) and the two
   # with the smallest, so every fleet the whole tables name is still named.
-  prepare <- function(prefix) {
+  # Sums over many samples are compared on the whole tables below.
+  prepare <- function(prefix, all_samples = FALSE) {
     counts <- as.data.frame(data[[paste0(prefix, "_obs_in")]] * data[[paste0(prefix, "_n")]])
     names(counts) <- data[[if (prefix == "lf") "len_lower" else "wt_lower"]]
     wide <- cbind(data.frame(fishery = data[[paste0(prefix, "_fishery")]], year = 1, month = 1,
                              ts = data[[paste0(prefix, "_year")]]), counts)
     below <- rowSums(counts[, 1:4]) / rowSums(counts)
-    wide <- wide[sort(unlist(lapply(split(order(-below), wide$fishery[order(-below)]), function(i) {
-      unique(c(utils::head(i, 3L), utils::tail(i, 2L)))
-    }), use.names = FALSE)), ]
+    if (!all_samples) {
+      wide <- wide[sort(unlist(lapply(split(order(-below), wide$fishery[order(-below)]), function(i) {
+        unique(c(utils::head(i, 3L), utils::tail(i, 2L)))
+      }), use.names = FALSE)), ]
+    }
     args <- list(data, wide, "truncate", rep(5, data$n_fishery))
     names(args) <- c("data", paste0(prefix, c("_wide", "_tails", "_minbin")))
     do.call(paste0("prep_", prefix, "_data"), args)
+  }
+  shares <- function(x) regmatches(x, gregexpr("\\([<0-9.]+%\\)", x))
+  # The whole tables, preparation and stored fields, without importing them
+  # (before `data` is replaced below).
+  for (prefix in c("lf", "wf")) {
+    said <- truncate_warnings(whole <- prepare(prefix, all_samples = TRUE))
+    stored <- truncate_warnings(opal:::.opal_truncate_warning_stored(
+      whole, prefix, paste("fishery", seq_len(whole$n_fishery))))
+    expect_length(stored, 1L)
+    expect_identical(shares(stored), shares(said))
   }
   direct <- truncate_warnings({
     data <- prepare("lf")
@@ -200,7 +213,6 @@ test_that("an import is checked, unchanged and with its compositions prepared ag
   expect_length(direct, 2L)
   cfg <- suppressMessages(suppressWarnings(
     opal_from_legacy(data, src$calendar, src$parameters, src$map)))
-  shares <- function(x) regmatches(x, gregexpr("\\([<0-9.]+%\\)", x))
   expect_gt(length(unlist(shares(direct))), 2L)
   # Unchanged: the stored fields are used and nothing is prepared.
   prep_lf <- prep_lf_data
