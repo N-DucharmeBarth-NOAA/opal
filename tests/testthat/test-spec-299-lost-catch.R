@@ -48,7 +48,7 @@ flat <- function(s) rep(s, 3)
 test_that("a fleet that finds almost nothing: catch taken, share lost and penalty", {
   skip_on_cran()
   x <- s299l_remove(N_H, 104, TRUE, list(flat(1e-9)))
-  # V = 7.4e-7, so 0.74 / 1.74 of the catch is found: L = log(174 / 74) = 0.854888.
+  # V = 7.4e-7, so 0.74 / 1.74 of the catch is found: L = log(174 / 74) = 0.854990.
   V <- 7.4e-7
   L <- log(1.74 / 0.74)
   expect_identical(x$cap, 1)
@@ -133,7 +133,7 @@ test_that("both losses in one event add up", {
   x <- s299l_remove(N_H, 3480, TRUE, list(flat(1e-9)))
   hmax <- 3480 * 1e-9 / (7.4e-7 + 1e-6)
   s299l_ratio(x$penalty, s299l_rate(hmax) + s299l_term(7.4e-7))
-  s299l_ratio(x$penalty, 1002.001 + 730.8, 1e-4)
+  s299l_ratio(x$penalty, 1002.001 + 731.0, 1e-4)
   s299l_ratio(x$cap, (1 - 0.001 * log(2)) / 2, 1e-7)
   # The two factors are two losses: found x cap of the catch is taken.
   s299l_ratio(sum(x$catch_at_age[[1]] * c(1, 3, 4)), 3480 * (0.74 / 1.74) * x$cap)
