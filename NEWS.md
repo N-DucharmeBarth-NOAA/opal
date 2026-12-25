@@ -26,7 +26,7 @@ Each error says what to change.
   variables of the same names, with a warning, so results can differ. One rare
   case is left: if only `len_mid` is missing and `n_len` is not a valid number
   or does not fit the edges, a variable `len_mid` in the workspace is used
-  without a message (#357).
+  without a message (#357, #409).
 - A stored object with `-Inf` observed catch cannot be built, fitted, sampled,
   profiled or projected; 0.2.4 only warned. Correct the cells with
   `opal_update(x, data = )`. You can still read it, check it and plot it. A
