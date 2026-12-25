@@ -229,6 +229,9 @@ free <- opal_mcmc(free)
 - `opal_osa()` with random effects: if the inner search for the random effects
   fails while a residual is calculated, the residual can be wrong without a
   message. This is not new, and was seen in small test models only.
+- Natural mortality given by length is 0, without a message, for age classes that
+  are far shorter than the first length bin. This is not new. Start the length
+  grid lower, or give mortality by age, which is not affected.
 - Models with many random effects, such as 256 quarterly recruitment deviations,
   can need more than 14 GB of memory. Run
   `TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")` after
