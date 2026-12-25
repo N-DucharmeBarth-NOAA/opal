@@ -17,7 +17,7 @@ stage. Short MCMC smoke tests are not evidence of convergence."><meta property="
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -161,7 +161,11 @@ or fix it (map it to <code>NA</code>).</p>
 <p>Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example <code>log_cpue_q</code> for an index with
 <code>lambdas$cpue = 0</code>), and list those cases in <code>metrics$lambda_identifiability</code>;
-this does not fail the check.</p>
+this does not fail the check. A fit check also says (a message of class
+<code>opal_init_bias_adj_default</code>) when initial deviations are estimated and the
+data have no <code>init_bias_adj_a</code>, which then is 0: about right for a penalised
+fit, but random-effect and MCMC fits need 1, or
+1/m for a deviation that <code>m</code> ages share. The result is unchanged.</p>
 <p>The biology check also warns about negative observed catch (such as MFCL's
 <code>-1</code> code) in <code>metrics$biology$warnings</code>, with the cells in
 <code>metrics$biology$invalid_catch</code>. It fails the check only when the negative
@@ -177,6 +181,7 @@ scientific adequacy of a model or projection scenario.</p>
     <div class="dont-index"><p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
+<code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code>,
 <code><a href="opal_build.html">opal_build()</a></code>,
 <code><a href="opal_compare.html">opal_compare()</a></code>,
 <code><a href="opal_derived.html">opal_derived()</a></code>,
@@ -201,7 +206,7 @@ scientific adequacy of a model or projection scenario.</p>
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_io.html">opal_read</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"opaka_quickstart_fit.rds"</span>,</span></span>
 <span class="r-in"><span>                                   package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The saved fit used opal 0.1.5; the current version is 0.2.3.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The saved fit used opal 0.1.5; the current version is 0.2.4.</span>
 <span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu">opal_check</span><span class="op">(</span><span class="va">assessment</span>, scope <span class="op">=</span> <span class="st">"fit"</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
 <span class="r-in"><span><span class="va">assessment</span><span class="op">$</span><span class="va">validation</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">metrics</span></span></span>

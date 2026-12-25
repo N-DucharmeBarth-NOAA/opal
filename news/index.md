@@ -1,5 +1,263 @@
 # Changelog
 
+## opal 0.2.4
+
+- 2026/12/24: Maintenance release (bug fixes) on top of 0.2.3. There is
+  no change to the scientific model contract: it stays
+  `opal_model_contract_v6`, and fits saved with 0.2.0 to 0.2.3 read
+  unchanged. No fitted value changes, and nothing that 0.2.3 built,
+  fitted or read is refused; only scripts that turn warnings into errors
+  can stop at the new warnings (see “Scripts that stop at warnings”).
+  New are two functions for the bias adjustment of penalised recruitment
+  deviations (#359), and warnings about models that build and fit but
+  may not be what you mean. The residuals that
+  [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+  gives for length and weight compositions, and for index outliers,
+  change for fits with random effects: they were wrong, so compute them
+  again (#393; see “Bug fixes”). The changes are from the “0.2.4
+  maintenance” milestone.
+
+### Grids with stored checkpoints
+
+`opal_grid(directory = , resume = TRUE)` fits its scenarios again after
+the update when `x` is made again, because its checkpoints record the
+version of the model code. The results are the same. If `x` is read from
+a file that 0.2.3 saved, the checkpoints are used as before.
+
+### New functions
+
+- [`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/reference/methot_taylor_ramp.md)
+  and
+  [`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md)
+  give the Methot and Taylor
+  2011. recruitment bias adjustment of a fit with penalised
+        (fixed-effect) deviations (#359). With an adjustment of 1, such
+        a fit tends to overstate unfished biomass.
+        [`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/reference/methot_taylor_ramp.md)
+        computes the adjustment and SS3’s five-parameter ramp from a
+        fit;
+        [`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md)
+        refits with it, once by default, and says how far the adjustment
+        is from settled (`max_refits` asks for more). One refit left
+        `B0` within 0.06% of the settled value on three models. Both
+        need a converged fit (`newton_steps` helps), and refuse fits the
+        formula does not apply to: random effects, a recruitment lambda
+        other than 1, a prior with weight on the deviations, or a
+        deviation shared by several steps or initial ages. A penalised
+        fit underestimates `sigma_R` when it is estimated, so fix it
+        where you can.
+
+### New warnings and messages
+
+They change no value. Those about a model are given once per call, also
+by
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md),
+[`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_profile.md)
+and
+[`opal_grid()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_grid.md).
+
+- [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md),
+  [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md)
+  and
+  [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md)
+  warn when deviations that are integrated out (random effects) or
+  sampled have a bias adjustment below 1, as with the ramp of the
+  bundled opakapaka and `io_yft_data` examples (#359). They need 1, or
+  1/m for a deviation that m steps or ages share. A shared deviation is
+  also warned about above 1/m, which is where the default of
+  `bias_adj_y`, 1, puts it: mean recruitment is then too low, for
+  example by 6.5% with two steps at a `sigma_R` of 0.52.
+- [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md)
+  says when initial deviations are estimated but the data have no
+  `init_bias_adj_a` (#358). The model then uses 0, although an absent
+  `bias_adj_y` means 1: about right for a penalised fit, not for
+  random-effect or MCMC fits.
+- [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md)
+  and
+  [`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md)
+  warn about length and weight composition samples in steps where their
+  fleet has no catch (#368). The model compares such a sample with a
+  flat composition.
+- A stored object with `-Inf` observed catch (only possible in one made
+  before 0.2.3) still builds, fits and samples, now with a warning of
+  class `opal_data_catch_invalid` (#338). The model predicts the
+  compositions of its fleet as if the fleet had no catch, although the
+  fleet’s other cells still remove their catch.
+- If length vectors (`len_lower`, `len_upper`, `len_mid`) are missing
+  from the data list but are variables in your workspace, the model
+  reads them there, as before. The functions that build a model now warn
+  about it, as do those that read, convert or save a legacy `opal_fit`.
+  With your own optimiser,
+  [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md)
+  gives the warning (#357).
+- [`opal_fit_object()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit_object.md),
+  [`opal_fit_report()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit_report.md)
+  and the other functions for fits of `opal_fit(data, obj, opt)` warn
+  once when the map fixes some random deviations and the model rebuilt
+  from the stored data does not agree with your RTMB object. They then
+  use your object, as before; its
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) also draws the
+  deviations that the map fixes (#356).
+- [`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
+  and
+  [`prep_wf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_wf_data.md)
+  with the Dirichlet-multinomial say for which fisheries rounding to
+  whole counts noticeably changes the composition samples (at least a
+  quarter of the fishery’s samples lose more than 5% of their fish in
+  emptied bins, or samples are left out), and how to avoid it (#369).
+  This replaces the message “Dirichlet-multinomial integerization
+  skipped … observations”, which 0.2.3 also printed for the multinomial
+  and the Dirichlet, although these do not round and skip nothing
+  (#347). Give `lf_switch` or `wf_switch` in the call: there is no
+  message when you change it in the data list afterwards. The prepared
+  data do not change: 0.2.4 keeps the rounding so that results stay the
+  same. opal’s new engine, now in development, is planned to fit
+  unrounded counts by default (#300).
+- [`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
+  and
+  [`prep_wf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_wf_data.md)
+  warn when `lf_tails` / `wf_tails` is `"truncate"` and a fitted fishery
+  has fish outside its size range (`lf_minbin` / `lf_maxbin`,
+  `wf_minbin` / `wf_maxbin`) (#380). The data add these fish to the end
+  bins and the prediction does not, which can bias the fit strongly. The
+  warning names the fisheries, their share of fish outside and the ways
+  out: `"accumulate"`, the default, or leaving these fish out of the
+  data.
+  [`?prep_lf_data`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
+  says when to use which. The prepared data do not change. \#380 stays
+  open for opal’s new engine, now in development, where `"truncate"` is
+  planned to drop these fish from the data too (#300).
+
+#### Scripts that stop at warnings
+
+With `options(warn = 2)`, or inside `tryCatch(warning = )`, a call that
+finished with 0.2.3 stops where it gives one of the new warnings, for
+example
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md)
+of a penalised fit that has a bias adjustment ramp. Each new warning has
+a class of its own:
+
+| Class | Warning about |
+|----|----|
+| `opal_bias_adjust_value` | an adjustment below 1, or above 1/m for one that m steps or ages share, with random or sampled deviations |
+| `opal_composition_no_catch` | composition samples in steps without catch |
+| `opal_data_catch_invalid` | NA, NaN or infinite observed catch |
+| `opal_data_length_grid_workspace` | length vectors read from the workspace |
+| `opal_fit_object_not_rebuilt` | a model that cannot be rebuilt from its data |
+| `opal_makeadfun_args_duplicate` | a stored object that names one of the `makeadfun_args` twice |
+| `opal_setup_truncate_tails` | fish outside the size range with `"truncate"` |
+
+To accept one of them and keep the others, name its class:
+
+``` r
+
+fit <- suppressWarnings(opal_mcmc(fit), classes = "opal_bias_adjust_value")
+```
+
+The note of
+[`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md)
+is a message of class `opal_init_bias_adj_default`
+(`suppressMessages(..., classes = )`).
+
+The rounding message of
+[`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
+and
+[`prep_wf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_wf_data.md)
+is a message of class `opal_setup_dm_integerization`.
+
+### Bug fixes
+
+- [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+  gave wrong residuals for length and weight compositions in fits with
+  random effects (#393). This was so in every version with
+  [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+  (since 0.1.0), for the multinomial, the Dirichlet and the
+  Dirichlet-multinomial. Most of the wrong values looked normal, and
+  only blank ones gave a warning. **If you have used composition
+  residuals of a fit with random effects, run
+  [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+  again.** Fits, estimates and standard errors are not affected. The
+  residuals of fits without random effects do not change.
+  - Counts were compared with a range that did not stop at the fish left
+    in the sample, and with interpolated probabilities. They are now
+    compared with every whole number from 0 to the fish left.
+  - The Dirichlet proportions were not taken one after the other, each
+    as a share of what the bins before it leave, and their probabilities
+    were interpolated. The density of the logit of each share is now
+    integrated.
+  - Fractional multinomial counts are rounded to whole numbers for these
+    residuals, with a message, as for fits without random effects. The
+    fit still uses the unrounded counts.
+  - Extreme outliers have a residual too: counts up to about 36 on
+    either side, the Dirichlet beyond 7 where the integration succeeds.
+    A count residual that is out of reach is blank, and the `reason` and
+    a warning say so.
+  - Dirichlet residuals of bins in which the model expects almost
+    nothing often cannot be calculated. They are blank, with their own
+    `reason` and a warning. Another Dirichlet residual that cannot be
+    calculated is blank as well; its `reason` says that it is an extreme
+    outlier or a failure of the integration.
+  - [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+    no longer stops when no residual of a stream can be calculated. They
+    are blank, with their `reason`.
+  - The calculation can take longer. In a model with 12 random
+    deviations and 120 fish in each sample, 96 residuals took 16 seconds
+    for the multinomial (15 before), 25 for the
+    Dirichlet-multinomial (12) and 122 for the Dirichlet (20). Large
+    models need hours; see
+    [`?opal_osa`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md).
+- [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+  showed index outliers as too small in fits with random effects (#393):
+  a residual beyond about 3.5 on either side came out near 3 to 4,
+  whatever its size. It is now calculated up to about 31 on either side,
+  and blank with a `reason` and a warning beyond that. Residuals below 2
+  do not change, those between 2 and 3 by up to about 0.04 with a
+  `sigma_R` of 1 and less with a smaller one. Each residual above 2
+  takes several times as long as the others, and an extreme one up to a
+  minute in a small model and possibly hours in a large one.
+- With a `sigma_R` near 1, index residuals of random-effect fits can be
+  off by about 1, because of the Laplace approximation that the fit uses
+  too. This is not new; the help of
+  [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+  gives the sizes (#393).
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) works for models
+  with random recruitment or initial deviations (#356); it stopped with
+  an error. The simulated observations follow the simulated deviations,
+  and random deviations that the map fixes keep their values.
+  [`?opal_build`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md)
+  describes what is simulated, and its limits.
+- Data lists without the length grid (`len_lower`, `len_upper`,
+  `len_mid`), such as `wcpo_bet_data`, can be built (#357):
+  [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md)
+  and `opal_update(data = )` fill the grid from `len_bin_start`,
+  `len_bin_width` and `n_len`. A list that does not define the grid
+  gives an error that names what is missing when the model is built. The
+  help of the bundled data says how to build each model.
+- [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md):
+  `include` in the residual table is `TRUE` only where there is a
+  residual (#349). It was also `TRUE` for, among others, the last bin of
+  each composition, which has none. This does not change the residuals.
+  Stored results keep the old column until
+  [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md)
+  is run again.
+- Messages about NA, NaN or infinite observed catch say what each value
+  does and how to correct a stored object or a legacy fit (#338).
+  `max_relative_catch_error` compares every negative catch cell with 0.
+- The advice for stored objects with unsupported `makeadfun_args` gives
+  code that also works when two abbreviations name one argument,
+  [`opal_read()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md)
+  warns about such an object, which cannot be built, and
+  [`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md)
+  and
+  [`opal_save()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md)
+  give it for legacy fits (#338).
+
+### Documentation
+
+- [`?opal_build`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md):
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) cuts multinomial
+  sample sizes to whole numbers.
+
 ## opal 0.2.3
 
 - 2026/12/17: Maintenance release (bug fixes) on top of 0.2.2. There is

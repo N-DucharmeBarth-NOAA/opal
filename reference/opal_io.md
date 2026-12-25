@@ -61,9 +61,19 @@ Save returns the path invisibly; read returns an `opal_obj`.
 
 Assign the return value of `opal_read()` to resume work in another
 session. Use `rebuild = TRUE` to verify runtime reconstruction
-immediately. Existing files are protected by default; set
-`overwrite = TRUE` deliberately when saving an updated assessment to the
-same path.
+immediately; it then warns about observed catch that is NA, NaN or
+infinite, as
+[`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md)
+does. The model of a legacy `opal_fit` is always rebuilt, also by
+[`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md)
+and `opal_save()`, with
+[`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md)'s
+warning about a length grid read from your workspace. A legacy
+`opal_fit` with such catch cannot be read or converted (an error of
+class `opal_data_catch_invalid`): its estimates belong to the invalid
+catch. The error says how to correct the cells and fit again. Existing
+files are protected by default; set `overwrite = TRUE` deliberately when
+saving an updated assessment to the same path.
 
 ## See also
 
@@ -73,6 +83,7 @@ for the cache of rebuilt runtimes.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),

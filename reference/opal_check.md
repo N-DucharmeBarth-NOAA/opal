@@ -115,7 +115,12 @@ do, fix such a parameter or change its bounds: widen them
 Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example `log_cpue_q` for an index with
 `lambdas$cpue = 0`), and list those cases in
-`metrics$lambda_identifiability`; this does not fail the check.
+`metrics$lambda_identifiability`; this does not fail the check. A fit
+check also says (a message of class `opal_init_bias_adj_default`) when
+initial deviations are estimated and the data have no `init_bias_adj_a`,
+which then is 0: about right for a penalised fit, but random-effect and
+MCMC fits need 1, or 1/m for a deviation that `m` ages share. The result
+is unchanged.
 
 The biology check also warns about negative observed catch (such as
 MFCL's `-1` code) in `metrics$biology$warnings`, with the cells in
@@ -134,6 +139,7 @@ adequacy of a model or projection scenario.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_derived.md),
@@ -158,7 +164,7 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.3.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.4.
 assessment <- opal_check(assessment, scope = "fit")
 #> All parameters are estimable
 assessment$validation$fit$metrics

@@ -99,6 +99,12 @@ stage separately from fit and MCMC checks. Results live in `$fit`,
 to change configuration rather than assigning directly to scientific
 fields.
 
+A data list without `len_lower`, `len_upper` or `len_mid` gets them from
+`len_bin_start`, `len_bin_width` and `n_len`, or `len_mid` from the two
+edge vectors. A list that lacks an edge vector and does not define the
+grid is an error of class `opal_data_length_grid` when the model is
+built.
+
 `phases` says in which estimation phases each element the map estimates
 is free, in one of two forms:
 
@@ -141,6 +147,7 @@ negative value is accepted and treated as 0 by the model; see
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),

@@ -47,6 +47,82 @@ state. The runtime is transient; save the assessment with
 not the RTMB object. `opal_build()` checks an object's start once per
 session.
 
+`opal_build()`, and the functions that build
+([`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_fit.md),
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_mcmc.md),
+[`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_jitter.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_multistart.md),
+[`opal_profile()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_profile.md),
+[`opal_grid()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_grid.md),
+[`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_project.md)
+and `opal_read(rebuild = TRUE)`), warn about observed catch that is NA,
+NaN or infinite (class `opal_data_catch_invalid`).
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md)
+refuses such data, but an object stored by an earlier version can hold
+`-Inf`. That makes the fleet's total catch `-Inf`, so its compositions
+are predicted as if the fleet had no catch, although its other cells
+still remove their catch. Correct the cells with
+`opal_update(x, data = )`.
+
+A stored, unbuilt object whose data have no length grid gets it when it
+is built. A list that lacks an edge vector and does not define the grid
+is an error of class `opal_data_length_grid`. As before, a vector that
+is not in the data list but is a variable in your workspace is taken
+from there; the functions above,
+[`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md)
+for an object that is not built, and
+[`opal_from_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_from_fit.md),
+[`opal_read()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md)
+and
+[`opal_save()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_io.md)
+for a legacy `opal_fit`, now warn about it (class
+`opal_data_length_grid_workspace`).
+
+## Simulation
+
+`opal_rtmb(x)$simulate()` simulates the observations. Recruitment and
+initial deviations that are random effects are drawn first, from a
+normal distribution with mean 0 and SD `sigma_r`, and the observations
+use the drawn values; deviations fixed by the map keep their values.
+Fixed-effect deviations are not drawn. The same holds for
+[`rebuild_opal_object()`](https://n-ducharmebarth-noaa.github.io/opal/reference/rebuild_opal_object.md).
+
+The bias adjustment is the model's: with `bias_adj_y` or
+`init_bias_adj_a` at `b` below 1 (an absent `init_bias_adj_a` is 0),
+mean recruitment in the simulations is above the stock-recruitment
+curve, and the mean initial numbers are above their equilibrium, by a
+factor `exp((1 - b) * sigma_r^2 / 2)`: 1.20 for `b` = 0 and `sigma_r` =
+0.6.
+
+Limits:
+
+- Multinomial composition samples are drawn with their size cut to a
+  whole number: a sample of 34.9 gives 34 fish, and one below 1 is
+  empty. The likelihood uses the size as it is, so simulated samples
+  carry less information than the data: in total 0.4% fewer fish for the
+  lengths of
+  [`opaka_quickstart_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opaka_quickstart_inputs.md)
+  and 5.1% for those of `io_yft_data`. The Dirichlet and the
+  Dirichlet-multinomial are not affected.
+
+- Lambdas are not applied. With `lambdas$rec` other than 1 the objective
+  implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws
+  use `sigma_r`: at a lambda of 0.25, half the implied SD. The same goes
+  for `lambdas$init_rec` and `init_rdev_a`, and the observations are
+  drawn from their likelihoods without the `cpue`, `lf` and `wf`
+  lambdas. Penalties (`lp_penalty`) do not affect the draws either.
+
+- A prior in `data$priors` on a random deviation block makes
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) fail.
+
+- Random deviations that share a map level are drawn separately, not as
+  one value.
+
+- A model built directly with `RTMB::MakeADFun()` does not know which
+  deviations the map fixes, so its
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) redraws those
+  too.
+
 ## See also
 
 [`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_clear_cache.md)
@@ -55,6 +131,7 @@ for the cache of runtimes.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
 [`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_derived.md),

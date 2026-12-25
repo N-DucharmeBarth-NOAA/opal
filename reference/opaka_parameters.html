@@ -6,14 +6,16 @@
     }
   };
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/Roboto-0.5.0/font.css" rel="stylesheet"><link href="../deps/Fira_Code-0.5.0/font.css" rel="stylesheet"><link href="../deps/Montserrat-0.5.0/font.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="'Opakapaka Stock Assessment Parameters — opaka_parameters"><meta name="description" content="A list of parameter values for the opakapaka stock assessment model,
-extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
-opal conventions. Contains growth parameters, recruitment deviations,
-selectivity curves, and other model parameters suitable as starting
-values for RTMB optimization."><meta property="og:description" content="A list of parameter values for the opakapaka stock assessment model,
-extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
-opal conventions. Contains growth parameters, recruitment deviations,
-selectivity curves, and other model parameters suitable as starting
-values for RTMB optimization."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"></head><body>
+extracted from a fitted Stock Synthesis 3 (SS3) model. The growth parameters
+are converted to opal's parameterization; the selectivity parameters are
+SS3's. Contains growth parameters, recruitment deviations,
+selectivity curves, and other model parameters. They are not opal starting
+values as they are; see the note."><meta property="og:description" content="A list of parameter values for the opakapaka stock assessment model,
+extracted from a fitted Stock Synthesis 3 (SS3) model. The growth parameters
+are converted to opal's parameterization; the selectivity parameters are
+SS3's. Contains growth parameters, recruitment deviations,
+selectivity curves, and other model parameters. They are not opal starting
+values as they are; see the note."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io/opal/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -21,7 +23,7 @@ values for RTMB optimization."><meta property="og:image" content="https://n-duch
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,10 +61,11 @@ values for RTMB optimization."><meta property="og:image" content="https://n-duch
 
     <div class="ref-description section level2">
     <p>A list of parameter values for the opakapaka stock assessment model,
-extracted from a fitted Stock Synthesis 3 (SS3) model and converted to
-opal conventions. Contains growth parameters, recruitment deviations,
-selectivity curves, and other model parameters suitable as starting
-values for RTMB optimization.</p>
+extracted from a fitted Stock Synthesis 3 (SS3) model. The growth parameters
+are converted to opal's parameterization; the selectivity parameters are
+SS3's. Contains growth parameters, recruitment deviations,
+selectivity curves, and other model parameters. They are not opal starting
+values as they are; see the note.</p>
     </div>
 
     <div class="section level2">
@@ -73,7 +76,8 @@ values for RTMB optimization.</p>
     <div class="section level2">
     <h2 id="format">Format<a class="anchor" aria-label="anchor" href="#format"></a></h2>
     <p>A list with 14 named elements containing parameters extracted from
-SS3 model optimization and converted to opal conventions.</p>
+SS3 model optimization, with the growth parameters converted to opal's
+parameterization.</p>
     </div>
     <div class="section level2">
     <h2 id="source">Source<a class="anchor" aria-label="anchor" href="#source"></a></h2>
@@ -89,7 +93,8 @@ from standard VB to Schnute parameterization with A1 = 1, A2 = n_age.</p>
 
 
 <p><strong>Stock parameters:</strong></p><dl><dt>log_B0</dt>
-<dd><p>Log initial recruitment/biomass (SS3's LN(R0)): 5.656</p></dd>
+<dd><p>Log initial recruitment/biomass (SS3's LN(R0)), as
+estimated by SS3</p></dd>
 
 <dt>log_h</dt>
 <dd><p>Steepness parameter (log-scale): log(0.76) = -0.274</p></dd>
@@ -101,16 +106,18 @@ log(0.52) = -0.654</p></dd>
 
 </dl><p><strong>Observation model parameters:</strong></p><dl><dt>log_cpue_q</dt>
 <dd><p>CPUE catchability coefficients (log-scale). Vector of
-length 2: -3.773 (Comm fleet), -6.253 (ResFish survey).</p></dd>
+length 2 (Comm fleet, ResFish survey), as estimated by SS3.</p></dd>
 
 <dt>cpue_creep</dt>
 <dd><p>CPUE creep adjustment: 0</p></dd>
 
 <dt>log_cpue_tau</dt>
-<dd><p>CPUE observation error (log-scale): -Inf (disabled)</p></dd>
+<dd><p>Extra CPUE standard deviation, combined in quadrature
+with the standard errors of the data (log-scale): -Inf (none)</p></dd>
 
 <dt>log_cpue_omega</dt>
-<dd><p>CPUE process error (log-scale): 0</p></dd>
+<dd><p>CPUE hyperstability exponent (log-scale): 0 (an
+exponent of 1)</p></dd>
 
 
 </dl><p><strong>Recruitment deviations:</strong></p><dl><dt>rdev_y</dt>
@@ -119,13 +126,13 @@ length 2: -3.773 (Comm fleet), -6.253 (ResFish survey).</p></dd>
 
 
 </dl><p><strong>Selectivity parameters:</strong></p><dl><dt>par_sel</dt>
-<dd><p>Selectivity parameters matrix (3 fisheries x 6 columns).</p><ul><li><p>Fleet 1 (Comm): Logistic. Cols 1-2 = inflection (36.1 cm),
-95\<!-- % width (4.08 cm). Cols 3-6 unused. --></p></li>
+<dd><p>Selectivity parameters matrix (3 fisheries x 6 columns).</p><ul><li><p>Fleet 1 (Comm): Logistic. Cols 1-2 = inflection
+(about 36 cm), 95\<!-- % width (about 4 cm). Cols 3-6 unused. --></p></li>
 <li><p>Fleet 2 (Non_comm): Logistic (fixed). Cols 1-2 = inflection
 (40 cm), 95\<!-- % width (11 cm). Cols 3-6 unused. --></p></li>
 <li><p>Fleet 3 (ResFish): Double-normal (SS3 pattern 24). Cols 1-6 =
-peak (20.5), top_logit (-1.06), ascend_se (-0.34), descend_se (4.11),
-start_logit (-999), end_logit (-1.40).</p></li>
+peak (about 21 cm), top_logit, ascend_se, descend_se, start_logit
+(-999, an SS3 code; see <code><a href="convert_ss3_selex_to_rtmb.html">convert_ss3_selex_to_rtmb()</a></code>), end_logit.</p></li>
 </ul></dd>
 
 
@@ -153,8 +160,20 @@ log_CV1, giving constant CV across all lengths.</p></dd>
 
     </div>
     <div class="section level2">
+    <h2 id="note">Note<a class="anchor" aria-label="anchor" href="#note"></a></h2>
+    <p>These are raw inputs: <code><a href="opal_obj.html">opal_obj()</a></code> does not build a model from them as
+they are. <code><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs()</a></code> makes the starting values from them:
+it converts <code>par_sel</code> from SS3's natural values to opal's selectivity
+parameters, starts <code>log_B0</code> at 9 (the value here is SS3's log R0), sets
+<code>log_cpue_tau</code> to <code>log(0.1)</code>, repeats <code>cpue_creep</code> and <code>log_cpue_omega</code> for
+the two indices, uses the first recruitment deviation for the initial age
+structure (<code>init_rdev_a</code>), moves the other deviations one year earlier (the
+last is 0), and adds <code>log_lf_tau</code> and <code>log_init_F_f</code>.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><a href="opaka_data.html">opaka_data</a> for the corresponding data object,
+    <div class="dont-index"><p><code><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs()</a></code> for the starting values made from these
+parameters, <a href="opaka_data.html">opaka_data</a> for the corresponding data object,
 <a href="opaka_lf.html">opaka_lf</a> for length frequency composition data.</p></div>
     </div>
 

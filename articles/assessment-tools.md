@@ -87,10 +87,10 @@ Figure 2: Normal quantile plots for the same OSA residuals.
 All three composition likelihoods work for both length and weight data.
 The calculation uses the prepared observations, fitted probabilities,
 effective sample sizes, and concentration parameters. It introduces no
-extra pseudocounts. Multinomial rounding follows the likelihood.
-Discrete residuals randomise within the observed count’s probability
-mass; an explicit seed makes them reproducible without changing the
-caller’s random-number state.
+extra pseudocounts. Multinomial counts are rounded to whole numbers for
+the residuals only. Discrete residuals randomise within the observed
+count’s probability mass; an explicit seed makes them reproducible
+without changing the caller’s random-number state.
 
 For fixed-effect models, residuals condition on the fitted parameters.
 When the model declares random effects through `opal_obj(random = ...)`,
@@ -104,9 +104,10 @@ Within a stream, input order defines observation order, followed by
 ascending composition bin. The final bin is constrained and has no
 residual. Removed fisheries, zero sample sizes, exhausted counts, and
 any numerical failures remain in `opal_derived(x, "osa")$residuals` with
-an explicit `reason`. Failed residuals are reported in the summary; they
-must not be mistaken for a successful check. Catch is conditioned on,
-rather than modelled with an observation likelihood, so its
+`include = FALSE` and an explicit `reason`; filter on `include` for the
+rows that have a residual. Failed residuals are reported in the summary;
+they must not be mistaken for a successful check. Catch is conditioned
+on, rather than modelled with an observation likelihood, so its
 reconstruction differences are not OSA residuals. Recruitment priors are
 also outside this observation diagnostic.
 
@@ -234,9 +235,14 @@ plot_composition(coarse_fit, type = "lf", scale = "auto")
 ![](assessment-tools_files/figure-html/mixed-composition-bins-1.png)
 
 The default `"accumulate"` treats the first and last observed bins as
-minus and plus groups. Use `"truncate"` when sampling excluded fish
-outside the observed range; predictions are then conditional on that
-range. The plot uses density for unequal bin widths, dividing each
+minus and plus groups. Use `"truncate"` only when fish outside the
+observed range were left out of the data, for example because they were
+not sampled reliably; predictions are then conditional on that range.
+Such fish must not be in the data: with `lf_minbin` or `lf_maxbin`,
+their counts would be added to the end bins but not to the prediction,
+and
+[`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
+warns. The plot uses density for unequal bin widths, dividing each
 proportion by its bin width. Choose `scale = "proportion"` to display
 bin probabilities instead.
 

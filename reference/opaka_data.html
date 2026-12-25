@@ -19,7 +19,7 @@ and converted to opal data conventions."><meta property="og:image" content="http
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -69,7 +69,7 @@ and converted to opal data conventions.</p>
 
     <div class="section level2">
     <h2 id="format">Format<a class="anchor" aria-label="anchor" href="#format"></a></h2>
-    <p>A list with 22 named elements combining dimensions, biological
+    <p>A named list combining dimensions, biological
 parameters, observed data (catch and CPUE), and Bayesian priors for RTMB
 model initialization.</p>
     </div>
@@ -83,7 +83,7 @@ model initialization.</p>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
 
 <div class="section">
-<h3 id="data-structure-list-elements-">Data structure (22 list elements)<a class="anchor" aria-label="anchor" href="#data-structure-list-elements-"></a></h3>
+<h3 id="data-structure">Data structure<a class="anchor" aria-label="anchor" href="#data-structure"></a></h3>
 
 
 <p><strong>Age and time dimensions:</strong></p><dl><dt>age_a</dt>
@@ -138,17 +138,20 @@ All fisheries use units = 1 (biomass).</p></dd>
 </dl><p><strong>CPUE data:</strong></p><dl><dt>cpue_switch</dt>
 <dd><p>Indicator for CPUE inclusion (1 = included).</p></dd>
 
+<dt>n_index</dt>
+<dd><p>Number of CPUE indices (2).</p></dd>
+
 <dt>cpue_data</dt>
-<dd><p>Data.table with 82 rows and 8 columns containing CPUE
-observations from two fleets:</p><ul><li><p>year: Calendar year (1949-2023)</p></li>
-<li><p>month: Observation month (7 for Comm fleet, 1 for ResFish)</p></li>
-<li><p>ts: Sequential timestep (1-75)</p></li>
-<li><p>fishery: Fleet identifier (1 = Comm, 3 = ResFish)</p></li>
-<li><p>index: Integer index identifier (1 for Comm, 2 for ResFish)</p></li>
-<li><p>metric: Data type ("cpue")</p></li>
-<li><p>units: Unit code (1 for biomass)</p></li>
-<li><p>value: CPUE observations</p></li>
-<li><p>se: Log-space standard error (0.2 for Comm, 0.15 for ResFish)</p></li>
+<dd><p>Tibble with 82 rows and 9 columns containing CPUE
+observations from two fleets:</p><ul><li><p><code>year</code>: Calendar year (1949-2023)</p></li>
+<li><p><code>month</code>: Observation month (7 for Comm fleet, 1 for ResFish)</p></li>
+<li><p><code>ts</code>: Sequential timestep (1-75)</p></li>
+<li><p><code>fishery</code>: Fleet identifier (1 = Comm, 3 = ResFish)</p></li>
+<li><p><code>index</code>: Integer index identifier (1 for Comm, 2 for ResFish)</p></li>
+<li><p><code>metric</code>: Data type ("cpue")</p></li>
+<li><p><code>units</code>: Unit code (1 for biomass)</p></li>
+<li><p><code>value</code>: CPUE observations</p></li>
+<li><p><code>se</code>: Log-space standard error (0.0001 in every row)</p></li>
 </ul><p>Comm fleet (fleet 1) covers 1949-2023 (75 obs). ResFish survey (fleet 3)
 covers 2017-2023 (7 obs).</p></dd>
 
@@ -189,10 +192,11 @@ are evaluated on length; the optional <code>sel_basis_f</code> data element
 
 
 </dl><p><strong>Priors:</strong></p><dl><dt>priors</dt>
-<dd><p>List of 8 Bayesian prior specifications, each containing:</p><ul><li><p>type: Prior distribution type ("none" = uninformative)</p></li>
-<li><p>par1: First parameter (NA when type = "none")</p></li>
-<li><p>par2: Second parameter (NA when type = "none")</p></li>
-<li><p>index: Parameter index in the model</p></li>
+<dd><p>List of 8 Bayesian prior specifications, each containing:</p><ul><li><p><code>type</code>: Prior distribution type ("normal" for all)</p></li>
+<li><p><code>par1</code>: First parameter (the mean, 0 for all)</p></li>
+<li><p><code>par2</code>: Second parameter (the standard deviation, 0.2 for all)</p></li>
+<li><p><code>index</code>: Position in this list of priors, not in
+<a href="opaka_parameters.html">opaka_parameters</a></p></li>
 </ul><p>Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k,
 log_CV1, log_CV2.</p></dd>
 
@@ -232,8 +236,18 @@ coefficient k is unchanged between parameterizations.</p>
 
     </div>
     <div class="section level2">
+    <h2 id="note">Note<a class="anchor" aria-label="anchor" href="#note"></a></h2>
+    <p>These are raw inputs: <code><a href="opal_obj.html">opal_obj()</a></code> does not build them as they are.
+<code><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs()</a></code> makes the model's data list from them: it sets the
+ages to 0-43 (<code>age_a</code>, <code>min_age</code>, and <code>A1</code> and <code>A2</code> with them), adds the sex
+ratio, the length compositions of <a href="opaka_lf.html">opaka_lf</a> and the recruitment bias
+adjustment, and replaces <code>priors</code>, whose indices do not match the
+parameter list.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><a href="opaka_parameters.html">opaka_parameters</a> for starting parameter values,
+    <div class="dont-index"><p><code><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs()</a></code> for the model inputs made from these
+data, <a href="opaka_parameters.html">opaka_parameters</a> for the parameter values,
 <a href="opaka_lf.html">opaka_lf</a> for length frequency composition data.</p></div>
     </div>
 

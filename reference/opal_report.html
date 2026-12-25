@@ -17,7 +17,7 @@ This returns point predictions, not posterior summaries."><meta property="og:ima
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -81,6 +81,7 @@ This returns point predictions, not posterior summaries.</p>
     <div class="dont-index"><p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
+<code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code>,
 <code><a href="opal_build.html">opal_build()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,
 <code><a href="opal_compare.html">opal_compare()</a></code>,
@@ -105,7 +106,7 @@ This returns point predictions, not posterior summaries.</p>
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_io.html">opal_read</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"opaka_quickstart_fit.rds"</span>,</span></span>
 <span class="r-in"><span>                                   package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The saved fit used opal 0.1.5; the current version is 0.2.3.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The saved fit used opal 0.1.5; the current version is 0.2.4.</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu">opal_report</span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span><span class="op">$</span><span class="va">spawning_biomass_y</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 4029.266 3939.677 3803.894 3690.690 3623.467 3581.015</span>
 </code></pre></div>

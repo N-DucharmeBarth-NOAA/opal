@@ -283,6 +283,7 @@ older versions of opal lack them.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
@@ -400,7 +401,7 @@ assessment$validation$fit
 #> 
 #> $identity
 #> $identity$target
-#> [1] "d6522bc5e1f25dd96827f4b97f46aabe"
+#> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
 #> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
@@ -427,10 +428,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-17 21:38:53 UTC"
+#> [1] "2026-12-25 02:24:38 UTC"
 #> 
 #> $payload_id
-#> [1] "addf471051259610bb4192a8a27dcf7e"
+#> [1] "4b824e39989c040b60c350cffc67ea6d"
 #> 
 # }
 ```

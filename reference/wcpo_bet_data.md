@@ -24,7 +24,7 @@ biological parameters and priors derived from assessment modeling.
 
 ## Details
 
-### Data structure (26 list elements)
+### Data structure (25 list elements)
 
 **Age and time dimensions:**
 
@@ -95,34 +95,28 @@ biological parameters and priors derived from assessment modeling.
 
 - cpue_switch:
 
-  Indicator for CPUE inclusion (1 = included, typically for fishery 15).
-
-- n_index:
-
-  Number of distinct CPUE/survey indices (integer).
+  Indicator for CPUE inclusion (1 = included).
 
 - cpue_data:
 
-  Tibble with 268 rows and 9 columns containing standardized CPUE
-  observations:
+  Tibble with 268 rows and 8 columns containing the standardized CPUE
+  observations of one index:
 
-  - year: Calendar year (1952-2018)
+  - `year`: Calendar year (1952-2018)
 
-  - month: Quarter month (2, 5, 8, 11 for Q1-Q4)
+  - `month`: Quarter month (2, 5, 8, 11 for Q1-Q4)
 
-  - ts: Sequential timestep (1-268)
+  - `ts`: Sequential timestep (1-268)
 
-  - fishery: Fleet identifier (usually 15 for survey fleet)
+  - `fishery`: Fleet identifier (15 in every row)
 
-  - index: Integer index identifier (1, 2, ..., n_index)
+  - `metric`: Data type ("cpue")
 
-  - metric: Data type ("cpue")
+  - `units`: Unit code (2 in every row)
 
-  - units: Unit code (typically 2 for fishery 15)
+  - `value`: Normalized CPUE observations
 
-  - value: Normalized CPUE observations
-
-  - se: Log-space standard error of CPUE observations
+  - `se`: Log-space standard error of CPUE observations
 
 **Biological parameters:**
 
@@ -149,15 +143,15 @@ biological parameters and priors derived from assessment modeling.
   Natural mortality at age vector (40 elements). Age-specific
   instantaneous mortality rates.
 
-**Age bounds:**
+**Growth reference ages:**
 
 - A1:
 
-  Minimum age for credibility interval (1).
+  Age of the length `exp(log_L1)` (1).
 
 - A2:
 
-  Maximum age for credibility interval (40).
+  Age of the length `exp(log_L2)` (40).
 
 **Selectivity:**
 
@@ -176,30 +170,36 @@ biological parameters and priors derived from assessment modeling.
 
   List of 8 Bayesian prior specifications, each containing:
 
-  - type: Prior distribution type ("normal", etc.)
+  - `type`: Prior distribution type ("normal", etc.)
 
-  - par1: First parameter (mean or location)
+  - `par1`: First parameter (mean or location)
 
-  - par2: Second parameter (std dev or scale)
+  - `par2`: Second parameter (std dev or scale)
 
-  - index: Parameter index in the model
+  - `index`: Parameter index in the model
 
   Priors cover: log_B0, log_cpue_q, par_sel, log_L1, log_L2, log_k,
   log_CV1, log_CV2.
 
-**Length composition data:**
+## Note
 
-- lf_minbin:
-
-  Integer vector (n_fishery). Per-fishery minimum bin index for
-  lower-tail aggregation. Bins from 1 to `lf_minbin[f]` are summed into
-  bin `lf_minbin[f]`. Default is 1 (no aggregation).
-
-- lf_maxbin:
-
-  Integer vector (n_fishery). Per-fishery maximum bin index for
-  upper-tail aggregation. Bins from `lf_maxbin[f]` to n_len are summed
-  into bin `lf_maxbin[f]`. Default is n_len (no aggregation).
+These are the raw MFCL inputs. `catch_obs_ysf` holds MFCL's
+missing-catch code `-1` for fleet 12 in step 265 (2018 Q1); the engine
+fishes it as zero. The list has no compositions: add them from
+[wcpo_bet_lf](https://n-ducharmebarth-noaa.github.io/opal/reference/wcpo_bet_lf.md)
+and
+[wcpo_bet_wf](https://n-ducharmebarth-noaa.github.io/opal/reference/wcpo_bet_wf.md)
+with
+[`prep_lf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
+and
+[`prep_wf_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_wf_data.md),
+after setting the weight bins (`wt_bin_start = 1`, `wt_bin_width = 1`,
+`n_wt = 200`). With
+[wcpo_bet_parameters](https://n-ducharmebarth-noaa.github.io/opal/reference/wcpo_bet_parameters.md)
+the objective is not finite at the bundled `log_B0`;
+[`get_data()`](https://n-ducharmebarth-noaa.github.io/opal/reference/get_data.md)
+shows how to build the model. For a fitted example see
+[`opaka_quickstart_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opaka_quickstart_inputs.md).
 
 ## Examples
 

@@ -29,6 +29,7 @@ A ggplot, faceted by dataset.
 ## See also
 
 Other assessment diagnostics:
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/reference/methot_taylor_ramp.md),
 [`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_diagnose.md),
 [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md),
 [`plot_composition()`](https://n-ducharmebarth-noaa.github.io/opal/reference/plot_composition.md),

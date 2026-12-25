@@ -82,8 +82,8 @@ prep_wf_data(
 
   Final upper edge, or one per element of a list of wide data frames.
   Defaults to the largest observed bin lower edge plus
-  `data$wt_bin_width`. Ignored for long input, which supplies both
-  boundaries explicitly.
+  `data$wt_bin_width`, so give it when the last bin is wider than that.
+  Ignored for long input, which supplies both boundaries explicitly.
 
 - wf_tails:
 
@@ -203,21 +203,33 @@ numerical mapping rather than accumulating the entire converted length
 range. With `wf_tails = "truncate"`, their prediction matrices select
 native min/max rows without accumulating excluded prediction mass.
 Prediction tail policy does not change observed native min/max count
-pooling. Native and custom weight operators remain distinct even when
-their displayed edges coincide, because their prediction tail handling
-can differ. Within each mapping type, schemes deduplicate observed edges
-within `wf_edge_tol`. Registry edges are never expanded for prediction
-tails. `wf_scheme` and `wf_nbins_i` follow fishery-grouped flat order;
-`wf_row_fi` indexes retained input order. Heterogeneous observations use
-lists where a rectangular matrix is not possible. The logical
-`wf_native_i`, in flat observation order, identifies observations
-originally on the full native grid before min/max pooling. Observed bins
-narrower than overlapping converted-length source bins trigger a
-warning, as do weight schemes entirely outside the source range.
+pooling. So use `"truncate"` only when the data hold no fish outside
+`wf_minbin` to `wf_maxbin`; otherwise a warning (class
+`opal_setup_truncate_tails`) names the fisheries. "Fish outside the size
+range" in the Details of
+[`prep_lf_data`](https://n-ducharmebarth-noaa.github.io/opal/reference/prep_lf_data.md)
+says when to use which. Native and custom weight operators remain
+distinct even when their displayed edges coincide, because their
+prediction tail handling can differ. Within each mapping type, schemes
+deduplicate observed edges within `wf_edge_tol`. Registry edges are
+never expanded for prediction tails. `wf_scheme` and `wf_nbins_i` follow
+fishery-grouped flat order; `wf_row_fi` indexes retained input order.
+Heterogeneous observations use lists where a rectangular matrix is not
+possible. The logical `wf_native_i`, in flat observation order,
+identifies observations originally on the full native grid before
+min/max pooling. Observed bins narrower than overlapping
+converted-length source bins trigger a warning, as do weight schemes
+entirely outside the source range.
 
 Dirichlet-multinomial counts use half-up rounding of effective sample
 sizes and largest-remainder allocation. Observations that round to zero
-are skipped by the Dirichlet-multinomial likelihood.
+are skipped by the Dirichlet-multinomial likelihood. Rounding can narrow
+small samples: with the Dirichlet-multinomial, a message (class
+`opal_setup_dm_integerization`) names the fisheries where at least a
+quarter of the samples (not counting those left out) lose more than 5%
+of their fish to bins that rounding empties, or that have a sample left
+out. Give `wf_switch` in this call: there is no message when it is
+changed in the data list afterwards.
 
 ## See also
 

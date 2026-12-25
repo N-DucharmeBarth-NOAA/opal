@@ -23,7 +23,7 @@ data."><meta property="og:image" content="https://n-ducharmebarth-noaa.github.io
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -161,7 +161,9 @@ long input, which supplies both boundaries explicitly.</p></dd>
 
 <dt id="arg-lf-tails">lf_tails<a class="anchor" aria-label="anchor" href="#arg-lf-tails"></a></dt>
 <dd><p>Prediction tail handling: <code>"accumulate"</code> (default)
-extends the outer matrix edges, or <code>"truncate"</code> excludes outside mass.</p></dd>
+extends the outer matrix edges, or <code>"truncate"</code> excludes outside mass.
+Use <code>"truncate"</code> only when the data hold no fish outside
+<code>lf_minbin</code> to <code>lf_maxbin</code>; see Details.</p></dd>
 
 
 <dt id="arg-lf-edge-tol">lf_edge_tol<a class="anchor" aria-label="anchor" href="#arg-lf-edge-tol"></a></dt>
@@ -290,7 +292,28 @@ validating counts and edges. Bin alignment against the model's length
 structure is checked with the edge tolerance.
 Dirichlet-multinomial counts use half-up rounding of
 effective sample sizes and largest-remainder allocation. Observations that
-round to zero are skipped by the Dirichlet-multinomial likelihood.</p>
+round to zero are skipped by the Dirichlet-multinomial likelihood.
+Rounding can narrow small samples: with the Dirichlet-multinomial, a message
+(class <code>opal_setup_dm_integerization</code>) names the fisheries where at least a
+quarter of the samples (not counting those left out) lose more than 5% of
+their fish to bins that rounding empties, or that have a sample left out.
+Give <code>lf_switch</code> in this call: there is no message when it is changed in the
+data list afterwards.</p>
+<p><strong>Fish outside the size range.</strong> With <code>lf_minbin</code> or <code>lf_maxbin</code>
+inside the length grid, the observed fish outside those bins are added to the
+end bins, whatever <code>lf_tails</code> is.</p><ul><li><p><code>"accumulate"</code> does the same in the prediction: the end bins are minus
+and plus groups. Right for most models.</p></li>
+<li><p><code>"truncate"</code> leaves the fish outside out of the prediction. Use it only
+when the data hold no fish outside the range, for example when fish below
+a minimum landing size were not sampled reliably and were left out. With
+fish outside, the end bins compare different things: in a simulation from
+the Opakapaka model (100 data sets, <code>sigma_R</code> fixed at its true value)
+with 5, 15 and 30% of the fish outside, B0 was 86%, 11% and 606% too high,
+against 1 to 2% with <code>"accumulate"</code>. A warning (class
+<code>opal_setup_truncate_tails</code>) names the fisheries with fish outside and
+their share.</p></li>
+</ul><p>Compositions on bins of their own are not pooled, so they are not concerned.
+The check is made in this call: a data list prepared earlier is not checked.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

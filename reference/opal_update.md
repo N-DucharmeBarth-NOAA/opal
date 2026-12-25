@@ -68,12 +68,17 @@ parameter structure. A replacement `data$catch_obs_ysf` with NA, NaN or
 infinite values is rejected with an error of class
 `opal_data_catch_invalid`, as in
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md).
+A replacement `data` without `len_lower`, `len_upper` or `len_mid` gets
+them where it defines them, as in
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_obj.md);
+the object's own list is kept as it is.
 
 ## See also
 
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),

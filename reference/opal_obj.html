@@ -21,7 +21,7 @@ stocks; model identifies a bundled parameter configuration when needed."><meta p
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -148,6 +148,10 @@ sample, report, and save. <code><a href="https://rdrr.io/r/base/summary.html" cl
 from fit and MCMC checks. Results live in <code>$fit</code>, <code>$mcmc</code>, <code>$validation</code>, and
 <code>$derived</code>; labels live in <code>$provenance$metadata</code>. Use <code><a href="opal_update.html">opal_update()</a></code> to
 change configuration rather than assigning directly to scientific fields.</p>
+<p>A data list without <code>len_lower</code>, <code>len_upper</code> or <code>len_mid</code> gets them from
+<code>len_bin_start</code>, <code>len_bin_width</code> and <code>n_len</code>, or <code>len_mid</code> from the two edge
+vectors. A list that lacks an edge vector and does not define the grid is an
+error of class <code>opal_data_length_grid</code> when the model is built.</p>
 <p><code>phases</code> says in which estimation phases each element the map estimates is
 free, in one of two forms:</p><ul><li><p>Cumulative (ADMB-style): a named list shaped like <code>map</code>, holding for each
 estimated element a positive whole number <code>k</code> (held at its current value
@@ -180,6 +184,7 @@ accepted and treated as 0 by the model; see <code><a href="opal_diagnose.html">o
     <div class="dont-index"><p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
+<code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code>,
 <code><a href="opal_build.html">opal_build()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,
 <code><a href="opal_compare.html">opal_compare()</a></code>,

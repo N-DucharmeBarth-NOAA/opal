@@ -19,7 +19,7 @@ objective verification. No read operation optimises or samples."><meta property=
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -117,7 +117,13 @@ checksum, independently of this legacy option.</p></dd>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Assign the return value of <code>opal_read()</code> to resume work in another session.
-Use <code>rebuild = TRUE</code> to verify runtime reconstruction immediately. Existing
+Use <code>rebuild = TRUE</code> to verify runtime reconstruction immediately; it then
+warns about observed catch that is NA, NaN or infinite, as <code><a href="opal_build.html">opal_build()</a></code>
+does. The model of a legacy <code>opal_fit</code> is always rebuilt, also by
+<code><a href="opal_from_fit.html">opal_from_fit()</a></code> and <code>opal_save()</code>, with <code><a href="opal_build.html">opal_build()</a></code>'s warning about a
+length grid read from your workspace. A legacy <code>opal_fit</code> with such catch cannot be read or converted (an
+error of class <code>opal_data_catch_invalid</code>): its estimates belong to the
+invalid catch. The error says how to correct the cells and fit again. Existing
 files are protected by default; set <code>overwrite = TRUE</code> deliberately when
 saving an updated assessment to the same path.</p>
     </div>
@@ -127,6 +133,7 @@ saving an updated assessment to the same path.</p>
 <p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
+<code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code>,
 <code><a href="opal_build.html">opal_build()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,
 <code><a href="opal_compare.html">opal_compare()</a></code>,

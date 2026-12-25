@@ -58,13 +58,14 @@ reject them with an error of class `opal_data_catch_invalid`, so the
 check meets them only in a stored or hand-edited object. `year` and
 `season` in `invalid_catch` are 1-based indices into `catch_obs_ysf`.
 `max_relative_catch_error` compares the finite non-negative cells with
-the prediction, and the negative cells of kind `negative` with 0 (the
-catch the model removes there); it is `Inf` only when no cell can be
+the prediction, and the negative cells (of either kind) with 0, the
+catch the model removes there; it is `Inf` only when no cell can be
 compared.
 
 ## See also
 
 Other assessment diagnostics:
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/reference/methot_taylor_ramp.md),
 [`opal_osa()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_osa.md),
 [`plot_composition()`](https://n-ducharmebarth-noaa.github.io/opal/reference/plot_composition.md),
 [`plot_osa_residuals()`](https://n-ducharmebarth-noaa.github.io/opal/reference/plot_osa_residuals.md),

@@ -70,11 +70,17 @@ exposes the selected samples to SparseNUTS plotting and diagnostic
 tools. Non-unit likelihood or prior lambdas temper the posterior and are
 reported with a warning.
 
+The penalty for catch that cannot be taken adds the harvest rates of all
+fleets in a time step, also when they catch different ages, so it, and
+not the data, can set the lower limit of the posterior of `log_B0`
+(#351).
+
 ## See also
 
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),

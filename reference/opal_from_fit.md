@@ -30,6 +30,7 @@ An `opal_obj`.
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_fit.md),
 [`opal_attach_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_attach_mcmc.md),
+[`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_bias_adjust.md),
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_build.md),
 [`opal_check()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_check.md),
 [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/reference/opal_compare.md),
@@ -54,9 +55,9 @@ Other assessment workflow:
 ``` r
 legacy <- read_opal_fit(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"), integrity = "portable")
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.3.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.4.
 assessment <- opal_from_fit(legacy)
-#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.3.
+#> Warning: The saved fit used opal 0.1.5; the current version is 0.2.4.
 summary(assessment)
 #> <opal_obj> fitted
 #> Active parameters: 127 

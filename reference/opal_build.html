@@ -17,7 +17,7 @@ opal_fit() and opal_mcmc() call it automatically."><meta property="og:image" con
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -95,13 +95,63 @@ Use <code>opal_rtmb(assessment, fresh = TRUE)</code> for external optimisation,
 simulation, profiling, or other work that mutates RTMB state. The runtime is
 transient; save the assessment with <code><a href="opal_io.html">opal_save()</a></code>, not the RTMB object.
 <code>opal_build()</code> checks an object's start once per session.</p>
+<p><code>opal_build()</code>, and the functions that build (<code><a href="opal_fit.html">opal_fit()</a></code>, <code><a href="opal_mcmc.html">opal_mcmc()</a></code>,
+<code><a href="opal_jitter.html">opal_jitter()</a></code>, <code><a href="opal_multistart.html">opal_multistart()</a></code>, <code><a href="opal_profile.html">opal_profile()</a></code>, <code><a href="opal_grid.html">opal_grid()</a></code>,
+<code><a href="opal_project.html">opal_project()</a></code> and <code>opal_read(rebuild = TRUE)</code>), warn about observed catch
+that is NA, NaN or infinite (class <code>opal_data_catch_invalid</code>). <code><a href="opal_obj.html">opal_obj()</a></code>
+refuses such data, but an object stored by an earlier version can hold
+<code>-Inf</code>. That makes the fleet's total catch <code>-Inf</code>, so its compositions are
+predicted as if the fleet had no catch, although its other cells still remove
+their catch. Correct the
+cells with <code>opal_update(x, data = )</code>.</p>
+<p>A stored, unbuilt object whose data have no length grid gets it when it is
+built. A list that lacks an edge vector and does not define the grid is an
+error of class <code>opal_data_length_grid</code>. As before, a vector that is not in
+the data list but is a variable in your workspace is taken from there; the
+functions above, <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code> for an object that is not built, and
+<code><a href="opal_from_fit.html">opal_from_fit()</a></code>, <code><a href="opal_io.html">opal_read()</a></code> and <code><a href="opal_io.html">opal_save()</a></code> for a legacy <code>opal_fit</code>,
+now warn about it (class <code>opal_data_length_grid_workspace</code>).</p>
     </div>
+    <div class="section level2">
+    <h2 id="simulation">Simulation<a class="anchor" aria-label="anchor" href="#simulation"></a></h2>
+
+
+<p><code>opal_rtmb(x)$simulate()</code> simulates the observations. Recruitment and
+initial deviations that are random effects are drawn first, from a normal
+distribution with mean 0 and SD <code>sigma_r</code>, and the observations use the
+drawn values; deviations fixed by the map keep their values. Fixed-effect
+deviations are not drawn. The same holds for <code><a href="rebuild_opal_object.html">rebuild_opal_object()</a></code>.</p>
+<p>The bias adjustment is the model's: with <code>bias_adj_y</code> or <code>init_bias_adj_a</code>
+at <code>b</code> below 1 (an absent <code>init_bias_adj_a</code> is 0), mean recruitment in the
+simulations is above the stock-recruitment curve, and the mean initial
+numbers are above their equilibrium, by a factor
+<code>exp((1 - b) * sigma_r^2 / 2)</code>: 1.20 for <code>b</code> = 0 and <code>sigma_r</code> = 0.6.</p>
+<p>Limits:</p><ul><li><p>Multinomial composition samples are drawn with their size cut to a whole
+number: a sample of 34.9 gives 34 fish, and one below 1 is empty. The
+likelihood uses the size as it is, so simulated samples carry less
+information than the data: in total 0.4% fewer fish for the lengths of
+<code><a href="opaka_quickstart_inputs.html">opaka_quickstart_inputs()</a></code> and 5.1% for those of <code>io_yft_data</code>. The
+Dirichlet and the Dirichlet-multinomial are not affected.</p></li>
+<li><p>Lambdas are not applied. With <code>lambdas$rec</code> other than 1 the objective
+implies an SD of <code>sigma_r / sqrt(lambda)</code> for <code>rdev_y</code>, but the draws use
+<code>sigma_r</code>: at a lambda of 0.25, half the implied SD. The same goes for
+<code>lambdas$init_rec</code> and <code>init_rdev_a</code>, and the observations are drawn from
+their likelihoods without the <code>cpue</code>, <code>lf</code> and <code>wf</code> lambdas. Penalties
+(<code>lp_penalty</code>) do not affect the draws either.</p></li>
+<li><p>A prior in <code>data$priors</code> on a random deviation block makes <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>
+fail.</p></li>
+<li><p>Random deviations that share a map level are drawn separately, not as one
+value.</p></li>
+<li><p>A model built directly with <code>RTMB::MakeADFun()</code> does not know which
+deviations the map fixes, so its <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> redraws those too.</p></li>
+</ul></div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p><code><a href="opal_clear_cache.html">opal_clear_cache()</a></code> for the cache of runtimes.</p>
 <p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
+<code><a href="opal_bias_adjust.html">opal_bias_adjust()</a></code>,
 <code><a href="opal_check.html">opal_check()</a></code>,
 <code><a href="opal_compare.html">opal_compare()</a></code>,
 <code><a href="opal_derived.html">opal_derived()</a></code>,

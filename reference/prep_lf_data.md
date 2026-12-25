@@ -96,7 +96,9 @@ prep_lf_data(
 - lf_tails:
 
   Prediction tail handling: `"accumulate"` (default) extends the outer
-  matrix edges, or `"truncate"` excludes outside mass.
+  matrix edges, or `"truncate"` excludes outside mass. Use `"truncate"`
+  only when the data hold no fish outside `lf_minbin` to `lf_maxbin`;
+  see Details.
 
 - lf_edge_tol:
 
@@ -240,7 +242,34 @@ validating counts and edges. Bin alignment against the model's length
 structure is checked with the edge tolerance. Dirichlet-multinomial
 counts use half-up rounding of effective sample sizes and
 largest-remainder allocation. Observations that round to zero are
-skipped by the Dirichlet-multinomial likelihood.
+skipped by the Dirichlet-multinomial likelihood. Rounding can narrow
+small samples: with the Dirichlet-multinomial, a message (class
+`opal_setup_dm_integerization`) names the fisheries where at least a
+quarter of the samples (not counting those left out) lose more than 5%
+of their fish to bins that rounding empties, or that have a sample left
+out. Give `lf_switch` in this call: there is no message when it is
+changed in the data list afterwards.
+
+**Fish outside the size range.** With `lf_minbin` or `lf_maxbin` inside
+the length grid, the observed fish outside those bins are added to the
+end bins, whatever `lf_tails` is.
+
+- `"accumulate"` does the same in the prediction: the end bins are minus
+  and plus groups. Right for most models.
+
+- `"truncate"` leaves the fish outside out of the prediction. Use it
+  only when the data hold no fish outside the range, for example when
+  fish below a minimum landing size were not sampled reliably and were
+  left out. With fish outside, the end bins compare different things: in
+  a simulation from the Opakapaka model (100 data sets, `sigma_R` fixed
+  at its true value) with 5, 15 and 30% of the fish outside, B0 was 86%,
+  11% and 606% too high, against 1 to 2% with `"accumulate"`. A warning
+  (class `opal_setup_truncate_tails`) names the fisheries with fish
+  outside and their share.
+
+Compositions on bins of their own are not pooled, so they are not
+concerned. The check is made in this call: a data list prepared earlier
+is not checked.
 
 ## See also
 
