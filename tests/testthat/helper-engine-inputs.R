@@ -125,3 +125,15 @@ engine_late <- function(quantity, init, name = "base", ..., from = 3L, cfg = eng
 
 # M is 0.2 in steps 1 and 2 and 0.4 from step 3 on: two rows of biology with one growth.
 engine_late_mortality <- function() engine_late("natural_mortality", 0.4)
+
+# The natural mortality of a configuration at length: `value` in every length bin.
+engine_mortality_at_length <- function(cfg, value = 0.2) {
+  cfg$versions$basis[cfg$versions$quantity == "natural_mortality"] <- "length"
+  at <- cfg$parameters$quantity == "natural_mortality"
+  n <- length(.opal_engine_length_bins(cfg)$lower)
+  m <- cfg$parameters[rep(which(at)[1], n), ]
+  m$index <- seq_len(n)
+  m$init <- value
+  cfg$parameters <- rbind(cfg$parameters[!at, ], m)
+  cfg
+}

@@ -142,7 +142,8 @@ opal_setup <- function(cfg) {
     }
   }))
   state$inputs <- inputs
-  phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(engine_inputs, issue),
+  phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(
+                              engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
                             function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
                             function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
                             .opal_setup_message_bias_fixed,
@@ -1300,14 +1301,17 @@ print.opal_setup <- function(x, ...) {
 # The plus group divides by 1 - exp(-M) at the terminal age (R7), so natural mortality there
 # is positive. At every age it is finite and not below 0. M is that of the engine's curves at
 # the starting values, whatever its form and basis.
-.opal_setup_check_terminal_mortality <- function(engine, issue) {
+.opal_setup_check_terminal_mortality <- function(engine, issue, legacy = FALSE) {
   n_age <- engine$options$n_age
-  text <- character()
+  text <- off_bins <- character()
   M <- .opal_engine_mortality_at_start(engine)
   for (b in seq_along(M)) {
     m <- M[[b]]
+    problem <- .opal_setup_mortality_off_bins(engine, b, m, legacy)
+    off_bins <- c(off_bins, problem)
     # The M of a class without fish on the length bins says nothing about the M that was given.
-    if (.opal_setup_check_mortality_bins(engine, b, issue)) next
+    # The legacy preset runs with it.
+    if (length(problem) && !legacy) next
     if (!(is.finite(m[n_age]) && m[n_age] > 0)) {
       text <- c(text, sprintf(
         "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",
@@ -1318,25 +1322,41 @@ print.opal_setup <- function(x, ...) {
         wrong[1L], format(m[wrong[1L]])))
     }
   }
+  tell <- if (legacy) .opal_warn else issue
+  for (problem in unique(off_bins)) tell("setup_mortality_length_bins", problem)
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
 
-# M at length is a mean over the length bins. An age class with almost no fish on them would
-# get an M near 0 instead of the M given: get_pla() adds 1e-12 to the share on the bins before it
-# divides by it. At the limit, a share of 1e-9, M is 0.1% too low. Weight and selectivity at
-# length have the same problem; those are left as they are (#304). TRUE when it stops.
-.opal_setup_check_mortality_bins <- function(engine, b, issue) {
+# The text for a biology row whose M is by length and that has an age class with almost no fish
+# on the length bins, else NULL. M at age is a mean over the bins, and get_pla() adds 1e-12 to
+# the share on them before it divides by it, so such a class gets an M near 0 instead of the M
+# given. At the limit, a share of 1e-9, an M that is the same at every length is 0.1% too low.
+# One that changes with length can be further off, also just above the limit: the class gets the M
+# of the nearest bin. Weight and selectivity at length have the same problem; those are left as
+# they are (#304). 0.2.0 runs such a model, so under the legacy preset the text is that of a
+# warning, with the M of each class, `m`.
+.opal_setup_mortality_off_bins <- function(engine, b, m, legacy) {
   row <- engine$biology[b, ]
-  if (!identical(engine$versions$basis[row$natural_mortality], "length")) return(FALSE)
+  if (!identical(engine$versions$basis[row$natural_mortality], "length")) return(NULL)
   on_bins <- .opal_engine_share_on_bins(row, engine)
-  k <- which(on_bins$share < 1e-9)[1]
-  if (is.na(k)) return(FALSE)
+  k <- which(on_bins$share < 1e-9)
+  if (!length(k)) return(NULL)
+  if (!legacy) k <- k[1L]
   bins <- range(engine$length_bins$lower, engine$length_bins$upper)
-  issue("setup_mortality_length_bins", sprintf(
-    "Natural mortality is given by length, but age class %d (mean length %s) has almost no fish on the length bins (%s to %s), so its mortality would come out too low. %s, or give M by age.",
-    k, format(on_bins$length[k], digits = 3), format(bins[1]), format(bins[2]),
-    if (on_bins$length[k] < mean(bins)) "Start the length bins lower" else "End the length bins higher"))
-  TRUE
+  classes <- sprintf("age class %d (mean length %s)", k,
+                     vapply(on_bins$length[k], format, "", digits = 3))
+  text <- if (legacy) {
+    sprintf("Natural mortality is given by length, but an age class with almost no fish on the length bins (%s to %s) does not get it: %s. opal 0.2.0 does the same.",
+            format(bins[1]), format(bins[2]), .opal_enumerate(paste(
+              classes, "gets", vapply(m[k], format, "", digits = 3))))
+  } else {
+    sprintf("Natural mortality is given by length, but %s has almost no fish on the length bins (%s to %s), so its mortality would come out too low.",
+            classes, format(bins[1]), format(bins[2]))
+  }
+  below <- on_bins$length[k] < mean(bins)
+  sprintf("%s %s, or give M by age.", text, .opal_capitalise(paste(c(
+    if (any(below)) "start the length bins lower",
+    if (any(!below)) "end the length bins higher"), collapse = " and ")))
 }
 
 # Elements sharing a level (0.2.0 map levels) agree in what makes them one

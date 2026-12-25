@@ -726,15 +726,9 @@ test_that("mortality at the terminal age is checked for every biology", {
 test_that("M by length needs length bins where the fish are", {
   # The same M of 0.2 in every length bin.
   by_length <- function(growth_cv, ..., growth = c(L1 = 50, L2 = 70, k = 0.4, A1 = 3, A2 = 5)) {
-    cfg <- engine_config(engine_biology(growth = growth, growth_cv = growth_cv),
-                         engine_data(compositions = FALSE), length_bins = c(...))
-    cfg$versions$basis[cfg$versions$quantity == "natural_mortality"] <- "length"
-    m <- cfg$parameters[cfg$parameters$quantity == "natural_mortality", ][1, ]
-    m <- m[rep(1, c(...)[["count"]]), ]
-    m$index <- seq_len(nrow(m))
-    rbind_to <- cfg$parameters[cfg$parameters$quantity != "natural_mortality", ]
-    cfg$parameters <- rbind(rbind_to, m)
-    cfg
+    engine_mortality_at_length(engine_config(
+      engine_biology(growth = growth, growth_cv = growth_cv), engine_data(compositions = FALSE),
+      length_bins = c(...)))
   }
   # Mean length at age 1 is 50 + 20 (1 - exp(0.8)) / (1 - exp(-0.8)) = 5.5, and 32.1 at age 2.
   # Both are more than 8 SD below 60 cm; the first M was 0 at both ages.
@@ -768,6 +762,104 @@ test_that("M by length needs length bins where the fish are", {
   }
   expect_identical(outside(5.9), character())
   expect_identical(outside(6.1), "setup_mortality_length_bins")
+})
+
+test_that("M by length off the length bins: one message, and none of the older checks (#299)", {
+  problems <- function(e, legacy = FALSE) {
+    id <- text <- character()
+    .opal_setup_check_terminal_mortality(e, function(x, y) {
+      id <<- c(id, x)
+      text <<- c(text, y)
+    }, legacy)
+    list(id = id, text = text)
+  }
+  # Every age is off bins from 300 cm: M is 0 at the oldest too, which the older check would name.
+  bins <- function(e, start) {
+    e$length_bins$lower <- seq(start, by = 10, length.out = 9)
+    e$length_bins$upper <- e$length_bins$lower + 10
+    e$length_bins$mid <- e$length_bins$lower + 5
+    e
+  }
+  one <- .opal_engine_inputs(engine_mortality_at_length(engine_config()))
+  expect_identical(problems(bins(one, 300))$id, "setup_mortality_length_bins")
+
+  # Two biologies: L1 = 20 cm at age 1, then 5 cm. Bins from 10 cm, an SD of 10%.
+  # The second alone is off the bins, by its own growth: 10 SD.
+  late <- function(L1) {
+    cfg <- engine_mortality_at_length(engine_config(engine_biology(growth_cv = c(0.1, 0.1))))
+    .opal_engine_inputs(engine_late("growth", c(L1, 80, 0.3, 1, 5), cfg = cfg))
+  }
+  expect_match(problems(late(5))$text, "age class 1 (mean length 5)", fixed = TRUE)
+  # From 60 cm both are, each named with its own length.
+  text <- problems(bins(late(5), 60))$text
+  expect_length(text, 2L)
+  expect_match(text[1], "(mean length 20)", fixed = TRUE)
+  expect_match(text[2], "(mean length 5)", fixed = TRUE)
+  # The same problem in both is said once.
+  expect_length(problems(bins(late(20), 60))$text, 1L)
+})
+
+test_that("a legacy import with M by length off the length bins runs as in 0.2.0, with a warning", {
+  quick <- opaka_quickstart_inputs()
+  # M in 17 bins of 5 cm from 30 cm; the youngest fish are smaller.
+  data <- quick$data
+  data$M <- rep(0.135, 17)
+  for (edge in c("len_bin_start", "len_lower", "len_upper", "len_mid")) {
+    data[[edge]] <- data[[edge]] + 25
+  }
+  cfg <- engine_quiet(opal_from_legacy(data, list(first_year = 1949, dt = 1), quick$parameters,
+                                       quick$map))
+  warned <- list()
+  setup <- withCallingHandlers(suppressMessages(opal_setup(cfg)), warning = function(w) {
+    warned[[length(warned) + 1L]] <<- w
+    invokeRestart("muffleWarning")
+  })
+  warned <- Filter(function(w) inherits(w, "opal_setup_mortality_length_bins"), warned)
+  expect_length(warned, 1L)
+  expect_match(conditionMessage(warned[[1]]), "Natural mortality is given by length, but an age class with almost no fish on the length bins (30 to 115) does not get it: age class 1 (mean length 19.2) gets 0.129. opal 0.2.0 does the same. Start the length bins lower, or give M by age.", fixed = TRUE)
+  expect_identical(setup$messages$kind[setup$messages$id %in% "setup_mortality_length_bins"],
+                   "warning")
+  objective <- function(data, parameters, map) {
+    suppressWarnings(RTMB::MakeADFun(cmb(opal_model, data), parameters, map = map, silent = TRUE))
+  }
+  old <- objective(data, quick$parameters, quick$map)
+  new <- objective(setup$inputs$data, setup$inputs$parameters, setup$inputs$map)
+  expect_identical(new$par, old$par)
+  expect_identical(new$fn(old$par), old$fn(old$par))
+  # The new engine takes the same M.
+  expect_equal(.opal_engine_mortality_at_start(.opal_engine_inputs(cfg))[[1]],
+               as.vector(old$report()$M_a), tolerance = 1e-12)
+
+  # Every class concerned is named, with its M. Mean lengths of 5.49 and 32.1 cm with an SD of a
+  # tenth, on bins from 60 cm: 99 and 8.7 SD off, so an M of 0.
+  text_of <- function(e) {
+    conditionMessage(tryCatch(
+      .opal_setup_check_terminal_mortality(e, function(x, text) NULL, legacy = TRUE),
+      warning = identity))
+  }
+  off <- function(growth, start, n) {
+    .opal_engine_inputs(engine_mortality_at_length(engine_config(
+      engine_biology(growth = growth, growth_cv = c(0.1, 0.1)), engine_data(compositions = FALSE),
+      length_bins = c(start = start, width = 10, count = n))))
+  }
+  growth <- c(L1 = 50, L2 = 70, k = 0.4, A1 = 3, A2 = 5)
+  text <- text_of(off(growth, 60, 9))
+  expect_match(text, "(60 to 150) does not get it: age class 1 (mean length 5.49) gets 0 and age class 2 (mean length 32.1) gets 0. opal 0.2.0 does the same.", fixed = TRUE)
+  # Six classes on bins from 300 cm: five, and how many more.
+  expect_match(text_of(off(growth, 300, 9)), "age class 5 (mean length 70) gets 0 and 1 more. opal",
+               fixed = TRUE)
+
+  # The default preset stops.
+  cfg$settings$value[cfg$settings$setting == "preset"] <- "default"
+  e <- setup_error(cfg)
+  expect_s3_class(e, "opal_setup_mortality_length_bins")
+  expect_no_match(conditionMessage(e), "0.2.0", fixed = TRUE)
+
+  # Under the legacy preset the older checks still run: M is 0 at the oldest age too.
+  id <- character()
+  expect_warning(.opal_setup_check_terminal_mortality(
+    off(growth, 300, 9), function(x, text) id <<- c(id, x), legacy = TRUE), class = "opal_setup_mortality_length_bins")
+  expect_identical(id, "setup_parameter_value")
 })
 
 test_that("setup names growth that the curves cannot take", {
