@@ -314,3 +314,32 @@ test_that("a selectivity form without parameters gets an empty vector", {
   curves <- .opal_engine_curves(e$parameters, e)
   expect_equal(curves$selectivity[[1]][[v[1]]], rep(1, 6), tolerance = 1e-10)
 })
+
+test_that("the store of curves makes a selectivity once and keeps weights at length apart", {
+  # Two keys from two variabilities of growth, and two fleets: two curves at length, not four.
+  e <- .opal_engine_inputs(engine_late("growth_variability", c(0.2, 0.2)))
+  n <- 0L
+  logistic <- sel_logistic
+  local_mocked_bindings(sel_logistic = function(...) {
+    n <<- n + 1L
+    logistic(...)
+  })
+  .opal_engine_curves(e$parameters, e)
+  expect_identical(n, 2L)
+  # a is 1e-5, then 2e-5.
+  e <- .opal_engine_inputs(engine_late("length_weight", c(2e-5, 3)))
+  biology <- .opal_engine_curves(e$parameters, e)$biology
+  expect_equal(biology[[2]]$weight, 2 * biology[[1]]$weight, tolerance = 1e-12)
+})
+
+test_that("setup's M reads mean length at age", {
+  forms <- .opal_forms
+  forms$natural_mortality$forms$by_length <- .opal_form_entry(
+    "natural_mortality", engine = function(x, par, options) 10 / options$length)
+  local_mocked_bindings(.opal_forms = forms)
+  e <- .opal_engine_inputs(engine_config())
+  e$versions$form[e$biology$natural_mortality] <- "by_length"
+  # L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3.
+  L <- 20 + 60 * (1 - exp(-0.3 * 0:5)) / (1 - exp(-0.3 * 4))
+  expect_equal(.opal_engine_mortality_at_start(e)[[1]], 10 / L, tolerance = 1e-12)
+})
