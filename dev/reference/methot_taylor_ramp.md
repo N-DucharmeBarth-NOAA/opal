@@ -49,7 +49,8 @@ tolerance.
 The formula takes the prior of the deviations to be `N(0, sigma_R^2)`. A
 fit with `data$lambdas$rec` (with estimated `rdev_y`) or
 `data$lambdas$init_rec` (with estimated `init_rdev_a`) other than 1, or
-with a prior on such a block in `data$priors`, is refused.
+with a prior on such a block in `data$priors`, is refused. A prior with
+a lambda of 0 does not count.
 
 It also takes each step, and each initial age, to have a deviation of
 its own. A fit in which the map gives several of them one shared
@@ -71,8 +72,10 @@ Elements the map fixes share nothing, so a map that fixes some and
 estimates the rest one by one is accepted. Estimate one deviation per
 step or age, or set the adjustment yourself with `opal_update(data = )`.
 
-`sigma_R` is the fit's value. A penalised fit estimates `sigma_R`
-poorly, so fix it where you can.
+`sigma_R` is the fit's value. A penalised fit underestimates `sigma_R`
+when it is estimated, so fix it where you can: in 12 data sets simulated
+from opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6
+of them) to 0.35.
 
 **The rule for b**, for recruitment deviations and initial ages alike:
 
@@ -98,10 +101,15 @@ model period. The ramp is an approximation to `b_y`: see `rmse`.
 The adjustment is for penalised fits only. Deviations that are
 integrated out (random effects) or sampled (MCMC) need 1, or 1/m for one
 that `m` steps or initial ages share, because the recruitment prior
-counts every copy (with a recruitment lambda of 1). A shared deviation
-with an adjustment above 1/m is not warned about, but 1 is too high
-there: for `m = 2` at `sigma_R` 0.52, mean recruitment comes out 6.5%
-too low.
+counts every copy (with a recruitment lambda of 1). With 1 for a
+deviation that two steps share, mean recruitment comes out 6.5% too low
+at `sigma_R` 0.52.
+[`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md),
+[`opal_multistart()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_multistart.md)
+and
+[`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md)
+warn about an adjustment below these values, and above 1/m for a shared
+deviation.
 
 ## References
 
@@ -134,11 +142,8 @@ Other assessment diagnostics:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.
 # \donttest{
 mt <- methot_taylor_ramp(assessment)
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 mt$ramp
 #> $bias_years
 #> [1] -32.58173  37.19965  72.99888  74.72683

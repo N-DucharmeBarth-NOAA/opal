@@ -25,7 +25,7 @@ adjustment of 1 such a fit tends to overstate unfished biomass."><meta property=
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.3</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -135,6 +135,8 @@ give it (or the engine's default when the vector is absent).</p></li>
 effects, a recruitment lambda other than 1 or a prior on the deviations,
 several steps or initial ages sharing one deviation, or a fit that has not
 converged.</p>
+<p>Fix <code>sigma_R</code> where you can: a penalised fit underestimates it when it is
+estimated (see <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code>).</p>
 <p>A message gives the number of deviations that are not estimated whose
 adjustment was changed.
 Parameters, map, bounds and optimiser control are unchanged. The refit is
@@ -223,51 +225,17 @@ J. Fish. Aquat. Sci. 68: 1744-1760. <a href="https://doi.org/10.1139/f2011-092" 
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_io.html">opal_read</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"opaka_quickstart_fit.rds"</span>,</span></span>
 <span class="r-in"><span>                                   package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.</span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="va">adjusted</span> <span class="op">&lt;-</span> <span class="fu">opal_bias_adjust</span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>NA/NaN function evaluation</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> opal_bias_adjust(): refitted once. Another refit would change the bias adjustment of any deviation by at most 0.018, so the result is approximate. To refit until it settles: opal_bias_adjust(fit, max_refits = 5).</span>
 <span class="r-in"><span><span class="va">adjusted</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">diagnostics</span><span class="op">$</span><span class="va">bias_adjustment</span><span class="op">$</span><span class="va">max_change</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.01763792</span>
 <span class="r-in"><span><span class="co"># More refits, until the adjustment settles:</span></span></span>
 <span class="r-in"><span><span class="va">settled</span> <span class="op">&lt;-</span> <span class="fu">opal_bias_adjust</span><span class="op">(</span><span class="va">assessment</span>, max_refits <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>NA/NaN function evaluation</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> All parameters are estimable</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

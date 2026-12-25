@@ -15,7 +15,7 @@ then re-optimises the remaining parameters using the usual two-pass fit."><meta 
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.3</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -113,6 +113,9 @@ that a conditional fit improved on it. Failed points are never interpolated.
 Observed catch that is NA, NaN or infinite in <code>x</code> is an error of class
 <code>opal_data_catch_invalid</code>, raised once before any point (see
 <code><a href="opal_build.html">opal_build()</a></code>).</p>
+<p>The penalty for catch that cannot be taken adds the harvest rates of all
+fleets in a time step, also when they catch different ages, so in a profile of
+<code>log_B0</code> it, and not the data, can set the lower limit (#351).</p>
 <p>The conditional fits are comparable with the original fit:</p><ul><li><p>With <code>lambdas$prior_mapped_only = TRUE</code>, prior weights are resolved once
 against the original map, so the profiled element keeps its prior and
 the objective difference is 0 at the fitted value. Fixing the profiled

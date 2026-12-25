@@ -33,7 +33,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.3</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -218,7 +218,7 @@ Figure 2: Normal quantile plots for the same OSA residuals.
 </tr>
 </tbody>
 </table>
-<p>All three composition likelihoods work for both length and weight data. The calculation uses the prepared observations, fitted probabilities, effective sample sizes, and concentration parameters. It introduces no extra pseudocounts. Multinomial rounding follows the likelihood. Discrete residuals randomise within the observed count’s probability mass; an explicit seed makes them reproducible without changing the caller’s random-number state.</p>
+<p>All three composition likelihoods work for both length and weight data. The calculation uses the prepared observations, fitted probabilities, effective sample sizes, and concentration parameters. It introduces no extra pseudocounts. Multinomial counts are rounded to whole numbers for the residuals only. Discrete residuals randomise within the observed count’s probability mass; an explicit seed makes them reproducible without changing the caller’s random-number state.</p>
 <p>For fixed-effect models, residuals condition on the fitted parameters. When the model declares random effects through <code>opal_obj(random = ...)</code>, Opal uses RTMB’s sequential, Laplace-based integration of those latent states. Other observation streams remain observed while each stream is processed. This distinction matters for recruitment deviations: estimated fixed effects and integrated random effects are different diagnostic targets.</p>
 <p>Within a stream, input order defines observation order, followed by ascending composition bin. The final bin is constrained and has no residual. Removed fisheries, zero sample sizes, exhausted counts, and any numerical failures remain in <code>opal_derived(x, "osa")$residuals</code> with <code>include = FALSE</code> and an explicit <code>reason</code>; filter on <code>include</code> for the rows that have a residual. Failed residuals are reported in the summary; they must not be mistaken for a successful check. Catch is conditioned on, rather than modelled with an observation likelihood, so its reconstruction differences are not OSA residuals. Recruitment priors are also outside this observation diagnostic.</p>
 </section></section><section class="level2"><h2 id="a-small-reproducible-assessment">A small, reproducible assessment<a class="anchor" aria-label="anchor" href="#a-small-reproducible-assessment"></a>

@@ -83,6 +83,10 @@ refuses is refused here too: random effects, a recruitment lambda other
 than 1 or a prior on the deviations, several steps or initial ages
 sharing one deviation, or a fit that has not converged.
 
+Fix `sigma_R` where you can: a penalised fit underestimates it when it
+is estimated (see
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md)).
+
 A message gives the number of deviations that are not estimated whose
 adjustment was changed. Parameters, map, bounds and optimiser control
 are unchanged. The refit is not phased. It takes up to 5 Newton steps
@@ -184,50 +188,16 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.
 # \donttest{
 adjusted <- opal_bias_adjust(assessment)
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 #> Warning: NA/NaN function evaluation
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 #> All parameters are estimable
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 #> opal_bias_adjust(): refitted once. Another refit would change the bias adjustment of any deviation by at most 0.018, so the result is approximate. To refit until it settles: opal_bias_adjust(fit, max_refits = 5).
 adjusted$fit$diagnostics$bias_adjustment$max_change
 #> [1] 0.01763792
 # More refits, until the adjustment settles:
 settled <- opal_bias_adjust(assessment, max_refits = 5)
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 #> Warning: NA/NaN function evaluation
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 #> All parameters are estimable
-#> Warning: The model implementation checksum differs from the saved object.
-#> Warning: The model implementation checksum differs from the saved object.
 # }
 ```

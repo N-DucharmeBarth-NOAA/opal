@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.3</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -49,6 +49,100 @@
 
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.9000" id="opal-029000-development-version">opal 0.2.9000 (development version)<a class="anchor" aria-label="anchor" href="#opal-029000-development-version"></a></h2>
+<ul><li>Development version between 0.2.4 and 0.3.0, on <code>dev</code>. It has everything in 0.2.4. The new interface (<code><a href="../reference/opal_config.html">opal_config()</a></code>, <code><a href="../reference/opal_setup.html">opal_setup()</a></code> and the functions around them) is described here with its first pre-release, 0.2.9001.</li>
+<li>Data that 0.2.4 still accepts, some with a warning, are refused here with an error that says what to change: a data list that defines no length grid, also when its vectors are variables in the workspace (#357), and <code>-Inf</code> observed catch in a stored object (#338).</li>
+<li>Length vectors that are missing from a data list are filled from the grid that the list defines, also when there are variables of that name in the workspace. 0.2.4 uses the variables, with a warning, so results can differ (#357).</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.4" id="opal-024">opal 0.2.4<a class="anchor" aria-label="anchor" href="#opal-024"></a></h2>
+<ul><li>2026/12/24: Maintenance release (bug fixes) on top of 0.2.3. There is no change to the scientific model contract: it stays <code>opal_model_contract_v6</code>, and fits saved with 0.2.0 to 0.2.3 read unchanged. No fitted value changes, and nothing that 0.2.3 built, fitted or read is refused; only scripts that turn warnings into errors can stop at the new warnings (see “Scripts that stop at warnings”). New are two functions for the bias adjustment of penalised recruitment deviations (#359), and warnings about models that build and fit but may not be what you mean. The residuals that <code><a href="../reference/opal_osa.html">opal_osa()</a></code> gives for length and weight compositions, and for index outliers, change for fits with random effects: they were wrong, so compute them again (#393; see “Bug fixes”). The changes are from the “0.2.4 maintenance” milestone.</li>
+</ul><div class="section level3">
+<h3 id="grids-with-stored-checkpoints-0-2-4">Grids with stored checkpoints<a class="anchor" aria-label="anchor" href="#grids-with-stored-checkpoints-0-2-4"></a></h3>
+<p><code>opal_grid(directory = , resume = TRUE)</code> fits its scenarios again after the update when <code>x</code> is made again, because its checkpoints record the version of the model code. The results are the same. If <code>x</code> is read from a file that 0.2.3 saved, the checkpoints are used as before.</p>
+</div>
+<div class="section level3">
+<h3 id="new-functions-0-2-4">New functions<a class="anchor" aria-label="anchor" href="#new-functions-0-2-4"></a></h3>
+<ul><li>
+<code><a href="../reference/methot_taylor_ramp.html">methot_taylor_ramp()</a></code> and <code><a href="../reference/opal_bias_adjust.html">opal_bias_adjust()</a></code> give the Methot and Taylor
+<ol start="2011" style="list-style-type: decimal"><li>recruitment bias adjustment of a fit with penalised (fixed-effect) deviations (#359). With an adjustment of 1, such a fit tends to overstate unfished biomass. <code><a href="../reference/methot_taylor_ramp.html">methot_taylor_ramp()</a></code> computes the adjustment and SS3’s five-parameter ramp from a fit; <code><a href="../reference/opal_bias_adjust.html">opal_bias_adjust()</a></code> refits with it, once by default, and says how far the adjustment is from settled (<code>max_refits</code> asks for more). One refit left <code>B0</code> within 0.06% of the settled value on three models. Both need a converged fit (<code>newton_steps</code> helps), and refuse fits the formula does not apply to: random effects, a recruitment lambda other than 1, a prior with weight on the deviations, or a deviation shared by several steps or initial ages. A penalised fit underestimates <code>sigma_R</code> when it is estimated, so fix it where you can.</li>
+</ol></li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-warnings-and-messages-0-2-4">New warnings and messages<a class="anchor" aria-label="anchor" href="#new-warnings-and-messages-0-2-4"></a></h3>
+<p>They change no value. Those about a model are given once per call, also by <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code>, <code><a href="../reference/opal_profile.html">opal_profile()</a></code> and <code><a href="../reference/opal_grid.html">opal_grid()</a></code>.</p>
+<ul><li>
+<code><a href="../reference/opal_fit.html">opal_fit()</a></code>, <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> and <code><a href="../reference/opal_mcmc.html">opal_mcmc()</a></code> warn when deviations that are integrated out (random effects) or sampled have a bias adjustment below 1, as with the ramp of the bundled opakapaka and <code>io_yft_data</code> examples (#359). They need 1, or 1/m for a deviation that m steps or ages share. A shared deviation is also warned about above 1/m, which is where the default of <code>bias_adj_y</code>, 1, puts it: mean recruitment is then too low, for example by 6.5% with two steps at a <code>sigma_R</code> of 0.52.</li>
+<li>
+<code><a href="../reference/opal_check.html">opal_check()</a></code> says when initial deviations are estimated but the data have no <code>init_bias_adj_a</code> (#358). The model then uses 0, although an absent <code>bias_adj_y</code> means 1: about right for a penalised fit, not for random-effect or MCMC fits.</li>
+<li>
+<code><a href="../reference/opal_fit.html">opal_fit()</a></code> and <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> warn about length and weight composition samples in steps where their fleet has no catch (#368). The model compares such a sample with a flat composition.</li>
+<li>A stored object with <code>-Inf</code> observed catch (only possible in one made before 0.2.3) still builds, fits and samples, now with a warning of class <code>opal_data_catch_invalid</code> (#338). The model predicts the compositions of its fleet as if the fleet had no catch, although the fleet’s other cells still remove their catch.</li>
+<li>If length vectors (<code>len_lower</code>, <code>len_upper</code>, <code>len_mid</code>) are missing from the data list but are variables in your workspace, the model reads them there, as before. The functions that build a model now warn about it, as do those that read, convert or save a legacy <code>opal_fit</code>. With your own optimiser, <code><a href="../reference/opal_attach_fit.html">opal_attach_fit()</a></code> gives the warning (#357).</li>
+<li>
+<code><a href="../reference/opal_fit_object.html">opal_fit_object()</a></code>, <code><a href="../reference/opal_fit_report.html">opal_fit_report()</a></code> and the other functions for fits of <code>opal_fit(data, obj, opt)</code> warn once when the map fixes some random deviations and the model rebuilt from the stored data does not agree with your RTMB object. They then use your object, as before; its <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> also draws the deviations that the map fixes (#356).</li>
+<li>
+<code><a href="../reference/prep_lf_data.html">prep_lf_data()</a></code> and <code><a href="../reference/prep_wf_data.html">prep_wf_data()</a></code> with the Dirichlet-multinomial say for which fisheries rounding to whole counts noticeably changes the composition samples (at least a quarter of the fishery’s samples lose more than 5% of their fish in emptied bins, or samples are left out), and how to avoid it (#369). This replaces the message “Dirichlet-multinomial integerization skipped … observations”, which 0.2.3 also printed for the multinomial and the Dirichlet, although these do not round and skip nothing (#347). Give <code>lf_switch</code> or <code>wf_switch</code> in the call: there is no message when you change it in the data list afterwards. The prepared data do not change: 0.2.4 keeps the rounding so that results stay the same. opal’s new engine, now in development, is planned to fit unrounded counts by default (#300).</li>
+<li>
+<code><a href="../reference/prep_lf_data.html">prep_lf_data()</a></code> and <code><a href="../reference/prep_wf_data.html">prep_wf_data()</a></code> warn when <code>lf_tails</code> / <code>wf_tails</code> is <code>"truncate"</code> and a fitted fishery has fish outside its size range (<code>lf_minbin</code> / <code>lf_maxbin</code>, <code>wf_minbin</code> / <code>wf_maxbin</code>) (#380). The data add these fish to the end bins and the prediction does not, which can bias the fit strongly. The warning names the fisheries, their share of fish outside and the ways out: <code>"accumulate"</code>, the default, or leaving these fish out of the data. <code><a href="../reference/prep_lf_data.html">?prep_lf_data</a></code> says when to use which. The prepared data do not change. #380 stays open for opal’s new engine, now in development, where <code>"truncate"</code> is planned to drop these fish from the data too (#300).</li>
+</ul><div class="section level4">
+<h4 id="scripts-that-stop-at-warnings-0-2-4">Scripts that stop at warnings<a class="anchor" aria-label="anchor" href="#scripts-that-stop-at-warnings-0-2-4"></a></h4>
+<p>With <code>options(warn = 2)</code>, or inside <code>tryCatch(warning = )</code>, a call that finished with 0.2.3 stops where it gives one of the new warnings, for example <code><a href="../reference/opal_mcmc.html">opal_mcmc()</a></code> of a penalised fit that has a bias adjustment ramp. Each new warning has a class of its own:</p>
+<table class="table"><colgroup><col width="50%"><col width="50%"></colgroup><thead><tr><th>Class</th>
+<th>Warning about</th>
+</tr></thead><tbody><tr><td><code>opal_bias_adjust_value</code></td>
+<td>an adjustment below 1, or above 1/m for one that m steps or ages share, with random or sampled deviations</td>
+</tr><tr><td><code>opal_composition_no_catch</code></td>
+<td>composition samples in steps without catch</td>
+</tr><tr><td><code>opal_data_catch_invalid</code></td>
+<td>NA, NaN or infinite observed catch</td>
+</tr><tr><td><code>opal_data_length_grid_workspace</code></td>
+<td>length vectors read from the workspace</td>
+</tr><tr><td><code>opal_fit_object_not_rebuilt</code></td>
+<td>a model that cannot be rebuilt from its data</td>
+</tr><tr><td><code>opal_makeadfun_args_duplicate</code></td>
+<td>a stored object that names one of the <code>makeadfun_args</code> twice</td>
+</tr><tr><td><code>opal_setup_truncate_tails</code></td>
+<td>fish outside the size range with <code>"truncate"</code>
+</td>
+</tr></tbody></table><p>To accept one of them and keep the others, name its class:</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_mcmc.html">opal_mcmc</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, classes <span class="op">=</span> <span class="st">"opal_bias_adjust_value"</span><span class="op">)</span></span></code></pre></div>
+<p>The note of <code><a href="../reference/opal_check.html">opal_check()</a></code> is a message of class <code>opal_init_bias_adj_default</code> (<code>suppressMessages(..., classes = )</code>).</p>
+<p>The rounding message of <code><a href="../reference/prep_lf_data.html">prep_lf_data()</a></code> and <code><a href="../reference/prep_wf_data.html">prep_wf_data()</a></code> is a message of class <code>opal_setup_dm_integerization</code>.</p>
+</div>
+</div>
+<div class="section level3">
+<h3 id="bug-fixes-0-2-4">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-2-4"></a></h3>
+<ul><li>
+<code><a href="../reference/opal_osa.html">opal_osa()</a></code> gave wrong residuals for length and weight compositions in fits with random effects (#393). This was so in every version with <code><a href="../reference/opal_osa.html">opal_osa()</a></code> (since 0.1.0), for the multinomial, the Dirichlet and the Dirichlet-multinomial. Most of the wrong values looked normal, and only blank ones gave a warning. <strong>If you have used composition residuals of a fit with random effects, run <code><a href="../reference/opal_osa.html">opal_osa()</a></code> again.</strong> Fits, estimates and standard errors are not affected. The residuals of fits without random effects do not change.
+<ul><li>Counts were compared with a range that did not stop at the fish left in the sample, and with interpolated probabilities. They are now compared with every whole number from 0 to the fish left.</li>
+<li>The Dirichlet proportions were not taken one after the other, each as a share of what the bins before it leave, and their probabilities were interpolated. The density of the logit of each share is now integrated.</li>
+<li>Fractional multinomial counts are rounded to whole numbers for these residuals, with a message, as for fits without random effects. The fit still uses the unrounded counts.</li>
+<li>Extreme outliers have a residual too: counts up to about 36 on either side, the Dirichlet beyond 7 where the integration succeeds. A count residual that is out of reach is blank, and the <code>reason</code> and a warning say so.</li>
+<li>Dirichlet residuals of bins in which the model expects almost nothing often cannot be calculated. They are blank, with their own <code>reason</code> and a warning. Another Dirichlet residual that cannot be calculated is blank as well; its <code>reason</code> says that it is an extreme outlier or a failure of the integration.</li>
+<li>
+<code><a href="../reference/opal_osa.html">opal_osa()</a></code> no longer stops when no residual of a stream can be calculated. They are blank, with their <code>reason</code>.</li>
+<li>The calculation can take longer. In a model with 12 random deviations and 120 fish in each sample, 96 residuals took 16 seconds for the multinomial (15 before), 25 for the Dirichlet-multinomial (12) and 122 for the Dirichlet (20). Large models need hours; see <code><a href="../reference/opal_osa.html">?opal_osa</a></code>.</li>
+</ul></li>
+<li>
+<code><a href="../reference/opal_osa.html">opal_osa()</a></code> showed index outliers as too small in fits with random effects (#393): a residual beyond about 3.5 on either side came out near 3 to 4, whatever its size. It is now calculated up to about 31 on either side, and blank with a <code>reason</code> and a warning beyond that. Residuals below 2 do not change, those between 2 and 3 by up to about 0.04 with a <code>sigma_R</code> of 1 and less with a smaller one. Each residual above 2 takes several times as long as the others, and an extreme one up to a minute in a small model and possibly hours in a large one.</li>
+<li>With a <code>sigma_R</code> near 1, index residuals of random-effect fits can be off by about 1, because of the Laplace approximation that the fit uses too. This is not new; the help of <code><a href="../reference/opal_osa.html">opal_osa()</a></code> gives the sizes (#393).</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> works for models with random recruitment or initial deviations (#356); it stopped with an error. The simulated observations follow the simulated deviations, and random deviations that the map fixes keep their values. <code><a href="../reference/opal_build.html">?opal_build</a></code> describes what is simulated, and its limits.</li>
+<li>Data lists without the length grid (<code>len_lower</code>, <code>len_upper</code>, <code>len_mid</code>), such as <code>wcpo_bet_data</code>, can be built (#357): <code><a href="../reference/opal_obj.html">opal_obj()</a></code> and <code>opal_update(data = )</code> fill the grid from <code>len_bin_start</code>, <code>len_bin_width</code> and <code>n_len</code>. A list that does not define the grid gives an error that names what is missing when the model is built. The help of the bundled data says how to build each model.</li>
+<li>
+<code><a href="../reference/opal_osa.html">opal_osa()</a></code>: <code>include</code> in the residual table is <code>TRUE</code> only where there is a residual (#349). It was also <code>TRUE</code> for, among others, the last bin of each composition, which has none. This does not change the residuals. Stored results keep the old column until <code><a href="../reference/opal_osa.html">opal_osa()</a></code> is run again.</li>
+<li>Messages about NA, NaN or infinite observed catch say what each value does and how to correct a stored object or a legacy fit (#338). <code>max_relative_catch_error</code> compares every negative catch cell with 0.</li>
+<li>The advice for stored objects with unsupported <code>makeadfun_args</code> gives code that also works when two abbreviations name one argument, <code><a href="../reference/opal_io.html">opal_read()</a></code> warns about such an object, which cannot be built, and <code><a href="../reference/opal_from_fit.html">opal_from_fit()</a></code> and <code><a href="../reference/opal_io.html">opal_save()</a></code> give it for legacy fits (#338).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="documentation-0-2-4">Documentation<a class="anchor" aria-label="anchor" href="#documentation-0-2-4"></a></h3>
+<ul><li>
+<code><a href="../reference/opal_build.html">?opal_build</a></code>: <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> cuts multinomial sample sizes to whole numbers.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.3" id="opal-023">opal 0.2.3<a class="anchor" aria-label="anchor" href="#opal-023"></a></h2>
 <ul><li>2026/12/17: Maintenance release (bug fixes) on top of 0.2.2. There is no change to the scientific model contract: it stays <code>opal_model_contract_v6</code>, and fits saved with 0.2.0, 0.2.1 or 0.2.2 read unchanged (except a legacy <code>opal_fit</code> file with <code>-Inf</code> catch; see below). No fitted value changes. The fixes below are from the “0.2.3 maintenance” milestone: the biology check of invalid observed catch (#322) and the failure-path messages of <code><a href="../reference/opal_check.html">opal_check()</a></code>, <code><a href="../reference/opal_io.html">opal_read()</a></code> and <code><a href="../reference/opal_mcmc.html">opal_mcmc()</a></code> (#328).</li>

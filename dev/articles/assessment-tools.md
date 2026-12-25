@@ -87,10 +87,10 @@ Figure 2: Normal quantile plots for the same OSA residuals.
 All three composition likelihoods work for both length and weight data.
 The calculation uses the prepared observations, fitted probabilities,
 effective sample sizes, and concentration parameters. It introduces no
-extra pseudocounts. Multinomial rounding follows the likelihood.
-Discrete residuals randomise within the observed count’s probability
-mass; an explicit seed makes them reproducible without changing the
-caller’s random-number state.
+extra pseudocounts. Multinomial counts are rounded to whole numbers for
+the residuals only. Discrete residuals randomise within the observed
+count’s probability mass; an explicit seed makes them reproducible
+without changing the caller’s random-number state.
 
 For fixed-effect models, residuals condition on the fitted parameters.
 When the model declares random effects through `opal_obj(random = ...)`,

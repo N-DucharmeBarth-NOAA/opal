@@ -299,7 +299,7 @@ setup1
 #>   [warning] engine: LF scheme 1 has observed bins narrower than the model grid.
 #>   [message] setup_dm_integerization: LF Dirichlet-multinomial rounding: counts are rounded to whole numbers. Where bins that hold fish round to 0, the fitted distribution can be too narrow. Affected (median sample size; samples that lose more than 5% of their fish, their median loss): fishing_gi_4 (5; 46.2%, 15.7%), fishing_hd_1 (5; 72.3%, 16.3%), fishing_ll_1 (3; 96%, 40%), fishing_ll_2 (2; 77.8%, 40%), fishing_ll_3 (2; 78.6%, 40%), fishing_ll_4 (3; 98.8%, 40%), fishing_other_4 (5; 61.1%, 37.4%), fishing_bb_1 (5; 52.6%, 14%), fishing_ps_1 (6; 99%, 40%), fishing_ps_2 (6; 100%, 29%), fishing_ps_4 (7; 100%, 36.4%). Ways out:
 #> * use the number of fish measured as the sample size
-#> * combine length bins of the composition data
+#> * combine length bins of the composition data (can help)
 #> * or use the multinomial:
 #>     cfg <- weights(cfg, "length_composition", distribution = "multinomial")
 #>   [message] setup_bias_adjustment: The recruitment deviations are penalised fixed effects with a bias adjustment of 1: such a fit overstates unfished biomass (B0). After opal_fit(), opal_bias_adjust() refits with the Methot-Taylor adjustment.

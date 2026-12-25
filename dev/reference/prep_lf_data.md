@@ -263,7 +263,8 @@ small samples: with the Dirichlet-multinomial, a message
 (`opal_setup_dm_integerization`) names the fleets where at least a
 quarter of the samples (not counting those left out) lose more than 5%
 of their fish to bins that rounding empties, or that have a sample left
-out.
+out. Give `lf_switch` in this call: there is no message when it is
+changed in the data list afterwards.
 
 ## References
 

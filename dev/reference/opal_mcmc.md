@@ -70,6 +70,11 @@ exposes the selected samples to SparseNUTS plotting and diagnostic
 tools. Non-unit likelihood or prior lambdas temper the posterior and are
 reported with a warning.
 
+The penalty for catch that cannot be taken adds the harvest rates of all
+fleets in a time step, also when they catch different ages, so it, and
+not the data, can set the lower limit of the posterior of `log_B0`
+(#351).
+
 ## References
 
 Sampling uses the SparseNUTS package by Cole Monnahan

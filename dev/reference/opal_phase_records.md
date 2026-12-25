@@ -79,7 +79,6 @@ Other assessment workflow:
 ``` r
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))
-#> Warning: The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.
 opal_phase_records(assessment)
 #> <opal_phase_records> 1 phase
 #>  phase                                             free n_free objective

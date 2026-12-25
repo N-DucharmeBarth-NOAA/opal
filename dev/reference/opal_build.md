@@ -52,10 +52,11 @@ is built, or is an error of class `opal_data_length_grid`, as in
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
 
 `opal_build()` also rejects observed catch that is NA, NaN or infinite
-(a stored object from an earlier version can hold `-Inf`, which the
-model treats as no catch for the whole fleet) with an error of class
-`opal_data_catch_invalid`; correct the cells with
-`opal_update(x, data = )`. So do the functions that build:
+(a stored object from an earlier version can hold `-Inf`) with an error
+of class `opal_data_catch_invalid`. `-Inf` makes the fleet's total catch
+`-Inf`, so its compositions would be predicted as if the fleet had no
+catch, although its other cells still remove their catch. Correct the
+cells with `opal_update(x, data = )`. So do the functions that build:
 [`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md),
 [`opal_mcmc()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_mcmc.md),
 [`opal_jitter()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_jitter.md),
@@ -93,6 +94,16 @@ factor `exp((1 - b) * sigma_r^2 / 2)`: 1.20 for `b` = 0 and `sigma_r` =
 0.6.
 
 Limits:
+
+- Multinomial composition samples are drawn with their size cut to a
+  whole number: a sample of 34.9 gives 34 fish, and one below 1 is
+  empty. The likelihood uses the size as it is, so simulated samples
+  carry less information than the data: in total 0.4% fewer fish for the
+  lengths of
+  [`opaka_quickstart_inputs()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opaka_quickstart_inputs.md),
+  5.1% for those of `io_yft_data`, and 44% for the lengths and the
+  weights of `opal_baseline_data`, most of whose samples are below 1.
+  The Dirichlet and the Dirichlet-multinomial are not affected.
 
 - Lambdas are not applied. With `lambdas$rec` other than 1 the objective
   implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws

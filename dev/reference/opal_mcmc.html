@@ -29,7 +29,7 @@ for marginal sampling."><meta property="og:image" content="https://n-ducharmebar
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.3</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -132,6 +132,9 @@ the assessment. After sampling, inspect <code>x$validation$mcmc</code> and
 checked, passing posterior. <code><a href="opal_as_tmbfit.html">opal_as_tmbfit()</a></code> exposes the selected samples
 to SparseNUTS plotting and diagnostic tools. Non-unit likelihood or prior
 lambdas temper the posterior and are reported with a warning.</p>
+<p>The penalty for catch that cannot be taken adds the harvest rates of all
+fleets in a time step, also when they catch different ages, so it, and not the
+data, can set the lower limit of the posterior of <code>log_B0</code> (#351).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

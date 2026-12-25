@@ -21,7 +21,7 @@ refits with the values."><meta property="og:image" content="https://n-ducharmeba
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.3</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -104,7 +104,7 @@ be within <code><a href="opal_check.html">opal_check()</a></code>'s tolerance.</
 <p>The formula takes the prior of the deviations to be <code>N(0, sigma_R^2)</code>. A fit
 with <code>data$lambdas$rec</code> (with estimated <code>rdev_y</code>) or <code>data$lambdas$init_rec</code>
 (with estimated <code>init_rdev_a</code>) other than 1, or with a prior on such a block
-in <code>data$priors</code>, is refused.</p>
+in <code>data$priors</code>, is refused. A prior with a lambda of 0 does not count.</p>
 <p>It also takes each step, and each initial age, to have a deviation of its
 own. A fit in which the map gives several of them one shared deviation is
 refused, because the recruitment prior counts every copy. How far off the
@@ -119,8 +119,10 @@ formula put <code>B0</code> 1.8% too high.</p></li>
 map that fixes some and estimates the rest one by one is accepted. Estimate
 one deviation per step or age, or set the adjustment yourself with
 <code>opal_update(data = )</code>.</p>
-<p><code>sigma_R</code> is the fit's value. A penalised fit estimates <code>sigma_R</code> poorly,
-so fix it where you can.</p>
+<p><code>sigma_R</code> is the fit's value. A penalised fit underestimates <code>sigma_R</code> when
+it is estimated, so fix it where you can: in 12 data sets simulated from
+opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6 of them)
+to 0.35.</p>
 <p><strong>The rule for b</strong>, for recruitment deviations and initial ages alike:</p><ul><li><p>an estimated deviation gets <code>1 - SE^2 / sigma_R^2</code>, limited to 0-1, and 0
 at a bound;</p></li>
 <li><p>a deviation the map fixes at 0 gets 0, whether one or all are fixed: it is
@@ -137,9 +139,10 @@ lie outside the model period. The ramp is an approximation to <code>b_y</code>: 
 <p>The adjustment is for penalised fits only. Deviations that are integrated
 out (random effects) or sampled (MCMC) need 1, or 1/m for one that <code>m</code> steps
 or initial ages share, because the recruitment prior counts every copy (with
-a recruitment lambda of 1). A shared deviation with an adjustment above 1/m
-is not warned about, but 1 is too high there: for <code>m = 2</code> at <code>sigma_R</code> 0.52,
-mean recruitment comes out 6.5% too low.</p>
+a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
+recruitment comes out 6.5% too low at <code>sigma_R</code> 0.52. <code><a href="opal_fit.html">opal_fit()</a></code>,
+<code><a href="opal_multistart.html">opal_multistart()</a></code> and <code><a href="opal_mcmc.html">opal_mcmc()</a></code> warn about an adjustment below these
+values, and above 1/m for a shared deviation.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
@@ -168,11 +171,8 @@ ramp this is; <code>r4ss::SS_fitbiasramp()</code> fits it to SS3 output)</p>
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="opal_io.html">opal_read</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"opaka_quickstart_fit.rds"</span>,</span></span>
 <span class="r-in"><span>                                   package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The opal_model implementation checksum differs from the saved fit. The saved fit used opal 0.1.5; the current version is 0.2.3.</span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="va">mt</span> <span class="op">&lt;-</span> <span class="fu">methot_taylor_ramp</span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The model implementation checksum differs from the saved object.</span>
 <span class="r-in"><span><span class="va">mt</span><span class="op">$</span><span class="va">ramp</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $bias_years</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] -32.58173  37.19965  72.99888  74.72683</span>

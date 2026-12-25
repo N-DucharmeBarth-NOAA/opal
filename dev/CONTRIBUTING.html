@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.3</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -89,7 +89,8 @@
 <strong><code>main</code></strong> is the stable release branch.</li>
 <li>
 <strong><code>dev</code></strong> is the active development branch.</li>
-</ul><p>Create a feature branch from <code>dev</code> and open pull requests against <code>dev</code>. Keep each pull request focused on one change. A pull request should:</p>
+</ul><p>Releases on <code>main</code> are numbered 0.2.4, then 0.3.0. <code>dev</code> uses 9000 and up as the third part: 0.2.9000 while it is under development, then 0.2.9001, 0.2.9002 and so on for pre-releases tagged from <code>dev</code>. So <code>dev</code> always counts as newer than a 0.2 release and older than 0.3.0. Do not change the version in a feature pull request.</p>
+<p>Create a feature branch from <code>dev</code> and open pull requests against <code>dev</code>. Keep each pull request focused on one change. A pull request should:</p>
 <ol style="list-style-type: decimal"><li>describe what changed and why, and link the relevant issue;</li>
 <li>state whether model numerics change, and if so follow the regeneration protocol below;</li>
 <li>add or update tests for new or changed behaviour;</li>

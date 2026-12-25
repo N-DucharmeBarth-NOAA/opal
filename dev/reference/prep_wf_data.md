@@ -93,8 +93,8 @@ prep_wf_data(
 
   Final upper edge, or one per element of a list of wide data frames.
   Defaults to the largest observed bin lower edge plus
-  `data$wt_bin_width`. Ignored for long input, which supplies both
-  boundaries explicitly.
+  `data$wt_bin_width`, so give it when the last bin is wider than that.
+  Ignored for long input, which supplies both boundaries explicitly.
 
 - wf_tails:
 
@@ -237,7 +237,8 @@ small samples: with the Dirichlet-multinomial, a message
 (`opal_setup_dm_integerization`) names the fleets where at least a
 quarter of the samples (not counting those left out) lose more than 5%
 of their fish to bins that rounding empties, or that have a sample left
-out.
+out. Give `wf_switch` in this call: there is no message when it is
+changed in the data list afterwards.
 
 ## References
 
