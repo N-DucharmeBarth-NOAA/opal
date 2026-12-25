@@ -5,7 +5,8 @@
 # and the lost-catch term has the same guard:
 #   L = log((V + 1e-6) / (V + 1e-24)),   lost = (L - 1e-6)^2 / eps.
 # Every value here is from those two lines and the penalty on a demand, by hand. (A guard of
-# 1e-40 in the demand was tried: fits from curves that find no fish recovered less often.)
+# 1e-40 in the demand was tried: at catches of 2 and 5 times the fish, fits from curves that
+# find no fish recovered less often.)
 #
 # 100 fish in three ages, (40, 30, 30), a catch in numbers and selectivity s at every age:
 # V = 100 s and demand = catch s / (100 s + 1e-24) = u t, with u = catch / 100, the catch over
