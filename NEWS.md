@@ -1,15 +1,260 @@
-# opal 0.2.9000 (development version)
+# opal 0.2.9001 (pre-release)
 
-- Development version between 0.2.4 and 0.3.0, on `dev`. It has everything in
-  0.2.4. The new interface (`opal_config()`, `opal_setup()` and the functions
-  around them) is described here with its first pre-release, 0.2.9001.
-- Data that 0.2.4 still accepts, some with a warning, are refused here with an
-  error that says what to change: a data list that defines no length grid, also
-  when its vectors are variables in the workspace (#357), and `-Inf` observed
-  catch in a stored object (#338).
-- Length vectors that are missing from a data list are filled from the grid that
-  the list defines, also when there are variables of that name in the workspace.
-  0.2.4 uses the variables, with a warning, so results can differ (#357).
+This pre-release is for trying opal's new interface, in which you describe a
+model by tables in calendar years, fleet names and natural units. Do not use it
+for management advice: several defaults of the new interface will change with
+0.3.0, so refit your models then. The release on `main` stays 0.2.4; everything
+in it is also here.
+
+- Install it with
+  `remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.9001")`, and go back
+  with `remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.4")`.
+- Code that uses `opal_obj()` with a data list still works, apart from the
+  points in the next section. The population model is that of 0.2.4, so the same
+  inputs give the same fit. Each version reads fits that the other saved.
+
+## What to change or expect, coming from 0.2.4
+
+### Inputs that are now refused
+
+Each error says what to change.
+
+- A data list that does not define its length grid is refused, also when
+  `len_lower`, `len_upper` and `len_mid` are variables in your workspace. Give
+  `len_bin_start`, `len_bin_width` and `n_len` in the list (#357).
+- If the list defines the grid, opal always uses that grid. 0.2.4 used workspace
+  variables of the same names, with a warning, so results can differ (#357).
+- A stored object with `-Inf` observed catch cannot be built, fitted, sampled,
+  profiled or projected; 0.2.4 only warned. Correct the cells with
+  `opal_update(x, data = )`. You can still read it, check it and plot it. A
+  legacy `opal_fit` with such catch must be corrected and fitted again (#338).
+- `opal_obj()` and `opal_update()` refuse a `log_cpue_q` that has neither one
+  value nor one value for each index. 0.2.4 could accept a longer one, and then
+  estimated values that no index uses (#338).
+- `opal_obj()` refuses `makeadfun_args` that name one argument twice, for
+  example `r` and `ri`. 0.2.4 failed later, when it built the model (#338).
+- `opal_obj()` refuses a `model` that is not the name of a bundled model (#321).
+- Bounds whose names are in another order than the estimated parameters are
+  refused for `upper` too. 0.2.4 checked the names of `lower` only (#338).
+- `prep_lf_data()`, `prep_wf_data()` and `get_bias_adj_vector()` refuse unknown
+  values of `lf_switch`, `wf_switch` and `do_rec_bias_ramp`. `get_selectivity()`
+  and the converters to and from SS3 need one selectivity form for each fishery
+  (#245).
+
+### The bundled bigeye model is another model
+
+- `opal_baseline_data`, `opal_baseline_parameters` and `opal_baseline_map` now
+  hold the WCPO bigeye diagnostic model with 15 fisheries that was presented to
+  WCPFC SC22. The earlier one served to time opal and did not pass
+  `opal_check()` (#321).
+- `opal_obj(opal_baseline_data, model = "baseline")` therefore estimates 294
+  parameters, not 270. Both have B0 and 268 recruitment deviations. The new
+  model has four catchabilities, one for each quarter, instead of one, and 21
+  selectivity parameters that were fixed before.
+- That call also uses the model's own map and bounds when you give none. If you
+  build the model from the lists yourself, set the bounds with
+  `opal_update(x, bounds = opal_baseline_bounds)`.
+- The parameters are the estimates (objective 4087.16), not starting values.
+  `wcpo_bet_*` has not changed.
+
+### Outputs and plots
+
+- `opal_compare()` has a new column `attach_retried`, and `largest_diff_label`
+  with `parameters = TRUE`. The table of `opal_multistart()` also has
+  `attach_retried`, and the `at_bounds` table of a fit check has `label` (#337,
+  #348, #350).
+- `convert_rtmb_selex_to_ss3()` gives the name of the form in `type`, not a
+  number (#245).
+- `plot_composition(fishery = )` takes numbers for a model made from a data
+  list. The text `"1"`, accepted before, is an error (#348).
+- All `plot_*()` functions use opal's own colours and theme. CPUE panels have
+  one title line, and recruitment is a solid line with its mean dotted (#342).
+- `print()` of a fit that failed its check says why, on a line "Failed on:"
+  (#388).
+
+### Deprecated
+
+- The number codes for options still work, with a warning, and will be removed
+  in a later version (#245). Use names instead:
+  - `sel_type` and `sel_type_f` of `sel_length()` and of the two SS3 selectivity
+    converters: `"logistic"`, `"double_normal"` or `"double_richards"`;
+  - `lf_switch` and `wf_switch` of `prep_lf_data()` and `prep_wf_data()`:
+    `"multinomial"` (default), `"dirichlet"` or `"dirichlet_multinomial"`;
+  - `do_rec_bias_ramp` of `get_bias_adj_vector()`: `TRUE` or `FALSE`.
+
+## New: the configuration interface
+
+You give observations and biology, opal writes a complete model as tables, and
+you change what you want. This example fits the simulated Indian Ocean yellowfin
+data in about two minutes:
+
+```r
+library(opal)
+obs <- opal_data(io_yft_obs)        # or opal_data(catch = , indices = , ...)
+plot(obs)
+
+bio <- biology(natural_mortality = 0.6,
+               growth = c(L1 = 22, L2 = 144, k = 0.5, A1 = 0.25, A2 = 7),
+               growth_cv = 0.1,
+               maturity = c(length_50 = 75, length_95 = 100),
+               length_weight = c(a = 2.459e-05, b = 2.9667),
+               steepness = 0.8)
+
+cfg <- opal_config(obs, dt = 0.25, catch_method = "harvest_rate", biology = bio)
+cfg <- vary(cfg, "catchability", "llcpue", by = by_seasons())
+cfg <- form(cfg, "selectivity_length", "fishing_other_4", form = "double_normal")
+cfg <- parameter_values(cfg, "selectivity", version = "fishing_other_4",
+                        slot = "descending_width", estimate = FALSE)
+summary(cfg)
+
+setup <- opal_setup(cfg)            # checks the model
+fit <- opal_fit(opal_obj(setup), newton_steps = 5)
+opal_estimates(fit)
+plot_cpue(fit)
+```
+
+The article `vignettes/io-yft-new-interface.qmd` explains each step (#248,
+#320).
+
+### Data
+
+- `opal_data()` takes tables of fleets, catch, indices and length or weight
+  compositions, dated by year and, if needed, month or season. Each composition
+  sample can have its own bins. Problems are reported by table, fleet and year
+  (#238, #239).
+- Units have names, such as `"t"`, `"kg"`, `"1000s"` or `"cm"`; `opal_units()`
+  lists them. Catch needs a unit (#255).
+- `plot()` shows which data there are and when, catch, indices, compositions and
+  mean sizes (#256). `io_yft_obs` is an example of such data (#247).
+
+### Configuration
+
+- `opal_config()` writes the tables of the model: calendar, settings,
+  parameters, likelihood and structure. Model years can start in any month.
+  Catch that covers several steps is split by month. A warning says when the
+  catch covers only part of the first or last year (#239, #240, #241, #298).
+- `biology()` collects growth, natural mortality, maturity, weight and
+  steepness. Starting values for B0, catchability and selectivity come from the
+  data. Messages name each default and its rule (#246).
+- Defaults that differ from `opal_obj()` with a data list: compositions are
+  Dirichlet-multinomial, with a dispersion estimated for each fleet, and priors
+  are centred on the starting values. `opal_config(preset = "legacy")` keeps the
+  multinomial and writes no priors (#246).
+- Selectivity parameters have names and natural units, such as `l50` in cm
+  (#337).
+- These functions change a configuration. Each does the same as editing the
+  tables by hand (#244, #336, #347):
+  - `parameter_values()` and `priors()`: values, bounds, phases and priors;
+  - `form()`: the form of, for example, selectivity;
+  - `vary()` with `by_blocks()`, `by_seasons()`, `by_mirror()`, `by_devs()` or
+    `by_partitions()`, and `process_error()`: change over time and sharing;
+  - `weights()` and `setting()`: likelihood weights and settings;
+  - `recruitment()`, `spawning()`, `initial_state()`, `timing()`, `partition()`
+    and `move()`: structure. Few of these options can be fitted yet (see "Known
+    problems").
+- opal says when one change leads to another. A default prior moves with a new
+  starting value, and deviations that you fix at 0 get a bias adjustment of 0
+  (#379).
+- `opal_setup()` checks the configuration and reports the problems it finds
+  together, by table, fleet and parameter. It keeps its messages, and `print()`
+  shows them. Give the result to `opal_obj()` (#243, #298).
+- `opal_from_legacy()` turns a data list, parameters and map into a
+  configuration that gives the same objective. `init_from()` copies the
+  estimates of a fit into a configuration (#242).
+
+### Results by name
+
+- Models made from a configuration are plotted in calendar years, with fleet
+  names and units. `plot_cpue()` has a panel for each season, and
+  `plot_composition()` takes fleet names. Residuals of `opal_osa()`, bound
+  warnings, `summary()` and `opal_compare()` use the names too (#337, #342,
+  #348).
+- `opal_estimates()` gives every estimate with its name, unit and standard error
+  (#337, #348). **It gives no standard errors (all are `NA`) when they would not
+  be valid**, and says why: the Hessian is not positive definite, a parameter is
+  held at a bound, or the fit stopped short of its optimum. Fix a parameter that
+  is at its bound and refit to get the others. `max_distance` relaxes the last
+  rule only (#388).
+
+## Other new functions and checks
+
+These also work for models made from a data list.
+
+- `opal_estimates()` uses opal's internal parameter names and scale there
+  (#337).
+- `opal_catchability()` gives the catchability of each index as the factor
+  between vulnerable biomass or numbers and the index (#285).
+- `opal_data_weights()` shows how much each data set weighs in a fit, with the
+  effective sample sizes. It does not take fits with random effects (#246).
+- `plot_recruitment()` and `plot_cpue()` can compare several models, as
+  `plot_biomass_spawning()` does: give a list, with `labels` and, if you like,
+  `colours`. The models in one plot must all come from configurations or all
+  from data lists (#342).
+- When a fit without random effects cannot start, the error says which
+  likelihood terms are not finite, where the catch first exceeds the vulnerable
+  biomass, and where B0 starts. `opal_diagnose()` reports the same (#347).
+
+## Fixed
+
+- `opal_fit()` with random effects could stop at its very end although the
+  optimiser had succeeded. It now tries again from the fitted random effects,
+  and says so (#350).
+- `plot_hrate()` and `plot_initial_numbers()` stopped for data lists without
+  `min_age` and `max_age`, such as the quick-start example (#342).
+
+## Known problems
+
+- **`opal_mcmc()` can start the chains in the wrong place, near a bound, when
+  the object has bounds, which is the default** (#406). Runs that converged are
+  not affected. Others can fail or need a longer warm-up, so check the
+  convergence diagnostics of every run. This is not new. The way round is to
+  remove the bounds and start from the fitted values; every estimated parameter
+  then needs a proper prior:
+
+```r
+b <- fit$bounds
+b$lower[] <- -Inf
+b$upper[] <- Inf
+free <- opal_update(fit, bounds = b, parameters = fit$fit$parameters)
+free <- opal_mcmc(free)
+```
+
+- `opal_osa()` with random effects: if the inner search for the random effects
+  fails while a residual is calculated, the residual can be wrong without a
+  message. This is not new, and was seen in small test models only.
+- `project_dynamics()` and `get_cor_pairs()` do not yet withhold uncertainty
+  that is not valid, for example with a parameter at a bound, as
+  `opal_estimates()` does (#397).
+- A configuration can describe more than opal can fit now. `opal_setup()` then
+  stops and names what is missing. "Until stage 6", for example, refers to the
+  plan in `dev/DESIGN.md`. Not available yet are:
+  - catch methods other than `"harvest_rate"`, and catch, observations or
+    spawning at another time than the default;
+  - selectivity, growth or natural mortality that changes over time
+    (catchability can have blocks and seasons), fixed selectivity curves, and
+    deviations other than those of recruitment and initial numbers;
+  - sexes, areas and movement, several spawning pools, and an initial state
+    other than equilibrium.
+- `opal_setup()` accepts some models that `opal_obj()` cannot build yet: models
+  without length bins, with weight compositions but no weight bins in the
+  settings, or with biology at length and as many length bins as age classes.
+  Both functions say so (#298).
+
+## Internal
+
+- The plan, the configuration format and the design of the new population model
+  are in `dev/DESIGN.md`, `dev/CONFIG-SPEC.md` and `dev/ENGINE-SPEC.md` (#233,
+  #237, #296). `opal_setup()` already makes and checks the inputs of the new
+  model, but fits do not use them (#298). One list in `R/opal-forms.R` defines
+  all functional forms (#297).
+- Tests compare opal with version 0.2.1 and with random edits of configurations.
+  Pull requests report test times, and the benchmarks cover data, configuration
+  and setup, with a new rule for memory (#243, #307, #319, #329).
+- Two developer articles: `dev/vignettes/io-yft-matches-0.2.0.qmd` reproduces a
+  0.2.0 fit with the new interface (#248), and
+  `dev/vignettes/io-yft-random-effects.qmd` compares penalised, random-effect
+  and MCMC fits (#340).
+- The help pages and the README credit the methods and code that opal uses.
 
 # opal 0.2.4
 
