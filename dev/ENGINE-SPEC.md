@@ -795,7 +795,8 @@ back.
   ordinary `V` the missing part is about 1e-6 / `V` of its rate.
 * **What remains.** Near a `V` of 1e-24 and below, the demand falls to 0 while the
   lost-catch term reaches its largest value, `(18 log(10) - 1e-6)^2 / eps` = 1,717,815.
-  With a catch of more than about 14 times the fish on which the selectivity is 1, the
+  For one fleet with a catch of more than about 14 times its vulnerable stock (`V` with
+  the largest selectivity set to 1), the
   total then falls as the curve leaves the fish: with 100 fish and a catch of 2,000,
   361,038 on the fish, 1,820,045 at a selectivity of 1e-25 and 1,710,595 at 1e-27. With
   more than about 42 times (`1 + 18 log(10)`), the total at a selectivity of exactly 0 is

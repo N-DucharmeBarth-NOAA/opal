@@ -128,7 +128,7 @@
 # it can be too much where a fleet finds almost no fish; the exact rate needs a second set of
 # rates at age, over a fifth of the tape on some models.
 # The rate of one fleet does not depend on the height of its curve while V is well above 1e-24.
-# Near and below that it falls to 0. With a catch of more than about 14 times the fish, the
+# Near and below that it falls to 0. With a catch of more than about 14 times V on the fish, the
 # total penalty then falls as the curve leaves the fish, and at a selectivity of exactly 0 it is
 # below that on the fish from about 42 times the fish (1 + 18 log(10)). A smaller number here
 # keeps the rate to a lower V, but fewer starts off the fish then find them (R29).
