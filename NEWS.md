@@ -22,8 +22,11 @@ Each error says what to change.
 - A data list that does not define its length grid is refused, also when
   `len_lower`, `len_upper` and `len_mid` are variables in your workspace. Give
   `len_bin_start`, `len_bin_width` and `n_len` in the list (#357).
-- If the list defines the grid, opal always uses that grid. 0.2.4 used workspace
-  variables of the same names, with a warning, so results can differ (#357).
+- If the list defines the grid, opal uses that grid. 0.2.4 used workspace
+  variables of the same names, with a warning, so results can differ. One rare
+  case is left: if only `len_mid` is missing and `n_len` is not a valid number
+  or does not fit the edges, a variable `len_mid` in the workspace is used
+  without a message (#357).
 - A stored object with `-Inf` observed catch cannot be built, fitted, sampled,
   profiled or projected; 0.2.4 only warned. Correct the cells with
   `opal_update(x, data = )`. You can still read it, check it and plot it. A
@@ -33,7 +36,8 @@ Each error says what to change.
   estimated values that no index uses (#338).
 - `opal_obj()` refuses `makeadfun_args` that name one argument twice, for
   example `r` and `ri`. 0.2.4 failed later, when it built the model (#338).
-- `opal_obj()` refuses a `model` that is not the name of a bundled model (#321).
+- `opal_obj()` refuses a `model` that is not the name of a bundled model. To
+  label your own model use `metadata = list(label = )` (#321).
 - Bounds whose names are in another order than the estimated parameters are
   refused for `upper` too. 0.2.4 checked the names of `lower` only (#338).
 - `prep_lf_data()`, `prep_wf_data()` and `get_bias_adj_vector()` refuse unknown
@@ -68,7 +72,8 @@ Each error says what to change.
 - `plot_composition(fishery = )` takes numbers for a model made from a data
   list. The text `"1"`, accepted before, is an error (#348).
 - All `plot_*()` functions use opal's own colours and theme. CPUE panels have
-  one title line, and recruitment is a solid line with its mean dotted (#342).
+  one title line. Recruitment is a solid line, with the unfished recruitment
+  dotted (#342).
 - `print()` of a fit that failed its check says why, on a line "Failed on:"
   (#388).
 
@@ -86,7 +91,7 @@ Each error says what to change.
 
 You give observations and biology, opal writes a complete model as tables, and
 you change what you want. This example fits the simulated Indian Ocean yellowfin
-data in about two minutes:
+data in a few minutes:
 
 ```r
 library(opal)
@@ -109,7 +114,7 @@ summary(cfg)
 
 setup <- opal_setup(cfg)            # checks the model
 fit <- opal_fit(opal_obj(setup), newton_steps = 5)
-opal_estimates(fit)
+head(opal_estimates(fit))
 plot_cpue(fit)
 ```
 
@@ -219,9 +224,15 @@ free <- opal_update(fit, bounds = b, parameters = fit$fit$parameters)
 free <- opal_mcmc(free)
 ```
 
+  Keep `fit`: `free` holds the samples, not the fit.
+
 - `opal_osa()` with random effects: if the inner search for the random effects
   fails while a residual is calculated, the residual can be wrong without a
   message. This is not new, and was seen in small test models only.
+- Models with many random effects, such as 256 quarterly recruitment deviations,
+  can need more than 14 GB of memory. Run
+  `TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")` after
+  `library(opal)`; the yellowfin model then needs about 1.5 GB.
 - `project_dynamics()` and `get_cor_pairs()` do not yet withhold uncertainty
   that is not valid, for example with a parameter at a bound, as
   `opal_estimates()` does (#397).
@@ -233,6 +244,10 @@ free <- opal_mcmc(free)
   - selectivity, growth or natural mortality that changes over time
     (catchability can have blocks and seasons), fixed selectivity curves, and
     deviations other than those of recruitment and initial numbers;
+  - recruitment other than in every time step, for example one deviation for each
+    year in a quarterly model;
+  - length and age selectivity together for one fleet, catchability calculated
+    analytically, and a choice of outputs;
   - sexes, areas and movement, several spawning pools, and an initial state
     other than equilibrium.
 - `opal_setup()` accepts some models that `opal_obj()` cannot build yet: models

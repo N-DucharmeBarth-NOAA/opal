@@ -152,6 +152,10 @@ plot_biomass_spawning(fit, relative = FALSE, labels = "Fixed effects")
 
 Sampling can start before or after fitting. The default sampler uses the
 stored point, skips internal optimisation, and honours parameter bounds.
+When the object has bounds, which is the default, the chains can start far from
+the stored point
+([#406](https://github.com/N-DucharmeBarth-NOAA/opal/issues/406)); the
+[changelog](../news/index.html) gives a way round.
 The following example is intentionally not run while building the vignette.
 Sampling effort and convergence thresholds need assessment-specific review.
 
@@ -205,4 +209,4 @@ This guide builds the model with the legacy preset's inputs
 (`opaka_quickstart_inputs()`). A new stock is configured with the stage 1a
 interface (`opal_data()`, `opal_config()`, the verbs and `opal_setup()`); the
 [Indian Ocean yellowfin article](io-yft-new-interface.html) walks through it
-from the defaults and then reproduces a model that exists in the 0.2.0 form.
+from the defaults and then refines it towards a model fitted with 0.2.0.

@@ -20,8 +20,8 @@ dev](https://img.shields.io/codecov/c/github/N-DucharmeBarth-NOAA/opal/dev?label
 <!-- badges: end -->
 
 Build and coverage badges are shown for both `main` (the release,
-currently 0.2.4) and `dev` (the development version, currently the
-pre-release 0.2.9001).
+currently 0.2.4) and `dev` (the development version; the latest
+pre-release from it is 0.2.9001).
 
 ## Overview
 
@@ -243,7 +243,9 @@ Sampling can also start without fitting. It uses an isolated runtime,
 records settings and diagnostics, and preserves previous attempts in
 `mcmc_history`. A failed or unchecked attempt does not replace a
 checked, passing posterior. Short sampler runs are useful software
-checks, not evidence of convergence. `opal_as_tmbfit(assessment)`
+checks, not evidence of convergence. When the object has bounds, which
+is the default, the chains can start in the wrong place; the known
+problems in `NEWS.md` give a way round. `opal_as_tmbfit(assessment)`
 supports existing SparseNUTS diagnostics.
 
 Save and read work at every lifecycle stage. Files contain portable R
