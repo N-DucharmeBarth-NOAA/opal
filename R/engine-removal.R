@@ -130,8 +130,9 @@
 # The rate of one fleet does not depend on the height of its curve while V is well above 1e-24.
 # Near and below that it falls to 0. With a catch of more than about 14 times V on the fish, the
 # total penalty then falls as the curve leaves the fish, and at a selectivity of exactly 0 it is
-# below that on the fish from about 42 times the fish (1 + 18 log(10)). A smaller number here
-# keeps the rate to a lower V, but fewer starts off the fish then find them (R29).
+# below that on the fish from about 42 times V on the fish (1 + 18 log(10)). With several fleets
+# the rates add, so it comes at a smaller catch of each. A smaller number here keeps the rate to
+# a lower V, but fewer starts off the fish then find them (R29).
 .opal_whole_catch_rate <- function(hmax, V, catch, selectivity) {
   missing <- Map(function(V, catch, sel) {
     catch * max(sel) * 1e-6 / ((V + 1e-24) * (V + 1e-6))

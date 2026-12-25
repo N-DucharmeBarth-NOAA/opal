@@ -795,13 +795,17 @@ back.
   ordinary `V` the missing part is about 1e-6 / `V` of its rate.
 * **What remains.** Near a `V` of 1e-24 and below, the demand falls to 0 while the
   lost-catch term reaches its largest value, `(18 log(10) - 1e-6)^2 / eps` = 1,717,815.
-  For one fleet with a catch of more than about 14 times its vulnerable stock (`V` with
-  the largest selectivity set to 1), the
-  total then falls as the curve leaves the fish: with 100 fish and a catch of 2,000,
-  361,038 on the fish, 1,820,045 at a selectivity of 1e-25 and 1,710,595 at 1e-27. With
-  more than about 42 times (`1 + 18 log(10)`), the total at a selectivity of exactly 0 is
-  lower than on the fish: 1,717,815 against 1,764,084 at a catch of 4,300. No number in
-  place of 1e-24 changes the second.
+  For one fleet with a catch of more than about 14 times what its curve can reach at full
+  height (`V` with the largest selectivity set to 1), the total then falls as the curve
+  leaves the fish: with 100 fish and a catch of 2,000, 361,038 on the fish, 1,820,045 at a
+  selectivity of 1e-25 and 1,710,595 at 1e-27. With more than about 42 times that
+  (`1 + 18 log(10)`), the total at a selectivity of exactly 0 is lower than on the fish:
+  1,717,815 against 1,764,084 at a catch of 4,300. No number in place of 1e-24 in the
+  demand changes the second. With several fleets the demands add: it begins where their
+  sum is about 14, and beside a fleet with a very large demand at a catch below the fish.
+  Beside a fleet at 43 times its fish, for example, a second fleet on the same ages is
+  affected from 0.99 times its fish (instead of 14), and is cheaper off them from 17 times
+  (instead of 42).
 * **Why not a smaller number than 1e-24 in the demand.** With 1e-40 the total of the first
   example rises down to a selectivity of 1e-35. But a narrow curve that finds almost no
   fish has a very large demand of its own, which 1e-24 leaves out, and it can stand
@@ -1619,7 +1623,7 @@ Proposed, by the issue that settles each:
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |
-| Are the tails of length at age accumulated under the default preset? Until then an age class with almost no fish on the length bins (a share near or below 1e-12) gets a weight, a selectivity and an M by length near 0, because `get_pla()` divides by the share plus 1e-12, as in 0.2.0. For M setup stops at a share below 1e-9 (`setup_mortality_length_bins`); weight and selectivity by length have the same limit, without a message | #304 (section 11) |
+| Are the tails of length at age accumulated under the default preset? Until then an age class with almost no fish on the length bins (a share near or below 1e-12) gets a weight, a selectivity and an M by length near 0, because `get_pla()` divides by the share plus 1e-12, as in 0.2.0. For M setup stops at a share below 1e-9 (`setup_mortality_length_bins`); under the legacy preset it warns, with the M of each class, and the model runs with the M of 0.2.0. Just above that share a class gets the M of the nearest bin, so an M that changes steeply with length can still be far off: with M = 10 / length, 0.73 instead of 1.82 at 5.5 cm, without a message. Weight and selectivity by length have the same limit, without a message | #304 (section 11) |
 | With spawning within the step (stage 7), does a class count that recruited earlier in the same step? The project lead finds that odd too, so the default is to leave it out, as in R23; to be confirmed then | stage 7 |
 | Default spawning fraction (stage 7); estimated selectivity by step (5); split catch parts at their own fractions (6); analytic q (8) | the stages named |
 | Does continuous F stay the planned default, and how many Newton steps does it need? | stage 10 (section 11) |
