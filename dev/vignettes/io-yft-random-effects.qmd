@@ -442,7 +442,7 @@ knitr::kable(metrics)
 
 The dense and diagonal metrics need the Hessian of a fit first. The stan metric does not, but it
 has to be learned, so its warm-up has to be long enough. All three runs started from the same
-points, drawn around a fitted optimum with the spread of its Hessian. **A stan run without a fit
+points, drawn around a fitted optimum with twice the spread that its Hessian gives. **A stan run without a fit
 was not tested.**
 
 **Starting values with bounds.** `opal_mcmc()` uses the stan metric and the object's bounds by
@@ -519,7 +519,7 @@ of `par` that are not named `rdev_y`, and `fits$<fit>$hessian` is their Hessian.
 
 The optimised fits are deterministic, so they are compared tightly: a larger difference means a
 different model. b must be held in the penalised refits. `opal_bias_adjust()` stops when b changes
-by less than 0.001, and a b that is 0.001 off everywhere moves B0 by 2e-4, twice the tolerance.
+by less than 0.001, and a b that is 0.001 off everywhere moves B0 by up to 2e-4, twice the tolerance.
 With b held, a refit from another start gave the same B0 to 2e-15.
 
 ```{r}
@@ -539,6 +539,10 @@ mc_rows <- do.call(rbind, lapply(reference, function(n) {
 knitr::kable(mc_rows, row.names = FALSE)
 n_compared <- 4 * nrow(mc_rows)
 ```
+
+**Run the new engine's chains without parameter bounds too.** The reference runs have none, and
+`r paste(sort(round(100 * sapply(nuts[reference], function(x) x$share_outside_bounds))), collapse = " to ")`% of their draws have a selectivity parameter outside the bounds of the
+optimised fits. Chains with those bounds sample another posterior.
 
 Two MCMC runs always differ, so they are compared within Monte Carlo error: the means, and also
 the spread, since a wrong engine could get the means right. For a run of another length or with

@@ -655,12 +655,15 @@ if (stage == "cache") {
                         (at(name, 1L) - at("laplace-estimated", 1L)) / at("laplace-estimated", 2L)))
   })
   estimated <- readRDS(out("laplace-estimated"))
-  parameters <- data.frame(
-    variable = make.unique(names(estimated$par)), laplace = estimated$par,
-    laplace_se = sqrt(diag(solve(estimated$hessian))), row.names = NULL)
+  # The fixed effects are the parameters of the joint object without the deviations, in the
+  # same order; the sampler's names have the index of each element, par_sel[46].
   own <- nuts[["nuts-estimated"]]$parameters
-  parameters <- cbind(parameters, own[match(parameters$variable, own$variable),
-                                      c("mean", "sd", "rhat", "ess_bulk")])
+  own <- own[!startsWith(own$variable, "rdev_y"), ]
+  stopifnot(identical(sub("\\[.*", "", own$variable), names(estimated$par)))
+  parameters <- data.frame(
+    variable = own$variable, laplace = estimated$par,
+    laplace_se = sqrt(diag(solve(estimated$hessian))),
+    own[c("mean", "sd", "rhat", "ess_bulk")], row.names = NULL)
   checks <- lapply(1:4, function(i) readRDS(out(paste0("consistency-", i))))
   # Hotelling's F test: the covariance of the gradient comes from the data sets themselves,
   # and with 120 of them and 55 parameters TMB's chi-squared test, which takes it as known,
@@ -681,7 +684,7 @@ if (stage == "cache") {
            bias_se = -as.numeric(V %*% m) / sqrt(diag(V)),
            bias_mcse = sqrt(diag(V %*% stats::cov(G) %*% V) / n) / sqrt(diag(V)))
     }
-    list(names = make.unique(names(estimated$par)), laplace = test("marginal"), joint = test("joint"))
+    list(names = parameters$variable, laplace = test("marginal"), joint = test("joint"))
   })
   packages <- c("opal", "RTMB", "TMB", "SparseNUTS", "StanEstimators", "posterior", "Matrix")
   cache <- list(
