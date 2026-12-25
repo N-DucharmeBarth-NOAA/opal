@@ -206,6 +206,65 @@ test_that("setup_transform, setup_share_conflict and setup_prior", {
   expect_setup_error(cfg, "setup_prior", "must be > 0")
 })
 
+test_that("setup_share_conflict: every column, one message per label, in the order of the rows", {
+  problems <- function(cfg) {
+    out <- character()
+    .opal_setup_check_shares(cfg, function(id, text) out <<- c(out, text))
+    out
+  }
+  # Two recruitment deviations with one label that differ in one column.
+  for (case in list(list("estimate", FALSE, "estimate"), list("lower", -9, "bounds"),
+                    list("upper", 9, "bounds"), list("transform", "log", "transform"),
+                    list("random", TRUE, "random"))) {
+    cfg <- engine_config()
+    i <- which(cfg$parameters$parameter == "recruitment_deviation")[1:2]
+    cfg$parameters$share[i] <- "tie"
+    expect_identical(problems(cfg), character(), label = case[[1]])
+    cfg$parameters[[case[[1]]]][i[2]] <- case[[2]]
+    expect_identical(problems(cfg), sprintf(
+      "Parameter 'recruitment_deviation' elements sharing 'tie' differ in %s.", case[[3]]))
+  }
+  # Two labels, the first with three rows.
+  cfg <- engine_config()
+  i <- which(cfg$parameters$parameter == "recruitment_deviation")
+  cfg$parameters$share[i[1:5]] <- c("one", "one", "one", "two", "two")
+  cfg$parameters$upper[i[c(3, 5)]] <- 9
+  expect_identical(problems(cfg), sprintf(
+    "Parameter 'recruitment_deviation' elements sharing '%s' differ in bounds.", c("one", "two")))
+
+  # Selectivity at length for fleet a, at age for fleet b.
+  mixed <- engine_quiet(form(engine_config(), "selectivity_age", "b", "logistic"))
+  rows <- function(cfg, quantity) {
+    which(cfg$parameters$quantity == quantity & cfg$parameters$estimate)
+  }
+  at_length <- rows(mixed, "selectivity_length")
+  at_age <- rows(mixed, "selectivity_age")
+  # Fixed rows are not parameters: their labels tie nothing, across quantities.
+  cfg <- mixed
+  cfg$parameters$share[c(at_length[1], at_age[1])] <- "tie"
+  expect_match(problems(cfg), "'tie' is used by")
+  cfg$parameters$estimate[c(at_length[1], at_age[1])] <- FALSE
+  expect_identical(problems(cfg), character())
+  # Two labels across the two quantities, the first with three rows.
+  cfg <- mixed
+  extra <- cfg$parameters[at_length[1], ]
+  extra$version <- "extra"
+  cfg$parameters <- rbind(cfg$parameters, extra)
+  cfg$parameters$share[c(at_length[1], at_age[1], nrow(cfg$parameters))] <- "one"
+  cfg$parameters$share[c(at_length[2], at_age[2])] <- "two"
+  expect_identical(sub(" is used by.*", "", problems(cfg)),
+                   sprintf("The share label '%s'", c("one", "two")))
+  # Parameters that the 0.2.0 engine does not have are apart by quantity.
+  cfg <- engine_config()
+  extra <- cfg$parameters[1:2, ]
+  extra$quantity <- c("first", "second")
+  extra$parameter <- "own"
+  extra$estimate <- TRUE
+  extra$share <- "tie"
+  cfg$parameters <- rbind(cfg$parameters, extra)
+  expect_identical(problems(cfg), character())
+})
+
 test_that("setup_likelihood and setup_bins", {
   cfg <- opaka()
   j <- which(cfg$likelihood$component == "length_composition")[1]

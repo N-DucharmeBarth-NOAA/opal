@@ -20,6 +20,12 @@
 .opal_key <- function(...) paste(..., sep = "\r")
 
 .opal_engine_inputs <- function(cfg) {
+  n_age <- .opal_setting(cfg, "n_age")
+  if (n_age < 2) {
+    .opal_abort("setup_setting", sprintf(paste(
+      "Setting 'n_age' is %s. The model needs at least two age classes, the last of them a",
+      "plus group."), format(n_age)))
+  }
   names <- .opal_engine_version_names(cfg)
   versions <- .opal_engine_versions(cfg, names)
   version_index <- .opal_engine_version_index(cfg, versions, names)
@@ -34,7 +40,7 @@
     list(options = .opal_engine_options(cfg)))
   biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
   inputs[names(biology)] <- biology
-  inputs$initial_removals <- .opal_engine_initial_removals(inputs, rows)
+  inputs <- .opal_engine_initial_removals(cfg, inputs, rows)
 
   # Time and data (engine-records.R).
   cfg$timing <- .opal_engine_times(cfg$timing)
@@ -43,7 +49,7 @@
   catch <- catch[catch$step >= .opal_setting(cfg, "first_catch_step"), , drop = FALSE]
   index <- .opal_engine_index_records(cfg, inputs, rows)
   compositions <- .opal_engine_composition_records(cfg, inputs, rows)
-  collected <- .opal_engine_accumulators(cfg, compositions$records, catch, fished)
+  collected <- .opal_engine_accumulators(cfg, inputs, compositions$records, catch, fished)
   inputs$events <- .opal_engine_events(inputs, index, collected$accumulators, catch)
   inputs$removals <- .opal_engine_removals(inputs, catch, collected$accumulators)
   inputs$accumulators <- .opal_engine_accumulator_events(inputs$events, inputs$removals,
@@ -101,6 +107,19 @@
        growth_plus_group = setting("growth_plus_group", "none"),
        initial_state = setting("initial_state", "equilibrium"),
        initial_f_pulses = 1L,
+       catch_method = setting("catch_method"),
+       # The age classes with spawning output (R23): fish do not spawn in the step in which
+       # they recruit, or, as in opal 0.2.0, the youngest class counts in B0 only.
+       spawning_classes = if (identical(setting("preset"), "legacy")) "all" else
+         "from_second",
+       # What the penalty on catch that cannot be taken reads (R29): the largest harvest
+       # rate at age, or, as opal 0.2.0, the sum of the fleets' rates.
+       penalty_reads = if (identical(setting("preset"), "legacy")) "sum_of_rates" else
+         "largest_rate",
+       # The widths over which the cap and the penalty set in. Two values, because #351
+       # varies them separately; not settings.
+       cap_eps = 0.001,
+       catch_penalty_eps = 0.001,
        catchability_unit = "centred",
        prior_mapped_only = isTRUE(setting("prior_mapped_only")),
        lambda_recruitment = weight("recruitment"),
@@ -234,13 +253,37 @@
          lapply(used, `[`, first)), n))
 }
 
-# The row of `biology` for each step. All partitions share one in stage 1b.
+# The row of `biology` for each step. An event or record names one row until stage 11a: that
+# of partition 1, whose set has every partition unless they differ.
 .opal_engine_biology_at <- function(inputs, step) {
+  if (!length(step)) return(integer())
+  # One row: every partition has it at every step.
   if (nrow(inputs$biology) == 1L) return(rep(1L, length(step)))
-  id <- lapply(.opal_engine_biology_quantities, function(q) {
-    .opal_engine_version_at(inputs$version_index, q, NA_character_, step)
-  })
-  match(do.call(paste, id), do.call(paste, inputs$biology[.opal_engine_biology_quantities]))
+  id <- vapply(inputs$partitions$partition, function(p) {
+    do.call(paste, lapply(.opal_engine_biology_quantities, function(q) {
+      .opal_engine_version_at(inputs$version_index, q, NA_character_, step, p)
+    }))
+  }, character(length(step)))
+  id <- matrix(id, nrow = length(step))
+  sharing <- apply(id == id[, 1L], 1L, function(x) paste(which(x), collapse = " "))
+  b <- inputs$biology
+  sets <- vapply(inputs$partition_sets[b$partition_set], paste, "", collapse = " ")
+  b$biology[match(.opal_key(id[, 1L], sharing),
+                  .opal_key(do.call(paste, b[.opal_engine_biology_quantities]), sets))]
+}
+
+# An error when an event needs a biology that not every partition has: the engine runs one
+# for all partitions until stage 11a. The tables are right, so this belongs to the use of the
+# engine and not to their builder; opal_setup() calls it from #301 on.
+.opal_engine_one_biology <- function(inputs) {
+  covers <- lengths(inputs$partition_sets[inputs$biology$partition_set])
+  part <- inputs$biology$biology[covers < nrow(inputs$partitions)]
+  k <- which(inputs$events$biology %in% part)[1]
+  if (!is.na(k)) {
+    stop("internal: in step ", max(inputs$events$step[k], 1L), " partitions have different ",
+         "biologies. The engine runs one biology for all partitions until stage 11a.",
+         call. = FALSE)
+  }
 }
 
 # Parameters ---------------------------------------------------------------------------
@@ -413,14 +456,24 @@
 
 # Initial state ------------------------------------------------------------------------
 
-# The fleets with an initial F: where it is in `log_init_F_f`, and the selectivity of
-# step 1 that it acts with (R23). A fleet without an `initial_f` row removes nothing.
-.opal_engine_initial_removals <- function(inputs, rows) {
+# `inputs` with `initial_removals`, the fleets with an initial F: its position in the
+# `log_init_F_f` of `source` ("parameters" or "constants"), and the selectivity of step 1
+# that it acts with (R23). A fleet without an `initial_f` row removes nothing under the
+# default preset. Under the legacy preset it has the 1e-8 of 0.2.0, a constant.
+.opal_engine_initial_removals <- function(cfg, inputs, rows) {
   rows <- rows[rows$parameter == "initial_f", , drop = FALSE]
-  .opal_data_frame(list(
-    fleet = rows$target, initial_f = rows$position,
-    selectivity = .opal_engine_selectivity_at(inputs, rows$target, rep(1L, nrow(rows)))),
-    nrow(rows))
+  without <- character()
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) {
+    without <- sort(setdiff(cfg$data$fleets$fleet, rows$target), method = "radix")
+    if (length(without)) inputs$constants$log_init_F_f <- rep(log(1e-8), length(without))
+  }
+  fleet <- c(rows$target, without)
+  inputs$initial_removals <- .opal_data_frame(list(
+    fleet = fleet, initial_f = c(rows$position, seq_along(without)),
+    source = rep(c("parameters", "constants"), c(nrow(rows), length(without))),
+    selectivity = .opal_engine_selectivity_at(inputs, fleet, rep(1L, length(fleet)))),
+    length(fleet))
+  inputs
 }
 
 # The initial deviation of each age class and its bias adjustment: 0 without a row, as
@@ -435,7 +488,7 @@
                         bias_adjustment = b), nrow(deviation))
 }
 
-# Growth at the start values -----------------------------------------------------------
+# Checks at the start values -----------------------------------------------------------
 
 # The age, in steps, of the K multiplier with this `index`: it counts from the model's
 # first age (CONFIG-SPEC section 8.2), while the ages of growth start at 1. The
@@ -444,47 +497,50 @@
   .opal_whole_steps(index + first_age - 1)
 }
 
-# Mean length and SD at age of one row of `biology`, for opal_setup()'s checks, by the
-# functions the engine uses. Replaced by #299, whose curves the checks then read.
+# Mean length and SD at age of one row of `biology` at the start values, for
+# opal_setup()'s checks.
 .opal_engine_growth_at_start <- function(inputs, row = 1L) {
-  b <- inputs$biology[row, ]
-  values <- function(version) {
-    r <- inputs$version_values[inputs$version_values$version == version, , drop = FALSE]
-    all <- c(inputs$parameters, inputs$constants)
-    list(index = split(r$index, r$parameter),
-         value = lapply(split(r, r$parameter), function(x) all[[x$parameter[1]]][x$position]))
+  g <- .opal_engine_growth_at_age(inputs$biology[row, ], inputs$parameters, inputs)
+  list(mean = g$length, sd = g$sd)
+}
+
+# The part of the unfished spawning output that the youngest age class would have, which
+# the form "from_second" leaves out (R23); 0 under the form "all". An error when no other
+# class has any: B0 is then out of reach at any recruitment; and under both forms when no
+# class has any at all.
+.opal_engine_youngest_spawning <- function(inputs) {
+  all_classes <- inputs$options$spawning_classes == "all"
+  inputs$options$spawning_classes <- "all"
+  curves <- .opal_engine_curves(inputs$parameters, inputs)
+  biology <- curves$biology[[.opal_engine_first_biology(inputs$events)]]
+  unfished <- .opal_survivorship(exp(-biology$natural_mortality), .opal_first_entry(inputs))
+  output <- unfished * biology$spawning_potential
+  if (!(sum(output) > 0)) {
+    .opal_abort("setup_parameter_value", paste(
+      "Spawning output is zero at every age at the starting values, so B0 cannot be reached.",
+      "Maturity, fecundity and the sex ratio at age are multiplied: give them values above 0",
+      "at an age in common."))
   }
-  growth <- values(b$growth)
-  g <- growth$value
-  n_age <- inputs$options$n_age
-  first <- inputs$options$first_growth_age
-  form <- inputs$versions$form[b$growth]
-  if (identical(form, "cessation")) {
-    mean <- get_growth(n_age, g$A1, g$A2, growth_model = "cessation", min_age = first,
-                       L0 = exp(g$log_L0), log_rmax = g$log_rmax, log_k_gc = g$log_k_gc,
-                       t50 = g$t50_gc, age_offset = g$growth_age_offset %||% 0)
-    ages <- first + seq_len(n_age) - 1
-    L1 <- mean[match(g$A1, ages)]
-    L2 <- mean[match(g$A2, ages)]
-  } else {
-    L1 <- exp(g$log_L1)
-    L2 <- exp(g$log_L2)
-    mean <- get_growth(
-      n_age, g$A1, g$A2, L1, L2, g$log_k, min_age = first, log_k_mult = g$log_k_mult,
-      k_mult_ages = if (length(g$log_k_mult)) {
-        .opal_k_multiplier_ages(growth$index$log_k_mult, inputs$options$first_age)
-      },
-      plus_group_adjust = inputs$options$growth_plus_group == "ss3_approximation",
-      growth_model = if (identical(form, "richards")) "richards" else "vonB",
-      b = g$richards_b)
+  if (all_classes) return(0)
+  others <- sum(output[-1L, ])
+  if (!(others > 1e-12 * sum(output))) {
+    .opal_abort("setup_spawning_youngest_only", paste(
+      "No age class but the youngest has spawning output, and fish do not spawn in the step",
+      "in which they recruit, so the stock cannot replace itself. Check maturity and",
+      "fecundity at age, or use shorter time steps (`dt`)."))
   }
-  v <- values(b$growth_variability)$value
-  sd <- if (identical(inputs$versions$form[b$growth_variability], "sd")) {
-    # get_sd_at_age() counts age classes from 1.
-    get_sd_at_age(mean, L1, L2, sd_model = "sd", log_SD1 = v$log_SD1, log_SD2 = v$log_SD2,
-                  A1 = g$A1 - first + 1, A2 = g$A2 - first + 1)
-  } else {
-    get_sd_at_age(mean, L1, L2, v$log_CV1, v$log_CV2)
+  sum(output[1L, ]) / sum(output)
+}
+
+# opal_setup() calls this from #301 on: until then its models run on the engine of 0.2.0,
+# where the youngest class counts.
+.opal_engine_spawning_message <- function(inputs) {
+  share <- .opal_engine_youngest_spawning(inputs)
+  if (share > 0.001) {
+    .opal_inform("setup_spawning_youngest", sprintf(paste(
+      "Fish do not spawn in the step in which they recruit: the youngest age class, %s%% of",
+      "the unfished spawning output at the starting values, is left out of B0 and of spawning",
+      "output. Shorter time steps (`dt`) leave out less."), format(signif(100 * share, 2))))
   }
-  list(mean = mean, sd = sd)
+  invisible(share)
 }

@@ -74,3 +74,66 @@ engine_albacore <- function(month = 3L) {
   cfg$parameters$estimate[cfg$parameters$parameter == "initial_deviation"] <- TRUE
   cfg
 }
+
+# The position in the new engine's vector of every element of the 0.2.0 parameter `name`
+# (NA: not in the model). `inputs` and `ctx` are the adapter's.
+engine_positions <- function(name, e, cfg, inputs, ctx) {
+  version <- function(quantity, target) {
+    e$version_index$version[e$version_index$quantity == quantity &
+                              e$version_index$target %in% target]
+  }
+  p <- inputs$parameters[[name]]
+  if (name == "par_sel") {
+    at <- array(NA_integer_, dim(as.matrix(p)))
+    for (f in seq_along(ctx$fleets)) {
+      v <- version(ctx$sel_quantity[f], ctx$fleets[f])
+      r <- e$version_values[e$version_values$version == v, ]
+      at[f, r$index] <- r$position
+    }
+    return(as.vector(at))
+  }
+  if (name == "log_cpue_q") {
+    return(vapply(ctx$indices, function(i) {
+      e$version_values$position[e$version_values$version == version("catchability", i)]
+    }, 1L, USE.NAMES = FALSE))
+  }
+  opal <- .opal_parameter_spec$parameter[match(name, .opal_parameter_spec$engine)]
+  target <- cfg$parameters$target[cfg$parameters$parameter == opal]
+  if (all(is.na(target))) return(seq_along(p))
+  order <- if (length(p) == length(ctx$fleets)) ctx$fleets else ctx$indices
+  match(order, sort(target, method = "radix"))
+}
+
+# engine_config(...), or `cfg`, with a second version of `quantity`, "late", from step `from`
+# on. It has the form of the version `name` and the values `init`.
+engine_late <- function(quantity, init, name = "base", ..., from = 3L, cfg = engine_config(...)) {
+  copy <- function(table, rows = 1L) {
+    x <- table[table$quantity == quantity & table$version == name, ]
+    if (!missing(rows)) x <- x[rows, ]
+    x$version <- "late"
+    x
+  }
+  p <- copy(cfg$parameters)
+  p$init <- init
+  m <- copy(cfg$version_map, rep(1, 6L - from))
+  m$step <- from:5
+  cfg$versions <- rbind(cfg$versions, copy(cfg$versions))
+  cfg$parameters <- rbind(cfg$parameters, p)
+  cfg$version_map <- rbind(cfg$version_map, m)
+  cfg
+}
+
+# M is 0.2 in steps 1 and 2 and 0.4 from step 3 on: two rows of biology with one growth.
+engine_late_mortality <- function() engine_late("natural_mortality", 0.4)
+
+# The natural mortality of a configuration at length: `value` in every length bin.
+engine_mortality_at_length <- function(cfg, value = 0.2) {
+  cfg$versions$basis[cfg$versions$quantity == "natural_mortality"] <- "length"
+  at <- cfg$parameters$quantity == "natural_mortality"
+  n <- length(.opal_engine_length_bins(cfg)$lower)
+  m <- cfg$parameters[rep(which(at)[1], n), ]
+  m$index <- seq_len(n)
+  m$init <- value
+  cfg$parameters <- rbind(cfg$parameters[!at, ], m)
+  cfg
+}

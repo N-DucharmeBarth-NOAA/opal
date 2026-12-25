@@ -34,29 +34,7 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
     expect_identical(nrow(r), 1L)
     r$version
   }
-  # The engine's position of every element of a 0.2.0 parameter.
-  positions <- function(name) {
-    p <- inputs$parameters[[name]]
-    if (name == "par_sel") {
-      at <- array(NA_integer_, dim(as.matrix(p)))
-      for (f in seq_along(ctx$fleets)) {
-        v <- version(ctx$sel_quantity[f], ctx$fleets[f])
-        r <- e$version_values[e$version_values$version == v, ]
-        at[f, r$index] <- r$position
-      }
-      return(as.vector(at))
-    }
-    if (name == "log_cpue_q") {
-      return(vapply(ctx$indices, function(i) {
-        e$version_values$position[e$version_values$version == version("catchability", i)]
-      }, 1L, USE.NAMES = FALSE))
-    }
-    opal <- .opal_parameter_spec$parameter[match(name, .opal_parameter_spec$engine)]
-    target <- cfg$parameters$target[cfg$parameters$parameter == opal]
-    if (all(is.na(target))) return(seq_along(p))
-    order <- if (length(p) == length(ctx$fleets)) ctx$fleets else ctx$indices
-    match(order, sort(target, method = "radix"))
-  }
+  positions <- function(name) engine_positions(name, e, cfg, inputs, ctx)
   opal_names <- .opal_parameter_spec$parameter[match(names(inputs$parameters),
                                                      .opal_parameter_spec$engine)]
   given <- names(inputs$parameters)[opal_names %in% cfg$parameters$parameter]
@@ -108,7 +86,10 @@ expect_equal_adapter <- function(cfg, tolerance = 1e-12) {
   }
   expect_identical(e$random, as.character(inputs$random))
 
-  for (name in names(e$constants)) close(e$constants[[name]], data[[name]], name)
+  # The initial F of a fleet without a value is in the code of 0.2.0, not in its data.
+  for (name in setdiff(names(e$constants), "log_init_F_f")) {
+    close(e$constants[[name]], data[[name]], name)
+  }
   close(e$length_bins$lower, data$len_lower, "len_lower")
   close(e$length_bins$upper, data$len_upper, "len_upper")
   close(e$length_bins$mid, data$len_mid, "len_mid")
@@ -175,11 +156,47 @@ test_that("the inputs equal the adapter's for small swordfish- and albacore-like
   expect_identical(e$versions$name[e$initial_removals$selectivity], c("a", "z", "z"))
   expect_identical(nlevels(e$map$init_rdev_a), 2L)
   expect_identical(length(unique(e$map$init_rdev_a[2:6])), 1L)
+  expect_identical(unique(e$initial_removals$source), "parameters")
   # A fleet without an initial F removes nothing; 0.2.0 needs a row for each.
   cfg <- engine_albacore()
   cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "initial_f" &
                                        cfg$parameters$target %in% "m"), ]
   expect_identical(.opal_engine_inputs(cfg)$initial_removals$fleet, c("a", "z"))
+  # Under the legacy preset it has the 1e-8 of 0.2.0, held in the constants.
+  cfg$settings$value[[which(cfg$settings$setting == "preset")]] <- "legacy"
+  e <- .opal_engine_inputs(cfg)
+  r <- e$initial_removals
+  expect_identical(r$fleet, c("a", "z", "m"))
+  expect_identical(r$source, c("parameters", "parameters", "constants"))
+  expect_identical(e$versions$name[r$selectivity], c("a", "z", "z"))
+  expect_identical(length(e$parameters$log_init_F_f), 2L)
+  expect_identical(e$constants$log_init_F_f[r$initial_f[3]], log(1e-8))
+})
+
+test_that("the options name the catch method and what the penalty reads", {
+  o <- .opal_engine_inputs(engine_config())$options
+  expect_identical(o$catch_method, "harvest_rate")
+  expect_identical(o$penalty_reads, "largest_rate")
+  expect_identical(c(o$cap_eps, o$catch_penalty_eps), c(0.001, 0.001))
+  o <- .opal_engine_inputs(setup_legacy_config("opakapaka"))$options
+  expect_identical(o$catch_method, "harvest_rate")
+  expect_identical(o$penalty_reads, "sum_of_rates")
+})
+
+test_that("a table without rows has columns without values", {
+  e <- .opal_engine_inputs(engine_config())
+  expect_identical(nrow(e$initial_removals), 0L)
+  expect_identical(unique(lengths(e$initial_removals)), 0L)
+})
+
+test_that("a model with one age class is refused", {
+  cfg <- engine_config()
+  cfg$settings$value[[which(cfg$settings$setting == "n_age")]] <- 1L
+  at_age <- c("natural_mortality", "maturity", "fecundity", "sex_ratio")
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$quantity %in% at_age &
+                                       cfg$parameters$index %in% 2:6), ]
+  expect_error(.opal_engine_inputs(cfg), "at least two age classes", class = "opal_setup_setting")
+  expect_error(suppressMessages(opal_setup(cfg)), "at least two age classes")
 })
 
 test_that("ages, forms and units: other growth, dt and min_age equal the adapter's", {
@@ -359,6 +376,32 @@ test_that("partitions: two that share everything have one row of biology", {
   expect_identical(nrow(e$version_index), 2L * nrow(one$version_index))
   expect_identical(e$biology, one$biology)
   expect_identical(e$parameters, one$parameters)
+  expect_no_error(.opal_engine_one_biology(e))
+})
+
+test_that("partitions that part or meet: the biology of a step, and no run of the engine", {
+  # Maturity "n" of area n and "other" of area s in some steps; else both have "n".
+  parted <- function(steps) {
+    cfg <- engine_quiet(vary(partition(engine_config(), areas = c("n", "s")), "maturity",
+                             by = by_partitions(c("n", "s"))))
+    m <- cfg$version_map[cfg$version_map$quantity == "maturity", ]
+    n <- m$version[m$group == "n"][1]
+    m <- m[match(rep(c("n", "s"), each = 5), m$group), ]
+    m$step <- rep(1:5, 2)
+    m$version[m$group == "s" & !(m$step %in% steps)] <- n
+    cfg$version_map <- rbind(cfg$version_map[cfg$version_map$quantity != "maturity", ], m)
+    .opal_engine_inputs(cfg)
+  }
+  e <- parted(3:5)
+  # Both; then each its own, area n with the same versions as before.
+  expect_identical(unname(e$partition_sets[e$biology$partition_set]), list(1:2, 1L, 2L))
+  expect_identical(e$biology$maturity[1], e$biology$maturity[2])
+  expect_identical(.opal_engine_biology_at(e, c(4L, 1L, 2L)), c(2L, 1L, 1L))
+  expect_error(.opal_engine_one_biology(e), "in step 3 partitions have different biologies")
+  e <- parted(1:2)
+  expect_identical(unname(e$partition_sets[e$biology$partition_set]), list(1L, 2L, 1:2))
+  expect_identical(.opal_engine_biology_at(e, 1:5), c(1L, 1L, 3L, 3L, 3L))
+  expect_error(.opal_engine_one_biology(e), "in step 1 partitions.*until stage 11a")
 })
 
 test_that("partitions that share a biology but are no group are a set of their own", {
@@ -680,6 +723,145 @@ test_that("mortality at the terminal age is checked for every biology", {
   expect_match(problems(e), text)
 })
 
+test_that("M by length needs length bins where the fish are", {
+  # The same M of 0.2 in every length bin.
+  by_length <- function(growth_cv, ..., growth = c(L1 = 50, L2 = 70, k = 0.4, A1 = 3, A2 = 5)) {
+    engine_mortality_at_length(engine_config(
+      engine_biology(growth = growth, growth_cv = growth_cv), engine_data(compositions = FALSE),
+      length_bins = c(...)))
+  }
+  # Mean length at age 1 is 50 + 20 (1 - exp(0.8)) / (1 - exp(-0.8)) = 5.5, and 32.1 at age 2.
+  # Both are more than 8 SD below 60 cm; the first M was 0 at both ages.
+  for (cv in list(c(0.1, 0.1), c(0.05, 0.05), c(0.1, 0.3))) {
+    e <- setup_error(by_length(cv, start = 60, width = 10, count = 9))
+    expect_s3_class(e, "opal_setup_mortality_length_bins")
+    expect_match(conditionMessage(e), "Natural mortality is given by length, but age class 1 (mean length 5.49) has almost no fish on the length bins (60 to 150), so its mortality would come out too low. Start the length bins lower, or give M by age.", fixed = TRUE)
+  }
+  # Bins from 0 hold them all. With CVs of 0.1 and 0.3 the SD at age 1 is negative: the CV is on a
+  # line through both, 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the SD without its sign.
+  for (cv in list(c(0.1, 0.1), c(0.1, 0.3))) {
+    cfg <- by_length(cv, start = 0, width = 10, count = 15)
+    expect_s3_class(setup_quiet(cfg), "opal_setup")
+    e <- .opal_engine_inputs(cfg)
+    expect_equal(.opal_engine_mortality_at_start(e)[[1]], rep(0.2, 6), tolerance = 1e-6)
+  }
+  e <- .opal_engine_inputs(cfg)
+  expect_lt(.opal_engine_growth_at_age(e$biology[1, ], e$parameters, e)$sd[1], 0)
+  # Fish above bins that end at 40 cm. Age 3 (50 cm, SD 2.5) is 4 SD away, age 4 (62 cm) is 7.
+  e <- setup_error(by_length(c(0.05, 0.05), start = 0, width = 10, count = 4))
+  expect_match(conditionMessage(e), "age class 4 (mean length 62) has almost no fish on the length bins (0 to 40), so its mortality would come out too low. End the length bins higher, or give M by age.", fixed = TRUE)
+  # The limit is a share of 1e-9, at 5.998 SD: ages 2 to 6 are on the bins, age 1 (20 cm, SD 2)
+  # is below them by 5.9 SD, then by 6.1.
+  outside <- function(sds) {
+    cfg <- by_length(c(0.1, 0.1), start = 20 + 2 * sds, width = 20, count = 5,
+                     growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5))
+    e <- .opal_engine_inputs(cfg)
+    id <- character()
+    .opal_setup_check_terminal_mortality(e, function(x, text) id <<- c(id, x))
+    id
+  }
+  expect_identical(outside(5.9), character())
+  expect_identical(outside(6.1), "setup_mortality_length_bins")
+})
+
+test_that("M by length off the length bins: one message, and none of the older checks (#299)", {
+  problems <- function(e, legacy = FALSE) {
+    id <- text <- character()
+    .opal_setup_check_terminal_mortality(e, function(x, y) {
+      id <<- c(id, x)
+      text <<- c(text, y)
+    }, legacy)
+    list(id = id, text = text)
+  }
+  # Every age is off bins from 300 cm: M is 0 at the oldest too, which the older check would name.
+  bins <- function(e, start) {
+    e$length_bins$lower <- seq(start, by = 10, length.out = 9)
+    e$length_bins$upper <- e$length_bins$lower + 10
+    e$length_bins$mid <- e$length_bins$lower + 5
+    e
+  }
+  one <- .opal_engine_inputs(engine_mortality_at_length(engine_config()))
+  expect_identical(problems(bins(one, 300))$id, "setup_mortality_length_bins")
+
+  # Two biologies: L1 = 20 cm at age 1, then 5 cm. Bins from 10 cm, an SD of 10%.
+  # The second alone is off the bins, by its own growth: 10 SD.
+  late <- function(L1) {
+    cfg <- engine_mortality_at_length(engine_config(engine_biology(growth_cv = c(0.1, 0.1))))
+    .opal_engine_inputs(engine_late("growth", c(L1, 80, 0.3, 1, 5), cfg = cfg))
+  }
+  expect_match(problems(late(5))$text, "age class 1 (mean length 5)", fixed = TRUE)
+  # From 60 cm both are, each named with its own length.
+  text <- problems(bins(late(5), 60))$text
+  expect_length(text, 2L)
+  expect_match(text[1], "(mean length 20)", fixed = TRUE)
+  expect_match(text[2], "(mean length 5)", fixed = TRUE)
+  # The same problem in both is said once.
+  expect_length(problems(bins(late(20), 60))$text, 1L)
+})
+
+test_that("a legacy import with M by length off the length bins runs as in 0.2.0, with a warning", {
+  quick <- opaka_quickstart_inputs()
+  # M in 17 bins of 5 cm from 30 cm; the youngest fish are smaller.
+  data <- quick$data
+  data$M <- rep(0.135, 17)
+  for (edge in c("len_bin_start", "len_lower", "len_upper", "len_mid")) {
+    data[[edge]] <- data[[edge]] + 25
+  }
+  cfg <- engine_quiet(opal_from_legacy(data, list(first_year = 1949, dt = 1), quick$parameters,
+                                       quick$map))
+  warned <- list()
+  setup <- withCallingHandlers(suppressMessages(opal_setup(cfg)), warning = function(w) {
+    warned[[length(warned) + 1L]] <<- w
+    invokeRestart("muffleWarning")
+  })
+  warned <- Filter(function(w) inherits(w, "opal_setup_mortality_length_bins"), warned)
+  expect_length(warned, 1L)
+  expect_match(conditionMessage(warned[[1]]), "Natural mortality is given by length, but an age class with almost no fish on the length bins (30 to 115) does not get it: age class 1 (mean length 19.2) gets 0.129. opal 0.2.0 does the same. Start the length bins lower, or give M by age.", fixed = TRUE)
+  expect_identical(setup$messages$kind[setup$messages$id %in% "setup_mortality_length_bins"],
+                   "warning")
+  objective <- function(data, parameters, map) {
+    suppressWarnings(RTMB::MakeADFun(cmb(opal_model, data), parameters, map = map, silent = TRUE))
+  }
+  old <- objective(data, quick$parameters, quick$map)
+  new <- objective(setup$inputs$data, setup$inputs$parameters, setup$inputs$map)
+  expect_identical(new$par, old$par)
+  expect_identical(new$fn(old$par), old$fn(old$par))
+  # The new engine takes the same M.
+  expect_equal(.opal_engine_mortality_at_start(.opal_engine_inputs(cfg))[[1]],
+               as.vector(old$report()$M_a), tolerance = 1e-12)
+
+  # Every class concerned is named, with its M. Mean lengths of 5.49 and 32.1 cm with an SD of a
+  # tenth, on bins from 60 cm: 99 and 8.7 SD off, so an M of 0.
+  text_of <- function(e) {
+    conditionMessage(tryCatch(
+      .opal_setup_check_terminal_mortality(e, function(x, text) NULL, legacy = TRUE),
+      warning = identity))
+  }
+  off <- function(growth, start, n) {
+    .opal_engine_inputs(engine_mortality_at_length(engine_config(
+      engine_biology(growth = growth, growth_cv = c(0.1, 0.1)), engine_data(compositions = FALSE),
+      length_bins = c(start = start, width = 10, count = n))))
+  }
+  growth <- c(L1 = 50, L2 = 70, k = 0.4, A1 = 3, A2 = 5)
+  text <- text_of(off(growth, 60, 9))
+  expect_match(text, "(60 to 150) does not get it: age class 1 (mean length 5.49) gets 0 and age class 2 (mean length 32.1) gets 0. opal 0.2.0 does the same.", fixed = TRUE)
+  # Six classes on bins from 300 cm: five, and how many more.
+  expect_match(text_of(off(growth, 300, 9)), "age class 5 (mean length 70) gets 0 and 1 more. opal",
+               fixed = TRUE)
+
+  # The default preset stops.
+  cfg$settings$value[cfg$settings$setting == "preset"] <- "default"
+  e <- setup_error(cfg)
+  expect_s3_class(e, "opal_setup_mortality_length_bins")
+  expect_no_match(conditionMessage(e), "0.2.0", fixed = TRUE)
+
+  # Under the legacy preset the older checks still run: M is 0 at the oldest age too.
+  id <- character()
+  expect_warning(.opal_setup_check_terminal_mortality(
+    off(growth, 300, 9), function(x, text) id <<- c(id, x), legacy = TRUE), class = "opal_setup_mortality_length_bins")
+  expect_identical(id, "setup_parameter_value")
+})
+
 test_that("setup names growth that the curves cannot take", {
   approximation <- function(cfg) engine_quiet(setting(cfg, "growth_plus_group", "ss3_approximation"))
   richards <- engine_config(engine_biology(
@@ -866,7 +1048,7 @@ test_that("by hand: every row of versions, version_index and biology", {
   for (q in names(same)) expect_identical(b[[q]], rep(same[[q]], 2), label = q)
   # Step 1: at length for "a", at age for "b", whose version at length is "none".
   expect_identical(e$initial_removals, data.frame(
-    fleet = c("a", "b"), initial_f = 1:2, selectivity = c(11L, 10L)))
+    fleet = c("a", "b"), initial_f = 1:2, source = "parameters", selectivity = c(11L, 10L)))
   expect_equal(e$parameters$log_init_F_f, log(c(0.3, 0.1)))
 })
 
@@ -1066,4 +1248,20 @@ test_that("options: an initial state other than the default is passed on", {
   cfg <- engine_config()
   cfg$settings$value[[which(cfg$settings$setting == "initial_state")]] <- "spin_up"
   expect_identical(.opal_engine_inputs(cfg)$options$initial_state, "spin_up")
+})
+
+test_that("biology that changes by step needs no compositions", {
+  cfg <- engine_late("maturity", c(0, 0, 0, 1, 1, 1), cfg = engine_config_at_age())
+  e <- .opal_engine_inputs(cfg)
+  expect_identical(nrow(e$biology), 2L)
+  expect_identical(nrow(e$composition_records), 0L)
+  expect_identical(.opal_engine_biology_at(e, integer()), integer())
+  expect_identical(.opal_engine_biology_at(e, 1:5), c(1L, 1L, 2L, 2L, 2L))
+})
+
+test_that("the biology of one step is found, by its number and not its row", {
+  e <- .opal_engine_inputs(engine_late_mortality())
+  expect_identical(.opal_engine_biology_at(e, 4L), 2L)
+  e$biology$biology <- c(10L, 20L)
+  expect_identical(.opal_engine_biology_at(e, c(1L, 4L)), c(10L, 20L))
 })

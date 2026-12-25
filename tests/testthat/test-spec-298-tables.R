@@ -552,7 +552,10 @@ test_that("initial_removals: fleet, position of its F and selectivity at step 1"
   x <- t298_inputs(t298_initial_config())
   r <- x$initial_removals
   t298_expect_table(r, c(fleet = "character", initial_f = "integer", selectivity = "integer"))
-  expect_setequal(r$fleet, c("longline", "seine"))
+  # The survey has no initial F. Under the legacy preset it gets the 1e-8 of 0.2.0 (#299).
+  expect_equal(r$fleet, c("longline", "seine", "survey"))
+  expect_equal(r$source, c("parameters", "parameters", "constants"))
+  expect_equal(x$constants$log_init_F_f[r$initial_f[3]], log(1e-8))
   r <- r[match(c("longline", "seine"), r$fleet), ]
   # log of the annual F times dt.
   expect_equal(unname(x$parameters$log_init_F_f[r$initial_f]), log(c(0.2, 0.1) * 0.25))
@@ -577,7 +580,9 @@ test_that("findings 1 and 11: without initial rows both tables are empty, with t
   x <- t298_inputs(t298_config())
   t298_expect_table(x$initial_removals,
                     c(fleet = "character", initial_f = "integer", selectivity = "integer"))
-  expect_equal(nrow(x$initial_removals), 0L)
+  # Under the legacy preset every fleet has the 1e-8 of 0.2.0, a constant (#299).
+  expect_equal(x$initial_removals$source, rep("constants", 3L))
+  expect_equal(nrow(t298_inputs(t298_config(preset = "default"))$initial_removals), 0L)
   t298_expect_table(x$initial_ages,
                     c(age_class = "integer", deviation = "integer", bias_adjustment = "double"))
   expect_equal(nrow(x$initial_ages), 0L)

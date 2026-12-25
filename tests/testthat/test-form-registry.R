@@ -243,7 +243,7 @@ walk_namespace <- function(visit) {
 test_that("no other function or data object lists the forms of a quantity", {
   skip_if(nzchar(Sys.getenv("R_COVR")), "covr rewrites the function bodies")
   # The registry, the 0.2.0 engine's own functions, and .opal_growth_curve(),
-  # which calls get_growth() (until #299).
+  # which calls get_growth() (until #309).
   allowed <- c(".opal_forms", "sel_length", "get_growth", ".is_growth_model",
                ".is_growth_sd_model", ".validate_growth_options", ".validate_growth_values",
                ".opal_growth_curve")

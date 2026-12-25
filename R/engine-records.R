@@ -351,7 +351,7 @@
 # and one per fleet and step of a catch-weighted one (R17, R18). `accumulators` keep the
 # `step` and `fraction` of the snapshots; `of_record` is the accumulator of each record.
 # `catch` is the catch the walk takes, `fished` the fleets with any catch in the data.
-.opal_engine_accumulators <- function(cfg, records, catch, fished) {
+.opal_engine_accumulators <- function(cfg, inputs, records, catch, fished) {
   form <- if (identical(.opal_setting(cfg, "preset"), "legacy")) {
     # As 0.2.0: from the catch for every fleet that has some in any step.
     c("snapshot", "catch_weighted")[1L + (records$fleet %in% fished)]
@@ -363,8 +363,13 @@
   key <- .opal_key(records$step, records$fleet, time)
   k <- which(!duplicated(key))
   k <- k[order(records$step[k], records$fleet[k], time[k], method = "radix")]
+  # A snapshot takes the fleet's selectivity of its step; a catch-weighted accumulator has
+  # that of the removals.
+  selectivity <- .opal_engine_selectivity_at(inputs, records$fleet[k], records$step[k])
+  selectivity[form[k] != "snapshot"] <- NA
   list(accumulators = .opal_data_frame(list(
          accumulator = seq_along(k), fleet = records$fleet[k], form = form[k],
+         selectivity = selectivity,
          step = records$step[k], fraction = time[k]), length(k)),
        of_record = match(key, key[k]))
 }
@@ -520,34 +525,41 @@
   at <- function(f) {
     vapply(added, function(x) if (length(x)) f(x) else NA_integer_, 1L, USE.NAMES = FALSE)
   }
-  .opal_data_frame(c(accumulators[c("accumulator", "fleet", "form")],
+  .opal_data_frame(c(accumulators[c("accumulator", "fleet", "form", "selectivity")],
                      list(open = at(min), close = at(max))), nrow(accumulators))
 }
 
 # Recruitment ------------------------------------------------------------------------
 
 # The recruits of each step (R34: the step of their spawning), with the row of the
-# deviation map and the bias adjustment: 1 without a row, as in 0.2.0.
+# deviation map and the bias adjustment: 1 without a row, as in 0.2.0. `spawning_record`
+# is the record of the spawning output that they come from, here the latest one before
+# them; the engine reads the column and does not look for it, so a delay or a pool
+# (stage 7) changes this function only.
 .opal_engine_settlement <- function(cfg, inputs, rows) {
   events <- inputs$events[inputs$events$kind == "settlement", , drop = FALSE]
   n <- nrow(events)
+  spawning <- inputs$events[inputs$events$kind == "spawning", , drop = FALSE]
   r <- cfg$recruitment
   bias <- rows[rows$parameter == "recruitment_bias_adjustment", , drop = FALSE]
   b <- bias$init[match(events$step, bias$index)]
   .opal_data_frame(list(
-    settlement = seq_len(n), event = events$event, step = events$step, deviation = seq_len(n),
+    settlement = seq_len(n), event = events$event, step = events$step,
+    spawning_record = spawning$ref[findInterval(events$event, spawning$event)],
+    deviation = seq_len(n),
     pool = rep(match(r$pool, sort(unique(cfg$spawning$pool), method = "radix")), n),
     partition_set = rep(match(r$group, names(inputs$partition_sets)), n),
     share = rep(r$share, n), bias_adjustment = ifelse(is.na(b), 1, b)), n)
 }
 
-# M and r0 of `rdev = r0 + M z` (R33): the identity until #361.
+# M and r0 of `rdev = r0 + M z` (R33): the identity until #361. A step without a row of
+# `recruitment_deviation` has no entry, so its deviation is 0.
 .opal_engine_deviation_map <- function(settlement, rows) {
   deviation <- rows[rows$parameter == "recruitment_deviation", , drop = FALSE]
-  n <- nrow(settlement)
+  column <- deviation$position[match(settlement$step, deviation$index)]
+  k <- which(!is.na(column))
   list(entries = .opal_data_frame(list(
-         row = settlement$deviation,
-         column = deviation$position[match(settlement$step, deviation$index)],
-         weight = rep(1, n)), n),
-       r0 = rep(0, n))
+         row = settlement$deviation[k], column = column[k],
+         weight = rep(1, length(k))), length(k)),
+       r0 = rep(0, nrow(settlement)))
 }
