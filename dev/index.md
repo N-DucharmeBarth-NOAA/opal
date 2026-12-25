@@ -1,7 +1,8 @@
 # opal
 
 Build and coverage badges are shown for both `main` (the release,
-currently 0.2.4) and `dev`.
+currently 0.2.4) and `dev` (the development version; the latest
+pre-release from it is 0.2.9001).
 
 ## Overview
 
@@ -27,9 +28,11 @@ next generation of tuna stock assessment software**.
 > **Development status:** opal is under active development. Case studies
 > are illustrative and are not intended to inform management advice.
 > Interfaces may change between versions. The current release is 0.2.4
-> (`main`, tag `v0.2.4`). Fits saved with 0.1.1 or 0.1.2 (or any dev
-> build before 0.1.3; scientific model contract v5) must be refitted or
-> rebuilt before they can be read: 0.2.0 uses contract v6 (see
+> (`main`, tag `v0.2.4`). Version 0.2.9001 (tag `v0.2.9001`) is a
+> pre-release from `dev` for trying the new interface; see
+> [Pre-release](#pre-release). Fits saved with 0.1.1 or 0.1.2 (or any
+> dev build before 0.1.3; scientific model contract v5) must be refitted
+> or rebuilt before they can be read: 0.2.0 uses contract v6 (see
 > `NEWS.md`, entries 0.1.3 and 0.2.0, and the [rebuild
 > instructions](https://n-ducharmebarth-noaa.github.io/opal/articles/seasonal-cpue-impact.html)).
 
@@ -146,8 +149,39 @@ Install the current release (0.2.4) from GitHub:
 remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.4")
 ```
 
-`@main` installs the latest release branch. The development version,
-with changes not yet released, is on `@dev`:
+`@main` installs the latest release branch.
+
+### Pre-release
+
+A pre-release is a fixed, tested state of the development version. It is
+meant for trying new features and commenting on them before they are
+released. Do not use it for management advice. The present one is
+0.2.9001. It has everything in 0.2.4 and the new interface:
+[`opal_data()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_data.md),
+[`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
+and
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md),
+shown in the [Indian Ocean yellowfin
+article](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/io-yft-new-interface.html).
+Its functions and defaults can still change, and results can change with
+them: some defaults of the new interface will change in the next
+release, 0.3.0. `main` stays at 0.2.4 until then.
+
+Install the pre-release by its tag:
+
+``` r
+
+remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.9001")
+```
+
+Install `@v0.2.4` to go back to the release. Record the version with
+your results (`packageVersion("opal")`). Changes are listed in the
+[changelog](https://n-ducharmebarth-noaa.github.io/opal/dev/news/index.html);
+please report problems as
+[issues](https://github.com/N-DucharmeBarth-NOAA/opal/issues).
+
+The newest development version, which can change every day, is on
+`@dev`:
 
 ``` r
 
@@ -218,7 +252,9 @@ Sampling can also start without fitting. It uses an isolated runtime,
 records settings and diagnostics, and preserves previous attempts in
 `mcmc_history`. A failed or unchecked attempt does not replace a
 checked, passing posterior. Short sampler runs are useful software
-checks, not evidence of convergence. `opal_as_tmbfit(assessment)`
+checks, not evidence of convergence. When the object has bounds, which
+is the default, the chains can start in the wrong place; the known
+problems in `NEWS.md` give a way round. `opal_as_tmbfit(assessment)`
 supports existing SparseNUTS diagnostics.
 
 Save and read work at every lifecycle stage. Files contain portable R

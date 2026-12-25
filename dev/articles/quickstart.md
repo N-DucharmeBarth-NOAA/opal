@@ -85,10 +85,10 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 2.612799e-12
+#> [1] 7.327638e-12
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 2.612799e-12
+#> [1] 7.327638e-12
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -146,7 +146,7 @@ fit$validation$fit
 #> [1] 0.09746108
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704801e-10
+#> [1] 6.704799e-10
 #> 
 #> 
 #> 
@@ -162,7 +162,7 @@ fit$validation$fit
 #> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
-#> [1] "b27cb86adf1d7ced43584eb963989392"
+#> [1] "b77459af55613d533bb83e3e6b1a97d6"
 #> 
 #> 
 #> $version
@@ -186,10 +186,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-25 08:51:41 UTC"
+#> [1] "2026-12-25 16:54:29 UTC"
 #> 
 #> $payload_id
-#> [1] "abcec4feefef23c42257bcb706ebcd2b"
+#> [1] "637e144919b62b3f13d81ef3ee52d317"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -200,10 +200,10 @@ fit$fit$diagnostics$optimisation$newton[
 #> [1] "target"
 #> 
 #> $max_gradient_before
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $max_gradient_after
-#> [1] 2.612799e-12
+#> [1] 7.327638e-12
 ```
 
 Inspect the recorded metrics. The Newton steps should leave a maximum
@@ -295,8 +295,12 @@ plot_biomass_spawning(fit, relative = FALSE, labels = "Fixed effects")
 
 Sampling can start before or after fitting. The default sampler uses the
 stored point, skips internal optimisation, and honours parameter bounds.
-The following example is intentionally not run while building the
-vignette. Sampling effort and convergence thresholds need
+When the object has bounds, which is the default, the chains can start
+far from the stored point
+([\#406](https://github.com/N-DucharmeBarth-NOAA/opal/issues/406)); the
+[changelog](https://n-ducharmebarth-noaa.github.io/opal/dev/news/index.md)
+gives a way round. The following example is intentionally not run while
+building the vignette. Sampling effort and convergence thresholds need
 assessment-specific review.
 
 ``` r
@@ -374,5 +378,5 @@ the verbs and
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md));
 the [Indian Ocean yellowfin
 article](https://n-ducharmebarth-noaa.github.io/opal/dev/articles/io-yft-new-interface.md)
-walks through it from the defaults and then reproduces a model that
-exists in the 0.2.0 form.
+walks through it from the defaults and then refines it towards a model
+fitted with 0.2.0.

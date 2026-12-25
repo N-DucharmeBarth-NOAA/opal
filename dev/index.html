@@ -33,7 +33,7 @@
 
     <a class="navbar-brand me-2" href="index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9001</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -78,14 +78,14 @@
 </div>
 <!-- badges: start -->
 
-<p>Build and coverage badges are shown for both <code>main</code> (the release, currently 0.2.4) and <code>dev</code>.</p>
+<p>Build and coverage badges are shown for both <code>main</code> (the release, currently 0.2.4) and <code>dev</code> (the development version; the latest pre-release from it is 0.2.9001).</p>
 <div class="section level2">
 <h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
 </h2>
 <p><strong>opal</strong>, the <strong>o</strong>pen <strong>p</strong>opulation <strong>a</strong>ssessment <strong>l</strong>ibrary, is an open-source, modular R package for fisheries stock assessment. It is built on <a href="https://github.com/kaskr/RTMB" class="external-link">RTMB</a>, which provides automatic differentiation of the objective function, gradient-based optimisation, and the Laplace approximation for random effects. The full model is written in R, so it can be read, modified, and extended without working in C++.</p>
 <p>opal builds on the <code>sbt</code> package developed by <a href="https://www.quantifish.co.nz/" class="external-link">Quantifish</a> for the CCSBT southern bluefin tuna assessment, and draws on design elements from SS3, MULTIFAN-CL, WHAM, SPoRC, and CASAL2. The first version of opal was ported by Darcy Webber from his package sbt (quantifish/sbt). The growth and double-normal selectivity code, the recruitment bias-adjustment ramp and the Dirichlet-multinomial form follow SS3; the composition sample-size cap follows MULTIFAN-CL; the help pages give the references. opal is being developed in support of <strong>WCPFC Project 123: Scoping the next generation of tuna stock assessment software</strong>.</p>
 <blockquote>
-<p><strong>Development status:</strong> opal is under active development. Case studies are illustrative and are not intended to inform management advice. Interfaces may change between versions. The current release is 0.2.4 (<code>main</code>, tag <code>v0.2.4</code>). Fits saved with 0.1.1 or 0.1.2 (or any dev build before 0.1.3; scientific model contract v5) must be refitted or rebuilt before they can be read: 0.2.0 uses contract v6 (see <code>NEWS.md</code>, entries 0.1.3 and 0.2.0, and the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/seasonal-cpue-impact.html">rebuild instructions</a>).</p>
+<p><strong>Development status:</strong> opal is under active development. Case studies are illustrative and are not intended to inform management advice. Interfaces may change between versions. The current release is 0.2.4 (<code>main</code>, tag <code>v0.2.4</code>). Version 0.2.9001 (tag <code>v0.2.9001</code>) is a pre-release from <code>dev</code> for trying the new interface; see <a href="#pre-release">Pre-release</a>. Fits saved with 0.1.1 or 0.1.2 (or any dev build before 0.1.3; scientific model contract v5) must be refitted or rebuilt before they can be read: 0.2.0 uses contract v6 (see <code>NEWS.md</code>, entries 0.1.3 and 0.2.0, and the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/seasonal-cpue-impact.html">rebuild instructions</a>).</p>
 </blockquote>
 </div>
 <div class="section level2">
@@ -169,25 +169,35 @@
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("remotes")</span></span>
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"N-DucharmeBarth-NOAA/opal@v0.2.4"</span><span class="op">)</span></span></code></pre></div>
-<p><code>@main</code> installs the latest release branch. The development version, with changes not yet released, is on <code>@dev</code>:</p>
+<p><code>@main</code> installs the latest release branch.</p>
+<div class="section level3">
+<h3 id="pre-release">Pre-release<a class="anchor" aria-label="anchor" href="#pre-release"></a>
+</h3>
+<p>A pre-release is a fixed, tested state of the development version. It is meant for trying new features and commenting on them before they are released. Do not use it for management advice. The present one is 0.2.9001. It has everything in 0.2.4 and the new interface: <code><a href="reference/opal_data.html">opal_data()</a></code>, <code><a href="reference/opal_config.html">opal_config()</a></code> and <code><a href="reference/opal_setup.html">opal_setup()</a></code>, shown in the <a href="https://n-ducharmebarth-noaa.github.io/opal/dev/articles/io-yft-new-interface.html">Indian Ocean yellowfin article</a>. Its functions and defaults can still change, and results can change with them: some defaults of the new interface will change in the next release, 0.3.0. <code>main</code> stays at 0.2.4 until then.</p>
+<p>Install the pre-release by its tag:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"N-DucharmeBarth-NOAA/opal@v0.2.9001"</span><span class="op">)</span></span></code></pre></div>
+<p>Install <code>@v0.2.4</code> to go back to the release. Record the version with your results (<code>packageVersion("opal")</code>). Changes are listed in the <a href="https://n-ducharmebarth-noaa.github.io/opal/dev/news/index.html">changelog</a>; please report problems as <a href="https://github.com/N-DucharmeBarth-NOAA/opal/issues" class="external-link">issues</a>.</p>
+<p>The newest development version, which can change every day, is on <code>@dev</code>:</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"N-DucharmeBarth-NOAA/opal@dev"</span><span class="op">)</span></span></code></pre></div>
 <p>opal depends on <a href="https://github.com/noaa-afsc/SparseNUTS" class="external-link"><code>SparseNUTS</code></a>, which is not on CRAN. If installation fails because <code>SparseNUTS</code> is unavailable, install <code>StanEstimators</code> first (preferably in a fresh R session):</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span></span>
 <span>  <span class="st">"StanEstimators"</span>,</span>
 <span>  repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://andrjohns.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p>Then install <code>SparseNUTS</code> and retry the opal installation:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"noaa-afsc/SparseNUTS"</span><span class="op">)</span></span></code></pre></div>
 <p>For development, the package environment is pinned with <code>renv</code>; run <code><a href="https://rstudio.github.io/renv/reference/restore.html" class="external-link">renv::restore()</a></code> from the repository root.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
 <p>Fit the bundled ’opakapaka example using one portable <code>opal_obj</code>. The full walkthrough is in the <a href="https://n-ducharmebarth-noaa.github.io/opal/articles/quickstart.html">Quickstart guide</a> (or <code><a href="articles/quickstart.html">vignette("quickstart")</a></code> when installed with vignettes).</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://n-ducharmebarth-noaa.github.io/opal/">opal</a></span><span class="op">)</span></span>
 <span><span class="va">inputs</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opaka_quickstart_inputs.html">opaka_quickstart_inputs</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">inputs</span><span class="op">$</span><span class="va">data</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">parameters</span>, <span class="va">inputs</span><span class="op">$</span><span class="va">map</span>,</span>
@@ -200,13 +210,13 @@
 <div class="section level2">
 <h2 id="sampling-saving-and-updating">Sampling, saving, and updating<a class="anchor" aria-label="anchor" href="#sampling-saving-and-updating"></a>
 </h2>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_mcmc.html">opal_mcmc</a></span><span class="op">(</span><span class="va">assessment</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/opal_io.html">opal_save</a></span><span class="op">(</span><span class="va">assessment</span>, <span class="st">"assessment.rds"</span><span class="op">)</span></span>
 <span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_io.html">opal_read</a></span><span class="op">(</span><span class="st">"assessment.rds"</span><span class="op">)</span></span>
 <span><span class="va">report</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_report.html">opal_report</a></span><span class="op">(</span><span class="va">assessment</span><span class="op">)</span></span></code></pre></div>
-<p>Sampling can also start without fitting. It uses an isolated runtime, records settings and diagnostics, and preserves previous attempts in <code>mcmc_history</code>. A failed or unchecked attempt does not replace a checked, passing posterior. Short sampler runs are useful software checks, not evidence of convergence. <code>opal_as_tmbfit(assessment)</code> supports existing SparseNUTS diagnostics.</p>
+<p>Sampling can also start without fitting. It uses an isolated runtime, records settings and diagnostics, and preserves previous attempts in <code>mcmc_history</code>. A failed or unchecked attempt does not replace a checked, passing posterior. Short sampler runs are useful software checks, not evidence of convergence. When the object has bounds, which is the default, the chains can start in the wrong place; the known problems in <code>NEWS.md</code> give a way round. <code>opal_as_tmbfit(assessment)</code> supports existing SparseNUTS diagnostics.</p>
 <p>Save and read work at every lifecycle stage. Files contain portable R data, a checksum, and scientific model metadata. Reading never optimises or samples. <code>opal_rtmb(assessment, fresh = TRUE)</code> provides an isolated runtime for advanced work.</p>
 <p>Use <code><a href="reference/opal_update.html">opal_update()</a></code> to change configuration. Data, priors, parameters, maps, random effects, and bounds invalidate dependent results. Metadata and optimiser controls do not. An unchanged-model refit preserves the posterior and its original fit provenance. Projections accept assessment objects; <code><a href="reference/opal_project.html">opal_project()</a></code> stores results with their source identity. Choose <code>mcmc</code> or <code>mvn</code> uncertainty explicitly when posterior draws exist. Random-effect projections require complete joint posterior draws.</p>
 </div>
@@ -214,7 +224,7 @@
 <h2 id="existing-fits">Existing fits<a class="anchor" aria-label="anchor" href="#existing-fits"></a>
 </h2>
 <p>The legacy <code>opal_fit(data, obj, opt, ...)</code> constructor and two-input plotting calls remain supported. Use <code>opal_from_fit(old_fit)</code> to adopt the staged workflow. <code><a href="reference/opal_io.html">opal_read()</a></code> also upgrades saved legacy files, verifying the rebuilt objective across R versions without refitting:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">assessment</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/opal_io.html">opal_read</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"opaka_quickstart_fit.rds"</span>, package <span class="op">=</span> <span class="st">"opal"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>

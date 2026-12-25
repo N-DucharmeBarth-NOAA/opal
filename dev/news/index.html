@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9001</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -50,11 +50,184 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.2.9000" id="opal-029000-development-version">opal 0.2.9000 (development version)<a class="anchor" aria-label="anchor" href="#opal-029000-development-version"></a></h2>
-<ul><li>Development version between 0.2.4 and 0.3.0, on <code>dev</code>. It has everything in 0.2.4. The new interface (<code><a href="../reference/opal_config.html">opal_config()</a></code>, <code><a href="../reference/opal_setup.html">opal_setup()</a></code> and the functions around them) is described here with its first pre-release, 0.2.9001.</li>
-<li>Data that 0.2.4 still accepts, some with a warning, are refused here with an error that says what to change: a data list that defines no length grid, also when its vectors are variables in the workspace (#357), and <code>-Inf</code> observed catch in a stored object (#338).</li>
-<li>Length vectors that are missing from a data list are filled from the grid that the list defines, also when there are variables of that name in the workspace. 0.2.4 uses the variables, with a warning, so results can differ (#357).</li>
+<h2 class="pkg-version" data-toc-text="0.2.9001" id="opal-029001-pre-release">opal 0.2.9001 (pre-release)<a class="anchor" aria-label="anchor" href="#opal-029001-pre-release"></a></h2>
+<p>This pre-release is for trying opal’s new interface, in which you describe a model by tables in calendar years, fleet names and natural units. Do not use it for management advice: several defaults of the new interface will change with 0.3.0, so refit your models then. The release on <code>main</code> stays 0.2.4; everything in it is also here.</p>
+<ul><li>Install it with <code>remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.9001")</code>, and go back with <code>remotes::install_github("N-DucharmeBarth-NOAA/opal@v0.2.4")</code>.</li>
+<li>Code that uses <code><a href="../reference/opal_obj.html">opal_obj()</a></code> with a data list still works, apart from the points in the next section. The population model is that of 0.2.4, so the same inputs give the same fit. Each version reads fits that the other saved.</li>
+</ul><div class="section level3">
+<h3 id="what-to-change-or-expect-coming-from-0-2-9001">What to change or expect, coming from 0.2.4<a class="anchor" aria-label="anchor" href="#what-to-change-or-expect-coming-from-0-2-9001"></a></h3>
+<div class="section level4">
+<h4 id="inputs-that-are-now-refused-0-2-9001">Inputs that are now refused<a class="anchor" aria-label="anchor" href="#inputs-that-are-now-refused-0-2-9001"></a></h4>
+<p>Each error says what to change.</p>
+<ul><li>A data list that does not define its length grid is refused, also when <code>len_lower</code>, <code>len_upper</code> and <code>len_mid</code> are variables in your workspace. Give <code>len_bin_start</code>, <code>len_bin_width</code> and <code>n_len</code> in the list (#357).</li>
+<li>If the list defines the grid, opal uses that grid. 0.2.4 used workspace variables of the same names, with a warning, so results can differ. One rare case is left: if only <code>len_mid</code> is missing and <code>n_len</code> is not a valid number or does not fit the edges, a variable <code>len_mid</code> in the workspace is used without a message (#357, #409).</li>
+<li>A stored object with <code>-Inf</code> observed catch cannot be built, fitted, sampled, profiled or projected; 0.2.4 only warned. Correct the cells with <code>opal_update(x, data = )</code>. You can still read it, check it and plot it. A legacy <code>opal_fit</code> with such catch must be corrected and fitted again (#338).</li>
+<li>
+<code><a href="../reference/opal_obj.html">opal_obj()</a></code> and <code><a href="../reference/opal_update.html">opal_update()</a></code> refuse a <code>log_cpue_q</code> that has neither one value nor one value for each index. 0.2.4 could accept a longer one, and then estimated values that no index uses (#338).</li>
+<li>
+<code><a href="../reference/opal_obj.html">opal_obj()</a></code> refuses <code>makeadfun_args</code> that name one argument twice, for example <code>r</code> and <code>ri</code>. 0.2.4 failed later, when it built the model (#338).</li>
+<li>
+<code><a href="../reference/opal_obj.html">opal_obj()</a></code> refuses a <code>model</code> that is not the name of a bundled model. To label your own model use <code>metadata = list(label = )</code> (#321).</li>
+<li>Bounds whose names are in another order than the estimated parameters are refused for <code>upper</code> too. 0.2.4 checked the names of <code>lower</code> only (#338).</li>
+<li>
+<code><a href="../reference/prep_lf_data.html">prep_lf_data()</a></code>, <code><a href="../reference/prep_wf_data.html">prep_wf_data()</a></code> and <code><a href="../reference/get_bias_adj_vector.html">get_bias_adj_vector()</a></code> refuse unknown values of <code>lf_switch</code>, <code>wf_switch</code> and <code>do_rec_bias_ramp</code>. <code><a href="../reference/get_selectivity.html">get_selectivity()</a></code> and the converters to and from SS3 need one selectivity form for each fishery (#245).</li>
 </ul></div>
+<div class="section level4">
+<h4 id="the-bundled-bigeye-model-is-another-model-0-2-9001">The bundled bigeye model is another model<a class="anchor" aria-label="anchor" href="#the-bundled-bigeye-model-is-another-model-0-2-9001"></a></h4>
+<ul><li>
+<code>opal_baseline_data</code>, <code>opal_baseline_parameters</code> and <code>opal_baseline_map</code> now hold the WCPO bigeye diagnostic model with 15 fisheries that was presented to WCPFC SC22. The earlier one served to time opal and did not pass <code><a href="../reference/opal_check.html">opal_check()</a></code> (#321).</li>
+<li>
+<code>opal_obj(opal_baseline_data, model = "baseline")</code> therefore estimates 294 parameters, not 270. Both have B0 and 268 recruitment deviations. The new model has four catchabilities, one for each quarter, instead of one, and 21 selectivity parameters that were fixed before.</li>
+<li>That call also uses the model’s own map and bounds when you give none. If you build the model from the lists yourself, set the bounds with <code>opal_update(x, bounds = opal_baseline_bounds)</code>.</li>
+<li>The parameters are the estimates (objective 4087.16), not starting values. <code>wcpo_bet_*</code> has not changed.</li>
+</ul></div>
+<div class="section level4">
+<h4 id="outputs-and-plots-0-2-9001">Outputs and plots<a class="anchor" aria-label="anchor" href="#outputs-and-plots-0-2-9001"></a></h4>
+<ul><li>
+<code><a href="../reference/opal_compare.html">opal_compare()</a></code> has a new column <code>attach_retried</code>, and <code>largest_diff_label</code> with <code>parameters = TRUE</code>. The table of <code><a href="../reference/opal_multistart.html">opal_multistart()</a></code> also has <code>attach_retried</code>, and the <code>at_bounds</code> table of a fit check has <code>label</code> (#337, #348, #350).</li>
+<li>
+<code><a href="../reference/convert_rtmb_selex_to_ss3.html">convert_rtmb_selex_to_ss3()</a></code> gives the name of the form in <code>type</code>, not a number (#245).</li>
+<li>
+<code>plot_composition(fishery = )</code> takes numbers for a model made from a data list. The text <code>"1"</code>, accepted before, is an error (#348).</li>
+<li>All <code>plot_*()</code> functions use opal’s own colours and theme. CPUE panels have one title line. Recruitment is a solid line, with the unfished recruitment dotted (#342).</li>
+<li>
+<code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> of a fit that failed its check says why, on a line “Failed on:” (#388).</li>
+</ul></div>
+<div class="section level4">
+<h4 id="deprecated-0-2-9001">Deprecated<a class="anchor" aria-label="anchor" href="#deprecated-0-2-9001"></a></h4>
+<ul><li>The number codes for options still work, with a warning, and will be removed in a later version (#245). Use names instead:
+<ul><li>
+<code>sel_type</code> and <code>sel_type_f</code> of <code><a href="../reference/sel_length.html">sel_length()</a></code> and of the two SS3 selectivity converters: <code>"logistic"</code>, <code>"double_normal"</code> or <code>"double_richards"</code>;</li>
+<li>
+<code>lf_switch</code> and <code>wf_switch</code> of <code><a href="../reference/prep_lf_data.html">prep_lf_data()</a></code> and <code><a href="../reference/prep_wf_data.html">prep_wf_data()</a></code>: <code>"multinomial"</code> (default), <code>"dirichlet"</code> or <code>"dirichlet_multinomial"</code>;</li>
+<li>
+<code>do_rec_bias_ramp</code> of <code><a href="../reference/get_bias_adj_vector.html">get_bias_adj_vector()</a></code>: <code>TRUE</code> or <code>FALSE</code>.</li>
+</ul></li>
+</ul></div>
+</div>
+<div class="section level3">
+<h3 id="new-the-configuration-interface-0-2-9001">New: the configuration interface<a class="anchor" aria-label="anchor" href="#new-the-configuration-interface-0-2-9001"></a></h3>
+<p>You give observations and biology, opal writes a complete model as tables, and you change what you want. This example fits the simulated Indian Ocean yellowfin data in a few minutes:</p>
+<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://n-ducharmebarth-noaa.github.io/opal/">opal</a></span><span class="op">)</span></span>
+<span><span class="va">obs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_data.html">opal_data</a></span><span class="op">(</span><span class="va">io_yft_obs</span><span class="op">)</span>        <span class="co"># or opal_data(catch = , indices = , ...)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">obs</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">bio</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/biology.html">biology</a></span><span class="op">(</span>natural_mortality <span class="op">=</span> <span class="fl">0.6</span>,</span>
+<span>               growth <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>L1 <span class="op">=</span> <span class="fl">22</span>, L2 <span class="op">=</span> <span class="fl">144</span>, k <span class="op">=</span> <span class="fl">0.5</span>, A1 <span class="op">=</span> <span class="fl">0.25</span>, A2 <span class="op">=</span> <span class="fl">7</span><span class="op">)</span>,</span>
+<span>               growth_cv <span class="op">=</span> <span class="fl">0.1</span>,</span>
+<span>               maturity <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>length_50 <span class="op">=</span> <span class="fl">75</span>, length_95 <span class="op">=</span> <span class="fl">100</span><span class="op">)</span>,</span>
+<span>               length_weight <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>a <span class="op">=</span> <span class="fl">2.459e-05</span>, b <span class="op">=</span> <span class="fl">2.9667</span><span class="op">)</span>,</span>
+<span>               steepness <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_config.html">opal_config</a></span><span class="op">(</span><span class="va">obs</span>, dt <span class="op">=</span> <span class="fl">0.25</span>, catch_method <span class="op">=</span> <span class="st">"harvest_rate"</span>, biology <span class="op">=</span> <span class="va">bio</span><span class="op">)</span></span>
+<span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/vary.html">vary</a></span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"catchability"</span>, <span class="st">"llcpue"</span>, by <span class="op">=</span> <span class="fu"><a href="../reference/vary-patterns.html">by_seasons</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/form.html">form</a></span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"selectivity_length"</span>, <span class="st">"fishing_other_4"</span>, form <span class="op">=</span> <span class="st">"double_normal"</span><span class="op">)</span></span>
+<span><span class="va">cfg</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/parameter_values.html">parameter_values</a></span><span class="op">(</span><span class="va">cfg</span>, <span class="st">"selectivity"</span>, version <span class="op">=</span> <span class="st">"fishing_other_4"</span>,</span>
+<span>                        slot <span class="op">=</span> <span class="st">"descending_width"</span>, estimate <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">cfg</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">setup</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_setup.html">opal_setup</a></span><span class="op">(</span><span class="va">cfg</span><span class="op">)</span>            <span class="co"># checks the model</span></span>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_fit.html">opal_fit</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_obj.html">opal_obj</a></span><span class="op">(</span><span class="va">setup</span><span class="op">)</span>, newton_steps <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_estimates.html">opal_estimates</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/plot_cpue.html">plot_cpue</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></code></pre></div>
+<p>The article <code>vignettes/io-yft-new-interface.qmd</code> explains each step (#248, #320).</p>
+<div class="section level4">
+<h4 id="data-0-2-9001">Data<a class="anchor" aria-label="anchor" href="#data-0-2-9001"></a></h4>
+<ul><li>
+<code><a href="../reference/opal_data.html">opal_data()</a></code> takes tables of fleets, catch, indices and length or weight compositions, dated by year and, if needed, month or season. Each composition sample can have its own bins. Problems are reported by table, fleet and year (#238, #239).</li>
+<li>Units have names, such as <code>"t"</code>, <code>"kg"</code>, <code>"1000s"</code> or <code>"cm"</code>; <code><a href="../reference/opal_units.html">opal_units()</a></code> lists them. Catch needs a unit (#255).</li>
+<li>
+<code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> shows which data there are and when, catch, indices, compositions and mean sizes (#256). <code>io_yft_obs</code> is an example of such data (#247).</li>
+</ul></div>
+<div class="section level4">
+<h4 id="configuration-0-2-9001">Configuration<a class="anchor" aria-label="anchor" href="#configuration-0-2-9001"></a></h4>
+<ul><li>
+<code><a href="../reference/opal_config.html">opal_config()</a></code> writes the tables of the model: calendar, settings, parameters, likelihood and structure. Model years can start in any month. Catch that covers several steps is split by month. A warning says when the catch covers only part of the first or last year (#239, #240, #241, #298).</li>
+<li>
+<code><a href="../reference/biology.html">biology()</a></code> collects growth, natural mortality, maturity, weight and steepness. Starting values for B0, catchability and selectivity come from the data. Messages name each default and its rule (#246).</li>
+<li>Defaults that differ from <code><a href="../reference/opal_obj.html">opal_obj()</a></code> with a data list: compositions are Dirichlet-multinomial, with a dispersion estimated for each fleet, and priors are centred on the starting values. <code>opal_config(preset = "legacy")</code> keeps the multinomial and writes no priors (#246).</li>
+<li>Selectivity parameters have names and natural units, such as <code>l50</code> in cm (#337).</li>
+<li>These functions change a configuration. Each does the same as editing the tables by hand (#244, #336, #347):
+<ul><li>
+<code><a href="../reference/parameter_values.html">parameter_values()</a></code> and <code><a href="../reference/priors.html">priors()</a></code>: values, bounds, phases and priors;</li>
+<li>
+<code><a href="../reference/form.html">form()</a></code>: the form of, for example, selectivity;</li>
+<li>
+<code><a href="../reference/vary.html">vary()</a></code> with <code><a href="../reference/vary-patterns.html">by_blocks()</a></code>, <code><a href="../reference/vary-patterns.html">by_seasons()</a></code>, <code><a href="../reference/vary-patterns.html">by_mirror()</a></code>, <code><a href="../reference/vary-patterns.html">by_devs()</a></code> or <code><a href="../reference/vary-patterns.html">by_partitions()</a></code>, and <code><a href="../reference/process_error.html">process_error()</a></code>: change over time and sharing;</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/weights.html" class="external-link">weights()</a></code> and <code><a href="../reference/setting.html">setting()</a></code>: likelihood weights and settings;</li>
+<li>
+<code><a href="../reference/recruitment.html">recruitment()</a></code>, <code><a href="../reference/spawning.html">spawning()</a></code>, <code><a href="../reference/initial_state.html">initial_state()</a></code>, <code><a href="../reference/timing.html">timing()</a></code>, <code><a href="../reference/partition.html">partition()</a></code> and <code><a href="../reference/move.html">move()</a></code>: structure. Few of these options can be fitted yet (see “Known problems”).</li>
+</ul></li>
+<li>opal says when one change leads to another. A default prior moves with a new starting value, and deviations that you fix at 0 get a bias adjustment of 0 (#379).</li>
+<li>
+<code><a href="../reference/opal_setup.html">opal_setup()</a></code> checks the configuration and reports the problems it finds together, by table, fleet and parameter. It keeps its messages, and <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows them. Give the result to <code><a href="../reference/opal_obj.html">opal_obj()</a></code> (#243, #298).</li>
+<li>
+<code><a href="../reference/opal_from_legacy.html">opal_from_legacy()</a></code> turns a data list, parameters and map into a configuration that gives the same objective. <code><a href="../reference/init_from.html">init_from()</a></code> copies the estimates of a fit into a configuration (#242).</li>
+</ul></div>
+<div class="section level4">
+<h4 id="results-by-name-0-2-9001">Results by name<a class="anchor" aria-label="anchor" href="#results-by-name-0-2-9001"></a></h4>
+<ul><li>Models made from a configuration are plotted in calendar years, with fleet names and units. <code><a href="../reference/plot_cpue.html">plot_cpue()</a></code> has a panel for each season, and <code><a href="../reference/plot_composition.html">plot_composition()</a></code> takes fleet names. Residuals of <code><a href="../reference/opal_osa.html">opal_osa()</a></code>, bound warnings, <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> and <code><a href="../reference/opal_compare.html">opal_compare()</a></code> use the names too (#337, #342, #348).</li>
+<li>
+<code><a href="../reference/opal_estimates.html">opal_estimates()</a></code> gives every estimate with its name, unit and standard error (#337, #348). <strong>It gives no standard errors (all are <code>NA</code>) when they would not be valid</strong>, and says why: the Hessian is not positive definite, a parameter is held at a bound, or the fit stopped short of its optimum. Fix a parameter that is at its bound and refit to get the others. <code>max_distance</code> relaxes the last rule only (#388).</li>
+</ul></div>
+</div>
+<div class="section level3">
+<h3 id="other-new-functions-and-checks-0-2-9001">Other new functions and checks<a class="anchor" aria-label="anchor" href="#other-new-functions-and-checks-0-2-9001"></a></h3>
+<p>These also work for models made from a data list.</p>
+<ul><li>
+<code><a href="../reference/opal_estimates.html">opal_estimates()</a></code> uses opal’s internal parameter names and scale there (#337).</li>
+<li>
+<code><a href="../reference/opal_catchability.html">opal_catchability()</a></code> gives the catchability of each index as the factor between vulnerable biomass or numbers and the index (#285).</li>
+<li>
+<code><a href="../reference/opal_data_weights.html">opal_data_weights()</a></code> shows how much each data set weighs in a fit, with the effective sample sizes. It does not take fits with random effects (#246).</li>
+<li>
+<code><a href="../reference/plot_recruitment.html">plot_recruitment()</a></code> and <code><a href="../reference/plot_cpue.html">plot_cpue()</a></code> can compare several models, as <code><a href="../reference/plot_biomass_spawning.html">plot_biomass_spawning()</a></code> does: give a list, with <code>labels</code> and, if you like, <code>colours</code>. The models in one plot must all come from configurations or all from data lists (#342).</li>
+<li>When a fit without random effects cannot start, the error says which likelihood terms are not finite, where the catch first exceeds the vulnerable biomass, and where B0 starts. <code><a href="../reference/opal_diagnose.html">opal_diagnose()</a></code> reports the same (#347).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="fixed-0-2-9001">Fixed<a class="anchor" aria-label="anchor" href="#fixed-0-2-9001"></a></h3>
+<ul><li>
+<code><a href="../reference/opal_fit.html">opal_fit()</a></code> with random effects could stop at its very end although the optimiser had succeeded. It now tries again from the fitted random effects, and says so (#350).</li>
+<li>
+<code><a href="../reference/plot_hrate.html">plot_hrate()</a></code> and <code><a href="../reference/plot_initial_numbers.html">plot_initial_numbers()</a></code> stopped for data lists without <code>min_age</code> and <code>max_age</code>, such as the quick-start example (#342).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="known-problems-0-2-9001">Known problems<a class="anchor" aria-label="anchor" href="#known-problems-0-2-9001"></a></h3>
+<ul><li>
+<strong><code><a href="../reference/opal_mcmc.html">opal_mcmc()</a></code> can start the chains in the wrong place, near a bound, when the object has bounds, which is the default</strong> (#406). Runs that converged are not affected. Others can fail or need a longer warm-up, so check the convergence diagnostics of every run. This is not new. The way round is to remove the bounds and start from the fitted values; every estimated parameter then needs a proper prior:</li>
+</ul><div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">b</span> <span class="op">&lt;-</span> <span class="va">fit</span><span class="op">$</span><span class="va">bounds</span></span>
+<span><span class="va">b</span><span class="op">$</span><span class="va">lower</span><span class="op">[</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="op">-</span><span class="cn">Inf</span></span>
+<span><span class="va">b</span><span class="op">$</span><span class="va">upper</span><span class="op">[</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="cn">Inf</span></span>
+<span><span class="va">free</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_update.html">opal_update</a></span><span class="op">(</span><span class="va">fit</span>, bounds <span class="op">=</span> <span class="va">b</span>, parameters <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">fit</span><span class="op">$</span><span class="va">parameters</span><span class="op">)</span></span>
+<span><span class="va">free</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/opal_mcmc.html">opal_mcmc</a></span><span class="op">(</span><span class="va">free</span><span class="op">)</span></span></code></pre></div>
+<p>Keep <code>fit</code>: <code>free</code> holds the samples, not the fit.</p>
+<ul><li>
+<code><a href="../reference/opal_osa.html">opal_osa()</a></code> with random effects: if the inner search for the random effects fails while a residual is calculated, the residual can be wrong without a message. This is not new, and was seen in small test models only.</li>
+<li>Natural mortality given by length is 0, without a message, for age classes that are far shorter than the first length bin. This is not new. Start the length grid lower, or give mortality by age, which is not affected.</li>
+<li>Models with many random effects, such as 256 quarterly recruitment deviations, can need more than 14 GB of memory. Run <code>TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")</code> after <code><a href="https://n-ducharmebarth-noaa.github.io/opal/">library(opal)</a></code>; the yellowfin model then needs about 1.5 GB.</li>
+<li>
+<code><a href="../reference/project_dynamics.html">project_dynamics()</a></code> and <code><a href="../reference/get_cor_pairs.html">get_cor_pairs()</a></code> do not yet withhold uncertainty that is not valid, for example with a parameter at a bound, as <code><a href="../reference/opal_estimates.html">opal_estimates()</a></code> does (#397).</li>
+<li>A configuration can describe more than opal can fit now. <code><a href="../reference/opal_setup.html">opal_setup()</a></code> then stops and names what is missing. “Until stage 6”, for example, refers to the plan in <code>dev/DESIGN.md</code>. Not available yet are:
+<ul><li>catch methods other than <code>"harvest_rate"</code>, and catch, observations or spawning at another time than the default;</li>
+<li>selectivity, growth or natural mortality that changes over time (catchability can have blocks and seasons), fixed selectivity curves, and deviations other than those of recruitment and initial numbers;</li>
+<li>recruitment other than in every time step, for example one deviation for each year in a quarterly model;</li>
+<li>length and age selectivity together for one fleet, catchability calculated analytically, and a choice of outputs;</li>
+<li>sexes, areas and movement, several spawning pools, and an initial state other than equilibrium.</li>
+</ul></li>
+<li>
+<code><a href="../reference/opal_setup.html">opal_setup()</a></code> accepts some models that <code><a href="../reference/opal_obj.html">opal_obj()</a></code> cannot build yet: models without length bins, with weight compositions but no weight bins in the settings, or with biology at length and as many length bins as age classes. Both functions say so (#298).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="internal-0-2-9001">Internal<a class="anchor" aria-label="anchor" href="#internal-0-2-9001"></a></h3>
+<ul><li>The plan, the configuration format and the design of the new population model are in <code>dev/DESIGN.md</code>, <code>dev/CONFIG-SPEC.md</code> and <code>dev/ENGINE-SPEC.md</code> (#233, #237, #296). <code><a href="../reference/opal_setup.html">opal_setup()</a></code> already makes and checks the inputs of the new model, but fits do not use them (#298). One list in <code>R/opal-forms.R</code> defines all functional forms (#297).</li>
+<li>Tests compare opal with version 0.2.1 and with random edits of configurations. Pull requests report test times, and the benchmarks cover data, configuration and setup, with a new rule for memory (#243, #307, #319, #329).</li>
+<li>Two developer articles: <code>dev/vignettes/io-yft-matches-0.2.0.qmd</code> reproduces a 0.2.0 fit with the new interface (#248), and <code>dev/vignettes/io-yft-random-effects.qmd</code> compares penalised, random-effect and MCMC fits (#340).</li>
+<li>The help pages and the README credit the methods and code that opal uses.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.4" id="opal-024">opal 0.2.4<a class="anchor" aria-label="anchor" href="#opal-024"></a></h2>
 <ul><li>2026/12/24: Maintenance release (bug fixes) on top of 0.2.3. There is no change to the scientific model contract: it stays <code>opal_model_contract_v6</code>, and fits saved with 0.2.0 to 0.2.3 read unchanged. No fitted value changes, and nothing that 0.2.3 built, fitted or read is refused; only scripts that turn warnings into errors can stop at the new warnings (see “Scripts that stop at warnings”). New are two functions for the bias adjustment of penalised recruitment deviations (#359), and warnings about models that build and fit but may not be what you mean. The residuals that <code><a href="../reference/opal_osa.html">opal_osa()</a></code> gives for length and weight compositions, and for index outliers, change for fits with random effects: they were wrong, so compute them again (#393; see “Bug fixes”). The changes are from the “0.2.4 maintenance” milestone.</li>
@@ -107,7 +280,7 @@
 <td>fish outside the size range with <code>"truncate"</code>
 </td>
 </tr></tbody></table><p>To accept one of them and keep the others, name its class:</p>
-<div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span><span class="fu"><a href="../reference/opal_mcmc.html">opal_mcmc</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span>, classes <span class="op">=</span> <span class="st">"opal_bias_adjust_value"</span><span class="op">)</span></span></code></pre></div>
 <p>The note of <code><a href="../reference/opal_check.html">opal_check()</a></code> is a message of class <code>opal_init_bias_adj_default</code> (<code>suppressMessages(..., classes = )</code>).</p>
 <p>The rounding message of <code><a href="../reference/prep_lf_data.html">prep_lf_data()</a></code> and <code><a href="../reference/prep_wf_data.html">prep_wf_data()</a></code> is a message of class <code>opal_setup_dm_integerization</code>.</p>

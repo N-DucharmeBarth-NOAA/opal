@@ -33,7 +33,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9000</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9001</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -764,7 +764,7 @@
 <td>5</td>
 </tr>
 <tr class="even">
-<td>Catch-weighted composition forms</td>
+<td>Catch-weighted composition forms together with other timing</td>
 <td>6</td>
 </tr>
 <tr class="odd">
@@ -772,7 +772,7 @@
 <td>10</td>
 </tr>
 <tr class="even">
-<td>Outputs other than the default rows, a year starting after January with annual data</td>
+<td>Outputs other than the default rows</td>
 <td>1b</td>
 </tr>
 <tr class="odd">
@@ -797,7 +797,7 @@
 </tr>
 </tbody>
 </table>
-<p>Random effects on a whole deviation vector run: <code>random = TRUE</code> on every <code>recruitment_deviation</code> row (<code><a href="../reference/opal_setup.html">opal_setup()</a></code> accepts it and the object’s random effects are <code>rdev_y</code>). <code>opal_obj(setup, random = )</code> is an error, because the random effects come from the configuration.</p>
+<p>Random effects on a whole deviation vector run: <code>random = TRUE</code> on every <code>recruitment_deviation</code> row (<code><a href="../reference/opal_setup.html">opal_setup()</a></code> accepts it and the object’s random effects are <code>rdev_y</code>). <code>opal_obj(setup, random = )</code> is an error, because the random effects come from the configuration. With this model’s 256 deviations the model can need more than 14 GB of memory. Run <code>TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")</code> after <code><a href="https://n-ducharmebarth-noaa.github.io/opal/">library(opal)</a></code>; it then needs about 1.5 GB.</p>
 <p>Observations are evaluated at the start of the step (<code>f = 0</code>) here, which for this quarterly model is the start of the quarter; stage 6 moves them to the quarter’s midpoint. The current setup message for a request the engine cannot run is shown for Pope’s catch method:</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb34"><pre class="downlit sourceCode r">

@@ -914,9 +914,9 @@ adds them is built. In stage 1a:
 | Selectivity that varies in time ([`by_blocks()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md), [`by_seasons()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md) on selectivity) and the `"fixed"` selectivity form | 5 |
 | Catchability with `form = "analytic"`, with month-level versions, or with `index_creep` across versions; natural mortality, growth or stock-recruit versions that change over time (step-level catchability versions, [`by_seasons()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md) or [`by_blocks()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md), do run: the refined model uses [`by_seasons()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/vary-patterns.md)) | 8 |
 | Deviations in the configuration tables (other than recruitment’s), for example on catchability | 5 |
-| Catch-weighted composition forms | 6 |
+| Catch-weighted composition forms together with other timing | 6 |
 | Piecewise-constant fishing mortality (`fraction_end`) | 10 |
-| Outputs other than the default rows, a year starting after January with annual data | 1b |
+| Outputs other than the default rows | 1b |
 | Spawning fractions other than 1, several pools, other recruitment layouts | 7 |
 | Initial states other than equilibrium | 9 |
 | Sex and area partitions, movement | 11a (sex), 11b (areas) |
@@ -928,7 +928,11 @@ Random effects on a whole deviation vector run: `random = TRUE` on every
 ([`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
 accepts it and the object’s random effects are `rdev_y`).
 `opal_obj(setup, random = )` is an error, because the random effects
-come from the configuration.
+come from the configuration. With this model’s 256 deviations the model
+can need more than 14 GB of memory. Run
+`TMB::config(tmbad.sparse_hessian_compress = 1, DLL = "RTMB")` after
+[`library(opal)`](https://n-ducharmebarth-noaa.github.io/opal/); it then
+needs about 1.5 GB.
 
 Observations are evaluated at the start of the step (`f = 0`) here,
 which for this quarterly model is the start of the quarter; stage 6
