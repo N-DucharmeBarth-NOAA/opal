@@ -335,7 +335,11 @@ standard errors: `r sprintf("%.2f", check$laplace$bias_se[i[1]])` for log B0 (Mo
 `r sprintf("%.2f", check$laplace$bias_se[i[2]])` for log sigma_R
 (`r sprintf("%.2f", check$laplace$bias_mcse[i[2]])`). The largest of any parameter is
 `r sprintf("%.2f", check$laplace$bias_se[worst])` (`r check$names[worst]`, Monte Carlo error
-`r sprintf("%.2f", check$laplace$bias_mcse[worst])`), one of `r n_par`.
+`r sprintf("%.2f", check$laplace$bias_mcse[worst])`). That is
+`r sprintf("%.1f", abs(check$laplace$bias_se / check$laplace$bias_mcse)[worst])` Monte Carlo errors,
+which the largest of `r n_par` independent values without bias would reach in about
+`r round(100 * (1 - (1 - 2 * pnorm(-abs(check$laplace$bias_se / check$laplace$bias_mcse)[worst]))^n_par))`%
+of such checks.
 
 A test of all `r n_par` parameters together gives p = `r sprintf("%.2f", check$laplace$p_value)`.
 The same test of the joint objective, which makes no approximation and so checks the simulation
@@ -521,7 +525,10 @@ With b held, a refit from another start gave the same B0 to 2e-15.
 ```{r}
 #| label: tbl-partb-mcmc
 #| tbl-cap: "The MCMC runs: value and, in brackets, tolerance. The tolerance is 4 Monte Carlo errors of the difference of two runs of this length."
-with_tolerance <- function(value, mcse) sprintf("%.5g (%.2g)", value, 4 * sqrt(2) * mcse)
+plain <- function(x, digits) {
+  vapply(x, function(v) format(signif(v, digits), scientific = FALSE, trim = TRUE), "")
+}
+with_tolerance <- function(value, mcse) paste0(plain(value, 5), " (", plain(4 * sqrt(2) * mcse, 2), ")")
 mc_rows <- do.call(rbind, lapply(reference, function(n) {
   q <- nuts[[n]]$quantities
   q <- q[q$variable %in% c("B0", "depletion", "msy", "u_msy", "b_over_bmsy", "sigma_r"), ]
