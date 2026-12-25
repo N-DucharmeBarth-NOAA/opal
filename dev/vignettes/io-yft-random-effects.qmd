@@ -71,31 +71,34 @@ differ in how they treat the deviations.
   estimated and has to be fixed, and mean recruitment needs a bias adjustment.
 * **Random effects (Laplace)**: the deviations are averaged over instead of set to their best
   values. The average is approximated with a normal curve for the deviations (the Laplace
-  approximation). sigma_R can then be estimated.
-* **MCMC (NUTS)**: draws from the full posterior distribution, with no normal approximation.
+  approximation, from TMB through RTMB; Kristensen et al. 2016). sigma_R can then be estimated.
+* **MCMC**: draws from the full posterior distribution, with no normal approximation, made with
+  the no-U-turn sampler (NUTS; Hoffman and Gelman 2014) of Stan (Carpenter et al. 2017) through
+  the packages SparseNUTS (Monnahan et al. 2026) and StanEstimators (Johnson).
   It is the slowest and the most complete, so the other two are judged against it.
 
 ```{r}
 #| label: tbl-runs
 #| tbl-cap: "The fits. Times are for 4 cores; some fits shared them with others, so times are rough."
-run_row <- function(name, method, sigma_r, x, note) {
-  data.frame(Fit = method, sigma_R = sigma_r, Minutes = minutes(x$seconds), Notes = note)
+run_row <- function(name, method, sigma_r, seconds, note) {
+  data.frame(Fit = method, sigma_R = sigma_r, Minutes = minutes(seconds), Notes = note)
 }
+laplace_seconds <- function(n) fits[[n]]$seconds + fits[[n]]$build_seconds
 knitr::kable(rbind(
-  run_row("pen", "Penalised", "0.6", fits$pen,
+  run_row("pen", "Penalised", "0.6", fits[["pen-b1"]]$seconds + fits$pen$seconds,
           sprintf("bias adjusted, mean b %.2f", fits$pen$mean_b)),
   run_row("pen-at-estimate", "Penalised", f3(q_fit("laplace-estimated", "sigma_r")$estimate),
-          fits[["pen-at-estimate"]],
-          sprintf("bias adjusted, mean b %.2f", fits[["pen-at-estimate"]]$mean_b)),
-  run_row("laplace-fixed", "Laplace", "0.6", fits[["laplace-fixed"]], "b = 1; mostly the Hessian"),
-  run_row("laplace-estimated", "Laplace", "estimated", fits[["laplace-estimated"]],
+          fits[["pen-at-estimate"]]$seconds,
+          sprintf("bias adjusted, mean b %.2f; without its first fit", fits[["pen-at-estimate"]]$mean_b)),
+  run_row("laplace-fixed", "Laplace", "0.6", laplace_seconds("laplace-fixed"), "b = 1; mostly the Hessian"),
+  run_row("laplace-estimated", "Laplace", "estimated", laplace_seconds("laplace-estimated"),
           "b = 1; mostly the Hessian"),
-  run_row("nuts-fixed-long", "MCMC", "0.6", nuts[["nuts-fixed-long"]], "b = 1; 4 chains"),
-  run_row("nuts-estimated", "MCMC", "estimated", nuts[["nuts-estimated"]], "b = 1; 4 chains")))
+  run_row("nuts-fixed-long", "MCMC", "0.6", nuts[["nuts-fixed-long"]]$seconds, "b = 1; 4 chains"),
+  run_row("nuts-estimated", "MCMC", "estimated", nuts[["nuts-estimated"]]$seconds, "b = 1; 4 chains")))
 ```
 
 The bias adjustment factor b scales the correction that makes mean recruitment equal to the
-curve. A penalised fit needs values below 1, which `opal_bias_adjust()` finds. With the
+curve. A penalised fit needs values below 1 (Methot and Taylor 2011), which `opal_bias_adjust()` finds. With the
 deviations averaged over, b = 1 is right.
 
 **Priors.** B0, catchability and selectivity have opal's default priors in every fit. sigma_R
@@ -124,6 +127,9 @@ long <- do.call(rbind, lapply(rows, function(r) do.call(rbind, lapply(names(name
   plug <- lap$estimate
   if (v %in% names(in_report)) lap$estimate <- corrected(r[3], in_report[[v]])$corrected
   mc <- q_nuts(r[4], v)
+  if (v == "b_over_bmsy") {
+    lap$estimate <- corrected(r[3], "spawning_biomass_y")$corrected / q_fit(r[3], "b_msy")$estimate
+  }
   if (v == "sigma_r" && r[1] == "0.6") return(NULL)
   data.frame(sigma_r = r[1], variable = v, fit = c("Penalised", "Laplace", "MCMC"),
              value = k * c(pen$estimate, lap$estimate, mc$mean),
@@ -139,7 +145,7 @@ long$label <- factor(names_q[long$variable], names_q)
 
 ```{r}
 #| label: tbl-main
-#| tbl-cap: "Estimates with standard errors (penalised, Laplace), and posterior means with standard deviations (MCMC). Terminal values are at the start of the last quarter. The Laplace biomass and depletion are bias corrected."
+#| tbl-cap: "Estimates with standard errors (penalised, Laplace), and posterior means with standard deviations (MCMC). Terminal values are at the start of the last quarter (step 256). In the lower half the penalised fit has sigma_R fixed at the Laplace estimate. The Laplace biomass, depletion and B/B_MSY are bias corrected; the standard error beside them is that of the uncorrected value."
 long$text <- ifelse(is.na(long$sd), sprintf("%.3f", long$value),
                     sprintf("%.3f (%.3f)", long$value, long$sd))
 wide <- reshape(long[c("sigma_r", "label", "fit", "text")], idvar = c("sigma_r", "label"),
@@ -151,7 +157,7 @@ knitr::kable(wide, row.names = FALSE)
 ```{r}
 #| label: fig-main
 #| fig-height: 5.5
-#| fig-cap: "The same quantities with 95% intervals. Intervals of the penalised and Laplace fits are normal; those of MCMC are the 2.5% and 97.5% quantiles."
+#| fig-cap: "The same quantities with 95% intervals. Intervals of the penalised and Laplace fits are normal; those of MCMC are the 2.5% and 97.5% quantiles. In the rows \"estimated\" the penalised fit has sigma_R fixed at the Laplace estimate."
 d <- long[!long$variable %in% c("dynamic_depletion", "sigma_r"), ]
 d$row <- factor(ifelse(d$sigma_r == "0.6", "0.6", "estimated"), c("estimated", "0.6"))
 ggplot(d, aes(value, row, colour = fit, shape = fit)) +
@@ -174,7 +180,7 @@ gaps <- function(fit) unlist(lapply(c("0.6", "estimated"), function(r) sapply(ke
 s_est <- q_nuts("nuts-estimated", "sigma_r")
 small <- unlist(lapply(c("Penalised", "Laplace"), function(fit) {
   lapply(c("0.6", "estimated"), function(r) {
-    sapply(setdiff(key, c("u_msy", "b_over_bmsy")), gap, fit = fit, run = r)
+    sapply(setdiff(key, "u_msy"), gap, fit = fit, run = r)
   })
 }))
 ```
@@ -182,8 +188,8 @@ small <- unlist(lapply(c("Penalised", "Laplace"), function(fit) {
 Over the quantities of the table the Laplace fits are at most
 `r sprintf("%.2f", max(gaps("Laplace")))` posterior standard deviations from MCMC, and the
 penalised fits at most `r sprintf("%.2f", max(gaps("Penalised")))`. The largest gap of both is
-in U_MSY: about 0.177 at the best values and 0.173 for the posterior mean. For B0, MSY and the
-corrected biomass and depletion all gaps are below
+in U_MSY: `r paste(range(sprintf("%.3f", long$value[long$variable == "u_msy" & long$fit != "MCMC"])), collapse = " to ")` at the best values and
+`r f3(q_nuts("nuts-fixed-long", "u_msy")$mean)` for the posterior mean. For the other quantities all gaps are below
 `r sprintf("%.2f", max(small) + 0.005)` standard deviations.
 
 **sigma_R is well below 0.6.** The Laplace estimate is
@@ -193,6 +199,9 @@ lowers B0 from `r million(q_nuts("nuts-fixed-long", "B0")$mean)` to
 `r million(q_nuts("nuts-estimated", "B0")$mean)` million t and raises terminal depletion from
 `r f3(q_nuts("nuts-fixed-long", "depletion")$mean)` to
 `r f3(q_nuts("nuts-estimated", "depletion")$mean)`.
+
+B/B_MSY here is one step earlier than that of `opal_msy()`, which uses the biomass at the end of
+the last quarter (step 257).
 
 ```{r}
 #| label: fig-sigma
@@ -217,14 +226,17 @@ ggplot() +
 ```{r}
 #| label: fig-series
 #| fig-height: 6
-#| fig-cap: "Spawning biomass and recruitment with sigma_R estimated (penalised: fixed at the Laplace estimate). The band is the 95% interval of MCMC. Recruitment of the penalised and Laplace fits is at the best deviations, so it lies below the posterior mean."
+#| fig-cap: "Spawning biomass and recruitment with sigma_R estimated (penalised: fixed at the Laplace estimate). The band is the 95% interval of MCMC. Recruitment of the penalised and Laplace fits is at the best deviations, so it lies below the posterior mean. The penalised line is drawn on top, since the three nearly coincide."
 year <- function(step) 1952 + (step - 1) / 4
 m <- nuts[["nuts-estimated"]]
 band <- rbind(cbind(m$spawning_biomass, panel = "Spawning biomass (million t)", k = 1e-6),
               cbind(m$recruits, panel = "Recruits (million)", k = 1e-3))
 lap <- fits[["laplace-estimated"]]
 sb <- lap$sdreport[lap$sdreport$quantity == "spawning_biomass_y", ]
-line <- function(y, panel, fit, k) data.frame(step = seq_along(y), y = y * k, panel = panel, fit = fit)
+# Recruits are those at the start of steps 2 to 257: deviation 1 changes step 2 first.
+first <- c("Spawning biomass (million t)" = 0L, "Recruits (million)" = 1L)
+band$step <- band$step + first[band$panel]
+line <- function(y, panel, fit, k) data.frame(step = seq_along(y) + first[[panel]], y = y * k, panel = panel, fit = fit)
 lines <- rbind(
   line(fits[["pen-at-estimate"]]$spawning_biomass, "Spawning biomass (million t)", "Penalised", 1e-6),
   line(sb$corrected, "Spawning biomass (million t)", "Laplace", 1e-6),
@@ -239,7 +251,10 @@ lines$fit <- factor(lines$fit, names(fit_colours))
 ggplot(lines, aes(year(step), y)) +
   geom_ribbon(data = band, aes(year(step), ymin = lower * k, ymax = upper * k),
               inherit.aes = FALSE, fill = fit_colours[["MCMC"]], alpha = 0.2) +
-  geom_line(aes(colour = fit, linetype = fit), linewidth = 0.6) +
+  geom_line(data = subset(lines, fit != "Penalised"), aes(colour = fit, linetype = fit),
+            linewidth = 0.6) +
+  geom_line(data = subset(lines, fit == "Penalised"), aes(colour = fit, linetype = fit),
+            linewidth = 0.6) +
   facet_wrap(~panel, scales = "free_y", ncol = 1) +
   scale_colour_manual(values = fit_colours) +
   scale_linetype_manual(values = c(Penalised = "dashed", Laplace = "longdash", MCMC = "solid")) +
@@ -250,7 +265,8 @@ ggplot(lines, aes(year(step), y)) +
 
 A report at the estimates of a Laplace fit uses the most likely value of every deviation.
 Recruitment depends on the exponential of the deviation, so its mean is higher than its value
-there, and so is biomass. TMB corrects for it: `RTMB::sdreport(obj, bias.correct = TRUE)`.
+there, and so is biomass. TMB corrects for it: `RTMB::sdreport(obj, bias.correct = TRUE)`
+(Thorson and Kristensen 2016).
 
 ```{r}
 #| label: tbl-correction
@@ -265,8 +281,8 @@ knitr::kable(rbind(row("0.6", "laplace-fixed", "nuts-fixed-long"),
 ```
 
 `opal_report()` gives the uncorrected values. The table and figures above use the corrected
-ones for biomass and depletion. MSY and U_MSY depend on the fixed effects alone and need no
-correction. B/B_MSY and recruitment are shown uncorrected.
+ones for biomass, depletion and B/B_MSY (corrected biomass over B_MSY). MSY, U_MSY and B_MSY
+depend on the fixed effects alone and need no correction. Recruitment is shown uncorrected.
 
 # Can the fits be trusted?
 
@@ -281,7 +297,8 @@ knitr::kable(do.call(rbind, lapply(c("pen", "pen-at-estimate", "laplace-fixed", 
                          check.names = FALSE))))
 ```
 
-No parameter is at a bound in any of these fits, and every Hessian is positive definite. A
+No parameter is at a bound in any of these fits, and every Hessian is positive definite
+(smallest eigenvalue `r signif(min(sapply(fits[c("pen", "pen-at-estimate", "laplace-fixed", "laplace-estimated")], function(x) x$smallest_eigenvalue)), 2)`). A
 second Laplace fit that starts from sigma_R 0.9 instead of 0.4 ends at the same point: the
 largest difference in any parameter is `r sprintf("%.0e", cache$second_start$max_difference)`.
 
@@ -300,22 +317,37 @@ Without the prior, sigma_R is `r f3(cache$no_prior$sigma_r)` instead of
 check <- cache$consistency
 i <- match(c("log_B0", "log_sigma_r"), check$names)
 worst <- which.max(abs(check$laplace$bias_se))
+n_sets <- check$laplace$n
+n_par <- length(check$names)
+power <- function(bias) {
+  1 - pf(qf(0.95, n_par, n_sets - n_par), n_par, n_sets - n_par, ncp = n_sets * bias^2)
+}
 ```
 
-`RTMB::checkConsistency()` simulates data from the fitted model, deviations included. If the
-approximation is good, the gradient of the Laplace objective at the true values is zero on
-average. Over `r check$laplace$n` data sets the test of all `r length(check$names)` parameters
-together gives p = `r sprintf("%.3f", check$laplace$p_value)`. The same test of the joint
-objective, which makes no approximation and so checks the simulation itself, gives
-p = `r sprintf("%.3f", check$joint$p_value)`.
+`RTMB::checkConsistency()` simulates data from the fitted model, deviations included, and gives
+the gradient of the Laplace objective at the true values (Kristensen et al. 2016). If the
+approximation is good, that gradient is zero on average. **No bias was detected** in
+`r n_sets` data sets.
 
-The average gradients also estimate the bias that the approximation causes, in standard errors:
-`r sprintf("%.2f", check$laplace$bias_se[i[1]])` for log B0 (Monte Carlo error
+The average gradients give the bias that the approximation causes in each parameter, in its
+standard errors: `r sprintf("%.2f", check$laplace$bias_se[i[1]])` for log B0 (Monte Carlo error
 `r sprintf("%.2f", check$laplace$bias_mcse[i[1]])`) and
 `r sprintf("%.2f", check$laplace$bias_se[i[2]])` for log sigma_R
 (`r sprintf("%.2f", check$laplace$bias_mcse[i[2]])`). The largest of any parameter is
 `r sprintf("%.2f", check$laplace$bias_se[worst])` (`r check$names[worst]`, Monte Carlo error
-`r sprintf("%.2f", check$laplace$bias_mcse[worst])`).
+`r sprintf("%.2f", check$laplace$bias_mcse[worst])`), one of `r n_par`.
+
+A test of all `r n_par` parameters together gives p = `r sprintf("%.2f", check$laplace$p_value)`.
+The same test of the joint objective, which makes no approximation and so checks the simulation
+itself, gives p = `r sprintf("%.2f", check$joint$p_value)`. This is Hotelling's F test, made in
+the script after the gradient of the priors is taken out. It is not the test that
+`summary()` of `checkConsistency()` reports: that one takes the covariance of the gradient as
+known, but here it is estimated from few data sets, and the test then rejects far too often
+(p = `r sprintf("%.0e", check$laplace$chisq_p_value)`, and
+`r sprintf("%.0e", check$joint$chisq_p_value)` for the joint objective, where there is nothing
+to detect). The joint test is weak: it would find a bias of 0.5 standard errors in one direction
+`r round(100 * power(0.5))`% of the time, and one of 0.3 in `r round(100 * power(0.3))`%. The
+values per parameter are the stronger evidence.
 
 The composition samples have fractional sizes, and RTMB simulates whole fish, so a simulated
 sample holds the size rounded down.
@@ -324,7 +356,7 @@ sample holds the size rounded down.
 
 ```{r}
 #| label: tbl-mcmc
-#| tbl-cap: "Convergence. R-hat should be at most 1.01 and the effective sample sizes (ESS) at least 400; the values are the worst over the main quantities."
+#| tbl-cap: "Convergence. R-hat should be at most 1.01 and the effective sample sizes (ESS) at least 400 (Vehtari et al. 2021); the values are the worst over the main quantities."
 knitr::kable(do.call(rbind, lapply(c("nuts-fixed", "nuts-fixed-long", "nuts-estimated"), function(n) {
   x <- nuts[[n]]
   q <- x$quantities
@@ -354,7 +386,9 @@ steps and more draws (`nuts-fixed-long`), and that run is the reference.
 
 A few selectivity parameters mix poorly: the smallest bulk ESS is
 `r round(bad("nuts-fixed-long")$ess_bulk)` in the long run and
-`r round(bad("nuts-estimated")$ess_bulk)` with sigma_R estimated. Two shapes of the
+`r round(bad("nuts-estimated")$ess_bulk)` with sigma_R estimated, and R-hat reaches
+`r f3(max(nuts[["nuts-fixed-long"]]$parameters$rhat))` and
+`r f3(max(nuts[["nuts-estimated"]]$parameters$rhat))`. Two shapes of the
 selectivity curves fit about equally well, and the chains move between them rarely. The main
 quantities hardly depend on which shape is used. The posterior of these selectivity
 parameters should not be used as a reference.
@@ -362,8 +396,13 @@ parameters should not be used as a reference.
 The harvest rate cap of the model was not active in any draw of any run (largest harvest rate
 `r sprintf("%.2f", max(sapply(nuts, function(x) x$max_harvest_rate)))`). SparseNUTS does not
 report how often the objective could not be evaluated. The runs have no parameter bounds,
-because its dense metric does not allow them. The priors keep the parameters in range, but many
-draws have a selectivity parameter beyond the bounds that the optimised fits use.
+because its dense metric does not allow them. The priors keep the parameters in range, but
+`r round(100 * nuts[["nuts-fixed-long"]]$share_outside_bounds)`% of the draws of `nuts-fixed-long`
+(`r round(100 * nuts[["nuts-estimated"]]$share_outside_bounds)`% of `nuts-estimated`) have at least
+one of the 49 selectivity parameters beyond the bounds of the optimised fits, -7 and 7. That
+matters little: with the other draws only, no main quantity's mean moves by more than
+`r sprintf("%.2f", max(abs(unlist(lapply(nuts[reference], function(x) x$inside_bounds_shift_sd)))))`
+posterior standard deviations.
 
 # Which metric to use {#sec-metric}
 
@@ -397,8 +436,10 @@ metrics <- rbind(metric_row("nuts-fixed", "dense, from the Hessian"),
 knitr::kable(metrics)
 ```
 
-The dense and diagonal metrics need the Hessian of a fit first. The stan metric needs no
-fit, but it has to be learned, so its warm-up has to be long enough.
+The dense and diagonal metrics need the Hessian of a fit first. The stan metric does not, but it
+has to be learned, so its warm-up has to be long enough. All three runs started from the same
+points, drawn around a fitted optimum with the spread of its Hessian. **A stan run without a fit
+was not tested.**
 
 **Starting values with bounds.** `opal_mcmc()` uses the stan metric and the object's bounds by
 default. The sampler then reads starting values on its own unbounded (logit) scale, but
@@ -410,10 +451,14 @@ here, and stops. All runs in this article have no bounds and are not affected.
 
 **Conclusion.** opal's default, `metric = "stan"`, is a good choice for a model of this size,
 provided that it is run without bounds until the starting values are fixed. In sampling it
-gives the most effective draws of the slowest quantity for the work done, it is the only one
-of the three with a bulk ESS above 400 for every parameter, and it needs no Hessian. The
+gives the most effective draws of the slowest quantity for the work done, and it needs no
+Hessian. It is the only one of the three with a bulk ESS above 400 for every parameter,
+although the tail ESS of one selectivity parameter is
+`r round(min(nuts[["metric-stan"]]$parameters$ess_tail))`. The
 diagonal metric from the Hessian is close, and with its short warm-up it costs a little less
-overall. Each metric was run once, so the order of these two is uncertain. The dense metric
+overall. Each metric was run once, on
+one model, and with a warm-up of 500 (stan, dense) or 150 iterations (diagonal), so the order of
+these two is uncertain. The dense metric
 is the most efficient for B0, but slow for U_MSY and for some selectivity parameters, and it
 misses the limits of @tbl-mcmc.
 
@@ -444,39 +489,68 @@ expected).
 
 ```{r}
 #| label: tbl-partb
-#| tbl-cap: "What to compare. Monte Carlo error (MCSE) is that of the posterior mean here; a new run of the same length has about the same, so the difference of two runs has 1.4 times it."
+#| tbl-cap: "The optimised fits. Each objective is at the stored parameters."
 cell <- function(fit, what, value, tolerance, why) {
   data.frame(Fit = fit, Quantity = what, Reference = value, Tolerance = tolerance, Why = why)
 }
-obj_rows <- do.call(rbind, lapply(c("pen", "pen-at-estimate", "laplace-fixed", "laplace-estimated"),
-  function(n) cell(n, "objective at the reference parameters", sprintf("%.6f", fits[[n]]$objective),
+point_fits <- c("pen", "pen-at-estimate", "laplace-fixed", "laplace-estimated")
+obj_rows <- do.call(rbind, lapply(point_fits,
+  function(n) cell(n, "objective at the stored parameters", sprintf("%.6f", fits[[n]]$objective),
                    "1e-6 (absolute)", "same model, same numbers up to rounding")))
-par_rows <- do.call(rbind, lapply(c("pen", "pen-at-estimate", "laplace-fixed", "laplace-estimated"),
-  function(n) cell(n, "B0, after a refit", sprintf("%.0f", q_fit(n, "B0")$estimate),
+par_rows <- do.call(rbind, lapply(point_fits,
+  function(n) cell(n, if (startsWith(n, "pen")) "B0, after a refit with b held at the stored values" else
+                     "B0, after a refit", sprintf("%.0f", q_fit(n, "B0")$estimate),
                    "1e-4 (relative)", "well below 1% of its standard error")))
 sr <- cell("laplace-estimated", "sigma_R, after a refit",
            sprintf("%.5f", q_fit("laplace-estimated", "sigma_r")$estimate), "1e-4 (relative)",
            "as B0")
+knitr::kable(rbind(obj_rows, par_rows, sr), row.names = FALSE)
+```
+
+**Where the parameters are.** `fits$<fit>$point` in `io-yft-random-effects-cache.rds` holds, for
+each fit, `par` (every free parameter with the 256 deviations, in the order of the joint
+objective), `bias_adj` (the b of each deviation), `sigma_r` and `se` (standard errors of `par`).
+For a Laplace fit the deviations are their most likely values; its fixed effects are the elements
+of `par` that are not named `rdev_y`, and `fits$<fit>$hessian` is their Hessian.
+
+The optimised fits are deterministic, so they are compared tightly: a larger difference means a
+different model. b must be held in the penalised refits. `opal_bias_adjust()` stops when b changes
+by less than 0.001, and a b that is 0.001 off everywhere moves B0 by 2e-4, twice the tolerance.
+With b held, a refit from another start gave the same B0 to 2e-15.
+
+```{r}
+#| label: tbl-partb-mcmc
+#| tbl-cap: "The MCMC runs: value and, in brackets, tolerance. The tolerance is 4 Monte Carlo errors of the difference of two runs of this length."
+with_tolerance <- function(value, mcse) sprintf("%.5g (%.2g)", value, 4 * sqrt(2) * mcse)
 mc_rows <- do.call(rbind, lapply(reference, function(n) {
   q <- nuts[[n]]$quantities
   q <- q[q$variable %in% c("B0", "depletion", "msy", "u_msy", "b_over_bmsy", "sigma_r"), ]
-  cell(n, paste("posterior mean of", q$variable), sprintf("%.5g", q$mean),
-       sprintf("%.2g", 4 * sqrt(2) * q$mcse_mean), sprintf("4 MCSE of the difference; MCSE %.2g", q$mcse_mean))
+  data.frame(Run = n, Quantity = q$variable, Mean = with_tolerance(q$mean, q$mcse_mean),
+             SD = with_tolerance(q$sd, q$mcse_sd), "2.5%" = with_tolerance(q$q2.5, q$mcse_q2.5),
+             "97.5%" = with_tolerance(q$q97.5, q$mcse_q97.5), check.names = FALSE)
 }))
-knitr::kable(rbind(obj_rows, par_rows, sr, mc_rows), row.names = FALSE)
+knitr::kable(mc_rows, row.names = FALSE)
+n_compared <- 4 * nrow(mc_rows)
 ```
 
-The optimised fits are deterministic, so they are compared tightly: a larger difference means a
-different model. Two MCMC runs always differ, so their means are compared within Monte Carlo
-error. The limit of 4 errors gives a false alarm in about 1 of 1,400 runs for the
-`r nrow(mc_rows)` means together.
+Two MCMC runs always differ, so they are compared within Monte Carlo error: the means, and also
+the spread, since a wrong engine could get the means right. For a run of another length or with
+another metric, use both runs' own errors: 4 sqrt(e1² + e2²). The limit of 4 errors gives a false
+alarm in about 1 of `r signif(1 / (n_compared * 2 * pnorm(-4)), 2)` comparisons of a whole table
+(`r n_compared` values). B/B_MSY is at step 256, as in the tables above.
+
+`nuts$<run>$parameters` in the cache has the mean, SD and quantiles of every parameter, and
+`nuts$<run>$correlation` the correlations of the two reference runs (the lower triangle by
+column, in thousandths).
 
 # Repeat it
 
-The script lists its stages at the top, and each writes one file. Seeds are in the script:
+The script lists its stages at the top. Seeds are in the script:
 20261224 (`nuts-fixed`), 20261226 (`nuts-fixed-long`) and 20261225 (`nuts-estimated`). The same
 seeds give the same draws on the same machine and package versions, but not elsewhere, because
-rounding differences grow along a chain. The cache leaves out the draws of all 311 parameters.
+rounding differences grow along a chain. The metric runs use the seed of `nuts-fixed`; the
+simulated data sets use 1000 k + i for batch i of stage `consistency-k`. The cache leaves out the
+draws of all 311 parameters.
 
 The Laplace fits need TMB's option `tmbad.sparse_hessian_compress = 1`, which the script sets.
 Without it, building this model with 256 random deviations takes more than 14 GB of memory;
@@ -488,5 +562,33 @@ c(session$R, paste(names(session$packages), session$packages))
 ```
 
 `tests/testthat/test-io-yft-random-effects.R` checks a small part on each pull request: a
-Laplace evaluation with 20 random deviations, the log posterior at three stored draws and a
-short chain.
+Laplace evaluation with 20 random deviations, the log posterior at three stored draws, `opal_msy()` at one
+of them and a short chain.
+
+# References
+
+* Bürkner P, Gabry J, Kay M, Vehtari A. posterior: Tools for Working with Posterior
+  Distributions. R package. <https://mc-stan.org/posterior/>
+* Carpenter B et al. (2017). Stan: A Probabilistic Programming Language. Journal of Statistical
+  Software 76(1). <https://doi.org/10.18637/jss.v076.i01>
+* Hoffman MD, Gelman A (2014). The No-U-Turn Sampler: Adaptively Setting Path Lengths in
+  Hamiltonian Monte Carlo. Journal of Machine Learning Research 15, 1593-1623.
+* Johnson AR. StanEstimators: Estimate Parameters for Arbitrary R Functions using 'Stan'.
+  R package. <https://andrjohns.github.io/StanEstimators/>
+* Kristensen K. RTMB: 'R' Bindings for 'TMB'. R package.
+  <https://doi.org/10.32614/CRAN.package.RTMB>
+* Kristensen K, Nielsen A, Berg CW, Skaug H, Bell BM (2016). TMB: Automatic Differentiation and
+  Laplace Approximation. Journal of Statistical Software 70(5), 1-21.
+  <https://doi.org/10.18637/jss.v070.i05>
+* Methot RD, Taylor IG (2011). Adjusting for bias due to variability of estimated recruitments in
+  fishery assessment models. Canadian Journal of Fisheries and Aquatic Sciences 68, 1744-1760.
+  <https://doi.org/10.1139/f2011-092>
+* Monnahan CC, Kristensen K, Thorson JT, Carpenter B (2026). Leveraging Sparsity to Improve
+  No-U-Turn Sampling Efficiency for Hierarchical Bayesian Models. arXiv:2603.02437.
+  <https://doi.org/10.48550/arXiv.2603.02437>
+* Thorson JT, Kristensen K (2016). Implementing a generic method for bias correction in
+  statistical models using random effects, with spatial and population dynamics examples.
+  Fisheries Research 175, 66-74. <https://doi.org/10.1016/j.fishres.2015.11.016>
+* Vehtari A, Gelman A, Simpson D, Carpenter B, Bürkner P (2021). Rank-normalization, folding, and
+  localization: An improved R-hat for assessing convergence of MCMC. Bayesian Analysis 16(2),
+  667-718. <https://doi.org/10.1214/20-BA1221>

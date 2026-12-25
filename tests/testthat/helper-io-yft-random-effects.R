@@ -49,3 +49,17 @@ io_yft_re_nuts <- function(obj, reference) {
   sampler <- as.data.frame(run$sampler_params[[1L]])
   list(draws = unname(run$samples[run$warmup + 1:5, 1L, ]), sampler = utils::tail(sampler, 5L))
 }
+
+# opal_msy() at the parameters `p`, as if they were a fit. It builds the model again, and so
+# does attaching a fit (30 s together), so both get `obj`, the objective that the caller has.
+io_yft_re_msy <- function(x, obj, p, fleet_weights) {
+  obj$fn(p)
+  obj$env$last.par.best <- p
+  testthat::with_mocked_bindings(suppressMessages(suppressWarnings({
+    fit <- opal::opal_attach_fit(x, list(par = p, objective = as.numeric(obj$fn(p)),
+                                         convergence = 0L, message = ""), check = FALSE)
+    fit <- opal::opal_msy(fit, fleet_weights)
+  })), opal_rtmb = function(...) obj, .package = "opal")
+  table <- opal::opal_derived(fit, "msy")$draws
+  unlist(table[c("msy", "b_msy", "r_msy", "u_msy", "depletion_msy", "terminal_b_bmsy")])
+}

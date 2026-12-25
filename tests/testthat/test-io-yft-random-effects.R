@@ -51,8 +51,15 @@ test_that("the log posterior and a short NUTS chain are the stored ones (extende
   }))
   expect_equal(values, reference$draw_values, tolerance = 1e-8)
 
+  # MSY quantities at the first draw. optimise() finds U_MSY within about 1e-9, but the yield
+  # is flat there, so another platform may stop a little further away.
+  msy <- io_yft_re_msy(io_yft_re_model(), obj, reference$draws[1L, ], reference$fleet_weights)
+  expect_equal(msy, reference$msy, tolerance = 1e-6)
+
   # Same seed, start and metric. Rounding differences grow along a chain, so the draws are
-  # compared in posterior standard deviations and with a wide tolerance.
+  # compared in posterior standard deviations and with a wide tolerance. A new version of
+  # SparseNUTS, StanEstimators or Stan may change the draws without an error in opal: check
+  # that the expectations above still pass, then store them again (stage test-reference).
   nuts <- io_yft_re_nuts(obj, reference)
   expect_equal(nuts$sampler$n_leapfrog__, reference$nuts$sampler$n_leapfrog__)
   expect_equal(nuts$sampler$divergent__, reference$nuts$sampler$divergent__)

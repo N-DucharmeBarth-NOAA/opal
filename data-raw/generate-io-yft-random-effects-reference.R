@@ -6,8 +6,13 @@
 # Run one stage at a time, from the repository root (R without the repository's
 # .Rprofile, which activates renv), with opal installed from this checkout:
 #   Rscript --no-init-file data-raw/generate-io-yft-random-effects-reference.R <stage> <work directory>
-# A stage writes its result to the work directory, and the later stages read it
-# from there, so an interrupted run continues with the stage that is missing.
+# Set the environment variable OPAL_SHA to the commit of the installed opal for the
+# stage `cache`, which records it.
+# A stage writes its result to the work directory (`penalised` two files, `consistency-*`
+# also its batches), and the later stages read it from there, so an interrupted run
+# continues with the stage that is missing. Seeds: 20261224 (nuts-fixed, metric-stan,
+# metric-diag), 20261226 (nuts-fixed-long), 20261225 (nuts-estimated), 1000 * <seed> + batch
+# (consistency-<seed>, seeds 1 to 4).
 #
 # stage               needs                       result
 # penalised           -                           pen-b1, pen (sigma_R 0.6)
@@ -22,7 +27,7 @@
 # metric-stan, metric-diag  penalised             the same names (sigma_R 0.6)
 # consistency-<seed>  laplace-estimated           the same name: 30 simulated data sets
 # sdreport-<fit>      that Laplace fit            the same name: standard errors, bias correction
-# delta-<fit>         that fit                    the same name: standard errors of the quantities
+# delta-<fit>         that fit, quantities-pen    the same name: standard errors of the quantities
 # cache               all of the above            dev/vignettes/io-yft-random-effects-cache.rds
 # test-reference      laplace-estimated, nuts-estimated  tests/testthat/_reference/io-yft-random-effects.rds
 # quantities-<fit>    that fit                    the same name, for each of pen-b1, pen, pen-at-estimate,
@@ -421,7 +426,9 @@ if (startsWith(stage, "consistency-")) {
 # For a fit, `estimate` is the value at the optimum, and `draws` are evaluated at
 # 1000 points from the normal approximation (the inverse Hessian; for a Laplace
 # fit of all parameters together). For MCMC, `draws` are the draws.
-# MSY as in opal_msy() (same equilibrium, coarser first grid; checked below).
+# MSY as in opal_msy() (same equilibrium, coarser first grid; checked below). B/B_MSY is at
+# the start of the last step (256), as the other terminal values; opal_msy() uses the end of
+# that step (257).
 quantities_at <- function(obj, par, fleet_weights, msy = TRUE) {
   r <- obj$report(par)
   n <- length(r$static_depletion_y) - 1L          # the start of the last step
@@ -443,7 +450,7 @@ quantities_at <- function(obj, par, fleet_weights, msy = TRUE) {
                          c(grid[max(1L, best - 1L)], grid[min(41L, best + 1L)]))$minimum
     s <- eq(u)
     value <- c(value, msy = s$yield, b_msy = s$spawning, u_msy = u,
-               b_over_bmsy = r$spawning_biomass_y[n + 1L] / s$spawning)
+               b_over_bmsy = r$spawning_biomass_y[n] / s$spawning)
   }
   list(value = value, spawning_biomass = r$spawning_biomass_y, recruits = recruits)
 }
@@ -474,8 +481,10 @@ if (startsWith(stage, "quantities-")) {
   } else {
     if (penalised) {
       centre <- x$fit$opt$par
-      V <- solve(obj$he(centre))
+      H <- obj$he(centre)
+      V <- solve(H)
       result$bias <- x$data$bias_adj_y
+      result$smallest_eigenvalue <- min(eigen(H, only.values = TRUE)$values)
     } else {
       centre <- fit$last_par
       V <- laplace_covariance(fit, obj)
@@ -489,7 +498,8 @@ if (startsWith(stage, "quantities-")) {
   }
   if (penalised) {
     check <- opal_derived(opal_msy(x, fleet_weights), "msy")$draws
-    ours <- result$estimate$value[c("msy", "b_msy", "u_msy", "b_over_bmsy")]
+    ours <- result$estimate$value[c("msy", "b_msy", "u_msy")]
+    ours <- c(ours, utils::tail(result$estimate$spawning_biomass, 1L) / ours[["b_msy"]])
     theirs <- unlist(check[c("msy", "b_msy", "u_msy", "terminal_b_bmsy")])
     stopifnot(max(abs(ours / theirs - 1)) < 1e-6)
   }
@@ -525,8 +535,12 @@ if (startsWith(stage, "delta-")) {
 
 # The article's cache ------------------------------------------------------------------
 # Summaries of every fit, 1000 draws of the main quantities of each NUTS run (every
-# 4th or 6th draw, chains in turn), and the diagnostics. Left out: the draws of the
-# 311 parameters (14 MB a run), which only a rerun of this script gives.
+# 4th or 6th draw, chains in turn), and the diagnostics. `point` of a fit is all that is
+# needed to evaluate its objective again: every free parameter in the order of the joint
+# object (deviations included), the bias adjustment factors and sigma_R, with the standard
+# errors. For the two reference runs the posterior correlation of all parameters is stored
+# in thousandths (a lower triangle of integers), next to their means and SDs. Left out: the
+# draws of the 311 parameters (14 MB a run), which only a rerun of this script gives.
 main <- c("B0", "R0", "sigma_r", "spawning_biomass", "depletion", "dynamic_depletion",
           "mean_recruitment", "recent_recruitment", "msy", "b_msy", "u_msy", "b_over_bmsy")
 nuts_draws <- function(name) {
@@ -542,7 +556,9 @@ nuts_draws <- function(name) {
 }
 summarise <- function(draws) {
   s <- suppressWarnings(posterior::summarise_draws(posterior::as_draws_array(draws), "mean",
-    "sd", ~stats::quantile(.x, c(0.025, 0.5, 0.975)), "rhat", "ess_bulk", "ess_tail", "mcse_mean"))
+    "sd", ~stats::quantile(.x, c(0.025, 0.5, 0.975)), "rhat", "ess_bulk", "ess_tail", "mcse_mean",
+    "mcse_sd", mcse_q2.5 = ~posterior::mcse_quantile(.x, 0.025),
+    mcse_q97.5 = ~posterior::mcse_quantile(.x, 0.975)))
   s <- as.data.frame(s)
   names(s)[4:6] <- c("q2.5", "q50", "q97.5")
   s
@@ -558,6 +574,7 @@ sampler <- function(m) {
   }))
 }
 if (stage == "cache") {
+  if (!nzchar(Sys.getenv("OPAL_SHA"))) stop("Set OPAL_SHA to the commit of the installed opal.")
   runs <- c("nuts-fixed", "nuts-fixed-long", "nuts-estimated", "metric-stan", "metric-diag")
   nuts <- lapply(stats::setNames(runs, runs), function(name) {
     d <- nuts_draws(name)
@@ -569,9 +586,22 @@ if (stage == "cache") {
                  lower = p[1L, ], median = p[2L, ], upper = p[3L, ])
     }
     selected <- summarise(d$parameters)
+    all_draws <- matrix(d$parameters, ncol = dim(d$parameters)[3L])
+    # The optimiser's bounds of the selectivity parameters are -7 and 7: the main quantities
+    # from the draws that respect them all, against all draws.
+    inside <- rowSums(abs(all_draws[, startsWith(d$m$par_names, "par_sel")]) > 7) == 0
+    q_all <- matrix(d$quantities, ncol = dim(d$quantities)[3L],
+                    dimnames = list(NULL, dimnames(d$quantities)[[3L]]))
     list(settings = d$fit$settings, seconds = d$fit$seconds,
          quantities = summarise(d$quantities), sampler = sampler(d$m),
          parameters = selected,
+         share_outside_bounds = mean(!inside),
+         inside_bounds_shift_sd = (colMeans(q_all[inside, ]) - colMeans(q_all)) /
+           apply(q_all, 2L, stats::sd),
+         correlation = if (name %in% c("nuts-fixed-long", "nuts-estimated")) {
+           r <- stats::cor(all_draws)
+           as.integer(round(1000 * r[lower.tri(r)]))
+         },
          cap_share = mean(d$q$draws$value[, "penalty"] > 0),
          max_harvest_rate = max(d$q$draws$value[, "max_harvest_rate"]),
          draws = if (!startsWith(name, "metric")) {
@@ -584,21 +614,26 @@ if (stage == "cache") {
   optimised <- c("pen-b1", "pen", "pen-at-estimate", "laplace-fixed", "laplace-estimated")
   fits <- lapply(stats::setNames(optimised, optimised), function(name) {
     d <- readRDS(out(paste0("delta-", name)))
-    q <- readRDS(out(paste0("quantities-", name)))$estimate
+    result <- readRDS(out(paste0("quantities-", name)))
+    q <- result$estimate
     fit <- readRDS(out(name))
+    point <- list(par = result$par, se = result$se, sigma_r = q$value[["sigma_r"]],
+                  bias_adj = if (startsWith(name, "pen")) result$bias else rep(1, 256L))
     c(list(quantities = data.frame(variable = main, estimate = d$estimate[main], se = d$se[main],
                                    row.names = NULL),
-           spawning_biomass = q$spawning_biomass, recruits = q$recruits),
+           spawning_biomass = q$spawning_biomass, recruits = q$recruits, point = point),
       if (startsWith(name, "pen")) {
         list(objective = fit$value$fit$opt$objective, seconds = fit$seconds,
              max_gradient = max(abs(as.numeric(quiet(opal_rtmb(fit$value, fresh = TRUE))$gr(
                fit$value$fit$opt$par)))),
+             smallest_eigenvalue = result$smallest_eigenvalue,
              mean_b = mean(fit$value$data$bias_adj_y))
       } else {
         r <- readRDS(out(paste0("sdreport-", name)))$report
         r <- data.frame(quantity = rownames(r), step = sequence(rle(rownames(r))$lengths),
                         estimate = r[, 1L], se = r[, 2L], corrected = r[, 3L], row.names = NULL)
-        list(objective = fit$objective, seconds = fit$seconds, max_gradient = max(abs(fit$gradient)),
+        list(objective = fit$objective, seconds = fit$seconds, build_seconds = fit$build_seconds,
+             max_gradient = max(abs(fit$gradient)), hessian = fit$hessian,
              inner_gradient = fit$inner_gradient, random_hessian = fit$random_hessian,
              smallest_eigenvalue = min(eigen(fit$hessian, only.values = TRUE)$values),
              at_bound = any(fit$at_bound), sdreport = r)
@@ -627,6 +662,10 @@ if (stage == "cache") {
   parameters <- cbind(parameters, own[match(parameters$variable, own$variable),
                                       c("mean", "sd", "rhat", "ess_bulk")])
   checks <- lapply(1:4, function(i) readRDS(out(paste0("consistency-", i))))
+  # Hotelling's F test: the covariance of the gradient comes from the data sets themselves,
+  # and with 120 of them and 55 parameters TMB's chi-squared test, which takes it as known,
+  # rejects far too often. The gradient is that of the negative log likelihood, so the bias
+  # has the opposite sign (as in TMB's summary of checkConsistency()).
   consistency <- local({
     V <- solve(estimated$hessian)
     test <- function(what) {
@@ -635,10 +674,11 @@ if (stage == "cache") {
       m <- colMeans(G)
       n <- nrow(G)
       p <- ncol(G)
-      F <- (n - p) / (p * (n - 1)) * n * sum(m * solve(stats::cov(G), m))
-      list(n = n, p_value = stats::pf(F, p, n - p, lower.tail = FALSE),
+      T2 <- n * sum(m * solve(stats::cov(G), m))
+      F <- (n - p) / (p * (n - 1)) * T2
+      list(n = n, chisq_p_value = stats::pchisq(T2, p, lower.tail = FALSE), p_value = stats::pf(F, p, n - p, lower.tail = FALSE),
            t = m / (apply(G, 2L, stats::sd) / sqrt(n)),
-           bias_se = as.numeric(V %*% m) / sqrt(diag(V)),
+           bias_se = -as.numeric(V %*% m) / sqrt(diag(V)),
            bias_mcse = sqrt(diag(V %*% stats::cov(G) %*% V) / n) / sqrt(diag(V)))
     }
     list(names = make.unique(names(estimated$par)), laplace = test("marginal"), joint = test("joint"))
@@ -681,5 +721,7 @@ if (stage == "test-reference") {
   say("Laplace %.0f s, NUTS %.0f s", laplace$seconds, chain$seconds)
   reference$laplace <- laplace$value
   reference$nuts <- chain$value
+  reference$fleet_weights <- readRDS(out("quantities-pen"))$fleet_weights
+  reference$msy <- io_yft_re_msy(make_object("estimated"), joint, draws[1L, ], reference$fleet_weights)
   saveRDS(reference, "tests/testthat/_reference/io-yft-random-effects.rds", version = 3)
 }
