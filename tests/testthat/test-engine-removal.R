@@ -3,6 +3,8 @@
 
 eps <- 0.001
 limit <- 1 - eps * log(2)
+# The penalty is (rate - posfun_limit)^2 / eps for a rate well above 1.
+posfun_limit <- 1 - eps
 options_for <- function(reads = "largest_rate") {
   list(penalty_reads = reads, cap_eps = eps, catch_penalty_eps = eps)
 }
@@ -173,4 +175,61 @@ test_that("only the methods that exist run", {
   expect_error(.opal_removal_method("continuous"), "no catch method \"continuous\"")
   expect_error(.opal_harvest_rate_removal(cbind(1), 1, FALSE, list(1), 1, 0.2, options_for()),
                "not over an interval")
+})
+
+test_that("the 1e-24 bounds what the penalty can say about a curve off the fish (R29)", {
+  # 100 fish and a flat curve of height s: V = 100 s. Above a V of 1e-24 the rate that takes the
+  # whole catch is catch / 100 whatever s; at 1e-24 it is half of that, and at 0 it is 0.
+  total <- function(s, catch) harvest(c(40, 30, 30), catch, list(rep(s, 3)))$penalty
+  lost <- function(V) (log((V + 1e-6) / (V + 1e-24)) - 1e-6)^2 / eps
+  expect_equal(total(1e-26, 300), (1.5 - posfun_limit)^2 / eps + lost(1e-24), tolerance = 1e-9)
+  expect_equal(total(1e-14, 300), (3 - posfun_limit)^2 / eps + lost(1e-12), tolerance = 1e-9)
+  # A catch of 20 times the fish: past the 1e-24 the total falls again.
+  expect_equal(total(1e-25, 2000), (20 / 1.1 - posfun_limit)^2 / eps + lost(1e-23),
+               tolerance = 1e-9)
+  expect_equal(total(1e-27, 2000), (20 / 11 - posfun_limit)^2 / eps + lost(1e-25),
+               tolerance = 1e-9)
+  # It rises all the way down to a V of 1e-20 there.
+  s <- 10^-(0:22)
+  expect_true(all(diff(vapply(s, total, 1, catch = 2000)) >= 0))
+  # Without any fish only the lost-catch term is left, (18 log(10) - 1e-6)^2 / eps. That is less
+  # than on the fish from a catch of 1 + 18 log(10) = 42.4 times the fish.
+  expect_equal(total(0, 4300), (18 * log(10) - 1e-6)^2 / eps, tolerance = 1e-9)
+  expect_lt(total(1, 4200), total(0, 4200))
+  expect_gt(total(1, 4300), total(0, 4300))
+})
+
+test_that("the value of a removal function has the types of its description", {
+  value <- list(numbers = matrix(1, 3, 1), catch_at_age = list(matrix(1, 3, 1), matrix(1, 3, 1)),
+                harvest_rate = c(0.1, 0.2), cap = 1, penalty = 0, lost_penalty = c(0, 0))
+  check <- function(...) .opal_check_removal(utils::modifyList(value, list(...)), 2L, c(3L, 1L))
+  expect_silent(check())
+  stops <- function(text, ...) expect_error(check(...), text, fixed = TRUE)
+  expect_error(.opal_check_removal(
+    c(numbers = 1, catch_at_age = 2, harvest_rate = 3, cap = 4, penalty = 5), 1L, c(1L, 1L)),
+    "missing: numbers, catch_at_age, harvest_rate, cap and penalty.", fixed = TRUE)
+  stops("`numbers` with the ages", numbers = structure(as.list(1:3), dim = c(3L, 1L)))
+  stops("`catch_at_age` as a list with one element per fleet (2 here), not a vector.",
+        catch_at_age = c(1, 2))
+  stops("`harvest_rate` as a vector with one element per fleet (2 here), not a list.",
+        harvest_rate = list(0.1, 0.2))
+  stops("`lost_penalty` as a vector with one element per fleet (2 here), not a list.",
+        lost_penalty = list(0, 0))
+  stops("(2 here), not a function.", harvest_rate = function() 1)
+  stops("(2 here), not a function.", catch_at_age = function() 1)
+  for (wrong in list(list(1), function() 1, c(1, 1))) {
+    stops("`cap` and `penalty` as one value each", cap = wrong)
+    stops("`cap` and `penalty` as one value each", penalty = wrong)
+  }
+})
+
+test_that("catch not taken is listed above the tolerance, not at it", {
+  inputs <- list(events = data.frame(event = 1L, step = 1L),
+                 removals = data.frame(event = 1L, fleet = "a", catch = 4))
+  # 1 of a catch of 4 is a quarter.
+  listed <- function(tolerance) {
+    nrow(.opal_catch_not_taken(list(catch_not_taken = 1), inputs, tolerance))
+  }
+  expect_identical(listed(0.25), 0L)
+  expect_identical(listed(0.2), 1L)
 })

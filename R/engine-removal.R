@@ -12,8 +12,9 @@
 # * Penalty: `posfun` of AD Model Builder, in the smooth form of kaskr/adcomp issue 7.
 
 # The function of a catch method. All have the same arguments and value:
-# * `N`, numbers [age, partition]; `catch` and `in_weight`, one element per fleet;
-#   `selectivity`, a list with a curve per fleet; `weight`, the weight at age.
+# * `N`, numbers [age, partition]; `catch` and `in_weight`, one element per fleet. A catch on
+#   the tape is above 0: whether it is 0 cannot be asked there.
+# * `selectivity`, a list with a curve per fleet; `weight`, the weight at age.
 #   A curve is a vector at age, for every partition, or a matrix [age, partition].
 # * `mortality_in_interval`: M times the length of the interval that the removal owns, which
 #   it then applies itself (R12), or NULL when it takes the catch at one instant.
@@ -41,17 +42,22 @@
          "; missing: ", .opal_enumerate(missing), ".", call. = FALSE)
   }
   at_age <- function(x) !is.list(x) && identical(dim(x), shape)
-  one <- function(x) !is.list(x) && length(x) == 1L
-  wrong <- if (length(taken$catch_at_age) != n_fleet || !is.list(taken$catch_at_age)) {
-    sprintf("`catch_at_age` with one element per fleet, in a list (%d here), not %d", n_fleet,
-            length(taken$catch_at_age))
-  } else if (length(taken$harvest_rate) != n_fleet || is.list(taken$harvest_rate)) {
-    sprintf("`harvest_rate` with one element per fleet (%d here), not %d", n_fleet,
-            length(taken$harvest_rate))
-  } else if (!is.null(taken$lost_penalty) &&
-               (length(taken$lost_penalty) != n_fleet || is.list(taken$lost_penalty))) {
-    sprintf("`lost_penalty` with one element per fleet (%d here), not %d", n_fleet,
-            length(taken$lost_penalty))
+  vector_of <- function(x, n) !is.list(x) && !is.function(x) && length(x) == n
+  one <- function(x) vector_of(x, 1L)
+  # What is there instead of one element per fleet: another number of them, or another type.
+  found <- function(x) {
+    if (is.function(x)) "a function" else if (length(x) != n_fleet) length(x) else
+      if (is.list(x)) "a list" else "a vector"
+  }
+  wrong <- if (!is.list(taken$catch_at_age) || length(taken$catch_at_age) != n_fleet) {
+    sprintf("`catch_at_age` as a list with one element per fleet (%d here), not %s", n_fleet,
+            found(taken$catch_at_age))
+  } else if (!vector_of(taken$harvest_rate, n_fleet)) {
+    sprintf("`harvest_rate` as a vector with one element per fleet (%d here), not %s", n_fleet,
+            found(taken$harvest_rate))
+  } else if (!is.null(taken$lost_penalty) && !vector_of(taken$lost_penalty, n_fleet)) {
+    sprintf("`lost_penalty` as a vector with one element per fleet (%d here), not %s", n_fleet,
+            found(taken$lost_penalty))
   } else if (!at_age(taken$numbers)) {
     "`numbers` with the ages and partitions of `N`"
   } else if (!all(vapply(taken$catch_at_age, at_age, NA))) {
@@ -121,6 +127,11 @@
 # written so that no digits are lost. Adding it to `hmax` is exact for one fleet. For several
 # it can be too much where a fleet finds almost no fish; the exact rate needs a second set of
 # rates at age, over a fifth of the tape on some models.
+# The rate of one fleet does not depend on the height of its curve while V is well above 1e-24.
+# Near and below that it falls to 0. With a catch of more than about 14 times the fish, the
+# total penalty then falls as the curve leaves the fish, and at a selectivity of exactly 0 it is
+# below that on the fish from about 42 times the fish (1 + 18 log(10)). A smaller number here
+# keeps the rate to a lower V, but fewer starts off the fish then find them (R29).
 .opal_whole_catch_rate <- function(hmax, V, catch, selectivity) {
   missing <- Map(function(V, catch, sel) {
     catch * max(sel) * 1e-6 / ((V + 1e-24) * (V + 1e-6))
@@ -140,7 +151,7 @@
   "c" <- ADoverload("c")
   if (options$penalty_reads == "sum_of_rates") return(numeric(length(catch)))
   do.call(c, Map(function(V, catch) {
-    # A catch on the tape is above 0.
+    # A catch on the tape is above 0 (see .opal_removal_method()).
     if (!inherits(catch, "advector") && catch <= 0) return(0)
     excess <- log((V + 1e-6) / (V + 1e-24)) - 1e-6
     # max(0, excess), without a branch.

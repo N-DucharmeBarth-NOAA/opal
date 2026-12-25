@@ -425,11 +425,11 @@ test_that("a removal function that returns something else is an error (R12)", {
   expect_error(walk_run(model, removal = returns(function(x) {
     x$catch_at_age <- x$catch_at_age[1]
     x
-  })), "`catch_at_age` with one element per fleet, in a list (2 here), not 1", fixed = TRUE)
+  })), "`catch_at_age` as a list with one element per fleet (2 here), not 1", fixed = TRUE)
   expect_error(walk_run(model, removal = returns(function(x) {
     x$harvest_rate <- sum(x$harvest_rate)
     x
-  })), "`harvest_rate` with one element per fleet (2 here), not 1", fixed = TRUE)
+  })), "`harvest_rate` as a vector with one element per fleet (2 here), not 1", fixed = TRUE)
   # The lost-catch part of the penalty may be left out; when it is there, it is by fleet.
   expect_identical(walk_run(model, removal = returns(function(x) {
     x$lost_penalty <- NULL
@@ -439,7 +439,7 @@ test_that("a removal function that returns something else is an error (R12)", {
     expect_error(walk_run(model, keep_history, removal = returns(function(x) {
       x$lost_penalty <- sum(x$lost_penalty)
       x
-    })), "`lost_penalty` with one element per fleet (2 here), not 1", fixed = TRUE)
+    })), "`lost_penalty` as a vector with one element per fleet (2 here), not 1", fixed = TRUE)
   }
 })
 

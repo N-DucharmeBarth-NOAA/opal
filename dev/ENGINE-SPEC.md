@@ -783,8 +783,9 @@ rate that takes the whole catch,
 
 with `max(sel[r])` over ages and partitions. The last factor is
 `1 / (V[r] + 1e-24) - 1 / (V[r] + 1e-6)`, written so that no digits are lost. For one
-fleet this demand depends on the shape of the curve and not on its height, so only
-the lost-catch term acts on the height, and it pushes back.
+fleet this demand depends on the shape of the curve and not on its height while `V` is
+well above 1e-24, so only the lost-catch term acts on the height there, and it pushes
+back.
 
 * **It is a bound.** The exact rate is `max(sum_r catch[r] * sel[r] / (V[r] + 1e-24))`.
   The bound adds each fleet's missing part at that fleet's own largest age. It
@@ -792,6 +793,28 @@ the lost-catch term acts on the height, and it pushes back.
   noticeably above it only where a fleet that finds almost no fish (`V` near 1e-6
   or less) fishes other ages than those with the largest rate. For a fleet with an
   ordinary `V` the missing part is about 1e-6 / `V` of its rate.
+* **What remains.** Near a `V` of 1e-24 and below, the demand falls to 0 while the
+  lost-catch term reaches its largest value, `(18 log(10) - 1e-6)^2 / eps` = 1,717,815.
+  With a catch of more than about 14 times the fish on which the selectivity is 1, the
+  total then falls as the curve leaves the fish: with 100 fish and a catch of 2,000,
+  361,038 on the fish, 1,820,045 at a selectivity of 1e-25 and 1,710,595 at 1e-27. With
+  more than about 42 times (`1 + 18 log(10)`), the total at a selectivity of exactly 0 is
+  lower than on the fish: 1,717,815 against 1,764,084 at a catch of 4,300. No number in
+  place of 1e-24 changes the second.
+* **Why not a smaller number than 1e-24 in the demand.** With 1e-40 the total of the first
+  example rises down to a selectivity of 1e-35. But a narrow curve that finds almost no
+  fish has a very large demand of its own, which 1e-24 leaves out, and it can stand
+  between the start and the fish. In a small model with a double Richards curve,
+  `nlminb()` from 600 starts that find almost no fish (`V` below 1e-6, half of them 0)
+  ended on the fish, by the catch over the fish within reach at the best fit:
+
+  | Catch over fish | 0.01 | 2 | 5 | 15 | 30 |
+  |---|---|---|---|---|---|
+  | 1e-24 | 591 | 442 | 344 | 253 | 214 |
+  | 1e-40 | 591 | 378 | 332 | 269 | 237 |
+
+  So 1e-40 costs starts where the catch is a few times the fish, and gains some only
+  where it is many times the fish.
 * **Why not the exact rate.** It needs the rates of every fleet at every age a second
   time: +20.7% of the tape on `io_yft`, +27.7% on `wcpo_bet`, +6.5% on
   `opal_baseline` and +15.5% on Opakapaka. The bound adds +1.8%, +1.7%, +0.4% and
@@ -1585,7 +1608,8 @@ Proposed, by the issue that settles each:
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
 | The builder does not read the `group` of `likelihood` rows, of composition thetas or of recruitment bias adjustments: it takes the first row of a target or index, without a message. Setup refuses such models until then | stage 11a |
 | Every weight sample is mapped with the length-weight relationship of the first biology. With several `length_weight` versions the maps, and so the schemes, depend on the version at the step of the sample. Setup refuses such models until then | stage 8 |
-| The cap has one factor per removal event. With several areas, a catch that cannot be taken in one area would then cut the catch of every area. One factor per area, or per group of fleets that share fish? | stage 11b |
+| The cap has one factor per removal event. With several areas, a catch that cannot be taken in one area would then cut the catch of every area. One factor per area, or per group of fleets that share fish? The missing parts of the rate that the penalty reads (R29) are added over all fleets, so they need the same groups | stage 11b |
+| A catch on the tape has to be above 0: the lost-catch term of R29 tests for 0 only outside it. An estimated initial catch, or a catch with observation error, needs a lower bound above 0 or a term that is 0 there | stage 9 |
 | `.opal_form_entry()` has a `transform` but no `scale`, so a rate or an age that only a user's form has is not converted by `dt`: a form with its own yearly rate gives the same curve per step at `dt = 1/4` as at 1. A field `scale` (rate, age), or a conversion by the form's function? Until then the function has to know the step | #305, with #384 |
 | A form of natural mortality that reads mean length at age (`options$length`) fails in a model without length bins, although the model has growth rows: growth is calculated only with length bins, and `par$m_ref / options$length` then has length 0. A field of the form that says it needs growth, or mean length wherever the model has growth? | #384, with #305 |
 | With `growth_variability = "cv"` the SD at age is negative for a class whose mean length is far enough below L1 when CV2 is much above CV1: the CV is a line through both, not held at CV1 below A1. The age-length key divides by its own sum, so the class gets the key of the SD without its sign, and at an SD of exactly 0 the gradient is not finite; `get_*()` would show the negative value. Setup does not say so. As in 0.2.0. A message of setup, or the CV held below A1 as in SS3 (which changes results)? | #384 |
@@ -1594,7 +1618,7 @@ Proposed, by the issue that settles each:
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |
-| Are the tails of length at age accumulated under the default preset? | #304 (section 11) |
+| Are the tails of length at age accumulated under the default preset? Until then an age class with almost no fish on the length bins (a share near or below 1e-12) gets a weight, a selectivity and an M by length near 0, because `get_pla()` divides by the share plus 1e-12, as in 0.2.0. For M setup stops at a share below 1e-9 (`setup_mortality_length_bins`); weight and selectivity by length have the same limit, without a message | #304 (section 11) |
 | With spawning within the step (stage 7), does a class count that recruited earlier in the same step? The project lead finds that odd too, so the default is to leave it out, as in R23; to be confirmed then | stage 7 |
 | Default spawning fraction (stage 7); estimated selectivity by step (5); split catch parts at their own fractions (6); analytic q (8) | the stages named |
 | Does continuous F stay the planned default, and how many Newton steps does it need? | stage 10 (section 11) |
