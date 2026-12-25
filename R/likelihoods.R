@@ -94,7 +94,10 @@ get_cpue_like <- function(cpue_data, parameters, number_ysa, sel_fya, weight_fya
   cpue_log_obs <- log(cpue_data$value)
   cpue_log_obs <- OBS(cpue_log_obs)
   if (cpue_switch > 0) {
-    lp[] <- -dnorm(x = cpue_log_obs, mean = cpue_log_pred, sd = cpue_sigma, log = TRUE)
+    cpue_log_mean <- cpue_log_pred
+    shift <- .opal_osa_scale$index_shift # 0 except in .opal_osa_index()
+    if (shift != 0) cpue_log_mean <- cpue_log_mean + shift
+    lp[] <- -dnorm(x = cpue_log_obs, mean = cpue_log_mean, sd = cpue_sigma, log = TRUE)
   }
   cpue_pred <- exp(cpue_log_pred)
   REPORT(cpue_pred)
@@ -178,6 +181,7 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
   
   # OBS-mark only the vector used by the active likelihood
   lf_input_ints <- lf_obs_ints
+  lf_input_flat <- lf_obs_flat
   if (lf_switch == 1) lf_obs_flat <- OBS(lf_obs_flat) # unrounded counts
   if (lf_switch == 2) lf_obs_prop <- OBS(lf_obs_prop) # proportions
   if (lf_switch == 3) lf_obs_ints <- OBS(lf_obs_ints) # integer counts
@@ -228,12 +232,14 @@ get_length_like <- function(lf_obs_flat, lf_obs_ints, lf_obs_prop,
       if (include) {
         if (lf_switch == 1) { # Multinomial
           obs_i <- lf_obs_flat[(obs_offset + 1):(obs_offset + nbins)]
-          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE)
+          # `size` serves OSA residuals only, whose counts are rounded (opal_osa()).
+          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE,
+            size = sum(floor(lf_input_flat[(obs_offset + 1):(obs_offset + nbins)] + 0.5)))
         }
         if (lf_switch == 2) { # Dirichlet
           obs_i <- lf_obs_prop[(obs_offset + 1):(obs_offset + nbins)]
           alpha_i <- pred * n_i * exp(log_lf_tau[f])
-          lp[idx] <- -RTMBdist::ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
+          lp[idx] <- -.opal_ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
         }
         if (lf_switch == 3) { # Dirichlet-multinomial
           obs_i <- lf_obs_ints[(obs_offset + 1):(obs_offset + nbins)]
@@ -316,6 +322,7 @@ get_weight_like <- function(wf_obs_flat, wf_obs_ints, wf_obs_prop,
   "[<-" <- ADoverload("[<-")
   "c" <- ADoverload("c")
   wf_input_ints <- wf_obs_ints
+  wf_input_flat <- wf_obs_flat
   n_f <- length(wf_n_f)
   wf_pred <- vector("list", n_f)
   wf_pred_row <- vector("list", n_wf)
@@ -377,12 +384,14 @@ get_weight_like <- function(wf_obs_flat, wf_obs_ints, wf_obs_prop,
       if (include) {
         if (wf_switch == 1) { # Multinomial
           obs_i <- wf_obs_flat[(obs_offset + 1):(obs_offset + nbins)]
-          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE)
+          # `size` serves OSA residuals only, whose counts are rounded (opal_osa()).
+          lp[idx] <- -.opal_dmultinom(x = obs_i, prob = pred, log = TRUE,
+            size = sum(floor(wf_input_flat[(obs_offset + 1):(obs_offset + nbins)] + 0.5)))
         }
         if (wf_switch == 2) { # Dirichlet
           obs_i <- wf_obs_prop[(obs_offset + 1):(obs_offset + nbins)]
           alpha_i <- pred * n_i * exp(log_wf_tau[f])
-          lp[idx] <- -RTMBdist::ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
+          lp[idx] <- -.opal_ddirichlet(x = obs_i, alpha = alpha_i, log = TRUE)
         }
         if (wf_switch == 3) { # Dirichlet-multinomial
           obs_i <- wf_obs_ints[(obs_offset + 1):(obs_offset + nbins)]

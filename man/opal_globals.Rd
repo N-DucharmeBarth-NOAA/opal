@@ -7,7 +7,7 @@
 opal_globals()
 }
 \value{
-a \code{list} of functions to be passed to \code{sample_sparse_tmb} when doing MCMC.
+a \code{list} of functions, and the objects they read, to be passed to \code{sample_sparse_tmb} when doing MCMC.
 }
 \description{
 The opal globals

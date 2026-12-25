@@ -37,9 +37,11 @@ A stored, unbuilt object whose data have no length grid gets it when it is
 built, or is an error of class \code{opal_data_length_grid}, as in \code{\link[=opal_obj]{opal_obj()}}.
 
 \code{opal_build()} also rejects observed catch that is NA, NaN or infinite (a
-stored object from an earlier version can hold \code{-Inf}, which the model
-treats as no catch for the whole fleet) with an error of class
-\code{opal_data_catch_invalid}; correct the cells with \code{opal_update(x, data = )}.
+stored object from an earlier version can hold \code{-Inf}) with an error of class
+\code{opal_data_catch_invalid}. \code{-Inf} makes the fleet's total catch \code{-Inf}, so its
+compositions would be predicted as if the fleet had no catch, although its
+other cells still remove their catch. Correct the cells with
+\code{opal_update(x, data = )}.
 So do the functions that build: \code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_mcmc]{opal_mcmc()}}, \code{\link[=opal_jitter]{opal_jitter()}},
 \code{\link[=opal_multistart]{opal_multistart()}}, \code{\link[=opal_grid]{opal_grid()}}, \code{\link[=opal_profile]{opal_profile()}}, \code{\link[=opal_project]{opal_project()}} and
 \code{opal_read(rebuild = TRUE)}. Reading, \code{\link[=opal_diagnose]{opal_diagnose()}}, \code{\link[=opal_check]{opal_check()}},
@@ -67,6 +69,13 @@ numbers are above their equilibrium, by a factor
 
 Limits:
 \itemize{
+\item Multinomial composition samples are drawn with their size cut to a whole
+number: a sample of 34.9 gives 34 fish, and one below 1 is empty. The
+likelihood uses the size as it is, so simulated samples carry less
+information than the data: in total 0.4\% fewer fish for the lengths of
+\code{\link[=opaka_quickstart_inputs]{opaka_quickstart_inputs()}}, 5.1\% for those of \code{io_yft_data}, and 44\% for
+the lengths and the weights of \code{opal_baseline_data}, most of whose samples
+are below 1. The Dirichlet and the Dirichlet-multinomial are not affected.
 \item Lambdas are not applied. With \code{lambdas$rec} other than 1 the objective
 implies an SD of \code{sigma_r / sqrt(lambda)} for \code{rdev_y}, but the draws use
 \code{sigma_r}: at a lambda of 0.25, half the implied SD. The same goes for

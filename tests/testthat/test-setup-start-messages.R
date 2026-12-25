@@ -579,7 +579,7 @@ test_that("the rounding message names only the fleets with a quarter above 5% or
   # Theta is estimated here: nothing about it.
   expect_match(said, paste0(
     "Ways out:\n* use the number of fish measured as the sample size\n",
-    "* combine length bins of the composition data\n* or use the multinomial:\n",
+    "* combine length bins of the composition data (can help)\n* or use the multinomial:\n",
     "    cfg <- weights(cfg, \"length_composition\", distribution = \"multinomial\")"), fixed = TRUE)
   expect_no_match(said, "theta", fixed = TRUE)
   # The message is setup's: it is kept with the object.
@@ -642,11 +642,36 @@ test_that("a direct prep_lf_data() call gives the rounding message by fishery nu
     "fishery 2 (5; 100%, 6%), fishery 3 (0.3; 1 of 1 samples left out)."),
     fixed = TRUE)
   expect_match(said, "with lf_var_adjust 1 for these fisheries", fixed = TRUE)
-  expect_match(said, "* or use the multinomial: lf_switch = \"multinomial\"", fixed = TRUE)
+  expect_match(said, paste0(
+    "* combine length bins of the composition data (can help)\n",
+    "* or use the multinomial: lf_switch = \"multinomial\", with log_lf_tau fixed in the map (NA)\n"),
+    fixed = TRUE)
   # Exactly 5% is silent; the sample size is the one after lf_var_adjust.
   expect_length(dm_direct(list(c(4.75, 0.25))), 0L)
-  expect_match(dm_direct(list(c(47, 3)), lf_var_adjust = 10),
-               "fishery 1 (5; 100%, 6%)", fixed = TRUE)
+  said <- dm_direct(list(c(47, 3)), lf_var_adjust = 10)
+  expect_match(said, "fishery 1 (5; 100%, 6%)", fixed = TRUE)
+  expect_match(said, paste0(
+    "(can help, but no cure where var_adjust or a cap has scaled the sizes down)\n",
+    "* or use the multinomial, which lf_var_adjust is meant for: lf_switch = \"multinomial\", ",
+    "with log_lf_tau fixed in the map (NA)\n"), fixed = TRUE)
+})
+
+test_that("the multinomial has no information on tau, so a direct call's message says to fix it", {
+  small <- small_opal_object(FALSE)
+  data <- small$data
+  bins <- matrix(5, 2L, data$n_len, dimnames = list(NULL, data$len_lower))
+  data <- prep_lf_data(data, cbind(data.frame(fishery = 1L, year = 1:2, month = 1L, ts = 1:2), bins),
+                       lf_switch = "multinomial")
+  data$priors <- NULL
+  map <- small$map
+  map$log_lf_tau <- NULL
+  object <- opal_rtmb(opal_build(opal_obj(data, small$parameters, map)))
+  expect_true("log_lf_tau" %in% names(object$par))
+  expect_true(all(object$gr()[names(object$par) == "log_lf_tau"] == 0))
+  # Fixed as the message says.
+  map$log_lf_tau <- factor(rep(NA, length(small$parameters$log_lf_tau)))
+  object <- opal_rtmb(opal_build(opal_obj(data, small$parameters, map)))
+  expect_false("log_lf_tau" %in% names(object$par))
 })
 
 test_that("the cap is named and removed where one is set", {
@@ -691,8 +716,18 @@ test_that("a direct prep_wf_data() call gives the weight component's rounding me
   expect_match(said, "with wf_var_adjust 1 for these fisheries", fixed = TRUE)
   expect_match(said, paste0("with wf_var_adjust 1 for these fisheries, and estimate log_wf_tau only for fitted fisheries with samples ",
                             "(NA in the map for the others)\n",
-                            "* combine weight bins of the composition data\n* or use the multinomial: ",
-                            "wf_switch = \"multinomial\""), fixed = TRUE)
+                            "* combine weight bins of the composition data, with wf_upper_edge the upper edge of the last bin (can help)\n* or use the multinomial: ",
+                            "wf_switch = \"multinomial\", with log_wf_tau fixed in the map (NA)\n"), fixed = TRUE)
+  # The way out by wider bins: the last one ends where the message says.
+  fine <- coarse <- data.frame(fishery = 1, year = 1, month = 1, ts = 1)
+  fine[as.character(1:20)] <- as.list(c(8, rep(0.1, 9), 0.2, rep(0.1, 9)))
+  coarse[c("1", "11")] <- list(8.9, 1.1)
+  data[c("wt_bin_start", "wt_bin_width", "n_wt")] <- list(1, 1, 20L)
+  expect_match(dm_messages(prep_wf_data(data, fine, wf_switch = "dirichlet_multinomial")),
+               "combine weight bins of the composition data, with wf_upper_edge", fixed = TRUE)
+  expect_length(dm_messages(prepared <- prep_wf_data(
+    data, coarse, wf_switch = "dirichlet_multinomial", wf_upper_edge = 21)), 0L)
+  expect_equal(prepared$wf_scheme_edges, list(c(1, 11, 21)))
 })
 
 test_that("an unchanged import reports rounding from its stored composition fields", {
@@ -851,7 +886,8 @@ no_theta_rows <- function(cfg, targets, type = "length") {
 # tested on the legacy preset below.
 test_that("the printed calls work on a default configuration", {
   out <- expect_way_out(scaled_cfg())
-  expect_match(out$said, "no cure where var_adjust or a cap has scaled the sizes down", fixed = TRUE)
+  expect_match(out$said, "(can help, but no cure where var_adjust or a cap has scaled the sizes down)",
+               fixed = TRUE)
   expect_match(out$said, "which var_adjust is meant for", fixed = TRUE)
   # theta is estimated already: the sizes call alone.
   expect_identical(sum(grepl("parameter_values", out$calls)), 0L)

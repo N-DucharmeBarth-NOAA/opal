@@ -110,6 +110,26 @@
   )
 }
 
+# The checksums of opal_model() that have the objective and report of this
+# version, and its gradient up to rounding: `earlier` is that of opal 0.1.5 to
+# 0.2.3, whose recruitment priors came after the dynamics. That order matters
+# only for simulate() (#356). They count only while opal_model() is the one they
+# were compared with (`current`), so a later change of it must be compared anew.
+# Each has two values, because .opal_text_checksum() writes the text with the
+# system's line ends: LF, and CRLF as on Windows. The CRLF values were calculated
+# on Linux from the same text with CRLF line ends, not tried on Windows.
+.opal_equivalent_signatures <- list(
+  current = c(lf = "edd474ef83b700dd17ebdd15d6a3bcfc",
+              crlf = "4b96f17387d3a12be2fff771344c4d7f"),
+  earlier = c(lf = "2474a488ded56f0666bc51793ce127fb",
+              crlf = "aa398708a97d185c3bed357074a7b8bc"))
+
+.opal_signature_matches <- function(saved, current) {
+  identical(saved, current) ||
+    (isTRUE(current %in% .opal_equivalent_signatures$current) &&
+       isTRUE(saved %in% unlist(.opal_equivalent_signatures)))
+}
+
 .opal_normalize_bounds <- function(bounds, opt_par) {
   if (is.null(bounds)) return(NULL)
 
@@ -804,10 +824,11 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
   obj$par <- opt$par
   obj$opt <- opt
   # The caller's object does not know which random deviations the map fixes, so
-  # its simulate() redraws them (#356): the first use rebuilds such a model.
-  if (is.null(.opal_fixed_deviations(map, parameters, random))) {
-    .opal_cache_runtime_object(out, obj)
-  }
+  # its simulate() redraws them (#356): opal_fit_object() rebuilds such a model
+  # at the first use, and keeps this object only where that fails.
+  attr(obj, "opal_redraws_fixed") <-
+    if (!is.null(.opal_fixed_deviations(map, parameters, random))) TRUE
+  .opal_cache_runtime_object(out, obj)
   out
 }
 
@@ -946,6 +967,10 @@ validate_opal_fit <- function(x) {
 #'
 #' @param x An `opal_fit` object.
 #' @return A list containing `compatible`, `errors`, and `warnings`.
+#' @details A warning says that the model code of the saved fit is not that of
+#'   this version, and which versions they are. A fit saved by another version
+#'   with the same model gives no warning; `saved` and `current` in the result
+#'   hold both versions.
 #' @export
 #'
 opal_fit_compatibility <- function(x) {
@@ -965,13 +990,16 @@ opal_fit_compatibility <- function(x) {
       "The saved fit uses a different opal scientific model contract."
     )
   }
-  if (!identical(x$model$signature, current$signature)) {
+  same_model <- .opal_signature_matches(x$model$signature, current$signature)
+  if (!same_model) {
     warnings <- c(
       warnings,
       "The opal_model implementation checksum differs from the saved fit."
     )
   }
-  if (!identical(x$model$package_version, current$package_version)) {
+  # Another version with the same model is no reason for a warning.
+  if (!same_model &&
+      !identical(x$model$package_version, current$package_version)) {
     warnings <- c(
       warnings,
       paste0(
@@ -1131,7 +1159,40 @@ opal_fit_object <- function(x, fresh = FALSE,
     obj <- rebuild_opal_object(
       x, strict = TRUE, silent = TRUE, cache = TRUE, integrity = integrity
     )
+  } else if (isTRUE(attr(obj, "opal_redraws_fixed"))) {
+    obj <- .opal_fit_object_keeping_fixed(x, obj, integrity)
   }
+  obj
+}
+
+# The runtime of a legacy fit whose map fixes random deviations, given the
+# object the caller fitted: rebuilt, so that simulate() keeps them (#356). If
+# that fails or is another model (the fit's `data` are not those of its object,
+# for example), the caller's object is kept, as before 0.2.4, with a warning,
+# given once. The report at the caller's parameters is the same to 1e-8 either way.
+.opal_fit_object_keeping_fixed <- function(x, obj, integrity) {
+  rebuilt <- tryCatch(
+    rebuild_opal_object(x, strict = TRUE, silent = TRUE, cache = TRUE, integrity = integrity),
+    error = identity)
+  if (!inherits(rebuilt, "error")) {
+    best <- obj$env$last.par.best
+    same <- tryCatch(isTRUE(all.equal(
+      list(unname(rebuilt$env$f(best)), rebuilt$report(best)),
+      list(unname(obj$env$f(best)), obj$report(best)), tolerance = 1e-8)),
+      error = function(e) FALSE)
+    if (same) {
+      rebuilt$env$last.par.best <- best
+      return(rebuilt)
+    }
+    rebuilt <- simpleError("the stored data give another model")
+  }
+  attr(obj, "opal_redraws_fixed") <- NULL
+  .opal_cache_runtime_object(x, obj)
+  .opal_warn("fit_object_not_rebuilt", paste0(
+    "The model of this fit could not be rebuilt from its stored data (",
+    sub("\\.$", "", conditionMessage(rebuilt)), "), so the object given to opal_fit() is used. ",
+    "Its simulate() also draws the random deviations that the map fixes, and the fit ",
+    "cannot be used in another session."))
   obj
 }
 
@@ -1575,10 +1636,11 @@ print.opal_mcmc <- function(x, ...) {
     formal <- .opal_makeadfun_formals()
     twice <- unique(resolved[duplicated(resolved) & resolved %in% formal])
     if (length(twice)) {
-      warning("`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
-              " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
-              "), which MakeADFun() cannot match. ",
-              remedy(supplied, resolved, integer(0)), call. = FALSE)
+      text <- .opal_informing(paste0(
+        "`makeadfun_args` names ", paste0("`", twice, "`", collapse = ", "),
+        " more than once (", paste(unique(supplied[resolved %in% twice]), collapse = ", "),
+        "), which MakeADFun() cannot match. ", remedy(supplied, resolved, integer(0))))
+      if (!is.null(text)) .opal_warn("makeadfun_args_duplicate", text)
     }
   }
   invisible(makeadfun_args)

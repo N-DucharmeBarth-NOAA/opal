@@ -15,3 +15,9 @@ A list containing \code{compatible}, \code{errors}, and \code{warnings}.
 \description{
 Check compatibility of a saved opal fit
 }
+\details{
+A warning says that the model code of the saved fit is not that of
+this version, and which versions they are. A fit saved by another version
+with the same model gives no warning; \code{saved} and \code{current} in the result
+hold both versions.
+}

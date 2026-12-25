@@ -182,6 +182,8 @@ Rounding can narrow small samples: with the Dirichlet-multinomial, a message
 (\code{opal_setup_dm_integerization}) names the fleets where at least a quarter of
 the samples (not counting those left out) lose more than 5\% of their fish to
 bins that rounding empties, or that have a sample left out.
+Give \code{lf_switch} in this call: there is no message when it is changed in the
+data list afterwards.
 }
 \references{
 Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a

@@ -163,3 +163,87 @@ test_that("the fit check runs once, on the last refit", {
   expect_true(y$validation$fit$passes)
   expect_true(opal:::.opal_validation_current(y, "fit"))
 })
+
+test_that("a converted legacy fit whose optimum is just outside a bound is refitted", {
+  fit <- small_bias_fit(rec_free = c(TRUE, TRUE))
+  bounds <- fit$bounds
+  bounds$lower[1L] <- fit$fit$opt$par[[1L]] + 1e-10
+  legacy <- small_bias_quiet(opal_fit(fit$data, opal_rtmb(fit, fresh = TRUE), fit$fit$opt,
+                                      bounds = bounds))
+  converted <- opal_from_fit(legacy)
+  expect_lt(converted$parameters[[names(fit$fit$opt$par)[1L]]], converted$bounds$lower[[1L]])
+  file <- withr::local_tempfile(fileext = ".rds")
+  save_opal_fit(legacy, file)
+  control <- list(eval.max = 5000L, iter.max = 5000L)
+  results <- list(small_bias_quiet(opal_bias_adjust(converted)),
+                  small_bias_quiet(opal_bias_adjust(opal_read(file), max_refits = 2L)),
+                  small_bias_quiet(opal_bias_adjust(converted, control = control)))
+  for (adjusted in results) {
+    expect_identical(adjusted$parameters, converted$parameters)
+    expect_identical(adjusted$bounds, converted$bounds)
+    expect_true(all(adjusted$fit$opt$par >= adjusted$bounds$lower))
+    expect_equal(adjusted$data$bias_adj_y[1:2], methot_taylor_ramp(converted)$b_y, tolerance = 0.05)
+    # The result can be fitted and saved like any other.
+    expect_no_error(small_bias_quiet(opal_fit(adjusted, check = FALSE)))
+  }
+  # Such a start is still an error in a first fit.
+  expect_error(opal_build(opal_obj(converted$data, converted$parameters, converted$map,
+                                   bounds = converted$bounds)), "outside the bounds")
+})
+
+test_that("adjustments that are all 0 are written, without the note on an absent vector", {
+  inputs <- opal_example_inputs()
+  data <- inputs$data
+  # Hardly any information on the initial deviations: SE above sigma_R.
+  data$lf_switch <- data$wf_switch <- 0L
+  data$cpue_data <- data$cpue_data[data$cpue_data$ts >= 19, ]
+  data$cpue_data$se <- 0.5
+  data$init_bias_adj_a <- NULL
+  parameters <- inputs$parameters
+  parameters$init_rdev_a <- rep(0, data$n_age)
+  map <- inputs$map
+  map$rdev_y <- map$init_rdev_a <- NULL
+  fit <- small_bias_quiet(opal_fit(opal_obj(data, parameters, map), newton_steps = 5L))
+  expect_identical(methot_taylor_ramp(fit)$b_a, numeric(data$n_age))
+  notes <- 0L
+  adjusted <- small_bias_quiet(withCallingHandlers(opal_bias_adjust(fit),
+    opal_init_bias_adj_default = function(m) notes <<- notes + 1L))
+  expect_identical(notes, 0L)
+  expect_identical(adjusted$data$init_bias_adj_a, numeric(data$n_age))
+  record <- adjusted$fit$diagnostics$bias_adjustment
+  expect_identical(record$init_bias_adj_a, numeric(data$n_age))
+  expect_null(record$previous$init_bias_adj_a)
+  # A block that is not estimated keeps its absent vector where that is the same.
+  map$init_rdev_a <- factor(rep(NA, data$n_age))
+  fit <- small_bias_quiet(opal_fit(opal_obj(data, parameters, map), newton_steps = 5L))
+  expect_null(small_bias_quiet(opal_bias_adjust(fit))$data$init_bias_adj_a)
+})
+
+test_that("a prior on the deviations that counts for nothing is no reason to refuse", {
+  fit <- small_bias_fit(rec_free = c(TRUE, FALSE), rec = c(0, 0.1))
+  expected <- methot_taylor_ramp(fit)
+  index <- which(names(fit$parameters) == "rdev_y")
+  with_prior <- function(lambda = NULL, lambdas = NULL) {
+    data <- fit$data
+    data$priors$rdev_y <- list(type = "normal", par1 = 0.1, par2 = 1, lambda = lambda, index = index)
+    data$lambdas <- lambdas
+    small_bias_quiet(opal_fit(opal_obj(data, fit$parameters, fit$map), newton_steps = 5L,
+                              check = FALSE))
+  }
+  # Without weight: for the element, for all priors, or on the fixed step only,
+  # where the prior is a constant.
+  for (y in list(with_prior(0), with_prior(c(0, 0)), with_prior(c(0, 2)),
+                 with_prior(1, list(prior = 0)),
+                 with_prior(c(0, 2), list(prior_mapped_only = TRUE)))) {
+    expect_equal(methot_taylor_ramp(y)$b_y, expected$b_y, tolerance = 1e-5)
+    expect_no_error(small_bias_quiet(opal_bias_adjust(y)))
+  }
+  expect_no_error(methot_taylor_ramp(small_bias_quiet(opal_fit(
+    opal_set_prior_lambda(with_prior(1), "rdev_y", 0), newton_steps = 5L))))
+  for (y in list(with_prior(), with_prior(1), with_prior(c(0.1, 0)),
+                 with_prior(1, list(prior = 0.1)),
+                 with_prior(1, list(prior_mapped_only = TRUE)))) {
+    expect_error(methot_taylor_ramp(y), class = "opal_bias_adjust_prior")
+    expect_error(opal_bias_adjust(y), class = "opal_bias_adjust_prior")
+  }
+})

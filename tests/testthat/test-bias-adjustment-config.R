@@ -30,6 +30,11 @@ test_that("opal_setup() does not advise opal_bias_adjust() where it would refuse
                      priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0, par2 = 1))) {
     expect_identical(said(other), 0L)
   }
+  # A prior without weight does not count.
+  expect_identical(said(priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0,
+                               par2 = 1, lambda = 0)), 1L)
+  expect_identical(said(weights(priors(cfg, "recruitment_deviation", prior = "normal", par1 = 0,
+                                       par2 = 1), "prior", lambda = 0)), 1L)
   # And not for a b above 1, which is not "a bias adjustment of 1".
   cfg$parameters$init[cfg$parameters$parameter == "recruitment_bias_adjustment"] <- 2
   expect_identical(said(cfg), 0L)

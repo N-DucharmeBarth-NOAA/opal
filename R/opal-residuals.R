@@ -151,7 +151,7 @@
       out[[row_id]] <- list(type = type, family = family, row = input_row, fishery = f,
         year = year, step = as.integer(year_index), bin = bins, bin_lower = head(edges, -1L), bin_upper = tail(edges, -1L),
         observed = obs, predicted = prediction,
-        concentration = concentration, include = include,
+        concentration = concentration, lambda = lambdas[[type]][f], include = include,
         reason = if (lambda_zero) "lambda = 0" else
           if (include) "" else "excluded by likelihood",
         observation_index = offset - length(bins) + seq_along(bins))
@@ -215,15 +215,77 @@
 #'   remain in the table with `include = FALSE` and the `reason`: `"lambda = 0"`,
 #'   `"excluded by likelihood"` (a removed fishery or a zero sample size),
 #'   `"exhausted counts"` (no counts left in this and the higher bins),
-#'   `"constrained final bin"` or `"non-finite residual"` (a numerical
-#'   failure). The summary counts them all in `excluded`, and the numerical
-#'   failures also in `failures`. For fixed-effect fits, multinomial counts are
-#'   rounded to the nearest integer using `floor(count + 0.5)` for the
-#'   sequential binomial PIT. A message is emitted
-#'   once per call if fractional counts in an included LF or WF row are rounded.
-#'   This diagnostic approximation does not change the fitted likelihood.
-#'   The latent RTMB OSA path does not round observations. No new pseudocounts
-#'   are added.
+#'   `"constrained final bin"`, `"extreme outlier: ..."` (the observation is
+#'   further from its prediction than can be calculated),
+#'   `"expected share almost zero: ..."` or `"could not be calculated: ..."` (both
+#'   for the Dirichlet, see below) or `"non-finite residual"` (a numerical
+#'   failure). The summary counts them all in `excluded`, and those of the last
+#'   two reasons also in `failures`.
+#'
+#'   Multinomial counts are rounded to the nearest integer with
+#'   `floor(count + 0.5)`, because the binomial distribution is one of whole
+#'   numbers. A message is emitted once per call if fractional counts in an included LF or WF row are rounded.
+#'   This diagnostic approximation does not change the fitted likelihood. In
+#'   random-effect models the counts of the stream (LF or WF) whose residuals are
+#'   computed are rounded, also where they inform the random effects; the other
+#'   stream stays as it was fitted. No new pseudocounts are added.
+#'
+#'   For the counts (multinomial and Dirichlet-multinomial) of random-effect
+#'   models, each count is compared with the whole numbers from 0 to the fish left
+#'   in its sample. If the random effects had no variance, the residuals would have
+#'   the same distributions as for fixed-effect fits. RTMB evaluates the model for
+#'   each of these numbers, unless its probability is negligible, so the time grows
+#'   with the sample sizes. A residual beyond about 36 on either side cannot be
+#'   calculated and is blank, with the reason `"extreme outlier: ..."`, which names
+#'   the side.
+#'
+#'   For the Dirichlet of random-effect models, the density of the logit of each
+#'   bin's share of what is left is integrated numerically, without a shortcut.
+#'   This is slow whatever the sample size, and it can fail. The residual is then
+#'   blank with one of two reasons:
+#'   - `"expected share almost zero: ..."`: the model expects almost nothing in the
+#'     bin. This usually happens where the bin's concentration (its expected share
+#'     times the sample's concentration), or that of all bins after it together,
+#'     is below about 1e-4, as in length bins far from the fish. It says
+#'     nothing about whether the observation is unusual.
+#'   - `"could not be calculated: ..."`: either an extreme outlier (a residual
+#'     beyond about 7 on either side), or a failure of the integration, which can
+#'     leave an ordinary residual blank too. In tests this happened from a
+#'     concentration of about 1000 on, with strong random effects from a few hundred
+#'     on, and at 100,000 to about one residual in five. RTMB does not tell which of
+#'     the two it is. Compare the observed with the predicted share.
+#'
+#'   Index residuals of random-effect models are blank, as extreme outliers, beyond
+#'   about 31 on either side. One above 2 takes several times as long as the others,
+#'   and one above 10 up to a minute in a small model and possibly hours in a
+#'   large one.
+#'
+#'   A count or index residual blank as an extreme outlier is not a missing
+#'   result: the observation lies so far from its prediction that the value cannot
+#'   be calculated. It is the strongest kind of misfit, and is not in the SDNR.
+#'
+#'   RTMB integrates the random effects with the Laplace approximation, as the
+#'   likelihood of the fit does. The residuals have the error of this
+#'   approximation, in this and in earlier versions of opal. In small test models
+#'   with random recruitment and data without outliers, index residuals were off by
+#'   up to about 0.02 with a `sigma_R` of 0.4, 0.1 with 0.6, and 1 with 1. After an
+#'   outlier they can be off by more: 0.4 in one model with a `sigma_R` of 0.6.
+#'   With a `sigma_R` near 1, or after an outlier, do not read a large index
+#'   residual as misfit without another check. Composition
+#'   residuals were off by up to 0.02 where the random effects moved the logits of
+#'   neighbouring bins by a standard deviation of 1, and 0.04 with 2.
+#'
+#'   The time grows with the number of residuals and random effects. On one
+#'   computer, the 96 composition residuals of a model with 12 random deviations
+#'   and 120 fish in each sample took 16 seconds for the multinomial (15 before
+#'   opal 0.2.4), 25 for the Dirichlet-multinomial (12) and 122 for the Dirichlet
+#'   (20). A model with 43 random deviations, 1197 composition residuals and
+#'   samples of up to 755 fish needs hours.
+#'
+#'   Before opal 0.2.4 the composition residuals of random-effect models were
+#'   wrong, and index residuals beyond about 3.5 on either side came out near 3 to
+#'   4 (#393); run `opal_osa()` again for results stored before.
+#'
 #'   Rows assigned a zero likelihood lambda are excluded with reason
 #'   `"lambda = 0"`. For fixed-effect fits, fractional CPUE, LF, or WF lambdas
 #'   temper the fitted estimates, but the residuals use the untempered
@@ -234,9 +296,10 @@
 #'   whose rows are excluded) makes the residuals come from a tempered joint
 #'   density that is not a proper predictive distribution. A warning is given
 #'   in both cases.
-#'   SDNR should be near one, but its interval is approximate because fitted
-#'   parameters and finite samples affect calibration. Catch is conditioned on
-#'   and has no observation likelihood; process priors are not observations.
+#'   The SDNR leaves out blank residuals, whatever their reason, so also extreme
+#'   outliers: look at `excluded` and `reason` with it. It should be near one, but
+#'   its interval is approximate because fitted parameters and finite samples
+#'   affect calibration. Catch is conditioned on and has no observation likelihood; process priors are not observations.
 #' @references Thygesen, U.H., Albertsen, C.M., Berg, C.W., Kristensen, K. and
 #'   Nielsen, A. 2017. Validation of ecological state space models using the
 #'   Laplace approximation. Environ. Ecol. Stat. 24: 317-339.
@@ -282,6 +345,217 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   invisible(NULL)
 }
 
+# RTMB::oneStepPredict() for `subset`, one row per observation; NaN where the
+# calculation failed. RTMB prints the errors of single observations and goes on,
+# but stops when all of them failed, because its table then has no columns. That
+# error, recognised by its call, means NaN for all; any other error is passed on.
+.opal_osa_predict <- function(obj, subset, ...) {
+  old <- options(show.error.messages = FALSE)
+  on.exit(options(old))
+  result <- tryCatch(RTMB::oneStepPredict(obj, subset = subset, trace = FALSE, ...),
+                     error = identity)
+  options(old)
+  if (!inherits(result, "error")) return(result)
+  if (!identical(conditionCall(result), quote(pred$nlcdf.lower))) stop(result)
+  nan <- rep(NaN, length(subset))
+  data.frame(nll = nan, nlcdf.lower = nan, nlcdf.upper = nan, residual = nan)
+}
+
+# One-step-ahead residuals of the index observations `subset`. RTMB evaluates the
+# objective at points up and down from the observation until it has changed by
+# `ytol`, 10 by default, and integrates a spline through them. An outlier's walk
+# then ends before the bulk of the distribution, and its residual came out near 3
+# to 4 whatever its size. A residual above 2 is therefore computed again with
+# longer and longer walks until two of them agree: a walk that ends too early
+# gives another value than the next. The log indices are moved away from 0 for
+# this, because RTMB also integrates their mean, which fails when it is near 0.
+#
+# The points must stay close (`ystep`, the largest change between two of them) in
+# the longer walks too. Where the mean is curved in the random effects, the
+# density bends sharply within a few index errors, and a spline through points
+# further apart misses that: with ytol / 300, right residuals of 18 and 22 became
+# blank. A smaller step is not better either: with a sigma_R of 0.6 or more the
+# Laplace density itself can jump, and in the opal models checked against exact
+# values, 0.3 was closer than 0.06 (-13.38 and -7.83 where -12.96 is exact, with
+# a sigma_R of 1).
+# `maxit` is never reached: a walk goes up and down over at most 3 * ytol,
+# by at least ystep / 8 at a time. The walks get longer in small steps, because
+# integrate() can miss the part near the observation in a walk that is much
+# longer than needed.
+#
+# method = "cdf" would be much faster, but its Laplace approximation is of a
+# normal distribution function, which is a step where the index error is small
+# next to the random effects. With an error of 0.2 times their effect on the
+# index, an exact residual of 0.5 comes out as 0.7.
+.opal_osa_index <- function(obj, subset) {
+  predict <- function(...) {
+    .opal_osa_predict(obj, observation.name = "cpue_log_obs", method = "oneStepGeneric",
+      discrete = FALSE, seed = NULL, ...)
+  }
+  first <- predict(subset = subset)$residual
+  if (length(first) > length(subset)) first <- first[subset]
+  out <- data.frame(residual = first, reason = rep("", length(first)))
+  again <- which(!is.finite(first) | abs(first) > 2)
+  if (length(again)) {
+    .opal_osa_scale$index_shift <- 100
+    on.exit(.opal_osa_scale$index_shift <- 0)
+    obj$env$obs$cpue_log_obs <- obj$env$obs$cpue_log_obs + .opal_osa_scale$index_shift
+  }
+  for (k in again) {
+    last <- out$residual[k]
+    for (ytol in c(30, 45, 70, 100, 150, 225, 340, 500, .opal_osa_reach)) {
+      z <- .opal_osa_residual(predict(subset = subset[k],
+        conditional = subset[seq_len(k - 1L)], ytol = ytol, ystep = 0.3,
+        maxit = 80 * ytol))$residual
+      agree <- isTRUE(abs(z - last) < 1e-3)
+      last <- z
+      if (agree) break
+    }
+    if (agree) {
+      out$residual[k] <- z
+    } else {
+      # The walk of 500 ends too early beyond about 31, and the longest, beyond
+      # about 35, still gives more than 30. Anything else is a failure of the
+      # calculation.
+      out$residual[k] <- NA_real_
+      far <- is.finite(z) && abs(z) > 30
+      out$reason[k] <- if (far) .opal_osa_extreme(z > 0) else "non-finite residual"
+    }
+  }
+  out
+}
+
+# One-step-ahead residuals of the composition observations `subset` of a model
+# with random effects, on a runtime `obj` of its own.
+#
+# Counts: RTMB sums the probabilities of whole numbers up and down from the
+# observed count. With adaptive = FALSE it evaluates each of them, so nothing is
+# interpolated, and it stops at 0, at the first count above the fish left (see
+# .opal_dcounts_osa()), or where the probability has changed by a factor of
+# exp(ytol). What lies below exp(-25) of the observed count's probability does
+# not matter. If another count is more than exp(25) times as probable, the
+# observation is an outlier, and the walk may have stopped before it reached the
+# bulk of the distribution: that residual is computed again with a longer walk.
+#
+# The beta-binomial (Dirichlet-multinomial) needs more. With shapes a and b far
+# below 1, for the bin and for those after it, nearly all probability is on 0 and
+# on all n fish left. From count 0, the probabilities between fall to about
+# 4a / n of that of 0, from n to 4b / n, before the other end follows, whose
+# probability is a / b (or b / a) as large. If the walk is longer than
+# 25 + log(n / (4 max(a, b))) and still stops between the ends, then the end
+# missed is less than exp(-25) of the observed one. A lambda multiplies all logs.
+# The shapes are those at the fitted random effects. If the prediction from the
+# data before it has shapes d times as small, 25 becomes 25 - log(d), which is
+# still ample.
+# The binomial (multinomial) has one peak, and so no such gap.
+# RTMB's `discreteSupport` would give the same, but is one range for all
+# samples: every bin would then cost as much as one of the largest sample.
+#
+# Proportions: RTMB integrates the density of the logit shares numerically
+# (splineApprox = FALSE). Its spline misses the sharp bend that the density has
+# when a bin's concentration is far below 1.
+.opal_osa_composition <- function(obj, observation, rows, subset) {
+  family <- rows[[1L]]$family
+  predict <- function(...) {
+    # RTMB's own randomisation (`seed`) is not used; the caller's state is kept.
+    .opal_osa_predict(obj, observation.name = observation, method = "oneStepGeneric",
+      discrete = family != 2L, seed = 1L, ...)
+  }
+  if (family == 2L) {
+    for (row in rows) if (row$include) {
+      obj$env$obs[[observation]][row$observation_index] <- .opal_logit_shares(row$observed)
+    }
+    .opal_osa_scale$logit <- TRUE
+    on.exit(.opal_osa_scale$logit <- FALSE)
+    out <- .opal_osa_residual(predict(subset = subset, range = c(-Inf, Inf),
+                                      splineApprox = FALSE))
+    # Why the integration failed. With almost no concentration the density of the
+    # logit is too wide and flat, which says nothing about the observation. It can
+    # also fail for an observation far in the tail (from about 7 on), and at a high
+    # concentration for an ordinary one. RTMB does not tell these two apart.
+    smallest <- numeric(length(obj$env$obs[[observation]]))
+    for (row in rows) if (row$include) {
+      k <- length(row$predicted)
+      alpha <- row$concentration * row$predicted / sum(row$predicted)
+      smallest[row$observation_index[-k]] <- pmin(alpha[-k], rev(cumsum(rev(alpha)))[-1L])
+    }
+    failed <- out$reason == "non-finite residual"
+    out$reason[failed] <- ifelse(smallest[subset][failed] < 1e-3, .opal_osa_empty,
+                                 .opal_osa_unknown)
+    return(out)
+  }
+  counts <- obj$env$obs[[observation]]
+  if (family == 1L) counts <- floor(counts + 0.5)
+  obj$env$obs[[observation]] <- counts
+  largest <- max(vapply(rows, function(row) {
+    if (row$include) sum(counts[row$observation_index]) else 0
+  }, numeric(1)))
+  u <- stats::runif(length(subset))
+  walk <- function(ytol, ...) {
+    # One count more than the largest sample: the walk must meet an impossible
+    # count, or RTMB takes the observed one for a part of the upper tail.
+    predict(range = c(0, largest + 1), adaptive = FALSE, ytol = ytol, maxit = largest + 1, ...)
+  }
+  ytol <- 25
+  if (family == 3L) for (row in rows) if (row$include) {
+    after <- function(v) rev(cumsum(rev(v)))[-1L]
+    alpha <- row$concentration * row$predicted / sum(row$predicted)
+    left <- rev(cumsum(rev(row$observed)))
+    gap <- log(left[-length(left)] / (4 * pmax(alpha[-length(alpha)], after(alpha))))
+    gap <- gap[row$observation_index[-length(left)] %in% subset]
+    ytol <- max(ytol, 25 + row$lambda * gap, na.rm = TRUE)
+  }
+  ytol <- min(ytol, .opal_osa_reach)
+  pred <- walk(ytol, subset = subset)
+  for (k in .opal_osa_beyond(pred, ytol)) {
+    longer <- walk(.opal_osa_reach, subset = subset[k], conditional = subset[seq_len(k - 1L)])
+    pred[k, names(longer)] <- longer
+  }
+  .opal_osa_residual(pred, u, .opal_osa_reach)
+}
+
+# RTMB gives -log of the density at the observation (nll) and of its integral up
+# to it and above it (nlcdf), up to one constant. The largest log ratio of the
+# integrals to the density: exp(709) is the largest number R can hold.
+.opal_osa_reach <- 650
+
+.opal_osa_empty <- "expected share almost zero: residual cannot be calculated"
+.opal_osa_unknown <-
+  "could not be calculated: an extreme outlier, or a failure of the integration"
+
+.opal_osa_extreme <- function(above) {
+  paste0("extreme outlier: beyond the range of the calculation (far ",
+         ifelse(above, "above", "below"), " its prediction)")
+}
+
+# Observations for which RTMB may have stopped before the bulk of the
+# distribution: an integral of more than exp(ytol) times the density.
+.opal_osa_beyond <- function(pred, ytol) {
+  which(pred$nll - pmin(pred$nlcdf.lower, pred$nlcdf.upper) > ytol)
+}
+
+# Residuals from RTMB's integrals. RTMB's own are Inf above about 8, where one
+# minus the probability is lost in rounding; here each is computed from the
+# smaller tail. `u` randomises counts within the probability of the observed one.
+# A residual out of `reach` is NA, with the reason and the side.
+.opal_osa_residual <- function(pred, u = 0, reach = Inf) {
+  z <- pred$residual
+  reason <- rep("", length(z))
+  if (!is.null(pred$nll)) {
+    below <- exp(pred$nll - pred$nlcdf.lower)
+    above <- exp(pred$nll - pred$nlcdf.upper)
+    lower <- log(below - u) - log(below + above)
+    upper <- log(above + u) - log(below + above)
+    z <- ifelse(lower < upper, stats::qnorm(lower, log.p = TRUE),
+                -stats::qnorm(upper, log.p = TRUE))
+    beyond <- .opal_osa_beyond(pred, reach)
+    z[beyond] <- NA_real_
+    reason[beyond] <- .opal_osa_extreme(below > above)[beyond]
+  }
+  reason[reason == "" & !is.finite(z)] <- "non-finite residual"
+  data.frame(residual = z, reason = reason)
+}
+
 .opal_residual_result <- function(x, conf) {
   obj <- opal_rtmb(x, fresh = TRUE)
   r <- obj$report(obj$env$last.par.best)
@@ -298,16 +572,15 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     idx <- if (is.null(cpue$index)) rep(1L, nrow(cpue)) else cpue$index
     include <- get_lambdas(d)$cpue[idx] != 0
     residual <- (log(cpue$value) - log(r$cpue_pred)) / r$cpue_sigma
+    reason <- ifelse(include, "", "lambda = 0")
     if (latent && any(include)) {
-      conditional <- RTMB::oneStepPredict(obj, observation.name = "cpue_log_obs",
-        method = "oneStepGeneric", discrete = FALSE, subset = which(include),
-        seed = NULL, trace = FALSE)$residual
-      if (length(conditional) == nrow(cpue)) conditional <- conditional[include]
+      conditional <- .opal_osa_index(obj, which(include))
       residual <- rep(NA_real_, nrow(cpue))
-      residual[include] <- conditional
+      residual[include] <- conditional$residual
+      reason[include] <- conditional$reason
+    } else {
+      reason[include & !is.finite(residual)] <- "non-finite residual"
     }
-    reason <- ifelse(!include, "lambda = 0",
-      ifelse(is.finite(residual), "", "non-finite residual"))
     residual[reason != ""] <- NA_real_
     pieces[[1L]] <- data.frame(dataset = paste("CPUE", if (is.null(named)) idx else
         named$index[idx]), type = "cpue", family = "lognormal",
@@ -326,12 +599,13 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   for (type in c("lf", "wf")) {
     rows <- .opal_composition_rows(d, p, r, type)
     if (!length(rows)) next
-    if (!latent && !rounding_noticed && any(vapply(rows, function(row) {
+    if (!rounding_noticed && any(vapply(rows, function(row) {
       row$include && row$family == 1L && length(row$predicted) > 1L &&
         any(row$observed != floor(row$observed + 0.5))
     }, logical(1)))) {
       message("Fractional multinomial counts are rounded to the nearest integer ",
-              "for fixed-effect composition PIT residuals.")
+              if (latent) "for one-step-ahead composition residuals." else
+                "for fixed-effect composition PIT residuals.")
       rounding_noticed <- TRUE
     }
     flat <- lapply(rows, function(row) {
@@ -368,14 +642,12 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
       family <- rows[[1L]]$family
       observation <- paste0(type, "_", c("obs_flat", "obs_prop", "obs_ints")[family])
       select <- which(df$reason == "")
-      args <- list(obj = opal_rtmb(x, fresh = TRUE), observation.name = observation,
-        method = "oneStepGeneric", discrete = family != 2L,
-        subset = df$observation_index[select], seed = NULL, trace = FALSE)
-      args$range <- if (family == 2L) c(0, 1) else c(0, Inf)
-      residual <- do.call(RTMB::oneStepPredict, args)$residual
-      if (length(residual) == nrow(df)) residual <- residual[select]
-      if (length(residual) != length(select)) stop("RTMB returned an incompatible OSA layout.")
-      df$residual[select] <- residual
+      result <- .opal_osa_composition(opal_rtmb(x, fresh = TRUE), observation,
+        rows, df$observation_index[select])
+      if (nrow(result) == nrow(df)) result <- result[select, ]
+      if (nrow(result) != length(select)) stop("RTMB returned an incompatible OSA layout.")
+      df$residual[select] <- result$residual
+      df$reason[select] <- result$reason
     }
     df$reason[df$reason == "" & !is.finite(df$residual)] <- "non-finite residual"
     df$residual[df$reason != ""] <- NA_real_
@@ -388,10 +660,28 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   groups <- split(residuals, factor(residuals$dataset, levels = unique(residuals$dataset)))
   summary <- do.call(rbind, lapply(groups, function(z) cbind(
     data.frame(dataset = z$dataset[1], family = z$family[1], source = z$source[1],
-      excluded = sum(z$reason != ""), failures = sum(z$reason == "non-finite residual")),
+      excluded = sum(z$reason != ""), failures = sum(z$reason %in% c("non-finite residual", .opal_osa_unknown))),
     .opal_sdnr(z$residual, conf))))
   rownames(summary) <- NULL
-  if (any(summary$failures > 0)) warning("Some OSA residuals are non-finite; inspect the exclusion reasons.", call. = FALSE)
+  extreme <- sum(startsWith(residuals$reason, "extreme outlier"))
+  if (extreme > 0) {
+    warning(extreme, " OSA residual", if (extreme > 1) "s are" else " is",
+            " blank because the observation is an extreme outlier, beyond the range of ",
+            "the calculation; see `reason`.", call. = FALSE)
+  }
+  empty <- sum(residuals$reason == .opal_osa_empty)
+  if (empty > 0) {
+    warning(empty, " OSA residual", if (empty > 1) "s are" else " is",
+            " blank because the model expects almost nothing in the bin, or in all ",
+            "bins after it; see `reason`.", call. = FALSE)
+  }
+  unknown <- sum(residuals$reason == .opal_osa_unknown)
+  if (unknown > 0) {
+    warning(unknown, " Dirichlet OSA residual", if (unknown > 1) "s" else "",
+            " could not be calculated: an extreme outlier, or a failure of the ",
+            "integration; see `reason`.", call. = FALSE)
+  }
+  if (any(residuals$reason == "non-finite residual")) warning("Some OSA residuals are non-finite; inspect the exclusion reasons.", call. = FALSE)
   list(residuals = residuals, summary = summary, conf = conf,
        conditioning = "Fitted parameters; other observation streams held observed")
 }

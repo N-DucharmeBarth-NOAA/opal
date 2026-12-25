@@ -942,7 +942,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' this does not fail the check. A fit check also says (a message of class
 #' `opal_init_bias_adj_default`) when initial deviations are estimated and the
 #' data have no `init_bias_adj_a`, which then is 0: about right for a penalised
-#' fit, but random-effect and MCMC fits need 1. The result is unchanged.
+#' fit, but random-effect and MCMC fits need 1, or 1/m for a deviation that `m`
+#' ages share. The result is unchanged.
 #'
 #' The biology check also warns about negative observed catch (such as MFCL's
 #' `-1` code) in `metrics$biology$warnings`, with the cells in

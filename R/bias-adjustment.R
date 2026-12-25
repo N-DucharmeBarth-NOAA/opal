@@ -110,11 +110,24 @@
   estimated
 }
 
+# Whether an estimated element of `parameter` has a prior that counts: one whose
+# own lambda and the lambda of all priors are not 0, as in evaluate_priors() and
+# opal_model(). `prior_mapped_only` only takes the weight off elements that the
+# map fixes, which do not count here anyway.
+.opal_bias_has_prior <- function(x, parameter) {
+  if (get_lambdas(x$data)$prior == 0) return(FALSE)
+  estimated <- .opal_bias_estimated(x, parameter)
+  any(vapply(x$data[["priors"]], function(p) {
+    identical(names(x$parameters)[p$index], parameter) &&
+      any(rep_len(p$lambda %||% 1, length(estimated))[estimated] != 0)
+  }, logical(1)))
+}
+
 # Why the formula does not apply to an estimated block, named by kind: b = 1 -
 # SE^2 / sigma_R^2 takes the prior of a deviation to be N(0, sigma_R^2). A
-# recruitment lambda other than 1, or a prior on the block, changes it
-# ("prior"); so does a deviation shared by several elements, which the
-# recruitment prior counts once per element ("shared"; elements the map fixes
+# recruitment lambda other than 1, or a prior on the block with a weight above
+# 0, changes it ("prior"); so does a deviation shared by several elements, which
+# the recruitment prior counts once per element ("shared"; elements the map fixes
 # share nothing). Shared by the refusal and by the opal_setup() message.
 .opal_bias_refusals <- function(x, block) {
   found <- character()
@@ -122,8 +135,7 @@
   if (lambda != 1) {
     found <- c(prior = sprintf("`data$lambdas$%s` is %s", block$lambda, format(lambda)))
   }
-  on <- vapply(x$data$priors, function(p) p$index, numeric(1))
-  if (block$parameter %in% names(x$parameters)[on]) {
+  if (.opal_bias_has_prior(x, block$parameter)) {
     found <- c(found, prior = sprintf("`data$priors` has a prior on `%s`", block$parameter))
   }
   level <- as.integer(x$map[[block$parameter]])
@@ -276,14 +288,16 @@
 
 # The data vectors that `form` takes from `mt`, for the fit `x`. A block the
 # model does not have keeps its vector, and so does an absent vector whose
-# default the values equal.
-.opal_bias_vectors <- function(mt, x, form) {
+# default the values equal, unless the block has deviations in `estimated`.
+.opal_bias_vectors <- function(mt, x, form, estimated) {
   new <- list(bias_adj_y = if (form == "ramp") mt$ramp_y else mt$b_y,
               init_bias_adj_a = mt$b_a)
-  out <- lapply(.opal_bias_blocks, function(block) {
+  out <- lapply(names(.opal_bias_blocks), function(key) {
+    block <- .opal_bias_blocks[[key]]
     value <- new[[block$vector]]
     current <- x$data[[block$vector]]
-    if (!length(value) || (is.null(current) && all(value == block$absent))) current else value
+    default <- !any(estimated[[key]]) && is.null(current) && all(value == block$absent)
+    if (!length(value) || default) current else value
   })
   stats::setNames(out, vapply(.opal_bias_blocks, function(b) b$vector, character(1)))
 }
@@ -313,7 +327,10 @@
   x$mcmc_history <- list()
   x$derived <- list()
   x$validation <- list()
-  x <- opal_fit(.opal_obj_seal(x), start = start, ...)
+  # The parameters of a converted legacy fit are its optimum, which can be
+  # outside a bound by as much; the fit starts from `start`, not from them.
+  x <- .opal_build(.opal_obj_seal(x), check_bounds = FALSE)
+  x <- opal_fit(x, start = start, ...)
   x["phases"] <- list(phases)
   .opal_obj_seal(x)
 }
@@ -376,7 +393,7 @@
 .opal_bias_iterate <- function(fit, form, fn, max_refits, tolerance, ...) {
   estimated <- .opal_bias_check_fit(fit, fn)
   mt <- .opal_bias_compute(fit, fn, estimated)
-  vectors <- .opal_bias_vectors(mt, fit, form)
+  vectors <- .opal_bias_vectors(mt, fit, form, estimated)
   args <- .opal_bias_refit_args(fit, ...)
   # The fit check runs once, on the last refit: max_change does not use it.
   check <- args[["check"]] %||% TRUE
@@ -393,7 +410,7 @@
                              gradient_tolerance = args$check_args$gradient_tolerance)
     max_change <- NA_real_
     if (!is.null(mt)) {
-      vectors <- .opal_bias_vectors(mt, x, form)
+      vectors <- .opal_bias_vectors(mt, x, form, estimated)
       max_change <- max(abs(.opal_bias_in_use(x, vectors) - .opal_bias_in_use(x, used)))
     }
     if (n_refits >= max_refits || is.na(max_change) || max_change <= tolerance) break
@@ -424,7 +441,7 @@
 #' The formula takes the prior of the deviations to be `N(0, sigma_R^2)`. A fit
 #' with `data$lambdas$rec` (with estimated `rdev_y`) or `data$lambdas$init_rec`
 #' (with estimated `init_rdev_a`) other than 1, or with a prior on such a block
-#' in `data$priors`, is refused.
+#' in `data$priors`, is refused. A prior with a lambda of 0 does not count.
 #'
 #' It also takes each step, and each initial age, to have a deviation of its
 #' own. A fit in which the map gives several of them one shared deviation is
@@ -443,8 +460,10 @@
 #' one deviation per step or age, or set the adjustment yourself with
 #' `opal_update(data = )`.
 #'
-#' `sigma_R` is the fit's value. A penalised fit estimates `sigma_R` poorly,
-#' so fix it where you can.
+#' `sigma_R` is the fit's value. A penalised fit underestimates `sigma_R` when
+#' it is estimated, so fix it where you can: in 12 data sets simulated from
+#' opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6 of them)
+#' to 0.35.
 #'
 #' **The rule for b**, for recruitment deviations and initial ages alike:
 #' * an estimated deviation gets `1 - SE^2 / sigma_R^2`, limited to 0-1, and 0
@@ -465,9 +484,10 @@
 #' The adjustment is for penalised fits only. Deviations that are integrated
 #' out (random effects) or sampled (MCMC) need 1, or 1/m for one that `m` steps
 #' or initial ages share, because the recruitment prior counts every copy (with
-#' a recruitment lambda of 1). A shared deviation with an adjustment above 1/m
-#' is not warned about, but 1 is too high there: for `m = 2` at `sigma_R` 0.52,
-#' mean recruitment comes out 6.5% too low.
+#' a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
+#' recruitment comes out 6.5% too low at `sigma_R` 0.52. [opal_fit()],
+#' [opal_multistart()] and [opal_mcmc()] warn about an adjustment below these
+#' values, and above 1/m for a shared deviation.
 #'
 #' @param fit A fitted `opal_obj` with deviations as fixed effects.
 #' @return A list: `b_y` (one value per step, by the rule above) and `se_y`
@@ -531,6 +551,9 @@ methot_taylor_ramp <- function(fit) {
 #' effects, a recruitment lambda other than 1 or a prior on the deviations,
 #' several steps or initial ages sharing one deviation, or a fit that has not
 #' converged.
+#'
+#' Fix `sigma_R` where you can: a penalised fit underestimates it when it is
+#' estimated (see [methot_taylor_ramp()]).
 #'
 #' A message gives the number of deviations that are not estimated whose
 #' adjustment was changed.
@@ -656,8 +679,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     form = form, sigma_r = mt$sigma_r, bias_adj_y = result$used$bias_adj_y,
     init_bias_adj_a = result$used$init_bias_adj_a, se_y = mt$se_y, se_a = mt$se_a,
     ramp = mt$ramp, rmse = mt$rmse, at_bound = mt$at_bound,
-    previous = list(bias_adj_y = fit$data$bias_adj_y,
-                    init_bias_adj_a = fit$data$init_bias_adj_a),
+    previous = list(bias_adj_y = fit$data[["bias_adj_y"]],
+                    init_bias_adj_a = fit$data[["init_bias_adj_a"]]),
     first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,
                  B0 = opal_report(fit)$B0),
     n_refits = result$n_refits, max_change = result$max_change,
@@ -706,63 +729,96 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
        data = list(bias_adj_y = engine$settlement$bias_adjustment,
                    init_bias_adj_a = engine$initial_ages$bias_adjustment,
                    lambdas = list(rec = engine$options$lambda_recruitment,
-                                  init_rec = engine$options$lambda_initial_recruitment),
-                   priors = lapply(match(priors, names(engine$parameters)),
-                                   function(i) list(index = i))))
+                                  init_rec = engine$options$lambda_initial_recruitment,
+                                  prior = engine$options$lambda_prior),
+                   priors = lapply(match(priors, names(engine$parameters)), function(i) {
+                     rows <- engine$priors[engine$priors$use &
+                       engine$priors$parameter == names(engine$parameters)[i], , drop = FALSE]
+                     lambda <- numeric(length(engine$parameters[[i]]))
+                     lambda[rows$position] <- rows$lambda
+                     list(index = i, lambda = lambda)
+                   })))
 }
 
 # opal_setup(): penalised deviations with a bias adjustment of 1. From the new engine's
 # inputs, so that a model that 0.2.0 cannot run has the message too.
 .opal_setup_message_bias_adjustment <- function(engine) {
+  text <- .opal_informing(.opal_setup_text_bias_adjustment(engine))
+  if (!is.null(text)) .opal_inform("setup_bias_adjustment", text)
+  invisible(NULL)
+}
+
+.opal_setup_text_bias_adjustment <- function(engine) {
   inputs <- .opal_bias_engine_inputs(engine)
   # Silent where opal_bias_adjust() would refuse the fit.
   refused <- vapply(.opal_bias_blocks, function(block) {
     any(.opal_bias_estimated(inputs, block$parameter)) &&
       length(.opal_bias_refusals(inputs, block)) > 0L
   }, logical(1))
-  if (length(.opal_bias_random(inputs)) || any(refused)) return(invisible(NULL))
+  if (length(.opal_bias_random(inputs)) || any(refused)) return(NULL)
   affected <- vapply(.opal_bias_blocks, function(block) {
     free <- .opal_bias_estimated(inputs, block$parameter)
     # Every estimated one: a ramp with a maximum of 1 is a correct adjustment.
     any(free) && all(abs(.opal_bias_values(inputs, block)[free] - 1) <= 1e-8)
   }, logical(1))
-  if (!any(affected)) return(invisible(NULL))
+  if (!any(affected)) return(NULL)
   what <- paste(c("recruitment", "initial")[affected], collapse = " and ")
-  .opal_inform("setup_bias_adjustment", sprintf(
+  sprintf(
     "The %s deviations are penalised fixed effects with a bias adjustment of 1: such a fit overstates unfished biomass (B0). After opal_fit(), opal_bias_adjust() refits with the Methot-Taylor adjustment.",
-    what))
+    what)
 }
 
 # The start of a fit or of sampling: integrated or sampled deviations need 1, or
-# 1/m for one that m elements share. Only values below that are warned about.
+# 1/m for one that m elements share. Values below that are warned about, and for
+# shared deviations also values above it (the default for recruitment, 1, is).
 # `sampled` is TRUE for MCMC, where every estimated deviation is sampled.
 # Returns which blocks were warned about.
 .opal_warn_bias_below_one <- function(x, sampled = FALSE) {
-  items <- character()
+  found <- .opal_informing(.opal_bias_below_one(x, sampled))
+  if (!is.null(found$text)) .opal_warn("bias_adjust_value", found$text)
+  invisible(found$warned %||% c(recruitment = FALSE, initial = FALSE))
+}
+
+# `warned`, by block, and the warning's `text` (NULL when there is none).
+.opal_bias_below_one <- function(x, sampled) {
+  lambdas <- get_lambdas(x$data)
+  low <- high <- character()
   warned <- c(recruitment = FALSE, initial = FALSE)
   for (key in names(.opal_bias_blocks)) {
     block <- .opal_bias_blocks[[key]]
     if (!sampled && !block$parameter %in% x$random) next
+    # With another lambda on the deviations, 1/m is not what they need.
+    if (lambdas[[block$lambda]] != 1) next
     free <- .opal_bias_estimated(x, block$parameter)
     if (!any(free)) next
     b <- .opal_bias_values(x, block)[free]
     map <- x$map[[block$parameter]]
     level <- if (is.null(map)) seq_along(b) else as.integer(map)[free]
     copies <- tabulate(level)[level]
-    low <- !is.na(b) & b < 1 / copies - 1e-8
-    if (!any(low)) next
-    warned[[key]] <- TRUE
-    items <- c(items, sprintf(
-      "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(low), length(b), key, block$vector,
-      if (is.null(x$data[[block$vector]])) " is absent, which means 0" else "",
-      format(signif(mean(b), 3))))
+    item <- function(which) {
+      if (any(which)) sprintf(
+        "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(which), length(b), key, block$vector,
+        if (is.null(x$data[[block$vector]])) sprintf(" is absent, which means %d", block$absent) else "",
+        format(signif(mean(b, na.rm = TRUE), 3)))
+    }
+    # The tolerance allows a rounded 1/m (0.333 for three steps).
+    below <- item(!is.na(b) & b < 1 / copies - 1e-3)
+    above <- item(!is.na(b) & copies > 1 & b > 1 / copies + 1e-3)
+    warned[[key]] <- !is.null(below) || !is.null(above)
+    low <- c(low, below)
+    high <- c(high, above)
   }
-  if (length(items)) {
-    .opal_warn("bias_adjust_below_one", sprintf(
-      "Bias adjustment below 1 for %s deviations: %s. Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.",
-      if (sampled) "sampled" else "integrated", paste(items, collapse = "; ")))
+  kind <- if (sampled) "sampled" else "integrated"
+  text <- if (any(warned)) {
+    paste0(
+      if (length(low)) sprintf("Bias adjustment below 1 for %s deviations: %s. ", kind,
+                               paste(low, collapse = "; ")),
+      if (length(high)) sprintf(
+        "Bias adjustment above 1/m for %s deviations that m steps or initial ages share: %s. Their mean recruitment or initial numbers are then too low. ",
+        kind, paste(high, collapse = "; ")),
+      "Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.")
   }
-  invisible(warned)
+  list(warned = warned, text = text)
 }
 
 # Evaluates `code` without the opal_check() note that the initial deviations
@@ -782,4 +838,28 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   .opal_warn_bias_below_one(x)
 }
 
-.opal_fit_start_classes <- c("opal_bias_adjust_below_one", "opal_composition_no_catch")
+.opal_fit_start_classes <- c("opal_bias_adjust_value", "opal_composition_no_catch")
+
+# For functions that fit or sample several models (opal_profile(), opal_grid(),
+# opal_grid_mcmc()): evaluates `code`, one of the fits, without the warnings of
+# the start of a fit, and opal_check()'s note on init_bias_adj_a, whose text is
+# already in `said` (an environment shared by the fits). A text that differs
+# between the models is given for each. With options(warn = 2) a warning stops
+# its fit, so none is held back: every such fit then fails, not the first ones only.
+.opal_say_once <- function(code, said) {
+  repeated <- function(condition) {
+    text <- conditionMessage(condition)
+    known <- text %in% said$text
+    said$text <- c(said$text, text)
+    known
+  }
+  withCallingHandlers(code,
+    warning = function(w) {
+      if (inherits(w, .opal_fit_start_classes) && repeated(w) && getOption("warn") < 2) {
+        invokeRestart("muffleWarning")
+      }
+    },
+    opal_init_bias_adj_default = function(m) {
+      if (repeated(m)) invokeRestart("muffleMessage")
+    })
+}

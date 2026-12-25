@@ -298,7 +298,7 @@ validate_opal_obj <- function(x, results = FALSE) {
       !identical(x$model$schema_version, current$schema_version)) {
     stop("This object uses a different scientific model contract.", call. = FALSE)
   }
-  if (!identical(x$model$signature, current$signature)) {
+  if (!.opal_signature_matches(x$model$signature, current$signature)) {
     warning("The model implementation checksum differs from the saved object.", call. = FALSE)
   }
   invisible(TRUE)
@@ -977,9 +977,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #' built, or is an error of class `opal_data_length_grid`, as in [opal_obj()].
 #'
 #' `opal_build()` also rejects observed catch that is NA, NaN or infinite (a
-#' stored object from an earlier version can hold `-Inf`, which the model
-#' treats as no catch for the whole fleet) with an error of class
-#' `opal_data_catch_invalid`; correct the cells with `opal_update(x, data = )`.
+#' stored object from an earlier version can hold `-Inf`) with an error of class
+#' `opal_data_catch_invalid`. `-Inf` makes the fleet's total catch `-Inf`, so its
+#' compositions would be predicted as if the fleet had no catch, although its
+#' other cells still remove their catch. Correct the cells with
+#' `opal_update(x, data = )`.
 #' So do the functions that build: [opal_fit()], [opal_mcmc()], [opal_jitter()],
 #' [opal_multistart()], [opal_grid()], [opal_profile()], [opal_project()] and
 #' `opal_read(rebuild = TRUE)`. Reading, [opal_diagnose()], [opal_check()],
@@ -1002,8 +1004,10 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 
 # `catch = FALSE` lets a stored -Inf catch through (the plots show a stored
 # object and are inspection, like opal_report()); NA, NaN and +Inf can never
-# be evaluated and are still refused (#338).
-.opal_build <- function(x, silent = TRUE, catch = TRUE) {
+# be evaluated and are still refused (#338). `check_bounds = FALSE`: the
+# configured parameters may lie outside the bounds, for a refit that starts
+# elsewhere.
+.opal_build <- function(x, silent = TRUE, catch = TRUE, check_bounds = TRUE) {
   validate_opal_obj(x)
   .opal_obj_flag(silent, "silent")
   # An invalid cache option errors here, before any fit's optimisation.
@@ -1071,7 +1075,7 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     .opal_message_bundled_unused(x$parameters, x$map, supplied,
                                  identical(x$configuration$origins$parameters, "default"), given)
   }
-  if (any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
+  if (check_bounds && any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)
   }
   # The start was evaluated (and a random-effect runtime's inner start reset)
@@ -1156,6 +1160,13 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
 #' `exp((1 - b) * sigma_r^2 / 2)`: 1.20 for `b` = 0 and `sigma_r` = 0.6.
 #'
 #' Limits:
+#' * Multinomial composition samples are drawn with their size cut to a whole
+#'   number: a sample of 34.9 gives 34 fish, and one below 1 is empty. The
+#'   likelihood uses the size as it is, so simulated samples carry less
+#'   information than the data: in total 0.4% fewer fish for the lengths of
+#'   [opaka_quickstart_inputs()], 5.1% for those of `io_yft_data`, and 44% for
+#'   the lengths and the weights of `opal_baseline_data`, most of whose samples
+#'   are below 1. The Dirichlet and the Dirichlet-multinomial are not affected.
 #' * Lambdas are not applied. With `lambdas$rec` other than 1 the objective
 #'   implies an SD of `sigma_r / sqrt(lambda)` for `rdev_y`, but the draws use
 #'   `sigma_r`: at a lambda of 0.25, half the implied SD. The same goes for

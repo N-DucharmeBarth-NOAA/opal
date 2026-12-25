@@ -309,6 +309,8 @@ test_that("a stored object or legacy fit with duplicate abbreviations still read
   expect_length(warned, 1L)
   expect_match(warned, "names `ridge.correct` more than once (r, ri)", fixed = TRUE)
   expect_match(warned, "reads, but its runtime cannot be built", fixed = TRUE)
+  expect_warning(opal_read(file), class = "opal_makeadfun_args_duplicate")
+  expect_no_warning(suppressWarnings(opal_read(file), classes = "opal_makeadfun_args_duplicate"))
   code <- sub("^.*e\\.g\\. `(.*)`\\.$", "\\1", warned)
   expect_false(identical(code, warned))
   env <- new.env()

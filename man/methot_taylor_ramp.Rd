@@ -40,7 +40,7 @@ be within \code{\link[=opal_check]{opal_check()}}'s tolerance.
 The formula takes the prior of the deviations to be \code{N(0, sigma_R^2)}. A fit
 with \code{data$lambdas$rec} (with estimated \code{rdev_y}) or \code{data$lambdas$init_rec}
 (with estimated \code{init_rdev_a}) other than 1, or with a prior on such a block
-in \code{data$priors}, is refused.
+in \code{data$priors}, is refused. A prior with a lambda of 0 does not count.
 
 It also takes each step, and each initial age, to have a deviation of its
 own. A fit in which the map gives several of them one shared deviation is
@@ -61,8 +61,10 @@ map that fixes some and estimates the rest one by one is accepted. Estimate
 one deviation per step or age, or set the adjustment yourself with
 \code{opal_update(data = )}.
 
-\code{sigma_R} is the fit's value. A penalised fit estimates \code{sigma_R} poorly,
-so fix it where you can.
+\code{sigma_R} is the fit's value. A penalised fit underestimates \code{sigma_R} when
+it is estimated, so fix it where you can: in 12 data sets simulated from
+opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6 of them)
+to 0.35.
 
 \strong{The rule for b}, for recruitment deviations and initial ages alike:
 \itemize{
@@ -85,9 +87,10 @@ lie outside the model period. The ramp is an approximation to \code{b_y}: see
 The adjustment is for penalised fits only. Deviations that are integrated
 out (random effects) or sampled (MCMC) need 1, or 1/m for one that \code{m} steps
 or initial ages share, because the recruitment prior counts every copy (with
-a recruitment lambda of 1). A shared deviation with an adjustment above 1/m
-is not warned about, but 1 is too high there: for \code{m = 2} at \code{sigma_R} 0.52,
-mean recruitment comes out 6.5\% too low.
+a recruitment lambda of 1). With 1 for a deviation that two steps share, mean
+recruitment comes out 6.5\% too low at \code{sigma_R} 0.52. \code{\link[=opal_fit]{opal_fit()}},
+\code{\link[=opal_multistart]{opal_multistart()}} and \code{\link[=opal_mcmc]{opal_mcmc()}} warn about an adjustment below these
+values, and above 1/m for a shared deviation.
 }
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",

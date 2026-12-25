@@ -45,7 +45,8 @@
 #'   Default \code{1e-08}.
 #' @param wf_upper_edge Final upper edge, or one per element of a list of wide
 #'   data frames. Defaults to the largest observed bin lower edge plus
-#'   \code{data$wt_bin_width}. Ignored for long input, which supplies both
+#'   \code{data$wt_bin_width}, so give it when the last bin is wider than that.
+#'   Ignored for long input, which supplies both
 #'   boundaries explicitly.
 #' @param wf_tails Prediction tail handling: \code{"accumulate"} (default)
 #'   extends custom scheme matrix edges to include the converted length range;
@@ -126,6 +127,8 @@
 #' (`opal_setup_dm_integerization`) names the fleets where at least a quarter of
 #' the samples (not counting those left out) lose more than 5% of their fish to
 #' bins that rounding empties, or that have a sample left out.
+#' Give `wf_switch` in this call: there is no message when it is changed in the
+#' data list afterwards.
 #' @seealso \code{\link{prep_lf_data}}, \code{\link{opal_model}}
 #' @references Fournier, D.A., Hampton, J. and Sibert, J.R. 1998. MULTIFAN-CL: a
 #'   length-based, age-structured model for fisheries stock assessment, with

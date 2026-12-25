@@ -30,7 +30,7 @@ utils::globalVariables(c(
 
 #' The opal globals
 #' 
-#' @return a \code{list} of functions to be passed to \code{sample_sparse_tmb} when doing MCMC.
+#' @return a \code{list} of functions, and the objects they read, to be passed to \code{sample_sparse_tmb} when doing MCMC.
 #' @export
 #' 
 opal_globals <- function() {
@@ -82,7 +82,10 @@ opal_globals <- function() {
     evaluate_priors = evaluate_priors,
     .opal_validate_priors = .opal_validate_priors,
     .opal_ddirmult = .opal_ddirmult,
-    .opal_dmultinom = .opal_dmultinom)
+    .opal_dmultinom = .opal_dmultinom,
+    .opal_ddirichlet = .opal_ddirichlet,
+    .opal_dcounts_osa = .opal_dcounts_osa,
+    .opal_osa_scale = .opal_osa_scale)
 }
 
 #' The opal model
