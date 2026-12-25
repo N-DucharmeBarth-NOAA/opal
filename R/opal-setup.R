@@ -1303,7 +1303,11 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_check_terminal_mortality <- function(engine, issue) {
   n_age <- engine$options$n_age
   text <- character()
-  for (m in .opal_engine_mortality_at_start(engine)) {
+  M <- .opal_engine_mortality_at_start(engine)
+  for (b in seq_along(M)) {
+    m <- M[[b]]
+    # The M of a class without fish on the length bins says nothing about the M that was given.
+    if (.opal_setup_check_mortality_bins(engine, b, issue)) next
     if (!(is.finite(m[n_age]) && m[n_age] > 0)) {
       text <- c(text, sprintf(
         "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",
@@ -1315,6 +1319,24 @@ print.opal_setup <- function(x, ...) {
     }
   }
   for (problem in unique(text)) issue("setup_parameter_value", problem)
+}
+
+# M at length is a mean over the length bins. An age class with almost no fish on them would
+# get an M near 0 instead of the M given: get_pla() adds 1e-12 to the share on the bins before it
+# divides by it. At the limit, a share of 1e-9, M is 0.1% too low. Weight and selectivity at
+# length have the same problem; those are left as they are (#304). TRUE when it stops.
+.opal_setup_check_mortality_bins <- function(engine, b, issue) {
+  row <- engine$biology[b, ]
+  if (!identical(engine$versions$basis[row$natural_mortality], "length")) return(FALSE)
+  on_bins <- .opal_engine_share_on_bins(row, engine)
+  k <- which(on_bins$share < 1e-9)[1]
+  if (is.na(k)) return(FALSE)
+  bins <- range(engine$length_bins$lower, engine$length_bins$upper)
+  issue("setup_mortality_length_bins", sprintf(
+    "Natural mortality is given by length, but age class %d (mean length %s) has almost no fish on the length bins (%s to %s), so its mortality would come out too low. %s, or give M by age.",
+    k, format(on_bins$length[k], digits = 3), format(bins[1]), format(bins[2]),
+    if (on_bins$length[k] < mean(bins)) "Start the length bins lower" else "End the length bins higher"))
+  TRUE
 }
 
 # Elements sharing a level (0.2.0 map levels) agree in what makes them one
@@ -1336,7 +1358,7 @@ print.opal_setup <- function(x, ...) {
                 transform = "transform", random = "random")
     what <- unique(names(differ)[vapply(differ, function(col) length(unique(r[[col]])) > 1L,
                                         logical(1))])
-    if (!is.null(free) && !("estimate" %in% what) && all(r$estimate %in% TRUE)) {
+    if (!is.null(free) && all(r$estimate %in% TRUE)) {
       pattern <- apply(free[rows[in_k], , drop = FALSE], 1, paste, collapse = "")
       if (length(unique(pattern)) > 1L) what <- c(what, "phases")
     }
@@ -1349,7 +1371,7 @@ print.opal_setup <- function(x, ...) {
     # location and a width, a width and a probability) map to different
     # engine values, so one shared estimate would not be the value written
     # in each (CONFIG-SPEC 5.9, 5.12a).
-    if (identical(r$parameter[1], "selectivity") && nrow(r) > 1L) {
+    if (identical(r$parameter[1], "selectivity")) {
       sc <- .opal_sel_context(cfg, r)
       kinds <- unique(sc$kind[!is.na(sc$kind)])
       if (length(kinds) > 1L) {

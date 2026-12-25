@@ -723,6 +723,53 @@ test_that("mortality at the terminal age is checked for every biology", {
   expect_match(problems(e), text)
 })
 
+test_that("M by length needs length bins where the fish are", {
+  # The same M of 0.2 in every length bin.
+  by_length <- function(growth_cv, ..., growth = c(L1 = 50, L2 = 70, k = 0.4, A1 = 3, A2 = 5)) {
+    cfg <- engine_config(engine_biology(growth = growth, growth_cv = growth_cv),
+                         engine_data(compositions = FALSE), length_bins = c(...))
+    cfg$versions$basis[cfg$versions$quantity == "natural_mortality"] <- "length"
+    m <- cfg$parameters[cfg$parameters$quantity == "natural_mortality", ][1, ]
+    m <- m[rep(1, c(...)[["count"]]), ]
+    m$index <- seq_len(nrow(m))
+    rbind_to <- cfg$parameters[cfg$parameters$quantity != "natural_mortality", ]
+    cfg$parameters <- rbind(rbind_to, m)
+    cfg
+  }
+  # Mean length at age 1 is 50 + 20 (1 - exp(0.8)) / (1 - exp(-0.8)) = 5.5, and 32.1 at age 2.
+  # Both are more than 8 SD below 60 cm; the first M was 0 at both ages.
+  for (cv in list(c(0.1, 0.1), c(0.05, 0.05), c(0.1, 0.3))) {
+    e <- setup_error(by_length(cv, start = 60, width = 10, count = 9))
+    expect_s3_class(e, "opal_setup_mortality_length_bins")
+    expect_match(conditionMessage(e), "Natural mortality is given by length, but age class 1 (mean length 5.49) has almost no fish on the length bins (60 to 150), so its mortality would come out too low. Start the length bins lower, or give M by age.", fixed = TRUE)
+  }
+  # Bins from 0 hold them all. With CVs of 0.1 and 0.3 the SD at age 1 is negative: the CV is on a
+  # line through both, 0.1 + 0.2 (5.5 - 50) / 20. The key is that of the SD without its sign.
+  for (cv in list(c(0.1, 0.1), c(0.1, 0.3))) {
+    cfg <- by_length(cv, start = 0, width = 10, count = 15)
+    expect_s3_class(setup_quiet(cfg), "opal_setup")
+    e <- .opal_engine_inputs(cfg)
+    expect_equal(.opal_engine_mortality_at_start(e)[[1]], rep(0.2, 6), tolerance = 1e-6)
+  }
+  e <- .opal_engine_inputs(cfg)
+  expect_lt(.opal_engine_growth_at_age(e$biology[1, ], e$parameters, e)$sd[1], 0)
+  # Fish above bins that end at 40 cm. Age 3 (50 cm, SD 2.5) is 4 SD away, age 4 (62 cm) is 7.
+  e <- setup_error(by_length(c(0.05, 0.05), start = 0, width = 10, count = 4))
+  expect_match(conditionMessage(e), "age class 4 (mean length 62) has almost no fish on the length bins (0 to 40), so its mortality would come out too low. End the length bins higher, or give M by age.", fixed = TRUE)
+  # The limit is a share of 1e-9, at 5.998 SD: ages 2 to 6 are on the bins, age 1 (20 cm, SD 2)
+  # is below them by 5.9 SD, then by 6.1.
+  outside <- function(sds) {
+    cfg <- by_length(c(0.1, 0.1), start = 20 + 2 * sds, width = 20, count = 5,
+                     growth = c(L1 = 20, L2 = 80, k = 0.3, A1 = 1, A2 = 5))
+    e <- .opal_engine_inputs(cfg)
+    id <- character()
+    .opal_setup_check_terminal_mortality(e, function(x, text) id <<- c(id, x))
+    id
+  }
+  expect_identical(outside(5.9), character())
+  expect_identical(outside(6.1), "setup_mortality_length_bins")
+})
+
 test_that("setup names growth that the curves cannot take", {
   approximation <- function(cfg) engine_quiet(setting(cfg, "growth_plus_group", "ss3_approximation"))
   richards <- engine_config(engine_biology(
@@ -1118,4 +1165,11 @@ test_that("biology that changes by step needs no compositions", {
   expect_identical(nrow(e$composition_records), 0L)
   expect_identical(.opal_engine_biology_at(e, integer()), integer())
   expect_identical(.opal_engine_biology_at(e, 1:5), c(1L, 1L, 2L, 2L, 2L))
+})
+
+test_that("the biology of one step is found, by its number and not its row", {
+  e <- .opal_engine_inputs(engine_late_mortality())
+  expect_identical(.opal_engine_biology_at(e, 4L), 2L)
+  e$biology$biology <- c(10L, 20L)
+  expect_identical(.opal_engine_biology_at(e, c(1L, 4L)), c(10L, 20L))
 })

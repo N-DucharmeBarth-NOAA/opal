@@ -207,6 +207,15 @@
   get_pla(inputs$length_bins$lower, inputs$length_bins$upper, growth$length, growth$sd)
 }
 
+# Mean length at age and the share of each age class on the length bins, which get_pla()
+# divides by, at the starting values. Without its sign: that of a negative SD cancels in the key.
+.opal_engine_share_on_bins <- function(row, inputs) {
+  g <- .opal_engine_growth_at_age(row, inputs$parameters, inputs)
+  below <- function(edge) stats::pnorm((edge - g$length) / g$sd)
+  list(length = g$length,
+       share = abs(below(max(inputs$length_bins$upper)) - below(min(inputs$length_bins$lower))))
+}
+
 # The mean of a curve at length over the lengths of each age class, once per version and key.
 .opal_engine_mean_at_age <- function(version, at_length, row, growth, once) {
   once(paste("at age", version, row$growth, row$growth_variability),
