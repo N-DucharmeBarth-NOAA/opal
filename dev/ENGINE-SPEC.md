@@ -374,7 +374,7 @@ gives them.
 | `settlement` | inflow | recruits enter age class 1 |
 | `spawning` | record | spawning output, fished and unfished |
 | `index` | record | vulnerable numbers or biomass of one index row |
-| `snapshot` | record | selected numbers at age into an accumulator |
+| `snapshot` | record | selected numbers at age into an accumulator; the numbers before selectivity for a fleet whose curve is kept (R58) |
 | `removal` | survival | catch of every fleet with catch at this instant |
 | `survival` | survival | natural mortality from `fraction` to `fraction_end` |
 | `ageing` | transition | every class moves up one; the last is a plus group |
@@ -592,7 +592,7 @@ length, the engine uses three values at age or length:
   relationship, `sel_w[a]` is multiplied by `W[a] / sum_l key[l, a] w[l]`, so that a
   fleet that takes all lengths alike has catch of weight `W`. When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
-  still follow the curve, and setup says so.
+  still follow the curve, and setup says so (from #301 on).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
 * An accumulator of a fleet with selectivity at length holds numbers at age before
@@ -1006,7 +1006,7 @@ quantities:
 | Optimisation | What it does | Where | Used for |
 |---|---|---|---|
 | Batched | one matrix product (accumulators x key) per fleet, after the walk | the prediction, all compositions | fitting, simulation, residuals |
-| Constant key | the product of rebinning and key is formed once when growth is fixed | the prediction, all compositions | fitting, simulation, residuals |
+| Constant key | the product of rebinning and key is formed once when growth is fixed | the prediction, compositions of a fleet without a kept curve at length (R58) | fitting, simulation, residuals |
 | Lean | `log_norm` + sum of counts times the log prediction, with `log_norm = lgamma(n + 1) - sum(lgamma(counts + 1))` made in setup | the density, multinomial | fitting |
 | Zero cells | R31: the cells to use are an argument of the density | the density, multinomial and Dirichlet-multinomial | fitting |
 
@@ -1703,6 +1703,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #310 projections | Equal to the reference, for the fit and for draws, apart from b and the end window of `project_rec_devs()` under the default preset (R46); `get_*(source = )` and `plot_projections()` read a stored projection; `n_proj` counts steps, and the pulses of a step are the second dimension of the catch array (R46); with uncertainty from the fit, `project_dynamics()` and `get_cor_pairs()` stop with a classed error on a fit with a parameter held at a bound and on one whose Hessian is not positive definite (R46, #397) |
 | #311 `get_*()` | Equal the 0.2.0 report after the stated aggregation; annual summaries of a quarterly model; every plot except `plot_projections()` runs; `get_f()` with two fleets, two pulses in a quarterly step and a cap that acts, against a hand calculation (R44); plots of fitted models have panels or colours by partition; `plot_cpue()` shows each index on its own scale, by default or by an argument |
 | #312 downstream | Each function equals its 0.2.1 result except for the changes stated under R49; `opal_osa()` uses every cell, and whole counts except for the Dirichlet (R7, R56); one survivorship function; after `opal_osa()` on fractional data the fit's objective is unchanged (R7, builds keyed by data); `opal_data_weights()` accepts fits with random effects; `opal_compare()` and `opal_multistart()` show the gradient that decides, as `opal_check()` does, and say when a fit converged at bounds |
+| (new issue) length within an age (R58) | Hand-worked values, from the rule alone; equal to the mean when all fish of an age are in one bin and for a flat curve; the legacy preset unchanged; at Stock Synthesis's estimates, the last year's spawning output of South Atlantic albacore and Atlantic bigeye within 0.1% of its own |
 | #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset; R53; the penalty on catch that finds no fish (decided 2026-12-24): exactly 0 at a `V` of 1 or more, and its gradient pushes a selectivity of 1e-9 and of 1e-20 back; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e200 and at sharpness 20; at sharpness 1000 the factor is exactly 1 at an `hmax` of 0 and 1e-13; tape as in R28; the MCMC test for the penalty and the sharpness |
 | #352 `add_to_comp` | Both sides (R32, R54), predictions only for the Dirichlet-multinomial under the default preset: default preset independent of `count_units`; legacy unchanged; p sums to 1 |
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); under the legacy preset a deviation shared by m steps has b = 1/m when integrated or sampled, simulated draws of it have SD `sigma_r / sqrt(m)`, and mean recruitment is unbiased (R35, R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 for its unshared deviations (R36) |

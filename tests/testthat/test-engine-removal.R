@@ -77,6 +77,8 @@ test_that("a catch that cannot be taken is cut, for all fleets by one factor (R2
     expect_equal(c(x$numbers) / N, 1 - H * cap, tolerance = 1e-7)
     expect_equal(c(x$catch_at_age[[1]]), u[1] * cap * sel[[1]] * N, tolerance = 1e-7)
     expect_equal(c(x$catch_at_age[[2]]), u[2] * cap * sel[[2]] * N, tolerance = 1e-7)
+    # Before selectivity, but after the cap (R58).
+    for (f in 1:2) expect_equal(c(x$available[[f]]), u[f] * cap * N, tolerance = 1e-7)
     expect_equal(x$penalty, (eps - (1 - demand))^2 / eps, tolerance = 1e-5)
     # No fish are lost.
     expect_equal(sum(x$numbers) + sum(unlist(x$catch_at_age)), 200, tolerance = 1e-12)

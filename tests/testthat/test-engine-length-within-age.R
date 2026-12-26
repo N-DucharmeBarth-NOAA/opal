@@ -134,6 +134,28 @@ test_that("selected weight is made where a weight is used, once per biology that
   expect_equal(x$selected_weight[[2]][[v]], 2 * x$selected_weight[[1]][[v]], tolerance = 1e-12)
 })
 
+test_that("selected weight is made again when only growth, its SD or the weight at age changes", {
+  mid <- seq(15, 95, by = 10)
+  cfg <- engine_config(engine_biology(
+    weight = data.frame(age = 1:6, value = c(0.5, 1, 2, 3, 4, 5))))
+  for (quantity in c("growth", "growth_variability", "weight")) {
+    at <- cfg$parameters$quantity == quantity & cfg$parameters$version == "base"
+    e <- engine_quiet(.opal_engine_inputs(engine_late(quantity, 1.2 * cfg$parameters$init[at],
+                                                      cfg = cfg)))
+    expect_identical(nrow(e$biology), 2L, info = quantity)
+    x <- .opal_engine_curves(e$parameters, e)
+    v <- e$removals$selectivity[1]
+    for (b in 1:2) {
+      key <- x$biology[[b]]$key
+      w <- 1e-5 * mid^3
+      by_hand <- colSums(key * x$selectivity_at_length[[v]] * w) * x$biology[[b]]$weight /
+        colSums(key * w)
+      expect_equal(x$selected_weight[[b]][[v]], by_hand, tolerance = 1e-12, info = quantity)
+    }
+    expect_gt(max(abs(x$selected_weight[[2]][[v]] / x$selected_weight[[1]][[v]] - 1)), 1e-3)
+  }
+})
+
 test_that("the walk: catch and indices in weight, and numbers before selectivity", {
   e <- within_age_inputs()
   e$index_records$in_weight[] <- TRUE
