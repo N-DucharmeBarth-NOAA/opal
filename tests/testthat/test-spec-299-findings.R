@@ -145,10 +145,10 @@ test_that("S3: every removal event, with the dimensions and lengths", {
     weighted = c(FALSE, TRUE, FALSE)))
   run <- function(spoil, keep_history) {
     calls <- 0L
-    method <- function(N, catch, in_weight, selectivity, weight, mortality_in_interval,
+    method <- function(N, catch, in_weight, selectivity, selected_weight, mortality_in_interval,
                        options) {
       calls <<- calls + 1L
-      value <- .opal_harvest_rate_removal(N, catch, in_weight, selectivity, weight,
+      value <- .opal_harvest_rate_removal(N, catch, in_weight, selectivity, selected_weight,
                                           mortality_in_interval, options)
       if (calls == 2L) spoil(value) else value
     }

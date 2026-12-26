@@ -11,8 +11,8 @@ options_for <- function(reads = "largest_rate") {
 # Harvest at one instant of catch in numbers, unless `in_weight`.
 harvest <- function(N, catch, selectivity, in_weight = rep(FALSE, length(catch)), weight = NULL,
                     reads = "largest_rate") {
-  .opal_harvest_rate_removal(as.matrix(N), catch, in_weight, selectivity, weight, NULL,
-                             options_for(reads))
+  .opal_harvest_rate_removal(as.matrix(N), catch, in_weight, selectivity,
+                             lapply(selectivity, `*`, weight), NULL, options_for(reads))
 }
 
 test_that("one fleet, two fleets and fish that a fleet cannot take", {
@@ -107,7 +107,8 @@ test_that("the factor is 1 below the limit and finite at any rate", {
 
 test_that("the gradient is right where the cap acts, also when ages tie for the largest rate", {
   value <- function(N, catch, selectivity, in_weight, reads) {
-    x <- .opal_harvest_rate_removal(cbind(N), catch, in_weight, selectivity, 1:3, NULL,
+    x <- .opal_harvest_rate_removal(cbind(N), catch, in_weight, selectivity,
+                                    lapply(selectivity, function(s) s * 1:3), NULL,
                                     options_for(reads))
     at_age <- 0
     for (a in x$catch_at_age) at_age <- at_age + sum(a * c(0.4, 0.7, 1.3))
@@ -173,7 +174,8 @@ test_that("the penalty has its own eps", {
 test_that("only the methods that exist run", {
   expect_identical(.opal_removal_method("harvest_rate"), .opal_harvest_rate_removal)
   expect_error(.opal_removal_method("continuous"), "no catch method \"continuous\"")
-  expect_error(.opal_harvest_rate_removal(cbind(1), 1, FALSE, list(1), 1, 0.2, options_for()),
+  expect_error(.opal_harvest_rate_removal(cbind(1), 1, FALSE, list(1), list(NULL), 0.2,
+                                          options_for()),
                "not over an interval")
 })
 
@@ -201,13 +203,15 @@ test_that("the 1e-24 bounds what the penalty can say about a curve off the fish 
 
 test_that("the value of a removal function has the types of its description", {
   value <- list(numbers = matrix(1, 3, 1), catch_at_age = list(matrix(1, 3, 1), matrix(1, 3, 1)),
+                available = list(matrix(1, 3, 1), matrix(1, 3, 1)), catch = c(3, 3),
                 harvest_rate = c(0.1, 0.2), cap = 1, penalty = 0, lost_penalty = c(0, 0))
   check <- function(...) .opal_check_removal(utils::modifyList(value, list(...)), 2L, c(3L, 1L))
   expect_silent(check())
   stops <- function(text, ...) expect_error(check(...), text, fixed = TRUE)
   expect_error(.opal_check_removal(
     c(numbers = 1, catch_at_age = 2, harvest_rate = 3, cap = 4, penalty = 5), 1L, c(1L, 1L)),
-    "missing: numbers, catch_at_age, harvest_rate, cap and penalty.", fixed = TRUE)
+    "missing: numbers, catch_at_age, available, catch, harvest_rate, cap and penalty.",
+    fixed = TRUE)
   stops("`numbers` with the ages", numbers = structure(as.list(1:3), dim = c(3L, 1L)))
   stops("`catch_at_age` as a list with one element per fleet (2 here), not a vector.",
         catch_at_age = c(1, 2))
@@ -215,6 +219,13 @@ test_that("the value of a removal function has the types of its description", {
         harvest_rate = list(0.1, 0.2))
   stops("`lost_penalty` as a vector with one element per fleet (2 here), not a list.",
         lost_penalty = list(0, 0))
+  stops("`available` as a list with one element per fleet (2 here), not a vector.",
+        available = c(1, 2))
+  short <- value
+  short$available[[2]] <- c(1, 1, 1)
+  expect_error(.opal_check_removal(short, 2L, c(3L, 1L)),
+               "`available` with the ages and partitions of `N` for each fleet.", fixed = TRUE)
+  stops("`catch` as a vector with one element per fleet (2 here), not 1.", catch = 3)
   stops("(2 here), not a function.", harvest_rate = function() 1)
   stops("(2 here), not a function.", catch_at_age = function() 1)
   for (wrong in list(list(1), function() 1, c(1, 1))) {

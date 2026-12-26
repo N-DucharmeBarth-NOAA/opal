@@ -29,7 +29,8 @@ s299c_remove <- function(N, catch, in_weight, selectivity, weight) {
   if (is.matrix(selectivity)) {
     selectivity <- lapply(seq_len(ncol(selectivity)), function(r) selectivity[, r])
   }
-  .opal_harvest_rate_removal(N, catch, in_weight, selectivity, weight, NULL, s299c_options())
+  .opal_harvest_rate_removal(N, catch, in_weight, selectivity,
+                             lapply(selectivity, `*`, weight), NULL, s299c_options())
 }
 
 s299c_num <- function(x) as.numeric(unname(x))

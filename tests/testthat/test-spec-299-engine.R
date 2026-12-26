@@ -38,7 +38,8 @@ s299_remove <- function(N, catch, in_weight, selectivity, weight) {
   if (is.matrix(selectivity)) {
     selectivity <- lapply(seq_len(ncol(selectivity)), function(r) selectivity[, r])
   }
-  .opal_harvest_rate_removal(N, catch, in_weight, selectivity, weight, NULL, s299_options())
+  .opal_harvest_rate_removal(N, catch, in_weight, selectivity,
+                             lapply(selectivity, `*`, weight), NULL, s299_options())
 }
 
 s299_num <- function(x) as.numeric(unname(x))
@@ -732,13 +733,14 @@ test_that("design 8.3: one settlement row over a set of two partitions is split 
 # A removal that owns its interval (R12) ----------------------------------------------
 
 # Test only: `catch` holds the fleet's fishing mortality over the interval (Baranov).
-s299_baranov <- function(N, catch, in_weight, selectivity, weight, mortality_in_interval,
+s299_baranov <- function(N, catch, in_weight, selectivity, selected_weight, mortality_in_interval,
                          options) {
   F_a <- catch[1] * selectivity[[1]]        # one fleet
   Z <- mortality_in_interval + F_a
   dead <- N * (1 - exp(-Z))
   list(numbers = N * exp(-Z),
-       catch_at_age = list(dead * (F_a / Z)),
+       catch_at_age = list(dead * (F_a / Z)), available = list(dead * (catch[1] / Z)),
+       catch = sum(dead * (F_a / Z)),
        harvest_rate = catch, cap = 1, penalty = 0)
 }
 

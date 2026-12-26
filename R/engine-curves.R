@@ -222,18 +222,33 @@
        .opal_engine_at_age(growth$key, at_length))
 }
 
-# One quantity at age of a biology row, or NULL when the model has no version of it. The
-# function of a form may read the mean length at age, so its curve is made once per version
-# and growth curve.
+# Whether the curve of a version of a biology row is at length.
+.opal_engine_is_at_length <- function(version, inputs) {
+  v <- inputs$versions[version, ]
+  v$quantity == "length_weight" || identical(v$basis, "length")
+}
+
+# The curve of a version of a biology row, at the midpoints of the length bins or at the ages.
+# The function of a form may read the mean length at age, so it is made once per version and
+# growth curve.
+.opal_engine_quantity_curve <- function(version, row, growth, parameters, inputs, once) {
+  o <- inputs$options
+  x <- if (.opal_engine_is_at_length(version, inputs)) inputs$length_bins$mid else
+    o$first_age + seq_len(o$n_age) - 1
+  once(paste("curve", version, row$growth), .opal_engine_curve(
+    version, x, parameters, inputs, list(length = growth$length)))
+}
+
+# One quantity at age of a biology row, or NULL when the model has no version of it.
 .opal_engine_quantity_at_age <- function(quantity, row, growth, parameters, inputs, once) {
   version <- row[[quantity]]
   if (is.na(version)) return(NULL)
-  o <- inputs$options
-  at_length <- identical(inputs$versions$basis[version], "length")
-  x <- if (at_length) inputs$length_bins$mid else o$first_age + seq_len(o$n_age) - 1
-  y <- once(paste("curve", version, row$growth), .opal_engine_curve(
-    version, x, parameters, inputs, list(length = growth$length)))
-  if (at_length) .opal_engine_mean_at_age(version, y, row, growth, once) else y
+  y <- .opal_engine_quantity_curve(version, row, growth, parameters, inputs, once)
+  if (.opal_engine_is_at_length(version, inputs)) {
+    .opal_engine_mean_at_age(version, y, row, growth, once)
+  } else {
+    y
+  }
 }
 
 # The curves at age of a biology row. `growth` is NULL without length bins: then nothing in
@@ -245,9 +260,7 @@
   }
   weight <- at_age("weight")
   if (is.null(weight) && !is.na(row$length_weight)) {
-    y <- once(paste("curve", row$length_weight), .opal_engine_curve(
-      row$length_weight, inputs$length_bins$mid, parameters, inputs))
-    weight <- .opal_engine_mean_at_age(row$length_weight, y, row, growth, once)
+    weight <- at_age("length_weight")
   }
   spawning_potential <- at_age("spawning_potential")
   if (is.null(spawning_potential)) {
@@ -265,28 +278,39 @@
     spawning_potential = spawning_potential))
 }
 
-# Selectivity at age of a version: its form's curve at the ages, or at the midpoints of the
-# length bins (once per version) and then at age by `key`. `par` is the vector of the form's
-# slots.
-.opal_engine_selectivity <- function(version, key, parameters, inputs, once) {
+# The curve of a selectivity version: at the ages, or at the midpoints of the length bins.
+# `par` is the vector of the form's slots.
+.opal_engine_selectivity_curve <- function(version, parameters, inputs) {
   v <- inputs$versions[version, ]
   o <- inputs$options
   values <- .opal_engine_version_values(version, parameters, inputs)
   f <- .opal_form_function(v$quantity, v$form, "engine")
   # Empty for a form without parameters.
   par <- if (length(values$par)) values$par[[1]] else numeric()
-  curve <- function(x) {
-    y <- if (length(values$options)) f(x, par, values$options) else f(x, par)
-    .opal_check_form_value(y, v, length(x))
-  }
-  at_age <- v$quantity == "selectivity_age"
-  y <- once(paste("curve", version),
-            curve(if (at_age) o$first_age + seq_len(o$n_age) - 1 else inputs$length_bins$mid))
-  if (at_age) y else .opal_engine_at_age(key, y)
+  x <- if (v$quantity == "selectivity_age") o$first_age + seq_len(o$n_age) - 1 else
+    inputs$length_bins$mid
+  y <- if (length(values$options)) f(x, par, values$options) else f(x, par)
+  .opal_check_form_value(y, v, length(x))
+}
+
+# Selectivity times weight at age, for catch and indices in weight (R58). `selectivity` and
+# `weight` are the curves at age, and `at_length` the curve at length of a fleet that takes
+# the selected fish of each age, else NULL.
+.opal_engine_selected_weight <- function(selectivity, at_length, weight, row, growth, parameters,
+                                         inputs, once) {
+  # Weight at length: the weight itself when it is given there, else the relationship.
+  given <- identical(inputs$versions$basis[row$weight], "length")
+  version <- if (given) row$weight else row$length_weight
+  if (is.null(at_length) || is.na(version)) return(selectivity * weight)
+  of_length <- .opal_engine_quantity_curve(version, row, growth, parameters, inputs, once)
+  selected <- .opal_engine_at_age(growth$key, at_length * of_length)
+  if (given || is.na(row$weight)) return(selected)
+  # With a weight at age as well, a fleet that takes all lengths alike has fish of that weight.
+  selected * (weight / .opal_engine_mean_at_age(version, of_length, row, growth, once))
 }
 
 # The pairs of a biology row and a selectivity version that the walk or the initial state
-# uses.
+# uses; `in_weight` where a catch or an index in weight does.
 .opal_engine_selectivity_pairs <- function(inputs) {
   e <- inputs$events
   snapshot <- e[e$kind == "snapshot", , drop = FALSE]
@@ -296,15 +320,19 @@
     biology = c(e$biology[match(inputs$removals$event, e$event)], snapshot$biology,
                 index$biology, rep(.opal_engine_first_biology(e), length(initial))),
     version = c(inputs$removals$selectivity, inputs$accumulators$selectivity[snapshot$ref],
-                inputs$index_records$selectivity[index$ref], initial)))
+                inputs$index_records$selectivity[index$ref], initial),
+    in_weight = c(inputs$removals$in_weight, rep(FALSE, nrow(snapshot)),
+                  inputs$index_records$in_weight[index$ref], rep(FALSE, length(initial)))))
 }
 
 # The biology of step 1, which the record of the initial state names.
 .opal_engine_first_biology <- function(events) events$biology[events$kind == "spawning"][1]
 
-# Every curve of the model: `biology`, one entry per biology row, and `selectivity`, by
-# biology row and version. Rows with the same growth share one key, and a curve that several
-# rows use is made once (R15).
+# Every curve of the model: `biology`, one entry per biology row; `selectivity` at age, by
+# biology row and version; `selected_weight`, selectivity times weight at age, the same way,
+# where a catch or an index in weight uses it; and `selectivity_at_length` by version, for
+# the fleets that take the selected fish of each age (R58; NULL for the others). Rows with the
+# same growth share one key, and a curve that several rows use is made once (R15).
 .opal_engine_curves <- function(parameters, inputs) {
   once <- .opal_once()
   rows <- inputs$biology
@@ -320,15 +348,33 @@
     .opal_engine_biology_at_age(rows[b, ], growth[[first[b]]], parameters, inputs, once)
   })
   pairs <- .opal_engine_selectivity_pairs(inputs)
-  selectivity <- rep(list(vector("list", nrow(inputs$versions))), nrow(rows))
+  selectivity_at_length <- vector("list", nrow(inputs$versions))
+  selectivity <- selected_weight <- rep(list(selectivity_at_length), nrow(rows))
   for (s in unique(pairs$version)) {
-    used <- pairs$biology[pairs$version == s]
+    curve <- .opal_engine_selectivity_curve(s, parameters, inputs)
+    at_age <- inputs$versions$quantity[s] == "selectivity_age"
+    if (!at_age && inputs$options$length_within_age == "selected") {
+      selectivity_at_length[[s]] <- curve
+    }
+    used <- unique(pairs$biology[pairs$version == s])
     for (g in unique(first[used])) {
-      curve <- .opal_engine_selectivity(s, growth[[g]]$key, parameters, inputs, once)
-      for (b in used[first[used] == g]) selectivity[[b]][[s]] <- curve
+      y <- if (at_age) curve else .opal_engine_at_age(growth[[g]]$key, curve)
+      for (b in used[first[used] == g]) selectivity[[b]][[s]] <- y
     }
   }
-  list(biology = biology, selectivity = selectivity)
+  for (i in which(pairs$in_weight)) {
+    b <- pairs$biology[i]
+    s <- pairs$version[i]
+    # The rows that this product depends on: maturity, for example, can change without it.
+    id <- unlist(rows[b, c("growth", "growth_variability", "weight", "length_weight")])
+    selected_weight[[b]][[s]] <- once(
+      paste(c("selected weight", s, id), collapse = " "),
+      .opal_engine_selected_weight(selectivity[[b]][[s]], selectivity_at_length[[s]],
+                                   biology[[b]]$weight, rows[b, ], growth[[first[b]]],
+                                   parameters, inputs, once))
+  }
+  list(biology = biology, selectivity = selectivity, selected_weight = selected_weight,
+       selectivity_at_length = selectivity_at_length)
 }
 
 # Natural mortality at age of each biology row at the starting values, for opal_setup()'s

@@ -155,10 +155,12 @@ test_that("catch within the step: the survival before and after it", {
 
 test_that("a removal that owns its interval applies the natural mortality itself (R12)", {
   # Baranov (1918), for the test only: F = log 2 where selectivity is 1.
-  baranov <- function(N, catch, in_weight, selectivity, weight, mortality_in_interval, options) {
+  baranov <- function(N, catch, in_weight, selectivity, selected_weight, mortality_in_interval,
+                      options) {
     F <- catch * selectivity[[1]]
     Z <- F + mortality_in_interval
     list(numbers = N * exp(-Z), catch_at_age = list(N * F / Z * (1 - exp(-Z))),
+         available = list(N * catch / Z * (1 - exp(-Z))), catch = sum(N * F / Z * (1 - exp(-Z))),
          harvest_rate = catch, cap = 1, penalty = 0)
   }
   events <- walk_events(1, list(list(remove_at(end = 1))))
@@ -173,9 +175,10 @@ test_that("a removal that owns its interval applies the natural mortality itself
 
 test_that("an owned interval is followed by the survival of the rest of the step", {
   # The removal owns the first half of the step and takes no fish: F is 0 there.
-  only_mortality <- function(N, catch, in_weight, selectivity, weight, mortality_in_interval,
-                             options) {
+  only_mortality <- function(N, catch, in_weight, selectivity, selected_weight,
+                             mortality_in_interval, options) {
     list(numbers = N * exp(-mortality_in_interval) / 2, catch_at_age = list(N / 2),
+         available = list(N / 2), catch = sum(N / 2),
          harvest_rate = 0.5, cap = 1, penalty = 0)
   }
   events <- walk_events(1, list(list(remove_at(end = 0.5), list(kind = "snapshot",
@@ -421,7 +424,8 @@ test_that("a removal function that returns something else is an error (R12)", {
     x
   })), "missing: catch_at_age.", fixed = TRUE)
   expect_error(walk_run(model, removal = returns(function(x) x$numbers)),
-               "missing: numbers, catch_at_age, harvest_rate, cap and penalty.", fixed = TRUE)
+               "missing: numbers, catch_at_age, available, catch, harvest_rate, cap and penalty.",
+               fixed = TRUE)
   expect_error(walk_run(model, removal = returns(function(x) {
     x$catch_at_age <- x$catch_at_age[1]
     x

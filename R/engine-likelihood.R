@@ -44,16 +44,22 @@
 # column per row of `wanted`, which names an accumulator, a biology row and a scheme.
 # `compositions` has the numbers at age [age, partition] of each accumulator, and
 # `keys[[b]]` the length distribution at age [length, age] of biology b: a matrix, or a
-# list with one for each partition.
+# list with one for each partition. `curves` has the selectivity at length of each
+# accumulator whose numbers are before selectivity (R58), NULL for the others.
 #
-# The plain form is `rebin %*% sum over partitions of (key %*% numbers)` for each sample.
-# Here all accumulators of a biology are one product (R30, "batched"), and a key without
-# parameters is multiplied by the rebinning matrix beforehand ("constant key").
-.opal_composition_binned <- function(wanted, compositions, keys, schemes) {
+# The plain form is `rebin %*% sum over partitions of ((key %*% numbers) * curve)` for each
+# sample. Here the curve follows the sum, because it is that of every partition. All
+# accumulators of a biology that have a curve are one product, and so are those that have
+# none (R30, "batched"). For these, a key without parameters is multiplied by the rebinning
+# matrix beforehand ("constant key").
+.opal_composition_binned <- function(wanted, compositions, keys, schemes,
+                                     curves = vector("list", length(compositions))) {
   "[<-" <- ADoverload("[<-")
   out <- vector("list", nrow(wanted))
-  for (b in unique(wanted$biology)) {
-    of_b <- which(wanted$biology == b)
+  curved <- !vapply(curves[wanted$accumulator], is.null, NA)
+  batch <- .opal_key(wanted$biology, curved)
+  for (of_b in split(seq_along(batch), factor(batch, unique(batch)))) {
+    b <- wanted$biology[of_b[1L]]
     accumulator <- unique(wanted$accumulator[of_b])
     column <- match(wanted$accumulator, accumulator)
     by_partition <- is.list(keys[[b]])
@@ -66,8 +72,11 @@
       }
       N
     })
-    constant <- !any(vapply(key, inherits, logical(1), "advector"))
+    constant <- !curved[of_b[1L]] && !any(vapply(key, inherits, logical(1), "advector"))
     if (!constant) at_length <- Reduce(`+`, Map(.opal_engine_product, key, numbers))
+    if (curved[of_b[1L]]) for (j in seq_along(accumulator)) {
+      at_length[, j] <- at_length[, j] * curves[[accumulator[j]]]
+    }
     for (s in unique(wanted$scheme[of_b])) {
       k <- of_b[wanted$scheme[of_b] == s]
       rebin <- schemes[[s]]$rebin
@@ -310,13 +319,32 @@
   })
 }
 
+# The selectivity at length of each accumulator whose numbers are before selectivity (R58),
+# else NULL. A catch-weighted one has the version of its removals, of which there is one: they
+# are of one fleet and step. An empty list when the walk kept no curve.
+.opal_accumulator_curves <- function(walk, inputs) {
+  if (all(vapply(walk$selectivity_at_length, is.null, NA))) return(list())
+  a <- inputs$accumulators
+  removals <- inputs$removals
+  lapply(seq_len(nrow(a)), function(i) {
+    s <- if (!is.na(a$selectivity[i])) a$selectivity[i] else
+      unique(removals$selectivity[removals$accumulator %in% a$accumulator[i]])
+    if (length(s) > 1L) {
+      stop("internal: the removals of accumulator ", a$accumulator[i], " have different ",
+           "selectivity versions.", call. = FALSE)
+    }
+    # No version: nothing adds to it (R18).
+    if (length(s)) walk$selectivity_at_length[[s]]
+  })
+}
+
 # For each record the expected proportions `p`, and a function for those to simulate from,
 # `p_draw`: without the constant where setup adds it to the data (R54).
 .opal_composition_expected <- function(records, walk, inputs) {
   id <- .opal_key(records$accumulator, records$biology, records$scheme)
   wanted <- records[!duplicated(id), c("accumulator", "biology", "scheme")]
   y <- .opal_composition_binned(wanted, walk$compositions, lapply(walk$biology, `[[`, "key"),
-                                inputs$schemes)
+                                inputs$schemes, .opal_accumulator_curves(walk, inputs))
   y <- y[match(id, unique(id))]
   added <- .opal_constant_added(records$distribution, records$constant_form)
   same <- .opal_key(id, sprintf("%.17g", records$constant), records$constant_form, added)

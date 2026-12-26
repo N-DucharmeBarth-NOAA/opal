@@ -116,6 +116,10 @@
        # rate at age, or, as opal 0.2.0, the sum of the fleets' rates.
        penalty_reads = if (identical(setting("preset"), "legacy")) "sum_of_rates" else
          "largest_rate",
+       # The fish that a fleet with selectivity at length takes of an age (R58): with the
+       # lengths and weight of the selected ones, or, as in opal 0.2.0, of all fish of the age.
+       length_within_age = if (identical(setting("preset"), "legacy")) "average" else
+         "selected",
        # The widths over which the cap and the penalty set in. Two values, because #351
        # varies them separately; not settings.
        cap_eps = 0.001,
