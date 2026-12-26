@@ -72,6 +72,32 @@ test_that("selected weight at age: each way to give the weight", {
   expect_equal(x$w, x$sel * x$weight, tolerance = 1e-14)
 })
 
+test_that("an age class without fish on the length bins stays at 0 with a weight at age", {
+  e <- within_age_inputs(engine_biology(
+    weight = data.frame(age = 1:6, value = c(0.5, 1, 2, 3, 4, 5))))
+  # Every fish of age class 1 is shorter than the first bin.
+  length_1 <- .opal_engine_curves(e$parameters, e)$biology[[1]]$length[1]
+  off <- e$length_bins$lower < length_1 + 10
+  e$length_bins <- e$length_bins[!off, ]
+  for (i in seq_along(e$schemes)) {
+    e$schemes[[i]]$rebin <- e$schemes[[i]]$rebin[, !off, drop = FALSE]
+  }
+  for (name in c("log_CV1", "log_CV2")) {
+    if (!is.null(e$constants[[name]])) e$constants[[name]] <- log(0.01)
+    if (!is.null(e$parameters[[name]])) e$parameters[[name]] <- log(0.01)
+  }
+  x <- within_age_run(e)
+  v <- e$removals$selectivity[e$removals$fleet == "a"][1]
+  expect_identical(sum(x$biology[[1]]$key[, 1]), 0)
+  expect_identical(x$selected_weight[[1]][[v]][1], 0)
+  expect_true(all(is.finite(unlist(x$selected_weight))))
+  expect_true(all(is.finite(x$spawning_output)))
+  e$options$length_within_age <- "selected"
+  o <- .opal_engine_object(e, .opal_engine_objective, silent = TRUE)
+  expect_true(is.finite(o$fn(o$par)))
+  expect_true(all(is.finite(o$gr(o$par))))
+})
+
 test_that("selectivity at age is the same under both values", {
   e <- .opal_engine_inputs(engine_config_at_age())
   x <- lapply(c("selected", "average"), function(value) {

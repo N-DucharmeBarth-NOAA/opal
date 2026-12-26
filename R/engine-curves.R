@@ -306,7 +306,10 @@
   selected <- .opal_engine_at_age(growth$key, at_length * of_length)
   if (given || is.na(row$weight)) return(selected)
   # With a weight at age as well, a fleet that takes all lengths alike has fish of that weight.
-  selected * (weight / .opal_engine_mean_at_age(version, of_length, row, growth, once))
+  # An age class without fish on the length bins has 0 for both; 1e-30 keeps it at 0, as its
+  # selectivity is, and is lost to rounding for any other.
+  mean_weight <- .opal_engine_mean_at_age(version, of_length, row, growth, once)
+  selected * weight / (mean_weight + 1e-30)
 }
 
 # The pairs of a biology row and a selectivity version that the walk or the initial state
