@@ -587,7 +587,8 @@ length, the engine uses three values at age or length:
 
 * The totals agree: the composition summed over the lengths is `sum(sel * N)` under both.
 * `w[l]` is the length-weight relationship, or the weight itself when it is given at
-  length. When the model has a weight at age `W` as well as the length-weight
+  length: then as it is, not scaled, also when the model has a length-weight relationship.
+  When the model has a weight at age `W` as well as the length-weight
   relationship, `sel_w[a]` is multiplied by `W[a] / sum_l key[l, a] w[l]`, so that a
   fleet that takes all lengths alike has catch of weight `W`. When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
@@ -621,7 +622,7 @@ so (#301).
 | `accumulator` | int | Row number |
 | `fleet` | chr | |
 | `form` | chr | `"snapshot"` or `"catch_weighted"` |
-| `selectivity` | int | Selectivity version of a snapshot; NA for a catch-weighted one, which has that of the `removals` |
+| `selectivity` | int | Selectivity version of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one version; if not, the engine stops with an internal error |
 | `open`, `close` | int | First and last event that adds to it; NA when none does (a legacy sample in a step without catch, R18): the accumulator exists and stays 0 |
 
 `composition_records`: `record`, `accumulator`, `component`, `n` (effective
@@ -701,7 +702,7 @@ the values of removals. Only the numbers by step cover just the steps walked.
 ```
 engine(theta, inputs):
   for each biology version v:      length, SD, key[v], w[v], M_a[v], spawn[v]
-  for each selectivity version v:  sel[v] (at age)
+  for each selectivity version v:  sel[v], sel_w[v] (at age), s[v] (at length)   # R58
   for each distinct interval d:    S[v, d] = exp(-M_a[v] * d)
   nll  = -log density of z and of the initial-age deviations   # section 7
   rdev = r0 + M z;  b = section 7
@@ -709,8 +710,8 @@ engine(theta, inputs):
 
   for each event e, in table order:
     spawning:    SB[k] = sum(N * spawn);  SB0[k] = sum(N0 * spawn)
-    index:       V[row] = sum(N * sel * w) + 1e-6          # w = 1 in numbers
-    snapshot:    A[acc] = N * sel
+    index:       V[row] = sum(N * sel_w) + 1e-6            # sel in numbers (R58)
+    snapshot:    A[acc] = N * sel                          # R58: N alone, see below
     removal:     N, penalty, A = removal(N, e)             # section 5
     survival:    if (e.fished) N = N * S[v, d]
                  N0 = N0 * S[v, d]
@@ -725,6 +726,10 @@ engine(theta, inputs):
 
 recruits(S, r, b) = alpha * S / (beta + S) * exp(r - b * 0.5 * sigma_r^2)
 ```
+
+*(proposed)* `A[acc]` of a fleet with selectivity at length under `"selected"` has no
+`sel`, in a snapshot and in a removal (section 5): the curve at length follows in
+section 6 (R58).
 
 Each line is one function. Sums run over ages and partitions; `share` is the
 settlement row's, by partition (1 with one partition). `M` is the deviation
@@ -811,7 +816,7 @@ removal(N, e):                         # every fleet r of the event, from the sa
   hlim    = 1 - eps * log(2)
   cap     = 1 / (1 + eps * log(1 + exp((hmax / hlim - 1) / eps)))   # logspace_add()
   u[r]    = u[r] * cap
-  A[acc[r]] = A[acc[r]] + u[r] * sel[r] * N
+  A[acc[r]] = A[acc[r]] + u[r] * sel[r] * N      # u[r] * N if its curve is kept (R58)
   N       = N * (1 - H * cap)
 ```
 
@@ -1025,8 +1030,8 @@ term_i     = -dnorm(log value_i, log pred_i, sigma_i, log = TRUE)
 **Compositions**, for a record with accumulator A (numbers at age):
 
 ```
-at_length = sum over partitions g of key[g] %*% A[, g]
-at_length = at_length * s                      # only R58, "selected": the curve at length
+at_length = sum over partitions g of (key[g] %*% A[, g]) * s
+                                               # s: the curve at length (R58); 1 if A has sel
 binned    = rebin[scheme] %*% at_length        # tails and pooling included
 p         = add_constant(binned)               # R32; sums to 1
 term      = -log density(counts | n, p, theta)
@@ -1037,6 +1042,10 @@ term      = -log density(counts | n, p, theta)
 | `"multinomial"` | counts, unrounded, with probabilities p |
 | `"dirichlet"` | proportions, concentration n x theta x p |
 | `"dirichlet_multinomial"` | counts, unrounded, concentration theta x p: the saturating form (SS3 `CompError` 2; section 14). Legacy preset: counts rounded by largest remainders (`.opal_integerize_composition()`), and a sample whose n rounds to 0 is skipped. R56 |
+
+*(proposed)* The curve `s` belongs to the partition, so it is inside the sum. In stage 1b
+one selectivity version of a fleet serves all partitions, so the code may multiply once,
+after the sum.
 
 All densities keep their constants, as in 0.2.0. For counts x and n = sum(x):
 
