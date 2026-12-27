@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">opal</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9001</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">0.2.9002</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -49,6 +49,14 @@
 
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.9002" id="opal-029002-development-version">opal 0.2.9002 (development version)<a class="anchor" aria-label="anchor" href="#opal-029002-development-version"></a></h2>
+<ul><li>Development version after the pre-release 0.2.9001. Even last numbers are development versions, odd ones are pre-releases.</li>
+<li>
+<code><a href="../reference/opal_setup.html">opal_setup()</a></code> checks natural mortality at every age. It stops when it is 0 at the oldest age, which the plus group cannot be calculated with, or below 0 or not finite at any age. A negative value at a younger age ran before (#299).</li>
+<li>
+<code><a href="../reference/opal_setup.html">opal_setup()</a></code> stops when natural mortality is given by length and an age has almost no fish on the length bins. Such an age got a mortality near 0 instead of the one given, without a message. Extend the length bins, or give natural mortality by age. A model imported from opal 0.2.0 runs as before, with a warning that names the ages and the mortality they get (#299).</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.2.9001" id="opal-029001-pre-release">opal 0.2.9001 (pre-release)<a class="anchor" aria-label="anchor" href="#opal-029001-pre-release"></a></h2>
 <p>This pre-release is for trying opal’s new interface, in which you describe a model by tables in calendar years, fleet names and natural units. Do not use it for management advice: several defaults of the new interface will change with 0.3.0, so refit your models then. The release on <code>main</code> stays 0.2.4; everything in it is also here.</p>
