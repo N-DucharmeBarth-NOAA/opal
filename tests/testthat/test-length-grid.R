@@ -392,8 +392,10 @@ test_that("a stored object without a usable len_mid stops before anything else (
 })
 
 test_that("an older saved fit without a usable len_mid is not rebuilt (#409)", {
+  # "portable": the file was written under another R version than some check jobs run.
   fit <- suppressWarnings(read_opal_fit(
-    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal"), rebuild = FALSE))
+    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal"), rebuild = FALSE,
+    integrity = "portable"))
   before <- get0("len_mid", envir = globalenv(), inherits = FALSE)
   withr::defer(if (is.null(before)) rm("len_mid", envir = globalenv()) else
     assign("len_mid", before, envir = globalenv()))
@@ -408,8 +410,10 @@ test_that("an older saved fit without a usable len_mid is not rebuilt (#409)", {
 })
 
 test_that("an older saved fit whose grid can be worked out is still rebuilt (#409)", {
+  # "portable": the file was written under another R version than some check jobs run.
   fit <- suppressWarnings(read_opal_fit(
-    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal"), rebuild = FALSE))
+    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal"), rebuild = FALSE,
+    integrity = "portable"))
   for (drop in list("len_mid", grid_names)) {
     lacking <- fit
     lacking$data <- without_grid(fit$data, drop)
