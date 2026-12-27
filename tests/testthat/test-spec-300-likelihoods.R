@@ -2439,8 +2439,8 @@ test_that("random effects: composition residuals through the whole engine, again
 # Fish only outside min_size, under "truncate" ------------------------------------------
 # Every sample: 5 fish in the bin from 10, none in the bin from 20, the first kept with
 # min_size 20. The 0.2.0 engine, which opal_setup()'s models run on until #301, puts the
-# fish below min_size into that bin whatever `tails` says, so its data are those of
-# "accumulate" and have no empty bin: the model must run, with the same objective.
+# fish below min_size into that bin whatever `tails` says, so its data have no empty bin: the
+# model must run, as it did before #300.
 s300_below_min <- function(tails, empty_middle = FALSE, moved = FALSE) {
   data <- engine_data()
   comps <- as.data.frame(data$compositions)
@@ -2460,11 +2460,28 @@ s300_objective_of <- function(cfg) {
 test_that("an empty Dirichlet bin that the 0.2.0 engine fills does not stop a truncate model", {
   truncate <- s300_objective_of(s300_below_min("truncate"))
   expect_true(is.finite(truncate$value) && all(is.finite(truncate$gradient)))
-  accumulate <- s300_objective_of(s300_below_min("accumulate"))
-  expect_lt(abs(truncate$value - accumulate$value), 1e-8)
-  # The same data once the 0.2.0 engine has pooled them: the 5 fish counted at 20 directly.
-  moved <- s300_objective_of(s300_below_min("truncate", moved = TRUE))
-  expect_lt(abs(truncate$value - moved$value), 1e-8)
+  # The value on upstream dev before #300 (ca85ff29).
+  expect_lt(abs(truncate$value - 372.4114870019), 1e-7)
+  # By hand: 0.2.0's "truncate" puts the fish observed below min_size into the first bin it
+  # keeps and drops those predicted there. 76 fish a sample, theta 1 at the start.
+  report <- function(tails) {
+    s300_quiet(opal_rtmb(opal_build(opal_obj(s300_quiet(opal_setup(s300_below_min(tails)))))))$report()
+  }
+  dropped <- report("truncate")
+  p <- do.call(rbind, dropped$lf_pred)          # 2 fleets x 5 years, the bins from 20
+  q <- c(5 + 0, 9, 16, 20, 14, 8, 3, 1) / 76
+  term <- apply(p, 1, function(p) {
+    a <- 76 * p
+    -(lgamma(sum(a)) - sum(lgamma(a)) + sum((a - 1) * log(q)))
+  })
+  s300_equal(dropped$lp_lf, term, 1e-8)
+  # Dropped, not pooled: "accumulate" has the predicted fish below 20 in its first bin.
+  # Without them every other bin has a larger share, all by the same factor.
+  pooled <- do.call(rbind, report("accumulate")$lf_pred)
+  ratio <- p[, -1L] / pooled[, -1L]
+  expect_true(all(ratio > 1 + 1e-4))
+  expect_true(all(abs(ratio / ratio[, 1L] - 1) < 1e-10))
+  s300_equal(rowSums(p), rep(1, 10), 1e-12)
 })
 
 test_that("an empty Dirichlet bin that the 0.2.0 engine has too stops the model", {
