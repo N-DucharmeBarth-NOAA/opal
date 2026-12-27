@@ -177,7 +177,7 @@
   if (is.null(logit)) stop("Dirichlet residuals need the logits of the shares.")
   if (ncol(x@keep) != 1L) stop("Composition residuals need method = \"oneStepGeneric\".")
   order <- order(attr(x@keep, "ord"))
-  y <- (logit$at + (x@x - logit$at) * logit$by * logit$times$value)[order]
+  y <- (logit$at + (x@x - logit$at) * logit$scale$by[logit$cells] * logit$scale$times)[order]
   x <- x[order]
   a <- a[order]
   K <- length(a)
@@ -300,7 +300,8 @@
   do.call(c, terms)
 }
 
-# The dispersion of each record, NULL for a distribution without one.
+# The dispersion of each record, NULL for a distribution without one. The parameters
+# `log_lf_tau` and `log_wf_tau` hold log theta, not the log of an SD (names of 0.2.0, R19).
 .opal_composition_theta <- function(records, parameters) {
   at <- list(length = parameters$log_lf_tau, weight = parameters$log_wf_tau)
   lapply(seq_len(nrow(records)), function(i) {
@@ -358,7 +359,7 @@
   k <- also | (!.opal_composition_is(records$distribution, "weighted") & !records$lambda %in% 0:1)
   if (any(k)) {
     warning(what, " without the weight (lambda) of the ",
-            .opal_enumerate(unique(paste(records$type[k], "samples of", records$fleet[k])), 10L),
+            .opal_enumerate(paste(records$type[k], "samples of", records$fleet[k]), 10L),
             ".", call. = FALSE)
   }
 }
@@ -460,8 +461,9 @@
 # fish to that of as many or fewer; the residual is a random point in it.
 #
 # `p` and `theta` are given by record of `data$records`. Without `predict` they are the
-# parameters, and the probabilities are exact. With random effects they are the values at the
-# fitted ones, and `predict` gives the integrals: .opal_predict_compositions().
+# parameters, and the probabilities are exact. With random effects `predict` gives the integrals
+# (.opal_predict_compositions()), and `p` and `theta` are those before each bin
+# (.opal_given_before()); a bin without them is blank.
 .opal_composition_residuals <- function(data, p, theta, predict = NULL) {
   table <- data$table
   r <- data$records
@@ -471,9 +473,16 @@
   draws <- table$drawn & counts
   u[draws] <- stats::runif(sum(draws))
   k <- which(table$drawn & table$reason == "")
+  if (!is.null(predict)) {
+    lost <- vapply(k, function(i) {
+      !is.null(theta[[j[i]]]) && anyNA(.opal_bin_shapes(p, theta, j[i], table$bin[i]))
+    }, logical(1))
+    table$reason[k[lost]] <- .opal_reason$mode
+    k <- k[!lost]
+  }
   # A bin that is expected to be all but empty: the constant added to it would decide.
   empty <- vapply(k, function(i) {
-    !counts[i] && r$n[j[i]] * theta[[j[i]]] * p[[j[i]]][table$bin[i]] < 1e-4
+    !counts[i] && r$n[j[i]] * .opal_bin_shapes(p, theta, j[i], table$bin[i])$of < 1e-4
   }, logical(1))
   table$reason[k[empty]] <- "concentration below 1e-4"
   k <- k[!empty]
@@ -515,19 +524,27 @@
                     -stats::qnorm(upper, log.p = TRUE)))
 }
 
-# The composition residuals of a model at `parameters`, fixed and random. `objective` is a
-# function of parameters and inputs, as for .opal_engine_object(), that marks `comp_obs`.
+# The composition residuals of a model at `parameters`. `objective` is a function of parameters
+# and inputs, as for .opal_engine_object(), that marks `comp_obs`. The random effects in
+# `parameters`, if the model has any, are only where the inner optimisations start.
 .opal_engine_composition_residuals <- function(inputs, objective, parameters,
                                                fleets = NULL, years = NULL) {
   data <- .opal_residual_data(inputs$composition_records, inputs$comp_obs, fleets, years)
   inputs$composition_records <- data$records
   inputs$comp_obs <- data$comp_obs
-  walk <- .opal_engine(parameters, inputs)
-  p <- lapply(.opal_composition_expected(data$records, walk, inputs), `[[`, "p")
-  theta <- .opal_composition_theta(data$records, parameters)
-  predict <- if (length(inputs$random) && nrow(data$records)) {
-    .opal_predict_compositions(
-      .opal_residual_object(inputs, objective, parameters, p, theta), data, p, theta)
+  expected <- function(parameters) {
+    walk <- .opal_engine(parameters, inputs)
+    list(p = lapply(.opal_composition_expected(data$records, walk, inputs), `[[`, "p"),
+         theta = .opal_composition_theta(data$records, parameters))
   }
-  .opal_composition_residuals(data, p, theta, predict)
+  if (!length(inputs$random) || !nrow(data$records)) {
+    e <- expected(parameters)
+    return(.opal_composition_residuals(data, e$p, e$theta))
+  }
+  inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
+  object <- .opal_observe_logits(.opal_engine_object(inputs, objective, parameters, silent = TRUE),
+                                 inputs$composition_records)
+  e <- .opal_given_before(inputs, objective, parameters, object$env$obs$comp_obs, data, expected)
+  .opal_composition_residuals(data, e$p, e$theta,
+                              .opal_predict_compositions(object, data, e$p, e$theta))
 }

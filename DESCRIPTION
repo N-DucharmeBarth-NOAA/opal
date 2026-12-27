@@ -19,6 +19,7 @@ Imports:
     forecast,
     ggplot2,
     ggridges,
+    methods,
     reshape2,
     rlang,
     RTMB (>= 2.0),

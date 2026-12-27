@@ -4,43 +4,55 @@
 # (test-osa-random-effects.R of opal 0.2.4).
 
 # Samples (rows of `x`) whose bin j is expected in proportion to exp(eta[j] + u * j / K), with
-# u ~ N(0, sd). `failure(x, on)`, of the observations and their indicators, is 1 where the
-# model is to fail and near 0 elsewhere.
-predict_model <- function(x, distribution, theta, sd, eta, failure = NULL) {
+# u ~ N(0, sd), or to numbers(u, i) in sample i. `failure(x, on)`, of the observations and their
+# indicators, is 1 where the model is to fail and near 0 elsewhere. `start`: the random effect
+# that the inner optimisations start from. `p` and `theta` are those before each bin.
+predict_model <- function(x, distribution, theta, sd, eta, failure = NULL, start = 0,
+                          numbers = function(u, i) exp(eta + u * seq_len(K) / K)) {
   K <- ncol(x)
   n_sample <- nrow(x)
+  distribution <- rep(distribution, length.out = n_sample)
   dirichlet <- distribution == "dirichlet"
-  n <- if (dirichlet) rep(1, n_sample) else rowSums(x)
+  n <- ifelse(dirichlet, 1, rowSums(x))
   samples <- lapply(seq_len(n_sample), function(i) x[i, ])
-  records <- data.frame(record = seq_len(n_sample), accumulator = 1L, n = n, scheme = 1L,
-                        obs_start = K * (seq_len(n_sample) - 1L) + 1L,
+  records <- data.frame(record = seq_len(n_sample), accumulator = seq_len(n_sample), n = n,
+                        scheme = 1L, obs_start = K * (seq_len(n_sample) - 1L) + 1L,
                         obs_end = K * seq_len(n_sample), distribution = distribution,
                         constant = 0, constant_form = "proportions",
-                        dispersion = if (distribution == "multinomial") NA else 1L,
+                        dispersion = ifelse(distribution == "multinomial", NA, 1L),
                         biology = 1L, lambda = 1, fleet = "f", type = "length",
                         year = seq_len(n_sample))
   records[c("cells", "log_norm")] <- .opal_composition_constants(samples, n, dirichlet)
-  inputs <- list(schemes = list(list(rebin = diag(K))))
   data <- .opal_residual_data(records, unlist(samples))
-  inputs$composition_records <- data$records
-  p <- rep(list(exp(eta) / sum(exp(eta))), n_sample)
-  theta_of <- rep(list(theta), n_sample)
-  inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs, p, theta_of)
-  inputs$comp_obs <- data$comp_obs
-  numbers <- function(u) exp(eta + u * seq_len(K) / K)
-  object <- RTMB::MakeADFun(function(p) {
+  inputs <- list(schemes = list(list(rebin = diag(K))), random = "u", map = list(),
+                 composition_records = data$records, comp_obs = data$comp_obs)
+  inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
+  objective <- function(p, inputs) {
     comp_obs <- inputs$comp_obs
     comp_obs <- RTMB::OBS(comp_obs)
-    y <- numbers(p$u)
-    dim(y) <- c(K, 1L)
-    walk <- list(compositions = list(y), biology = list(list(key = diag(K))))
+    y <- lapply(seq_len(n_sample), function(i) {
+      y <- numbers(p$u, i)
+      dim(y) <- c(K, 1L)
+      y
+    })
+    walk <- list(compositions = y, biology = list(list(key = diag(K))))
     out <- sum(.opal_composition_terms(comp_obs, walk, list(log_lf_tau = log(theta)), inputs)) -
       RTMB::dnorm(p$u, 0, sd, log = TRUE) + p$fixed^2
     if (is.null(failure) || !inherits(comp_obs, "osa")) return(out)
     out + 1e-9 * sqrt(0.5 - failure(comp_obs@x, comp_obs@keep[, 1L]))
-  }, list(u = 0, fixed = 0), random = "u", silent = TRUE)
-  list(data = data, object = .opal_observe_logits(object, inputs$composition_records), p = p,
-       theta = theta_of)
+  }
+  parameters <- list(u = start, fixed = 0)
+  object <- RTMB::MakeADFun(function(p) objective(p, inputs), parameters, random = "u",
+                            silent = TRUE)
+  object <- .opal_observe_logits(object, inputs$composition_records)
+  before <- .opal_given_before(
+    inputs, objective, parameters, object$env$obs$comp_obs, data, function(parameters) {
+      list(p = lapply(seq_len(n_sample), function(i) {
+        y <- numbers(parameters$u, i)
+        y / sum(y)
+      }), theta = lapply(distribution, function(d) if (d != "multinomial") theta))
+    })
+  list(data = data, object = object, p = before$p, theta = before$theta)
 }
 predict_table <- function(m) {
   .opal_composition_residuals(m$data, m$p, m$theta,
@@ -49,7 +61,12 @@ predict_table <- function(m) {
 # The bins with a residual: the ends of their ranges, as probabilities, and the reasons.
 predict_ends <- function(m) {
   k <- which(m$data$table$drawn)
-  q <- .opal_predict_compositions(m$object, m$data, m$p, m$theta)(k)
+  lost <- vapply(k, function(i) {
+    s <- m$data$table$record[i]
+    !is.null(m$theta[[s]]) && is.nan(m$theta[[s]][m$data$table$bin[i]])
+  }, logical(1))
+  q <- data.frame(below = rep(NaN, length(k)), at = NaN, above = NaN, reason = .opal_reason$mode)
+  q[!lost, ] <- .opal_predict_compositions(m$object, m$data, m$p, m$theta)(k[!lost])
   logs <- as.matrix(q[1:3])
   probability <- exp(logs - apply(logs, 1, max))
   probability <- probability / rowSums(probability)
@@ -57,14 +74,17 @@ predict_ends <- function(m) {
              reason = q$reason, z = .opal_tail_residual(logs, 0.5))
 }
 # The exact ends, integrated over a grid of u.
-predict_exact <- function(x, distribution, theta, sd, eta, grid = 4001) {
+predict_exact <- function(x, distribution, theta, sd, eta, grid = 4001,
+                          numbers = function(u, i) exp(eta + u * seq_len(K) / K)) {
   K <- ncol(x)
+  distributions <- rep(distribution, length.out = nrow(x))
   u <- seq(-9, 9, length.out = grid) * sd
   weight <- stats::dnorm(u, 0, sd)
-  p <- outer(seq_len(K), u, function(j, u) exp(eta[j] + u * j / K))
-  p <- t(p) / colSums(p)
   out <- NULL
   for (i in seq_len(nrow(x))) for (j in seq_len(K - 1L)) {
+    p <- t(vapply(u, numbers, numeric(K), i = i))
+    p <- p / rowSums(p)
+    distribution <- distributions[i]
     left <- sum(x[i, j:K])
     if (left <= 0) next
     a <- p[, j]
@@ -177,7 +197,7 @@ test_that("Dirichlet: a choice of samples is given all cells before them", {
   expect_identical(abs(exact) > 1, c(TRUE, TRUE, FALSE, TRUE, TRUE, TRUE))
   expect_identical(unique(all$reason), "")
   expect_equal(all$z, exact, tolerance = 0.005)
-  expect_identical(m$object$env$logit_times$value, 1)
+  expect_identical(m$object$env$logit_scale$times, 1)
 })
 
 test_that("Dirichlet: narrow densities, outliers included, are not missed", {
@@ -241,8 +261,8 @@ test_that("Dirichlet: an integral of exactly 0 gives a blank with the reason, on
       out$below[subset == zero[call]] <- -Inf
       out
     }, .package = "opal")
-    times <- new.env()
-    .opal_predict_shares(list(env = list(logit_times = times)), 1:2, integer())
+    scale <- new.env()
+    .opal_predict_shares(list(env = list(logit_scale = scale)), 1:2, integer())
   }
   expect_identical(ask(c(0, 0))$reason, c("", ""))
   first <- ask(c(1, 0))
@@ -279,8 +299,10 @@ test_that("large samples with a strong random effect", {
     exact <- stats::qnorm(predict_exact(x, d, 2000, sd, eta, 3001))
     q <- predict_ends(predict_model(x, d, 2000, sd, eta))
     error <- abs(stats::qnorm(as.matrix(q[1:2])) - exact)
-    expect_lt(max(error), if (sd == 3) 0.005 else 0.015, label = paste(d, sd))
-    expect_lt(max(error[-1, ]), 0.001, label = paste(d, sd))
+    # Of the Dirichlet, a residual of 1.58 is blank with sd 3: the second integral fails.
+    expect_identical(which(q$reason != ""), if (d == "dirichlet" && sd == 3) 2L else integer())
+    expect_lt(max(error, na.rm = TRUE), if (sd == 3) 0.005 else 0.015, label = paste(d, sd))
+    expect_lt(max(error[-1, ], na.rm = TRUE), 0.001, label = paste(d, sd))
     expect_lt(min(exact), -5)
   }
 })
@@ -396,6 +418,118 @@ test_that("residuals of simulated data have mean 0 and SD 1", {
   }
 })
 
+# What the calculation needs before each bin -------------------------------------------
+
+# The exact upper end of the residual of cell `k`, and the table of `predict_model()`.
+before_table <- function(x, distribution, theta, sd, numbers, ...) {
+  m <- predict_model(x, distribution, theta, sd, NULL, numbers = numbers, ...)
+  set.seed(1)
+  c(m, list(table = predict_table(m)))
+}
+
+test_that("the length of a sum over counts comes from the data before the bin (#300, SF-1)", {
+  # The first sample and the 90 fish of the first bin put u at 3.85, where the shapes of the
+  # second and third bin are below exp(-25): the second gets none or all of the 10 fish left, each
+  # with probability 1/2. The third sample pulls u down to 0.67, where the shapes are ordinary: with
+  # those the sum ended before the 10, and the residual was 0.96.
+  x <- rbind(c(970, 15, 15), c(90, 0, 10), c(30, 485, 485))
+  numbers <- function(u, i) switch(i, c(exp(u), 1, 1), c(exp(11 * u), 1, 1),
+                                   c(1, exp(-u), exp(-u)))
+  numbers_ad <- function(u, i) {
+    "c" <- RTMB::ADoverload("c")
+    switch(i, c(exp(u), 1, 1), c(exp(11 * u), 1, 1), c(1, exp(-u), exp(-u)))
+  }
+  distribution <- c("multinomial", "dirichlet_multinomial", "multinomial")
+  exact <- predict_exact(x, distribution, 1, 3, NULL, 40001, numbers)
+  expect_equal(exact[4, ], c(0, 0.5), tolerance = 0.002)
+  m <- before_table(x, distribution, 1, 3, numbers_ad)
+  q <- predict_ends(m)
+  expect_equal(q$upper[4], 0.5, tolerance = 0.005)
+  expect_lt(m$table$residual[5], 0.01)
+  # Another start of the inner optimisations.
+  other <- before_table(x, distribution, 1, 3, numbers_ad, start = 2)
+  expect_equal(other$table, m$table, tolerance = 1e-5)
+})
+
+test_that("a later sample does not decide which Dirichlet bins have a residual (#300, SF-1)", {
+  # The second bin of the second sample is expected in proportion to `scale` x exp(-u).
+  run <- function(last, scale, share = 0.05, start = 0) {
+    x <- rbind(c(300, 350, 350), c(0.35 - share, share, 0.65), last)
+    numbers <- function(u, i) {
+      "c" <- RTMB::ADoverload("c")
+      c(1, if (i == 2) scale * exp(-u) else exp(-u), 1)
+    }
+    distribution <- c("multinomial", "dirichlet", "multinomial")
+    m <- before_table(x, distribution, 1, 3, numbers, start = start)
+    exact <- predict_exact(x[1:2, ], distribution[1:2], 1, 3, NULL, 20001, numbers)[4, 2]
+    c(list(exact = stats::qnorm(exact)), m$table[5, c("residual", "reason")])
+  }
+  # u is near 0 before the sample, and 10 after a last sample with few fish in bin 2, where the
+  # concentration is 2e-6: then the residual was blank.
+  for (last in list(c(300, 350, 350), c(5e5, 20, 5e5))) {
+    r <- run(last, 0.1)
+    expect_identical(r$reason, "")
+    expect_equal(r$residual, r$exact, tolerance = 0.005)
+  }
+  # The other way round: a concentration of 5e-6 before the sample, and 0.1 at the fitted u.
+  r <- run(c(20, 1e6, 20), 1e-5, 0.3)
+  expect_identical(r$reason, "concentration below 1e-4")
+  expect_identical(run(c(300, 350, 350), 1e-5, 0.3)$reason, r$reason)
+  # Another start of the inner optimisations.
+  expect_equal(run(c(5e5, 20, 5e5), 0.1, start = 3), run(c(5e5, 20, 5e5), 0.1), tolerance = 1e-5)
+})
+
+test_that("bins of the same sample count too, and the shapes are those of integration", {
+  # Without a random effect in the data the mode is that of the normal; each bin moves it.
+  x <- rbind(c(0.2, 0.3, 0.1, 0.4), c(0.25, 0.25, 0.3, 0.2))
+  eta <- log(c(0.2, 0.3, 0.3, 0.2))
+  m <- predict_model(x, "dirichlet", 30, 0.7, eta)
+  share <- function(u) exp(eta + u * 1:4 / 4) / sum(exp(eta + u * 1:4 / 4))
+  for (i in 1:2) for (b in 1:3) {
+    minus <- function(u) {
+      out <- u^2 / (2 * 0.7^2)
+      for (h in 1:2) for (j in 1:3) if (4 * h + j < 4 * i + b) {
+        a <- 30 * share(u)
+        left <- sum(x[h, j:4])
+        l <- stats::qlogis(x[h, j] / left)
+        out <- out - stats::dbeta(x[h, j] / left, a[j], sum(a[(j + 1):4]), log = TRUE) -
+          stats::dlogis(l, log = TRUE)
+      }
+      out
+    }
+    u <- stats::optimize(minus, c(-5, 5), tol = 1e-9)$minimum
+    expect_equal(m$p[[i]][, b], share(u), tolerance = 1e-6)
+    shape <- .opal_bin_shapes(m$p, m$theta, i, b)
+    expect_equal(shape$of, 30 * share(u)[b], tolerance = 1e-6)
+    expect_equal(shape$after, 30 * sum(share(u)[(b + 1):4]), tolerance = 1e-6)
+    # The scale of the logit of the bin.
+    expect_equal(m$object$env$logit_scale$by[4 * (i - 1) + b], 1)
+    .opal_scale_logits(m$object, m$data, m$p, m$theta)
+    expect_equal(m$object$env$logit_scale$by[4 * (i - 1) + b],
+                 sqrt(trigamma(shape$of) + trigamma(shape$after)))
+    m$object$env$logit_scale$by[] <- 1
+  }
+  # theta may be a random effect too, and so differ by bin.
+  p <- list(cbind(c(0.2, 0.8), c(0.4, 0.6)))
+  expect_equal(.opal_bin_shapes(p, list(c(10, 20)), 1, 1), list(of = 2, after = 8))
+})
+
+test_that("a bin whose random effects are not found is blank with a reason", {
+  # The model given only the first bin fails: also the residual of that bin does.
+  x <- rbind(c(4, 5, 3), c(2, 6, 4))
+  failure <- function(x, on) on[1] * (1 - on[2])
+  for (d in c("dirichlet_multinomial", "dirichlet")) {
+    y <- if (d == "dirichlet") x / 12 else x
+    q <- predict_table(predict_model(y, d, 8, 0.5, log(c(0.3, 0.4, 0.3)), failure))
+    expect_identical(q$reason[c(1:2, 4:5)], c(if (d == "dirichlet") .opal_reason$integral else
+      .opal_reason$failed, .opal_reason$mode, "", ""), label = d)
+    expect_identical(is.na(q$residual), !q$include)
+  }
+  # The multinomial needs no such values.
+  q <- predict_table(predict_model(x, "multinomial", 1, 0.5, log(c(0.3, 0.4, 0.3)), failure))
+  expect_identical(q$reason[1:2], c(.opal_reason$failed, ""))
+})
+
 # Failures -----------------------------------------------------------------------------
 
 # Near 1 if observation `cell` is asked for (the one after it is not on yet) and x is `value`.
@@ -424,8 +558,13 @@ test_that("a failed evaluation is a blank with a reason, and its neighbours keep
       label <- paste(d, "cells", toString(k), "at", toString(case[[2]]))
       heard <- utils::capture.output(type = "message", expect_silent(q <- predict_ends(m)))
       expect_identical(heard, character())
-      expect_identical(q$reason, ifelse(seq_along(asked) %in% k, .opal_reason$failed, ""),
-                       label = label)
+      # If the observed count fails, so do the random effects given it, which the next bin of a
+      # Dirichlet-multinomial needs.
+      lost <- if (d == "multinomial") integer() else setdiff(k[case[[2]] == count[k]] + 1L, 7L)
+      expect_identical(q$reason[setdiff(k, lost)],
+                       rep(.opal_reason$failed, length(setdiff(k, lost))), label = label)
+      expect_identical(q$reason[lost], rep(.opal_reason$mode, length(lost)), label = label)
+      k <- union(k, lost)
       expect_true(all(is.na(q$z[k])))
       expect_equal(q[-k, ], clean[-k, ], tolerance = 1e-10, label = label)
     }
@@ -441,7 +580,7 @@ test_that("Dirichlet: the density for residuals refuses anything but logits", {
   # Bin 2 first, then 1 of the rest; the beta density of the share times that of its logit.
   x@x <- c(0.3, -1.2, 0)
   attr(x@keep, "ord") <- c(1, 0, 2)
-  sample$logit <- list(at = c(0, 0, 0), by = c(1, 1, 1), times = list(value = 1))
+  sample$logit <- list(at = c(0, 0, 0), cells = 1:3, scale = list(by = c(1, 1, 1), times = 1))
   beta <- function(l, a, b) stats::dbeta(stats::plogis(l), a, b, log = TRUE) +
     stats::dlogis(l, log = TRUE)
   expect_equal(.opal_dirichlet(x, c(0.2, 0.3, 0.5), 5, sample),
@@ -470,7 +609,13 @@ test_that("Dirichlet: a failure anywhere in the integral is a blank", {
     q <- predict_ends(predict_model(x, "dirichlet", 8, 0.5, eta, failure))
     label <- paste("cell", k, "from", at[1], "to", at[2])
     expect_match(q$reason[k], "^could not be calculated", label = label)
-    expect_equal(q[-k, ], clean[-k, ], tolerance = 1e-10, label = label)
+    blank <- k
+    if (at[1] < 0 && at[2] > 0) {
+      # At the observed value: then the random effects before the next bin are not found.
+      expect_identical(q$reason[-k], ifelse((1:4)[-k] == k + 1, .opal_reason$mode, ""))
+      blank <- c(k, min(k + 1, 4))
+    }
+    expect_equal(q[-blank, ], clean[-blank, ], tolerance = 1e-8, label = label)
   }
 })
 

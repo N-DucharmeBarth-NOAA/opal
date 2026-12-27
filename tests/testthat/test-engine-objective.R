@@ -574,3 +574,31 @@ test_that("the objectives of the other bundled models equal 0.2.0's", {
   skip_unless_extended()
   for (model in c("io_yft", "opal_baseline", "wcpo_bet")) expect_equal_objective(model)
 })
+
+test_that("the random effects given to the composition residuals are only a start (#300, SF-1)", {
+  e <- objective_random(objective_inputs(length = c(a = "dirichlet", b = "dirichlet_multinomial")))
+  p <- e$parameters
+  p$log_sigma_r <- log(0.6)
+  r <- e$composition_records
+  k <- which(r$fleet == "a")
+  share <- function(rdev) {
+    p$rdev_y <- rdev
+    min(vapply(.opal_composition_expected(r, .opal_engine(p, e), e)[k], function(x) min(x$p), 1))
+  }
+  # The two starts are on different sides of a concentration of 1e-4 in some bin.
+  other <- c(-2, 2, 0, -2, 2)
+  low <- range(share(0 * other), share(other))
+  expect_gt(low[2] / low[1], 1.2)
+  p$log_lf_tau[r$dispersion[k[1]]] <- log(1e-4 / (sqrt(prod(low)) * min(r$n[k])))
+  run <- function(rdev) {
+    p$rdev_y <- rdev
+    set.seed(4)
+    suppressWarnings(.opal_engine_composition_residuals(e, .opal_engine_objective, p,
+                                                        fleets = "a"))
+  }
+  one <- run(0 * other)
+  two <- run(other)
+  expect_true(any(one$include))
+  expect_identical(two$reason, one$reason)
+  expect_equal(two$residual, one$residual, tolerance = 1e-5)
+})
