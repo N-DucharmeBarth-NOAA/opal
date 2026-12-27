@@ -2079,11 +2079,15 @@ s300_grid_u <- seq(-9, 9, by = 2e-4)
 s300_bent_exact <- function(y, sd, m, past = NULL) {
   log_w <- -s300_grid_u^2 / 2
   if (!is.null(past)) log_w <- log_w + dnorm(past$y, past$m(s300_grid_u), sd, log = TRUE)
-  w <- exp(log_w - max(log_w))
   mean <- m(s300_grid_u)
-  low <- sum(w * pnorm((y - mean) / sd)) / sum(w)
-  up <- sum(w * pnorm((y - mean) / sd, lower.tail = FALSE)) / sum(w)
-  if (low < up) qnorm(low) else -qnorm(up)
+  # On the log scale: far from all of the mean a tail underflows to 0.
+  log_sum <- function(x) max(x) + log(sum(exp(x - max(x))))
+  tail <- function(lower) {
+    log_sum(log_w + pnorm((y - mean) / sd, lower.tail = lower, log.p = TRUE)) - log_sum(log_w)
+  }
+  low <- tail(TRUE)
+  up <- tail(FALSE)
+  if (low < up) qnorm(low, log.p = TRUE) else -qnorm(up, log.p = TRUE)
 }
 # The value with a given exact residual.
 s300_bent_value <- function(z, sd, m, past = NULL) {
@@ -2213,4 +2217,349 @@ test_that("index residuals where the mean bends: more of the whole engine", {
   skip_if_not(s300_extended(), "Extended tests only.")
   s300_check_stock(0.02, c(-4, -1, 1, 4))
   s300_check_stock(0.05, c(-4, -1, 0, 1, 4))
+})
+
+# What decides about a bin --------------------------------------------------------------
+# With random effects, the bin's concentration (the 1e-4 rule), the reach of a count's sum
+# and the reasons are decided by p at the mode of the random effects given the observations
+# before that bin, earlier bins of its sample included, the other series held: not at the
+# values in `parameters`, which a fit takes from all data. The toy model has one u ~
+# N(0, sd^2), shares proportional to exp(base + load * u).
+
+s300_loads <- function(x, load, distribution = "dirichlet", theta = 1, n = 1,
+                       base = c(0, 0, 0)) {
+  list(x = x, distribution = distribution, theta = theta, n = n, base = base, load = load)
+}
+s300_shares <- function(s, u) {
+  y <- exp(s$base + s$load * u)
+  y / sum(y)
+}
+# The log density of the first `bins` bins of a sample at u.
+s300_loglik <- function(s, u, bins = 2L) {
+  p <- s300_shares(s, u)
+  sum(vapply(seq_len(bins), function(k) {
+    rest <- sum(p[-seq_len(k)])
+    left <- sum(s$x[k:length(s$x)])
+    if (s$distribution == "dirichlet") {
+      stats::dbeta(s$x[k] / left, s$n * s$theta * p[k], s$n * s$theta * rest, log = TRUE)
+    } else if (s$distribution == "multinomial") {
+      stats::dbinom(s$x[k], left, p[k] / (p[k] + rest), log = TRUE)
+    } else {
+      a <- s$theta * p[k]
+      b <- s$theta * rest
+      lchoose(left, s$x[k]) + lbeta(s$x[k] + a, left - s$x[k] + b) - lbeta(a, b)
+    }
+  }, 1))
+}
+# log posterior of u given whole samples and the first bins of one more.
+s300_log_post <- function(u, whole, sd_u, part = NULL, bins = 0L) {
+  stats::dnorm(u, 0, sd_u, log = TRUE) +
+    sum(vapply(whole, s300_loglik, 1, u = u)) +
+    if (bins > 0L) s300_loglik(part, u, bins) else 0
+}
+s300_mode <- function(..., range = c(-25, 30)) {
+  u <- seq(range[1L], range[2L], by = 0.05)
+  near <- u[which.max(vapply(u, s300_log_post, 1, ...))]
+  stats::optimize(s300_log_post, near + c(-0.05, 0.05), ..., maximum = TRUE)$maximum
+}
+
+# A target sample whose bin 2 is thin: shares (1, 0.1 exp(-u), 1), size 1, theta 1. Before it
+# one sample of the same series keeps u near 0; after it one puts u near 10, where bin 2 of
+# the target would have a concentration of 2e-6.
+s300_thin <- s300_loads(c(0.3, 0.05, 0.65), c(0, -1, 0), base = log(c(1, 0.1, 1)))
+s300_at_u <- function(u, n) {
+  y <- c(1, exp(-u), 1)
+  s300_loads(y / sum(y), c(0, -1, 0), n = n)
+}
+s300_thin_exact <- function(whole, sd_u) {
+  u <- seq(-4, 4, by = 0.002)
+  lw <- vapply(u, s300_log_post, 1, whole = whole, sd_u = sd_u, part = s300_thin, bins = 1L)
+  w <- exp(lw - max(lw))
+  w <- w / sum(w)
+  cdf <- vapply(u, function(v) {
+    p <- s300_shares(s300_thin, v)
+    stats::pbeta(0.05 / 0.7, p[2L], p[3L])
+  }, 1)
+  stats::qnorm(sum(w * cdf))
+}
+
+test_that("decided by the past: a later sample neither blanks a Dirichlet bin nor changes it", {
+  before <- s300_at_u(0, 1000)
+  later <- s300_at_u(10, 1e6)
+  samples <- list(before, s300_thin, later)
+  smoothed <- s300_mode(whole = samples, sd_u = 3)
+  past <- s300_mode(whole = list(before), sd_u = 3, part = s300_thin, bins = 1L)
+  expect_gt(s300_shares(s300_thin, past)[2L], 0.01)          # concentration above 1e-4
+  expect_lt(s300_shares(s300_thin, smoothed)[2L], 1e-4)      # below it at all data
+  want <- s300_thin_exact(list(before), 3)
+  bin <- function(r) r[r$sample == 2 & r$bin == 2, ]
+  with <- bin(s300_re_residuals(samples, sd_u = 3, at = smoothed))
+  without <- bin(s300_re_residuals(samples[1:2], sd_u = 3))
+  expect_identical(with$reason, "")
+  expect_true(with$include)
+  expect_lt(abs(with$residual - want), 0.01)
+  expect_lt(abs(without$residual - want), 0.01)
+})
+
+test_that("decided by the past: a bin that is all but empty stays blank, whatever comes later", {
+  # Anchors of shares (1, exp(-u), exp(-u)): the first puts u at 14, the later one near 2.
+  # Given the first, bin 2 of the target has a concentration of 8.3e-5.
+  anchor <- function(y, n) s300_loads(y / sum(y), c(0, -1, -1), n = 1, theta = n)
+  before <- anchor(c(1, exp(-14), exp(-14)), 1e13)
+  target <- s300_loads(c(0.999998, 1e-6, 1e-6), c(0, -1, -1), theta = 1000,
+                       base = log(c(1, 0.1, 0.1)))
+  later <- anchor(c(0.8, 0.1, 0.1), 1e14)
+  smoothed <- log(8)                       # the later anchor's u: it dominates
+  expect_lt(1000 * s300_shares(target, 14)[2L], 1e-4)
+  expect_gt(1000 * s300_shares(target, smoothed)[2L], 1)
+  cases <- list(list(before, target, later))
+  # Without the later sample: blank already when the past is all there is.
+  if (s300_extended()) cases <- c(cases, list(list(before, target)))
+  for (samples in cases) {
+    at <- if (length(samples) == 2L) 14 else smoothed
+    r <- s300_re_residuals(samples, sd_u = 8, at = at)
+    r <- r[r$sample == 2 & r$bin == 2, ]
+    expect_identical(r$reason, "concentration below 1e-4")
+    expect_false(r$include)
+    expect_true(is.na(r$residual))
+  }
+})
+
+# Gemini's counts. After the first sample (multinomial, bin 1 970 of 1000) u is near 4, and
+# the second (Dirichlet-multinomial, theta 1, shares (exp(11 u), 1, 1)) has bin 1 90 of 100.
+# Its bin 2 then has 0 or 10 of the 10 fish left, each with probability 0.5: the shapes are
+# exp(-42). So the residual of the 0 there is at or below 0. The third sample draws u to 0.7.
+s300_far <- list(
+  s300_loads(c(970, 15, 15), c(1, 0, 0), "multinomial", NA, 1000),
+  s300_loads(c(90, 0, 10), c(11, 0, 0), "dirichlet_multinomial", 1, 100),
+  s300_loads(c(30, 485, 485), c(0, -1, -1), "multinomial", NA, 1000))
+
+test_that("decided by the past: a count's sum reaches the mass that the past predicts", {
+  smoothed <- s300_mode(whole = s300_far, sd_u = 3, range = c(-10, 12))
+  expect_lt(abs(smoothed - 0.671), 0.01)
+  u <- seq(-4, 10, by = 0.002)
+  lw <- vapply(u, s300_log_post, 1, whole = s300_far[1], sd_u = 3, part = s300_far[[2]],
+               bins = 1L)
+  w <- exp(lw - max(lw))
+  zero <- vapply(u, function(v) {
+    p <- s300_shares(s300_far[[2]], v)
+    exp(lbeta(p[2L], 10 + p[3L]) - lbeta(p[2L], p[3L]))
+  }, 1)
+  zero <- sum(w * zero) / sum(w)
+  expect_lt(abs(zero - 0.5), 1e-6)
+  # The point of the cell's range that the seed gives: from the same counts without u, where
+  # bin 2 of the second sample is beta-binomial of 10 with shapes 1/3 and 1/3.
+  flat <- lapply(s300_far, function(s) {
+    s$load <- 0 * s$load
+    s
+  })
+  cell <- function(r) r[r$sample == 2 & r$bin == 2, ]
+  for (seed in 1:2) {
+    set.seed(seed)
+    z0 <- cell(s300_re_residuals(flat, sd_u = 3))$residual
+    point <- stats::pnorm(z0) / exp(lbeta(1 / 3, 10 + 1 / 3) - lbeta(1 / 3, 1 / 3))
+    expect_true(point > 0 && point < 1)
+    set.seed(seed)
+    r <- cell(s300_re_residuals(s300_far, sd_u = 3, at = smoothed))
+    expect_identical(r$reason, "")
+    expect_lt(r$residual, 1e-8)
+    expect_lt(abs(r$residual - stats::qnorm(point * zero)), 0.01)
+  }
+})
+
+test_that("decided by the past: another start of the random effects, the same residuals", {
+  samples <- list(s300_at_u(0, 1000), s300_thin, s300_at_u(10, 1e6))
+  run <- function(samples, at) {
+    set.seed(5)
+    s300_re_residuals(samples, sd_u = 3, at = at)
+  }
+  first <- run(samples, 0)
+  expect_true(any(first$include))
+  for (at in c(10, if (s300_extended()) -3)) {
+    r <- run(samples, at)
+    expect_identical(r[c("include", "reason")], first[c("include", "reason")])
+    expect_equal(r$residual, first$residual, tolerance = 1e-4)
+  }
+  # Counts.
+  first <- run(s300_far, 0)
+  for (at in c(0.671, if (s300_extended()) 3.85)) {
+    r <- run(s300_far, at)
+    expect_identical(r[c("include", "reason")], first[c("include", "reason")])
+    expect_equal(r$residual, first$residual, tolerance = 1e-4)
+  }
+})
+
+test_that("decided by the past: without random effects the values in `parameters` decide", {
+  s <- function(p, x) {
+    list(x = x, p = p, theta = 1, distribution = "dirichlet", add_to_comp = 0, var_adjust = 1)
+  }
+  thin <- s(c(0.5, 5e-5, 0.49995), c(0.3, 0.05, 0.65))
+  full <- s(c(0.2, 0.5, 0.3), c(0.3, 0.05, 0.65))
+  for (samples in list(list(thin, full), list(thin), list(full, thin))) {
+    r <- s300_residual_table(samples)
+    i <- which(vapply(samples, function(x) x$p[1L] == 0.5, TRUE))
+    two <- r[r$sample == i & r$bin == 2, ]
+    expect_identical(two$reason, "concentration below 1e-4")
+    expect_true(is.na(two$residual))
+    one <- r[r$sample == i & r$bin == 1, ]
+    expect_lt(abs(one$residual - stats::qnorm(stats::pbeta(0.3, 0.5, 0.5))), 1e-8)
+  }
+})
+
+test_that("decided by the past: through the whole engine", {
+  # The share of bin 1 of fleet a in 2002 is 0.015 at z = 0 and 5e-6 at z = -8. The later
+  # sample, of fleet b in 2003, puts z near -8.
+  s <- s300_stock_comps(c("a 2002", "b 2003"), theta = c(a = 3.3 / 76, b = 1e8 / 76),
+                        z_obs = c(0, -8), n = c(76, 76), sigma = 0.5,
+                        grid = seq(-11, 4, by = 0.05))
+  smoothed <- s$smoothed()
+  expect_gt(s$past_concentration(1, 1), 0.01)
+  expect_lt(smoothed, -7)                    # concentration below 1e-4 there
+  want <- s$exact(1, 1)
+  for (at in c(0, smoothed)) {
+    r <- s$residuals(at, fleets = "a")
+    r <- r[r$record == 1 & r$bin == 1, ]
+    expect_identical(r$reason, "")
+    expect_lt(abs(r$residual - want), 0.01)
+  }
+})
+
+test_that("random effects: composition residuals through the whole engine, against integration", {
+  # Two Dirichlet samples, the second given the first.
+  s <- s300_stock_comps(c("a 2002", "b 2003"), theta = c(a = 1, b = 1), z_obs = c(1, -1),
+                        n = c(76, 76), sigma = 0.5, grid = seq(-4, 4, by = 0.02))
+  r <- s$residuals(0)
+  last <- r$bin == 9
+  expect_identical(r$reason[last], rep("constrained final bin", 2L))
+  expect_identical(r$include, !last)
+  want <- mapply(s$exact, r$record[!last], r$bin[!last])
+  expect_true(all(abs(r$residual[!last] - want) < 0.01))
+})
+
+# Fish only outside min_size, under "truncate" ------------------------------------------
+# Every sample: 5 fish in the bin from 10, none in the bin from 20, the first kept with
+# min_size 20. The 0.2.0 engine, which opal_setup()'s models run on until #301, puts the
+# fish below min_size into that bin whatever `tails` says, so its data are those of
+# "accumulate" and have no empty bin: the model must run, with the same objective.
+s300_below_min <- function(tails, empty_middle = FALSE, moved = FALSE) {
+  data <- engine_data()
+  comps <- as.data.frame(data$compositions)
+  comps$count[comps$bin_lower == 10] <- if (moved) 0 else 5
+  comps$count[comps$bin_lower == 20] <- if (moved) 5 else 0
+  if (empty_middle) comps$count[comps$bin_lower == 50] <- 0
+  tables <- lapply(unclass(data)[c("fleets", "catch", "indices")], as.data.frame)
+  data <- s300_quiet(do.call(opal_data, c(tables, list(compositions = comps))))
+  s300_quiet(weights(engine_config(data = data), "length_composition",
+                     distribution = "dirichlet", add_to_comp = 0, min_size = 20, tails = tails))
+}
+s300_objective_of <- function(cfg) {
+  model <- s300_quiet(opal_rtmb(opal_build(opal_obj(s300_quiet(opal_setup(cfg))))))
+  list(value = model$fn(), gradient = model$gr())
+}
+
+test_that("an empty Dirichlet bin that the 0.2.0 engine fills does not stop a truncate model", {
+  truncate <- s300_objective_of(s300_below_min("truncate"))
+  expect_true(is.finite(truncate$value) && all(is.finite(truncate$gradient)))
+  accumulate <- s300_objective_of(s300_below_min("accumulate"))
+  expect_lt(abs(truncate$value - accumulate$value), 1e-8)
+  # The same data once the 0.2.0 engine has pooled them: the 5 fish counted at 20 directly.
+  moved <- s300_objective_of(s300_below_min("truncate", moved = TRUE))
+  expect_lt(abs(truncate$value - moved$value), 1e-8)
+})
+
+test_that("an empty Dirichlet bin that the 0.2.0 engine has too stops the model", {
+  for (tails in c("accumulate", "truncate")) {
+    expect_error(s300_quiet(opal_setup(s300_below_min(tails, empty_middle = TRUE))),
+                 class = "opal_setup_dirichlet_zero")
+  }
+})
+
+# Errors that no other test noticed (Gemini's N-1) ---------------------------------------
+test_that("simulation: records that share a prediction keep their own constant", {
+  # A Dirichlet-multinomial record draws from p with the constant 0.25, a multinomial one of
+  # the same accumulator, biology and bins from p without it (R54).
+  sample <- function(distribution, theta = NA) {
+    list(y = c(5, 3, 2), obs = c(50, 30, 20), n = 100, theta = theta, add_to_comp = 0.25,
+         distribution = distribution)
+  }
+  e <- s300_engine(list(sample("dirichlet_multinomial", 1e6), sample("multinomial")))
+  e$inputs$composition_records$accumulator <- c(1L, 1L)
+  set.seed(1)
+  x <- matrix(s300_engine_draw(e, 500L), 6L)
+  plain <- c(0.5, 0.3, 0.2)
+  s300_near_means <- function(got, p) expect_true(all(abs(got - 100 * p) < 1))
+  s300_near_means(rowMeans(x[1:3, ]), (plain + 0.25) / 1.75)
+  s300_near_means(rowMeans(x[4:6, ]), plain)
+})
+
+test_that("samples below one fish: the message names the weight, and no type without fish", {
+  heard <- function(samples) {
+    e <- s300_engine(samples)$inputs
+    msg <- character()
+    withCallingHandlers(.opal_residual_data(e$composition_records, e$comp_obs),
+                        message = function(m) {
+                          msg <<- c(msg, conditionMessage(m))
+                          invokeRestart("muffleMessage")
+                        })
+    paste(msg, collapse = " ")
+  }
+  s <- function(obs, lambda = 1, distribution = "multinomial", type = "length") {
+    list(y = obs, obs = obs, n = sum(obs), lambda = lambda, distribution = distribution,
+         type = type, theta = if (distribution == "multinomial") NA else 1)
+  }
+  # 4 fish of weight 0.2 are 0.8, beside 2.5: 0.8 of 3.3 is 24%.
+  msg <- heard(list(s(c(2, 1, 1), 0.2), s(c(1, 1, 0.5))))
+  expect_match(msg, paste("after n_cap, var_adjust and the weight) have no residual:",
+                          "1 of 2 length samples, 24% of the sample size"), fixed = TRUE)
+  # A Dirichlet weight sample has no fish to count.
+  msg <- heard(list(s(c(0.2, 0.2, 0.1)), s(c(4, 3, 3), distribution = "dirichlet",
+                                           type = "weight")))
+  expect_match(msg, "have no residual: 1 of 1 length samples, 100% of the sample size",
+               fixed = TRUE)
+  expect_false(grepl("weight", msg))
+})
+
+test_that("random effects, Dirichlet: a sparse bin further on says nothing of this one", {
+  # Bin 1 has the shapes 2 and 4.0005; bin 2 the concentration 5e-4. Bin 1 is observed at
+  # all but 1 (1e-100 is left), where the integral fails: that is its reason, not an expected
+  # share of 0.
+  x <- c(1, 1e-100, 1e-100, 1e-100)
+  s <- s300_loads(x, c(0, 0, 0, 0), theta = 1, n = 6.0005,
+                  base = log(c(2, 5e-4, 2, 2)))
+  r <- s300_re_residuals(list(s))
+  expect_identical(r$reason[r$bin == 1],
+                   "could not be calculated: an extreme outlier, or a failure of the integration")
+  expect_true(is.na(r$residual[r$bin == 1]))
+})
+
+test_that("index residuals: an infinite one is blank", {
+  # Creep of -0.25 a step: the fifth step has a prediction of 0, so an infinite residual.
+  V <- c(2, 3, 2.5, 4, 3)
+  t <- s300_index_tables(list(list(V = V, sd_log = 0.2, creep = -0.25, creep_step = 0:4)),
+                         centred = FALSE)
+  observed <- log(c(2, 2, 1, 1, 1))
+  inputs <- c(s300_index_inputs(t), list(index_obs = observed))
+  inputs$index_records$row <- 1:5
+  testthat::local_mocked_bindings(.opal_engine = function(parameters, inputs) {
+    list(vulnerable = V)
+  }, .package = "opal")
+  r <- .opal_index_residuals(inputs, t$parameters,
+                             data.frame(fleet = rep("index", 5), year = 1:5))
+  want <- (observed[1:4] - log(c(1, 0.75, 0.5, 0.25) * V[1:4])) / 0.2
+  s300_equal(r$residual[1:4], want, 1e-10)
+  expect_identical(r$include, c(TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_true(is.na(r$residual[5]))
+  expect_identical(r$reason[5], "non-finite residual")
+})
+
+test_that("R57: two large medians are one prior within a relative 1e-9 on the log scale", {
+  # log(2e8) is 19.1, so 19.1e-9 of difference is allowed: more than 1e-9.
+  set <- function(apart) {
+    cfg <- s300_set_prior(s300_config(), "initial_f", 2e8, 0.5, target = "alpha_f")
+    cfg <- s300_set_prior(cfg, "initial_f", 2e8 * exp(apart), 0.5, target = "beta_f")
+    cfg$parameters$share[cfg$parameters$parameter == "initial_f"] <- "f"
+    cfg
+  }
+  expect_equal(s300_prior_count(set(8e-9), "log_init_F_f"), 1)
+  expect_error(s300_inputs(set(5e-8)), class = "opal_setup_share_conflict")
 })

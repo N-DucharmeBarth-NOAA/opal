@@ -178,9 +178,10 @@ test_that("residuals with random recruitment through the engine", {
   }
   all <- run()
   expect_true(all(is.finite(all$residual[all$include])))
-  expect_setequal(unique(all$reason[!all$include]),
-                  intersect(c("sample size below 1", "exhausted counts", "constrained final bin"),
-                            all$reason))
+  # The third sample has 0.4 fish; every other one ends with the bin that is what is left.
+  expect_true(all(all$reason[!all$include] %in%
+                    c("sample size below 1", "exhausted counts", "constrained final bin")))
+  expect_true(all(c("sample size below 1", "constrained final bin") %in% all$reason))
   some <- run(fleets = "alpha_f")
   chosen <- e$composition_records$fleet[some$record] == "alpha_f"
   expect_equal(some[chosen, ], all[chosen, ], tolerance = 1e-5)

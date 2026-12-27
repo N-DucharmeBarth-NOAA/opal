@@ -503,7 +503,7 @@ s300_counted_once <- function(priors) {
 # and has that value, as happens to an evaluation that fails. The caller sets the seed.
 # Value: one row per sample and bin, with `sample`, `bin`, `residual`, `include`, `reason`.
 # `fleets`: those whose residuals are asked for (the `fleet` of a sample), NULL for all.
-s300_re_residuals <- function(samples, sd_u = 0.4, nan = NULL, fleets = NULL) {
+s300_re_residuals <- function(samples, sd_u = 0.4, nan = NULL, fleets = NULL, at = 0) {
   e <- s300_engine(lapply(samples, function(s) {
     n <- if (s$distribution == "dirichlet") s$n else sum(s$x)
     list(y = exp(s$base), obs = s$x, n = n, theta = s$theta %||% NA,
@@ -540,7 +540,8 @@ s300_re_residuals <- function(samples, sd_u = 0.4, nan = NULL, fleets = NULL) {
     }
     nll
   }
-  parameters <- c(list(u = 0), e$parameters)
+  # `at`: the random effect in the `parameters` that the caller passes.
+  parameters <- c(list(u = at), e$parameters)
   # The model has no biology, which the builder checks.
   testthat::local_mocked_bindings(.opal_engine = engine,
                                   .opal_engine_one_biology = function(...) NULL,
@@ -549,6 +550,96 @@ s300_re_residuals <- function(samples, sd_u = 0.4, nan = NULL, fleets = NULL) {
   r <- s300_quiet(.opal_engine_composition_residuals(inputs, objective, parameters, fleets))
   names(r)[names(r) == "record"] <- "sample"
   r[c("sample", "bin", "residual", "include", "reason")]
+}
+
+# Composition residuals with random effects through the whole engine: a stock with little
+# spread in length at age, so that the share of the smallest bins depends strongly on the
+# first recruitment deviation z (the only one free, density N(0, sigma^2)). One Dirichlet
+# sample for each of `keep` ("fleet year", in the order of the records), of size `n` with
+# `theta` by fleet, observed to be the prediction at z = `z_obs`. The predictions p(z) are
+# opal's; the likelihood, the posterior of z and the residuals are worked out here.
+# `past_concentration(j, k)`: at the mode of z given the records before j and the bins of j
+# before k. `smoothed()`: the mode given everything. `exact(j, k)`: the residual, z
+# integrated out. `residuals(at, fleets)`: opal's table, `at` the z of its `parameters`.
+s300_stock_comps <- function(keep, theta, z_obs, n, sigma,
+                             grid = seq(-12, 9, by = 0.05)) {
+  data <- engine_data(fleets = c("a", "b"))
+  comps <- data$compositions
+  data$compositions <- comps[paste(comps$fleet, comps$year) %in% keep, ]
+  cfg <- engine_config(engine_biology(growth_cv = c(0.04, 0.04)), data)
+  lik <- cfg$likelihood$component == "length_composition"
+  cfg$likelihood$distribution[lik] <- "dirichlet"
+  cfg$likelihood$add_to_comp[lik] <- 0
+  e <- s300_inputs(cfg)
+  r <- e$composition_records
+  stopifnot(identical(paste(r$fleet, r$year), keep))
+  parameters <- e$parameters
+  parameters$log_lf_tau <- log(unname(theta[c("a", "b")]))
+  e$map$rdev_y <- factor(replace(rep(NA_integer_, length(parameters$rdev_y)), 1, 1L))
+  e$random <- "rdev_y"
+  p_of <- function(z) {
+    at <- parameters
+    at$rdev_y[1L] <- z
+    lapply(.opal_composition_expected(r, .opal_engine(at, e), e), `[[`, "p")
+  }
+  obs <- lapply(seq_along(keep), function(j) p_of(z_obs[j])[[j]])
+  r$n <- n
+  r[c("cells", "log_norm")] <- .opal_composition_constants(obs, n, rep(TRUE, length(n)))
+  e$composition_records <- r
+  e$comp_obs <- unlist(obs)
+  p_grid <- lapply(grid, p_of)
+  concentration <- n * unname(theta[r$fleet])
+  # The log density of the bins `bins` of record j at every grid point: each bin's share of
+  # what the bins before it leave is a beta.
+  dens <- function(j, bins) {
+    x <- obs[[j]]
+    vapply(p_grid, function(p) {
+      p <- p[[j]]
+      sum(vapply(bins, function(k) {
+        stats::dbeta(x[k] / sum(x[k:length(x)]), concentration[j] * p[k],
+                     concentration[j] * sum(p[-seq_len(k)]), log = TRUE)
+      }, 1))
+    }, 1)
+  }
+  whole <- lapply(seq_along(obs), function(j) dens(j, seq_len(length(obs[[j]]) - 1L)))
+  prior <- stats::dnorm(grid, 0, sigma, log = TRUE)
+  past <- function(j, k) {
+    lw <- Reduce(`+`, whole[seq_len(j - 1L)], prior)
+    if (k > 1L) lw <- lw + dens(j, seq_len(k - 1L))
+    w <- exp(lw - max(lw))
+    w / sum(w)
+  }
+  list(
+    past_concentration = function(j, k) {
+      concentration[j] * p_of(grid[which.max(past(j, k))])[[j]][k]
+    },
+    smoothed = function() grid[which.max(Reduce(`+`, whole, prior))],
+    exact = function(j, k) {
+      w <- past(j, k)
+      x <- obs[[j]]
+      share <- x[k] / sum(x[k:length(x)])
+      tail <- function(lower) {
+        sum(w * vapply(p_grid, function(p) {
+          stats::pbeta(share, concentration[j] * p[[j]][k],
+                       concentration[j] * sum(p[[j]][-seq_len(k)]), lower.tail = lower)
+        }, 1))
+      }
+      low <- tail(TRUE)
+      up <- tail(FALSE)
+      if (low < up) stats::qnorm(low) else -stats::qnorm(up)
+    },
+    residuals = function(at = 0, fleets = NULL) {
+      objective <- function(p, inputs) {
+        comp_obs <- inputs$comp_obs
+        comp_obs <- RTMB::OBS(comp_obs)
+        walk <- .opal_engine(p, inputs)
+        sum(.opal_composition_terms(comp_obs, walk, p, inputs)) + walk$penalty -
+          RTMB::dnorm(p$rdev_y[1L], 0, sigma, log = TRUE)
+      }
+      start <- parameters
+      start$rdev_y[1L] <- at
+      s300_quiet(.opal_engine_composition_residuals(e, objective, start, fleets))
+    })
 }
 
 # Index residuals where the mean bends ---------------------------------------------------
