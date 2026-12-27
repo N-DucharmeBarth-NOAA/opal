@@ -200,6 +200,18 @@ choice of fleets or years or because they are of the other kind, split a call.
   for what was reported to TMB in https://github.com/kaskr/adcomp/issues/428;
   it is replaced once TMB warns. `parallel` is never used, because the lines
   would mix.
+* **What the calculation takes from the model.** The rule of 1e-4 (R56), how far
+  a sum over counts goes, the scale of a logit and the reason of a blank depend
+  on theta x p of the bin and of those after it. They are taken at the random
+  effects found from what the residual itself is given: the compositions before
+  the bin, bins of the same sample included and of every distribution, and all
+  of the other series. That is one inner optimisation per bin of the two
+  Dirichlet distributions; the multinomial needs none. At the random effects
+  fitted to all data a later sample decides: it blanked a residual of 0.89, and
+  in a model with much stronger effects than recruitment ended a sum too early,
+  0.96 where the exact value is at most 0. If they are not found the bin is
+  blank with a reason. The random effects in `parameters` are only where the
+  optimisations start.
 * **What is not seen.** An inner optimisation that ends in a wrong but finite
   minimum prints nothing.
 * **The Laplace approximation.** These residuals are those of the Laplace
@@ -216,9 +228,10 @@ choice of fleets or years or because they are of the other kind, split a call.
   probable than that together, is summed again with exp(650); beyond it is
   blank as an extreme outlier, with the side.
 * **Dirichlet.** RTMB is given the logit of each bin's share of what the bins
-  before it leave, on a scale on which its SD given the random effects is at
-  least 1: `integrate()` can miss a narrower peak. It integrates the density
-  itself (`splineApprox = FALSE`), which gives no value if an evaluation fails.
+  before it leave, on a scale on which its SD given the random effects, as
+  they are before the bin, is at least 1: `integrate()` can miss a narrower
+  peak. RTMB integrates the density itself (`splineApprox = FALSE`), which gives
+  no value if an evaluation fails.
   It can be finite and wrong for a far outlier with a strong random effect:
   -2.38 where -8.66 is exact. A residual above 1 in size is therefore
   calculated again with the logit on 0.6 times the scale, and is blank with a
@@ -503,7 +516,9 @@ verb counts once there too: the one extra SD of an index whose catchability
 `by_mirror()`. Under the default preset the rows of one label must have the
 same prior; the tables stop and name them, with their priors, if they differ.
 `opal_setup()` holds this error back until #301, because the 0.2.0 engine counts
-each of these priors.
+each of these priors. It also holds back `setup_dirichlet_zero` (R54) until then
+if the model runs on the 0.2.0 engine and that engine's data have no empty bin:
+0.2.0 pools the tails of the observations also with `tails = "truncate"`.
 
 `biology` has one row per distinct biology: fraction, partition set, and the
 versions of growth, its variability, M, maturity, fecundity, sex ratio,
@@ -1029,7 +1044,7 @@ residuals (2026-12-22) is decided too, for both presets; the rest is
   they do not change the residuals of the others.
 * A Dirichlet bin with an expected concentration, n x theta x p, below 1e-4
   has no residual (decided 2026-12-24): the constant put there would decide
-  it.
+  it. With random effects it is that expected from the data before the bin (R7).
 * A message says when a sample is scaled down so far that theta runs to its
   bound.
 
@@ -1689,7 +1704,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-24 (#300) | A multinomial or Dirichlet-multinomial sample with n below 1 has no residual, and the user is told; from 1 up it has the nearest whole number of fish. Residuals are tested by the ends of the range of each count | R56 |
 | 2026-12-24 (#300) | Fits with random effects: all residuals are calculated by default, exactly (up to the Laplace approximation), with the expected time and progress shown; a choice of fleets or years gives the same numbers for those calculated. No fast approximation. The sums are RTMB's; opal has none of its own. They are asked for as in R7, with a check of what TMB prints: a failed evaluation is a blank, never a number | R7 |
 | 2026-12-24 (#300) | Dirichlet samples with empty bins: likelihood and constant unchanged; a setup message names the fleets and gives both ways out (pooled tails or wider bins, or a constant chosen knowingly). Residuals of bins with a concentration below 1e-4 are left out | R54, R56 |
-| 2026-12-25 (#300) | An empty Dirichlet bin with a constant of 0 and a weight other than 0 is an error at setup, under both presets: the objective is not finite in either engine | R54 |
+| 2026-12-25 (#300) | An empty Dirichlet bin with a constant of 0 and a weight other than 0 is an error at setup, under both presets: the objective is not finite in either engine. Until #301 it is held back for a model that the 0.2.0 engine runs without an empty bin (2026-12-27) | R54, R57 |
 | 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` until #301, because the 0.2.0 engine counts each of them | R57 |
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
 
@@ -1764,7 +1779,8 @@ it in the code (`.github/CONTRIBUTING.md`).
 | 6, R56 | Dirichlet-multinomial composition likelihood | Thorson et al. (2017), who describe a linear and a saturating form; the saturating form goes back to Candy (2008), as cited by later papers (not read) | the saturating form, on unrounded data, as in Stock Synthesis (Methot and Wetzel 2013), `CompError` 2: `Comp_logL_Dirichlet` in `SS_miscfxn.tpl`, nmfs-ost/ss3-source-code at b2b0b03 |
 | R32, R54 | A constant added to observed and predicted proportions, `(p + a) / (1 + n_bin * a)` | | Stock Synthesis (`addtocomp`); the Dirichlet-multinomial differs (R54) |
 | R35 | Bias adjustment of recruitment, and its ramp | Methot and Taylor (2011) | Stock Synthesis |
-| R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023) | RTMB's `oneStepPredict()` and `OBS()` |
+| R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023); a random point in the range of a count: Dunn and Smyth (1996) | RTMB's `oneStepPredict()` and `OBS()`; TMB's `tmbprofile()` (Kristensen et al. 2016) |
+| R7 (`simulate()`) | A gamma of shape a below 1 as one of shape a + 1 times U^(1 / a), on the log scale | Marsaglia and Tsang (2000) | |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
 | R34 | Deviations indexed by spawning step | | Stock Synthesis, MULTIFAN-CL (Fournier, Hampton and Sibert 1998) and opal 0.2.0 |
 | 5, R12 (stage 10) | Catch equation of continuous F | Baranov (1918) | Stock Synthesis's hybrid method |
@@ -1775,6 +1791,8 @@ it in the code (`.github/CONTRIBUTING.md`).
 * Candy, S.G. (2008). Estimation of effective sample size for catch-at-age and
   catch-at-length data using simulated data from the Dirichlet-multinomial
   distribution. CCAMLR Science 15, 115-138.
+* Dunn, P.K. and Smyth, G.K. (1996). Randomized quantile residuals. Journal of
+  Computational and Graphical Statistics 5, 236-244.
 * Fournier, D.A., Hampton, J. and Sibert, J.R. (1998). MULTIFAN-CL: a length-based,
   age-structured model for fisheries stock assessment, with application to South
   Pacific albacore, Thunnus alalunga. Canadian Journal of Fisheries and Aquatic
@@ -1782,8 +1800,13 @@ it in the code (`.github/CONTRIBUTING.md`).
 * Kim, K. (2026). Parameterisation and feasibility treatment in a Bayesian stock
   assessment model fitted with Hamiltonian Monte Carlo. Fisheries Research 303,
   107890. doi:10.1016/j.fishres.2026.107890.
+* Kristensen, K., Nielsen, A., Berg, C.W., Skaug, H. and Bell, B.M. (2016). TMB:
+  automatic differentiation and Laplace approximation. Journal of Statistical
+  Software 70(5), 1-21. doi:10.18637/jss.v070.i05.
 * Mace, P.M. and Doonan, I.J. (1988). A generalised bioeconomic simulation
   model for fish population dynamics.
+* Marsaglia, G. and Tsang, W.W. (2000). A simple method for generating gamma
+  variables. ACM Transactions on Mathematical Software 26, 363-372.
 * Maunder, M. (2025). Double Richards selectivity. Unpublished technical note,
   19 November 2025.
 * Maunder, M.N., Deriso, R.B., Schaefer, K.M., Fuller, D.W., Aires-da-Silva,

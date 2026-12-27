@@ -194,7 +194,7 @@
 # Logs of one draw of Dirichlet proportions. A gamma variable with a shape far below 1 is
 # mostly too small for the computer; its log is not: a gamma of shape a is one of shape
 # a + 1 times U^(1 / a). With such concentrations nearly all of the draw is in one bin, each
-# with probability p, which draws set to 0 would lose.
+# with probability p, which draws set to 0 would lose. The relation: Marsaglia and Tsang (2000).
 .opal_log_dirichlet_draw <- function(a) {
   log_g <- log(stats::rgamma(length(a), a + 1)) + log(stats::runif(length(a))) / a
   log_g <- log_g - max(log_g)
@@ -458,7 +458,7 @@
 
 # The residuals of `data`, made by .opal_residual_data(): its `table` with the columns
 # `residual` and `include`. A count has a range of residuals, from the probability of fewer
-# fish to that of as many or fewer; the residual is a random point in it.
+# fish to that of as many or fewer; the residual is a random point in it (Dunn and Smyth 1996).
 #
 # `p` and `theta` are given by record of `data$records`. Without `predict` they are the
 # parameters, and the probabilities are exact. With random effects `predict` gives the integrals
