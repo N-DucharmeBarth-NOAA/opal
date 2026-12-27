@@ -1800,11 +1800,9 @@ test_that("a mistake in `parameters` is not reported again for `phases` (#316)",
   ph <- cfg$phases[rep(NA_integer_, 2L), ]
   ph[columns] <- rows
   ph$phase <- 1:2
+  ph$free <- TRUE
   cfg$phases <- ph
-  phases <- function(cfg) {
-    p <- setup_problems(cfg)
-    sum(p$id == "setup_phases")
-  }
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
   for (column in c("version", "parameter", "quantity")) {
     wrong <- cfg
     wrong$parameters[[column]][i] <- "wrong"
@@ -1815,6 +1813,20 @@ test_that("a mistake in `parameters` is not reported again for `phases` (#316)",
   p <- setup_problems(wrong)
   expect_identical(p$id, "setup_parameter_value")
   expect_match(p$text, "has no index (NA)", fixed = TRUE)
+  # An element in two phases, and the last of its series.
+  wrong <- cfg
+  wrong$phases <- cfg$phases[c(1, 1), ]
+  wrong$phases$phase <- 1:2
+  expect_s3_class(setup_quiet(wrong), "opal_setup")
+  wrong$parameters$version[i] <- "wrong"
+  expect_identical(setup_problems(wrong)$id, "setup_reference")
+  last <- max(which(cfg$parameters$parameter == "recruitment_deviation"))
+  for (column in c("group", "target")) {
+    wrong <- cfg
+    wrong$phases$index[2] <- cfg$parameters$index[last]
+    wrong$parameters[[column]][last] <- "wrong"
+    expect_identical(setup_problems(wrong)$id, "setup_reference")
+  }
   # An index given twice in place of the next.
   wrong <- cfg
   wrong$phases$index[2] <- 2L
@@ -1825,6 +1837,8 @@ test_that("a mistake in `parameters` is not reported again for `phases` (#316)",
   wrong <- cfg
   wrong$parameters$index[deviation + 1L] <- NA
   wrong$phases$index[2] <- 9999L
+  expect_identical(setup_problems(wrong)$id, "setup_phases")
+  wrong$phases$index[2] <- NA
   expect_identical(setup_problems(wrong)$id, "setup_phases")
   terms <- which(cfg$parameters$parameter == "index_extra_sd")
   wrong <- cfg

@@ -558,17 +558,22 @@ print.opal_setup <- function(x, ...) {
     # Without the versions not in use, whose rows are not counted.
     used <- .opal_setup_in_use(cfg)
     broken <- used$parameters[!.opal_setup_check_parameter_references(used, quiet), columns]
+    rows <- unique(ph[bad, columns])  # an element may be in several phases
     named <- cfg
-    named$parameters <- ph[bad, columns]
+    named$parameters <- rows
     named <- .opal_setup_check_parameter_references(named, quiet)
-    block <- table(key(transform(pt, index = 0L)))
-    explained <- vapply(seq_along(bad), function(k) {
-      row <- ph[bad[k], columns]
-      rows <- block[key(transform(row, index = 0L))]
-      if (!named[k] || (!is.na(rows) && !(row$index %in% seq_len(rows)))) return(FALSE)
+    blocks <- key(transform(pt, index = 0L))
+    explained <- vapply(seq_len(nrow(rows)), function(k) {
+      if (!named[k]) return(FALSE)
+      row <- rows[k, ]
       same <- vapply(columns, function(x) broken[[x]] %in% row[[x]], logical(nrow(broken)))
-      any(rowSums(matrix(same, nrow(broken))) == length(columns) - 1L)
+      same <- matrix(same, nrow(broken), length(columns), dimnames = list(NULL, columns))
+      near <- rowSums(same) == length(columns) - 1L
+      # An index beyond the parameter's rows is a mistake of `phases`.
+      if (sum(blocks == key(transform(row, index = 0L))) < row$index) near <- near & same[, "index"]
+      any(near)
     }, logical(1))
+    explained <- key(ph[bad, ]) %in% key(rows[explained, ])
     bad <- bad[!explained]
   }
   for (i in utils::head(bad, 5L)) {
