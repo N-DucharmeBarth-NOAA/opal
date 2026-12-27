@@ -55,8 +55,8 @@ problems (\code{problems}, a data frame of \code{id} and \code{text}) and the me
 issued so far (\code{messages}). A check that needs what an earlier one found
 broken is not made, and later phases do not run, so a problem is not
 reported twice through its consequences. Composition bins that fail are
-reported once for each fleet and kind of fault, with the number of
-samples.
+reported once for each fleet, type (length or weight) and kind of fault,
+with the number of samples.
 
 \strong{Messages} (unit conversions, rebinned compositions, defaults in use,
 a length grid shorter than the largest fish, ...) are issued as they

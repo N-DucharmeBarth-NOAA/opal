@@ -742,7 +742,14 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
       .opal_enumerate(tables, max = 20L)))
     return(invisible(FALSE))
   }
-  if (!inherits(cfg$data, "opal_data") || !identical(opal_data(cfg$data), cfg$data)) {
+  # Data that opal_data() refuses are one problem, with its class and text.
+  stored <- inherits(cfg$data, "opal_data") &&
+    tryCatch(identical(opal_data(cfg$data), cfg$data), error = function(e) {
+      if (!inherits(e, "opal_condition")) stop(e)
+      problem(e$id, conditionMessage(e))
+      NA
+    })
+  if (isFALSE(stored)) {
     problem("config_structure", paste0(
       "The configuration's `data` is not an opal_data object as opal_data() stores it; ",
       "rebuild it with opal_data()."))
@@ -759,7 +766,7 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   }
   calendar <- .opal_calendar(.opal_setting(cfg, "first_year"), .opal_setting(cfg, "last_year"),
                              .opal_setting(cfg, "dt"), .opal_setting(cfg, "year_start_month"))
-  if (!identical(calendar, cfg$calendar)) {
+  if (!identical(calendar, as.data.frame(cfg$calendar))) {
     problem("setup_calendar", paste0(
       "The calendar does not match first_year, last_year, dt and year_start_month; ",
       "change those settings instead of the calendar."))
@@ -767,11 +774,12 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   invisible(TRUE)
 }
 
-# Whether the table has the columns of its schema, with their types.
+# Whether the table has the columns of its schema, with their types. A number
+# with a class (a Date) is not a number.
 .opal_config_check_table <- function(x, table, problem = .opal_abort) {
   columns <- .opal_config_schema[[table]]
-  type_ok <- function(v, type) switch(type, chr = is.character(v), int = is.integer(v),
-                                      dbl = is.double(v), lgl = is.logical(v),
+  type_ok <- function(v, type) switch(type, chr = is.character(v), int = is.integer(v) && !is.object(v),
+                                      dbl = is.double(v) && !is.object(v), lgl = is.logical(v),
                                       list = is.list(v))
   ok <- is.data.frame(x) && identical(names(x), names(columns)) &&
     all(mapply(type_ok, x, columns))
@@ -813,8 +821,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     }
     v <- settings$value[[i]]
     ok <- length(v) == 1L && !is.na(v) &&
-      switch(spec$type, chr = is.character(v), int = is.integer(v),
-             dbl = is.double(v) && is.finite(v), lgl = is.logical(v))
+      switch(spec$type, chr = is.character(v), int = is.integer(v) && !is.object(v),
+             dbl = is.double(v) && !is.object(v) && is.finite(v), lgl = is.logical(v))
     if (!ok) {
       report(name, c(chr = "must be one text value", int = "must be one integer",
                      dbl = "must be one finite number", lgl = "must be TRUE or FALSE")[[spec$type]])

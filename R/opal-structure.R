@@ -27,6 +27,7 @@
   effect = c("fixed", "random"),
   recruitment_deviations = c("per_step", "per_year", "per_event"),
   spawning_output = c("spawning_potential", "mature_biomass"),
+  process = c("catch", "index", "composition", "spawning", "movement"),
   origin = c("data", "default", "preset", "user"),
   outputs = c("spawning_biomass", "dynamic_unfished_spawning_biomass", "static_depletion",
               "dynamic_depletion", "recruitment", "numbers"))
@@ -571,15 +572,13 @@
   # Spawning timing: one fraction per pool (and step), f = 1 allowed. (Rows
   # are picked by %in%, here and in .opal_check_event_times(): `==` makes a row
   # of NA from a row without a process.)
-  no_process <- anyNA(cfg$timing$process)
-  if (no_process) {
-    option("timing", "process", NA, c("catch", "index", "composition", "spawning", "movement"))
-  }
+  check_options("timing", "process", cfg$timing$process, .opal_structure_options$process)
+  no_process <- !all(cfg$timing$process %in% .opal_structure_options$process)
   tm <- cfg$timing[cfg$timing$process %in% "spawning", , drop = FALSE]
   .opal_check_keys(tm, "timing", c("process", "target", "step"), problem)
   bad <- if (pools_named) !(tm$target %in% sp$pool) else logical(nrow(tm))
   for (i in which(bad)) reference("timing", .opal_row_key(tm, i), "pool", tm$target[i])
-  # A row without a process may be the one a pool lacks.
+  # A row whose process is no name may be the one a pool lacks.
   timing_sound <- !any(bad) && !no_process
   .opal_check_fraction(tm$fraction, "spawning", tm$target, one = TRUE, problem = problem)
   bad <- !is.na(tm$step) & (tm$step < 1L | tm$step > n_step)
@@ -634,9 +633,8 @@
   broken <- c(broken, vm$quantity[bad])
   # Step 0 is the initial equilibrium cycle (reservation R12, stage 9).
   bad <- !is.na(vm$step) & (vm$step < 0L | vm$step > n_step)
-  # (A lookup stops at such a step with this text, which is then listed once,
-  # so it needs no mention in `broken`.)
   for (i in which(bad)) reference("version_map", .opal_row_key(vm, i), "step", vm$step[i])
+  broken <- c(broken, vm$quantity[bad])
   # A month (reservation R4: versions within a step, stage 5) is a calendar
   # month; opal_setup() (#243) rejects non-NA months on this engine.
   bad <- !is.na(vm$month) & (vm$month < 1L | vm$month > 12L)
@@ -715,7 +713,8 @@
   invisible(TRUE)
 }
 
-# Whether `partitions` and `partition_groups` are sound.
+# Whether the names and groups in `partitions` and `partition_groups` are sound: what the
+# lookup of versions reads (not sex, area and the like).
 .opal_check_partitions <- function(partitions, groups, problem = .opal_abort) {
   sound <- TRUE
   report <- function(id, text) {
@@ -730,12 +729,12 @@
   named <- sound
   bad <- !is.na(partitions$sex) & !(partitions$sex %in% .opal_structure_options$sex)
   for (sex in unique(partitions$sex[bad])) {
-    report("setup_option", sprintf("`partitions`$sex is '%s'; use \"female\" or \"male\".", sex))
+    problem("setup_option", sprintf("`partitions`$sex is '%s'; use \"female\" or \"male\".", sex))
   }
   for (column in c("area", "morph", "natal_origin")) {
     bad <- !is.na(partitions[[column]]) & !nzchar(partitions[[column]])
     for (partition in unique(partitions$partition[bad])) {
-      report("setup_option", sprintf(
+      problem("setup_option", sprintf(
         "`partitions`$%s is \"\" for partition '%s'; use a name, or NA when the partition is not split by %s.",
         column, partition, sub("_", " ", column)))
     }
@@ -906,7 +905,8 @@
 # rows with `month` NA.
 .opal_version_lookup <- function(cfg, quantity, target) {
   vm <- cfg$version_map
-  bad <- !is.na(vm$step) & (vm$step < 0L | vm$step > nrow(cfg$calendar))
+  bad <- vm$quantity %in% quantity & !is.na(vm$step) &
+    (vm$step < 0L | vm$step > nrow(cfg$calendar))
   if (any(bad)) {
     .opal_abort("setup_reference", sprintf(
       "`version_map` row %s refers to step '%d', which does not exist.",

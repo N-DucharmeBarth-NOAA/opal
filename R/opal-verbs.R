@@ -383,7 +383,7 @@ timing <- function(cfg, process, target = NULL, fraction, steps = NULL, fraction
   verb <- "timing"
   .opal_verb_cfg(cfg, verb)
   process <- .opal_verb_option(verb, process, "process",
-                               c("catch", "index", "composition", "spawning", "movement"))
+                               .opal_structure_options$process)
   one <- process %in% c("spawning", "movement")
   if (missing(fraction) || !is.numeric(fraction) || !length(fraction) || anyNA(fraction)) {
     .opal_verb_value(verb, "fraction", "one or more numbers")

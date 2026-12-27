@@ -39,8 +39,8 @@
 #' issued so far (`messages`). A check that needs what an earlier one found
 #' broken is not made, and later phases do not run, so a problem is not
 #' reported twice through its consequences. Composition bins that fail are
-#' reported once for each fleet and kind of fault, with the number of
-#' samples.
+#' reported once for each fleet, type (length or weight) and kind of fault,
+#' with the number of samples.
 #'
 #' **Messages** (unit conversions, rebinned compositions, defaults in use,
 #' a length grid shorter than the largest fish, ...) are issued as they
@@ -315,7 +315,8 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_check_setting_targets <- function(cfg, issue) {
   s <- cfg$settings
   # A malformed table is the structure check's problem (C11).
-  if (!.opal_setup_table_ok(s, c("setting", "target"))) return(invisible(NULL))
+  if (!.opal_setup_table_ok(s, c("setting", "target")) || !is.character(s$setting) ||
+      !is.character(s$target)) return(invisible(NULL))
   for (i in which(!is.na(s$target))) {
     # A global setting with a target, and a name that is no setting, are the
     # settings check's to report.
@@ -342,7 +343,8 @@ print.opal_setup <- function(x, ...) {
                       prior = c("none", "normal", "lognormal", "logitnormal", "student",
                                 "beta")),
     spawning = list(output = .opal_structure_options$spawning_output),
-    recruitment = list(deviations = .opal_structure_options$recruitment_deviations))
+    recruitment = list(deviations = .opal_structure_options$recruitment_deviations),
+    timing = list(process = .opal_structure_options$process))
   for (table in names(columns)) {
     x <- cfg[[table]]
     if (!.opal_setup_table_ok(x, names(columns[[table]]))) next
@@ -350,6 +352,10 @@ print.opal_setup <- function(x, ...) {
       v <- x[[column]]
       if (!is.character(v)) next
       code <- !is.na(v) & grepl("^[0-9]+$", v)
+      # The forms of an unknown quantity are not known; it is reported itself.
+      if (column == "form" && is.null(columns[[table]]$form)) {
+        code <- code & x$quantity %in% .opal_form_quantities()
+      }
       if (!any(code)) next
       names <- columns[[table]][[column]]
       if (is.null(names)) {
@@ -397,14 +403,16 @@ print.opal_setup <- function(x, ...) {
 
 # Each parameters row names a known parameter of its quantity, an existing
 # version of a versioned quantity, a target of the right kind and a known
-# partition group; the table's key is unique.
+# partition group; the table's key is unique. Returns whether each row is sound.
 .opal_setup_check_parameter_references <- function(cfg, issue) {
   pt <- cfg$parameters
   nm <- .opal_setup_names(cfg)
   key <- c("quantity", "parameter", "version", "target", "group", "index")
   .opal_check_keys(pt, "parameters", key, issue)
   seen <- character()
+  sound <- !is.na(pt$index)  # reported with the row counts
   once <- function(id, text) {
+    sound[i] <<- FALSE
     if (!(text %in% seen)) {
       seen <<- c(seen, text)
       issue(id, text)
@@ -453,6 +461,7 @@ print.opal_setup <- function(x, ...) {
         .opal_row_key(pt, i), pt$group[i]))
     }
   }
+  invisible(sound)
 }
 
 # What a parameter row's `target` names (CONFIG-SPEC section 5.9 keying
@@ -531,7 +540,9 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# Each `phases` row names a parameters row.
+# Each `phases` row names a parameters row. A `phases` row that differs in one
+# column from a parameters row that is not sound is not reported: the mistake
+# is in `parameters`.
 .opal_setup_check_phase_references <- function(cfg, issue) {
   ph <- cfg$phases
   if (!nrow(ph)) return(invisible(NULL))
@@ -541,6 +552,16 @@ print.opal_setup <- function(x, ...) {
   .opal_check_keys(ph, "phases", c("phase", "quantity", "parameter", "version", "target",
                                    "group", "index"), issue)
   bad <- which(!(key(ph) %in% key(pt)))
+  if (length(bad)) {
+    columns <- c("quantity", "parameter", "version", "target", "group", "index")
+    broken <- pt[!.opal_setup_check_parameter_references(cfg, function(id, text) NULL),
+                 columns, drop = FALSE]
+    near <- vapply(bad, function(i) {
+      same <- vapply(columns, function(k) broken[[k]] %in% ph[[k]][i], logical(nrow(broken)))
+      any(rowSums(matrix(same, nrow(broken))) == length(columns) - 1L)
+    }, logical(1))
+    bad <- bad[!near]
+  }
   for (i in utils::head(bad, 5L)) {
     issue("setup_phases", sprintf(
       "Phase %d: the row for '%s' (%s%selement %d) names no row of `parameters`.",

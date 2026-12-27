@@ -1640,6 +1640,14 @@ test_that("duplicated keys are counted whatever the rows and the key hold", {
     cfg$likelihood$component[c(1, n + 1)] <- key
     expect_match(duplicates(cfg), "`likelihood` has 2 rows", fixed = TRUE)
   }
+  # Two keys at once, each counted by itself.
+  cfg <- opaka()
+  n <- nrow(cfg$versions)
+  cfg$versions <- cfg$versions[c(seq_len(n), 1, 2, 2), ]
+  text <- duplicates(cfg)
+  expect_length(text, 2L)
+  expect_match(text[1], "has 2 rows", fixed = TRUE)
+  expect_match(text[2], "has 3 rows", fixed = TRUE)
 })
 
 test_that("a missing origin or a name the engine cannot sort is no R error", {
@@ -1690,6 +1698,14 @@ test_that("a model for the 0.2.0 engine needs the term rows of an unused index t
   p <- setup_problems(cfg)
   expect_identical(nrow(p), 1L)
   expect_match(p$text, "'index_extra_sd' has no rows; the model needs one per index", fixed = TRUE)
+  # One of its terms is enough.
+  cfg <- opaka()
+  cfg$likelihood$use[cfg$likelihood$component == "index"] <- FALSE
+  i <- which(cfg$parameters$parameter == "index_extra_sd")
+  cfg$parameters$target[i[1]] <- NA
+  p <- setup_problems(cfg)
+  expect_identical(nrow(p), 1L)
+  expect_match(p$text, "index_extra_sd")
 })
 
 test_that("a spawning row without its process is one problem (#316)", {
@@ -1715,8 +1731,13 @@ test_that("every wrong row of its kind is named", {
 })
 
 test_that("versions are not looked up over rows that are not sound", {
-  # Each of these leaves a target without a version of its own.
-  one <- function(cfg, id) expect_identical(setup_problems(cfg)$id, id)
+  # Each of these leaves a target without a version of its own. A mistake in a
+  # later table shows that the checks went on.
+  one <- function(cfg, id) {
+    expect_identical(setup_problems(cfg)$id, id)
+    cfg$outputs$adreport[1] <- NA
+    expect_identical(setup_problems(cfg)$id, c(id, "setup_option"))
+  }
   vm <- opaka()$version_map
   i <- which(vm$quantity == "selectivity_length")
   # An unknown group on a fleet's only row.
@@ -1735,6 +1756,103 @@ test_that("versions are not looked up over rows that are not sound", {
   cfg <- opaka()
   cfg$version_map$target[i[2]] <- cfg$version_map$target[i[1]]
   one(cfg, "setup_duplicate")
+})
+
+test_that("a wrong step or sex does not hide a gap of another quantity (#316)", {
+  gap <- function(cfg) {
+    vm <- cfg$version_map
+    cfg$version_map <- vm[!(vm$quantity == "catchability" & vm$target == "index_1"), ]
+    cfg
+  }
+  cfg <- gap(opaka())
+  cfg$version_map$step[which(cfg$version_map$quantity == "selectivity_length")[1]] <- 9999L
+  expect_identical(setup_problems(cfg)$id, c("setup_reference", "setup_no_version"))
+  for (edit in list(c("sex", "both"), c("area", ""))) {
+    cfg <- gap(opaka())
+    cfg$partitions[[edit[1]]][1] <- edit[2]
+    expect_identical(setup_problems(cfg)$id, c("setup_option", "setup_no_version"))
+  }
+})
+
+test_that("a process that is no name of one is reported as that (#316)", {
+  cfg <- opaka()
+  cfg$timing$process[match("spawning", cfg$timing$process)] <- "spawn"
+  p <- setup_problems(cfg)
+  expect_identical(p$id, "setup_option")
+  expect_match(p$text, "`timing`$process is 'spawn'; use \"catch\"", fixed = TRUE)
+  # A row that no check would read.
+  cfg <- opaka()
+  row <- cfg$timing[1, ]
+  row$process <- "bogus"
+  cfg$timing <- rbind(cfg$timing, row)
+  expect_identical(setup_problems(cfg)$id, "setup_option")
+  cfg$timing$process[nrow(cfg$timing)] <- "1"
+  expect_identical(setup_problems(cfg)$id, "setup_integer_code")
+})
+
+test_that("a mistake in `parameters` is not reported again for `phases` (#316)", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "B0")
+  deviation <- which(cfg$parameters$parameter == "recruitment_deviation")[1]
+  columns <- c("quantity", "parameter", "version", "target", "group", "index")
+  rows <- cfg$parameters[c(i, deviation), columns]
+  ph <- cfg$phases[rep(NA_integer_, 2L), ]
+  ph[columns] <- rows
+  ph$phase <- 1:2
+  cfg$phases <- ph
+  phases <- function(cfg) {
+    p <- setup_problems(cfg)
+    sum(p$id == "setup_phases")
+  }
+  for (column in c("version", "parameter", "quantity")) {
+    wrong <- cfg
+    wrong$parameters[[column]][i] <- "wrong"
+    expect_identical(setup_problems(wrong)$id, "setup_reference")
+  }
+  wrong <- cfg
+  wrong$parameters$index[deviation] <- NA
+  p <- setup_problems(wrong)
+  expect_identical(p$id, "setup_parameter_value")
+  expect_match(p$text, "has no index (NA)", fixed = TRUE)
+  # A mistake of `phases` itself is reported, also next to one in `parameters`.
+  wrong <- cfg
+  wrong$phases$index[2] <- 9999L
+  expect_identical(setup_problems(wrong)$id, "setup_phases")
+  wrong$parameters$version[i] <- "wrong"
+  expect_setequal(setup_problems(wrong)$id, c("setup_reference", "setup_phases"))
+})
+
+test_that("the format phase goes on past bad data, factors and numbers with a class (#316)", {
+  cfg <- opaka()
+  cfg$data$catch$value[1] <- -1
+  expect_identical(setup_problems(cfg)$id, "data_catch_negative")
+  expect_identical(tryCatch(opal_config(cfg), error = function(e) e$id), "data_catch_negative")
+  cfg$timing$share <- NULL
+  expect_identical(setup_problems(cfg)$id, c("data_catch_negative", "config_structure"))
+  cfg <- opaka()
+  cfg$settings$setting <- factor(cfg$settings$setting,
+                                 levels = c(cfg$settings$setting, paste0("x", 1:30)))
+  cfg$settings$setting[1] <- "x30"
+  cfg$settings$target[1] <- "fleet_1"
+  expect_identical(setup_problems(cfg)$id, "config_structure")
+  cfg <- opaka()
+  cfg$timing$fraction <- as.Date(cfg$timing$fraction, origin = "1970-01-01")
+  expect_identical(setup_problems(cfg)$id, "config_structure")
+  cfg <- set_setting(opaka(), "f_cap", as.Date("2020-01-01"))
+  expect_identical(setup_problems(cfg)$id, "setup_setting")
+  # A calendar of another kind of data frame is the same calendar.
+  cfg <- opaka()
+  class(cfg$calendar) <- c("tbl_df", "tbl", "data.frame")
+  expect_identical(setup_quiet(cfg)$inputs, setup_quiet(opaka())$inputs)
+})
+
+test_that("no empty list of forms is given for an unknown quantity (#316)", {
+  cfg <- opaka()
+  cfg$versions$quantity[1] <- "unknown"
+  cfg$versions$form[1] <- "2"
+  p <- setup_problems(cfg)
+  expect_true(all(p$id == "setup_option"))
+  expect_false(any(grepl("()", p$text, fixed = TRUE)))
 })
 
 # Index terms and the parameters of data components (#316) ---------------------------------
