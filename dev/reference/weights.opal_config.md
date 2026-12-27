@@ -86,7 +86,8 @@ weights(
   are rounded to whole numbers, which can narrow small samples;
   [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
   names the fitted fleets where this is noticeable
-  (`opal_setup_dm_integerization`).
+  (`opal_setup_dm_integerization`). See "Choosing a composition
+  likelihood".
 
 - use:
 
@@ -217,6 +218,30 @@ import the share is of the counts in its tables, whose samples may have
 been capped before the import. A prepared data list given straight to
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
 is not checked.
+
+**Choosing a composition likelihood.** An empty bin means something else
+to each distribution.
+
+- The multinomial reads the fish that there are; with the default
+  `add_to_comp` an empty bin adds next to nothing.
+
+- The Dirichlet-multinomial reads a trace of fish in an empty bin as
+  evidence. Keep the small default of `add_to_comp`: a large one biases
+  the fit.
+
+- The Dirichlet cannot have a proportion of 0. An empty bin gets
+  `add_to_comp`, which then counts as a measured proportion: the smaller
+  the constant, the smaller the sample size that such a sample seems to
+  support. So pool the tails (`min_size` and `max_size` with
+  `tails = "accumulate"`), use wider bins when bins in the middle are
+  empty, or choose the constant knowing this. With an empty bin and
+  `add_to_comp = 0` the likelihood is not finite, and
+  [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+  stops.
+
+The Dirichlet is a density of proportions, the other two are
+probabilities of numbers of fish, so objective values of a model with
+the one and with the other cannot be compared.
 
 ## References
 

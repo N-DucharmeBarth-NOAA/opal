@@ -143,7 +143,8 @@ at most 1 + theta). The linear form (SS3 <code>CompError 1</code>) is reserved a
 <code>"dirichlet_multinomial_linear"</code> and is not available yet.
 Its counts are rounded to whole numbers, which can narrow small samples;
 <code><a href="opal_setup.html">opal_setup()</a></code> names the fitted fleets where this is noticeable
-(<code>opal_setup_dm_integerization</code>).</p></dd>
+(<code>opal_setup_dm_integerization</code>).
+See "Choosing a composition likelihood".</p></dd>
 
 
 <dt id="arg-use">use<a class="anchor" aria-label="anchor" href="#arg-use"></a></dt>
@@ -251,6 +252,22 @@ fish outside the range under <code>"truncate"</code>, with the share of its fish
 an <code><a href="opal_from_legacy.html">opal_from_legacy()</a></code> import the share is of the counts in its tables,
 whose samples may have been capped before the import. A prepared data list
 given straight to <code><a href="opal_obj.html">opal_obj()</a></code> is not checked.</p>
+<p><strong>Choosing a composition likelihood.</strong> An empty bin means something else to
+each distribution.</p><ul><li><p>The multinomial reads the fish that there are; with the default
+<code>add_to_comp</code> an empty bin adds next to nothing.</p></li>
+<li><p>The Dirichlet-multinomial reads a trace of fish in an empty bin as
+evidence. Keep the small default of <code>add_to_comp</code>: a large one biases the
+fit.</p></li>
+<li><p>The Dirichlet cannot have a proportion of 0. An empty bin gets
+<code>add_to_comp</code>, which then counts as a measured proportion: the smaller the
+constant, the smaller the sample size that such a sample seems to support.
+So pool the tails (<code>min_size</code> and <code>max_size</code> with <code>tails = "accumulate"</code>),
+use wider bins when bins in the middle are empty, or choose the constant
+knowing this. With an empty bin and <code>add_to_comp = 0</code> the likelihood is
+not finite, and <code><a href="opal_setup.html">opal_setup()</a></code> stops.</p></li>
+</ul><p>The Dirichlet is a density of proportions, the other two are probabilities
+of numbers of fish, so objective values of a model with the one and with the
+other cannot be compared.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
