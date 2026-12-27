@@ -1,3 +1,16 @@
+# opal 0.2.9002 (development version)
+
+- Development version after the pre-release 0.2.9001. Even last numbers are
+  development versions, odd ones are pre-releases.
+- `opal_setup()` checks natural mortality at every age. It stops when it is 0 at
+  the oldest age, which the plus group cannot be calculated with, or below 0 or
+  not finite at any age. A negative value at a younger age ran before (#299).
+- `opal_setup()` stops when natural mortality is given by length and an age has
+  almost no fish on the length bins. Such an age got a mortality near 0 instead
+  of the one given, without a message. Extend the length bins, or give natural
+  mortality by age. A model imported from opal 0.2.0 runs as before, with a
+  warning that names the ages and the mortality they get (#299).
+
 # opal 0.2.9001 (pre-release)
 
 This pre-release is for trying opal's new interface, in which you describe a

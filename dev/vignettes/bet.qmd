@@ -423,7 +423,9 @@ obj$gr()
 ```
 
 Inspect initial model outputs. The initial biomass trajectory is shown in
-@fig-init-biomass, and the predicted catch checks are shown in @fig-init-catch.
+@fig-init-biomass. The predicted catch follows below (@fig-init-catch), when the
+object has the bounds of this model: some starting values lie outside opal's
+default bounds.
 
 ```{r}
 #| label: fig-init-biomass
@@ -435,16 +437,6 @@ Inspect initial model outputs. The initial biomass trajectory is shown in
 plot(obj$report()$spawning_biomass_y, type = "l",
      xlab = "Time step", ylab = "Spawning biomass (mt)",
      main = "Initial spawning biomass trajectory")
-```
-
-```{r}
-#| label: fig-init-catch
-#| echo: true
-#| message: false
-#| fig-height: 4
-#| fig-width: 7
-#| fig-cap: Initial predicted catch by fleet compared with observed catch.
-plot_catch(assessment)
 ```
 
 ## Parameter bounds
@@ -531,6 +523,25 @@ for (f in seq_len(data$n_fishery)) {
 }
 
 bounds <- data.frame(par = par_labels, lower = Lwr, upper = Upr)
+
+# The SS3 values of two descending widths lie below these bounds. They start at
+# the bound, which is where nlminb() would put them.
+free <- !is.na(map_sel)
+pos <- par_sel_level_pos[as.character(map_sel[free])]
+parameters$par_sel[free] <- pmin(pmax(parameters$par_sel[free], Lwr[pos]), Upr[pos])
+assessment <- opal_update(assessment, parameters = parameters,
+                          bounds = list(lower = Lwr, upper = Upr))
+obj <- opal_rtmb(assessment, fresh = TRUE)
+```
+
+```{r}
+#| label: fig-init-catch
+#| echo: true
+#| message: false
+#| fig-height: 4
+#| fig-width: 7
+#| fig-cap: Initial predicted catch by fleet compared with observed catch.
+plot_catch(assessment)
 ```
 
 # Optimisation
@@ -1536,7 +1547,8 @@ if (data$cpue_switch == 0) {
 
 # One step ahead (OSA) residuals
 
-OSA residuals are a replacement for Pearson residuals:
+OSA residuals are a replacement for Pearson residuals. `opal_osa()` calculates
+them for the index and for the compositions (next section):
 
 ```{r}
 #| label: fig-osa-residuals
@@ -1546,13 +1558,14 @@ OSA residuals are a replacement for Pearson residuals:
 #| fig-width: 8
 #| fig-cap: One-step-ahead CPUE residual QQ and residual-index diagnostics.
 #| eval: true
+fit <- opal_osa(fit, seed = 123)
 if (data$cpue_switch == 0) {
   cat("CPUE likelihood is switched off (cpue_switch = 0), so no OSA residuals to show.\n")
 } else {
-  osa_cpue <- oneStepPredict(obj = obj, observation.name = "cpue_log_obs",
-                             method = "oneStepGeneric", trace = FALSE)
-  osa_df <- data$cpue_data %>%
-    mutate(residual = osa_cpue$res)
+  osa_cpue <- opal_derived(fit, "osa")$residuals %>% filter(type == "cpue")
+  osa_df <- data$cpue_data
+  osa_df$residual <- NA_real_
+  osa_df$residual[osa_cpue$row] <- osa_cpue$residual
 
   if ("month" %in% names(osa_df)) {
     cpue_months <- sort(unique(osa_df$month))
@@ -1616,7 +1629,6 @@ residual.
 #| fig-width: 11
 #| fig-cap: Composition OSA residual bubble plots by fishery and Q-Q diagnostics for active length and weight composition likelihoods.
 #| eval: true
-fit <- opal_osa(fit, seed = 123)
 osa <- opal_derived(fit, "osa")
 
 calendar_year <- function(type, row) {
