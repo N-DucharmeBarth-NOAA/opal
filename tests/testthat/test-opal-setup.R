@@ -1838,6 +1838,7 @@ test_that("a mistake in `parameters` is not reported again for `phases` (#316)",
   wrong$parameters$index[deviation + 1L] <- NA
   wrong$phases$index[2] <- 9999L
   expect_identical(setup_problems(wrong)$id, "setup_phases")
+  wrong <- cfg
   wrong$phases$index[2] <- NA
   expect_identical(setup_problems(wrong)$id, "setup_phases")
   terms <- which(cfg$parameters$parameter == "index_extra_sd")
