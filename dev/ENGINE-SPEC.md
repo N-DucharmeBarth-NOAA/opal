@@ -205,15 +205,26 @@ choice of fleets or years or because they are of the other kind, split a call.
   on theta x p of the bin and of those after it. They are taken at the random
   effects found from what the residual itself is given: the compositions before
   the bin, bins of the same sample included and of every distribution, and all
-  of the other series. That is one inner optimisation per bin of the two
-  Dirichlet distributions; the multinomial needs none. At the random effects
+  of the other series. That is one inner optimisation and one evaluation of the
+  whole walk per bin of the two Dirichlet distributions, to be counted in the
+  time that `opal_osa()` expects (#312); the multinomial uses none of these
+  values. At the random effects
   fitted to all data a later sample decides: it blanked a residual of 0.89, and
   in a model with much stronger effects than recruitment ended a sum too early,
   0.96 where the exact value is at most 0. If they are not found the bin is
   blank with a reason. The random effects in `parameters` are only where the
   optimisations start.
 * **What is not seen.** An inner optimisation that ends in a wrong but finite
-  minimum prints nothing.
+  minimum prints nothing. Nor is it seen when two values of the random effects
+  fit what a residual is given: the optimisation finds one of them, or the
+  probabilities of the counts have two peaks and the sum ends between them, for
+  the multinomial too. An ordinary residual can then be wrong and shown, -11.0
+  where -1.18 is exact, and the second scale of a Dirichlet does not notice. In
+  artificial models whose bins follow exp(a + b u), each with its own b, 44 of
+  2,976 residuals were off by more than 0.3; with bins A + B exp(u), as for one
+  recruitment deviation, none of 1,341 (at most 0.16, with an SD of 3). Several
+  deviations with two solutions were not examined. A longer sum repaired 1 of
+  the 30 largest errors, so the sums stay as they are.
 * **The Laplace approximation.** These residuals are those of the Laplace
   approximation that the fit uses, not exact ones. Small opal models with 12
   recruitment deviations, against integration, largest error of an index
