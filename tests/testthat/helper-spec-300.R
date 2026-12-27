@@ -263,7 +263,7 @@ s300_simulate_set <- function(samples, legacy = FALSE, times = 1L) {
 # `R` draws of the `n_z` recruitment or initial-age deviations, one per row. A model holds `m`
 # copies of them, drawn one copy after the other: a call of simulate() for each draw is slow.
 s300_draw_deviations <- function(R, n_z, sigma_r, b = rep(1, n_z), lambda = 1) {
-  m <- min(R, 200)
+  m <- min(R, 5)
   inputs <- list(settlement = data.frame(bias_adjustment = rep(b, m)))
   obj <- RTMB::MakeADFun(function(p) {
     rdev_y <- p$rdev_y
@@ -277,7 +277,7 @@ s300_draw_deviations <- function(R, n_z, sigma_r, b = rep(1, n_z), lambda = 1) {
 # `R` draws of the log index values with log predictions `pred`, `m` copies to a model as above;
 # the catchability is not centred, so a copy does not move the others' predictions.
 s300_draw_index <- function(R, pred, sd_log, tau = 0, lambda = 1) {
-  m <- min(R, 200)
+  m <- min(R, 5)
   V <- rep(exp(pred), m)
   t <- s300_index_tables(list(list(V = V, sd_log = sd_log, tau = tau, lambda = lambda)))
   inputs <- s300_index_inputs(t)

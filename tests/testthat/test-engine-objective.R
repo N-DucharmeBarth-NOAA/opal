@@ -645,4 +645,10 @@ test_that("the random effects given to the composition residuals are only a star
   compare(2002)
   # The five years take 160 s.
   if (identical(Sys.getenv("OPAL_EXTENDED_TESTS"), "true")) compare()
+  # Every year with a deviation before it, each at its own limit, without RTMB's integrals, which take the time: the
+  # start could change which bins have a residual.
+  testthat::local_mocked_bindings(.opal_predict_compositions = function(...) function(k) {
+    data.frame(below = rep(log(0.5), length(k)), at = -Inf, above = log(0.5), reason = "")
+  }, .package = "opal")
+  for (year in 2002:2005) compare(year)
 })
