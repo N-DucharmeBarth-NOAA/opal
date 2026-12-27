@@ -20,7 +20,8 @@
 #' `data$catch_obs_ysf` with NA, NaN or infinite values is rejected with an
 #' error of class `opal_data_catch_invalid`, as in [opal_obj()]. A replacement
 #' `data` without `len_lower`, `len_upper` or `len_mid` gets them, or is an
-#' error of class `opal_data_length_grid`, as in [opal_obj()]. Filling `len_mid`
+#' error of class `opal_data_length_grid`, as in [opal_obj()]; so are `parameters`
+#' without the `weight` that made `len_mid` unnecessary. Filling `len_mid`
 #' changes the data, so it clears a stored fit made without it, even when
 #' `data` is the object's own list. A
 #' `parameters$log_cpue_q` whose length is neither 1 nor the index count (`data$n_index`, or
@@ -81,6 +82,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   # default parameters were just reset and are resolved again at build (#338).
   if (any(c("data", "parameters") %in% names(supplied))) {
     .opal_validate_index_q_length(x$data, x$parameters)
+    # Only checked: the grid of a stored list is filled at build.
     .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
   }
   if (!identical(old$data$lambdas, x$data$lambdas) || "data" %in% names(supplied)) {

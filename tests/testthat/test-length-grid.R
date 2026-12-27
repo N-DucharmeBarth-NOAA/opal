@@ -350,6 +350,12 @@ test_that("weight and selectivity at age among the parameters need no len_mid (#
   want <- opal_build(opal_obj(whole, example$parameters, example$map))$build$objective
   x <- opal_build(opal_obj(data, parameters, map))
   expect_equal(x$build$objective, want, tolerance = 1e-12)
+  # An older fit of such a model is rebuilt.
+  tape <- RTMB::MakeADFun(opal:::cmb(opal_model, data), parameters, map = map, silent = TRUE)
+  fit <- suppressWarnings(suppressMessages(opal_fit(data, tape, list(
+    par = tape$par, objective = as.numeric(tape$fn(tape$par)), convergence = 0L))))
+  rebuilt <- suppressWarnings(rebuild_opal_object(fit, cache = FALSE, silent = TRUE))
+  expect_equal(as.numeric(rebuilt$fn(tape$par)), want, tolerance = 1e-12)
   refused <- function(expr) expect_error(expr, class = "opal_data_length_grid")
   refused(opal_update(x, parameters = example$parameters, map = example$map))
   # Selectivity at age as well.
