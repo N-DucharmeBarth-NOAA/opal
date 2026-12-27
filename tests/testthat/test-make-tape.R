@@ -78,4 +78,12 @@ test_that("the fixed deviations are recorded on the object's own tape only; sile
   phase <- opal:::.opal_phase_runtime(x, x$parameters, x$map)
   expect_null(recorded(phase))
   expect_true(phase$env$silent)
+  joint <- NULL
+  capture <- function(obj, ...) {
+    joint <<- obj
+    stop("captured")
+  }
+  suppressMessages(expect_warning(opal_mcmc(x, sampler = capture), "captured"))
+  expect_true("rdev_y" %in% names(joint$par))
+  expect_null(recorded(joint))
 })
