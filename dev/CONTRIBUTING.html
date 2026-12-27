@@ -357,6 +357,17 @@
 </ul><p>The <code>benchmark</code> run on the PR itself is the A/B check of <code>dev</code> against the branch on R 4.6.2.</p>
 </div>
 <div class="section level4">
+<h4 id="baseline-refresh-of-2026-12-25-end-of-stage-1a">Baseline refresh of 2026-12-25 (end of stage 1a)<a class="anchor" aria-label="anchor" href="#baseline-refresh-of-2026-12-25-end-of-stage-1a"></a></h4>
+<p>All rows were measured again on <code>dev</code> ca85ff29 (run <a href="https://github.com/N-DucharmeBarth-NOAA/opal/actions/runs/51818380145" class="external-link">51818380145</a>, memory job on AMD EPYC 7763). Against the baseline before it:</p>
+<ul><li>instruction counts (ratios 0.999-1.004), tape sizes, and the evaluations of the Opakapaka and IO YFT fits are the same;</li>
+<li>
+<code>bet_fit</code> has other counts and times, because it measures a real fit now;</li>
+<li>
+<code>io_yft_setup</code> allocates 26% less, <code>io_yft_config</code> 60% less and <code>opaka_setup</code> 14% less; no case allocates over 4% more;</li>
+<li>peak RSS is 0.82 to 1.10 times what it was;</li>
+<li>the committed time of <code>io_yft_makeadfun</code> is 1.58 times what it was. That is the runner: on one machine, opal 0.1.5 (eee199ae) and ca85ff29 both take 13 to 17 s.</li>
+</ul></div>
+<div class="section level4">
 <h4 id="known-limitations">Known limitations<a class="anchor" aria-label="anchor" href="#known-limitations"></a></h4>
 <ul><li>
 <strong>PR timing sensitivity.</strong> Timing fails only when the lower interval bound exceeds 1.10. Five rounds reliably catch about 15% on the Opakapaka cases, but on the noisier IO YFT cases only slowdowns of roughly 20–25% or more. Doubling the rounds would narrow intervals by about 30%: still short of reliable 15% detection for IO YFT, and over the 30-minute PR step limit. Smaller slowdowns of the <code>fn</code> and <code>gr</code> cases are caught by the instruction counts, which run daily (below). The instruction counts cover only those four cases, not the setup cases: creep in <code><a href="reference/opal_setup.html">opal_setup()</a></code> shows only at a baseline refresh or in a manual <code>base_ref</code> A/B run. <code>io_yft_setup</code> has seven rounds in <code>timing-ab</code> (not five): with five, one noisy pair can mask a +27% slowdown (simulated detection 90% at 5% and 56% at 8% run-to-run noise).</li>
