@@ -250,35 +250,44 @@ s300_draw <- function(R, y, n, theta = NA, add_to_comp = 1e-8, distribution, leg
 # likelihood row says so, so setup makes no record). The code must run one setup and one
 # simulation for the set, not one per sample. Value: `records`, a data.frame with
 # `sample` (position in `samples`), `obs_start` and `obs_end`, one row per record; and
-# `comp_obs`, the simulated flat vector.
-s300_simulate_set <- function(samples, legacy = FALSE) {
+# `comp_obs`, the simulated flat vector; with `times`, that many of them from one model, one
+# after the other.
+s300_simulate_set <- function(samples, legacy = FALSE, times = 1L) {
   used <- which(vapply(samples, function(s) s$use, TRUE))
   e <- s300_engine(lapply(samples[used], function(s) {
     c(s, list(obs = 0 * s$y + s$n / length(s$y), legacy = legacy))
   }))
   list(records = cbind(sample = used, e$inputs$composition_records[c("obs_start", "obs_end")]),
-       comp_obs = s300_engine_draw(e))
+       comp_obs = s300_engine_draw(e, times))
 }
-# `R` draws of the `n_z` recruitment or initial-age deviations, one per row.
+# `R` draws of the `n_z` recruitment or initial-age deviations, one per row. A model holds `m`
+# copies of them, drawn one copy after the other: a call of simulate() for each draw is slow.
 s300_draw_deviations <- function(R, n_z, sigma_r, b = rep(1, n_z), lambda = 1) {
-  inputs <- list(settlement = data.frame(bias_adjustment = b))
+  m <- min(R, 200)
+  inputs <- list(settlement = data.frame(bias_adjustment = rep(b, m)))
   obj <- RTMB::MakeADFun(function(p) {
     rdev_y <- p$rdev_y
     term <- .opal_deviation_term(rdev_y, "rdev_y", exp(p$log_sigma_r), inputs, lambda)
     term + sum(rdev_y^2) * 1e-3 + p$log_sigma_r^2
-  }, list(rdev_y = numeric(n_z), log_sigma_r = log(sigma_r)), random = "rdev_y", silent = TRUE)
-  t(vapply(seq_len(R), function(i) obj$simulate()$rdev_y, numeric(n_z)))
+  }, list(rdev_y = numeric(n_z * m), log_sigma_r = log(sigma_r)), random = "rdev_y",
+  silent = TRUE)
+  x <- vapply(seq_len(ceiling(R / m)), function(i) obj$simulate()$rdev_y, numeric(n_z * m))
+  matrix(x, ncol = n_z, byrow = TRUE)[seq_len(R), , drop = FALSE]
 }
-# `R` draws of the log index values with log predictions `pred`.
+# `R` draws of the log index values with log predictions `pred`, `m` copies to a model as above;
+# the catchability is not centred, so a copy does not move the others' predictions.
 s300_draw_index <- function(R, pred, sd_log, tau = 0, lambda = 1) {
-  t <- s300_index_tables(list(list(V = exp(pred), sd_log = sd_log, tau = tau, lambda = lambda)))
+  m <- min(R, 200)
+  V <- rep(exp(pred), m)
+  t <- s300_index_tables(list(list(V = V, sd_log = sd_log, tau = tau, lambda = lambda)))
   inputs <- s300_index_inputs(t)
   obj <- RTMB::MakeADFun(function(p) {
-    index_obs <- 0 * pred
+    index_obs <- 0 * V
     index_obs <- RTMB::OBS(index_obs)
-    sum(.opal_index_terms(index_obs, exp(pred), t$parameters, inputs)) + p$a^2
+    sum(.opal_index_terms(index_obs, V, t$parameters, inputs)) + p$a^2
   }, list(a = 0), silent = TRUE)
-  t(vapply(seq_len(R), function(i) obj$simulate()$index_obs, numeric(length(pred))))
+  x <- vapply(seq_len(ceiling(R / m)), function(i) obj$simulate()$index_obs, numeric(length(V)))
+  matrix(x, ncol = length(pred), byrow = TRUE)[seq_len(R), , drop = FALSE]
 }
 
 # Residuals ----------------------------------------------------------------------------

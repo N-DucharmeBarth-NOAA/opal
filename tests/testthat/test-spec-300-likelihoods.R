@@ -698,7 +698,8 @@ test_that("the mean total over a set of samples is the sum of the sizes", {
                   s300_one_bin(5, 3, 2.5), s300_one_bin(5, 4, 4, dm),
                   s300_one_bin(3, 3, 11.9))
   set.seed(311)
-  total <- replicate(2000, sum(s300_simulate_set(samples)$comp_obs))
+  sets <- s300_simulate_set(samples, times = 2000)$comp_obs        # one model for all of them
+  total <- apply(matrix(sets, ncol = 2000), 2L, sum)
   expect_lte(abs(mean(total) - 26.1), 5 * 1.75 / sqrt(2000))
 })
 
@@ -1697,7 +1698,9 @@ test_that("residuals of simulated data are standard normal in mean, SD and indep
            n_cap = NA, var_adjust = 1)
     })
     set.seed(314)
-    r <- s300_residual_table(samples)
+    # In calls of 2,000 samples, without a new seed between them: a call copies its table once
+    # for each sample, so its time grows with their square.
+    r <- do.call(rbind, lapply(split(samples, ceiling(seq_len(R) / 2000)), s300_residual_table))
     z <- lapply(1:2, function(k) r$residual[r$bin == k])
     for (k in 1:2) {
       v <- z[[k]][!is.na(z[[k]])]
@@ -2308,6 +2311,7 @@ test_that("decided by the past: a bin that is all but empty stays blank, whateve
   before <- anchor(c(1, exp(-14), exp(-14)), 1e13)
   target <- s300_loads(c(0.999998, 1e-6, 1e-6), c(0, -1, -1), theta = 1000,
                        base = log(c(1, 0.1, 0.1)))
+  target$fleet <- "target"                 # only its residuals are asked for
   later <- anchor(c(0.8, 0.1, 0.1), 1e14)
   smoothed <- log(8)                       # the later anchor's u: it dominates
   expect_lt(1000 * s300_shares(target, 14)[2L], 1e-4)
@@ -2317,7 +2321,7 @@ test_that("decided by the past: a bin that is all but empty stays blank, whateve
   if (s300_extended()) cases <- c(cases, list(list(before, target)))
   for (samples in cases) {
     at <- if (length(samples) == 2L) 14 else smoothed
-    r <- s300_re_residuals(samples, sd_u = 8, at = at)
+    r <- s300_re_residuals(samples, sd_u = 8, fleets = "target", at = at)
     r <- r[r$sample == 2 & r$bin == 2, ]
     expect_identical(r$reason, "concentration below 1e-4")
     expect_false(r$include)
