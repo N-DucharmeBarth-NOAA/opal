@@ -1836,8 +1836,10 @@ test_that("a mistake in `parameters` is not reported again for `phases` (#316)",
   # from which it differs in one column.
   wrong <- cfg
   wrong$parameters$index[deviation + 1L] <- NA
-  wrong$phases$index[2] <- 9999L
-  expect_identical(setup_problems(wrong)$id, "setup_phases")
+  for (index in c(9999L, 0L)) {
+    wrong$phases$index[2] <- index
+    expect_identical(setup_problems(wrong)$id, "setup_phases")
+  }
   wrong <- cfg
   wrong$phases$index[2] <- NA
   expect_identical(setup_problems(wrong)$id, "setup_phases")

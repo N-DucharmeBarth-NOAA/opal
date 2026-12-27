@@ -569,8 +569,9 @@ print.opal_setup <- function(x, ...) {
       same <- vapply(columns, function(x) broken[[x]] %in% row[[x]], logical(nrow(broken)))
       same <- matrix(same, nrow(broken), length(columns), dimnames = list(NULL, columns))
       near <- rowSums(same) == length(columns) - 1L
-      # An index beyond the parameter's rows is a mistake of `phases`.
-      if (sum(blocks == key(transform(row, index = 0L))) < row$index) near <- near & same[, "index"]
+      # An index that is none of 1 to the parameter's rows is a mistake of `phases`.
+      size <- sum(blocks == key(transform(row, index = 0L)))
+      if (!(row$index %in% seq_len(size))) near <- near & same[, "index"]
       any(near)
     }, logical(1))
     explained <- key(ph[bad, ]) %in% key(rows[explained, ])
