@@ -817,7 +817,8 @@ test_that("by hand: the keys and constants of composition records", {
     expect_equal(r$log_norm, log(c(12, 4)))
     expect_identical(r$dispersion, c(NA_integer_, NA_integer_))
   }
-  r <- .opal_engine_inputs(hand_config(samples, distribution = "dirichlet"))$composition_records
+  r <- hand_config(samples, distribution = "dirichlet", constant = 0.1)
+  r <- .opal_engine_inputs(r)$composition_records
   expect_identical(r$log_norm, c(NA_real_, NA_real_))
   expect_identical(r$cells, list(1:3, 1:3))
   expect_identical(r$dispersion, c(1L, 1L))

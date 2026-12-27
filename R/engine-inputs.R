@@ -419,12 +419,15 @@
        deviation_map = .opal_engine_deviation_map(settlement, rows))
 }
 
-# One row per element with a prior, on the estimation scale. `use` is FALSE for an
-# element that the map fixes when only the priors of estimated ones count.
+# One row per element with a prior, on the estimation scale; under the default preset one
+# per estimated value, so that the prior of a shared value counts once (R57). `use` is
+# FALSE for an element that the map fixes when only the priors of estimated ones count.
 .opal_engine_priors <- function(cfg, rows, map) {
   dt <- .opal_setting(cfg, "dt")
   source <- .opal_parameter_spec$source[match(rows$parameter, .opal_parameter_spec$parameter)]
-  rows <- rows[rows$prior != "none" & !(source %in% "data"), , drop = FALSE]
+  rows <- rows[!(source %in% "data"), , drop = FALSE]
+  shared <- if (.opal_setting(cfg, "preset") != "legacy") rows[rows$estimate & !is.na(rows$share), ]
+  rows <- rows[rows$prior != "none", , drop = FALSE]
   type <- rows$prior
   par1 <- par2 <- rep(NA_real_, nrow(rows))
   k <- which(rows$parameter == "selectivity")
@@ -449,9 +452,55 @@
     !is.null(m) && is.na(m[rows$position[i]])
   }, logical(1))
   mapped_only <- isTRUE(.opal_setting(cfg, "prior_mapped_only"))
-  .opal_data_frame(list(parameter = rows$name, position = rows$position, distribution = type,
-                        par1 = par1, par2 = par2, lambda = rows$prior_lambda,
-                        use = !(mapped_only & fixed)), nrow(rows))
+  priors <- .opal_data_frame(list(parameter = rows$name, position = rows$position,
+                                  distribution = type, par1 = par1, par2 = par2,
+                                  lambda = rows$prior_lambda, use = !(mapped_only & fixed)),
+                             nrow(rows))
+  if (is.null(shared)) priors else .opal_priors_counted_once(priors, shared)
+}
+
+# The priors of the rows `k` of `shared` as text, in the units of the configuration where
+# `shared` has them: the user may not have written them.
+.opal_prior_text <- function(shared, priors, at, k) {
+  own <- !is.null(shared$prior)
+  p <- if (own) shared[k, ] else priors[at[k], ]
+  form <- if (own) p$prior else p$distribution
+  par <- if (own) p[c("prior_par1", "prior_par2")] else p[c("par1", "par2")]
+  lambda <- if (own) p$prior_lambda else p$lambda
+  number <- function(x) vapply(x, format, "", digits = 6)
+  none <- is.na(form) | form == "none"
+  weight <- if (length(unique(lambda[!none])) > 1L) paste(" with weight", number(lambda)) else ""
+  text <- paste0(form, "(", number(par[[1L]]), ", ", number(par[[2L]]), ")", weight)
+  ifelse(none, "no prior", text)
+}
+
+# `priors` without the rows of the further elements of a value that several share. `shared`
+# has the parameter rows with a `share` label, also those without a prior: all of a label
+# must have the same prior, on the scale it is evaluated on.
+.opal_priors_counted_once <- function(priors, shared) {
+  at <- match(.opal_key(shared$name, shared$position), .opal_key(priors$parameter, priors$position))
+  label <- .opal_key(shared$name, shared$share)
+  same <- function(x) all(is.na(x)) || (!anyNA(x) && diff(range(x)) <= 1e-9 * max(1, abs(x)))
+  further <- integer()
+  for (k in split(seq_along(at), factor(label, unique(label)))) {
+    p <- priors[at[k], , drop = FALSE]
+    equal <- length(unique(p$distribution)) == 1L && same(p$par1) && same(p$par2) && same(p$lambda)
+    if (!equal) {
+      value <- .opal_prior_text(shared, priors, at, k)
+      # opal_setup() goes on with every prior, as the 0.2.0 engine counts them (until #301).
+      counted <- withRestarts(.opal_abort("setup_share_conflict", sprintf(paste(
+        "The rows sharing '%s' are one estimated parameter, but their priors differ: %s. Give",
+        "them the same prior (prior, prior_par1, prior_par2 and prior_lambda)."),
+        shared$share[k[1L]], .opal_enumerate(paste0(vapply(k, function(i) {
+          .opal_setup_row_label(shared, i)
+        }, ""), " has ", value)))), opal_every_prior = function() FALSE)
+      if (!counted) next
+    }
+    further <- c(further, at[k][-1L])
+  }
+  out <- priors[!(seq_len(nrow(priors)) %in% further), , drop = FALSE]
+  row.names(out) <- NULL
+  out
 }
 
 # Initial state ------------------------------------------------------------------------

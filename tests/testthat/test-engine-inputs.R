@@ -274,6 +274,68 @@ test_that("priors: prior_mapped_only marks those of fixed elements", {
   expect_identical(again$initial_ages, e$initial_ages)
 })
 
+test_that("the prior of a shared value has one row under the default preset (R57)", {
+  tie <- function(cfg, rows, label) {
+    cfg$parameters$share[rows] <- label
+    cfg
+  }
+  cfg <- engine_config(data = engine_data(fleets = c("a", "b", "c")))
+  slot <- function(fleet, i) {
+    which(cfg$parameters$parameter == "selectivity" & cfg$parameters$version %in% fleet &
+            cfg$parameters$index == i)
+  }
+  prior <- function(cfg) {
+    p <- .opal_engine_inputs(cfg)$priors
+    p[p$parameter == "par_sel", ]
+  }
+  apart <- prior(cfg)
+  at <- function(fleet, i) (match(fleet, c("a", "b", "c")) - 1L) * 6L + i
+  expect_true(all(c(at("a", 1:2), at("b", 1:2), at("c", 1:2)) %in% apart$position))
+  # The same prior for the three fleets, so that they can share. Two labels.
+  k <- c(slot(c("a", "b", "c"), 1), slot(c("a", "b", "c"), 2))
+  for (i in 1:2) {
+    r <- slot(c("a", "b", "c"), i)
+    cfg$parameters[r, c("prior", "prior_par1", "prior_par2")] <-
+      cfg$parameters[rep(r[1], 3), c("prior", "prior_par1", "prior_par2")]
+  }
+  shared <- prior(tie(tie(cfg, slot(c("a", "b", "c"), 1), "l50"), slot(c("a", "c"), 2), "width"))
+  expect_identical(setdiff(apart$position, shared$position), c(at("b", 1L), at("c", 1:2)))
+  expect_identical(shared$par2, apart$par2[match(shared$position, apart$position)])
+
+  # Fixed elements share nothing.
+  fixed <- tie(cfg, slot(c("a", "b"), 1), "l50")
+  fixed$parameters$estimate[slot(c("a", "b"), 1)] <- FALSE
+  expect_identical(prior(fixed)$position, apart$position)
+
+  # A different weight, form or a missing prior is a different prior; both rows are named.
+  for (change in list(list(prior_lambda = 0.5), list(prior = "none"), list(prior_par2 = 9))) {
+    x <- tie(cfg, slot(c("a", "b"), 1), "l50")
+    x$parameters[slot("b", 1), names(change)] <- change
+    expect_error(.opal_engine_inputs(x), "'l50' .*version 'a'.*version 'b'",
+                 class = "opal_setup_share_conflict")
+    # On the 0.2.0 engine every prior counts, so opal_setup() goes on until #301.
+    expect_no_error(engine_quiet(opal_setup(x)))
+    held <- withCallingHandlers(prior(x), opal_setup_share_conflict = function(e) {
+      invokeRestart("opal_every_prior")
+    })
+    x$parameters$share <- NA_character_
+    expect_identical(held, prior(x))
+    x <- tie(x, slot(c("a", "b"), 1), "l50")
+    x$settings$value[x$settings$setting == "preset"] <- list("legacy")
+    expect_no_error(engine_quiet(.opal_engine_inputs(x)))
+  }
+  # The message has the values, which the user may not have written.
+  x <- tie(cfg, slot(c("a", "b", "c"), 1), "l50")
+  k <- slot(c("a", "b", "c"), 1)
+  x$parameters[k, "prior"] <- c("normal", "normal", "none")
+  x$parameters[k, "prior_par1"] <- c(33.5, 35.9, NA)
+  x$parameters[k, "prior_par2"] <- 5
+  expect_error(.opal_engine_inputs(x),
+               "'a'.* has normal\\(33.5, 5\\), .*'b'.* has normal\\(35.9, 5\\) and .*'c'.* has no prior")
+  x$parameters[k, "prior_lambda"] <- c(1, 0.5, 1)
+  expect_error(.opal_engine_inputs(x), "normal\\(35.9, 5\\) with weight 0.5")
+})
+
 test_that("phases have the two forms of the configuration", {
   cfg <- engine_config()
   expect_null(.opal_engine_inputs(cfg)$phases)

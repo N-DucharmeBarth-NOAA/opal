@@ -221,6 +221,7 @@
   total <- sum(count)
   if (total == 0) return(NULL)
   n <- min(total, lik$n_cap, na.rm = TRUE) / lik$var_adjust
+  empty <- sum(count == 0)
   add_constant <- function(p) (p + lik$add_to_comp) / sum(p + lik$add_to_comp)
   p <- count / total
   if (lik$distribution == "dirichlet_multinomial") {
@@ -231,7 +232,7 @@
   }
   p <- add_constant(p)
   if (lik$distribution == "multinomial") return(list(n = n, obs = p * n))
-  list(n = n, obs = if (legacy) add_constant(p) else p)
+  list(n = n, obs = if (legacy) add_constant(p) else p, empty = empty)
 }
 
 # A message for each fleet and type whose samples have fish, but none inside the size range.
@@ -248,6 +249,38 @@
       samples$type[k[1]], samples$fleet[k[1]], paste(range, collapse = ", "),
       if (r$tails == "truncate") "they are not used" else "all fish go to the end bins"))
   }
+}
+
+# Empty bins of the Dirichlet samples that count, by fleet and type; `lik` has the likelihood
+# row of each sample. The density of a proportion of 0 is infinite or 0, so without a constant
+# the objective has no value: an error. With one, a message: a Dirichlet reads the constant put
+# there as a measurement (ENGINE-SPEC 13.1, 2026-12-24).
+.opal_engine_message_empty <- function(records, samples, lik) {
+  empty <- vapply(records, function(x) x$empty %||% 0L, 1L)
+  sample <- vapply(records, `[[`, 1L, "sample")
+  none <- lik$add_to_comp[sample] == 0
+  counted <- empty > 0 & lik$lambda[sample] != 0
+  count <- function(k) {
+    text <- paste0(samples$type[sample[k]], " samples of '", samples$fleet[sample[k]], "'")
+    n <- tapply(empty[k], text, sum)
+    .opal_enumerate(paste(n, "in the", names(n)), 10L)
+  }
+  if (any(counted & none)) {
+    # opal_setup() goes on if the 0.2.0 engine has no empty bins (until #301).
+    withRestarts(.opal_abort("setup_dirichlet_zero", paste0(
+      "Dirichlet compositions have empty bins and add_to_comp is 0: ", count(counted & none),
+      ". The likelihood of a proportion of 0 is not finite. Set add_to_comp above 0, or pool ",
+      "the bins with min_size and max_size (tails = \"accumulate\") or wider bins.")),
+      opal_empty_dirichlet = function() NULL)
+    return(invisible(NULL))
+  }
+  if (!any(counted)) return(invisible(NULL))
+  .opal_inform("setup_dirichlet_empty", paste0(
+    "Dirichlet compositions have empty bins, which get the constant add_to_comp: ",
+    count(counted), ". The Dirichlet reads it as a ",
+    "measured proportion, so the weight of these samples depends on it. Pool the tails with ",
+    "min_size and max_size (tails = \"accumulate\") or use wider bins, or choose add_to_comp ",
+    "knowing this."))
 }
 
 # One row per composition sample used, in order of time, fleet and type, with its `step`
@@ -316,6 +349,7 @@
     .opal_engine_message_outside(s[k, , drop = FALSE], lik[k, , drop = FALSE], fish[k], inside[k])
   }
 
+  .opal_engine_message_empty(records, s, lik)
   i <- vapply(records, `[[`, 1L, "sample")
   n <- vapply(records, function(x) as.numeric(x$n), 1)
   obs <- lapply(records, `[[`, "obs")
@@ -323,9 +357,8 @@
   s <- s[i, , drop = FALSE]
   lik <- lik[i, , drop = FALSE]
   dirichlet <- lik$distribution == "dirichlet"
-  # Constants of the multinomial that depend on the data only (R30).
-  log_norm <- lgamma(n + 1) - vapply(obs, function(y) sum(lgamma(y + 1)), numeric(1))
-  log_norm[dirichlet] <- NA
+  # The cells with fish are enough (R31), but not for the Dirichlet.
+  constants <- .opal_composition_constants(obs, n, dirichlet)
   parameter <- c(length = "length_comp_theta", weight = "weight_comp_theta")
   theta <- rows[rows$parameter %in% parameter, , drop = FALSE]
   dispersion <- theta$position[match(.opal_key(parameter[s$type], s$fleet),
@@ -335,9 +368,7 @@
          record = seq_along(i), component = s$component, n = n,
          scheme = vapply(records, `[[`, 1L, "scheme"),
          obs_start = end - lengths(obs) + 1L, obs_end = end,
-         # The cells with fish are enough (R31), but not for the Dirichlet.
-         cells = Map(function(y, all) if (all) seq_along(y) else which(y > 0), obs, dirichlet),
-         log_norm = log_norm, distribution = lik$distribution,
+         cells = constants$cells, log_norm = constants$log_norm, distribution = lik$distribution,
          constant = lik$add_to_comp,
          constant_form = rep(if (legacy) "numbers" else "proportions", length(i)),
          dispersion = dispersion,
