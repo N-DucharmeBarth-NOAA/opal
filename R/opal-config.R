@@ -774,12 +774,14 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
   invisible(TRUE)
 }
 
-# Whether the table has the columns of its schema, with their types. A number
-# with a class (a Date) is not a number.
+# A date, a time or a time difference is stored as a number and is none.
+.opal_is_time <- function(v) inherits(v, c("Date", "POSIXct", "difftime"))
+
+# Whether the table has the columns of its schema, with their types.
 .opal_config_check_table <- function(x, table, problem = .opal_abort) {
   columns <- .opal_config_schema[[table]]
-  type_ok <- function(v, type) switch(type, chr = is.character(v), int = is.integer(v) && !is.object(v),
-                                      dbl = is.double(v) && !is.object(v), lgl = is.logical(v),
+  type_ok <- function(v, type) switch(type, chr = is.character(v), int = is.integer(v) && !.opal_is_time(v),
+                                      dbl = is.double(v) && !.opal_is_time(v), lgl = is.logical(v),
                                       list = is.list(v))
   ok <- is.data.frame(x) && identical(names(x), names(columns)) &&
     all(mapply(type_ok, x, columns))
@@ -821,8 +823,8 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     }
     v <- settings$value[[i]]
     ok <- length(v) == 1L && !is.na(v) &&
-      switch(spec$type, chr = is.character(v), int = is.integer(v) && !is.object(v),
-             dbl = is.double(v) && !is.object(v) && is.finite(v), lgl = is.logical(v))
+      switch(spec$type, chr = is.character(v), int = is.integer(v) && !.opal_is_time(v),
+             dbl = is.double(v) && !.opal_is_time(v) && is.finite(v), lgl = is.logical(v))
     if (!ok) {
       report(name, c(chr = "must be one text value", int = "must be one integer",
                      dbl = "must be one finite number", lgl = "must be TRUE or FALSE")[[spec$type]])

@@ -1698,14 +1698,15 @@ test_that("a model for the 0.2.0 engine needs the term rows of an unused index t
   p <- setup_problems(cfg)
   expect_identical(nrow(p), 1L)
   expect_match(p$text, "'index_extra_sd' has no rows; the model needs one per index", fixed = TRUE)
-  # One of its terms is enough.
+  # One index without its row is enough.
   cfg <- opaka()
   cfg$likelihood$use[cfg$likelihood$component == "index"] <- FALSE
   i <- which(cfg$parameters$parameter == "index_extra_sd")
   cfg$parameters$target[i[1]] <- NA
-  p <- setup_problems(cfg)
-  expect_identical(nrow(p), 1L)
-  expect_match(p$text, "index_extra_sd")
+  e <- setup_error(cfg)
+  expect_identical(nrow(e$problems), 1L)
+  expect_identical(e$phase, "counts")
+  expect_match(e$problems$text, "index_extra_sd")
 })
 
 test_that("a spawning row without its process is one problem (#316)", {
@@ -1814,7 +1815,34 @@ test_that("a mistake in `parameters` is not reported again for `phases` (#316)",
   p <- setup_problems(wrong)
   expect_identical(p$id, "setup_parameter_value")
   expect_match(p$text, "has no index (NA)", fixed = TRUE)
-  # A mistake of `phases` itself is reported, also next to one in `parameters`.
+  # An index given twice in place of the next.
+  wrong <- cfg
+  wrong$phases$index[2] <- 2L
+  wrong$parameters$index[deviation + 1L] <- 1L
+  expect_identical(setup_problems(wrong)$id, "setup_duplicate")
+  # A mistake of `phases` itself is reported, also next to one in `parameters`
+  # from which it differs in one column.
+  wrong <- cfg
+  wrong$parameters$index[deviation + 1L] <- NA
+  wrong$phases$index[2] <- 9999L
+  expect_identical(setup_problems(wrong)$id, "setup_phases")
+  terms <- which(cfg$parameters$parameter == "index_extra_sd")
+  wrong <- cfg
+  wrong$phases[2, columns] <- cfg$parameters[terms[1], columns]
+  wrong$phases$target[2] <- "nobody"
+  wrong$parameters$target[terms[1]] <- "wrong"
+  expect_identical(setup_problems(wrong)$id, c("setup_reference", "setup_phases"))
+  # A version that no target uses is not counted, so its NA explains nothing.
+  wrong <- cfg
+  spare <- cfg$versions[cfg$versions$quantity == "stock_recruit", ][1, ]
+  spare$version <- "spare"
+  wrong$versions <- rbind(cfg$versions, spare)
+  rows <- cfg$parameters[cfg$parameters$quantity == "stock_recruit", ]
+  rows$version <- "spare"
+  rows$index[rows$parameter == "B0"] <- NA
+  wrong$parameters <- rbind(cfg$parameters, rows)
+  wrong$phases$version[1] <- "spare"
+  expect_identical(setup_problems(wrong)$id, "setup_phases")
   wrong <- cfg
   wrong$phases$index[2] <- 9999L
   expect_identical(setup_problems(wrong)$id, "setup_phases")
@@ -1840,6 +1868,12 @@ test_that("the format phase goes on past bad data, factors and numbers with a cl
   expect_identical(setup_problems(cfg)$id, "config_structure")
   cfg <- set_setting(opaka(), "f_cap", as.Date("2020-01-01"))
   expect_identical(setup_problems(cfg)$id, "setup_setting")
+  # Numbers whose class changes nothing stay numbers.
+  cfg <- opaka()
+  cfg$parameters$init <- I(cfg$parameters$init)
+  class(cfg$timing$fraction) <- c("labelled", "numeric")
+  cfg <- set_setting(cfg, "f_cap", I(opal:::.opal_setting(cfg, "f_cap")))
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
   # A calendar of another kind of data frame is the same calendar.
   cfg <- opaka()
   class(cfg$calendar) <- c("tbl_df", "tbl", "data.frame")

@@ -408,9 +408,9 @@ print.opal_setup <- function(x, ...) {
   pt <- cfg$parameters
   nm <- .opal_setup_names(cfg)
   key <- c("quantity", "parameter", "version", "target", "group", "index")
-  .opal_check_keys(pt, "parameters", key, issue)
+  duplicate <- .opal_check_keys(pt, "parameters", key, issue)
   seen <- character()
-  sound <- !is.na(pt$index)  # reported with the row counts
+  sound <- !duplicate & !is.na(pt$index)  # (NA: reported with the row counts)
   once <- function(id, text) {
     sound[i] <<- FALSE
     if (!(text %in% seen)) {
@@ -540,9 +540,9 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# Each `phases` row names a parameters row. A `phases` row that differs in one
-# column from a parameters row that is not sound is not reported: the mistake
-# is in `parameters`.
+# Each `phases` row names a parameters row. One that does not is left out when
+# the mistake is in `parameters`: it names things that exist, and differs in
+# one column from a parameters row that is not sound.
 .opal_setup_check_phase_references <- function(cfg, issue) {
   ph <- cfg$phases
   if (!nrow(ph)) return(invisible(NULL))
@@ -554,13 +554,22 @@ print.opal_setup <- function(x, ...) {
   bad <- which(!(key(ph) %in% key(pt)))
   if (length(bad)) {
     columns <- c("quantity", "parameter", "version", "target", "group", "index")
-    broken <- pt[!.opal_setup_check_parameter_references(cfg, function(id, text) NULL),
-                 columns, drop = FALSE]
-    near <- vapply(bad, function(i) {
-      same <- vapply(columns, function(k) broken[[k]] %in% ph[[k]][i], logical(nrow(broken)))
+    quiet <- function(id, text) NULL
+    # Without the versions not in use, whose rows are not counted.
+    used <- .opal_setup_in_use(cfg)
+    broken <- used$parameters[!.opal_setup_check_parameter_references(used, quiet), columns]
+    named <- cfg
+    named$parameters <- ph[bad, columns]
+    named <- .opal_setup_check_parameter_references(named, quiet)
+    block <- table(key(transform(pt, index = 0L)))
+    explained <- vapply(seq_along(bad), function(k) {
+      row <- ph[bad[k], columns]
+      rows <- block[key(transform(row, index = 0L))]
+      if (!named[k] || (!is.na(rows) && !(row$index %in% seq_len(rows)))) return(FALSE)
+      same <- vapply(columns, function(x) broken[[x]] %in% row[[x]], logical(nrow(broken)))
       any(rowSums(matrix(same, nrow(broken))) == length(columns) - 1L)
     }, logical(1))
-    bad <- bad[!near]
+    bad <- bad[!explained]
   }
   for (i in utils::head(bad, 5L)) {
     issue("setup_phases", sprintf(
