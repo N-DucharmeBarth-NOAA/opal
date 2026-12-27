@@ -475,7 +475,7 @@ test_that("a later sample does not decide which Dirichlet bins have a residual (
   r <- run(c(20, 1e6, 20), 1e-5, 0.3)
   expect_identical(r$reason, "concentration below 1e-4")
   expect_identical(run(c(300, 350, 350), 1e-5, 0.3)$reason, r$reason)
-  # Another start of the inner optimisations.
+  # Another start of the inner optimisation.
   expect_equal(run(c(5e5, 20, 5e5), 0.1, start = 3), run(c(5e5, 20, 5e5), 0.1), tolerance = 1e-5)
 })
 
@@ -808,6 +808,28 @@ test_that("walks of every length are compared until the index residual is right"
   expect_identical(one()$reason, "")
   short <- TRUE
   expect_identical(one(), data.frame(residual = NA_real_, reason = .opal_reason$integral))
+})
+
+test_that("index residuals: an outlier that only shorter steps show, and a jump in every walk", {
+  expect_true(.opal_walks_readable())
+  # A stand-in for RTMB whose residual is `value(h, ytol)`, its walk `past(ytol)` beyond its end.
+  local_mocked_bindings(.opal_predict = function(..., h, ytol) {
+    z <- value(h, ytol)
+    data.frame(below = stats::pnorm(z, log.p = TRUE), at = -Inf,
+               above = stats::pnorm(-z, log.p = TRUE), reason = "", short = FALSE,
+               past = past(ytol))
+  }, .package = "opal")
+  one <- function() .opal_predict_index(list(env = list2env(list(obs = list(index_obs = 0)))),
+                                        1L, integer(), 0.2)
+  past <- function(ytol) 0
+  # The first walk of an outlier of 8 ends too early and gives 3.5 with any shorter steps.
+  value <- function(h, ytol) if (h == 0.1) 1 else c(3.5, 6, 8)[findInterval(ytol, c(10, 30, 45))]
+  expect_equal(one(), data.frame(residual = 8, reason = ""))
+  # The objective jumps by 50 at a point where walks of different length end, however short their
+  # steps: that they agree means nothing.
+  value <- function(h, ytol) 3.5
+  past <- function(ytol) max(50 - ytol, 0)
+  expect_identical(one(), data.frame(residual = NA_real_, reason = .opal_reason$steps))
 })
 
 test_that("the steps of index residuals are halved until two residuals agree", {

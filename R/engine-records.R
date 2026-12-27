@@ -266,10 +266,13 @@
     .opal_enumerate(paste(n, "in the", names(n)), 10L)
   }
   if (any(counted & none)) {
-    .opal_abort("setup_dirichlet_zero", paste0(
+    # opal_setup() goes on if the 0.2.0 engine has no empty bins (until #301).
+    withRestarts(.opal_abort("setup_dirichlet_zero", paste0(
       "Dirichlet compositions have empty bins and add_to_comp is 0: ", count(counted & none),
       ". The likelihood of a proportion of 0 is not finite. Set add_to_comp above 0, or pool ",
-      "the bins with min_size and max_size (tails = \"accumulate\") or wider bins."))
+      "the bins with min_size and max_size (tails = \"accumulate\") or wider bins.")),
+      opal_empty_dirichlet = function() NULL)
+    return(invisible(NULL))
   }
   if (!any(counted)) return(invisible(NULL))
   .opal_inform("setup_dirichlet_empty", paste0(

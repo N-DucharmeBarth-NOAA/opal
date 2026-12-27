@@ -140,6 +140,14 @@ opal_setup <- function(cfg) {
                           opal_setup_composition_snapshot = new_engine,
                           opal_setup_composition_outside = new_engine,
                           opal_setup_dirichlet_empty = new_engine,
+                          # The 0.2.0 engine pools the tails also with tails = "truncate", so its
+                          # samples can be without the empty bins of the new engine's, and
+                          # the model runs.
+                          opal_setup_dirichlet_zero = function(e) {
+                            if (!is.null(inputs) && !.opal_adapter_dirichlet_zero(inputs$data)) {
+                              invokeRestart("opal_empty_dirichlet")
+                            }
+                          },
                           # The 0.2.0 engine counts the prior of every element that
                           # shares a value.
                           opal_setup_share_conflict = function(e) {
@@ -167,6 +175,22 @@ opal_setup <- function(cfg) {
                  sel_versions = sel_versions,
                  names = .opal_names_record(cfg, context, inputs$parameters)),
             class = "opal_setup")
+}
+
+# Whether a Dirichlet sample that counts has an empty bin in the data of the 0.2.0 engine, whose
+# objective then has no value. Goes with #301.
+.opal_adapter_dirichlet_zero <- function(data) {
+  any(vapply(c("lf", "wf"), function(type) {
+    of <- function(name) data[[paste0(type, "_", name)]]
+    if (!identical(as.integer(of("switch")), 2L)) return(FALSE)
+    fleet <- of("fishery_f")
+    counts <- data$removal_switch_f[fleet] == 0 & get_lambdas(data)[[type]][fleet] != 0
+    any(vapply(which(counts), function(j) {
+      obs <- of("obs_data")$obs[[j]]
+      if (is.list(obs)) return(any(vapply(obs, function(x) sum(x) > 0 && any(x == 0), TRUE)))
+      any(obs[rowSums(obs) > 0, ] == 0)
+    }, logical(1)))
+  }, logical(1)))
 }
 
 #' @rdname opal_setup

@@ -388,6 +388,45 @@ test_that("setup says which Dirichlet samples have empty bins", {
                     class = "opal_setup_dirichlet_empty")
 })
 
+test_that("setup runs a Dirichlet whose empty bins only the new engine has (until #301, SF-2)", {
+  # Fish below min_size and none in the first bin above it: 0.2.0 pools them there also with
+  # tails = "truncate", the new engine leaves the bin empty.
+  config <- function(tails, empty = 20) {
+    data <- engine_data()
+    data$compositions$count[data$compositions$bin_lower == empty] <- 0
+    cfg <- engine_config(data = data)
+    k <- cfg$likelihood$component == "length_composition"
+    cfg$likelihood[k, c("min_size", "max_size", "add_to_comp")] <- rep(c(20, 70, 0), each = sum(k))
+    cfg$likelihood$distribution[k] <- "dirichlet"
+    cfg$likelihood$tails[k] <- tails
+    cfg
+  }
+  value <- function(cfg) {
+    obj <- engine_quiet(opal_rtmb(opal_build(opal_obj(opal_setup(cfg)))))
+    expect_true(all(is.finite(obj$gr())))
+    obj$fn()
+  }
+  cfg <- config("truncate")
+  # The objective is that of the commit before #300 (38afc87e), and the observations of the 0.2.0
+  # engine are those of the pooled tails.
+  expect_equal(value(cfg), -7.7991630947, tolerance = 1e-8)
+  observed <- function(tails) engine_quiet(opal_setup(config(tails)))$inputs$data$lf_obs_prop
+  expect_equal(observed("truncate"), observed("accumulate"))
+  expect_false(any(grepl("dirichlet", setup_quiet(cfg)$messages$id)))
+  expect_error(engine_quiet(.opal_engine_inputs(cfg)), class = "opal_setup_dirichlet_zero")
+  # A bin in the middle is empty on both engines. Without weight it does not count.
+  for (tails in c("accumulate", "truncate")) {
+    expect_error(engine_quiet(opal_setup(config(tails, 40))), "add_to_comp is 0: 5 in the")
+  }
+  # Fleet 'b' has an empty bin on both engines but no weight, 'a' only on the new one.
+  cfg$data$compositions$count[cfg$data$compositions$fleet == "b" &
+                                cfg$data$compositions$bin_lower == 40] <- 0
+  b <- cfg$likelihood$component == "length_composition" & cfg$likelihood$target == "b"
+  expect_error(engine_quiet(opal_setup(cfg)), "add_to_comp is 0")
+  cfg$likelihood$lambda[b] <- 0
+  expect_no_error(engine_quiet(opal_setup(cfg)))
+})
+
 test_that("a Dirichlet-multinomial with tiny concentrations puts the fish in bins as p says", {
   p <- c(0.5, 0.3, 0.2)
   set.seed(1)

@@ -426,6 +426,9 @@
 # no finite value beside the jump, which short steps meet more often. The latter is why a step
 # of 0.06 gave worse residuals than one of 0.3 in 0.2.4, where such a failure was not seen.
 #
+# The random effects fitted to all data are not used here. `sd` would depend on them only if the
+# extra SD of an index were itself a random effect, and it sets no more than the first steps.
+#
 # RTMB's method "cdf" would be faster, but its Laplace approximation is of a normal
 # distribution function, a step where the index error is small next to the random effects: 0.7
 # for an exact residual of 0.5 (0.2.4).
@@ -454,6 +457,7 @@
     smallest <- a$step / 2^20
     repeat {
       while (a$reason == "" && a$past > 10 && a$step > smallest) a <- again(a$i, a$step / 2)
+      if (a$reason == "" && a$past > 10) a$reason <- .opal_reason$steps
       if (a$reason != "" || (a$i == 1L && isTRUE(abs(a$residual) <= 2))) return(a)
       if (a$i == length(lengths)) {
         # The walk of 500 ends too early beyond about 31, and the longest, beyond about 35,
@@ -463,11 +467,10 @@
           .opal_reason$nonfinite
         return(a)
       }
+      # This walk goes further than the last one, which was not more than 10 past its end.
       last <- a
       a <- again(a$i + 1L, a$step)
-      if (a$reason == "" && a$past <= 10 && isTRUE(abs(a$residual - last$residual) < 1e-3)) {
-        return(a)
-      }
+      if (a$reason == "" && isTRUE(abs(a$residual - last$residual) < 1e-3)) return(a)
     }
   }
   # Neighbours whose SDs differ by at most 3 times share a call and the shortest of their steps.
@@ -494,6 +497,7 @@
       b <- if (a$i == 1L && a$step == 2 * fine$step[j]) fine[j, ] else
         cbind(predict(cells[j], seq_len(cells[j] - 1L), a$step / 2, lengths[a$i]), i = a$i,
               step = a$step / 2)
+      # The shorter steps can show an outlier that the first ones missed.
       if (a$i == 1L) b <- settle(cells[j], b)
       agree <- isTRUE(abs(b$residual - a$residual) <= 0.01)
       a <- b
