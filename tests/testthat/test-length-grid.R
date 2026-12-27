@@ -330,6 +330,59 @@ test_that("a list whose len_mid cannot be worked out is refused when the model r
   whole["sel_fa_external"] <- NULL
   expect_identical(x$build$objective,
                    opal_build(opal_obj(whole, example$parameters, example$map))$build$objective)
+  # `sel_basis_f` is read as get_selectivity() reads it, by the start of a longer name.
+  names(data)[names(data) == "sel_basis_f"] <- "sel_basis_fleet"
+  expect_identical(opal_build(opal_obj(data, example$parameters, example$map))$build$objective,
+                   x$build$objective)
+})
+
+test_that("weight and selectivity at age among the parameters need no len_mid (#409)", {
+  example <- opal_example_inputs()
+  whole <- example$data
+  whole$lf_switch <- 0L
+  data <- without_grid(whole, "len_mid")
+  data$n_len <- as.character(data$n_len)
+  parameters <- example$parameters
+  map <- example$map
+  parameters$weight <- c(1, 2, 3, 4, 5)
+  map$weight <- factor(rep(NA, 5))
+  whole$weight <- parameters$weight
+  want <- opal_build(opal_obj(whole, example$parameters, example$map))$build$objective
+  x <- opal_build(opal_obj(data, parameters, map))
+  expect_equal(x$build$objective, want, tolerance = 1e-12)
+  refused <- function(expr) expect_error(expr, class = "opal_data_length_grid")
+  refused(opal_update(x, parameters = example$parameters, map = example$map))
+  # Selectivity at age as well.
+  parameters$sel_fa_external <- data$sel_fa_external
+  map$sel_fa_external <- factor(rep(NA, length(data$sel_fa_external)))
+  data["sel_fa_external"] <- NULL
+  expect_equal(opal_build(opal_obj(data, parameters, map))$build$objective, want,
+               tolerance = 1e-12)
+  parameters$sel_fa_external <- NULL
+  map$sel_fa_external <- NULL
+  refused(opal_obj(data, parameters, map))
+  # The data list and the parameters changed together.
+  good <- opal_obj(example$data, example$parameters, example$map)
+  data$sel_fa_external <- example$data$sel_fa_external
+  expect_s3_class(opal_update(good, data = data, parameters = parameters, map = map), "opal_obj")
+})
+
+test_that("a stored object without a usable len_mid stops before anything else (#409)", {
+  inputs <- opaka_quickstart_inputs()
+  damaged <- function(x) {
+    x$data <- without_grid(x$data, "len_mid")
+    x$data$n_len <- as.character(x$data$n_len)
+    opal:::.opal_obj_seal(x)
+  }
+  # No parameters yet: the list is reported, not the parameters.
+  expect_error(opal_build(damaged(opal_obj(inputs$data))), class = "opal_data_length_grid")
+  # A profile stops; it does not return a table of failed points.
+  x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  runtime <- opal_rtmb(x)
+  fit <- opal_attach_fit(x, list(par = runtime$par, convergence = 0L,
+                                 objective = as.numeric(runtime$fn(runtime$par))), check = FALSE)
+  expect_error(opal_profile(damaged(fit), "log_B0", runtime$par[["log_B0"]] + c(-0.1, 0.1)),
+               class = "opal_data_length_grid")
 })
 
 test_that("an older saved fit without a usable len_mid is not rebuilt (#409)", {

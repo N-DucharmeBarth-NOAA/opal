@@ -1023,6 +1023,8 @@ opal_fit_compatibility <- function(x) {
 #' effects, then verifies the active parameter layout and saved objective.
 #' Legacy fits do not apply `lambdas$prior_mapped_only`; the model warns when
 #' it is set. Use [opal_obj()] for that option.
+#' Missing `len_lower`, `len_upper` and `len_mid` are filled as in [opal_obj()], with the same
+#' error (class `opal_data_length_grid`) when the model needs them and they cannot be.
 #'
 #' @param x An `opal_fit` object.
 #' @param strict Stop on compatibility or parameter-order differences.
@@ -1058,7 +1060,7 @@ rebuild_opal_object <- function(x, strict = TRUE, check_objective = TRUE,
   }
 
   # simulate() keeps the random deviations that the map fixes (#356).
-  data <- .opal_require_len_mid(.opal_fill_length_grid(x$data))
+  data <- .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
   data$fixed_deviations <- .opal_fixed_deviations(x$map, x$parameters, x$random)
   makeadfun_args <- c(
     list(

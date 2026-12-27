@@ -82,24 +82,26 @@
   data
 }
 
-# Whether opal_model() reads `len_mid`: for the weight at age when the list has no `weight`,
-# and for a selectivity curve on length when selectivity is not given at age.
-.opal_uses_len_mid <- function(data) {
-  !"weight" %in% names(data) ||
-    (is.null(data[["sel_fa_external"]]) &&
-       (is.null(data[["sel_basis_f"]]) || any(data[["sel_basis_f"]] %in% 1)))
+# Whether opal_model() reads `len_mid`: for the weight at age when no `weight` is given, and
+# for a selectivity curve on length when selectivity is not given at age. The model finds
+# `weight` and `sel_fa_external` in the data list or in the parameters. `$sel_basis_f` as in
+# get_selectivity(), so that both read the same element.
+.opal_uses_len_mid <- function(data, parameters = NULL) {
+  !"weight" %in% c(names(data), names(parameters)) ||
+    (is.null(data[["sel_fa_external"]]) && is.null(parameters[["sel_fa_external"]]) &&
+       (is.null(data$sel_basis_f) || any(data$sel_basis_f %in% 1)))
 }
 
 # An error when the model reads `len_mid` and .opal_fill_length_grid() could not work it out:
 # R would then take a variable of that name from the user's workspace, and the result would be
 # wrong without a message (#409).
-.opal_require_len_mid <- function(data) {
-  if (is.list(data) && is.null(data[["len_mid"]]) && .opal_uses_len_mid(data)) {
+.opal_require_len_mid <- function(data, parameters = NULL) {
+  if (is.list(data) && is.null(data[["len_mid"]]) && .opal_uses_len_mid(data, parameters)) {
     .opal_abort("data_length_grid", paste(
       "The data list has no `len_mid`, and opal cannot work it out, because `len_lower`,",
-      "`len_upper` and the number of bins `n_len` do not agree or are not numbers. The model",
+      "`len_upper` and the number of bins `n_len` do not agree or are not valid. The model",
       "needs it for weight or selectivity at length. Correct them, or give the bin midpoints",
-      "`len_mid`. A fit made with this list has to be made again."))
+      "`len_mid`. A fit already made with this list has to be made again."))
   }
   invisible(data)
 }

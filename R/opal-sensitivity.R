@@ -47,6 +47,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   if (is.null(x$fit$opt)) stop("Profiling requires a fitted model.")
   # Once, before any point: every profile path fails alike (#338).
   .opal_validate_catch_observations(x$data, "object")
+  .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
   if (length(parameter) != 1L || !parameter %in% names(x$parameters) || parameter %in% x$random) {
     stop("Choose one fixed-effect parameter block.")
   }

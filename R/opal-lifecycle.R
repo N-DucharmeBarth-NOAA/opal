@@ -45,7 +45,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
     if (name == "data") {
       value <- .opal_sanitize_tables(value)
       .opal_validate_catch_observations(value)
-      value <- .opal_require_len_mid(.opal_fill_length_grid(value))
+      value <- .opal_fill_length_grid(value)
     }
     x[name] <- list(value)
     # The plot tables of a configured object describe its steps and series: a
@@ -81,6 +81,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   # default parameters were just reset and are resolved again at build (#338).
   if (any(c("data", "parameters") %in% names(supplied))) {
     .opal_validate_index_q_length(x$data, x$parameters)
+    .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
   }
   if (!identical(old$data$lambdas, x$data$lambdas) || "data" %in% names(supplied)) {
     resolved_lambdas <- get_lambdas(x$data)

@@ -456,7 +456,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   .opal_validate_index_q_length(data, parameters)
   .validate_growth_values(data, parameters)
-  data <- .opal_require_len_mid(.opal_fill_length_grid(data))
+  data <- .opal_require_len_mid(.opal_fill_length_grid(data), parameters)
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
     data = data, parameters = parameters, map = map, random = random,
@@ -1023,7 +1023,8 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
-  x$data <- .opal_fill_length_grid(x$data)  # a stored, unbuilt object (#357)
+  # A stored, unbuilt object (#357).
+  x$data <- .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
   resized <- FALSE
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {
