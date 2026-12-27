@@ -8,7 +8,7 @@
 # indicators, is 1 where the model is to fail and near 0 elsewhere. `start`: the random effect
 # that the inner optimisations start from. `p` and `theta` are those before each bin.
 predict_model <- function(x, distribution, theta, sd, eta, failure = NULL, start = 0,
-                          numbers = function(u, i) exp(eta + u * seq_len(K) / K)) {
+                          numbers = function(u, i) exp(eta + u * seq_len(K) / K), years = NULL) {
   K <- ncol(x)
   n_sample <- nrow(x)
   distribution <- rep(distribution, length.out = n_sample)
@@ -23,7 +23,7 @@ predict_model <- function(x, distribution, theta, sd, eta, failure = NULL, start
                         biology = 1L, lambda = 1, fleet = "f", type = "length",
                         year = seq_len(n_sample))
   records[c("cells", "log_norm")] <- .opal_composition_constants(samples, n, dirichlet)
-  data <- .opal_residual_data(records, unlist(samples))
+  data <- .opal_residual_data(records, unlist(samples), years = years)
   inputs <- list(schemes = list(list(rebin = diag(K))), random = "u", map = list(),
                  composition_records = data$records, comp_obs = data$comp_obs)
   inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
@@ -460,7 +460,8 @@ test_that("a later sample does not decide which Dirichlet bins have a residual (
       c(1, if (i == 2) scale * exp(-u) else exp(-u), 1)
     }
     distribution <- c("multinomial", "dirichlet", "multinomial")
-    m <- before_table(x, distribution, 1, 3, numbers, start = start)
+    # Only the second sample: the last one, of up to a million fish, takes nearly all the time.
+    m <- before_table(x, distribution, 1, 3, numbers, start = start, years = 2)
     exact <- predict_exact(x[1:2, ], distribution[1:2], 1, 3, NULL, 20001, numbers)[4, 2]
     c(list(exact = stats::qnorm(exact)), m$table[5, c("residual", "reason")])
   }

@@ -10,6 +10,9 @@
   of the one given, without a message. Extend the length bins, or give natural
   mortality by age. A model imported from opal 0.2.0 runs as before, with a
   warning that names the ages and the mortality they get (#299).
+- `opal_setup()` stops for a Dirichlet sample with an empty bin when
+  `add_to_comp` is 0 (`opal_setup_dirichlet_zero`): its likelihood is infinite.
+  Set a small constant, or pool the bins with `min_size` and `max_size` (#300).
 
 # opal 0.2.9001 (pre-release)
 
