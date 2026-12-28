@@ -114,6 +114,9 @@ s299s_equal <- function(x, y, tolerance = 1e-9) {
 test_that("growth, weight, spawning potential and selectivity of each step by hand", {
   s299s_register()
   x <- s299s_model()
+  # "average": the compositions below are of selected fish. Under "selected" the likelihood
+  # applies the curve (R58): the end of this test.
+  x$options$length_within_age <- "average"
   r <- .opal_engine(x$parameters, x, keep_history = TRUE)
 
   # Initial state, all of biology 1. Unfished (1, 1/2, 1/2) per recruit; the youngest does
@@ -166,6 +169,13 @@ test_that("growth, weight, spawning potential and selectivity of each step by ha
   # The catch compositions, weighted by catch: fleet r's two steps.
   s299s_equal(r$compositions[[3]], taken1)
   s299s_equal(r$compositions[[4]], taken2)
+  # The fish of each age are in one bin, so that only what an accumulator holds changes.
+  x$options$length_within_age <- "selected"
+  kept <- .opal_engine(x$parameters, x, keep_history = TRUE)
+  s299s_equal(unlist(kept$compositions), c(N1, N2, u1 * N1, u2 * N2))
+  for (name in c("numbers", "vulnerable", "catch", "harvest_rate", "spawning_output")) {
+    s299s_equal(kept[[name]], r[[name]])
+  }
 
   # The share of the youngest class is that of the first biology: 0.3 of 0.3 + 0.5 + 1.
   s299s_equal(.opal_engine_youngest_spawning(x), 0.3 / 1.8)

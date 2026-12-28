@@ -20,7 +20,8 @@
 # default outputs need: `spawning_output` and `spawning_output_unfished` (element k: the
 # start of step k; from step 2 on, before its recruits settle, which matters only where the
 # youngest class spawns), `vulnerable` by index record, `compositions` by accumulator (numbers at
-# age), `penalty` (the total, with `initial_penalty`), the numbers after the last step
+# age, before selectivity for a fleet with a curve in `selectivity_at_length`: R58),
+# `penalty` (the total, with `initial_penalty`), the numbers after the last step
 # (`numbers_end`, `numbers_unfished_end`), the curves, and the stock-recruit values.
 # `keep_history = TRUE` is the numeric pass, which adds numbers at age by step, recruits, and
 # per removal the catch at age, the harvest rate and the catch not taken.
@@ -199,6 +200,8 @@
     .opal_settling_share(settlement[i, ], inputs$partition_sets, n_partition)
   })
 
+  keeps_curve <- function(version) !is.null(curves$selectivity_at_length[[version]])
+
   N <- state$numbers
   N0 <- state$numbers_unfished
   SB <- state$spawning_output
@@ -227,19 +230,22 @@
         SB0[[ref]] <- sum(N0 * biology$spawning_potential)
       },
       index = {
-        seen <- N * curves$selectivity[[b]][[index$selectivity[ref]]]
-        if (index$in_weight[ref]) seen <- seen * biology$weight
+        at_age <- if (index$in_weight[ref]) curves$selected_weight else curves$selectivity
         # As in 0.2.0, 1e-6 keeps the logarithm finite.
-        vulnerable[[ref]] <- sum(seen) + 1e-6
+        vulnerable[[ref]] <- sum(N * at_age[[b]][[index$selectivity[ref]]]) + 1e-6
       },
       snapshot = {
-        compositions[[ref]] <- N * curves$selectivity[[b]][[accumulators$selectivity[ref]]]
+        s <- accumulators$selectivity[ref]
+        # The likelihood applies a curve at length after the numbers are at length (R58).
+        compositions[[ref]] <- if (keeps_curve(s)) N else N * curves$selectivity[[b]][[s]]
       },
       removal = {
         k <- removals_of[[e]]
+        s <- removals$selectivity[k]
+        in_weight <- removals$in_weight[k]
         interval <- events$fraction_end[e] - events$fraction[e]
-        taken <- removal(N, removals$catch[k], removals$in_weight[k],
-                         curves$selectivity[[b]][removals$selectivity[k]], biology$weight,
+        taken <- removal(N, removals$catch[k], in_weight, curves$selectivity[[b]][s],
+                         replace(curves$selected_weight[[b]][s], !in_weight, list(NULL)),
                          if (!is.na(interval)) biology$natural_mortality * interval,
                          inputs$options)
         .opal_check_removal(taken, length(k), dim(N))
@@ -247,7 +253,8 @@
         penalty <- penalty + taken$penalty
         for (i in which(!is.na(removals$accumulator[k]))) {
           a <- removals$accumulator[k[i]]
-          compositions[[a]] <- compositions[[a]] + taken$catch_at_age[[i]]
+          fish <- if (keeps_curve(s[i])) taken$available else taken$catch_at_age
+          compositions[[a]] <- compositions[[a]] + fish[[i]]
         }
         if (keep_history) kept$taken[[as.character(events$event[e])]] <- taken
       },
@@ -295,7 +302,7 @@
     if (keep_history) {
       kept$numbers <- c(kept$numbers, list(N))
       kept$numbers_unfished <- c(kept$numbers_unfished, list(N0))
-      .opal_walk_history(kept, events, inputs, curves)
+      .opal_walk_history(kept, inputs)
     })
 }
 
@@ -315,7 +322,7 @@
 # harvest rate after the cap, the catch in the row's unit, the catch not taken (that of the
 # data minus the catch, R53) and the penalty on catch that finds no fish (R29); and by removal
 # event the cap and the whole penalty.
-.opal_walk_history <- function(kept, events, inputs, curves) {
+.opal_walk_history <- function(kept, inputs) {
   by_step <- function(x) array(unlist(x), c(dim(x[[1L]]), length(x)))
   r <- inputs$removals
   n <- nrow(r)
@@ -325,11 +332,9 @@
   harvest_rate <- catch <- not_taken <- lost_penalty <- rep(NA_real_, n)
   for (i in which(!is.na(walked))) {
     taken <- kept$taken[[walked[i]]]
-    at_age <- taken$catch_at_age[[position[i]]]
-    b <- events$biology[match(r$event[i], events$event)]
-    catch_at_age[[i]] <- at_age
+    catch_at_age[[i]] <- taken$catch_at_age[[position[i]]]
     harvest_rate[i] <- taken$harvest_rate[position[i]]
-    catch[i] <- sum(if (r$in_weight[i]) at_age * curves$biology[[b]]$weight else at_age)
+    catch[i] <- taken$catch[position[i]]
     not_taken[i] <- r$catch[i] - catch[i]
     lost_penalty[i] <- (taken$lost_penalty %||% numeric(position[i]))[position[i]]
   }

@@ -47,11 +47,13 @@ walk_model <- function(events, removals = NULL,
                       log_init_F_f = log(initial_f %||% numeric()),
                       rdev_y = rep(deviation, length(steps)), init_rdev_a = initial_deviation),
     options = list(n_age = 3L, initial_f_pulses = n_pulse, catch_method = "harvest_rate",
-                   penalty_reads = penalty_reads, cap_eps = 0.001, catch_penalty_eps = 0.001))
+                   penalty_reads = penalty_reads, cap_eps = 0.001, catch_penalty_eps = 0.001,
+                   length_within_age = "selected"))
   curves <- list(
     biology = list(list(weight = c(1, 2, 3), natural_mortality = rep(log(2), 3),
                         spawning_potential = spawning_potential)),
-    selectivity = list(unname(selectivity)))
+    selectivity = list(unname(selectivity)),
+    selected_weight = list(unname(lapply(selectivity, `*`, c(1, 2, 3)))))
   list(inputs = inputs, curves = curves)
 }
 

@@ -179,6 +179,10 @@ test_that("the default preset differs from 0.2.0 only where the specification sa
   bio <- engine_biology(maturity = data.frame(age = 1:6, value = c(0, 0.5, 0.9, 1, 1, 1)))
   cfg <- engine_quiet(initial_state(engine_config(bio), initial_f = c(a = 0.05, b = 0.02)))
   both <- walk_both(cfg)
+  # 0.2.0 has the mean of a curve at length over each age; the default preset keeps the curve
+  # (R58), for the catch in weight as well.
+  expect_identical(both$e$options$length_within_age, "selected")
+  both$e$options$length_within_age <- "average"
   both$parameters$log_B0 <- log(1e5)
   expect_equal_engines(both, exact = unfished)
   # Without a row there is no initial F: the start is the unfished equilibrium.

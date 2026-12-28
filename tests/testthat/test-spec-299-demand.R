@@ -25,7 +25,7 @@ s299d_options <- list(penalty_reads = "largest_rate", cap_eps = 0.001,
 s299d_total <- function(s, catch) {
   "c" <- RTMB::ADoverload("c")
   .opal_harvest_rate_removal(matrix(c(40, 30, 30), 3, 1), catch, FALSE, list(c(s, s, s)),
-                             c(1, 1, 1), NULL, s299d_options)$penalty
+                             list(NULL), NULL, s299d_options)$penalty
 }
 # The penalty on a demand (posfun of 1 - demand), and on the share of the catch found.
 s299d_rate <- function(demand) {
