@@ -61,7 +61,7 @@
     r[order(r$index), , drop = FALSE]
   }
   fecundity <- rows("fecundity")
-  if (!nrow(fecundity) || any(fecundity$origin != "default") ||
+  if (!nrow(fecundity) || !all(fecundity$origin %in% "default") ||
       nrow(rows("spawning_potential"))) return(FALSE)
   used <- used_versions("fecundity")
   if (length(used) != 1L) return(FALSE)

@@ -730,95 +730,139 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
 
 # Checks the structure of an opal_config: its tables and their columns, the
 # data, the settings' names and types, and that the calendar matches the
-# settings. opal_setup() (#243) checks the content.
-.opal_config_check <- function(cfg) {
+# settings. opal_setup() (#243) checks the content. `problem(id, text)` is
+# called for each problem: by default it stops at the first one; opal_setup()
+# passes its collector, and the checks then go on with what is still sound.
+.opal_config_check <- function(cfg, problem = .opal_abort) {
   tables <- c("data", names(.opal_config_schema))
   nms <- names(cfg)
   if (!is.list(cfg) || !(identical(nms, tables) || identical(nms, c(tables, "legacy")))) {
-    .opal_abort("config_structure", sprintf(
+    problem("config_structure", sprintf(
       "An opal_config must be a list of the tables %s, in this order (then `legacy`, if any).",
       .opal_enumerate(tables, max = 20L)))
+    return(invisible(FALSE))
   }
-  if (!inherits(cfg$data, "opal_data") || !identical(opal_data(cfg$data), cfg$data)) {
-    .opal_abort("config_structure", paste0(
+  # Data that opal_data() refuses are one problem, with its class and text.
+  stored <- inherits(cfg$data, "opal_data") &&
+    tryCatch(identical(opal_data(cfg$data), cfg$data), error = function(e) {
+      if (!inherits(e, "opal_condition")) stop(e)
+      problem(e$id, conditionMessage(e))
+      NA
+    })
+  if (isFALSE(stored)) {
+    problem("config_structure", paste0(
       "The configuration's `data` is not an opal_data object as opal_data() stores it; ",
       "rebuild it with opal_data()."))
   }
-  for (table in names(.opal_config_schema)) {
-    .opal_config_check_table(cfg[[table]], table)
+  ok <- vapply(names(.opal_config_schema), function(table) {
+    .opal_config_check_table(cfg[[table]], table, problem)
+  }, logical(1))
+  if (!ok[["settings"]]) return(invisible(FALSE))
+  # The calendar is compared only when the settings it is made from are sound.
+  sound <- .opal_check_settings(cfg$settings, problem, collect = !missing(problem))
+  if (!ok[["calendar"]] ||
+      !all(c("first_year", "last_year", "dt", "year_start_month") %in% sound)) {
+    return(invisible(FALSE))
   }
-  .opal_check_settings(cfg$settings)
   calendar <- .opal_calendar(.opal_setting(cfg, "first_year"), .opal_setting(cfg, "last_year"),
                              .opal_setting(cfg, "dt"), .opal_setting(cfg, "year_start_month"))
-  if (!identical(calendar, cfg$calendar)) {
-    .opal_abort("setup_calendar", paste0(
+  if (!identical(calendar, as.data.frame(cfg$calendar))) {
+    problem("setup_calendar", paste0(
       "The calendar does not match first_year, last_year, dt and year_start_month; ",
       "change those settings instead of the calendar."))
   }
   invisible(TRUE)
 }
 
-.opal_config_check_table <- function(x, table) {
+# A date, a time or a time difference is stored as a number and is none.
+.opal_is_time <- function(v) inherits(v, c("Date", "POSIXct", "difftime"))
+
+# Whether the table has the columns of its schema, with their types.
+.opal_config_check_table <- function(x, table, problem = .opal_abort) {
   columns <- .opal_config_schema[[table]]
-  type_ok <- function(v, type) switch(type, chr = is.character(v), int = is.integer(v),
-                                      dbl = is.double(v), lgl = is.logical(v),
+  type_ok <- function(v, type) switch(type, chr = is.character(v), int = is.integer(v) && !.opal_is_time(v),
+                                      dbl = is.double(v) && !.opal_is_time(v), lgl = is.logical(v),
                                       list = is.list(v))
   ok <- is.data.frame(x) && identical(names(x), names(columns)) &&
     all(mapply(type_ok, x, columns))
   if (!ok) {
     words <- c(chr = "text", int = "integer", dbl = "double", lgl = "logical", list = "list")
-    .opal_abort("config_structure", sprintf(
+    problem("config_structure", sprintf(
       "`%s` must be a data frame with columns %s.", table,
       paste(sprintf("%s (%s)", names(columns), words[columns]), collapse = ", ")))
   }
+  ok
 }
 
 # Settings: known names, one value of the right type, and the allowed values
-# of the settings #239 owns (CONFIG-SPEC section 5.2).
-.opal_check_settings <- function(settings) {
-  problem <- function(setting, text) {
-    .opal_abort("setup_setting", sprintf(
+# of the settings #239 owns (CONFIG-SPEC section 5.2). Returns the global
+# settings that are given and sound. `collect`: `problem` does not stop
+# (opal_setup()), which reports a target on a setting that takes none itself.
+.opal_check_settings <- function(settings, problem = .opal_abort, collect = FALSE) {
+  broken <- character()
+  report <- function(setting, text) {
+    broken <<- c(broken, setting)
+    problem("setup_setting", sprintf(
       "Setting '%s' %s; see the settings table in dev/CONFIG-SPEC.md.", setting, text))
   }
   key <- paste(settings$setting, settings$target, sep = "\r")
-  if (anyDuplicated(key)) problem(settings$setting[duplicated(key)][1], "is given more than once")
+  for (name in unique(settings$setting[duplicated(key)])) report(name, "is given more than once")
+  unknown <- FALSE
   for (i in seq_len(nrow(settings))) {
     name <- settings$setting[i]
     spec <- .opal_settings_spec[[name]]
-    if (is.na(name) || is.null(spec)) problem(name, "is not a setting")
+    if (is.na(name) || is.null(spec)) {
+      unknown <- TRUE
+      report(name, "is not a setting")
+      next
+    }
     if (isTRUE(spec$global) && !is.na(settings$target[i])) {
-      problem(name, sprintf("is a global setting; its target must be NA, not '%s'",
-                            settings$target[i]))
+      report(name, sprintf("is a global setting; its target must be NA, not '%s'",
+                           settings$target[i]))
+      next
     }
     v <- settings$value[[i]]
     ok <- length(v) == 1L && !is.na(v) &&
-      switch(spec$type, chr = is.character(v), int = is.integer(v),
-             dbl = is.double(v) && is.finite(v), lgl = is.logical(v))
+      switch(spec$type, chr = is.character(v), int = is.integer(v) && !.opal_is_time(v),
+             dbl = is.double(v) && !.opal_is_time(v) && is.finite(v), lgl = is.logical(v))
     if (!ok) {
-      problem(name, c(chr = "must be one text value", int = "must be one integer",
-                      dbl = "must be one finite number", lgl = "must be TRUE or FALSE")[[spec$type]])
+      report(name, c(chr = "must be one text value", int = "must be one integer",
+                     dbl = "must be one finite number", lgl = "must be TRUE or FALSE")[[spec$type]])
+      next
     }
     if (!is.null(spec$options) && !(v %in% spec$options)) {
-      problem(name, sprintf("is '%s'; use %s", v, .opal_enumerate(dQuote(spec$options, FALSE))))
+      report(name, sprintf("is '%s'; use %s", v, .opal_enumerate(dQuote(spec$options, FALSE))))
     }
     if (!is.null(spec$dimension) && !(v %in% .opal_unit_names(spec$dimension))) {
-      problem(name, sprintf("is '%s'; use a %s unit: %s", v, spec$dimension,
-                            .opal_enumerate(.opal_unit_names(spec$dimension))))
+      report(name, sprintf("is '%s'; use a %s unit: %s", v, spec$dimension,
+                           .opal_enumerate(.opal_unit_names(spec$dimension))))
     }
   }
   global <- settings[is.na(settings$target), , drop = FALSE]
   value <- function(name) global$value[[match(name, global$setting)]]
+  usable <- function(names) all(names %in% global$setting) && !any(names %in% broken)
+  # A missing setting is not reported next to a name that is no setting (it may
+  # be the missing one misspelled), nor, when collecting, for a row with a
+  # target, which has its own problem.
+  absent <- function(name) {
+    if (!unknown && !(collect && name %in% settings$setting)) report(name, "is missing")
+  }
   for (name in names(.opal_settings_spec)[vapply(.opal_settings_spec, `[[`, logical(1), "write")]) {
-    if (!(name %in% global$setting)) problem(name, "is missing")
+    if (!(name %in% global$setting)) absent(name)
   }
-  dt <- value("dt")
-  if (!isTRUE(all.equal(.opal_config_dt_ok(dt), dt))) {
-    problem("dt", "must divide the year into whole months (1, 1/2, 1/3, 1/4, 1/6 or 1/12)")
+  if (usable("dt")) {
+    dt <- value("dt")
+    if (!isTRUE(all.equal(.opal_config_dt_ok(dt), dt))) {
+      report("dt", "must divide the year into whole months (1, 1/2, 1/3, 1/4, 1/6 or 1/12)")
+    }
   }
-  if (!(value("year_start_month") %in% 1:12)) problem("year_start_month", "must be in 1-12")
-  if (value("first_year") > value("last_year") || value("first_year") < 1L ||
-      value("last_year") > 9999L) {
-    problem("first_year", "must be at most last_year, both in 1-9999")
+  if (usable("year_start_month") && !(value("year_start_month") %in% 1:12)) {
+    report("year_start_month", "must be in 1-12")
+  }
+  if (usable(c("first_year", "last_year")) &&
+      (value("first_year") > value("last_year") || value("first_year") < 1L ||
+         value("last_year") > 9999L)) {
+    report("first_year", "must be at most last_year, both in 1-9999")
   }
   # The model grids (#241): the three settings of a grid come together, with
   # start >= 0, width > 0, count >= 1 and 0 <= tolerance < width / 2.
@@ -826,24 +870,26 @@ opal_config <- function(data, dt = NULL, catch_method = NULL,
     names <- paste0(grid, c("_bin_start", "_bin_width", "_bin_count"))
     tol_name <- paste0(grid, "_edge_tol")
     given <- names %in% global$setting
-    if (any(given) && !all(given)) {
-      problem(names[!given][1], sprintf("is missing; %s come together",
-                                        .opal_enumerate(names)))
+    if (any(given) && !all(given) && !unknown) {
+      # A setting that is there but wrong has its own problem.
+      for (name in names[!given]) {
+        if (collect && name %in% settings$setting) next
+        report(name, sprintf("is missing; %s come together", .opal_enumerate(names)))
+      }
     }
-    if (all(given)) {
-      if (value(names[1]) < 0) problem(names[1], "must be >= 0")
-      if (value(names[2]) <= 0) problem(names[2], "must be > 0")
-      if (value(names[3]) < 1L) problem(names[3], "must be >= 1")
-    }
-    if (tol_name %in% global$setting) {
+    if (usable(names[1]) && all(given) && value(names[1]) < 0) report(names[1], "must be >= 0")
+    if (usable(names[2]) && all(given) && value(names[2]) <= 0) report(names[2], "must be > 0")
+    if (usable(names[3]) && all(given) && value(names[3]) < 1L) report(names[3], "must be >= 1")
+    if (usable(tol_name)) {
       tol <- value(tol_name)
-      if (tol < 0 || (all(given) && tol >= value(names[2]) / 2)) {
-        problem(tol_name, sprintf("must be >= 0 and below half the bin width (%s)",
-                                  if (all(given)) format(value(names[2]) / 2) else "width / 2"))
+      width <- if (all(given) && usable(names[2])) value(names[2])
+      if (tol < 0 || (!is.null(width) && tol >= width / 2)) {
+        report(tol_name, sprintf("must be >= 0 and below half the bin width (%s)",
+                                 if (!is.null(width)) format(width / 2) else "width / 2"))
       }
     }
   }
-  invisible(TRUE)
+  invisible(setdiff(global$setting, broken))
 }
 
 # dt as opal_config() stores it, or NA.

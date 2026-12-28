@@ -1414,3 +1414,561 @@ test_that("NA bounds on selectivity rows are reported alone and the later checks
   expect_false(any(grepl("later check", e$problems$text, fixed = TRUE)))
   expect_gte(nrow(e$problems), 2L)
 })
+
+# Every problem of a phase, and nothing that follows from another (#316) -------------------
+
+# The problems of the condition opal_setup() stops with.
+setup_problems <- function(cfg) setup_error(cfg)$problems
+
+set_setting <- function(cfg, name, value) {
+  cfg$settings$value[[which(cfg$settings$setting == name)]] <- value
+  cfg
+}
+
+test_that("the format phase reports every bad setting and table", {
+  cfg <- set_setting(set_setting(opaka(), "dt", 0.7), "catch_method", "none")
+  e <- setup_error(cfg)
+  expect_identical(e$phase, "format")
+  expect_identical(sub("' .*", "", e$problems$text), c("Setting 'catch_method", "Setting 'dt"))
+  cfg <- opaka()
+  cfg$versions$basis <- NULL
+  cfg$outputs$target <- NULL
+  p <- setup_problems(cfg)
+  expect_identical(p$id, rep("config_structure", 2L))
+  expect_identical(substr(p$text, 1, 10), c("`versions`", "`outputs` "))
+  # opal_config() still stops at the first, with the same text.
+  expect_error(opal_config(cfg), p$text[1], fixed = TRUE, class = "opal_config_structure")
+  # The calendar is not compared on settings that are wrong.
+  cfg <- set_setting(set_setting(opaka(), "year_start_month", 13L), "last_year", 1900L)
+  expect_identical(sub("' .*", "", setup_problems(cfg)$text),
+                   c("Setting 'year_start_month", "Setting 'first_year"))
+})
+
+test_that("one mistake in a setting is one problem", {
+  one <- function(cfg, text) {
+    p <- setup_problems(cfg)
+    expect_identical(nrow(p), 1L)
+    expect_match(p$text, text, fixed = TRUE)
+  }
+  for (name in c("dt", "f_cap")) {
+    cfg <- opaka()
+    cfg$settings$target[cfg$settings$setting == name] <- "fleet_1"
+    one(cfg, if (name == "dt") "is a global setting" else "takes no target")
+  }
+  cfg <- opaka()
+  cfg$settings$setting[cfg$settings$setting == "dt"] <- "dtt"
+  one(cfg, "Setting 'dtt' is not a setting")
+  one(set_setting(opaka(), "length_bin_width", -1), "Setting 'length_bin_width' must be > 0")
+})
+
+test_that("one wrong value in a row is one problem", {
+  cfg <- opaka()
+  i <- which(cfg$likelihood$component == "length_composition")[1]
+  for (column in c("tails", "add_to_comp", "distribution")) {
+    x <- cfg
+    x$likelihood[[column]][i] <- NA
+    expect_identical(nrow(setup_problems(x)), 1L)
+  }
+  # Two accepted values that differ are still reported.
+  cfg$likelihood$tails[i] <- "truncate"
+  expect_match(setup_problems(cfg)$text, "tails take one value", fixed = TRUE)
+  cfg <- opaka()
+  cfg$parameters$index[which(cfg$parameters$parameter == "recruitment_deviation")[1]] <- NA
+  p <- setup_problems(cfg)
+  expect_identical(nrow(p), 1L)
+  expect_match(p$text, "has no index (NA)", fixed = TRUE)
+})
+
+test_that("the structure phase reports every problem", {
+  cfg <- opaka()
+  cfg$spawning$output <- "none"
+  cfg$versions$deviation[1:2] <- c("first", "second")
+  cfg$version_map$step[1] <- 9999L
+  cfg$outputs$adreport[1] <- NA
+  e <- setup_error(cfg)
+  expect_identical(e$phase, "structure")
+  expect_identical(e$problems$id, c("setup_option", "setup_option", "setup_option",
+                                    "setup_reference", "setup_option"))
+  expect_s3_class(e, "opal_setup_reference")
+})
+
+test_that("a name that does not exist is not also reported as missing", {
+  # A renamed pool: the three rows that name it, and nothing about what it lacks.
+  cfg <- opaka()
+  cfg$spawning$pool <- "other"
+  p <- setup_problems(cfg)
+  expect_identical(sub(" row .*", "", p$text), c("`recruitment`", "`timing`", "`version_map`"))
+  expect_true(all(grepl("refers to pool 'stock', which does not exist", p$text)))
+  one <- function(cfg, class) {
+    p <- setup_problems(cfg)
+    expect_identical(p$id, class)
+  }
+  cfg <- opaka()
+  cfg$recruitment$pool <- "other"
+  one(cfg, "setup_reference")
+  # One cell, one problem: a version without a name, a version of an unknown
+  # quantity, an unknown quantity in the map, an unknown target in the map.
+  cfg <- opaka()
+  cfg$versions$version[1] <- NA
+  one(cfg, "setup_reference")
+  cfg <- opaka()
+  cfg$versions$quantity[1] <- "other"
+  one(cfg, "setup_option")
+  cfg <- opaka()
+  cfg$version_map$quantity[1] <- "other"
+  one(cfg, "setup_option")
+  cfg <- opaka()
+  cfg$version_map$target[1] <- "other"
+  one(cfg, "setup_reference")
+  # Duplicated rows are not also shares that sum to 2.
+  cfg <- opaka()
+  cfg$recruitment <- cfg$recruitment[c(1, 1), ]
+  one(cfg, "setup_duplicate")
+  cfg <- opaka()
+  cfg$spawning <- cfg$spawning[c(1, 1), ]
+  one(cfg, "setup_duplicate")
+  cfg <- opaka()
+  i <- which(cfg$timing$process == "index")[1]
+  cfg$timing$fraction[i] <- 1.5
+  cfg$timing$fraction_end[i] <- 1.2
+  one(cfg, "setup_fraction")
+})
+
+test_that("setup_duplicate: every duplicated key of each table", {
+  cfg <- opaka()
+  extra <- which(cfg$parameters$parameter %in% c("B0", "index_extra_sd"))[1:2]
+  cfg$parameters <- rbind(cfg$parameters, cfg$parameters[extra, ])
+  cfg$likelihood <- rbind(cfg$likelihood, cfg$likelihood[1:2, ])
+  p <- setup_problems(cfg)
+  expect_identical(p$id, rep("setup_duplicate", 4L))
+  expect_match(p$text, "has 2 rows with the same", fixed = TRUE)
+  # Keys that a row's name does not tell apart are one problem; many are counted.
+  cfg <- opaka()
+  cfg$parameters <- rbind(cfg$parameters,
+                          cfg$parameters[cfg$parameters$parameter == "initial_deviation", ])
+  p <- setup_problems(cfg)
+  expect_identical(p$id, "setup_duplicate")
+  expect_match(p$text, "`parameters` has 88 rows with the same", fixed = TRUE)
+  cfg <- opaka()
+  cfg$versions <- rbind(cfg$versions, cfg$versions[1:8, ])
+  p <- setup_problems(cfg)
+  expect_identical(nrow(p), 6L)
+  expect_identical(p$text[6],
+                   "`versions` has 6 more rows with the same quantity and version.")
+})
+
+test_that("setup_bins: every fleet's failing samples, with how many", {
+  cfg <- opaka()
+  cfg <- set_setting(cfg, "length_bin_start", 30)
+  p <- setup_problems(cfg)
+  expect_identical(p$id, rep("setup_bins", 2L))
+  expect_match(p$text[1], "^Length bins of 'fleet_1' in .* outside the grid")
+  expect_match(p$text[2], "^Length bins of 'fleet_3' in .* outside the grid")
+  comps <- cfg$data$compositions
+  n <- vapply(c("fleet_1", "fleet_3"), function(f) {
+    nrow(unique(comps[comps$fleet == f, c("year", "month", "season")]))
+  }, integer(1))
+  expect_match(p$text[1], sprintf("%d more length samples of 'fleet_1' have the same kind",
+                                  n[["fleet_1"]] - 1L), fixed = TRUE)
+  # One sample alone keeps its text.
+  cfg <- opaka()
+  comps <- cfg$data$compositions
+  comps$bin_upper[which.max(comps$bin_upper)] <- max(comps$bin_upper) + 500
+  cfg$data$compositions <- comps
+  cfg$data <- suppressMessages(opal_data(cfg$data))
+  p <- setup_problems(cfg)
+  expect_identical(nrow(p), 1L)
+  expect_match(p$text, "outside the grid, [0-9.]+-[0-9.]+ cm\\)\\.$")
+})
+
+test_that("one mistake in a structure table stops nothing else from being named twice", {
+  one <- function(cfg, id, text) {
+    p <- setup_problems(cfg)
+    expect_identical(p$id, id)
+    expect_identical(p$text, text)
+  }
+  # A duplicated partitions row: versions are not looked up over it.
+  cfg <- opaka()
+  cfg$partitions <- cfg$partitions[c(1, 1), ]
+  one(cfg, "setup_duplicate",
+      "`partitions` has 2 rows with the same partition (first: (all, NA, NA, NA)).")
+  # One quantity or process of NA (`==` made rows of NA from it).
+  cfg <- opaka()
+  cfg$versions$quantity[1] <- NA
+  expect_identical(setup_problems(cfg)$id, "setup_option")
+  text <- paste("`timing`$process is 'NA'; use \"catch\", \"index\", \"composition\",",
+                "\"spawning\" or \"movement\".")
+  cfg <- opaka()
+  cfg$timing$process[1] <- NA
+  one(cfg, "setup_option", text)
+  cfg <- opaka()
+  cfg$timing <- rbind(cfg$timing, cfg$timing[1, ])
+  cfg$timing$process[nrow(cfg$timing)] <- NA
+  one(cfg, "setup_option", text)
+  # An unnamed group and its rows: no share sum of the group "".
+  cfg <- opaka()
+  cfg$partition_groups$group <- ""
+  cfg$spawning$group <- ""
+  cfg$spawning$share <- 0.5
+  expect_identical(setup_problems(cfg)$id, "setup_reference")
+})
+
+test_that("duplicated keys are counted whatever the rows and the key hold", {
+  duplicates <- function(cfg) {
+    p <- setup_problems(cfg)
+    p$text[p$id == "setup_duplicate"]
+  }
+  # One key, three rows named differently.
+  cfg <- opaka()
+  n <- nrow(cfg$versions)
+  cfg$versions <- cfg$versions[c(seq_len(n), 1, 1), ]
+  cfg$versions$form[n + 1:2] <- c("double_normal", "none")
+  text <- duplicates(cfg)
+  expect_length(text, 1L)
+  expect_match(text, "`versions` has 3 rows", fixed = TRUE)
+  cfg <- opaka()
+  cfg$partitions <- cfg$partitions[c(1, 1, 1), ]
+  cfg$partitions$sex <- c("female", "male", NA)
+  text <- duplicates(cfg)
+  expect_length(text, 1L)
+  expect_match(text, "`partitions` has 3 rows", fixed = TRUE)
+  # Keys that are not names of a table().
+  for (key in c("NaN", "")) {
+    cfg <- opaka()
+    n <- nrow(cfg$likelihood)
+    cfg$likelihood <- cfg$likelihood[c(seq_len(n), 1), ]
+    cfg$likelihood$component[c(1, n + 1)] <- key
+    expect_match(duplicates(cfg), "`likelihood` has 2 rows", fixed = TRUE)
+  }
+  # Two keys at once, each counted by itself.
+  cfg <- opaka()
+  n <- nrow(cfg$versions)
+  cfg$versions <- cfg$versions[c(seq_len(n), 1, 2, 2), ]
+  text <- duplicates(cfg)
+  expect_length(text, 2L)
+  expect_match(text[1], "has 2 rows", fixed = TRUE)
+  expect_match(text[2], "has 3 rows", fixed = TRUE)
+})
+
+test_that("a missing origin or a name the engine cannot sort is no R error", {
+  cfg <- opaka()
+  cfg$parameters$origin <- NA_character_
+  other <- cfg
+  other$parameters$origin <- "user"
+  expect_identical(setup_quiet(cfg)$inputs, setup_quiet(other)$inputs)
+  # Bytes that are no text in a UTF-8 session.
+  skip_if_not(l10n_info()$`UTF-8`)
+  bad <- "a\n\xff"
+  cfg <- opaka()
+  cfg$partition_groups$group[1] <- bad
+  p <- setup_problems(cfg)
+  expect_identical(p$id, "setup_partition_group")
+  expect_match(p$text, "`partition_groups`$group 'a\n<ff>' is not valid text", fixed = TRUE)
+  cfg <- opaka()
+  cfg$partitions$partition <- bad
+  cfg$partition_groups$partition <- bad
+  expect_true(all(setup_problems(cfg)$id == "setup_partition_group"))
+})
+
+test_that("names with accents work without an encoding mark, as read.csv() gives them (#316)", {
+  skip_if_not(l10n_info()$`UTF-8`)
+  name <- rawToChar(as.raw(c(0x67, 0xc3, 0xa9)))
+  expect_identical(Encoding(name), "unknown")
+  renamed <- function(name) {
+    cfg <- opaka()
+    cfg$partitions$partition[cfg$partitions$partition == cfg$partitions$partition[1]] <- name
+    cfg$partition_groups$partition <- name
+    cfg
+  }
+  marked <- name
+  Encoding(marked) <- "UTF-8"
+  s <- setup_quiet(renamed(name))
+  expect_identical(Encoding(s$config$partitions$partition), "UTF-8")
+  expect_identical(s$inputs, setup_quiet(renamed(marked))$inputs)
+  # Nothing else of a configuration changes, and plain text is left alone.
+  cfg <- opaka()
+  expect_identical(opal:::.opal_mark_utf8(cfg), cfg)
+})
+
+test_that("a model for the 0.2.0 engine needs the term rows of an unused index too (#316)", {
+  cfg <- opaka()
+  cfg$likelihood$use[cfg$likelihood$component == "index"] <- FALSE
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "index_extra_sd", ]
+  p <- setup_problems(cfg)
+  expect_identical(nrow(p), 1L)
+  expect_match(p$text, "'index_extra_sd' has no rows; the model needs one per index", fixed = TRUE)
+  # One index without its row is enough.
+  cfg <- opaka()
+  cfg$likelihood$use[cfg$likelihood$component == "index"] <- FALSE
+  i <- which(cfg$parameters$parameter == "index_extra_sd")
+  cfg$parameters$target[i[1]] <- NA
+  e <- setup_error(cfg)
+  expect_identical(nrow(e$problems), 1L)
+  expect_identical(e$phase, "counts")
+  expect_match(e$problems$text, "index_extra_sd")
+})
+
+test_that("a spawning row without its process is one problem (#316)", {
+  cfg <- opaka()
+  cfg$timing$process[match("spawning", cfg$timing$process)] <- NA
+  p <- setup_problems(cfg)
+  expect_identical(nrow(p), 1L)
+  expect_match(p$text, "process")
+})
+
+test_that("every wrong row of its kind is named", {
+  cfg <- opaka()
+  cfg$settings <- cfg$settings[!cfg$settings$setting %in%
+                                 c("length_bin_width", "length_bin_count"), ]
+  expect_identical(sub("' .*", "", setup_problems(cfg)$text),
+                   c("Setting 'length_bin_width", "Setting 'length_bin_count"))
+  cfg <- opaka()
+  cfg$version_map$month[1:2] <- 13L
+  expect_identical(nrow(setup_problems(cfg)), 2L)
+  cfg <- opaka()
+  cfg$outputs$target[1:2] <- c("nothing", "no_one")
+  expect_identical(nrow(setup_problems(cfg)), 2L)
+})
+
+test_that("versions are not looked up over rows that are not sound", {
+  # Each of these leaves a target without a version of its own. A mistake in a
+  # later table shows that the checks went on.
+  one <- function(cfg, id) {
+    expect_identical(setup_problems(cfg)$id, id)
+    cfg$outputs$adreport[1] <- NA
+    expect_identical(setup_problems(cfg)$id, c(id, "setup_option"))
+  }
+  vm <- opaka()$version_map
+  i <- which(vm$quantity == "selectivity_length")
+  # An unknown group on a fleet's only row.
+  cfg <- opaka()
+  cfg$version_map$group[i[1]] <- "nowhere"
+  one(cfg, "setup_reference")
+  # A step that does not exist, which every lookup would report again.
+  cfg <- opaka()
+  cfg$version_map$step[i[1]] <- -1L
+  one(cfg, "setup_reference")
+  # An unnamed partition.
+  cfg <- opaka()
+  cfg$partitions$partition <- ""
+  one(cfg, "setup_partition_group")
+  # One fleet's row given the other's name: a duplicate, not also a gap.
+  cfg <- opaka()
+  cfg$version_map$target[i[2]] <- cfg$version_map$target[i[1]]
+  one(cfg, "setup_duplicate")
+})
+
+test_that("a wrong step or sex does not hide a gap of another quantity (#316)", {
+  gap <- function(cfg) {
+    vm <- cfg$version_map
+    cfg$version_map <- vm[!(vm$quantity == "catchability" & vm$target == "index_1"), ]
+    cfg
+  }
+  cfg <- gap(opaka())
+  cfg$version_map$step[which(cfg$version_map$quantity == "selectivity_length")[1]] <- 9999L
+  expect_identical(setup_problems(cfg)$id, c("setup_reference", "setup_no_version"))
+  for (edit in list(c("sex", "both"), c("area", ""))) {
+    cfg <- gap(opaka())
+    cfg$partitions[[edit[1]]][1] <- edit[2]
+    expect_identical(setup_problems(cfg)$id, c("setup_option", "setup_no_version"))
+  }
+})
+
+test_that("a process that is no name of one is reported as that (#316)", {
+  cfg <- opaka()
+  cfg$timing$process[match("spawning", cfg$timing$process)] <- "spawn"
+  p <- setup_problems(cfg)
+  expect_identical(p$id, "setup_option")
+  expect_match(p$text, "`timing`$process is 'spawn'; use \"catch\"", fixed = TRUE)
+  # A row that no check would read.
+  cfg <- opaka()
+  row <- cfg$timing[1, ]
+  row$process <- "bogus"
+  cfg$timing <- rbind(cfg$timing, row)
+  expect_identical(setup_problems(cfg)$id, "setup_option")
+  cfg$timing$process[nrow(cfg$timing)] <- "1"
+  expect_identical(setup_problems(cfg)$id, "setup_integer_code")
+})
+
+test_that("a mistake in `parameters` is not reported again for `phases` (#316)", {
+  cfg <- opaka()
+  i <- which(cfg$parameters$parameter == "B0")
+  deviation <- which(cfg$parameters$parameter == "recruitment_deviation")[1]
+  columns <- c("quantity", "parameter", "version", "target", "group", "index")
+  rows <- cfg$parameters[c(i, deviation), columns]
+  ph <- cfg$phases[rep(NA_integer_, 2L), ]
+  ph[columns] <- rows
+  ph$phase <- 1:2
+  ph$free <- TRUE
+  cfg$phases <- ph
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+  for (column in c("version", "parameter", "quantity")) {
+    wrong <- cfg
+    wrong$parameters[[column]][i] <- "wrong"
+    expect_identical(setup_problems(wrong)$id, "setup_reference")
+  }
+  wrong <- cfg
+  wrong$parameters$index[deviation] <- NA
+  p <- setup_problems(wrong)
+  expect_identical(p$id, "setup_parameter_value")
+  expect_match(p$text, "has no index (NA)", fixed = TRUE)
+  # An element in two phases, and the last of its series.
+  wrong <- cfg
+  wrong$phases <- cfg$phases[c(1, 1), ]
+  wrong$phases$phase <- 1:2
+  expect_s3_class(setup_quiet(wrong), "opal_setup")
+  wrong$parameters$version[i] <- "wrong"
+  expect_identical(setup_problems(wrong)$id, "setup_reference")
+  last <- max(which(cfg$parameters$parameter == "recruitment_deviation"))
+  for (column in c("group", "target")) {
+    wrong <- cfg
+    wrong$phases$index[2] <- cfg$parameters$index[last]
+    wrong$parameters[[column]][last] <- "wrong"
+    expect_identical(setup_problems(wrong)$id, "setup_reference")
+  }
+  # An index given twice in place of the next.
+  wrong <- cfg
+  wrong$phases$index[2] <- 2L
+  wrong$parameters$index[deviation + 1L] <- 1L
+  expect_identical(setup_problems(wrong)$id, "setup_duplicate")
+  # A mistake of `phases` itself is reported, also next to one in `parameters`
+  # from which it differs in one column.
+  wrong <- cfg
+  wrong$parameters$index[deviation + 1L] <- NA
+  for (index in c(9999L, 0L)) {
+    wrong$phases$index[2] <- index
+    expect_identical(setup_problems(wrong)$id, "setup_phases")
+  }
+  wrong <- cfg
+  wrong$phases$index[2] <- NA
+  expect_identical(setup_problems(wrong)$id, "setup_phases")
+  terms <- which(cfg$parameters$parameter == "index_extra_sd")
+  wrong <- cfg
+  wrong$phases[2, columns] <- cfg$parameters[terms[1], columns]
+  wrong$phases$target[2] <- "nobody"
+  wrong$parameters$target[terms[1]] <- "wrong"
+  expect_identical(setup_problems(wrong)$id, c("setup_reference", "setup_phases"))
+  # A version that no target uses is not counted, so its NA explains nothing.
+  wrong <- cfg
+  spare <- cfg$versions[cfg$versions$quantity == "stock_recruit", ][1, ]
+  spare$version <- "spare"
+  wrong$versions <- rbind(cfg$versions, spare)
+  rows <- cfg$parameters[cfg$parameters$quantity == "stock_recruit", ]
+  rows$version <- "spare"
+  rows$index[rows$parameter == "B0"] <- NA
+  wrong$parameters <- rbind(cfg$parameters, rows)
+  wrong$phases$version[1] <- "spare"
+  expect_identical(setup_problems(wrong)$id, "setup_phases")
+  wrong <- cfg
+  wrong$phases$index[2] <- 9999L
+  expect_identical(setup_problems(wrong)$id, "setup_phases")
+  wrong$parameters$version[i] <- "wrong"
+  expect_setequal(setup_problems(wrong)$id, c("setup_reference", "setup_phases"))
+})
+
+test_that("the format phase goes on past bad data, factors and numbers with a class (#316)", {
+  cfg <- opaka()
+  cfg$data$catch$value[1] <- -1
+  expect_identical(setup_problems(cfg)$id, "data_catch_negative")
+  expect_identical(tryCatch(opal_config(cfg), error = function(e) e$id), "data_catch_negative")
+  cfg$timing$share <- NULL
+  expect_identical(setup_problems(cfg)$id, c("data_catch_negative", "config_structure"))
+  cfg <- opaka()
+  cfg$settings$setting <- factor(cfg$settings$setting,
+                                 levels = c(cfg$settings$setting, paste0("x", 1:30)))
+  cfg$settings$setting[1] <- "x30"
+  cfg$settings$target[1] <- "fleet_1"
+  expect_identical(setup_problems(cfg)$id, "config_structure")
+  cfg <- opaka()
+  cfg$timing$fraction <- as.Date(cfg$timing$fraction, origin = "1970-01-01")
+  expect_identical(setup_problems(cfg)$id, "config_structure")
+  cfg <- set_setting(opaka(), "f_cap", as.Date("2020-01-01"))
+  expect_identical(setup_problems(cfg)$id, "setup_setting")
+  # Numbers whose class changes nothing stay numbers.
+  cfg <- opaka()
+  cfg$parameters$init <- I(cfg$parameters$init)
+  class(cfg$timing$fraction) <- c("labelled", "numeric")
+  cfg <- set_setting(cfg, "f_cap", I(opal:::.opal_setting(cfg, "f_cap")))
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+  # A calendar of another kind of data frame is the same calendar.
+  cfg <- opaka()
+  class(cfg$calendar) <- c("tbl_df", "tbl", "data.frame")
+  expect_identical(setup_quiet(cfg)$inputs, setup_quiet(opaka())$inputs)
+})
+
+test_that("no empty list of forms is given for an unknown quantity (#316)", {
+  cfg <- opaka()
+  cfg$versions$quantity[1] <- "unknown"
+  cfg$versions$form[1] <- "2"
+  p <- setup_problems(cfg)
+  expect_true(all(p$id == "setup_option"))
+  expect_false(any(grepl("()", p$text, fixed = TRUE)))
+})
+
+# Index terms and the parameters of data components (#316) ---------------------------------
+
+test_that("each index needs its own index term rows", {
+  drop_row <- function(cfg, p, index) {
+    cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == p &
+                                         cfg$parameters$target %in% index), ]
+    cfg
+  }
+  cfg <- drop_row(opaka(), "index_extra_sd", "index_2")
+  cfg <- drop_row(cfg, "index_hyperstability", "index_1")
+  cfg <- drop_row(cfg, "index_creep", "index_2")
+  e <- setup_error(cfg)
+  expect_identical(e$phase, "counts")
+  expect_identical(e$problems$text, sprintf(
+    "Parameter '%s' has no row for index '%s'; the model needs one per index (opal_config() writes them).",
+    c("index_creep", "index_extra_sd", "index_hyperstability"),
+    c("index_2", "index_2", "index_1")))
+  # Without any index_creep row there is no creep, as before.
+  cfg <- drop_row(opaka(), "index_creep", c("index_1", "index_2"))
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+})
+
+test_that("an index that is not used needs no term rows where only the new engine runs", {
+  data <- engine_data(compositions = FALSE)
+  data$indices <- rbind(data$indices, transform(data$indices, index = "cpue2", fleet = "b"))
+  cfg <- engine_config(engine_biology(weight = data.frame(age = 1:6, value = 1:6)), data)
+  cfg <- engine_no_grid(engine_quiet(form(cfg, "selectivity_age", form = "logistic")))
+  terms <- c("index_creep", "index_extra_sd", "index_hyperstability")
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter %in% terms &
+                                       cfg$parameters$target %in% "cpue2"), ]
+  # In use, it needs them.
+  expect_match(setup_problems(cfg)$text, "no row for index 'cpue2'", fixed = TRUE)
+  cfg$likelihood$use[cfg$likelihood$component == "index" &
+                       cfg$likelihood$target %in% "cpue2"] <- FALSE
+  expect_s3_class(setup_quiet(cfg), "opal_setup")
+  # Two indices lacking rows are both named.
+  data$indices <- rbind(data$indices,
+                        transform(data$indices[data$indices$index == "cpue2", ], index = "cpue3"))
+  cfg <- engine_config(engine_biology(weight = data.frame(age = 1:6, value = 1:6)), data)
+  cfg <- engine_no_grid(engine_quiet(form(cfg, "selectivity_age", form = "logistic")))
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "index_extra_sd" &
+                                       cfg$parameters$target %in% c("cpue2", "cpue3")), ]
+  expect_match(setup_problems(cfg)$text, "no row for indices 'cpue2' and 'cpue3'",
+               fixed = TRUE)
+})
+
+test_that("the theta of weight compositions that are not used is held", {
+  cfg <- setup_legacy_config("opal_baseline")
+  theta <- cfg$parameters$parameter == "weight_comp_theta"
+  expect_true(any(theta))
+  cfg$parameters$estimate[theta] <- TRUE
+  expect_false(any(.opal_setup_unused_dispersion(cfg)[theta]))
+  weight <- cfg$likelihood$component == "weight_composition"
+  cfg$likelihood$use[weight] <- FALSE
+  unused <- theta & cfg$parameters$target %in% cfg$likelihood$target[weight]
+  expect_true(any(unused))
+  expect_identical(.opal_setup_unused_dispersion(cfg), unused)
+})
+
+test_that("the parameters of a data component are held when its data are left out", {
+  owned <- lapply(.opal_likelihood_components, `[[`, "parameters")
+  expect_identical(unlist(owned), c(length_composition = "length_comp_theta",
+                                    weight_composition = "weight_comp_theta"))
+  # They are parameters of the registry that take a fleet or index.
+  for (p in unlist(owned)) expect_false(is.null(.opal_parameter_spec_row(p)))
+})

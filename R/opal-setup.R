@@ -30,17 +30,17 @@
 #'
 #' **Problems are collected.** The checks run in phases (format, structure,
 #' references, row counts, parameter values, likelihood and bins, phases,
-#' engine, inputs). Every problem of a phase is reported together (except
-#' in the format and structure phases, whose checks stop at their first
-#' problem in this version, and for composition bins and duplicated keys,
-#' where the first failing sample or key of a table is reported; an
+#' engine, inputs). Every problem of a phase is reported together (an
 #' ordinary R error in a check after problems were found in its phase is
 #' reported with them, as `setup_errors`),
 #' in one error of class `opal_setup_errors` that also carries the class of
 #' each problem (`opal_setup_reference`, `opal_stage_sex`, ...), the
 #' problems (`problems`, a data frame of `id` and `text`) and the messages
-#' issued so far (`messages`). Later phases do not run, so a problem is not
-#' reported twice through its consequences.
+#' issued so far (`messages`). A check that needs what an earlier one found
+#' broken is not made, and later phases do not run, so a problem is not
+#' reported twice through its consequences. Composition bins that fail are
+#' reported once for each fleet, type (length or weight) and kind of fault,
+#' with the number of samples.
 #'
 #' **Messages** (unit conversions, rebinned compositions, defaults in use,
 #' a length grid shorter than the largest fish, ...) are issued as they
@@ -77,7 +77,7 @@ opal_setup <- function(cfg) {
   }
   state <- new.env(parent = emptyenv())
   state$messages <- .opal_setup_messages_empty()
-  state$cfg <- cfg
+  state$cfg <- cfg <- .opal_mark_utf8(cfg)
   phase <- function(name, checks) .opal_setup_phase(state, name, checks)
   # The composition samples in the calendar's steps, made once for the checks that use them.
   samples <- function(cfg) state$samples <- state$samples %||% .opal_setup_composition_steps(cfg)
@@ -243,7 +243,7 @@ print.opal_setup <- function(x, ...) {
 
 # Runs the checks of one phase. Each check is function(cfg, issue): it calls
 # issue(id, text) for every problem it finds and carries on, or stops with a
-# classed opal condition (helpers that stop at their first problem), which
+# classed opal condition, which
 # is recorded as one problem of the phase. Messages and warnings of class
 # opal_condition are recorded and passed on. At the end of a phase with
 # problems, setup stops with one opal_setup_errors condition.
@@ -335,7 +335,7 @@ print.opal_setup <- function(x, ...) {
       }
     }
   }
-  .opal_config_check(cfg)
+  .opal_config_check(cfg, issue)
 }
 
 # Whether a table is a data frame with these columns (checks of the format
@@ -347,10 +347,13 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_check_setting_targets <- function(cfg, issue) {
   s <- cfg$settings
   # A malformed table is the structure check's problem (C11).
-  if (!.opal_setup_table_ok(s, c("setting", "target"))) return(invisible(NULL))
+  if (!.opal_setup_table_ok(s, c("setting", "target")) || !is.character(s$setting) ||
+      !is.character(s$target)) return(invisible(NULL))
   for (i in which(!is.na(s$target))) {
+    # A global setting with a target, and a name that is no setting, are the
+    # settings check's to report.
     spec <- .opal_settings_spec[[s$setting[i]]]
-    if (isTRUE(spec$global) || is.null(spec$targets)) {
+    if (!is.null(spec) && !isTRUE(spec$global) && is.null(spec$targets)) {
       issue("setup_setting", sprintf(
         "Setting '%s' takes no target in this version, but a row gives target '%s'; use NA (one value for the whole model); see the settings table in dev/CONFIG-SPEC.md.",
         s$setting[i], s$target[i]))
@@ -372,7 +375,8 @@ print.opal_setup <- function(x, ...) {
                       prior = c("none", "normal", "lognormal", "logitnormal", "student",
                                 "beta")),
     spawning = list(output = .opal_structure_options$spawning_output),
-    recruitment = list(deviations = .opal_structure_options$recruitment_deviations))
+    recruitment = list(deviations = .opal_structure_options$recruitment_deviations),
+    timing = list(process = .opal_structure_options$process))
   for (table in names(columns)) {
     x <- cfg[[table]]
     if (!.opal_setup_table_ok(x, names(columns[[table]]))) next
@@ -380,6 +384,10 @@ print.opal_setup <- function(x, ...) {
       v <- x[[column]]
       if (!is.character(v)) next
       code <- !is.na(v) & grepl("^[0-9]+$", v)
+      # The forms of an unknown quantity are not known; it is reported itself.
+      if (column == "form" && is.null(columns[[table]]$form)) {
+        code <- code & x$quantity %in% .opal_form_quantities()
+      }
       if (!any(code)) next
       names <- columns[[table]][[column]]
       if (is.null(names)) {
@@ -398,7 +406,7 @@ print.opal_setup <- function(x, ...) {
 
 # Phase "structure" ------------------------------------------------------------------
 
-.opal_setup_check_structure <- function(cfg, issue) .opal_check_structure(cfg)
+.opal_setup_check_structure <- function(cfg, issue) .opal_check_structure(cfg, issue)
 
 # Phase "references and row counts" -------------------------------------------------
 
@@ -427,15 +435,16 @@ print.opal_setup <- function(x, ...) {
 
 # Each parameters row names a known parameter of its quantity, an existing
 # version of a versioned quantity, a target of the right kind and a known
-# partition group; the table's key is unique.
+# partition group; the table's key is unique. Returns whether each row is sound.
 .opal_setup_check_parameter_references <- function(cfg, issue) {
   pt <- cfg$parameters
   nm <- .opal_setup_names(cfg)
   key <- c("quantity", "parameter", "version", "target", "group", "index")
-  tryCatch(.opal_check_keys(pt, "parameters", key),
-           opal_setup_duplicate = function(e) issue("setup_duplicate", conditionMessage(e)))
+  duplicate <- .opal_check_keys(pt, "parameters", key, issue)
   seen <- character()
+  sound <- !duplicate & !is.na(pt$index)  # (NA: reported with the row counts)
   once <- function(id, text) {
+    sound[i] <<- FALSE
     if (!(text %in% seen)) {
       seen <<- c(seen, text)
       issue(id, text)
@@ -484,6 +493,7 @@ print.opal_setup <- function(x, ...) {
         .opal_row_key(pt, i), pt$group[i]))
     }
   }
+  invisible(sound)
 }
 
 # What a parameter row's `target` names (CONFIG-SPEC section 5.9 keying
@@ -505,8 +515,7 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_check_likelihood_references <- function(cfg, issue) {
   lik <- cfg$likelihood
   nm <- .opal_setup_names(cfg)
-  tryCatch(.opal_check_keys(lik, "likelihood", c("component", "target", "group")),
-           opal_setup_duplicate = function(e) issue("setup_duplicate", conditionMessage(e)))
+  .opal_check_keys(lik, "likelihood", c("component", "target", "group"), issue)
   known <- c(names(.opal_likelihood_components), names(.opal_reserved_components))
   for (i in seq_len(nrow(lik))) {
     comp <- lik$component[i]
@@ -563,17 +572,43 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# Each `phases` row names a parameters row.
+# Each `phases` row names a parameters row. One that does not is left out when
+# the mistake is in `parameters`: it names things that exist, and differs in
+# one column from a parameters row that is not sound.
 .opal_setup_check_phase_references <- function(cfg, issue) {
   ph <- cfg$phases
   if (!nrow(ph)) return(invisible(NULL))
   pt <- cfg$parameters
   key <- function(x) paste(x$quantity, x$parameter, x$version, x$target, x$group, x$index,
                            sep = "\r")
-  tryCatch(.opal_check_keys(ph, "phases", c("phase", "quantity", "parameter", "version",
-                                            "target", "group", "index")),
-           opal_setup_duplicate = function(e) issue("setup_duplicate", conditionMessage(e)))
+  .opal_check_keys(ph, "phases", c("phase", "quantity", "parameter", "version", "target",
+                                   "group", "index"), issue)
   bad <- which(!(key(ph) %in% key(pt)))
+  if (length(bad)) {
+    columns <- c("quantity", "parameter", "version", "target", "group", "index")
+    quiet <- function(id, text) NULL
+    # Without the versions not in use, whose rows are not counted.
+    used <- .opal_setup_in_use(cfg)
+    broken <- used$parameters[!.opal_setup_check_parameter_references(used, quiet), columns]
+    rows <- unique(ph[bad, columns])  # an element may be in several phases
+    named <- cfg
+    named$parameters <- rows
+    named <- .opal_setup_check_parameter_references(named, quiet)
+    blocks <- key(transform(pt, index = 0L))
+    explained <- vapply(seq_len(nrow(rows)), function(k) {
+      if (!named[k]) return(FALSE)
+      row <- rows[k, ]
+      same <- vapply(columns, function(x) broken[[x]] %in% row[[x]], logical(nrow(broken)))
+      same <- matrix(same, nrow(broken), length(columns), dimnames = list(NULL, columns))
+      near <- rowSums(same) == length(columns) - 1L
+      # An index that is none of 1 to the parameter's rows is a mistake of `phases`.
+      size <- sum(blocks == key(transform(row, index = 0L)))
+      if (!(row$index %in% seq_len(size))) near <- near & same[, "index"]
+      any(near)
+    }, logical(1))
+    explained <- key(ph[bad, ]) %in% key(rows[explained, ])
+    bad <- bad[!explained]
+  }
   for (i in utils::head(bad, 5L)) {
     issue("setup_phases", sprintf(
       "Phase %d: the row for '%s' (%s%selement %d) names no row of `parameters`.",
@@ -616,6 +651,9 @@ print.opal_setup <- function(x, ...) {
       pt$parameter[i], if (is.na(pt$version[i])) "" else sprintf(" (version '%s')", pt$version[i])))
   }
   check <- function(rows, expected, what, complete = TRUE, one = sub("s$", "", what)) {
+    # A row without an element number is reported above; which element is
+    # then missing is not said.
+    if (anyNA(pt$index[rows])) complete <- FALSE
     rows <- rows[!is.na(pt$index[rows])]
     if (!length(rows) || is.null(expected)) return(invisible(NULL))
     r <- pt[rows, , drop = FALSE]
@@ -796,14 +834,34 @@ print.opal_setup <- function(x, ...) {
         if (length(missing) == 1L) "has" else "have"))
     }
   }
-  # The index observation terms the engine takes for every index (found by
-  # the fuzz test: without them opal_obj() fails on a missing parameter).
-  if (nrow(cfg$data$indices)) {
-    for (p in c("index_extra_sd", "index_hyperstability")) {
-      if (!any(pt$parameter == p)) {
-        issue("setup_parameter_value", sprintf(
-          "Parameter '%s' has no rows; the model needs one per index (opal_config() writes them).", p))
-      }
+  .opal_setup_check_index_terms(cfg, issue)
+}
+
+# The index observation terms: the engine takes `index_extra_sd` and
+# `index_hyperstability` of every index of the data, and `index_creep` of
+# every index once one has a row (without any, there is no creep). A model
+# only the new engine runs needs none for an index whose likelihood is not used.
+.opal_setup_check_index_terms <- function(cfg, issue) {
+  indices <- unique(cfg$data$indices$index)
+  if (length(.opal_adapter_limits(cfg))) {
+    lik <- cfg$likelihood[cfg$likelihood$component %in% "index", , drop = FALSE]
+    indices <- setdiff(indices, setdiff(lik$target[lik$use %in% FALSE],
+                                        lik$target[!(lik$use %in% FALSE)]))
+  }
+  if (!length(indices)) return(invisible(NULL))
+  pt <- cfg$parameters
+  for (p in c("index_creep", "index_extra_sd", "index_hyperstability")) {
+    have <- pt$target[pt$parameter == p]
+    missing <- setdiff(indices, have)
+    if (!length(missing) || (p == "index_creep" && !length(have))) next
+    if (!length(have)) {
+      issue("setup_parameter_value", sprintf(
+        "Parameter '%s' has no rows; the model needs one per index (opal_config() writes them).", p))
+    } else {
+      issue("setup_parameter_value", sprintf(
+        "Parameter '%s' has no row for %s %s; the model needs one per index (opal_config() writes them).",
+        p, if (length(missing) == 1L) "index" else "indices",
+        .opal_enumerate(missing, quote = TRUE)))
     }
   }
 }
@@ -1617,8 +1675,17 @@ print.opal_setup <- function(x, ...) {
   for (comp in c("length_composition", "weight_composition")) {
     r <- lik[lik$component == comp & lik$use %in% TRUE, , drop = FALSE]
     if (nrow(r) < 2L) next
-    differ <- c("distribution", "n_cap", "add_to_comp", "tails")
-    what <- differ[vapply(differ, function(col) length(unique(r[[col]])) > 1L, logical(1))]
+    # Among the values that are accepted: a wrong one has its own problem.
+    accepted <- list(
+      distribution = r$distribution %in% c(.opal_likelihood_components[[comp]]$distributions,
+                                           names(.opal_reserved_distributions)),
+      n_cap = is.na(r$n_cap) | (is.finite(r$n_cap) & r$n_cap > 0),
+      add_to_comp = is.finite(r$add_to_comp) & r$add_to_comp >= 0,
+      tails = r$tails %in% .opal_likelihood_options$tails)
+    differ <- names(accepted)
+    what <- differ[vapply(differ, function(col) {
+      length(unique(r[[col]][accepted[[col]]])) > 1L
+    }, logical(1))]
     if (length(what)) {
       issue("setup_likelihood", sprintf(
         "Likelihood for %s of %s: %s take one value per composition component on this engine (they differ between fleets).",
@@ -1627,8 +1694,9 @@ print.opal_setup <- function(x, ...) {
   }
 }
 
-# The rows of `pt` (default `cfg$parameters`) that are estimated dispersion
-# parameters (length_comp_theta, weight_comp_theta) of a fleet and partition
+# The rows of `pt` (default `cfg$parameters`) that are estimated parameters of
+# a data component (the dispersions; `parameters` in
+# .opal_likelihood_components) of a fleet and partition
 # group whose likelihood rows for that component are all use = FALSE: the
 # data are left out, so the parameter has a zero likelihood gradient and only
 # its prior holds it (the prior's constant term stays in the objective, as for
@@ -1639,16 +1707,18 @@ print.opal_setup <- function(x, ...) {
   out <- rep(FALSE, nrow(pt))
   # Nothing to do without an estimated dispersion row (the legacy preset
   # fixes them), which keeps the common case cheap.
-  if (!any(pt$parameter %in% c("length_comp_theta", "weight_comp_theta") & pt$estimate %in% TRUE)) {
+  owned <- unlist(lapply(.opal_likelihood_components, `[[`, "parameters"))
+  if (!any(pt$parameter %in% owned & pt$estimate %in% TRUE)) {
     return(out)
   }
   lik <- cfg$likelihood
   key <- function(x) paste(x$target, x$group, sep = "\r")
-  for (type in c("length", "weight")) {
-    parameter <- paste0(type, "_comp_theta")
-    r <- lik[lik$component == paste0(type, "_composition"), , drop = FALSE]
+  for (component in names(.opal_likelihood_components)) {
+    parameters <- .opal_likelihood_components[[component]]$parameters
+    if (is.null(parameters)) next
+    r <- lik[lik$component == component, , drop = FALSE]
     off <- setdiff(key(r)[!r$use %in% TRUE], key(r)[r$use %in% TRUE])
-    out <- out | (pt$parameter == parameter & pt$estimate %in% TRUE & !is.na(pt$target) &
+    out <- out | (pt$parameter %in% parameters & pt$estimate %in% TRUE & !is.na(pt$target) &
                     key(pt) %in% off)
   }
   if (any(out)) {
@@ -1753,7 +1823,7 @@ print.opal_setup <- function(x, ...) {
     local$data$compositions <- comps[comps$type != "weight", , drop = FALSE]
   }
   if (!nrow(local$data$compositions)) return(invisible(NULL))
-  .opal_composition_mapping(local, length_weight = lw)
+  .opal_composition_mapping(local, length_weight = lw, problem = issue)
   invisible(NULL)
 }
 

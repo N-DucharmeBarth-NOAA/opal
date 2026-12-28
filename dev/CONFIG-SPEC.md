@@ -2039,13 +2039,13 @@ opal_catchability(x)
   row counts, values, likelihood and bins, phases, engine, inputs,
   diagnostics); every error of a phase is reported together, in one
   `setup_errors` condition that also has the class of each problem, and
-  later phases do not run. In stage 1a the format and structure phases
-  stop at their first problem (their checks, `.opal_config_check()` and
-  `.opal_check_structure()`, are shared with `opal_config()`'s round trip,
-  which stops); collecting there is left for stage 1b. Likewise
-  `setup_bins` reports the first composition sample whose bins fail (the
-  mapping of section 5.2 stops there) and `setup_duplicate` the first
-  duplicated key of each table. An ordinary R error in a check after
+  later phases do not run. Within a phase too, a check that needs what an
+  earlier one found broken is not made, so that one mistake is not reported
+  twice: nothing is called missing next to a name that does not exist,
+  shares are not summed over duplicated or misnamed rows, the calendar is
+  not compared on wrong settings, and versions are not looked up through
+  wrong rows (#316). `opal_config()`'s round trip makes the format checks
+  too and stops at the first problem. An ordinary R error in a check after
   problems were found in its phase is reported with them ("a later check of
   this phase could not run"), not instead of them. Messages and warnings are signalled and kept in
   the result's `messages` table (`phase`, `id`, `kind`, `text`; gap A13),
@@ -2529,10 +2529,7 @@ that raises them. Kinds: E error,
 W warning, M message. Text uses `{...}` for values; messages name tables,
 rows, fleets and indices, never array positions.
 
-`opal_setup()` collects the errors of each check phase (section 6.1; in
-stage 1a the format and structure phases stop at their first problem,
-`setup_bins` reports the first failing composition sample and
-`setup_duplicate` the first duplicated key of each table) into one
+`opal_setup()` collects the errors of each check phase (section 6.1) into one
 condition of class `opal_setup_errors` (id `setup_errors`), which also
 carries the class of each problem's id, so a test or caller can catch one
 problem by id as before. Its text is the problem's text when there is one,
@@ -2542,6 +2539,12 @@ in its phase becomes one more problem with id `setup_errors` ("A later
 check of this phase could not run ({error}); fix the problems above
 first."). The fuzz test (`tests/testthat/test-opal-setup-fuzz.R`) treats
 such a problem as a finding.
+
+A run does not list everything that is wrong. A check that needs what an
+earlier one found broken is not made (#316): versions are not looked up over
+tables that are not sound, so a target without a version may be seen only on
+the next run. Fractions, delays and shares report the first wrong row of each
+target or pool.
 
 ### Conditions of fitting, checking and plotting
 
@@ -2721,7 +2724,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_errors` * | E | the errors of one check phase, collected (section 9 intro) | "opal_setup() found {n} problems ({phase} checks):\n* {text}\n* ..." |
 | `setup_bias_adjustment_fixed` | M | recruitment or initial-age deviations fixed at 0 (`estimate` FALSE, `init` 0) with a bias adjustment other than 0 (an absent recruitment adjustment is 1, an absent initial one 0), from a direct edit, an import or an earlier version; said, not changed (#379); once per setup | "{n} {recruitment\|initial-age} deviation(s) [and ...] are fixed at 0 with a bias adjustment other than 0, which multiplies those numbers by exp(-b sigma_R^2 / 2)[, {up to }{n% or less than 1%} {lower\|higher} at sigma_R = {sigma_r}], although they have no variance to correct for. For none, run cfg <- parameter_values(cfg, \"{parameter}\", init = 0, index = {index})[; ...]." Without `recruitment_bias_adjustment` rows the call is parameter_values(cfg, \"recruitment_deviation\", estimate = FALSE, ...), which adds them; where only some rows are missing, they are named to be added |
 | `setup_config_format` * | E | `config_format` above the package's (reservation R1) | "This configuration's tables are in format {n}, written by a newer version of opal; this version reads format {m}. Update opal to use it." |
-| `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
+| `setup_option` | E | unknown string in an option column (direct edit); "" in `partitions` area, morph or natal origin, NA in `outputs` flags (#241); `timing$process` too, NA included (#316) | "`{table}`${column} is '{value}'; use {names}." ({names}: "a", "b" or "c") / "`partitions`${column} is \"\" for partition '{partition}'; use a name, or NA when the partition is not split by {column}." / "`outputs`${column} is NA for '{quantity}'; use TRUE or FALSE." |
 | `setup_setting` | E | unknown `settings.setting`, or a value of the wrong type or range; `growth_plus_group = "ss3_approximation"` with Richards or cessation growth (#298) | "Setting '{setting}' {problem}; see the settings table in dev/CONFIG-SPEC.md." / "Growth version '{version}' (form \"{form}\") cannot use growth_plus_group = \"ss3_approximation\": the approximation is defined for von Bertalanffy growth only. Set growth_plus_group to \"none\"." |
 | `setup_length_grid_missing` | E | something that the model uses is at length and there are no length bins (#298; section 5.2). Not given when `setup_selectivity_no_grid` is | "The model has no length bins, but {items} need(s) them. Give them with opal_config(length_bins = c(start = , width = , count = )), or give these inputs at age." ({items}: "the {length / weight} compositions of {fleets}", "weight from the length-weight relationship", "the selectivity at length of {fleets}", "the {quantity} vector at length") |
 | `setup_new_engine_only` | M | the 0.2.0 engine cannot run a configuration that the new engine will (#298). `opal_setup()` accepts it, with `inputs` NULL. Goes, with the line in `print()`, when `opal_obj()` uses the new engine (#301) | "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: {reasons}. It needs the new engine (model contract v7)." ({reasons}: "it has no length bins" / "biology vectors at length ({quantities}) on a length grid with as many bins as there are age classes ({n})" / "weight compositions without the settings weight_bin_start, weight_bin_width and weight_bin_count", default preset only) |
@@ -2747,10 +2750,10 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_share_conflict` | E | elements sharing a level differ in estimate, bounds, transform or phases; one label on estimated rows of different quantities the engine keeps in one parameter (age and length selectivity); selectivity rows sharing a label that are of different slot kinds (section 5.12a, "Sharing"); under the default preset, elements sharing a level with different priors (ENGINE-SPEC R57; `opal_setup()` raises it from #301 on, because the 0.2.0 engine counts each prior) | "Parameter '{parameter}' elements sharing '{share}' differ in {what}." / "The rows sharing '{share}' are one estimated parameter, but their priors differ: {row} has {prior}({par1}, {par2})[ with weight {lambda}][, ...]. Give them the same prior (prior, prior_par1, prior_par2 and prior_lambda)." / "Selectivity rows sharing '{share}' are of different slot kinds ({version:slot, ...}); their natural values map to different engine values, so the shared estimate would not be the value written in each. Share slots of the same kind only (for example two widths)." |
 | `setup_prior` | E | prior parameters invalid for the type, or a type the parameter's transform cannot convert | "Prior on '{parameter}' (slot '{slot}' of version '{version}' for selectivity) is {type} with {problem}." (a logitnormal prior needs prior_par1 in (0, 1)) |
 | `setup_likelihood` | E | an observed index or composition fleet without a likelihood row (`use = FALSE` leaves it out on purpose); composition options invalid (bins outside the grid, `min_size` or `max_size` negative or not finite, `var_adjust <= 0`, `var_adjust` or `add_to_comp` missing on any composition row), or unequal `distribution`, `n_cap`, `add_to_comp` or `tails` within a component on this engine | "Likelihood for {component} of '{target}': {problem}." |
-| `setup_bins` | E | length bin edges outside the model grid; edges off the grid with `composition_require_aligned = TRUE`; a weight sample with no overlap with the converted grid (#241) | "{type} bins of '{fleet}' in {time} do not align with the model grid ({detail})." ({detail}: "edges 2 and 210 lie outside the grid, 10-205 cm" / "edge 198 is not on the grid of width 5 cm from 10; composition_require_aligned is TRUE" / "no overlap with the grid converted to weight, {lo}-{hi} kg" / "the bin {a}-{b} is narrower than the edge tolerance, {tol} cm, and has no width once its edges are snapped to the grid") |
+| `setup_bins` | E | length bin edges outside the model grid; edges off the grid with `composition_require_aligned = TRUE`; a weight sample with no overlap with the converted grid (#241) | "{type} bins of '{fleet}' in {time} do not align with the model grid ({detail})." ({detail}: "edges 2 and 210 lie outside the grid, 10-205 cm" / "edge 198 is not on the grid of width 5 cm from 10; composition_require_aligned is TRUE" / "no overlap with the grid converted to weight, {lo}-{hi} kg" / "the bin {a}-{b} is narrower than the edge tolerance, {tol} cm, and has no width once its edges are snapped to the grid") One problem per fleet, type and kind of fault, for its first sample, followed where more samples have it by " {n} more {type} samples of '{fleet}' have the same kind of problem." (#316) |
 | `setup_bins_rebinned` | M | length samples with edges off the grid, rebinned (#241; bins decision 2) | "{n} length samples of {fleets} have bin edges off the model grid (width {width} {units} from {start}) and are rebinned by fractional overlap, uniform within a model bin (first: {type} bins of '{fleet}' in {time}); largest share of a model bin split off: {share}. {m} distinct bin mappings in all. Set composition_require_aligned = TRUE to make this an error." |
 | `setup_bins_grid_short` | M | the top of the length grid is below the largest fish (L-infinity + 2 SD of the oldest age; needs growth, #243/#246) | "The model length grid ends at {top} {units}, below {length} {units} (mean length + 2 SD of the oldest age); length-at-age is renormalised over the grid (no plus bin). Extend the grid with opal_config(length_bins = )." |
-| `setup_duplicate` | E | duplicated key in a structure table (#241) | "`{table}` has {n} rows with the same {key columns} (first: {row})." |
+| `setup_duplicate` | E | duplicated key in a structure table (#241) | "`{table}` has {n} rows with the same {key columns} (first: {row})." One problem for each row name of the duplicated keys, the first five, then "`{table}` has {n} more rows with the same {key columns}." (#316) |
 | `setup_version_overlap` | E | two partition groups give one partition different versions at a step (#241) | "{quantity} of '{target}' has two versions in {year} for partition '{partition}' (groups overlap); give one version per partition and step." |
 | `setup_catch_interval` | E | a catch row of `timing` that does not fit `catch_method`, or something inside the interval of a catch (#298; section 5.4, `dev/ENGINE-SPEC.md` R12). The first is a check of the row counts; the others come from the engine's tables and are not reached by `opal_setup()` while `"continuous"` is a stage message | "`timing`: catch of '{fleet}' has fraction_end = {x}, but catch_method \"{method}\" takes the catch at one instant. Remove fraction_end." / "`timing`: catch of '{fleet}' has no fraction_end, but catch_method \"continuous\" takes the catch over an interval. Give fraction_end." / "`timing`: {process} of '{target}' at fraction {f} of step {s} lies inside the interval {a} to {b} of the catch of '{fleet}'. Move it to {a} or {b}." / "`timing`: the catch of {fleets} at fraction {f} of step {s} has different fraction_end ({values}). Give them the same." |
 | `setup_composition_snapshot` | M | composition rows with `form = "catch_weighted"` and samples in steps where the fleet has no catch, default preset (#298; `dev/ENGINE-SPEC.md` R18); one per fleet and type. Until #301 only for a model with `setup_new_engine_only`: the 0.2.0 engine compares these samples with a flat composition (`composition_no_catch`) | "{n} {type} composition samples of '{fleet}' ask for form \"catch_weighted\" in steps where the fleet has no catch (first: step {s}); they are compared with the numbers at age times the fleet's selectivity." ("1 {type} composition sample of ... asks for ...; it is compared ...") |
@@ -2760,7 +2763,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_dirichlet_zero` | E | bins of Dirichlet samples with a weight other than 0 are empty after `min_size`, `max_size` and `tails`, and `add_to_comp` is 0 (#300). Until #301 not for a model that the 0.2.0 engine runs if its own data have no empty bin | "Dirichlet compositions have empty bins and add_to_comp is 0: {n} in the {type} samples of '{fleet}'[, ...]. The likelihood of a proportion of 0 is not finite. Set add_to_comp above 0, or pool the bins with min_size and max_size (tails = \"accumulate\") or wider bins." |
 | `setup_spawning_youngest` | M | the youngest age class has more than 0.1% of the unfished spawning output at the starting values, default preset (#299; `dev/ENGINE-SPEC.md` R23). `opal_setup()` gives it once its models run on the new engine (#301) | "Fish do not spawn in the step in which they recruit: the youngest age class, {x}% of the unfished spawning output at the starting values, is left out of B0 and of spawning output. Shorter time steps (`dt`) leave out less." |
 | `setup_spawning_youngest_only` | E | no other age class has spawning output, default preset (#299; as the row above) | "No age class but the youngest has spawning output, and fish do not spawn in the step in which they recruit, so the stock cannot replace itself. Check maturity and fecundity at age, or use shorter time steps (`dt`)." |
-| `setup_partition_group` | E | group empty or partition unknown | "Partition group '{group}' {problem}." |
+| `setup_partition_group` | E | group empty or partition unknown; a partition or group name that is not valid text in the session's encoding (#316; valid text without an encoding mark, as `read.csv()` gives it, is marked as UTF-8) | "Partition group '{group}' {problem}." / "`{table}`${column} '{name}' is not valid text in this session's encoding; use another name." |
 | `setup_pool_share` | E | L or W shares do not sum to 1, or one is negative or missing (#241; W shares are per group) | "Shares of pool '{pool}' in `{table}` sum to {sum}, not 1." / "Shares of {pool, group} '{name}' in `{table}` include a negative share ({x}); shares are numbers >= 0 that sum to 1." |
 | `setup_phases` | E | `phases` rows name unknown elements, skip a phase, leave a phase with no free element, or leave an estimated element free in no phase | "Phase {phase}: {problem}." |
 | `setup_biology_interpolated` | M | switch of section 4.5 (from stage 5) | "{n} event times need biology; computing biology on the {grid} grid and interpolating (biology_timing = \"exact\" to keep exact versions)." |
@@ -2799,6 +2802,12 @@ no `free` flag, and estimated elements held in the last phase (the last
 phase frees every estimated element). Recruitment deviations are counted
 per step under the `"per_step"` map and per model year under
 `"per_year"`.
+
+The index observation terms are per index (#316): every index of the data
+has its `index_extra_sd` and `index_hyperstability` rows, and, once one
+index has an `index_creep` row, its `index_creep` row (without any, there is
+no creep). A model that only the new engine runs needs none of these rows for
+an index whose likelihood is not used.
 
 ### 9.5 `opal_setup()`: not available on this engine
 

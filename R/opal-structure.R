@@ -27,6 +27,7 @@
   effect = c("fixed", "random"),
   recruitment_deviations = c("per_step", "per_year", "per_event"),
   spawning_output = c("spawning_potential", "mature_biomass"),
+  process = c("catch", "index", "composition", "spawning", "movement"),
   origin = c("data", "default", "preset", "user"),
   outputs = c("spawning_biomass", "dynamic_unfished_spawning_biomass", "static_depletion",
               "dynamic_depletion", "recruitment", "numbers"))
@@ -308,7 +309,11 @@
 # units, `model_bin_first`, `model_bin_last`, `split`), `samples` one row per
 # sample (fleet, type, year, month, season, sex, mapping), `matrices` the
 # observed-by-model-bin matrices, one per mapping.
-.opal_composition_mapping <- function(cfg, length_weight = NULL) {
+#
+# A sample whose bins fail has no mapping. All samples are looked at, then
+# `problem(id, text)` is called once for each fleet, type and kind of fault
+# (by default it stops at the first), and the value is NULL.
+.opal_composition_mapping <- function(cfg, length_weight = NULL, problem = .opal_abort) {
   comps <- .opal_comps_in_calendar(cfg$data$compositions, cfg$data$seasons,
                                    .opal_setting(cfg, "first_year"), nrow(cfg$calendar),
                                    .opal_setting(cfg, "dt"),
@@ -344,6 +349,15 @@
   bins <- list()
   mapping <- integer(length(first))
   rebinned <- list()
+  faults <- list()
+  fault <- function(kind, i, text) {
+    key <- paste(comps$fleet[i], comps$type[i], kind, sep = "\r")
+    if (is.null(faults[[key]])) {
+      faults[[key]] <<- list(text = text, fleet = comps$fleet[i], type = comps$type[i], n = 1L)
+    } else {
+      faults[[key]]$n <<- faults[[key]]$n + 1L
+    }
+  }
   for (k in seq_along(first)) {
     i <- which(sample == sample[first[k]])
     i <- i[order(comps$bin_lower[i])]
@@ -358,12 +372,13 @@
     if (type == "length") {
       outside <- obs < edges[1] - tol | obs > edges[n_model + 1L] + tol
       if (any(outside)) {
-        .opal_abort("setup_bins", sprintf(
+        fault("outside", r, sprintf(
           "%s do not align with the model grid (%s %s %s outside the grid, %s-%s %s).",
           what, if (sum(outside) == 1L) "edge" else "edges",
           .opal_enumerate(vapply(obs[outside], format, character(1))), if (sum(outside) == 1L) "lies" else "lie",
           format(edges[1]),
           format(edges[n_model + 1L]), length_units))
+        next
       }
       j <- round((obs - edges[1]) / width)
       on <- abs(obs - edges[1 + j]) <= tol
@@ -371,17 +386,19 @@
       obs[on] <- edges[1 + j[on]]
       flat <- diff(obs) <= 0
       if (any(flat)) {
-        .opal_abort("setup_bins", sprintf(
+        fault("flat", r, sprintf(
           "%s do not align with the model grid (the bin %s-%s is narrower than the edge tolerance, %s %s, and has no width once its edges are snapped to the grid).",
           what, format(raw[which(flat)[1]], digits = 15), format(raw[which(flat)[1] + 1L], digits = 15), format(tol),
           length_units))
+        next
       }
       if (any(!on)) {
         if (aligned) {
-          .opal_abort("setup_bins", sprintf(
+          fault("aligned", r, sprintf(
             "%s do not align with the model grid (%s %s %s not on the grid of width %s %s from %s; composition_require_aligned is TRUE).",
             what, if (sum(!on) == 1L) "edge" else "edges", .opal_enumerate(vapply(obs[!on], format, character(1))),
             if (sum(!on) == 1L) "is" else "are", format(width), length_units, format(edges[1])))
+          next
         }
         p <- ((obs[!on] - edges[1]) %% width) / width
         rebinned[[length(rebinned) + 1L]] <- list(what = what, fleet = comps$fleet[r],
@@ -391,10 +408,11 @@
     } else {
       model <- weight_edges
       if (obs[length(obs)] <= model[1] || obs[1] >= model[n_model + 1L]) {
-        .opal_abort("setup_bins", sprintf(
+        fault("overlap", r, sprintf(
           "%s do not align with the model grid (no overlap with the grid converted to weight, %s-%s %s).",
           what, format(signif(model[1], 6)), format(signif(model[n_model + 1L], 6)),
           mass_units))
+        next
       }
     }
     key <- paste(type, paste(format(obs, digits = 15), collapse = " "))
@@ -413,6 +431,15 @@
         split = apply(w > 0 & w < 1 - 1e-12, 1, any)), nrow(w))
     }
     mapping[k] <- m
+  }
+  if (length(faults)) {
+    for (f in faults) {
+      more <- if (f$n == 1L) "" else sprintf(
+        " %d more %s %s of '%s' %s the same kind of problem.", f$n - 1L, f$type,
+        if (f$n == 2L) "sample" else "samples", f$fleet, if (f$n == 2L) "has" else "have")
+      problem("setup_bins", paste0(f$text, more))
+    }
+    return(invisible(NULL))
   }
   if (length(rebinned)) {
     fleets <- vapply(rebinned, `[[`, character(1), "fleet")
@@ -441,150 +468,195 @@
 # Checks references, options, fractions and shares of the structure tables
 # (CONFIG-SPEC sections 5.3-5.8, 5.11; messages of section 9.4). Rows the
 # 0.2.0 engine cannot run are valid content here; rejecting them with the
-# stage that adds them (section 9.5) is opal_setup()'s.
-.opal_check_structure <- function(cfg) {
+# stage that adds them (section 9.5) is opal_setup()'s. `problem(id, text)`
+# is called for each problem (by default it stops at the first). A check that
+# needs what an earlier one found broken is not made, so that one mistake is
+# not reported twice: nothing is called missing next to a name that does not
+# exist, shares are not summed over duplicated or misnamed rows, and versions
+# are resolved only where the rows they are resolved from are sound.
+.opal_check_structure <- function(cfg, problem = .opal_abort) {
   fleets <- cfg$data$fleets$fleet
   indices <- unique(cfg$data$indices$index)
   n_step <- nrow(cfg$calendar)
-  .opal_check_partitions(cfg$partitions, cfg$partition_groups)
+  unnamed <- function(x) is.na(x) | !nzchar(x)
+  partitions_ok <- .opal_check_partitions(cfg$partitions, cfg$partition_groups, problem)
   groups <- unique(c(.opal_default_group, cfg$partition_groups$group))
-  pools <- unique(c(cfg$spawning$pool, cfg$recruitment$pool))
+  groups_named <- !any(unnamed(cfg$partition_groups$group))
+  groups_known <- TRUE
   reference <- function(table, key, kind, name) {
-    .opal_abort("setup_reference", sprintf(
+    problem("setup_reference", sprintf(
       "`%s` row %s refers to %s '%s', which does not exist.", table, key, kind, name))
   }
   option <- function(table, column, value, names) {
-    .opal_abort("setup_option", sprintf("`%s`$%s is '%s'; use %s.", table, column, value,
-                                        .opal_enumerate(dQuote(names, FALSE), max = 20L,
-                                                        conjunction = "or")))
+    problem("setup_option", sprintf("`%s`$%s is '%s'; use %s.", table, column, value,
+                                    .opal_enumerate(dQuote(names, FALSE), max = 20L,
+                                                    conjunction = "or")))
   }
   check_options <- function(table, column, values, names, na_ok = FALSE) {
     bad <- if (na_ok) !is.na(values) & !(values %in% names) else !(values %in% names)
-    if (any(bad)) option(table, column, values[bad][1], names)
+    for (value in unique(values[bad])) option(table, column, value, names)
   }
+  # The rows of `x` whose partition group does not exist.
   check_group <- function(table, x) {
+    if (!groups_named) return(logical(nrow(x)))
     bad <- !(x$group %in% groups)
-    if (any(bad)) reference(table, .opal_row_key(x, which(bad)[1]), "partition group",
-                            x$group[bad][1])
+    for (i in which(bad)) reference(table, .opal_row_key(x, i), "partition group", x$group[i])
+    if (any(bad)) groups_known <<- FALSE
+    bad
   }
-  .opal_check_keys(cfg$partitions, "partitions", "partition")
+  if (any(.opal_check_keys(cfg$partitions, "partitions", "partition", problem))) {
+    partitions_ok <- FALSE
+  }
   # Names that tables refer to are given (not NA or "").
   for (column in list(c("partition_groups", "group"), c("spawning", "pool"),
                       c("recruitment", "pool"), c("versions", "version"))) {
     x <- cfg[[column[1]]]
-    bad <- is.na(x[[column[2]]]) | !nzchar(x[[column[2]]])
-    if (any(bad)) {
-      .opal_abort("setup_reference", sprintf("`%s` row %s has no %s (NA or \"\").", column[1],
-                                             .opal_row_key(x, which(bad)[1]), column[2]))
+    for (i in which(unnamed(x[[column[2]]]))) {
+      problem("setup_reference", sprintf("`%s` row %s has no %s (NA or \"\").", column[1],
+                                         .opal_row_key(x, i), column[2]))
     }
   }
   if (!nrow(cfg$spawning)) {
-    .opal_abort("setup_reference",
-                "`spawning` has no rows; the model needs at least one spawning pool.")
+    problem("setup_reference",
+            "`spawning` has no rows; the model needs at least one spawning pool.")
   }
 
   # Spawning.
   sp <- cfg$spawning
-  .opal_check_keys(sp, "spawning", c("group", "pool"))
-  check_group("spawning", sp)
+  pools_named <- nrow(sp) > 0L && !any(unnamed(sp$pool))
+  duplicate <- .opal_check_keys(sp, "spawning", c("group", "pool"), problem)
+  unknown <- check_group("spawning", sp)
   check_options("spawning", "output", sp$output, .opal_structure_options$spawning_output)
-  .opal_check_shares(sp$share, sp$group, "spawning", "group")
+  if (!any(unknown)) {
+    .opal_check_shares(sp$share, sp$group, "spawning", "group", problem,
+                       skip = c(sp$group[duplicate], sp$group[unnamed(sp$group)]))
+  }
 
   # Recruitment (L).
   rec <- cfg$recruitment
-  .opal_check_keys(rec, "recruitment", c("pool", "delay", "fraction", "group"))
-  check_group("recruitment", rec)
-  bad <- !(rec$pool %in% sp$pool)
-  if (any(bad)) reference("recruitment", .opal_row_key(rec, which(bad)[1]), "pool",
-                          rec$pool[bad][1])
+  duplicate <- .opal_check_keys(rec, "recruitment", c("pool", "delay", "fraction", "group"),
+                                problem)
+  unknown <- check_group("recruitment", rec)
+  no_pool <- unnamed(rec$pool)
+  bad <- if (pools_named) !no_pool & !(rec$pool %in% sp$pool) else logical(nrow(rec))
+  for (i in which(bad)) reference("recruitment", .opal_row_key(rec, i), "pool", rec$pool[i])
+  pools_sound <- !any(bad) && !any(no_pool)
   # Every pool's output settles somewhere (stage 1a; a pool that only
   # reports spawning output may be allowed later).
-  for (p in setdiff(sp$pool, rec$pool)) {
-    .opal_abort("setup_reference", sprintf(
-      "`spawning` pool '%s' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it.",
-      p))
+  if (pools_named && pools_sound) {
+    for (p in setdiff(sp$pool, rec$pool)) {
+      problem("setup_reference", sprintf(
+        "`spawning` pool '%s' has no `recruitment` row; its recruits would not settle. Add a recruitment row for it.",
+        p))
+    }
   }
   check_options("recruitment", "deviations", rec$deviations,
                 .opal_structure_options$recruitment_deviations)
-  bad <- is.na(rec$delay) | rec$delay < 0L
-  if (any(bad)) {
-    .opal_abort("setup_fraction", sprintf(
+  bad <- which(is.na(rec$delay) | rec$delay < 0L)
+  for (i in bad[!duplicated(rec$pool[bad])]) {
+    problem("setup_fraction", sprintf(
       "Settlement of '%s' has delay %s; use a whole number of steps >= 0.",
-      rec$pool[bad][1], format(rec$delay[bad][1])))
+      rec$pool[i], format(rec$delay[i])))
   }
-  .opal_check_fraction(rec$fraction, "settlement", rec$pool, one = TRUE)
+  .opal_check_fraction(rec$fraction, "settlement", rec$pool, one = TRUE, problem = problem)
   # A pool whose split is a recruitment_distribution version (R5, stage 11b)
   # has its shares in that version's rows, and NA here.
   by_version <- unique(cfg$version_map$target[cfg$version_map$quantity ==
                                                  "recruitment_distribution"])
   fixed <- !(rec$pool %in% by_version)
-  .opal_check_shares(rec$share[fixed], rec$pool[fixed], "recruitment", "pool")
+  if (pools_sound) {
+    .opal_check_shares(rec$share[fixed], rec$pool[fixed], "recruitment", "pool", problem,
+                       skip = rec$pool[duplicate])
+  }
 
-  # Spawning timing: one fraction per pool (and step), f = 1 allowed.
-  tm <- cfg$timing[cfg$timing$process == "spawning", , drop = FALSE]
-  .opal_check_keys(tm, "timing", c("process", "target", "step"))
-  bad <- !(tm$target %in% sp$pool)
-  if (any(bad)) reference("timing", .opal_row_key(tm, which(bad)[1]), "pool", tm$target[bad][1])
-  .opal_check_fraction(tm$fraction, "spawning", tm$target, one = TRUE)
+  # Spawning timing: one fraction per pool (and step), f = 1 allowed. (Rows
+  # are picked by %in%, here and in .opal_check_event_times(): `==` makes a row
+  # of NA from a row without a process.)
+  check_options("timing", "process", cfg$timing$process, .opal_structure_options$process)
+  no_process <- !all(cfg$timing$process %in% .opal_structure_options$process)
+  tm <- cfg$timing[cfg$timing$process %in% "spawning", , drop = FALSE]
+  .opal_check_keys(tm, "timing", c("process", "target", "step"), problem)
+  bad <- if (pools_named) !(tm$target %in% sp$pool) else logical(nrow(tm))
+  for (i in which(bad)) reference("timing", .opal_row_key(tm, i), "pool", tm$target[i])
+  # A row whose process is no name may be the one a pool lacks.
+  timing_sound <- !any(bad) && !no_process
+  .opal_check_fraction(tm$fraction, "spawning", tm$target, one = TRUE, problem = problem)
   bad <- !is.na(tm$step) & (tm$step < 1L | tm$step > n_step)
-  if (any(bad)) reference("timing", .opal_row_key(tm, which(bad)[1]), "step", tm$step[bad][1])
-  .opal_check_event_times(cfg$timing)
+  for (i in which(bad)) reference("timing", .opal_row_key(tm, i), "step", tm$step[i])
+  timing_sound <- timing_sound && !any(bad)
+  .opal_check_event_times(cfg$timing, problem)
   # Each pool needs a row with step NA (every step not listed) or rows for
   # every step.
-  for (p in sp$pool) {
-    steps <- tm$step[tm$target == p]
-    if (anyNA(steps)) next
-    missing <- setdiff(seq_len(n_step), steps)
-    if (length(missing)) {
-      .opal_abort("setup_timing_missing", sprintf(
-        "No timing for spawning of '%s' in %s.", p,
-        .opal_enumerate(unique(cfg$calendar$year[missing]))))
+  if (pools_named && timing_sound) {
+    for (p in unique(sp$pool)) {
+      steps <- tm$step[tm$target == p]
+      if (anyNA(steps)) next
+      missing <- setdiff(seq_len(n_step), steps)
+      if (length(missing)) {
+        problem("setup_timing_missing", sprintf(
+          "No timing for spawning of '%s' in %s.", p,
+          .opal_enumerate(unique(cfg$calendar$year[missing]))))
+      }
     }
   }
 
   # Versions and the version map.
   v <- cfg$versions
-  .opal_check_keys(v, "versions", c("quantity", "version"))
+  .opal_check_keys(v, "versions", c("quantity", "version"), problem)
   # Quantities and forms from the form registry (R/opal-forms.R): forms a
   # later stage adds are valid content; opal_setup() reports their stage.
   quantities <- .opal_form_quantities()
   check_options("versions", "quantity", v$quantity, quantities)
-  for (q in unique(v$quantity)) {
-    i <- v$quantity == q
+  for (q in intersect(unique(v$quantity), quantities)) {
+    i <- v$quantity %in% q
     check_options("versions", "form", v$form[i], .opal_form_names(q))
   }
   check_options("versions", "basis", v$basis, .opal_structure_options$basis, na_ok = TRUE)
   check_options("versions", "deviation", v$deviation, .opal_structure_options$deviation)
   check_options("versions", "effect", v$effect, .opal_structure_options$effect)
   vm <- cfg$version_map
-  .opal_check_keys(vm, "version_map", c("quantity", "target", "step", "month", "group"))
+  # Quantities whose version map rows are not sound.
+  broken <- vm$quantity[.opal_check_keys(vm, "version_map",
+                                         c("quantity", "target", "step", "month", "group"),
+                                         problem)]
   check_options("version_map", "quantity", vm$quantity, quantities)
-  check_group("version_map", vm)
+  broken <- c(broken, vm$quantity[check_group("version_map", vm)],
+              v$quantity[unnamed(v$version)])
+  unsure <- v$version[!(v$quantity %in% quantities)]
   known <- paste(v$quantity, v$version, sep = "\r")
-  bad <- !(paste(vm$quantity, vm$version, sep = "\r") %in% known)
-  if (any(bad)) reference("version_map", .opal_row_key(vm, which(bad)[1]),
-                          paste(vm$quantity[bad][1], "version"), vm$version[bad][1])
+  bad <- vm$quantity %in% quantities & !(paste(vm$quantity, vm$version, sep = "\r") %in% known) &
+    !(vm$quantity %in% v$quantity[unnamed(v$version)]) & !(vm$version %in% unsure)
+  for (i in which(bad)) {
+    reference("version_map", .opal_row_key(vm, i), paste(vm$quantity[i], "version"),
+              vm$version[i])
+  }
+  broken <- c(broken, vm$quantity[bad])
   # Step 0 is the initial equilibrium cycle (reservation R12, stage 9).
   bad <- !is.na(vm$step) & (vm$step < 0L | vm$step > n_step)
-  if (any(bad)) reference("version_map", .opal_row_key(vm, which(bad)[1]), "step",
-                          vm$step[bad][1])
+  for (i in which(bad)) reference("version_map", .opal_row_key(vm, i), "step", vm$step[i])
+  broken <- c(broken, vm$quantity[bad])
   # A month (reservation R4: versions within a step, stage 5) is a calendar
   # month; opal_setup() (#243) rejects non-NA months on this engine.
   bad <- !is.na(vm$month) & (vm$month < 1L | vm$month > 12L)
-  if (any(bad)) reference("version_map", .opal_row_key(vm, which(bad)[1]), "month",
-                          vm$month[bad][1])
+  for (i in which(bad)) reference("version_map", .opal_row_key(vm, i), "month", vm$month[i])
+  broken <- c(broken, vm$quantity[bad])
   targets <- list(fleet = fleets, index = indices, pool = sp$pool)
-  for (q in unique(vm$quantity)) {
+  for (q in intersect(unique(vm$quantity), quantities)) {
     i <- which(vm$quantity == q)
     kind <- .opal_form_target(q)
+    if (identical(kind, "pool") && !pools_named) next
     allowed <- if (is.na(kind)) NA_character_ else targets[[kind]]
     bad <- i[!(vm$target[i] %in% allowed)]
-    if (length(bad) && is.na(kind)) {
-      .opal_abort("setup_reference", sprintf(
-        "`version_map` row %s gives target '%s' for %s, a population quantity; its target must be NA.",
-        .opal_row_key(vm, bad[1]), vm$target[bad[1]], q))
+    for (j in bad) {
+      if (is.na(kind)) {
+        problem("setup_reference", sprintf(
+          "`version_map` row %s gives target '%s' for %s, a population quantity; its target must be NA.",
+          .opal_row_key(vm, j), vm$target[j], q))
+      } else {
+        reference("version_map", .opal_row_key(vm, j), kind, vm$target[j])
+      }
     }
-    if (length(bad)) reference("version_map", .opal_row_key(vm, bad[1]), kind, vm$target[bad[1]])
+    if (length(bad)) broken <- c(broken, q)
   }
   # Every target of a versioned quantity has a version at every step, for
   # every partition: always for the structure quantities (selectivity per
@@ -593,10 +665,17 @@
   required <- c("selectivity_length", "selectivity_age", "catchability", "stock_recruit")
   # Quantities reserved for later stages (per-fleet retention, ageing error
   # of some fleets) need not cover every target; setup reports their stage.
-  for (q in union(required, intersect(v$quantity, .opal_form_quantities(reserved = FALSE)))) {
-    kind <- .opal_form_target(q)
-    for (target in if (is.na(kind)) NA_character_ else targets[[kind]]) {
-      .opal_version_lookup(cfg, q, target)
+  # A row whose quantity is unknown may be the one a target lacks.
+  resolvable <- partitions_ok && groups_named && groups_known &&
+    all(c(v$quantity, vm$quantity) %in% quantities)
+  if (resolvable) {
+    for (q in union(required, intersect(v$quantity, .opal_form_quantities(reserved = FALSE)))) {
+      kind <- .opal_form_target(q)
+      if (q %in% broken || (identical(kind, "pool") && !pools_named)) next
+      for (target in if (is.na(kind)) NA_character_ else unique(targets[[kind]])) {
+        tryCatch(.opal_version_lookup(cfg, q, target),
+                 opal_condition = function(e) problem(e$id, conditionMessage(e)))
+      }
     }
   }
 
@@ -608,66 +687,105 @@
 
   # Outputs.
   out <- cfg$outputs
-  .opal_check_keys(out, "outputs", c("quantity", "target", "age_lower", "age_upper"))
+  .opal_check_keys(out, "outputs", c("quantity", "target", "age_lower", "age_upper"), problem)
   check_options("outputs", "quantity", out$quantity,
                 c(.opal_structure_options$outputs, .opal_reserved_outputs))
   # target: NA (the population) or a fleet or index (R8); an age range in
   # years, NA = all ages. opal_setup() (#243) says which run on this engine.
   bad <- !is.na(out$target) & !(out$target %in% c(fleets, indices))
-  if (any(bad)) reference("outputs", .opal_row_key(out, which(bad)[1]), "fleet or index",
-                          out$target[bad][1])
+  for (i in which(bad)) {
+    reference("outputs", .opal_row_key(out, i), "fleet or index", out$target[i])
+  }
   bad <- (!is.na(out$age_lower) & (!is.finite(out$age_lower) | out$age_lower < 0)) |
     (!is.na(out$age_upper) & (!is.finite(out$age_upper) | out$age_upper < 0)) |
     (!is.na(out$age_lower) & !is.na(out$age_upper) & out$age_lower > out$age_upper)
-  if (any(bad)) {
-    .opal_abort("setup_option", sprintf(
+  for (i in which(bad)) {
+    problem("setup_option", sprintf(
       "`outputs` row %s has ages %s to %s; use finite ages in years >= 0 with age_lower <= age_upper (NA: no limit).",
-      .opal_row_key(out, which(bad)[1]), format(out$age_lower[bad][1]),
-      format(out$age_upper[bad][1])))
+      .opal_row_key(out, i), format(out$age_lower[i]), format(out$age_upper[i])))
   }
   for (column in c("adreport", "by_partition")) {
-    bad <- is.na(out[[column]])
-    if (any(bad)) {
-      .opal_abort("setup_option", sprintf("`outputs`$%s is NA for '%s'; use TRUE or FALSE.",
-                                          column, out$quantity[bad][1]))
+    for (quantity in unique(out$quantity[is.na(out[[column]])])) {
+      problem("setup_option", sprintf("`outputs`$%s is NA for '%s'; use TRUE or FALSE.",
+                                      column, quantity))
     }
   }
   invisible(TRUE)
 }
 
-.opal_check_partitions <- function(partitions, groups) {
-  bad <- is.na(partitions$partition) | !nzchar(partitions$partition)
-  if (any(bad) || !nrow(partitions)) {
-    .opal_abort("setup_partition_group", sprintf(
+# Whether the names and groups in `partitions` and `partition_groups` are sound: what the
+# lookup of versions reads (not sex, area and the like).
+.opal_check_partitions <- function(partitions, groups, problem = .opal_abort) {
+  sound <- TRUE
+  report <- function(id, text) {
+    sound <<- FALSE
+    problem(id, text)
+  }
+  unnamed <- is.na(partitions$partition) | !nzchar(partitions$partition)
+  if (any(unnamed) || !nrow(partitions)) {
+    report("setup_partition_group", sprintf(
       "Partition group '%s' is empty; `partitions` needs named rows.", .opal_default_group))
   }
+  named <- sound
   bad <- !is.na(partitions$sex) & !(partitions$sex %in% .opal_structure_options$sex)
-  if (any(bad)) {
-    .opal_abort("setup_option", sprintf("`partitions`$sex is '%s'; use \"female\" or \"male\".",
-                                        partitions$sex[bad][1]))
+  for (sex in unique(partitions$sex[bad])) {
+    problem("setup_option", sprintf("`partitions`$sex is '%s'; use \"female\" or \"male\".", sex))
   }
   for (column in c("area", "morph", "natal_origin")) {
     bad <- !is.na(partitions[[column]]) & !nzchar(partitions[[column]])
-    if (any(bad)) {
-      .opal_abort("setup_option", sprintf(
+    for (partition in unique(partitions$partition[bad])) {
+      problem("setup_option", sprintf(
         "`partitions`$%s is \"\" for partition '%s'; use a name, or NA when the partition is not split by %s.",
-        column, partitions$partition[bad][1], sub("_", " ", column)))
+        column, partition, sub("_", " ", column)))
     }
   }
-  .opal_check_keys(groups, "partition_groups", c("group", "partition"))
-  bad <- !(groups$partition %in% partitions$partition)
-  if (any(bad)) {
-    .opal_abort("setup_partition_group", sprintf(
+  .opal_check_keys(groups, "partition_groups", c("group", "partition"), report)
+  # Next to unnamed partitions, a group does not name one by their fault.
+  if (!named) return(sound)
+  bad <- which(!(groups$partition %in% partitions$partition))
+  for (i in bad) {
+    report("setup_partition_group", sprintf(
       "Partition group '%s' names partition '%s', which is not in `partitions`.",
-      groups$group[bad][1], groups$partition[bad][1]))
+      groups$group[i], groups$partition[i]))
   }
   all <- groups$partition[groups$group %in% .opal_default_group]
-  if (length(all) && !setequal(all, partitions$partition)) {
-    .opal_abort("setup_partition_group", sprintf(
+  if (!length(bad) && length(all) && !setequal(all, partitions$partition)) {
+    report("setup_partition_group", sprintf(
       "Partition group '%s' holds every partition and cannot be redefined.",
       .opal_default_group))
   }
-  invisible(TRUE)
+  # The engine sorts these names by method "radix", which takes only text that
+  # is valid in the session's encoding.
+  for (column in list(list(partitions$partition, "partitions", "partition"),
+                      list(groups$group, "partition_groups", "group"),
+                      list(groups$partition, "partition_groups", "partition"))) {
+    x <- column[[1]]
+    bad <- !is.na(x) & Encoding(x) == "unknown" & is.na(iconv(x, "", "UTF-8"))
+    for (value in unique(x[bad])) {
+      report("setup_partition_group", sprintf(
+        "`%s`$%s '%s' is not valid text in this session's encoding; use another name.",
+        column[[2]], column[[3]], iconv(value, "", "UTF-8", sub = "byte")))
+    }
+  }
+  sound
+}
+
+# The names and other text of a configuration, marked as UTF-8 where they hold
+# letters beyond ASCII. read.csv() leaves such text unmarked, and the engine's
+# sorts (method "radix") refuse it. Text that cannot be read stays as it is, for
+# the check of the names.
+.opal_mark_utf8 <- function(x) {
+  if (is.character(x)) {
+    marked <- enc2utf8(x)
+    change <- which(Encoding(marked) != Encoding(x))
+    change <- change[validUTF8(marked[change])]
+    if (length(change)) x[change] <- marked[change]
+  } else if (is.list(x)) {
+    kept <- attributes(x)
+    x <- lapply(unclass(x), .opal_mark_utf8)
+    attributes(x) <- kept
+  }
+  x
 }
 
 # The members of each partition group; "all" holds every partition.
@@ -678,29 +796,47 @@
   members
 }
 
-.opal_check_keys <- function(x, table, key) {
+# Rows with the same key, one problem for each way they are named (a row's
+# name shows its first columns only), the first five of them. Returns which
+# rows have a duplicated key.
+.opal_check_keys <- function(x, table, key, problem = .opal_abort) {
   id <- do.call(paste, c(unname(as.list(x[key])), sep = "\r"))
-  if (anyDuplicated(id)) {
-    i <- which(duplicated(id))[1]
-    .opal_abort("setup_duplicate", sprintf(
-      "`%s` has %d rows with the same %s (first: %s).", table,
-      sum(id %in% id[duplicated(id)]), .opal_enumerate(key, max = 10L), .opal_row_key(x, i)))
+  # Nothing more is made for the usual table (opal_setup()'s allocations).
+  if (!anyDuplicated(id)) return(logical(length(id)))
+  duplicate <- id %in% id[duplicated(id)]
+  # The second row of each duplicated key names it, and its rows are counted
+  # by position: a key may be "" or "NaN", which are not names of a table().
+  second <- which(duplicated(id))
+  second <- second[!duplicated(id[second])]
+  name <- vapply(second, function(i) .opal_row_key(x, i), character(1))
+  size <- tabulate(match(id, id), length(id))[match(id[second], id)]
+  names <- unique(name)
+  by <- .opal_enumerate(key, max = 10L)
+  for (n in utils::head(names, 5L)) {
+    problem("setup_duplicate", sprintf("`%s` has %d rows with the same %s (first: %s).", table,
+                                       sum(size[name == n]), by, n))
   }
+  if (length(names) > 5L) {
+    problem("setup_duplicate", sprintf("`%s` has %d more rows with the same %s.", table,
+                                       sum(size[!(name %in% names[1:5])]), by))
+  }
+  duplicate
 }
 
-.opal_check_shares <- function(share, by, table, kind) {
-  bad <- is.na(share) | share < 0
-  if (any(bad)) {
-    .opal_abort("setup_pool_share", sprintf(
+# Shares of each name of `by`: numbers >= 0 that sum to 1. No sum is taken for
+# the names in `skip`.
+.opal_check_shares <- function(share, by, table, kind, problem = .opal_abort,
+                               skip = character()) {
+  bad <- which(is.na(share) | share < 0)
+  for (i in bad[!duplicated(by[bad])]) {
+    problem("setup_pool_share", sprintf(
       "Shares of %s '%s' in `%s` include %s; shares are numbers >= 0 that sum to 1.",
-      kind, by[bad][1], table, if (is.na(share[bad][1])) "a missing share" else
-        sprintf("a negative share (%s)", format(share[bad][1]))))
+      kind, by[i], table, if (is.na(share[i])) "a missing share" else
+        sprintf("a negative share (%s)", format(share[i]))))
   }
   sums <- tapply(share, factor(by, levels = unique(by)), sum)
-  off <- abs(sums - 1) > 1e-8
-  if (any(off)) {
-    name <- names(sums)[off][1]
-    .opal_abort("setup_pool_share", sprintf(
+  for (name in setdiff(names(sums)[which(abs(sums - 1) > 1e-8)], c(skip, by[bad]))) {
+    problem("setup_pool_share", sprintf(
       "Shares of %s '%s' in `%s` sum to %s, not 1.", kind, name, table,
       format(signif(sums[[name]], 6))))
   }
@@ -709,31 +845,32 @@
 # Catch, index and composition timing (R1): a fraction in [0, 1) and an
 # interval end finite, after its start and at most 1; whether the engine
 # runs the timing is the stage checks' question, asked of valid rows only.
-.opal_check_event_times <- function(timing) {
+.opal_check_event_times <- function(timing, problem = .opal_abort) {
   for (process in c("catch", "index", "composition")) {
-    tp <- timing[timing$process == process, , drop = FALSE]
+    tp <- timing[timing$process %in% process, , drop = FALSE]
     if (!nrow(tp)) next
-    .opal_check_fraction(tp$fraction, process, tp$target)
+    wrong <- .opal_check_fraction(tp$fraction, process, tp$target, problem = problem)
     end <- tp$fraction_end
-    bad <- !is.na(end) & (!is.finite(end) | end <= tp$fraction | end > 1)
-    if (any(bad)) {
-      .opal_abort("setup_fraction", sprintf(
+    bad <- which(!wrong & !is.na(end) & (!is.finite(end) | end <= tp$fraction | end > 1))
+    for (i in bad[!duplicated(tp$target[bad])]) {
+      problem("setup_fraction", sprintf(
         "%s of '%s' has an interval from %s to %s; the end must be a number above the start and at most 1.",
-        .opal_capitalise(process), tp$target[bad][1], format(tp$fraction[bad][1]),
-        format(end[bad][1])))
+        .opal_capitalise(process), tp$target[i], format(tp$fraction[i]), format(end[i])))
     }
   }
 }
 
-.opal_check_fraction <- function(fraction, process, target, one = FALSE) {
-  bad <- is.na(fraction) | fraction < 0 | fraction > 1 | (!one & fraction == 1)
-  if (any(bad)) {
-    .opal_abort("setup_fraction", sprintf("%s of '%s' has fraction %s; use %s.",
-                                          .opal_capitalise(process), target[bad][1],
-                                          format(fraction[bad][1]),
-                                          if (one) "[0, 1] (1: the step boundary after ageing)" else
-                                            "[0, 1)"))
+# The first wrong fraction of each target; returns which rows are wrong.
+.opal_check_fraction <- function(fraction, process, target, one = FALSE, problem = .opal_abort) {
+  wrong <- is.na(fraction) | fraction < 0 | fraction > 1 | (!one & fraction == 1)
+  bad <- which(wrong)
+  for (i in bad[!duplicated(target[bad])]) {
+    problem("setup_fraction", sprintf("%s of '%s' has fraction %s; use %s.",
+                                      .opal_capitalise(process), target[i], format(fraction[i]),
+                                      if (one) "[0, 1] (1: the step boundary after ageing)" else
+                                        "[0, 1)"))
   }
+  wrong
 }
 
 # A row's key for a message: "(a, b, c)" from the table's first four
@@ -768,7 +905,8 @@
 # rows with `month` NA.
 .opal_version_lookup <- function(cfg, quantity, target) {
   vm <- cfg$version_map
-  bad <- !is.na(vm$step) & (vm$step < 0L | vm$step > nrow(cfg$calendar))
+  bad <- vm$quantity %in% quantity & !is.na(vm$step) &
+    (vm$step < 0L | vm$step > nrow(cfg$calendar))
   if (any(bad)) {
     .opal_abort("setup_reference", sprintf(
       "`version_map` row %s refers to step '%d', which does not exist.",
