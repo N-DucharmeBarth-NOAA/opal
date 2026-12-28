@@ -313,7 +313,7 @@ test_that("the prior of a shared value has one row under the default preset (R57
     x$parameters[slot("b", 1), names(change)] <- change
     expect_error(.opal_engine_inputs(x), "'l50' .*version 'a'.*version 'b'",
                  class = "opal_setup_share_conflict")
-    # On the 0.2.0 engine every prior counts, so opal_setup() goes on until #301.
+    # On the 0.2.0 engine every prior counts, so opal_setup() goes on for that engine.
     expect_no_error(engine_quiet(opal_setup(x)))
     held <- withCallingHandlers(prior(x), opal_setup_share_conflict = function(e) {
       invokeRestart("opal_every_prior")

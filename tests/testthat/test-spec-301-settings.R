@@ -13,7 +13,9 @@ s301_random_config <- function(...) {
 
 s301_compress <- function(value) TMB::config(tmbad.sparse_hessian_compress = value, DLL = "RTMB")
 
-test_that("the compression changes no value, and cannot be switched off (section 5)", {
+# Section 5 also says that the compression cannot be switched off. That needs the settings that
+# a build puts back (R8), so it is checked with them in part B2, not here.
+test_that("the compression changes neither the objective nor its gradient (section 5)", {
   withr::defer(s301_compress(0))
   joint <- s301_joint(b = rep(1, 5), prior = list(log_B0 = c(log(800), 0.5)))
   # A bare tape without the compression is the reference.
@@ -28,7 +30,9 @@ test_that("the compression changes no value, and cannot be switched off (section
     x <- s301_quiet(opal_build(s301_object(s301_random_config())))
     r <- opal_rtmb(x, fresh = TRUE)
     at <- p[names(r$par)]
-    expect_equal(as.numeric(r$fn(at)), value, tolerance = 1e-9, scale = 1)
-    expect_equal(as.numeric(r$gr(at)), unname(gradient[names(at)]), tolerance = 1e-7, scale = 1)
+    # In absolute terms, for each number.
+    expect_lt(abs(as.numeric(r$fn(at)) - value), 1e-9)
+    expect_length(r$gr(at), 2L)
+    expect_lt(max(abs(as.numeric(r$gr(at)) - gradient[names(at)])), 1e-7)
   }
 })

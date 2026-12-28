@@ -388,7 +388,7 @@ test_that("setup says which Dirichlet samples have empty bins", {
                     class = "opal_setup_dirichlet_empty")
 })
 
-test_that("setup runs a Dirichlet whose empty bins only the new engine has (until #301, SF-2)", {
+test_that("0.2.0's engine runs a Dirichlet whose empty bins only the new engine has (SF-2)", {
   # Fish below min_size and none in the first bin above it: 0.2.0 pools them there also with
   # tails = "truncate", the new engine leaves the bin empty.
   config <- function(tails, empty = 20) {
