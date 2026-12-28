@@ -616,28 +616,39 @@ test_that("the objectives of the other bundled models equal 0.2.0's", {
 
 test_that("the random effects given to the composition residuals are only a start (#300, SF-1)", {
   e <- objective_random(objective_inputs(length = c(a = "dirichlet", b = "dirichlet_multinomial")))
-  p <- e$parameters
-  p$log_sigma_r <- log(0.6)
   r <- e$composition_records
-  k <- which(r$fleet == "a")
-  share <- function(rdev) {
-    p$rdev_y <- rdev
-    min(vapply(.opal_composition_expected(r, .opal_engine(p, e), e)[k], function(x) min(x$p), 1))
-  }
-  # The two starts are on different sides of a concentration of 1e-4 in some bin.
   other <- c(-2, 2, 0, -2, 2)
-  low <- range(share(0 * other), share(other))
-  expect_gt(low[2] / low[1], 1.2)
-  p$log_lf_tau[r$dispersion[k[1]]] <- log(1e-4 / (sqrt(prod(low)) * min(r$n[k])))
-  run <- function(rdev) {
-    p$rdev_y <- rdev
-    set.seed(4)
-    suppressWarnings(.opal_engine_composition_residuals(e, .opal_engine_objective, p,
-                                                        fleets = "a"))
+  compare <- function(years = NULL) {
+    p <- e$parameters
+    p$log_sigma_r <- log(0.6)
+    k <- which(r$fleet == "a" & (is.null(years) | r$year %in% years))
+    share <- function(rdev) {
+      p$rdev_y <- rdev
+      min(vapply(.opal_composition_expected(r, .opal_engine(p, e), e)[k], function(x) min(x$p), 1))
+    }
+    # The two starts are on different sides of a concentration of 1e-4 in some bin.
+    low <- range(share(0 * other), share(other))
+    expect_gt(low[2] / low[1], 1.2)
+    p$log_lf_tau[r$dispersion[k[1]]] <- log(1e-4 / (sqrt(prod(low)) * min(r$n[k])))
+    run <- function(rdev) {
+      p$rdev_y <- rdev
+      set.seed(4)
+      suppressWarnings(.opal_engine_composition_residuals(e, .opal_engine_objective, p,
+                                                          fleets = "a", years = years))
+    }
+    one <- run(0 * other)
+    two <- run(other)
+    expect_true(any(one$include))
+    expect_identical(two$reason, one$reason)
+    expect_equal(two$residual, one$residual, tolerance = 1e-5)
   }
-  one <- run(0 * other)
-  two <- run(other)
-  expect_true(any(one$include))
-  expect_identical(two$reason, one$reason)
-  expect_equal(two$residual, one$residual, tolerance = 1e-5)
+  compare(2002)
+  # The five years take 160 s.
+  if (identical(Sys.getenv("OPAL_EXTENDED_TESTS"), "true")) compare()
+  # Every year with a deviation before it, each at its own limit, without RTMB's integrals, which take the time: the
+  # start could change which bins have a residual.
+  testthat::local_mocked_bindings(.opal_predict_compositions = function(...) function(k) {
+    data.frame(below = rep(log(0.5), length(k)), at = -Inf, above = log(0.5), reason = "")
+  }, .package = "opal")
+  for (year in 2002:2005) compare(year)
 })
