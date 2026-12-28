@@ -1643,8 +1643,8 @@ the code that makes them is corrected. The signature therefore covers that code
 as well as the code that reads them, with the tables of opal that both use. An
 object whose signature differs from the installed one is checked before a tape
 is built: the inputs (with parameters, map, random set and bounds, but not
-phases) are made again from `config` and compared with the stored ones, each
-number by itself to a relative 1e-12. When they
+phases) are made again from `config` and compared with the stored ones: no
+number of a vector may differ by more than 1e-12 times its largest. When they
 are the same, the object is used, with the warning that the signature differs.
 When they are not, or cannot be made, the error `engine_inputs_changed` says to
 set the model up again from `x$config`. The same holds for a fitted object;

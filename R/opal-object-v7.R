@@ -284,8 +284,10 @@
 }
 
 # Whether `a` and `b`, values or lists of them, are the same but for the last digits of the
-# numbers, in which two computers can differ. Every number is compared by itself, relative to
-# its own size: in the average that all.equal() takes, a small one next to large ones is lost.
+# numbers, in which two computers can differ. No number of a vector may differ by more than
+# `tolerance` times the largest one: not an average, as all.equal() takes, in which one changed
+# number of many is lost; and not relative to the number itself, because what should be 0 can be
+# 2e-16 on one computer and 0 on another (the location of a prior, say).
 .opal_same_values <- function(a, b, tolerance = 1e-12) {
   if (identical(a, b)) return(TRUE)
   attributes_by_name <- function(x) attributes(x)[sort(names(attributes(x)))]
@@ -304,7 +306,7 @@
   finite <- is.finite(a) & is.finite(b)
   # NA, NaN, Inf and -Inf are the same only as themselves.
   identical(a[!finite], b[!finite]) &&
-    all(abs(a - b)[finite] <= tolerance * pmax(abs(a), abs(b))[finite])
+    all(abs(a - b)[finite] <= tolerance * max(0, abs(a)[finite], abs(b)[finite]))
 }
 
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {

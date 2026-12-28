@@ -424,9 +424,20 @@ test_that("inputs are compared number by number (#301)", {
     x
   }
   expect_true(same(x, change("a", 1:2, c(1e6, 1e-9) * (1 + 1e-14))))
+  # Rounding where the value should be 0, which differs between computers.
+  expect_true(same(c(2, 1.7e-16), c(2, 0)))
+  expect_true(same(c(2, 1.7e-16), c(2, -4.4e-16)))
   # A small number next to large ones, and a zero that is no longer one.
-  expect_false(same(x, change("a", 2, 1.1e-9)))
-  expect_false(same(x, change("a", 3, 1e-30)))
+  expect_false(same(x, change("a", 2, 1e-5)))
+  expect_false(same(x, change("a", 3, 1e-5)))
+  expect_false(same(0, 1e-30))
+  # One changed number among many that differ in the last digit, which an average loses.
+  many <- rep(1, 1e5)
+  last_digit <- many + 4e-16
+  expect_true(same(many, last_digit))
+  changed <- replace(last_digit, 7L, 1 + 1e-8)
+  expect_true(isTRUE(all.equal(many, changed, tolerance = 1e-12)))
+  expect_false(same(many, changed))
   # Special values, on either side.
   for (y in list(change("a", 4, NaN), change("a", 4, 0), change("a", 5, 1e300),
                  change("a", 5, -Inf), change("a", 1, Inf), change("a", 1, NA))) {
@@ -465,15 +476,20 @@ test_that("inputs that are the same are used, with a warning (#301)", {
   cfg <- setup_legacy_config("opakapaka")
   z <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
   expect_no_error(suppressWarnings(opal_build(v7_of_another_version(x = z))))
-  # But not with one very small maturity changed, which an average over ages does not show.
-  small <- function(e) {
-    k <- which(e$constants$maturity > 0)
-    k <- k[which.min(e$constants$maturity[k])]
-    e$constants$maturity[k] <- 1.1 * e$constants$maturity[k]
+  # Another computer can have 0 where this one has the rounding of 0: here two prior locations.
+  rounding <- function(e) {
+    k <- which(e$priors$par1 != 0 & abs(e$priors$par1) < 1e-14)
+    expect_gt(length(k), 0)
+    e$priors$par1[k] <- 0
     e
   }
-  expect_true(isTRUE(all.equal(small(z$engine_inputs), z$engine_inputs, tolerance = 1e-12)))
-  expect_error(suppressWarnings(opal_build(v7_of_another_version(small, z))),
+  expect_no_error(suppressWarnings(opal_build(v7_of_another_version(rounding, z))))
+  # But one observed number changed is refused, also a small change.
+  one <- function(e) {
+    e$comp_obs[5L] <- e$comp_obs[5L] + 1e-8
+    e
+  }
+  expect_error(suppressWarnings(opal_build(v7_of_another_version(one, z))),
                class = "opal_engine_inputs_changed")
 })
 
