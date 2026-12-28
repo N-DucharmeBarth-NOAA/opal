@@ -287,7 +287,8 @@ s58_model <- function(m, value) {
 
   # A length and a weight sample of every accumulator.
   step <- c(m$snapshot$step, unique(m$catch[c("step", "fleet")])$step)
-  records <- data.frame(accumulator = rep(seq_along(step), each = 2), scheme = 1:2)
+  records <- data.frame(accumulator = rep(seq_along(step), each = 2), partition_set = 1L,
+                        scheme = 1:2)
   records$type <- c("length", "weight")
   obs <- rep(s58_observed, length(step))
   end <- cumsum(lengths(obs))

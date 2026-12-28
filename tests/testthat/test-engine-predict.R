@@ -15,7 +15,8 @@ predict_model <- function(x, distribution, theta, sd, eta, failure = NULL, start
   dirichlet <- distribution == "dirichlet"
   n <- ifelse(dirichlet, 1, rowSums(x))
   samples <- lapply(seq_len(n_sample), function(i) x[i, ])
-  records <- data.frame(record = seq_len(n_sample), accumulator = seq_len(n_sample), n = n,
+  records <- data.frame(record = seq_len(n_sample), accumulator = seq_len(n_sample),
+                        partition_set = 1L, n = n,
                         scheme = 1L, obs_start = K * (seq_len(n_sample) - 1L) + 1L,
                         obs_end = K * seq_len(n_sample), distribution = distribution,
                         constant = 0, constant_form = "proportions",
@@ -24,7 +25,7 @@ predict_model <- function(x, distribution, theta, sd, eta, failure = NULL, start
                         year = seq_len(n_sample))
   records[c("cells", "log_norm")] <- .opal_composition_constants(samples, n, dirichlet)
   data <- .opal_residual_data(records, unlist(samples), years = years)
-  inputs <- list(schemes = list(list(rebin = diag(K))), random = "u", map = list(),
+  inputs <- list(schemes = list(list(rebin = diag(K))), partition_sets = list(all = 1L), random = "u", map = list(),
                  composition_records = data$records, comp_obs = data$comp_obs)
   inputs$composition_records$logit <- .opal_logits(data$records, data$comp_obs)
   objective <- function(p, inputs) {

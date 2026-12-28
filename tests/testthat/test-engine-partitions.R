@@ -169,7 +169,8 @@ test_that("compositions: one curve for all, or by set, on numbers and on the tap
   set.seed(301)
   random <- function(n, m = 1L) matrix(stats::runif(n * m), n, m)
   # Three partitions. Keys: {1, 3} and {2}. Curves: accumulator 1 has {1, 2} and {3}, 2 has one
-  # for all, 3 none, and 4 one for {2} only: the fleet does not fish 1 and 3.
+  # for all, 3 none, and 4 one for {2} only: the fleet does not fish 1 and 3. The samples cover
+  # all partitions, {1, 3} or {2}; the last one, of partitions that are not fished, has no fish.
   A <- lapply(1:4, function(i) random(4, 3))
   K <- list(random(5, 4), random(5, 4), random(5, 4))
   s <- lapply(1:4, function(i) stats::runif(5))
@@ -182,13 +183,17 @@ test_that("compositions: one curve for all, or by set, on numbers and on the tap
   curves <- function(z) list(list(piece(1:2, s[[1]] * z), piece(3L, s[[2]] * z)),
                              list(piece(1:3, s[[3]] * z)), NULL, list(piece(2L, s[[4]] * z)))
   schemes <- list(list(rebin = diag(5)), list(rebin = random(2, 5)))
-  wanted <- data.frame(accumulator = c(1, 2, 3, 4, 1, 2, 3, 3), biology = c(1, 1, 1, 1, 2, 2, 2, 1),
-                       scheme = c(1, 2, 2, 1, 2, 1, 1, 1))
+  wanted <- data.frame(
+    accumulator = c(1, 2, 3, 4, 1, 2, 3, 3, 1, 1, 2, 3, 3, 3, 1, 4),
+    partition_set = c(1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 2, 3, 2, 2, 2, 2),
+    biology = c(1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 2, 2, 1),
+    scheme = c(1, 2, 2, 1, 2, 1, 1, 1, 1, 2, 1, 1, 2, 2, 1, 1))
+  covered <- list(1:3, c(1L, 3L), 2L)
   # Each sample alone, fish by fish.
   plain <- unlist(lapply(seq_len(nrow(wanted)), function(i) {
     j <- wanted$accumulator[i]
     y <- numeric(5)
-    for (p in 1:3) for (a in 1:4) for (l in 1:5) {
+    for (p in covered[[wanted$partition_set[i]]]) for (a in 1:4) for (l in 1:5) {
       fish <- K[[key_of[[wanted$biology[i]]][p]]][l, a] * A[[j]][a, p]
       y[l] <- y[l] + fish * rep_len(curve_of[[j]][[p]], 5)[l]
     }
@@ -197,9 +202,11 @@ test_that("compositions: one curve for all, or by set, on numbers and on the tap
   binned <- function(z, taped_key = TRUE) {
     "c" <- RTMB::ADoverload("c")
     do.call(c, .opal_composition_binned(wanted, lapply(A, `*`, z),
-                                        keys(if (taped_key) z else 1), schemes, curves(z)))
+                                        keys(if (taped_key) z else 1), schemes, curves(z),
+                                        covered))
   }
   expect_equal(binned(1), plain, tolerance = 1e-14)
+  expect_equal(utils::tail(plain, 5), rep(0, 5))
   for (taped_key in c(FALSE, TRUE)) {
     tape <- RTMB::MakeTape(function(z) binned(z, taped_key), 1)
     size <- vapply(schemes[wanted$scheme], function(x) nrow(x$rebin), 1L)
@@ -318,6 +325,79 @@ test_that("the largest fish of any partition is held against the length grid", {
   expect_match(longest(e), "ends at 100")
   expect_match(longest(e), format(signif(26 + 174 * (1 - exp(-0.4 * 5)) / (1 - exp(-0.4 * 4)), 4) *
                                     1.32, digits = 2))
+})
+
+# Samples by sex --------------------------------------------------------------------------------
+
+# engine_data() with the length samples of `sex` by year 2001 to 2005 (NA: sexes combined).
+parts_sexed_data <- function(sex) {
+  data <- engine_data()
+  data$compositions$sex <- rep_len(sex, 5)[data$compositions$year - 2000]
+  data
+}
+
+test_that("a sample of one sex is compared with the fish of that sex, over its morphs", {
+  parts_register()
+  by <- parts_scenarios[["a two cells, b one"]]
+  e <- parts_inputs(parts_config(by, data = parts_sexed_data(c("female", NA, "male", NA, NA))),
+                    parts_values(by))
+  e$parameters$log_B0 <- log(parts_B0)
+  records <- e$composition_records
+  expect_identical(records$sex, rep(c("female", NA, "male", NA, NA), each = 2))
+  expect_identical(names(e$partition_sets)[records$partition_set],
+                   rep(c("female", "all", "male", "all", "all"), each = 2))
+  expect_identical(e$not_run, character())
+  parts_expect_equal(e, parts_reference(parts_values(by), parts_B0), "by sex")
+  e$options$length_within_age <- "average"
+  parts_expect_equal(e, parts_reference(parts_values(by), parts_B0, selected = FALSE), "average")
+})
+
+test_that("samples of one accumulator may cover different partitions", {
+  parts_register()
+  by <- with_by(a = "male_big")
+  # In each year a sample of the females and one of everything, both of fleet a.
+  data <- parts_sexed_data("female")
+  both <- parts_sexed_data(NA)$compositions
+  data$compositions <- rbind(data$compositions, both)
+  e <- parts_inputs(parts_config(by, data = data), parts_values(by))
+  e$parameters$log_B0 <- log(parts_B0)
+  expect_identical(nrow(e$accumulators), 10L)
+  expect_identical(nrow(e$composition_records), 20L)
+  parts_expect_equal(e, parts_reference(parts_values(by), parts_B0), "two sets")
+})
+
+test_that("a set of a sex that is no group is added; a sample with no sex covers all", {
+  p <- list(partitions = data.frame(partition = 1:3, sex = c("male", "female", "male")),
+            partition_sets = list(all = 1:3, female = 2L))
+  x <- .opal_engine_sample_sets(c("male", NA, "female", "male"), p)
+  expect_identical(x$partition_sets, list(all = 1:3, female = 2L, `partitions 1 3` = c(1L, 3L)))
+  expect_identical(x$partition_set, c(3L, 1L, 2L, 3L))
+  p$partitions$sex <- c("male", "male", NA)
+  expect_identical(.opal_engine_sample_sets(c("female", NA), p)$partition_set, c(NA, 1L))
+})
+
+test_that("female and male samples of one time, and a sex that no partition has, stop", {
+  data <- parts_sexed_data("female")
+  male <- parts_sexed_data("male")$compositions
+  data$compositions <- rbind(data$compositions, male[male$year == 2003 & male$fleet == "b", ])
+  e <- .opal_engine_inputs(parts_config(data = data))
+  joint <- paste("joint compositions by sex: female and male samples of one fleet, time and",
+                 "type")
+  expect_identical(e$not_run, joint)
+  expect_error(.opal_engine(e$parameters, e), joint, fixed = TRUE)
+  # The same years without the second sex.
+  expect_identical(.opal_engine_inputs(parts_config(data = parts_sexed_data(
+    c("female", "male"))))$not_run, character())
+  # A sample that has no fish says that no fish of that sex were seen: joint as well.
+  none <- male[male$year == 2003 & male$fleet == "b", ]
+  none$count <- 0
+  cfg <- parts_config(data = parts_sexed_data("female"))
+  cfg$data$compositions <- rbind(cfg$data$compositions, none)
+  expect_identical(.opal_engine_inputs(cfg)$not_run, joint)
+
+  one <- .opal_engine_inputs(engine_config(data = parts_sexed_data("female")))
+  expect_identical(one$not_run, "samples of the sex 'female', which no partition has")
+  expect_error(.opal_engine(one$parameters, one), one$not_run, fixed = TRUE)
 })
 
 # What the engine does not run ---------------------------------------------------------------

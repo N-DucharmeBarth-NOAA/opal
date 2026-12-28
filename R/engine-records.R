@@ -285,8 +285,32 @@
     "knowing this."))
 }
 
+# The set of partitions that each sample covers: those of its sex, over all areas and morphs,
+# or all of them for a sample without a sex. NA for a sex that no partition has.
+.opal_engine_sample_sets <- function(sex, inputs) {
+  p <- inputs$partitions
+  members <- lapply(sex, function(x) if (is.na(x)) p$partition else which(p$sex %in% x))
+  has <- lengths(members) > 0L
+  partition_sets <- .opal_engine_add_sets(inputs$partition_sets, members[has])
+  list(partition_sets = partition_sets,
+       partition_set = replace(match(members, partition_sets), !has, NA_integer_))
+}
+
+# What the engine does not run of the samples `s`, as texts for `inputs$not_run`. A female and a
+# male sample of one fleet, time and type are one joint composition (CONFIG-SPEC 5.10,
+# reservation R9): two separate ones would lose what they say about the sex ratio.
+.opal_engine_samples_not_run <- function(s, inputs) {
+  time <- .opal_key(s$fleet, s$type, s$step, s$fraction)
+  joint <- intersect(time[s$sex %in% "female"], time[s$sex %in% "male"])
+  unknown <- setdiff(s$sex, c(inputs$partitions$sex, NA))
+  c(sprintf("samples of the sex '%s', which no partition has", unknown),
+    if (length(joint)) paste("joint compositions by sex: female and male samples of one fleet,",
+                             "time and type"))
+}
+
 # One row per composition sample used, in order of time, fleet and type, with its `step`
-# and `fraction`; the observations `comp_obs`; and the `schemes`.
+# and `fraction`; the observations `comp_obs`; the `schemes`; and `partition_sets` and `not_run`
+# as above.
 .opal_engine_composition_records <- function(cfg, inputs, rows) {
   legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
   d <- cfg$data$compositions
@@ -311,6 +335,7 @@
   k <- order(s$step, s$fleet, s$type, s$fraction, .opal_engine_midpoint(cfg, s), s$month, s$season,
              s$sex, method = "radix")
   k <- k[!is.na(s$step[k]) & lik$use[k]]
+  not_run <- .opal_engine_samples_not_run(s[k, , drop = FALSE], inputs)
   # Samples that are not used need no bins of the model.
   grids <- lapply(stats::setNames(nm = unique(s$type[k])), function(type) {
     .opal_engine_bin_grid(cfg, inputs, type)
@@ -366,8 +391,10 @@
   dispersion <- theta$position[match(.opal_key(parameter[s$type], s$fleet),
                                      .opal_key(theta$parameter, theta$target))]
   dispersion[lik$distribution == "multinomial"] <- NA
+  covers <- .opal_engine_sample_sets(s$sex, inputs)
   list(records = .opal_data_frame(list(
          record = seq_along(i), component = s$component, n = n,
+         partition_set = covers$partition_set,
          scheme = vapply(records, `[[`, 1L, "scheme"),
          obs_start = end - lengths(obs) + 1L, obs_end = end,
          cells = constants$cells, log_norm = constants$log_norm, distribution = lik$distribution,
@@ -377,7 +404,8 @@
          biology = .opal_engine_biology_at(inputs, s$step), lambda = lik$lambda,
          fleet = s$fleet, type = s$type, year = s$year, month = s$month, season = s$season,
          sex = s$sex, form = lik$form, step = s$step, fraction = s$fraction), length(i)),
-       comp_obs = as.numeric(unlist(obs)), schemes = schemes)
+       comp_obs = as.numeric(unlist(obs)), schemes = schemes,
+       partition_sets = covers$partition_sets, not_run = not_run)
 }
 
 # The expected compositions that the walk collects, one per fleet and time of a snapshot

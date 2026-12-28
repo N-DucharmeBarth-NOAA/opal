@@ -172,11 +172,12 @@ parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catc
     if (f == "b") return(curve(age))
     if (selected) curve(mid[l]) else sum(key[[p]][, age] * curve(mid))
   }
-  # The fish that a fleet meets, summed `by` "all", "length" or "age" [age, partition].
-  meets <- function(N, f, in_weight, by = "all", bins = NULL) {
+  # The fish of `partitions` that a fleet meets, summed `by` "all", "length" or "age" [age,
+  # partition].
+  meets <- function(N, f, in_weight, by = "all", bins = NULL, partitions = 1:4) {
     out <- switch(by, all = 0, length = numeric(9), age = matrix(0, 6, 4),
                   bins = numeric(nrow(bins[[1]])))
-    for (p in 1:4) for (age in 1:6) for (l in 1:9) {
+    for (p in partitions) for (age in 1:6) for (l in 1:9) {
       fish <- N[age, p] * key[[p]][l, age] * chance(f, p, l, age)
       if (in_weight) fish <- fish * weight[[p]][l]
       if (by == "all") out <- out + fish
@@ -245,7 +246,10 @@ parts_expect_equal <- function(e, r, label = "", tolerance = 1e-9) {
   expected <- .opal_composition_expected(e$composition_records, w, e)
   records <- e$composition_records
   for (i in seq_along(expected)) {
-    y <- r$meets(r$met[[records$year[i] - 2000]], records$fleet[i], FALSE, "length")
+    # Females are partitions 1 and 2.
+    of_sex <- switch(records$sex[i] %||% "all", female = 1:2, male = 3:4, 1:4)
+    y <- r$meets(r$met[[records$year[i] - 2000]], records$fleet[i], FALSE, "length",
+                 partitions = of_sex)
     same(expected[[i]]$p, (y / sum(y) + 1e-8) / (1 + 9e-8), paste("sample", i))
   }
   invisible(w)

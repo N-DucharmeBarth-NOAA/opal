@@ -356,7 +356,7 @@ test_that("curves in the batched prediction: several partitions, mixed kinds, on
   # Accumulators 1 and 3 have a curve, 2 holds selected fish.
   curve <- list(stats::runif(5), NULL, stats::runif(5))
   curves <- function(z = 1) lapply(curve, function(s) if (!is.null(s)) engine_key(s * z, 2))
-  wanted <- data.frame(accumulator = c(3, 1, 1, 2, 3, 2), biology = c(1, 1, 2, 1, 1, 2),
+  wanted <- data.frame(accumulator = c(3, 1, 1, 2, 3, 2), partition_set = 1, biology = c(1, 1, 2, 1, 1, 2),
                        scheme = c(1, 2, 2, 2, 2, 1))
   plain <- lapply(1:6, function(i) {
     j <- wanted$accumulator[i]
@@ -367,7 +367,7 @@ test_that("curves in the batched prediction: several partitions, mixed kinds, on
     }
     drop(schemes[[wanted$scheme[i]]]$rebin %*% total)
   })
-  expect_equal(.opal_composition_binned(wanted, A, keys(), schemes, curves()), plain,
+  expect_equal(.opal_composition_binned(wanted, A, keys(), schemes, curves(), list(1:2)), plain,
                tolerance = 1e-14)
   # Numbers and curves times z, and the keys too: z, z^2 or z^3.
   for (taped_key in c(FALSE, TRUE)) {
@@ -375,7 +375,7 @@ test_that("curves in the batched prediction: several partitions, mixed kinds, on
       "c" <- RTMB::ADoverload("c")
       k <- if (taped_key) keys(z) else keys()
       do.call(c, .opal_composition_binned(
-        wanted, lapply(A, `*`, z), k, schemes, curves(z)))
+        wanted, lapply(A, `*`, z), k, schemes, curves(z), list(1:2)))
     }
     power <- rep(1 + (wanted$accumulator != 2) + taped_key, lengths(plain))
     tape <- RTMB::MakeTape(f, 1)

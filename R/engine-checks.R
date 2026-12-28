@@ -89,7 +89,6 @@
     "selectivity at length and at age together" = any(by_length & !is.na(s$at_age)),
     "a fleet with selectivity at length for some partitions and at age for others" =
       length(mixed) > 0L,
-    "compositions of one sex" = any(!is.na(inputs$composition_records$sex)),
     "initial states other than the equilibrium" =
       !all(inputs$options$initial_state %in% "equilibrium"))
   names(found)[found %in% TRUE]

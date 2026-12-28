@@ -44,7 +44,7 @@ s300_engine <- function(samples) {
   distribution <- get("distribution", "multinomial")
   constants <- .opal_composition_constants(obs, n, distribution == "dirichlet")
   records <- data.frame(
-    record = seq_along(obs), accumulator = seq_along(obs), n = n, scheme = match(K, bins),
+    record = seq_along(obs), accumulator = seq_along(obs), partition_set = 1L, n = n, scheme = match(K, bins),
     obs_start = end - K + 1L, obs_end = end, distribution = distribution,
     constant = get("add_to_comp", 1e-8),
     constant_form = ifelse(get("legacy", FALSE), "numbers", "proportions"),
@@ -55,6 +55,7 @@ s300_engine <- function(samples) {
   records$log_norm <- constants$log_norm
   log_theta <- log(as.numeric(get("theta", NA)))
   list(inputs = list(composition_records = records, comp_obs = unlist(obs),
+                     partition_sets = list(all = 1L),
                      schemes = lapply(bins, function(k) list(rebin = diag(k)))),
        walk = list(compositions = lapply(samples, function(s) {
          structure(s$y, dim = c(length(s$y), 1L))
@@ -95,14 +96,15 @@ s300_index_inputs <- function(t) {
 # age] matrix per partition; `rebin`: [bin, length]. `legacy` selects the constant in
 # numbers. Value: p.
 s300_expected <- function(A, key, rebin, add_to_comp, legacy = FALSE) {
-  records <- data.frame(accumulator = 1L, biology = 1L, scheme = 1L, constant = add_to_comp,
+  records <- data.frame(accumulator = 1L, partition_set = 1L, biology = 1L, scheme = 1L, constant = add_to_comp,
                         constant_form = if (legacy) "numbers" else "proportions",
                         distribution = "multinomial")
   key <- if (is.list(key)) key else rep(list(key), NCOL(A))
   keys <- lapply(seq_along(key), function(g) list(partitions = g, value = key[[g]]))
   .opal_composition_expected(records, list(compositions = list(as.matrix(A)),
                                            biology = list(list(key = keys))),
-                             list(schemes = list(list(rebin = rebin))))[[1L]]$p
+                             list(schemes = list(list(rebin = rebin)),
+                                  partition_sets = list(all = seq_len(NCOL(A)))))[[1L]]$p
 }
 
 # Compositions: the density ------------------------------------------------------------
@@ -217,8 +219,8 @@ s300_objective <- function(m) {
     e <- s300_engine(lapply(m$compositions, function(r) {
       c(r, list(y = r$p, obs = r$x, add_to_comp = 0, type = sub("_composition", "", r$component)))
     }))
-    inputs[c("composition_records", "comp_obs", "schemes")] <-
-      e$inputs[c("composition_records", "comp_obs", "schemes")]
+    tables <- c("composition_records", "comp_obs", "schemes", "partition_sets")
+    inputs[tables] <- e$inputs[tables]
     walk <- c(walk, e$walk)
     parameters <- c(parameters, e$parameters)
   }
@@ -482,10 +484,10 @@ s300_shared_q <- function(rows, q, centred = TRUE) {
 # The expected numbers in the bins of one sample, as numbers and on a tape on which the key
 # (growth) is a variable: a list with both. `numbers` at age; `key` [length, age]; `rebin`.
 s300_binned <- function(numbers, key, rebin) {
-  wanted <- data.frame(accumulator = 1L, biology = 1L, scheme = 1L)
+  wanted <- data.frame(accumulator = 1L, partition_set = 1L, biology = 1L, scheme = 1L)
   of <- function(k) {
     .opal_composition_binned(wanted, list(matrix(numbers, ncol = 1)), list(engine_key(k)),
-                             list(list(rebin = rebin)))[[1L]]
+                             list(list(rebin = rebin)), list(NULL), list(1L))[[1L]]
   }
   tape <- RTMB::MakeTape(function(v) of(RTMB::matrix(v, nrow(key))), as.vector(key))
   list(fixed = as.numeric(of(key)), taped = as.numeric(tape(as.vector(key))))

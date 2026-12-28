@@ -52,6 +52,8 @@
   catch <- catch[catch$step >= .opal_setting(cfg, "first_catch_step"), , drop = FALSE]
   index <- .opal_engine_index_records(cfg, inputs, rows)
   compositions <- .opal_engine_composition_records(cfg, inputs, rows)
+  inputs$partition_sets <- compositions$partition_sets
+  inputs$not_run <- c(inputs$not_run, compositions$not_run)
   collected <- .opal_engine_accumulators(cfg, inputs, compositions$records, catch, fished)
   inputs$events <- .opal_engine_events(inputs, index, collected$accumulators, catch)
   inputs$removals <- .opal_engine_removals(inputs, catch, collected$accumulators)
@@ -327,16 +329,21 @@
   })
   number <- rep(seq_along(time), lengths(members))
   members <- unlist(members, recursive = FALSE)
+  partition_sets <- .opal_engine_add_sets(partition_sets, members)
+  first <- cbind(time[number], vapply(members, `[`, 1L, 1L))
+  list(partition_sets = partition_sets, number = number,
+       partition_set = match(members, partition_sets),
+       versions = lapply(used, function(v) v[first]))
+}
+
+# `partition_sets` with those of `members`, sets of partitions, that it does not have.
+.opal_engine_add_sets <- function(partition_sets, members) {
   new <- unique(members[!(members %in% partition_sets)])
   # A name that a group has already gets a number.
   names <- make.unique(c(names(partition_sets), vapply(new, function(x) {
     paste("partitions", paste(x, collapse = " "))
   }, "")))
-  partition_sets <- stats::setNames(c(partition_sets, new), names)
-  first <- cbind(time[number], vapply(members, `[`, 1L, 1L))
-  list(partition_sets = partition_sets, number = number,
-       partition_set = match(members, partition_sets),
-       versions = lapply(used, function(v) v[first]))
+  stats::setNames(c(partition_sets, new), names)
 }
 
 # The row of `table` (`biology` or `selectivity`, whose column `name` has the numbers) that
