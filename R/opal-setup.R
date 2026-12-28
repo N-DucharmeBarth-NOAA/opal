@@ -92,7 +92,10 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   new <- engine == "event_walk"
   state <- new.env(parent = emptyenv())
   state$messages <- .opal_setup_messages_empty()
-  state$cfg <- cfg <- .opal_mark_utf8(cfg)
+  cfg <- .opal_mark_utf8(cfg)
+  # As the object stores it; with 0.2.0's engine opal_obj() does the like.
+  if (new) cfg <- .opal_drop_readr(cfg)
+  state$cfg <- cfg
   phase <- function(name, checks) .opal_setup_phase(state, name, checks)
   # The composition samples in the calendar's steps, made once for the checks that use them.
   samples <- function(cfg) state$samples <- state$samples %||% .opal_setup_composition_steps(cfg)
@@ -371,28 +374,32 @@ print.opal_setup <- function(x, ...) {
 # The configuration format (reservation R1), the tables, columns, types,
 # settings and the calendar (.opal_config_check()).
 .opal_setup_check_format <- function(cfg, issue) {
-  package_format <- get0(".opal_config_format", envir = asNamespace("opal"), inherits = FALSE,
-                         ifnotfound = 1L)
-  s <- cfg$settings
-  if (is.data.frame(s) && "setting" %in% names(s)) {
-    i <- which(s$setting == "config_format")
-    if (length(i)) {
-      v <- s$value[[i[1]]]
-      if (is.numeric(v) && length(v) == 1L && !is.na(v) && v < package_format) {
-        issue("setup_config_format", sprintf(
-          "This configuration's tables are in format %d, written by an older version of opal (selectivity was stored in engine slots); rebuild it with opal_config(), then init_from() a fit if needed.",
-          as.integer(v)))
-        return(invisible(NULL))
-      }
-      if (is.numeric(v) && length(v) == 1L && !is.na(v) && v > package_format) {
-        issue("setup_config_format", sprintf(
-          "This configuration's tables are in format %d, written by a newer version of opal; this version reads format %d. Update opal to use it.",
-          as.integer(v), as.integer(package_format)))
-        return(invisible(NULL))
-      }
-    }
+  v <- .opal_stored_config_format(cfg)
+  newer <- .opal_newer_config_format(cfg)
+  if (!is.null(newer)) return(issue("setup_config_format", newer))
+  if (!is.na(v) && v < .opal_config_format) {
+    return(issue("setup_config_format", sprintf(
+      "This configuration's tables are in format %d, written by an older version of opal (selectivity was stored in engine slots); rebuild it with opal_config(), then init_from() a fit if needed.",
+      as.integer(v))))
   }
   .opal_config_check(cfg, issue)
+}
+
+# The format that the configuration's tables are written in, or NA when they do not say.
+.opal_stored_config_format <- function(cfg) {
+  s <- cfg$settings
+  if (!is.data.frame(s) || !"setting" %in% names(s)) return(NA)
+  v <- s$value[match("config_format", s$setting)][[1L]]
+  if (is.numeric(v) && length(v) == 1L) v else NA
+}
+
+# What is wrong with tables in a format that this version of opal does not know, or NULL.
+.opal_newer_config_format <- function(cfg) {
+  v <- .opal_stored_config_format(cfg)
+  if (is.na(v) || v <= .opal_config_format) return(NULL)
+  sprintf(
+    "This configuration's tables are in format %d, written by a newer version of opal; this version reads format %d. Update opal to use it.",
+    as.integer(v), as.integer(.opal_config_format))
 }
 
 # Whether a table is a data frame with these columns (checks of the format

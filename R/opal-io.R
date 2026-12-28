@@ -193,11 +193,13 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
     rename <- if (length(kept) && !identical(supplied[kept], resolved[kept])) {
       paste0("names(args) <- c(", paste(quoted(resolved[kept]), collapse = ", "), "); ")
     }
+    # An object of the new engine is made again from its configuration.
+    new_engine <- .opal_is_v7(x)
     # Dropping profile or integrate changes the layout of the parameters, so
     # the stored bounds (of the altered layout) no longer match the rebuilt
     # object; the default bounds are rebuilt instead (#328).
     layout <- any(resolved[drop] %in% c("profile", "integrate")) &&
-      !is.null(x$bounds)
+      !is.null(x$bounds) && !new_engine
     # A legacy fit built with intern or integrate and random effects stored
     # `parameters` from parList() of the altered layout: the blocks after the
     # random one are shifted and padded with NA, so they are not offered; the
@@ -208,6 +210,19 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
     # Only duplicates (no unsupported entry) in an opal_obj: it reads, but cannot be built.
     # A legacy fit is rebuilt on conversion, so duplicates stop it too.
     cannot <- length(unsupported) > 0L || inherits(x, "opal_fit")
+    make <- if (new_engine) paste0(
+      "x <- opal_obj(opal_setup(y$config, engine = \"event_walk\"), control = y$control, ",
+      "makeadfun_args = args, metadata = y$provenance$metadata)",
+      # Phases can have been changed after setup.
+      if (!is.null(x$phases)) "; x <- opal_update(x, phases = y$phases)")
+    else paste0(
+      "x <- opal_obj(y$data, ", if (unreliable) "parameters" else "y$parameters",
+      ", y$map, random = y$random, ",
+      if (!layout) "bounds = y$bounds, ", "control = y$control, ",
+      "model = if (is.character(m) && length(m) == 1L && !is.na(m) && ",
+      "!is.na(opal:::.opal_stored_model(m))) m, ",
+      "makeadfun_args = args, ",
+      "metadata = y$provenance$metadata, phases = y$phases)")
     paste0(if (read) {
              paste0("The file ", if (cannot) "cannot be read with opal_read()" else
                       "reads, but its runtime cannot be built", "; recover its configuration with readRDS()")
@@ -239,16 +254,10 @@ opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
              "`y$parameters`"),
            ", e.g. ",
            "`y <- ", source, "; args <- y$makeadfun_args; ",
-           "m <- y$configuration$model; ",
+           if (!new_engine) "m <- y$configuration$model; ",
            "args <- args[-", if (length(remove) > 1L) paste0("c(", paste0(remove, "L", collapse = ", "), ")") else
              paste0(remove, "L"), "]; ", rename,
-           "x <- opal_obj(y$data, ", if (unreliable) "parameters" else "y$parameters",
-           ", y$map, random = y$random, ",
-           if (!layout) "bounds = y$bounds, ", "control = y$control, ",
-           "model = if (is.character(m) && length(m) == 1L && !is.na(m) && ",
-           "!is.na(opal:::.opal_stored_model(m))) m, ",
-           "makeadfun_args = args, ",
-           "metadata = y$provenance$metadata, phases = y$phases)`.")
+           make, "`.")
   })
 }
 

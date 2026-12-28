@@ -70,6 +70,8 @@ test_that("a start that is not finite is an error that names the start (#301)", 
   x$parameters$log_cpue_q <- 1e200
   x$bounds$upper[["log_cpue_q"]] <- 1e201
   error <- expect_error(s301_quiet(opal_build(.opal_obj_seal(x))), class = "opal_start_not_finite")
+  # What is not finite, by the names of the new engine's terms.
+  expect_match(conditionMessage(error), "Not finite at the start: index.", fixed = TRUE)
   # The start of the configuration, 660 t.
   expect_identical(x$configuration$setup$b0_init, 660)
   expect_match(conditionMessage(error), "B0.*660")
@@ -182,6 +184,23 @@ test_that("values that identical() calls equal have one hash (#301)", {
                    list(a = NULL, b = factor("x"), m = diag(2)))
 })
 
+test_that("the kept parts of an identity do not depend on the form in memory (#301)", {
+  cfg <- v7_config()
+  x <- s301_object(cfg)
+  # The table of outputs with row names that `[` leaves behind.
+  n <- nrow(cfg$outputs)
+  again <- cfg
+  again$outputs <- rbind(cfg$outputs, cfg$outputs)[n + seq_len(n), ]
+  expect_false(identical(rownames(again$outputs), rownames(cfg$outputs)))
+  expect_identical(s301_object(again)$configuration$outputs_id, x$configuration$outputs_id)
+  # Text in another encoding in the elements beside the configuration and the inputs.
+  text <- function(encoding) {
+    x$makeadfun_args <- list(inner.method = iconv("caf\u00e9", "UTF-8", encoding))
+    .opal_obj_identity(x)$target
+  }
+  expect_identical(text("latin1"), text("UTF-8"))
+})
+
 test_that("the table of outputs, the phases and the import's record are outside the identity (R5)", {
   x <- s301_object(v7_config())
   target <- function(x) .opal_obj_identity(x)$target
@@ -189,8 +208,9 @@ test_that("the table of outputs, the phases and the import's record are outside 
   y$config$outputs <- y$config$outputs[-1, ]
   expect_identical(target(y), target(x))
   # The hash of the table is beside the identity and does see it.
-  expect_identical(x$configuration$outputs_id, .opal_obj_hash(x$config$outputs))
-  expect_false(identical(.opal_obj_hash(y$config$outputs), x$configuration$outputs_id))
+  id <- function(x) .opal_obj_hash(.opal_one_form(.opal_drop_row_names(x$config$outputs)))
+  expect_identical(id(x), x$configuration$outputs_id)
+  expect_false(identical(id(y), x$configuration$outputs_id))
   y$config$legacy <- list(anything = 1)
   y$config$parameters$origin <- "user"
   y$config$parameters$phase <- 1L
@@ -427,10 +447,15 @@ test_that("inputs are compared number by number (#301)", {
   # Rounding where the value should be 0, which differs between computers.
   expect_true(same(c(2, 1.7e-16), c(2, 0)))
   expect_true(same(c(2, 1.7e-16), c(2, -4.4e-16)))
+  # Also when all numbers of the vector are such rounding, so that the largest is rounding too.
+  expect_true(same(0, 1e-30))
+  expect_true(same(c(0, 1.7e-16), c(4.4e-16, 0)))
+  expect_false(same(0, 1e-13))
+  # The smallest scale does not hide a change of a small number.
+  expect_false(same(1e-6, 1.00001e-6))
   # A small number next to large ones, and a zero that is no longer one.
   expect_false(same(x, change("a", 2, 1e-5)))
   expect_false(same(x, change("a", 3, 1e-5)))
-  expect_false(same(0, 1e-30))
   # One changed number among many that differ in the last digit, which an average loses.
   many <- rep(1, 1e5)
   last_digit <- many + 4e-16
@@ -501,6 +526,19 @@ test_that("a configuration that this version refuses is named as the cause (#301
   expect_match(conditionMessage(error), "cannot be made")
 })
 
+test_that("inputs are not made again of tables in a later format (#301)", {
+  y <- s301_object(v7_config())
+  k <- y$config$settings$setting == "config_format"
+  y$config$settings$value[k] <- list(.opal_config_format + 1L)
+  y <- v7_of_another_version(x = y)
+  text <- suppressWarnings(expect_error(opal_build(y), class = "opal_setup_config_format"))
+  expect_match(conditionMessage(text), "written by a newer version of opal", fixed = TRUE)
+  # As opal_setup() says it.
+  setup <- expect_error(opal_setup(y$config, engine = "event_walk"),
+                        class = "opal_setup_config_format")
+  expect_match(conditionMessage(setup), conditionMessage(text), fixed = TRUE)
+})
+
 # Saving and reading ---------------------------------------------------------------------
 
 test_that("a stored fit is rebuilt and compared, as a fit of 0.2.0 (#301)", {
@@ -567,6 +605,61 @@ test_that("an import whose record holds a pointer can be stored (#301)", {
   expect_identical(opal_read(file)$config, x$config)
 })
 
+test_that("tables read with readr can be used, and setup holds what the object holds (#301)", {
+  # Such a table has a pointer in the attribute "problems", which cannot be saved.
+  from_file <- function(x) {
+    attr(x, "problems") <- new.env()
+    attr(x, "spec") <- list(cols = list())
+    class(x) <- c("spec_tbl_df", "tbl_df", "tbl", "data.frame")
+    x
+  }
+  cfg <- v7_config()
+  cfg$parameters <- from_file(cfg$parameters)
+  cfg$likelihood <- from_file(cfg$likelihood)
+  setup <- s301_setup(cfg)
+  x <- s301_quiet(opal_obj(setup))
+  expect_identical(x$config, setup$config)
+  expect_equal(s301_quiet(opal_build(x))$build$objective,
+               s301_quiet(opal_build(s301_object(v7_config())))$build$objective)
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(x, file)
+  expect_identical(opal_read(file)$config, x$config)
+  # The setup for 0.2.0's engine is as it was, and so is one without such tables.
+  expect_s3_class(s301_setup(cfg, "0.2.0")$config$parameters, "spec_tbl_df")
+  expect_identical(s301_setup(v7_config())$config, s301_setup(v7_config(), "0.2.0")$config)
+  # Also an import, which knows its unchanged tables by a hash that sees the order of attributes.
+  cfg <- setup_legacy_config("io_yft")
+  expect_true(.opal_compositions_as_imported(s301_setup(cfg)$config))
+  cfg$likelihood <- from_file(cfg$likelihood)
+  expect_identical(attributes(s301_setup(cfg)$config$parameters), attributes(cfg$parameters))
+})
+
+test_that("the advice for arguments that MakeADFun() cannot take makes a new object (#301)", {
+  # As written by a version of opal that took them.
+  x <- s301_quiet(opal_obj(s301_setup(v7_config()), control = list(iter.max = 7),
+                           metadata = list(label = "a")))
+  x <- opal_update(x, phases = list(log_B0 = 2))
+  file <- withr::local_tempfile(fileext = ".rds")
+  for (dropped in list(list(intern = TRUE), list(profile = "log_B0"))) {
+    y <- x
+    y$makeadfun_args <- c(list(inner.method = "BFGS"), dropped)
+    y$identity <- .opal_obj_identity(y)
+    saveRDS(list(format = "opal_obj", version = 1L, object = y, checksum = .opal_obj_hash(y)),
+            file)
+    error <- expect_error(opal_read(file), "recover its configuration", fixed = TRUE)
+    # The code between the backticks, run as it is printed.
+    code <- sub(".*e\\.g\\. `(.*)`\\.$", "\\1", conditionMessage(error))
+    env <- list2env(list(file = file), parent = globalenv())
+    s301_quiet(eval(parse(text = code), env))
+    expect_identical(env$x$makeadfun_args, list(inner.method = "BFGS"))
+    expect_identical(env$x$phases, x$phases)
+    expect_identical(env$x[c("config", "engine_inputs", "bounds", "control")],
+                     x[c("config", "engine_inputs", "bounds", "control")])
+    expect_identical(env$x$provenance$metadata, list(label = "a"))
+    expect_no_error(s301_quiet(opal_build(env$x)))
+  }
+})
+
 # Setup ----------------------------------------------------------------------------------
 
 test_that("with the new engine setup says what that engine does (#301)", {
@@ -631,6 +724,62 @@ test_that("rounding of Dirichlet-multinomial samples is named on both engines (#
   unused <- engine_quiet(weights(small, "length_composition", use = FALSE))
   expect_length(v7_said(unused, id, "event_walk"), 0L)
   expect_length(v7_said(setup_legacy_config("opakapaka"), id, "event_walk"), 0L)
+})
+
+test_that("samples without catch and truncated tails are named on both engines (#301)", {
+  # Two conventions of 0.2.0 that the legacy preset keeps and that can bias a fit.
+  ids <- c("composition_no_catch", "setup_truncate_tails")
+  said <- function(cfg, engine) sort(v7_said(cfg, ids, engine))
+  same <- function(cfg, n) {
+    expect_length(said(cfg, "0.2.0"), n)
+    expect_identical(said(cfg, "event_walk"), said(cfg, "0.2.0"))
+  }
+  yft <- setup_legacy_config("io_yft")
+  same(yft, 1L)
+  expect_match(said(yft, "event_walk"), "69 of 1114 composition samples", fixed = TRUE)
+  # Weight and length samples of a few years; a fleet that is not fitted, and one with lambda 0.
+  cfg <- setup_legacy_config("opal_baseline")
+  cfg$data$compositions <- cfg$data$compositions[
+    cfg$data$compositions$year %in% c(1985, 1990, 1995, 2000), ]
+  cfg$data <- engine_quiet(opal_data(cfg$data))
+  no_catch <- cfg
+  no_catch$data$catch <- cfg$data$catch[cfg$data$catch$year > 1986, ]
+  no_catch$data <- engine_quiet(opal_data(no_catch$data))
+  cut <- engine_quiet(weights(cfg, "length_composition", min_size = 60, max_size = 120,
+                              tails = "truncate"))
+  cut <- engine_quiet(weights(cut, "weight_composition", min_size = 20, tails = "truncate"))
+  same(no_catch, 1L)
+  same(cut, 2L)
+  for (part in list(no_catch, cut)) {
+    fleet <- part$likelihood$target[part$likelihood$component == "length_composition" &
+                                      part$likelihood$use]
+    n <- length(said(part, "0.2.0"))
+    one <- engine_quiet(weights(part, "length_composition", fleet[1], lambda = 0))
+    same(one, n)
+    expect_false(identical(said(one, "0.2.0"), said(part, "0.2.0")))
+    one <- engine_quiet(weights(part, "length_composition", fleet[2], use = FALSE))
+    same(one, n)
+    expect_false(identical(said(one, "0.2.0"), said(part, "0.2.0")))
+  }
+  both <- cut
+  both$data <- no_catch$data
+  same(both, 3L)
+  # Accumulated tails lose nothing, and the default preset keeps neither convention.
+  for (component in c("length_composition", "weight_composition")) {
+    cut <- engine_quiet(weights(cut, component, tails = "accumulate"))
+  }
+  same(cut, 0L)
+  both$settings$value[both$settings$setting == "preset"] <- list("default")
+  expect_length(said(both, "event_walk"), 0L)
+  # A model that only the new engine runs: with 0.2.0's engine setup says no more than before.
+  only_new <- engine_config(engine_biology(n_age = 9), preset = "legacy")
+  only_new <- engine_quiet(weights(engine_mortality_at_length(only_new), "length_composition",
+                                   min_size = 30, tails = "truncate"))
+  only_new$data$catch <- only_new$data$catch[-1, ]
+  only_new$data <- engine_quiet(opal_data(only_new$data))
+  expect_length(.opal_adapter_limits(only_new), 1L)
+  expect_length(said(only_new, "event_walk"), 2L)
+  expect_length(said(only_new, "0.2.0"), 0L)
 })
 
 test_that("a penalty that counts less than 1 is warned about, as on 0.2.0's engine (#301)", {

@@ -35,7 +35,8 @@
     configuration = list(setup = c(.opal_plot_tables(cfg), .opal_b0_start(cfg)),
                          # Not in the identity: a new table of outputs makes no result
                          # stale. Nothing compares it before opal_update(outputs = ) (#303).
-                         outputs_id = .opal_obj_hash(cfg$outputs)))
+                         outputs_id = .opal_obj_hash(
+                           .opal_one_form(.opal_drop_row_names(cfg$outputs)))))
 }
 
 # `x`, the record that an import keeps of 0.2.0's inputs, without what cannot be saved: the
@@ -45,6 +46,21 @@
   if (!is.list(x) || !.opal_contains_nonportable(x)) return(x)
   x <- x[!vapply(x, function(y) !is.list(y) && .opal_contains_nonportable(y), TRUE)]
   x[] <- lapply(x, .opal_drop_nonportable)
+  x
+}
+
+# `x`, a list of tables, with what readr adds to a table taken off: the columns' types and a
+# pointer, which cannot be saved. Every other table stays exactly as it is, the order of its
+# attributes too, because an import knows its unchanged tables by their hash.
+.opal_drop_readr <- function(x) {
+  if (inherits(x, "spec_tbl_df")) {
+    attr(x, "spec") <- attr(x, "problems") <- NULL
+    class(x) <- setdiff(class(x), "spec_tbl_df")
+  }
+  for (i in which(vapply(unclass(x), is.list, TRUE))) {
+    y <- .opal_drop_readr(x[[i]])
+    if (!identical(y, x[[i]])) x[[i]] <- y
+  }
   x
 }
 
@@ -74,7 +90,7 @@
   c(list(model = .opal_model_identity(x$model),
          config = .opal_obj_hash_kept(.opal_identity_config(x[["config"]])),
          engine_inputs = .opal_obj_hash_kept(x[["engine_inputs"]])),
-    x[c("parameters", "map", "random", "makeadfun_args", "bounds")])
+    .opal_one_form(x[c("parameters", "map", "random", "makeadfun_args", "bounds")]))
 }
 
 # The configuration without what does not change the model: how it is fitted (phases), what
@@ -265,6 +281,10 @@
 # with the same inputs the warning about that is enough.
 .opal_check_engine_inputs <- function(x) {
   if (.opal_signature_matches(x$model$signature, .opal_engine_signature())) return(invisible())
+  # A later version of opal can have given the tables another meaning: these inputs would be
+  # wrong. The other checks of opal_setup() are left out, since only the inputs are compared.
+  newer <- .opal_newer_config_format(x[["config"]])
+  if (!is.null(newer)) .opal_abort("setup_config_format", newer)
   # opal_setup() has given the messages when the object was made.
   now <- tryCatch(
     suppressMessages(suppressWarnings(
@@ -287,7 +307,8 @@
 # numbers, in which two computers can differ. No number of a vector may differ by more than
 # `tolerance` times the largest one: not an average, as all.equal() takes, in which one changed
 # number of many is lost; and not relative to the number itself, because what should be 0 can be
-# 2e-16 on one computer and 0 on another (the location of a prior, say).
+# 2e-16 on one computer and 0 on another (the location of a prior, say). For a vector that is
+# all such rounding the largest one counts as at least 0.01.
 .opal_same_values <- function(a, b, tolerance = 1e-12) {
   if (identical(a, b)) return(TRUE)
   attributes_by_name <- function(x) attributes(x)[sort(names(attributes(x)))]
@@ -306,7 +327,7 @@
   finite <- is.finite(a) & is.finite(b)
   # NA, NaN, Inf and -Inf are the same only as themselves.
   identical(a[!finite], b[!finite]) &&
-    all(abs(a - b)[finite] <= tolerance * max(0, abs(a)[finite], abs(b)[finite]))
+    all(abs(a - b)[finite] <= tolerance * max(0.01, abs(a)[finite], abs(b)[finite]))
 }
 
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {

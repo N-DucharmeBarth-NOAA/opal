@@ -1644,7 +1644,10 @@ as well as the code that reads them, with the tables of opal that both use. An
 object whose signature differs from the installed one is checked before a tape
 is built: the inputs (with parameters, map, random set and bounds, but not
 phases) are made again from `config` and compared with the stored ones: no
-number of a vector may differ by more than 1e-12 times its largest. When they
+number of a vector may differ by more than 1e-12 times its largest, which
+counts as at least 0.01, so that a vector of rounding where 0 should be is not
+a difference. A configuration whose tables are in a later format than the
+installed opal reads stops with `setup_config_format`. When the inputs
 are the same, the object is used, with the warning that the signature differs.
 When they are not, or cannot be made, the error `engine_inputs_changed` says to
 set the model up again from `x$config`. The same holds for a fitted object;
@@ -1665,12 +1668,12 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | `add_to_comp`, observations of the Dirichlet | added once (R54) | added twice: no change | #300 |
 | `add_to_comp`, observations of the Dirichlet-multinomial | not added (R54) | added, then rounded: no change | #300 |
 | Prior of a shared value | counted once (R57) | imported: once per element, no change; shared by a user's verb: once (R57) | #300 |
-| `tails = "truncate"` with fish outside the size range (#380) | dropped in data and prediction; n is that of the fish inside | observed ones pooled, predicted ones dropped: no change, with a warning | #298 (records), #300 |
+| `tails = "truncate"` with fish outside the size range (#380) | dropped in data and prediction; n is that of the fish inside | observed ones pooled, predicted ones dropped: no change, with a warning (`setup_truncate_tails`) | #298 (records), #300 |
 | Creep of an imported index with rows out of time order | order of time | order of time: **changes**, with a message on import | #298 (records), #301 |
 | Selectivity at length | keeps its curve within an age: lengths and weight of the catch, indices in weight (R58) | mean over the age: no change | #417 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
-| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #298 (records and accumulators), #300 (likelihood) |
+| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change, with a warning (`composition_no_catch`) | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
 | Infeasible-catch penalty | reads a bound on the largest rate at age that takes the whole catch, and the catch that finds no fish (R29) | reads `sum(u)`: no change | #351 |

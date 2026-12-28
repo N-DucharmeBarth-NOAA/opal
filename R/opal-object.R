@@ -772,6 +772,18 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   out
 }
 
+# The terms of the objective in a report, as the objective weighs them. The new engine has a
+# list of them. That of 0.2.0 has elements `lp_<term>`, whose weighted value is `lp_<term>_w`
+# where there is one; the name given is the term's.
+.opal_weighted_terms <- function(report) {
+  if (is.list(report$objective_terms)) return(report$objective_terms)
+  terms <- grep("^lp_", names(report), value = TRUE)
+  terms <- terms[!grepl("_w$", terms)]
+  lapply(stats::setNames(nm = terms), function(n) {
+    report[[if (paste0(n, "_w") %in% names(report)) paste0(n, "_w") else n]]
+  })
+}
+
 # What a non-finite start of a fixed-effects runtime is made of (#347), as
 # lines of text: the likelihood and penalty terms that are not finite (as the
 # objective weighs them: a term with lambda 0 does not count), the first step
@@ -788,16 +800,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   calendar <- if (inherits(x, "opal_obj")) .opal_plot_meta(x)$calendar else x$configuration$setup$calendar
   lines <- character()
   if (is.list(report)) {
-    # A term counts when its weighted value (`<term>_w`, where it has one) is
-    # not finite; the name printed is the term's.
-    terms <- grep("^lp_", names(report), value = TRUE)
-    terms <- terms[!grepl("_w$", terms)]
-    weighted <- function(n) report[[if (paste0(n, "_w") %in% names(report)) paste0(n, "_w") else n]]
-    bad <- terms[vapply(terms, function(n) is.numeric(weighted(n)) &&
-                          any(!is.finite(weighted(n))), logical(1))]
+    terms <- .opal_weighted_terms(report)
+    bad <- names(terms)[vapply(terms, function(v) is.numeric(v) && any(!is.finite(v)), TRUE)]
     if (length(bad)) {
       count <- vapply(bad, function(n) {
-        v <- weighted(n)
+        v <- terms[[n]]
         if (length(v) > 1L) sprintf("%s (%d of %d values)", n, sum(!is.finite(v)), length(v)) else n
       }, character(1))
       lines <- c(lines, sprintf("Not finite at the start: %s%s.", paste(count, collapse = ", "),
