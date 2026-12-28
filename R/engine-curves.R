@@ -230,12 +230,13 @@
 
 # The curve of a version of a biology row, at the midpoints of the length bins or at the ages.
 # The function of a form may read the mean length at age, so it is made once per version and
-# growth curve.
+# growth curve; the length-weight relationship reads the bins alone.
 .opal_engine_quantity_curve <- function(version, row, growth, parameters, inputs, once) {
   o <- inputs$options
   x <- if (.opal_engine_is_at_length(version, inputs)) inputs$length_bins$mid else
     o$first_age + seq_len(o$n_age) - 1
-  once(paste("curve", version, row$growth), .opal_engine_curve(
+  of_bins <- inputs$versions$quantity[version] == "length_weight"
+  once(paste("curve", version, if (!of_bins) row$growth), .opal_engine_curve(
     version, x, parameters, inputs, list(length = growth$length)))
 }
 
@@ -306,10 +307,13 @@
   selected <- .opal_engine_at_age(growth$key, at_length * of_length)
   if (given || is.na(row$weight)) return(selected)
   # With a weight at age as well, a fleet that takes all lengths alike has fish of that weight.
-  # An age class without fish on the length bins has 0 for both; 1e-30 keeps it at 0, as its
-  # selectivity is, and is lost to rounding for any other.
+  # `share` is 1, except for an age class with almost no fish on the length bins, where the key
+  # falls to 0. It is in `selected` and in `mean_weight`, and has to stay in the result, as it
+  # does in selectivity at age. Where all three are 0, the small number, in the unit of the
+  # weight, keeps the result and its gradient at 0.
+  share <- .opal_engine_at_age(growth$key, rep(1, nrow(growth$key)))
   mean_weight <- .opal_engine_mean_at_age(version, of_length, row, growth, once)
-  selected * weight / (mean_weight + 1e-30)
+  share * selected * weight / (mean_weight + 1e-30 * mean(of_length))
 }
 
 # The pairs of a biology row and a selectivity version that the walk or the initial state

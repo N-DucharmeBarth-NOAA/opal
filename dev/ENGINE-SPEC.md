@@ -589,15 +589,19 @@ length, the engine uses three values at age or length:
 * `w[l]` is the length-weight relationship, or the weight itself when it is given at
   length: then as it is, not scaled, also when the model has a length-weight relationship.
   When the model has a weight at age `W` as well as the length-weight
-  relationship, `sel_w[a]` is multiplied by `W[a] / sum_l key[l, a] w[l]`, so that a
-  fleet that takes all lengths alike has catch of weight `W`. When it has `W` only,
+  relationship, `sel_w[a]` is multiplied by `W[a] sum_l key[l, a] / sum_l key[l, a] w[l]`,
+  so that a fleet that takes all lengths alike has catch of weight `W`. The first sum is
+  1, except for a class with almost no fish on the length bins (a part near or below 1e-12),
+  where it falls to 0 as `sel[a]` does. The lengths of any other class are rescaled to the
+  bins (#304). When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
   still follow the curve, and setup says so (from #301 on).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
-* An accumulator of a fleet with selectivity at length holds numbers at age before
-  selectivity (times the harvest rate, when catch-weighted), and its curve multiplies the
-  product with the key, before rebinning. One of any other fleet holds selected numbers.
+* Under `"selected"`, an accumulator of a fleet with selectivity at length holds numbers
+  at age before selectivity (times the harvest rate, when catch-weighted), and its curve
+  multiplies the product with the key, before rebinning. One of any other fleet, and every
+  one under `"average"`, holds selected numbers.
 * The fish that stay in the water keep the length distribution of their age, under both.
   Following the lengths that are left needs growth morphs, which opal does not have.
 * The cap and its penalty read the largest rate at age (R26, R29), under both. A fleet can
@@ -622,7 +626,7 @@ so (#301).
 | `accumulator` | int | Row number |
 | `fleet` | chr | |
 | `form` | chr | `"snapshot"` or `"catch_weighted"` |
-| `selectivity` | int | Selectivity version of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one version; if not, the engine stops with an internal error |
+| `selectivity` | int | Selectivity version of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one version; if not, and a curve at length is kept (R58), the engine stops with an internal error |
 | `open`, `close` | int | First and last event that adds to it; NA when none does (a legacy sample in a step without catch, R18): the accumulator exists and stays 0 |
 
 `composition_records`: `record`, `accumulator`, `component`, `n` (effective
@@ -991,8 +995,8 @@ returns a list with
 | `lost_penalty` | optional: one value per fleet, the part of `penalty` on catch that finds no fish (R29); reported by removal row as `lost_catch_penalty` |
 
 The walk checks at every removal the names other than `lost_penalty`, one element per
-fleet (also of `lost_penalty` when it is there), that `numbers` and each `catch_at_age` have the dimensions of `N`, and one value
-for the cap and the penalty. A `"continuous"` removal has the same interface.
+fleet (also of `lost_penalty` when it is there), that `numbers`, each `catch_at_age` and
+each `available` have the dimensions of `N`, and one value for the cap and the penalty. A `"continuous"` removal has the same interface.
 
 ## 6. Observations and likelihoods
 

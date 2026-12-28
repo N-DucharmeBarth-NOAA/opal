@@ -170,6 +170,30 @@ test_that("the cap and the penalty read the largest rate at age, not at one leng
   expect_gt(w$penalty, 1)
 })
 
+test_that("an age class beyond the length bins is not taken, also with a weight at age", {
+  s58_register()
+  # Mean lengths 20, 85 and 150 with an SD of 5 and bins from 0 to 100: age 3 is 10 SDs beyond
+  # the last bin. Both fleets take all lengths alike, so ages 1 and 2 are taken whole and age 3
+  # not at all: 100 x 0.9 + 80 x 3.5 = 370 in weight within reach.
+  growth <- list(L1 = 20, L2 = 150, k = 1e-6, sd = 5, a = 2e-5, b = 3)
+  m <- s58_case("both", biology = list(growth, growth), edges = c(0, 30, 60, 80, 100),
+                at_length = list(net = rep(1, 4), eye = rep(1, 4)), initial_f = NULL,
+                catch = data.frame(step = 1, fraction = 0, fleet = "net", catch = 37,
+                                   in_weight = TRUE, weighted = TRUE),
+                index = data.frame(step = 1, fraction = 0, fleet = "eye", in_weight = TRUE),
+                snapshot = data.frame(step = 1, fraction = 0, fleet = "eye"))
+  for (value in c("average", "selected")) {
+    x <- s58_model(m, value)
+    w <- s58_engine(x)
+    s58_equal(w$numbers[1:2, 1, 1], c(100, 80), 1e-8, label = paste(value, "numbers"))
+    s58_equal(w$vulnerable, 370, 1e-8, label = paste(value, "index"))
+    s58_equal(w$harvest_rate, 0.1, 1e-8, label = paste(value, "harvest rate"))
+    # The catch is the weight of the fish that leave the water.
+    s58_equal(sum(w$catch_at_age[[1]] * m$weight_at_age), w$catch, 1e-8,
+              label = paste(value, "catch"))
+  }
+})
+
 # The whole model ----------------------------------------------------------------------------
 
 for (value in c("average", "selected")) {

@@ -58,10 +58,12 @@ test_that("selected weight at age: each way to give the weight", {
     x <- curves(weight = at_length, relationship = relationship)
     expect_equal(x$w, by_hand(x$key, s, mid^2), tolerance = 1e-14)
   }
-  # Weight at age and the relationship: that of all fish of an age is W.
+  # Weight at age and the relationship: that of all fish of an age is W, times the sum of
+  # its key.
   x <- curves(weight = at_age)
   mean <- by_hand(x$key, rep(1, 9), 1e-5 * mid^3)
-  expect_equal(x$w, by_hand(x$key, s, 1e-5 * mid^3) * W / mean, tolerance = 1e-14)
+  share <- by_hand(x$key, rep(1, 9), rep(1, 9))
+  expect_equal(x$w, by_hand(x$key, s, 1e-5 * mid^3) * W * share / mean, tolerance = 1e-14)
   # Weight at age only: nothing says how it changes with length.
   x <- curves(weight = at_age, relationship = FALSE)
   expect_equal(x$s, s, tolerance = 1e-14)
@@ -96,6 +98,115 @@ test_that("an age class without fish on the length bins stays at 0 with a weight
   o <- .opal_engine_object(e, .opal_engine_objective, silent = TRUE)
   expect_true(is.finite(o$fn(o$par)))
   expect_true(all(is.finite(o$gr(o$par))))
+})
+
+test_that("a length-weight curve is made once for all growth curves", {
+  e <- within_age_inputs()
+  calls <- 0L
+  curve <- .opal_engine_curve
+  local_mocked_bindings(.opal_engine_curve = function(...) {
+    calls <<- calls + 1L
+    curve(...)
+  })
+  once <- .opal_once()
+  row <- e$biology[1, ]
+  y <- lapply(1:2, function(growth) {
+    row$growth <- growth
+    .opal_engine_quantity_curve(row$length_weight, row, list(length = 1:6), e$parameters, e, once)
+  })
+  expect_identical(calls, 1L)
+  expect_identical(y[[1]], y[[2]])
+})
+
+# The inputs with a weight at age as well, without the length bins that `drop` names.
+off_bins_inputs <- function(drop, log_cv = log(0.05)) {
+  e <- within_age_inputs(engine_biology(
+    weight = data.frame(age = 1:6, value = c(0.5, 1, 2, 3, 4, 5))))
+  off <- drop(e$length_bins, .opal_engine_curves(e$parameters, e)$biology[[1]]$length)
+  e$length_bins <- e$length_bins[!off, ]
+  for (i in seq_along(e$schemes)) {
+    e$schemes[[i]]$rebin <- e$schemes[[i]]$rebin[, !off, drop = FALSE]
+  }
+  for (part in c("constants", "parameters")) for (name in c("log_CV1", "log_CV2")) {
+    if (!is.null(e[[part]][[name]])) e[[part]][[name]] <- log_cv
+  }
+  e
+}
+
+test_that("weight at age and the relationship: no fish from beyond the length bins (R58)", {
+  # The oldest classes are longer than the last bin: some of them have a share on the bins that
+  # is not 0 and far below 1, which selectivity at age keeps.
+  beyond <- 0
+  for (log_cv in log(c(0.02, 0.03, 0.04, 0.05))) {
+    e <- off_bins_inputs(function(bins, length) bins$upper > length[5] - 15, log_cv)
+    x <- .opal_engine_curves(e$parameters, e)$biology[[1]]
+    share <- colSums(x$key)
+    beyond <- beyond + sum(share > 0 & share < 0.5)
+    mid <- e$length_bins$mid
+    weight_of <- function(at_length, scale = 1) {
+      inputs <- e
+      for (part in c("constants", "parameters")) if (!is.null(e[[part]]$lw_a)) {
+        inputs[[part]]$lw_a <- e[[part]]$lw_a * scale
+      }
+      .opal_engine_selected_weight(drop(at_length %*% x$key), at_length, x$weight * scale,
+                                   e$biology[1, ], x, inputs$parameters, inputs, .opal_once())
+    }
+    # All lengths alike: selectivity times the weight at age, as with the mean over the age.
+    flat <- weight_of(rep(1, length(mid)))
+    expect_equal(flat, share * x$weight, tolerance = 1e-12)
+    some <- share > 1e-15
+    expect_equal(flat[some] / (share * x$weight)[some], rep(1, sum(some)), tolerance = 1e-9)
+    # A curve cannot take more than all fish of the class on the bins, times their weight.
+    s <- mid / max(mid)
+    w <- weight_of(s)
+    expect_true(all(w <= share * x$weight * (1 + 1e-9)))
+    # The same in tonnes as in kilograms.
+    expect_equal(weight_of(s, 1e-3)[share > 0] * 1e3 / w[share > 0], rep(1, sum(share > 0)),
+                 tolerance = 1e-9)
+  }
+  expect_gt(beyond, 0)
+})
+
+test_that("gradients where an age class leaves the length bins (R58)", {
+  # The first bin starts 8 to 12 SDs above the mean length of the first class. Its share comes
+  # from 1 - pnorm(z), which rounds to 0 or to a few digits there, and its derivative does not.
+  compare <- function(cv, tolerance) {
+    e <- off_bins_inputs(function(bins, length) bins$lower < length[1] + 10, log(cv))
+    move <- c("log_L1", "log_L2", "log_k", "log_CV1", "log_CV2", "lw_a", "lw_b")
+    for (name in c("lw_a", "lw_b")) e$parameters[[name]] <- e$constants[[name]]
+    e$constants[c("lw_a", "lw_b")] <- NULL
+    e$map[move] <- NULL
+    o <- .opal_engine_object(e, .opal_engine_objective, silent = TRUE)
+    gradient <- drop(o$gr(o$par))
+    expect_true(all(move %in% names(o$par)))
+    # The scale of `lw_a` cancels: its derivative is 0 but for rounding.
+    for (i in which(names(o$par) %in% setdiff(move, "lw_a"))) {
+      step <- replace(0 * o$par, i, 1e-5 * max(1, abs(o$par[i])))
+      expect_equal(gradient[i], (o$fn(o$par + step) - o$fn(o$par - step)) / (2 * sum(step)),
+                   tolerance = tolerance, info = paste(cv, names(o$par)[i]), ignore_attr = TRUE)
+    }
+    expect_lt(abs(gradient[names(o$par) == "lw_a"]) * e$parameters$lw_a, 1e-10)
+    sum(.opal_engine_curves(e$parameters, e)$biology[[1]]$key[, 1])
+  }
+  for (cv in c(0.04, 0.05)) expect_identical(compare(cv, 1e-4), 0)
+  # Nearer to the bins the rounding of the share shows in the finite difference of the predicted
+  # lengths. Here a key from the upper tail, which has all digits.
+  local_mocked_bindings(get_pla = function(len_lower, len_upper, mu_a, sd_a) {
+    "[<-" <- RTMB::ADoverload("[<-")
+    edges <- c(len_lower, len_upper[length(len_upper)])
+    key <- array(0, dim = c(length(len_lower), length(mu_a)))
+    for (a in seq_along(mu_a)) {
+      above <- RTMB::pnorm((mu_a[a] - edges) / sd_a[a])
+      p <- above[-length(edges)] - above[-1]
+      key[, a] <- p / (sum(p) + 1e-12)
+    }
+    key
+  })
+  for (cv in c(0.055, 0.06, 0.065, 0.07)) {
+    share <- compare(cv, 1e-4)
+    expect_gt(share, 0)
+    expect_lt(share, 0.5)
+  }
 })
 
 test_that("selectivity at age is the same under both values", {
@@ -149,7 +260,7 @@ test_that("selected weight is made again when only growth, its SD or the weight 
       key <- x$biology[[b]]$key
       w <- 1e-5 * mid^3
       by_hand <- colSums(key * x$selectivity_at_length[[v]] * w) * x$biology[[b]]$weight /
-        colSums(key * w)
+        colSums(key * w) * colSums(key)
       expect_equal(x$selected_weight[[b]][[v]], by_hand, tolerance = 1e-12, info = quantity)
     }
     expect_gt(max(abs(x$selected_weight[[2]][[v]] / x$selected_weight[[1]][[v]] - 1)), 1e-3)
@@ -170,7 +281,6 @@ test_that("the walk: catch and indices in weight, and numbers before selectivity
   sel_w <- w$selected_weight[[1]]
   v <- c(a = e$removals$selectivity[of_a][1], b = e$removals$selectivity[!of_a][1])
   for (y in 1:5) {
-    # The mid-year index sees what is left at half of the step.
     u <- vapply(v, function(v) 100 / (sum(N[, y] * sel_w[[v]]) + 1e-6), 1)
     k <- e$events$step[match(e$removals$event, e$events$event)] == y
     expect_equal(w$harvest_rate[k], unname(u[e$removals$fleet[k]]), tolerance = 1e-12)
@@ -180,12 +290,9 @@ test_that("the walk: catch and indices in weight, and numbers before selectivity
   }
   expect_equal(w$catch, rep(100, 10), tolerance = 1e-6)
   # The index at the start of a step, before the catch.
-  start <- e$events$fraction[match(e$index_records$event, e$events$event)] == 0
-  if (any(start)) {
-    s <- e$index_records$selectivity[1]
-    expect_equal(w$vulnerable[start], drop(sel_w[[s]] %*% N[, 1:5])[start] + 1e-6,
-                 tolerance = 1e-12)
-  }
+  expect_true(all(e$events$fraction[match(e$index_records$event, e$events$event)] == 0))
+  s <- e$index_records$selectivity[1]
+  expect_equal(w$vulnerable, drop(sel_w[[s]] %*% N[, 1:5]) + 1e-6, tolerance = 1e-12)
 
   # The predicted lengths: the curve after the key, whose sum is that of the selected fish.
   p <- lapply(.opal_composition_expected(e$composition_records, w, e), `[[`, "p")
@@ -279,6 +386,9 @@ test_that("an accumulator has the curve of its version, or of the one version of
   inputs$removals$selectivity[2] <- 1L
   expect_error(.opal_accumulator_curves(walk, inputs),
                "the removals of accumulator 3 have different selectivity versions", fixed = TRUE)
+  # Without a curve at length the accumulators hold selected numbers, whatever the versions.
+  walk$selectivity_at_length <- vector("list", 3)
+  expect_identical(.opal_accumulator_curves(walk, inputs), list())
 })
 
 test_that("the gradient with growth and selectivity estimated is that of differences", {
