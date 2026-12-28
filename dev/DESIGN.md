@@ -844,8 +844,9 @@ stage 1b specification has started (#296).
 Progress (2026-12-28): stage 1a is complete, with the replication of the case
 studies accepted (#320), and out as the pre-release 0.2.9001. In stage 1b the
 specification (#296), the form registry (#297), the engine's tables (#298), the
-population model (#299), the likelihoods (#300) and the reference harness (#307)
-are merged. Next: the object and the fits (#301).
+population model (#299), the likelihoods (#300), selectivity by length within an
+age (#417) and the reference harness (#307) are merged. Next: the object and the
+fits (#301).
 
 ### 8.2 Requirements outside the stages
 
