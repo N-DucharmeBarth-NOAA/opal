@@ -137,8 +137,9 @@ identity hash includes them. The `outputs` table is hashed apart, so reported
 quantities can be added after a fit while the rest of the configuration still
 matches (#303). `opal_estimates()` and `opal_data_weights()` read the stored
 tables when `cfg` is not given. The identity leaves out what does not change
-the model: the phases, the `origin` of parameter rows, and the record of an
-import (`legacy`). The object also names its engine by a checksum of the code
+the model: the phases, the `origin` of parameter rows, the record of an
+import (`legacy`), and the class and row names of the tables (a tibble, a table
+read with readr and a data frame with the same columns are one model). The object also names its engine by a checksum of the code
 that the objective uses, the functions of the forms and of the composition
 likelihoods included; a different one is a warning on reading, a different contract
 an error.

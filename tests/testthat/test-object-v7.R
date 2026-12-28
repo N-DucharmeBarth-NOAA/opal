@@ -208,7 +208,7 @@ test_that("the table of outputs, the phases and the import's record are outside 
   y$config$outputs <- y$config$outputs[-1, ]
   expect_identical(target(y), target(x))
   # The hash of the table is beside the identity and does see it.
-  id <- function(x) .opal_obj_hash(.opal_one_form(.opal_drop_row_names(x$config$outputs)))
+  id <- function(x) .opal_obj_hash(.opal_one_form(.opal_plain_tables(x$config$outputs)))
   expect_identical(id(x), x$configuration$outputs_id)
   expect_false(identical(id(y), x$configuration$outputs_id))
   y$config$legacy <- list(anything = 1)
@@ -223,6 +223,63 @@ test_that("the table of outputs, the phases and the import's record are outside 
   expect_identical(target(y), target(x))
   y$config$settings$value[[1]] <- "another"
   expect_false(identical(target(y), target(x)))
+})
+
+test_that("the class of a table is outside the identity, its columns are not (R5)", {
+  plain <- v7_config()
+  as_class <- function(cfg, change) {
+    tables <- function(x) {
+      if (is.data.frame(x)) return(change(x))
+      x[] <- lapply(x, function(y) if (is.list(y)) tables(y) else y)
+      x
+    }
+    # The calendar has a class of its own to check.
+    for (part in setdiff(names(cfg), c("calendar", "legacy"))) cfg[[part]] <- tables(cfg[[part]])
+    cfg$data <- engine_quiet(opal_data(cfg$data))
+    cfg
+  }
+  tibble <- function(x) structure(x, class = c("tbl_df", "tbl", "data.frame"))
+  # As the package tibble makes one: with another order of the attributes.
+  ordered <- function(x) {
+    attributes(x) <- list(class = c("tbl_df", "tbl", "data.frame"),
+                          row.names = seq_len(nrow(x)), names = names(x))
+    x
+  }
+  readr <- function(x) {
+    x <- tibble(x)
+    attr(x, "spec") <- list(cols = list())
+    attr(x, "problems") <- new.env()
+    class(x) <- c("spec_tbl_df", class(x))
+    x
+  }
+  x <- s301_object(plain)
+  for (change in list(tibble, ordered, readr)) {
+    y <- s301_object(as_class(plain, change))
+    expect_s3_class(y$config$parameters, "tbl_df")
+    expect_identical(.opal_obj_identity(y)$target, .opal_obj_identity(x)$target)
+    expect_identical(y$configuration$outputs_id, x$configuration$outputs_id)
+  }
+  # The type of a column, a value, and the order and names of columns are still seen.
+  hash <- function(cfg) .opal_obj_hash_kept(.opal_identity_config(cfg))
+  changes <- list(
+    type = function(x) { x$year <- as.character(x$year); x },
+    number = function(x) { x$year <- as.double(x$year); x },
+    whole = function(x) { x$year <- as.integer(x$year); x },
+    factor = function(x) { x$fleet <- factor(x$fleet); x },
+    value = function(x) { x$value[1] <- x$value[1] * (1 + 1e-15); x },
+    order = function(x) x[rev(names(x))],
+    name = function(x) { names(x)[1] <- "other"; x },
+    row = function(x) x[-1, ])
+  changed <- vapply(changes, function(change) {
+    cfg <- plain
+    cfg$data$catch <- change(cfg$data$catch)
+    hash(cfg)
+  }, "")
+  changed <- c(changed, plain = hash(plain))
+  # The years are whole or double numbers before, so one of the two changes is none.
+  same <- if (is.integer(plain$data$catch$year)) "whole" else "number"
+  expect_identical(changed[[same]], changed[["plain"]])
+  expect_identical(anyDuplicated(changed[names(changed) != same]), 0L)
 })
 
 test_that("changed arguments of MakeADFun() are another model, which is not built (#301)", {

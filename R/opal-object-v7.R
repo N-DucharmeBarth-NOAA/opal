@@ -36,7 +36,7 @@
                          # Not in the identity: a new table of outputs makes no result
                          # stale. Nothing compares it before opal_update(outputs = ) (#303).
                          outputs_id = .opal_obj_hash(
-                           .opal_one_form(.opal_drop_row_names(cfg$outputs)))))
+                           .opal_one_form(.opal_plain_tables(cfg$outputs)))))
 }
 
 # `x`, the record that an import keeps of 0.2.0's inputs, without what cannot be saved: the
@@ -94,19 +94,23 @@
 }
 
 # The configuration without what does not change the model: how it is fitted (phases), what
-# is reported (outputs), who wrote a row (origin), the record of an import (legacy) and the row
-# names of the tables. What the engine uses of these is in `engine_inputs`.
+# is reported (outputs), who wrote a row (origin), the record of an import (legacy), and the
+# class and row names of the tables. What the engine uses of these is in `engine_inputs`.
 .opal_identity_config <- function(cfg) {
   cfg <- unclass(cfg)
   cfg[c("outputs", "phases", "legacy")] <- NULL
   cfg$parameters[c("phase", "origin")] <- NULL
-  .opal_drop_row_names(cfg)
+  .opal_plain_tables(cfg)
 }
 
-# `x`, a table or a list of tables, with row names 1, 2, ...
-.opal_drop_row_names <- function(x) {
-  if (is.data.frame(x)) attr(x, "row.names") <- seq_len(nrow(x))
-  if (is.list(x)) x[] <- lapply(x, .opal_drop_row_names)
+# `x`, a table or a list of tables, with every table as a plain data frame with row names
+# 1, 2, ...: whether it is a tibble, say, changes no model. The columns stay as they are.
+.opal_plain_tables <- function(x) {
+  if (is.data.frame(x)) {
+    # All at once, because a hash sees the order of the attributes.
+    attributes(x) <- list(names = names(x), row.names = seq_len(nrow(x)), class = "data.frame")
+  }
+  if (is.list(x)) x[] <- lapply(x, .opal_plain_tables)
   x
 }
 
