@@ -400,7 +400,7 @@ test_that("female and male samples of one time, and a sex that no partition has,
   expect_error(.opal_engine(one$parameters, one), one$not_run, fixed = TRUE)
 })
 
-# Weight samples when the length-weight relationship differs ----------------------------------------
+# Weight samples when the length-weight relationship differs ------------------------------------
 
 # Weight is 0.1 x length for females and 0.2 x length for males: the length bins of 10 cm from
 # 10 to 100 are 1 to 10 for females and 2 to 20 for males. Weight samples of fleet a in the
