@@ -753,7 +753,11 @@ test_that("samples without catch and truncated tails are named on both engines (
   for (part in list(no_catch, cut)) {
     fleet <- part$likelihood$target[part$likelihood$component == "length_composition" &
                                       part$likelihood$use]
-    n <- length(said(part, "0.2.0"))
+    text <- said(part, "0.2.0")
+    n <- length(text)
+    # Two that the warnings name.
+    fleet <- fleet[vapply(fleet, function(f) any(grepl(f, text, fixed = TRUE)), TRUE)]
+    expect_gte(length(fleet), 2L)
     one <- engine_quiet(weights(part, "length_composition", fleet[1], lambda = 0))
     same(one, n)
     expect_false(identical(said(one, "0.2.0"), said(part, "0.2.0")))

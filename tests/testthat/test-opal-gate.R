@@ -184,6 +184,15 @@ test_that("0.2.0's engine is not advised for a model that its adapter refuses (#
   }
 })
 
+test_that("the gate says nothing while it finds out what 0.2.0's engine can run (#301)", {
+  # The adapter has a message on an import with changed rows.
+  cfg <- engine_quiet(weights(setup_legacy_config("opakapaka"), "length_composition", n_cap = 50))
+  expect_message(.opal_adapter(cfg), class = "opal_setup_legacy_recomputed")
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  said <- s301_conditions(tryCatch(opal_fit(x), opal_engine_unsupported = identity))
+  expect_identical(nrow(said), 0L)
+})
+
 test_that("functions that never work on a new object name what does the same (#301)", {
   x <- gate_objects()$new
   says <- function(fn) conditionMessage(gate_error(getExportedValue("opal", fn)(x)))
