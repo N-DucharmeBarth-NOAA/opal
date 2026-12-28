@@ -1,0 +1,438 @@
+# Curves by partition in the new engine: tables, walk, compositions and what does not run.
+# The numbers are those of parts_reference() (helper-engine-partitions.R), which works them
+# out fish by fish, or are worked out here. Some checks (identical sexes, unfished numbers by
+# hand, the index as a sum over sex, age and length, the gradient) started from prototype 01 of
+# the design check of 2026-12.
+
+parts_B0 <- 3000
+parts_model <- function(by = parts_by, late = FALSE, values = parts_values(by, late), ...) {
+  e <- parts_inputs(parts_config(by, late = late, ...), values)
+  e$parameters$log_B0 <- log(parts_B0)
+  e
+}
+with_by <- function(...) utils::modifyList(parts_by, list(...))
+
+# Groups of sex, of morph and of both, for the fleet at length and the fleet at age.
+parts_scenarios <- list(
+  shared = with_by(),
+  "a by sex" = with_by(a = "female"),
+  "a by morph" = with_by(a = c("big", "small")),
+  "a by sex, b by morph" = with_by(a = c("female", "male"), b = "small"),
+  # One curve for three partitions and another for the fourth.
+  "a one cell" = with_by(a = "male_big"),
+  "a two cells, b one" = with_by(a = c("female_small", "male_big"), b = "female_big"),
+  "each its own" = with_by(a = c("female_big", "female_small", "male_big", "male_small"),
+                           b = c("female_big", "female_small", "male_big", "male_small")))
+
+test_that("partitions with different curves: the walk and the samples fish by fish", {
+  parts_register()
+  for (name in names(parts_scenarios)) {
+    by <- parts_scenarios[[name]]
+    e <- parts_model(by)
+    expect_identical(e$partitions$name, c("female_big", "female_small", "male_big", "male_small"))
+    parts_expect_equal(e, parts_reference(parts_values(by), parts_B0), name)
+  }
+})
+
+test_that("the same with the mean over the age, an index in weight and samples of the catch", {
+  parts_register()
+  by <- parts_scenarios[["a two cells, b one"]]
+  e <- parts_model(by)
+  e$options$length_within_age <- "average"
+  e$index_records$in_weight[] <- TRUE
+  r <- parts_reference(parts_values(by), parts_B0, selected = FALSE, index_in_weight = TRUE)
+  parts_expect_equal(e, r, "average")
+  # Catch-weighted samples of one pulse are those of a snapshot at its time.
+  cfg <- parts_config(by)
+  cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- "catch_weighted"
+  e <- parts_inputs(cfg, parts_values(by))
+  expect_identical(unique(e$accumulators$form), "catch_weighted")
+  e$parameters$log_B0 <- log(parts_B0)
+  parts_expect_equal(e, parts_reference(parts_values(by), parts_B0), "catch-weighted")
+})
+
+test_that("a biology that changes for some partitions: numbers of `biology` are not its rows", {
+  parts_register()
+  by <- with_by(a = "male_big")
+  e <- parts_model(by, late = TRUE)
+  # Four partitions with a biology each; from 2003 the big fish have the small ones' mortality,
+  # which leaves two biologies, of females and of males.
+  expect_identical(e$biology$biology, c(1L, 1L, 1L, 1L, 2L, 2L))
+  expect_identical(unname(e$partition_sets[e$biology$partition_set]),
+                   list(1L, 2L, 3L, 4L, 1:2, 3:4))
+  step <- e$events$step
+  expect_identical(e$events$biology[step > 0 & !is.na(e$events$biology)],
+                   ifelse(step >= 3, 2L, 1L)[step > 0 & !is.na(e$events$biology)])
+  expect_identical(.opal_engine_biology_at(e, c(5L, 1L, 3L, 2L)), c(2L, 1L, 2L, 1L))
+  r <- parts_reference(parts_values(by, late = TRUE), parts_B0)
+  parts_expect_equal(e, r, "late")
+  # Any numbers will do, in any order of the rows.
+  other <- e
+  other$biology <- other$biology[c(5, 2, 6, 4, 3, 1), ]
+  other$biology$biology <- c(7L, 3L)[other$biology$biology]
+  other$events$biology <- c(7L, 3L)[other$events$biology]
+  other$composition_records$biology <- c(7L, 3L)[other$composition_records$biology]
+  other$selectivity <- other$selectivity[rev(seq_len(nrow(other$selectivity))), ]
+  parts_expect_equal(other, r, "renumbered")
+  expect_identical(.opal_engine_biology_at(other, c(5L, 1L)), c(3L, 7L))
+  expect_equal(.opal_engine_youngest_spawning(other), .opal_engine_youngest_spawning(e))
+})
+
+test_that("weight at age and maturity at length that differ between sexes", {
+  parts_register()
+  by <- with_by(a = "small")
+  weight <- data.frame(age = 1:6, value = c(0.5, 1, 2, 3, 4, 5))
+  cfg <- parts_config(c(by, list(weight = "male")), weight = weight)
+  e <- parts_inputs(cfg, parts_values(by))
+  v <- e$versions$version[e$versions$quantity == "weight" & e$versions$name == "base_male"]
+  at <- e$version_values$position[e$version_values$version == v]
+  e$constants$weight[at] <- e$constants$weight[at] * 1.5
+  x <- .opal_engine_curves(e$parameters, e)
+  b <- x$biology[[1]]
+  expect_equal(b$weight, cbind(1, 1, 1.5, 1.5)[c(1, 1, 1, 1, 1, 1), ] * weight$value,
+               tolerance = 1e-14)
+  # R58 with both weights: W(a) x sum(key s w) / sum(key w) x sum(key), each partition with its
+  # own key and curve.
+  s <- unique(e$removals$selectivity[e$removals$fleet == "a"])
+  value <- parts_values(by)
+  mid <- seq(15, 95, by = 10)
+  of_partition <- function(pieces, p) {
+    Filter(function(piece) p %in% piece$partitions, pieces)[[1]]$value
+  }
+  for (p in 1:4) {
+    key <- of_partition(b$key, p)
+    curve <- 1 / (1 + exp(-(mid - value$a$at[p]) / value$a$width[p]))
+    expect_equal(of_partition(x$selectivity_at_length[[s]], p), curve, tolerance = 1e-14)
+    w <- 1e-5 * mid^3
+    expect_equal(x$selected_weight[[1]][[s]][, p], b$weight[, p] * colSums(key * curve * w) /
+                   colSums(key * w) * colSums(key), tolerance = 1e-12, info = p)
+  }
+  # Maturity at length: 1 from 50 cm on for females, from 40 cm on for males.
+  v <- e$biology$maturity[match(c(1, 3), vapply(e$partition_sets[e$biology$partition_set],
+                                                `[`, 1L, 1L))]
+  e$versions$basis[v] <- "length"
+  e$constants$at_length <- c(rep(0:1, c(4, 5)), rep(0:1, c(3, 6)))
+  e$version_values <- rbind(e$version_values[!(e$version_values$version %in% v), ], data.frame(
+    version = rep(v, each = 9), index = rep(1:9, 2), parameter = "at_length", position = 1:18))
+  b <- .opal_engine_curves(e$parameters, e)$biology[[1]]
+  for (p in 1:4) {
+    from <- if (p <= 2) 5 else 4
+    expect_equal(b$spawning_potential[-1, p], colSums(of_partition(b$key, p)[from:9, ])[-1],
+                 tolerance = 1e-12)
+  }
+})
+
+test_that("partitions with versions of their own but one value are the model with one", {
+  parts_register()
+  every <- c("female_big", "female_small", "male_big", "male_small")
+  by <- lapply(parts_by, function(x) every)
+  same <- lapply(parts_values(), function(x) if (is.numeric(x)) rep(x[1], 4) else x)
+  same$by <- by
+  same$a <- list(at = rep(45, 4), width = rep(6, 4))
+  same$b <- list(at = rep(2.5, 4), width = rep(0.5, 4))
+  four <- parts_model(by, values = same)
+  expect_identical(nrow(four$biology), 4L)
+  # The same values with one version of everything: the shared path.
+  none <- stats::setNames(rep(list(NULL), 6), names(parts_by))
+  alone <- same
+  alone$by <- none
+  shared <- parts_inputs(parts_config(none), alone)
+  shared$parameters$log_B0 <- log(parts_B0)
+  expect_identical(nrow(shared$biology), 1L)
+  expect_identical(nrow(shared$selectivity), 2L)
+  # One partition, by the 0.2.0 layout.
+  cfg <- engine_quiet(form(engine_config(), "selectivity_age", "b", form = "logistic"))
+  cfg <- engine_quiet(initial_state(cfg, initial_f = c(a = 0.1)))
+  one <- parts_inputs(cfg, alone)
+  one$parameters$log_B0 <- log(parts_B0)
+  expect_identical(nrow(one$partitions), 1L)
+  terms <- function(e) {
+    x <- .opal_engine_terms(e$parameters, e)
+    # Four versions of a parameter have four priors.
+    unlist(x[!grepl("prior", names(x))])
+  }
+  expect_equal(terms(four), terms(one), tolerance = 1e-12)
+  expect_equal(terms(shared), terms(one), tolerance = 1e-12)
+  walk <- lapply(list(one, shared, four), function(e) {
+    .opal_engine(e$parameters, e, keep_history = TRUE)
+  })
+  for (w in walk[2:3]) {
+    for (p in 1:4) expect_equal(w$numbers[, p, ], walk[[1]]$numbers[, 1, ] / 4,
+                                tolerance = 1e-12)
+    for (name in c("vulnerable", "harvest_rate", "spawning_output", "R0", "cap")) {
+      expect_equal(w[[name]], walk[[1]][[name]], tolerance = 1e-12, label = name)
+    }
+  }
+})
+
+test_that("compositions: one curve for all, or by set, on numbers and on the tape", {
+  set.seed(301)
+  random <- function(n, m = 1L) matrix(stats::runif(n * m), n, m)
+  # Three partitions. Keys: {1, 3} and {2}. Curves: accumulator 1 has {1, 2} and {3}, 2 has one
+  # for all, 3 none, and 4 one for {2} only: the fleet does not fish 1 and 3.
+  A <- lapply(1:4, function(i) random(4, 3))
+  K <- list(random(5, 4), random(5, 4), random(5, 4))
+  s <- lapply(1:4, function(i) stats::runif(5))
+  key_of <- list(c(1, 2, 1), c(3, 3, 3))
+  curve_of <- list(list(s[[1]], s[[1]], s[[2]]), list(s[[3]], s[[3]], s[[3]]),
+                   list(1, 1, 1), list(0, s[[4]], 0))
+  piece <- function(partitions, value) list(partitions = partitions, value = value)
+  keys <- function(z) list(list(piece(c(1L, 3L), K[[1]] * z), piece(2L, K[[2]] * z)),
+                           list(piece(1:3, K[[3]] * z)))
+  curves <- function(z) list(list(piece(1:2, s[[1]] * z), piece(3L, s[[2]] * z)),
+                             list(piece(1:3, s[[3]] * z)), NULL, list(piece(2L, s[[4]] * z)))
+  schemes <- list(list(rebin = diag(5)), list(rebin = random(2, 5)))
+  wanted <- data.frame(accumulator = c(1, 2, 3, 4, 1, 2, 3, 3), biology = c(1, 1, 1, 1, 2, 2, 2, 1),
+                       scheme = c(1, 2, 2, 1, 2, 1, 1, 1))
+  # Each sample alone, fish by fish.
+  plain <- unlist(lapply(seq_len(nrow(wanted)), function(i) {
+    j <- wanted$accumulator[i]
+    y <- numeric(5)
+    for (p in 1:3) for (a in 1:4) for (l in 1:5) {
+      fish <- K[[key_of[[wanted$biology[i]]][p]]][l, a] * A[[j]][a, p]
+      y[l] <- y[l] + fish * rep_len(curve_of[[j]][[p]], 5)[l]
+    }
+    colSums(t(schemes[[wanted$scheme[i]]]$rebin) * y)
+  }))
+  binned <- function(z, taped_key = TRUE) {
+    "c" <- RTMB::ADoverload("c")
+    do.call(c, .opal_composition_binned(wanted, lapply(A, `*`, z),
+                                        keys(if (taped_key) z else 1), schemes, curves(z)))
+  }
+  expect_equal(binned(1), plain, tolerance = 1e-14)
+  for (taped_key in c(FALSE, TRUE)) {
+    tape <- RTMB::MakeTape(function(z) binned(z, taped_key), 1)
+    size <- vapply(schemes[wanted$scheme], function(x) nrow(x$rebin), 1L)
+    power <- rep(1 + (wanted$accumulator != 3) + taped_key, size)
+    expect_equal(tape(2), 2^power * plain, tolerance = 1e-13)
+    expect_equal(drop(tape$jacobian(2)), power * 2^(power - 1) * plain, tolerance = 1e-13)
+  }
+})
+
+test_that("the gradient of a model whose partitions differ is that of differences", {
+  parts_register()
+  e <- parts_model(parts_scenarios[["a two cells, b one"]], late = TRUE)
+  e$map <- list(log_cpue_tau = factor(NA), log_cpue_omega = factor(NA), cpue_creep = factor(NA))
+  obj <- .opal_engine_object(e, .opal_engine_objective, silent = TRUE)
+  expect_equal(obj$fn(obj$par), sum(unlist(.opal_engine_terms(e$parameters, e))),
+               tolerance = 1e-12)
+  # Read away from where the tape was made.
+  at <- obj$par + 0.01 * sin(seq_along(obj$par))
+  gradient <- drop(obj$gr(at))
+  # Slots 3 to 6 of a curve, which start at 0, are not used: five versions read two each.
+  read <- which(names(at) != "par_sel" | abs(at) > 0.1)
+  expect_identical(sum(names(at)[read] == "par_sel"), 10L)
+  for (i in read) {
+    h <- replace(0 * at, i, 1e-4 * max(1, abs(at[i])))
+    five <- 8 * (obj$fn(at + h) - obj$fn(at - h)) - (obj$fn(at + 2 * h) - obj$fn(at - 2 * h))
+    expect_equal(gradient[[i]], five / (12 * sum(h)), tolerance = 1e-7, info = names(at)[i])
+  }
+})
+
+test_that("a fleet does not take from a partition without a row of `selectivity`", {
+  parts_register()
+  by <- with_by(a = c("female", "male"), b = c("female", "male"))
+  e <- parts_model(by)
+  # Fleet a fishes females only, b males only.
+  drop <- function(fleet, set) {
+    number <- unique(e$removals$selectivity[e$removals$fleet == fleet])
+    e$selectivity$selectivity == number &
+      names(e$partition_sets)[e$selectivity$partition_set] == set
+  }
+  gone <- drop("a", "male") | drop("b", "female")
+  expect_identical(sum(gone), 2L)
+  e$selectivity <- e$selectivity[!gone, ]
+  r <- parts_reference(parts_values(by), parts_B0, fished = list(a = 1:2, b = 3:4))
+  w <- parts_expect_equal(e, r, "one sex each")
+  expect_identical(w$catch_at_age[[1]][, 3:4], matrix(0, 6, 2))
+})
+
+test_that("`selectivity`: one row when partitions share, a set for each curve when not", {
+  sets <- function(e, fleet) {
+    s <- e$selectivity[e$selectivity$selectivity ==
+                         e$removals$selectivity[e$removals$fleet == fleet][1], ]
+    unname(e$partition_sets[s$partition_set])
+  }
+  e <- .opal_engine_inputs(parts_config())
+  expect_identical(e$selectivity$selectivity, 1:2)
+  expect_identical(sets(e, "a"), list(1:4))
+  name <- function(v) e$versions$name[v]
+  expect_identical(name(e$selectivity$at_length), c("a", NA))
+  expect_identical(name(e$selectivity$at_age), c(NA, "b"))
+  e <- .opal_engine_inputs(parts_config(with_by(a = "male_big", b = c("big", "small"))))
+  expect_identical(sets(e, "a"), list(c(1L, 2L, 4L), 3L))
+  expect_identical(sets(e, "b"), list(c(1L, 3L), c(2L, 4L)))
+  expect_identical(name(e$selectivity$at_length), c("a", "a_male_big", NA, NA))
+  # A set that is no group gets a name after the groups.
+  expect_identical(names(e$partition_sets)[e$selectivity$partition_set[1]], "partitions 1 2 4")
+  expect_identical(e$index_records$selectivity, rep(1L, 5))
+  expect_identical(e$accumulators$selectivity, rep(1:2, 5))
+  expect_identical(e$initial_removals$selectivity, 1L)
+})
+
+test_that("the age-length keys and curves at length are shared as the tables say", {
+  parts_register()
+  e <- parts_model(with_by(a = "male_big"))
+  calls <- 0L
+  key <- get_pla
+  local_mocked_bindings(get_pla = function(...) {
+    calls <<- calls + 1L
+    key(...)
+  })
+  x <- .opal_engine_curves(e$parameters, e)
+  # Two growth curves, by sex, though each partition has a row of `biology`.
+  expect_identical(nrow(e$biology), 4L)
+  expect_identical(calls, 2L)
+  partitions <- function(pieces) lapply(pieces, `[[`, "partitions")
+  expect_identical(partitions(x$biology[[1]]$key), list(1:2, 3:4))
+  expect_identical(partitions(x$selectivity_at_length[[1]]), list(c(1L, 2L, 4L), 3L))
+  expect_null(x$selectivity_at_length[[2]])
+  # One partition: one element, and matrices with one column.
+  one <- .opal_engine_inputs(engine_config())
+  x <- .opal_engine_curves(one$parameters, one)
+  expect_identical(partitions(x$biology[[1]]$key), list(1L))
+  for (name in c("length", "sd", "weight", "natural_mortality", "spawning_potential")) {
+    expect_identical(dim(x$biology[[1]][[name]]), c(6L, 1L), label = name)
+  }
+  expect_identical(dim(x$selectivity[[1]][[1]]), c(6L, 1L))
+  expect_identical(dim(x$selected_weight[[1]][[1]]), c(6L, 1L))
+})
+
+test_that("the largest fish of any partition is held against the length grid", {
+  cfg <- parts_config()
+  e <- parts_inputs(cfg, parts_values())
+  # Females reach 82 cm at age 5, CV 0.1; males 66 cm, CV 0.16. The grid ends at 100 cm.
+  expect_error(.opal_setup_message_grid_short(cfg, e), NA)
+  longest <- function(e) {
+    text <- NULL
+    withCallingHandlers(.opal_setup_message_grid_short(cfg, e), message = function(m) {
+      text <<- conditionMessage(m)
+      invokeRestart("muffleMessage")
+    })
+    text
+  }
+  v <- e$versions$version[e$versions$quantity == "growth" & e$versions$name == "base_male"]
+  at <- e$version_values$position[e$version_values$version == v &
+                                    e$version_values$parameter == "log_L2"]
+  e$parameters$log_L2[at] <- log(200)
+  expect_match(longest(e), "ends at 100")
+  expect_match(longest(e), format(signif(26 + 174 * (1 - exp(-0.4 * 5)) / (1 - exp(-0.4 * 4)), 4) *
+                                    1.32, digits = 2))
+})
+
+# What the engine does not run ---------------------------------------------------------------
+
+test_that("the engine stops on tables that it would read wrongly", {
+  e <- .opal_engine_inputs(parts_config(with_by(a = "female")))
+  stops <- function(e, message) {
+    expect_error(.opal_engine(e$parameters, e), message, fixed = TRUE)
+    expect_error(.opal_engine_object(e, .opal_engine_objective), message, fixed = TRUE)
+  }
+  expect_no_error(.opal_engine_check(e))
+  change <- function(table, column, value, row = 1L) {
+    e[[table]][[column]][row] <- value
+    e
+  }
+  run <- "internal: the engine does not run"
+  x <- e
+  x$partitions$area <- rep(c("n", "s"), each = 2)
+  stops(x, paste(run, "several areas."))
+  # Selectivity at length times that at age is of stage 5.
+  stops(change("selectivity", "at_age", e$selectivity$at_age[3]),
+        paste(run, "selectivity at length and at age together."))
+  x <- change("selectivity", "at_length", NA)
+  x$selectivity$at_age[1] <- e$selectivity$at_age[3]
+  stops(x, paste(run, "a fleet with selectivity at length for some partitions and at age for",
+                 "others."))
+  x <- e
+  x$version_index$version[x$version_index$quantity == "catchability"][2] <- 99L
+  stops(x, paste(run, "versions of catchability by partition."))
+  x <- e
+  x$versions <- rbind(x$versions, x$versions[x$versions$quantity == "stock_recruit", ])
+  stops(x, paste(run, "several versions of the stock-recruit curve."))
+  x <- e
+  x$version_values <- rbind(x$version_values, x$version_values[4, ])
+  stops(x, paste(run, "values of a version for a partition group."))
+  x <- e
+  x$options$initial_state <- "free"
+  stops(x, paste(run, "initial states other than the equilibrium."))
+  # What the builder has found, together with these.
+  x$not_run <- "movement"
+  stops(x, paste(run, "movement and initial states other than the equilibrium."))
+
+  # Sets of partitions.
+  all <- 1L
+  stops(change("selectivity", "partition_set", all),
+        "internal: partition 3 has two rows of `selectivity` 1.")
+  stops(change("biology", "partition_set", all),
+        "internal: partition 2 has two rows of `biology` 1.")
+  x <- e
+  x$biology <- x$biology[-2, ]
+  stops(x, "internal: partition 2 has no row of `biology` 1.")
+  x <- e
+  x$selectivity$at_length[1:2] <- x$selectivity$at_length[1]
+  stops(x, "internal: two rows of `selectivity` 1 have the same versions.")
+})
+
+test_that("the builder names what a configuration asks for and the tables do not carry", {
+  cfg <- parts_config()
+  not_run <- function(cfg) .opal_engine_not_run(cfg)
+  expect_identical(not_run(cfg), character())
+  expect_identical(not_run(engine_config()), character())
+  edit <- function(table, column, value, row = 1L) {
+    cfg[[table]][[column]][row] <- value
+    cfg
+  }
+  add <- function(table, ...) {
+    row <- cfg[[table]][1L, ]
+    given <- list(...)
+    row[names(given)] <- given
+    cfg[[table]] <- rbind(cfg[[table]], row)
+    cfg
+  }
+  expect_identical(not_run(add("timing", process = "movement")), "movement")
+  spawning <- cfg$timing$process == "spawning"
+  expect_identical(not_run(edit("timing", "fraction", 0.5, spawning)),
+                   "spawning before the end of the step")
+  shares <- "spawning shares by partition, or several spawning pools"
+  expect_identical(not_run(edit("spawning", "group", "female")), shares)
+  expect_identical(not_run(edit("spawning", "share", 0.5)), shares)
+  expect_identical(not_run(add("spawning", pool = "other")), shares)
+  expect_identical(not_run(edit("spawning", "output", "mature_biomass")),
+                   "spawning output other than the spawning potential")
+  expect_identical(not_run(add("recruitment", pool = "other")), "several settlements in a step")
+  later <- "recruits that settle later than at the end of the step of their spawning"
+  expect_identical(not_run(edit("recruitment", "delay", 1L)), later)
+  expect_identical(not_run(edit("recruitment", "fraction", 0.5)), later)
+  expect_identical(not_run(edit("recruitment", "deviations", "per_year")),
+                   "recruitment deviations other than one per step")
+  x <- cfg
+  x$data$fleets$area <- c("n", "s")
+  expect_identical(not_run(x), "fleets in areas")
+  # A stock and fleets of one area.
+  x$data$fleets$area <- x$partitions$area <- "n"
+  expect_identical(not_run(x), character())
+  index <- cfg$timing$process == "index"
+  expect_identical(not_run(edit("timing", "fraction_end", 0.8, index)),
+                   "intervals of observations, spawning or movement")
+  x <- edit("timing", "fraction", 0.5, cfg$timing$process == "index")
+  expect_identical(not_run(x), character())
+  expect_identical(not_run(engine_quiet(setting(x, "biology_timing", "interpolated"))),
+                   "biology at the time of an event")
+  expect_identical(not_run(add("version_map", month = 3L)), "versions within a step")
+  expect_identical(not_run(add("version_map", step = 0L)), "versions of the initial cycle")
+  expect_identical(not_run(edit("versions", "deviation", "iid")), "deviations of a version")
+  expect_identical(not_run(edit("versions", "effect", "random")), "random effects of a version")
+  expect_identical(not_run(add("likelihood", component = "initial_catch")),
+                   "the likelihood of an initial catch")
+  expect_identical(not_run(edit("likelihood", "group", "female")),
+                   "likelihood rows of a partition group")
+  expect_identical(not_run(add("version_map", quantity = "retention", target = "a")),
+                   "the quantity 'retention'")
+  expect_identical(not_run(edit("parameters", "group", "female",
+                                cfg$parameters$parameter == "initial_f")),
+                   "the parameter 'initial_f' of a partition group")
+  # The list goes with the inputs, and the engine stops on it.
+  e <- .opal_engine_inputs(edit("spawning", "group", "female"))
+  expect_error(.opal_engine(e$parameters, e), shares, fixed = TRUE)
+})

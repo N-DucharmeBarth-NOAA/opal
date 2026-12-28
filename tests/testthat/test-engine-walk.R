@@ -459,7 +459,7 @@ test_that("a model without a length grid equals the same model with one", {
   a <- .opal_engine(none$parameters, none, keep_history = TRUE)
   b <- .opal_engine(grid$parameters, grid, keep_history = TRUE)
   expect_null(a$biology[[1]]$key)
-  expect_identical(dim(b$biology[[1]]$key)[2], 6L)
+  expect_identical(dim(b$biology[[1]]$key[[1]]$value)[2], 6L)
   b$biology[[1]][c("length", "sd", "key")] <- list(NULL)
   expect_identical(a, b)
 })
@@ -482,9 +482,9 @@ test_that("the walk calls the functions of forms that a user registers", {
     data.frame(version = rep(s, each = 3), index = rep(1:3, length(s)), parameter = "par_sel",
                position = seq_len(3 * length(s))))
   w <- .opal_engine(e$parameters, e)
-  expect_equal(w$biology[[1]]$natural_mortality, 0.2 / (1:6))
+  expect_equal(c(w$biology[[1]]$natural_mortality), 0.2 / (1:6))
   used <- e$removals$selectivity[1]
-  expect_equal(w$selectivity[[1]][[used]], 0.9 / (1 + exp(-(1:6 - 3) * 1.5)))
+  expect_equal(c(w$selectivity[[1]][[used]]), 0.9 / (1 + exp(-(1:6 - 3) * 1.5)))
 })
 
 test_that("a stock-recruit form without B0, alpha and beta runs, and they are not reported", {
@@ -550,11 +550,13 @@ test_that("a first age that is a whole number of steps but for rounding is one",
     # The K multipliers act from the second to the fourth age class of the model.
     growth <- get_growth(12, 1, 12, 30, 60, log(0.3 * dt), log_k_mult = log(c(0.9, 1.1, 1.2)),
                          k_mult_ages = first + 1:3)
-    expect_equal(w$biology[[1]]$length, growth, tolerance = 1e-12, label = label)
-    version <- .opal_engine_selectivity_at(e, "a", 1L)
+    expect_equal(c(w$biology[[1]]$length), growth, tolerance = 1e-12, label = label)
+    number <- .opal_engine_selectivity_at(e, "a", 1L)
+    version <- engine_selectivity_version(e, number)
     expect_identical(e$versions$quantity[version], "selectivity_age")
     par <- .opal_engine_version_values(version, e$parameters, e)$par[[1]]
-    expect_identical(w$selectivity[[1]][[version]], sel_logistic(first + 0:11, par), label = label)
+    expect_identical(c(w$selectivity[[1]][[number]]), sel_logistic(first + 0:11, par),
+                     label = label)
   }
 })
 
@@ -578,7 +580,7 @@ test_that("an unfished stock stays at B0 when the youngest class could spawn (R2
   e <- engine_youngest(c(1, 1, 2))
   expect_identical(e$options$spawning_classes, "from_second")
   w <- .opal_engine(e$parameters, e, keep_history = TRUE)
-  expect_equal(w$biology[[1]]$spawning_potential, c(0, 1, 2))
+  expect_equal(c(w$biology[[1]]$spawning_potential), c(0, 1, 2))
   expect_equal(w$R0, 100)
   steps <- nrow(e$steps)
   expect_equal(w$spawning_output_unfished, rep(150, steps + 1L), tolerance = 1e-12)

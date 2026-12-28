@@ -2077,9 +2077,13 @@ print.opal_setup <- function(x, ...) {
 .opal_setup_message_grid_short <- function(cfg, engine) {
   bins <- engine$length_bins
   if (is.null(bins)) return(invisible(NULL))
-  g <- .opal_engine_growth_at_start(engine)
-  n <- length(g$mean)
-  top_length <- as.numeric(g$mean[n] + 2 * g$sd[n])
+  # The longest of the partitions.
+  first <- which(engine$biology$biology == engine$biology$biology[1L])
+  top_length <- max(vapply(first, function(row) {
+    g <- .opal_engine_growth_at_start(engine, row)
+    n <- length(g$mean)
+    as.numeric(g$mean[n] + 2 * g$sd[n])
+  }, 1))
   top_grid <- bins$lower[1] + nrow(bins) * .opal_setting(cfg, "length_bin_width")
   if (is.finite(top_length) && top_grid < top_length) {
     units <- .opal_setting(cfg, "length_units", "cm")

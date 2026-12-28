@@ -35,7 +35,7 @@ predict_model <- function(x, distribution, theta, sd, eta, failure = NULL, start
       dim(y) <- c(K, 1L)
       y
     })
-    walk <- list(compositions = y, biology = list(list(key = diag(K))))
+    walk <- list(compositions = y, biology = list(list(key = engine_key(diag(K)))))
     out <- sum(.opal_composition_terms(comp_obs, walk, list(log_lf_tau = log(theta)), inputs)) -
       RTMB::dnorm(p$u, 0, sd, log = TRUE) + p$fixed^2
     if (is.null(failure) || !inherits(comp_obs, "osa")) return(out)

@@ -65,6 +65,7 @@ test_that("length bins of unequal width: the key, and selectivity and weight at 
   x$versions$quantity[s] <- "selectivity_length"
   x$versions$form[s] <- "s299_mid"
   x$versions$basis[s] <- "length"
+  x$selectivity <- engine_selectivity_table(at_length = x$versions$version[s])
   x$version_values <- x$version_values[x$version_values$version != s, ]
   x$version_values <- rbind(x$version_values, data.frame(
     version = s, index = 1L, parameter = "par_sel", position = 1L))
@@ -88,7 +89,7 @@ test_that("length bins of unequal width: the key, and selectivity and weight at 
     p <- diff(pnorm(c(0, 20, 30, 70), L, 5))
     p / (sum(p) + 1e-12)
   }, numeric(3))
-  s299a_equal(curves$biology[[1]]$key, key, tolerance = 1e-12)
+  s299a_equal(curves$biology[[1]]$key[[1]]$value, key, tolerance = 1e-12)
   s299a_equal(curves$selectivity[[1]][[s]], colSums(key * c(0.1, 0.25, 0.5)),
               tolerance = 1e-12)
   s299a_equal(curves$biology[[1]]$weight, colSums(key * c(10, 25, 50)), tolerance = 1e-12)

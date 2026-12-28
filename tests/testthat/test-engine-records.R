@@ -426,7 +426,8 @@ test_that("a snapshot has the selectivity of its own step", {
   version <- which(e$versions$quantity == "selectivity_length" & e$versions$name == "late")
   a <- e$accumulators[e$accumulators$fleet == "a", ]
   expect_identical(a$form, rep("snapshot", 5))
-  expect_identical(a$selectivity == version, c(FALSE, FALSE, TRUE, TRUE, TRUE))
+  expect_identical(engine_selectivity_version(e, a$selectivity) == version,
+                   c(FALSE, FALSE, TRUE, TRUE, TRUE))
 })
 
 test_that("catch over an interval: the default timing follows the catch method", {
@@ -922,6 +923,7 @@ test_that("by hand: index records of several indices, versions and times", {
   expect_identical(r$in_weight, rep(c(FALSE, TRUE), 3))
   expect_identical(r$creep_step, rep(0:2, each = 2))
   name <- function(quantity, version) {
+    if (quantity != "catchability") version <- engine_selectivity_version(e, version)
     expect_true(all(e$versions$quantity[version] == quantity))
     e$versions$name[version]
   }
@@ -950,7 +952,8 @@ test_that("by hand: removals by fleet, and the selectivity of their step", {
   version <- r$selectivity[r$fleet == "a"]
   expect_identical(version[1], version[2])
   expect_false(version[3] == version[2])
-  expect_identical(unique(e$versions$name[r$selectivity[r$fleet == "b"]]), "b")
+  expect_identical(unique(e$versions$name[
+    engine_selectivity_version(e, r$selectivity[r$fleet == "b"])]), "b")
 })
 
 test_that("by hand: a legacy sample of a fleet whose catch is all before the first catch step", {

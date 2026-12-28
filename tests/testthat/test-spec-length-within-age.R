@@ -231,15 +231,16 @@ test_that("weight at length is the weight itself, also beside a relationship", {
 
 test_that("two partitions with different keys: compositions", {
   s58_register()
-  # The tables of stage 1b have one key for all partitions, so the second key is put into
-  # the results of the walk, as ENGINE-SPEC section 6 allows: `key[g]`.
+  # The model has one growth for all partitions; the second key is put into the results of
+  # the walk.
   m <- s58_case(shares = c(0.3, 0.7))
   first <- s58_key(m, 1)
   other <- first[, c(3, 1, 2)]
   for (value in c("average", "selected")) {
     x <- s58_model(m, value)
     w <- s58_engine(x)
-    for (b in 1:2) w$biology[[b]]$key <- list(first, other)
+    for (b in 1:2) w$biology[[b]]$key <- list(list(partitions = 1L, value = first),
+                                              list(partitions = 2L, value = other))
     p <- s58_proportions(x, w)
     # Snapshot of `eye` at 0.25 of step 1: the numbers there, from the reference.
     r <- s58_reference(m, value == "selected")

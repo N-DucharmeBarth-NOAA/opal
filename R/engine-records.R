@@ -113,7 +113,9 @@
   .opal_data_frame(list(
     index = index, row = k, obs = seq_along(k), sd_log = d$sd_log[k], lambda = lik$lambda[fit[k]],
     selectivity = .opal_engine_selectivity_at(inputs, d$fleet[k], step[k]),
-    catchability = .opal_engine_version_at(inputs$version_index, "catchability", index, step[k]),
+    # That of every partition: .opal_engine_check() stops on others.
+    catchability = .opal_engine_version_at(inputs$version_index, "catchability", index, step[k],
+                                           partition = 1L),
     in_weight = .opal_engine_in_weight(d$units[k]),
     creep_step = as.integer(stats::ave(seq_along(k), index, FUN = seq_along)) - 1L,
     creep = position("index_creep"), hyperstability = position("index_hyperstability"),

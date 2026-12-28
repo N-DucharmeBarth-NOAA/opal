@@ -227,6 +227,8 @@ s58_model <- function(m, value) {
   x$versions$quantity[length_fleet] <- "selectivity_length"
   x$versions$form[length_fleet] <- "s58_at_bin"
   x$versions$basis[length_fleet] <- "length"
+  x$selectivity <- engine_selectivity_table(at_length = x$versions$version[length_fleet],
+                                            at_age = x$versions$version[is_curve & !length_fleet])
   ids <- x$versions$version[is_curve]
   stopifnot(identical(x$versions$name[is_curve], names(curves)))
   value_rows <- function(version, parameter, position, index = rep(1L, length(position))) {
