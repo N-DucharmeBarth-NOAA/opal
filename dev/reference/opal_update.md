@@ -70,9 +70,10 @@ infinite values is rejected with an error of class
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
 A replacement `data` without `len_lower`, `len_upper` or `len_mid` gets
 them, or is an error of class `opal_data_length_grid`, as in
-[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
-Filling `len_mid` changes the data, so it clears a stored fit made
-without it, even when `data` is the object's own list. A
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md);
+so are `parameters` without the `weight` that made `len_mid`
+unnecessary. Filling `len_mid` changes the data, so it clears a stored
+fit made without it, even when `data` is the object's own list. A
 `parameters$log_cpue_q` whose length is neither 1 nor the index count
 (`data$n_index`, or the largest CPUE index when that is higher) is an
 error of class `opal_obj_index_q_length`, as in

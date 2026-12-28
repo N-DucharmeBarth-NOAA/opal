@@ -170,7 +170,8 @@ value for all; any other length is an error of class <code>opal_obj_index_q_leng
 A data list without <code>len_lower</code>, <code>len_upper</code> or <code>len_mid</code> gets them from
 <code>len_bin_start</code>, <code>len_bin_width</code> and <code>n_len</code>, or <code>len_mid</code> from the two edge
 vectors. A list that lacks an edge vector and does not define the grid is an
-error of class <code>opal_data_length_grid</code>.
+error of class <code>opal_data_length_grid</code>, and so is one whose midpoints the model
+needs and opal cannot work out.
 Observed catch that is NA, NaN or infinite is an error of class
 <code>opal_data_catch_invalid</code>. A <code>bounds</code> that does not match the estimated
 parameters (its length, or the order of its names) is an error of class

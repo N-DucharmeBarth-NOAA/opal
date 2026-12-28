@@ -132,7 +132,8 @@ single value for all; any other length is an error of class
 or `len_mid` gets them from `len_bin_start`, `len_bin_width` and
 `n_len`, or `len_mid` from the two edge vectors. A list that lacks an
 edge vector and does not define the grid is an error of class
-`opal_data_length_grid`. Observed catch that is NA, NaN or infinite is
+`opal_data_length_grid`, and so is one whose midpoints the model needs
+and opal cannot work out. Observed catch that is NA, NaN or infinite is
 an error of class `opal_data_catch_invalid`. A `bounds` that does not
 match the estimated parameters (its length, or the order of its names)
 is an error of class `opal_bounds_layout`, raised when the object is

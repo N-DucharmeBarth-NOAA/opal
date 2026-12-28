@@ -5,7 +5,11 @@ random effects, then verifies the active parameter layout and saved
 objective. Legacy fits do not apply `lambdas$prior_mapped_only`; the
 model warns when it is set. Use
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
-for that option.
+for that option. Missing `len_lower`, `len_upper` and `len_mid` are
+filled as in
+[`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md),
+with the same error (class `opal_data_length_grid`) when the model needs
+them and they cannot be.
 
 ## Usage
 

@@ -108,17 +108,17 @@ partitions, reserved forms and quantities) are kept in the configuration
 and reported with the stage that adds them.</p>
 <p><strong>Problems are collected.</strong> The checks run in phases (format, structure,
 references, row counts, parameter values, likelihood and bins, phases,
-engine, inputs). Every problem of a phase is reported together (except
-in the format and structure phases, whose checks stop at their first
-problem in this version, and for composition bins and duplicated keys,
-where the first failing sample or key of a table is reported; an
+engine, inputs). Every problem of a phase is reported together (an
 ordinary R error in a check after problems were found in its phase is
 reported with them, as <code>setup_errors</code>),
 in one error of class <code>opal_setup_errors</code> that also carries the class of
 each problem (<code>opal_setup_reference</code>, <code>opal_stage_sex</code>, ...), the
 problems (<code>problems</code>, a data frame of <code>id</code> and <code>text</code>) and the messages
-issued so far (<code>messages</code>). Later phases do not run, so a problem is not
-reported twice through its consequences.</p>
+issued so far (<code>messages</code>). A check that needs what an earlier one found
+broken is not made, and later phases do not run, so a problem is not
+reported twice through its consequences. Composition bins that fail are
+reported once for each fleet, type (length or weight) and kind of fault,
+with the number of samples.</p>
 <p><strong>Messages</strong> (unit conversions, rebinned compositions, defaults in use,
 a length grid shorter than the largest fish, ...) are issued as they
 arise and kept in the result's <code>messages</code> table, which <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> shows.</p>
