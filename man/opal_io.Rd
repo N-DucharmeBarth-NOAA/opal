@@ -59,6 +59,10 @@ saving an updated assessment to the same path.
 For an object of the new engine with random effects, \code{rebuild = TRUE} can
 fail because their inner optimisation fails: that is an error of class
 \code{opal_read_inner_failed}, and a plain read still returns the stored object.
+When the object was made by another version of opal whose engine used the
+configuration in another way, \code{rebuild = TRUE} is an error of class
+\code{opal_engine_inputs_changed}, which says how to make a new object from the
+stored configuration.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

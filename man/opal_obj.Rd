@@ -85,7 +85,7 @@ change configuration rather than assigning directly to scientific fields.
 
 An object of the new engine (\code{opal_setup(cfg, engine = "event_walk")}) holds
 its configuration (\verb{$config}) and the engine's inputs (\verb{$engine_inputs})
-instead of \verb{$data}.
+instead of \verb{$data}, which is \code{NULL}.
 
 \code{parameters$log_cpue_q} must have one value per index (the count is
 \code{data$n_index}, or the largest CPUE index when that is higher), or a single

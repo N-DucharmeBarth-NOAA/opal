@@ -11,7 +11,7 @@
 # Plain R, one function per table, no RTMB call (R3). The numbers come from the
 # configuration's tables, never from the 0.2.0 adapter's data list or from
 # `cfg$legacy`. opal_setup() makes the inputs of every configuration, so that what is
-# wrong is reported there, but does not store them before #301.
+# wrong is reported there, and keeps them with engine = "event_walk".
 #
 # Tables sort by name in the C locale, so that the order of the rows of the
 # configuration's tables changes nothing (invariant 8).
@@ -274,7 +274,8 @@
 
 # An error when an event needs a biology that not every partition has: the engine runs one
 # for all partitions until stage 11a. The tables are right, so this belongs to the use of the
-# engine and not to their builder; opal_setup() calls it from #301 on.
+# engine and not to their builder. The tape builder calls it; opal_setup() will when the new
+# engine is the default (#301, part D).
 .opal_engine_one_biology <- function(inputs) {
   covers <- lengths(inputs$partition_sets[inputs$biology$partition_set])
   part <- inputs$biology$biology[covers < nrow(inputs$partitions)]
@@ -581,8 +582,8 @@
   sum(output[1L, ]) / sum(output)
 }
 
-# opal_setup() calls this from #301 on: until then its models run on the engine of 0.2.0,
-# where the youngest class counts.
+# opal_setup() calls this when the new engine is the default (#301, part D): until then its
+# models run by default on the engine of 0.2.0, where the youngest class counts.
 .opal_engine_spawning_message <- function(inputs) {
   share <- .opal_engine_youngest_spawning(inputs)
   if (share > 0.001) {

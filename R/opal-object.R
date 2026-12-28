@@ -383,7 +383,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 #'
 #' An object of the new engine (`opal_setup(cfg, engine = "event_walk")`) holds
 #' its configuration (`$config`) and the engine's inputs (`$engine_inputs`)
-#' instead of `$data`.
+#' instead of `$data`, which is `NULL`.
 #'
 #' `parameters$log_cpue_q` must have one value per index (the count is
 #' `data$n_index`, or the largest CPUE index when that is higher), or a single

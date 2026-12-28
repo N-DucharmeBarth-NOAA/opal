@@ -558,8 +558,9 @@ is added to `partition_sets` after the groups, named by its row numbers
 An event or record names one row, for all partitions, until the sex partition
 (stage 11a) says how it names one per partition. Until then, at a step at which
 partitions differ, it is the row of partition 1; the tables are right, and the
-engine is not run on them: setup stops (`.opal_engine_one_biology()`, from #301
-on). The builder stops if there are fewer than two age classes.
+engine is not run on them: the tape builder stops
+(`.opal_engine_one_biology()`), and setup too when the new engine is the default
+(#301, part D). The builder stops if there are fewer than two age classes.
 *(proposed, #299)* A biological vector with one value and no `basis`, which
 setup takes, is that value at every age. The model of 0.2.0 stops on it.
 A vector at length is converted by the key when its version's `basis` is
@@ -749,7 +750,8 @@ stock with spawning output there settles below B0. On the bundled models the
 change would move numbers at age by up to 1.2e-7. When class 1 has more than
 0.1% of the unfished spawning output at the starting values, setup says so
 (`setup_spawning_youngest`), and it stops when no other class has any
-(`setup_spawning_youngest_only`), both from #301 on. Under every preset it stops when
+(`setup_spawning_youngest_only`), both when the new engine is the default (#301,
+part D); until then the tape builder gives the second. Under every preset it stops when
 spawning output is 0 at every age, for example with maturity and fecundity that have no
 age in common.
 
@@ -1578,6 +1580,19 @@ marked as draws from the 0.2.x model.
   that it still counts once.
 * **Not converted.** Two index rows with the same index, step and month are an
   error (`data_duplicate`), handled like the models above.
+
+*(proposed, #301)* **Objects of another version of the new engine.** The
+configuration is the source of a v7 object, and its engine inputs follow from
+it. Their form can change without a new contract, so an object whose signature
+differs from the installed one is checked before a tape is built: the inputs
+(with parameters, map, random set and bounds, but not phases) are made again
+from `config` and compared with the stored ones, to a relative 1e-12. When they
+are the same, the object is used, with the warning that the signature differs.
+When they are not, or cannot be made, the error `engine_inputs_changed` says to
+set the model up again from `x$config`. The same holds for a fitted object;
+whether its fit can be kept with inputs made again is decided with `opal_fit()`
+(#301, part B2). Reading without `rebuild = TRUE` always works. There is no
+number for the layout of the inputs: it would be one more fact to maintain.
 
 **R49. One contract change.** *(proposed, #296)* All numerical changes of the
 stage land before #309, so stored fits are regenerated once, under v7, with

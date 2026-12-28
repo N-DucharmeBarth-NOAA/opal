@@ -113,6 +113,10 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' For an object of the new engine with random effects, `rebuild = TRUE` can
 #' fail because their inner optimisation fails: that is an error of class
 #' `opal_read_inner_failed`, and a plain read still returns the stored object.
+#' When the object was made by another version of opal whose engine used the
+#' configuration in another way, `rebuild = TRUE` is an error of class
+#' `opal_engine_inputs_changed`, which says how to make a new object from the
+#' stored configuration.
 #' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
 #' @family assessment workflow
 #' @examples
