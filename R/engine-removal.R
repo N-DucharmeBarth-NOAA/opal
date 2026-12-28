@@ -14,17 +14,19 @@
 # The function of a catch method. All have the same arguments and value:
 # * `N`, numbers [age, partition]; `catch` and `in_weight`, one element per fleet. A catch on
 #   the tape is above 0: whether it is 0 cannot be asked there.
-# * `selectivity`, a list with a curve per fleet; `weight`, the weight at age.
+# * `selectivity`, a list with a curve per fleet; `selected_weight`, the same for selectivity
+#   times weight at age (R58), NULL for a fleet with catch in numbers.
 #   A curve is a vector at age, for every partition, or a matrix [age, partition].
 # * `mortality_in_interval`: M times the length of the interval that the removal owns, which
 #   it then applies itself (R12), or NULL when it takes the catch at one instant.
 # * `options`: the engine's (`inputs$options`).
-# * The value is a list: `numbers` after the removal and its interval, `catch_at_age` (a list
-#   by fleet, in numbers), `harvest_rate` by fleet, `cap` (1: it cuts no catch) and
-#   `penalty`, the event's total. `lost_penalty`, the part of it by fleet for catch that
-#   finds no fish, may be left out: it is then reported as 0. `numbers` and each
-#   `catch_at_age` have the dimensions of `N`. On the tape a product keeps them only with `N`
-#   on the left: `N * x`, not `x * N`.
+# * The value is a list: `numbers` after the removal and its interval; `catch_at_age` (a list
+#   by fleet, in numbers) and `available`, the same before selectivity: numbers at age times
+#   the harvest rate; `catch`, what each fleet takes, in the unit of the data; `harvest_rate`
+#   by fleet; `cap` (1: it cuts no catch); and `penalty`, the event's total. `lost_penalty`,
+#   the part of it by fleet for catch that finds no fish, may be left out: it is then reported
+#   as 0. `numbers` and each `catch_at_age` and `available` have the dimensions of `N`. On the
+#   tape a product keeps them only with `N` on the left: `N * x`, not `x * N`.
 .opal_removal_method <- function(name) {
   switch(name,
     harvest_rate = .opal_harvest_rate_removal,
@@ -35,11 +37,11 @@
 # of `N` and one element per fleet: R would recycle a value of another size. Names, lengths
 # and dimensions only: it may be on the tape.
 .opal_check_removal <- function(taken, n_fleet, shape) {
-  wanted <- c("numbers", "catch_at_age", "harvest_rate", "cap", "penalty")
+  wanted <- c("numbers", "catch_at_age", "available", "catch", "harvest_rate", "cap", "penalty")
   missing <- setdiff(wanted, if (is.list(taken)) names(taken))
   if (length(missing)) {
-    stop("The function of a catch method returns a list with ", .opal_enumerate(wanted, 5L),
-         "; missing: ", .opal_enumerate(missing), ".", call. = FALSE)
+    stop("The function of a catch method returns a list with ", .opal_enumerate(wanted, 7L),
+         "; missing: ", .opal_enumerate(missing, 7L), ".", call. = FALSE)
   }
   at_age <- function(x) !is.list(x) && identical(dim(x), shape)
   vector_of <- function(x, n) !is.list(x) && !is.function(x) && length(x) == n
@@ -49,19 +51,25 @@
     if (is.function(x)) "a function" else if (length(x) != n_fleet) length(x) else
       if (is.list(x)) "a list" else "a vector"
   }
-  wrong <- if (!is.list(taken$catch_at_age) || length(taken$catch_at_age) != n_fleet) {
-    sprintf("`catch_at_age` as a list with one element per fleet (%d here), not %s", n_fleet,
-            found(taken$catch_at_age))
-  } else if (!vector_of(taken$harvest_rate, n_fleet)) {
-    sprintf("`harvest_rate` as a vector with one element per fleet (%d here), not %s", n_fleet,
-            found(taken$harvest_rate))
-  } else if (!is.null(taken$lost_penalty) && !vector_of(taken$lost_penalty, n_fleet)) {
-    sprintf("`lost_penalty` as a vector with one element per fleet (%d here), not %s", n_fleet,
-            found(taken$lost_penalty))
+  # The first of the values `names` that is not `as` ("a list", "a vector") by fleet.
+  by_fleet <- function(names, as, right) {
+    for (name in names) if (!right(taken[[name]])) {
+      return(sprintf("`%s` as %s with one element per fleet (%d here), not %s", name, as, n_fleet,
+                     found(taken[[name]])))
+    }
+  }
+  lists <- c("catch_at_age", "available")
+  vectors <- c("catch", "harvest_rate", if (!is.null(taken$lost_penalty)) "lost_penalty")
+  wrong <- by_fleet(lists, "a list", function(x) is.list(x) && length(x) == n_fleet) %||%
+    by_fleet(vectors, "a vector", function(x) vector_of(x, n_fleet))
+  shaped <- function(name) all(vapply(taken[[name]], at_age, NA))
+  wrong <- if (length(wrong)) {
+    wrong
   } else if (!at_age(taken$numbers)) {
     "`numbers` with the ages and partitions of `N`"
-  } else if (!all(vapply(taken$catch_at_age, at_age, NA))) {
-    "`catch_at_age` with the ages and partitions of `N` for each fleet"
+  } else if (!all(vapply(lists, shaped, NA))) {
+    sprintf("`%s` with the ages and partitions of `N` for each fleet",
+            lists[!vapply(lists, shaped, NA)][1L])
   } else if (!one(taken$cap) || !one(taken$penalty)) {
     "`cap` and `penalty` as one value each"
   }
@@ -71,12 +79,13 @@
 }
 
 # Catch at one instant (R26 to R29):
-#   u[r]   = catch[r] / sum(N sel[r] w)      harvest rate where selectivity is 1
+#   u[r]   = catch[r] / sum(N sel_w[r])      harvest rate where selectivity is 1
 #   H      = sum_r u[r] sel[r]               harvest rate at age, hmax its largest value
 #   N      = N (1 - cap H)
-# with w left out for catch in numbers. As in 0.2.0, 1e-6 keeps the division finite: a fleet
-# takes catch x V / (V + 1e-6) x cap, with V the sum. Each of the two factors has its penalty.
-.opal_harvest_rate_removal <- function(N, catch, in_weight, selectivity, weight,
+# with sel_w[r] selectivity times weight, or sel[r] for catch in numbers. As in 0.2.0, 1e-6
+# keeps the division finite: a fleet takes catch x V / (V + 1e-6) x cap, with V the sum. Each
+# of the two factors has its penalty.
+.opal_harvest_rate_removal <- function(N, catch, in_weight, selectivity, selected_weight,
                                        mortality_in_interval, options) {
   if (!is.null(mortality_in_interval)) {
     stop("internal: a harvest rate takes the catch at one instant, not over an interval.",
@@ -84,9 +93,7 @@
   }
   "c" <- ADoverload("c")
   V <- lapply(seq_along(catch), function(r) {
-    vulnerable <- N * selectivity[[r]]
-    if (in_weight[r]) vulnerable <- vulnerable * weight
-    sum(vulnerable)
+    sum(N * (if (in_weight[r]) selected_weight else selectivity)[[r]])
   })
   u <- Map(function(catch, V) catch / (V + 1e-6), catch, V)
   H <- Reduce(`+`, Map(function(u, sel) u * sel, u, selectivity))
@@ -97,6 +104,8 @@
   u <- lapply(u, function(u) u * cap)
   list(numbers = N * (1 - H * cap),
        catch_at_age = Map(function(u, sel) N * (u * sel), u, selectivity),
+       available = lapply(u, function(u) N * u),
+       catch = do.call(c, Map(`*`, u, V)),
        harvest_rate = do.call(c, u), cap = cap, penalty = penalty + sum(lost),
        lost_penalty = lost)
 }

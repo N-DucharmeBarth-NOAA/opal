@@ -28,7 +28,8 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
                        catch = NULL, index = NULL, snapshot = NULL, initial_f = NULL,
                        initial_f_pulses = 1L, z = NULL, z_bias = 0, rdev = rep(0, n_step),
                        bias = 0, shares = 1, penalty_reads = "largest_rate",
-                       cap_eps = 0.001, catch_penalty_eps = 0.001, youngest = "out") {
+                       cap_eps = 0.001, catch_penalty_eps = 0.001, youngest = "out",
+                       length_within_age = "selected") {
   n_age <- length(S)
   n_part <- length(shares)
   fleets <- names(sel)
@@ -250,7 +251,8 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
                    catchability_unit = "centred", prior_mapped_only = FALSE,
                    lambda_recruitment = 1, lambda_initial_recruitment = 1, lambda_prior = 1,
                    lambda_penalty = 1, catch_method = "harvest_rate",
-                   penalty_reads = penalty_reads, cap_eps = cap_eps,
+                   penalty_reads = penalty_reads, length_within_age = length_within_age,
+                   cap_eps = cap_eps,
                    catch_penalty_eps = catch_penalty_eps,
                    spawning_classes = c(out = "from_second", `in` = "all")[[youngest]]))
 }

@@ -858,7 +858,7 @@ stage 1b specification has started (#296).
 | Initial population scaled apart from the stock-recruit relationship | Albacore, EPO bigeye | With stage 9 |
 | Cubic-spline selectivity, with any number of knots (#305) | Blue shark, IOTC yellowfin | After April; not in stage 1b. The place for knots is reserved in the tables |
 | Analytic (profiled-out) catchability | Reserved in the tables | Stage 8 |
-| Age-based and combined age and length selectivity | Albacore, IOTC yellowfin, EPO bigeye | With stage 5 (the two-component design) |
+| Combined age and length selectivity | Albacore, IOTC yellowfin, EPO bigeye | With stage 5 (the two-component design). Selectivity at length alone keeps its curve within an age from stage 1b on (2026-12-26, ENGINE-SPEC R58) |
 | Forms that users add: register one from a script, contribute it as a second step; tutorial "Add your own form" for people and agents, with a table of what an entry holds (#384) | Research; forms opal does not have | Selectivity with the splines of stage 5 (#305); growth and natural mortality with stage 8 |
 | MULTIFAN-CL converter on the new configuration | Albacore, WCPO bigeye | With or after stage 4 |
 | Tagging data | IOTC yellowfin, WCPO tunas | Design decision first; implementation longer term |
@@ -971,6 +971,7 @@ match SS3's hybrid F.
 | Atomic age-length-key and Newton-Jacobian products | Tape 28-68% smaller, gradient time 7-72% lower (sandbox prototypes, December 2026) |
 | A legacy preset for today's opal | Exact backwards compatibility without making start-of-step catch the default |
 | Length and age selectivity can both be active, multiplicatively | Matches SS3; predicted catch on the age-by-length grid |
+| Selectivity at length keeps its curve within an age: the catch has the lengths and weight of the selected fish. Default preset, in stage 1b instead of stage 5; the legacy preset keeps the mean over the age (2026-12-26) | The curve then means what the gear does; Stock Synthesis agrees. South Atlantic albacore and Atlantic bigeye came to its spawning output (29.2 against 29.1 kt; 513 against 511 kt) from 53.5 and 397 kt. The fit does not decide it: better in two of four models, worse in two |
 | Catch weight-at-age derived from the removal fraction and the age-by-length grid | Consistent with selectivity, growth and catch timing |
 | Initial recruitment offset with its own prior | Separates the offset from the σR penalty on initial-age deviations |
 | Likelihood weights in a likelihood table; prior lambdas in parameters | Weights are modelling choices and belong in the configuration |

@@ -343,6 +343,7 @@ steps; `growth_plus_group` (`"none"` or `"ss3_approximation"`);
 `initial_state`; `initial_f_pulses` (integer); `catch_method`;
 `penalty_reads` (R29: `"largest_rate"`; `"sum_of_rates"` under the legacy
 preset); `spawning_classes` (R23: `"from_second"`; `"all"` under the legacy
+preset); `length_within_age` (R58: `"selected"`; `"average"` under the legacy
 preset); `cap_eps` and `catch_penalty_eps`, the `eps` of the cap and of the
 penalty (section 5), both 0.001 and no settings; `catchability_unit`;
 `prior_mapped_only` (logical); and the weights `lambda_recruitment`,
@@ -384,7 +385,7 @@ engine `.opal_engine_inputs(setup$config)` gives them.
 | `settlement` | inflow | recruits enter age class 1 |
 | `spawning` | record | spawning output, fished and unfished |
 | `index` | record | vulnerable numbers or biomass of one index row |
-| `snapshot` | record | selected numbers at age into an accumulator |
+| `snapshot` | record | selected numbers at age into an accumulator; the numbers before selectivity for a fleet whose curve is kept (R58) |
 | `removal` | survival | catch of every fleet with catch at this instant |
 | `survival` | survival | natural mortality from `fraction` to `fraction_end` |
 | `ageing` | transition | every class moves up one; the last is a plus group |
@@ -578,6 +579,47 @@ When one of them is present and the grid is missing, setup stops and names what
 needs it. 0.2.x needs a grid in every model; its checks for that, in
 `opal_setup()` and `opal_data_length_grid`, go with #309.
 
+**R58. Selectivity at length keeps its curve within an age.** Decided 2026-12-26: under
+the default preset the fish that a fleet with selectivity at length takes have the lengths
+and the weight of the selected fish of their age, as in Stock Synthesis, and not those of
+all fish of that age. The legacy preset keeps the mean over the age, as 0.2.0 (invariant 4).
+`options$length_within_age` names the choice: `"selected"` or `"average"`. It is not a
+setting; a curve that acts on whole ages is `selectivity_age`.
+
+With `key[l, a]` the share of age a at length l, `s[l]` the curve and `w[l]` the weight at
+length, the engine uses three values at age or length:
+
+| Quantity | `"selected"` | `"average"` |
+|---|---|---|
+| Selectivity at age, for the numbers taken, the cap and indices in numbers | `sel[a] = sum_l key[l, a] s[l]` | the same |
+| Selected weight at age, for catch and indices in weight | `sel_w[a] = sum_l key[l, a] s[l] w[l]` | `sel[a] * W[a]` |
+| Composition of N fish at age | `s[l] * sum_a key[l, a] N[a]` | `sum_a key[l, a] sel[a] N[a]` |
+
+*(proposed)* The rest of this rule:
+
+* The totals agree: the composition summed over the lengths is `sum(sel * N)` under both.
+* `w[l]` is the length-weight relationship, or the weight itself when it is given at
+  length: then as it is, not scaled, also when the model has a length-weight relationship.
+  When the model has a weight at age `W` as well as the length-weight
+  relationship, `sel_w[a]` is multiplied by `W[a] sum_l key[l, a] / sum_l key[l, a] w[l]`,
+  so that a fleet that takes all lengths alike has catch of weight `W`. The first sum is
+  1, except for a class with almost no fish on the length bins (a part near or below 1e-12),
+  where it falls to 0 as `sel[a]` does. The lengths of any other class are rescaled to the
+  bins (#304). When it has `W` only,
+  nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
+  still follow the curve, and setup says so (from #301 on).
+* For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
+  under both values.
+* Under `"selected"`, an accumulator of a fleet with selectivity at length holds numbers
+  at age before selectivity (times the harvest rate, when catch-weighted), and its curve
+  multiplies the product with the key, before rebinning. One of any other fleet, and every
+  one under `"average"`, holds selected numbers.
+* The fish that stay in the water keep the length distribution of their age, under both.
+  Following the lengths that are left needs growth morphs, which opal does not have.
+* The cap and its penalty read the largest rate at age (R26, R29), under both. A fleet can
+  then take a larger share of one length than of any age; whether the cap should read that
+  too is open (section 13.2).
+
 ### 3.4 Observation records and accumulators
 
 `index_records`: `event`, `index`, `row` (of `data$indices`), `obs` (position
@@ -596,7 +638,7 @@ so (#301).
 | `accumulator` | int | Row number |
 | `fleet` | chr | |
 | `form` | chr | `"snapshot"` or `"catch_weighted"` |
-| `selectivity` | int | Selectivity version of a snapshot; NA for a catch-weighted one, which has that of the `removals` |
+| `selectivity` | int | Selectivity version of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one version; if not, and a curve at length is kept (R58), the engine stops with an internal error |
 | `open`, `close` | int | First and last event that adds to it; NA when none does (a legacy sample in a step without catch, R18): the accumulator exists and stays 0 |
 
 `composition_records`: `record`, `accumulator`, `component`, `n` (effective
@@ -676,7 +718,7 @@ the values of removals. Only the numbers by step cover just the steps walked.
 ```
 engine(theta, inputs):
   for each biology version v:      length, SD, key[v], w[v], M_a[v], spawn[v]
-  for each selectivity version v:  sel[v] (at age)
+  for each selectivity version v:  sel[v], sel_w[v] (at age), s[v] (at length)   # R58
   for each distinct interval d:    S[v, d] = exp(-M_a[v] * d)
   nll  = -log density of z and of the initial-age deviations   # section 7
   rdev = r0 + M z;  b = section 7
@@ -684,8 +726,8 @@ engine(theta, inputs):
 
   for each event e, in table order:
     spawning:    SB[k] = sum(N * spawn);  SB0[k] = sum(N0 * spawn)
-    index:       V[row] = sum(N * sel * w) + 1e-6          # w = 1 in numbers
-    snapshot:    A[acc] = N * sel
+    index:       V[row] = sum(N * sel_w) + 1e-6            # sel in numbers (R58)
+    snapshot:    A[acc] = N * sel                          # R58: N alone, see below
     removal:     N, penalty, A = removal(N, e)             # section 5
     survival:    if (e.fished) N = N * S[v, d]
                  N0 = N0 * S[v, d]
@@ -700,6 +742,10 @@ engine(theta, inputs):
 
 recruits(S, r, b) = alpha * S / (beta + S) * exp(r - b * 0.5 * sigma_r^2)
 ```
+
+*(proposed)* `A[acc]` of a fleet with selectivity at length under `"selected"` has no
+`sel`, in a snapshot and in a removal (section 5): the curve at length follows in
+section 6 (R58).
 
 Each line is one function. Sums run over ages and partitions; `share` is the
 settlement row's, by partition (1 with one partition). `M` is the deviation
@@ -776,7 +822,7 @@ fleet is solved from its known catch at one instant. `"pope"` and
 
 ```
 removal(N, e):                         # every fleet r of the event, from the same N
-  V[r]    = sum(N * sel[r] * w[r])                # what the fleet can take
+  V[r]    = sum(N * sel_w[r])                     # what the fleet can take; sel for numbers (R58)
   u[r]    = catch[r] / (V[r] + 1e-6)             # harvest rate where sel is 1
   H       = sum_r(u[r] * sel[r])                 # harvest rate at age, uncapped
   hmax    = max(H)                               # over ages and partitions
@@ -787,7 +833,7 @@ removal(N, e):                         # every fleet r of the event, from the sa
   hlim    = 1 - eps * log(2)
   cap     = 1 / (1 + eps * log(1 + exp((hmax / hlim - 1) / eps)))   # logspace_add()
   u[r]    = u[r] * cap
-  A[acc[r]] = A[acc[r]] + u[r] * sel[r] * N
+  A[acc[r]] = A[acc[r]] + u[r] * sel[r] * N      # u[r] * N if its curve is kept (R58)
   N       = N * (1 - H * cap)
 ```
 
@@ -940,11 +986,12 @@ back.
 The walk makes no assumption that only `"harvest_rate"` has. The function of
 every catch method has the arguments
 
-`f(N, catch, in_weight, selectivity, weight, mortality_in_interval, options)`
+`f(N, catch, in_weight, selectivity, selected_weight, mortality_in_interval, options)`
 
 with `N` the numbers `[age, partition]`; `catch` and `in_weight` one element per
-fleet of the event; `selectivity` a list with a curve per fleet and `weight` the
-weight at age (a curve is a vector at age, or a matrix `[age, partition]`);
+fleet of the event; `selectivity` and `selected_weight` lists with a curve per fleet, the
+second selectivity times weight (R58; NULL for a fleet with catch in numbers; a curve is a
+vector at age, or a matrix `[age, partition]`);
 `mortality_in_interval` M times the length of the interval that the removal owns,
 or NULL for an instantaneous one (R12); and `options` those of the inputs. It
 returns a list with
@@ -953,14 +1000,16 @@ returns a list with
 |---|---|
 | `numbers` | the numbers after the removal, and after its interval |
 | `catch_at_age` | a list, one element per fleet: catch at age in numbers |
+| `available` | the same before selectivity: numbers at age times the harvest rate, so that `catch_at_age` is `available` times `selectivity` (R58) |
+| `catch` | one value per fleet: the catch taken, in the unit of the data |
 | `harvest_rate` | one value per fleet |
 | `cap` | the factor on the rates; 1 when it cuts no catch (a fleet that finds almost no fish still does not take all of it, R53) |
 | `penalty` | the event's penalty, both terms |
 | `lost_penalty` | optional: one value per fleet, the part of `penalty` on catch that finds no fish (R29); reported by removal row as `lost_catch_penalty` |
 
 The walk checks at every removal the names other than `lost_penalty`, one element per
-fleet (also of `lost_penalty` when it is there), that `numbers` and each `catch_at_age` have the dimensions of `N`, and one value
-for the cap and the penalty. A `"continuous"` removal has the same interface.
+fleet (also of `lost_penalty` when it is there), that `numbers`, each `catch_at_age` and
+each `available` have the dimensions of `N`, and one value for the cap and the penalty. A `"continuous"` removal has the same interface.
 
 ## 6. Observations and likelihoods
 
@@ -974,7 +1023,7 @@ quantities:
 | Optimisation | What it does | Where | Used for |
 |---|---|---|---|
 | Batched | one matrix product (accumulators x key) per fleet, after the walk | the prediction, all compositions | fitting, simulation, residuals |
-| Constant key | the product of rebinning and key is formed once when growth is fixed | the prediction, all compositions | fitting, simulation, residuals |
+| Constant key | the product of rebinning and key is formed once when growth is fixed | the prediction, compositions of a fleet without a kept curve at length (R58) | fitting, simulation, residuals |
 | Lean | `log_norm` + sum of counts times the log prediction, with `log_norm = lgamma(n + 1) - sum(lgamma(counts + 1))` made in setup | the density, multinomial | fitting |
 | Zero cells | R31: the cells to use are an argument of the density | the density, multinomial and Dirichlet-multinomial | fitting |
 
@@ -998,7 +1047,8 @@ term_i     = -dnorm(log value_i, log pred_i, sigma_i, log = TRUE)
 **Compositions**, for a record with accumulator A (numbers at age):
 
 ```
-at_length = sum over partitions g of key[g] %*% A[, g]
+at_length = sum over partitions g of (key[g] %*% A[, g]) * s
+                                               # s: the curve at length (R58); 1 if A has sel
 binned    = rebin[scheme] %*% at_length        # tails and pooling included
 p         = add_constant(binned)               # R32; sums to 1
 term      = -log density(counts | n, p, theta)
@@ -1009,6 +1059,10 @@ term      = -log density(counts | n, p, theta)
 | `"multinomial"` | counts, unrounded, with probabilities p |
 | `"dirichlet"` | proportions, concentration n x theta x p |
 | `"dirichlet_multinomial"` | counts, unrounded, concentration theta x p: the saturating form (SS3 `CompError` 2; section 14). Legacy preset: counts rounded by largest remainders (`.opal_integerize_composition()`), and a sample whose n rounds to 0 is skipped. R56 |
+
+*(proposed)* The curve `s` belongs to the partition, so it is inside the sum. In stage 1b
+one selectivity version of a fleet serves all partitions, so the code may multiply once,
+after the sum.
 
 All densities keep their constants, as in 0.2.0. For counts x and n = sum(x):
 
@@ -1612,6 +1666,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Prior of a shared value | counted once (R57) | imported: once per element, no change; shared by a user's verb: once (R57) | #300 |
 | `tails = "truncate"` with fish outside the size range (#380) | dropped in data and prediction; n is that of the fish inside | observed ones pooled, predicted ones dropped: no change, with a warning | #298 (records), #300 |
 | Creep of an imported index with rows out of time order | order of time | order of time: **changes**, with a message on import | #298 (records), #301 |
+| Selectivity at length | keeps its curve within an age: lengths and weight of the catch, indices in weight (R58) | mean over the age: no change | #417 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #298 (records and accumulators), #300 (likelihood) |
@@ -1681,6 +1736,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #310 projections | Equal to the reference, for the fit and for draws, apart from b and the end window of `project_rec_devs()` under the default preset (R46); `get_*(source = )` and `plot_projections()` read a stored projection; `n_proj` counts steps, and the pulses of a step are the second dimension of the catch array (R46); with uncertainty from the fit, `project_dynamics()` and `get_cor_pairs()` stop with a classed error on a fit with a parameter held at a bound and on one whose Hessian is not positive definite (R46, #397) |
 | #311 `get_*()` | Equal the 0.2.0 report after the stated aggregation; annual summaries of a quarterly model; every plot except `plot_projections()` runs; `get_f()` with two fleets, two pulses in a quarterly step and a cap that acts, against a hand calculation (R44); plots of fitted models have panels or colours by partition; `plot_cpue()` shows each index on its own scale, by default or by an argument |
 | #312 downstream | Each function equals its 0.2.1 result except for the changes stated under R49; `opal_osa()` uses every cell, and whole counts except for the Dirichlet (R7, R56); one survivorship function; after `opal_osa()` on fractional data the fit's objective is unchanged (R7, builds keyed by data); `opal_data_weights()` accepts fits with random effects; `opal_compare()` and `opal_multistart()` show the gradient that decides, as `opal_check()` does, and say when a fit converged at bounds |
+| #417 length within an age (R58) | Hand-worked values, from the rule alone; equal to the mean when all fish of an age are in one bin and for a flat curve; the legacy preset unchanged; at Stock Synthesis's estimates, the last year's spawning output of South Atlantic albacore and Atlantic bigeye within 0.1% of its own |
 | #351 cap | No change while `hmax` is below 0.96; factor 1 on NPO blue shark O2 (`sum(u)` about 1 with small rates at age) and for two fleets that share no ages at 55% each, with a penalty of 0 to rounding in both under the default preset; R53; the penalty on catch that finds no fish (decided 2026-12-24): exactly 0 at a `V` of 1 or more, and its gradient pushes a selectivity of 1e-9 and of 1e-20 back; finite and positive when the catch cannot be taken, also at an `hmax` of 1e13 and 1e200 and at sharpness 20; at sharpness 1000 the factor is exactly 1 at an `hmax` of 0 and 1e-13; tape as in R28; the MCMC test for the penalty and the sharpness |
 | #352 `add_to_comp` | Both sides (R32, R54), predictions only for the Dirichlet-multinomial under the default preset: default preset independent of `count_units`; legacy unchanged; p sums to 1 |
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); under the legacy preset a deviation shared by m steps has b = 1/m when integrated or sampled, simulated draws of it have SD `sigma_r / sqrt(m)`, and mean recruitment is unbiased (R35, R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 for its unshared deviations (R36) |
@@ -1747,6 +1803,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-25 (#300) | An empty Dirichlet bin with a constant of 0 and a weight other than 0 is an error at setup, under both presets: the objective is not finite in either engine. With `engine = "0.2.0"` it is held back for a model that this engine runs without an empty bin (2026-12-27) | R54, R57 |
 | 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` with `engine = "0.2.0"`, because the 0.2.0 engine counts each of them | R57 |
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
+| 2026-12-26 (#417) | Default preset: selectivity at length keeps its curve within an age, for the lengths and the weight of the catch and for indices in weight; built in stage 1b as a pull request of its own after #300; the legacy preset keeps the mean over the age | R58 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -1800,6 +1857,7 @@ Proposed, by the issue that settles each:
 | With spawning within the step (stage 7), does a class count that recruited earlier in the same step? The project lead finds that odd too, so the default is to leave it out, as in R23; to be confirmed then | stage 7 |
 | Default spawning fraction (stage 7); estimated selectivity by step (5); split catch parts at their own fractions (6); analytic q (8) | the stages named |
 | Does continuous F stay the planned default, and how many Newton steps does it need? | stage 10 (section 11) |
+| Should the cap also read the largest share taken of one length (R58)? It can exceed the largest rate at age: 0.92 against 0.69 for South Atlantic albacore. But it can lie at lengths with almost no fish (0.2% of the stock there, 0.004% for Opakapaka), and would then cut catch that can be taken, as `sum(u)` does (R27) | #351 |
 
 ## 14. Sources
 

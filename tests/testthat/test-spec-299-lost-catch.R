@@ -26,7 +26,8 @@ s299l_options <- function(preset = "default") {
 
 s299l_remove <- function(N, catch, in_weight, selectivity, weight = c(1, 3, 4),
                          preset = "default", options = s299l_options(preset)) {
-  .opal_harvest_rate_removal(as.matrix(N), catch, in_weight, selectivity, weight, NULL, options)
+  .opal_harvest_rate_removal(as.matrix(N), catch, in_weight, selectivity,
+                             lapply(selectivity, `*`, weight), NULL, options)
 }
 
 # The new term by hand.

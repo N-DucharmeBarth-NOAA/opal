@@ -23,9 +23,11 @@ test_that("a removal that owns an interval from 0.25 to 0.75 gets M for half a s
     selectivity = 1L, accumulator = NA_integer_))
   seen <- list()
   # A method that takes a tenth at once and then applies the M of its interval.
-  tenth <- function(N, catch, in_weight, selectivity, weight, mortality_in_interval, options) {
+  tenth <- function(N, catch, in_weight, selectivity, selected_weight, mortality_in_interval,
+                    options) {
     seen <<- list(N = N, M = mortality_in_interval)
     list(numbers = 0.9 * N * exp(-mortality_in_interval), catch_at_age = list(0.1 * N),
+         available = list(0.1 * N), catch = sum(0.1 * N),
          harvest_rate = 0.1, cap = 1, penalty = 0)
   }
   out <- walk_run(m, removal = tenth)
