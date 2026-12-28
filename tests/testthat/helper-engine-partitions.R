@@ -230,8 +230,9 @@ parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catc
   out
 }
 
-# The engine's walk of `e` against the reference `r`, and its composition samples.
-parts_expect_equal <- function(e, r, label = "", tolerance = 1e-9) {
+# The engine's walk of `e` against the reference `r`, and its composition samples. `bins`:
+# for weight samples, by partition, the part of each length bin in each bin of the sample.
+parts_expect_equal <- function(e, r, label = "", tolerance = 1e-9, bins = NULL) {
   w <- .opal_engine(e$parameters, e, keep_history = TRUE)
   same <- function(x, y, what) {
     testthat::expect_equal(as.numeric(x), as.numeric(y), tolerance = tolerance,
@@ -248,9 +249,9 @@ parts_expect_equal <- function(e, r, label = "", tolerance = 1e-9) {
   for (i in seq_along(expected)) {
     # Females are partitions 1 and 2.
     of_sex <- switch(records$sex[i] %||% "all", female = 1:2, male = 3:4, 1:4)
-    y <- r$meets(r$met[[records$year[i] - 2000]], records$fleet[i], FALSE, "length",
-                 partitions = of_sex)
-    same(expected[[i]]$p, (y / sum(y) + 1e-8) / (1 + 9e-8), paste("sample", i))
+    by <- if (records$type[i] == "weight") "bins" else "length"
+    y <- r$meets(r$met[[records$year[i] - 2000]], records$fleet[i], FALSE, by, bins, of_sex)
+    same(expected[[i]]$p, (y / sum(y) + 1e-8) / (1 + length(y) * 1e-8), paste("sample", i))
   }
   invisible(w)
 }

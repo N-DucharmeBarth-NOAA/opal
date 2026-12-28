@@ -69,11 +69,6 @@
   inputs$composition_records <- .opal_engine_drop_time(
     c(records["record"], list(accumulator = collected$of_record), records[-1L]))
   inputs[c("comp_obs", "schemes")] <- compositions[c("comp_obs", "schemes")]
-  # The bins of every weight sample are made with one relationship.
-  if (any(records$type == "weight") && length(unique(inputs$biology$length_weight)) > 1L) {
-    inputs$not_run <- c(inputs$not_run,
-                        "weight compositions with several length-weight relationships")
-  }
 
   constants <- .opal_engine_map_constants(inputs, cfg, rows = rows)
   inputs[names(constants)] <- constants

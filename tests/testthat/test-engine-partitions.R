@@ -400,6 +400,153 @@ test_that("female and male samples of one time, and a sex that no partition has,
   expect_error(.opal_engine(one$parameters, one), one$not_run, fixed = TRUE)
 })
 
+# Weight samples when the length-weight relationship differs ----------------------------------------
+
+# Weight is 0.1 x length for females and 0.2 x length for males: the length bins of 10 cm from
+# 10 to 100 are 1 to 10 for females and 2 to 20 for males. Weight samples of fleet a in the
+# bins 0-5, 5-8 and 8-12, so that a fish of 60 cm is in the second or, a male, in the last one.
+parts_weight_config <- function(sex = NA, tails = "accumulate", by = "male") {
+  data <- parts_sexed_data(sex)
+  weights <- data$compositions[data$compositions$fleet == "a" & data$compositions$bin_lower <= 30, ]
+  weights$type <- "weight"
+  weights$bin_lower <- rep(c(0, 5, 8), length.out = nrow(weights))
+  weights$bin_upper <- rep(c(5, 8, 12), length.out = nrow(weights))
+  weights$count <- rep(c(5, 3, 2), length.out = nrow(weights))
+  data$compositions <- rbind(data$compositions, weights)
+  cfg <- parts_config(with_by(a = "small", length_weight = by), data = data)
+  p <- cfg$parameters
+  p$init[p$parameter == "length_weight_a"] <- 0.1
+  p$init[p$parameter == "length_weight_a" & p$version == "base_male"] <- 0.2
+  p$init[p$parameter == "length_weight_b"] <- 1
+  cfg$parameters <- p
+  weight <- cfg$likelihood$component == "weight_composition"
+  cfg$likelihood$tails[weight] <- tails
+  cfg
+}
+# The part of each length bin that is in each bin of the sample. 50 cm is 5 for females; for
+# males it is 25 cm, the middle of a length bin. Fish of more than 12 are males above 60 cm.
+parts_weight_bins <- function(tails = "accumulate") {
+  female <- rbind(c(1, 1, 1, 1, 0, 0, 0, 0, 0), c(0, 0, 0, 0, 1, 1, 1, 0, 0),
+                  c(0, 0, 0, 0, 0, 0, 0, 1, 1))
+  male <- rbind(c(1, 0.5, 0, 0, 0, 0, 0, 0, 0), c(0, 0.5, 1, 0, 0, 0, 0, 0, 0),
+                c(0, 0, 0, 1, 1, 1, 1, 1, 1))
+  if (tails == "truncate") male[3, 6:9] <- 0
+  list(female, female, male, male)
+}
+
+test_that("weight samples: each partition's lengths go to the bins by its own relationship", {
+  parts_register()
+  by <- with_by(a = "small", length_weight = "male")
+  values <- parts_values(by)
+  values$lw_a <- c(0.1, 0.1, 0.2, 0.2)
+  values$lw_b <- rep(1, 4)
+  for (tails in c("accumulate", "truncate")) for (sex in list(NA, c("female", "male", NA))) {
+    e <- parts_inputs(parts_weight_config(sex, tails), values)
+    e$parameters$log_B0 <- log(parts_B0)
+    expect_identical(e$not_run, character())
+    scheme <- Filter(function(x) x$type == "weight", e$schemes)
+    # One scheme for all samples, with one set of bins and a matrix for each relationship.
+    expect_length(scheme, 1L)
+    expect_equal(scheme[[1]]$edges, c(0, 5, 8, 12))
+    bins <- parts_weight_bins(tails)
+    expect_equal(scheme[[1]]$rebin, list(list(partitions = 1:2, value = bins[[1]]),
+                                         list(partitions = 3:4, value = bins[[3]])),
+                 tolerance = 1e-12)
+    r <- parts_reference(values, parts_B0)
+    parts_expect_equal(e, r, paste(tails, sex[1]), bins = bins)
+    # The observed counts do not depend on the relationships.
+    k <- which(e$composition_records$type == "weight")
+    for (i in k) {
+      r <- e$composition_records[i, ]
+      expect_equal(e$comp_obs[r$obs_start:r$obs_end] / r$n, c(0.5, 0.3, 0.2), tolerance = 1e-7)
+    }
+  }
+})
+
+test_that("weight samples: the size range is that of the sample's bins for every partition", {
+  parts_register()
+  by <- with_by(a = "small", length_weight = "male")
+  values <- parts_values(by)
+  values$lw_a <- c(0.1, 0.1, 0.2, 0.2)
+  values$lw_b <- rep(1, 4)
+  cfg <- parts_weight_config()
+  cfg$likelihood$min_size[cfg$likelihood$component == "weight_composition"] <- 5
+  e <- parts_inputs(cfg, values)
+  e$parameters$log_B0 <- log(parts_B0)
+  bins <- lapply(parts_weight_bins(), function(b) rbind(b[1, ] + b[2, ], b[3, ]))
+  scheme <- Filter(function(x) x$type == "weight", e$schemes)[[1]]
+  expect_equal(scheme$edges, c(5, 8, 12))
+  parts_expect_equal(e, parts_reference(values, parts_B0), bins = bins)
+})
+
+test_that("weight samples: one matrix when partitions share the relationship", {
+  e <- .opal_engine_inputs(parts_weight_config(by = NULL))
+  scheme <- Filter(function(x) x$type == "weight", e$schemes)[[1]]
+  expect_equal(scheme$rebin, parts_weight_bins()[[1]], tolerance = 1e-12)
+  # Length samples have one whatever the relationships.
+  e <- .opal_engine_inputs(parts_weight_config())
+  scheme <- Filter(function(x) x$type == "length", e$schemes)[[1]]
+  expect_equal(scheme$rebin, diag(9))
+})
+
+test_that("weight samples with a relationship that changes over the steps stop", {
+  cfg <- parts_weight_config()
+  row <- cfg$version_map[cfg$version_map$quantity == "length_weight" &
+                           cfg$version_map$group == "male", ]
+  row$step <- 4L
+  row$version <- "base"
+  cfg$version_map <- rbind(cfg$version_map, row)
+  e <- .opal_engine_inputs(cfg)
+  changes <- "weight compositions with a length-weight relationship that changes over the steps"
+  expect_identical(e$not_run, changes)
+  expect_error(.opal_engine(e$parameters, e), changes, fixed = TRUE)
+  # Without weight samples nothing is made for all steps at once.
+  cfg$data$compositions <- cfg$data$compositions[cfg$data$compositions$type == "length", ]
+  expect_identical(.opal_engine_inputs(cfg)$not_run, character())
+})
+
+test_that("rebinning by partition in the batched prediction, on numbers and on the tape", {
+  set.seed(302)
+  random <- function(n, m = 1L) matrix(stats::runif(n * m), n, m)
+  A <- list(random(4, 3), random(4, 3))
+  K <- list(random(5, 4), random(5, 4))
+  s <- list(stats::runif(5), stats::runif(5))
+  R <- list(random(2, 5), random(2, 5), random(3, 5))
+  piece <- function(partitions, value) list(partitions = partitions, value = value)
+  # Keys {1, 2} and {3}; accumulator 1 has curves {1} and {2, 3}, 2 none; matrices {1, 3} and {2},
+  # and one for all.
+  keys <- function(z) list(list(piece(1:2, K[[1]] * z), piece(3L, K[[2]] * z)))
+  curves <- function(z) list(list(piece(1L, s[[1]] * z), piece(2:3, s[[2]] * z)), NULL)
+  schemes <- list(list(rebin = list(piece(c(1L, 3L), R[[1]]), piece(2L, R[[2]]))),
+                  list(rebin = R[[3]]))
+  covered <- list(1:3, 2:3, 1L)
+  wanted <- data.frame(accumulator = c(1, 2, 1, 2, 1, 2, 1, 2),
+                       partition_set = c(1, 1, 2, 2, 3, 3, 1, 2), biology = 1,
+                       scheme = c(1, 1, 1, 1, 1, 1, 2, 2))
+  plain <- unlist(lapply(seq_len(nrow(wanted)), function(i) {
+    j <- wanted$accumulator[i]
+    y <- 0
+    for (p in covered[[wanted$partition_set[i]]]) {
+      caught <- drop(K[[c(1, 1, 2)[p]]] %*% A[[j]][, p])
+      if (j == 1) caught <- caught * s[[c(1, 2, 2)[p]]]
+      y <- y + drop(R[[if (wanted$scheme[i] == 2) 3 else c(1, 2, 1)[p]]] %*% caught)
+    }
+    y
+  }))
+  binned <- function(z, taped_key) {
+    "c" <- RTMB::ADoverload("c")
+    do.call(c, .opal_composition_binned(wanted, lapply(A, `*`, z), keys(if (taped_key) z else 1),
+                                        schemes, curves(z), covered))
+  }
+  expect_equal(binned(1, TRUE), plain, tolerance = 1e-14)
+  for (taped_key in c(FALSE, TRUE)) {
+    tape <- RTMB::MakeTape(function(z) binned(z, taped_key), 1)
+    power <- rep(1 + (wanted$accumulator == 1) + taped_key, c(2, 2, 2, 2, 2, 2, 3, 3))
+    expect_equal(tape(2), 2^power * plain, tolerance = 1e-13)
+    expect_equal(drop(tape$jacobian(2)), power * 2^(power - 1) * plain, tolerance = 1e-13)
+  }
+})
+
 # What the engine does not run ---------------------------------------------------------------
 
 test_that("the engine stops on tables that it would read wrongly", {

@@ -127,7 +127,8 @@
 
 # What the bins of a type's samples are compared with, in the samples' unit: `source`, the
 # edges of the model's length bins (converted by the length-weight relationship for weight
-# samples); `grid`, the model's own bins of the type (the length bins, or the weight bins
+# samples: a list of the `partitions` that share one and its edges, `value`, when they
+# differ); `grid`, the model's own bins of the type (the length bins, or the weight bins
 # of the `weight_bin_*` settings, or NULL), their `width`, and `tol`, below which two
 # edges are the same.
 .opal_engine_bin_grid <- function(cfg, inputs, type) {
@@ -138,19 +139,34 @@
                 tol = .opal_setting(cfg, "length_edge_tol", 1e-8 * width),
                 units = .opal_setting(cfg, "length_units")))
   }
-  ab <- lapply(c("lw_a", "lw_b"), function(name) {
-    r <- inputs$version_values
-    k <- r$version == inputs$biology$length_weight[1] & r$parameter == name
-    inputs$constants[[name]][r$position[k]]
+  # The relationship of each partition in step 1: .opal_engine_weight_bins_not_run() has those
+  # that change.
+  version <- .opal_engine_version_at(inputs$version_index, "length_weight", NA_character_, 1L,
+                                     inputs$partitions$partition)
+  source <- lapply(unique(version), function(v) {
+    ab <- lapply(c("lw_a", "lw_b"), function(name) {
+      r <- inputs$version_values
+      inputs$constants[[name]][r$position[r$version == v & r$parameter == name]]
+    })
+    list(partitions = which(version == v), value = ab[[1]] * edges^ab[[2]])
   })
-  source <- ab[[1]] * edges^ab[[2]]
+  narrowest <- min(vapply(source, function(x) min(diff(x$value)), 1))
+  if (length(source) == 1L) source <- source[[1L]]$value
   width <- .opal_setting(cfg, "weight_bin_width")
   start <- .opal_setting(cfg, "weight_bin_start")
   list(source = source,
        grid = if (!is.null(width)) start + (0:.opal_setting(cfg, "weight_bin_count")) * width,
        width = width,
-       tol = .opal_setting(cfg, "weight_edge_tol", 1e-8 * (width %||% min(diff(source)))),
+       tol = .opal_setting(cfg, "weight_edge_tol", 1e-8 * (width %||% narrowest)),
        units = .opal_setting(cfg, "mass_units"))
+}
+
+# As inputs$not_run: the bins of every weight sample are made with the relationships of step 1.
+.opal_engine_weight_bins_not_run <- function(inputs) {
+  v <- inputs$version_index
+  if (any(v$quantity == "length_weight" & v$from_step > 1L)) {
+    "weight compositions with a length-weight relationship that changes over the steps"
+  }
 }
 
 # `x`, with every value within `tol` of a value of `to` replaced by the nearest one.
@@ -202,15 +218,22 @@
   first <- min(first, n)
   last <- max(last, first)
   kept <- edges[first:(last + 1L)]
-  from <- kept
-  if (tails == "accumulate") {
-    ends <- range(if (legacy && native) own else grid$source)
-    from[1L] <- min(from[1L], ends[1L])
-    from[length(from)] <- max(from[length(from)], ends[2L])
+  rebin <- function(source) {
+    from <- kept
+    if (tails == "accumulate") {
+      ends <- range(if (legacy && native) own else source)
+      from[1L] <- min(from[1L], ends[1L])
+      from[length(from)] <- max(from[length(from)], ends[2L])
+    }
+    rebin_matrix(source, from)
   }
+  # The bins of the sample are the same for all partitions; the share of a length bin that
+  # falls into each is not.
+  source <- grid$source
   list(first = first, last = last, none = none,
-       scheme = list(type = type, edges = kept, tails = tails,
-                     rebin = rebin_matrix(grid$source, from)))
+       scheme = list(type = type, edges = kept, tails = tails, rebin = if (is.list(source))
+         lapply(source, function(x) replace(x, "value", list(rebin(x$value)))) else
+           rebin(source)))
 }
 
 # The observed counts of one sample: `n`, the effective sample size, and `obs`, the counts
@@ -335,7 +358,8 @@
   k <- order(s$step, s$fleet, s$type, s$fraction, .opal_engine_midpoint(cfg, s), s$month, s$season,
              s$sex, method = "radix")
   k <- k[!is.na(s$step[k]) & lik$use[k]]
-  not_run <- .opal_engine_samples_not_run(s[k, , drop = FALSE], inputs)
+  not_run <- c(.opal_engine_samples_not_run(s[k, , drop = FALSE], inputs),
+               if (any(s$type[k] == "weight")) .opal_engine_weight_bins_not_run(inputs))
   # Samples that are not used need no bins of the model.
   grids <- lapply(stats::setNames(nm = unique(s$type[k])), function(type) {
     .opal_engine_bin_grid(cfg, inputs, type)
