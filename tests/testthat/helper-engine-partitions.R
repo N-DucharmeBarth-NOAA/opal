@@ -43,7 +43,7 @@ parts_version <- function(groups, base = "base") {
 
 # `by`: the groups by which each quantity has versions of its own; selectivity by fleet.
 # `late`: natural mortality changes in 2003 as well, for the big morph only.
-parts_by <- list(growth = c("female", "male"), growth_variability = "male",
+parts_by <- list(growth = c("female", "male"), growth_variability = "small",
                  natural_mortality = c("big", "small"), maturity = "male",
                  a = NULL, b = NULL)
 parts_config <- function(by = parts_by, data = engine_data(), late = FALSE, ...) {

@@ -53,7 +53,7 @@ test_that("the same with the mean over the age, an index in weight and samples o
 
 test_that("a biology that changes for some partitions: numbers of `biology` are not its rows", {
   parts_register()
-  by <- with_by(a = "male_big")
+  by <- with_by(a = "male_big", growth_variability = "male")
   e <- parts_model(by, late = TRUE)
   # Four partitions with a biology each; from 2003 the big fish have the small ones' mortality,
   # which leaves two biologies, of females and of males.
@@ -279,7 +279,7 @@ test_that("`selectivity`: one row when partitions share, a set for each curve wh
 
 test_that("the age-length keys and curves at length are shared as the tables say", {
   parts_register()
-  e <- parts_model(with_by(a = "male_big"))
+  e <- parts_model(with_by(a = "male_big", growth_variability = "male"))
   calls <- 0L
   key <- get_pla
   local_mocked_bindings(get_pla = function(...) {
@@ -308,7 +308,7 @@ test_that("the age-length keys and curves at length are shared as the tables say
 test_that("the largest fish of any partition is held against the length grid", {
   cfg <- parts_config()
   e <- parts_inputs(cfg, parts_values())
-  # Females reach 82 cm at age 5, CV 0.1; males 66 cm, CV 0.16. The grid ends at 100 cm.
+  # Females reach 82 cm at age 5, CV 0.1; males 66 cm, CV 0.1 or 0.16. The grid ends at 100 cm.
   expect_error(.opal_setup_message_grid_short(cfg, e), NA)
   longest <- function(e) {
     text <- NULL
