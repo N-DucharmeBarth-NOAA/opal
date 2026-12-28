@@ -3,6 +3,20 @@
 
 v7_config <- function(...) s301_config(estimate = c("B0", "catchability"), ...)
 
+# `x`, built, with `par` as a stored optimum: opal_fit() comes with part B2.
+v7_fitted <- function(x, par) {
+  r <- opal_rtmb(x, fresh = TRUE)
+  # `par` is the best point, whatever was evaluated before.
+  r$env$value.best <- Inf
+  names(par) <- names(r$par)
+  objective <- as.numeric(r$fn(par))
+  x$fit$opt <- list(par = par, objective = objective,
+                    convergence = 0L)
+  x$fit$last_par_best <- r$env$last.par.best
+  x$fit$parameters <- r$env$parList(par = r$env$last.par.best)
+  .opal_obj_seal(x)
+}
+
 # Bounds ---------------------------------------------------------------------------------
 
 test_that("the bounds are those of the first element of each level, in the tape's order (#301)", {
@@ -356,27 +370,13 @@ test_that("inputs that are the same are used, with a warning (#301)", {
 
 test_that("a configuration that this version refuses is named as the cause (#301)", {
   y <- s301_object(v7_config())
-  y$config$versions <- y$config$versions[0, ]
+  y$config$settings <- y$config$settings[0, ]
   error <- suppressWarnings(expect_error(opal_build(v7_of_another_version(x = y)),
                                          class = "opal_engine_inputs_changed"))
   expect_match(conditionMessage(error), "cannot be made")
 })
 
 # Saving and reading ---------------------------------------------------------------------
-
-# `x`, built, with `par` as a stored optimum: opal_fit() comes with part B2.
-v7_fitted <- function(x, par) {
-  r <- opal_rtmb(x, fresh = TRUE)
-  # `par` is the best point, whatever was evaluated before.
-  r$env$value.best <- Inf
-  names(par) <- names(r$par)
-  objective <- as.numeric(r$fn(par))
-  x$fit$opt <- list(par = par, objective = objective,
-                    convergence = 0L)
-  x$fit$last_par_best <- r$env$last.par.best
-  x$fit$parameters <- r$env$parList(par = r$env$last.par.best)
-  .opal_obj_seal(x)
-}
 
 test_that("a stored fit is rebuilt and compared, as a fit of 0.2.0 (#301)", {
   x <- v7_fitted(s301_quiet(opal_build(s301_object(v7_config()))), c(log(700), 0.1))

@@ -110,7 +110,7 @@ test_that("the advice of the gate leads somewhere (#301)", {
   cfg <- engine_config_at_age()
   x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
   error <- gate_error(opal_fit(x))
-  expect_no_match(conditionMessage(error), "0.2.0", fixed = TRUE)
+  expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   expect_match(conditionMessage(error), "later version of opal", fixed = TRUE)
   # A function of the old class: what does the same for this object.
   file <- withr::local_tempfile(fileext = ".rds")

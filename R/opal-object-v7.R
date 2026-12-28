@@ -7,9 +7,16 @@
 # R/opal-object.R works on both. This file has what is particular to v7: how the object is
 # made, what its identity covers, the signature of the engine and the tape.
 
-# What the object keeps at the top. `engine_inputs` is without them, so that each is stored
-# once; .opal_engine_inputs_at() puts them back for the engine.
-.opal_inputs_at_top <- c("parameters", "map", "random", "bounds", "phases")
+# What the object holds of the engine's inputs: parameters, map, random set and bounds as
+# elements of their own, and `engine_inputs` without these, so that each is stored once.
+# .opal_engine_inputs_at() puts back what the engine reads of them. The object takes the phases
+# apart, because opal_update() can change them.
+.opal_model_from_inputs <- function(inputs) {
+  at_top <- c("parameters", "map", "random", "bounds", "phases")
+  c(list(engine_inputs = inputs[setdiff(names(inputs), at_top)]),
+    inputs[c("parameters", "map", "random")],
+    list(bounds = .opal_optimiser_bounds(inputs)))
+}
 
 .opal_obj_from_setup_v7 <- function(setup, control, makeadfun_args, metadata) {
   .opal_obj_check_arguments(metadata, makeadfun_args)
@@ -20,15 +27,14 @@
     warning("A penalty lambda below 1 weakens the penalty on catch that cannot be taken.",
             call. = FALSE)
   }
-  content <- c(
-    list(config = cfg, engine_inputs = inputs[setdiff(names(inputs), .opal_inputs_at_top)]),
-    inputs[c("parameters", "map", "random")],
-    list(bounds = .opal_optimiser_bounds(inputs)))
   .opal_obj_new(
-    .opal_model_metadata("event_walk"), content, control = control, phases = inputs$phases,
-    makeadfun_args = makeadfun_args, metadata = metadata,
+    .opal_model_metadata("event_walk"),
+    c(list(config = cfg), .opal_model_from_inputs(inputs)),
+    control = control, phases = inputs$phases, makeadfun_args = makeadfun_args,
+    metadata = metadata,
     configuration = list(setup = c(.opal_plot_tables(cfg), .opal_b0_start(cfg)),
-                         # Not in the identity: a new table of outputs makes no result stale.
+                         # Not in the identity: a new table of outputs makes no result
+                         # stale. Nothing compares it before opal_update(outputs = ) (#303).
                          outputs_id = .opal_obj_hash(cfg$outputs)))
 }
 
@@ -72,19 +78,29 @@
 }
 
 # The configuration without what does not change the model: how it is fitted (phases), what
-# is reported (outputs), who wrote a row (origin), and the record of an import (legacy). What
-# the engine uses of these is in `engine_inputs`.
+# is reported (outputs), who wrote a row (origin), the record of an import (legacy) and the row
+# names of the tables. What the engine uses of these is in `engine_inputs`.
 .opal_identity_config <- function(cfg) {
   cfg <- unclass(cfg)
   cfg[c("outputs", "phases", "legacy")] <- NULL
   cfg$parameters[c("phase", "origin")] <- NULL
-  cfg
+  .opal_drop_row_names(cfg)
+}
+
+# `x`, a table or a list of tables, with row names 1, 2, ...
+.opal_drop_row_names <- function(x) {
+  if (is.data.frame(x)) attr(x, "row.names") <- seq_len(nrow(x))
+  if (is.list(x)) x[] <- lapply(x, .opal_drop_row_names)
+  x
 }
 
 # The hash of a large element, which is asked for at every validation and rarely changes: the
 # hashes of the last values are kept for the session. identical() is quick, because the
-# element of an object that was only passed on is the same one in memory. What identical()
-# calls equal must have one hash, whatever was asked for before: .opal_one_form() sees to that.
+# element of an object that was only passed on is the same one in memory.
+#
+# identical() calls some values equal that R stores, and so hashes, in two forms. The kept hash
+# of one could then be given for the other, while a new session finds another hash and takes
+# the model for changed. So the hash is that of one form: .opal_one_form().
 .opal_hash_state <- new.env(parent = emptyenv())
 .opal_hash_state$kept <- list()
 
@@ -176,8 +192,10 @@
   out
 }
 
-# The names in the code of `f` that can be functions of its package: what is called, and what
-# is used without being an argument or a variable of `f` (a function given to lapply()).
+# The names in the code of `f` that can be functions of its package: what it calls, and what it
+# uses without having made it (`own`: its arguments and variables). For
+#   function(x) { a <- lapply(x, g); h(a$b) }
+# these are `{`, `<-`, `lapply`, `h`, `$` and, given to lapply(), `g`; not `x`, `a` or `b`.
 .opal_code_names <- function(f) {
   called <- used <- own <- character()
   visit <- function(e) {
@@ -220,6 +238,31 @@
   c(x[["engine_inputs"]], list(parameters = parameters, map = map, random = random))
 }
 
+# Stops when this version of opal would make other inputs of the object's configuration than the
+# object holds: the engine would read them wrongly, or without a word miss one that is new. The
+# configuration is the source; the inputs follow from it. Only an object whose signature
+# differs can be concerned, and for one with the same inputs the warning about that is enough.
+.opal_check_engine_inputs <- function(x) {
+  if (.opal_signature_matches(x$model$signature, .opal_engine_signature())) return(invisible())
+  # opal_setup() has given the messages when the object was made.
+  now <- tryCatch(
+    suppressMessages(suppressWarnings(
+      .opal_model_from_inputs(.opal_engine_inputs(x[["config"]])))),
+    error = function(e) conditionMessage(e))
+  # Two computers can differ in the last digits.
+  if (is.list(now) && isTRUE(all.equal(unclass(x)[names(now)], now, tolerance = 1e-12))) {
+    return(invisible())
+  }
+  .opal_abort("engine_inputs_changed", paste0(
+    "This object was made with another version of opal's new engine, and ",
+    if (is.list(now)) "this version makes other inputs of its configuration" else
+      paste0("inputs for this version cannot be made of its configuration (", now, ")"),
+    ". Set the model up again and make a new object: ",
+    "x <- opal_obj(opal_setup(x$config, engine = \"event_walk\")). Give `control`, ",
+    "`makeadfun_args` and `metadata` again if you used them, and fit the new object if this ",
+    "one was fitted. opal_read(file) without rebuild = TRUE still gives the stored object."))
+}
+
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
   .opal_mark_new_runtime(do.call(.opal_engine_object, c(
@@ -246,7 +289,7 @@
   if (!length(refused)) return(invisible())
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
-    "would no longer describe the model. In the configuration, %s. Then run opal_setup() again",
+    "would no longer describe the model. Instead, %s. Then run opal_setup() again",
     "and make a new object with opal_obj()."), .opal_enumerate(paste0("`", refused, "`"), 10L),
     .opal_enumerate(.opal_update_refused[refused], 10L)))
   condition$argument <- refused

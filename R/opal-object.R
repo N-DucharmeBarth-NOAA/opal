@@ -226,6 +226,8 @@ validate_opal_obj <- function(x, results = FALSE) {
   if (!inherits(x, "opal_obj") || !is.list(x) ||
       length(setdiff(required, names(x))) ||
       !identical(x$schema_version, .opal_obj_schema)) {
+    # An object of a later contract can have other elements: then that is the cause.
+    if (.opal_is_v7(x)) .opal_obj_same_contract(x)
     stop("Invalid or unsupported opal_obj schema.", call. = FALSE)
   }
   for (name in c(content, "makeadfun_args", "configuration", "fit", "derived",
@@ -259,7 +261,9 @@ validate_opal_obj <- function(x, results = FALSE) {
     if (!is.null(x$bounds)) .opal_normalize_bounds(x$bounds, opt$par)
   }
   if (!.opal_obj_identity_matches(x)) {
-    stop("Model state was modified directly; use opal_update().", call. = FALSE)
+    stop("Model state was modified directly; ", if (.opal_is_v7(x)) paste(
+      "change its configuration instead, run opal_setup() on that and make a new object",
+      "with opal_obj().") else "use opal_update().", call. = FALSE)
   }
   if (!is.list(x$mcmc_history)) stop("Invalid MCMC history.", call. = FALSE)
   if (!is.null(x$mcmc) &&
@@ -303,12 +307,21 @@ validate_opal_obj <- function(x, results = FALSE) {
   x
 }
 
-.opal_obj_compatible <- function(x) {
+# An error when `x` has another contract than the models of this version of opal.
+.opal_obj_same_contract <- function(x) {
   current <- .opal_model_metadata(.opal_engine_of(x))
   if (!identical(x$model$scientific_version, current$scientific_version) ||
       !identical(x$model$schema_version, current$schema_version)) {
-    stop("This object uses a different scientific model contract.", call. = FALSE)
+    stop("This object uses a different scientific model contract",
+         if (.opal_is_v7(x)) sprintf(" (%s; this version of opal has %s)",
+                                     x$model$scientific_version, current$scientific_version),
+         ".", call. = FALSE)
   }
+  current
+}
+
+.opal_obj_compatible <- function(x) {
+  current <- .opal_obj_same_contract(x)
   if (!.opal_signature_matches(x$model$signature, current$signature)) {
     warning("The model implementation checksum differs from the saved object.", call. = FALSE)
   }
@@ -551,6 +564,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 #   evaluates nothing; the runtime is a newly constructed one.
 .opal_obj_make_runtime <- function(x, silent = TRUE, check = TRUE) {
   .opal_obj_compatible(x)
+  if (.opal_is_v7(x)) .opal_check_engine_inputs(x)
   if (is.null(x$parameters) || is.null(x$map)) {
     stop("Build the configuration with opal_build() first.", call. = FALSE)
   }
@@ -605,6 +619,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 
 # The objective at the stored optimum. On the new engine an inner optimisation that fails there
 # is an error that says so; with 0.2.0's engine the caller finds an objective that differs.
+# TMB catches the error of the inner optimisation and returns NaN; its text is the last error
+# message of R, unless that is still the marker (as in .opal_runtime_start_value()).
 .opal_stored_objective <- function(object, x) {
   if (!.opal_is_v7(x) || !length(object$env$random)) return(object$fn(x$fit$opt$par))
   marker <- "opal stored optimum: no inner error"
@@ -721,8 +737,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   text <- paste0("Initial objective or gradient is not finite: the start evaluation of ",
                  "the random effects (", effects, ") failed, even when retried", reason, ".",
                  advice)
-  # The class is for opal_read(), which names this cause.
-  if (inner_failed) .opal_abort("inner_failed", text)
+  # The class is for opal_read() of an object of the new engine, which names this cause.
+  if (inner_failed && .opal_is_v7(x)) .opal_abort("inner_failed", text)
   stop(text, call. = FALSE)
 }
 
