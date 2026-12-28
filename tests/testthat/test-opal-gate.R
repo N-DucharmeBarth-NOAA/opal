@@ -37,6 +37,25 @@ test_that("each refused function stops first of all, and names itself (#301)", {
   }
 })
 
+test_that("the table and the functions that ask it are the same (#301)", {
+  # The name that each export gives to .opal_gate(), found in its code.
+  asked <- function(fn) {
+    found <- character()
+    visit <- function(e) {
+      if (is.call(e) && identical(e[[1L]], quote(.opal_gate))) found <<- c(found, e[[2L]])
+      if (is.call(e)) for (i in seq_along(e)) visit(e[[i]])
+    }
+    visit(body(fn))
+    found
+  }
+  exports <- Filter(function(n) is.function(getExportedValue("opal", n)),
+                    getNamespaceExports("opal"))
+  gated <- Filter(length, lapply(stats::setNames(exports, exports),
+                                 function(n) asked(getExportedValue("opal", n))))
+  expect_setequal(names(gated), gate_refused())
+  expect_identical(unlist(gated), stats::setNames(names(gated), names(gated)))
+})
+
 test_that("the runtime of a new object, and a list with one, are refused too (#301)", {
   x <- gate_objects()$new
   # From the cache, built again, and what opal_build() kept.
