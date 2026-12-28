@@ -465,6 +465,16 @@ test_that("inputs that are the same are used, with a warning (#301)", {
   cfg <- setup_legacy_config("opakapaka")
   z <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
   expect_no_error(suppressWarnings(opal_build(v7_of_another_version(x = z))))
+  # But not with one very small maturity changed, which an average over ages does not show.
+  small <- function(e) {
+    k <- which(e$constants$maturity > 0)
+    k <- k[which.min(e$constants$maturity[k])]
+    e$constants$maturity[k] <- 1.1 * e$constants$maturity[k]
+    e
+  }
+  expect_true(isTRUE(all.equal(small(z$engine_inputs), z$engine_inputs, tolerance = 1e-12)))
+  expect_error(suppressWarnings(opal_build(v7_of_another_version(small, z))),
+               class = "opal_engine_inputs_changed")
 })
 
 test_that("a configuration that this version refuses is named as the cause (#301)", {
