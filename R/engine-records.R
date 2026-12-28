@@ -213,9 +213,10 @@
 
 # The observed counts of one sample: `n`, the effective sample size, and `obs`, the counts
 # scaled to it (proportions for the Dirichlet), with the constant `add_to_comp` where the
-# data take it (R54). NULL for a sample without fish. The legacy preset rounds the counts of the
-# Dirichlet-multinomial: then `before` has `n` and `obs` before that, and `n` can be 0.
-.opal_engine_observed <- function(count, first, last, lik, tails, legacy) {
+# data take it (R54). The legacy preset rounds the counts of the Dirichlet-multinomial; `before`
+# has `n` and `obs` before that. NULL for a sample without fish, or whose n rounds to 0,
+# unless `keep_zero`: the message on rounding needs these too.
+.opal_engine_observed <- function(count, first, last, lik, tails, legacy, keep_zero = FALSE) {
   count <- if (tails == "truncate") count[first:last] else
     .opal_pool_composition(count, first, last)
   total <- sum(count)
@@ -228,6 +229,7 @@
     if (!legacy) return(list(n = n, obs = p * n))
     before <- list(n = n, obs = add_constant(p) * n)
     x <- .opal_integerize_composition(before$obs, n)
+    if (x$size == 0L && !keep_zero) return(NULL)
     return(list(n = x$size, obs = x$counts, before = before))
   }
   p <- add_constant(p)
@@ -376,7 +378,7 @@
     whole <- x$first == 1L && x$last == length(count)
     if (!x$none) inside[i] <- if (whole) fish[i] else sum(count[x$first:x$last])
     if (is.null(x$scheme)) next
-    y <- .opal_engine_observed(count, x$first, x$last, r, tails, legacy)
+    y <- .opal_engine_observed(count, x$first, x$last, r, tails, legacy, keep_zero = TRUE)
     if (is.null(y)) next
     y <- c(y, list(sample = i, scheme = x$number))
     if (!is.null(y$before)) rounded[[length(rounded) + 1L]] <- y
