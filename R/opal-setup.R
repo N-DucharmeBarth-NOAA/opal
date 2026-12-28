@@ -159,7 +159,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
-    # The new engine says setup_composition_snapshot.
+    # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
     if (!new) list(function(cfg, issue) .opal_warn_compositions_without_catch(
       inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)),
     list(.opal_setup_message_parameter_unused, .opal_setup_message_defaults)))
@@ -211,7 +211,10 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                       opal_setup_composition_snapshot = new_engine,
                       opal_setup_composition_outside = new_engine,
                       opal_setup_dirichlet_empty = new_engine,
-                      # The adapter gives these two where the 0.2.0 engine runs the model.
+                      # The adapter and the diagnostics give these where the 0.2.0 engine runs
+                      # the model.
+                      opal_composition_no_catch = function(w) invokeRestart("muffleWarning"),
+                      opal_setup_truncate_tails = function(w) invokeRestart("muffleWarning"),
                       opal_setup_legacy_random_bounds = function(m) invokeRestart("muffleMessage"),
                       opal_setup_dm_integerization = function(m) invokeRestart("muffleMessage"),
                       # The 0.2.0 engine pools the tails also with tails = "truncate", so its

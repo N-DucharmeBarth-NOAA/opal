@@ -321,6 +321,20 @@
   }
 }
 
+# The warning of opal 0.2.0 for `tails = "truncate"` (.opal_truncate_warning()), whose rule the
+# legacy preset keeps. `fish` has a row per sample of `samples` and `lik` with its fish below
+# the size range, above it, and all.
+.opal_engine_message_truncate <- function(fish, samples, lik, cfg) {
+  fleets <- as.character(cfg$data$fleets$fleet)
+  for (type in intersect(c("length", "weight"), samples$type)) {
+    k <- which(samples$type == type & lik$tails == "truncate")
+    text <- .opal_informing(.opal_truncate_text(
+      c(length = "lf", weight = "wf")[[type]], t(fish[k, , drop = FALSE]),
+      match(samples$fleet[k], fleets), fleets, fitted = lik$lambda[k] != 0, direct = FALSE))
+    if (!is.null(text)) .opal_warn("setup_truncate_tails", text)
+  }
+}
+
 # One row per composition sample used, in order of time, fleet and type, with its `step`
 # and `fraction`; the observations `comp_obs`; and the `schemes`.
 .opal_engine_composition_records <- function(cfg, inputs, rows) {
@@ -342,8 +356,8 @@
   schemes <- list()
   known <- list()
   records <- rounded <- list()
-  # The fish of each sample, and those inside its size range.
-  fish <- inside <- numeric(nrow(s))
+  # The fish of each sample, those inside its size range, and those below and above it.
+  fish <- inside <- below <- above <- numeric(nrow(s))
   k <- order(s$step, s$fleet, s$type, s$fraction, .opal_engine_midpoint(cfg, s), s$month, s$season,
              s$sex, method = "radix")
   k <- k[!is.na(s$step[k]) & lik$use[k]]
@@ -378,6 +392,8 @@
     whole <- x$first == 1L && x$last == length(count)
     if (!x$none) inside[i] <- if (whole) fish[i] else sum(count[x$first:x$last])
     if (is.null(x$scheme)) next
+    below[i] <- sum(count[seq_along(count) < x$first])
+    above[i] <- sum(count[seq_along(count) > x$last])
     y <- .opal_engine_observed(count, x$first, x$last, r, tails, legacy, keep_zero = TRUE)
     if (is.null(y)) next
     y <- c(y, list(sample = i, scheme = x$number))
@@ -390,6 +406,10 @@
     .opal_engine_message_outside(s[k, , drop = FALSE], lik[k, , drop = FALSE], fish[k], inside[k])
   }
 
+  if (legacy) {
+    .opal_engine_message_truncate(cbind(below, above, fish)[k, , drop = FALSE],
+                                  s[k, , drop = FALSE], lik[k, , drop = FALSE], cfg)
+  }
   .opal_engine_message_empty(records, s, lik)
   .opal_engine_message_rounding(rounded, s, lik, rows, cfg)
   i <- vapply(records, `[[`, 1L, "sample")
@@ -427,6 +447,8 @@
 .opal_engine_accumulators <- function(cfg, inputs, records, catch, fished) {
   form <- if (identical(.opal_setting(cfg, "preset"), "legacy")) {
     # As 0.2.0: from the catch for every fleet that has some in any step.
+    .opal_engine_message_no_catch(records[records$fleet %in% fished, , drop = FALSE], catch,
+                                  sum(records$lambda != 0), cfg)
     c("snapshot", "catch_weighted")[1L + (records$fleet %in% fished)]
   } else {
     .opal_engine_composition_form(records, catch)
@@ -445,6 +467,19 @@
          selectivity = selectivity,
          step = records$step[k], fraction = time[k]), length(k)),
        of_record = match(key, key[k]))
+}
+
+# The warning of opal 0.2.0 for samples in steps without catch, which the legacy preset compares
+# with a flat composition: those of `records`, of the `total` samples that count.
+.opal_engine_message_no_catch <- function(records, catch, total, cfg) {
+  fleets <- as.character(cfg$data$fleets$fleet)
+  without <- records$lambda != 0 & !(.opal_key(records$fleet, records$step) %in%
+                                       .opal_key(catch$fleet, catch$step))
+  found <- data.frame(type = records$type, fleet = match(records$fleet, fleets),
+                      step = records$step)[without, , drop = FALSE]
+  text <- .opal_informing(.opal_compositions_without_catch_text(
+    list(samples = found, total = total), fleets, cfg$calendar))
+  if (!is.null(text)) .opal_warn("composition_no_catch", text)
 }
 
 # The form of each record under the default preset (R18): "auto" is catch-weighted when the
