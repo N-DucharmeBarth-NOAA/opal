@@ -1,7 +1,8 @@
 # opal design: goals, architecture and roadmap
 
-Living document. Last revised 2026-12-24, against opal 0.2.4
-(`opal_model_contract_v6`) plus the stage 1a work merged to `dev` since.
+Living document. Last revised 2026-12-28, against opal 0.2.4
+(`opal_model_contract_v6`) plus stage 1a and the first part of stage 1b on `dev`
+(0.2.9002).
 
 `.github/copilot-instructions.md` and `.github/CONTRIBUTING.md` describe how
 opal is built today. This document describes where opal is going: the goals
@@ -209,7 +210,9 @@ contract (`opal_model_contract_v6`) are in place.
 
 On `dev`, stage 1a adds the new interface on the same engine:
 `opal_data()`, `opal_config()` with its tables and verbs, `opal_setup()`,
-data-driven defaults and options named with strings.
+data-driven defaults and options named with strings. The population model and the
+likelihoods of the new engine (stage 1b, #299 and #300) are there too, but no fit
+uses them before #301.
 
 The structural limits that block the case studies are the fixed time step,
 the single approach to fishing mortality, and the absence of sex and spatial
@@ -849,6 +852,13 @@ configured models (#342), the outputs follow-up to #337 and the attach retry
 name (#348) and the acceptance of the case-study replication (#320). The
 stage 1b specification has started (#296).
 
+Progress (2026-12-28): stage 1a is complete, with the replication of the case
+studies accepted (#320), and out as the pre-release 0.2.9001. In stage 1b the
+specification (#296), the form registry (#297), the engine's tables (#298), the
+population model (#299), the likelihoods (#300), selectivity by length within an
+age (#417) and the reference harness (#307) are merged. Next: the object and the
+fits (#301).
+
 ### 8.2 Requirements outside the stages
 
 | Item | Needed by | Timing |
@@ -919,9 +929,9 @@ first and generalises after April:
 | Period | Work |
 |---|---|
 | December | Configuration contract agreed: partition axis, v7 reservations (partitions only) |
-| By 31 December 2026 | Maintenance release 0.2.4 |
-| By 15 January 2027 | Interface and configuration: stage 1a complete |
-| When stage 1a closes (#320) | Pre-release 0.2.9001 from `dev`, tag `v0.2.9001` |
+| By 31 December 2026 | Maintenance release 0.2.4 (done, 24 December) |
+| By 15 January 2027 | Interface and configuration: stage 1a complete (done, 25 December) |
+| When stage 1a closes (#320) | Pre-release 0.2.9001 from `dev`, tag `v0.2.9001` (done, 25 December) |
 | December to 26 February 2027 | Stage 1b, the new engine: specification from late December, in parallel with maintenance and stage 1a (to 13 January); engine (11 to 29 January); the work around it (25 January to 12 February); removal of the 0.2.0 engine and validation (15 to 26 February) |
 | After stage 1b | Release 0.3.0 on `main` |
 | March to early April | Stages 5, 6 and 7 at the scope blue shark needs; continuous-F prototype; sex (stages 8 and 11a) with selectivity offsets and sex-by-length compositions; the remaining minimal outputs (stage 3) and converter |
