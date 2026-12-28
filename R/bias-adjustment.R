@@ -520,7 +520,7 @@
 #' }
 #' @export
 methot_taylor_ramp <- function(fit) {
-  .opal_gate("methot_taylor_ramp", fit)
+  .opal_gate("methot_taylor_ramp", list(fit))
   .opal_bias_compute(fit, "methot_taylor_ramp")
 }
 
@@ -645,7 +645,7 @@ methot_taylor_ramp <- function(fit) {
 #' @export
 opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
                              tolerance = 1e-3, ...) {
-  .opal_gate("opal_bias_adjust", fit)
+  .opal_gate("opal_bias_adjust", list(fit))
   fn <- "opal_bias_adjust"
   if (missing(form)) form <- "values"
   if (!is.character(form) || length(form) != 1L || !form %in% c("values", "ramp")) {

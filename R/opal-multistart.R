@@ -58,7 +58,7 @@
 opal_jitter <- function(x, n, scale = 0.1, parameters = NULL,
                         method = c("uniform", "normal"), seed = NULL,
                         include_start = TRUE, around = c("start", "fit")) {
-  .opal_gate("opal_jitter", x)
+  .opal_gate("opal_jitter", list(x))
   validate_opal_obj(x)
   method <- match.arg(method)
   around <- match.arg(around)
@@ -274,7 +274,7 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
                             summarise_tolerance = NULL,
                             keep = c("best", "minima", "all"),
                             verbose = getOption("opal.verbose", 0L)) {
-  .opal_gate("opal_multistart", x)
+  .opal_gate("opal_multistart", list(x))
   validate_opal_obj(x)
   keep <- match.arg(keep)
   verbose <- .opal_verbose_level(verbose)

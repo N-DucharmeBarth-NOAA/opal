@@ -644,7 +644,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      optimizer = "nlminb", n_passes = 2L,
                      check = TRUE, check_args = list(), newton_steps = 0L,
                      verbose = getOption("opal.verbose", 0L), start = NULL) {
-  .opal_gate("opal_fit", data, if (!missing(obj)) obj)
+  .opal_gate("opal_fit", list(data, if (!missing(obj)) obj))
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
       stop("Do not supply legacy obj or opt with an opal_obj.", call. = FALSE)
@@ -848,7 +848,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
 #' @export
 #'
 validate_opal_fit <- function(x) {
-  .opal_gate("validate_opal_fit", x)
+  .opal_gate("validate_opal_fit", list(x))
   if (!inherits(x, "opal_fit")) {
     stop("`x` must inherit from `opal_fit`.", call. = FALSE)
   }
@@ -982,7 +982,7 @@ validate_opal_fit <- function(x) {
 #' @export
 #'
 opal_fit_compatibility <- function(x) {
-  .opal_gate("opal_fit_compatibility", x)
+  .opal_gate("opal_fit_compatibility", list(x))
   validate_opal_fit(x)
   current <- .opal_model_metadata()
   errors <- character()
@@ -1051,7 +1051,7 @@ rebuild_opal_object <- function(x, strict = TRUE, check_objective = TRUE,
                                 tolerance = 1e-6, silent = FALSE,
                                 cache = TRUE,
                                 integrity = c("exact", "portable")) {
-  .opal_gate("rebuild_opal_object", x)
+  .opal_gate("rebuild_opal_object", list(x))
   integrity <- match.arg(integrity)
   validate_opal_fit(x)
   runtime_identity_matches <- .opal_validate_runtime_identity(x, integrity)
@@ -1150,7 +1150,7 @@ rebuild_opal_object <- function(x, strict = TRUE, check_objective = TRUE,
 #'
 opal_fit_object <- function(x, fresh = FALSE,
                             integrity = c("exact", "portable")) {
-  .opal_gate("opal_fit_object", x)
+  .opal_gate("opal_fit_object", list(x))
   integrity <- match.arg(integrity)
   validate_opal_fit(x)
   if (!is.logical(fresh) || length(fresh) != 1L || is.na(fresh)) {
@@ -1216,7 +1216,7 @@ opal_fit_object <- function(x, fresh = FALSE,
 #' @export
 #'
 opal_fit_report <- function(x) {
-  .opal_gate("opal_fit_report", x)
+  .opal_gate("opal_fit_report", list(x))
   obj <- opal_fit_object(x)
   report <- obj$report(obj$env$last.par.best)
   if (!is.list(report) || is.null(names(report))) {
@@ -1245,7 +1245,7 @@ opal_fit_report <- function(x) {
 update_opal_fit <- function(x, mcmc, mcmc_settings = list(),
                             diagnostics = list(), derived = list(),
                             metadata = list()) {
-  .opal_gate("update_opal_fit", x)
+  .opal_gate("update_opal_fit", list(x))
   validate_opal_fit(x)
   .opal_validate_named_list(mcmc_settings, "mcmc_settings")
   .opal_validate_named_list(diagnostics, "diagnostics")
@@ -1287,7 +1287,7 @@ update_opal_fit <- function(x, mcmc, mcmc_settings = list(),
 #' @export
 #'
 opal_as_tmbfit <- function(x) {
-  .opal_gate("opal_as_tmbfit", x)
+  .opal_gate("opal_as_tmbfit", list(x))
   if (inherits(x, "opal_obj")) {
     validate_opal_obj(x, results = TRUE)
     if (is.null(x$mcmc)) stop("This opal_obj has no posterior.", call. = FALSE)
@@ -1386,7 +1386,7 @@ NULL
 #' @export
 #'
 save_opal_fit <- function(x, file, compress = "gzip", overwrite = FALSE) {
-  .opal_gate("save_opal_fit", x)
+  .opal_gate("save_opal_fit", list(x))
   validate_opal_fit(x)
   x$runtime_id <- .opal_fit_runtime_id(x)
   file <- path.expand(file)

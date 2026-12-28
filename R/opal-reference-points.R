@@ -32,7 +32,7 @@
 opal_msy <- function(x, fleet_weights, year = x$data$n_year,
                      uncertainty = c("fit", "mcmc"), draws = NULL,
                      u_max = 1, grid_size = 201L, name = "msy") {
-  .opal_gate("opal_msy", x)
+  .opal_gate("opal_msy", list(x))
   uncertainty <- match.arg(uncertainty)
   validate_opal_obj(x)
   d <- .opal_data_of(x)

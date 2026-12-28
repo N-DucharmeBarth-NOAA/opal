@@ -8,11 +8,14 @@
 .opal_engine_names <- c("0.2.0", "event_walk")
 .opal_engine_scientific_version <- "opal_model_contract_v7"
 
-# Whether `x` is an object of the new engine. The contract says so and nothing else does,
-# never an element that is there or missing.
+# Whether `x` is an object of the new engine: of contract v7, or a later one that this version
+# of opal cannot run. The contract says so and nothing else does, never an element that is
+# there or missing.
 .opal_is_v7 <- function(x) {
   model <- if (is.list(x)) x[["model"]]
-  is.list(model) && identical(model[["scientific_version"]], .opal_engine_scientific_version)
+  contract <- if (is.list(model)) model[["scientific_version"]]
+  is.character(contract) && length(contract) == 1L &&
+    grepl("^opal_model_contract_v([7-9]|[1-9][0-9]+)$", contract)
 }
 
 .opal_engine_of <- function(x) .opal_engine_names[1L + .opal_is_v7(x)]
@@ -67,37 +70,53 @@
   rebuild_opal_object = "never", save_opal_fit = "never", update_opal_fit = "never",
   validate_opal_fit = "never")
 
-# Stops the exported function `fn` when one of `...` belongs to the new engine and `fn` does
-# not work on it. `...` are its arguments that can be an object, a runtime or a list of them.
-# It is the first thing such a function does.
-.opal_gate <- function(fn, ...) {
-  status <- .opal_engine_functions[[fn]]
-  if (status == "works" || !any(vapply(list(...), .opal_on_new_engine, TRUE))) {
-    return(invisible())
-  }
-  why <- if (status == "never") {
-    "is only for objects of the engine of opal 0.2.0"
-  } else {
-    "does not work on objects of the new engine yet"
-  }
-  condition <- .opal_condition("engine_unsupported", sprintf(paste(
-    "%s() %s. This one was set up with engine = \"event_walk\". To use %s(), set the model",
-    "up with opal_setup(cfg, engine = \"0.2.0\")."), fn, why, fn))
+# Stops the exported function `fn` when one of `objects` belongs to the new engine and `fn`
+# does not work on it. `objects` is a list of the arguments of `fn` that can be an object, a
+# runtime or a list of them; a list, because names that a user gave them (labels of models)
+# could else be taken for arguments of this function. It is the first thing that `fn` does.
+.opal_gate <- function(fn, objects) {
+  if (.opal_engine_functions[[fn]] == "works") return(invisible())
+  new <- vapply(objects, .opal_has_new_engine, TRUE)
+  if (!any(new)) return(invisible())
+  condition <- .opal_condition("engine_unsupported",
+                               .opal_gate_text(fn, objects[[which(new)[1L]]]))
   condition$fn <- fn
   condition$engine <- "event_walk"
   stop(condition)
 }
 
+# What the user is told, with advice that works for `object`.
+.opal_gate_text <- function(fn, object) {
+  if (.opal_engine_functions[[fn]] == "never") {
+    return(sprintf(paste(
+      "%s() is only for models set up with engine = \"0.2.0\"; this one was set up with",
+      "engine = \"event_walk\". Read and save it with opal_read() and opal_save()."), fn))
+  }
+  text <- sprintf(paste("%s() does not work on objects of the new engine yet. This one was set",
+                        "up with engine = \"event_walk\"."), fn)
+  only_new <- .opal_is_v7(object) && length(.opal_adapter_limits(object[["config"]]))
+  paste(text, if (only_new) {
+    paste("The engine of opal 0.2.0 cannot run this model, so", paste0(fn, "()"),
+          "has to wait for a later version of opal.")
+  } else {
+    sprintf("To use %s(), set the model up with opal_setup(cfg, engine = \"0.2.0\").", fn)
+  })
+}
+
 # Whether `x` is an object of the new engine, a runtime of one, or a plain list with one.
-.opal_on_new_engine <- function(x) {
+.opal_has_new_engine <- function(x) {
   one <- function(x) .opal_is_v7(x) || .opal_is_new_runtime(x)
   one(x) || (is.list(x) && !is.object(x) && any(vapply(x, one, TRUE)))
 }
 
-# The mark that the gate reads on a runtime, which is a plain list of RTMB's functions.
+# The mark of a runtime of the new engine. It is in the environment that RTMB's functions of
+# one tape share, so every copy of the list of these functions has it.
 .opal_mark_new_runtime <- function(runtime) {
-  attr(runtime, "opal_engine") <- "event_walk"
+  runtime$env$opal_engine <- "event_walk"
   runtime
 }
 
-.opal_is_new_runtime <- function(x) identical(attr(x, "opal_engine", exact = TRUE), "event_walk")
+.opal_is_new_runtime <- function(x) {
+  env <- if (is.list(x)) x[["env"]]
+  is.environment(env) && identical(env[["opal_engine"]], "event_walk")
+}

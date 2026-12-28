@@ -75,7 +75,7 @@
 #' opal_par_index(assessment, c("par_sel[1, 2]", "par_sel[2, 1]"), to = "par")
 #' @export
 opal_par_index <- function(x, names, to = c("array", "par")) {
-  .opal_gate("opal_par_index", x)
+  .opal_gate("opal_par_index", list(x))
   validate_opal_obj(x)
   to <- match.arg(to)
   if (is.null(x$parameters) || is.null(x$map)) {

@@ -45,7 +45,7 @@
 #' opal_catchability(assessment)
 #' @export
 opal_catchability <- function(x) {
-  .opal_gate("opal_catchability", x)
+  .opal_gate("opal_catchability", list(x))
   if (!inherits(x, "opal_obj")) {
     .opal_abort("catchability_argument",
                 "opal_catchability(): `x` must be a fitted opal_obj (see opal_fit()).")

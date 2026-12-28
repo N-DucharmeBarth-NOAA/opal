@@ -13,7 +13,7 @@
 #' summary(assessment)
 #' @export
 opal_from_fit <- function(x, integrity = c("portable", "exact")) {
-  .opal_gate("opal_from_fit", x)
+  .opal_gate("opal_from_fit", list(x))
   if (inherits(x, "opal_obj")) {
     validate_opal_obj(x, results = TRUE)
     return(x)

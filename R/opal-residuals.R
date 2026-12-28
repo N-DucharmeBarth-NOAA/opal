@@ -312,7 +312,7 @@
 #' @family assessment diagnostics
 #' @export
 opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
-  .opal_gate("opal_osa", x)
+  .opal_gate("opal_osa", list(x))
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("OSA diagnostics require a fitted model.", call. = FALSE)
   if (length(conf) != 1 || !is.finite(conf) || conf <= 0 || conf >= 1) stop("`conf` must be between zero and one.")
@@ -696,7 +696,7 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 #' @family assessment diagnostics
 #' @export
 plot_osa_sdnr <- function(x, name = "osa") {
-  .opal_gate("plot_osa_sdnr", x)
+  .opal_gate("plot_osa_sdnr", list(x))
   result <- opal_derived(x, name)
   df <- result$summary
   df$dataset <- factor(df$dataset, levels = rev(unique(df$dataset)))
@@ -718,7 +718,7 @@ plot_osa_sdnr <- function(x, name = "osa") {
 #' @family assessment diagnostics
 #' @export
 plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
-  .opal_gate("plot_osa_residuals", x)
+  .opal_gate("plot_osa_residuals", list(x))
   type <- match.arg(type)
   df <- opal_derived(x, name)$residuals
   df <- df[is.finite(df$residual), ]

@@ -254,7 +254,7 @@ get_lambdas <- function(data) {
 #' @return The updated `opal_obj` or priors list.
 #' @export
 opal_set_prior_lambda <- function(x, parameter, value, element = NULL) {
-  .opal_gate("opal_set_prior_lambda", x)
+  .opal_gate("opal_set_prior_lambda", list(x))
   object <- inherits(x, "opal_obj")
   priors <- if (object) .opal_data_of(x)$priors else x
   if (!is.list(priors) || is.null(names(priors)) || !parameter %in% names(priors)) {

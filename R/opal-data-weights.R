@@ -60,7 +60,7 @@
 #' }
 #' @export
 opal_data_weights <- function(fit, cfg = NULL) {
-  .opal_gate("opal_data_weights", fit)
+  .opal_gate("opal_data_weights", list(fit))
   if (inherits(fit, "opal_fit") && !inherits(fit, "opal_obj")) {
     # A fit from opal_fit()'s legacy constructor (data, obj, opt) holds its
     # objective outside the object, so its report cannot be rebuilt from the

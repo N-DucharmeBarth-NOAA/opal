@@ -415,7 +415,7 @@
 #' summary(assessment)
 #' @export
 opal_phases <- function(x, ...) {
-  .opal_gate("opal_phases", x)
+  .opal_gate("opal_phases", list(x))
   validate_opal_obj(x)
   if (is.null(x$parameters) || is.null(x$map)) {
     stop("Resolve the parameters and map with opal_build() first.", call. = FALSE)

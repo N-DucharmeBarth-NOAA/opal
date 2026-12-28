@@ -159,7 +159,7 @@
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
-  .opal_gate("opal_estimates", fit)
+  .opal_gate("opal_estimates", list(fit))
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
