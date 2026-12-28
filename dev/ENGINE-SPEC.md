@@ -571,8 +571,13 @@ that number say which partitions have which versions:
   by comparing curves. The rows of a number of `biology` cover every partition. The engine
   stops with an internal error otherwise.
 * A partition without a row in a number of `selectivity` is not fished by the fleet: its
-  selectivity is 0. This is for fleets that fish in one area (stage 11b); until then the
-  builder gives every partition a row.
+  selectivity is 0. From stage 11b on such a gap is right only for partitions outside the
+  fleet's area. Until then the builder stops with an internal error when a number of
+  `selectivity` does not have every partition; the engine takes gaps.
+* A gap is not a mistake in the tables. The engine stops with an internal error when a row's
+  `partition_set` is NA, unknown, empty or has a partition that the model does not have, and
+  when a number of `biology`, `selectivity` or `partition_sets` that another table names has no
+  row. It looks at the tables when it is called, not in each evaluation of the tape.
 * `at_length` and `at_age` are the versions of the two components of selectivity. The
   meaning of both filled in is curve at length times curve at age, for that partition (stage
   5, "combined"); until then the engine stops there. NA in both, which is the form `"none"`,
@@ -638,7 +643,7 @@ length, the engine uses three values at age or length:
   where it falls to 0 as `sel[a]` does. The lengths of any other class are rescaled to the
   bins (#304). When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
-  still follow the curve, and setup says so (from #301 on).
+  still follow the curve, and setup says so when the new engine is the default (#301).
 * All of this is by partition: `key`, `s`, `w` and `W` are those of the partition (R59).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
@@ -687,9 +692,13 @@ partitions that the sample covers, R60), `lambda`, and the sample's key in
 the partitions of its `partition_set` alone: those of its `sex`, over all morphs and areas
 where the fleet fishes, or all partitions when `sex` is NA. The samples of one accumulator may
 have different sets. The builder lists a sex that no partition has in `not_run`. A female and a
-male sample of one fleet, type and time are there too: CONFIG-SPEC section 5.10 (reservation
+male sample of the same fleet, type, step and fraction are there too: CONFIG-SPEC section 5.10 (reservation
 R9) makes them one joint composition by default, with proportions that sum to 1 over both,
-which stage 11a adds. Until then they do not become two separate samples.
+which stage 11a adds. Until then they do not become two separate samples. Samples of
+different months count as one time when the engine compares them with the same numbers, that is,
+at the same step and fraction. A sample none of whose partitions its fleet fishes is an internal
+error of the engine, by the table `selectivity` and not by the value of the prediction; of a
+sample of which the fleet fishes some, those are what it is compared with.
 
 **R17.** *(proposed, #296)* One record per sample and one per index row, each
 with its row in the data. Every likelihood term, residual and simulated value
@@ -1534,12 +1543,19 @@ called as `get_ssb(x, by = "step", source = "fit")`: `by` is `"step"` or
 `"year"`, and `source` is `"fit"`, `"mcmc"` (a column `draw`) or the name of a
 stored projection (R46).
 
-*(proposed, #301)* Every public table or report of a value at age or at length has the columns
-of the partition from its first version, also while every model has one, so that a model with
-sexes changes no layout.
+**R61. Partition columns.** *(proposed, #301)* Every public table or report of a value at age or
+at length has these columns from its first version, also while every model has one partition, so
+that a model with sexes changes no layout:
+
+| Column | Meaning |
+|---|---|
+| `partition` | name of the partition, which with the table's other keys names a row; `"all"` for a sum over partitions, and for the one partition of a model that is not split |
+| `sex`, `area`, `morph` | those of the partition, to filter by; NA where the model is not split by it, and in a sum over it |
+
+`natal_origin` stays in the table `partitions` only, on purpose: `partition` leads to it.
 
 **R44.** *(proposed, #311)* Common columns first: `year` (model year), `step`,
-`t` (calendar time of the value), `sex`, `area` (NA in stage 1b), then the
+`t` (calendar time of the value), the partition columns of R61, then the
 columns below, then `value`; `draw` is added for draws. Partitions add rows,
 not columns.
 
@@ -1856,7 +1872,7 @@ Proposed, by the issue that settles each:
 | #281 | the start of the last phase (after R9) |
 | #296 | R2-R4, R7 (flat observation vectors, internal builder), R8, R9, R11-R13, R17, R18, R22, R23, R25, R30, R49, the order of work (12) |
 | #300 | section 1: several samples per step on import, one value per component; R56 (own density, message on theta) |
-| #301 | R5, R6, R48 (v7 stores the tables); R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (10.1) |
+| #301 | R5, R6, R48 (v7 stores the tables); R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
 | #298 | default catch timing (R12); models without a length grid (3.3); where a sample bin lies partly inside the size range it is kept whole (CONFIG-SPEC section 5.2) |
 | #302 | R38-R41 |
 | #303 | R45 (`vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`) |
@@ -1884,6 +1900,9 @@ Proposed, by the issue that settles each:
 | The maps of weight samples, and so the schemes, are made with the length-weight relationship of each partition at step 1 (section 6). One that changes over the steps needs a map for each version. Setup refuses such models until then, and the engine stops (R59) | stage 8 |
 | The cap has one factor per removal event. With several areas, a catch that cannot be taken in one area would then cut the catch of every area. Since a fleet fishes in one area (decided 2026-12-28), fleets of different areas share no fish. Proposed: one removal event per area, at the same fraction, so that the cap, its penalty and the missing parts of the rate (R29) stay as they are for each event *(proposed, #301)* | stage 11b |
 | The deviations of the initial numbers at age (`init_rdev_a`) are one per age class for all partitions, so every area starts with the same relative year classes. One per area, or per settlement group, instead? *(proposed, #301)* | stage 11b |
+| `biology$fraction` is 0 in every row and no curve reads it. When biology at the time of an event fills it, the keys under which `R/engine-curves.R` keeps its curves (growth, selected weight, means at age) have to take the fraction, or two times would share a curve *(proposed, #301)* | stage 5 |
+| A record has one `partition_set`. A joint sample of females and males, with proportions that sum to 1 over both, needs several sets for one record *(proposed, #301)* | stage 11a |
+| Are a female and a male sample of different months, which the engine compares with the numbers of the same step and fraction, one joint sample or two? Until then the engine stops (R60) *(proposed, #301)* | stage 11a |
 | A catch on the tape has to be above 0: the lost-catch term of R29 tests for 0 only outside it. An estimated initial catch, or a catch with observation error, needs a lower bound above 0 or a term that is 0 there | stage 9 |
 | `.opal_form_entry()` has a `transform` but no `scale`, so a rate or an age that only a user's form has is not converted by `dt`: a form with its own yearly rate gives the same curve per step at `dt = 1/4` as at 1. A field `scale` (rate, age), or a conversion by the form's function? Until then the function has to know the step | #305, with #384 |
 | A form of natural mortality that reads mean length at age (`options$length`) fails in a model without length bins, although the model has growth rows: growth is calculated only with length bins, and `par$m_ref / options$length` then has length 0. A field of the form that says it needs growth, or mean length wherever the model has growth? | #384, with #305 |

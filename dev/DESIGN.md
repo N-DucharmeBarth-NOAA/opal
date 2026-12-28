@@ -745,7 +745,7 @@ report a conflict here as a design question.
   to a partition, and code that reads one does not take that of the first
   partition for all. A sample names the partitions that it covers.
 - A public table or report of a value at age or at length has the partition
-  columns from its first version.
+  columns (`partition`, `sex`, `area`, `morph`) from its first version.
 - Any number of areas, not two. Movement can vary by age, sex and season,
   and can be applied at the end of a step or at an event.
 - Recruitment can be distributed across areas with a split that varies over
