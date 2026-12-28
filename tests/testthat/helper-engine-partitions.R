@@ -42,7 +42,9 @@ parts_version <- function(groups, base = "base") {
 }
 
 # `by`: the groups by which each quantity has versions of its own; selectivity by fleet.
-# `late`: natural mortality changes in 2003 as well, for the big morph only.
+# `late`: natural mortality changes in 2003 as well, for one morph only: with "big" or TRUE the
+# big fish get that of the small ones, with "small" the other way round. "small" leaves partition
+# 1 (female_big) as it was.
 parts_by <- list(growth = c("female", "male"), growth_variability = "small",
                  natural_mortality = c("big", "small"), maturity = "male",
                  a = NULL, b = NULL)
@@ -63,12 +65,13 @@ parts_config <- function(by = parts_by, data = engine_data(), late = FALSE, ...)
   if (length(by$b)) {
     cfg <- engine_quiet(vary(cfg, "selectivity_age", "b", by = by_partitions(by$b)))
   }
-  if (late) {
+  if (!isFALSE(late)) {
+    changes <- if (isTRUE(late)) "big" else late
     m <- cfg$version_map
-    row <- m[m$quantity == "natural_mortality" & m$version == "base_big", ]
+    row <- m[m$quantity == "natural_mortality" & m$version == paste0("base_", changes), ]
     row <- row[c(1, 1, 1), ]
     row$step <- 3:5
-    row$version <- "base_small"
+    row$version <- setdiff(c("base_big", "base_small"), row$version)
     cfg$version_map <- rbind(m, row)
   }
   engine_quiet(initial_state(cfg, initial_f = c(a = 0.1)))
@@ -144,11 +147,13 @@ parts_inputs <- function(cfg, values) {
 # `fished`: the partitions that each fleet fishes. Five years, six ages, bins of 10 cm.
 parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catch = 100,
                             selected = TRUE, index_in_weight = FALSE,
-                            fished = list(a = 1:4, b = 1:4)) {
+                            fished = list(a = 1:4, b = 1:4), entry = rep(1 / 4, 4)) {
   lower <- seq(10, 90, by = 10)
   mid <- lower + 5
   M_of <- function(p, year) {
-    if (values$late && year >= 3 && p %in% c(1, 3)) values$M[2] else values$M[p]
+    late <- values$late
+    if (isFALSE(late) || year < 3) return(values$M[p])
+    values$M[if (identical(late, "small")) 1 else 2]
   }
   # Key and weight of a fish of each length and age, by partition.
   key <- lapply(1:4, function(p) {
@@ -194,7 +199,7 @@ parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catc
       S <- exp(-M_of(p, 1)) * left[, p]
       N <- cumprod(c(1, S[1:5]))
       N[6] <- N[6] / (1 - S[6])
-      N / 4
+      N * entry[p]
     }, numeric(6))
   }
   one <- matrix(1, 6, 4)
@@ -222,7 +227,7 @@ parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catc
     N <- rbind(0, N[1:4, ], N[5, ] + N[6, ])
     SB <- sum(N * potential)
     out$spawning <- c(out$spawning, SB)
-    N[1, ] <- alpha * SB / (beta + SB) * exp(-sigma^2 / 2) / 4
+    N[1, ] <- alpha * SB / (beta + SB) * exp(-sigma^2 / 2) * entry
   }
   out$numbers[, , 6] <- N
   out$rate <- unlist(out$rate)

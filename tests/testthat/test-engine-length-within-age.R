@@ -276,6 +276,7 @@ test_that("the walk: catch and indices in weight, and numbers before selectivity
   # Fleet a's samples catch-weighted, fleet b's snapshots.
   a <- e$accumulators$accumulator[e$accumulators$fleet == "a"]
   e$accumulators$selectivity[a] <- NA
+  e$accumulators$form[a] <- "catch_weighted"
   e$events <- e$events[!(e$events$kind == "snapshot" & e$events$ref %in% a), ]
   of_a <- e$removals$fleet == "a"
   e$removals$accumulator[of_a] <- a

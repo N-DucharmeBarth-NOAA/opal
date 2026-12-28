@@ -22,6 +22,8 @@
   # Rows of a version may be of a group: .opal_engine_check() sees them in `version_values`.
   versioned <- pt$quantity %in% .opal_form_quantities()
   area <- cfg$data$fleets$area
+  # The order of its rows says nothing.
+  outputs <- cfg$outputs[order(match(cfg$outputs$quantity, .opal_structure_options$outputs)), ]
   of_deviation <- pt$parameter %in% paste0(rep(.opal_form_quantities(), each = 2L),
                                            c("_deviation", "_deviation_sd"))
   found <- c(
@@ -47,16 +49,20 @@
     "deviations of a version" = any(versions$deviation != "none") || any(of_deviation),
     "random effects of a version" = any(versions$effect == "random"),
     "the likelihood of an initial catch" = any(lik$component == "initial_catch"),
-    "likelihood rows of a partition group" = any(other_group(lik)))
+    "likelihood rows of a partition group" = any(other_group(lik)),
+    # Until #303.
+    "outputs other than the default" = !.opal_outputs_are_default(outputs))
   c(names(found)[found %in% TRUE],
     if (length(quantities)) paste("the quantity", .opal_enumerate(quantities, quote = TRUE)),
     sprintf("the parameter '%s' of a partition group",
             unique(pt$parameter[other_group(pt) & !versioned])))
 }
 
-# An error when `inputs` need something that the engine does not run, or would read as if it
-# held for every partition. .opal_engine() calls it, so that no path to the engine misses it.
-# Tables that hand-made inputs of the tests leave out are not looked at.
+# An error when `inputs` need something that the engine does not run, or would read wrongly:
+# as if it held for every partition, or as "not fished" where a table is damaged. .opal_engine()
+# calls it, so that no path to the engine misses it; an evaluation of the tape does not. Tables
+# that hand-made inputs of the tests leave out are not looked at, unless another table names a
+# row of them.
 .opal_engine_check <- function(inputs) {
   not_run <- c(inputs$not_run, .opal_engine_tables_not_run(inputs))
   if (length(not_run)) {
@@ -65,6 +71,9 @@
   n <- nrow(inputs$partitions)
   .opal_engine_check_sets(inputs$biology, "biology", inputs$partition_sets, n)
   .opal_engine_check_sets(inputs$selectivity, "selectivity", inputs$partition_sets, n)
+  .opal_engine_check_cover(inputs$biology, "biology", inputs$partition_sets, n)
+  .opal_engine_check_numbers(inputs)
+  .opal_engine_check_samples(inputs)
 }
 
 .opal_engine_tables_not_run <- function(inputs) {
@@ -94,27 +103,117 @@
   names(found)[found %in% TRUE]
 }
 
+# An error when a set that the rows of the table `name` name is not one of `partition_sets`, is
+# empty or has a partition that the model does not.
+.opal_engine_check_set_numbers <- function(set, name, partition_sets, n_partition) {
+  for (k in unique(set)) {
+    wrong <- if (is.na(k)) "NA" else if (!(k %in% seq_along(partition_sets))) {
+      paste0(k, ", which `partition_sets` does not have")
+    } else if (!length(partition_sets[[k]])) {
+      paste0(k, ", which has no partition")
+    } else if (!all(partition_sets[[k]] %in% seq_len(n_partition))) {
+      paste0(k, ", which has a partition that the model does not have")
+    }
+    if (!is.null(wrong)) {
+      stop("internal: a row of `", name, "` has the `partition_set` ", wrong, ".", call. = FALSE)
+    }
+  }
+}
+
+# The partitions of each row of `table`, whose column `name` has the numbers: a row for each
+# `number` and `partition`.
+.opal_engine_partitions_of_numbers <- function(table, name, partition_sets) {
+  members <- partition_sets[table$partition_set]
+  list(number = rep(table[[name]], lengths(members)),
+       partition = unlist(members, use.names = FALSE))
+}
+
 # The sets of partitions of one number of `biology` or `selectivity` do not overlap, and rows
-# of one number differ. Those of `biology` cover every partition. A partition that no row of
-# `selectivity` names is not fished by the fleet.
+# of one number differ. A partition that no row of a number of `selectivity` names is not fished
+# by the fleet.
 .opal_engine_check_sets <- function(table, name, partition_sets, n_partition) {
-  # One row per number for all partitions: nothing to look at.
-  if (is.null(table) || (n_partition == 1L && !anyDuplicated(table[[name]]))) return(invisible())
+  if (is.null(table)) return(invisible())
+  .opal_engine_check_set_numbers(table$partition_set, name, partition_sets, n_partition)
   versions <- do.call(paste, table[setdiff(names(table), "partition_set")])
   if (anyDuplicated(versions)) {
     stop("internal: two rows of `", name, "` ", table[[name]][anyDuplicated(versions)],
          " have the same versions.", call. = FALSE)
   }
-  for (number in unique(table[[name]])) {
-    members <- unlist(partition_sets[table$partition_set[table[[name]] == number]])
-    if (anyDuplicated(members)) {
-      stop("internal: partition ", members[anyDuplicated(members)], " has two rows of `", name,
-           "` ", number, ".", call. = FALSE)
-    }
-    missing <- setdiff(seq_len(n_partition), members)
-    if (name == "biology" && length(missing)) {
-      stop("internal: partition ", missing[1L], " has no row of `biology` ", number, ".",
+  x <- .opal_engine_partitions_of_numbers(table, name, partition_sets)
+  twice <- anyDuplicated(.opal_key(x$number, x$partition))
+  if (twice) {
+    stop("internal: partition ", x$partition[twice], " has two rows of `", name, "` ",
+         x$number[twice], ".", call. = FALSE)
+  }
+}
+
+# An error when a number of `table` leaves a partition out. For `biology` the engine checks it,
+# for `selectivity` the builder.
+.opal_engine_check_cover <- function(table, name, partition_sets, n_partition) {
+  x <- .opal_engine_partitions_of_numbers(table, name, partition_sets)
+  numbers <- unique(table[[name]])
+  wanted <- list(number = rep(numbers, each = n_partition),
+                 partition = rep(seq_len(n_partition), length(numbers)))
+  missing <- which(!(.opal_key(wanted$number, wanted$partition) %in%
+                       .opal_key(x$number, x$partition)))[1L]
+  if (!is.na(missing)) {
+    stop("internal: partition ", wanted$partition[missing], " has no row of `", name, "` ",
+         wanted$number[missing], ".", call. = FALSE)
+  }
+}
+
+# Every number of `biology`, `selectivity` and `partition_sets` that another table names has a
+# row. Without this a fleet whose number has none would take no fish. NA where an event needs
+# no biology, and in a catch-weighted accumulator, whose selectivity is that of the removals.
+.opal_engine_check_numbers <- function(inputs) {
+  events <- inputs$events
+  accumulators <- inputs$accumulators
+  check <- function(by, table, number) {
+    wrong <- setdiff(number, inputs[[table]][[table]])
+    if (length(wrong)) {
+      stop("internal: `", by, "` names `", table, "` ", wrong[1L], ", which has no row.",
            call. = FALSE)
+    }
+  }
+  check("events", "biology",
+        events$biology[!(events$kind %in% c("ageing", "settlement", "terminal"))])
+  check("composition_records", "biology", inputs$composition_records$biology)
+  check("removals", "selectivity", inputs$removals$selectivity)
+  check("index_records", "selectivity", inputs$index_records$selectivity)
+  check("accumulators", "selectivity",
+        accumulators$selectivity[!(accumulators$form %in% "catch_weighted")])
+  check("initial_removals", "selectivity", inputs$initial_removals$selectivity)
+  for (by in c("composition_records", "settlement")) {
+    .opal_engine_check_set_numbers(inputs[[by]]$partition_set, by, inputs$partition_sets,
+                                   nrow(inputs$partitions))
+  }
+}
+
+# An error for a sample none of whose partitions is fished by its fleet: its prediction would be
+# nothing but the constant, equal in every bin. By the tables, not by the numbers.
+.opal_engine_check_samples <- function(inputs) {
+  records <- inputs$composition_records
+  accumulators <- inputs$accumulators
+  if (is.null(records$partition_set) || !NROW(records)) return(invisible())
+  n <- nrow(inputs$partitions)
+  s <- .opal_engine_partitions_of_numbers(inputs$selectivity, "selectivity",
+                                          inputs$partition_sets)
+  fished <- split(s$partition, s$number)
+  # Fleets that take from every partition, as all do today, need no more.
+  if (all(lengths(fished) == n)) return(invisible())
+  for (k in which(!duplicated(.opal_key(records$accumulator, records$partition_set)))) {
+    a <- match(records$accumulator[k], accumulators$accumulator)
+    number <- if (accumulators$form[a] == "catch_weighted") {
+      inputs$removals$selectivity[inputs$removals$accumulator %in% records$accumulator[k]]
+    } else {
+      accumulators$selectivity[a]
+    }
+    covers <- inputs$partition_sets[[records$partition_set[k]]]
+    # An accumulator without a removal stays 0 (R18).
+    if (length(number) && !any(covers %in% unlist(fished[as.character(number)]))) {
+      stop("internal: a composition sample covers the partitions \"",
+           names(inputs$partition_sets)[records$partition_set[k]], "\", none of which its fleet '",
+           accumulators$fleet[a], "' fishes.", call. = FALSE)
     }
   }
 }

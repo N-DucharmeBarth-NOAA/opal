@@ -261,7 +261,7 @@
 # each partition has, built as `biology`: a number is the selectivity of a fleet for all
 # partitions, with one row for each set of partitions that share theirs. By default that is
 # one row: a fleet selects fish of a length alike, whatever their sex or morph. Fleets that
-# share their versions share a number. The builder names every partition; one without a row
+# share their versions share a number. Every number has every partition: one without a row
 # would not be fished by the fleet.
 .opal_engine_selectivity <- function(inputs) {
   v <- inputs$version_index
@@ -269,10 +269,13 @@
   at <- at[order(at$target, at$from_step, method = "radix"), , drop = FALSE]
   x <- .opal_engine_combinations(
     .opal_engine_selectivity_used(inputs, at$target, at$from_step), inputs$partition_sets)
-  list(partition_sets = x$partition_sets,
-       selectivity = .opal_data_frame(c(list(selectivity = x$number,
-                                             partition_set = x$partition_set), x$versions),
-                                      length(x$number)))
+  selectivity <- .opal_data_frame(
+    c(list(selectivity = x$number, partition_set = x$partition_set), x$versions),
+    length(x$number))
+  # Until fleets fish in areas (stage 11b).
+  .opal_engine_check_cover(selectivity, "selectivity", x$partition_sets,
+                           nrow(inputs$partitions))
+  list(partition_sets = x$partition_sets, selectivity = selectivity)
 }
 
 # The versions of each fleet and step, as .opal_engine_combinations() takes them. A component

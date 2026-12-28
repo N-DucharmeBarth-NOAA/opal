@@ -320,15 +320,16 @@
 }
 
 # What the engine does not run of the samples `s`, as texts for `inputs$not_run`. A female and a
-# male sample of one fleet, time and type are one joint composition (CONFIG-SPEC 5.10,
-# reservation R9): two separate ones would lose what they say about the sex ratio.
+# male sample of one fleet, type, step and fraction are one joint composition (CONFIG-SPEC 5.10,
+# reservation R9): two separate ones would lose what they say about the sex ratio. So are
+# samples of two months that the engine compares with the same numbers (R60).
 .opal_engine_samples_not_run <- function(s, inputs) {
   time <- .opal_key(s$fleet, s$type, s$step, s$fraction)
   joint <- intersect(time[s$sex %in% "female"], time[s$sex %in% "male"])
   unknown <- setdiff(s$sex, c(inputs$partitions$sex, NA))
   c(sprintf("samples of the sex '%s', which no partition has", unknown),
     if (length(joint)) paste("joint compositions by sex: female and male samples of one fleet,",
-                             "time and type"))
+                             "type, step and fraction"))
 }
 
 # One row per composition sample used, in order of time, fleet and type, with its `step`

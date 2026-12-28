@@ -78,6 +78,50 @@ test_that("a biology that changes for some partitions: numbers of `biology` are 
   expect_equal(.opal_engine_youngest_spawning(other), .opal_engine_youngest_spawning(e))
 })
 
+test_that("versions that change over the steps, but not for partition 1", {
+  parts_register()
+  # From 2003 the small fish have the big ones' mortality.
+  by <- with_by(a = "male_big")
+  e <- parts_model(by, late = "small")
+  step <- e$events$step[e$events$kind == "index"]
+  expect_identical(e$events$biology[e$events$kind == "index"], ifelse(step >= 3, 2L, 1L))
+  parts_expect_equal(e, parts_reference(parts_values(by, late = "small"), parts_B0), "small")
+  # From step 4 the males are taken as the females are; those keep their curve.
+  cfg <- parts_config(with_by(a = c("female", "male")))
+  m <- cfg$version_map
+  row <- m[m$quantity == "selectivity_length" & m$target %in% "a" & m$group == "male", ][c(1, 1), ]
+  row$step <- 4:5
+  row$version <- m$version[m$quantity == "selectivity_length" & m$target %in% "a" &
+                             m$group == "female"]
+  cfg$version_map <- rbind(m, row)
+  e <- .opal_engine_inputs(cfg)
+  s <- .opal_engine_selectivity_at(e, "a", 1:5)
+  expect_identical(s, s[1] + c(0L, 0L, 0L, 1L, 1L))
+  curve <- function(number) {
+    x <- e$selectivity[e$selectivity$selectivity == number, ]
+    row <- vapply(1:4, function(p) {
+      which(vapply(e$partition_sets[x$partition_set], function(set) p %in% set, NA))
+    }, 1L)
+    e$versions$name[x$at_length[row]]
+  }
+  expect_identical(curve(s[1]), c("a_female", "a_female", "a_male", "a_male"))
+  expect_identical(curve(s[4]), rep("a_female", 4))
+})
+
+test_that("recruits that enter the partitions in unequal parts", {
+  parts_register()
+  e <- parts_model()
+  # Three rows for each settlement: 0.6 to the females and 0.1 to the males; of the set "big",
+  # 0.3. The parts of a set are equal.
+  sets <- list(female = 0.6, male = 0.1, big = 0.3)
+  e$settlement <- e$settlement[rep(seq_len(nrow(e$settlement)), each = 3), ]
+  e$settlement$partition_set <- rep_len(match(names(sets), names(e$partition_sets)),
+                                        nrow(e$settlement))
+  e$settlement$share <- rep_len(unlist(sets), nrow(e$settlement))
+  parts_expect_equal(e, parts_reference(parts_values(), parts_B0,
+                                        entry = c(0.45, 0.3, 0.2, 0.05)), "entry")
+})
+
 test_that("weight at age and maturity at length that differ between sexes", {
   parts_register()
   by <- with_by(a = "small")
@@ -381,8 +425,8 @@ test_that("female and male samples of one time, and a sex that no partition has,
   male <- parts_sexed_data("male")$compositions
   data$compositions <- rbind(data$compositions, male[male$year == 2003 & male$fleet == "b", ])
   e <- .opal_engine_inputs(parts_config(data = data))
-  joint <- paste("joint compositions by sex: female and male samples of one fleet, time and",
-                 "type")
+  joint <- paste("joint compositions by sex: female and male samples of one fleet, type, step",
+                 "and fraction")
   expect_identical(e$not_run, joint)
   expect_error(.opal_engine(e$parameters, e), joint, fixed = TRUE)
   # The same years without the second sex.
@@ -394,6 +438,21 @@ test_that("female and male samples of one time, and a sex that no partition has,
   cfg <- parts_config(data = parts_sexed_data("female"))
   cfg$data$compositions <- rbind(cfg$data$compositions, none)
   expect_identical(.opal_engine_inputs(cfg)$not_run, joint)
+
+  # Samples of two months of a step that are compared with the same numbers: one time (R60).
+  data <- parts_sexed_data(c("female", "male"))
+  data$compositions$month <- 2L
+  other <- data$compositions
+  other$sex <- ifelse(other$sex == "female", "male", "female")
+  other$month <- 5L
+  data$compositions <- rbind(data$compositions, other)
+  cfg <- parts_config(data = data)
+  expect_identical(.opal_engine_inputs(cfg)$not_run, joint)
+  # At fractions of their own they are samples of two times.
+  k <- cfg$timing$process == "composition" & cfg$timing$month %in% 5L
+  expect_true(any(k))
+  cfg$timing$fraction[k] <- 0.4
+  expect_identical(.opal_engine_inputs(cfg)$not_run, character())
 
   one <- .opal_engine_inputs(engine_config(data = parts_sexed_data("female")))
   expect_identical(one$not_run, "samples of the sex 'female', which no partition has")
@@ -601,6 +660,128 @@ test_that("the engine stops on tables that it would read wrongly", {
   stops(x, "internal: two rows of `selectivity` 1 have the same versions.")
 })
 
+test_that("a set that is none stops, for every table that names one", {
+  stops <- function(e, message) {
+    expect_error(.opal_engine(e$parameters, e), message, fixed = TRUE)
+  }
+  several <- .opal_engine_inputs(parts_config(with_by(a = "female")))
+  one <- .opal_engine_inputs(engine_config())
+  for (e in list(several, one)) {
+    n <- length(e$partition_sets) + 1L
+    for (table in c("biology", "selectivity", "composition_records", "settlement")) {
+      # `set` is added to the sets of partitions, and the last row of the table names `number`.
+      with_set <- function(number, set = 1L) {
+        e$partition_sets <- c(e$partition_sets, list(other = set))
+        e[[table]]$partition_set[nrow(e[[table]])] <- number
+        e
+      }
+      row <- paste0("internal: a row of `", table, "` has the `partition_set` ")
+      stops(with_set(NA), paste0(row, "NA."))
+      stops(with_set(0L), paste0(row, "0, which `partition_sets` does not have."))
+      stops(with_set(99L), paste0(row, "99, which `partition_sets` does not have."))
+      stops(with_set(n, integer()), paste0(row, n, ", which has no partition."))
+      stops(with_set(n, c(1L, 5L)),
+            paste0(row, n, ", which has a partition that the model does not have."))
+      stops(with_set(n, 0L),
+            paste0(row, n, ", which has a partition that the model does not have."))
+    }
+  }
+})
+
+test_that("a number that has no row stops, for every table that names one", {
+  stops <- function(e, message) {
+    expect_error(.opal_engine(e$parameters, e), message, fixed = TRUE)
+  }
+  for (e in list(.opal_engine_inputs(parts_config(with_by(a = "female"))),
+                 .opal_engine_inputs(engine_quiet(initial_state(engine_config(),
+                                                                initial_f = c(a = 0.1)))))) {
+    expect_no_error(.opal_engine_check(e))
+    names_it <- function(by, column, value, row = nrow(e[[by]])) {
+      e[[by]][[column]][row] <- value
+      stops(e, sprintf("internal: `%s` names `%s` %s, which has no row.", by, column, value))
+    }
+    for (value in c(9L, NA)) {
+      for (by in c("removals", "index_records", "accumulators", "initial_removals")) {
+        names_it(by, "selectivity", value)
+      }
+      names_it("composition_records", "biology", value)
+      for (kind in c("spawning", "index", "snapshot", "removal", "survival")) {
+        names_it("events", "biology", value, which(e$events$kind == kind)[2])
+      }
+    }
+    # A table that is not there.
+    x <- e
+    x$selectivity <- NULL
+    stops(x, "internal: `removals` names `selectivity` 1, which has no row.")
+    x <- e
+    x$biology <- NULL
+    stops(x, "internal: `events` names `biology` 1, which has no row.")
+    # NA has a meaning in events without biology and in catch-weighted accumulators.
+    expect_true(anyNA(e$events$biology))
+  }
+  cfg <- parts_config()
+  cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- "catch_weighted"
+  e <- .opal_engine_inputs(cfg)
+  expect_true(all(is.na(e$accumulators$selectivity)))
+  expect_no_error(.opal_engine_check(e))
+})
+
+test_that("a sample of fish that its fleet does not take stops", {
+  parts_register()
+  by <- with_by(a = c("female", "male"))
+  # `e` with fleet a fishing females only.
+  females <- function(e) {
+    number <- unique(e$removals$selectivity[e$removals$fleet == "a"])
+    male <- match("male", names(e$partition_sets))
+    e$selectivity <- e$selectivity[!(e$selectivity$selectivity == number &
+                                       e$selectivity$partition_set == male), ]
+    e
+  }
+  model <- function(sex, form = "auto") {
+    cfg <- parts_config(by, data = parts_sexed_data(sex))
+    cfg$likelihood$form[cfg$likelihood$component == "length_composition"] <- form
+    e <- parts_inputs(cfg, parts_values(by))
+    e$parameters$log_B0 <- log(parts_B0)
+    e
+  }
+  message <- paste("internal: a composition sample covers the partitions \"male\", none of which",
+                   "its fleet 'a' fishes.")
+  for (form in c("auto", "catch_weighted")) {
+    e <- model("male", form)
+    expect_no_error(.opal_engine(e$parameters, e))
+    e <- females(e)
+    expect_error(.opal_engine(e$parameters, e), message, fixed = TRUE)
+    # Samples of the fish that it does take.
+    e <- females(model("female", form))
+    expect_no_error(.opal_engine(e$parameters, e))
+  }
+  # A catch-weighted accumulator that no catch adds to stays 0 (R18): nothing to compare.
+  e <- females(model("male", "catch_weighted"))
+  e$removals$accumulator[] <- NA
+  expect_no_error(.opal_engine_check(e))
+  # One such sample among others is enough.
+  e <- females(model(c("female", NA, "female", NA, "male")))
+  expect_error(.opal_engine(e$parameters, e), message, fixed = TRUE)
+  # Of a sample of both sexes the fleet takes some: it runs, and is compared with those.
+  e <- females(model(c("female", NA)))
+  parts_expect_equal(e, parts_reference(parts_values(by), parts_B0,
+                                        fished = list(a = 1:2, b = 1:4)), "females")
+})
+
+test_that("the builder stops when a number of `selectivity` leaves a partition out", {
+  build <- .opal_engine_combinations
+  testthat::local_mocked_bindings(.opal_engine_combinations = function(used, partition_sets) {
+    x <- build(used, partition_sets)
+    if (!("at_length" %in% names(used))) return(x)
+    keep <- -length(x$number)
+    list(partition_sets = x$partition_sets, number = x$number[keep],
+         partition_set = x$partition_set[keep], versions = lapply(x$versions, `[`, keep))
+  }, .package = "opal")
+  cfg <- parts_config(with_by(b = "male"))
+  expect_error(.opal_engine_inputs(cfg), "internal: partition 3 has no row of `selectivity` 2.",
+               fixed = TRUE)
+})
+
 test_that("the builder names what a configuration asks for and the tables do not carry", {
   cfg <- parts_config()
   not_run <- function(cfg) .opal_engine_not_run(cfg)
@@ -659,6 +840,10 @@ test_that("the builder names what a configuration asks for and the tables do not
   expect_identical(not_run(edit("parameters", "group", "female",
                                 cfg$parameters$parameter == "initial_f")),
                    "the parameter 'initial_f' of a partition group")
+  outputs <- "outputs other than the default"
+  expect_identical(not_run(edit("outputs", "by_partition", TRUE)), outputs)
+  expect_identical(not_run(edit("outputs", "adreport", FALSE)), outputs)
+  expect_identical(not_run(add("outputs", quantity = "numbers")), outputs)
   # The list goes with the inputs, and the engine stops on it.
   e <- .opal_engine_inputs(edit("spawning", "group", "female"))
   expect_error(.opal_engine(e$parameters, e), shares, fixed = TRUE)
