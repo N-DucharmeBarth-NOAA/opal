@@ -728,6 +728,14 @@ pattern): `io_yft`'s quarterly catchability of its one `llcpue` series is
 four `catchability` versions and one `version_map` row per step, version
 by `step_in_year`.
 
+**Selectivity by partition** (decided 2026-12-28; stage 11a). A fleet has by default one
+`selectivity_length` version for all partitions in its area: its `group = "all"` row, for
+sexes, areas and morphs alike. `vary(cfg, "selectivity_length", fleet, by_partitions(groups))`
+gives different curves at length to any groups of partitions, not only to sexes.
+`selectivity_age` may differ between groups in the same way. For curves at length
+`opal_setup()` then gives the message `setup_selectivity_length_partitions` (section 9). It
+comes with stage 11a, because setup refuses models with several partitions before that.
+
 `step = 0` (reservation R12, stage 9): the version applied in the initial
 equilibrium cycle (e.g. the selectivity of the initial catch); without a
 `step = 0` row the step-1 version applies. Resolution reads no step-0 rows
@@ -1076,6 +1084,9 @@ composition, with proportions over sex x bin summing to 1 (SS3 sex 3); rows
 of single-sex groups are separate per-sex compositions (SS3 sex 1, 2);
 samples with `sex` NA in a sexed model are compared with the sum over
 sexes (SS3 sex 0). Rows for a group other than `"all"` are `stage_sex`.
+A sample covers every morph of its sex. A `sex` that no partition has is an
+error of `opal_setup()` from stage 11a on; until then such samples are
+`stage_sex` (ENGINE-SPEC R60).
 
 **Reserved names** (names are additive; `opal_setup()` reports the stage):
 the components `"age_composition"` and `"conditional_age_at_length"` (R10,
@@ -2732,6 +2743,7 @@ issues `config_catch_method_stage` (section 9.2).
 | `setup_transform` | E | `transform` other than the parameter's (section 5.12) | "Parameter '{parameter}' (slot '{slot}' of version '{version}' for selectivity) is estimated on the {expected} scale in this version; transform '{value}' is not available." |
 | `setup_selectivity_value` | E | a selectivity natural value without a slot (section 5.12a): a width, offset or shape `<= 0`, a probability outside (0, 1); a double normal `peak` within `1e-6 ascending_width` of the smallest grid value or `peak2` within `1e-6 descending_width` of the largest | "Selectivity '{slot}' of '{version}' is {value}{ unit}; it must be {requirement}." (the unit is omitted when the slot has none; on a logit slot a value of 0 or 1 adds "use 1e-4 or 0.999, or the logistic form"; at the double normal's grid-edge singularities: "move the peak off the grid edge or narrow the limb") |
 | `setup_selectivity_no_grid` | E | a selectivity quantity whose versions have rows (or need them) and no grid for the conversion: fewer than two model length bins, or `selectivity_age` without `n_age` and `min_age` (section 5.12a); reported once per quantity, naming its versions | "Selectivity {version 'a' needs / versions 'a' and 'b' need} {at least two model length bins / the age classes} to convert natural units; give them with opal_config(length_bins = ) or biology(n_age = )." |
+| `setup_selectivity_length_partitions` | M | a fleet whose `selectivity_length` versions differ between partitions of its area (section 5.6; from stage 11a, because `stage_sex` and `stage_morph` stop before it) | "Fleet '{fleet}' has different selectivity at length for {groups}. The default is one curve at length for all fish in its area; sexes or morphs then differ at age through their growth." |
 | `setup_selectivity_plateau` | M | a double normal `peak` at or above `0.99 xmax - bin width` | "peak of '{version}' is {value} {unit}, at or above {limit} {unit}: plateau_fraction has no plateau meaning there; peak2 is {peak2} {unit}." |
 | `setup_selectivity_implausible_width` | M | an estimated selectivity width the grid cannot inform: logistic or Richards ascending `L95` above the largest grid value; double normal `ascending_width` or `descending_width`, or Richards `descending_l05_minus_l50` or `descending_offset`, above the grid span (section 5.12a); for `init` at setup, once per setup (not repeated by `opal_estimates()` or plots, #347) | "{slot} of '{version}' is {value} {unit}: {L95 of {x} {unit} lies above the largest grid value, {xmax} {unit} / the width exceeds the grid span, {span} {unit}}; {the curve never reaches 95% within the grid (L95 cases) / the curve is nearly flat / still rising over the grid}. Check the value, or set bounds on it." |
 | `config_selectivity_clamped` | M | `init_from()` or the adapter met slots beyond the range their natural unit can express (logit rows `p < -700` or `p > 15`, log rows `p < -700` or `p > 30`, e.g. a sentinel of `-999`) | "{n} selectivity {slots of / slot of} {versions} {lie / lies} beyond the range {their / its} natural unit can express and {were / was} set to its limit{; the legacy record keeps the exact values (opal_from_legacy() only)}{ For {k} of them the prior is not centred on the sentinel, so once the tables are recomputed (any edit of the configuration) the objective changes by {size}.}" |
