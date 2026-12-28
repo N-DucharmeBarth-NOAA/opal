@@ -112,6 +112,9 @@ test_that("the advice of the gate leads somewhere (#301)", {
   error <- gate_error(opal_fit(x))
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   expect_match(conditionMessage(error), "later version of opal", fixed = TRUE)
+  # Also when an object of the 0.2.0 engine comes first.
+  error <- gate_error(opal_compare(gate_objects()$old, x))
+  expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   # A function of the old class: what does the same for this object.
   file <- withr::local_tempfile(fileext = ".rds")
   opal_save(x, file)

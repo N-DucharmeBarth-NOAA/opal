@@ -140,7 +140,6 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   phase("inputs", list(.opal_setup_check_fleet_selectivity))
   phase("inputs", if (new) list(function(cfg, issue) {
     engine_inputs <<- .opal_engine_inputs(cfg)
-    .opal_setup_message_random_bounds(engine_inputs)
   }) else list(function(cfg, issue) {
     if (length(.opal_adapter_limits(cfg))) return(invisible(NULL))
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
@@ -212,7 +211,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                       opal_setup_composition_snapshot = new_engine,
                       opal_setup_composition_outside = new_engine,
                       opal_setup_dirichlet_empty = new_engine,
-                      # The adapter gives it where the 0.2.0 engine runs the model.
+                      # The adapter gives these two where the 0.2.0 engine runs the model.
+                      opal_setup_legacy_random_bounds = function(m) invokeRestart("muffleMessage"),
                       opal_setup_dm_integerization = function(m) invokeRestart("muffleMessage"),
                       # The 0.2.0 engine pools the tails also with tails = "truncate", so its
                       # samples can be without the empty bins of the new engine's, and

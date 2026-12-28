@@ -38,6 +38,7 @@
          version_index = version_index),
     .opal_engine_parameters(cfg, versions, rows),
     list(options = .opal_engine_options(cfg)))
+  .opal_setup_message_random_bounds(inputs)
   biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
   inputs[names(biology)] <- biology
   inputs <- .opal_engine_initial_removals(cfg, inputs, rows)

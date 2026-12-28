@@ -132,10 +132,11 @@
 
 # Signature -----------------------------------------------------------------------------
 
-# The checksum of the engine's code: the functions that .opal_engine_objective() reaches, and
-# those that it takes from a table (the forms and the composition likelihoods), which its text
-# does not name. An object keeps the one it was made with, and says when the engine has
-# changed since. Made once per session.
+# The checksum of the engine's code: what makes its inputs from a configuration, what
+# .opal_engine_objective() reaches, and the functions that it takes from a table (the forms and
+# the composition likelihoods), which its text does not name; with the tables that this code
+# reads. An object keeps the one it was made with, and says when the engine has changed since.
+# Made once per session.
 .opal_signature_state <- new.env(parent = emptyenv())
 
 .opal_engine_signature <- function() {
@@ -146,14 +147,22 @@
 }
 
 .opal_engine_signature_now <- function() {
-  code <- .opal_reached_functions(c(
-    list(.opal_engine_objective = .opal_engine_objective),
-    .opal_engine_form_functions(), .opal_engine_density_functions()))
+  code <- .opal_reached_code(.opal_engine_code_roots())
   # deparse() writes 100000 or 1e+05 by this option.
   old <- options(scipen = 0L)
   on.exit(options(old), add = TRUE)
-  text <- vapply(code[order(names(code), method = "radix")], .opal_function_text, "")
+  text <- vapply(code[order(names(code), method = "radix")], function(x) {
+    if (is.function(x)) .opal_function_text(x) else .opal_obj_hash(.opal_one_form(x))
+  }, "")
   .opal_text_checksum_lf(paste(names(text), text, sep = "\n", collapse = "\n"))
+}
+
+# Where the engine's code starts.
+.opal_engine_code_roots <- function() {
+  c(list(.opal_engine_inputs = .opal_engine_inputs,
+         .opal_model_from_inputs = .opal_model_from_inputs,
+         .opal_engine_objective = .opal_engine_objective),
+    .opal_engine_form_functions(), .opal_engine_density_functions())
 }
 
 # The functions of the forms by quantity and form: what the engine reads of the registry.
@@ -175,24 +184,35 @@
 }
 
 # `start`, a named list of functions, and every function of opal that they call or pass on,
-# directly or through others.
-.opal_reached_functions <- function(start) {
+# directly or through others; and the tables and other values of opal that these read, without
+# the functions in them. A table with functions that the engine uses, or with their names,
+# needs a line in .opal_engine_code_roots().
+.opal_reached_code <- function(start) {
   opal <- topenv()
+  without_functions <- function(x) {
+    if (!is.list(x)) return(x)
+    x <- x[!vapply(x, is.function, TRUE)]
+    x[] <- lapply(x, without_functions)
+    x
+  }
   out <- list()
   todo <- start
   while (length(todo)) {
     name <- names(todo)[1L]
-    out[[name]] <- todo[[1L]]
-    used <- .opal_code_names(todo[[1L]])
+    x <- todo[[1L]]
     todo <- todo[-1L]
-    new <- setdiff(used, c(names(out), names(todo)))
-    new <- new[vapply(new, exists, TRUE, envir = opal, mode = "function", inherits = FALSE)]
-    todo <- c(todo, mget(new, envir = opal, mode = "function"))
+    # An environment keeps values of the session.
+    if (is.environment(x)) next
+    out[[name]] <- if (is.function(x)) x else without_functions(x)
+    if (!is.function(x)) next
+    new <- setdiff(.opal_code_names(x), c(names(out), names(todo)))
+    new <- new[vapply(new, exists, TRUE, envir = opal, inherits = FALSE)]
+    todo <- c(todo, mget(new, envir = opal))
   }
   out
 }
 
-# The names in the code of `f` that can be functions of its package: what it calls, and what it
+# The names in the code of `f` that can be objects of its package: what it calls, and what it
 # uses without having made it (`own`: its arguments and variables). For
 #   function(x) { a <- lapply(x, g); h(a$b) }
 # these are `{`, `<-`, `lapply`, `h`, `$` and, given to lapply(), `g`; not `x`, `a` or `b`.
@@ -239,9 +259,10 @@
 }
 
 # Stops when this version of opal would make other inputs of the object's configuration than the
-# object holds: the engine would read them wrongly, or without a word miss one that is new. The
-# configuration is the source; the inputs follow from it. Only an object whose signature
-# differs can be concerned, and for one with the same inputs the warning about that is enough.
+# object holds: the engine would read them wrongly, or run on numbers that opal has corrected
+# since. The configuration is the source; the inputs follow from it. The signature covers the
+# code that makes them, so only an object whose signature differs can be concerned, and for one
+# with the same inputs the warning about that is enough.
 .opal_check_engine_inputs <- function(x) {
   if (.opal_signature_matches(x$model$signature, .opal_engine_signature())) return(invisible())
   # opal_setup() has given the messages when the object was made.
@@ -249,8 +270,7 @@
     suppressMessages(suppressWarnings(
       .opal_model_from_inputs(.opal_engine_inputs(x[["config"]])))),
     error = function(e) conditionMessage(e))
-  # Two computers can differ in the last digits.
-  if (is.list(now) && isTRUE(all.equal(unclass(x)[names(now)], now, tolerance = 1e-12))) {
+  if (is.list(now) && .opal_same_values(unclass(x)[names(now)], now)) {
     return(invisible())
   }
   .opal_abort("engine_inputs_changed", paste0(
@@ -261,6 +281,30 @@
     "x <- opal_obj(opal_setup(x$config, engine = \"event_walk\")). Give `control`, ",
     "`makeadfun_args` and `metadata` again if you used them, and fit the new object if this ",
     "one was fitted. opal_read(file) without rebuild = TRUE still gives the stored object."))
+}
+
+# Whether `a` and `b`, values or lists of them, are the same but for the last digits of the
+# numbers, in which two computers can differ. Every number is compared by itself, relative to
+# its own size: in the average that all.equal() takes, a small one next to large ones is lost.
+.opal_same_values <- function(a, b, tolerance = 1e-12) {
+  if (identical(a, b)) return(TRUE)
+  attributes_by_name <- function(x) attributes(x)[sort(names(attributes(x)))]
+  if (typeof(a) != typeof(b) || length(a) != length(b) ||
+      !identical(attributes_by_name(a), attributes_by_name(b))) {
+    return(FALSE)
+  }
+  if (is.list(a)) {
+    return(all(vapply(seq_along(a), function(i) {
+      .opal_same_values(.subset2(a, i), .subset2(b, i), tolerance)
+    }, TRUE)))
+  }
+  if (!is.double(a)) return(FALSE)
+  a <- as.vector(a)
+  b <- as.vector(b)
+  finite <- is.finite(a) & is.finite(b)
+  # NA, NaN, Inf and -Inf are the same only as themselves.
+  identical(a[!finite], b[!finite]) &&
+    all(abs(a - b)[finite] <= tolerance * pmax(abs(a), abs(b))[finite])
 }
 
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {

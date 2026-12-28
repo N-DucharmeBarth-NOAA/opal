@@ -17,6 +17,12 @@ v7_fitted <- function(x, par) {
   .opal_obj_seal(x)
 }
 
+# The texts of the messages of class opal_<id> that `opal_setup(cfg, engine)` gives.
+v7_said <- function(cfg, id, engine) {
+  messages <- engine_quiet(opal_setup(cfg, engine = engine))$messages
+  messages$text[messages$id %in% id]
+}
+
 # Bounds ---------------------------------------------------------------------------------
 
 test_that("the bounds are those of the first element of each level, in the tape's order (#301)", {
@@ -263,6 +269,17 @@ test_that("a change of any function of the engine changes the signature (#301)",
   forms <- .opal_forms
   forms$selectivity_length$forms$logistic$engine <- other(sel_logistic)
   expect_true(changed(.opal_forms = forms))
+  # The other properties in that table, and a table without functions.
+  likelihoods <- .opal_composition_likelihoods
+  likelihoods$dirichlet_multinomial$weighted <- TRUE
+  expect_true(changed(.opal_composition_likelihoods = likelihoods))
+  spec <- .opal_parameter_spec
+  spec$engine_lower[1] <- -99
+  expect_true(changed(.opal_parameter_spec = spec))
+  # What makes the inputs of a configuration, and what the object takes of them.
+  expect_true(changed(.opal_engine_inputs = other(.opal_engine_inputs)))
+  expect_true(changed(.opal_engine_scheme = other(.opal_engine_scheme)))
+  expect_true(changed(.opal_optimiser_bounds = other(.opal_optimiser_bounds)))
   # Not by code that the engine does not use, nor by how R writes numbers.
   expect_false(changed(opal_model = other(opal_model), priors = other(priors)))
   withr::local_options(scipen = 9, digits = 3, width = 40, OutDec = ",")
@@ -272,18 +289,18 @@ test_that("a change of any function of the engine changes the signature (#301)",
 test_that("the signature finds what codetools finds, and knows every table (#301)", {
   skip_if_not_installed("codetools")
   opal <- asNamespace("opal")
-  code <- .opal_reached_functions(c(list(.opal_engine_objective = .opal_engine_objective),
-                                    .opal_engine_form_functions(),
-                                    .opal_engine_density_functions()))
-  own <- function(names) names[vapply(names, exists, TRUE, envir = opal, inherits = FALSE)]
-  used <- lapply(code, codetools::findGlobals, merge = FALSE)
-  names <- own(unique(unlist(used)))
-  is_function <- vapply(names, exists, TRUE, envir = opal, mode = "function", inherits = FALSE)
-  expect_identical(setdiff(names[is_function], names(code)), character())
-  # Objects that are no functions. A new table with functions needs a line in
-  # .opal_engine_signature_now(); .opal_index_shift is for residuals only.
-  expect_setequal(names[!is_function],
-                  c(".opal_forms", ".opal_composition_likelihoods", ".opal_index_shift"))
+  code <- .opal_reached_code(.opal_engine_code_roots())
+  used <- lapply(Filter(is.function, code), codetools::findGlobals, merge = FALSE)
+  names <- unique(unlist(used))
+  names <- names[vapply(names, exists, TRUE, envir = opal, inherits = FALSE)]
+  expect_identical(setdiff(names, names(code)), character())
+  # A new table with functions needs a line in .opal_engine_code_roots(). (`.opal_forms`
+  # has names of functions, and its line there.)
+  has_functions <- function(x) {
+    is.function(x) || (is.list(x) && any(vapply(x, has_functions, TRUE)))
+  }
+  tables <- Filter(function(n) !is.function(opal[[n]]) && has_functions(opal[[n]]), names)
+  expect_identical(tables, ".opal_composition_likelihoods")
 })
 
 test_that("an object that was made with another version of the engine warns (#301)", {
@@ -315,6 +332,12 @@ test_that("another contract is an error that names both (#301)", {
   expect_warning(z <- opal_read(file, strict = FALSE), both)
   expect_identical(z$config, x$config)
   expect_error(opal_read(file, strict = FALSE, rebuild = TRUE), both)
+  # Also when its number has two digits.
+  for (version in c("v7", "v8", "v10")) {
+    expect_true(.opal_is_v7(list(model = list(
+      scientific_version = paste0("opal_model_contract_", version)))))
+  }
+  expect_false(.opal_is_v7(list(model = list(scientific_version = "opal_model_contract_v6"))))
   # It is of the new engine: no function of 0.2.0's reads it.
   expect_error(opal_fit(x), class = "opal_engine_unsupported")
 })
@@ -356,6 +379,78 @@ test_that("inputs that the engine would make differently now are not used (#301)
   y$parameters$log_B0 <- log(700)
   expect_error(suppressWarnings(opal_build(v7_of_another_version(x = y))),
                class = "opal_engine_inputs_changed")
+})
+
+test_that("a corrected builder of the inputs is noticed (#301)", {
+  x <- s301_object(v7_config())
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(x, file)
+  builder <- .opal_engine_inputs
+  with_builder <- function(f, code) {
+    testthat::local_mocked_bindings(.opal_engine_inputs = f, .package = "opal")
+    # As in a new session, which makes the signature again.
+    kept <- .opal_signature_state$value
+    on.exit(.opal_signature_state$value <- kept)
+    .opal_signature_state$value <- NULL
+    opal_clear_cache()
+    force(code)
+  }
+  corrected <- function(cfg) {
+    inputs <- builder(cfg)
+    inputs$index_obs <- inputs$index_obs + 0.1
+    inputs
+  }
+  suppressWarnings(expect_error(with_builder(corrected, opal_read(file, rebuild = TRUE)),
+                                class = "opal_engine_inputs_changed"))
+  # Other code with the same result.
+  said <- character()
+  same <- withCallingHandlers(
+    with_builder(function(cfg) c(builder(cfg)), opal_read(file, rebuild = TRUE)),
+    warning = function(w) {
+      said <<- c(said, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+  expect_identical(unique(said), "The model implementation checksum differs from the saved object.")
+  expect_equal(same$build$objective, s301_quiet(opal_build(x))$build$objective)
+})
+
+test_that("inputs are compared number by number (#301)", {
+  same <- .opal_same_values
+  x <- list(a = c(1e6, 1e-9, 0, NA, Inf, -Inf, NaN), b = 1:3, c = factor(c("u", NA)), d = "a",
+            e = data.frame(v = c(0.1, 2)), f = NULL)
+  expect_true(same(x, x))
+  change <- function(name, i, value) {
+    x[[name]][i] <- value
+    x
+  }
+  expect_true(same(x, change("a", 1:2, c(1e6, 1e-9) * (1 + 1e-14))))
+  # A small number next to large ones, and a zero that is no longer one.
+  expect_false(same(x, change("a", 2, 1.1e-9)))
+  expect_false(same(x, change("a", 3, 1e-30)))
+  # Special values, on either side.
+  for (y in list(change("a", 4, NaN), change("a", 4, 0), change("a", 5, 1e300),
+                 change("a", 5, -Inf), change("a", 1, Inf), change("a", 1, NA))) {
+    expect_false(same(x, y))
+    expect_false(same(y, x))
+  }
+  expect_false(same(x, change("b", 2, 5L)))
+  expect_false(same(x, change("c", 2, "u")))
+  expect_false(same(factor("u"), factor("u", levels = c("u", "w"))))
+  expect_false(same(x, change("d", 1, "b")))
+  expect_false(same(x$e, data.frame(w = c(0.1, 2))))
+  expect_false(same(x$e, data.frame(v = c(0.1, 2 + 1e-9))))
+  expect_false(same(x, x[c("a", "b")]))
+  expect_false(same(1:2, c(1, 2)))
+})
+
+test_that("a check of the inputs does not repeat the messages of setup (#301)", {
+  cfg <- setup_legacy_config("opakapaka")
+  rows <- cfg$parameters$parameter == "recruitment_deviation"
+  cfg$parameters$random[rows] <- TRUE
+  cfg$parameters$lower[rows] <- -3
+  expect_length(v7_said(cfg, "setup_legacy_random_bounds", "event_walk"), 1L)
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  expect_no_message(.opal_check_engine_inputs(v7_of_another_version(x = x)))
 })
 
 test_that("inputs that are the same are used, with a warning (#301)", {
@@ -460,12 +555,6 @@ test_that("with the new engine setup says what that engine does (#301)", {
   expect_error(s301_setup(cfg), class = "opal_setup_share_conflict")
 })
 
-# The texts of the messages of class opal_<id> that `opal_setup(cfg, engine)` gives.
-v7_said <- function(cfg, id, engine) {
-  messages <- engine_quiet(opal_setup(cfg, engine = engine))$messages
-  messages$text[messages$id %in% id]
-}
-
 test_that("bounds of random effects, which are not used, are named on both engines (#301)", {
   cfg <- setup_legacy_config("opakapaka")
   rows <- cfg$parameters$parameter == "recruitment_deviation"
@@ -475,6 +564,12 @@ test_that("bounds of random effects, which are not used, are named on both engin
   }
   cfg$parameters$lower[rows] <- -3
   said <- v7_said(cfg, "setup_legacy_random_bounds", "event_walk")
+  # Before the message on rounding, as with the 0.2.0 engine.
+  both <- engine_quiet(weights(cfg, "length_composition",
+                               distribution = "dirichlet_multinomial", n_cap = 6))
+  ids <- c("setup_legacy_random_bounds", "setup_dm_integerization")
+  expect_length(v7_said(both, ids, "event_walk"), 2L)
+  expect_identical(v7_said(both, ids, "event_walk"), v7_said(both, ids, "0.2.0"))
   expect_match(said, "Bounds of 'recruitment_deviation' are not used", fixed = TRUE)
   expect_identical(said, v7_said(cfg, "setup_legacy_random_bounds", "0.2.0"))
 })
