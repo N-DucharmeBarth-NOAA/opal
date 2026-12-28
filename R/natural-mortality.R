@@ -10,6 +10,7 @@
 #' @export
 #' 
 plot_natural_mortality <- function(data, object) {
+  .opal_gate("plot_natural_mortality", data, if (!missing(object)) object)
   mortality <- data.frame(
     age = data$min_age:data$max_age,
     value = object$report()$M_a

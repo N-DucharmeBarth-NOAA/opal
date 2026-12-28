@@ -27,7 +27,7 @@
 # The bias adjustment the model uses, one per element of the parameter.
 .opal_bias_values <- function(x, block) {
   n <- length(x$parameters[[block$parameter]])
-  value <- x$data[[block$vector]]
+  value <- .opal_data_of(x)[[block$vector]]
   if (is.null(value)) rep(block$absent, n) else as.numeric(value)[seq_len(n)]
 }
 
@@ -115,9 +115,9 @@
 # opal_model(). `prior_mapped_only` only takes the weight off elements that the
 # map fixes, which do not count here anyway.
 .opal_bias_has_prior <- function(x, parameter) {
-  if (get_lambdas(x$data)$prior == 0) return(FALSE)
+  if (get_lambdas(.opal_data_of(x))$prior == 0) return(FALSE)
   estimated <- .opal_bias_estimated(x, parameter)
-  any(vapply(x$data[["priors"]], function(p) {
+  any(vapply(.opal_data_of(x)[["priors"]], function(p) {
     identical(names(x$parameters)[p$index], parameter) &&
       any(rep_len(p$lambda %||% 1, length(estimated))[estimated] != 0)
   }, logical(1)))
@@ -131,7 +131,7 @@
 # share nothing). Shared by the refusal and by the opal_setup() message.
 .opal_bias_refusals <- function(x, block) {
   found <- character()
-  lambda <- get_lambdas(x$data)[[block$lambda]]
+  lambda <- get_lambdas(.opal_data_of(x))[[block$lambda]]
   if (lambda != 1) {
     found <- c(prior = sprintf("`data$lambdas$%s` is %s", block$lambda, format(lambda)))
   }
@@ -295,7 +295,7 @@
   out <- lapply(names(.opal_bias_blocks), function(key) {
     block <- .opal_bias_blocks[[key]]
     value <- new[[block$vector]]
-    current <- x$data[[block$vector]]
+    current <- .opal_data_of(x)[[block$vector]]
     default <- !any(estimated[[key]]) && is.null(current) && all(value == block$absent)
     if (!length(value) || default) current else value
   })
@@ -520,6 +520,7 @@
 #' }
 #' @export
 methot_taylor_ramp <- function(fit) {
+  .opal_gate("methot_taylor_ramp", fit)
   .opal_bias_compute(fit, "methot_taylor_ramp")
 }
 
@@ -644,6 +645,7 @@ methot_taylor_ramp <- function(fit) {
 #' @export
 opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
                              tolerance = 1e-3, ...) {
+  .opal_gate("opal_bias_adjust", fit)
   fn <- "opal_bias_adjust"
   if (missing(form)) form <- "values"
   if (!is.character(form) || length(form) != 1L || !form %in% c("values", "ramp")) {
@@ -679,8 +681,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     form = form, sigma_r = mt$sigma_r, bias_adj_y = result$used$bias_adj_y,
     init_bias_adj_a = result$used$init_bias_adj_a, se_y = mt$se_y, se_a = mt$se_a,
     ramp = mt$ramp, rmse = mt$rmse, at_bound = mt$at_bound,
-    previous = list(bias_adj_y = fit$data[["bias_adj_y"]],
-                    init_bias_adj_a = fit$data[["init_bias_adj_a"]]),
+    previous = list(bias_adj_y = .opal_data_of(fit)[["bias_adj_y"]],
+                    init_bias_adj_a = .opal_data_of(fit)[["init_bias_adj_a"]]),
     first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,
                  B0 = opal_report(fit)$B0),
     n_refits = result$n_refits, max_change = result$max_change,
@@ -781,7 +783,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 
 # `warned`, by block, and the warning's `text` (NULL when there is none).
 .opal_bias_below_one <- function(x, sampled) {
-  lambdas <- get_lambdas(x$data)
+  lambdas <- get_lambdas(.opal_data_of(x))
   low <- high <- character()
   warned <- c(recruitment = FALSE, initial = FALSE)
   for (key in names(.opal_bias_blocks)) {
@@ -798,7 +800,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     item <- function(which) {
       if (any(which)) sprintf(
         "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(which), length(b), key, block$vector,
-        if (is.null(x$data[[block$vector]])) sprintf(" is absent, which means %d", block$absent) else "",
+        if (is.null(.opal_data_of(x)[[block$vector]])) sprintf(" is absent, which means %d", block$absent) else "",
         format(signif(mean(b, na.rm = TRUE), 3)))
     }
     # The tolerance allows a rounded 1/m (0.333 for three steps).
@@ -834,7 +836,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # by opal_setup(). Returns which blocks had a bias warning.
 .opal_warn_fit_start <- function(x) {
   if (!inherits(x, "opal_obj")) return(invisible(NULL))
-  if (is.null(x$configuration$setup)) .opal_warn_compositions_without_catch(x$data)
+  if (is.null(x$configuration$setup)) .opal_warn_compositions_without_catch(.opal_data_of(x))
   .opal_warn_bias_below_one(x)
 }
 

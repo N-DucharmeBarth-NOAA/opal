@@ -2112,6 +2112,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
 #' @export
 init_from <- function(cfg, fit) {
+  .opal_gate("init_from", fit)
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
@@ -2150,7 +2151,7 @@ init_from <- function(cfg, fit) {
   lost <- list()
   b_up <- b_down <- integer()
   b_kept <- list()
-  fit_data <- if (inherits(fit, "opal_obj")) fit$data
+  fit_data <- if (inherits(fit, "opal_obj")) .opal_data_of(fit)
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     given <- values[[name]]

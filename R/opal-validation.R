@@ -54,6 +54,7 @@
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+  .opal_gate("opal_diagnose", x)
   # Invalid tolerances stop here, whatever the start.
   .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   object <- tryCatch(opal_rtmb(x, fresh = TRUE), opal_start_not_finite = function(e) e)
@@ -61,7 +62,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     return(.opal_diagnose_start(x, penalty_tolerance, catch_tolerance))
   }
   p <- object$env$last.par.best
-  .opal_diagnose_report(x$data, object$env$parList(par = p), object$report(p),
+  .opal_diagnose_report(.opal_data_of(x), object$env$parList(par = p), object$report(p),
                         penalty_tolerance, catch_tolerance)
 }
 
@@ -88,10 +89,10 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   lines <- .opal_start_findings(runtime, x, value, gradient, evaluated)
   result <- if (is.list(evaluated$report)) {
     used <- evaluated$runtime
-    suppressWarnings(.opal_diagnose_report(x$data, used$env$parList(par = used$env$last.par.best),
+    suppressWarnings(.opal_diagnose_report(.opal_data_of(x), used$env$parList(par = used$env$last.par.best),
                                            evaluated$report, penalty_tolerance, catch_tolerance))
   } else {
-    issues <- .opal_catch_observation_issues(x$data$catch_obs_ysf)
+    issues <- .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
     list(passes = FALSE, checks = c(catch_observations_valid = !any(issues$kind != "negative")),
          warnings = .opal_catch_observation_warning(issues), invalid_catch = issues,
          metrics = list())
@@ -350,7 +351,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
     p <- context$values[i, ]
     reasons <- character()
     if (any(p[fixed] < x$bounds$lower | p[fixed] > x$bounds$upper)) reasons <- "bounds"
-    biological <- tryCatch(.opal_diagnose_report(x$data, context$object$env$parList(par = p),
+    biological <- tryCatch(.opal_diagnose_report(.opal_data_of(x), context$object$env$parList(par = p),
       context$object$report(p), penalty_tolerance, catch_tolerance), error = identity)
     if (inherits(biological, "error")) {
       reasons <- c(reasons, paste0("report: ", conditionMessage(biological)))
@@ -360,7 +361,7 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   failed <- do.call(rbind, failures)
   if (is.null(failed)) failed <- cbind(context$ids[FALSE, ], reason = character())
   # The data do not change between draws: warnings come from the data once.
-  issues <- .opal_catch_observation_issues(x$data$catch_obs_ysf)
+  issues <- .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
   list(passes = nrow(failed) == 0L, checked = nrow(context$values), failures = failed,
        scope = "all retained joint draws",
        warnings = .opal_catch_observation_warning(issues),

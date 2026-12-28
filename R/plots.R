@@ -5,7 +5,7 @@
     meta <- .opal_plot_meta(data)
     # Plots show the stored object, as opal_report() does: no catch check (#338).
     data <- .opal_build(data, catch = FALSE)
-    return(list(data = data$data, object = opal_rtmb(data, fresh = TRUE), meta = meta))
+    return(list(data = .opal_data_of(data), object = opal_rtmb(data, fresh = TRUE), meta = meta))
   }
   if (is.null(object)) stop("Supply an Opal object or both model data and an RTMB objective.", call. = FALSE)
   list(data = data, object = object, meta = NULL)
@@ -91,6 +91,7 @@
 #' @export
 #'
 plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL) {
+  .opal_gate("plot_catch", data, obj)
   input <- .opal_model_input(data, obj)
   data <- input$data
   obj <- input$object
@@ -352,6 +353,7 @@ plot_catch <- function(data, obj = NULL, plot_resid = FALSE, weight_units = NULL
 #' @export
 #'
 plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colours = NULL) {
+  .opal_gate("plot_cpue", data, object)
   multi <- .opal_plot_is_model_list(data)
   data_list <- if (multi) data else list(data)
   inputs <- lapply(data_list, function(d) .opal_model_input(d, if (multi) NULL else object))
@@ -499,6 +501,7 @@ plot_cpue <- function(data, object = NULL, labels = NULL, relative = NULL, colou
 plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE,
                                   labels = NULL, units = "model units", scale = 1,
                                   colours = NULL) {
+  .opal_gate("plot_biomass_spawning", data_list, object_list)
   if (length(scale) != 1L || !is.finite(scale) || scale <= 0) {
     stop("`scale` must be a positive finite scalar.", call. = FALSE)
   }
@@ -585,6 +588,7 @@ plot_biomass_spawning <- function(data_list, object_list = NULL, relative = TRUE
 #' @export
 #'
 plot_initial_numbers <- function(data, object = NULL) {
+  .opal_gate("plot_initial_numbers", data, object)
   input <- .opal_model_input(data, object)
   data <- input$data
   object <- input$object
@@ -636,6 +640,7 @@ plot_initial_numbers <- function(data, object = NULL) {
 #' @export
 #'
 plot_hrate <- function(data, object = NULL, years = NULL, ...) {
+  .opal_gate("plot_hrate", data, object)
   input <- .opal_model_input(data, object)
   data <- input$data
   object <- input$object
@@ -713,6 +718,7 @@ plot_hrate <- function(data, object = NULL, years = NULL, ...) {
 #' @export
 #'
 plot_recruitment <- function(data, object = NULL, labels = NULL, colours = NULL) {
+  .opal_gate("plot_recruitment", data, object)
   if (is.list(data) && !inherits(data, c("opal_obj", "opal_fit")) && !length(data)) {
     stop("Supply at least one model.", call. = FALSE)
   }

@@ -19,6 +19,7 @@
 #' @export
 opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
                              check_args = list()) {
+  .opal_gate("opal_attach_mcmc", x)
   validate_opal_obj(x, results = TRUE)
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
@@ -97,9 +98,10 @@ opal_attach_mcmc <- function(x, mcmc, settings = list(), check = TRUE,
 #' @export
 opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
                       check_args = list(), ...) {
+  .opal_gate("opal_mcmc", x)
   validate_opal_obj(x, results = TRUE)
   x <- opal_build(x)
-  .opal_warn_tempered(x$data, include_prior = TRUE, context = "posterior")
+  .opal_warn_tempered(.opal_data_of(x), include_prior = TRUE, context = "posterior")
   .opal_obj_flag(check, "check")
   .opal_validate_named_list(check_args, "check_args")
   supplied <- list(...)

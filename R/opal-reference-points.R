@@ -32,9 +32,10 @@
 opal_msy <- function(x, fleet_weights, year = x$data$n_year,
                      uncertainty = c("fit", "mcmc"), draws = NULL,
                      u_max = 1, grid_size = 201L, name = "msy") {
+  .opal_gate("opal_msy", x)
   uncertainty <- match.arg(uncertainty)
   validate_opal_obj(x)
-  d <- x$data
+  d <- .opal_data_of(x)
   if (!is.numeric(fleet_weights) || length(fleet_weights) != d$n_fishery ||
       any(!is.finite(fleet_weights)) || any(fleet_weights < 0) || sum(fleet_weights) <= 0) stop("Supply non-negative fleet weights with a positive sum.")
   fleet_weights <- fleet_weights / sum(fleet_weights)

@@ -139,7 +139,7 @@ get_lambdas <- function(data) {
   absent <- .opal_informing({
     level <- x$map[["init_rdev_a"]]
     !is.null(x$parameters[["init_rdev_a"]]) && (is.null(level) || !all(is.na(level))) &&
-      is.null(x$data[["init_bias_adj_a"]])
+      is.null(.opal_data_of(x)[["init_bias_adj_a"]])
   })
   if (isTRUE(absent)) {
     text <- paste(
@@ -254,8 +254,9 @@ get_lambdas <- function(data) {
 #' @return The updated `opal_obj` or priors list.
 #' @export
 opal_set_prior_lambda <- function(x, parameter, value, element = NULL) {
+  .opal_gate("opal_set_prior_lambda", x)
   object <- inherits(x, "opal_obj")
-  priors <- if (object) x$data$priors else x
+  priors <- if (object) .opal_data_of(x)$priors else x
   if (!is.list(priors) || is.null(names(priors)) || !parameter %in% names(priors)) {
     stop("No prior is defined for `", parameter, "`.", call. = FALSE)
   }

@@ -1,0 +1,103 @@
+# Objects of both engines side by side (#301) -------------------------------------------
+#
+# dev/ENGINE-SPEC.md sections 2 and 11. opal has two engines until #309: "0.2.0"
+# (opal_model(), contract v6) and "event_walk" (R/engine-*.R, contract v7). A function that
+# still reads the data or the report of 0.2.0's engine cannot take an object of the new one.
+# The table below says which functions can, and .opal_gate() stops the others.
+
+.opal_engine_names <- c("0.2.0", "event_walk")
+.opal_engine_scientific_version <- "opal_model_contract_v7"
+
+# Whether `x` is an object of the new engine. The contract says so and nothing else does,
+# never an element that is there or missing.
+.opal_is_v7 <- function(x) {
+  model <- if (is.list(x)) x[["model"]]
+  is.list(model) && identical(model[["scientific_version"]], .opal_engine_scientific_version)
+}
+
+.opal_engine_of <- function(x) .opal_engine_names[1L + .opal_is_v7(x)]
+
+# `x$data`, the data list of 0.2.0's engine. An object of the new engine has none: read as
+# NULL it would give missing warnings and wrong names, so this stops instead. Every reader of
+# an object's data goes through here (a test looks for others).
+.opal_data_of <- function(x) {
+  if (.opal_is_v7(x)) {
+    stop("internal: an object of the new engine (contract v7) has no `data`.", call. = FALSE)
+  }
+  x$data
+}
+
+# The gate ------------------------------------------------------------------------------
+
+# Every exported function that takes an object, or the runtime of one, and what it does with
+# one of the new engine:
+# * "works";
+# * the part of #301, or the issue, that moves it; until then .opal_gate() stops it;
+# * "never": it belongs to 0.2.0's objects and goes with them (#309).
+# To move a function, change its row here.
+.opal_engine_functions <- c(
+  opal_build = "works", opal_rtmb = "works", opal_update = "works", opal_save = "works",
+  opal_read = "works", opal_clear_cache = "works", validate_opal_obj = "works",
+
+  opal_fit = "#301 B2", opal_attach_fit = "#301 B2", opal_phases = "#301 B2",
+  opal_phase_records = "#301 B2", opal_check = "#301 B2", opal_diagnose = "#301 B2",
+  opal_report = "#301 B2", opal_derived = "#301 B2", get_bounds = "#301 B2",
+  check_estimability = "#301 B2",
+
+  opal_estimates = "#301 B3", opal_data_weights = "#301 B3", opal_compare = "#301 B3",
+  init_from = "#301 B3",
+
+  opal_profile = "#301 C", plot_opal_profile = "#301 C", opal_jitter = "#301 C",
+  opal_multistart = "#301 C", opal_grid = "#301 C", opal_grid_mcmc = "#301 C",
+  opal_grid_draws = "#301 C", opal_mcmc = "#301 C", opal_attach_mcmc = "#301 C",
+
+  opal_catchability = "#302", opal_posterior = "#303",
+  opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
+  project_selectivity = "#310",
+  get_cor_pairs = "#311", get_par_table = "#311", opal_par_index = "#311",
+  plot_biomass_spawning = "#311", plot_catch = "#311", plot_cpue = "#311",
+  plot_hrate = "#311", plot_initial_numbers = "#311", plot_natural_mortality = "#311",
+  plot_recruitment = "#311",
+  opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
+  plot_composition = "#312", plot_prior_posterior = "#312",
+  opal_bias_adjust = "#361, #373", methot_taylor_ramp = "#361, #373",
+
+  opal_set_prior_lambda = "never", opal_from_fit = "never", opal_as_tmbfit = "never",
+  opal_fit_compatibility = "never", opal_fit_object = "never", opal_fit_report = "never",
+  rebuild_opal_object = "never", save_opal_fit = "never", update_opal_fit = "never",
+  validate_opal_fit = "never")
+
+# Stops the exported function `fn` when one of `...` belongs to the new engine and `fn` does
+# not work on it. `...` are its arguments that can be an object, a runtime or a list of them.
+# It is the first thing such a function does.
+.opal_gate <- function(fn, ...) {
+  status <- .opal_engine_functions[[fn]]
+  if (status == "works" || !any(vapply(list(...), .opal_on_new_engine, TRUE))) {
+    return(invisible())
+  }
+  why <- if (status == "never") {
+    "is only for objects of the engine of opal 0.2.0"
+  } else {
+    "does not work on objects of the new engine yet"
+  }
+  condition <- .opal_condition("engine_unsupported", sprintf(paste(
+    "%s() %s. This one was set up with engine = \"event_walk\". To use %s(), set the model",
+    "up with opal_setup(cfg, engine = \"0.2.0\")."), fn, why, fn))
+  condition$fn <- fn
+  condition$engine <- "event_walk"
+  stop(condition)
+}
+
+# Whether `x` is an object of the new engine, a runtime of one, or a plain list with one.
+.opal_on_new_engine <- function(x) {
+  one <- function(x) .opal_is_v7(x) || .opal_is_new_runtime(x)
+  one(x) || (is.list(x) && !is.object(x) && any(vapply(x, one, TRUE)))
+}
+
+# The mark that the gate reads on a runtime, which is a plain list of RTMB's functions.
+.opal_mark_new_runtime <- function(runtime) {
+  attr(runtime, "opal_engine") <- "event_walk"
+  runtime
+}
+
+.opal_is_new_runtime <- function(x) identical(attr(x, "opal_engine", exact = TRUE), "event_walk")

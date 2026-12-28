@@ -52,6 +52,7 @@
 #' @seealso [project_rec_devs()], [project_selectivity()], [project_dynamics()]
 #' @export
 opal_project <- function(x, uncertainty = NULL, name = "projection", seed = NULL, ...) {
+  .opal_gate("opal_project", x)
   validate_opal_obj(x)
   if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name)) stop("Supply one result name.")
   args <- list(...)

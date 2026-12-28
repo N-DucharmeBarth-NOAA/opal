@@ -86,7 +86,7 @@
   if (!inherits(x, "opal_obj")) return(NULL)
   s <- x$configuration$setup
   if (is.null(s)) return(NULL)
-  n_step <- x$data$n_year
+  n_step <- .opal_data_of(x)$n_year
   if (is.null(n_step) || !length(n_step)) return(NULL)
   per_year <- as.integer(round(1 / s$dt))
   cal <- .opal_calendar(s$first_year, s$first_year + ceiling(n_step / per_year) - 1L, s$dt,

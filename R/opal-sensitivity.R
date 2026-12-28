@@ -43,11 +43,12 @@
 #' @family assessment sensitivity
 #' @export
 opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), name = "profile") {
+  .opal_gate("opal_profile", x)
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("Profiling requires a fitted model.")
   # Once, before any point: every profile path fails alike (#338).
-  .opal_validate_catch_observations(x$data, "object")
-  .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
+  .opal_validate_catch_observations(.opal_data_of(x), "object")
+  .opal_require_len_mid(.opal_fill_length_grid(.opal_data_of(x)), x$parameters)
   if (length(parameter) != 1L || !parameter %in% names(x$parameters) || parameter %in% x$random) {
     stop("Choose one fixed-effect parameter block.")
   }
@@ -67,8 +68,8 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
   # Resolve mapped-only priors against the original map, not the conditional
   # map, so the profiled element keeps its prior and objectives are comparable.
   update <- list(phases = NULL)
-  if (isTRUE(get_lambdas(x$data)$prior_mapped_only) && length(x$data$priors)) {
-    update$data <- .opal_runtime_data(x$data, x$map, x$fit$parameters)
+  if (isTRUE(get_lambdas(.opal_data_of(x))$prior_mapped_only) && length(.opal_data_of(x)$priors)) {
+    update$data <- .opal_runtime_data(.opal_data_of(x), x$map, x$fit$parameters)
   }
   said <- new.env()
   fits <- vector("list", length(values)); table <- components <- vector("list", length(values))
@@ -127,6 +128,7 @@ opal_profile <- function(x, parameter, values, element = 1L, fit_args = list(), 
 #' @family assessment sensitivity
 #' @export
 plot_opal_profile <- function(x, name = "profile") {
+  .opal_gate("plot_opal_profile", x)
   result <- opal_derived(x, name)
   ggplot2::ggplot(result$table, ggplot2::aes(x = .data$value, y = .data$delta)) +
     ggplot2::geom_hline(yintercept = 0, colour = "grey60") +
@@ -149,6 +151,7 @@ plot_opal_profile <- function(x, name = "profile") {
 #' @family assessment sensitivity
 #' @export
 opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = list()) {
+  .opal_gate("opal_grid", x)
   validate_opal_obj(x)
   .opal_validate_named_list(scenarios, "scenarios")
   .opal_validate_named_list(fit_args, "fit_args")
@@ -212,6 +215,7 @@ opal_grid <- function(x, scenarios, directory = NULL, resume = TRUE, fit_args = 
 #' @export
 opal_grid_mcmc <- function(grid, ...) {
   if (!inherits(grid, "opal_grid")) stop("Supply an opal_grid.")
+  .opal_gate("opal_grid_mcmc", grid$models)
   grid$summary$mcmc_passes <- FALSE
   said <- new.env()
   for (i in seq_along(grid$models)) {
@@ -235,6 +239,7 @@ opal_grid_mcmc <- function(grid, ...) {
 #' @export
 opal_grid_draws <- function(grid, n_per_model, seed = 123L) {
   if (!inherits(grid, "opal_grid") || !length(grid$models)) stop("Supply a non-empty opal_grid.")
+  .opal_gate("opal_grid_draws", grid$models)
   if (length(n_per_model) != 1 || !is.finite(n_per_model) || n_per_model < 1 || n_per_model != floor(n_per_model)) stop("Supply a positive integer draw count.")
   .opal_with_seed(seed, {
     out <- lapply(seq_along(grid$models), function(i) {
