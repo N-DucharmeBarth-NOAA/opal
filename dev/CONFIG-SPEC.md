@@ -2535,7 +2535,8 @@ switched off).
 Every message is triggered by a test (stage 1a key test), except those
 marked "from stage n", which cannot fire on the 1a engine
 (`config_catch_pulse_month`, `config_catch_spread` from stage 6,
-`setup_biology_interpolated` from stage 5); they are tested with the stage
+`setup_biology_interpolated` from stage 5,
+`setup_selectivity_length_partitions` from stage 11a); they are tested with the stage
 that raises them. Kinds: E error,
 W warning, M message. Text uses `{...}` for values; messages name tables,
 rows, fleets and indices, never array positions.
