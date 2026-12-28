@@ -81,9 +81,10 @@
   cfg
 }
 
-# .opal_obj_hash() of a large element, which is asked for at every validation and rarely
-# changes: the hashes of the last values are kept for the session. identical() is quick,
-# because the element of an object that was only passed on is the same one in memory.
+# The hash of a large element, which is asked for at every validation and rarely changes: the
+# hashes of the last values are kept for the session. identical() is quick, because the
+# element of an object that was only passed on is the same one in memory. What identical()
+# calls equal must have one hash, whatever was asked for before: .opal_one_form() sees to that.
 .opal_hash_state <- new.env(parent = emptyenv())
 .opal_hash_state$kept <- list()
 
@@ -93,11 +94,24 @@
       return(k$hash)
     }
   }
-  hash <- .opal_obj_hash(x)
+  hash <- .opal_obj_hash(.opal_one_form(x))
   # Four: both elements of two objects, as in a comparison.
   .opal_hash_state$kept <- utils::head(c(list(list(value = x, hash = hash)),
                                          .opal_hash_state$kept), 4L)
   hash
+}
+
+# `x` with one form for what R can store in two: automatic row names (as a vector or only
+# their number) and text that is not ASCII (as UTF-8 or in the encoding of the system).
+.opal_one_form <- function(x) {
+  if (is.list(x)) {
+    for (i in seq_along(x)) if (!is.null(x[[i]])) x[[i]] <- .opal_one_form(x[[i]])
+  } else if (is.character(x)) {
+    x <- enc2utf8(x)
+  }
+  # Setting row names 1, 2, ... keeps only their number.
+  if (!is.null(attributes(x))) attributes(x) <- lapply(attributes(x), .opal_one_form)
+  x
 }
 
 # Signature -----------------------------------------------------------------------------

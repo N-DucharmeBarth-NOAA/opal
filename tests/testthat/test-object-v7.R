@@ -38,6 +38,17 @@ test_that("a start outside its bounds is an error of the build (#301)", {
   expect_error(s301_quiet(opal_build(x)), "outside the bounds")
 })
 
+test_that("a start that is not finite is an error that names the start (#301)", {
+  x <- s301_object(v7_config())
+  # The square of the residual is too large for a number.
+  x$parameters$log_cpue_q <- 1e200
+  x$bounds$upper[["log_cpue_q"]] <- 1e201
+  error <- expect_error(s301_quiet(opal_build(.opal_obj_seal(x))), class = "opal_start_not_finite")
+  expect_match(conditionMessage(error), "B0")
+  # The calendar for such messages is that of the configuration.
+  expect_identical(.opal_plot_meta(x)$calendar$step, x$config$calendar$step)
+})
+
 # Tape -----------------------------------------------------------------------------------
 
 test_that("a tape with another map keeps the constants of the object (R9)", {
@@ -81,15 +92,32 @@ test_that("an imported model gives 0.2.0's objective and gradient through the ob
 
 test_that("a hash that was kept is that of the value (#301)", {
   a <- list(x = c(0, 1), y = "a")
-  expect_identical(.opal_obj_hash_kept(a), .opal_obj_hash(a))
+  hash <- function(x) .opal_obj_hash(.opal_one_form(x))
+  expect_identical(.opal_obj_hash_kept(a), hash(a))
   # What is asked for after another value, and values that `==` calls equal.
   for (b in list(list(x = c(0, 1), y = "b"), list(x = c(-0, 1), y = "a"), list(x = 0:1, y = "a"),
                  list(y = "a", x = c(0, 1)), a)) {
-    expect_identical(.opal_obj_hash_kept(b), .opal_obj_hash(b))
+    expect_identical(.opal_obj_hash_kept(b), hash(b))
   }
   expect_false(identical(.opal_obj_hash_kept(list(-0)), .opal_obj_hash_kept(list(0))))
   for (i in 1:10) .opal_obj_hash_kept(i)
   expect_lte(length(.opal_hash_state$kept), 4L)
+})
+
+test_that("values that identical() calls equal have one hash (#301)", {
+  # Else a kept hash could be another than the one that a new session finds.
+  a <- data.frame(x = c(1, 2, 3), name = "caf\u00e9")
+  rows <- a
+  attr(rows, "row.names") <- c(1L, 2L, 3L)
+  text <- a
+  text$name <- iconv(a$name, "UTF-8", "latin1")
+  expect_identical(Encoding(text$name[1]), "latin1")
+  for (b in list(rows, text)) {
+    expect_true(identical(a, b))
+    expect_identical(.opal_obj_hash(.opal_one_form(list(b))), .opal_obj_hash(.opal_one_form(list(a))))
+  }
+  expect_identical(.opal_one_form(list(a = NULL, b = factor("x"), m = diag(2))),
+                   list(a = NULL, b = factor("x"), m = diag(2)))
 })
 
 test_that("the table of outputs, the phases and the import's record are outside the identity (R5)", {

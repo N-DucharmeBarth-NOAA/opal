@@ -746,7 +746,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   wf <- .opal_data_of(alt)$wf_switch
   if (isTRUE(lf > 1L)) alt$data$lf_switch <- 1L
   if (isTRUE(wf > 1L)) alt$data$wf_switch <- 1L
-  if (identical(.opal_data_of(alt)$lf_switch, lf) && identical(.opal_data_of(alt)$wf_switch, wf)) return(out)
+  if (!isTRUE(lf > 1L) && !isTRUE(wf > 1L)) return(out)
   runtime <- tryCatch(.opal_obj_make_runtime(alt, check = FALSE), error = function(e) NULL)
   fallback <- if (is.null(runtime)) NULL else evaluate(runtime)
   if (is.list(fallback)) {
