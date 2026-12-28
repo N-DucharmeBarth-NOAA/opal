@@ -76,11 +76,60 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
     expect_false(is.null(gate_error(getExportedValue("opal", fn)(both))), info = fn)
   }
   expect_false(is.null(gate_error(opal_compare(both$old, both$new))))
+  expect_false(is.null(gate_error(opal_compare(fn = both$old, status = both$new))))
+})
+
+test_that("the mark of a runtime is not lost with its attributes (#301)", {
+  x <- gate_objects()$new
+  r <- opal_rtmb(x)
+  # Copies of the list of functions: all share the environment of the tape.
+  for (copy in list(r[names(r)], c(r), utils::modifyList(r, list(a = 1)), unclass(r))) {
+    expect_false(is.null(gate_error(get_par_table(copy, x$parameters, x$map))))
+    expect_false(is.null(gate_error(check_estimability(copy))))
+    # The old form of opal_fit(), which would label the result as a fit of 0.2.0.
+    opt <- list(par = r$par, objective = 1, convergence = 0L)
+    expect_false(is.null(gate_error(opal_fit(gate_objects()$old$data, copy, opt))))
+  }
+  old <- opal_rtmb(gate_objects()$old)
+  expect_false(.opal_is_new_runtime(old))
+})
+
+test_that("no label of a model is taken for an argument of the gate (#301)", {
+  fit <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds", package = "opal"))
+  by_label <- function(...) suppressWarnings(opal_compare(...))
+  plain <- by_label(a = fit, b = fit)
+  for (labels in list(c("f", "g"), c("fn", "objects"), c("status", "x"), c("obj", "object"))) {
+    got <- do.call(by_label, stats::setNames(list(fit, fit), labels))
+    expect_identical(dim(got), dim(plain), info = labels[1])
+    expect_identical(class(got), class(plain), info = labels[1])
+  }
+})
+
+test_that("the advice of the gate leads somewhere (#301)", {
+  # The engine of 0.2.0 cannot run a model without length bins: no advice to use it.
+  cfg <- engine_config_at_age()
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  error <- gate_error(opal_fit(x))
+  expect_no_match(conditionMessage(error), "0.2.0", fixed = TRUE)
+  expect_match(conditionMessage(error), "later version of opal", fixed = TRUE)
+  # A function of the old class: what does the same for this object.
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(x, file)
+  error <- gate_error(read_opal_fit(file))
+  expect_match(conditionMessage(error), "opal_read()", fixed = TRUE)
+})
+
+test_that("without the gated argument a function says what it said before (#301)", {
+  expect_error(init_from(1), class = "opal_legacy_argument")
+  expect_error(get_par_table(), "\"parameters\" is missing")
+  expect_error(get_bounds(), "\"obj\" is missing")
 })
 
 test_that("the gate lets objects and runtimes of 0.2.0 through (#301)", {
   x <- gate_objects()$old
-  for (fn in gate_refused()) expect_no_error(.opal_gate(fn, x, opal_rtmb(x), list(x, x), NULL))
+  for (fn in gate_refused()) {
+    expect_no_error(.opal_gate(fn, list(x, opal_rtmb(x), list(x, x), NULL)))
+  }
   expect_false(is.null(opal_report(x)))
   expect_equal(nrow(get_bounds(opal_rtmb(x), x$parameters)), 1L)
 })
@@ -111,12 +160,14 @@ test_that("the data list of a new object is an error, not NULL (#301)", {
 
 # The places in the code of `f` that read an element `data`, but those of a configuration and
 # of inputs (a list with `data` and `parameters` that a function was given or has made).
-data_reads <- function(f) {
+data_reads <- function(f) element_reads(f, "data")
+
+element_reads <- function(f, element) {
   found <- character()
   visit <- function(e) {
     if (is.pairlist(e) || is.call(e)) for (i in seq_along(e)) visit(e[[i]])
     if (!is.call(e) || !as.character(e[[1L]])[1L] %in% c("$", "[[") || length(e) < 3L) return()
-    if (!(identical(e[[3L]], quote(data)) || identical(e[[3L]], "data"))) return()
+    if (!(identical(e[[3L]], as.name(element)) || identical(e[[3L]], element))) return()
     of <- paste(deparse(e[[2L]]), collapse = "")
     if (!grepl("(^|\\$)(cfg|config|inputs?|inputs\\[\\[j\\]\\]|in_j)$", of)) found <<- c(found, of)
   }
@@ -148,4 +199,14 @@ test_that("no function reads the data of an object directly, but those that may 
     plot_osa_residuals = "p")
   expect_identical(setdiff(names(reads), names(allowed)), character())
   expect_identical(reads[names(allowed)], allowed)
+})
+
+test_that("no function reads `x$engine` of an object, which is its engine_inputs (#301)", {
+  opal <- asNamespace("opal")
+  names <- Filter(function(n) is.function(opal[[n]]), ls(opal, all.names = TRUE))
+  reads <- vapply(names, function(n) paste(element_reads(opal[[n]], "engine"), collapse = ", "), "")
+  reads <- reads[reads != "" & reads != ".opal_parameter_spec"]
+  # A setup, a summary and the gate's condition.
+  expect_identical(reads, c(.opal_gate = "condition", opal_obj = "data",
+                            print.opal_setup = "x", print.summary.opal_obj = "x"))
 })

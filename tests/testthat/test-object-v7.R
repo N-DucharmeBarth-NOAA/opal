@@ -30,6 +30,12 @@ test_that("the bounds are those of the first element of each level, in the tape'
   expect_equal(unname(tape$par), c(1, 2, 30, 10, 40))
 })
 
+test_that("bounds of another layout than the tape's stop the build (#301)", {
+  x <- s301_object(v7_config())
+  x$bounds <- lapply(x$bounds, rev)
+  expect_error(s301_quiet(opal_build(.opal_obj_seal(x))), class = "opal_bounds_layout")
+})
+
 test_that("a start outside its bounds is an error of the build (#301)", {
   x <- s301_object(v7_config())
   expect_identical(names(x$bounds$lower), c("log_B0", "log_cpue_q"))
@@ -44,7 +50,9 @@ test_that("a start that is not finite is an error that names the start (#301)", 
   x$parameters$log_cpue_q <- 1e200
   x$bounds$upper[["log_cpue_q"]] <- 1e201
   error <- expect_error(s301_quiet(opal_build(.opal_obj_seal(x))), class = "opal_start_not_finite")
-  expect_match(conditionMessage(error), "B0")
+  # The start of the configuration, 660 t.
+  expect_identical(x$configuration$setup$b0_init, 660)
+  expect_match(conditionMessage(error), "B0.*660")
   # The calendar for such messages is that of the configuration.
   expect_identical(.opal_plot_meta(x)$calendar$step, x$config$calendar$step)
 })
@@ -65,6 +73,36 @@ test_that("a tape with another map keeps the constants of the object (R9)", {
   inputs <- .opal_engine_inputs_at(x, x$parameters, map, character())
   expect_identical(inputs$map, map)
   expect_identical(inputs$priors, x$engine_inputs$priors)
+})
+
+test_that("a tape has the parameters and random effects that it is given (#301)", {
+  # B0 is held at another value than the start of the object, as by a profile or a fit.
+  x <- s301_object(v7_config())
+  parameters <- x$parameters
+  parameters$log_B0 <- log(900)
+  map <- x$map
+  map$log_B0 <- factor(NA)
+  tape <- .opal_make_tape(x, parameters, map, character(), silent = TRUE)
+  by_hand <- s301_joint(rec_lambda = 0)(list(log_B0 = log(900), log_cpue_q = 0.2, rdev_y = rep(0, 5)))
+  expect_equal(as.numeric(tape$fn(0.2)), by_hand, tolerance = 1e-9)
+  # The joint density of a model with random deviations, as the phases and MCMC use it.
+  cfg <- s301_random(s301_config(rec_lambda = 1, estimate = c("catchability",
+                                                              "recruitment_deviation")))
+  x <- s301_object(cfg)
+  expect_length(.opal_make_tape(x, x$parameters, x$map, x$random, silent = TRUE)$par, 1L)
+  joint <- .opal_make_tape(x, x$parameters, x$map, character(), silent = TRUE)
+  expect_length(joint$par, 6L)
+  expect_null(joint$env$random)
+})
+
+test_that("the arguments of opal_obj() reach the object and the tape (#301)", {
+  x <- s301_quiet(opal_obj(s301_setup(v7_config()), control = list(iter.max = 7),
+                           metadata = list(label = "a"),
+                           makeadfun_args = list(inner.method = "BFGS")))
+  expect_identical(x$control, list(iter.max = 7))
+  expect_identical(x$provenance$metadata, list(label = "a"))
+  expect_identical(x$makeadfun_args, list(inner.method = "BFGS"))
+  expect_identical(opal_rtmb(x, fresh = TRUE)$env$inner.method, "BFGS")
 })
 
 test_that("an imported model gives 0.2.0's objective and gradient through the object (#301)", {
@@ -133,6 +171,12 @@ test_that("the table of outputs, the phases and the import's record are outside 
   y$config$parameters$origin <- "user"
   y$config$parameters$phase <- 1L
   expect_identical(target(y), target(x))
+  # Row names, which `[` leaves behind, say nothing of the model.
+  y$config$parameters <- rbind(y$config$parameters, y$config$parameters)[
+    nrow(y$config$parameters) + seq_len(nrow(y$config$parameters)), ]
+  rownames(y$config$data$catch) <- paste("row", seq_len(nrow(y$config$data$catch)))
+  expect_false(identical(rownames(y$config$parameters), rownames(x$config$parameters)))
+  expect_identical(target(y), target(x))
   y$config$settings$value[[1]] <- "another"
   expect_false(identical(target(y), target(x)))
 })
@@ -157,6 +201,22 @@ test_that("an update that is refused names every argument (R6)", {
   expect_setequal(error$argument, c("map", "bounds"))
   expect_match(conditionMessage(error), "estimate = ", fixed = TRUE)
   expect_match(conditionMessage(error), "upper = ", fixed = TRUE)
+  expect_error(opal_update(x, data = list()), "Instead, make the configuration again with opal_config()",
+               fixed = TRUE)
+})
+
+test_that("phases that do not fit the model are refused, as with 0.2.0's engine (#301)", {
+  x <- s301_object(v7_config())
+  expect_error(opal_update(x, phases = list(nothing = 2)), "phases")
+})
+
+test_that("an object changed by hand is refused, with advice that works on it (#301)", {
+  x <- s301_object(v7_config())
+  x$parameters$log_B0 <- log(700)
+  file <- withr::local_tempfile(fileext = ".rds")
+  expect_error(opal_save(x, file), "opal_setup()", fixed = TRUE)
+  expect_false(file.exists(file))
+  expect_error(validate_opal_obj(x), "was modified directly")
 })
 
 # Signature ------------------------------------------------------------------------------
@@ -213,8 +273,93 @@ test_that("an object that was made with another version of the engine warns (#30
   x$model$signature <- "another"
   x <- .opal_obj_seal(x)
   expect_warning(.opal_obj_compatible(x), "checksum differs")
+})
+
+# An object of a contract that this version of opal does not have.
+v7_other_contract <- function() {
+  x <- s301_object(v7_config())
   x$model$scientific_version <- "opal_model_contract_v8"
-  expect_error(.opal_obj_compatible(x), "different scientific model contract")
+  x$identity <- .opal_obj_identity(x)
+  x
+}
+
+test_that("another contract is an error that names both (#301)", {
+  x <- v7_other_contract()
+  both <- "opal_model_contract_v8.*opal_model_contract_v7"
+  expect_error(opal_build(x), both)
+  # Also when it has other elements than this version knows.
+  y <- x
+  y$engine_inputs <- NULL
+  expect_error(validate_opal_obj(y), both)
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(x, file)
+  expect_error(opal_read(file), both)
+  expect_warning(z <- opal_read(file, strict = FALSE), both)
+  expect_identical(z$config, x$config)
+  expect_error(opal_read(file, strict = FALSE, rebuild = TRUE), both)
+  # It is of the new engine: no function of 0.2.0's reads it.
+  expect_error(opal_fit(x), class = "opal_engine_unsupported")
+})
+
+# As written by another version of the engine: the signature differs, and `change` was made to
+# the inputs.
+v7_of_another_version <- function(change = identity, x = s301_object(v7_config())) {
+  x$engine_inputs <- change(x$engine_inputs)
+  x$model$signature <- "another"
+  .opal_obj_seal(x)
+}
+
+test_that("inputs that the engine would make differently now are not used (#301)", {
+  changes <- list(
+    option_missing = function(e) { e$options$catchability_unit <- NULL; e },
+    table_missing = function(e) { e$priors <- NULL; e },
+    option_new = function(e) { e$options$added <- TRUE; e },
+    value = function(e) { e$options$lambda_penalty <- 1 + 1e-6; e })
+  file <- withr::local_tempfile(fileext = ".rds")
+  for (name in names(changes)) {
+    y <- v7_of_another_version(changes[[name]])
+    error <- suppressWarnings(expect_error(opal_build(y), class = "opal_engine_inputs_changed",
+                                           info = name))
+    expect_match(conditionMessage(error), "opal_setup(x$config, engine = \"event_walk\")",
+                 fixed = TRUE)
+    # The object can be read without a runtime, and what the message says works.
+    opal_save(y, file, overwrite = TRUE)
+    expect_warning(z <- opal_read(file), "checksum differs")
+    expect_error(suppressWarnings(opal_read(file, rebuild = TRUE)),
+                 class = "opal_engine_inputs_changed")
+    again <- s301_quiet(opal_build(opal_obj(opal_setup(z$config, engine = "event_walk"))))
+    expect_identical(again$identity$target, s301_object(v7_config())$identity$target)
+  }
+  # The same for a fitted object, and for a start that would be another.
+  x <- v7_fitted(s301_quiet(opal_build(s301_object(v7_config()))), c(log(700), 0.1))
+  y <- v7_of_another_version(changes$table_missing, x)
+  expect_error(suppressWarnings(opal_rtmb(y)), class = "opal_engine_inputs_changed")
+  y <- s301_object(v7_config())
+  y$parameters$log_B0 <- log(700)
+  expect_error(suppressWarnings(opal_build(v7_of_another_version(x = y))),
+               class = "opal_engine_inputs_changed")
+})
+
+test_that("inputs that are the same are used, with a warning (#301)", {
+  x <- s301_quiet(opal_build(s301_object(v7_config())))
+  y <- v7_of_another_version()
+  expect_warning(y <- opal_build(y), "checksum differs")
+  expect_identical(y$build$objective, x$build$objective)
+  # Phases are how a model is fitted, not the model.
+  z <- opal_update(v7_of_another_version(), phases = list(log_B0 = 2))
+  expect_no_error(suppressWarnings(opal_build(z)))
+  # An imported model, whose record of the import is not all kept.
+  cfg <- setup_legacy_config("opakapaka")
+  z <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  expect_no_error(suppressWarnings(opal_build(v7_of_another_version(x = z))))
+})
+
+test_that("a configuration that this version refuses is named as the cause (#301)", {
+  y <- s301_object(v7_config())
+  y$config$versions <- y$config$versions[0, ]
+  error <- suppressWarnings(expect_error(opal_build(v7_of_another_version(x = y)),
+                                         class = "opal_engine_inputs_changed"))
+  expect_match(conditionMessage(error), "cannot be made")
 })
 
 # Saving and reading ---------------------------------------------------------------------
@@ -244,10 +389,11 @@ test_that("a stored fit is rebuilt and compared, as a fit of 0.2.0 (#301)", {
                                              rdev_y = rep(0, 5)))
   expect_equal(y$fit$opt$objective, by_hand, tolerance = 1e-9)
   expect_equal(as.numeric(opal_rtmb(y)$fn(c(log(700), 0.1))), by_hand, tolerance = 1e-9)
-  # Another stored objective is not that of the model.
+  # Another stored objective is not that of the model. That is no failed inner optimisation.
   x$fit$opt$objective <- by_hand + 0.1
   opal_save(.opal_obj_seal(x), file, overwrite = TRUE)
-  expect_error(opal_read(file, rebuild = TRUE), "differs from the saved fitted objective")
+  error <- expect_error(opal_read(file, rebuild = TRUE), "differs from the saved fitted objective")
+  expect_false(inherits(error, "opal_read_inner_failed"))
 })
 
 test_that("an inner optimisation that fails at a stored optimum is named (#301)", {
@@ -261,6 +407,29 @@ test_that("an inner optimisation that fails at a stored optimum is named (#301)"
   expect_match(conditionMessage(error), "Newton dropout", fixed = TRUE)
   # 0.2.0's objects keep their path.
   expect_identical(.opal_stored_objective(runtime, list(fit = x$fit)), NaN)
+})
+
+test_that("only the new engine has a class for a failed inner optimisation at the start (#301)", {
+  # No value of the random deviations has a finite density with an SD whose square is 0.
+  cfg <- s301_random(s301_config(sd = 1e-200, rec_lambda = 1, estimate = c(
+    "catchability", "recruitment_deviation")))
+  error <- function(engine) {
+    tryCatch(s301_quiet(opal_build(s301_object(cfg, engine = engine))), error = identity)
+  }
+  old <- error("0.2.0")
+  new <- error("event_walk")
+  expect_identical(class(old), c("simpleError", "error", "condition"))
+  expect_s3_class(new, "opal_inner_failed")
+  start <- "Initial objective or gradient is not finite: the start evaluation of the random effects"
+  expect_match(conditionMessage(old), start, fixed = TRUE)
+  expect_match(conditionMessage(new), start, fixed = TRUE)
+})
+
+test_that("opal_clear_cache() lets go of the kept hashes too (#301)", {
+  s301_object(v7_config())
+  expect_gt(length(.opal_hash_state$kept), 0L)
+  opal_clear_cache()
+  expect_length(.opal_hash_state$kept, 0L)
 })
 
 test_that("an import whose record holds a pointer can be stored (#301)", {
@@ -285,6 +454,44 @@ test_that("with the new engine setup says what that engine does (#301)", {
   cfg$parameters$prior_par2[k[1]] <- 1
   expect_no_error(s301_setup(cfg, "0.2.0"))
   expect_error(s301_setup(cfg), class = "opal_setup_share_conflict")
+})
+
+# The texts of the messages of class opal_<id> that `opal_setup(cfg, engine)` gives.
+v7_said <- function(cfg, id, engine) {
+  messages <- engine_quiet(opal_setup(cfg, engine = engine))$messages
+  messages$text[messages$id %in% id]
+}
+
+test_that("bounds of random effects, which are not used, are named on both engines (#301)", {
+  cfg <- setup_legacy_config("opakapaka")
+  rows <- cfg$parameters$parameter == "recruitment_deviation"
+  cfg$parameters$random[rows] <- TRUE
+  for (engine in .opal_engine_names) {
+    expect_length(v7_said(cfg, "setup_legacy_random_bounds", engine), 0L)
+  }
+  cfg$parameters$lower[rows] <- -3
+  said <- v7_said(cfg, "setup_legacy_random_bounds", "event_walk")
+  expect_match(said, "Bounds of 'recruitment_deviation' are not used", fixed = TRUE)
+  expect_identical(said, v7_said(cfg, "setup_legacy_random_bounds", "0.2.0"))
+})
+
+test_that("rounding of Dirichlet-multinomial samples is named on both engines (#301)", {
+  # The legacy preset rounds on both; the default one does not on the new engine (R56).
+  cfg <- setup_legacy_config("opakapaka")
+  cfg <- engine_quiet(weights(cfg, "length_composition", distribution = "dirichlet_multinomial"))
+  id <- "setup_dm_integerization"
+  # Samples cut to 6 fish, to a cap and to nothing.
+  small <- engine_quiet(weights(cfg, "length_composition", n_cap = 6))
+  none <- engine_quiet(weights(cfg, "length_composition", var_adjust = 1e6))
+  free <- engine_quiet(parameter_values(small, "length_comp_theta", estimate = TRUE))
+  for (model in list(cfg, small, none, free)) {
+    expect_identical(v7_said(model, id, "event_walk"), v7_said(model, id, "0.2.0"))
+  }
+  expect_match(v7_said(small, id, "event_walk"), "Dirichlet-multinomial rounding")
+  expect_match(v7_said(none, id, "event_walk"), "left out")
+  unused <- engine_quiet(weights(small, "length_composition", use = FALSE))
+  expect_length(v7_said(unused, id, "event_walk"), 0L)
+  expect_length(v7_said(setup_legacy_config("opakapaka"), id, "event_walk"), 0L)
 })
 
 test_that("a penalty that counts less than 1 is warned about, as on 0.2.0's engine (#301)", {
