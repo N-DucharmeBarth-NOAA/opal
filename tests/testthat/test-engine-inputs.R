@@ -522,7 +522,7 @@ test_that("a version of some steps has its own rows from its first step", {
   expect_equal(e$constants$M[late$position], rep(0.4, 6))
 })
 
-test_that("setup stores nothing of the new inputs", {
+test_that("setup for the 0.2.0 engine stores nothing of the new inputs", {
   setup <- setup_quiet(engine_config())
   expect_false("engine_inputs" %in% names(setup))
   expect_identical(setup$engine, "0.2.0")
@@ -531,23 +531,28 @@ test_that("setup stores nothing of the new inputs", {
 test_that("a model with nothing at length needs no length bins", {
   cfg <- engine_config_at_age()
   expect_message(suppressWarnings(setup <- opal_setup(cfg)), paste(
-    "opal_setup() accepts this configuration, but opal_obj() cannot build it in this",
-    "version of opal: it has no length bins. It needs the new engine (model contract v7)."),
+    "opal_setup() accepts this configuration, but the engine of opal 0.2.0 cannot build it:",
+    "it has no length bins. It needs the new engine: opal_setup(cfg, engine = \"event_walk\")."),
     fixed = TRUE, class = "opal_setup_new_engine_only")
   expect_null(setup$inputs)
   expect_true("setup_new_engine_only" %in% setup$messages$id)
   expect_identical(setup$messages$phase[setup$messages$id == "setup_new_engine_only"], "engine")
   e <- expect_error(opal_obj(setup), class = "opal_setup_inputs_unavailable")
   expect_identical(conditionMessage(e), paste(
-    "opal_obj(): this version of opal cannot build this configuration: it has no length",
-    "bins. It needs the new engine, which comes with the first version of opal that has",
-    "model contract v7; the configuration is kept and will run then."))
-  expect_output(print(setup), "Not built by opal_obj() in this version of opal: it has no length bins.",
-                fixed = TRUE)
+    "opal_obj(): the engine of opal 0.2.0 cannot build this configuration: it has no length",
+    "bins. Set it up for the new engine: opal_setup(cfg, engine = \"event_walk\")."))
+  expect_output(print(setup), paste(
+    "Needs engine = \"event_walk\"; the engine of opal 0.2.0 cannot build it: it has no length",
+    "bins."), fixed = TRUE)
+  # The way out that they name works.
+  new <- engine_quiet(opal_setup(cfg, engine = "event_walk"))
+  expect_false("setup_new_engine_only" %in% new$messages$id)
+  expect_no_match(paste(capture.output(print(new)), collapse = "\n"), "Needs engine")
+  expect_no_error(engine_quiet(opal_build(opal_obj(new))))
   expect_null(.opal_engine_inputs(setup$config)$length_bins)
   # A model that runs prints no such line.
   expect_no_match(paste(capture.output(print(setup_quiet(engine_config()))), collapse = "\n"),
-                  "Not built by")
+                  "Needs engine")
 })
 
 test_that("the message on bias adjustments does not need the 0.2.0 inputs", {
