@@ -193,6 +193,59 @@ test_that("the gate says nothing while it finds out what 0.2.0's engine can run 
   expect_identical(nrow(said), 0L)
 })
 
+test_that("the gate tries few models on 0.2.0's engine, and says what it does not know (#301)", {
+  x <- gate_objects()$new
+  # Objects with another configuration each.
+  other <- lapply(1:6, function(i) { x$config$settings$note <- i; x })
+  tried <- 0L
+  refused <- integer()
+  local_mocked_bindings(.opal_adapter = function(cfg) {
+    tried <<- tried + 1L
+    if (tried %in% refused) .opal_abort("setup_bins", "Not this one.")
+    list()
+  })
+  says <- function(...) {
+    tried <<- 0L
+    conditionMessage(gate_error(opal_compare(...)))
+  }
+  yes <- "To use opal_compare(), set the model up with opal_setup(cfg, engine = \"0.2.0\")."
+  unknown <- "If the engine of opal 0.2.0 can run the model, opal_compare() works on it"
+  no <- "cannot run this model"
+  # One configuration in many objects is tried once.
+  expect_match(says(rep(list(x), 20)), yes, fixed = TRUE)
+  expect_identical(tried, 1L)
+  expect_match(says(other[c(1, 2, 3, 1, 2, 3)]), yes, fixed = TRUE)
+  expect_identical(tried, 3L)
+  # More than three are not all tried, and nothing is promised.
+  text <- says(other)
+  expect_match(text, unknown, fixed = TRUE)
+  expect_no_match(text, yes, fixed = TRUE)
+  expect_identical(tried, 3L)
+  # None after the first that is refused.
+  refused <- 2L
+  expect_match(says(other), no, fixed = TRUE)
+  expect_identical(tried, 2L)
+  # What is known without trying is asked first, also of the last one.
+  at_age <- engine_quiet(opal_obj(opal_setup(engine_config_at_age(), engine = "event_walk")))
+  expect_match(says(c(other, list(at_age))), no, fixed = TRUE)
+  expect_identical(tried, 0L)
+})
+
+test_that("the advice for a runtime promises nothing: it has no configuration (#301)", {
+  # The engine of 0.2.0 cannot run this model, but its runtime does not say so.
+  x <- engine_quiet(opal_obj(opal_setup(engine_config_at_age(), engine = "event_walk")))
+  r <- engine_quiet(opal_rtmb(opal_build(x)))
+  for (error in list(gate_error(get_bounds(r, x$parameters)),
+                     gate_error(plot_cpue(list(gate_objects()$new, r))))) {
+    expect_match(conditionMessage(error), "If the engine of opal 0.2.0 can run the model",
+                 fixed = TRUE)
+    expect_no_match(conditionMessage(error), "To use ", fixed = TRUE)
+  }
+  # With the object beside it, it is known.
+  expect_match(conditionMessage(gate_error(plot_cpue(list(r, x)))), "cannot run this model",
+               fixed = TRUE)
+})
+
 test_that("functions that never work on a new object name what does the same (#301)", {
   x <- gate_objects()$new
   says <- function(fn) conditionMessage(gate_error(getExportedValue("opal", fn)(x)))

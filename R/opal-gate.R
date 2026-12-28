@@ -93,14 +93,15 @@
   }
   text <- sprintf(paste("%s() does not work on objects of the new engine yet. This one was set",
                         "up with engine = \"event_walk\"."), fn)
-  only_new <- vapply(objects, function(x) {
-    .opal_is_v7(x) && !.opal_old_engine_runs(x[["config"]])
-  }, TRUE)
-  paste(text, if (any(only_new)) {
+  runs <- .opal_old_engine_runs(objects)
+  paste(text, if (is.na(runs)) {
+    sprintf(paste("If the engine of opal 0.2.0 can run the model, %s() works on it when it is",
+                  "set up with opal_setup(cfg, engine = \"0.2.0\")."), fn)
+  } else if (runs) {
+    sprintf("To use %s(), set the model up with opal_setup(cfg, engine = \"0.2.0\").", fn)
+  } else {
     paste("The engine of opal 0.2.0 cannot run this model, so", paste0(fn, "()"),
           "has to wait for a later version of opal.")
-  } else {
-    sprintf("To use %s(), set the model up with opal_setup(cfg, engine = \"0.2.0\").", fn)
   })
 }
 
@@ -114,11 +115,23 @@
     "Read and save it with opal_read() and opal_save().")
 }
 
-# Whether the engine of 0.2.0 can run the configuration: what its adapter refuses is only
-# known by trying. Slow, so only for the text of an error.
-.opal_old_engine_runs <- function(cfg) {
-  !length(.opal_adapter_limits(cfg)) &&
-    !is.null(.opal_informing(suppressMessages(.opal_adapter(cfg))))
+# Whether the engine of 0.2.0 can run the models of all `objects`, those of the new engine: FALSE
+# when it cannot run one of them, and NA when that is not known. What its adapter refuses is
+# only known by trying, which can take seconds. So no more than `most` different configurations
+# are tried, none after the first that is refused. A runtime has no configuration to try.
+.opal_old_engine_runs <- function(objects, most = 3L) {
+  known <- vapply(objects, .opal_is_v7, TRUE)
+  configs <- lapply(objects[known], `[[`, "config")
+  # Quick, so asked of all.
+  for (cfg in configs) if (length(.opal_adapter_limits(cfg))) return(FALSE)
+  tried <- list()
+  for (cfg in configs) {
+    if (any(vapply(tried, identical, TRUE, cfg))) next
+    if (length(tried) == most) return(NA)
+    if (is.null(.opal_informing(suppressMessages(.opal_adapter(cfg))))) return(FALSE)
+    tried <- c(tried, list(cfg))
+  }
+  if (all(known)) TRUE else NA
 }
 
 # The objects of the new engine and their runtimes in `x`, a list of them: `x` itself, or what
