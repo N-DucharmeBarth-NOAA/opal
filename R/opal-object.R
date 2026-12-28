@@ -362,7 +362,8 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' A data list without `len_lower`, `len_upper` or `len_mid` gets them from
 #' `len_bin_start`, `len_bin_width` and `n_len`, or `len_mid` from the two edge
 #' vectors. A list that lacks an edge vector and does not define the grid is an
-#' error of class `opal_data_length_grid`.
+#' error of class `opal_data_length_grid`, and so is one whose midpoints the model
+#' needs and opal cannot work out.
 #' Observed catch that is NA, NaN or infinite is an error of class
 #' `opal_data_catch_invalid`. A `bounds` that does not match the estimated
 #' parameters (its length, or the order of its names) is an error of class
@@ -455,7 +456,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   .opal_validate_index_q_length(data, parameters)
   .validate_growth_values(data, parameters)
-  data <- .opal_fill_length_grid(data)
+  data <- .opal_require_len_mid(.opal_fill_length_grid(data), parameters)
   x <- structure(list(
     schema_version = .opal_obj_schema, model = .opal_model_metadata(),
     data = data, parameters = parameters, map = map, random = random,
@@ -1038,7 +1039,8 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
-  x$data <- .opal_fill_length_grid(x$data)  # a stored, unbuilt object (#357)
+  # A stored, unbuilt object (#357).
+  x$data <- .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
   resized <- FALSE
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {

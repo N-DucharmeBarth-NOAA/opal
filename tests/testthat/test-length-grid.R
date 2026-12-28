@@ -286,6 +286,145 @@ test_that("a list without len_mid whose n_len is not usable is left as it is", {
   expect_true(is.finite(x$build$objective))
 })
 
+test_that("a list whose len_mid cannot be worked out is refused when the model reads it (#409)", {
+  example <- opal_example_inputs()
+  inputs <- opaka_quickstart_inputs()
+  # A variable of that name, which R would find: opal's functions look in the workspace last.
+  before <- get0("len_mid", envir = globalenv(), inherits = FALSE)
+  withr::defer(if (is.null(before)) rm("len_mid", envir = globalenv()) else
+    assign("len_mid", before, envir = globalenv()))
+  assign("len_mid", inputs$data$len_mid + 3, envir = globalenv())
+  damaged <- function(data) {
+    data <- without_grid(data, "len_mid")
+    data$n_len <- as.character(data$n_len)
+    data
+  }
+  refused <- function(expr) expect_error(expr, "no `len_mid`", class = "opal_data_length_grid")
+  # Weight and selectivity at length.
+  bad <- damaged(inputs$data)
+  refused(opal_obj(bad, inputs$parameters, inputs$map))
+  good <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  refused(opal_update(good, data = bad))
+  # A stored object, or one changed by hand.
+  stored <- good
+  stored$data <- bad
+  refused(opal_build(opal:::.opal_obj_seal(stored)))
+
+  # One use is enough: weight at length, or one fleet with selectivity at length.
+  data <- damaged(example$data)
+  data$lf_switch <- 0L
+  expect_false("weight" %in% names(data))
+  refused(opal_obj(data, example$parameters, example$map))
+  data$weight <- c(1, 2, 3, 4, 5)
+  expect_s3_class(opal_obj(data, example$parameters, example$map), "opal_obj")
+  data["sel_fa_external"] <- NULL
+  refused(opal_obj(data, example$parameters, example$map))
+  data$sel_basis_f <- c(2L, 1L)
+  refused(opal_obj(data, example$parameters, example$map))
+  # Everything at age: the model reads no length.
+  data$sel_basis_f <- c(2L, 2L)
+  x <- opal_build(opal_obj(data, example$parameters, example$map))
+  expect_null(x$data$len_mid)
+  whole <- example$data
+  whole[c("lf_switch", "weight", "sel_basis_f")] <- data[c("lf_switch", "weight", "sel_basis_f")]
+  whole["sel_fa_external"] <- NULL
+  expect_identical(x$build$objective,
+                   opal_build(opal_obj(whole, example$parameters, example$map))$build$objective)
+  # `sel_basis_f` is read as get_selectivity() reads it, by the start of a longer name.
+  names(data)[names(data) == "sel_basis_f"] <- "sel_basis_fleet"
+  expect_identical(opal_build(opal_obj(data, example$parameters, example$map))$build$objective,
+                   x$build$objective)
+})
+
+test_that("weight and selectivity at age among the parameters need no len_mid (#409)", {
+  example <- opal_example_inputs()
+  whole <- example$data
+  whole$lf_switch <- 0L
+  data <- without_grid(whole, "len_mid")
+  data$n_len <- as.character(data$n_len)
+  parameters <- example$parameters
+  map <- example$map
+  parameters$weight <- c(1, 2, 3, 4, 5)
+  map$weight <- factor(rep(NA, 5))
+  whole$weight <- parameters$weight
+  want <- opal_build(opal_obj(whole, example$parameters, example$map))$build$objective
+  x <- opal_build(opal_obj(data, parameters, map))
+  expect_equal(x$build$objective, want, tolerance = 1e-12)
+  # An older fit of such a model is rebuilt.
+  tape <- RTMB::MakeADFun(opal:::cmb(opal_model, data), parameters, map = map, silent = TRUE)
+  fit <- suppressWarnings(suppressMessages(opal_fit(data, tape, list(
+    par = tape$par, objective = as.numeric(tape$fn(tape$par)), convergence = 0L))))
+  rebuilt <- suppressWarnings(rebuild_opal_object(fit, cache = FALSE, silent = TRUE))
+  expect_equal(as.numeric(rebuilt$fn(tape$par)), want, tolerance = 1e-12)
+  refused <- function(expr) expect_error(expr, class = "opal_data_length_grid")
+  refused(opal_update(x, parameters = example$parameters, map = example$map))
+  # Selectivity at age as well.
+  parameters$sel_fa_external <- data$sel_fa_external
+  map$sel_fa_external <- factor(rep(NA, length(data$sel_fa_external)))
+  data["sel_fa_external"] <- NULL
+  expect_equal(opal_build(opal_obj(data, parameters, map))$build$objective, want,
+               tolerance = 1e-12)
+  parameters$sel_fa_external <- NULL
+  map$sel_fa_external <- NULL
+  refused(opal_obj(data, parameters, map))
+  # The data list and the parameters changed together.
+  good <- opal_obj(example$data, example$parameters, example$map)
+  data$sel_fa_external <- example$data$sel_fa_external
+  expect_s3_class(opal_update(good, data = data, parameters = parameters, map = map), "opal_obj")
+})
+
+test_that("a stored object without a usable len_mid stops before anything else (#409)", {
+  inputs <- opaka_quickstart_inputs()
+  damaged <- function(x) {
+    x$data <- without_grid(x$data, "len_mid")
+    x$data$n_len <- as.character(x$data$n_len)
+    opal:::.opal_obj_seal(x)
+  }
+  # No parameters yet: the list is reported, not the parameters.
+  expect_error(opal_build(damaged(opal_obj(inputs$data))), class = "opal_data_length_grid")
+  # A profile stops; it does not return a table of failed points.
+  x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
+  runtime <- opal_rtmb(x)
+  fit <- opal_attach_fit(x, list(par = runtime$par, convergence = 0L,
+                                 objective = as.numeric(runtime$fn(runtime$par))), check = FALSE)
+  expect_error(opal_profile(damaged(fit), "log_B0", runtime$par[["log_B0"]] + c(-0.1, 0.1)),
+               class = "opal_data_length_grid")
+})
+
+test_that("an older saved fit without a usable len_mid is not rebuilt (#409)", {
+  # "portable": the file was written under another R version than some check jobs run.
+  fit <- suppressWarnings(read_opal_fit(
+    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal"), rebuild = FALSE,
+    integrity = "portable"))
+  before <- get0("len_mid", envir = globalenv(), inherits = FALSE)
+  withr::defer(if (is.null(before)) rm("len_mid", envir = globalenv()) else
+    assign("len_mid", before, envir = globalenv()))
+  # The list's own values: without the check the objective would even be right.
+  assign("len_mid", fit$data$len_mid, envir = globalenv())
+  fit$data$len_mid <- NULL
+  fit$data$n_len <- as.character(fit$data$n_len)
+  # As if it had been fitted with this list.
+  fit$runtime_id <- opal:::.opal_fit_runtime_id(fit)
+  expect_error(suppressWarnings(rebuild_opal_object(fit, strict = FALSE)),
+               "has to be made again", class = "opal_data_length_grid")
+})
+
+test_that("an older saved fit whose grid can be worked out is still rebuilt (#409)", {
+  # "portable": the file was written under another R version than some check jobs run.
+  fit <- suppressWarnings(read_opal_fit(
+    system.file("extdata", "opaka_quickstart_fit.rds", package = "opal"), rebuild = FALSE,
+    integrity = "portable"))
+  for (drop in list("len_mid", grid_names)) {
+    lacking <- fit
+    lacking$data <- without_grid(fit$data, drop)
+    lacking$runtime_id <- opal:::.opal_fit_runtime_id(lacking)
+    # Compares with the stored objective itself.
+    object <- suppressWarnings(rebuild_opal_object(lacking, cache = FALSE))
+    expect_equal(object$fn(fit$fit$opt$par), fit$fit$opt$objective, tolerance = 1e-8)
+    expect_s3_class(suppressWarnings(opal_from_fit(lacking)), "opal_obj")
+  }
+})
+
 test_that("filling len_mid clears a stored fit made without it", {
   inputs <- opal_example_inputs()
   data <- inputs$data
