@@ -118,8 +118,9 @@ test_that("the arguments of opal_obj() reach the object and the tape (#301)", {
   expect_identical(x$makeadfun_args, list(inner.method = "BFGS"))
   expect_identical(opal_rtmb(x, fresh = TRUE)$env$inner.method, "BFGS")
   expect_error(opal_obj(s301_setup(v7_config()), metadata = list("a")), "metadata")
-  twice <- list(inner.method = "BFGS", inner.method = "newton")
-  expect_error(opal_obj(s301_setup(v7_config()), makeadfun_args = twice), "inner.method")
+  # Two names that R matches to one argument.
+  twice <- list(r = TRUE, ri = TRUE)
+  expect_error(opal_obj(s301_setup(v7_config()), makeadfun_args = twice), "ridge.correct")
 })
 
 test_that("an imported model gives 0.2.0's objective and gradient through the object (#301)", {
