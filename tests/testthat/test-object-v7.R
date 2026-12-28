@@ -489,6 +489,13 @@ test_that("rounding of Dirichlet-multinomial samples is named on both engines (#
   }
   expect_match(v7_said(small, id, "event_walk"), "Dirichlet-multinomial rounding")
   expect_match(v7_said(none, id, "event_walk"), "left out")
+  # Length and weight samples of several fleets: two messages.
+  both <- setup_legacy_config("opal_baseline")
+  samples <- grepl("_composition$", both$likelihood$component)
+  both$likelihood$distribution[samples] <- "dirichlet_multinomial"
+  both$likelihood$n_cap[samples] <- 3
+  expect_length(v7_said(both, id, "event_walk"), 2L)
+  expect_identical(v7_said(both, id, "event_walk"), v7_said(both, id, "0.2.0"))
   unused <- engine_quiet(weights(small, "length_composition", use = FALSE))
   expect_length(v7_said(unused, id, "event_walk"), 0L)
   expect_length(v7_said(setup_legacy_config("opakapaka"), id, "event_walk"), 0L)

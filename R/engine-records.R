@@ -291,7 +291,7 @@
   sample <- vapply(rounded, `[[`, 1L, "sample")
   # Samples with a weight of 0 are not fitted.
   counted <- lik$lambda[sample] != 0
-  for (type in unique(samples$type[sample[counted]])) {
+  for (type in intersect(c("length", "weight"), samples$type[sample[counted]])) {
     prefix <- c(length = "lf", weight = "wf")[[type]]
     k <- which(counted & samples$type[sample] == type)
     k <- k[order(match(samples$fleet[sample[k]], fleets))]
