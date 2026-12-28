@@ -568,6 +568,19 @@ OPAL_BENCHMARK_FULL_FITS=true \
   Rscript dev/update-benchmark-baseline.R 20 benchmark-out/instructions.rds
 ```
 
+Dispatch a refresh with `base_ref` set to the commit of the baseline it
+replaces (`git_sha` in the metadata of `baseline.rds`), so that
+`timing-ab` times both versions on one runner:
+
+``` sh
+gh workflow run benchmark.yaml --repo N-DucharmeBarth-NOAA/opal --ref dev \
+  -f update_baseline=true -f timing_profile=full -f base_ref=<git_sha>
+```
+
+The committed times come from whatever runner GitHub gave: a difference
+between two baselines can be the machine. Report slowdowns from
+`timing-ab`, not from them.
+
 `dev/update-benchmark-baseline.R` runs the harness as a plain script,
 and the R-side cases (`io_yft_{data,config,legacy,setup,build}`,
 `opaka_{legacy,setup,build}`) then measure a different peak RSS from the
@@ -734,6 +747,14 @@ memory job on AMD EPYC 7763). Against the baseline before it:
   `io_yft_setup` has seven rounds in `timing-ab` (not five): with five,
   one noisy pair can mask a +27% slowdown (simulated detection 90% at 5%
   and 56% at 8% run-to-run noise).
+- **Tape construction is not timed on pull requests.** Tried in PR 423
+  with `opaka_makeadfun`: on equal code HEAD measured 0.88 of BASE in
+  all five rounds (interval 0.865 to 0.888). A process builds this tape
+  in one of two times about 12% apart, so the check could fail a pull
+  request that changes nothing. A new case for the smoke profile first
+  has to pass several hosted runs on equal code. What grows with the
+  work of a build is gated in the `memory` job for all three models:
+  allocation and the sizes of the tape.
 - **Peak RSS against the committed baseline.** Peak RSS of the same tree
   differs by about ±10% between hosted runners (the IO YFT cases, about
   180–200 MiB since \#172, read 1.00–1.12 × one baseline in \#177), so
