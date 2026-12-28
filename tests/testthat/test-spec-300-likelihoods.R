@@ -698,7 +698,9 @@ test_that("the mean total over a set of samples is the sum of the sizes", {
                   s300_one_bin(5, 3, 2.5), s300_one_bin(5, 4, 4, dm),
                   s300_one_bin(3, 3, 11.9))
   set.seed(311)
-  total <- replicate(2000, sum(s300_simulate_set(samples)$comp_obs))
+  # 400 models of 5 simulations each.
+  sets <- replicate(400, s300_simulate_set(samples, times = 5)$comp_obs)
+  total <- apply(matrix(sets, ncol = 2000), 2L, sum)
   expect_lte(abs(mean(total) - 26.1), 5 * 1.75 / sqrt(2000))
 })
 
@@ -1697,7 +1699,9 @@ test_that("residuals of simulated data are standard normal in mean, SD and indep
            n_cap = NA, var_adjust = 1)
     })
     set.seed(314)
-    r <- s300_residual_table(samples)
+    # In calls of 2,000 samples, without a new seed between them: a call copies its table once
+    # for each sample, so its time grows with their square.
+    r <- do.call(rbind, lapply(split(samples, ceiling(seq_len(R) / 2000)), s300_residual_table))
     z <- lapply(1:2, function(k) r$residual[r$bin == k])
     for (k in 1:2) {
       v <- z[[k]][!is.na(z[[k]])]
@@ -1705,6 +1709,8 @@ test_that("residuals of simulated data are standard normal in mean, SD and indep
       # Bin 2 is blank when both fish were in bin 1.
       expect_identical(N, if (k == 1) as.integer(R) else sum(x[, 1] < 2))
       label <- paste(d, "bin", k)
+      # A point used twice shows; by chance fewer than one pair in the 20,000.
+      expect_lt(sum(duplicated(v)), 5, label = paste("equal residuals,", label))
       expect_lt(abs(mean(v)) * sqrt(N), 5.5, label = paste("mean,", label))
       expect_gt(var(v), qchisq(tail, N - 1) / (N - 1), label = paste("variance,", label))
       expect_lt(var(v), qchisq(tail, N - 1, lower.tail = FALSE) / (N - 1),
