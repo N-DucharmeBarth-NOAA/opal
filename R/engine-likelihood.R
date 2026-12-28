@@ -160,7 +160,10 @@
     for (j in seq_along(has)) {
       N[, j] <- RTMB::rowSums(parts[[has[j]]]$numbers[, members[[has[j]]], drop = FALSE])
     }
-    out[, has] <- out[, has] + .opal_engine_product(key$value, N)
+    y <- .opal_engine_product(key$value, N)
+    # One key for all partitions: no zeros to add to, which would cost time on the tape.
+    if (length(keys) == 1L && length(has) == length(parts)) return(y)
+    out[, has] <- out[, has] + y
   }
   out
 }
@@ -169,10 +172,12 @@
 .opal_parts_together <- function(at_length, parts, n_sum) {
   "[<-" <- ADoverload("[<-")
   if (is.null(parts[[1L]]$curve)) return(at_length)
+  column <- vapply(parts, `[[`, 1L, "column")
   out <- matrix(0, nrow(at_length), n_sum)
   for (i in seq_along(parts)) {
-    j <- parts[[i]]$column
-    out[, j] <- out[, j] + at_length[, i] * parts[[i]]$curve
+    j <- column[i]
+    y <- at_length[, i] * parts[[i]]$curve
+    out[, j] <- if (j %in% column[seq_len(i - 1L)]) out[, j] + y else y
   }
   out
 }
