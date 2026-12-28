@@ -596,7 +596,9 @@ engine would leave out, or read as if it held for every partition, may give a nu
 builder lists in `not_run` what the configuration asks for and the tables do not carry
 (movement, spawning within the step, joint samples by sex, ...), and the engine stops with an
 internal error that names it (`R/engine-checks.R`). A stage that adds one of them removes its
-entry there.
+entry there. What is written out and changes nothing is not in the list: a version of form
+`"none"`, a group that has every partition, or the version of every step once more for one step.
+Nothing that `opal_setup()` makes may be refused.
 
 *(proposed, #299)* A biological vector with one value and no `basis`, which
 setup takes, is that value at every age. The model of 0.2.0 stops on it.
@@ -1549,7 +1551,7 @@ that a model with sexes changes no layout:
 
 | Column | Meaning |
 |---|---|
-| `partition` | name of the partition, which with the table's other keys names a row; `"all"` for a sum over partitions, and for the one partition of a model that is not split |
+| `partition` | name of the partition, which with the table's other keys names a row; `"all"` for a sum over all partitions, and for the one partition of a model that is not split; a sum over some of them has the name of their group (e.g. `"female"`) |
 | `sex`, `area`, `morph` | those of the partition, to filter by; NA where the model is not split by it, and in a sum over it |
 
 `natal_origin` stays in the table `partitions` only, on purpose: `partition` leads to it.

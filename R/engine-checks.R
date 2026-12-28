@@ -9,6 +9,10 @@
 # What `cfg` asks for that the engine's tables do not carry, as texts.
 .opal_engine_not_run <- function(cfg) {
   other_group <- function(table) table$group != .opal_default_group
+  # The groups that have every partition, "all" and any other.
+  whole <- Filter(function(members) all(cfg$partitions$partition %in% members),
+                  .opal_group_members(cfg))
+  whole <- names(whole)
   tm <- cfg$timing
   sp <- cfg$spawning
   r <- cfg$recruitment
@@ -18,7 +22,18 @@
   versions <- cfg$versions
   runs <- c("selectivity_length", "selectivity_age", "catchability", "stock_recruit",
             .opal_engine_biology_quantities)
-  quantities <- unique(vm$quantity[!(vm$quantity %in% c(runs, "movement"))])
+  used <- match(.opal_key(vm$quantity, vm$version), .opal_key(versions$quantity, versions$version))
+  form <- versions$form[used]
+  # A version of form "none" asks for nothing.
+  quantities <- unique(vm$quantity[!(vm$quantity %in% c(runs, "movement")) & !(form %in% "none")])
+  # Forms of a later stage, of the quantities that the engine has.
+  later_form <- vapply(seq_len(nrow(vm)), function(i) {
+    entry <- .opal_form(vm$quantity[i], form[i])
+    vm$quantity[i] %in% runs && !is.null(entry) && !identical(entry$stage, "1a")
+  }, logical(1))
+  later_form <- unique(sprintf("the %s form \"%s\"", vm$quantity, form)[later_form])
+  # Those with an entry of their own are left out.
+  components <- setdiff(intersect(lik$component, names(.opal_reserved_components)), "initial_catch")
   # Rows of a version may be of a group: .opal_engine_check() sees them in `version_values`.
   versioned <- pt$quantity %in% .opal_form_quantities()
   area <- cfg$data$fleets$area
@@ -30,7 +45,7 @@
     "movement" = any(tm$process == "movement") || any(vm$quantity == "movement"),
     "spawning before the end of the step" = any(tm$fraction[tm$process == "spawning"] != 1),
     "spawning shares by partition, or several spawning pools" =
-      nrow(sp) != 1L || any(other_group(sp)) || !all(sp$share %in% 1),
+      nrow(sp) != 1L || !all(sp$group %in% whole) || !all(sp$share %in% 1),
     "spawning output other than the spawning potential" = any(sp$output != "spawning_potential"),
     "several settlements in a step" = nrow(r) > 1L,
     "recruits that settle later than at the end of the step of their spawning" =
@@ -50,10 +65,13 @@
     "random effects of a version" = any(versions$effect == "random"),
     "the likelihood of an initial catch" = any(lik$component == "initial_catch"),
     "likelihood rows of a partition group" = any(other_group(lik)),
+    "an initial depletion" = any(pt$parameter == "initial_depletion"),
     # Until #303.
     "outputs other than the default" = !.opal_outputs_are_default(outputs))
   c(names(found)[found %in% TRUE],
     if (length(quantities)) paste("the quantity", .opal_enumerate(quantities, quote = TRUE)),
+    later_form,
+    sprintf("the likelihood component '%s'", components),
     sprintf("the parameter '%s' of a partition group",
             unique(pt$parameter[other_group(pt) & !versioned])))
 }
@@ -105,8 +123,12 @@
 
 # An error when a set that the rows of the table `name` name is not one of `partition_sets`, is
 # empty or has a partition that the model does not.
-.opal_engine_check_set_numbers <- function(set, name, partition_sets, n_partition) {
-  for (k in unique(set)) {
+.opal_engine_check_set_numbers <- function(table, name, partition_sets, n_partition) {
+  if (!NROW(table)) return(invisible())
+  if (!is.numeric(table$partition_set)) {
+    stop("internal: `", name, "` has no column `partition_set` of numbers.", call. = FALSE)
+  }
+  for (k in unique(table$partition_set)) {
     wrong <- if (is.na(k)) "NA" else if (!(k %in% seq_along(partition_sets))) {
       paste0(k, ", which `partition_sets` does not have")
     } else if (!length(partition_sets[[k]])) {
@@ -133,7 +155,7 @@
 # by the fleet.
 .opal_engine_check_sets <- function(table, name, partition_sets, n_partition) {
   if (is.null(table)) return(invisible())
-  .opal_engine_check_set_numbers(table$partition_set, name, partition_sets, n_partition)
+  .opal_engine_check_set_numbers(table, name, partition_sets, n_partition)
   versions <- do.call(paste, table[setdiff(names(table), "partition_set")])
   if (anyDuplicated(versions)) {
     stop("internal: two rows of `", name, "` ", table[[name]][anyDuplicated(versions)],
@@ -184,7 +206,7 @@
         accumulators$selectivity[!(accumulators$form %in% "catch_weighted")])
   check("initial_removals", "selectivity", inputs$initial_removals$selectivity)
   for (by in c("composition_records", "settlement")) {
-    .opal_engine_check_set_numbers(inputs[[by]]$partition_set, by, inputs$partition_sets,
+    .opal_engine_check_set_numbers(inputs[[by]], by, inputs$partition_sets,
                                    nrow(inputs$partitions))
   }
 }
@@ -194,7 +216,7 @@
 .opal_engine_check_samples <- function(inputs) {
   records <- inputs$composition_records
   accumulators <- inputs$accumulators
-  if (is.null(records$partition_set) || !NROW(records)) return(invisible())
+  if (!NROW(records)) return(invisible())
   n <- nrow(inputs$partitions)
   s <- .opal_engine_partitions_of_numbers(inputs$selectivity, "selectivity",
                                           inputs$partition_sets)
@@ -211,9 +233,10 @@
     covers <- inputs$partition_sets[[records$partition_set[k]]]
     # An accumulator without a removal stays 0 (R18).
     if (length(number) && !any(covers %in% unlist(fished[as.character(number)]))) {
-      stop("internal: a composition sample covers the partitions \"",
-           names(inputs$partition_sets)[records$partition_set[k]], "\", none of which its fleet '",
-           accumulators$fleet[a], "' fishes.", call. = FALSE)
+      set <- names(inputs$partition_sets)[records$partition_set[k]]
+      set <- if (isTRUE(nzchar(set))) dQuote(set, FALSE) else paste(covers, collapse = ", ")
+      stop("internal: a composition sample covers the partitions ", set,
+           ", none of which its fleet '", accumulators$fleet[a], "' fishes.", call. = FALSE)
     }
   }
 }

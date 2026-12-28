@@ -666,6 +666,7 @@ test_that("a set that is none stops, for every table that names one", {
   }
   several <- .opal_engine_inputs(parts_config(with_by(a = "female")))
   one <- .opal_engine_inputs(engine_config())
+  no_numbers <- "` has no column `partition_set` of numbers."
   for (e in list(several, one)) {
     n <- length(e$partition_sets) + 1L
     for (table in c("biology", "selectivity", "composition_records", "settlement")) {
@@ -679,6 +680,10 @@ test_that("a set that is none stops, for every table that names one", {
       stops(with_set(NA), paste0(row, "NA."))
       stops(with_set(0L), paste0(row, "0, which `partition_sets` does not have."))
       stops(with_set(99L), paste0(row, "99, which `partition_sets` does not have."))
+      stops(with_set("1"), paste0("internal: `", table, no_numbers))
+      without <- e
+      without[[table]]$partition_set <- NULL
+      stops(without, paste0("internal: `", table, no_numbers))
       stops(with_set(n, integer()), paste0(row, n, ", which has no partition."))
       stops(with_set(n, c(1L, 5L)),
             paste0(row, n, ", which has a partition that the model does not have."))
@@ -751,6 +756,12 @@ test_that("a sample of fish that its fleet does not take stops", {
     expect_no_error(.opal_engine(e$parameters, e))
     e <- females(e)
     expect_error(.opal_engine(e$parameters, e), message, fixed = TRUE)
+    # A set without a name: the numbers of its partitions.
+    unnamed <- sub('"male"', "3, 4", message, fixed = TRUE)
+    names(e$partition_sets)[names(e$partition_sets) == "male"] <- ""
+    expect_error(.opal_engine(e$parameters, e), unnamed, fixed = TRUE)
+    names(e$partition_sets) <- NULL
+    expect_error(.opal_engine(e$parameters, e), unnamed, fixed = TRUE)
     # Samples of the fish that it does take.
     e <- females(model("female", form))
     expect_no_error(.opal_engine(e$parameters, e))
@@ -840,6 +851,14 @@ test_that("the builder names what a configuration asks for and the tables do not
   expect_identical(not_run(edit("parameters", "group", "female",
                                 cfg$parameters$parameter == "initial_f")),
                    "the parameter 'initial_f' of a partition group")
+  # What this engine would leave out without a word.
+  expect_identical(not_run(add("likelihood", component = "age_composition")),
+                   "the likelihood component 'age_composition'")
+  expect_identical(not_run(add("parameters", parameter = "initial_depletion")),
+                   "an initial depletion")
+  expect_identical(not_run(edit("versions", "form", "analytic",
+                                cfg$versions$quantity == "catchability")),
+                   "the catchability form \"analytic\"")
   outputs <- "outputs other than the default"
   expect_identical(not_run(edit("outputs", "by_partition", TRUE)), outputs)
   expect_identical(not_run(edit("outputs", "adreport", FALSE)), outputs)
@@ -847,4 +866,66 @@ test_that("the builder names what a configuration asks for and the tables do not
   # The list goes with the inputs, and the engine stops on it.
   e <- .opal_engine_inputs(edit("spawning", "group", "female"))
   expect_error(.opal_engine(e$parameters, e), shares, fixed = TRUE)
+})
+
+test_that("the engine runs what is written out and changes nothing", {
+  # opal_setup() makes each of these models, so the engine may not refuse one.
+  same <- function(cfg, plain) {
+    expect_no_error(engine_quiet(opal_setup(cfg)))
+    e <- .opal_engine_inputs(cfg)
+    expect_identical(e$not_run, character())
+    expect_identical(.opal_engine_terms(e$parameters, e), plain)
+  }
+  for (preset in c("default", "legacy")) {
+    cfg <- engine_config(preset = preset)
+    e <- .opal_engine_inputs(cfg)
+    plain <- .opal_engine_terms(e$parameters, e)
+    add <- function(cfg, table, row, ...) {
+      row <- cfg[[table]][row, ]
+      given <- list(...)
+      row[names(given)] <- given
+      cfg[[table]] <- rbind(cfg[[table]], row)
+      cfg
+    }
+    # A version of retention that keeps every fish (test C10 of test-opal-setup.R).
+    keep_all <- add(cfg, "versions", 1L, quantity = "retention", version = "keep_all",
+                    form = "none", basis = NA_character_)
+    same(keep_all, plain)
+    keep_all <- add(keep_all, "version_map", 1L, quantity = "retention", target = "a",
+                    version = "keep_all")
+    same(keep_all, plain)
+    # One more version, not of form "none", is a quantity to run.
+    logistic <- add(keep_all, "versions", 1L, quantity = "retention", version = "large")
+    logistic <- add(logistic, "version_map", 1L, quantity = "retention", target = "b",
+                    version = "large")
+    expect_identical(.opal_engine_not_run(logistic), "the quantity 'retention'")
+    # A group that has every partition.
+    stock <- add(cfg, "partition_groups", 1L, group = "stock")
+    stock$spawning$group <- "stock"
+    same(stock, plain)
+    stock <- add(cfg, "partition_groups", 1L, group = "stock")
+    stock$version_map$group[] <- "stock"
+    same(stock, plain)
+    # The version of every step once more for one step.
+    for (row in seq_len(nrow(cfg$version_map))) {
+      same(add(cfg, "version_map", row, step = 2L), plain)
+    }
+  }
+})
+
+test_that("Opakapaka with a version of retention that does nothing runs", {
+  cfg <- setup_legacy_config("opakapaka")
+  fleet <- cfg$data$fleets$fleet[1]
+  keep_all <- cfg
+  keep_all$versions <- rbind(cfg$versions, data.frame(
+    quantity = "retention", version = "keep_all", form = "none", basis = NA_character_,
+    deviation = "none", effect = "fixed", origin = "user"))
+  row <- cfg$version_map[1, ]
+  row[c("quantity", "target", "version")] <- list("retention", fleet, "keep_all")
+  row$step <- NA_integer_
+  keep_all$version_map <- rbind(cfg$version_map, row)
+  expect_no_error(setup_quiet(keep_all))
+  e <- .opal_engine_inputs(cfg)
+  x <- .opal_engine_inputs(keep_all)
+  expect_identical(.opal_engine_terms(x$parameters, x), .opal_engine_terms(e$parameters, e))
 })
