@@ -15,6 +15,15 @@
 #' `opal_setup()` validates an [opal_config()] object and turns it into the
 #' inputs of the model, which [opal_obj()] takes: `opal_obj(opal_setup(cfg))`.
 #'
+#' **Two engines.** An engine is the code that calculates the model. `"0.2.0"`
+#' is that of opal 0.2. `"event_walk"` is the new one, which will replace it. It
+#' is still being connected: a model set up for it can be built, updated, saved
+#' and read, but not fitted yet, and a function that does not work on it stops
+#' with an error of class `opal_engine_unsupported`. Under the default preset the
+#' two are not the same model in every detail, for example in how often the prior
+#' of a shared value counts. `print()` and `summary()` say which one is used, and
+#' opal never changes it by itself.
+#'
 #' **What is checked.** The configuration's tables and settings
 #' (`config_format`, columns and types, the calendar against its settings),
 #' the structure tables (partitions, versions and the version map,
@@ -47,18 +56,22 @@
 #' arise and kept in the result's `messages` table, which `print()` shows.
 #'
 #' @param cfg An [opal_config()] object.
+#' @param engine The engine that runs the model: `"0.2.0"` (the default) or
+#'   `"event_walk"`, written in full. See "Two engines".
 #' @return An `opal_setup` object: a list with `config` (the configuration),
-#'   `inputs` (the engine's `data`, `parameters`, `map`, `bounds`, `random`
-#'   and `phases`; internal, may change between versions; `NULL` for a model
-#'   that this version of the engine cannot build, such as one without length
-#'   bins: a message says why, and [opal_obj()] stops), `messages` (a data
-#'   frame of `phase`, `id`, `kind` and `text` for every message and warning
-#'   setup issued; `id` is NA for warnings of the engine's data preparation) and `engine` (`"0.2.0"` in this version). Pass it to
-#'   [opal_obj()].
+#'   `messages` (a data frame of `phase`, `id`, `kind` and `text` for every
+#'   message and warning setup issued; `id` is NA for warnings of the data
+#'   preparation of 0.2.0's engine), `engine`, and the inputs of the engine,
+#'   which are internal and may change between versions. With `engine = "0.2.0"`
+#'   they are `inputs` (`data`, `parameters`, `map`, `bounds`, `random` and
+#'   `phases`; `NULL` for a model that this engine cannot build, such as one
+#'   without length bins: a message says why, and [opal_obj()] stops); with
+#'   `"event_walk"` they are `engine_inputs`. Pass it to [opal_obj()].
 #' @details Errors, warnings and messages are conditions of class
 #'   `opal_<id>`, with the ids of dev/CONFIG-SPEC.md section 9.4 and 9.5;
 #'   collected errors are also of class `opal_setup_errors`. A first
-#'   argument that is not an `opal_config` is `opal_setup_argument`.
+#'   argument that is not an `opal_config`, or another `engine`, is
+#'   `opal_setup_argument`.
 #' @seealso [opal_config()], [opal_obj()]
 #' @examples
 #' cfg <- opal_from_legacy(opaka_quickstart_inputs()$data,
@@ -69,12 +82,14 @@
 #' setup
 #' obj <- opal_obj(setup)
 #' @export
-opal_setup <- function(cfg) {
+opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("setup_argument", sprintf(
       "opal_setup(): `cfg` must be an opal_config object (see opal_config()), not %s.",
       .opal_class_name(cfg)))
   }
+  engine <- if (missing(engine)) .opal_engine_names[1L] else .opal_setup_engine(engine)
+  new <- engine == "event_walk"
   state <- new.env(parent = emptyenv())
   state$messages <- .opal_setup_messages_empty()
   state$cfg <- cfg <- .opal_mark_utf8(cfg)
@@ -113,17 +128,19 @@ opal_setup <- function(cfg) {
                            .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
-                    list(.opal_setup_message_new_engine_only,
-                         .opal_setup_message_catchability,
+                    if (!new) list(.opal_setup_message_new_engine_only),
+                    list(.opal_setup_message_catchability,
                          .opal_setup_message_versions_without_data)))
+  # `inputs` are those of the 0.2.0 engine: NULL for a model that only the new engine can
+  # run. The new engine's inputs are made for every model, so that what is wrong with
+  # them is said here; with engine = "0.2.0" only the diagnostics use them.
   inputs <- NULL
   sel_versions <- context <- NULL
-  # `inputs`, for the 0.2.0 engine, are NULL for a model that only the new engine can
-  # run. The new engine's inputs are made for every model, so that what is wrong with
-  # them is said here; they are used by the diagnostics and not stored before #301.
   engine_inputs <- NULL
   phase("inputs", list(.opal_setup_check_fleet_selectivity))
-  phase("inputs", list(function(cfg, issue) {
+  phase("inputs", if (new) list(function(cfg, issue) {
+    engine_inputs <<- .opal_engine_inputs(cfg)
+  }) else list(function(cfg, issue) {
     if (length(.opal_adapter_limits(cfg))) return(invisible(NULL))
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
                                   on_context = function(ctx) {
@@ -133,52 +150,72 @@ opal_setup <- function(cfg) {
   }, function(cfg, issue) {
     # Not after an error of the adapter, which has said what is wrong.
     if (!is.null(inputs) || length(.opal_adapter_limits(cfg))) {
-      # Not so on the 0.2.0 engine, which says what it does itself (composition_no_catch,
-      # setup_truncate_tails). Goes with #301.
-      new_engine <- function(m) if (!is.null(inputs)) invokeRestart("muffleMessage")
-      withCallingHandlers(engine_inputs <<- .opal_engine_inputs(cfg),
-                          opal_setup_composition_snapshot = new_engine,
-                          opal_setup_composition_outside = new_engine,
-                          opal_setup_dirichlet_empty = new_engine,
-                          # The 0.2.0 engine pools the tails also with tails = "truncate", so its
-                          # samples can be without the empty bins of the new engine's, and
-                          # the model runs.
-                          opal_setup_dirichlet_zero = function(e) {
-                            if (!is.null(inputs) && !.opal_adapter_dirichlet_zero(inputs$data)) {
-                              invokeRestart("opal_empty_dirichlet")
-                            }
-                          },
-                          # The 0.2.0 engine counts the prior of every element that
-                          # shares a value.
-                          opal_setup_share_conflict = function(e) {
-                            if (!is.null(findRestart("opal_every_prior"))) {
-                              invokeRestart("opal_every_prior")
-                            }
-                          })
+      engine_inputs <<- .opal_engine_inputs_beside(cfg, inputs)
     }
   }))
-  state$inputs <- inputs
-  phase("diagnostics", list(function(cfg, issue) .opal_setup_check_terminal_mortality(
-                              engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
-                            function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
-                            function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
-                            .opal_setup_message_bias_fixed,
-                            function(cfg, issue) .opal_warn_compositions_without_catch(
-                              inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar),
-                            .opal_setup_message_parameter_unused,
-                            .opal_setup_message_defaults))
+  phase("diagnostics", c(
+    list(function(cfg, issue) .opal_setup_check_terminal_mortality(
+           engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
+         function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
+         function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
+         .opal_setup_message_bias_fixed),
+    # The new engine says setup_composition_snapshot.
+    if (!new) list(function(cfg, issue) .opal_warn_compositions_without_catch(
+      inputs$data, as.character(cfg$data$fleets$fleet), cfg$calendar)),
+    list(.opal_setup_message_parameter_unused, .opal_setup_message_defaults)))
 
+  if (new) {
+    return(structure(list(config = cfg, engine_inputs = engine_inputs,
+                          messages = state$messages, engine = engine), class = "opal_setup"))
+  }
   # `sel_versions`: the active selectivity version of each fleet, as the adapter derived it
   # (kept for the fit outputs, CONFIG-SPEC 5.12a). `names`: what else names a fit's
   # parameters and who wrote their rows.
-  structure(list(config = cfg, inputs = inputs, messages = state$messages, engine = "0.2.0",
+  structure(list(config = cfg, inputs = inputs, messages = state$messages, engine = engine,
                  sel_versions = sel_versions,
                  names = .opal_names_record(cfg, context, inputs$parameters)),
             class = "opal_setup")
 }
 
+# The argument `engine`, matched exactly: an engine is never chosen by a guess.
+.opal_setup_engine <- function(engine) {
+  if (is.character(engine) && length(engine) == 1L && engine %in% .opal_engine_names) {
+    return(engine)
+  }
+  .opal_abort("setup_argument", sprintf(
+    "opal_setup(): `engine` must be %s.",
+    .opal_enumerate(paste0("\"", .opal_engine_names, "\""), conjunction = "or")))
+}
+
+# The new engine's inputs of a model that runs on the 0.2.0 engine. `inputs` are the
+# adapter's, NULL when that engine cannot run the model. Messages about what only the new
+# engine does are held back: the 0.2.0 engine says itself what it does (composition_no_catch,
+# setup_truncate_tails). Goes with #309.
+.opal_engine_inputs_beside <- function(cfg, inputs) {
+  new_engine <- function(m) if (!is.null(inputs)) invokeRestart("muffleMessage")
+  withCallingHandlers(.opal_engine_inputs(cfg),
+                      opal_setup_composition_snapshot = new_engine,
+                      opal_setup_composition_outside = new_engine,
+                      opal_setup_dirichlet_empty = new_engine,
+                      # The 0.2.0 engine pools the tails also with tails = "truncate", so its
+                      # samples can be without the empty bins of the new engine's, and
+                      # the model runs.
+                      opal_setup_dirichlet_zero = function(e) {
+                        if (!is.null(inputs) && !.opal_adapter_dirichlet_zero(inputs$data)) {
+                          invokeRestart("opal_empty_dirichlet")
+                        }
+                      },
+                      # The 0.2.0 engine counts the prior of every element that
+                      # shares a value.
+                      opal_setup_share_conflict = function(e) {
+                        if (!is.null(findRestart("opal_every_prior"))) {
+                          invokeRestart("opal_every_prior")
+                        }
+                      })
+}
+
 # Whether a Dirichlet sample that counts has an empty bin in the data of the 0.2.0 engine, whose
-# objective then has no value. Goes with #301.
+# objective then has no value. Goes with #309.
 .opal_adapter_dirichlet_zero <- function(data) {
   any(vapply(c("lf", "wf"), function(type) {
     of <- function(name) data[[paste0(type, "_", name)]]
@@ -216,8 +253,8 @@ print.opal_setup <- function(x, ...) {
   origins <- table(factor(pt$origin, levels = .opal_structure_options$origin))
   cat("Parameter rows by origin:",
       paste(sprintf("%s %d", names(origins), as.integer(origins)), collapse = ", "), "\n")
-  if (is.null(x$inputs)) {
-    cat(sprintf("Not built by opal_obj() in this version of opal: %s.\n",
+  if (x$engine == "0.2.0" && is.null(x$inputs)) {
+    cat(sprintf("Needs engine = \"event_walk\"; the engine of opal 0.2.0 cannot build it: %s.\n",
                 paste(.opal_adapter_limits(cfg), collapse = "; ")))
   }
   m <- x$messages
@@ -2090,12 +2127,12 @@ print.opal_setup <- function(x, ...) {
   invisible(NULL)
 }
 
-# A model that the 0.2.0 engine, which opal_obj() uses until #301, cannot run.
+# A model that the 0.2.0 engine cannot run, set up for it.
 .opal_setup_message_new_engine_only <- function(cfg, issue) {
   reasons <- .opal_adapter_limits(cfg)
   if (length(reasons)) {
     .opal_inform("setup_new_engine_only", sprintf(
-      "opal_setup() accepts this configuration, but opal_obj() cannot build it in this version of opal: %s. It needs the new engine (model contract v7).",
+      "opal_setup() accepts this configuration, but the engine of opal 0.2.0 cannot build it: %s. It needs the new engine: opal_setup(cfg, engine = \"event_walk\").",
       paste(reasons, collapse = "; ")))
   }
 }

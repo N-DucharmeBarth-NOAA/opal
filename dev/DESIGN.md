@@ -634,7 +634,7 @@ Converters (SS3 and MULTIFAN-CL to opal) write `opal_data()` and the
 configuration tables directly. A saved model is its configuration tables.
 The tables record their own format in the `config_format` setting, which
 changes separately from the scientific model contract. *(Proposed, #301, stage
-1b)* A fitted object holds its configuration tables, and its identity includes
+1b; on the new engine)* A fitted object holds its configuration tables, and its identity includes
 them.
 
 ### 5.8 Code structure

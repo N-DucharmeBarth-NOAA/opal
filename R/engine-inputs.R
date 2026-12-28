@@ -487,7 +487,7 @@
     equal <- length(unique(p$distribution)) == 1L && same(p$par1) && same(p$par2) && same(p$lambda)
     if (!equal) {
       value <- .opal_prior_text(shared, priors, at, k)
-      # opal_setup() goes on with every prior, as the 0.2.0 engine counts them (until #301).
+      # opal_setup() goes on with every prior, as the 0.2.0 engine counts them (until #309).
       counted <- withRestarts(.opal_abort("setup_share_conflict", sprintf(paste(
         "The rows sharing '%s' are one estimated parameter, but their priors differ: %s. Give",
         "them the same prior (prior, prior_par1, prior_par2 and prior_lambda)."),

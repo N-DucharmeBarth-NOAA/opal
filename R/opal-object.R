@@ -47,10 +47,14 @@
   identical(id, .opal_obj_hash(x)) || identical(id, .opal_obj_hash(x, legacy = TRUE))
 }
 
+.opal_model_identity <- function(model) {
+  model[c("name", "schema_version", "scientific_version", "signature")]
+}
+
 .opal_obj_identity <- function(x, legacy = FALSE) {
-  target <- list(
-    model = x$model[c("name", "schema_version", "scientific_version", "signature")],
-    data = x$data, parameters = x$parameters, map = x$map,
+  target <- if (.opal_is_v7(x)) .opal_identity_target_v7(x) else list(
+    model = .opal_model_identity(x$model),
+    data = .opal_data_of(x), parameters = x$parameters, map = x$map,
     random = x$random, makeadfun_args = x$makeadfun_args, bounds = x$bounds
   )
   list(target = .opal_obj_hash(target, legacy), fit = .opal_obj_hash(x$fit[c(
@@ -214,7 +218,8 @@
 #' @export
 validate_opal_obj <- function(x, results = FALSE) {
   .opal_obj_flag(results, "results")
-  required <- c("schema_version", "model", "data", "parameters", "map",
+  content <- if (.opal_is_v7(x)) c("config", "engine_inputs") else "data"
+  required <- c("schema_version", "model", content, "parameters", "map",
                 "random", "bounds", "control", "makeadfun_args", "configuration",
                 "build", "fit", "mcmc", "mcmc_history", "derived", "validation",
                 "provenance", "identity")
@@ -223,25 +228,17 @@ validate_opal_obj <- function(x, results = FALSE) {
       !identical(x$schema_version, .opal_obj_schema)) {
     stop("Invalid or unsupported opal_obj schema.", call. = FALSE)
   }
-  for (name in c("data", "makeadfun_args", "configuration", "fit", "derived",
+  for (name in c(content, "makeadfun_args", "configuration", "fit", "derived",
                  "validation", "provenance")) {
     .opal_validate_named_list(x[[name]], name)
   }
   .opal_obj_parameters(x$parameters, x$map, x$random)
   .opal_obj_phases(x$phases, x$parameters, x$map, x$random)
-  .validate_growth_options(
-    x$data$n_age, x$data$A1,
-    log_k_mult = x$parameters$log_k_mult,
-    k_mult_ages = x$data$k_mult_ages,
-    plus_group_adjust = if (is.null(x$data$growth_plus_group_adjust)) FALSE else x$data$growth_plus_group_adjust,
-    check_length = !is.null(x$parameters),
-    growth_model = if (is.null(x$data$growth_model)) "vonB" else x$data$growth_model,
-    A2 = x$data$A2,
-    age_offset = if (is.null(x$data$growth_age_offset)) 0 else x$data$growth_age_offset
-  )
+  # opal_setup() has checked the growth of a v7 object.
+  if (!.opal_is_v7(x)) .opal_obj_validate_growth(.opal_data_of(x), x$parameters)
   if (!is.null(x$control)) .opal_validate_named_list(x$control, "control")
   .opal_check_makeadfun_args(x$makeadfun_args)
-  if (!identical(x$model$name, "opal_model") ||
+  if (!identical(x$model$name, .opal_model_name(.opal_engine_of(x))) ||
       !is.character(x$model$scientific_version)) {
     stop("Invalid model metadata.", call. = FALSE)
   }
@@ -284,6 +281,20 @@ validate_opal_obj <- function(x, results = FALSE) {
   invisible(x)
 }
 
+# The growth options of a data list.
+.opal_obj_validate_growth <- function(data, parameters) {
+  .validate_growth_options(
+    data$n_age, data$A1,
+    log_k_mult = parameters$log_k_mult,
+    k_mult_ages = data$k_mult_ages,
+    plus_group_adjust = if (is.null(data$growth_plus_group_adjust)) FALSE else data$growth_plus_group_adjust,
+    check_length = !is.null(parameters),
+    growth_model = if (is.null(data$growth_model)) "vonB" else data$growth_model,
+    A2 = data$A2,
+    age_offset = if (is.null(data$growth_age_offset)) 0 else data$growth_age_offset
+  )
+}
+
 .opal_obj_seal <- function(x) {
   x <- .opal_obj_migrate(x)
   x$identity <- .opal_obj_identity(x)
@@ -293,7 +304,7 @@ validate_opal_obj <- function(x, results = FALSE) {
 }
 
 .opal_obj_compatible <- function(x) {
-  current <- .opal_model_metadata()
+  current <- .opal_model_metadata(.opal_engine_of(x))
   if (!identical(x$model$scientific_version, current$scientific_version) ||
       !identical(x$model$schema_version, current$schema_version)) {
     stop("This object uses a different scientific model contract.", call. = FALSE)
@@ -314,7 +325,8 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' @param data Named model data list, or an [opal_setup()] object: then the
 #'   data, parameters, map, random effects, bounds and phases come from the
 #'   configuration (`opal_obj(opal_setup(cfg))`), and `parameters`, `map`,
-#'   `random`, `bounds`, `model` and `phases` are not given.
+#'   `random`, `bounds`, `model` and `phases` are not given. The setup also
+#'   says which engine the object uses (see [opal_setup()]).
 #' @param parameters Named initial parameter list, or NULL for bundled defaults.
 #' @param map RTMB map. NULL resolves defaults; `list()` explicitly frees all parameters.
 #' @param random Names of random-effect parameters.
@@ -355,6 +367,10 @@ validate_opal_obj <- function(x, results = FALSE) {
 #' from fit and MCMC checks. Results live in `$fit`, `$mcmc`, `$validation`, and
 #' `$derived`; labels live in `$provenance$metadata`. Use [opal_update()] to
 #' change configuration rather than assigning directly to scientific fields.
+#'
+#' An object of the new engine (`opal_setup(cfg, engine = "event_walk")`) holds
+#' its configuration (`$config`) and the engine's inputs (`$engine_inputs`)
+#' instead of `$data`.
 #'
 #' `parameters$log_cpue_q` must have one value per index (the count is
 #' `data$n_index`, or the largest CPUE index when that is higher), or a single
@@ -419,11 +435,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
         "opal_obj(): %s come from the configuration when `data` is an opal_setup object; change them in the configuration (e.g. parameter_values()) and run opal_setup() again.",
         .opal_enumerate(paste0("`", names(given)[given], "`"))))
     }
+    if (identical(data$engine, "event_walk")) {
+      return(.opal_obj_from_setup_v7(data, control, makeadfun_args, metadata))
+    }
     inputs <- data$inputs
     reasons <- if (is.null(inputs)) .opal_adapter_limits(data$config)
     if (length(reasons)) {
       .opal_abort("setup_inputs_unavailable", sprintf(
-        "opal_obj(): this version of opal cannot build this configuration: %s. It needs the new engine, which comes with the first version of opal that has model contract v7; the configuration is kept and will run then.",
+        "opal_obj(): the engine of opal 0.2.0 cannot build this configuration: %s. Set it up for the new engine: opal_setup(cfg, engine = \"event_walk\").",
         paste(reasons, collapse = "; ")))
     }
     x <- opal_obj(inputs$data, parameters = inputs$parameters, map = inputs$map,
@@ -432,14 +451,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
                   metadata = metadata, phases = inputs$phases)
     # The tables that name the engine's steps, fleets and indices, for the
     # plots (#342); not part of the model identity.
-    x$configuration$setup <- c(.opal_plot_tables(data$config, data$sel_versions), data$names)
-    # Where the B0 start came from, for the message of a non-finite start (#347).
-    b0 <- data$config$parameters$origin[data$config$parameters$parameter == "B0"]
-    x$configuration$setup$b0_origin <- if (length(b0)) as.character(b0[1]) else NA_character_
-    # The configuration's B0 start: the origin describes it, not a value that
-    # opal_update(parameters = ) or a profile has put in its place.
-    b0_init <- data$config$parameters$init[data$config$parameters$parameter == "B0"]
-    x$configuration$setup$b0_init <- if (length(b0_init)) as.numeric(b0_init[1]) else NA_real_
+    x$configuration$setup <- c(.opal_plot_tables(data$config, data$sel_versions), data$names,
+                               .opal_b0_start(data$config))
     return(x)
   }
   # A bundled `model` is validated once, here: a typo is an error, not a different
@@ -450,28 +463,52 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   if (get_lambdas(data)$penalty < 1) {
     warning("A penalty lambda below 1 weakens crash and posfun penalties.", call. = FALSE)
   }
+  .opal_obj_check_arguments(metadata, makeadfun_args)
+  .opal_validate_index_q_length(data, parameters)
+  .validate_growth_values(data, parameters)
+  data <- .opal_require_len_mid(.opal_fill_length_grid(data), parameters)
+  .opal_obj_new(
+    .opal_model_metadata(),
+    list(data = data, parameters = parameters, map = map, random = random, bounds = bounds),
+    control = control, phases = phases, makeadfun_args = makeadfun_args, metadata = metadata,
+    configuration = list(model = model, origins = list(
+      parameters = if (is.null(parameters)) "unresolved" else "supplied",
+      map = if (is.null(map)) "unresolved" else "supplied",
+      bounds = if (is.null(bounds)) "unresolved" else "supplied")))
+}
+
+.opal_obj_check_arguments <- function(metadata, makeadfun_args) {
   .opal_validate_named_list(metadata, "metadata")
   if (is.list(makeadfun_args) && !isTRUE(.opal_dup_state$skip)) {
     .opal_check_makeadfun_duplicates(makeadfun_args)
   }
-  .opal_validate_index_q_length(data, parameters)
-  .validate_growth_values(data, parameters)
-  data <- .opal_require_len_mid(.opal_fill_length_grid(data), parameters)
-  x <- structure(list(
-    schema_version = .opal_obj_schema, model = .opal_model_metadata(),
-    data = data, parameters = parameters, map = map, random = random,
-    bounds = bounds, control = control, phases = phases, makeadfun_args = makeadfun_args,
-    configuration = list(model = model, origins = list(
-      parameters = if (is.null(parameters)) "unresolved" else "supplied",
-      map = if (is.null(map)) "unresolved" else "supplied",
-      bounds = if (is.null(bounds)) "unresolved" else "supplied")),
-    build = NULL, fit = .opal_fit_empty(),
-    mcmc = NULL, mcmc_history = list(), derived = list(), validation = list(),
-    provenance = list(created_at = format(Sys.time(), tz = "UTC", usetz = TRUE),
-                      metadata = metadata), identity = NULL
+}
+
+# An object of either engine before anything is built. `content` is the model: the parameters,
+# map, random effects and bounds, and what the engine reads beside them (`data`, or `config`
+# and `engine_inputs`).
+.opal_obj_new <- function(model, content, control, phases, makeadfun_args, metadata,
+                          configuration) {
+  x <- structure(c(
+    list(schema_version = .opal_obj_schema, model = model), content,
+    list(control = control, phases = phases, makeadfun_args = makeadfun_args,
+         configuration = configuration,
+         build = NULL, fit = .opal_fit_empty(),
+         mcmc = NULL, mcmc_history = list(), derived = list(), validation = list(),
+         provenance = list(created_at = format(Sys.time(), tz = "UTC", usetz = TRUE),
+                           metadata = metadata), identity = NULL)
   ), class = c("opal_obj", "list"))
   .opal_obj_portable(unclass(x), "opal_obj")
   .opal_obj_seal(x)
+}
+
+# Where the configuration's B0 start came from and its value, for the message of a start that
+# is not finite (#347). The origin describes this value, not one that opal_update() or a
+# profile has put in its place.
+.opal_b0_start <- function(cfg) {
+  b0 <- cfg$parameters[cfg$parameters$parameter == "B0", , drop = FALSE]
+  list(b0_origin = if (nrow(b0)) as.character(b0$origin[1]) else NA_character_,
+       b0_init = if (nrow(b0)) as.numeric(b0$init[1]) else NA_real_)
 }
 
 # The fit of an unfitted object.
@@ -490,7 +527,9 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 # whereas assigning NULL here would drop an element of that name from the data.
 .opal_make_tape <- function(x, parameters, map, random, silent,
                             fixed_deviations = FALSE) {
-  data <- .opal_runtime_data(x$data, x$map, parameters)
+  # The new engine's inputs hold the map, so simulate() knows what is fixed.
+  if (.opal_is_v7(x)) return(.opal_make_tape_v7(x, parameters, map, random, silent))
+  data <- .opal_runtime_data(.opal_data_of(x), x$map, parameters)
   if (fixed_deviations) {
     data$fixed_deviations <- .opal_fixed_deviations(x$map, parameters, x$random)
   }
@@ -516,8 +555,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     stop("Build the configuration with opal_build() first.", call. = FALSE)
   }
   parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
-  get_lambdas(x$data)
-  if (length(x$data$priors)) .opal_validate_priors(parameters, x$data$priors)
+  if (!.opal_is_v7(x)) {
+    data <- .opal_data_of(x)
+    get_lambdas(data)
+    if (length(data$priors)) .opal_validate_priors(parameters, data$priors)
+  }
   object <- .opal_make_tape(x, parameters, x$map, x$random, silent,
                             fixed_deviations = TRUE)
   if (!is.null(x$fit$opt)) {
@@ -525,7 +567,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       stop("Rebuilt active parameter layout differs.", call. = FALSE)
     }
     object$env$value.best <- Inf
-    value <- object$fn(x$fit$opt$par)
+    value <- .opal_stored_objective(object, x)
     if (!isTRUE(all.equal(as.numeric(value), as.numeric(x$fit$opt$objective),
                          tolerance = 1e-6))) {
       stop("Rebuilt objective differs from the saved fitted objective.", call. = FALSE)
@@ -559,6 +601,22 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
     attr(object, "opal_start_objective") <- as.numeric(value)
   }
   object
+}
+
+# The objective at the stored optimum. On the new engine an inner optimisation that fails there
+# is an error that says so; with 0.2.0's engine the caller finds an objective that differs.
+.opal_stored_objective <- function(object, x) {
+  if (!.opal_is_v7(x) || !length(object$env$random)) return(object$fn(x$fit$opt$par))
+  marker <- "opal stored optimum: no inner error"
+  try(stop(marker, call. = FALSE), silent = TRUE)
+  value <- object$fn(x$fit$opt$par)
+  if (!is.finite(value)) {
+    error <- .opal_caught_error(marker)
+    .opal_abort("inner_failed", paste0(
+      "The inner optimisation of the random effects failed at the stored optimum",
+      if (nzchar(error)) paste0(": ", error), "."))
+  }
+  value
 }
 
 # Restores a random-effect runtime's inner start after a check-time evaluation
@@ -648,7 +706,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   # wrong results (#274), which makes every inner optimisation fail.
   inner <- function(a) identical(a$stage, "inner") ||
     (identical(a$stage, "gradient") && !nzchar(a$error))
-  advice <- if (inner(first) && inner(retry)) {
+  inner_failed <- inner(first) && inner(retry)
+  advice <- if (inner_failed) {
     # The check must not replace the start check's error with its own.
     faults <- .opal_blas_check()
     if (.opal_blas_found(faults)) {
@@ -659,9 +718,12 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
              "effects fixed.")
     }
   }
-  stop("Initial objective or gradient is not finite: the start evaluation of ",
-       "the random effects (", effects, ") failed, even when retried", reason, ".",
-       advice, call. = FALSE)
+  text <- paste0("Initial objective or gradient is not finite: the start evaluation of ",
+                 "the random effects (", effects, ") failed, even when retried", reason, ".",
+                 advice)
+  # The class is for opal_read(), which names this cause.
+  if (inner_failed) .opal_abort("inner_failed", text)
+  stop(text, call. = FALSE)
 }
 
 # The report at a start that is not finite, for the diagnosis (#347). The report
@@ -677,13 +739,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   }
   report <- evaluate(object)
   out <- list(report = report, runtime = object, note = "")
-  if (is.list(report) || is.null(x)) return(out)
+  # The report of the new engine does not stop there.
+  if (is.list(report) || is.null(x) || .opal_is_v7(x)) return(out)
   alt <- x
-  lf <- alt$data$lf_switch
-  wf <- alt$data$wf_switch
+  lf <- .opal_data_of(alt)$lf_switch
+  wf <- .opal_data_of(alt)$wf_switch
   if (isTRUE(lf > 1L)) alt$data$lf_switch <- 1L
   if (isTRUE(wf > 1L)) alt$data$wf_switch <- 1L
-  if (identical(alt$data$lf_switch, lf) && identical(alt$data$wf_switch, wf)) return(out)
+  if (identical(.opal_data_of(alt)$lf_switch, lf) && identical(.opal_data_of(alt)$wf_switch, wf)) return(out)
   runtime <- tryCatch(.opal_obj_make_runtime(alt, check = FALSE), error = function(e) NULL)
   fallback <- if (is.null(runtime)) NULL else evaluate(runtime)
   if (is.list(fallback)) {
@@ -1031,7 +1094,10 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
   .opal_cache_limit()
   # A stored object can hold -Inf catch (an earlier version built it): every
   # path that evaluates the model with the stored data rejects it (#338).
-  .opal_validate_catch_observations(x$data, "object", minus_inf = catch)
+  # opal_setup() has checked the catch of a v7 object.
+  if (!.opal_is_v7(x)) {
+    .opal_validate_catch_observations(.opal_data_of(x), "object", minus_inf = catch)
+  }
   if (!is.null(x$build)) {
     # An object checked in this session (an unfitted start, or a fit attached
     # or verified) is not checked again, even if its runtime has left the
@@ -1039,15 +1105,22 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     if (!.opal_cache_checked(.opal_obj_runtime_id(x))) opal_rtmb(x)
     return(x)
   }
+  # opal_setup() leaves nothing open.
+  if (.opal_is_v7(x)) {
+    object <- .opal_obj_make_runtime(x, silent)
+    # An error if the bounds are not those of the tape's elements, in its order.
+    x$bounds <- .opal_normalize_bounds(x$bounds, object$par)
+    return(.opal_build_finish(x, object, check_bounds))
+  }
   # A stored, unbuilt object (#357).
-  x$data <- .opal_require_len_mid(.opal_fill_length_grid(x$data), x$parameters)
+  x$data <- .opal_require_len_mid(.opal_fill_length_grid(.opal_data_of(x)), x$parameters)
   resized <- FALSE
   if (is.null(x$parameters)) {
     if (is.null(x$configuration$model)) {
       stop("Supply parameters or an explicit bundled `model` configuration.", call. = FALSE)
     }
-    defaults <- get_parameters(data = x$data, model = x$configuration$model)
-    x$parameters <- .opal_size_default_index_q(x$data, defaults)
+    defaults <- get_parameters(data = .opal_data_of(x), model = x$configuration$model)
+    x$parameters <- .opal_size_default_index_q(.opal_data_of(x), defaults)
     resized <- length(x$parameters$log_cpue_q) != length(defaults$log_cpue_q)
     x$configuration$origins$parameters <- "default"
   }
@@ -1093,6 +1166,12 @@ opal_build <- function(x, silent = TRUE) .opal_build(x, silent)
     .opal_message_bundled_unused(x$parameters, x$map, supplied,
                                  identical(x$configuration$origins$parameters, "default"), given)
   }
+  .opal_build_finish(x, object, check_bounds)
+}
+
+# Records the build of `x`, whose runtime is `object` and whose bounds are resolved, and keeps
+# the runtime for the session.
+.opal_build_finish <- function(x, object, check_bounds) {
   if (check_bounds && any(object$par < x$bounds$lower | object$par > x$bounds$upper)) {
     stop("Initial parameters are outside the bounds.", call. = FALSE)
   }
@@ -1243,6 +1322,7 @@ opal_rtmb <- function(x, fresh = FALSE) {
 #' head(opal_report(assessment)$spawning_biomass_y)
 #' @export
 opal_report <- function(x) {
+  .opal_gate("opal_report", x)
   object <- opal_rtmb(x, fresh = TRUE)
   object$report(object$env$last.par.best)
 }
@@ -1305,7 +1385,7 @@ summary.opal_obj <- function(object, ...) {
                    is.data.frame(fit_record$metrics$at_bounds)) {
     fit_record$metrics$at_bounds$parameter
   } else character()
-  structure(list(stage = .opal_obj_stage(object),
+  structure(list(stage = .opal_obj_stage(object), engine = .opal_engine_of(object),
     scientific_version = object$model$scientific_version,
     parameters = if (is.null(object$build)) NA_integer_ else length(object$build$active_names),
     objective = object$fit$opt$objective, checks = stats::setNames(checks, c("fit", "mcmc")),
@@ -1324,6 +1404,10 @@ summary.opal_obj <- function(object, ...) {
 #' @export
 print.summary.opal_obj <- function(x, ...) {
   cat("<opal_obj> ", x$stage, "\n", sep = "")
+  # A summary stored by an earlier version has no `engine`.
+  if (!is.null(x$engine)) {
+    cat("Engine: ", x$engine, " (", x$scientific_version, ")\n", sep = "")
+  }
   cat("Active parameters:", x$parameters, "\n")
   if (!is.null(x$objective)) cat("Objective:", format(x$objective), "\n")
   fit <- x$checks$fit

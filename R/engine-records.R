@@ -266,7 +266,7 @@
     .opal_enumerate(paste(n, "in the", names(n)), 10L)
   }
   if (any(counted & none)) {
-    # opal_setup() goes on if the 0.2.0 engine has no empty bins (until #301).
+    # opal_setup() goes on if the 0.2.0 engine has no empty bins (until #309).
     withRestarts(.opal_abort("setup_dirichlet_zero", paste0(
       "Dirichlet compositions have empty bins and add_to_comp is 0: ", count(counted & none),
       ". The likelihood of a proportion of 0 is not finite. Set add_to_comp above 0, or pool ",

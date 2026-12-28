@@ -52,7 +52,11 @@ engine, the adapter (`.opal_adapter()`) and the legacy record
 **R2.** Objects built on the new engine carry the contract
 `opal_model_contract_v7` (**new**; `"opal_model_contract_v6"` today) from the
 first pull request that builds them, with no development label *(proposed,
-#296)*.
+#296)*. *(proposed, #301)* Until the 0.2.0 engine is removed (#309) both run side by
+side: `opal_setup(cfg, engine = "0.2.0")` is the default, and
+`engine = "event_walk"` chooses the new one. An exported function that does not
+work on a v7 object yet stops with `opal_engine_unsupported`; one table
+(`.opal_engine_functions`) says which.
 
 Stage messages of CONFIG-SPEC section 9.5 that stage 1b lifts, in full or in
 part:
@@ -106,12 +110,13 @@ is agreed), and are corrected by the pull requests that implement the rules:
 |---|---|---|
 | `opal_config` | `opal_config()`, verbs, `opal_from_legacy()` | the data and the configuration tables |
 | `opal_setup` | `opal_setup(cfg)` | `config`, `messages`, `engine`, `engine_inputs` |
-| `opal_obj` | `opal_obj(setup, ...)` | the engine inputs, the stored configuration, and later the fit |
+| `opal_obj` | `opal_obj(setup, ...)` | the engine inputs, the stored configuration, and later the fit. *(proposed, #301)* The parameters, map, random set, bounds (as the optimizer takes them) and phases are elements of the object and not of its `engine_inputs`, so each is stored once |
 | runtime | the runtime builder | the RTMB tape for one set of data and settings (R7) |
 
 **R3.** *(proposed, #296)* `setup$engine_inputs` (**new**) replaces
-`setup$inputs`, and `setup$engine` becomes `"event_walk"` (**new** value;
-`"0.2.0"` today). The inputs are plain R: built and tested with no RTMB call
+`setup$inputs`, and `setup$engine` becomes `"event_walk"` (**new** value).
+*(proposed, #301)* Until #309 this holds for `engine = "event_walk"`; with
+`"0.2.0"` the setup has `inputs` as before and no `engine_inputs`. The inputs are plain R: built and tested with no RTMB call
 (invariant 3).
 
 **R4.** The engine reads `engine_inputs` and the parameters, nothing else: no
@@ -131,10 +136,16 @@ touches the engine gets a readability check.
 identity hash includes them. The `outputs` table is hashed apart, so reported
 quantities can be added after a fit while the rest of the configuration still
 matches (#303). `opal_estimates()` and `opal_data_weights()` read the stored
-tables when `cfg` is not given.
+tables when `cfg` is not given. The identity leaves out what does not change
+the model: the phases, the `origin` of parameter rows, and the record of an
+import (`legacy`). The object also names its engine by a checksum of the code
+that the objective uses, the functions of the forms and of the composition
+likelihoods included; a different one is a warning on reading, a different contract
+an error.
 
 **R6.** *(proposed, #301)* On an object made from a setup, `opal_update()` of
-`data`, `parameters`, `map` or `bounds` is an error that names the verbs to
+`data`, `parameters`, `map`, `bounds`, `random`, `priors` or `lambdas` is an
+error (`opal_update_configured`) that names the verbs to
 use instead: the tables would no longer describe the model. The `outputs`
 table is the exception: `opal_update(x, outputs = )` puts a new one on a
 fitted object, keeps the fit and the draws, and runs `sdreport()` again
@@ -270,9 +281,9 @@ choice of fleets or years or because they are of the other kind, split a call.
 * All residuals are calculated by default; `opal_osa()` (#312) gives the
   expected time before it starts and shows its progress.
 
-*(Proposed, #296.)* Until #301 connects `opal_obj(setup)`, an internal builder
-(`MakeADFun()` on the inputs) and a bare `nlminb()` fit serve the tests of
-#299 and #300.
+*(Proposed, #296.)* An internal builder (`.opal_engine_object()`:
+`MakeADFun()` on the inputs) makes the tape. The tests of #299 and #300 fit with a
+bare `nlminb()`; the object of #301 makes its tapes with the same builder.
 
 **R8.** *(proposed, #296)* Tape settings belong to one build. Hessian
 compression is set for the build that asks for it and restored afterwards; it
@@ -351,9 +362,9 @@ all the same, and no curve reads it. When it is estimated it reaches the
 optimizer with gradient 0; setup names it (`setup_parameter_unused`).
 
 *(proposed, #298)* `opal_setup()` makes these tables for every configuration, so
-that what is wrong with them is reported there. It stores them as
-`setup$engine_inputs` from #301 on; until then `.opal_engine_inputs(setup$config)`
-gives them.
+that what is wrong with them is reported there. With `engine = "event_walk"` it
+stores them as `setup$engine_inputs` *(proposed, #301)*; for a setup of the 0.2.0
+engine `.opal_engine_inputs(setup$config)` gives them.
 
 ### 3.1 Events
 
@@ -526,8 +537,8 @@ verb counts once there too: the one extra SD of an index whose catchability
 `vary()` splits by blocks or seasons, and a selectivity mirrored with
 `by_mirror()`. Under the default preset the rows of one label must have the
 same prior; the tables stop and name them, with their priors, if they differ.
-`opal_setup()` holds this error back until #301, because the 0.2.0 engine counts
-each of these priors. It also holds back `setup_dirichlet_zero` (R54) until then
+With `engine = "0.2.0"`, `opal_setup()` holds this error back, because that engine counts
+each of these priors. It then also holds back `setup_dirichlet_zero` (R54)
 if the model runs on the 0.2.0 engine and that engine's data have no empty bin:
 0.2.0 pools the tails of the observations also with `tails = "truncate"`.
 
@@ -1715,8 +1726,8 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-24 (#300) | A multinomial or Dirichlet-multinomial sample with n below 1 has no residual, and the user is told; from 1 up it has the nearest whole number of fish. Residuals are tested by the ends of the range of each count | R56 |
 | 2026-12-24 (#300) | Fits with random effects: all residuals are calculated by default, exactly (up to the Laplace approximation), with the expected time and progress shown; a choice of fleets or years gives the same numbers for those calculated. No fast approximation. The sums are RTMB's; opal has none of its own. They are asked for as in R7, with a check of what TMB prints: a failed evaluation is a blank, never a number | R7 |
 | 2026-12-24 (#300) | Dirichlet samples with empty bins: likelihood and constant unchanged; a setup message names the fleets and gives both ways out (pooled tails or wider bins, or a constant chosen knowingly). Residuals of bins with a concentration below 1e-4 are left out | R54, R56 |
-| 2026-12-25 (#300) | An empty Dirichlet bin with a constant of 0 and a weight other than 0 is an error at setup, under both presets: the objective is not finite in either engine. Until #301 it is held back for a model that the 0.2.0 engine runs without an empty bin (2026-12-27) | R54, R57 |
-| 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` until #301, because the 0.2.0 engine counts each of them | R57 |
+| 2026-12-25 (#300) | An empty Dirichlet bin with a constant of 0 and a weight other than 0 is an error at setup, under both presets: the objective is not finite in either engine. With `engine = "0.2.0"` it is held back for a model that this engine runs without an empty bin (2026-12-27) | R54, R57 |
+| 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` with `engine = "0.2.0"`, because the 0.2.0 engine counts each of them | R57 |
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;

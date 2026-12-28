@@ -13,6 +13,7 @@
 #' summary(assessment)
 #' @export
 opal_from_fit <- function(x, integrity = c("portable", "exact")) {
+  .opal_gate("opal_from_fit", x)
   if (inherits(x, "opal_obj")) {
     validate_opal_obj(x, results = TRUE)
     return(x)
@@ -37,10 +38,10 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
   validate_opal_fit(x)
   # opal_obj() below would refuse the data without a way out for a fit,
   # which opal_update() does not take (#338).
-  .opal_validate_catch_observations(x$data, if (read) "fit_file" else "fit")
+  .opal_validate_catch_observations(.opal_data_of(x), if (read) "fit_file" else "fit")
   # Legacy objectives are rebuilt without resolving prior_mapped_only, but the
   # staged workflow resolves it, so the saved objective could not be verified.
-  if (.opal_prior_mapped_only_changes(x$data, x$map, x$parameters)) {
+  if (.opal_prior_mapped_only_changes(.opal_data_of(x), x$map, x$parameters)) {
     # Editing x$data in memory changes the payload behind the fit's runtime
     # identity, so the advised edit is saved (refreshing it) and read back.
     stop("This legacy fit sets `lambdas$prior_mapped_only` with priors on mapped ",
@@ -51,7 +52,7 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
          "opal_read().", call. = FALSE)
   }
   runtime <- opal_fit_object(x, fresh = TRUE, integrity = integrity)
-  out <- opal_obj(x$data, x$parameters, x$map, x$random, x$bounds,
+  out <- opal_obj(.opal_data_of(x), x$parameters, x$map, x$random, x$bounds,
                    x$control, makeadfun_args = x$makeadfun_args,
                    metadata = x$provenance$metadata)
   out$model <- x$model
@@ -108,6 +109,10 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' (`x` is the fit; for a file, `readRDS(file)`). Existing
 #' files are protected by default; set `overwrite = TRUE` deliberately when
 #' saving an updated assessment to the same path.
+#'
+#' For an object of the new engine with random effects, `rebuild = TRUE` can
+#' fail because their inner optimisation fails: that is an error of class
+#' `opal_read_inner_failed`, and a plain read still returns the stored object.
 #' @seealso [opal_clear_cache()] for the cache of rebuilt runtimes.
 #' @family assessment workflow
 #' @examples
@@ -121,7 +126,8 @@ opal_from_fit <- function(x, integrity = c("portable", "exact")) {
 #' @export
 opal_save <- function(x, file, compress = "gzip", overwrite = FALSE) {
   .opal_obj_flag(overwrite, "overwrite")
-  x <- .opal_obj_migrate(opal_from_fit(x), payloads = TRUE)
+  if (!.opal_is_v7(x)) x <- opal_from_fit(x)
+  x <- .opal_obj_migrate(x, payloads = TRUE)
   validate_opal_obj(x, results = TRUE)
   envelope <- list(format = "opal_obj", version = 1L, object = x,
                     checksum = .opal_obj_hash(x))
@@ -273,7 +279,8 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
   }
   # A built stored object is not validated by opal_build() when its runtime is
   # taken from the cache below, so the catch is checked first (#338).
-  if (rebuild) .opal_validate_catch_observations(x$data, "object")
+  if (rebuild && .opal_is_v7(x)) return(.opal_read_rebuild_v7(x))
+  if (rebuild) .opal_validate_catch_observations(.opal_data_of(x), "object")
   if (rebuild) {
     # An unresolved object is built (and its runtime cached). A built one's
     # runtime is taken from the cache or rebuilt and checked by opal_rtmb():
@@ -282,4 +289,18 @@ opal_read <- function(file, rebuild = FALSE, strict = TRUE,
     if (is.null(x$build)) x <- opal_build(x) else opal_rtmb(x)
   }
   x
+}
+
+# Builds an object of the new engine that was just read, or its runtime. An inner optimisation
+# that fails is named as the cause: it does not mean that the file was changed.
+.opal_read_rebuild_v7 <- function(x) {
+  tryCatch({
+    if (is.null(x$build)) x <- opal_build(x) else opal_rtmb(x)
+    x
+  }, opal_inner_failed = function(e) {
+    .opal_abort("read_inner_failed", paste0(
+      "The file was read and is unchanged, but its model cannot be rebuilt because the inner ",
+      "optimisation of the random effects failed. ", conditionMessage(e),
+      "\nopal_read(file) without rebuild = TRUE gives the stored object."))
+  })
 }
