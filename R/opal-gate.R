@@ -68,7 +68,7 @@
   opal_set_prior_lambda = "never", opal_from_fit = "never", opal_as_tmbfit = "never",
   opal_fit_compatibility = "never", opal_fit_object = "never", opal_fit_report = "never",
   rebuild_opal_object = "never", save_opal_fit = "never", update_opal_fit = "never",
-  validate_opal_fit = "never")
+  validate_opal_fit = "never", read_opal_fit = "never")
 
 # Stops the exported function `fn` when one of `objects` belongs to the new engine and `fn`
 # does not work on it. `objects` is a list of the arguments of `fn` that can be an object, a
@@ -76,26 +76,27 @@
 # could else be taken for arguments of this function. It is the first thing that `fn` does.
 .opal_gate <- function(fn, objects) {
   if (.opal_engine_functions[[fn]] == "works") return(invisible())
-  new <- vapply(objects, .opal_has_new_engine, TRUE)
-  if (!any(new)) return(invisible())
-  condition <- .opal_condition("engine_unsupported",
-                               .opal_gate_text(fn, objects[[which(new)[1L]]]))
+  new <- .opal_find_new_engine(objects)
+  if (!length(new)) return(invisible())
+  condition <- .opal_condition("engine_unsupported", .opal_gate_text(fn, new))
   condition$fn <- fn
   condition$engine <- "event_walk"
   stop(condition)
 }
 
-# What the user is told, with advice that works for `object`.
-.opal_gate_text <- function(fn, object) {
+# What the user is told, with advice that works for `objects`, those of the new engine.
+.opal_gate_text <- function(fn, objects) {
   if (.opal_engine_functions[[fn]] == "never") {
-    return(sprintf(paste(
+    return(paste(sprintf(paste(
       "%s() is only for models set up with engine = \"0.2.0\"; this one was set up with",
-      "engine = \"event_walk\". Read and save it with opal_read() and opal_save()."), fn))
+      "engine = \"event_walk\"."), fn), .opal_gate_instead(fn)))
   }
   text <- sprintf(paste("%s() does not work on objects of the new engine yet. This one was set",
                         "up with engine = \"event_walk\"."), fn)
-  only_new <- .opal_is_v7(object) && length(.opal_adapter_limits(object[["config"]]))
-  paste(text, if (only_new) {
+  only_new <- vapply(objects, function(x) {
+    .opal_is_v7(x) && !.opal_old_engine_runs(x[["config"]])
+  }, TRUE)
+  paste(text, if (any(only_new)) {
     paste("The engine of opal 0.2.0 cannot run this model, so", paste0(fn, "()"),
           "has to wait for a later version of opal.")
   } else {
@@ -103,10 +104,35 @@
   })
 }
 
-# Whether `x` is an object of the new engine, a runtime of one, or a plain list with one.
-.opal_has_new_engine <- function(x) {
-  one <- function(x) .opal_is_v7(x) || .opal_is_new_runtime(x)
-  one(x) || (is.list(x) && !is.object(x) && any(vapply(x, one, TRUE)))
+# What does the same as `fn` for an object of the new engine, which `fn` never works on.
+.opal_gate_instead <- function(fn) {
+  switch(fn,
+    opal_set_prior_lambda = paste(
+      "Give the weight in its configuration, for one prior with priors(cfg, ..., lambda = ) or",
+      "for all with weights(cfg, \"prior\", lambda = ), and make a new object of it."),
+    opal_as_tmbfit = "It converts posterior draws, which that engine does not have yet.",
+    "Read and save it with opal_read() and opal_save().")
+}
+
+# Whether the engine of 0.2.0 can run the configuration: what its adapter refuses is only
+# known by trying. Slow, so only for the text of an error.
+.opal_old_engine_runs <- function(cfg) {
+  !length(.opal_adapter_limits(cfg)) &&
+    !is.null(.opal_informing(suppressMessages(.opal_adapter(cfg))))
+}
+
+# The objects of the new engine and their runtimes in `x`, a list of them: `x` itself, or what
+# it holds at any depth. Of opal's own objects and tables only the outside is looked at, and
+# never the inside of an environment.
+.opal_find_new_engine <- function(x) {
+  if (!is.list(x)) return(list())
+  # Without its class: some classes made of lists have a `[[` that stops at a name.
+  parts <- unclass(x)
+  if (.opal_is_v7(parts) || .opal_is_new_runtime(parts)) return(list(x))
+  closed <- c("opal_obj", "opal_fit", "opal_config", "opal_setup", "opal_data", "data.frame")
+  if (inherits(x, closed)) return(list())
+  found <- lapply(unname(parts[vapply(parts, is.list, TRUE)]), .opal_find_new_engine)
+  do.call(c, c(list(list()), found))
 }
 
 # The mark of a runtime of the new engine. It is in the environment that RTMB's functions of

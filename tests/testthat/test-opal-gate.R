@@ -24,9 +24,12 @@ gate_refused <- function() names(which(.opal_engine_functions != "works"))
 test_that("each refused function stops first of all, and names itself (#301)", {
   x <- gate_objects()$new
   grid <- structure(list(models = list(a = x)), class = c("opal_grid", "list"))
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(x, file)
   for (fn in gate_refused()) {
     args <- if (fn %in% c("opal_grid_mcmc", "opal_grid_draws")) list(grid) else
-      if (fn == "init_from") list(s301_config(), x) else list(x)
+      if (fn == "init_from") list(s301_config(), x) else
+        if (fn == "read_opal_fit") list(file) else list(x)
     # No other argument is given: the gate comes before anything asks for one.
     error <- gate_error(do.call(getExportedValue("opal", fn), args))
     expect_false(is.null(error), info = fn)
@@ -79,6 +82,34 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
   expect_false(is.null(gate_error(opal_compare(fn = both$old, status = both$new))))
 })
 
+test_that("a new object is found in any list, but not looked for where none can be (#301)", {
+  x <- gate_objects()$new
+  old <- gate_objects()$old
+  held <- list(
+    classed = structure(list(a = x), class = "list"),
+    own_class = structure(list(a = old, b = x), class = c("my_models", "list")),
+    nested = list(a = old, b = list(c = list(1, x))),
+    runtime = structure(list(list(opal_rtmb(x))), class = "my_models"))
+  for (name in names(held)) {
+    for (fn in c("opal_compare", "plot_cpue")) {
+      error <- gate_error(getExportedValue("opal", fn)(held[[name]]))
+      expect_identical(error$fn, fn, info = name)
+    }
+  }
+  # Nothing is asked of what an environment holds.
+  asked <- FALSE
+  env <- new.env()
+  makeActiveBinding("model", function() asked <<- TRUE, env)
+  delayedAssign("other", asked <<- TRUE, assign.env = env)
+  # Classes made of lists whose `[[` stops at a name, and one that would count its calls.
+  other <- list(env, package_version("1.2"), as.POSIXlt("2026-01-01"), quote(a + b), NULL,
+                data.frame(a = 1), old)
+  expect_length(.opal_find_new_engine(other), 0L)
+  expect_false(asked)
+  # A list of many values is searched in no time.
+  expect_lt(system.time(.opal_find_new_engine(rep(list(as.list(1:10)), 2000)))[["elapsed"]], 2)
+})
+
 test_that("the mark of a runtime is not lost with its attributes (#301)", {
   x <- gate_objects()$new
   r <- opal_rtmb(x)
@@ -115,11 +146,61 @@ test_that("the advice of the gate leads somewhere (#301)", {
   # Also when an object of the 0.2.0 engine comes first.
   error <- gate_error(opal_compare(gate_objects()$old, x))
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
+  # Also in a list, as a later argument, and beside a new object that 0.2.0 can run.
+  for (error in list(gate_error(plot_cpue(list(x))),
+                     gate_error(opal_compare(gate_objects()$new, x)),
+                     gate_error(opal_compare(list(gate_objects()$new, list(x)))))) {
+    expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
+    expect_match(conditionMessage(error), "cannot run this model", fixed = TRUE)
+  }
   # A function of the old class: what does the same for this object.
   file <- withr::local_tempfile(fileext = ".rds")
   opal_save(x, file)
   error <- gate_error(read_opal_fit(file))
   expect_match(conditionMessage(error), "opal_read()", fixed = TRUE)
+})
+
+test_that("0.2.0's engine is not advised for a model that its adapter refuses (#301)", {
+  # Weight samples without the settings of the weight bins, which only that engine needs.
+  bins <- setup_legacy_config("opal_baseline")
+  bins$settings <- bins$settings[!grepl("^weight_bin_", bins$settings$setting), ]
+  bins$data$compositions <- bins$data$compositions[bins$data$compositions$year == 1990, ]
+  bins$data <- engine_quiet(opal_data(bins$data))
+  # Priors of two families on the elements of one parameter.
+  priors <- s301_config(estimate = "recruitment_deviation")
+  k <- which(priors$parameters$parameter == "recruitment_deviation")[1:2]
+  priors$parameters$prior[k] <- c("normal", "student")
+  priors$parameters$prior_par1[k] <- 0
+  priors$parameters$prior_par2[k] <- 1
+  for (cfg in list(bins, priors)) {
+    expect_length(.opal_adapter_limits(cfg), 0L)
+    expect_error(engine_quiet(opal_setup(cfg)), class = "opal_setup_errors")
+    x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+    # Trying says nothing itself.
+    said <- s301_conditions(error <- tryCatch(opal_fit(x), opal_engine_unsupported = identity))
+    expect_identical(nrow(said), 0L)
+    expect_s3_class(error, "opal_engine_unsupported")
+    expect_match(conditionMessage(error), "cannot run this model", fixed = TRUE)
+  }
+})
+
+test_that("functions that never work on a new object name what does the same (#301)", {
+  x <- gate_objects()$new
+  says <- function(fn) conditionMessage(gate_error(getExportedValue("opal", fn)(x)))
+  for (fn in setdiff(names(which(.opal_engine_functions == "never")), "read_opal_fit")) {
+    reads <- grepl("opal_read()", says(fn), fixed = TRUE)
+    expect_identical(reads, !fn %in% c("opal_set_prior_lambda", "opal_as_tmbfit"), info = fn)
+  }
+  expect_match(says("opal_as_tmbfit"), "posterior draws", fixed = TRUE)
+  # The two verbs that it names do what 0.2.0's function did.
+  expect_match(says("opal_set_prior_lambda"), "weights(cfg, \"prior\", lambda = )", fixed = TRUE)
+  objective <- function(cfg) s301_quiet(opal_build(s301_object(cfg)))$build$objective
+  cfg <- s301_lognormal(s301_config(estimate = "B0"), "B0", 800, 0.5)
+  part <- objective(cfg) - objective(weights(cfg, "prior", lambda = 0))
+  expect_gt(abs(part), 0.1)
+  expect_equal(objective(weights(cfg, "prior", lambda = 0.5)), objective(cfg) - part / 2)
+  expect_equal(objective(s301_lognormal(cfg, "B0", 800, 0.5, lambda = 0.5)),
+               objective(cfg) - part / 2)
 })
 
 test_that("without the gated argument a function says what it said before (#301)", {

@@ -1451,6 +1451,7 @@ read_opal_fit <- function(file, strict = FALSE, rebuild = strict,
          call. = FALSE)
   }
   x <- readRDS(file)
+  .opal_gate("read_opal_fit", list(x))
   validate_opal_fit(x)
   runtime_identity_matches <- .opal_validate_runtime_identity(x, integrity)
   if (!runtime_identity_matches && !isTRUE(rebuild)) {
