@@ -607,7 +607,8 @@ length, the engine uses three values at age or length:
   where it falls to 0 as `sel[a]` does. The lengths of any other class are rescaled to the
   bins (#304). When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
-  still follow the curve, and setup says so (from #301 on).
+  still follow the curve, and setup says so when the new engine is the default (#301,
+  part D).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
 * Under `"selected"`, an accumulator of a fleet with selectivity at length holds numbers
