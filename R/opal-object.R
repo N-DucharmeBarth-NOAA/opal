@@ -479,6 +479,25 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
        diagnostics = list(), estimability = NULL)
 }
 
+# The one place where an opal_obj's tape is built: the object's runtime, a
+# phase's and MCMC's joint density. `map` and `random` are the tape's.
+# Prior weights (prior_mapped_only) always come from the object's map: a
+# parameter held by the map of a phase still counts as estimated.
+# `fixed_deviations = TRUE` (the object's own runtime only) records the random
+# deviations that the object's map fixes, for obj$simulate() (#356). It is an
+# argument because the other tapes leave `data$fixed_deviations` untouched,
+# whereas assigning NULL here would drop an element of that name from the data.
+.opal_make_tape <- function(x, parameters, map, random, silent,
+                            fixed_deviations = FALSE) {
+  data <- .opal_runtime_data(x$data, x$map, parameters)
+  if (fixed_deviations) {
+    data$fixed_deviations <- .opal_fixed_deviations(x$map, parameters, x$random)
+  }
+  do.call(RTMB::MakeADFun, c(list(
+    func = cmb(opal_model, data), parameters = parameters, map = map,
+    random = random, silent = silent), x$makeadfun_args))
+}
+
 # Builds an object's RTMB runtime, in one of three modes:
 # * fitted `x` (stored-fit branch; opal_rtmb(), opal_check(), opal_read()):
 #   evaluates the stored optimum, checks that it reproduces the stored fit,
@@ -498,11 +517,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   parameters <- .opal_fit_or(x$fit$parameters, x$parameters)
   get_lambdas(x$data)
   if (length(x$data$priors)) .opal_validate_priors(parameters, x$data$priors)
-  data <- .opal_runtime_data(x$data, x$map, parameters)
-  data$fixed_deviations <- .opal_fixed_deviations(x$map, parameters, x$random)
-  object <- do.call(RTMB::MakeADFun, c(list(
-    func = cmb(opal_model, data), parameters = parameters, map = x$map,
-    random = x$random, silent = silent), x$makeadfun_args))
+  object <- .opal_make_tape(x, parameters, x$map, x$random, silent,
+                            fixed_deviations = TRUE)
   if (!is.null(x$fit$opt)) {
     if (!identical(names(object$par), names(x$fit$opt$par))) {
       stop("Rebuilt active parameter layout differs.", call. = FALSE)

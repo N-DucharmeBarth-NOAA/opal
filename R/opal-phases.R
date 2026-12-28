@@ -301,13 +301,10 @@
   parameters
 }
 
-# A fixed-effect tape for one phase, built as .opal_obj_make_runtime() builds
-# the object's but with the phase's map and without random effects.
+# A fixed-effect tape for one phase: the object's, with the phase's map and
+# without random effects.
 .opal_phase_runtime <- function(x, parameters, map) {
-  data <- .opal_runtime_data(x$data, x$map, parameters)
-  do.call(RTMB::MakeADFun, c(list(
-    func = cmb(opal_model, data), parameters = parameters, map = map,
-    random = character(), silent = TRUE), x$makeadfun_args))
+  .opal_make_tape(x, parameters, map, random = character(), silent = TRUE)
 }
 
 # Phases 1, ..., K - 1, from `par` (a vector in `object$par`'s layout).

@@ -121,9 +121,7 @@ opal_mcmc <- function(x, sampler = "snuts", init = "auto", check = TRUE,
   if (length(x$random) && !isTRUE(args$laplace)) {
     # Sampling the joint density requires a full parameter vector and bounds.
     parameters <- object$env$parList(par = object$env$last.par.best)
-    data <- .opal_runtime_data(x$data, x$map, parameters)
-    object <- do.call(RTMB::MakeADFun, c(list(func = cmb(opal_model, data),
-      parameters = parameters, map = x$map, random = NULL, silent = TRUE), x$makeadfun_args))
+    object <- .opal_make_tape(x, parameters, x$map, random = NULL, silent = TRUE)
     bounds <- list(lower = stats::setNames(rep(-Inf, length(object$par)), names(object$par)),
                    upper = stats::setNames(rep(Inf, length(object$par)), names(object$par)))
     fixed <- match(.opal_expand_parameter_names(names(x$bounds$lower)),
