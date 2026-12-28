@@ -496,6 +496,13 @@ test_that("rounding of Dirichlet-multinomial samples is named on both engines (#
   both$likelihood$n_cap[samples] <- 3
   expect_length(v7_said(both, id, "event_walk"), 2L)
   expect_identical(v7_said(both, id, "event_walk"), v7_said(both, id, "0.2.0"))
+  # An import with changed rows: what is said of combining bins depends on it.
+  changed <- setup_legacy_config("io_yft")
+  samples <- grepl("_composition$", changed$likelihood$component)
+  changed$likelihood$distribution[samples] <- "dirichlet_multinomial"
+  changed$likelihood$var_adjust[samples] <- 1
+  expect_match(v7_said(changed, id, "event_walk"), "composition data (can help)", fixed = TRUE)
+  expect_identical(v7_said(changed, id, "event_walk"), v7_said(changed, id, "0.2.0"))
   unused <- engine_quiet(weights(small, "length_composition", use = FALSE))
   expect_length(v7_said(unused, id, "event_walk"), 0L)
   expect_length(v7_said(setup_legacy_config("opakapaka"), id, "event_walk"), 0L)

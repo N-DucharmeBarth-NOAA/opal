@@ -814,6 +814,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   identical(recorded, hash(cfg)) || identical(recorded, hash(cfg, row_names = TRUE))
 }
 
+# Whether `cfg` is an import whose compositions, and what is set for them, are unchanged.
+.opal_compositions_as_imported <- function(cfg) {
+  !is.null(cfg$legacy) &&
+    .opal_legacy_unchanged(cfg$legacy$derived$hash, .opal_legacy_hash_derived, cfg)
+}
+
 .opal_legacy_hash_values <- function(cfg, row_names = FALSE) {
   s <- cfg$settings
   grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
@@ -925,8 +931,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   pars <- .opal_adapter_parameters(cfg, ctx, record)
   # The record's composition fields apply while their rows are unchanged:
   # prep_lf_data() and prep_wf_data() then do not run.
-  derived_ok <- !is.null(record) &&
-    .opal_legacy_unchanged(record$derived$hash, .opal_legacy_hash_derived, cfg)
+  derived_ok <- .opal_compositions_as_imported(cfg)
   data <- .opal_adapter_data(cfg, ctx, pars, compositions = !derived_ok)
 
   recomputed <- character()

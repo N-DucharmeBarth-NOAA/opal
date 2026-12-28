@@ -317,7 +317,7 @@
     pars <- list(parameters = stats::setNames(list(estimated), tau),
                  map = stats::setNames(list(factor(ifelse(estimated, 1L, NA))), tau))
     .opal_dm_rounding_message(data, prefix, .opal_adapter_dm_fleets(
-      prefix, pars, cfg, list(fleets = fleets), stored = !is.null(cfg$legacy)))
+      prefix, pars, cfg, list(fleets = fleets), .opal_compositions_as_imported(cfg)))
   }
 }
 
