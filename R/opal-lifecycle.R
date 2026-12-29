@@ -33,7 +33,10 @@
 #' `random`, `bounds`, `priors` and `lambdas` are therefore an error of class
 #' `opal_update_configured`, which names the function that changes the
 #' configuration instead: change it there, run [opal_setup()] and make a new
-#' object. `control`, `phases`, `makeadfun_args` and `metadata` work as above.
+#' object. To start a fit from other values, use `opal_fit(x, start = )`: the
+#' model stays the same, while `parameter_values(init = )` under the default
+#' preset also moves the default prior of the parameter. `control`, `phases`,
+#' `makeadfun_args` and `metadata` work as above.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -188,20 +191,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     object
   }
   attach_runtime <- function(object) {
-    if (.opal_is_v7(x)) {
-      opt <- .opal_check_opt(object, opt)
-      point <- .opal_check_fit_point(object, opt, x$bounds)
-      .opal_obj_portable(opt, "opal_fit")
-      return(list(object = object, opt = opt, parameters = point$parameters))
-    }
-    # Reuse the legacy constructor, which makes the same checks on 0.2.0's data.
-    # The constructor would cache the runtime under the discarded fit's id, and
-    # at the limit evict another runtime; the object's own entry below is the
-    # one that is used, so the constructor does not cache (#270).
-    captured <- .opal_cache_suspended(opal_fit(data = .opal_data_of(x), obj = object, opt = opt,
-                                               bounds = x$bounds, control = x$control,
-                                               makeadfun_args = x$makeadfun_args))
-    list(object = object, opt = captured$fit$opt, parameters = captured$parameters)
+    opt <- .opal_check_opt(object, opt)
+    point <- .opal_check_fit_point(object, opt, x$bounds)
+    .opal_obj_portable(opt, "opal_fit")
+    list(object = object, opt = opt, parameters = point$parameters)
   }
   retried <- NULL
   first <- build_runtime()
@@ -294,6 +287,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
   started <- proc.time()[["elapsed"]]
   if (!is.null(control)) x <- opal_update(x, control = control)
+  .opal_check_estimates_any(x)
   x <- opal_build(x)
   object <- .opal_refit_runtime(x)
   if (verbose >= 2L) .opal_optimise_trace_inner(object)
@@ -342,6 +336,21 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                           phases = phased$records), warned)
   .opal_optimise_report_end(x, check, proc.time()[["elapsed"]] - started, verbose)
   x
+}
+
+# Stops when an object of the new engine has no fixed effect to estimate: nlminb() would stop with
+# an error about its arguments. Random effects alone have no runtime either, so nothing shows their
+# values. An object of 0.2.0 stops before, in opal_obj().
+.opal_check_estimates_any <- function(x) {
+  if (!.opal_is_v7(x) || length(x$bounds$lower)) return(invisible())
+  random <- .opal_obj_has_random(x)
+  .opal_abort("fit_nothing_estimated", paste0(
+    "opal_fit(): there is nothing to estimate: every parameter of the model is fixed",
+    if (random) " or a random effect. " else
+      ". opal_report(x) and opal_diagnose(x) give the model at its starting values. ",
+    "To estimate a parameter, set it in the configuration, for example with ",
+    "cfg <- parameter_values(cfg, \"B0\", estimate = TRUE), and run opal_setup() and opal_obj() ",
+    "again."))
 }
 
 # Validates opal_fit()'s object-path arguments; returns the verbosity level.
