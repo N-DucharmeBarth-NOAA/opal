@@ -134,24 +134,37 @@ test_that("deviations that no data touch integrate to 1 (Laplace, closed form)",
 })
 
 test_that("a fixed deviation that is not 0 is in the density of recruitment (R33 until #361)", {
-  # Nothing but q is estimated. The deviation of step 2 is 0.4, and the bias adjustment of fixed
-  # deviations is 0: the recruits that enter step 3 are exp(0.4) times those of the curve.
+  # Nothing but q is estimated. The deviation of step 2 is 0.4. Corrected: the test took a bias
+  # adjustment of 0, but parameter_values() sets it to 1 for a fixed deviation that is not 0
+  # (its help, #359). So the recruits that enter step 3 are exp(0.4 - 0.6^2 / 2) = exp(0.22)
+  # times those of the curve. With the row set back to 0 by hand they are exp(0.4) times those,
+  # as the test had it.
   cfg <- s301_config(rec_lambda = 1)
   cfg <- s301_quiet(parameter_values(cfg, "recruitment_deviation", index = 2, init = 0.4,
                                      estimate = FALSE))
-  fit <- s301_fit(cfg)
-  by_hand <- s301_q_by_hand(s301_walk(rdev = c(0, 0.4, 0, 0, 0))$V, value, sd)
+  row <- which(cfg$parameters$parameter == "recruitment_bias_adjustment" &
+                 cfg$parameters$index == 2)
+  expect_identical(cfg$parameters$init[row], 1)
+  zero <- cfg
+  zero$parameters$init[row] <- 0
   # Five densities with SD 0.6: 5 * (log(0.6) + log(2 pi) / 2) + 0.4^2 / (2 * 0.36) = 2.262787.
   density <- 5 * (log(0.6) + 0.5 * log(2 * pi)) + 0.16 / 0.72
   expect_equal(density, 2.262787, tolerance = 1e-5)
-  terms <- opal_report(fit)$objective_terms
-  expect_equal(unname(terms["recruitment"]), density, tolerance = 1e-9, scale = 1)
-  expect_equal(s301_par(fit, "log_cpue_q"), by_hand$log_q, tolerance = 1e-7, scale = 1)
-  expect_equal(fit$fit$opt$objective, by_hand$index + density, tolerance = 1e-8, scale = 1)
-  # The deviation acts on the stock, so a wrong step is seen.
-  late <- s301_walk(rdev = c(0, 0, 0.4, 0, 0))$V
-  expect_gt(abs(by_hand$index - s301_q_by_hand(s301_walk()$V, value, sd)$index), 0.1)
-  expect_gt(abs(by_hand$index - s301_q_by_hand(late, value, sd)$index), 0.1)
+  for (case in list(list(cfg = cfg, b = 1), list(cfg = zero, b = 0))) {
+    fit <- s301_fit(case$cfg)
+    b <- c(0, case$b, 0, 0, 0)
+    by_hand <- s301_q_by_hand(s301_walk(rdev = c(0, 0.4, 0, 0, 0), b = b)$V, value, sd)
+    terms <- opal_report(fit)$objective_terms
+    expect_lt(abs(terms[["recruitment"]] - density), 1e-9)
+    expect_lt(abs(s301_par(fit, "log_cpue_q") - by_hand$log_q), 1e-7)
+    expect_lt(abs(fit$fit$opt$objective - (by_hand$index + density)), 1e-8)
+    # The deviation acts on the stock, so a wrong step is seen, and so is the other adjustment.
+    late <- s301_walk(rdev = c(0, 0, 0.4, 0, 0), b = b[c(1, 3, 2, 4, 5)])$V
+    other <- s301_walk(rdev = c(0, 0.4, 0, 0, 0), b = c(0, 1 - case$b, 0, 0, 0))$V
+    expect_gt(abs(by_hand$index - s301_q_by_hand(s301_walk()$V, value, sd)$index), 0.1)
+    expect_gt(abs(by_hand$index - s301_q_by_hand(late, value, sd)$index), 0.1)
+    expect_gt(abs(by_hand$index - s301_q_by_hand(other, value, sd)$index), 0.1)
+  }
 })
 
 test_that("with data on the deviations the marginal likelihood is that of a bare tape", {

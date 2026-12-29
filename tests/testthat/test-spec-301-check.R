@@ -61,22 +61,31 @@ test_that("a high initial F fails the initial state and nothing else (section 6,
   expect_length(s301_failed(low), 0L)
 })
 
-test_that("a catch that is just cut by the cap fails the reconstruction alone (R26, R53)", {
-  # hmax = 0.995. The factor is 1 / (1 + 0.001 log(1 + exp(-4.31))) = 1 - 1.3e-5, above the
-  # tolerance of 1e-6. The penalty starts at a rate of 0.999, so it is 0.
-  lost <- 1 - s301_cap(0.995)
-  expect_gt(lost, 1.2e-5)
-  expect_lt(lost, 1.5e-5)
+test_that("a catch just cut by the cap fails by the catch lost and by the penalty (R26, R29, R53)", {
+  # Corrected: the test took the penalty to be 0 up to a rate of 0.999. It is smooth, and at 0.995
+  # it is 0.001 * log(1 + exp(-4))^2 = 3.29e-7 (R29), above its tolerance of 1e-10. And the harvest
+  # rate has 1e-6 in its denominator (section 5), which the test's cap left out.
+  # The factor is 1 / (1 + 0.001 log(1 + exp(-4.31))) = 1 - 1.3e-5: more is lost than 1e-6.
+  hmax <- 0.995 * 280 / (280 + 1e-6)
+  factor <- s301_cap(hmax)
+  expect_gt(1 - factor, 1.2e-5)
+  expect_lt(1 - factor, 1.5e-5)
   x <- s301_object(s301_one_catch(0.995 * 280))
-  expect_identical(s301_failed(x), "catch_reconstruction")
+  expect_setequal(s301_failed(x), c("harvest_penalty", "catch_reconstruction"))
+  penalty <- 0.001 * log(1 + exp(-4))^2
+  expect_equal(penalty, 3.29e-7, tolerance = 2e-3)
+  expect_equal(opal_diagnose(x)$metrics$total_penalty, penalty, tolerance = 1e-4)
   report <- opal_report(x)
-  expect_equal(report$catch_not_taken[1] / (0.995 * 280), 1 - s301_cap(0.995) * 280 / (280 + 1e-6),
+  expect_equal(report$catch_not_taken[1] / (0.995 * 280), 1 - factor * 280 / (280 + 1e-6),
                tolerance = 1e-4)
-  expect_equal(report$cap[1], s301_cap(0.995), tolerance = 1e-12)
+  expect_equal(report$cap[1], factor, tolerance = 1e-12)
   # At 0.96 the factor is 1 to rounding.
   expect_length(s301_failed(s301_one_catch(0.96 * 280)), 0L)
-  # The tolerance is an argument.
-  expect_true(opal_diagnose(x, catch_tolerance = 1e-4)$passes)
+  # The tolerance is an argument. The penalty still fails, so the check itself is asked.
+  loose <- opal_diagnose(x, catch_tolerance = 1e-4)
+  expect_true(loose$checks[["catch_reconstruction"]])
+  expect_false(loose$checks[["harvest_penalty"]])
+  expect_false(loose$passes)
 })
 
 test_that("a catch above the fish: the share by hand (R26, R29, R53)", {

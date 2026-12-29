@@ -71,5 +71,11 @@ test_that("arguments of MakeADFun() can change, and they are part of the model (
   expect_identical(y[["makeadfun_args"]], list(inner.method = "BFGS"))
   expect_false(identical(s301_target(y), s301_target(fit)))
   # So a fit made without them is not theirs, and it is dropped, as today.
-  expect_null(y$fit)
+  # Corrected: `y$fit` itself is not NULL. An object that was never fitted has a list there whose
+  # elements are NULL, and `y` has to have the same.
+  expect_null(y$fit$opt)
+  expect_null(y$fit$parameters)
+  expect_identical(y$fit, s301_object(s301_config())$fit)
+  # What is compared would show a fit.
+  expect_false(is.null(fit$fit$opt) || is.null(fit$fit$parameters))
 })
