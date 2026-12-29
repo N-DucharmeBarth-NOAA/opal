@@ -946,10 +946,11 @@ print.opal_setup <- function(x, ...) {
   for (type in c("length", "weight")) {
     component <- paste0(type, "_composition")
     parameter <- .opal_likelihood_components[[component]]$parameters
-    r <- lik[lik$component == component & lik$use %in% TRUE &
+    r <- lik[lik$component == component &
                lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
     fleets <- setdiff(r$target, pt$target[pt$parameter == parameter])
     if (!length(fleets)) next
+    # Only fleets whose compositions the model fits (`use`, samples in the calendar).
     fleets <- intersect(fleets, .opal_setup_composition_fleets(cfg, type))
     if (!length(fleets)) next
     distribution <- r$distribution[match(fleets[1], r$target)]

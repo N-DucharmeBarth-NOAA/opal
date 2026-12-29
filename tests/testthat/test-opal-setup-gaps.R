@@ -185,6 +185,19 @@ test_that("a version on a parameter without versions is one problem", {
   second$parameters <- rbind(second$parameters, rows)
   expect_one_problem(second, "setup_reference", "references",
                      c("6 rows of 'initial_deviation' a version", "Remove these rows"))
+  # The rows to be removed are not also checked for their values.
+  bad <- second
+  bad$parameters$init[nrow(bad$parameters)] <- NA
+  expect_one_problem(bad, "setup_reference", "references")
+  # A phase row that no longer finds its parameter row is the same mistake.
+  phased <- cfg
+  pt <- phased$parameters
+  k <- theta(phased, "a")
+  phased$phases <- data.frame(phase = 1L, pt[k, c("quantity", "parameter", "version", "target",
+                                                  "group", "index")], free = TRUE)
+  expect_identical(nrow(gaps_problems(phased)), 0L)
+  phased$parameters$version[k] <- "v2"
+  expect_one_problem(phased, "setup_reference", "references", "1 row of 'length_comp_theta' a version")
   one <- cfg
   one$parameters$version[theta(cfg, "a")] <- "v2"
   expect_one_problem(one, "setup_reference", "references",
@@ -258,6 +271,10 @@ test_that("names the engine cannot sort are one problem each", {
   }
   expect_error(gaps_quiet(opal_setup(gaps_rename(cfg, "a", cp1252))),
                class = "opal_setup_name_text")
+  # A name marked as Latin-1 can be sorted.
+  latin1 <- cp1252
+  Encoding(latin1) <- "latin1"
+  expect_false("setup_name_text" %in% gaps_problems(gaps_rename(cfg, "a", latin1))$id)
   # Text that read.csv() leaves unmarked is read as UTF-8 in such a session.
   if (l10n_info()$`UTF-8`) {
     accented <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xc3, 0xa9)))
