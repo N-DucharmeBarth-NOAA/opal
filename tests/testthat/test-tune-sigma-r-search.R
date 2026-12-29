@@ -74,6 +74,22 @@ test_that("the bias adjustment has to settle too, and b of a limit is used once 
   expect_equal(exp(found$value), 0.1, tolerance = 2e-3)
 })
 
+test_that("a line spoiled by a bias adjustment that still moved is replaced", {
+  # The first changes of an Opakapaka data set (simulated, sigma_r 0.6): the third
+  # is almost 0 by chance, so the line through it and the fourth rises.
+  answer <- log(0.6946)
+  k <- 0
+  found <- search(function(v) {
+    k <<- k + 1
+    if (k <= 3) c(0.0300, 0.0194, 0.000235)[k] else 0.2 * (answer - v)
+  }, b_change = function(k) if (k < 5) 0.01 else 0)
+  expect_gt(found$path$implied[4] / found$path$sigma_r[4],
+            found$path$implied[3] / found$path$sigma_r[3])
+  expect_identical(found$outcome, "settled")
+  expect_equal(found$value, answer, tolerance = 2e-3)
+  expect_lte(nrow(found$path), 8)
+})
+
 test_that("steps are limited to a factor of 2 and stay within the limits", {
   found <- search(function(v) 5 * (log(0.055) - v), log(2.9))
   ratio <- abs(diff(log(found$path$sigma_r)))

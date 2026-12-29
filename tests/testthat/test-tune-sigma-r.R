@@ -73,6 +73,15 @@ test_that("the penalty of \"ss3\" is SS3's formula, and opal's own with b = 1", 
   slope <- function(b) .opal_sigma_ss3_slope(x, data.frame(dev = dev, b = b), 0.6)
   expect_equal(slope(rep(1, 35)), tape$gr(tape$par)[k], tolerance = 1e-10)
   expect_equal(slope(rep(0.4, 35)), tape$gr(tape$par)[k] - 0.6 * 35, tolerance = 1e-10)
+
+  # Opal's penalty is taken out as the objective has it: a lambda on a block that
+  # the map fixes at values other than 0 changes nothing.
+  counted <- data.frame(dev = x$fit$parameters$rdev_y, b = 0.4)
+  x$parameters$init_rdev_a[] <- x$fit$parameters$init_rdev_a[] <- c(0.5, -0.3, 0, 0.2, 0.1)
+  x$map$init_rdev_a <- factor(rep(NA, 5))
+  full <- .opal_sigma_ss3_slope(x, counted, 0.6)
+  x$data$lambdas$init_rec <- 0.25
+  expect_equal(.opal_sigma_ss3_slope(x, counted, 0.6), full, tolerance = 1e-10)
 })
 
 test_that("the answer does not depend on the start", {
@@ -83,6 +92,31 @@ test_that("the answer does not depend on the start", {
     expect_equal(tuning(again)$path$sigma_r[1], start)
     expect_equal(log(tuning(again)$sigma_r), log(answer), tolerance = 3e-3)
   }
+})
+
+test_that("a refit starts with the recruitment of the last one, within the bounds", {
+  x <- tune_base()
+  b <- list(bias_adj_y = rep(0.8, 30), init_bias_adj_a = rep(0.3, 5))
+  start <- .opal_sigma_start(x, b, 1.2)
+  # exp(dev - b sigma_r^2 / 2) at sigma_r 0.6 with b = 1, and at 1.2 with the new b.
+  expect_equal(start$parameters$rdev_y - 0.8 * 1.44 / 2,
+               x$fit$parameters$rdev_y - 0.36 / 2, tolerance = 1e-12)
+  expect_equal(start$parameters$init_rdev_a - 0.3 * 1.44 / 2,
+               x$fit$parameters$init_rdev_a - 0.36 / 2, tolerance = 1e-12)
+  expect_equal(start$parameters$log_sigma_r, log(1.2))
+  expect_identical(start$data[names(b)], b)
+  par <- start$fit$opt$par
+  expect_equal(unname(par[names(par) == "rdev_y"]), start$parameters$rdev_y)
+  built <- opal_build(opal_obj(start$data, start$parameters, start$map))
+  expect_equal(tail(opal_rtmb(built)$report()$number_ysa[, 1, 1], -1),
+               tail(opal_report(x)$number_ysa[, 1, 1], -1), tolerance = 1e-10)
+
+  k <- which(names(par) == "rdev_y")
+  x$bounds$upper[k] <- 0.1
+  x$bounds$lower[k] <- -0.1
+  start <- .opal_sigma_start(x, b, 1.2)
+  expect_identical(range(start$parameters$rdev_y), c(-0.1, 0.1))
+  expect_identical(range(start$fit$opt$par[k]), c(-0.1, 0.1))
 })
 
 test_that("the result is an ordinary fit and the input is left alone", {

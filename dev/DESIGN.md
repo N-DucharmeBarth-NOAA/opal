@@ -472,6 +472,14 @@ Separately:
   them uses it, also when the fit they started from was penalised. A ramp
   carried in from another
   platform is a correction for penalised fits only.
+- The objective is not changed for an estimated `sigma_r`. A penalised fit
+  that estimates it gets a value far too low, because the estimated deviations
+  vary less than recruitment does, and opal says so (#377).
+  `opal_tune_sigma_r()` finds the value between refits, from the relation of
+  Methot and Taylor (2011), which r4ss reports, or with the weighting of Stock
+  Synthesis (Methot and Wetzel 2013), and returns a fit with it fixed.
+  *(Proposed, #377)* When the data do not determine `sigma_r` it stops with an
+  error and returns no value.
 - L turns each pool's output into recruits, which enter as an inflow,
   distributed across sex, area and morph.
 - Single stocks, spawning by area, meta-populations, natal homing (a
@@ -881,7 +889,7 @@ fits (#301).
 | Reference-point settings (fleet allocation, benchmark years, SPR targets) in the configuration, so that a saved model says how its reference points were defined *(proposed)* | Blue shark, all | With stage 2 |
 | Growth given as mean length and SD at age *(proposed)* | MULTIFAN-CL models | Stage 8; name reserved before |
 | Francis and McAllister-Ianelli reweighting that writes `var_adjust` *(proposed)* | Models with the multinomial | Stage 3 |
-| `opal_tune_sigma_r()`: sigma_R for penalised fits, tuned between refits (#377) | Models without random effects | With #361 and #373, stage 1b |
+| `opal_tune_sigma_r()`: sigma_R for penalised fits, tuned between refits (#377) | Models without random effects | On the 0.2.0 engine, before #361 *(proposed)*; deviations shared by steps with #361, stage 1b |
 | Composition sample rules: a minimum sample size, and tail compression as in Stock Synthesis *(proposed)* | Parity with SS3 and MULTIFAN-CL | After April |
 | Stock-recruit forms beyond Beverton-Holt *(proposed)* | Sensitivities | Longer term |
 | Recruitment by penalised polynomials, as in MULTIFAN-CL *(proposed)*. The engine study found that it fits fast but follows recruitment less well | Replicating MULTIFAN-CL models | With the MULTIFAN-CL converter, or dropped then |

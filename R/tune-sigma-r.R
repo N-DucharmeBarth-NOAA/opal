@@ -96,11 +96,14 @@
 # Finds the log(sigma_R) at which a refit implies the value it was given.
 # `evaluate(value, state)` refits and returns `change`, log(implied / given);
 # `b_change`, how far the bias adjustment still moves; `n`, the number of
-# deviations that count; and `state`, which the next refit starts from. `failed` holds the reason when a refit gives no answer.
+# deviations that count; and `state`, which the next refit starts from. `failed`
+# holds the reason when a refit gives no answer.
 #
 # The next value is the zero of the line through the last two changes (a secant
 # step). It is the change itself while there is no such line, or when the line
-# leads away from an answer: at a minimum the change falls as sigma_R rises.
+# leads away from an answer: at a minimum the change falls as sigma_R rises. Such a
+# step is long enough for the next refit to give a new line. Without that, a line
+# spoiled by a bias adjustment that still moved could stay, and the search creep.
 #
 # Settled: the bias adjustment and the distance to the zero of that line are
 # within `tolerance`. A small change alone does not count. Towards sigma_R = 0 the
@@ -112,7 +115,7 @@
 # log(sigma_R). Where the change is almost 0 everywhere, it can be 0 anywhere.
 .opal_sigma_search <- function(evaluate, value, state, limits, tolerance, max_refits) {
   largest_step <- log(2)
-  first_step <- 0.05
+  shortest_step <- 0.05
   # Two refits closer than this give no line: the error of the fits would count.
   closest <- max(tolerance, 1e-3)
   path <- NULL
@@ -146,7 +149,9 @@
     if (beyond == 2L) return(end(if (low) "collapsed" else "upper_limit"))
     if (nrow(path) >= max_refits) return(end("not_settled"))
     step <- if (towards) distance else fit$change
-    if (is.null(last) && abs(step) < first_step) step <- if (step < 0) -first_step else first_step
+    if (!towards && abs(step) < shortest_step) {
+      step <- if (step < 0) -shortest_step else shortest_step
+    }
     last <- list(value = value, change = fit$change)
     step <- min(max(step, -largest_step), largest_step)
     value <- min(max(value + step, limits[1]), limits[2])

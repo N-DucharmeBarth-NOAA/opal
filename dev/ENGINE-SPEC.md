@@ -1323,6 +1323,24 @@ diag(M Cov(z) M') / sigma_r^2`. With M an indicator this is the formula above
 with the SE of the shared value. Under the legacy preset, which counts a shared
 deviation once per step, the refusal stays unless #361 derives that case too.
 
+**`sigma_r` of penalised fits** (#377). `opal_tune_sigma_r()` refits with
+`sigma_r` fixed until the value a refit implies is the value it was given. Under
+`"update"` that is `sqrt(var(dev) + mean(SE^2))`; under `"ss3"` it is the value
+at which the slope of Stock Synthesis' objective in `log(sigma_r)`, with b held,
+is 0. *(proposed, #377)*:
+
+* The estimated recruitment and initial-age deviations count, together, except
+  those at a bound. Those the map fixes do not. Shared ones are refused, with
+  `opal_bias_adjust()`, until #361; one then counts once.
+* The next value is a secant step in `log(sigma_r)`. The search has settled when
+  the distance to the zero of the secant, not only the change, and the change of
+  b are within `tolerance`: towards `sigma_r` = 0 the change vanishes for any data.
+* A value that collapses, runs to a limit, does not settle, or has an
+  approximate standard error of `log(sigma_r)` above 1 is an error, with the
+  refits in the condition. No object is returned.
+* Only the slope of the objective in `log(sigma_r)` and the names of the two
+  deviation blocks come from the engine, so they are what a new engine changes.
+
 *(proposed, #361)* The draws carry the b they were sampled with, as vectors in
 the MCMC record (for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
 stored data). Everything that evaluates a draw (`opal_posterior()`,
@@ -1848,6 +1866,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | 6, R56 | Dirichlet-multinomial composition likelihood | Thorson et al. (2017), who describe a linear and a saturating form; the saturating form goes back to Candy (2008), as cited by later papers (not read) | the saturating form, on unrounded data, as in Stock Synthesis (Methot and Wetzel 2013), `CompError` 2: `Comp_logL_Dirichlet` in `SS_miscfxn.tpl`, nmfs-ost/ss3-source-code at b2b0b03 |
 | R32, R54 | A constant added to observed and predicted proportions, `(p + a) / (1 + n_bin * a)` | | Stock Synthesis (`addtocomp`); the Dirichlet-multinomial differs (R54) |
 | R35 | Bias adjustment of recruitment, and its ramp | Methot and Taylor (2011) | Stock Synthesis |
+| R35 (`opal_tune_sigma_r()`) | `sigma_r` updated between refits, `sqrt(var(dev) + mean(SE^2))`; `log(sigma_r)` weighted by the sum of b | the relation: Methot and Taylor (2011); the weight: Stock Synthesis (Methot and Wetzel 2013) | r4ss reports the same quantity as the update; `SS_popdyn.tpl` line 62 and `SS_objfunc.tpl` line 759, nmfs-ost/ss3-source-code at b2b0b03. The search between refits is opal's own |
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023); a random point in the range of a count: Dunn and Smyth (1996) | RTMB's `oneStepPredict()` and `OBS()`; TMB's `tmbprofile()` (Kristensen et al. 2016) |
 | R7 (`simulate()`) | A gamma of shape a below 1 as one of shape a + 1 times U^(1 / a), on the log scale | Marsaglia and Tsang (2000) | |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
