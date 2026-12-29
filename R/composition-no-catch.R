@@ -92,13 +92,14 @@
 # `fleets` (ids) and `calendar` are a configuration's; without them a fleet and
 # a step are named by number.
 .opal_warn_compositions_without_catch <- function(data, fleets = NULL, calendar = NULL) {
-  text <- .opal_informing(.opal_compositions_without_catch_text(data, fleets, calendar))
+  text <- .opal_informing(.opal_compositions_without_catch_text(
+    .opal_compositions_without_catch(data), fleets, calendar))
   if (!is.null(text)) .opal_warn("composition_no_catch", text)
   invisible(NULL)
 }
 
-.opal_compositions_without_catch_text <- function(data, fleets, calendar) {
-  found <- .opal_compositions_without_catch(data)
+# `found` is what .opal_compositions_without_catch() returns.
+.opal_compositions_without_catch_text <- function(found, fleets, calendar) {
   s <- found$samples
   if (!nrow(s)) return(NULL)
   step_label <- function(step) {

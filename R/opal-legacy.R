@@ -814,6 +814,12 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   identical(recorded, hash(cfg)) || identical(recorded, hash(cfg, row_names = TRUE))
 }
 
+# Whether `cfg` is an import whose compositions, and what is set for them, are unchanged.
+.opal_compositions_as_imported <- function(cfg) {
+  !is.null(cfg$legacy) &&
+    .opal_legacy_unchanged(cfg$legacy$derived$hash, .opal_legacy_hash_derived, cfg)
+}
+
 .opal_legacy_hash_values <- function(cfg, row_names = FALSE) {
   s <- cfg$settings
   grid <- s[s$setting %in% c("dt", "min_age", "n_age", "first_year", "first_catch_step",
@@ -925,8 +931,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
   pars <- .opal_adapter_parameters(cfg, ctx, record)
   # The record's composition fields apply while their rows are unchanged:
   # prep_lf_data() and prep_wf_data() then do not run.
-  derived_ok <- !is.null(record) &&
-    .opal_legacy_unchanged(record$derived$hash, .opal_legacy_hash_derived, cfg)
+  derived_ok <- .opal_compositions_as_imported(cfg)
   data <- .opal_adapter_data(cfg, ctx, pars, compositions = !derived_ok)
 
   recomputed <- character()
@@ -1086,15 +1091,16 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 
 # Why the 0.2.0 engine cannot run a configuration that the new engine will run
 # (dev/ENGINE-SPEC.md section 3.3): opal_setup() accepts it with `inputs` NULL, and
-# opal_obj() stops. Goes with #301, when opal_obj() uses the new engine.
+# opal_obj() stops. Goes with the 0.2.0 engine (#309).
 .opal_adapter_limits <- function(cfg) {
   n_age <- .opal_setting(cfg, "n_age")
   n_len <- .opal_setting(cfg, "length_bin_count")
   if (is.null(n_len)) return("it has no length bins")
   # 0.2.0 tells age from length by a vector's length (resolve_bio_vector()).
   at_length <- .opal_vectors_at_length(cfg)
-  # 0.2.0 takes weight samples through a weight grid of the model. So does the legacy
-  # preset on the new engine: there a missing grid stays the adapter's error.
+  # 0.2.0 takes weight samples through a weight grid of the model. Under the legacy preset
+  # a missing grid stays the adapter's error (`setup_bins`): the model of that preset is
+  # 0.2.0's. With engine = "event_walk" such a model is set up, without that grid.
   grid <- c("weight_bin_start", "weight_bin_width", "weight_bin_count")
   c(if (!is.null(n_age) && n_age == n_len && length(at_length)) {
       sprintf("biology vectors at length (%s) on a length grid with as many bins as there are age classes (%d)",
@@ -2112,6 +2118,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
 #' @export
 init_from <- function(cfg, fit) {
+  .opal_gate("init_from", list(if (!missing(fit)) fit))
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
@@ -2150,7 +2157,7 @@ init_from <- function(cfg, fit) {
   lost <- list()
   b_up <- b_down <- integer()
   b_kept <- list()
-  fit_data <- if (inherits(fit, "opal_obj")) fit$data
+  fit_data <- if (inherits(fit, "opal_obj")) .opal_data_of(fit)
   for (name in names(values)) {
     spec <- .opal_legacy_spec(name)
     given <- values[[name]]

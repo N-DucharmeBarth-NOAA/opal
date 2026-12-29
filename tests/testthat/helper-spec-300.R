@@ -774,7 +774,7 @@ s300_setup <- function(cfg) {
     return(s300_inputs(cfg))
   }
   out <- s300_quiet(opal_setup(cfg))
-  # opal_setup() makes these tables, but holds back the error of R57 until #301.
+  # opal_setup() for 0.2.0's engine makes these tables too, but holds back the error of R57.
   s300_quiet(.opal_engine_inputs(cfg))
   out
 }

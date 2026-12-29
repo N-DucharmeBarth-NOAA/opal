@@ -526,7 +526,7 @@ test_that("youngest class, default: an error when only it spawns", {
     cfg <- engine_config(bio, engine_data(compositions = FALSE), preset = "default")
     cfg <- engine_no_grid(engine_quiet(form(cfg, "selectivity_age", form = "logistic")))
     x <- engine_quiet(.opal_engine_inputs(engine_quiet(opal_setup(cfg))$config))
-    # Until #301 the tape builder makes this check, not opal_setup().
+    # The tape builder makes this check; opal_setup() will when the new engine is the default.
     s299_tape(x, function(p, x) sum(s299_engine(x, FALSE, p)$spawning_output), silent = TRUE)
   }
   expect_type(build(c(1, 1, 0, 0, 0, 0)), "list")

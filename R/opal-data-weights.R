@@ -60,6 +60,7 @@
 #' }
 #' @export
 opal_data_weights <- function(fit, cfg = NULL) {
+  .opal_gate("opal_data_weights", list(fit))
   if (inherits(fit, "opal_fit") && !inherits(fit, "opal_obj")) {
     # A fit from opal_fit()'s legacy constructor (data, obj, opt) holds its
     # objective outside the object, so its report cannot be rebuilt from the
@@ -82,7 +83,7 @@ opal_data_weights <- function(fit, cfg = NULL) {
   rt <- opal_rtmb(fit)
   rep <- rt$report(par)
   pars <- rt$env$parList(par)
-  d <- fit$data
+  d <- .opal_data_of(fit)
   # The objective is the sum of the seven weighted terms (R/model.R;
   # invariant 6).
   weighted <- c("lp_prior_w", "lp_penalty_w", "lp_rec_w", "lp_init_rec_w", "lp_cpue_w",

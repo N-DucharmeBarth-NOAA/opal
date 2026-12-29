@@ -196,6 +196,7 @@
 #' @export
 opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE,
                          reference = 1L) {
+  .opal_gate("opal_compare", list(...))
   fits <- .opal_compare_inputs(...)
   if (!is.character(what) || !length(what) || anyNA(what) ||
       length(setdiff(what, c("fit", "diagnostics", "phases")))) {
@@ -330,6 +331,7 @@ print.opal_comparison <- function(x, ...) {
 #' opal_phase_records(assessment)
 #' @export
 opal_phase_records <- function(x) {
+  .opal_gate("opal_phase_records", list(x))
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("`x` is not fitted; run opal_fit() first.", call. = FALSE)
   o <- x$fit$diagnostics$optimisation

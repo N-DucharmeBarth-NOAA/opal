@@ -52,7 +52,11 @@ engine, the adapter (`.opal_adapter()`) and the legacy record
 **R2.** Objects built on the new engine carry the contract
 `opal_model_contract_v7` (**new**; `"opal_model_contract_v6"` today) from the
 first pull request that builds them, with no development label *(proposed,
-#296)*.
+#296)*. *(proposed, #301)* Until the 0.2.0 engine is removed (#309) both run side by
+side: `opal_setup(cfg, engine = "0.2.0")` is the default, and
+`engine = "event_walk"` chooses the new one. An exported function that does not
+work on a v7 object yet stops with `opal_engine_unsupported`; one table
+(`.opal_engine_functions`) says which.
 
 Stage messages of CONFIG-SPEC section 9.5 that stage 1b lifts, in full or in
 part:
@@ -106,12 +110,13 @@ is agreed), and are corrected by the pull requests that implement the rules:
 |---|---|---|
 | `opal_config` | `opal_config()`, verbs, `opal_from_legacy()` | the data and the configuration tables |
 | `opal_setup` | `opal_setup(cfg)` | `config`, `messages`, `engine`, `engine_inputs` |
-| `opal_obj` | `opal_obj(setup, ...)` | the engine inputs, the stored configuration, and later the fit |
+| `opal_obj` | `opal_obj(setup, ...)` | the engine inputs, the stored configuration, and later the fit. *(proposed, #301)* The parameters, map, random set, bounds (as the optimizer takes them) and phases are elements of the object and not of its `engine_inputs`, so each is stored once |
 | runtime | the runtime builder | the RTMB tape for one set of data and settings (R7) |
 
 **R3.** *(proposed, #296)* `setup$engine_inputs` (**new**) replaces
-`setup$inputs`, and `setup$engine` becomes `"event_walk"` (**new** value;
-`"0.2.0"` today). The inputs are plain R: built and tested with no RTMB call
+`setup$inputs`, and `setup$engine` becomes `"event_walk"` (**new** value).
+*(proposed, #301)* Until #309 this holds for `engine = "event_walk"`; with
+`"0.2.0"` the setup has `inputs` as before and no `engine_inputs`. The inputs are plain R: built and tested with no RTMB call
 (invariant 3).
 
 **R4.** The engine reads `engine_inputs` and the parameters, nothing else: no
@@ -131,10 +136,17 @@ touches the engine gets a readability check.
 identity hash includes them. The `outputs` table is hashed apart, so reported
 quantities can be added after a fit while the rest of the configuration still
 matches (#303). `opal_estimates()` and `opal_data_weights()` read the stored
-tables when `cfg` is not given.
+tables when `cfg` is not given. The identity leaves out what does not change
+the model: the phases, the `origin` of parameter rows, the record of an
+import (`legacy`), and the class and row names of the tables (a tibble, a table
+read with readr and a data frame with the same columns are one model). The object also names its engine by a checksum of the code
+that the objective uses, the functions of the forms and of the composition
+likelihoods included; a different one is a warning on reading, a different contract
+an error.
 
 **R6.** *(proposed, #301)* On an object made from a setup, `opal_update()` of
-`data`, `parameters`, `map` or `bounds` is an error that names the verbs to
+`data`, `parameters`, `map`, `bounds`, `random`, `priors` or `lambdas` is an
+error (`opal_update_configured`) that names the verbs to
 use instead: the tables would no longer describe the model. The `outputs`
 table is the exception: `opal_update(x, outputs = )` puts a new one on a
 fitted object, keeps the fit and the draws, and runs `sdreport()` again
@@ -270,9 +282,9 @@ choice of fleets or years or because they are of the other kind, split a call.
 * All residuals are calculated by default; `opal_osa()` (#312) gives the
   expected time before it starts and shows its progress.
 
-*(Proposed, #296.)* Until #301 connects `opal_obj(setup)`, an internal builder
-(`MakeADFun()` on the inputs) and a bare `nlminb()` fit serve the tests of
-#299 and #300.
+*(Proposed, #296.)* An internal builder (`.opal_engine_object()`:
+`MakeADFun()` on the inputs) makes the tape. The tests of #299 and #300 fit with a
+bare `nlminb()`; the object of #301 makes its tapes with the same builder.
 
 **R8.** *(proposed, #296)* Tape settings belong to one build. Hessian
 compression is set for the build that asks for it and restored afterwards; it
@@ -352,9 +364,9 @@ all the same, and no curve reads it. When it is estimated it reaches the
 optimizer with gradient 0; setup names it (`setup_parameter_unused`).
 
 *(proposed, #298)* `opal_setup()` makes these tables for every configuration, so
-that what is wrong with them is reported there. It stores them as
-`setup$engine_inputs` from #301 on; until then `.opal_engine_inputs(setup$config)`
-gives them.
+that what is wrong with them is reported there. With `engine = "event_walk"` it
+stores them as `setup$engine_inputs` *(proposed, #301)*; for a setup of the 0.2.0
+engine `.opal_engine_inputs(setup$config)` gives them.
 
 ### 3.1 Events
 
@@ -527,8 +539,8 @@ verb counts once there too: the one extra SD of an index whose catchability
 `vary()` splits by blocks or seasons, and a selectivity mirrored with
 `by_mirror()`. Under the default preset the rows of one label must have the
 same prior; the tables stop and name them, with their priors, if they differ.
-`opal_setup()` holds this error back until #301, because the 0.2.0 engine counts
-each of these priors. It also holds back `setup_dirichlet_zero` (R54) until then
+With `engine = "0.2.0"`, `opal_setup()` holds this error back, because that engine counts
+each of these priors. It then also holds back `setup_dirichlet_zero` (R54)
 if the model runs on the 0.2.0 engine and that engine's data have no empty bin:
 0.2.0 pools the tails of the observations also with `tails = "truncate"`.
 
@@ -548,8 +560,9 @@ is added to `partition_sets` after the groups, named by its row numbers
 An event or record names one row, for all partitions, until the sex partition
 (stage 11a) says how it names one per partition. Until then, at a step at which
 partitions differ, it is the row of partition 1; the tables are right, and the
-engine is not run on them: setup stops (`.opal_engine_one_biology()`, from #301
-on). The builder stops if there are fewer than two age classes.
+engine is not run on them: the tape builder stops
+(`.opal_engine_one_biology()`), and setup too when the new engine is the default
+(#301, part D). The builder stops if there are fewer than two age classes.
 *(proposed, #299)* A biological vector with one value and no `basis`, which
 setup takes, is that value at every age. The model of 0.2.0 stops on it.
 A vector at length is converted by the key when its version's `basis` is
@@ -595,7 +608,8 @@ length, the engine uses three values at age or length:
   where it falls to 0 as `sel[a]` does. The lengths of any other class are rescaled to the
   bins (#304). When it has `W` only,
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
-  still follow the curve, and setup says so (from #301 on).
+  still follow the curve, and setup says so when the new engine is the default (#301,
+  part D).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
 * Under `"selected"`, an accumulator of a fleet with selectivity at length holds numbers
@@ -784,7 +798,8 @@ stock with spawning output there settles below B0. On the bundled models the
 change would move numbers at age by up to 1.2e-7. When class 1 has more than
 0.1% of the unfished spawning output at the starting values, setup says so
 (`setup_spawning_youngest`), and it stops when no other class has any
-(`setup_spawning_youngest_only`), both from #301 on. Under every preset it stops when
+(`setup_spawning_youngest_only`), both when the new engine is the default (#301,
+part D); until then the tape builder gives the second. Under every preset it stops when
 spawning output is 0 at every age, for example with maturity and fecundity that have no
 age in common.
 
@@ -1622,6 +1637,25 @@ marked as draws from the 0.2.x model.
 * **Not converted.** Two index rows with the same index, step and month are an
   error (`data_duplicate`), handled like the models above.
 
+*(proposed, #301)* **Objects of another version of the new engine.** The
+configuration is the source of a v7 object, and its engine inputs follow from
+it. Their form can change without a new contract, and so can their numbers when
+the code that makes them is corrected. The signature therefore covers that code
+as well as the code that reads them, with the tables of opal that both use. An
+object whose signature differs from the installed one is checked before a tape
+is built: the inputs (with parameters, map, random set and bounds, but not
+phases) are made again from `config` and compared with the stored ones: no
+number of a vector may differ by more than 1e-12 times its largest, which
+counts as at least 0.01, so that a vector of rounding where 0 should be is not
+a difference. A configuration whose tables are in a later format than the
+installed opal reads stops with `setup_config_format`. When the inputs
+are the same, the object is used, with the warning that the signature differs.
+When they are not, or cannot be made, the error `engine_inputs_changed` says to
+set the model up again from `x$config`. The same holds for a fitted object;
+whether its fit can be kept with inputs made again is decided with `opal_fit()`
+(#301, part B2). Reading without `rebuild = TRUE` always works. There is no
+number for the layout of the inputs: it would be one more fact to maintain.
+
 **R49. One contract change.** *(proposed, #296)* All numerical changes of the
 stage land before #309, so stored fits are regenerated once, under v7, with
 one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
@@ -1635,12 +1669,12 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | `add_to_comp`, observations of the Dirichlet | added once (R54) | added twice: no change | #300 |
 | `add_to_comp`, observations of the Dirichlet-multinomial | not added (R54) | added, then rounded: no change | #300 |
 | Prior of a shared value | counted once (R57) | imported: once per element, no change; shared by a user's verb: once (R57) | #300 |
-| `tails = "truncate"` with fish outside the size range (#380) | dropped in data and prediction; n is that of the fish inside | observed ones pooled, predicted ones dropped: no change, with a warning | #298 (records), #300 |
+| `tails = "truncate"` with fish outside the size range (#380) | dropped in data and prediction; n is that of the fish inside | observed ones pooled, predicted ones dropped: no change, with a warning (`setup_truncate_tails`) | #298 (records), #300 |
 | Creep of an imported index with rows out of time order | order of time | order of time: **changes**, with a message on import | #298 (records), #301 |
 | Selectivity at length | keeps its curve within an age: lengths and weight of the catch, indices in weight (R58) | mean over the age: no change | #417 |
 | Catchability | uncentred | centred: no change | #302 |
 | Length-grid tails *(proposed, #304)* | accumulated | renormalised: no change | #304 |
-| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change | #298 (records and accumulators), #300 (likelihood) |
+| Compositions in a step without catch | snapshot (R18) | uniform expectation: no change, with a warning (`composition_no_catch`) | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
 | Infeasible-catch penalty | reads a bound on the largest rate at age that takes the whole catch, and the catch that finds no fish (R29) | reads `sum(u)`: no change | #351 |
@@ -1771,8 +1805,8 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-24 (#300) | A multinomial or Dirichlet-multinomial sample with n below 1 has no residual, and the user is told; from 1 up it has the nearest whole number of fish. Residuals are tested by the ends of the range of each count | R56 |
 | 2026-12-24 (#300) | Fits with random effects: all residuals are calculated by default, exactly (up to the Laplace approximation), with the expected time and progress shown; a choice of fleets or years gives the same numbers for those calculated. No fast approximation. The sums are RTMB's; opal has none of its own. They are asked for as in R7, with a check of what TMB prints: a failed evaluation is a blank, never a number | R7 |
 | 2026-12-24 (#300) | Dirichlet samples with empty bins: likelihood and constant unchanged; a setup message names the fleets and gives both ways out (pooled tails or wider bins, or a constant chosen knowingly). Residuals of bins with a concentration below 1e-4 are left out | R54, R56 |
-| 2026-12-25 (#300) | An empty Dirichlet bin with a constant of 0 and a weight other than 0 is an error at setup, under both presets: the objective is not finite in either engine. Until #301 it is held back for a model that the 0.2.0 engine runs without an empty bin (2026-12-27) | R54, R57 |
-| 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` until #301, because the 0.2.0 engine counts each of them | R57 |
+| 2026-12-25 (#300) | An empty Dirichlet bin with a constant of 0 and a weight other than 0 is an error at setup, under both presets: the objective is not finite in either engine. With `engine = "0.2.0"` it is held back for a model that this engine runs without an empty bin (2026-12-27) | R54, R57 |
+| 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` with `engine = "0.2.0"`, because the 0.2.0 engine counts each of them | R57 |
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
 | 2026-12-26 (#417) | Default preset: selectivity at length keeps its curve within an age, for the lengths and the weight of the catch and for indices in weight; built in stage 1b as a pull request of its own after #300; the legacy preset keeps the mean over the age | R58 |
 

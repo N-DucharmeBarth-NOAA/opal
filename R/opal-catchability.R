@@ -45,6 +45,7 @@
 #' opal_catchability(assessment)
 #' @export
 opal_catchability <- function(x) {
+  .opal_gate("opal_catchability", list(x))
   if (!inherits(x, "opal_obj")) {
     .opal_abort("catchability_argument",
                 "opal_catchability(): `x` must be a fitted opal_obj (see opal_fit()).")
@@ -53,12 +54,12 @@ opal_catchability <- function(x) {
     .opal_abort("catchability_argument",
                 "opal_catchability(): `x` has no fit; fit it first with opal_fit().")
   }
-  cpue <- x$data$cpue_data
+  cpue <- .opal_data_of(x)$cpue_data
   if (!is.data.frame(cpue) || !nrow(cpue)) {
     .opal_abort("catchability_no_index",
                 "opal_catchability(): the model has no index rows (`cpue_data` is empty).")
   }
-  out <- .opal_catchability_table(x$data, x$fit$parameters, opal_report(x))
+  out <- .opal_catchability_table(.opal_data_of(x), x$fit$parameters, opal_report(x))
   named <- .opal_diagnostic_names(x)
   if (!is.null(named)) {
     out$index_name <- named$index[out$index]

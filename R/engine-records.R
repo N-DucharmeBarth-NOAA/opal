@@ -213,9 +213,10 @@
 
 # The observed counts of one sample: `n`, the effective sample size, and `obs`, the counts
 # scaled to it (proportions for the Dirichlet), with the constant `add_to_comp` where the
-# data take it (R54). NULL for a sample without fish, or whose n rounds to 0 when the
-# legacy preset rounds the counts of the Dirichlet-multinomial.
-.opal_engine_observed <- function(count, first, last, lik, tails, legacy) {
+# data take it (R54). The legacy preset rounds the counts of the Dirichlet-multinomial; `before`
+# has `n` and `obs` before that. NULL for a sample without fish, or whose n rounds to 0,
+# unless `keep_zero`: the message on rounding needs these too.
+.opal_engine_observed <- function(count, first, last, lik, tails, legacy, keep_zero = FALSE) {
   count <- if (tails == "truncate") count[first:last] else
     .opal_pool_composition(count, first, last)
   total <- sum(count)
@@ -226,9 +227,10 @@
   p <- count / total
   if (lik$distribution == "dirichlet_multinomial") {
     if (!legacy) return(list(n = n, obs = p * n))
-    x <- .opal_integerize_composition(add_constant(p) * n, n)
-    if (x$size == 0L) return(NULL)
-    return(list(n = x$size, obs = x$counts))
+    before <- list(n = n, obs = add_constant(p) * n)
+    x <- .opal_integerize_composition(before$obs, n)
+    if (x$size == 0L && !keep_zero) return(NULL)
+    return(list(n = x$size, obs = x$counts, before = before))
   }
   p <- add_constant(p)
   if (lik$distribution == "multinomial") return(list(n = n, obs = p * n))
@@ -266,7 +268,7 @@
     .opal_enumerate(paste(n, "in the", names(n)), 10L)
   }
   if (any(counted & none)) {
-    # opal_setup() goes on if the 0.2.0 engine has no empty bins (until #301).
+    # opal_setup() goes on if the 0.2.0 engine has no empty bins (until #309).
     withRestarts(.opal_abort("setup_dirichlet_zero", paste0(
       "Dirichlet compositions have empty bins and add_to_comp is 0: ", count(counted & none),
       ". The likelihood of a proportion of 0 is not finite. Set add_to_comp above 0, or pool ",
@@ -281,6 +283,56 @@
     "measured proportion, so the weight of these samples depends on it. Pool the tails with ",
     "min_size and max_size (tails = \"accumulate\") or use wider bins, or choose add_to_comp ",
     "knowing this."))
+}
+
+# The message on rounding the Dirichlet-multinomial samples under the legacy preset, which is
+# written for the data list of 0.2.0 (.opal_dm_rounding_message()): here from the `rounded`
+# samples, with their row in `samples` and `lik`. Goes with that preset's rounding.
+.opal_engine_message_rounding <- function(rounded, samples, lik, rows, cfg) {
+  fleets <- cfg$data$fleets$fleet
+  sample <- vapply(rounded, `[[`, 1L, "sample")
+  # Samples with a weight of 0 are not fitted.
+  counted <- lik$lambda[sample] != 0
+  for (type in intersect(c("length", "weight"), samples$type[sample[counted]])) {
+    prefix <- c(length = "lf", weight = "wf")[[type]]
+    k <- which(counted & samples$type[sample] == type)
+    k <- k[order(match(samples$fleet[sample[k]], fleets))]
+    fleet <- match(samples$fleet[sample[k]], fleets)
+    before <- lapply(rounded[k], `[[`, "before")
+    obs <- lapply(before, `[[`, "obs")
+    rule <- lik[match(.opal_key(type, fleets), .opal_key(samples$type, samples$fleet)), ]
+    fields <- list(
+      switch = 3L, fishery_f = unique(fleet), n_f = tabulate(match(fleet, unique(fleet))),
+      fishery = fleet, n = vapply(before, `[[`, 1, "n"),
+      n_int_fi = vapply(rounded[k], function(x) as.numeric(x$n), 1),
+      # Every sample has bins of its own.
+      rebin_s = list(), scheme = seq_along(k), nbins_i = lengths(obs),
+      obs_flat = unlist(obs), obs_ints = unlist(lapply(rounded[k], `[[`, "obs")),
+      addtocomp = rep(lik$add_to_comp[sample[k]], lengths(obs)), var_adjust = rule$var_adjust)
+    data <- stats::setNames(fields, paste0(prefix, "_", names(fields)))
+    data[[paste0("n_", prefix)]] <- length(k)
+    theta <- rows[rows$parameter == paste0(type, "_comp_theta"), , drop = FALSE]
+    estimated <- theta$estimate[match(fleets, theta$target)] %in% TRUE
+    tau <- paste0("log_", prefix, "_tau")
+    pars <- list(parameters = stats::setNames(list(estimated), tau),
+                 map = stats::setNames(list(factor(ifelse(estimated, 1L, NA))), tau))
+    .opal_dm_rounding_message(data, prefix, .opal_adapter_dm_fleets(
+      prefix, pars, cfg, list(fleets = fleets), .opal_compositions_as_imported(cfg)))
+  }
+}
+
+# The warning of opal 0.2.0 for `tails = "truncate"` (.opal_truncate_warning()), whose rule the
+# legacy preset keeps. `fish` has a row per sample of `samples` and `lik` with its fish below
+# the size range, above it, and all.
+.opal_engine_message_truncate <- function(fish, samples, lik, cfg) {
+  fleets <- as.character(cfg$data$fleets$fleet)
+  for (type in intersect(c("length", "weight"), samples$type)) {
+    k <- which(samples$type == type & lik$tails == "truncate")
+    text <- .opal_informing(.opal_truncate_text(
+      c(length = "lf", weight = "wf")[[type]], t(fish[k, , drop = FALSE]),
+      match(samples$fleet[k], fleets), fleets, fitted = lik$lambda[k] != 0, direct = FALSE))
+    if (!is.null(text)) .opal_warn("setup_truncate_tails", text)
+  }
 }
 
 # One row per composition sample used, in order of time, fleet and type, with its `step`
@@ -303,9 +355,9 @@
   bins <- split(o, id[o])
   schemes <- list()
   known <- list()
-  records <- list()
-  # The fish of each sample, and those inside its size range.
-  fish <- inside <- numeric(nrow(s))
+  records <- rounded <- list()
+  # The fish of each sample, those inside its size range, and those below and above it.
+  fish <- inside <- below <- above <- numeric(nrow(s))
   k <- order(s$step, s$fleet, s$type, s$fraction, .opal_engine_midpoint(cfg, s), s$month, s$season,
              s$sex, method = "radix")
   k <- k[!is.na(s$step[k]) & lik$use[k]]
@@ -340,16 +392,26 @@
     whole <- x$first == 1L && x$last == length(count)
     if (!x$none) inside[i] <- if (whole) fish[i] else sum(count[x$first:x$last])
     if (is.null(x$scheme)) next
-    y <- .opal_engine_observed(count, x$first, x$last, r, tails, legacy)
+    below[i] <- sum(count[seq_along(count) < x$first])
+    above[i] <- sum(count[seq_along(count) > x$last])
+    y <- .opal_engine_observed(count, x$first, x$last, r, tails, legacy, keep_zero = TRUE)
     if (is.null(y)) next
-    records[[length(records) + 1L]] <- c(y, list(sample = i, scheme = x$number))
+    y <- c(y, list(sample = i, scheme = x$number))
+    if (!is.null(y$before)) rounded[[length(rounded) + 1L]] <- y
+    # A sample whose n was rounded to 0 is left out.
+    if (y$n > 0) records[[length(records) + 1L]] <- y
   }
 
   if (any(fish > 0 & inside == 0)) {
     .opal_engine_message_outside(s[k, , drop = FALSE], lik[k, , drop = FALSE], fish[k], inside[k])
   }
 
+  if (legacy) {
+    .opal_engine_message_truncate(cbind(below, above, fish)[k, , drop = FALSE],
+                                  s[k, , drop = FALSE], lik[k, , drop = FALSE], cfg)
+  }
   .opal_engine_message_empty(records, s, lik)
+  .opal_engine_message_rounding(rounded, s, lik, rows, cfg)
   i <- vapply(records, `[[`, 1L, "sample")
   n <- vapply(records, function(x) as.numeric(x$n), 1)
   obs <- lapply(records, `[[`, "obs")
@@ -385,6 +447,8 @@
 .opal_engine_accumulators <- function(cfg, inputs, records, catch, fished) {
   form <- if (identical(.opal_setting(cfg, "preset"), "legacy")) {
     # As 0.2.0: from the catch for every fleet that has some in any step.
+    .opal_engine_message_no_catch(records[records$fleet %in% fished, , drop = FALSE], catch,
+                                  sum(records$lambda != 0), cfg)
     c("snapshot", "catch_weighted")[1L + (records$fleet %in% fished)]
   } else {
     .opal_engine_composition_form(records, catch)
@@ -403,6 +467,19 @@
          selectivity = selectivity,
          step = records$step[k], fraction = time[k]), length(k)),
        of_record = match(key, key[k]))
+}
+
+# The warning of opal 0.2.0 for samples in steps without catch, which the legacy preset compares
+# with a flat composition: those of `records`, of the `total` samples that count.
+.opal_engine_message_no_catch <- function(records, catch, total, cfg) {
+  fleets <- as.character(cfg$data$fleets$fleet)
+  without <- records$lambda != 0 & !(.opal_key(records$fleet, records$step) %in%
+                                       .opal_key(catch$fleet, catch$step))
+  found <- data.frame(type = records$type, fleet = match(records$fleet, fleets),
+                      step = records$step)[without, , drop = FALSE]
+  text <- .opal_informing(.opal_compositions_without_catch_text(
+    list(samples = found, total = total), fleets, cfg$calendar))
+  if (!is.null(text)) .opal_warn("composition_no_catch", text)
 }
 
 # The form of each record under the default preset (R18): "auto" is catch-weighted when the
