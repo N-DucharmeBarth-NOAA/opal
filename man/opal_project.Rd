@@ -59,6 +59,7 @@ Other assessment workflow:
 \code{\link[=opal_phases]{opal_phases()}},
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_report]{opal_report()}},
+\code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}},
 \code{\link[=opal_update]{opal_update()}}
 }
 \concept{assessment workflow}
