@@ -89,10 +89,14 @@
 
 # The search ---------------------------------------------------------------------------
 
+# The largest standard error of log(sigma_R) of an answer. With 1, the 95% interval
+# spans a factor of 50 and says nothing about sigma_R.
+.opal_sigma_largest_se <- 1
+
 # Finds the log(sigma_R) at which a refit implies the value it was given.
 # `evaluate(value, state)` refits and returns `change`, log(implied / given);
-# `b_change`, how far the bias adjustment still moves; and `state`, which the next
-# refit starts from. `failed` holds the reason when a refit gives no answer.
+# `b_change`, how far the bias adjustment still moves; `n`, the number of
+# deviations that count; and `state`, which the next refit starts from. `failed` holds the reason when a refit gives no answer.
 #
 # The next value is the zero of the line through the last two changes (a secant
 # step). It is the change itself while there is no such line, or when the line
@@ -101,9 +105,16 @@
 # Settled: the bias adjustment and the distance to the zero of that line are
 # within `tolerance`. A small change alone does not count. Towards sigma_R = 0 the
 # change vanishes for any data, and slow steps are small far from the answer.
+#
+# An answer also has to be informed. The change is half the slope of the objective
+# over the number of deviations n (.opal_sigma_ss3()), so its own slope s gives
+# the curvature, -2 n s, and 1 / sqrt(-2 n s) is about the standard error of
+# log(sigma_R). Where the change is almost 0 everywhere, it can be 0 anywhere.
 .opal_sigma_search <- function(evaluate, value, state, limits, tolerance, max_refits) {
   largest_step <- log(2)
   first_step <- 0.05
+  # Two refits closer than this give no line: the error of the fits would count.
+  closest <- max(tolerance, 1e-3)
   path <- NULL
   last <- NULL
   slope <- NA_real_
@@ -118,13 +129,16 @@
       return(end("failed", fit$failed))
     }
     state <- fit$state
-    if (!is.null(last) && abs(value - last$value) > 1e-6) {
+    if (!is.null(last) && abs(value - last$value) >= closest) {
       slope <- (fit$change - last$change) / (value - last$value)
     }
     towards <- !is.na(slope) && slope < 0
     distance <- if (towards) -fit$change / slope else NA_real_
     path <- rbind(path, .opal_sigma_path_row(value, fit$change, distance, fit$b_change))
-    if (towards && abs(distance) <= tolerance && fit$b_change <= tolerance) return(end("settled"))
+    if (towards && abs(distance) <= tolerance && fit$b_change <= tolerance) {
+      informed <- -2 * fit$n * slope * .opal_sigma_largest_se^2 >= 1
+      return(end(if (informed) "settled" else "uninformed"))
+    }
     # At a limit twice, the second time with the bias adjustment of the first.
     low <- value <= limits[1] && fit$change < 0
     high <- value >= limits[2] && fit$change > 0
@@ -132,7 +146,6 @@
     if (beyond == 2L) return(end(if (low) "collapsed" else "upper_limit"))
     if (nrow(path) >= max_refits) return(end("not_settled"))
     step <- if (towards) distance else fit$change
-    # Two refits at almost the same sigma_R give no line.
     if (is.null(last) && abs(step) < first_step) step <- if (step < 0) -first_step else first_step
     last <- list(value = value, change = fit$change)
     step <- min(max(step, -largest_step), largest_step)
@@ -169,7 +182,10 @@
 # A phase plan without sigma_R, in either form of `phases` (see opal_obj()).
 .opal_sigma_phases <- function(phases) {
   if (is.null(phases)) return(NULL)
-  drop <- function(p) p[setdiff(names(p), "log_sigma_r")]
+  drop <- function(p) {
+    p <- p[setdiff(names(p), "log_sigma_r")]
+    if (length(p)) p else list()
+  }
   if (.opal_phases_form(phases) == "explicit") {
     phases <- lapply(phases, drop)
     # A phase that only freed sigma_R repeats the one before it.
@@ -178,35 +194,42 @@
   phases <- drop(phases)
   if (!length(phases)) return(NULL)
   # Phase numbers stay contiguous from 1, the phase of the parameters not named.
-  used <- sort(unique(c(1L, unlist(lapply(phases, as.integer)))))
+  used <- sort(unique(c(1, unlist(phases, use.names = FALSE))))
   lapply(phases, function(p) {
-    p[] <- match(as.integer(p), used)
+    p[] <- as.numeric(match(p, used))
     p
   })
 }
 
-# The start of a refit: the last optimum, with each estimated deviation shifted so
-# that recruitment, exp(dev - b sigma_R^2 / 2), stays what it was. With the
-# deviations themselves, a higher sigma_R can start where the stock cannot support
-# the catches.
+# `x` as the next refit starts from it: the parameters are the last optimum, with
+# the new sigma_R and each estimated deviation shifted so that recruitment,
+# exp(dev - b sigma_R^2 / 2), stays what it was. With the deviations themselves, a
+# higher sigma_R can start where the stock cannot support the catches.
 .opal_sigma_start <- function(x, vectors, sigma_r) {
-  start <- x$fit$opt$par
   old_sigma_r <- .opal_sigma_value(x)
   new <- x
   new$data[names(vectors)] <- vectors
+  new$parameters <- x$fit$parameters
+  new$parameters$log_sigma_r[] <- log(sigma_r)
+  par <- x$fit$opt$par
   for (block in .opal_bias_blocks) {
     free <- .opal_bias_estimated(x, block$parameter)
     if (!any(free)) next
-    shift <- (.opal_bias_values(new, block) * sigma_r^2 -
-                .opal_bias_values(x, block) * old_sigma_r^2) / 2
     # Not shared (.opal_bias_check_formula()): one value per free element, in the
     # order of the map's levels.
     map <- x$map[[block$parameter]]
     level <- if (is.null(map)) seq_along(free) else as.integer(map)
-    position <- which(names(start) == block$parameter)[level[free]]
-    start[position] <- start[position] + shift[free]
+    position <- which(names(par) == block$parameter)[level[free]]
+    shift <- (.opal_bias_values(new, block) * sigma_r^2 -
+                .opal_bias_values(x, block) * old_sigma_r^2) / 2
+    shifted <- par[position] + shift[free]
+    if (length(x$bounds$lower)) shifted <- pmax(shifted, x$bounds$lower[position])
+    if (length(x$bounds$upper)) shifted <- pmin(shifted, x$bounds$upper[position])
+    par[position] <- shifted
+    new$parameters[[block$parameter]][free] <- shifted
   }
-  start
+  new$fit$opt$par <- par
+  new
 }
 
 .opal_sigma_value <- function(x) exp(unname(as.numeric(x$fit$parameters$log_sigma_r)[1]))
@@ -215,10 +238,8 @@
 # .opal_sigma_search(). `state` holds the last fit and the b for this refit.
 .opal_sigma_refit <- function(value, state, method, estimated, args, fn) {
   sigma_r <- exp(value)
-  start <- .opal_sigma_start(state$x, state$vectors, sigma_r)
-  x <- state$x
-  x$parameters$log_sigma_r[] <- value
-  x <- tryCatch(do.call(.opal_bias_refit, c(list(x, state$vectors), args, list(start = start))),
+  x <- .opal_sigma_start(state$x, state$vectors, sigma_r)
+  x <- tryCatch(do.call(.opal_bias_refit, c(list(x, state$vectors), args)),
                 error = function(e) conditionMessage(e))
   if (is.character(x)) return(list(failed = paste("the refit stopped with an error:", x)))
   mt <- .opal_bias_compute(x, fn, estimated, strict = FALSE,
@@ -234,7 +255,7 @@
   implied <- switch(method, update = .opal_sigma_update(counted),
                     ss3 = .opal_sigma_ss3(x, counted, sigma_r))
   vectors <- .opal_bias_vectors(mt, x, "values", estimated)
-  list(change = log(implied) - value,
+  list(change = log(implied) - value, n = nrow(counted),
        b_change = max(abs(.opal_bias_in_use(x, vectors) - .opal_bias_in_use(x, x$data))),
        state = list(x = x, vectors = vectors, mt = mt, counted = counted))
 }
@@ -293,6 +314,9 @@
     collapsed = sprintf(
       "`sigma_r` collapsed: at the lower limit of %s the refit still asks for a lower value. The data do not show more variation between the deviations than their standard errors explain. %s",
       number(limits[1]), advice),
+    uninformed = sprintf(
+      "the refits settle at `sigma_r` = %s, but every value near it fits about as well: the data hold almost no information on it. %s",
+      number(last$sigma_r), advice),
     upper_limit = sprintf(
       "`sigma_r` ran to the upper limit of %s, and the refit there still asks for a higher value. %s",
       number(limits[2]), advice),
@@ -372,7 +396,8 @@
 #' deviations (`rdev_y`, `init_rdev_a`), taken together. Those that the map
 #' fixes and those at a bound do not count. A fixed deviation has the bias
 #' adjustment of the rule in [methot_taylor_ramp()]; one fixed at a value other than
-#' 0 keeps its value and adjustment, so its recruitment changes with `sigma_r`.
+#' 0 keeps its value and adjustment, so its recruitment changes with `sigma_r`,
+#' and under `"ss3"` the data on it pull at `sigma_r`.
 #' Fits that [methot_taylor_ramp()] refuses are refused here: random effects, a
 #' recruitment lambda other than 1, a prior on the deviations, or several steps
 #' or ages sharing one deviation. A fit that has not converged is accepted,
@@ -386,6 +411,8 @@
 #' * `opal_tune_sigma_r_collapsed`: at the lower one of `limits` the refit still
 #'   asks for a lower value;
 #' * `opal_tune_sigma_r_upper_limit`: the same at the upper one;
+#' * `opal_tune_sigma_r_uninformed`: the search settles, but values around it
+#'   fit about as well (an approximate standard error of `log(sigma_r)` above 1);
 #' * `opal_tune_sigma_r_not_settled`: `max_refits` was reached;
 #' * `opal_tune_sigma_r_failed`: a refit did not converge, or has no valid
 #'   standard errors.

@@ -311,9 +311,10 @@
 # `x` with other bias adjustment vectors, fitted from the optimum of `x`. Not
 # opal_update(): that would resolve default parameters, map and bounds again
 # and drop the plot tables. The refit is not phased; the phases are kept.
-.opal_bias_refit <- function(x, vectors, ..., start = x$fit$opt$par) {
+.opal_bias_refit <- function(x, vectors, ...) {
   # opal_attach_fit() accepts an optimum up to 1e-8 outside a bound; a start
   # has to be inside.
+  start <- x$fit$opt$par
   if (length(x$bounds$lower) == length(start)) start <- pmax(start, x$bounds$lower)
   if (length(x$bounds$upper) == length(start)) start <- pmin(start, x$bounds$upper)
   phases <- x$phases
