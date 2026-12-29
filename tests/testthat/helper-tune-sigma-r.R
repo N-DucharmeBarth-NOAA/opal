@@ -97,3 +97,13 @@ tune_messages <- function(expr) {
   withCallingHandlers(expr, message = keep("muffleMessage"), warning = keep("muffleWarning"))
   said
 }
+
+# How often `expr` says that sigma_r is estimated.
+tune_count <- function(expr) {
+  n <- 0L
+  withCallingHandlers(suppressWarnings(expr), message = function(m) {
+    if (inherits(m, "opal_fit_sigma_r_estimated")) n <<- n + 1L
+    invokeRestart("muffleMessage")
+  })
+  n
+}

@@ -19,6 +19,10 @@ test_that("\"update\" gives the sigma_r and b that its own fit implies", {
                       pmax(1 - se[is_dev]^2 / sigma_r^2, 0))), 1.1e-3)
   expect_identical(record$n_deviations, 35L)
   expect_true(is.na(record$se_log_sigma_r))
+  # The slope of the change between the refits beside the answer gives the information.
+  change <- log(record$probe$implied / record$probe$sigma_r)
+  expect_equal(record$approximate_se,
+               1 / sqrt(-2 * 35 * diff(change) / diff(log(record$probe$sigma_r))), tolerance = 1e-10)
   # The truth is 0.5; opal's own estimate is far below.
   expect_gt(sigma_r, 0.4)
   expect_lt(sigma_r, 0.6)
@@ -52,6 +56,8 @@ test_that("\"ss3\" is the minimum of Stock Synthesis's objective, with its stand
   expect_equal(run$par[[k]], log(record$sigma_r), tolerance = 2e-3)
   expect_equal(unname(run$par[-k]), unname(x$fit$opt$par), tolerance = 1e-2)
   expect_equal(record$se_log_sigma_r, sqrt(diag(solve(ss3$he(ss3$par))))[[k]], tolerance = 1e-6)
+  # b is well determined here, so it matters little whether it is held.
+  expect_equal(record$approximate_se, record$se_log_sigma_r, tolerance = 0.1)
   expect_equal(record$sum_b, sum(x$data$bias_adj_y, x$data$init_bias_adj_a), tolerance = 1e-3)
   expect_false(isTRUE(all.equal(record$sigma_r, tuning(tune_result("update"))$sigma_r,
                                 tolerance = 5e-3)))
@@ -156,6 +162,7 @@ test_that("a fit that estimates sigma_r gives the same answer, with sigma_r fixe
   expect_lt(own, record$sigma_r)
   expect_equal(record$path$sigma_r[1], 0.6)
   expect_equal(log(record$sigma_r), log(tuning(tune_result("update"))$sigma_r), tolerance = 3e-3)
+  expect_true(all(x$configuration$origins[c("parameters", "map", "bounds")] == "supplied"))
   expect_false("log_sigma_r" %in% names(x$fit$opt$par))
   expect_identical(names(x$bounds$lower), .opal_expand_parameter_names(names(x$fit$opt$par)))
   expect_identical(x$phases, list(rdev_y = rep(2, 30)))
@@ -167,7 +174,7 @@ test_that("a fit that estimates sigma_r gives the same answer, with sigma_r fixe
   expect_equal(exp(later$parameters$log_sigma_r), record$sigma_r)
 })
 
-test_that("fixed deviations and deviations at a bound do not count", {
+test_that("fixed deviations and those at a bound do not count, but \"ss3\" has fixed values", {
   inputs <- tune_data()
   # A deviation that is held where the data contradict it pulls at the sigma_r of
   # "ss3". So the index says nothing on steps 4 and 20, and step 9 has the simulated
@@ -184,7 +191,7 @@ test_that("fixed deviations and deviations at a bound do not count", {
   held <- 1L + step - 2L  # after log_B0, without steps 4 and 9
   bounds$upper[held] <- -0.2
   fit <- tune_fit(inputs, bounds = bounds)
-  # The deviations that count, in the order of rdev_y and init_rdev_a.
+  # The estimated deviations that count, in the order of rdev_y and init_rdev_a.
   count <- setdiff(1:35, c(4, 9, step, 33))
   for (method in c("update", "ss3")) {
     x <- tune_quiet(opal_tune_sigma_r(fit, method, max_refits = 15, check = FALSE))
@@ -194,15 +201,19 @@ test_that("fixed deviations and deviations at a bound do not count", {
     expect_identical(x$data$bias_adj_y[c(4, 9, step)], c(0, 0.3, 0))
     expect_identical(x$data$init_bias_adj_a[3], 0)
     expect_identical(x$fit$parameters$rdev_y[c(4, 9)], c(0, fixed))
+    b <- c(x$data$bias_adj_y, x$data$init_bias_adj_a)
     dev <- c(x$fit$parameters$rdev_y, x$fit$parameters$init_rdev_a)[count]
     if (method == "update") {
+      expect_equal(record$sum_b, sum(b[count]), tolerance = 1e-3)
       tape <- opal_rtmb(x, fresh = TRUE)
       variance <- solve(tape$he(x$fit$opt$par)[-held, -held])
       is_dev <- names(x$fit$opt$par)[-held] %in% c("rdev_y", "init_rdev_a")
       expect_equal(log(record$sigma_r),
                    log(sqrt(var(dev) + mean(diag(variance)[is_dev]))), tolerance = 1e-3)
     } else {
-      ss3 <- tune_ss3_objective(x, count)
+      # Stock Synthesis counts step 9, fixed at a value, and not those fixed at 0.
+      expect_equal(record$sum_b, sum(b[c(count, 9)]), tolerance = 1e-3)
+      ss3 <- tune_ss3_objective(x, c(count, 9))
       k <- which(names(ss3$par) == "log_sigma_r")
       # A slope of 0, against the slope 0.01 away.
       away <- ss3$gr(replace(ss3$par, k, ss3$par[[k]] + 0.01))[k]

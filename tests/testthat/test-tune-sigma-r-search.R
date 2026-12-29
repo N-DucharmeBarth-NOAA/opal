@@ -4,7 +4,7 @@
 search <- function(change, value = log(0.6), b_change = 0, n = 100, tolerance = 1e-3,
                    max_refits = 40, limits = log(c(0.05, 3))) {
   k <- 0
-  .opal_sigma_search(function(value, state) {
+  .opal_sigma_search(function(value, state, share) {
     k <<- k + 1
     list(change = change(value), b_change = if (is.function(b_change)) b_change(k) else b_change,
          n = n, state = NULL)
@@ -52,9 +52,12 @@ test_that("a value that the refits move away from is no answer", {
 })
 
 test_that("an answer that nothing holds in place is uninformed", {
-  # The approximate standard error 1 / sqrt(2 n rate): 1.4 and 0.7 of n = 100.
-  expect_identical(search(function(v) 0.0025 * (log(0.3) - v))$outcome, "uninformed")
-  expect_identical(search(function(v) 0.01 * (log(0.3) - v))$outcome, "settled")
+  # The approximate standard error 1 / sqrt(2 n rate) of n = 100, with a limit of 0.5.
+  for (rate in c(0.0025, 0.015, 0.025)) {
+    found <- search(function(v) rate * (log(0.3) - v))
+    expect_equal(found$probe_se, 1 / sqrt(200 * rate), tolerance = 1e-6)
+    expect_identical(found$outcome, if (rate < 0.02) "uninformed" else "settled")
+  }
 })
 
 test_that("an answer is a minimum: refits on both sides point back to it", {
@@ -75,7 +78,7 @@ test_that("an answer is a minimum: refits on both sides point back to it", {
     expect_true(found$outcome %in% none)
   }
   k <- 0
-  found <- .opal_sigma_search(function(value, state) {
+  found <- .opal_sigma_search(function(value, state, share) {
     k <<- k + 1
     if (k > 3) return(list(failed = "no Hessian"))
     list(change = 0.5 * (log(0.3) - value), b_change = 0, n = 100, state = k)
@@ -87,7 +90,7 @@ test_that("an answer is a minimum: refits on both sides point back to it", {
 
 test_that("both refits beside an answer have to point back to it", {
   held <- function(below, above) {
-    .opal_sigma_probe(function(value, state) {
+    .opal_sigma_probe(function(value, state, share) {
       list(change = if (value < 0) below else above, b_change = 0, state = NULL)
     }, value = 0, NULL, n = 100, step = 0.05, tolerance = 1e-3)$held
   }
@@ -95,8 +98,9 @@ test_that("both refits beside an answer have to point back to it", {
   expect_false(held(0.04, 0.01))
   expect_false(held(-0.01, -0.04))
   expect_false(held(-0.02, 0.02))
-  # The approximate standard error of log(sigma_r) is 1.1 here.
-  expect_false(held(2e-4, -2e-4))
+  # The approximate standard error of log(sigma_r) is 0.58 and 0.41 here.
+  expect_false(held(7.5e-4, -7.5e-4))
+  expect_true(held(1.5e-3, -1.5e-3))
 })
 
 test_that("two refits almost at the same value give no line", {
@@ -113,11 +117,11 @@ test_that("two refits almost at the same value give no line", {
 test_that("a nearly flat relation is measured with the bias adjustment settled", {
   # The bias adjustment `b` goes three quarters of the way to its value per refit,
   # and until it is there the change looks steeper than it is by up to 0.01.
-  lagged <- function(rate, tolerance = 1e-3) {
-    .opal_sigma_search(function(value, state) {
+  lagged <- function(rate, n = 1000) {
+    .opal_sigma_search(function(value, state, share) {
       list(change = rate * (log(0.4) - value) - 0.01 * (value - state),
-           b_change = 0.75 * abs(value - state), n = 100, state = state + 0.75 * (value - state))
-    }, log(0.6), log(0.6), log(c(0.05, 3)), tolerance, 60)
+           b_change = 0.75 * abs(value - state), n = n, state = state + 0.75 * (value - state))
+    }, log(0.6), log(0.6), log(c(0.05, 3)), 1e-3, 60)
   }
   for (rate in c(0.2, 0.02, 0.006)) {
     found <- lagged(rate)
@@ -127,7 +131,76 @@ test_that("a nearly flat relation is measured with the bias adjustment settled",
     expect_equal(slope, -rate, tolerance = 0.15)
     expect_gte(found$n_refits, nrow(found$path) + 4L)
   }
-  expect_identical(lagged(0.004)$outcome, "uninformed")
+  expect_identical(lagged(0.006, n = 100)$outcome, "uninformed")
+})
+
+# As .opal_sigma_refit(), for one bias adjustment b: a refit that uses b asks for `asked(b)`.
+# `log` collects what each refit was given.
+b_refits <- function(asked, change, log = new.env()) {
+  log$share <- numeric()
+  function(value, state, share) {
+    log$share <- c(log$share, share)
+    b <- state$used + share * (state$asked - state$used)
+    list(change = change(value, b), b_change = abs(asked(b) - b), n = 100,
+         state = list(used = b, asked = asked(b)))
+  }
+}
+
+b_search <- function(evaluate) {
+  .opal_sigma_search(evaluate, log(0.6), list(used = 1, asked = 1), log(c(0.05, 3)), 1e-3, 40)
+}
+
+test_that("a bias adjustment that goes round is averaged until it settles", {
+  change <- function(v, b) 0.5 * (log(0.4) - v) + 0.01 * (b - 0.056)
+  # The bundled bigeye model: 0 asks for 0.113, and 0.113 for less than 0. Then slopes
+  # below -1, where each refit asks for more than the last.
+  for (asked in list(function(b) max(0.113 - 2 * b, 0), function(b) 0.056 - 1.2 * (b - 0.056),
+                     function(b) min(max(0.056 - 4 * (b - 0.056), 0), 1))) {
+    found <- b_search(b_refits(asked, change))
+    expect_identical(found$outcome, "settled")
+    # The adjustment that the last refit used is the one it asks for.
+    expect_lte(abs(asked(found$state$used) - found$state$used), 1e-3)
+    fixed <- uniroot(function(b) asked(b) - b, c(0, 1), tol = 1e-10)$root
+    expect_equal(found$state$used, fixed, tolerance = 1e-3 / fixed)
+    expect_equal(found$value, uniroot(change, c(-3, 1), b = fixed, tol = 1e-10)$root,
+                 tolerance = 3e-3)
+    # The refits beside the answer settle too.
+    expect_lt(max(found$probe$b_change), 0.03)
+  }
+})
+
+test_that("averaging does not settle an adjustment that jumps, and leaves others alone", {
+  change <- function(v, b) 0.5 * (log(0.4) - v)
+  # On and off a bound: there is no adjustment that a refit both uses and asks for.
+  found <- b_search(b_refits(function(b) if (b > 0.5) 0 else 1, change))
+  expect_identical(found$outcome, "not_settled")
+  expect_gt(tail(found$path$b_change, 1), 0.1)
+  # One that settles by itself, from either side or to and fro, is never averaged.
+  for (slope in c(-0.8, -0.3, 0, 0.5)) {
+    log <- new.env()
+    found <- b_search(b_refits(function(b) 0.5 + slope * (b - 0.5), change, log))
+    expect_identical(found$outcome, "settled")
+    expect_true(all(log$share == 1))
+  }
+})
+
+test_that("a refit goes `share` of the way to the bias adjustment asked for", {
+  share <- .opal_sigma_share
+  expect_identical(share(1, 0.1, 0.1, 0, 1e-3), 0.5)
+  expect_identical(share(0.5, 0.2, 0.1, 0, 1e-3), 0.25)
+  expect_identical(share(1 / 8, 0.2, 0.1, 0, 1e-3), 1 / 8)
+  expect_identical(share(0.5, 0.05, 0.1, 0, 1e-3), 0.5)
+  # Small enough; after a larger move of sigma_r; without a refit before.
+  expect_identical(share(1, 1e-4, 1e-4, 0, 1e-3), 1)
+  expect_identical(share(1, 0.1, 0.1, -0.05, 1e-3), 1)
+  expect_identical(share(1, 0.1, NULL, numeric(), 1e-3), 1)
+
+  x <- tune_base()
+  asked <- list(bias_adj_y = seq(0, 1, length.out = 30), init_bias_adj_a = NULL)
+  expect_identical(.opal_sigma_between(x, asked, 1), asked)
+  half <- .opal_sigma_between(x, asked, 0.25)
+  expect_equal(half$bias_adj_y, 0.75 + 0.25 * asked$bias_adj_y)
+  expect_null(half$init_bias_adj_a)
 })
 
 test_that("a refit that points away from the answer shows a second one", {
@@ -144,7 +217,7 @@ test_that("a refit that points away from the answer shows a second one", {
   expect_equal(.opal_sigma_away(path, one$value), 0.7)
   found <- list(path = path, value = one$value)
   expect_warning(expect_true(.opal_sigma_warn_several(found, "f", "ss3")),
-                 "sigma_r` = 0.2, but the refit at 0.7", class = "opal_tune_sigma_r_several")
+                 "may have more than one answer.*sigma_r` = 0.2, but the refit at 0.7", class = "opal_tune_sigma_r_several")
   expect_false(.opal_sigma_warn_several(one, "f", "ss3"))
 })
 

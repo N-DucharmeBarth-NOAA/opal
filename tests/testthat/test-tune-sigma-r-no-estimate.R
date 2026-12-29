@@ -8,7 +8,7 @@ test_that("a sigma_r that collapses is an error, and no value is returned", {
     e <- tune_error(fit, method)
     expect_s3_class(e, "opal_tune_sigma_r_collapsed")
     expect_match(conditionMessage(e), "lower limit of 0.05")
-    expect_match(conditionMessage(e), "random effects")
+    expect_match(conditionMessage(e), "do not show more variation.*random effects")
     expect_equal(tail(e$path$sigma_r, 2), c(0.05, 0.05))
     expect_lt(tail(e$path$implied, 1), 0.05)
     expect_identical(e$method, method)
@@ -51,4 +51,55 @@ test_that("fits that the formula does not apply to are refused under this name",
   inputs$map$rdev_y <- factor(rep(1:15, each = 2))
   expect_error(tune_quiet(opal_tune_sigma_r(tune_fit(inputs))), class = "opal_bias_adjust_shared")
   expect_error(opal_tune_sigma_r(1), class = "opal_bias_adjust_argument")
+})
+
+test_that("a collapse after a refit that pointed up says where to start", {
+  path <- rbind(.opal_sigma_path_row(log(0.3), -0.2, NA, 0),
+                .opal_sigma_path_row(log(0.6), 0.1, NA, 0),
+                .opal_sigma_path_row(log(0.05), -0.2, NA, 0))
+  text <- .opal_sigma_text_collapsed(path, 1e-3)
+  expect_match(text, "the refit at 0.6 asked for a higher value")
+  expect_no_match(text, "do not show")
+  expect_match(.opal_sigma_text_collapsed(path[-2, ], 1e-3), "do not show")
+})
+
+test_that("a deviation that moves on and off its bound does not settle, and is named", {
+  inputs <- tune_data(sd = 0.9, seed = 3)
+  fit <- tune_fit(inputs)
+  bounds <- fit$bounds
+  bounds$upper[grep("rdev", names(bounds$upper))] <- 0.5
+  e <- tune_error(tune_fit(inputs, bounds = bounds), max_refits = 12, check = FALSE)
+  expect_s3_class(e, "opal_tune_sigma_r_not_settled")
+  expect_match(conditionMessage(e), "'(init_)?rdev_[ya]\\[[0-9]+\\]'.* bound.*Widen the bounds")
+  expect_no_match(conditionMessage(e), "Allow more")
+  expect_gt(tail(e$path$b_change, 1), 0.1)
+})
+
+test_that("fewer than two deviations are an error with advice that can help", {
+  one <- tune_data()
+  one$map$init_rdev_a <- factor(rep(NA, 5))
+  one$map$rdev_y <- factor(replace(rep(NA, 30), 12, 1))
+  fit <- tune_fit(one)
+  refits <- 0
+  local_mocked_bindings(.opal_sigma_refit = function(...) refits <<- refits + 1)
+  expect_error(opal_tune_sigma_r(fit), "only one.*Estimate more deviations",
+               class = "opal_tune_sigma_r_few_deviations")
+  expect_identical(refits, 0)
+})
+
+test_that("fewer than two deviations off their bounds are an error too", {
+  x <- tune_base()
+  local_mocked_bindings(
+    .opal_bias_compute = function(...) list(b_y = rep(0, 30), se_y = replace(rep(NA, 30), 3, 0.1),
+                                            b_a = rep(0, 5), se_a = rep(NA_real_, 5)))
+  e <- tune_error(x, check = FALSE)
+  expect_s3_class(e, "opal_tune_sigma_r_failed")
+  expect_match(conditionMessage(e), "fewer than two.*Widen the bounds")
+  expect_no_match(conditionMessage(e), "Try another")
+})
+
+test_that("the gradient tolerance of the user is the one a refit has to meet", {
+  e <- tune_error(tune_base(), check_args = list(gradient_tolerance = 1e-14))
+  expect_s3_class(e, "opal_tune_sigma_r_failed")
+  expect_match(conditionMessage(e), "not converged")
 })

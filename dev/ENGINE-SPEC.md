@@ -1341,22 +1341,30 @@ deviation once per step, the refusal stays unless #361 derives that case too.
 **`sigma_r` of penalised fits** (#377). `opal_tune_sigma_r()` refits with
 `sigma_r` fixed until the value a refit implies is the value it was given. Under
 `"update"` that is `sqrt(var(dev) + mean(SE^2))`; under `"ss3"` it is the value
-at which the slope of Stock Synthesis' objective in `log(sigma_r)`, with b held,
-goes from negative to positive. The slope counts `sigma_r` everywhere it enters,
-also in mean recruitment through b. *(proposed, #377)*:
+at which the slope of Stock Synthesis' objective in `log(sigma_r)` goes from
+negative to positive, with b computed again at each value. The slope counts
+`sigma_r` everywhere it enters, also in mean recruitment through b.
+*(proposed, #377)*:
 
 * The estimated recruitment and initial-age deviations count, together, except
-  those at a bound. Those the map fixes do not. Shared ones are refused, with
+  those at a bound. Under `"ss3"` so do those fixed at a value other than 0, with
+  their b, as Stock Synthesis counts deviations it reads. Shared ones are refused, with
   `opal_bias_adjust()`, until #361; one then counts once.
 * The next value is a secant step in `log(sigma_r)`. The search has settled when
   the distance to the zero of the secant, not only the change, and the change of
   b are within `tolerance`: towards `sigma_r` = 0 the change vanishes for any data.
+* The b of a poorly informed deviation can go to and fro. When its change does not
+  shrink between two refits at almost the same `sigma_r`, the next ones go half as
+  far. The settled test compares the b used with the b asked for, as before.
+* Stock Synthesis holds b, and with b held the answer of `"ss3"` need not be a
+  minimum. The value is returned with a warning and without that standard error.
 * Refits 5% below and above the settled value have to point back to it, so that
   it is a minimum. When a refit on the way pointed away from the answer, a warning
-  says that there is probably a second one; the function does not search for it.
+  says that there may be a second one; the function does not search for it.
 * A value that collapses, runs to a limit, does not settle, fails that test, or
-  has an approximate standard error of `log(sigma_r)` above 1 is an error. The
-  condition holds the refits and the last fit, marked as no estimate.
+  has an approximate standard error of `log(sigma_r)` above 0.5 is an error. The
+  condition holds the refits and the last fit, marked as no estimate. The standard
+  error comes from the refits beside the answer and is given for both methods.
 * Only the slope of the objective in `log(sigma_r)` and the names of the two
   deviation blocks come from the engine, so they are what a new engine changes.
 

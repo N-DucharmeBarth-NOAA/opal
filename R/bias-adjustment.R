@@ -388,14 +388,20 @@
   })
 }
 
-# The refits leave the compositions and the catch as they are, so their warning
-# about them (#368) is raised for the first refit only.
+# The refits leave the compositions, the catch and what is estimated as they are, so the
+# warning about the first two (#368) and the message on an estimated `sigma_r` (#377)
+# are raised for the first refit only.
 .opal_bias_warn_once <- function(code) {
-  warned <- FALSE
-  withCallingHandlers(code, opal_composition_no_catch = function(w) {
-    if (warned) invokeRestart("muffleWarning")
-    warned <<- TRUE
-  })
+  warned <- informed <- FALSE
+  withCallingHandlers(code,
+    opal_composition_no_catch = function(w) {
+      if (warned) invokeRestart("muffleWarning")
+      warned <<- TRUE
+    },
+    opal_fit_sigma_r_estimated = function(m) {
+      if (informed) invokeRestart("muffleMessage")
+      informed <<- TRUE
+    })
 }
 
 # Refits once, or, with `max_refits` above 1, until the largest change the next

@@ -28,21 +28,13 @@ test_that("a penalised fit that estimates sigma_r says so, and only that one", {
 test_that("the message comes once for many starts and for a profile", {
   inputs <- tune_data()
   inputs$map$log_sigma_r <- NULL
-  count <- function(expr) {
-    n <- 0L
-    withCallingHandlers(suppressWarnings(expr), message = function(m) {
-      if (inherits(m, "opal_fit_sigma_r_estimated")) n <<- n + 1L
-      invokeRestart("muffleMessage")
-    })
-    n
-  }
   x <- tune_quiet(opal_build(opal_obj(inputs$data, inputs$parameters, inputs$map)))
   start <- opal_rtmb(x)$par
   short <- list(iter.max = 1L, eval.max = 2L)
-  expect_identical(count(opal_multistart(x, list(start, start, start), check = FALSE,
+  expect_identical(tune_count(opal_multistart(x, list(start, start, start), check = FALSE,
                                          n_passes = 1L, control = short)), 1L)
   fit <- tune_quiet(short_fit(x))
-  expect_identical(count(opal_profile(fit, "log_B0", c(16.9, 17, 17.1),
+  expect_identical(tune_count(opal_profile(fit, "log_B0", c(16.9, 17, 17.1),
                                       fit_args = list(n_passes = 1L, control = short))), 1L)
 })
 
