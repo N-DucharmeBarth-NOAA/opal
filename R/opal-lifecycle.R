@@ -955,7 +955,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 #' `opal_posterior_at_bounds`). As SS3 users do, fix such a
 #' parameter or change its bounds: widen them (`opal_update(x, bounds = ...)`,
 #' or `lower`/`upper` in [parameter_values()]) or fix it (map it to `NA`, or
-#' `parameter_values(..., estimate = FALSE)`).
+#' `parameter_values(..., estimate = FALSE)`). For a model set up with
+#' `opal_setup(engine = "event_walk")` only [parameter_values()] does either.
 #'
 #' Fit checks also warn when a zero likelihood lambda leaves an estimated
 #' parameter unidentified (for example `log_cpue_q` for an index with

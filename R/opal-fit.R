@@ -473,6 +473,14 @@
 #' Observed catch that is NA, NaN or infinite is an error of class
 #' `opal_data_catch_invalid` (see [opal_build()]).
 #'
+#' For a model set up with `opal_setup(engine = "event_walk")`, a fit whose model
+#' does not take all of the catch warns (class `opal_fit_catch_not_taken`), with
+#' the fleet, the step and the percentage of the catch, when more than a
+#' millionth of a catch is missing. Its random effects always use TMB's
+#' compression of the Hessian, which saves time and memory and changes no
+#' result. TMB's own option (`tmbad.sparse_hessian_compress`) cannot switch it
+#' off, and has its value again after the fit.
+#'
 #' The legacy call `opal_fit(data, obj, opt, ...)` remains available to capture
 #' an already fitted RTMB model. Arguments marked legacy below apply only to
 #' that interface. New custom-optimiser workflows should use [opal_attach_fit()].

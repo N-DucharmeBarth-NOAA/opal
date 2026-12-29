@@ -56,6 +56,16 @@ explanation), the result has
 character vector that says why (the lines that the error of \code{\link[=opal_fit]{opal_fit()}}
 carries: the terms that are not finite, the first step whose fleets'
 catches together exceed the vulnerable biomass, and the \code{B0} start).
+
+A model set up with \code{opal_setup(engine = "event_walk")} has the same checks
+and tolerances. Some read something else there. \code{initial_equilibrium} is
+the penalty on the initial state alone and \code{harvest_penalty} that on the
+catches alone, so that a problem of the initial state fails one of them.
+\code{harvest} and \code{max_harvest} are the largest harvest rate at age before the
+factor that keeps it below 1. \code{catch_reconstruction} is the catch that this
+factor and a fleet with almost no fish leave, so it can fail where opal
+0.2.0 took more fish than there were. \code{catch_observations_valid} is always
+\code{TRUE}: \code{\link[=opal_setup]{opal_setup()}} refuses such a catch.
 }
 \seealso{
 Other assessment diagnostics:

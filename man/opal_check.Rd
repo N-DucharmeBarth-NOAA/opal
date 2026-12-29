@@ -90,7 +90,8 @@ posteriors are truncated by the bounds (class
 \code{opal_posterior_at_bounds}). As SS3 users do, fix such a
 parameter or change its bounds: widen them (\code{opal_update(x, bounds = ...)},
 or \code{lower}/\code{upper} in \code{\link[=parameter_values]{parameter_values()}}) or fix it (map it to \code{NA}, or
-\code{parameter_values(..., estimate = FALSE)}).
+\code{parameter_values(..., estimate = FALSE)}). For a model set up with
+\code{opal_setup(engine = "event_walk")} only \code{\link[=parameter_values]{parameter_values()}} does either.
 
 Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example \code{log_cpue_q} for an index with
