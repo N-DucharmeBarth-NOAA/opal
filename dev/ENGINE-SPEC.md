@@ -334,7 +334,7 @@ biomass in their product, rates per step, ages in steps.
 | `biology` | distinct biology and set of partitions that has it (section 3.3) |
 | `selectivity` | distinct selectivity of a fleet and set of partitions that has it (section 3.3) |
 | `not_run` | (a vector of texts) what the configuration asks for that these tables do not carry; the engine stops on it (section 3.3) |
-| `initial_removals` | fleet with an initial F: its position in the `log_init_F_f` of `source` (`"parameters"` or `"constants"`), and its selectivity version at step 1 (R23); sorted by fleet name. A fleet without an initial F has no row, except under the legacy preset (R23): those rows come last |
+| `initial_removals` | fleet with an initial F: its position in the `log_init_F_f` of `source` (`"parameters"` or `"constants"`), and its number of the `selectivity` table at step 1 (R23); sorted by fleet name. A fleet without an initial F has no row, except under the legacy preset (R23): those rows come last |
 | `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment (0 without a row, #358); sorted by age class. No rows without initial deviations |
 | `settlement` | settlement event: its `event` and `step` (that of the spawning, R34), `spawning_record` (the `ref` of the spawning record its recruits come from), the row of the deviation map, spawning pool, partition set, share and bias adjustment (1 without a row); in order of time |
 | `deviation_map` | entry of M (section 7) |
@@ -685,8 +685,8 @@ length, the engine uses three values at age or length:
 ### 3.4 Observation records and accumulators
 
 `index_records`: `event`, `index`, `row` (of `data$indices`), `obs` (position
-in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`, `catchability`
-(versions), `in_weight`, `creep_step` (the row's position in its series, from
+in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`
+(number of the `selectivity` table), `catchability` (version), `in_weight`, `creep_step` (the row's position in its series, from
 0, in order of time and not of the table), and the positions of the index's
 `creep`, `hyperstability` and `extra_sd` in their parameter vectors. Creep
 follows time under both presets (2026-12-23). 0.2.0 counts rows, so an imported
