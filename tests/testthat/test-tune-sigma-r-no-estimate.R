@@ -73,6 +73,15 @@ test_that("a deviation that moves on and off its bound does not settle, and is n
   expect_match(conditionMessage(e), "'(init_)?rdev_[ya]\\[[0-9]+\\]'.* bound.*Widen the bounds")
   expect_no_match(conditionMessage(e), "Allow more")
   expect_gt(tail(e$path$b_change, 1), 0.1)
+
+  # The right ones: those at a bound now or in the refit before whose adjustment moves.
+  x <- tune_base()
+  b <- .opal_sigma_bias_of(x)
+  b$bias_adj_y[c(8, 20)] <- b$init_bias_adj_a[2] <- 0
+  state <- list(x = x, vectors = b, mt = list(at_bound = list(rdev_y = c(8L, 11L))),
+                was_at_bound = list(init_rdev_a = 2L))
+  expect_match(.opal_sigma_text_not_settled(state, 1e-3),
+               "adjustment of 'rdev_y[8]' and 'init_rdev_a[2]' is", fixed = TRUE)
 })
 
 test_that("fewer than two deviations are an error with advice that can help", {

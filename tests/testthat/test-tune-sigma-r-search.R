@@ -196,11 +196,12 @@ test_that("a refit goes `share` of the way to the bias adjustment asked for", {
   expect_identical(share(1, 0.1, NULL, numeric(), 1e-3), 1)
 
   x <- tune_base()
-  asked <- list(bias_adj_y = seq(0, 1, length.out = 30), init_bias_adj_a = NULL)
+  asked <- list(bias_adj_y = seq(0, 1, length.out = 30), init_bias_adj_a = seq(0, 1, 0.25))
   expect_identical(.opal_sigma_between(x, asked, 1), asked)
-  half <- .opal_sigma_between(x, asked, 0.25)
-  expect_equal(half$bias_adj_y, 0.75 + 0.25 * asked$bias_adj_y)
-  expect_null(half$init_bias_adj_a)
+  part <- .opal_sigma_between(x, asked, 0.25)
+  expect_equal(part$bias_adj_y, 0.75 + 0.25 * asked$bias_adj_y)
+  expect_equal(part$init_bias_adj_a, 0.75 + 0.25 * asked$init_bias_adj_a)
+  expect_null(.opal_sigma_between(x, asked["bias_adj_y"], 0.25)$init_bias_adj_a)
 })
 
 test_that("the refits at one value go on until the adjustment settles there, averaged", {
@@ -222,10 +223,11 @@ test_that("the refits at one value go on until the adjustment settles there, ave
   expect_lte(round$b_change, 1e-3)
 })
 
-test_that("a refit on part of the way reports all that is left to go", {
+test_that("a refit on part of the way reports all that is left to go, and the bounds before", {
   fit <- tune_base()
   estimated <- .opal_bias_check_fit(fit, "f")
   state <- .opal_sigma_first_state(fit, "f", estimated)
+  state$mt <- list(at_bound = list(rdev_y = 8L, init_rdev_a = 2L))
   args <- replace(.opal_bias_refit_args(fit, "f"), "check", FALSE)
   refit <- tune_quiet(.opal_sigma_refit(log(0.6), state, 0.25, "update", estimated, args, "f"))
   used <- .opal_sigma_between(state$x, state$vectors, 0.25)
@@ -233,6 +235,7 @@ test_that("a refit on part of the way reports all that is left to go", {
   left <- c(refit$state$vectors$bias_adj_y - used$bias_adj_y,
             refit$state$vectors$init_bias_adj_a - used$init_bias_adj_a)
   expect_equal(refit$b_change, max(abs(left)))
+  expect_identical(refit$state$was_at_bound, state$mt$at_bound)
 })
 
 test_that("a refit that points away from the answer shows a second one", {

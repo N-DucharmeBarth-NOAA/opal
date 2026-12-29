@@ -187,6 +187,10 @@ test_that("fixed deviations and those at a bound do not count, but \"ss3\" has f
     x <- tune_quiet(opal_tune_sigma_r(fit, method, max_refits = 15, check = FALSE))
     record <- tuning(x)
     expect_identical(record$n_deviations, length(count))
+    # The approximate standard error counts the same ones, also for "ss3".
+    slope <- diff(log(record$probe$implied / record$probe$sigma_r)) /
+      diff(log(record$probe$sigma_r))
+    expect_equal(record$approximate_se, 1 / sqrt(-2 * length(count) * slope))
     expect_equal(x$fit$opt$par[[held]], bounds$upper[[held]])
     expect_identical(x$data$bias_adj_y[c(4, 9, step)], c(0, 0.3, 0))
     expect_identical(x$data$init_bias_adj_a[3], 0)

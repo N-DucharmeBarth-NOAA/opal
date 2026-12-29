@@ -563,7 +563,7 @@
 .opal_inform_sigma_r_found <- function(sigma_r, se, fn, method) {
   number <- function(x) format(signif(x, 3))
   .opal_inform("tune_sigma_r_found", sprintf(
-    "%s(): `sigma_r` = %s with method \"%s\". The approximate standard error of `log(sigma_r)` is %s, a 95%% interval of %s to %s. It is local: a lower value can still fit about as well.",
+    "%s(): `sigma_r` = %s with method \"%s\". The approximate standard error of `log(sigma_r)` is %s, a 95%% interval of %s to %s. The interval describes the fit close to this value. Values well below it can still fit about as well: compare fits with `sigma_r` fixed there.",
     fn, number(sigma_r), method, format(signif(se, 2)), number(sigma_r * exp(-1.96 * se)),
     number(sigma_r * exp(1.96 * se))))
 }

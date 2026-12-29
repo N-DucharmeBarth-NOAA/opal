@@ -45,6 +45,13 @@ test_that("a refit that points away gives a warning and is recorded", {
   expect_match(said[["opal_tune_sigma_r_found"]], "approximate standard error of `log\\(sigma_r\\)`")
 })
 
+test_that("the message on an answer gives its 95% interval", {
+  # 0.5 exp(-0.196) and 0.5 exp(0.196).
+  expect_message(.opal_inform_sigma_r_found(0.5, 0.1, "f", "ss3"),
+                 "is 0.1, a 95% interval of 0.411 to 0.608.", fixed = TRUE,
+                 class = "opal_tune_sigma_r_found")
+})
+
 test_that("the messages about all refits come once per call", {
   # A prior keeps sigma_r away from 0, so the fit has standard errors.
   inputs <- tune_data(cv = 0.2)
