@@ -65,7 +65,8 @@ several steps or initial ages sharing one deviation, or a fit that has not
 converged.
 
 Fix \code{sigma_R} where you can: a penalised fit underestimates it when it is
-estimated (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}).
+estimated (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}). \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}} finds a value
+and this adjustment together.
 
 A message gives the number of deviations that are not estimated whose
 adjustment was changed.
@@ -140,7 +141,7 @@ J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}. The ramp of
 \code{form = "ramp"} is that of SS3: see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}.
 }
 \seealso{
-\code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}
+\code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}, \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}}
 
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
@@ -165,6 +166,7 @@ Other assessment workflow:
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}},
+\code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}},
 \code{\link[=opal_update]{opal_update()}}
 }
 \concept{assessment workflow}

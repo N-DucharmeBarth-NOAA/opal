@@ -109,6 +109,7 @@ export(opal_rtmb)
 export(opal_save)
 export(opal_set_prior_lambda)
 export(opal_setup)
+export(opal_tune_sigma_r)
 export(opal_units)
 export(opal_update)
 export(parameter_values)
@@ -195,4 +196,3 @@ importFrom(utils,
   setTxtProgressBar,
   txtProgressBar
 )
-export(opal_tune_sigma_r)

@@ -64,7 +64,7 @@ one deviation per step or age, or set the adjustment yourself with
 \code{sigma_R} is the fit's value. A penalised fit underestimates \code{sigma_R} when
 it is estimated, so fix it where you can: in 12 data sets simulated from
 opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6 of them)
-to 0.35.
+to 0.35. \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}} finds a value between refits.
 
 \strong{The rule for b}, for recruitment deviations and initial ages alike:
 \itemize{
