@@ -16,18 +16,21 @@
 
 # The numeric pass of an object, at its fit or, without one, at its starting values.
 .opal_object_pass <- function(x) {
-  .opal_numeric_pass(.opal_fit_or(x$fit$parameters, x$parameters), x[["engine_inputs"]])
+  .opal_numeric_pass(.opal_fit_or(x$fit$parameters, x$parameters), .opal_object_inputs(x))
 }
 
 # opal_report() --------------------------------------------------------------------------
 
-# Numbers at age are [step, age, partition], with the names of the partitions (R61). The
-# rows of `removals` and `removal_events` say what the elements of the other vectors are.
 .opal_report_v7 <- function(x) {
   # Stops where the model has no finite start, or the stored fit is not that of the object.
   opal_rtmb(x)
-  inputs <- x[["engine_inputs"]]
-  pass <- .opal_object_pass(x)
+  .opal_report_values(.opal_object_pass(x), x[["engine_inputs"]])
+}
+
+# The report of a numeric pass. Numbers at age are [step, age, partition], with the names of
+# the partitions (R61). The rows of `removals` and `removal_events` say what the elements of the
+# other vectors are.
+.opal_report_values <- function(pass, inputs) {
   steps <- inputs$steps
   age <- inputs$options$first_age + seq_len(inputs$options$n_age) - 1
   by_step <- function(numbers) {

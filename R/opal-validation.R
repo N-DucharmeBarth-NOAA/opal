@@ -70,10 +70,10 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 .opal_model_diagnosis <- function(x, object, p, penalty_tolerance, catch_tolerance,
                                   parameters = object$env$parList(par = p)) {
   if (.opal_is_v7(x)) {
-    pass <- .opal_numeric_pass(parameters, x[["engine_inputs"]])
+    inputs <- .opal_object_inputs(x)
+    pass <- .opal_numeric_pass(parameters, inputs)
     numbers <- pass$numbers
-    biology <- .opal_diagnose_pass(pass, parameters, x[["engine_inputs"]], penalty_tolerance,
-                                   catch_tolerance)
+    biology <- .opal_diagnose_pass(pass, parameters, inputs, penalty_tolerance, catch_tolerance)
   } else {
     report <- object$report(p)
     numbers <- report$number_ysa

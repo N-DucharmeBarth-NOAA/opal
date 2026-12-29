@@ -786,7 +786,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # `warned`, by block, and the warning's `text` (NULL when there is none).
 .opal_bias_below_one <- function(x, sampled) {
   v7 <- .opal_is_v7(x)
-  if (v7) x <- .opal_bias_engine_inputs(x[["engine_inputs"]])
+  if (v7) x <- .opal_bias_engine_inputs(.opal_object_inputs(x))
   lambdas <- get_lambdas(.opal_data_of(x))
   low <- high <- character()
   warned <- c(recruitment = FALSE, initial = FALSE)
@@ -825,8 +825,9 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
         kind, paste(high, collapse = "; ")),
       "Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, ",
       if (!v7) "give a data list with those values to opal_update(data = ), or ",
-      "in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again",
-      if (v7) ", and make a new object with opal_obj()", ".")
+      "in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\")",
+      if (v7) ", run opal_setup() again and make a new object with opal_obj()." else
+        " and run opal_setup() again.")
   }
   list(warned = warned, text = text)
 }

@@ -278,6 +278,9 @@
   c(x[["engine_inputs"]], list(parameters = parameters, map = map, random = random))
 }
 
+# The same with the object's own starting values, map and random set.
+.opal_object_inputs <- function(x) .opal_engine_inputs_at(x, x$parameters, x$map, x$random)
+
 # Stops when this version of opal would make other inputs of the object's configuration than the
 # object holds: the engine would read them wrongly, or run on numbers that opal has corrected
 # since. The configuration is the source; the inputs follow from it. The signature covers the

@@ -189,10 +189,20 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     object
   }
   attach_runtime <- function(object) {
-    opt <- .opal_check_opt(object, opt)
-    point <- .opal_check_fit_point(object, opt, x$bounds)
-    .opal_obj_portable(opt, "opal_fit")
-    list(object = object, opt = opt, point = point)
+    if (.opal_is_v7(x)) {
+      opt <- .opal_check_opt(object, opt)
+      point <- .opal_check_fit_point(object, opt, x$bounds)
+      .opal_obj_portable(opt, "opal_fit")
+      return(list(object = object, opt = opt, parameters = point$parameters))
+    }
+    # Reuse the legacy constructor, which makes the same checks on 0.2.0's data.
+    # The constructor would cache the runtime under the discarded fit's id, and
+    # at the limit evict another runtime; the object's own entry below is the
+    # one that is used, so the constructor does not cache (#270).
+    captured <- .opal_cache_suspended(opal_fit(data = .opal_data_of(x), obj = object, opt = opt,
+                                               bounds = x$bounds, control = x$control,
+                                               makeadfun_args = x$makeadfun_args))
+    list(object = object, opt = captured$fit$opt, parameters = captured$parameters)
   }
   retried <- NULL
   first <- build_runtime()
@@ -227,7 +237,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   }
   object <- attached$object
   opt <- attached$opt
-  x$fit <- list(opt = opt, parameters = attached$point$parameters,
+  x$fit <- list(opt = opt, parameters = attached$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)
   object$par <- opt$par
