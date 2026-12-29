@@ -144,10 +144,12 @@ parts_inputs <- function(cfg, values) {
 
 # `values` as parts_values(), `B0`, `h`, `sigma`, `init_F` of fleet a, `catch` of each fleet and
 # year; `selected` whether a fleet at length takes the selected lengths of an age (R58).
+# `from_4`: the values of fleet a from year 4 on, when they change.
 # `fished`: the partitions that each fleet fishes. Five years, six ages, bins of 10 cm.
 parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catch = 100,
                             selected = TRUE, index_in_weight = FALSE,
-                            fished = list(a = 1:4, b = 1:4), entry = rep(1 / 4, 4)) {
+                            fished = list(a = 1:4, b = 1:4), entry = rep(1 / 4, 4),
+                            from_4 = NULL) {
   lower <- seq(10, 90, by = 10)
   mid <- lower + 5
   M_of <- function(p, year) {
@@ -171,7 +173,7 @@ parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catc
   })
   weight <- lapply(1:4, function(p) values$lw_a[p] * mid^values$lw_b[p])
   # The chance that fleet `f` takes a fish of partition p, bin l and age.
-  chance <- function(f, p, l, age) {
+  chance <- function(f, p, l, age, values) {
     if (!(p %in% fished[[f]])) return(0)
     curve <- function(x) 1 / (1 + exp(-(x - values[[f]]$at[p]) / values[[f]]$width[p]))
     if (f == "b") return(curve(age))
@@ -179,11 +181,13 @@ parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catc
   }
   # The fish of `partitions` that a fleet meets, summed `by` "all", "length" or "age" [age,
   # partition].
-  meets <- function(N, f, in_weight, by = "all", bins = NULL, partitions = 1:4) {
+  meets <- function(N, f, in_weight, by = "all", bins = NULL, partitions = 1:4,
+                    year = 1) {
+    values <- if (year >= 4 && !is.null(from_4)) from_4 else values
     out <- switch(by, all = 0, length = numeric(9), age = matrix(0, 6, 4),
                   bins = numeric(nrow(bins[[1]])))
     for (p in partitions) for (age in 1:6) for (l in 1:9) {
-      fish <- N[age, p] * key[[p]][l, age] * chance(f, p, l, age)
+      fish <- N[age, p] * key[[p]][l, age] * chance(f, p, l, age, values)
       if (in_weight) fish <- fish * weight[[p]][l]
       if (by == "all") out <- out + fish
       if (by == "length") out[l] <- out[l] + fish
@@ -214,13 +218,13 @@ parts_reference <- function(values, B0, h = 0.8, sigma = 0.6, init_F = 0.1, catc
   for (y in 1:5) {
     out$numbers[, , y] <- N
     out$met[[y]] <- N
-    out$vulnerable[y] <- meets(N, "a", index_in_weight) + 1e-6
+    out$vulnerable[y] <- meets(N, "a", index_in_weight, year = y) + 1e-6
     taken <- matrix(0, 6, 4)
     for (f in c("a", "b")) {
-      u <- catch / (meets(N, f, TRUE) + 1e-6)
+      u <- catch / (meets(N, f, TRUE, year = y) + 1e-6)
       out$rate <- c(out$rate, u)
-      out$caught <- c(out$caught, list(u * meets(N, f, FALSE, "age")))
-      taken <- taken + u * meets(N, f, FALSE, "age")
+      out$caught <- c(out$caught, list(u * meets(N, f, FALSE, "age", year = y)))
+      taken <- taken + u * meets(N, f, FALSE, "age", year = y)
     }
     N <- N - taken
     for (p in 1:4) N[, p] <- N[, p] * exp(-M_of(p, y))
@@ -255,7 +259,8 @@ parts_expect_equal <- function(e, r, label = "", tolerance = 1e-9, bins = NULL) 
     # Females are partitions 1 and 2.
     of_sex <- switch(records$sex[i] %||% "all", female = 1:2, male = 3:4, 1:4)
     by <- if (records$type[i] == "weight") "bins" else "length"
-    y <- r$meets(r$met[[records$year[i] - 2000]], records$fleet[i], FALSE, by, bins, of_sex)
+    year <- records$year[i] - 2000
+    y <- r$meets(r$met[[year]], records$fleet[i], FALSE, by, bins, of_sex, year)
     same(expected[[i]]$p, (y / sum(y) + 1e-8) / (1 + length(y) * 1e-8), paste("sample", i))
   }
   invisible(w)

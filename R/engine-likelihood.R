@@ -408,21 +408,17 @@
 
 # The selectivity at length of each accumulator whose numbers are before selectivity (R58), by
 # groups of partitions that share it, else NULL. A catch-weighted one has the selectivity of its
-# removals, of which there is one: they are of one fleet and step. An empty list when the walk
-# kept no curve.
+# removals; with a curve at length they have one (.opal_engine_check_accumulators()). An empty
+# list when the walk kept no curve.
 .opal_accumulator_curves <- function(walk, inputs) {
   if (all(vapply(walk$selectivity_at_length, is.null, NA))) return(list())
   a <- inputs$accumulators
   removals <- inputs$removals
   lapply(seq_len(nrow(a)), function(i) {
     s <- if (!is.na(a$selectivity[i])) a$selectivity[i] else
-      unique(removals$selectivity[removals$accumulator %in% a$accumulator[i]])
-    if (length(s) > 1L) {
-      stop("internal: the removals of accumulator ", a$accumulator[i], " have different ",
-           "selectivity versions.", call. = FALSE)
-    }
+      removals$selectivity[removals$accumulator %in% a$accumulator[i]]
     # None: nothing adds to it (R18).
-    if (length(s)) walk$selectivity_at_length[[s]]
+    if (length(s)) walk$selectivity_at_length[[s[1L]]]
   })
 }
 

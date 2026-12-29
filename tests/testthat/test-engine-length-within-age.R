@@ -394,7 +394,10 @@ test_that("an accumulator has the curve of its version, or of the one version of
   # The last has no removal: nothing adds to it.
   expect_identical(.opal_accumulator_curves(walk, inputs), list(c(1, 2), NULL, c(3, 4), NULL))
   inputs$removals$selectivity[2] <- 1L
-  expect_error(.opal_accumulator_curves(walk, inputs),
+  # The engine looks before it starts, from the tables alone.
+  inputs$options <- list(length_within_age = "selected")
+  inputs$selectivity <- engine_selectivity_table(at_length = c(1L, 3L), at_age = 2L)
+  expect_error(.opal_engine_check_accumulators(inputs),
                "the removals of accumulator 3 have different selectivity versions", fixed = TRUE)
   # Without a curve at length the accumulators hold selected numbers, whatever the versions.
   walk$selectivity_at_length <- vector("list", 3)

@@ -53,7 +53,8 @@
   index <- .opal_engine_index_records(cfg, inputs, rows)
   compositions <- .opal_engine_composition_records(cfg, inputs, rows)
   inputs$partition_sets <- compositions$partition_sets
-  inputs$not_run <- c(inputs$not_run, compositions$not_run)
+  inputs$not_run <- c(inputs$not_run, compositions$not_run,
+                      .opal_engine_joint_samples(cfg, compositions$samples, catch, fished))
   collected <- .opal_engine_accumulators(cfg, inputs, compositions$records, catch, fished)
   inputs$events <- .opal_engine_events(inputs, index, collected$accumulators, catch)
   inputs$removals <- .opal_engine_removals(inputs, catch, collected$accumulators)
@@ -279,16 +280,13 @@
 }
 
 # The versions of each fleet and step, as .opal_engine_combinations() takes them. A component
-# of form "none" is NA beside another one.
+# of form "none" is NA; with both NA the selectivity is 1 at every age.
 .opal_engine_selectivity_used <- function(inputs, fleet, step) {
   used <- lapply(c(at_length = "selectivity_length", at_age = "selectivity_age"), function(q) {
     .opal_engine_versions_by_partition(inputs$version_index, q, fleet, step,
                                        nrow(inputs$partitions))
   })
-  none <- lapply(used, function(v) is.na(v) | inputs$versions$form[v] %in% "none")
-  used$at_age[none$at_age & !none$at_length] <- NA
-  used$at_length[none$at_length] <- NA
-  used
+  lapply(used, function(v) replace(v, inputs$versions$form[v] %in% "none", NA))
 }
 
 # The number of `selectivity` of each fleet at each step.
@@ -358,7 +356,9 @@
   numbers <- unique(table[[name]])
   known <- vapply(numbers, function(number) {
     row <- .opal_engine_row_of_partition(table, name, number, partition_sets, ncol(used[[1L]]))
-    paste(in_table[row], collapse = "\r")
+    # A partition without a row has no version of anything.
+    text <- replace(in_table[row], is.na(row), paste(rep(NA, length(used)), collapse = " "))
+    paste(text, collapse = "\r")
   }, "")
   text <- .opal_engine_version_text(used)
   numbers[match(apply(text, 1L, paste, collapse = "\r"), known)]
@@ -372,7 +372,8 @@
 # The `parameters` rows of the model, in the order of the engine's vectors: `name`, the
 # vector; `position` in it; `row` in cfg$parameters; `version_row` in `versions`, or NA;
 # `estimate` with the dispersions of unused data held fixed. Rows of versions and
-# indices that the model does not use are left out. Values stay in table units.
+# indices that the model does not use are left out, and those of parameters that no engine has
+# yet (.opal_engine_not_run() names them). Values stay in table units.
 .opal_engine_parameter_rows <- function(cfg, versions) {
   pt <- cfg$parameters
   pt$estimate <- .opal_setup_effective_estimate(cfg, pt)
@@ -383,6 +384,7 @@
   # 0.2.0 has it too.
   versioned <- pt$quantity %in% .opal_form_quantities()
   pt <- pt[(!versioned | !is.na(pt$version_row)) &
+             !(pt$parameter %in% .opal_engine_later_parameters(pt$parameter)) &
              (pt$quantity != "index_observation" | pt$target %in% cfg$data$indices$index), ,
            drop = FALSE]
   # 0.2.0's name, else (a parameter that only a form declares) opal's.

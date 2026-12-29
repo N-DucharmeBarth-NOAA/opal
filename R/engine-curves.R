@@ -376,6 +376,10 @@
   row <- inputs$biology[b, ]
   by_length <- !is.na(selectivity$at_length)
   version <- if (by_length) selectivity$at_length else selectivity$at_age
+  # Neither: the fleet takes every fish alike.
+  if (is.na(version)) {
+    return(list(at_age = rep(1, inputs$options$n_age), in_weight = if (in_weight) weight))
+  }
   curve <- once(paste("selectivity", version),
                 .opal_engine_selectivity_curve(version, parameters, inputs))
   at_age <- if (by_length) .opal_engine_mean_at_age(version, curve, row, growth, once) else curve
@@ -395,11 +399,13 @@
 .opal_engine_curves_at_length <- function(number, parameters, inputs, once) {
   rows <- which(inputs$selectivity$selectivity == number)
   version <- inputs$selectivity$at_length[rows]
-  if (anyNA(version) || inputs$options$length_within_age != "selected") return(NULL)
+  if (all(is.na(version)) || inputs$options$length_within_age != "selected") return(NULL)
   lapply(seq_along(rows), function(k) {
     list(partitions = inputs$partition_sets[[inputs$selectivity$partition_set[rows[k]]]],
-         value = once(paste("selectivity", version[k]),
-                      .opal_engine_selectivity_curve(version[k], parameters, inputs)))
+         # Beside a curve at length, a partition without one is taken alike at every length.
+         value = if (is.na(version[k])) rep(1, nrow(inputs$length_bins)) else
+           once(paste("selectivity", version[k]),
+                .opal_engine_selectivity_curve(version[k], parameters, inputs)))
   })
 }
 

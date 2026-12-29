@@ -577,11 +577,13 @@ that number say which partitions have which versions:
 * A gap is not a mistake in the tables. The engine stops with an internal error when a row's
   `partition_set` is NA, unknown, empty or has a partition that the model does not have, and
   when a number of `biology`, `selectivity` or `partition_sets` that another table names has no
-  row. It looks at the tables when it is called, not in each evaluation of the tape.
+  row. The matrices of a scheme (section 6) have every partition once. The engine looks at the
+  tables when it is called, not in each evaluation of the tape.
 * `at_length` and `at_age` are the versions of the two components of selectivity. The
   meaning of both filled in is curve at length times curve at age, for that partition (stage
   5, "combined"); until then the engine stops there. NA in both, which is the form `"none"`,
-  is 1 at every age.
+  is 1 at every age, for every partition or for some beside others with a curve.
+  `opal_setup()` refuses a fleet with neither.
 * By decision (2026-12-28) a fleet has by default one curve at length for all partitions in
   its area, so one row. Two sexes or morphs of one age are then still taken at different
   rates, because their lengths differ. Curves at length may differ between any groups that
@@ -598,6 +600,7 @@ builder lists in `not_run` what the configuration asks for and the tables do not
 internal error that names it (`R/engine-checks.R`). A stage that adds one of them removes its
 entry there. What is written out and changes nothing is not in the list: a version of form
 `"none"`, a group that has every partition, or the version of every step once more for one step.
+The builder makes the tables also when the list is not empty, so the engine's error is the one seen.
 Nothing that `opal_setup()` makes may be refused.
 
 *(proposed, #299)* A biological vector with one value and no `basis`, which
@@ -677,7 +680,7 @@ so (#301).
 | `accumulator` | int | Row number |
 | `fleet` | chr | |
 | `form` | chr | `"snapshot"` or `"catch_weighted"` |
-| `selectivity` | int | Number of the `selectivity` table of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one number; if not, and a curve at length is kept (R58), the engine stops with an internal error |
+| `selectivity` | int | Number of the `selectivity` table of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one number; if not, and one of them has a curve at length that is kept (R58), the engine stops with an internal error when it is called (R59) |
 | `open`, `close` | int | First and last event that adds to it; NA when none does (a legacy sample in a step without catch, R18): the accumulator exists and stays 0 |
 
 `composition_records`: `record`, `accumulator`, `component`, `n` (effective
@@ -694,11 +697,13 @@ partitions that the sample covers, R60), `lambda`, and the sample's key in
 the partitions of its `partition_set` alone: those of its `sex`, over all morphs and areas
 where the fleet fishes, or all partitions when `sex` is NA. The samples of one accumulator may
 have different sets. The builder lists a sex that no partition has in `not_run`. A female and a
-male sample of the same fleet, type, step and fraction are there too: CONFIG-SPEC section 5.10 (reservation
-R9) makes them one joint composition by default, with proportions that sum to 1 over both,
-which stage 11a adds. Until then they do not become two separate samples. Samples of
-different months count as one time when the engine compares them with the same numbers, that is,
-at the same step and fraction. A sample none of whose partitions its fleet fishes is an internal
+male sample of one fleet and type that the engine compares with the same numbers are there too:
+CONFIG-SPEC section 5.10 (reservation R9) makes them one joint composition by default, with
+proportions that sum to 1 over both, which stage 11a adds. Until then they do not become two
+separate samples. The same numbers are those of one accumulator: a snapshot of one step and
+fraction, or the catch of the whole step for catch-weighted samples, whatever their fractions
+(R18). So samples of different months may count as one time, and two snapshots at different
+fractions are two samples. A sample none of whose partitions its fleet fishes is an internal
 error of the engine, by the table `selectivity` and not by the value of the prediction; of a
 sample of which the fleet fishes some, those are what it is compared with.
 
@@ -1898,13 +1903,13 @@ Proposed, by the issue that settles each:
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
 | With a settlement delay d, what do the first d settlements read? Their spawning events lie before the first step, and `recruitment_deviation` has no row for them. Proposed: the spawning output of the initial state, deviation 0 and b = 0. Deviations whose recruits settle after the last step have no data and are fixed at 0. In stage 1b the delay is 0 | stage 7 |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
-| The builder does not read the `group` of `likelihood` rows, of composition thetas or of recruitment bias adjustments: it takes the first row of a target or index, without a message. Setup refuses such models until then | stage 11a |
+| The builder does not read the `group` of `likelihood` rows or of any row of `parameters`: it would take the first row of a target, version or index. Setup refuses such models until then, and the engine stops on a group without every partition, and on two rows that differ in the group only (R59) | stage 11a |
 | The maps of weight samples, and so the schemes, are made with the length-weight relationship of each partition at step 1 (section 6). One that changes over the steps needs a map for each version. Setup refuses such models until then, and the engine stops (R59) | stage 8 |
 | The cap has one factor per removal event. With several areas, a catch that cannot be taken in one area would then cut the catch of every area. Since a fleet fishes in one area (decided 2026-12-28), fleets of different areas share no fish. Proposed: one removal event per area, at the same fraction, so that the cap, its penalty and the missing parts of the rate (R29) stay as they are for each event *(proposed, #301)* | stage 11b |
 | The deviations of the initial numbers at age (`init_rdev_a`) are one per age class for all partitions, so every area starts with the same relative year classes. One per area, or per settlement group, instead? *(proposed, #301)* | stage 11b |
 | `biology$fraction` is 0 in every row and no curve reads it. When biology at the time of an event fills it, the keys under which `R/engine-curves.R` keeps its curves (growth, selected weight, means at age) have to take the fraction, or two times would share a curve *(proposed, #301)* | stage 5 |
 | A record has one `partition_set`. A joint sample of females and males, with proportions that sum to 1 over both, needs several sets for one record *(proposed, #301)* | stage 11a |
-| Are a female and a male sample of different months, which the engine compares with the numbers of the same step and fraction, one joint sample or two? Until then the engine stops (R60) *(proposed, #301)* | stage 11a |
+| Are a female and a male sample of different months, which the engine compares with the same numbers (one snapshot, or the catch of one step), one joint sample or two? Until then the engine stops (R60) *(proposed, #301)* | stage 11a |
 | A catch on the tape has to be above 0: the lost-catch term of R29 tests for 0 only outside it. An estimated initial catch, or a catch with observation error, needs a lower bound above 0 or a term that is 0 there | stage 9 |
 | `.opal_form_entry()` has a `transform` but no `scale`, so a rate or an age that only a user's form has is not converted by `dt`: a form with its own yearly rate gives the same curve per step at `dt = 1/4` as at 1. A field `scale` (rate, age), or a conversion by the form's function? Until then the function has to know the step | #305, with #384 |
 | A form of natural mortality that reads mean length at age (`options$length`) fails in a model without length bins, although the model has growth rows: growth is calculated only with length bins, and `par$m_ref / options$length` then has length 0. A field of the form that says it needs growth, or mean length wherever the model has growth? | #384, with #305 |
