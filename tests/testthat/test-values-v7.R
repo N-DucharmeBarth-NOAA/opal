@@ -6,6 +6,13 @@ v7_diagnose <- function(x, parameters = x$parameters, inputs = .opal_object_inpu
   .opal_diagnose_pass(.opal_numeric_pass(parameters, inputs), parameters, inputs)
 }
 v7_failed <- function(d) names(d$checks)[!d$checks]
+# `cfg` after the calls in the warning on a weight of 0, run as they are printed.
+v7_run_advice <- function(x, cfg) {
+  text <- tryCatch(.opal_warn_unidentified(x), warning = conditionMessage)
+  calls <- sub("\\.$", "", sub(".*in the configuration: ", "", text))
+  for (call in strsplit(calls, "; ", fixed = TRUE)[[1L]]) s301_quiet(eval(parse(text = call)))
+  cfg
+}
 
 # opal_report() ------------------------------------------------------------------------------
 
@@ -136,9 +143,11 @@ test_that("a check reads every version and partition, not the first one", {
   for (case in list(list("natural_mortality", -0.1, "mortality"), list("maturity", 1.5, "maturity"),
                     list("spawning_potential", -1, "spawning_potential"),
                     list("weight", NaN, "weight"))) {
-    pass <- base
-    pass$biology[[last]][[case[[1]]]][6, 4] <- case[[2]]
-    expect_identical(failed(pass), case[[3]])
+    for (version in c(1L, last)) {
+      pass <- base
+      pass$biology[[version]][[case[[1]]]][6, 4] <- case[[2]]
+      expect_identical(failed(pass), case[[3]])
+    }
   }
   pass <- base
   pass$selectivity[[last]][[2]][6, 4] <- 1.01
@@ -158,6 +167,12 @@ test_that("a check reads every version and partition, not the first one", {
   pass <- base
   pass$sigma_r <- 0
   expect_identical(failed(pass), "recruitment")
+  # Steepness is between 0.2 and 1, not between 0 and 1.
+  p <- inputs$parameters
+  for (h in c(0.15, 1.01)) {
+    p$log_h <- log(h)
+    expect_identical(failed(p = p), "steepness")
+  }
   # A catch method that does not give the rate before the cap leaves it unknown.
   pass <- base
   pass$largest_harvest_rate[] <- NA
@@ -192,6 +207,20 @@ test_that("maturity is made for the check only, by version and at the values of 
   inputs <- .opal_object_inputs(x)
   expect_null(.opal_engine(x$parameters, inputs)$biology[[1]]$maturity)
   expect_equal(.opal_object_pass(x)$biology[[1]]$maturity, matrix(1, 3, 1))
+})
+
+test_that("a check judges the fit, not the start", {
+  # The catches cannot be taken at the start, B0 = 120, and can at the estimates.
+  cfg <- engine_quiet(parameter_values(engine_config(), "B0", init = 120))
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  start <- opal_diagnose(x)
+  expect_true(all(c("harvest", "catch_reconstruction") %in% v7_failed(start)))
+  expect_gt(start$metrics$max_harvest, 1)
+  fit <- engine_quiet(opal_fit(x, newton_steps = 5L))
+  expect_true(fit$validation$fit$passes)
+  largest <- max(opal_report(fit)$largest_harvest_rate)
+  expect_lt(largest, 1)
+  expect_equal(fit$validation$fit$metrics$biology$metrics$max_harvest, largest, tolerance = 1e-12)
 })
 
 test_that("the check of a fit is that of its values, with the numbers at age", {
@@ -304,6 +333,31 @@ test_that("a point that is no fit of the object is refused as on 0.2.0", {
                "outside the supplied bounds", fixed = TRUE)
 })
 
+test_that("a model without anything to estimate stops the fit in plain words", {
+  cfg <- s301_config()
+  cfg$parameters$estimate <- FALSE
+  x <- s301_object(cfg)
+  e <- expect_error(opal_fit(x), class = "opal_fit_nothing_estimated")
+  expect_match(conditionMessage(e), "every parameter of the model is fixed. ", fixed = TRUE)
+  # What the message names works on this object.
+  expect_length(opal_report(x)$objective_terms, 7L)
+  expect_identical(v7_failed(opal_diagnose(x)), character())
+  random <- s301_config()
+  random$parameters$estimate <- random$parameters$parameter == "recruitment_deviation"
+  random <- s301_object(s301_random(random))
+  e <- expect_error(opal_fit(random), class = "opal_fit_nothing_estimated")
+  expect_match(conditionMessage(e), "is fixed or a random effect. To estimate", fixed = TRUE)
+  expect_no_match(conditionMessage(e), "opal_report|opal_diagnose")
+})
+
+test_that("the bias adjustment of a step is that of its own deviation", {
+  inputs <- .opal_object_inputs(s301_object(s301_config()))
+  n <- nrow(inputs$settlement)
+  inputs$settlement$bias_adjustment <- seq_len(n) / 10
+  inputs$settlement$deviation <- rev(seq_len(n))
+  expect_identical(.opal_bias_engine_inputs(inputs)$data$bias_adj_y, rev(seq_len(n)) / 10)
+})
+
 test_that("every fit asks whether the stored inputs are those of this version (G2)", {
   x <- s301_object(s301_config())
   built <- s301_quiet(opal_build(x))
@@ -410,9 +464,8 @@ test_that("a weight of 0 that leaves an estimate unidentified is said by name", 
   expect_warning(.opal_warn_unidentified(s301_object(zero)), "unidentified \\(index 'cpue'\\); fix")
   fit <- s301_quiet(opal_fit(s301_object(zero)))
   expect_identical(fit$validation$fit$metrics$lambda_identifiability, "index 'cpue'")
-  # A fixed catchability is no problem.
-  fixed <- s301_quiet(parameter_values(zero, "catchability", estimate = FALSE))
-  expect_identical(issues(fixed), character())
+  # A fixed catchability is no problem, and the call in the warning, copied, fixes it.
+  expect_identical(issues(v7_run_advice(s301_object(zero), zero)), character())
   # The uses of a parameter, and the one that another index with a weight shares.
   x <- s301_object(zero)
   inputs <- .opal_object_inputs(x)
@@ -438,6 +491,10 @@ test_that("the dispersion of a composition without weight is named by fleet and 
   x$map$log_lf_tau <- NULL
   issues <- s301_quiet(.opal_warn_unidentified(x))
   expect_true(sprintf("length compositions of fleet '%s'", first) %in% issues)
+  fixed <- v7_run_advice(x, cfg)
+  theta <- fixed$parameters[fixed$parameters$parameter == "length_comp_theta", ]
+  expect_false(any(theta$estimate[theta$target == first]))
+  expect_true(all(theta$estimate[theta$target != first]))
   x$map$log_lf_tau <- factor(rep(NA, length(x$parameters$log_lf_tau)))
   expect_false(any(grepl("compositions", s301_quiet(.opal_warn_unidentified(x)))))
 })

@@ -302,6 +302,11 @@ test_that("an update that is refused names every argument (R6)", {
   expect_setequal(error$argument, c("map", "bounds"))
   expect_match(conditionMessage(error), "estimate = ", fixed = TRUE)
   expect_match(conditionMessage(error), "upper = ", fixed = TRUE)
+  # Another start needs no other model; a changed start value can be one.
+  text <- tryCatch(opal_update(x, parameters = x$parameters), error = conditionMessage)
+  expect_match(text, "opal_fit(x, start = )", fixed = TRUE)
+  expect_match(text, "also moves the default prior", fixed = TRUE)
+  expect_no_match(conditionMessage(error), "opal_fit(x, start = )", fixed = TRUE)
   expect_error(opal_update(x, data = list()), "Instead, make the configuration again with opal_config()",
                fixed = TRUE)
 })

@@ -64,8 +64,12 @@ catches alone, so that a problem of the initial state fails one of them.
 \code{harvest} and \code{max_harvest} are the largest harvest rate at age before the
 factor that keeps it below 1. \code{catch_reconstruction} is the catch that this
 factor and a fleet with almost no fish leave, so it can fail where opal
-0.2.0 took more fish than there were. \code{catch_observations_valid} is always
-\code{TRUE}: \code{\link[=opal_setup]{opal_setup()}} refuses such a catch.
+0.2.0 took more fish than there were. Two sound fits can fail too. A fleet
+that finds less than about 1 unit of vulnerable stock always leaves a small
+part of its catch. And from a harvest rate at age of about 0.992 up, the
+penalty that keeps the rate below 1 is above \code{penalty_tolerance}.
+\code{catch_observations_valid} is always \code{TRUE}: \code{\link[=opal_setup]{opal_setup()}} refuses such a
+catch.
 }
 \seealso{
 Other assessment diagnostics:

@@ -536,8 +536,10 @@
 #' [opal_multistart()] from its optimum, starts again from the configured random
 #' effects, the point at which its attach failed, so it can fail at once;
 #' start from its random effects instead, e.g.
-#' `opal_update(fit, parameters = fit$fit$parameters)` (or [init_from()]). With `phases`, the phases before the last
-#' still hold the random effects at the stored fit's values (see below).
+#' `opal_update(fit, parameters = fit$fit$parameters)` (or [init_from()]); for
+#' an object of the new engine set them in the configuration, with
+#' `parameter_values(init = )`. With `phases`, the phases before the last still
+#' hold the random effects at the stored fit's values (see below).
 #'
 #' The optimisation record `assessment$fit$diagnostics$optimisation` holds
 #' `n_passes`, the `nlminb()` result of each pass (`passes`), the supplied

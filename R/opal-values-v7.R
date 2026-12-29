@@ -61,7 +61,7 @@
 
 # Checks ---------------------------------------------------------------------------------
 
-# The quantities that .opal_biology_checks() judges, over every version and partition in use.
+# The quantities that .opal_diagnosis() judges, over every version and partition in use.
 # What a model does not have (weight, with catch and indices in numbers) cannot be wrong and
 # is given as a value that passes.
 .opal_check_values_v7 <- function(pass, parameters, inputs) {
@@ -142,6 +142,7 @@
     if (more > 0L) sprintf("; and %d more", more),
     ". The rest is missing from the model's catch, so the stock is not fished as the data say. ",
     "Check these catches and their units, the selectivity of the fleet, and the lower bound of ",
-    "B0. opal_report(x)$catch_not_taken has the catch not taken by row of ",
-    "opal_report(x)$removals."))
+    "B0. A fleet that finds less than about 1 unit of vulnerable stock always leaves a small part ",
+    "of its catch, also in a sound fit. opal_report(x)$catch_not_taken has the catch not taken ",
+    "by row of opal_report(x)$removals."))
 }

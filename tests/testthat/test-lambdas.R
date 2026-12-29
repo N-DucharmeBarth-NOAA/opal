@@ -302,7 +302,8 @@ test_that("lambda updates invalidate staged fits and warn about unidentified par
   map$log_cpue_q <- NULL
   expect_warning(opal:::.opal_warn_lambda_identifiability(
     updated$data, updated$parameters, map),
-    "map the corresponding parameters off")
+    paste0("map the corresponding parameters off. In a configuration: cfg <- ",
+           "parameter_values(cfg, \"catchability\", estimate = FALSE)"), fixed = TRUE)
 })
 
 test_that("fit checks warn once and record parameters a zero lambda leaves unidentified", {

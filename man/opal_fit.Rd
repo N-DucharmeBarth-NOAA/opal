@@ -160,8 +160,10 @@ ninth digit. Refitting such a fit with \code{\link[=opal_fit]{opal_fit()}}, or s
 \code{\link[=opal_multistart]{opal_multistart()}} from its optimum, starts again from the configured random
 effects, the point at which its attach failed, so it can fail at once;
 start from its random effects instead, e.g.
-\code{opal_update(fit, parameters = fit$fit$parameters)} (or \code{\link[=init_from]{init_from()}}). With \code{phases}, the phases before the last
-still hold the random effects at the stored fit's values (see below).
+\code{opal_update(fit, parameters = fit$fit$parameters)} (or \code{\link[=init_from]{init_from()}}); for
+an object of the new engine set them in the configuration, with
+\code{parameter_values(init = )}. With \code{phases}, the phases before the last still
+hold the random effects at the stored fit's values (see below).
 
 The optimisation record \code{assessment$fit$diagnostics$optimisation} holds
 \code{n_passes}, the \code{nlminb()} result of each pass (\code{passes}), the supplied

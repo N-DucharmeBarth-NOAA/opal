@@ -367,12 +367,20 @@
 # longer describe it (R6). The advice for each refused argument of opal_update().
 .opal_update_refused <- c(
   data = "make the configuration again with opal_config()",
-  parameters = "set starting values with parameter_values(init = )",
+  parameters = "change values with parameter_values(init = )",
   map = "choose what is estimated with parameter_values(estimate = )",
   random = "set the column `random` of `cfg$parameters`",
   bounds = "set bounds with parameter_values(lower = , upper = )",
   priors = "set priors with priors()",
   lambdas = "set weights with weights()")
+
+# Another start needs no other model, and parameter_values() can give one: the default priors of
+# the default preset are centred on the starting values.
+.opal_update_start_advice <- paste(
+  " Only to start a fit elsewhere, use opal_fit(x, start = ), with a vector like",
+  "opal_rtmb(x)$par: the model stays the same. Under the default preset,",
+  "parameter_values(init = ) also moves the default prior of the parameter, which is another",
+  "model.")
 
 # `supplied`: the names of the arguments given, also those given as NULL.
 .opal_update_check_v7 <- function(supplied) {
@@ -381,8 +389,9 @@
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
     "would no longer describe the model. Instead, %s. Then run opal_setup() again",
-    "and make a new object with opal_obj()."), .opal_enumerate(paste0("`", refused, "`"), 10L),
-    .opal_enumerate(.opal_update_refused[refused], 10L)))
+    "and make a new object with opal_obj().%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
+    .opal_enumerate(.opal_update_refused[refused], 10L),
+    if ("parameters" %in% refused) .opal_update_start_advice else ""))
   condition$argument <- refused
   stop(condition)
 }

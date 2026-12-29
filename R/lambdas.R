@@ -222,13 +222,15 @@ get_lambdas <- function(data) {
 
 .opal_warn_lambda_identifiability <- function(data, parameters, map) {
   lambdas <- get_lambdas(data)
-  issues <- character()
+  issues <- found <- character()
   active <- function(name, i) {
     if (is.null(parameters[[name]])) return(FALSE)
     j <- if (length(parameters[[name]]) == 1L) 1L else i
     if (j > length(parameters[[name]])) return(FALSE)
     mapped <- map[[name]]
-    is.null(mapped) || (j <= length(mapped) && !is.na(as.vector(mapped)[j]))
+    yes <- is.null(mapped) || (j <= length(mapped) && !is.na(as.vector(mapped)[j]))
+    if (yes) found <<- c(found, name)
+    yes
   }
   for (i in which(lambdas$cpue == 0)) {
     if (active("log_cpue_q", i) || active("log_cpue_tau", i)) {
@@ -244,7 +246,11 @@ get_lambdas <- function(data) {
   if (length(issues)) {
     warning("Zero likelihood lambdas may leave estimated parameters unidentified (",
             paste(unique(issues), collapse = ", "),
-            "); map the corresponding parameters off.", call. = FALSE)
+            "); map the corresponding parameters off. In a configuration: ",
+            "cfg <- parameter_values(cfg, \"",
+            .opal_parameter_spec$parameter[match(found[1L], .opal_parameter_spec$engine)],
+            "\", estimate = FALSE), with `version` or `target` for one index or fleet only.",
+            call. = FALSE)
   }
   invisible(issues)
 }
@@ -261,13 +267,29 @@ get_lambdas <- function(data) {
     is.null(level) || !is.na(as.vector(level)[uses$position[i]])
   }, NA)
   element <- .opal_key(uses$parameter, uses$position)
-  issues <- unique(uses$label[estimated & !(element %in% element[uses$lambda != 0])])
+  free <- estimated & !(element %in% element[uses$lambda != 0])
+  issues <- unique(uses$label[free])
   if (length(issues)) {
     warning("Zero likelihood lambdas may leave estimated parameters unidentified (",
-            paste(issues, collapse = ", "), "); fix the corresponding parameters with ",
-            "parameter_values(estimate = FALSE).", call. = FALSE)
+            paste(issues, collapse = ", "), "); fix the corresponding parameters in the ",
+            "configuration: ", .opal_fix_calls(x, uses[free, ]), ".", call. = FALSE)
   }
   invisible(issues)
+}
+
+# The calls that fix the elements of `uses` in the configuration of `x`, five at most.
+.opal_fix_calls <- function(x, uses) {
+  rows <- .opal_engine_parameter_rows(x[["config"]], x[["engine_inputs"]]$versions)
+  rows <- rows[unique(match(.opal_key(uses$parameter, uses$position),
+                            .opal_key(rows$name, rows$position))), ]
+  given <- function(name) {
+    ifelse(is.na(rows[[name]]), "", sprintf(", %s = \"%s\"", name, rows[[name]]))
+  }
+  calls <- unique(sprintf("cfg <- parameter_values(cfg, \"%s\"%s%s, estimate = FALSE)",
+                          rows$parameter, given("version"), given("target")))
+  more <- length(calls) - 5L
+  paste0(paste(utils::head(calls, 5L), collapse = "; "),
+         if (more > 0L) sprintf("; and %d more", more))
 }
 
 # One row for each catchability, additional SD and dispersion that an observation uses: the

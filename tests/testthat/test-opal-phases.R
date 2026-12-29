@@ -109,6 +109,13 @@ test_that("random effects are free only in the last phase, and then fully", {
   expect_no_error(phases_obj(f, list()))
   # Omitted means phase 1, which is not the last phase here.
   expect_error(phases_obj(f, list(log_B0 = 2)), "`rdev_y` can be free only in the last phase")
+  # The error says so, with a list that works as it is printed.
+  text <- tryCatch(phases_obj(f, list(log_B0 = 2)), error = conditionMessage)
+  expect_match(text, "A parameter that is given no phase is free from phase 1. Use phases = list(",
+               fixed = TRUE)
+  copied <- eval(parse(text = sub(".*Use phases = (.*)\\.$", "\\1", text)))
+  expect_identical(copied, list(log_B0 = 2, rdev_y = rep(2, n)))
+  expect_no_error(phases_obj(f, copied))
   expect_error(phases_obj(f, list(rdev_y = c(1, rep(2, n - 1L)))),
                "`rdev_y` can be free only in the last phase")
   expect_error(phases_obj(f, list(list(), list(rdev_y = c(TRUE, rep(FALSE, n - 1L))))),

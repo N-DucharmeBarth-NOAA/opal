@@ -962,6 +962,12 @@ harvest rate before the cap (after it the check could not fail), and the catch
 not taken as the error of the reconstruction. `opal_report()` gives the numeric
 pass (R25) as a list, numbers at age with a dimension `partition` and the table
 of the partitions beside it (R61).
+*(proposed, #301)* A model with nothing to estimate has no fit: `opal_fit()`
+stops with the error `opal_fit_nothing_estimated`, and `opal_report()` and
+`opal_diagnose()` give its values. With random effects and no fixed effect
+there is no runtime, so these two stop as well. A profile or grid point at
+which every other parameter is fixed is therefore evaluated by
+`opal_profile()` and `opal_grid()` themselves, not by a fit.
 
 **R29. The penalty, and the sharpness of the cap.** The penalty's scale and
 the cap's sharpness, `1 / eps`, are settled in #351 by an MCMC test that
