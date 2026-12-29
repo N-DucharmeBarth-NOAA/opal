@@ -508,7 +508,7 @@
 #'
 #' A penalised fit that estimates `sigma_r` was 38 to 74% too low in 600 such data
 #' sets, where it gave a value at all. On six data sets of Indian Ocean yellowfin
-#' with 0.6 the errors were 0 (2) and -3 (2) YFTCHECK. The data came from the model
+#' with 0.6 the errors were 0 (2) and -3 (2). The data came from the model
 #' that was fitted, so real errors are larger. A model with several optima has a
 #' `sigma_r` for each: see [opal_multistart()].
 #'
