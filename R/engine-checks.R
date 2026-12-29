@@ -109,7 +109,7 @@
 # that hand-made inputs of the tests leave out are not looked at, unless another table names a
 # row of them.
 .opal_engine_check <- function(inputs) {
-  not_run <- unique(c(inputs$not_run, .opal_engine_tables_not_run(inputs)))
+  not_run <- c(inputs$not_run, .opal_engine_tables_not_run(inputs))
   if (length(not_run)) {
     stop("internal: the engine does not run ", .opal_enumerate(not_run, 10L), ".", call. = FALSE)
   }
