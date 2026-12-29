@@ -35,14 +35,13 @@ test_that("a shared, a fixed and three free deviations go to their own bounds (s
   expect_identical(sort(names(par)), c("log_B0", "log_cpue_q", rep("rdev_y", 3)))
   # Notices bounds taken by row of the bounds table: the fixed step 3 and the second element of
   # the shared pair have rows there and no element here.
-  expect_equal(s301_par(fit, "rdev_y"), c(0.05, 0.2, -0.1), tolerance = 1e-7, scale = 1)
-  expect_equal(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7, scale = 1)
-  expect_equal(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
-               tolerance = 1e-5, scale = 1)
-  expect_equal(fit$fit$opt$objective, s301_bounded_objective(), tolerance = 1e-7, scale = 1)
+  expect_within(s301_par(fit, "rdev_y"), c(0.05, 0.2, -0.1), tolerance = 1e-7)
+  expect_within(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7)
+  expect_within(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
+                tolerance = 1e-5)
+  expect_within(fit$fit$opt$objective, s301_bounded_objective(), tolerance = 1e-7)
   # The whole vector, with the shared value twice and the fixed one in its place.
-  expect_equal(fit$fit$parameters$rdev_y, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7,
-               scale = 1)
+  expect_within(fit$fit$parameters$rdev_y, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7)
 })
 
 test_that("the check names the values that are held at a bound (section 5)", {
@@ -58,23 +57,23 @@ test_that("the check names the values that are held at a bound (section 5)", {
   expect_identical(B0$bound, "upper")
   expect_equal(B0$bound_value, log(600), tolerance = 1e-12)
   # The slope there: of the prior on log B0, (log(600) - log(660)) / 0.5^2.
-  expect_equal(B0$gradient, log(600 / 660) / 0.25, tolerance = 1e-6, scale = 1)
+  expect_within(B0$gradient, log(600 / 660) / 0.25, tolerance = 1e-6)
   # The slope of a deviation is x / sigma^2. Until #361 the shared one counts for both elements.
-  expect_equal(rdev$gradient[order(rdev$bound_value)], c(-0.1, 2 * 0.05, 0.2) / 0.36,
-               tolerance = 1e-5, scale = 1)
+  expect_within(rdev$gradient[order(rdev$bound_value)], c(-0.1, 2 * 0.05, 0.2) / 0.36,
+                tolerance = 1e-5)
   expect_identical(fit$validation$fit$metrics$status, "converged at bounds")
 })
 
 test_that("random effects leave the bounds of the others in their places (section 5)", {
   fit <- s301_fit(s301_bounded_config(random = TRUE), newton_steps = 0L)
   expect_setequal(names(fit$fit$opt$par), c("log_B0", "log_cpue_q"))
-  expect_equal(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7, scale = 1)
-  expect_equal(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
-               tolerance = 1e-5, scale = 1)
+  expect_within(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7)
+  expect_within(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
+                tolerance = 1e-5)
   # The deviations are integrated without bounds: the marginal is that of index and prior.
-  expect_equal(fit$fit$opt$objective,
-               s301_q_by_hand(280, 1.3, 0.1)$index + s301_normal(log(600), log(660), 0.5),
-               tolerance = 1e-7, scale = 1)
+  expect_within(fit$fit$opt$objective,
+                s301_q_by_hand(280, 1.3, 0.1)$index + s301_normal(log(600), log(660), 0.5),
+                tolerance = 1e-7)
 })
 
 test_that("the order of the rows and the share label change no value (R19, invariant 8)", {
@@ -84,12 +83,11 @@ test_that("the order of the rows and the share label change no value (R19, invar
   row.names(turned$parameters) <- NULL
   turned$parameters$share[turned$parameters$share %in% "first_two"] <- "another_name"
   fit <- s301_fit(turned, newton_steps = 0L)
-  expect_equal(fit$fit$parameters$rdev_y, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7,
-               scale = 1)
-  expect_equal(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7, scale = 1)
-  expect_equal(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
-               tolerance = 1e-5, scale = 1)
-  expect_equal(fit$fit$opt$objective, s301_bounded_objective(), tolerance = 1e-7, scale = 1)
+  expect_within(fit$fit$parameters$rdev_y, c(0.05, 0.05, 0.3, 0.2, -0.1), tolerance = 1e-7)
+  expect_within(s301_par(fit, "log_B0"), log(600), tolerance = 1e-7)
+  expect_within(s301_par(fit, "log_cpue_q"), s301_q_by_hand(280, 1.3, 0.1)$log_q,
+                tolerance = 1e-5)
+  expect_within(fit$fit$opt$objective, s301_bounded_objective(), tolerance = 1e-7)
 })
 
 test_that("two indices have each their own q and bounds (section 5)", {

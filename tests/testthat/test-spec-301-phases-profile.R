@@ -22,8 +22,8 @@ test_that("prior_mapped_only leaves out the prior of a fixed value only (R9)", {
     as.numeric(opal_rtmb(x)$fn(0))
   }
   # The density of steepness at its median: log(0.1) + log(2 pi) / 2.
-  expect_equal(value_of(FALSE) - value_of(TRUE), log(0.1) + 0.5 * log(2 * pi),
-               tolerance = 1e-9, scale = 1)
+  expect_within(value_of(FALSE) - value_of(TRUE), log(0.1) + 0.5 * log(2 * pi),
+                tolerance = 1e-9)
 })
 
 test_that("what a phase holds keeps its prior, density and bias adjustment (R9)", {
@@ -42,14 +42,14 @@ test_that("what a phase holds keeps its prior, density and bias adjustment (R9)"
     records <- opal_phase_records(fit)
     expect_equal(nrow(records), 2L)
     expect_identical(records$n_free[1], 1L)
-    expect_equal(records$objective[1], first, tolerance = 1e-6, scale = 1,
-                 info = paste("prior_mapped_only", mapped_only))
+    expect_within(records$objective[1], first, tolerance = 1e-6,
+                  info = paste("prior_mapped_only", mapped_only))
     at <- records$par[[1]]
-    expect_equal(at[["log_cpue_q"]], q$log_q, tolerance = 1e-4, scale = 1)
+    expect_within(at[["log_cpue_q"]], q$log_q, tolerance = 1e-4)
     expect_equal(at[["log_B0"]], log(500), tolerance = 1e-12)
     # The last phase estimates everything: the optimum of a fit in one phase.
-    expect_equal(fit$fit$opt$objective, last$objective, tolerance = 1e-7, scale = 1)
-    expect_equal(s301_par(fit, "log_B0"), last$par[["log_B0"]], tolerance = 1e-5, scale = 1)
+    expect_within(fit$fit$opt$objective, last$objective, tolerance = 1e-7)
+    expect_within(s301_par(fit, "log_B0"), last$par[["log_B0"]], tolerance = 1e-5)
   }
 })
 
@@ -58,9 +58,9 @@ test_that("random deviations are held before the last phase and integrated in it
   fit <- s301_fit(cfg, newton_steps = 0L, n_passes = 3L)
   q <- s301_q_by_hand(s301_walk(log_B0 = log(500), b = rep(1, 5))$V, value, sd)
   # Phase 1 is the joint objective at deviations of 0 (help of opal_fit()).
-  expect_equal(opal_phase_records(fit)$objective[1],
-               q$index + five + s301_normal(log(500), log(800), 0.5), tolerance = 1e-6, scale = 1)
+  expect_within(opal_phase_records(fit)$objective[1],
+                q$index + five + s301_normal(log(500), log(800), 0.5), tolerance = 1e-6)
   joint <- s301_joint(b = rep(1, 5), prior = list(log_B0 = c(log(800), 0.5)))
   last <- s301_optimum(s301_tape(joint, random = "rdev_y"))
-  expect_equal(fit$fit$opt$objective, last$objective, tolerance = 1e-6, scale = 1)
+  expect_within(fit$fit$opt$objective, last$objective, tolerance = 1e-6)
 })
