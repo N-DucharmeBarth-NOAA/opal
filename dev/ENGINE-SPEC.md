@@ -1355,7 +1355,11 @@ negative to positive, with b computed again at each value. The slope counts
   b are within `tolerance`: towards `sigma_r` = 0 the change vanishes for any data.
 * The b of a poorly informed deviation can go to and fro. When its change does not
   shrink between two refits at almost the same `sigma_r`, the next ones go half as
-  far. The settled test compares the b used with the b asked for, as before.
+  far (decided 2026-12-29). The settled test compares the b used with the b asked
+  for, as before. `opal_bias_adjust()` has no such step on purpose, because the
+  effect is small: on the bundled bigeye model with `sigma_r` 0.787, one of 268
+  deviations goes between b = 0 and 0.113, which moves B0 by 0.06% and spawning
+  biomass by at most 0.12%.
 * Stock Synthesis holds b, and with b held the answer of `"ss3"` need not be a
   minimum. The value is returned with a warning and without that standard error.
 * Refits 5% below and above the settled value have to point back to it, so that
@@ -1839,6 +1843,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` with `engine = "0.2.0"`, because the 0.2.0 engine counts each of them | R57 |
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
 | 2026-12-26 (#417) | Default preset: selectivity at length keeps its curve within an age, for the lengths and the weight of the catch and for indices in weight; built in stage 1b as a pull request of its own after #300; the legacy preset keeps the mean over the age | R58 |
+| 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.

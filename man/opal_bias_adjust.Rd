@@ -100,6 +100,13 @@ standard errors (not converged, or a Hessian that is not positive definite;
 error. A deviation that reaches its bound gets 0, and may leave the bound
 with that value: the adjustment then alternates and does not settle.
 
+The adjustment of a deviation that the data say little about can also go back
+and forth between two values from refit to refit; more refits do not settle it.
+On the bundled WCPO bigeye model with \code{sigma_r} 0.787, one of 268 deviations
+went between 0 and 0.113, which moved \code{B0} by 0.06\% and spawning biomass by at
+most 0.12\%. \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}} goes half of the way in such a case, so it
+settled on this model.
+
 \code{form = "ramp"} replaces \code{b_y} by a curve (\code{rmse} measures the lack of fit).
 Settled \code{B0} under \code{"ramp"} differed from that under \code{"values"} by -0.09\% on
 opakapaka and -0.17\% on one of the yellowfin models. These fits used
