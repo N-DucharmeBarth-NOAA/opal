@@ -306,7 +306,8 @@ last phase, and the values it is reset to (#232).
 ## 3. Engine inputs
 
 `engine_inputs` is a named list of the tables below, all **new**. Targets,
-versions and events refer to each other by integer row number; the names
+versions and events refer to each other by integer row number, and to `biology`
+and `selectivity` by the number in their first column (R59); the names
 stay in the tables, for messages and outputs. Units are those of
 CONFIG-SPEC section 5.12: numbers in `count_units`, weight in `mass_units`,
 biomass in their product, rates per step, ages in steps.
@@ -380,7 +381,7 @@ engine `.opal_engine_inputs(setup$config)` gives them.
 | `fraction_end` | dbl | yes | End of the interval, for `survival` and for a removal that owns an interval; NA for an instant |
 | `kind` | chr | no | below |
 | `ref` | int | yes | Row of the kind's table, or first row when an event has several |
-| `biology` | int | yes | Biology version used |
+| `biology` | int | yes | Number of the `biology` table (R59) |
 | `fished` | lgl | yes | `survival` only: FALSE when a removal has already applied this interval's M to the fished numbers |
 
 | `kind` | Operator | What it does |

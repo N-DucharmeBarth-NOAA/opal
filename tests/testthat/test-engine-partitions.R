@@ -1212,3 +1212,41 @@ test_that("Opakapaka with a version of retention that does nothing runs", {
   x <- .opal_engine_inputs(keep_all)
   expect_identical(.opal_engine_terms(x$parameters, x), .opal_engine_terms(e$parameters, e))
 })
+
+# An object of a model with four partitions, from a setup written by hand: opal_setup() refuses
+# such models until stage 11a.
+parts_object <- function(cfg, inputs) {
+  engine_quiet(opal_obj(structure(
+    list(config = cfg, engine_inputs = inputs, messages = list(), engine = "event_walk"),
+    class = "opal_setup")))
+}
+
+test_that("an object with four partitions is built, saved and read with the engine's numbers", {
+  parts_register()
+  cfg <- engine_quiet(initial_state(parts_config(), initial_f = c(a = 0.1, b = 0)))
+  expect_error(engine_quiet(opal_setup(cfg, engine = "event_walk")),
+               class = "opal_stage_sex")
+  e <- engine_quiet(.opal_engine_inputs(cfg))
+  x <- opal_build(parts_object(cfg, e))
+  value <- opal_rtmb(x)$fn()
+  gradient <- opal_rtmb(x)$gr()
+  direct <- .opal_engine_object(e, .opal_engine_objective, silent = TRUE)
+  expect_identical(value, direct$fn())
+  expect_identical(gradient, direct$gr())
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(x, file)
+  y <- opal_read(file, rebuild = TRUE)
+  expect_identical(y$engine_inputs, x$engine_inputs)
+  expect_identical(opal_rtmb(y)$fn(), value)
+  expect_identical(opal_rtmb(y)$gr(), gradient)
+})
+
+test_that("an object of a model that the engine does not run has no tape", {
+  parts_register()
+  cfg <- engine_quiet(initial_state(parts_config(), initial_f = c(a = 0.1, b = 0)))
+  # Something that the tables do not hold.
+  cfg$recruitment$delay <- 1L
+  x <- parts_object(cfg, engine_quiet(.opal_engine_inputs(cfg)))
+  expect_error(opal_build(x), paste("internal: the engine does not run recruits that settle",
+                                    "later than at the end of the step of their spawning"))
+})

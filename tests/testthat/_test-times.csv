@@ -1,5 +1,6 @@
 # Per-file test times (seconds, file wall time) of the release R CMD check leg, tests/testthat.R reporter (#329).
 # Source: hosted run 52214486328 (upstream dev push run, ubuntu-22.04 GitHub-hosted runner, R release), dev ae560b07, 2026-12-28.
+# The rows of these files are from CI run 52437277608: test-engine-length-within-age.R, test-engine-messages.R, test-object-v7.R, test-opal-gate.R, test-spec-301-*.R (six files) and test-spec-length-within-age.R.
 # Refresh: see "Test-time budget" in .github/CONTRIBUTING.md.
 "file","seconds","test_seconds","expectations"
 "test-assessment-regressions.R",0.25,0.24,16
@@ -33,7 +34,9 @@
 "test-engine-curves.R",1.67,1.64,151
 "test-engine-equality.R",48.3,48.28,119
 "test-engine-inputs.R",48.56,48.45,3484
+"test-engine-length-within-age.R",2.13,2.11,175
 "test-engine-likelihood.R",3.17,3.15,174
+"test-engine-messages.R",24.62,24.61,37
 "test-engine-objective.R",93.96,93.91,174
 "test-engine-predict.R",198.62,198.55,1147
 "test-engine-records.R",65.24,65.13,15344
@@ -73,6 +76,7 @@
 "test-model-weight-integration.R",0.66,0.63,34
 "test-multistart.R",12.14,12.11,73
 "test-newton-polish.R",7.61,7.59,42
+"test-object-v7.R",56.8,56.75,271
 "test-opaka-quickstart.R",0.63,0.63,91
 "test-opal-baseline.R",159.69,159.66,116
 "test-opal-catchability.R",3.11,3.1,23
@@ -80,6 +84,7 @@
 "test-opal-config.R",2.2,2.14,247
 "test-opal-data.R",8.7,8.59,227
 "test-opal-fit.R",0.38,0.36,47
+"test-opal-gate.R",5.09,5.07,492
 "test-opal-legacy.R",117.74,117.63,975
 "test-opal-object.R",48.16,48.12,307
 "test-opal-phases.R",53.12,53.08,430
@@ -139,6 +144,12 @@
 "test-spec-299-m-grid.R",0.91,0.89,17
 "test-spec-299-steps.R",0.13,0.12,24
 "test-spec-300-likelihoods.R",203,202.71,1076
+"test-spec-301-engine.R",0.93,0.92,53
+"test-spec-301-gate.R",0.01,0,2
+"test-spec-301-object.R",4.67,4.66,43
+"test-spec-301-save.R",1.65,1.64,21
+"test-spec-301-settings.R",1.54,1.54,6
+"test-spec-301-update.R",0.28,0.28,32
 "test-spec-338-catch.R",3.49,3.45,143
 "test-spec-338-docs.R",3.83,3.82,26
 "test-spec-338-errors.R",10.82,10.78,163
@@ -168,6 +179,7 @@
 "test-spec-379-priors.R",0.23,0.22,23
 "test-spec-379-unchanged.R",32.36,32.35,16
 "test-spec-380-truncate-tails.R",2.53,2.49,99
+"test-spec-length-within-age.R",3.13,3.1,377
 "test-spec-osa-random-effects.R",93.78,93.75,112
 "test-string-options.R",21.11,21.08,145
 "test-test-times-report.R",3.77,3.73,64
