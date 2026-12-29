@@ -9,6 +9,9 @@
 # The components and, for each, the target kind, the allowed distributions
 # and the default one (CONFIG-SPEC sections 5.10 and 7.1). "catch" is
 # reserved for catch with error (not scheduled).
+# The distributions of compositions whose dispersion (theta) is a parameter.
+.opal_dirichlet_distributions <- c("dirichlet", "dirichlet_multinomial")
+
 .opal_likelihood_components <- list(
   index = list(target = "index", distributions = "lognormal", default = "lognormal"),
   length_composition = list(target = "fleet",

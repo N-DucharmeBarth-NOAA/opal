@@ -516,6 +516,11 @@
                                          .opal_row_key(x, i), column[2]))
     }
   }
+  .opal_check_names_text(list(list(fleets, "data$fleets", "fleet"),
+                              list(indices, "data$indices", "index"),
+                              list(cfg$spawning$pool, "spawning", "pool"),
+                              list(cfg$versions$version, "versions", "version")),
+                         "setup_name_text", problem)
   if (!nrow(cfg$spawning)) {
     problem("setup_reference",
             "`spawning` has no rows; the model needs at least one spawning pool.")
@@ -585,6 +590,15 @@
   for (i in which(bad)) reference("timing", .opal_row_key(tm, i), "step", tm$step[i])
   timing_sound <- timing_sound && !any(bad)
   .opal_check_event_times(cfg$timing, problem)
+  # One row for each time of an observed index or composition and for each step of a
+  # movement; the catch may have several pulses, at different fractions.
+  timing_rows <- function(process, key) {
+    rows <- cfg$timing[cfg$timing$process %in% process, , drop = FALSE]
+    .opal_check_keys(rows, "timing", key, problem)
+  }
+  timing_rows(c("index", "composition"), c("process", "target", "year", "month", "season"))
+  timing_rows("movement", c("process", "target", "step"))
+  timing_rows("catch", c("process", "target", "step", "year", "month", "season", "fraction"))
   # Each pool needs a row with step NA (every step not listed) or rows for
   # every step.
   if (pools_named && timing_sound) {
@@ -754,20 +768,28 @@
       "Partition group '%s' holds every partition and cannot be redefined.",
       .opal_default_group))
   }
-  # The engine sorts these names by method "radix", which takes only text that
-  # is valid in the session's encoding.
-  for (column in list(list(partitions$partition, "partitions", "partition"),
-                      list(groups$group, "partition_groups", "group"),
-                      list(groups$partition, "partition_groups", "partition"))) {
+  .opal_check_names_text(list(list(partitions$partition, "partitions", "partition"),
+                              list(groups$group, "partition_groups", "group"),
+                              list(groups$partition, "partition_groups", "partition")),
+                         "setup_partition_group", report)
+  sound
+}
+
+# The engine sorts names by method "radix", which takes only text that is valid in the
+# session's encoding. `columns`: each a list(values, table, column); a name is reported
+# once, at the first column that holds it.
+.opal_check_names_text <- function(columns, id, problem) {
+  seen <- character()
+  for (column in columns) {
     x <- column[[1]]
-    bad <- !is.na(x) & Encoding(x) == "unknown" & is.na(iconv(x, "", "UTF-8"))
-    for (value in unique(x[bad])) {
-      report("setup_partition_group", sprintf(
+    bad <- x[!is.na(x) & Encoding(x) == "unknown" & is.na(iconv(x, "", "UTF-8"))]
+    for (value in setdiff(bad, seen)) {
+      problem(id, sprintf(
         "`%s`$%s '%s' is not valid text in this session's encoding; use another name.",
         column[[2]], column[[3]], iconv(value, "", "UTF-8", sub = "byte")))
     }
+    seen <- c(seen, bad)
   }
-  sound
 }
 
 # The names and other text of a configuration, marked as UTF-8 where they hold
