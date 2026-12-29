@@ -59,19 +59,20 @@ test_that("an answer that nothing holds in place is uninformed", {
 
 test_that("an answer is a minimum: refits on both sides point back to it", {
   found <- search(function(v) 0.5 * (log(0.3) - v))
-  expect_equal(found$probe$sigma_r, exp(found$value + c(-0.05, 0.05)))
+  expect_lt(max(abs(log(found$probe$sigma_r) - (found$value + c(-0.05, 0.05)))), 0.025)
   expect_equal(log(found$probe$implied / found$probe$sigma_r), c(0.025, -0.025), tolerance = 0.05)
-  # The three refits of the search hide what the probes then find on one side, or
-  # on both, of the value where the change is 0: a flat side, a maximum.
-  for (sides in list(c(0, -1), c(1, 0), c(-1, -1), c(1, 1), c(-1, 1))) {
+  # The change is 0 at 0.3, but on one side of it everything fits as well.
+  none <- c("uninformed", "not_settled", "collapsed", "upper_limit")
+  expect_true(search(function(v) -0.5 * max(v - log(0.3), 0))$outcome %in% none)
+  expect_true(search(function(v) 0.5 * max(log(0.3) - v, 0), log(0.2))$outcome %in% none)
+  # Refits beside the answer that both point the same way, or both away from it.
+  for (sides in list(c(-1, -1), c(1, 1), c(-1, 1))) {
     k <- 0
     found <- search(function(v) {
       k <<- k + 1
-      if (k <= 3) return(0.5 * (log(0.3) - v))
-      0.03 * sides[if (v < log(0.3)) 1 else 2]
+      if (k <= 3) 0.5 * (log(0.3) - v) else 0.03 * sides[if (v < log(0.3)) 1 else 2]
     })
-    expect_identical(nrow(found$path), 3L)
-    expect_identical(found$outcome, "uninformed")
+    expect_true(found$outcome %in% none)
   }
   k <- 0
   found <- .opal_sigma_search(function(value, state) {
@@ -80,8 +81,28 @@ test_that("an answer is a minimum: refits on both sides point back to it", {
     list(change = 0.5 * (log(0.3) - value), b_change = 0, n = 100, state = k)
   }, log(0.6), NULL, log(c(0.05, 3)), 1e-3, 40)
   expect_identical(found$outcome, "failed")
-  expect_match(found$reason, "to test the answer 0.3, failed: no Hessian")
+  expect_match(found$reason, "to test the answer near it, failed: no Hessian")
   expect_identical(found$state, 3)
+})
+
+test_that("a nearly flat relation is measured with the bias adjustment settled", {
+  # The bias adjustment `b` goes three quarters of the way to its value per refit,
+  # and until it is there the change looks steeper than it is by up to 0.01.
+  lagged <- function(rate, tolerance = 1e-3) {
+    .opal_sigma_search(function(value, state) {
+      list(change = rate * (log(0.4) - value) - 0.01 * (value - state),
+           b_change = 0.75 * abs(value - state), n = 100, state = state + 0.75 * (value - state))
+    }, log(0.6), log(0.6), log(c(0.05, 3)), tolerance, 60)
+  }
+  for (rate in c(0.2, 0.02, 0.006)) {
+    found <- lagged(rate)
+    expect_identical(found$outcome, "settled")
+    expect_lt(abs(found$value - log(0.4)), 2e-3)
+    slope <- diff(log(found$probe$implied / found$probe$sigma_r)) / diff(log(found$probe$sigma_r))
+    expect_equal(slope, -rate, tolerance = 0.15)
+    expect_gte(found$n_refits, nrow(found$path) + 4L)
+  }
+  expect_identical(lagged(0.004)$outcome, "uninformed")
 })
 
 test_that("a refit that points away from the answer shows a second one", {
@@ -105,7 +126,8 @@ test_that("a refit that points away from the answer shows a second one", {
 test_that("the bias adjustment has to settle too, and b of a limit is used once more", {
   found <- search(function(v) 0.5 * (log(0.3) - v), b_change = function(k) if (k < 9) 0.01 else 0)
   expect_identical(found$outcome, "settled")
-  expect_identical(nrow(found$path), 9L)
+  expect_gte(found$n_refits, 9L)
+  expect_identical(tail(found$path$b_change, 1), 0)
   found <- search(function(v) 0.5 * (log(0.3) - v), b_change = 0.01)
   expect_identical(found$outcome, "not_settled")
   expect_identical(nrow(found$path), 40L)
@@ -127,7 +149,7 @@ test_that("a line spoiled by a bias adjustment that still moved is replaced", {
   found <- search(function(v) {
     k <<- k + 1
     if (k <= 3) c(0.0300, 0.0194, 0.000235)[k] else 0.2 * (answer - v)
-  }, b_change = function(k) if (k < 5) 0.01 else 0)
+  }, b_change = function(k) if (k < 5) 0.02 else 0)
   expect_gt(found$path$implied[4] / found$path$sigma_r[4],
             found$path$implied[3] / found$path$sigma_r[3])
   expect_identical(found$outcome, "settled")

@@ -129,11 +129,11 @@ test_that("the result is an ordinary fit and the input is left alone", {
   expect_identical(summary(x)$checks$fit, "passed")
   expect_true(all(is.na(x$map$log_sigma_r)))
   record <- tuning(x)
-  expect_identical(record$n_refits, nrow(record$path) + 2L)
+  expect_gte(record$n_refits, nrow(record$path) + 2L)
   expect_identical(record$outcome, "settled")
   expect_false(record$several)
   # The refits beside the answer point back to it.
-  expect_equal(record$probe$sigma_r, record$sigma_r * exp(c(-0.05, 0.05)))
+  expect_lt(max(abs(log(record$probe$sigma_r / record$sigma_r) - c(-0.05, 0.05))), 0.025)
   expect_true(all((record$probe$implied > record$probe$sigma_r) == c(TRUE, FALSE)))
   expect_identical(record$first$par, fit$fit$opt$par)
   expect_equal(record$first$sigma_r, 0.6)
