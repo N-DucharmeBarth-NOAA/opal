@@ -39,7 +39,7 @@ test_that("a refit without valid standard errors is an error that says so", {
   e <- tune_error(tune_base(), newton_steps = 0L, n_passes = 1L,
                   control = list(iter.max = 1L, eval.max = 2L))
   expect_s3_class(e, "opal_tune_sigma_r_failed")
-  expect_match(conditionMessage(e), "refit 1, with `sigma_r` = 0.6: .*not converged")
+  expect_match(conditionMessage(e), "Refit 1, with `sigma_r` = 0.6: .*not converged")
   expect_null(e$last_fit)
 })
 

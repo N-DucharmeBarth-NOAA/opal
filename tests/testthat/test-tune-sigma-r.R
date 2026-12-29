@@ -213,6 +213,10 @@ test_that("fixed deviations and those at a bound do not count, but \"ss3\" has f
     } else {
       # Stock Synthesis counts step 9, fixed at a value, and not those fixed at 0.
       expect_equal(record$sum_b, sum(b[c(count, 9)]), tolerance = 1e-3)
+      estimated <- .opal_bias_check_fit(x, "f")
+      counted <- .opal_sigma_deviations(x, .opal_bias_compute(x, "f", estimated), "ss3")
+      expect_identical(counted$dev, c(x$fit$parameters$rdev_y,
+                                      x$fit$parameters$init_rdev_a)[sort(c(count, 9L))])
       ss3 <- tune_ss3_objective(x, c(count, 9))
       k <- which(names(ss3$par) == "log_sigma_r")
       # A slope of 0, against the slope 0.01 away.

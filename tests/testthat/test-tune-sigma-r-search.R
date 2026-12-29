@@ -203,6 +203,38 @@ test_that("a refit goes `share` of the way to the bias adjustment asked for", {
   expect_null(half$init_bias_adj_a)
 })
 
+test_that("the refits at one value go on until the adjustment settles there, averaged", {
+  settle <- function(asked) {
+    log <- new.env()
+    evaluate <- b_refits(asked, function(v, b) 1e-4, log)
+    fit <- .opal_sigma_settle_b(evaluate, log(0.4), list(used = 1, asked = 1), 1e-3)
+    list(used = fit$state$used, n = fit$n_refits, b_change = fit$b_change, share = log$share)
+  }
+  # A slow one, which is never averaged.
+  slow <- settle(function(b) 0.5 + 0.4 * (b - 0.5))
+  expect_gt(slow$n, 5L)
+  expect_lte(slow$b_change, 1e-3)
+  expect_true(all(slow$share == 1))
+  # One that goes round: without averaging it would do so for all 10 refits.
+  round <- settle(function(b) 0.5 - (b - 0.5))
+  expect_lt(round$n, 10L)
+  expect_equal(round$used, 0.5, tolerance = 2e-3)
+  expect_lte(round$b_change, 1e-3)
+})
+
+test_that("a refit on part of the way reports all that is left to go", {
+  fit <- tune_base()
+  estimated <- .opal_bias_check_fit(fit, "f")
+  state <- .opal_sigma_first_state(fit, "f", estimated)
+  args <- replace(.opal_bias_refit_args(fit, "f"), "check", FALSE)
+  refit <- tune_quiet(.opal_sigma_refit(log(0.6), state, 0.25, "update", estimated, args, "f"))
+  used <- .opal_sigma_between(state$x, state$vectors, 0.25)
+  expect_equal(refit$state$x$data$bias_adj_y, used$bias_adj_y)
+  left <- c(refit$state$vectors$bias_adj_y - used$bias_adj_y,
+            refit$state$vectors$init_bias_adj_a - used$init_bias_adj_a)
+  expect_equal(refit$b_change, max(abs(left)))
+})
+
 test_that("a refit that points away from the answer shows a second one", {
   # Answers at 0.2 and 1, and a maximum at 0.5 between them.
   zeros <- log(c(0.2, 0.5, 1))

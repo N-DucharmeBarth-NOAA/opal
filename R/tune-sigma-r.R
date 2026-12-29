@@ -463,7 +463,7 @@
       "`sigma_r` collapsed: at the lower limit of %s the refit still asks for a lower value. %s %s",
       number(limits[1]), .opal_sigma_text_collapsed(found$path, tolerance), advice),
     uninformed = sprintf(
-      "the refits settle at `sigma_r` = %s, but values far from it fit about as well%s: the data hold little information on it. %s",
+      "The refits settle at `sigma_r` = %s, but values far from it fit about as well%s: the data hold little information on it. %s",
       number(last$sigma_r), .opal_sigma_text_se(found$probe_se), advice),
     upper_limit = sprintf(
       "`sigma_r` ran to the upper limit of %s, and the refit there still asks for a higher value. %s",
@@ -472,7 +472,7 @@
       "`sigma_r` has not settled within `tolerance` = %s after %d refits (last value %s, which implies %s; the bias adjustment still changes by %s). %s %s",
       number(tolerance), max_refits, number(last$sigma_r), number(last$implied),
       number(last$b_change), .opal_sigma_text_not_settled(found$state, tolerance), advice),
-    failed = sprintf("refit %d, with `sigma_r` = %s: %s. %s",
+    failed = sprintf("Refit %d, with `sigma_r` = %s: %s. %s",
                      nrow(found$path), number(last$sigma_r), sub("[.]$", "", found$reason),
                      found$advice %||% "Try another `start`."))
   id <- switch(found$outcome, collapsed = "tune_sigma_r_collapsed",
@@ -634,14 +634,15 @@
 #' Fits with `sigma_r` fixed at some low values show whether results depend on it.
 #'
 #' **How well they do.** From data simulated with a known `sigma_r` from the fitted
-#' opakapaka model, 20 data sets per row, both methods gave an answer for every one
-#' XXCOUNT. The table has the mean error of `sigma_r` in percent, with its standard error, and
-#' that of B0, whose standard error is 1 to 2:
+#' opakapaka model, 20 data sets per row, both methods gave an answer for all but one
+#' (true value 0.3, a tenth of the composition data). The table has the mean error of
+#' `sigma_r` in percent, with its standard error, and that of B0, whose standard error
+#' is 1 to 2:
 #'
 #' | True `sigma_r` | Composition data | `"update"` | B0 | `"ss3"` | B0 |
 #' | --- | --- | --- | --- | --- | --- |
 #' | 0.3 | all | -3 (4) | -1 | -4 (4) | -1 |
-#' | 0.3 | a tenth | -3 (6) | -3 | -3 (6) | -3 |
+#' | 0.3 | a tenth | -1 (6) | -2 | -1 (6) | -2 |
 #' | 0.6 | all | -3 (2) | -4 | -6 (2) | -5 |
 #' | 0.6 | a tenth | -6 (3) | -7 | -9 (3) | -7 |
 #' | 0.9 | all | -3 (2) | 0 | -8 (2) | -3 |
