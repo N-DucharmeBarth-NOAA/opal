@@ -250,6 +250,9 @@ test_that("the harvest rate of a start that is not finite, and that of a fleet b
   pass$largest_harvest_rate[3] <- NaN
   expect_identical(.opal_start_harvest_v7(pass, inputs),
                    "The harvest rates are not finite in step 3 (model year 2003).")
+  # Just over 1 is over, and 1 is not.
+  pass$largest_harvest_rate[2:3] <- c(1, 1.001)
+  expect_match(.opal_start_harvest_v7(pass, inputs), "in step 3 (model year 2003)", fixed = TRUE)
   pass$largest_harvest_rate[2] <- 1.5
   pass$cap[2] <- 0.5
   pass$harvest_rate[2] <- 1
