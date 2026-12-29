@@ -21,6 +21,13 @@ test_that("a search that has not settled, or runs to a limit, is an error", {
   expect_s3_class(e, "opal_tune_sigma_r_not_settled")
   expect_match(conditionMessage(e), "after 2 refits")
   expect_identical(nrow(e$path), 2L)
+  # The last refit comes with the error, marked as no estimate.
+  last <- e$last_fit
+  validate_opal_obj(last)
+  expect_equal(exp(last$fit$parameters$log_sigma_r[1]), e$path$sigma_r[2])
+  expect_identical(tuning(last)$sigma_r, NA_real_)
+  expect_identical(tuning(last)$outcome, "not_settled")
+  expect_match(tuning(last)$note, "without an estimate")
   e <- tune_error(fit, limits = c(0.05, 0.3))
   expect_s3_class(e, "opal_tune_sigma_r_upper_limit")
   expect_match(conditionMessage(e), "upper limit of 0.3")
@@ -32,7 +39,8 @@ test_that("a refit without valid standard errors is an error that says so", {
   e <- tune_error(tune_base(), newton_steps = 0L, n_passes = 1L,
                   control = list(iter.max = 1L, eval.max = 2L))
   expect_s3_class(e, "opal_tune_sigma_r_failed")
-  expect_match(conditionMessage(e), "refit 1, with `sigma_r` = 0.6, failed.*not converged")
+  expect_match(conditionMessage(e), "refit 1, with `sigma_r` = 0.6: .*not converged")
+  expect_null(e$last_fit)
 })
 
 test_that("fits that the formula does not apply to are refused under this name", {

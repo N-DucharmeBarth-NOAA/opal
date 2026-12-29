@@ -1327,7 +1327,8 @@ deviation once per step, the refusal stays unless #361 derives that case too.
 `sigma_r` fixed until the value a refit implies is the value it was given. Under
 `"update"` that is `sqrt(var(dev) + mean(SE^2))`; under `"ss3"` it is the value
 at which the slope of Stock Synthesis' objective in `log(sigma_r)`, with b held,
-is 0. *(proposed, #377)*:
+goes from negative to positive. The slope counts `sigma_r` everywhere it enters,
+also in mean recruitment through b. *(proposed, #377)*:
 
 * The estimated recruitment and initial-age deviations count, together, except
   those at a bound. Those the map fixes do not. Shared ones are refused, with
@@ -1335,9 +1336,12 @@ is 0. *(proposed, #377)*:
 * The next value is a secant step in `log(sigma_r)`. The search has settled when
   the distance to the zero of the secant, not only the change, and the change of
   b are within `tolerance`: towards `sigma_r` = 0 the change vanishes for any data.
-* A value that collapses, runs to a limit, does not settle, or has an
-  approximate standard error of `log(sigma_r)` above 1 is an error, with the
-  refits in the condition. No object is returned.
+* Refits 5% below and above the settled value have to point back to it, so that
+  it is a minimum. When a refit on the way pointed away from the answer, a warning
+  says that there is probably a second one; the function does not search for it.
+* A value that collapses, runs to a limit, does not settle, fails that test, or
+  has an approximate standard error of `log(sigma_r)` above 1 is an error. The
+  condition holds the refits and the last fit, marked as no estimate.
 * Only the slope of the objective in `log(sigma_r)` and the names of the two
   deviation blocks come from the engine, so they are what a new engine changes.
 

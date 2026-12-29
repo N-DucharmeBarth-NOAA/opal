@@ -57,6 +57,51 @@ test_that("an answer that nothing holds in place is uninformed", {
   expect_identical(search(function(v) 0.01 * (log(0.3) - v))$outcome, "settled")
 })
 
+test_that("an answer is a minimum: refits on both sides point back to it", {
+  found <- search(function(v) 0.5 * (log(0.3) - v))
+  expect_equal(found$probe$sigma_r, exp(found$value + c(-0.05, 0.05)))
+  expect_equal(log(found$probe$implied / found$probe$sigma_r), c(0.025, -0.025), tolerance = 0.05)
+  # The three refits of the search hide what the probes then find on one side, or
+  # on both, of the value where the change is 0: a flat side, a maximum.
+  for (sides in list(c(0, -1), c(1, 0), c(-1, -1), c(1, 1), c(-1, 1))) {
+    k <- 0
+    found <- search(function(v) {
+      k <<- k + 1
+      if (k <= 3) return(0.5 * (log(0.3) - v))
+      0.03 * sides[if (v < log(0.3)) 1 else 2]
+    })
+    expect_identical(nrow(found$path), 3L)
+    expect_identical(found$outcome, "uninformed")
+  }
+  k <- 0
+  found <- .opal_sigma_search(function(value, state) {
+    k <<- k + 1
+    if (k > 3) return(list(failed = "no Hessian"))
+    list(change = 0.5 * (log(0.3) - value), b_change = 0, n = 100, state = k)
+  }, log(0.6), NULL, log(c(0.05, 3)), 1e-3, 40)
+  expect_identical(found$outcome, "failed")
+  expect_match(found$reason, "to test the answer 0.3, failed: no Hessian")
+  expect_identical(found$state, 3)
+})
+
+test_that("a refit that points away from the answer shows a second one", {
+  # Answers at 0.2 and 1, and a maximum at 0.5 between them.
+  zeros <- log(c(0.2, 0.5, 1))
+  change <- function(v) -0.4 * (v - zeros[1]) * (v - zeros[2]) * (v - zeros[3])
+  one <- search(change, log(0.21))
+  other <- search(change, log(0.9))
+  expect_equal(exp(c(one$value, other$value)), c(0.2, 1), tolerance = 2e-3)
+  expect_length(.opal_sigma_away(one$path, one$value), 0)
+  path <- rbind(.opal_sigma_path_row(log(0.4), change(log(0.4)), NA, 0), other$path)
+  expect_equal(.opal_sigma_away(path, other$value), 0.4)
+  path <- rbind(.opal_sigma_path_row(log(0.7), change(log(0.7)), NA, 0), one$path)
+  expect_equal(.opal_sigma_away(path, one$value), 0.7)
+  found <- list(path = path, value = one$value)
+  expect_warning(expect_true(.opal_sigma_warn_several(found, "f", "ss3")),
+                 "sigma_r` = 0.2, but the refit at 0.7", class = "opal_tune_sigma_r_several")
+  expect_false(.opal_sigma_warn_several(one, "f", "ss3"))
+})
+
 test_that("the bias adjustment has to settle too, and b of a limit is used once more", {
   found <- search(function(v) 0.5 * (log(0.3) - v), b_change = function(k) if (k < 9) 0.01 else 0)
   expect_identical(found$outcome, "settled")

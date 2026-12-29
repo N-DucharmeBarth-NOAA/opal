@@ -109,10 +109,7 @@
 # within `tolerance`. A small change alone does not count. Towards sigma_R = 0 the
 # change vanishes for any data, and slow steps are small far from the answer.
 #
-# An answer also has to be informed. The change is half the slope of the objective
-# over the number of deviations n (.opal_sigma_ss3()), so its own slope s gives
-# the curvature, -2 n s, and 1 / sqrt(-2 n s) is about the standard error of
-# log(sigma_R). Where the change is almost 0 everywhere, it can be 0 anywhere.
+# An answer is then tested by a refit on either side (.opal_sigma_probe()).
 .opal_sigma_search <- function(evaluate, value, state, limits, tolerance, max_refits) {
   largest_step <- log(2)
   shortest_step <- 0.05
@@ -122,8 +119,9 @@
   last <- NULL
   slope <- NA_real_
   beyond <- 0L
-  end <- function(outcome, reason = NULL) {
-    list(outcome = outcome, reason = reason, value = value, state = state, path = path)
+  end <- function(outcome, reason = NULL, probe = NULL) {
+    list(outcome = outcome, reason = reason, value = value, state = state, path = path,
+         probe = probe)
   }
   repeat {
     fit <- evaluate(value, state)
@@ -139,8 +137,8 @@
     distance <- if (towards) -fit$change / slope else NA_real_
     path <- rbind(path, .opal_sigma_path_row(value, fit$change, distance, fit$b_change))
     if (towards && abs(distance) <= tolerance && fit$b_change <= tolerance) {
-      informed <- -2 * fit$n * slope * .opal_sigma_largest_se^2 >= 1
-      return(end(if (informed) "settled" else "uninformed"))
+      probe <- .opal_sigma_probe(evaluate, value, state, fit$n, shortest_step)
+      return(end(probe$outcome, probe$reason, probe$path))
     }
     # At a limit twice, the second time with the bias adjustment of the first.
     low <- value <= limits[1] && fit$change < 0
@@ -156,6 +154,43 @@
     step <- min(max(step, -largest_step), largest_step)
     value <- min(max(value + step, limits[1]), limits[2])
   }
+}
+
+# Whether the settled `value` is a minimum that the data hold in place: a refit at
+# `step` below it has to ask for a higher value and one above for a lower one
+# (the slope of the objective goes from negative to positive). The line that led
+# here does not show this for certain, as the bias adjustment may still have moved.
+#
+# The change is half the slope of the objective over the number of deviations n
+# (.opal_sigma_ss3()), so its own slope s gives the curvature, -2 n s, and
+# 1 / sqrt(-2 n s) is about the standard error of log(sigma_R). Where the change is
+# almost 0 everywhere, it can be 0 anywhere.
+.opal_sigma_probe <- function(evaluate, value, state, n, step) {
+  values <- value + c(-step, step)
+  path <- NULL
+  for (v in values) {
+    fit <- evaluate(v, state)
+    if (!is.null(fit$failed)) {
+      return(list(outcome = "failed", path = path, reason = sprintf(
+        "the refit at %s, to test the answer %s, failed: %s", format(signif(exp(v), 3)),
+        format(signif(exp(value), 3)), fit$failed)))
+    }
+    path <- rbind(path, .opal_sigma_path_row(v, fit$change, NA_real_, fit$b_change))
+  }
+  change <- log(path$implied / path$sigma_r)
+  slope <- diff(change) / diff(values)
+  held <- change[1] > 0 && change[2] < 0 && -2 * n * slope * .opal_sigma_largest_se^2 >= 1
+  list(outcome = if (held) "settled" else "uninformed", path = path)
+}
+
+# Refits on the way that point away from the answer: below it to a lower value, or
+# above it to a higher one. Between them and the answer the slope changes its sign
+# again, so there is probably another answer. Values within `near` of the answer do
+# not count, as the bias adjustment may not have settled there.
+.opal_sigma_away <- function(path, value, near = 0.05) {
+  side <- log(path$sigma_r) - value
+  change <- log(path$implied / path$sigma_r)
+  path$sigma_r[!is.na(change) & abs(side) > near & side * change > 0]
 }
 
 .opal_sigma_path_row <- function(value, change, distance, b_change) {
@@ -329,14 +364,37 @@
       "`sigma_r` has not settled within `tolerance` = %s after %d refits (last value %s, which implies %s; the bias adjustment still changes by %s). Allow more with `max_refits`, or try another `start`. %s",
       number(tolerance), max_refits, number(last$sigma_r), number(last$implied),
       number(last$b_change), advice),
-    failed = sprintf("refit %d, with `sigma_r` = %s, failed: %s. Try another `start`.",
+    failed = sprintf("refit %d, with `sigma_r` = %s: %s. Try another `start`.",
                      nrow(found$path), number(last$sigma_r), sub("[.]$", "", found$reason)))
   condition <- .opal_condition(paste0("tune_sigma_r_", found$outcome), sprintf(
     "%s(): no estimate of `sigma_r` with method \"%s\". %s", fn, method, text), "error")
   class(condition) <- append(class(condition), "opal_tune_sigma_r_no_estimate", after = 1L)
   condition$method <- method
   condition$path <- found$path
+  condition$last_fit <- .opal_sigma_last_fit(found, method)
   stop(condition)
+}
+
+# The last refit, for the condition, so that the time spent is not lost. Its record
+# says that it holds no estimate. NULL when no refit succeeded.
+.opal_sigma_last_fit <- function(found, method) {
+  if (is.null(found$state$counted)) return(NULL)
+  x <- found$state$x
+  x$fit$diagnostics$sigma_r_tuning <- list(
+    method = method, outcome = found$outcome, sigma_r = NA_real_, path = found$path,
+    note = "The search ended without an estimate: `sigma_r` is fixed at the last value tried.")
+  .opal_obj_seal(x)
+}
+
+# A settled search whose refits point to a second answer as well.
+.opal_sigma_warn_several <- function(found, fn, method) {
+  away <- .opal_sigma_away(found$path, found$value)
+  if (!length(away)) return(FALSE)
+  .opal_warn("tune_sigma_r_several", sprintf(
+    "%s(): method \"%s\" probably has more than one answer. This is `sigma_r` = %s, but the refit at %s pointed away from it. Compare the results of several values of `start`.",
+    fn, method, format(signif(exp(found$value), 3)),
+    paste(format(signif(away, 3)), collapse = ", ")))
+  TRUE
 }
 
 # opal_fit(): a penalised fit that estimates sigma_R. Deviations that are random
@@ -387,8 +445,10 @@
 #'   Wetzel 2013), whose penalty counts `log(sigma_r)` `sum(b)` times instead of
 #'   once per deviation. Use it to compare with a Stock Synthesis model that
 #'   estimates `sigma_r`. opal's objective is not changed: no refit estimates
-#'   `sigma_r`. The slope of that objective is evaluated at each refit, and the
-#'   answer is where it is 0. With `sigma_r` fixed there the other estimates are
+#'   `sigma_r`. The slope of that objective in `log(sigma_r)` is evaluated at each
+#'   refit, and the answer is where it goes from negative to positive. It counts
+#'   `sigma_r` everywhere it enters, so also in mean recruitment through `b`, with
+#'   `b` held as in Stock Synthesis. With `sigma_r` fixed there the other estimates are
 #'   those of the weighted objective.
 #'
 #' **How well they do.** TABLE
@@ -412,12 +472,13 @@
 #' **When there is no estimate** the function stops with an error that says why,
 #' and returns nothing. All these errors have the class
 #' `opal_tune_sigma_r_no_estimate`, and the refits so far in the element `path`
-#' of the condition:
+#' of the condition. Its element `last_fit` is the last refit, so that the time
+#' spent is not lost; **it is not an estimate**, and its record says so. The reasons:
 #' * `opal_tune_sigma_r_collapsed`: at the lower one of `limits` the refit still
 #'   asks for a lower value;
 #' * `opal_tune_sigma_r_upper_limit`: the same at the upper one;
-#' * `opal_tune_sigma_r_uninformed`: the search settles, but values around it
-#'   fit about as well (an approximate standard error of `log(sigma_r)` above 1);
+#' * `opal_tune_sigma_r_uninformed`: the search settles, but refits 5% below
+#'   and above do not both point back to it, or only weakly (an approximate standard error of `log(sigma_r)` above 1);
 #' * `opal_tune_sigma_r_not_settled`: `max_refits` was reached;
 #' * `opal_tune_sigma_r_failed`: a refit did not converge, or has no valid
 #'   standard errors.
@@ -427,7 +488,12 @@
 #' implied value in turn. The function stops when the bias adjustment still moves by at
 #' most `tolerance`, and the distance in `log(sigma_r)` to the zero of that line
 #' is at most `tolerance`. A small change alone is not enough: the change also
-#' vanishes as `sigma_r` goes to 0, whatever the data.
+#' vanishes as `sigma_r` goes to 0, whatever the data. Two more refits, 5% below and
+#' above the answer, then test that it is a minimum.
+#'
+#' **More than one answer.** The function returns the one that it reaches from `start`.
+#' It warns (`opal_tune_sigma_r_several`) when a refit on the way pointed away from
+#' it, but it does not search for others: try several values of `start`.
 #'
 #' **Uncertainty.** `sigma_r` is fixed in the result, so intervals of `B0`,
 #' depletion and other quantities treat it as known. In the simulations above
@@ -463,7 +529,8 @@
 #' @param method `"update"` or `"ss3"`; see Details.
 #' @param start The first value of `sigma_r`. `NULL` (the default) takes the value of
 #'   `fit` when it is fixed there, and 0.6 when it was estimated.
-#' @param max_refits Most refits, a whole number of at least 2.
+#' @param max_refits Most refits until the search settles, a whole number of at
+#'   least 2.
 #' @param tolerance Largest distance to the answer, in `log(sigma_r)`, and largest
 #'   change of the bias adjustment, at which the search has settled.
 #' @param limits The lowest and highest `sigma_r` that count as an answer.
@@ -472,12 +539,13 @@
 #'   [opal_bias_adjust()]. The fit check runs once, on the last refit.
 #' @return A new fitted `opal_obj` with `sigma_r` fixed; `fit` is not modified.
 #'   Posterior draws and derived results are dropped, as they belong to the old
-#'   model. `x$fit$diagnostics$sigma_r_tuning` records `method`; `sigma_r`;
+#'   model. `x$fit$diagnostics$sigma_r_tuning` records `method`; `outcome` (`"settled"`); `sigma_r`;
 #'   `se_log_sigma_r` (`NA` for `"update"`); `n_deviations`, how many count;
 #'   `sum_b`, the sum of their adjustments; `bias_adj_y` and `init_bias_adj_a`,
 #'   those of the last refit; `path`, a table with one row per refit (`sigma_r`, the `implied`
 #'   value, the `distance` to the answer in `log(sigma_r)` and `b_change`, the largest
-#'   change of the bias adjustment); `n_refits`; `tolerance`; `limits`; and
+#'   change of the bias adjustment); `probe`, the two refits beside the answer;
+#'   `several`, whether there is probably another answer; `n_refits`; `tolerance`; `limits`; and
 #'   `first`, the `par`, `objective`, `B0` and `sigma_r` of `fit`.
 #' @references Methot, R.D. and Taylor, I.G. 2011. Adjusting for bias due to
 #'   variability of estimated recruitments in fishery assessment models. Can.
@@ -519,22 +587,25 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
   if (found$outcome != "settled") {
     .opal_sigma_abort(found, fn, method, limits, max_refits, tolerance)
   }
+  several <- .opal_sigma_warn_several(found, fn, method)
   x <- found$state$x
   if (check) x <- .opal_run_check(x, "fit", args$check_args)
-  x$fit$diagnostics$sigma_r_tuning <- .opal_sigma_record(fit, x, found, method, tolerance, limits)
+  x$fit$diagnostics$sigma_r_tuning <- .opal_sigma_record(fit, x, found, method, tolerance, limits,
+                                                              several)
   .opal_inform_bias_fixed(fit, x, fn)
   .opal_obj_seal(x)
 }
 
 # What opal_tune_sigma_r() stores with its result.
-.opal_sigma_record <- function(fit, x, found, method, tolerance, limits) {
+.opal_sigma_record <- function(fit, x, found, method, tolerance, limits, several) {
   counted <- found$state$counted
   sigma_r <- .opal_sigma_value(x)
-  list(method = method, sigma_r = sigma_r,
+  list(method = method, outcome = found$outcome, sigma_r = sigma_r,
        se_log_sigma_r = if (method == "ss3") .opal_sigma_ss3_se(x, counted, sigma_r) else NA_real_,
        n_deviations = nrow(counted), sum_b = sum(counted$b),
        bias_adj_y = x$data[["bias_adj_y"]], init_bias_adj_a = x$data[["init_bias_adj_a"]],
-       path = found$path, n_refits = nrow(found$path), tolerance = tolerance, limits = limits,
+       path = found$path, probe = found$probe,
+       several = several, n_refits = nrow(found$path) + 2L, tolerance = tolerance, limits = limits,
        first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,
                     B0 = opal_report(fit)$B0, sigma_r = .opal_sigma_value(fit)))
 }
