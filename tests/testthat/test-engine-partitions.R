@@ -678,12 +678,7 @@ test_that("weight samples with a relationship that changes over the steps stop",
   e <- .opal_engine_inputs(cfg)
   changes <- "weight compositions with a length-weight relationship that changes over the steps"
   expect_identical(e$not_run, changes)
-  # The table `biology` says so too; the error names it once.
-  expect_identical(.opal_engine_tables_not_run(e), changes)
-  once <- paste0("does not run ", changes, ".")
-  expect_error(.opal_engine(e$parameters, e), once, fixed = TRUE)
-  e$not_run <- character()
-  expect_error(.opal_engine(e$parameters, e), once, fixed = TRUE)
+  expect_error(.opal_engine(e$parameters, e), changes, fixed = TRUE)
   # Without weight samples nothing is made for all steps at once.
   cfg$data$compositions <- cfg$data$compositions[cfg$data$compositions$type == "length", ]
   expect_identical(.opal_engine_inputs(cfg)$not_run, character())

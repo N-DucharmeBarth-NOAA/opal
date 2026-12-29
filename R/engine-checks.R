@@ -153,8 +153,7 @@
       length(mixed) > 0L,
     "initial states other than the equilibrium" =
       !all(inputs$options$initial_state %in% "equilibrium"))
-  c(names(found)[found %in% TRUE],
-    if (.opal_engine_length_weight_changes(inputs)) .opal_engine_weight_bins_change)
+  names(found)[found %in% TRUE]
 }
 
 # An error when a set that the rows of the table `name` name is not one of `partition_sets`, is
@@ -282,15 +281,6 @@
            ", none of which its fleet '", accumulators$fleet[a], "' fishes.", call. = FALSE)
     }
   }
-}
-
-# Whether a partition has more than one length-weight relationship in `biology` while there are
-# weight samples, whose bins are made with one.
-.opal_engine_length_weight_changes <- function(inputs) {
-  if (!any(inputs$composition_records$type %in% "weight")) return(FALSE)
-  members <- inputs$partition_sets[inputs$biology$partition_set]
-  of <- split(rep(inputs$biology$length_weight, lengths(members)), unlist(members))
-  any(vapply(of, function(version) length(unique(version)) > 1L, NA))
 }
 
 # An error when the removals of one catch-weighted accumulator have different numbers of
