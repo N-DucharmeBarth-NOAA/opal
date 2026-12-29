@@ -70,6 +70,19 @@ gaps_run_advice <- function(cfg, text) {
   })
 }
 
+gaps_run <- function(cfg, command) {
+  env <- list2env(list(cfg = cfg), parent = asNamespace("opal"))
+  gaps_quiet(eval(parse(text = command), env))
+  env$cfg
+}
+
+# The calls a message gives to write the theta rows (not the multinomial's), run in order.
+gaps_run_theta_calls <- function(cfg, text) {
+  call <- "cfg <- (weights|parameter_values)\\((?:[^()]|\\([^()]*\\))*\\)"
+  calls <- regmatches(text, gregexpr(call, text, perl = TRUE))[[1]]
+  Reduce(gaps_run, calls[!grepl("\"multinomial\")", calls, fixed = TRUE)], cfg)
+}
+
 theta <- function(cfg, fleet = c("a", "b")) {
   which(cfg$parameters$parameter == "length_comp_theta" & cfg$parameters$target %in% fleet)
 }
@@ -150,7 +163,7 @@ test_that("weight compositions ask for their own theta row", {
   expect_s3_class(gaps_quiet(opal_setup(repaired, engine = "event_walk")), "opal_setup")
 })
 
-test_that("an import is refused only for theta rows its source had", {
+test_that("an import without theta values is refused and told what its source lacks", {
   src <- setup_legacy_sources()$opakapaka
   src$data$lf_switch <- 3L
   import <- function(x) gaps_quiet(opal_from_legacy(x$data, x$calendar, x$parameters, x$map))
@@ -158,10 +171,80 @@ test_that("an import is refused only for theta rows its source had", {
   src$map$log_lf_tau <- factor(seq_len(src$data$n_fishery))
   cfg <- import(src)
   cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "length_comp_theta", ]
-  expect_identical(gaps_problems(cfg)$id, "setup_dispersion_missing")
-  # Without log_lf_tau in the source, opal_from_legacy() itself writes no rows.
+  p <- gaps_problems(cfg)
+  expect_identical(p$id, "setup_dispersion_missing")
+  expect_no_match(p$text, "log_lf_tau", fixed = TRUE)
   src$parameters$log_lf_tau <- src$map$log_lf_tau <- NULL
-  expect_identical(nrow(gaps_problems(import(src))), 0L)
+  cfg <- import(src)
+  p <- gaps_problems(cfg)
+  expect_identical(p$id, "setup_dispersion_missing")
+  expect_match(p$text, "imported from has no log_lf_tau.", fixed = TRUE)
+  # The legacy preset adds rows fixed, so the advice also frees them.
+  expect_match(p$text, "estimate = TRUE", fixed = TRUE)
+  repaired <- gaps_run_theta_calls(cfg, p$text)
+  rows <- repaired$parameters[repaired$parameters$parameter == "length_comp_theta", ]
+  expect_true(all(rows$estimate))
+  expect_identical(nrow(gaps_problems(repaired)), 0L)
+})
+
+test_that("the call for one fleet leaves every other value as it was", {
+  for (preset in c("default", "legacy")) {
+    cfg <- gaps_config(preset = preset)
+    if (preset == "legacy") {
+      cfg <- gaps_quiet(weights(cfg, "length_composition",
+                                distribution = "dirichlet_multinomial"))
+    }
+    cfg <- gaps_quiet(weights(cfg, "length_composition", lambda = c(a = 3, b = 2), var_adjust = 4,
+                              n_cap = 50))
+    cfg <- gaps_quiet(parameter_values(cfg, "length_comp_theta", target = "a", init = 2,
+                                       lower = 0.1, upper = 30, estimate = FALSE))
+    cfg <- gaps_quiet(priors(cfg, "length_comp_theta", target = "a", prior = "lognormal",
+                             par1 = 0.5, par2 = 1))
+    one <- cfg
+    one$parameters <- one$parameters[-theta(cfg, "b"), ]
+    p <- gaps_problems(one)
+    expect_identical(p$id, "setup_dispersion_missing", info = preset)
+    repaired <- gaps_run_theta_calls(one, p$text)
+    expect_identical(repaired$likelihood, cfg$likelihood, info = preset)
+    expect_identical(repaired$data, cfg$data, info = preset)
+    expect_identical(repaired$settings, cfg$settings, info = preset)
+    other <- function(x) {
+      rows <- x$parameters[-theta(x, "b"), ]
+      `rownames<-`(rows, NULL)
+    }
+    expect_identical(other(repaired), other(cfg), info = preset)
+    added <- repaired$parameters[theta(repaired, "b"), ]
+    expect_identical(nrow(added), 1L, info = preset)
+    expect_true(added$estimate, info = preset)
+  }
+})
+
+test_that("fleets with different distributions get one call each, so neither is changed", {
+  cfg <- gaps_quiet(weights(gaps_config(), "length_composition", "b",
+                            distribution = "dirichlet"))
+  cfg$parameters <- cfg$parameters[-theta(cfg), ]
+  p <- expect_one_problem(cfg, "setup_dispersion_missing", "counts",
+                          c("is \"dirichlet_multinomial\" or \"dirichlet\"", "target = \"a\"",
+                            "target = \"b\", distribution = \"dirichlet\")"))
+  repaired <- gaps_run_theta_calls(cfg, p$text)
+  expect_identical(repaired$likelihood$distribution, cfg$likelihood$distribution)
+  # That the engine takes one distribution for the component is its own problem.
+  expect_identical(gaps_problems(repaired)$id, "setup_likelihood")
+})
+
+test_that("a theta row without its target can be removed and written again", {
+  cfg <- gaps_config()
+  lost <- cfg
+  lost$parameters$target[theta(cfg, "b")] <- NA
+  p <- expect_one_problem(lost, "setup_reference", "references", "Name the fleet, or remove")
+  remove <- regmatches(p$text, regexpr("cfg\\$parameters <- .*?, \\]", p$text, perl = TRUE))
+  lost <- gaps_run(lost, remove)
+  p <- gaps_problems(lost)
+  expect_identical(p$id, "setup_dispersion_missing")
+  repaired <- gaps_run_theta_calls(lost, p$text)
+  rows <- repaired$parameters[repaired$parameters$parameter == "length_comp_theta", ]
+  expect_identical(sort(rows$target), c("a", "b"))
+  expect_identical(nrow(gaps_problems(repaired)), 0L)
 })
 
 test_that("a row without its target is one problem for its parameter", {

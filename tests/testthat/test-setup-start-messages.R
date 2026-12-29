@@ -1061,16 +1061,21 @@ test_that("the printed calls work on a legacy preset, an import unchanged and ed
   }
 })
 
-test_that("an import without log_wf_tau is told to estimate theta", {
+test_that("an import without log_wf_tau is refused, and told to add and estimate theta", {
   src <- dm_legacy(weight = TRUE)
   src$parameters$log_wf_tau <- NULL
   src$map$log_wf_tau <- NULL
   cfg <- dm_import(src)
   expect_false("weight_comp_theta" %in% cfg$parameters$parameter)
-  out <- expect_way_out(cfg, "weight")
-  expect_match(out$said, "and estimate theta", fixed = TRUE)
+  # Without the parameter such a model never built; setup now says so (#427).
+  e <- expect_error(setup_quiet(cfg), class = "opal_setup_dispersion_missing")
+  expect_match(conditionMessage(e), "imported from has no log_wf_tau", fixed = TRUE)
+  cfg <- suppressMessages(weights(cfg, "weight_composition",
+                                  distribution = "dirichlet_multinomial"))
+  cfg <- suppressMessages(parameter_values(cfg, "weight_comp_theta",
+                                           target = c("fleet_1", "fleet_3"), estimate = TRUE))
+  expect_way_out(cfg, "weight")
 })
-
 test_that("short or NA removal flags hide no fleet and give no warning", {
   data <- list(len_bin_start = 1, len_bin_width = 1, n_len = 100L, n_fishery = 2L,
                lw_a = 0.001, lw_b = 2, wt_bin_start = 0, wt_bin_width = 5, n_wt = 2L)
