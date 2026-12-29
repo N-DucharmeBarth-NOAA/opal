@@ -513,31 +513,58 @@ v7_like <- function(a, b) {
   b[names(a)]
 }
 
+# Both engines fit `model` with Newton steps: the same checks, objective, estimates (in standard
+# errors) and standard errors. Returns the fit of the new engine and its standard errors.
+expect_same_fit <- function(model) {
+  fits <- lapply(c(new = "event_walk", old = "0.2.0"), function(engine) {
+    x <- engine_quiet(opal_obj(opal_setup(walk_config(model), engine = engine)))
+    engine_quiet(opal_fit(x, newton_steps = 5L))
+  })
+  expect_true(fits$new$validation$fit$passes)
+  expect_identical(fits$new$validation$fit$metrics$biology$checks,
+                   fits$old$validation$fit$metrics$biology$checks)
+  expect_lt(abs(fits$new$fit$opt$objective - fits$old$fit$opt$objective), 1e-7)
+  se <- lapply(fits, function(f) {
+    par <- f$fit$opt$par
+    stats::setNames(sqrt(diag(solve(as.matrix(opal_rtmb(f, fresh = TRUE)$he(par))))), names(par))
+  })
+  a <- fits$new$fit$opt$par
+  expect_lt(max(abs(a - v7_like(a, fits$old$fit$opt$par)) / se$new), 1e-4)
+  expect_lt(max(abs(se$new / v7_like(se$new, se$old) - 1)), 1e-5)
+  list(fit = fits$new, se = se$new)
+}
+
 test_that("Opakapaka: both engines fit to the same point, with and without phases", {
   skip_on_cran()
-  cfg <- walk_config("opakapaka")
-  fit <- function(engine, phased = FALSE) {
-    x <- engine_quiet(opal_obj(opal_setup(cfg, engine = engine)))
-    if (phased) x <- opal_update(x, phases = opal_phases(x, par_sel = 2, rdev_y = 3))
-    engine_quiet(opal_fit(x, newton_steps = 5L))
-  }
-  new <- fit("event_walk")
-  old <- fit("0.2.0")
-  expect_true(new$validation$fit$passes)
-  expect_identical(new$validation$fit$metrics$biology$checks,
-                   old$validation$fit$metrics$biology$checks)
-  expect_lt(abs(new$fit$opt$objective - old$fit$opt$objective), 1e-7)
-  se <- function(f) {
-    sqrt(diag(solve(as.matrix(opal_rtmb(f, fresh = TRUE)$he(f$fit$opt$par)))))
-  }
-  a <- new$fit$opt$par
-  s <- se(new)
-  expect_lt(max(abs(a - v7_like(a, old$fit$opt$par)) / s), 1e-4)
-  names(s) <- names(a)
-  so <- stats::setNames(se(old), names(old$fit$opt$par))
-  expect_lt(max(abs(s / v7_like(s, so) - 1)), 1e-5)
-  phased <- fit("event_walk", phased = TRUE)
+  new <- expect_same_fit("opakapaka")
+  x <- engine_quiet(opal_obj(opal_setup(walk_config("opakapaka"), engine = "event_walk")))
+  x <- opal_update(x, phases = opal_phases(x, par_sel = 2, rdev_y = 3))
+  phased <- engine_quiet(opal_fit(x, newton_steps = 5L))
   expect_equal(nrow(opal_phase_records(phased)), 3L)
-  expect_lt(abs(new$fit$opt$objective - phased$fit$opt$objective), 1e-7)
-  expect_lt(max(abs(a - phased$fit$opt$par) / s), 1e-4)
+  expect_lt(abs(new$fit$fit$opt$objective - phased$fit$opt$objective), 1e-7)
+  expect_lt(max(abs(new$fit$fit$opt$par - phased$fit$opt$par) / new$se), 1e-4)
+})
+
+test_that("IO yellowfin: both engines fit to the same point", {
+  skip_unless_extended()
+  expect_same_fit("io_yft")
+})
+
+test_that("Opakapaka with random recruitment: one Laplace objective and gradient", {
+  skip_on_cran()
+  cfg <- walk_config("opakapaka")
+  cfg$parameters$random[cfg$parameters$parameter == "recruitment_deviation"] <- TRUE
+  tapes <- lapply(c("event_walk", "0.2.0"), function(engine) {
+    engine_quiet(opal_rtmb(opal_obj(opal_setup(cfg, engine = engine))))
+  })
+  p <- tapes[[1]]$par
+  for (at in list(p, p + 0.02 * sin(seq_along(p)))) {
+    b <- tapes[[2]]$par
+    b[] <- v7_like(b, at)
+    expect_equal(as.numeric(tapes[[1]]$fn(at)), as.numeric(tapes[[2]]$fn(b)), tolerance = 1e-9)
+    g <- lapply(list(tapes[[1]]$gr(at), tapes[[2]]$gr(b)), as.vector)
+    names(g[[1]]) <- names(p)
+    names(g[[2]]) <- names(b)
+    expect_equal(unname(g[[1]]), unname(v7_like(g[[1]], g[[2]])), tolerance = 1e-6)
+  }
 })
