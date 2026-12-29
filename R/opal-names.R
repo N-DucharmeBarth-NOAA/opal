@@ -110,12 +110,12 @@
     }
   }
   if (is.null(s) || is.null(s$dt) || is.null(s$fleets)) return(NULL)
-  meta <- .opal_plot_meta(structure(list(configuration = list(setup = s), data = x$data),
+  meta <- .opal_plot_meta(structure(list(configuration = list(setup = s), data = .opal_data_of(x)),
                                     class = "opal_obj"))
   if (is.null(meta)) return(NULL)
   list(record = s, calendar = meta$calendar, per_year = meta$per_year, dt = s$dt,
        fleets = as.character(s$fleets), index_names = as.character(s$index_names),
-       min_age = x$data$min_age %||% 1L, k_mult_ages = x$data$k_mult_ages, sel = sel)
+       min_age = .opal_data_of(x)$min_age %||% 1L, k_mult_ages = .opal_data_of(x)$k_mult_ages, sel = sel)
 }
 
 # The unit of a parameter's table value (NA: unitless, or a unit opal does not

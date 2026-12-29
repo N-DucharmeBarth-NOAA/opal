@@ -1,0 +1,161 @@
+# Objects of both engines side by side (#301) -------------------------------------------
+#
+# dev/ENGINE-SPEC.md sections 2 and 11. opal has two engines until #309: "0.2.0"
+# (opal_model(), contract v6) and "event_walk" (R/engine-*.R, contract v7). A function that
+# still reads the data or the report of 0.2.0's engine cannot take an object of the new one.
+# The table below says which functions can, and .opal_gate() stops the others.
+
+.opal_engine_names <- c("0.2.0", "event_walk")
+.opal_engine_scientific_version <- "opal_model_contract_v7"
+
+# Whether `x` is an object of the new engine: of contract v7, or a later one that this version
+# of opal cannot run. The contract says so and nothing else does, never an element that is
+# there or missing.
+.opal_is_v7 <- function(x) {
+  model <- if (is.list(x)) x[["model"]]
+  contract <- if (is.list(model)) model[["scientific_version"]]
+  is.character(contract) && length(contract) == 1L &&
+    grepl("^opal_model_contract_v([7-9]|[1-9][0-9]+)$", contract)
+}
+
+.opal_engine_of <- function(x) .opal_engine_names[1L + .opal_is_v7(x)]
+
+# `x$data`, the data list of 0.2.0's engine. An object of the new engine has none: read as
+# NULL it would give missing warnings and wrong names, so this stops instead. Every reader of
+# an object's data goes through here (a test looks for others).
+.opal_data_of <- function(x) {
+  if (.opal_is_v7(x)) {
+    stop("internal: an object of the new engine (contract v7) has no `data`.", call. = FALSE)
+  }
+  x$data
+}
+
+# The gate ------------------------------------------------------------------------------
+
+# Every exported function that takes an object, or the runtime of one, and what it does with
+# one of the new engine:
+# * "works";
+# * the part of #301, or the issue, that moves it; until then .opal_gate() stops it;
+# * "never": it belongs to 0.2.0's objects and goes with them (#309).
+# To move a function, change its row here.
+.opal_engine_functions <- c(
+  opal_build = "works", opal_rtmb = "works", opal_update = "works", opal_save = "works",
+  opal_read = "works", opal_clear_cache = "works", validate_opal_obj = "works",
+
+  opal_fit = "#301 B2", opal_attach_fit = "#301 B2", opal_phases = "#301 B2",
+  opal_phase_records = "#301 B2", opal_check = "#301 B2", opal_diagnose = "#301 B2",
+  opal_report = "#301 B2", opal_derived = "#301 B2", get_bounds = "#301 B2",
+  check_estimability = "#301 B2",
+
+  opal_estimates = "#301 B3", opal_data_weights = "#301 B3", opal_compare = "#301 B3",
+  init_from = "#301 B3",
+
+  opal_profile = "#301 C", plot_opal_profile = "#301 C", opal_jitter = "#301 C",
+  opal_multistart = "#301 C", opal_grid = "#301 C", opal_grid_mcmc = "#301 C",
+  opal_grid_draws = "#301 C", opal_mcmc = "#301 C", opal_attach_mcmc = "#301 C",
+
+  opal_catchability = "#302", opal_posterior = "#303",
+  opal_project = "#310", project_dynamics = "#310", project_rec_devs = "#310",
+  project_selectivity = "#310",
+  get_cor_pairs = "#311", get_par_table = "#311", opal_par_index = "#311",
+  plot_biomass_spawning = "#311", plot_catch = "#311", plot_cpue = "#311",
+  plot_hrate = "#311", plot_initial_numbers = "#311", plot_natural_mortality = "#311",
+  plot_recruitment = "#311",
+  opal_osa = "#312", plot_osa_residuals = "#312", plot_osa_sdnr = "#312", opal_msy = "#312",
+  plot_composition = "#312", plot_prior_posterior = "#312",
+  opal_bias_adjust = "#361, #373", methot_taylor_ramp = "#361, #373",
+
+  opal_set_prior_lambda = "never", opal_from_fit = "never", opal_as_tmbfit = "never",
+  opal_fit_compatibility = "never", opal_fit_object = "never", opal_fit_report = "never",
+  rebuild_opal_object = "never", save_opal_fit = "never", update_opal_fit = "never",
+  validate_opal_fit = "never", read_opal_fit = "never")
+
+# Stops the exported function `fn` when one of `objects` belongs to the new engine and `fn`
+# does not work on it. `objects` is a list of the arguments of `fn` that can be an object, a
+# runtime or a list of them; a list, because names that a user gave them (labels of models)
+# could else be taken for arguments of this function. It is the first thing that `fn` does.
+.opal_gate <- function(fn, objects) {
+  if (.opal_engine_functions[[fn]] == "works") return(invisible())
+  new <- .opal_find_new_engine(objects)
+  if (!length(new)) return(invisible())
+  condition <- .opal_condition("engine_unsupported", .opal_gate_text(fn, new))
+  condition$fn <- fn
+  condition$engine <- "event_walk"
+  stop(condition)
+}
+
+# What the user is told, with advice that works for `objects`, those of the new engine.
+.opal_gate_text <- function(fn, objects) {
+  if (.opal_engine_functions[[fn]] == "never") {
+    return(paste(sprintf(paste(
+      "%s() is only for models set up with engine = \"0.2.0\"; this one was set up with",
+      "engine = \"event_walk\"."), fn), .opal_gate_instead(fn)))
+  }
+  text <- sprintf(paste("%s() does not work on objects of the new engine yet. This one was set",
+                        "up with engine = \"event_walk\"."), fn)
+  runs <- .opal_old_engine_runs(objects)
+  paste(text, if (is.na(runs)) {
+    sprintf(paste("If the engine of opal 0.2.0 can run the model, %s() works on it when it is",
+                  "set up with opal_setup(cfg, engine = \"0.2.0\")."), fn)
+  } else if (runs) {
+    sprintf("To use %s(), set the model up with opal_setup(cfg, engine = \"0.2.0\").", fn)
+  } else {
+    paste("The engine of opal 0.2.0 cannot run this model, so", paste0(fn, "()"),
+          "has to wait for a later version of opal.")
+  })
+}
+
+# What does the same as `fn` for an object of the new engine, which `fn` never works on.
+.opal_gate_instead <- function(fn) {
+  switch(fn,
+    opal_set_prior_lambda = paste(
+      "Give the weight in its configuration, for one prior with priors(cfg, ..., lambda = ) or",
+      "for all with weights(cfg, \"prior\", lambda = ), and make a new object of it."),
+    opal_as_tmbfit = "It converts posterior draws, which that engine does not have yet.",
+    "Read and save it with opal_read() and opal_save().")
+}
+
+# Whether the engine of 0.2.0 can run the models of all `objects`, those of the new engine: FALSE
+# when it cannot run one of them, and NA when that is not known. What its adapter refuses is
+# only known by trying, which can take seconds. So no more than `most` different configurations
+# are tried, none after the first that is refused. A runtime has no configuration to try.
+.opal_old_engine_runs <- function(objects, most = 3L) {
+  known <- vapply(objects, .opal_is_v7, TRUE)
+  configs <- lapply(objects[known], `[[`, "config")
+  # Quick, so asked of all.
+  for (cfg in configs) if (length(.opal_adapter_limits(cfg))) return(FALSE)
+  tried <- list()
+  for (cfg in configs) {
+    if (any(vapply(tried, identical, TRUE, cfg))) next
+    if (length(tried) == most) return(NA)
+    if (is.null(.opal_informing(suppressMessages(.opal_adapter(cfg))))) return(FALSE)
+    tried <- c(tried, list(cfg))
+  }
+  if (all(known)) TRUE else NA
+}
+
+# The objects of the new engine and their runtimes in `x`, a list of them: `x` itself, or what
+# it holds at any depth. Of opal's own objects and tables only the outside is looked at, and
+# never the inside of an environment.
+.opal_find_new_engine <- function(x) {
+  if (!is.list(x)) return(list())
+  # Without its class: some classes made of lists have a `[[` that stops at a name.
+  parts <- unclass(x)
+  if (.opal_is_v7(parts) || .opal_is_new_runtime(parts)) return(list(x))
+  closed <- c("opal_obj", "opal_fit", "opal_config", "opal_setup", "opal_data", "data.frame")
+  if (inherits(x, closed)) return(list())
+  found <- lapply(unname(parts[vapply(parts, is.list, TRUE)]), .opal_find_new_engine)
+  do.call(c, c(list(list()), found))
+}
+
+# The mark of a runtime of the new engine. It is in the environment that RTMB's functions of
+# one tape share, so every copy of the list of these functions has it.
+.opal_mark_new_runtime <- function(runtime) {
+  runtime$env$opal_engine <- "event_walk"
+  runtime
+}
+
+.opal_is_new_runtime <- function(x) {
+  env <- if (is.list(x)) x[["env"]]
+  is.environment(env) && identical(env[["opal_engine"]], "event_walk")
+}

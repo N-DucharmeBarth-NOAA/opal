@@ -3,7 +3,7 @@
 # dev/ENGINE-SPEC.md section 4. `.opal_engine()` runs the population model: the curves
 # (R/engine-curves.R), the initial state, then the events of `inputs$events` in the order of
 # their rows. It reads the parameters and the tables of .opal_engine_inputs(), nothing else
-# (R4). opal_obj() will use it (#301); until then its tests do.
+# (R4). opal_obj() uses it for a model set up with engine = "event_walk".
 #
 # N[age, partition] is the numbers at age in the fished population, N0 the same without
 # fishing. Neither has a time dimension: an event replaces them (R20). A curve at age is
@@ -352,8 +352,8 @@
 }
 
 # A tape of `objective(parameters, inputs)`, a function that calls .opal_engine() itself: it
-# can then evaluate the density of random deviations first (section 4.2). For the tests until
-# opal_obj() builds the new engine (#301).
+# can then evaluate the density of random deviations first (section 4.2). `...` goes to
+# RTMB::MakeADFun(). .opal_make_tape_v7() calls it for an object.
 .opal_engine_object <- function(inputs, objective, parameters = inputs$parameters,
                                 map = inputs$map, random = inputs$random, ...) {
   # An error when the engine does not run the model, or when no class can replace the stock.

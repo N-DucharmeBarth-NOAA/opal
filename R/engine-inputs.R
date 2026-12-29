@@ -11,7 +11,7 @@
 # Plain R, one function per table, no RTMB call (R3). The numbers come from the
 # configuration's tables, never from the 0.2.0 adapter's data list or from
 # `cfg$legacy`. opal_setup() makes the inputs of every configuration, so that what is
-# wrong is reported there, but does not store them before #301.
+# wrong is reported there, and keeps them with engine = "event_walk".
 #
 # Tables sort by name in the C locale, so that the order of the rows of the
 # configuration's tables changes nothing (invariant 8).
@@ -38,6 +38,7 @@
          version_index = version_index),
     .opal_engine_parameters(cfg, versions, rows),
     list(options = .opal_engine_options(cfg)))
+  .opal_setup_message_random_bounds(inputs)
   biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
   inputs[names(biology)] <- biology
   selectivity <- .opal_engine_selectivity(inputs)
@@ -567,7 +568,7 @@
     equal <- length(unique(p$distribution)) == 1L && same(p$par1) && same(p$par2) && same(p$lambda)
     if (!equal) {
       value <- .opal_prior_text(shared, priors, at, k)
-      # opal_setup() goes on with every prior, as the 0.2.0 engine counts them (until #301).
+      # opal_setup() goes on with every prior, as the 0.2.0 engine counts them (until #309).
       counted <- withRestarts(.opal_abort("setup_share_conflict", sprintf(paste(
         "The rows sharing '%s' are one estimated parameter, but their priors differ: %s. Give",
         "them the same prior (prior, prior_par1, prior_par2 and prior_lambda)."),
@@ -661,8 +662,8 @@
   sum(output[1L, ]) / sum(output)
 }
 
-# opal_setup() calls this from #301 on: until then its models run on the engine of 0.2.0,
-# where the youngest class counts.
+# opal_setup() calls this when the new engine is the default (#301, part D): until then its
+# models run by default on the engine of 0.2.0, where the youngest class counts.
 .opal_engine_spawning_message <- function(inputs) {
   share <- .opal_engine_youngest_spawning(inputs)
   if (share > 0.001) {

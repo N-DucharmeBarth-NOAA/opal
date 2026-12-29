@@ -608,7 +608,8 @@ test_that("setup can say how much spawning output of the youngest class is left 
   expect_no_message(.opal_engine_spawning_message(engine_youngest(c(0.0009, 1, 1))))
   expect_message(.opal_engine_spawning_message(engine_youngest(c(0.0015, 0.5, 0.5))), "0.3%")
   expect_no_message(.opal_engine_spawning_message(engine_youngest(c(1, 1, 2), "legacy")))
-  # Until #301 opal_setup() says nothing: its models run on the engine of 0.2.0.
+  # opal_setup() says nothing yet: the message comes when the new engine is the default (#301,
+  # part D).
   setup <- setup_quiet(engine_config(engine_biology(maturity = 1)))
   expect_false(any(grepl("^setup_spawning_youngest", setup$messages$id)))
 

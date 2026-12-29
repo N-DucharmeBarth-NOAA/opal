@@ -312,6 +312,7 @@
 #' @family assessment diagnostics
 #' @export
 opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
+  .opal_gate("opal_osa", list(x))
   validate_opal_obj(x)
   if (is.null(x$fit$opt)) stop("OSA diagnostics require a fitted model.", call. = FALSE)
   if (length(conf) != 1 || !is.finite(conf) || conf <= 0 || conf >= 1) stop("`conf` must be between zero and one.")
@@ -321,7 +322,7 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 }
 
 .opal_osa_warn_lambdas <- function(x) {
-  lambdas <- get_lambdas(x$data)
+  lambdas <- get_lambdas(.opal_data_of(x))
   # Zero observation lambdas exclude their rows, so only fractions matter.
   fractional <- any(vapply(lambdas[c("cpue", "lf", "wf")],
     function(z) any(z != 0 & z != 1), logical(1)))
@@ -334,7 +335,7 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
     return(invisible(NULL))
   }
   scalars <- unlist(lambdas[c("rec", "init_rec", "prior", "penalty")])
-  priors <- any(vapply(x$data$priors %||% list(), function(p) {
+  priors <- any(vapply(.opal_data_of(x)$priors %||% list(), function(p) {
     !is.null(p$lambda) && any(p$lambda != 1)
   }, logical(1)))
   if (fractional || any(scalars != 1) || priors) {
@@ -560,7 +561,7 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
   obj <- opal_rtmb(x, fresh = TRUE)
   r <- obj$report(obj$env$last.par.best)
   p <- obj$env$parList(par = obj$env$last.par.best)
-  d <- x$data
+  d <- .opal_data_of(x)
   latent <- length(x$random) > 0L
   source <- if (latent) "RTMB marginal OSA" else "exact conditional CDF"
   pieces <- list()
@@ -695,6 +696,7 @@ opal_osa <- function(x, seed = 123L, conf = 0.95, name = "osa") {
 #' @family assessment diagnostics
 #' @export
 plot_osa_sdnr <- function(x, name = "osa") {
+  .opal_gate("plot_osa_sdnr", list(x))
   result <- opal_derived(x, name)
   df <- result$summary
   df$dataset <- factor(df$dataset, levels = rev(unique(df$dataset)))
@@ -716,6 +718,7 @@ plot_osa_sdnr <- function(x, name = "osa") {
 #' @family assessment diagnostics
 #' @export
 plot_osa_residuals <- function(x, name = "osa", type = c("time", "qq")) {
+  .opal_gate("plot_osa_residuals", list(x))
   type <- match.arg(type)
   df <- opal_derived(x, name)$residuals
   df <- df[is.finite(df$residual), ]

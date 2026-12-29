@@ -5,12 +5,15 @@
 \alias{print.opal_setup}
 \title{Check a configuration and build the model's inputs}
 \usage{
-opal_setup(cfg)
+opal_setup(cfg, engine = c("0.2.0", "event_walk"))
 
 \method{print}{opal_setup}(x, ...)
 }
 \arguments{
 \item{cfg}{An \code{\link[=opal_config]{opal_config()}} object.}
+
+\item{engine}{The engine that runs the model: \code{"0.2.0"} (the default) or
+\code{"event_walk"}, written in full. See "Two engines".}
 
 \item{x}{An \code{opal_setup} object.}
 
@@ -18,19 +21,29 @@ opal_setup(cfg)
 }
 \value{
 An \code{opal_setup} object: a list with \code{config} (the configuration),
-\code{inputs} (the engine's \code{data}, \code{parameters}, \code{map}, \code{bounds}, \code{random}
-and \code{phases}; internal, may change between versions; \code{NULL} for a model
-that this version of the engine cannot build, such as one without length
-bins: a message says why, and \code{\link[=opal_obj]{opal_obj()}} stops), \code{messages} (a data
-frame of \code{phase}, \code{id}, \code{kind} and \code{text} for every message and warning
-setup issued; \code{id} is NA for warnings of the engine's data preparation) and \code{engine} (\code{"0.2.0"} in this version). Pass it to
-\code{\link[=opal_obj]{opal_obj()}}.
+\code{messages} (a data frame of \code{phase}, \code{id}, \code{kind} and \code{text} for every
+message and warning setup issued; \code{id} is NA for warnings of the data
+preparation of 0.2.0's engine), \code{engine}, and the inputs of the engine,
+which are internal and may change between versions. With \code{engine = "0.2.0"}
+they are \code{inputs} (\code{data}, \code{parameters}, \code{map}, \code{bounds}, \code{random} and
+\code{phases}; \code{NULL} for a model that this engine cannot build, such as one
+without length bins: a message says why, and \code{\link[=opal_obj]{opal_obj()}} stops); with
+\code{"event_walk"} they are \code{engine_inputs}. Pass it to \code{\link[=opal_obj]{opal_obj()}}.
 }
 \description{
 \code{opal_setup()} validates an \code{\link[=opal_config]{opal_config()}} object and turns it into the
 inputs of the model, which \code{\link[=opal_obj]{opal_obj()}} takes: \code{opal_obj(opal_setup(cfg))}.
 }
 \details{
+\strong{Two engines.} An engine is the code that calculates the model. \code{"0.2.0"}
+is that of opal 0.2. \code{"event_walk"} is the new one, which will replace it. It
+is still being connected: a model set up for it can be built, updated, saved
+and read, but not fitted yet, and a function that does not work on it stops
+with an error of class \code{opal_engine_unsupported}. Under the default preset the
+two are not the same model in every detail, for example in how often the prior
+of a shared value counts. \code{print()} and \code{summary()} say which one is used, and
+opal never changes it by itself.
+
 \strong{What is checked.} The configuration's tables and settings
 (\code{config_format}, columns and types, the calendar against its settings),
 the structure tables (partitions, versions and the version map,
@@ -65,7 +78,8 @@ arise and kept in the result's \code{messages} table, which \code{print()} shows
 Errors, warnings and messages are conditions of class
 \verb{opal_<id>}, with the ids of dev/CONFIG-SPEC.md section 9.4 and 9.5;
 collected errors are also of class \code{opal_setup_errors}. A first
-argument that is not an \code{opal_config} is \code{opal_setup_argument}.
+argument that is not an \code{opal_config}, or another \code{engine}, is
+\code{opal_setup_argument}.
 }
 \examples{
 cfg <- opal_from_legacy(opaka_quickstart_inputs()$data,

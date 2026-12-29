@@ -177,6 +177,7 @@ get_map <- function(parameters) {
 #' @export
 #' 
 get_bounds <- function(obj, parameters) {
+  .opal_gate("get_bounds", list(if (!missing(obj)) obj))
   lower <- rep(-Inf, length(obj$par))
   upper <- rep(Inf, length(obj$par))
   parameter_names <- names(obj$par)

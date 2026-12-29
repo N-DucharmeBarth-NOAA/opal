@@ -42,7 +42,7 @@ expect_ordered_events <- function(e) {
 
 # Compares the records with the adapter's inputs, field by field.
 expect_equal_adapter_records <- function(cfg, tolerance = 1e-12) {
-  e <- .opal_engine_inputs(cfg)
+  e <- engine_quiet(.opal_engine_inputs(cfg))
   expect_ordered_events(e)
   ctx <- NULL
   data <- engine_quiet(.opal_setup_inputs(cfg, on_context = function(x) ctx <<- x))$data
@@ -581,7 +581,7 @@ engine_tails <- function(tails, preset = "default", min_size = 30, max_size = 60
 test_that("tails: fish outside min_size and max_size, in data and prediction (#380)", {
   # Counts 1, 4 | 9, 16, 20, 14 | 8, 3, 1 in bins of 10 from 10: 60 is the last bin kept.
   first <- function(cfg) {
-    e <- .opal_engine_inputs(cfg)
+    e <- engine_quiet(.opal_engine_inputs(cfg))
     r <- e$composition_records[1, ]
     s <- e$schemes[[r$scheme]]
     expect_identical(length(e$schemes), 1L)
@@ -633,8 +633,10 @@ test_that("tails: no fish inside, none outside, and the message of the legacy pr
   for (x in same[-1]) expect_equal(x, same[[1]])
 
   # The legacy preset keeps the rule of 0.2.0, and setup warns where it matters.
-  expect_warning(suppressMessages(opal_setup(engine_tails("truncate", "legacy"))),
-                 "left out of the prediction", class = "opal_setup_truncate_tails")
+  for (engine in .opal_engine_names) {
+    expect_warning(suppressMessages(opal_setup(engine_tails("truncate", "legacy"), engine)),
+                   "left out of the prediction", class = "opal_setup_truncate_tails")
+  }
 })
 
 test_that("the size range applies to samples with other bins than the model's", {
@@ -960,7 +962,8 @@ test_that("by hand: a legacy sample of a fleet whose catch is all before the fir
   samples <- hand_samples(list(c(1, 2, 1)), fleet = "a", type = "length", year = 2003)
   cfg <- hand_config(samples, preset = "legacy")
   cfg$data$catch <- cfg$data$catch[!(cfg$data$catch$fleet == "a" & cfg$data$catch$year > 2001), ]
-  x <- .opal_engine_inputs(engine_set(cfg, "first_catch_step", 2L))$accumulators
+  expect_warning(x <- .opal_engine_inputs(engine_set(cfg, "first_catch_step", 2L))$accumulators,
+                 class = "opal_composition_no_catch")
   # R18: the fleet has catch in a step of the data, so 0.2.0 takes the sample from the catch.
   expect_identical(x, data.frame(accumulator = 1L, fleet = "a", form = "catch_weighted",
                                  selectivity = NA_integer_, open = NA_integer_, close = NA_integer_))

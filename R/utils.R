@@ -88,6 +88,7 @@ get_par_table <- function(obj, parameters, map,
                           include  = c("core", "all_est", "all"),
                           digits   = 3,
                           show_map = FALSE) {
+  .opal_gate("get_par_table", list(if (!missing(obj)) obj))
 
   include <- match.arg(include)
 
@@ -291,6 +292,7 @@ get_cor_pairs <- function(obj,
                           threshold = 0.9,
                           include   = c("core", "all"),
                           digits    = 3) {
+  .opal_gate("get_cor_pairs", list(obj))
 
   include <- match.arg(include)
 

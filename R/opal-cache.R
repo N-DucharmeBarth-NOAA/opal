@@ -149,6 +149,7 @@ opal_clear_cache <- function() {
   rm(list = ls(.opal_fit_runtime_cache, all.names = TRUE), envir = .opal_fit_runtime_cache)
   .opal_cache_state$order <- character()
   .opal_cache_state$checked <- character()
+  .opal_hash_state$kept <- list()
   gc(verbose = FALSE)
   invisible(n)
 }

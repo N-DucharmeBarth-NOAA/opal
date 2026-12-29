@@ -14,6 +14,7 @@
 #' @family assessment workflow
 #' @export
 opal_derived <- function(x, name) {
+  .opal_gate("opal_derived", list(x))
   validate_opal_obj(x, results = TRUE)
   record <- x$derived[[name]]
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)
@@ -45,6 +46,7 @@ opal_derived <- function(x, name) {
 opal_posterior <- function(x,
     quantities = c("spawning_biomass_y", "static_depletion_y", "dynamic_depletion_y"),
     probs = c(0.025, 0.5, 0.975), draws = NULL, name = "posterior") {
+  .opal_gate("opal_posterior", list(x))
   if (!is.numeric(probs) || !length(probs) || any(!is.finite(probs)) ||
       any(probs < 0 | probs > 1) || is.unsorted(probs, strictly = TRUE)) stop("Invalid quantile probabilities.")
   if (!is.character(quantities) || !length(quantities) || anyDuplicated(quantities)) stop("Supply distinct report names.")
@@ -111,13 +113,14 @@ opal_posterior <- function(x,
 #' @export
 plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
                              scale = c("auto", "proportion", "density")) {
+  .opal_gate("plot_composition", list(x))
   type <- match.arg(type)
   scale <- match.arg(scale)
   named <- .opal_diagnostic_names(x)
-  if (!is.null(fishery)) fishery <- .opal_composition_fishery(fishery, named, x$data$n_fishery)
+  if (!is.null(fishery)) fishery <- .opal_composition_fishery(fishery, named, .opal_data_of(x)$n_fishery)
   object <- opal_rtmb(x, fresh = TRUE)
   p <- object$env$last.par.best
-  rows <- .opal_composition_rows(x$data, object$env$parList(par = p), object$report(p), type)
+  rows <- .opal_composition_rows(.opal_data_of(x), object$env$parList(par = p), object$report(p), type)
   rows <- Filter(function(z) z$include && (is.null(fishery) || z$fishery %in% fishery), rows)
   if (!length(rows)) stop("No included compositions match this selection.")
   df <- do.call(rbind, lapply(rows, function(z) data.frame(fishery = z$fishery,
@@ -180,8 +183,9 @@ plot_composition <- function(x, type = c("lf", "wf"), fishery = NULL,
 #' @family assessment diagnostics
 #' @export
 plot_prior_posterior <- function(x, parameters = NULL) {
+  .opal_gate("plot_prior_posterior", list(x))
   context <- .opal_posterior_context(x)
-  priors <- x$data$priors
+  priors <- .opal_data_of(x)$priors
   if (!length(priors)) stop("No parameter priors are specified.")
   .opal_validate_priors(x$parameters, priors)
   frames <- curves <- list()
