@@ -23,7 +23,8 @@ be fixed or estimated in it.}
 \item{start}{The first value of \code{sigma_r}. \code{NULL} (the default) takes the value of
 \code{fit} when it is fixed there, and 0.6 when it was estimated.}
 
-\item{max_refits}{Most refits, a whole number of at least 2.}
+\item{max_refits}{Most refits until the search settles, a whole number of at
+least 2.}
 
 \item{tolerance}{Largest distance to the answer, in \code{log(sigma_r)}, and largest
 change of the bias adjustment, at which the search has settled.}
@@ -37,12 +38,13 @@ change of the bias adjustment, at which the search has settled.}
 \value{
 A new fitted \code{opal_obj} with \code{sigma_r} fixed; \code{fit} is not modified.
 Posterior draws and derived results are dropped, as they belong to the old
-model. \code{x$fit$diagnostics$sigma_r_tuning} records \code{method}; \code{sigma_r};
+model. \code{x$fit$diagnostics$sigma_r_tuning} records \code{method}; \code{outcome} (\code{"settled"}); \code{sigma_r};
 \code{se_log_sigma_r} (\code{NA} for \code{"update"}); \code{n_deviations}, how many count;
 \code{sum_b}, the sum of their adjustments; \code{bias_adj_y} and \code{init_bias_adj_a},
 those of the last refit; \code{path}, a table with one row per refit (\code{sigma_r}, the \code{implied}
 value, the \code{distance} to the answer in \code{log(sigma_r)} and \code{b_change}, the largest
-change of the bias adjustment); \code{n_refits}; \code{tolerance}; \code{limits}; and
+change of the bias adjustment); \code{probe}, the two refits beside the answer;
+\code{several}, whether there is probably another answer; \code{n_refits}; \code{tolerance}; \code{limits}; and
 \code{first}, the \code{par}, \code{objective}, \code{B0} and \code{sigma_r} of \code{fit}.
 }
 \description{
@@ -68,8 +70,10 @@ deviations and their standard errors.
 Wetzel 2013), whose penalty counts \code{log(sigma_r)} \code{sum(b)} times instead of
 once per deviation. Use it to compare with a Stock Synthesis model that
 estimates \code{sigma_r}. opal's objective is not changed: no refit estimates
-\code{sigma_r}. The slope of that objective is evaluated at each refit, and the
-answer is where it is 0. With \code{sigma_r} fixed there the other estimates are
+\code{sigma_r}. The slope of that objective in \code{log(sigma_r)} is evaluated at each
+refit, and the answer is where it goes from negative to positive. It counts
+\code{sigma_r} everywhere it enters, so also in mean recruitment through \code{b}, with
+\code{b} held as in Stock Synthesis. With \code{sigma_r} fixed there the other estimates are
 those of the weighted objective.
 }
 
@@ -94,13 +98,14 @@ converge.
 \strong{When there is no estimate} the function stops with an error that says why,
 and returns nothing. All these errors have the class
 \code{opal_tune_sigma_r_no_estimate}, and the refits so far in the element \code{path}
-of the condition:
+of the condition. Its element \code{last_fit} is the last refit, so that the time
+spent is not lost; \strong{it is not an estimate}, and its record says so. The reasons:
 \itemize{
 \item \code{opal_tune_sigma_r_collapsed}: at the lower one of \code{limits} the refit still
 asks for a lower value;
 \item \code{opal_tune_sigma_r_upper_limit}: the same at the upper one;
-\item \code{opal_tune_sigma_r_uninformed}: the search settles, but values around it
-fit about as well (an approximate standard error of \code{log(sigma_r)} above 1);
+\item \code{opal_tune_sigma_r_uninformed}: the search settles, but refits 5\% below
+and above do not both point back to it, or only weakly (an approximate standard error of \code{log(sigma_r)} above 1);
 \item \code{opal_tune_sigma_r_not_settled}: \code{max_refits} was reached;
 \item \code{opal_tune_sigma_r_failed}: a refit did not converge, or has no valid
 standard errors.
@@ -111,7 +116,12 @@ through the last two changes, which takes far fewer refits than using each
 implied value in turn. The function stops when the bias adjustment still moves by at
 most \code{tolerance}, and the distance in \code{log(sigma_r)} to the zero of that line
 is at most \code{tolerance}. A small change alone is not enough: the change also
-vanishes as \code{sigma_r} goes to 0, whatever the data.
+vanishes as \code{sigma_r} goes to 0, whatever the data. Two more refits, 5\% below and
+above the answer, then test that it is a minimum.
+
+\strong{More than one answer.} The function returns the one that it reaches from \code{start}.
+It warns (\code{opal_tune_sigma_r_several}) when a refit on the way pointed away from
+it, but it does not search for others: try several values of \code{start}.
 
 \strong{Uncertainty.} \code{sigma_r} is fixed in the result, so intervals of \code{B0},
 depletion and other quantities treat it as known. In the simulations above
