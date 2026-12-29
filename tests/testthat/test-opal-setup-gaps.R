@@ -82,6 +82,7 @@ test_that("a Dirichlet fleet without its theta row is refused, with commands tha
   p <- expect_one_problem(one, "setup_dispersion_missing", "counts",
                           c("length_composition of 'b' is \"dirichlet_multinomial\"",
                             "Add the row with", "target = \"b\""))
+  expect_error(gaps_quiet(opal_setup(one)), class = "opal_setup_dispersion_missing")
   repaired <- gaps_run_advice(one, p$text)
   expect_length(repaired, 2L)
   # The first writes the row again, estimated: the model as it was.
@@ -255,6 +256,8 @@ test_that("names the engine cannot sort are one problem each", {
     expect_one_problem(gaps_rename(cfg, case[[1]], cp1252), "setup_name_text", "structure",
                        case[[2]])
   }
+  expect_error(gaps_quiet(opal_setup(gaps_rename(cfg, "a", cp1252))),
+               class = "opal_setup_name_text")
   # Text that read.csv() leaves unmarked is read as UTF-8 in such a session.
   if (l10n_info()$`UTF-8`) {
     accented <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xc3, 0xa9)))
