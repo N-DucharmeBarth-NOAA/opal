@@ -43,3 +43,33 @@ test_that("an object of 0.2.0 made from a setup is updated as today (section 4)"
   y <- opal_update(x, parameters = p)
   expect_equal(y$parameters$log_B0, log(700), tolerance = 1e-12)
 })
+
+test_that("what is not the model can change, and the fit stays (R6)", {
+  cfg <- s301_config(estimate = c("B0", "catchability"))
+  fit <- s301_fit(cfg)
+  kept <- list(
+    control = opal_update(fit, control = list(iter.max = 11)),
+    metadata = opal_update(fit, metadata = list(label = "base")),
+    phases = opal_update(fit, phases = list(log_B0 = 2)))
+  expect_identical(kept$control$control$iter.max, 11)
+  expect_identical(kept$metadata$provenance$metadata$label, "base")
+  expect_equal(as.integer(kept$phases[["phases"]]$log_B0), 2L)
+  for (name in names(kept)) {
+    expect_identical(kept[[name]]$fit$opt, fit$fit$opt, info = name)
+    expect_identical(kept[[name]][["identity"]], fit[["identity"]], info = name)
+    expect_no_error(validate_opal_obj(kept[[name]]))
+  }
+  # NULL takes the phases away again.
+  expect_null(opal_update(kept$phases, phases = NULL)[["phases"]])
+  # The input is not changed.
+  expect_null(fit$provenance$metadata$label)
+})
+
+test_that("arguments of MakeADFun() can change, and they are part of the model (section 4)", {
+  fit <- s301_fit(s301_config())
+  y <- opal_update(fit, makeadfun_args = list(inner.method = "BFGS"))
+  expect_identical(y[["makeadfun_args"]], list(inner.method = "BFGS"))
+  expect_false(identical(s301_target(y), s301_target(fit)))
+  # So a fit made without them is not theirs, and it is dropped, as today.
+  expect_null(y$fit)
+})

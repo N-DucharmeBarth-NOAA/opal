@@ -20,6 +20,22 @@ test_that("an object that was never fitted comes back whole", {
   expect_null(y[["data"]])
 })
 
+test_that("a fit comes back with its values, and is rebuilt to them", {
+  fit <- s301_fit(s301_config())
+  file <- s301_file()
+  opal_save(fit, file)
+  opal_clear_cache()
+  y <- s301_quiet(opal_read(file, rebuild = TRUE))
+  expect_identical(y$fit$opt, fit$fit$opt)
+  by_hand <- s301_q_by_hand(s301_walk()$V, c(1.3, 1.1, 0.9, 0.8, 1), c(0.1, 0.2, 0.2, 0.1, 0.4))
+  # Away from the stored optimum too: a quadratic with precision 256.25.
+  r <- opal_rtmb(y, fresh = TRUE)
+  expect_equal(as.numeric(r$fn(by_hand$log_q + 0.1)), by_hand$index + 256.25 * 0.01 / 2,
+               tolerance = 1e-9, scale = 1)
+  expect_equal(opal_report(y)$objective_terms, opal_report(fit)$objective_terms,
+               tolerance = 1e-12)
+})
+
 test_that("a file whose table was changed is noticed", {
   x <- s301_object(s301_config(estimate = c("B0", "catchability")))
   file <- s301_file()

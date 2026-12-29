@@ -13,6 +13,42 @@ s301_random_config <- function(...) {
 
 s301_compress <- function(value) TMB::config(tmbad.sparse_hessian_compress = value, DLL = "RTMB")
 
+test_that("a build, a fit and a check put every global setting back (R8)", {
+  withr::defer(s301_compress(0))
+  # With both values: a program that always writes 0 at the end passes with the default only.
+  for (compress in 0:1) {
+    s301_compress(compress)
+    before <- s301_settings()
+    expect_equal(as.numeric(before$tmb$tmbad.sparse_hessian_compress), compress)
+    opal_clear_cache()
+    x <- s301_quiet(opal_build(s301_object(s301_random_config())))
+    expect_identical(s301_settings(), before, info = "build")
+    opal_rtmb(x, fresh = TRUE)$fn()
+    expect_identical(s301_settings(), before, info = "first value")
+    fit <- s301_fit(x, newton_steps = 0L)
+    expect_identical(s301_settings(), before, info = "fit")
+    s301_quiet(opal_check(fit))
+    opal_report(fit)
+    expect_identical(s301_settings(), before, info = "check and report")
+    s301_fit(s301_config())
+    expect_identical(s301_settings(), before, info = "without random effects")
+  }
+})
+
+test_that("a build that fails puts them back too (R8)", {
+  withr::defer(s301_compress(0))
+  # An SD of 1e-200 is allowed, and its square is 0: the objective is not finite.
+  broken <- s301_object(s301_random_config(sd = 1e-200))
+  for (compress in 0:1) {
+    s301_compress(compress)
+    before <- s301_settings()
+    expect_error(s301_quiet(opal_build(broken)))
+    expect_identical(s301_settings(), before)
+    expect_error(s301_quiet(opal_fit(broken)))
+    expect_identical(s301_settings(), before)
+  }
+})
+
 # Section 5 also says that the compression cannot be switched off. That needs the settings that
 # a build puts back (R8), so it is checked with them in part B2, not here.
 test_that("the compression changes neither the objective nor its gradient (section 5)", {
