@@ -189,14 +189,10 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     object
   }
   attach_runtime <- function(object) {
-    # Reuse the legacy constructor's layout, bounds, and objective checks.
-    # The constructor would cache the runtime under the discarded fit's id, and
-    # at the limit evict another runtime; the object's own entry below is the
-    # one that is used, so the constructor does not cache (#270).
-    captured <- .opal_cache_suspended(opal_fit(data = .opal_data_of(x), obj = object, opt = opt,
-                                               bounds = x$bounds, control = x$control,
-                                               makeadfun_args = x$makeadfun_args))
-    list(object = object, captured = captured)
+    opt <- .opal_check_opt(object, opt)
+    point <- .opal_check_fit_point(object, opt, x$bounds)
+    .opal_obj_portable(opt, "opal_fit")
+    list(object = object, opt = opt, point = point)
   }
   retried <- NULL
   first <- build_runtime()
@@ -206,7 +202,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
               length(random_start) == length(first$env$random))
   }
   # Only a failure of the attach evaluation at `opt$par` is retried (classed
-  # `opal_attach_eval_error` in opal_fit()); an invalid `opt`, a layout or
+  # `opal_attach_eval_error` in .opal_check_fit_point()); an invalid `opt`, a layout or
   # bounds error and the like propagate as on dev.
   attached <- if (is.null(random_start)) attach_runtime(first) else {
     tryCatch(attach_runtime(first), opal_attach_eval_error = function(e) {
@@ -230,18 +226,19 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     diagnostics$optimisation$attach <- list(retried = TRUE, error = retried)
   }
   object <- attached$object
-  captured <- attached$captured
-  x$fit <- list(opt = captured$fit$opt, parameters = captured$parameters,
+  opt <- attached$opt
+  x$fit <- list(opt = opt, parameters = attached$point$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)
-  object$par <- captured$fit$opt$par
-  object$opt <- captured$fit$opt
+  object$par <- opt$par
+  object$opt <- opt
   x$derived <- list()
   x$validation$fit <- NULL
   x <- .opal_obj_seal(x)
   .opal_cache_put(.opal_obj_cache, .opal_obj_runtime_id(x), object)
   # The point was just verified: opal_build() of this fit need not rebuild it.
   .opal_cache_record_checked(.opal_obj_runtime_id(x))
+  .opal_warn_catch_not_taken(x)
   if (check) x <- .opal_run_check(x, "fit", check_args)
   x
 }
@@ -672,9 +669,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # The warning of a fit converged at bounds (#288), classed
 # "opal_converged_at_bounds". As SS3 users do, the user fixes the parameters
-# or changes their bounds.
+# or changes their bounds: in the configuration only, for the new engine (`v7`).
 .opal_at_bounds_warning <- function(at_bounds, context = "fit", passed = TRUE,
-                                  listed = TRUE, table_bounds = NULL) {
+                                  listed = TRUE, table_bounds = NULL, v7 = FALSE) {
   n <- nrow(at_bounds)
   shown <- seq_len(min(n, 5L))
   value <- vapply(at_bounds$bound_value[shown], format, character(1), digits = 6)
@@ -706,9 +703,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   }
   text <- paste0(message, "\nAs in SS3, fix ",
     if (one) "the parameter" else "the parameters", " or change ",
-    if (one) "its" else "their", " bounds: widen the bounds (opal_update(x, ",
-    "bounds = ...), or lower/upper in parameter_values()) or fix ",
-    if (one) "it" else "them", " (map to NA, or parameter_values(..., ",
+    if (one) "its" else "their", " bounds: widen the bounds (",
+    if (!v7) "opal_update(x, bounds = ...), or ", "lower/upper in parameter_values()) or fix ",
+    if (one) "it" else "them", " (", if (!v7) "map to NA, or ", "parameter_values(..., ",
     "estimate = FALSE)).")
   if (identical(context, "fit")) {
     .opal_condition("converged_at_bounds", text, "warning")
@@ -994,7 +991,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   # Identifiability depends on the configuration, not the posterior, so it is
   # checked (and warned about) only by fit checks.
   lambda_issues <- if (scope == "fit") {
-    .opal_warn_lambda_identifiability(.opal_data_of(x), x$parameters, x$map)
+    .opal_warn_unidentified(x)
   } else character()
   if (scope == "fit") .opal_inform_init_bias_adj(x)
   result <- tryCatch({
@@ -1026,11 +1023,12 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       if (any(active)) hessian_error <- NULL
       positive <- if (!any(active)) positive_full else if (all(active)) TRUE else
         hessian_positive(as.matrix(hessian)[!active, !active, drop = FALSE])
-      report <- object$report(x$fit$last_par_best)
       object$env$last.par.best <- x$fit$last_par_best
       estimability <- tryCatch(check_estimability(object, hessian), error = identity)
       x$fit$estimability <- .opal_compact_estimability(estimability,
         .opal_expand_parameter_names(names(par)), names(par))
+      diagnosis <- .opal_model_diagnosis(x, object, x$fit$last_par_best, penalty_tolerance,
+                                         catch_tolerance, x$fit$parameters)
       kkt <- .opal_kkt_gradient(par, gradient, x$bounds$lower, x$bounds$upper)
       metrics <- list(convergence = x$fit$opt$convergence,
         max_gradient = kkt$max_gradient, max_gradient_kkt = kkt$max_gradient_kkt,
@@ -1040,7 +1038,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
           .opal_expand_parameter_names(names(par)))),
         positive_hessian = positive, positive_hessian_full = positive_full,
         inside_bounds = all(par >= x$bounds$lower & par <= x$bounds$upper),
-        valid_population = all(is.finite(report$number_ysa)) && all(report$number_ysa >= 0))
+        valid_population = diagnosis$valid_population)
       # A Hessian that fails the test that decides the check, or an
       # estimability check that cannot factorise it, may be a faulty BLAS
       # library (#284): probed only then, not when a held parameter's block is
@@ -1054,8 +1052,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       }
       if (!is.null(hessian_error)) metrics$hessian_error <- hessian_error
       metrics$lambda_identifiability <- lambda_issues
-      metrics$biology <- .opal_diagnose_report(.opal_data_of(x), x$fit$parameters, report,
-        penalty_tolerance, catch_tolerance)
+      metrics$biology <- diagnosis$biology
       # Every other criterion decides as before.
       passes <- identical(as.integer(metrics$convergence), 0L) &&
         is.finite(metrics$max_gradient) && is.finite(metrics$max_gradient_kkt) &&
@@ -1114,7 +1111,8 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   at_bounds <- record$metrics$at_bounds
   if (scope == "fit" && is.data.frame(at_bounds) && nrow(at_bounds)) {
     warning(.opal_at_bounds_warning(at_bounds, passed = record$passes,
-                                    table_bounds = .opal_table_bounds(x, at_bounds)))
+                                    table_bounds = .opal_table_bounds(x, at_bounds),
+                                    v7 = .opal_is_v7(x)))
   }
   # Invalid observed catch warns, whatever the check decides.
   catch_warning <- record$metrics$biology$warnings

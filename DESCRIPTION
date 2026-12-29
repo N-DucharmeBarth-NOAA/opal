@@ -25,7 +25,8 @@ Imports:
     RTMB (>= 2.0),
     RTMBdist,
     scales,
-    SparseNUTS
+    SparseNUTS,
+    TMB
 Suggests:
     knitr,
     quarto,

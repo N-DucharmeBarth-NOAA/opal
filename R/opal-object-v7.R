@@ -334,11 +334,28 @@
     all(abs(a - b)[finite] <= tolerance * max(0.01, abs(a)[finite], abs(b)[finite]))
 }
 
+# The tape of an object of the new engine. With random effects their Hessian is taped here too:
+# RTMB would tape it at the first value, under the settings of that moment.
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
-  .opal_mark_new_runtime(do.call(.opal_engine_object, c(
-    list(inputs = inputs, objective = .opal_engine_objective, silent = silent),
-    x$makeadfun_args)))
+  .opal_with_tape_settings({
+    object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
+      list(inputs = inputs, objective = .opal_engine_objective, silent = silent),
+      x$makeadfun_args)))
+    .opal_runtime_tape_hessian_checked(object)
+    object
+  })
+}
+
+# Evaluates `code` with TMB's compression of the Hessian of random effects (#411), and puts all
+# settings of TMB back, also after an error or an interruption (R8): RTMB::MakeADFun(silent = TRUE)
+# changes some of them too. Compressed, the tape of a model with many random deviations takes a
+# sixth of the memory, and an eighth of the time to make.
+.opal_with_tape_settings <- function(code) {
+  old <- TMB::config(DLL = "RTMB")
+  on.exit(do.call(TMB::config, c(old, list(DLL = "RTMB"))))
+  TMB::config(tmbad.sparse_hessian_compress = 1L, DLL = "RTMB")
+  code
 }
 
 # opal_update() -------------------------------------------------------------------------

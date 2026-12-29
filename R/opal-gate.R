@@ -42,10 +42,10 @@
   opal_build = "works", opal_rtmb = "works", opal_update = "works", opal_save = "works",
   opal_read = "works", opal_clear_cache = "works", validate_opal_obj = "works",
 
-  opal_fit = "#301 B2", opal_attach_fit = "#301 B2", opal_phases = "#301 B2",
-  opal_phase_records = "#301 B2", opal_check = "#301 B2", opal_diagnose = "#301 B2",
-  opal_report = "#301 B2", opal_derived = "#301 B2", get_bounds = "#301 B2",
-  check_estimability = "#301 B2",
+  opal_fit = "works", opal_attach_fit = "works", opal_phases = "works",
+  opal_phase_records = "works", opal_check = "works", opal_diagnose = "works",
+  opal_report = "works", opal_derived = "works", get_bounds = "works",
+  check_estimability = "works",
 
   opal_estimates = "#301 B3", opal_data_weights = "#301 B3", opal_compare = "#301 B3",
   init_from = "#301 B3",

@@ -9,12 +9,13 @@
 
 # The deviation blocks of a model and the bias adjustment vector of each.
 # An absent `bias_adj_y` is 1 and an absent `init_bias_adj_a` is 0, as in the
-# engine (R/model.R, get_initial_numbers()).
+# engine (R/model.R, get_initial_numbers()). `setting` is their name in a configuration.
 .opal_bias_blocks <- list(
   recruitment = list(parameter = "rdev_y", vector = "bias_adj_y", absent = 1, lambda = "rec",
-                     unit = "steps"),
+                     unit = "steps", setting = "recruitment_bias_adjustment"),
   initial = list(parameter = "init_rdev_a", vector = "init_bias_adj_a", absent = 0,
-                 lambda = "init_rec", unit = "initial ages"))
+                 lambda = "init_rec", unit = "initial ages",
+                 setting = "initial_bias_adjustment"))
 
 # Which elements of a parameter the map estimates.
 .opal_bias_estimated <- function(x, parameter) {
@@ -727,8 +728,9 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # the deviations with their map, bias adjustments, lambdas and priors.
 .opal_bias_engine_inputs <- function(engine) {
   priors <- unique(engine$priors$parameter[engine$priors$use])
+  settled <- match(seq_along(engine$parameters$rdev_y), engine$settlement$deviation)
   list(parameters = engine$parameters, map = engine$map, random = engine$random,
-       data = list(bias_adj_y = engine$settlement$bias_adjustment,
+       data = list(bias_adj_y = engine$settlement$bias_adjustment[settled],
                    init_bias_adj_a = engine$initial_ages$bias_adjustment,
                    lambdas = list(rec = engine$options$lambda_recruitment,
                                   init_rec = engine$options$lambda_initial_recruitment,
@@ -783,6 +785,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 
 # `warned`, by block, and the warning's `text` (NULL when there is none).
 .opal_bias_below_one <- function(x, sampled) {
+  v7 <- .opal_is_v7(x)
+  if (v7) x <- .opal_bias_engine_inputs(x[["engine_inputs"]])
   lambdas <- get_lambdas(.opal_data_of(x))
   low <- high <- character()
   warned <- c(recruitment = FALSE, initial = FALSE)
@@ -799,7 +803,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     copies <- tabulate(level)[level]
     item <- function(which) {
       if (any(which)) sprintf(
-        "%d of %d %s deviations (`data$%s`%s, mean %s)", sum(which), length(b), key, block$vector,
+        "%d of %d %s deviations (%s%s, mean %s)", sum(which), length(b), key,
+        if (v7) block$setting else sprintf("`data$%s`", block$vector),
         if (is.null(.opal_data_of(x)[[block$vector]])) sprintf(" is absent, which means %d", block$absent) else "",
         format(signif(mean(b, na.rm = TRUE), 3)))
     }
@@ -818,7 +823,10 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
       if (length(high)) sprintf(
         "Bias adjustment above 1/m for %s deviations that m steps or initial ages share: %s. Their mean recruitment or initial numbers are then too low. ",
         kind, paste(high, collapse = "; ")),
-      "Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, give a data list with those values to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again.")
+      "Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, ",
+      if (!v7) "give a data list with those values to opal_update(data = ), or ",
+      "in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again",
+      if (v7) ", and make a new object with opal_obj()", ".")
   }
   list(warned = warned, text = text)
 }

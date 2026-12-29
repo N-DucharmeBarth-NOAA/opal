@@ -753,10 +753,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   evaluate <- function(runtime) {
     tryCatch(suppressWarnings(runtime$report(runtime$par)), error = function(e) NULL)
   }
+  # The new engine's numeric pass has what its tape reports and more, and does not stop there.
+  if (.opal_is_v7(x)) {
+    return(list(report = .opal_informing(.opal_object_pass(.opal_obj_unfitted(x))),
+                runtime = object, note = ""))
+  }
   report <- evaluate(object)
   out <- list(report = report, runtime = object, note = "")
-  # The report of the new engine does not stop there.
-  if (is.list(report) || is.null(x) || .opal_is_v7(x)) return(out)
+  if (is.list(report) || is.null(x)) return(out)
   alt <- x
   lf <- .opal_data_of(alt)$lf_switch
   wf <- .opal_data_of(alt)$wf_switch
@@ -772,11 +776,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   out
 }
 
-# The terms of the objective in a report, as the objective weighs them. The new engine has a
-# list of them. That of 0.2.0 has elements `lp_<term>`, whose weighted value is `lp_<term>_w`
+# The terms of the objective in a report, as the objective weighs them. The new engine has
+# them by name. That of 0.2.0 has elements `lp_<term>`, whose weighted value is `lp_<term>_w`
 # where there is one; the name given is the term's.
 .opal_weighted_terms <- function(report) {
-  if (is.list(report$objective_terms)) return(report$objective_terms)
+  if (!is.null(report$objective_terms)) return(as.list(report$objective_terms))
   terms <- grep("^lp_", names(report), value = TRUE)
   terms <- terms[!grepl("_w$", terms)]
   lapply(stats::setNames(nm = terms), function(n) {
@@ -810,6 +814,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       lines <- c(lines, sprintf("Not finite at the start: %s%s.", paste(count, collapse = ", "),
                                 evaluated$note))
     }
+    if (.opal_is_v7(x)) lines <- c(lines, .opal_start_harvest_v7(report, x[["engine_inputs"]]))
     hrate <- report$hrate_ysfa
     if (is.numeric(hrate) && length(dim(hrate)) == 4L) {
       # Per step, each fleet's largest harvest rate at age; their sum is close
@@ -1049,7 +1054,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 }
 
 # Tapes the sparse Hessian of the random effects, which RTMB otherwise builds
-# lazily (a promise) inside the first inner optimisation.
+# lazily (a promise) inside the first inner optimisation. Once taped, a further
+# call does nothing.
 .opal_runtime_tape_hessian <- function(object) {
   # A retry after a failed taping warns "restarting interrupted promise
   # evaluation"; other warnings pass through.
@@ -1346,6 +1352,7 @@ opal_rtmb <- function(x, fresh = FALSE) {
 #' @export
 opal_report <- function(x) {
   .opal_gate("opal_report", list(x))
+  if (.opal_is_v7(x)) return(.opal_report_v7(x))
   object <- opal_rtmb(x, fresh = TRUE)
   object$report(object$env$last.par.best)
 }
