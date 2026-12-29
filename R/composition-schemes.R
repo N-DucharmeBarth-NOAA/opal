@@ -358,25 +358,34 @@
 # those are pooled). `fleets` are opal_setup()'s names, NA for a fleet that is
 # not fitted; NULL for a direct call, which names fisheries by number.
 .opal_truncate_warning <- function(data, prefix, counts, pooled, fleets = NULL) {
-  text <- .opal_informing(.opal_truncate_text(data, prefix, counts, pooled, fleets))
+  text <- .opal_informing(if (length(counts)) {
+    fishery <- data[[paste0(prefix, "_fishery")]]
+    name <- fleets %||% paste("fishery", seq_len(data$n_fishery))
+    .opal_truncate_text(prefix, .opal_truncate_fish(data, prefix, counts, pooled), fishery, name,
+                        !is.na(name[fishery]) & .opal_fishery_fitted(data, prefix, fishery),
+                        direct = is.null(fleets))
+  })
   if (!is.null(text)) .opal_warn("setup_truncate_tails", text)
   invisible(NULL)
 }
 
-.opal_truncate_text <- function(data, prefix, counts, pooled, fleets) {
-  if (!length(counts)) return(NULL)
-  direct <- is.null(fleets)
-  name <- if (direct) paste("fishery", seq_len(data$n_fishery)) else fleets
+# The fish of each sample (a column) below the size range, above it, and all.
+.opal_truncate_fish <- function(data, prefix, counts, pooled) {
   fishery <- data[[paste0(prefix, "_fishery")]]
-  # Fish below the range, above it, and all, by sample.
-  fish <- vapply(seq_along(counts), function(i) {
+  vapply(seq_along(counts), function(i) {
     x <- counts[[i]]
     bin <- seq_along(x)
     lo <- data[[paste0(prefix, "_minbin")]][fishery[i]]
     hi <- data[[paste0(prefix, "_maxbin")]][fishery[i]]
     c(if (pooled[i]) c(sum(x[bin < lo]), sum(x[bin > hi])) else c(0, 0), sum(x))
   }, numeric(3))
-  fitted <- !is.na(name[fishery]) & .opal_fishery_fitted(data, prefix, fishery)
+}
+
+# The text of the warning, or NULL without fish outside the range. `fish` is as
+# .opal_truncate_fish() returns it, `fishery` the number and `fitted` whether the
+# likelihood uses it, by sample; `name` is by fishery. `direct`: a call of
+# prep_lf_data() or prep_wf_data() by the user, who has their arguments.
+.opal_truncate_text <- function(prefix, fish, fishery, name, fitted, direct) {
   outside <- fitted & fish[1L, ] + fish[2L, ] > 0
   if (!any(outside)) return(NULL)
   named <- sort(unique(fishery[outside]))

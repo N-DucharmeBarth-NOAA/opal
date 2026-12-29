@@ -21,7 +21,8 @@ opal_obj(
 \item{data}{Named model data list, or an \code{\link[=opal_setup]{opal_setup()}} object: then the
 data, parameters, map, random effects, bounds and phases come from the
 configuration (\code{opal_obj(opal_setup(cfg))}), and \code{parameters}, \code{map},
-\code{random}, \code{bounds}, \code{model} and \code{phases} are not given.}
+\code{random}, \code{bounds}, \code{model} and \code{phases} are not given. The setup also
+says which engine the object uses (see \code{\link[=opal_setup]{opal_setup()}}).}
 
 \item{parameters}{Named initial parameter list, or NULL for bundled defaults.}
 
@@ -81,6 +82,10 @@ sample, report, and save. \code{summary()} reports the lifecycle stage separatel
 from fit and MCMC checks. Results live in \verb{$fit}, \verb{$mcmc}, \verb{$validation}, and
 \verb{$derived}; labels live in \verb{$provenance$metadata}. Use \code{\link[=opal_update]{opal_update()}} to
 change configuration rather than assigning directly to scientific fields.
+
+An object of the new engine (\code{opal_setup(cfg, engine = "event_walk")}) holds
+its configuration (\verb{$config}) and the engine's inputs (\verb{$engine_inputs})
+instead of \verb{$data}, which is \code{NULL}.
 
 \code{parameters$log_cpue_q} must have one value per index (the count is
 \code{data$n_index}, or the largest CPUE index when that is higher), or a single

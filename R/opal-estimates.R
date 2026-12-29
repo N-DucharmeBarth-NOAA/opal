@@ -159,6 +159,7 @@
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
+  .opal_gate("opal_estimates", list(fit))
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
@@ -706,7 +707,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # bases and grids, else the slots would be named and converted wrongly
 # (`estimates_config`). Taking them from the fit waits for #342's metadata.
 .opal_estimates_check <- function(cfg, ctx, fit) {
-  data <- fit$data
+  data <- .opal_data_of(fit)
   fail <- function(what) {
     .opal_abort("estimates_config", sprintf(
       "opal_estimates(): `cfg` is not the configuration of this fit (%s).", what))
@@ -860,7 +861,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # length grid from `len_mid`, the age grid from `min_age`, `n_age` and the recorded `dt`.
 .opal_sel_fit_context <- function(fit) {
   s <- fit$configuration$setup
-  data <- fit$data
+  data <- .opal_data_of(fit)
   versions <- .opal_sel_recorded_versions(fit)
   if (is.null(versions) || is.null(data$n_fishery)) return(NULL)
   n <- as.integer(data$n_fishery)

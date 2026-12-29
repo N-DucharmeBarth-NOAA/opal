@@ -27,6 +27,13 @@
 #' `parameters$log_cpue_q` whose length is neither 1 nor the index count (`data$n_index`, or
 #' the largest CPUE index when that is higher) is an
 #' error of class `opal_obj_index_q_length`, as in [opal_obj()].
+#'
+#' An object of the new engine (`opal_setup(cfg, engine = "event_walk")`) keeps its
+#' configuration, which has to describe the model. `data`, `parameters`, `map`,
+#' `random`, `bounds`, `priors` and `lambdas` are therefore an error of class
+#' `opal_update_configured`, which names the function that changes the
+#' configuration instead: change it there, run [opal_setup()] and make a new
+#' object. `control`, `phases`, `makeadfun_args` and `metadata` work as above.
 #' @family assessment workflow
 #' @examples
 #' inputs <- opaka_quickstart_inputs()
@@ -40,6 +47,9 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
   old <- x
   supplied <- as.list(match.call())[-1L]
   supplied$x <- NULL
+  # After this no part of the model of a v7 object can change but `makeadfun_args`, and what
+  # is said of `data` below compares NULL with NULL.
+  if (.opal_is_v7(x)) .opal_update_check_v7(names(supplied))
   configuration <- c("data", "parameters", "map", "random", "bounds", "makeadfun_args")
   for (name in intersect(names(supplied), configuration)) {
     value <- get(name, inherits = FALSE)
@@ -146,6 +156,7 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @export
 opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                             diagnostics = list()) {
+  .opal_gate("opal_attach_fit", list(x))
   .opal_attach_fit(x, opt, check = check, check_args = check_args,
                    diagnostics = diagnostics)
 }
@@ -182,7 +193,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
     # The constructor would cache the runtime under the discarded fit's id, and
     # at the limit evict another runtime; the object's own entry below is the
     # one that is used, so the constructor does not cache (#270).
-    captured <- .opal_cache_suspended(opal_fit(data = x$data, obj = object, opt = opt,
+    captured <- .opal_cache_suspended(opal_fit(data = .opal_data_of(x), obj = object, opt = opt,
                                                bounds = x$bounds, control = x$control,
                                                makeadfun_args = x$makeadfun_args))
     list(object = object, captured = captured)
@@ -974,6 +985,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                        max_rhat = 1.01, min_ess = 100, stop_on_failure = FALSE,
                        penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
+  .opal_gate("opal_check", list(x))
   scope <- match.arg(scope)
   validate_opal_obj(x, results = scope == "mcmc")
   .opal_check_thresholds(gradient_tolerance, max_rhat, min_ess, stop_on_failure)
@@ -982,7 +994,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
   # Identifiability depends on the configuration, not the posterior, so it is
   # checked (and warned about) only by fit checks.
   lambda_issues <- if (scope == "fit") {
-    .opal_warn_lambda_identifiability(x$data, x$parameters, x$map)
+    .opal_warn_lambda_identifiability(.opal_data_of(x), x$parameters, x$map)
   } else character()
   if (scope == "fit") .opal_inform_init_bias_adj(x)
   result <- tryCatch({
@@ -1042,7 +1054,7 @@ opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
       }
       if (!is.null(hessian_error)) metrics$hessian_error <- hessian_error
       metrics$lambda_identifiability <- lambda_issues
-      metrics$biology <- .opal_diagnose_report(x$data, x$fit$parameters, report,
+      metrics$biology <- .opal_diagnose_report(.opal_data_of(x), x$fit$parameters, report,
         penalty_tolerance, catch_tolerance)
       # Every other criterion decides as before.
       passes <- identical(as.integer(metrics$convergence), 0L) &&

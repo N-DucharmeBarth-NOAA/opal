@@ -44,6 +44,7 @@
 #'
 project_dynamics <- function(data, object = NULL, mcmc = NULL, n_proj = 5, n_iter = 1,
                               rdev_y, sel_fya, catch_ysf, return_hist = FALSE, uncertainty = NULL) {
+  .opal_gate("project_dynamics", list(data, object))
   input <- .opal_projection_input(data, object, mcmc, uncertainty)
   data <- input$data
   object <- input$object
@@ -242,6 +243,7 @@ project_dynamics <- function(data, object = NULL, mcmc = NULL, n_proj = 5, n_ite
 #' 
 project_selectivity <- function(data, obj = NULL, first_yr = NULL, last_yr = NULL,
                                 n_proj = 5, n_iter = 1) {
+  .opal_gate("project_selectivity", list(data, obj))
   input <- .opal_model_input(data, obj)
   data <- input$data
   obj <- input$object
@@ -312,6 +314,7 @@ project_selectivity <- function(data, obj = NULL, first_yr = NULL, last_yr = NUL
 #' 
 project_rec_devs <- function(data, obj = NULL, mcmc = NULL, first_yr = NULL, last_yr = NULL, n_proj = 5, n_iter = NULL,
                              max.p = 5, max.d = 5, max.q = 5, arima = TRUE, uncertainty = NULL) {
+  .opal_gate("project_rec_devs", list(data, obj))
   portable <- inherits(data, c("opal_obj", "opal_fit"))
   input <- .opal_projection_input(data, obj, mcmc, uncertainty, dynamics = FALSE)
   data <- input$data

@@ -42,7 +42,7 @@
 .opal_sigma_ss3_slope <- function(x, counted, sigma_r) {
   free <- .opal_sigma_free(x)
   own <- 0
-  lambdas <- get_lambdas(x$data)
+  lambdas <- get_lambdas(.opal_data_of(x))
   for (block in .opal_bias_blocks) {
     dev <- as.numeric(x$fit$parameters[[block$parameter]])
     own <- own + lambdas[[block$lambda]] * .opal_sigma_penalty_slope(dev, length(dev), sigma_r)
@@ -75,7 +75,7 @@
   free <- .opal_sigma_free(x)
   k <- free$position
   hessian <- as.matrix(free$object$he(free$par))
-  lambdas <- get_lambdas(x$data)
+  lambdas <- get_lambdas(.opal_data_of(x))
   own <- sum(vapply(.opal_bias_blocks, function(block) {
     lambdas[[block$lambda]] * sum(as.numeric(x$fit$parameters[[block$parameter]])^2)
   }, numeric(1)))
@@ -286,7 +286,9 @@
 .opal_sigma_start <- function(x, vectors, sigma_r) {
   old_sigma_r <- .opal_sigma_value(x)
   new <- x
-  new$data[names(vectors)] <- vectors
+  data <- .opal_data_of(x)
+  data[names(vectors)] <- vectors
+  new["data"] <- list(data)
   new$parameters <- x$fit$parameters
   new$parameters$log_sigma_r[] <- log(sigma_r)
   par <- x$fit$opt$par
@@ -308,6 +310,12 @@
   }
   new$fit$opt$par <- par
   new
+}
+
+# The bias adjustment in the data of `x`.
+.opal_sigma_bias_of <- function(x) {
+  data <- .opal_data_of(x)
+  list(bias_adj_y = data[["bias_adj_y"]], init_bias_adj_a = data[["init_bias_adj_a"]])
 }
 
 .opal_sigma_value <- function(x) exp(unname(as.numeric(x$fit$parameters$log_sigma_r)[1]))
@@ -334,7 +342,7 @@
                     ss3 = .opal_sigma_ss3(x, counted, sigma_r))
   vectors <- .opal_bias_vectors(mt, x, "values", estimated)
   list(change = log(implied) - value, n = nrow(counted),
-       b_change = max(abs(.opal_bias_in_use(x, vectors) - .opal_bias_in_use(x, x$data))),
+       b_change = max(abs(.opal_bias_in_use(x, vectors) - .opal_bias_in_use(x, .opal_data_of(x)))),
        state = list(x = x, vectors = vectors, mt = mt, counted = counted))
 }
 
@@ -344,7 +352,7 @@
 .opal_sigma_first_state <- function(fit, fn, estimated) {
   mt <- .opal_bias_compute(fit, fn, estimated, strict = FALSE)
   vectors <- if (is.null(mt)) {
-    list(bias_adj_y = fit$data[["bias_adj_y"]], init_bias_adj_a = fit$data[["init_bias_adj_a"]])
+    .opal_sigma_bias_of(fit)
   } else {
     .opal_bias_vectors(mt, fit, "values", estimated)
   }
@@ -630,6 +638,7 @@
 #' @export
 opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
                               max_refits = 40L, tolerance = 1e-3, limits = c(0.05, 3), ...) {
+  .opal_gate("opal_tune_sigma_r", list(fit))
   fn <- "opal_tune_sigma_r"
   if (missing(method)) method <- "update"
   .opal_sigma_check_arguments(fn, method, start, max_refits, tolerance, limits, list(...))
@@ -660,10 +669,11 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
 .opal_sigma_record <- function(fit, x, found, method, tolerance, limits, several) {
   counted <- found$state$counted
   sigma_r <- .opal_sigma_value(x)
+  bias <- .opal_sigma_bias_of(x)
   list(method = method, outcome = found$outcome, sigma_r = sigma_r,
        se_log_sigma_r = if (method == "ss3") .opal_sigma_ss3_se(x, counted, sigma_r) else NA_real_,
        n_deviations = nrow(counted), sum_b = sum(counted$b),
-       bias_adj_y = x$data[["bias_adj_y"]], init_bias_adj_a = x$data[["init_bias_adj_a"]],
+       bias_adj_y = bias$bias_adj_y, init_bias_adj_a = bias$init_bias_adj_a,
        path = found$path, probe = found$probe,
        several = several, n_refits = found$n_refits, tolerance = tolerance, limits = limits,
        first = list(par = fit$fit$opt$par, objective = fit$fit$opt$objective,

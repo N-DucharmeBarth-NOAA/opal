@@ -57,6 +57,13 @@ changes the data, so it clears a stored fit made without it, even when
 \code{parameters$log_cpue_q} whose length is neither 1 nor the index count (\code{data$n_index}, or
 the largest CPUE index when that is higher) is an
 error of class \code{opal_obj_index_q_length}, as in \code{\link[=opal_obj]{opal_obj()}}.
+
+An object of the new engine (\code{opal_setup(cfg, engine = "event_walk")}) keeps its
+configuration, which has to describe the model. \code{data}, \code{parameters}, \code{map},
+\code{random}, \code{bounds}, \code{priors} and \code{lambdas} are therefore an error of class
+\code{opal_update_configured}, which names the function that changes the
+configuration instead: change it there, run \code{\link[=opal_setup]{opal_setup()}} and make a new
+object. \code{control}, \code{phases}, \code{makeadfun_args} and \code{metadata} work as above.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

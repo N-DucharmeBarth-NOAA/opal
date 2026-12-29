@@ -2444,9 +2444,9 @@ test_that("random effects: composition residuals through the whole engine, again
 
 # Fish only outside min_size, under "truncate" ------------------------------------------
 # Every sample: 5 fish in the bin from 10, none in the bin from 20, the first kept with
-# min_size 20. The 0.2.0 engine, which opal_setup()'s models run on until #301, puts the
-# fish below min_size into that bin whatever `tails` says, so its data have no empty bin: the
-# model must run, as it did before #300.
+# min_size 20. The 0.2.0 engine, which opal_setup() takes by default, puts the fish below
+# min_size into that bin whatever `tails` says, so its data have no empty bin: the model must
+# run, as it did before #300.
 s300_below_min <- function(tails, empty_middle = FALSE, moved = FALSE) {
   data <- engine_data()
   comps <- as.data.frame(data$compositions)
