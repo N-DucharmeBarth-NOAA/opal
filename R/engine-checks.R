@@ -44,7 +44,8 @@
     "spawning shares by partition, or several spawning pools" =
       nrow(sp) != 1L || !all(sp$group %in% whole) || !all(sp$share %in% 1),
     "spawning output other than the spawning potential" = any(sp$output != "spawning_potential"),
-    "several settlements in a step" = nrow(r) > 1L,
+    # Also rows of one time that differ in their group (stages 11a and 11b).
+    "several settlements in a step, by time or by partition group" = nrow(r) > 1L,
     "recruits that settle later than at the end of the step of their spawning" =
       !all(r$delay %in% 0L) || !all(r$fraction %in% 1),
     "recruitment deviations other than one per step" = !all(r$deviations %in% "per_step"),
@@ -108,7 +109,7 @@
 # that hand-made inputs of the tests leave out are not looked at, unless another table names a
 # row of them.
 .opal_engine_check <- function(inputs) {
-  not_run <- c(inputs$not_run, .opal_engine_tables_not_run(inputs))
+  not_run <- unique(c(inputs$not_run, .opal_engine_tables_not_run(inputs)))
   if (length(not_run)) {
     stop("internal: the engine does not run ", .opal_enumerate(not_run, 10L), ".", call. = FALSE)
   }
@@ -130,7 +131,8 @@
     at <- unique(v[v$quantity == quantity, c("target", "from_step")])
     version <- .opal_engine_versions_by_partition(v, quantity, at$target, at$from_step,
                                                   nrow(inputs$partitions))
-    any(version != version[, 1L])
+    # A partition without a version differs from the others.
+    !identical(version, matrix(version[, 1L], nrow(version), ncol(version)))
   }
   s <- inputs$selectivity
   by_length <- !is.na(s$at_length)
@@ -151,7 +153,8 @@
       length(mixed) > 0L,
     "initial states other than the equilibrium" =
       !all(inputs$options$initial_state %in% "equilibrium"))
-  names(found)[found %in% TRUE]
+  c(names(found)[found %in% TRUE],
+    if (.opal_engine_length_weight_changes(inputs)) .opal_engine_weight_bins_change)
 }
 
 # An error when a set that the rows of the table `name` name is not one of `partition_sets`, is
@@ -238,6 +241,13 @@
   check("accumulators", "selectivity",
         accumulators$selectivity[!(accumulators$form %in% "catch_weighted")])
   check("initial_removals", "selectivity", inputs$initial_removals$selectivity)
+  # The catchability of an index record is a version, of that quantity.
+  known <- inputs$versions$version[inputs$versions$quantity == "catchability"]
+  wrong <- setdiff(inputs$index_records$catchability, known)
+  if (length(wrong)) {
+    stop("internal: `index_records` names the version ", wrong[1L], " of catchability, which ",
+         "`versions` does not have.", call. = FALSE)
+  }
   for (by in c("composition_records", "settlement")) {
     .opal_engine_check_set_numbers(inputs[[by]], by, inputs$partition_sets,
                                    nrow(inputs$partitions))
@@ -272,6 +282,15 @@
            ", none of which its fleet '", accumulators$fleet[a], "' fishes.", call. = FALSE)
     }
   }
+}
+
+# Whether a partition has more than one length-weight relationship in `biology` while there are
+# weight samples, whose bins are made with one.
+.opal_engine_length_weight_changes <- function(inputs) {
+  if (!any(inputs$composition_records$type %in% "weight")) return(FALSE)
+  members <- inputs$partition_sets[inputs$biology$partition_set]
+  of <- split(rep(inputs$biology$length_weight, lengths(members)), unlist(members))
+  any(vapply(of, function(version) length(unique(version)) > 1L, NA))
 }
 
 # An error when the removals of one catch-weighted accumulator have different numbers of

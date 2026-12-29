@@ -164,10 +164,10 @@
 # As inputs$not_run: the bins of every weight sample are made with the relationships of step 1.
 .opal_engine_weight_bins_not_run <- function(inputs) {
   v <- inputs$version_index
-  if (any(v$quantity == "length_weight" & v$from_step > 1L)) {
-    "weight compositions with a length-weight relationship that changes over the steps"
-  }
+  if (any(v$quantity == "length_weight" & v$from_step > 1L)) .opal_engine_weight_bins_change
 }
+.opal_engine_weight_bins_change <-
+  "weight compositions with a length-weight relationship that changes over the steps"
 
 # `x`, with every value within `tol` of a value of `to` replaced by the nearest one.
 .opal_engine_snap <- function(x, to, tol) {

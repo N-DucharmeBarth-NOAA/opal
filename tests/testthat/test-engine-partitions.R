@@ -678,7 +678,12 @@ test_that("weight samples with a relationship that changes over the steps stop",
   e <- .opal_engine_inputs(cfg)
   changes <- "weight compositions with a length-weight relationship that changes over the steps"
   expect_identical(e$not_run, changes)
-  expect_error(.opal_engine(e$parameters, e), changes, fixed = TRUE)
+  # The table `biology` says so too; the error names it once.
+  expect_identical(.opal_engine_tables_not_run(e), changes)
+  once <- paste0("does not run ", changes, ".")
+  expect_error(.opal_engine(e$parameters, e), once, fixed = TRUE)
+  e$not_run <- character()
+  expect_error(.opal_engine(e$parameters, e), once, fixed = TRUE)
   # Without weight samples nothing is made for all steps at once.
   cfg$data$compositions <- cfg$data$compositions[cfg$data$compositions$type == "length", ]
   expect_identical(.opal_engine_inputs(cfg)$not_run, character())
@@ -760,6 +765,13 @@ test_that("the engine stops on tables that it would read wrongly", {
     row$version <- 99L
     replace(e, "version_index", list(rbind(e$version_index, row)))
   }
+  # A partition without a version.
+  lost <- function(quantity) {
+    gone <- e$version_index$quantity == quantity & e$version_index$partition == 3
+    replace(e, "version_index", list(e$version_index[!gone, ]))
+  }
+  stops(lost("catchability"), paste(run, "versions of catchability by partition."))
+  stops(lost("stock_recruit"), paste(run, "versions of the stock-recruit curve by partition."))
   stops(later("catchability"), paste(run, "versions of catchability by partition."))
   stops(later("stock_recruit"), paste(run, "versions of the stock-recruit curve by partition."))
   x <- e
@@ -883,6 +895,13 @@ test_that("a number that has no row stops, for every table that names one", {
         names_it("events", "biology", value, which(e$events$kind == kind)[2])
       }
     }
+    # NA, and the version of another quantity.
+    for (value in c(NA, e$versions$version[e$versions$quantity == "growth"][1])) {
+      x <- e
+      x$index_records$catchability[2] <- value
+      stops(x, sprintf(paste("internal: `index_records` names the version %s of catchability,",
+                             "which `versions` does not have."), value))
+    }
     # A table that is not there.
     x <- e
     x$selectivity <- NULL
@@ -993,7 +1012,10 @@ test_that("the builder names what a configuration asks for and the tables do not
   expect_identical(not_run(add("spawning", pool = "other")), shares)
   expect_identical(not_run(edit("spawning", "output", "mature_biomass")),
                    "spawning output other than the spawning potential")
-  expect_identical(not_run(add("recruitment", pool = "other")), "several settlements in a step")
+  settlements <- "several settlements in a step, by time or by partition group"
+  expect_identical(not_run(add("recruitment", pool = "other")), settlements)
+  expect_identical(not_run(recruitment(cfg, group = c("female", "male"), share = c(0.6, 0.4))),
+                   settlements)
   later <- "recruits that settle later than at the end of the step of their spawning"
   expect_identical(not_run(edit("recruitment", "delay", 1L)), later)
   expect_identical(not_run(edit("recruitment", "fraction", 0.5)), later)
