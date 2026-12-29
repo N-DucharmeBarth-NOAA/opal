@@ -85,6 +85,31 @@ test_that("an answer is a minimum: refits on both sides point back to it", {
   expect_identical(found$state, 3)
 })
 
+test_that("both refits beside an answer have to point back to it", {
+  held <- function(below, above) {
+    .opal_sigma_probe(function(value, state) {
+      list(change = if (value < 0) below else above, b_change = 0, state = NULL)
+    }, value = 0, NULL, n = 100, step = 0.05, tolerance = 1e-3)$held
+  }
+  expect_true(held(0.02, -0.02))
+  expect_false(held(0.04, 0.01))
+  expect_false(held(-0.01, -0.04))
+  expect_false(held(-0.02, 0.02))
+  # The approximate standard error of log(sigma_r) is 1.1 here.
+  expect_false(held(2e-4, -2e-4))
+})
+
+test_that("two refits almost at the same value give no line", {
+  # At the answer, while the bias adjustment moves: the changes differ by 4e-4 at most.
+  k <- 0
+  found <- search(function(v) {
+    k <<- k + 1
+    0.5 * (log(0.3) - v) + 2e-4 * (k %% 3)
+  }, b_change = function(k) if (k < 12) 0.02 else 0)
+  expect_identical(found$outcome, "settled")
+  expect_lt(max(abs(log(found$path$sigma_r[-(1:3)] / 0.3))), 2e-3)
+})
+
 test_that("a nearly flat relation is measured with the bias adjustment settled", {
   # The bias adjustment `b` goes three quarters of the way to its value per refit,
   # and until it is there the change looks steeper than it is by up to 0.01.
