@@ -339,6 +339,26 @@ test_that("the warning on a lambda of 0 knows shared parameters and fleets witho
   data$lf_year_fi <- list(1L)
   data$lf_n_fi <- list(50)
   expect_identical(said(data, shared)$issues, character())
+  # Weight compositions are judged by their own fleets, not by those of the length compositions.
+  parameters$log_wf_tau <- c(0, 0)
+  data$lambdas <- list(wf = c(0, 1))
+  shared <- list(log_wf_tau = factor(c(1, 1)))
+  expect_identical(said(data, shared)$issues, "WF fleet 1")
+  data[c("wf_switch", "n_wf", "wf_n_f", "wf_fishery_f")] <- list(3L, 1L, 1L, 2L)
+  data$wf_year_fi <- list(1L)
+  data$wf_n_fi <- list(50)
+  expect_identical(said(data, shared)$issues, character())
+  # An extra SD counts like a catchability, and an index that is switched off informs neither.
+  data$lambdas <- list(cpue = c(0, 1))
+  data$cpue_data$index <- c(1L, 2L)
+  parameters$log_cpue_q <- parameters$log_cpue_tau <- c(0, 0)
+  fixed_q <- list(log_cpue_q = factor(c(NA, NA)))
+  expect_identical(said(data, fixed_q)$issues, "CPUE index 1")
+  expect_match(said(data, fixed_q)$text, "parameter_values(cfg, \"index_extra_sd\", ", fixed = TRUE)
+  tied <- list(log_cpue_q = factor(c(1, 1)), log_cpue_tau = factor(c(1, 1)))
+  expect_identical(said(data, tied)$issues, character())
+  data$cpue_switch <- 0L
+  expect_identical(said(data, tied)$issues, "CPUE index 1")
 })
 
 test_that("fit checks warn once and record parameters a zero lambda leaves unidentified", {

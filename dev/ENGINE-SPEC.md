@@ -966,10 +966,12 @@ of the partitions beside it (R61).
 `opal_fit()` and `opal_attach_fit()` stop with the error
 `opal_fit_nothing_estimated`, and `opal_report()` and `opal_diagnose()` give
 its values. Such a model can still have random effects, and then its runtime
-gives the Laplace objective, as long as the inner optimisation succeeds (it
-fails when the deviations have no density, at a recruitment weight of 0). A
-profile or grid point at which every other parameter is fixed is therefore
-evaluated by `opal_profile()` and `opal_grid()` themselves, not by a fit.
+gives the Laplace objective, as long as the inner optimisation succeeds. It
+fails when a deviation has neither a density nor data that inform it, as the
+last one at a recruitment weight of 0; the report and the diagnosis then stop
+too. A profile or grid point at which every other parameter is fixed is
+therefore evaluated by `opal_profile()` and `opal_grid()` themselves, not by a
+fit.
 
 **R29. The penalty, and the sharpness of the cap.** The penalty's scale and
 the cap's sharpness, `1 / eps`, are settled in #351 by an MCMC test that
