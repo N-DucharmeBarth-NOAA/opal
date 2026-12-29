@@ -1,8 +1,9 @@
 # Fuzz (property) test for opal_setup() (#243).
 #
 # Start from valid configurations (the four bundled models through
-# opal_from_legacy(), plus the default preset on io_yft_obs), apply ONE random
-# edit to one table, and check the property:
+# opal_from_legacy(), the default preset on io_yft_obs, and a small model with
+# weight compositions, set up for the new engine), apply ONE random edit to one
+# table, and check the property:
 #
 #   opal_setup(cfg) either signals a condition inheriting from
 #   "opal_setup_errors" or from an opal_* classed error, or returns a setup
@@ -20,8 +21,9 @@
 # so `fuzz_targeted` has an edit for each: each is applied alone, and in fixed
 # pairs, to opakapaka (legacy preset) and to a small configuration built with
 # the verbs (default preset), with the same property; an edit alone gives no
-# more problems than `fuzz_max_problems` says, and pairs of the harmless edits
-# build.
+# more problems than `fuzz_max_problems` says, each with an id that
+# `fuzz_expected_ids` allows, and pairs of the harmless edits build. The edits
+# alone are also applied to the model with weight compositions.
 #
 # Known failures: cases that fail today are listed in `fuzz_known_failures`
 # (id -> reason) and are skipped with that reason, never weakened. Remove an
@@ -33,21 +35,23 @@
 fuzz_n_cases <- as.integer(Sys.getenv("OPAL_FUZZ_N", "240"))
 fuzz_seed <- as.integer(Sys.getenv("OPAL_FUZZ_SEED", "243"))
 fuzz_defaults <- fuzz_n_cases == 240L && fuzz_seed == 243L
-fuzz_models <- c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft", "io_yft_obs")
+fuzz_models <- c("opal_baseline", "opakapaka", "wcpo_bet", "io_yft", "io_yft_obs", "weights")
 # opakapaka is cheap (about 0.2 s a case); the larger models take 1-3 s a
 # case, and their objectives 20 s to build, so they get few cases and each
 # builds at most `fuzz_big_builds` objectives per run (all of them when
 # OPAL_FUZZ_ALL=true).
-fuzz_model_weights <- c(opal_baseline = 0.02, opakapaka = 0.94, wcpo_bet = 0.01,
-                        io_yft = 0.01, io_yft_obs = 0.02)
+fuzz_model_weights <- c(opal_baseline = 0.02, opakapaka = 0.86, wcpo_bet = 0.01,
+                        io_yft = 0.01, io_yft_obs = 0.02, weights = 0.08)
 fuzz_big_builds <- 0L
 fuzz_tables <- c("timing", "versions", "version_map", "recruitment", "spawning",
-                 "parameters", "likelihood", "outputs", "partitions", "phases")
+                 "parameters", "likelihood", "outputs", "partitions", "phases", "settings",
+                 "partition_groups")
 fuzz_table_weights <- c(timing = 2, versions = 1, version_map = 1.5, recruitment = 0.5,
                         spawning = 0.5, parameters = 4, likelihood = 2, outputs = 0.5,
-                        partitions = 0.3, phases = 0.3)
+                        partitions = 0.3, phases = 0.3, settings = 1, partition_groups = 0.3)
 fuzz_kinds <- c("drop_row", "na_cell", "negate", "zero", "out_of_range", "dup_row",
-                "unknown_key", "flip", "swap_transform", "fraction", "drop_all")
+                "unknown_key", "flip", "swap_transform", "fraction", "drop_all",
+                "wrong_option", "wrong_type")
 
 # Known failures: case id -> reason (filled from the run on 37cc2b9; see
 # orchestration/opal-milestone-1/prs/243-setup/fuzz-findings.md). Empty: the
@@ -89,10 +93,28 @@ fuzz_verbs_config <- function() {
   cfg
 }
 
+# Length and weight compositions of one fleet, default preset: only the new engine
+# builds it.
+fuzz_weights_config <- function() {
+  data <- engine_data()
+  weight <- expand.grid(bin = 1:4, year = 2001:2005, stringsAsFactors = FALSE)
+  edges <- c(0, 1, 2, 4, 12)
+  weight <- data.frame(fleet = "a", type = "weight", year = weight$year, month = NA_integer_,
+                       bin_lower = edges[weight$bin], bin_upper = edges[weight$bin + 1L],
+                       count = 5)
+  data <- opal_data(fleets = data$fleets, catch = data$catch, indices = data$indices,
+                    compositions = rbind(data$compositions[names(weight)], weight))
+  engine_config(data = data)
+}
+
+fuzz_engine <- function(model) if (model == "weights") "event_walk" else "0.2.0"
+
 fuzz_base_config <- function(model) {
   key <- paste0("fuzz_cfg_", model)
   if (is.null(.opal_test_cache[[key]])) {
-    .opal_test_cache[[key]] <- if (model == "verbs") {
+    .opal_test_cache[[key]] <- if (model == "weights") {
+      suppressMessages(suppressWarnings(fuzz_weights_config()))
+    } else if (model == "verbs") {
       suppressMessages(suppressWarnings(fuzz_verbs_config()))
     } else if (model == "io_yft_obs") {
       bio <- biology(natural_mortality = 0.8, growth = c(Linf = 170, k = 0.3, t0 = -0.5),
@@ -132,6 +154,10 @@ fuzz_draw_edit <- function(cfg, table, kind) {
                         if (is.na(col)) "-" else col, what))
   }
   pick <- function(x) if (length(x)) x[sample.int(length(x), 1L)] else NULL
+  # A setting's value is a list column: its numbers are edited like a number column.
+  if (table == "settings" && is.numeric(tb$value[[r]]) && kind %in% c("negate", "zero")) {
+    return(mk("value", list(if (kind == "zero") 0 else -tb$value[[r]]), paste(kind, "the value")))
+  }
   switch(kind,
     drop_row = mk(what = "drop the row"),
     dup_row = mk(what = "duplicate the row"),
@@ -186,6 +212,23 @@ fuzz_draw_edit <- function(cfg, table, kind) {
       col <- pick(chr); if (is.null(col)) return(NULL)
       mk(col, "zz_unknown", "change the key to an unknown name")
     },
+    wrong_option = {
+      col <- pick(intersect(nm, c("form", "deviation", "effect", "basis", "tails",
+                                  "distribution", "length_time", "transform", "prior", "sex",
+                                  "process", "output", "deviations", "origin")))
+      if (table == "settings" && is.character(tb$value[[r]])) col <- "value"
+      if (is.null(col)) return(NULL)
+      mk(col, if (col == "value") list("zz_option") else "zz_option", "an option that is not one")
+    },
+    wrong_type = {
+      col <- pick(nm); if (is.null(col)) return(NULL)
+      x <- tb[[col]]
+      value <- if (is.character(x)) factor(x) else if (is.list(x)) {
+        x[r] <- list(format(x[[r]]))
+        x
+      } else as.character(x)
+      mk(col, value, sprintf("the column as %s", class(value)[1]))
+    },
     flip = {
       col <- pick(intersect(nm, c("estimate", "random", "use", "adreport", "by_partition",
                                   "free")))
@@ -212,6 +255,8 @@ fuzz_apply_edit <- function(cfg, e) {
     tb <- tb[-e$rows, , drop = FALSE]
   } else if (e$kind == "drop_row") {
     tb <- tb[-e$row, , drop = FALSE]
+  } else if (e$kind == "wrong_type") {
+    tb[[e$col]] <- e$value
   } else if (e$kind == "dup_row") {
     tb <- rbind(tb[seq_len(e$row), , drop = FALSE], tb[e$row:nrow(tb), , drop = FALSE])
   } else {
@@ -292,6 +337,29 @@ fuzz_scaled <- function(table, column, by, ..., n = Inf) {
   }
 }
 
+# `name` replaced by one in Windows-1252 wherever it is a name.
+fuzz_rename <- function(x, name) {
+  bad <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xe9)))
+  if (is.character(x)) {
+    x[x %in% name] <- bad
+  } else if (is.list(x)) {
+    kept <- attributes(x)
+    x <- lapply(unclass(x), fuzz_rename, name)
+    attributes(x) <- kept
+  }
+  x
+}
+
+# A length grid of the same range with bins twice as wide: the observed bins are then
+# narrower than the model's.
+fuzz_recalendar_bins <- function(cfg) {
+  width <- .opal_setting(cfg, "length_bin_width")
+  count <- .opal_setting(cfg, "length_bin_count")
+  if (is.null(width)) return(NULL)
+  cfg <- fuzz_setting("length_bin_width", 2 * width)(cfg)
+  fuzz_setting("length_bin_count", as.integer(ceiling(count / 2)))(cfg)
+}
+
 # Edits that leave a configuration valid: in pairs they reach an objective.
 fuzz_harmless <- list(
   harmless_B0 = fuzz_scaled("parameters", "init", 1.1, parameter = "B0"),
@@ -360,6 +428,28 @@ fuzz_targeted <- list(
   transform_NA = fuzz_set("parameters", "transform", NA_character_, parameter = "B0"),
   tails_NA = fuzz_set("likelihood", "tails", NA_character_, component = "length_composition",
                       n = 1),
+  # The gaps of #427: theta rows, second sets of rows, timing keys, length-weight, names.
+  one_fleet_no_comp_theta = fuzz_drop("parameters", parameter = "length_comp_theta", n = 1),
+  theta_without_target = fuzz_set("parameters", "target", NA_character_,
+                                  parameter = "length_comp_theta", n = 1),
+  version_on_unversioned = fuzz_set("parameters", "version", "v2",
+                                    parameter = "index_extra_sd"),
+  second_initial_deviation = function(cfg) {
+    rows <- cfg$parameters[cfg$parameters$parameter == "initial_deviation", ]
+    if (!nrow(rows)) return(NULL)
+    rows$version <- "v2"
+    cfg$parameters <- rbind(cfg$parameters, rows)
+    cfg
+  },
+  duplicate_index_timing = fuzz_twice("timing", process = "index", n = 1),
+  duplicate_composition_timing = fuzz_twice("timing", process = "composition", n = 1),
+  duplicate_catch_timing = fuzz_twice("timing", process = "catch", n = 1),
+  zero_length_weight = fuzz_set("parameters", "init", 0, parameter = "length_weight_a"),
+  negative_length_weight = fuzz_set("parameters", "init", -3, parameter = "length_weight_b"),
+  unreadable_fleet = function(cfg) fuzz_rename(cfg, cfg$data$fleets$fleet[1]),
+  unreadable_index = function(cfg) fuzz_rename(cfg, cfg$data$indices$index[1]),
+  unreadable_pool = function(cfg) fuzz_rename(cfg, cfg$spawning$pool[1]),
+  narrow_bins = fuzz_recalendar_bins,
   unused_var_adjust_NA = function(cfg) {
     i <- fuzz_where(cfg$likelihood, list(component = "length_composition"), 1L)
     cfg$likelihood$use[i] <- FALSE
@@ -430,9 +520,56 @@ fuzz_max_problems <- c(
   # One for each fleet whose samples are off the grid.
   bins_outside = 2L, bins_off_grid = 2L,
   # One for each kind of stale row of each fleet or index.
-  stale_steps = 12L)
+  stale_steps = 12L,
+  # Fecundity and maturity at length, one row each past the last bin (opakapaka).
+  narrow_bins = 2L)
 # The legacy configuration has fewer rows that one edit can break.
 fuzz_max_problems_opakapaka <- c(no_recruitment_deviation = 1L, stale_steps = 2L)
+
+# The ids of the problems each edit gives, over all models. An edit that is not
+# listed leaves a configuration that builds.
+fuzz_expected_ids <- list(
+  no_fecundity = "setup_parameter_value", no_growth_k = "setup_parameter_value",
+  one_index_no_extra_sd = "setup_parameter_value",
+  one_index_no_hyperstability = "setup_parameter_value",
+  one_index_no_creep = "setup_parameter_value",
+  one_fleet_no_initial_f = "setup_parameter_value",
+  selectivity_slot_outside = "setup_parameter_value", age_outside = "setup_parameter_value",
+  no_element = "setup_parameter_value", zero_B0 = "setup_parameter_value",
+  negative_sigma_r = "setup_parameter_value", negative_extra_sd = "setup_parameter_value",
+  zero_mortality = "setup_parameter_value", equal_reference_ages = "setup_parameter_value",
+  richards_zero = "setup_parameter_value", estimate_data_input = "setup_parameter_value",
+  estimate_NA = "setup_parameter_value", zero_length_weight = "setup_parameter_value",
+  negative_length_weight = "setup_parameter_value", narrow_bins = "setup_parameter_value",
+  no_index_likelihood = "setup_likelihood", no_comp_likelihood = "setup_likelihood",
+  unused_var_adjust_NA = "setup_likelihood", unused_add_to_comp_NA = "setup_likelihood",
+  no_comp_theta = "setup_dispersion_missing",
+  one_fleet_no_comp_theta = "setup_dispersion_missing", second_B0 = "setup_duplicate",
+  duplicate_index_timing = "setup_duplicate", duplicate_composition_timing = "setup_duplicate",
+  duplicate_catch_timing = "setup_duplicate", duplicate_spawning = "setup_duplicate",
+  duplicate_recruitment = "setup_duplicate", duplicate_version = "setup_duplicate",
+  duplicate_map_row = "setup_duplicate", duplicate_parameters = "setup_duplicate",
+  duplicate_likelihood = "setup_duplicate", duplicate_partitions = "setup_duplicate",
+  theta_without_target = "setup_reference", version_on_unversioned = "setup_reference",
+  second_initial_deviation = "setup_reference", pool_renamed = "setup_reference",
+  pool_unnamed = "setup_reference", version_unnamed = "setup_reference",
+  unknown_map_target = "setup_reference", no_spawning = "setup_reference",
+  step_outside = "setup_calendar", stale_year_start = "setup_calendar",
+  stale_dt = "setup_calendar", stale_steps = "setup_calendar", fraction_NA = "setup_fraction",
+  fraction_outside = "setup_fraction", step_NA = "setup_timing_missing",
+  split_shares = "setup_catch_shares", phase_zero = "setup_phases", phase_late = "setup_phases",
+  phases_empty_first = "setup_phases", phase_free_NA = "setup_phases",
+  transform_NA = "setup_option", tails_NA = "setup_option", unknown_form = "setup_option",
+  unknown_quantity = "setup_option", unknown_sex = "setup_option", quantity_NA = "setup_option",
+  process_NA = "setup_option", unreadable_fleet = "setup_name_text",
+  unreadable_index = "setup_name_text", unreadable_pool = "setup_name_text",
+  bad_setting = "setup_setting", bad_dt = "setup_setting", bad_width = "setup_setting",
+  settings_target = "setup_setting", two_grid_settings = "setup_setting",
+  no_map_row = "setup_no_version", unnamed_partition = "setup_partition_group",
+  bins_outside = "setup_bins", bins_off_grid = "setup_bins", table_column = "config_structure",
+  no_recruitment_deviation = c("setup_parameter_value", "setup_phases"),
+  no_B0 = c("setup_parameter_value", "setup_phases"),
+  B0_element_2 = c("setup_parameter_value", "setup_phases"))
 
 # Every edit alone, then `fuzz_n_pairs` fixed pairs, on both models.
 fuzz_n_pairs <- 60L
@@ -447,7 +584,8 @@ fuzz_targeted_cases <- function() {
              utils::combn(names(fuzz_harmless), 2L, simplify = FALSE))
   sets <- c(as.list(names), pairs)
   cases <- list()
-  for (model in c("opakapaka", "verbs")) {
+  for (model in c("opakapaka", "verbs", "weights")) {
+    if (model == "weights") sets <- as.list(names)
     for (k in seq_along(sets)) {
       cases[[length(cases) + 1L]] <- list(
         id = sprintf("T-%s-%s", model, paste(sets[[k]], collapse = "+")), model = model,
@@ -558,8 +696,9 @@ fuzz_is_opal_error <- function(e) {
 fuzz_base_setup <- function(model) {
   key <- paste0("fuzz_base_", model)
   if (is.null(.opal_test_cache[[key]])) {
-    s <- setup_quiet(fuzz_base_config(model))
-    .opal_test_cache[[key]] <- list(inputs = s$inputs,
+    s <- suppressMessages(suppressWarnings(
+      opal_setup(fuzz_base_config(model), engine = fuzz_engine(model))))
+    .opal_test_cache[[key]] <- list(inputs = s$inputs, engine_inputs = s$engine_inputs,
                                     catch = sum(s$inputs$data$catch_obs_ysf, na.rm = TRUE))
   }
   .opal_test_cache[[key]]
@@ -568,12 +707,13 @@ fuzz_base_setup <- function(model) {
 # NULL when the property holds, else a one-line description of the finding.
 fuzz_check <- function(e) {
   out <- NULL
-  n <- 0L
-  res <- fuzz_check_(e, function(x) out <<- x, function(x) n <<- x)
-  list(finding = res, outcome = if (is.null(out)) NA_character_ else out, problems = n)
+  ids <- character()
+  res <- fuzz_check_(e, function(x) out <<- x, function(x) ids <<- x)
+  list(finding = res, outcome = if (is.null(out)) NA_character_ else out, problems = length(ids),
+       ids = ids)
 }
 
-fuzz_check_ <- function(e, note, count) {
+fuzz_check_ <- function(e, note, say) {
   cfg <- if (is.null(e$targeted)) fuzz_apply_edit(fuzz_base_config(e$model), e) else
     fuzz_targeted_config(e)
   if (is.null(cfg)) {
@@ -581,10 +721,10 @@ fuzz_check_ <- function(e, note, count) {
     return(NULL)
   }
   base <- fuzz_base_setup(e$model)
-  setup <- tryCatch(suppressMessages(suppressWarnings(opal_setup(cfg))),
-                    error = function(err) err)
+  setup <- tryCatch(suppressMessages(suppressWarnings(
+    opal_setup(cfg, engine = fuzz_engine(e$model)))), error = function(err) err)
   if (inherits(setup, "error")) {
-    if (!is.null(setup$problems)) count(nrow(setup$problems))
+    if (!is.null(setup$problems)) say(setup$problems$id)
     # A safety-net problem (an ordinary R error after classed problems,
     # reported as setup_errors "A later check ...") is a finding too.
     if (fuzz_is_opal_error(setup) && !is.null(setup$problems) &&
@@ -603,10 +743,14 @@ fuzz_check_ <- function(e, note, count) {
     return(sprintf("silent catch loss: engine catch %.6g, data catch %.6g", catch, base$catch))
   }
   # The same inputs as the base model: the base objective is checked elsewhere.
-  if (identical(setup$inputs, base$inputs)) { note("same inputs as base"); return(NULL) }
+  if (identical(setup$inputs, base$inputs) &&
+      identical(setup$engine_inputs, base$engine_inputs)) {
+    note("same inputs as base")
+    return(NULL)
+  }
   # wcpo_bet's bundled list is not a runnable model (no len_lower; pre-existing).
   if (e$model == "wcpo_bet") { note("not built (wcpo_bet)"); return(NULL) }
-  if (!(e$model %in% c("opakapaka", "verbs")) && !identical(Sys.getenv("OPAL_FUZZ_ALL"), "true")) {
+  if (!(e$model %in% c("opakapaka", "verbs", "weights")) && !identical(Sys.getenv("OPAL_FUZZ_ALL"), "true")) {
     n <- .fuzz_state$built[e$model]
     if (is.na(n)) n <- 0L
     if (n >= fuzz_big_builds) { note("not built (build cap)"); return(NULL) }
@@ -709,6 +853,12 @@ test_that("targeted edits, alone and in pairs, give classed errors or a finite o
     if (is.na(max)) max <- 1L
     expect(x$problems <= max,
            sprintf("%s -> %d problems, at most %d", x$case$desc, x$problems, max))
+  }
+  # One edit gives the problem it is about, and no other.
+  expect_identical(setdiff(names(fuzz_expected_ids), names(fuzz_targeted)), character())
+  for (name in names(fuzz_targeted)) {
+    ids <- unlist(lapply(res, function(x) if (identical(x$case$targeted, name)) x$ids))
+    expect_setequal(as.character(ids), as.character(fuzz_expected_ids[[name]]))
   }
   # Pairs of harmless edits build and have a finite objective.
   for (x in res) {
