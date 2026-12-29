@@ -356,6 +356,8 @@ opal_multistart <- function(x, starts, ..., summarise = NULL, tolerance = 1e-4,
         note <<- m
         invokeRestart("muffleMessage")
       },
+      # Given once, before the starts.
+      opal_fit_sigma_r_estimated = function(m) invokeRestart("muffleMessage"),
       warning = function(w) {
         if (!inherits(w, .opal_fit_start_classes)) warnings <<- c(warnings, conditionMessage(w))
         invokeRestart("muffleWarning")

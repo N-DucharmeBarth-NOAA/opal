@@ -195,3 +195,4 @@ importFrom(utils,
   setTxtProgressBar,
   txtProgressBar
 )
+export(opal_tune_sigma_r)
