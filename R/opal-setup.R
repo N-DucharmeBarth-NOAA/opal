@@ -505,7 +505,18 @@ print.opal_setup <- function(x, ...) {
   pt <- cfg$parameters
   nm <- .opal_setup_names(cfg)
   key <- c("quantity", "parameter", "version", "target", "group", "index")
-  duplicate <- .opal_check_keys(pt, "parameters", key, issue)
+  # Rows without the fleet or index they need are reported below; two of them would also
+  # count as duplicates of each other.
+  untargeted <- is.na(pt$target) &
+    (pt$parameter %in% .opal_setup_fleet_parameters | pt$quantity %in% "index_observation")
+  duplicate <- if (any(untargeted)) {
+    out <- logical(nrow(pt))
+    out[!untargeted] <- .opal_check_keys(pt[!untargeted, , drop = FALSE], "parameters", key,
+                                         issue)
+    out
+  } else {
+    .opal_check_keys(pt, "parameters", key, issue)
+  }
   seen <- character()
   sound <- !duplicate & !is.na(pt$index)  # (NA: reported with the row counts)
   once <- function(id, text) {
@@ -519,7 +530,8 @@ print.opal_setup <- function(x, ...) {
   versioned_quantities <- .opal_form_quantities()
   # Rows with a version their parameter does not have, and rows without the fleet or index
   # they need: one problem for each parameter, so that a second set of rows is one.
-  with_version <- no_target <- integer()
+  with_version <- integer()
+  no_target <- which(untargeted)
   for (i in seq_len(nrow(pt))) {
     spec <- .opal_setup_parameter_spec(pt$parameter[i])
     if (is.null(spec)) {
@@ -548,9 +560,8 @@ print.opal_setup <- function(x, ...) {
       with_version <- c(with_version, i)
     }
     target <- pt$target[i]
-    kind <- .opal_setup_target_kind(pt$parameter[i], q)
-    if (is.na(target) && kind %in% c("fleet", "index")) no_target <- c(no_target, i)
     if (!is.na(target)) {
+      kind <- .opal_setup_target_kind(pt$parameter[i], q)
       known <- if (is.na(kind)) character() else nm[[kind]]
       if (is.na(kind) || !(target %in% known)) {
         once("setup_reference", sprintf(
@@ -582,14 +593,17 @@ print.opal_setup <- function(x, ...) {
   invisible(sound)
 }
 
+# The parameters with one row for each fleet, whatever their quantity.
+.opal_setup_fleet_parameters <- c("initial_f", "length_comp_theta", "weight_comp_theta",
+                                  "catch_sd", "initial_catch")
+
 # What a parameter row's `target` names (CONFIG-SPEC section 5.9 keying
 # rule): a fleet (initial F, composition dispersion, catch SD, initial
 # catch), an index (index observation terms), an area (movement: the area
 # moved to, R2) or a pool (recruitment deviations, R3); NA when the
 # parameter takes no target.
 .opal_setup_target_kind <- function(parameter, quantity) {
-  if (parameter %in% c("initial_f", "length_comp_theta", "weight_comp_theta", "catch_sd",
-                       "initial_catch")) return("fleet")
+  if (parameter %in% .opal_setup_fleet_parameters) return("fleet")
   if (quantity == "index_observation") return("index")
   if (quantity == "movement") return("area")
   if (quantity == "recruitment_deviation") return("pool")
