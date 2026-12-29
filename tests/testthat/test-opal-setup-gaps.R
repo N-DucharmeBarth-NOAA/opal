@@ -150,12 +150,18 @@ test_that("weight compositions ask for their own theta row", {
   expect_s3_class(gaps_quiet(opal_setup(repaired, engine = "event_walk")), "opal_setup")
 })
 
-test_that("an import of a Dirichlet model without theta values is refused", {
+test_that("an import is refused only for theta rows its source had", {
   src <- setup_legacy_sources()$opakapaka
   src$data$lf_switch <- 3L
-  src$parameters$log_lf_tau <- src$map$log_lf_tau <- NULL
-  cfg <- gaps_quiet(opal_from_legacy(src$data, src$calendar, src$parameters, src$map))
+  import <- function(x) gaps_quiet(opal_from_legacy(x$data, x$calendar, x$parameters, x$map))
+  src$parameters$log_lf_tau <- rep(0, src$data$n_fishery)
+  src$map$log_lf_tau <- factor(seq_len(src$data$n_fishery))
+  cfg <- import(src)
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "length_comp_theta", ]
   expect_identical(gaps_problems(cfg)$id, "setup_dispersion_missing")
+  # Without log_lf_tau in the source, opal_from_legacy() itself writes no rows.
+  src$parameters$log_lf_tau <- src$map$log_lf_tau <- NULL
+  expect_identical(nrow(gaps_problems(import(src))), 0L)
 })
 
 test_that("a row without its target is one problem for its parameter", {

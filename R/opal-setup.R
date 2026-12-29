@@ -946,6 +946,10 @@ print.opal_setup <- function(x, ...) {
   for (type in c("length", "weight")) {
     component <- paste0(type, "_composition")
     parameter <- .opal_likelihood_components[[component]]$parameters
+    # An import whose source had no theta has no rows: it is accepted as opal_from_legacy()
+    # made it.
+    source <- .opal_setup_parameter_spec(parameter)$engine
+    if (!is.null(cfg$legacy) && is.null(.opal_legacy_recorded_length(cfg$legacy, source))) next
     r <- lik[lik$component == component &
                lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
     fleets <- setdiff(r$target, pt$target[pt$parameter == parameter])
