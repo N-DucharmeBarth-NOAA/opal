@@ -220,35 +220,38 @@ get_lambdas <- function(data) {
   invisible(NULL)
 }
 
+# Warns of estimates that only data with a lambda of 0 use. An element of a parameter that several
+# indices or fleets share, by its map or as the only one, is informed by any of them that is fitted.
 .opal_warn_lambda_identifiability <- function(data, parameters, map) {
   lambdas <- get_lambdas(data)
-  issues <- found <- character()
-  active <- function(name, i) {
-    if (is.null(parameters[[name]])) return(FALSE)
-    j <- if (length(parameters[[name]]) == 1L) 1L else i
-    if (j > length(parameters[[name]])) return(FALSE)
-    mapped <- map[[name]]
-    yes <- is.null(mapped) || (j <= length(mapped) && !is.na(as.vector(mapped)[j]))
-    if (yes) found <<- c(found, name)
-    yes
+  fitted_index <- if (isTRUE(data$cpue_switch > 0)) data$cpue_data[["index"]] %||% 1L
+  fitted_fleet <- function(p) {
+    tryCatch(.opal_composition_samples(data, p)$fleet, error = function(e) NULL)
   }
-  for (i in which(lambdas$cpue == 0)) {
-    if (active("log_cpue_q", i) || active("log_cpue_tau", i)) {
-      issues <- c(issues, paste0("CPUE index ", i))
-    }
+  # Which indices or fleets have a lambda of 0 and an estimate of `name` that nothing fitted uses.
+  open <- function(name, lambda, fitted) {
+    i <- seq_along(lambda)
+    n <- length(parameters[[name]])
+    if (!n || all(lambda != 0)) return(integer())
+    level <- map[[name]] %||% seq_len(n)
+    level <- as.character(as.vector(level))[if (n == 1L) rep(1L, length(i)) else i]
+    i[lambda == 0 & !is.na(level) & !(level %in% level[lambda != 0 & i %in% fitted])]
   }
-  for (i in which(lambdas$lf == 0)) {
-    if (active("log_lf_tau", i)) issues <- c(issues, paste0("LF fleet ", i))
-  }
-  for (i in which(lambdas$wf == 0)) {
-    if (active("log_wf_tau", i)) issues <- c(issues, paste0("WF fleet ", i))
-  }
+  found <- list(log_cpue_q = open("log_cpue_q", lambdas$cpue, fitted_index),
+                log_cpue_tau = open("log_cpue_tau", lambdas$cpue, fitted_index),
+                log_lf_tau = open("log_lf_tau", lambdas$lf, fitted_fleet("lf")),
+                log_wf_tau = open("log_wf_tau", lambdas$wf, fitted_fleet("wf")))
+  label <- function(text, i) if (length(i)) paste(text, i)
+  issues <- as.character(c(
+    label("CPUE index", sort(unique(c(found$log_cpue_q, found$log_cpue_tau)))),
+    label("LF fleet", found$log_lf_tau), label("WF fleet", found$log_wf_tau)))
   if (length(issues)) {
+    first <- names(found)[lengths(found) > 0L][1L]
     warning("Zero likelihood lambdas may leave estimated parameters unidentified (",
-            paste(unique(issues), collapse = ", "),
+            paste(issues, collapse = ", "),
             "); map the corresponding parameters off. In a configuration: ",
             "cfg <- parameter_values(cfg, \"",
-            .opal_parameter_spec$parameter[match(found[1L], .opal_parameter_spec$engine)],
+            .opal_parameter_spec$parameter[match(first, .opal_parameter_spec$engine)],
             "\", estimate = FALSE), with `version` or `target` for one index or fleet only.",
             call. = FALSE)
   }
@@ -262,12 +265,14 @@ get_lambdas <- function(data) {
     return(.opal_warn_lambda_identifiability(.opal_data_of(x), x$parameters, x$map))
   }
   uses <- .opal_weighted_uses(x[["engine_inputs"]])
-  estimated <- vapply(seq_len(nrow(uses)), function(i) {
+  # The estimate that each use reads: elements that share a level of the map are one. NA: fixed.
+  level <- vapply(seq_len(nrow(uses)), function(i) {
     level <- x$map[[uses$parameter[i]]]
-    is.null(level) || !is.na(as.vector(level)[uses$position[i]])
-  }, NA)
-  element <- .opal_key(uses$parameter, uses$position)
-  free <- estimated & !(element %in% element[uses$lambda != 0])
+    position <- uses$position[i]
+    as.character(if (is.null(level)) position else as.vector(level)[position])
+  }, "")
+  estimate <- .opal_key(uses$parameter, level)
+  free <- !is.na(level) & !(estimate %in% estimate[uses$lambda != 0])
   issues <- unique(uses$label[free])
   if (length(issues)) {
     warning("Zero likelihood lambdas may leave estimated parameters unidentified (",

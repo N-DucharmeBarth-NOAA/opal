@@ -306,6 +306,41 @@ test_that("lambda updates invalidate staged fits and warn about unidentified par
            "parameter_values(cfg, \"catchability\", estimate = FALSE)"), fixed = TRUE)
 })
 
+test_that("the warning on a lambda of 0 knows shared parameters and fleets without samples", {
+  data <- make_opal_fit_data()
+  parameters <- list(log_cpue_q = 0, log_lf_tau = c(0, 0))
+  said <- function(data, map = list()) {
+    text <- character()
+    issues <- withCallingHandlers(
+      opal:::.opal_warn_lambda_identifiability(data, parameters, map),
+      warning = function(w) {
+        text <<- conditionMessage(w)
+        invokeRestart("muffleWarning")
+      })
+    list(issues = issues, text = text)
+  }
+  # One catchability of two indices; index 2 has rows or not.
+  data$cpue_data$index <- c(1L, 2L)
+  data$lambdas <- list(cpue = c(0, 1))
+  expect_identical(said(data)$issues, character())
+  data$cpue_data$index <- c(1L, 1L)
+  data$n_index <- 2L
+  expect_identical(said(data)$issues, "CPUE index 1")
+  # The first parameter is the one of the advice.
+  data$lambdas <- list(cpue = 0, lf = 0)
+  both <- said(data)
+  expect_identical(both$issues, c("CPUE index 1", "CPUE index 2", "LF fleet 1", "LF fleet 2"))
+  expect_match(both$text, "parameter_values(cfg, \"catchability\", ", fixed = TRUE)
+  # A dispersion that a fleet with a lambda but no samples shares is informed by nothing.
+  data$lambdas <- list(lf = c(0, 1))
+  shared <- list(log_lf_tau = factor(c(1, 1)))
+  expect_identical(said(data, shared)$issues, "LF fleet 1")
+  data[c("lf_switch", "n_lf", "lf_n_f", "lf_fishery_f")] <- list(3L, 1L, 1L, 2L)
+  data$lf_year_fi <- list(1L)
+  data$lf_n_fi <- list(50)
+  expect_identical(said(data, shared)$issues, character())
+})
+
 test_that("fit checks warn once and record parameters a zero lambda leaves unidentified", {
   collect <- function(expr) {
     messages <- character()

@@ -13,10 +13,11 @@
 # Both caches therefore share one limit on the number of runtimes kept,
 # getOption("opal.runtime_cache_size", 4L); the least recently stored or used
 # runtime is dropped first. A fit takes one slot, and reattaching a cached fit
-# evicts nothing. One runtime can still take two slots on the legacy opal_fit paths (update_opal_fit() and opal_from_fit()
-# store it under two ids); that only lowers the effective limit there. A
-# dropped runtime is rebuilt when it is next needed (a stored fit's is rebuilt
-# and checked against the fit). opal_clear_cache() drops them all.
+# evicts nothing. One runtime can still take two slots on the legacy opal_fit
+# paths (update_opal_fit() and opal_from_fit() store it under two ids); that
+# only lowers the effective limit there. A dropped runtime is rebuilt when it
+# is next needed (a stored fit's is rebuilt and checked against the fit).
+# opal_clear_cache() drops them all.
 
 .opal_cache_state <- new.env(parent = emptyenv())
 .opal_cache_state$order <- character()

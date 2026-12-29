@@ -110,12 +110,28 @@ test_that("random effects are free only in the last phase, and then fully", {
   # Omitted means phase 1, which is not the last phase here.
   expect_error(phases_obj(f, list(log_B0 = 2)), "`rdev_y` can be free only in the last phase")
   # The error says so, with a list that works as it is printed.
-  text <- tryCatch(phases_obj(f, list(log_B0 = 2)), error = conditionMessage)
-  expect_match(text, "A parameter that is given no phase is free from phase 1. Use phases = list(",
-               fixed = TRUE)
-  copied <- eval(parse(text = sub(".*Use phases = (.*)\\.$", "\\1", text)))
-  expect_identical(copied, list(log_B0 = 2, rdev_y = rep(2, n)))
-  expect_no_error(phases_obj(f, copied))
+  advised <- function(f, phases) {
+    text <- tryCatch(phases_obj(f, phases), error = conditionMessage)
+    expect_match(text, fixed = TRUE,
+                 "A parameter that is given no phase is free from phase 1. Use phases = list(")
+    copied <- eval(parse(text = sub(".*Use phases = (.*)\\.$", "\\1", text)))
+    expect_no_error(phases_obj(f, copied))
+    copied
+  }
+  expect_identical(advised(f, list(log_B0 = 2)), list(log_B0 = 2, rdev_y = rep(2, n)))
+  # The random effects alone in a middle phase: the phase after them moves up.
+  sel <- sel_phase(f, 3)
+  expect_identical(advised(f, list(par_sel = sel, rdev_y = rep(2, n))),
+                   list(par_sel = sel_phase(f, 2), rdev_y = rep(2, n)))
+  # A fixed deviation has no phase, and without a parameter left in phase 1 there is one phase.
+  few <- f
+  few$map$par_sel <- factor(rep(NA, length(f$parameters$par_sel)))
+  few$map$rdev_y <- factor(c(NA, seq_len(n - 1L)))
+  few_free <- names(few$parameters)[vapply(names(few$parameters), function(name) {
+    is.null(few$map[[name]]) || !all(is.na(few$map[[name]]))
+  }, NA)]
+  expect_setequal(few_free, c("log_B0", "rdev_y"))
+  expect_identical(advised(few, list(log_B0 = 2)), list(log_B0 = 1, rdev_y = c(NA, rep(1, n - 1L))))
   expect_error(phases_obj(f, list(rdev_y = c(1, rep(2, n - 1L)))),
                "`rdev_y` can be free only in the last phase")
   expect_error(phases_obj(f, list(list(), list(rdev_y = c(TRUE, rep(FALSE, n - 1L))))),

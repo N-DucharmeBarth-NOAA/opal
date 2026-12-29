@@ -80,19 +80,22 @@
   }
 }
 
-# What to write instead of `phases` when the random effects `random` are free too early: a list
-# that can be copied, with them in phase `last`. `estimated`: which elements are not fixed.
-.opal_phases_random_advice <- function(phases, random, estimated, last) {
-  phases[random] <- lapply(estimated[random], function(free) ifelse(free, last, NA))
-  value <- vapply(phases, function(v) {
-    if (length(v) > 1L && length(unique(v)) == 1L) {
-      sprintf("rep(%s, %d)", format(v[1L]), length(v))
-    } else {
-      paste(deparse(as.numeric(v), width.cutoff = 500L), collapse = " ")
-    }
+# What to write instead when the random effects `random` are free too early: a list that can be
+# copied. `number` has the phase of every element (NA: fixed). The random effects move to the last
+# phase, and the phases are numbered again, because the move can leave one empty.
+.opal_phases_random_advice <- function(given, random, number) {
+  last <- max(unlist(number), na.rm = TRUE)
+  number[random] <- lapply(number[random], function(v) ifelse(is.na(v), NA, last))
+  used <- sort(unique(unlist(number)))
+  shown <- union(given, random)
+  shown <- shown[!vapply(number[shown], function(v) all(is.na(v)), NA)]
+  value <- vapply(number[shown], function(v) {
+    v <- match(v, used)
+    if (length(v) > 1L && length(unique(v)) == 1L) return(sprintf("rep(%d, %d)", v[1L], length(v)))
+    paste(deparse(as.numeric(v), width.cutoff = 500L), collapse = " ")
   }, "")
   sprintf(" A parameter that is given no phase is free from phase 1. Use phases = list(%s).",
-          paste(names(phases), "=", value, collapse = ", "))
+          paste(shown, "=", value, collapse = ", "))
 }
 
 # Explicit phase sets: an unnamed list with one named list of logical vectors
@@ -160,7 +163,6 @@
       }
     }
   }
-  has_free <- vapply(estimated, any, NA)
   for (name in intersect(random, names(parameters))) {
     early <- vapply(sets[-n_phases], function(s) any(s[[name]]), logical(1L))
     if (any(early)) {
@@ -168,8 +170,8 @@
            n_phases, "), and then in all its estimated elements; it is free in phase ",
            which(early)[1L], ".",
            if (form == "cumulative") {
-             .opal_phases_random_advice(phases, intersect(random, names(parameters)[has_free]),
-                                        estimated, n_phases)
+             .opal_phases_random_advice(names(phases), intersect(random, names(parameters)),
+                                        number)
            }, call. = FALSE)
     }
   }

@@ -342,20 +342,36 @@ test_that("a model without anything to estimate stops the fit in plain words", {
   # What the message names works on this object.
   expect_length(opal_report(x)$objective_terms, 7L)
   expect_identical(v7_failed(opal_diagnose(x)), character())
-  random <- s301_config()
-  random$parameters$estimate <- random$parameters$parameter == "recruitment_deviation"
-  random <- s301_object(s301_random(random))
-  e <- expect_error(opal_fit(random), class = "opal_fit_nothing_estimated")
-  expect_match(conditionMessage(e), "is fixed or a random effect. To estimate", fixed = TRUE)
-  expect_no_match(conditionMessage(e), "opal_report|opal_diagnose")
+  # An empty fit cannot be attached either.
+  none <- list(par = stats::setNames(numeric(0), character(0)), convergence = 0L,
+               objective = sum(opal_report(x)$objective_terms))
+  e <- expect_error(opal_attach_fit(x, none), class = "opal_fit_nothing_estimated")
+  expect_match(conditionMessage(e), "opal_attach_fit(): there is nothing", fixed = TRUE)
+  # Random effects alone are integrated out, but there is still nothing to optimise.
+  random <- function(weight) {
+    cfg <- s301_config(rec_lambda = weight)
+    cfg$parameters$estimate <- cfg$parameters$parameter == "recruitment_deviation"
+    s301_object(s301_random(cfg))
+  }
+  x <- random(1)
+  e <- expect_error(opal_fit(x), class = "opal_fit_nothing_estimated")
+  expect_match(conditionMessage(e), "fixed or a random effect. opal_report(x) and", fixed = TRUE)
+  expect_true(is.finite(opal_rtmb(x)$fn(numeric(0))))
+  expect_length(opal_report(x)$objective_terms, 7L)
+  expect_identical(v7_failed(opal_diagnose(x)), character())
+  # Deviations without a density (weight 0) have no Laplace objective; the fit says the same.
+  x <- random(0)
+  expect_error(opal_fit(x), class = "opal_fit_nothing_estimated")
+  expect_error(opal_rtmb(x), class = "opal_inner_failed")
 })
 
 test_that("the bias adjustment of a step is that of its own deviation", {
   inputs <- .opal_object_inputs(s301_object(s301_config()))
   n <- nrow(inputs$settlement)
   inputs$settlement$bias_adjustment <- seq_len(n) / 10
-  inputs$settlement$deviation <- rev(seq_len(n))
-  expect_identical(.opal_bias_engine_inputs(inputs)$data$bias_adj_y, rev(seq_len(n)) / 10)
+  # An order that is neither its own inverse nor symmetric: step 3 has deviation 1.
+  inputs$settlement$deviation <- c(2L, 3L, 1L, 5L, 4L)
+  expect_identical(.opal_bias_engine_inputs(inputs)$data$bias_adj_y, c(3, 1, 2, 5, 4) / 10)
 })
 
 test_that("every fit asks whether the stored inputs are those of this version (G2)", {
@@ -474,6 +490,46 @@ test_that("a weight of 0 that leaves an estimate unidentified is said by name", 
   expect_identical(s301_quiet(.opal_warn_unidentified(x)), character())
   uses <- .opal_weighted_uses(inputs)
   expect_identical(uses$lambda[uses$parameter == "log_cpue_q"], c(0, 0, 0, 0, 1))
+})
+
+test_that("the advice on a weight of 0 fixes that index only, and counts what it leaves out", {
+  data <- s301_config()$data
+  data$indices <- rbind(data$indices, transform(data$indices, index = "another"))
+  cfg <- engine_config(data = opal_data(data))
+  cfg <- engine_quiet(weights(cfg, "index", "another", lambda = 0))
+  x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+  expect_identical(s301_quiet(.opal_warn_unidentified(x)), "index 'another'")
+  fixed <- v7_run_advice(x, cfg)$parameters
+  fixed <- fixed[fixed$parameter == "catchability", ]
+  expect_identical(fixed$estimate[match(c("cpue", "another"), fixed$version)], c(TRUE, FALSE))
+  # Five calls at most: here every parameter of the model.
+  rows <- .opal_engine_parameter_rows(x$config, x$engine_inputs$versions)
+  text <- .opal_fix_calls(x, data.frame(parameter = rows$name, position = rows$position))
+  n <- nrow(unique(rows[c("parameter", "version", "target")]))
+  expect_length(gregexpr("parameter_values(", text, fixed = TRUE)[[1L]], 5L)
+  expect_match(text, sprintf("; and %d more$", n - 5L))
+})
+
+test_that("a shared estimate is identified when one of its fleets has a weight, on both engines", {
+  said <- function(engine, lambda, share = "th") {
+    cfg <- engine_config()
+    cfg$likelihood$distribution[cfg$likelihood$component == "length_composition"] <-
+      "dirichlet_multinomial"
+    theta <- cfg$parameters$parameter == "length_comp_theta"
+    cfg$parameters$share[theta] <- share
+    cfg <- engine_quiet(weights(cfg, "length_composition", "a", lambda = lambda[1]))
+    cfg <- engine_quiet(weights(cfg, "length_composition", "b", lambda = lambda[2]))
+    x <- engine_quiet(opal_build(opal_obj(opal_setup(cfg, engine = engine))))
+    s301_quiet(.opal_warn_unidentified(x))
+  }
+  for (engine in c("event_walk", "0.2.0")) {
+    of <- if (engine == "0.2.0") c("LF fleet 1", "LF fleet 2") else
+      sprintf("length compositions of fleet '%s'", c("a", "b"))
+    expect_identical(said(engine, c(1, 0)), character(), info = engine)
+    expect_identical(said(engine, c(0, 1)), character(), info = engine)
+    expect_identical(said(engine, c(0, 0)), of, info = engine)
+    expect_identical(said(engine, c(1, 0), NA), of[2], info = engine)
+  }
 })
 
 test_that("the dispersion of a composition without weight is named by fleet and type", {

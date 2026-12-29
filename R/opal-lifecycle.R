@@ -165,8 +165,9 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # `random_start`: the random-effect values (length of the runtime's random
 # vector) to retry from. The attach starts from the configured random effects,
-# as for any first fit (#261); only if the attach evaluation errors (a non-finite objective, or one that
-# differs from `opt$objective`, at `opt$par`) is it retried once from `random_start`. opal_fit() passes
+# as for any first fit (#261); only if the attach evaluation errors (a
+# non-finite objective, or one that differs from `opt$objective`, at `opt$par`)
+# is it retried once from `random_start`. opal_fit() passes
 # the conditional modes of the runtime it has just optimised: from rdev = 0 the
 # final attach of an io-yft fit gave a non-finite objective after nlminb had
 # converged. An attach that does not fail is unchanged. After a retry,
@@ -176,6 +177,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                              diagnostics = list(), random_start = NULL) {
   .opal_validate_named_list(diagnostics, "diagnostics")
   .opal_obj_portable(diagnostics, "diagnostics")
+  .opal_check_estimates_any(x, "opal_attach_fit")
   x <- opal_build(x)
   .opal_obj_flag(check, "check")
   # Building the runtime is outside the retry: a construction error (taping the
@@ -287,7 +289,7 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   verbose <- .opal_optimise_check_args(x, n_passes, check, newton_steps, verbose)
   started <- proc.time()[["elapsed"]]
   if (!is.null(control)) x <- opal_update(x, control = control)
-  .opal_check_estimates_any(x)
+  .opal_check_estimates_any(x, "opal_fit")
   x <- opal_build(x)
   object <- .opal_refit_runtime(x)
   if (verbose >= 2L) .opal_optimise_trace_inner(object)
@@ -338,16 +340,15 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   x
 }
 
-# Stops when an object of the new engine has no fixed effect to estimate: nlminb() would stop with
-# an error about its arguments. Random effects alone have no runtime either, so nothing shows their
-# values. An object of 0.2.0 stops before, in opal_obj().
-.opal_check_estimates_any <- function(x) {
+# Stops `fn`, opal_fit() or opal_attach_fit(), when an object of the new engine has no fixed effect
+# to estimate: nlminb() would stop with an error about its arguments, and an empty `opt` is no fit.
+# An object of 0.2.0 stops before, in opal_obj().
+.opal_check_estimates_any <- function(x, fn) {
   if (!.opal_is_v7(x) || length(x$bounds$lower)) return(invisible())
-  random <- .opal_obj_has_random(x)
   .opal_abort("fit_nothing_estimated", paste0(
-    "opal_fit(): there is nothing to estimate: every parameter of the model is fixed",
-    if (random) " or a random effect. " else
-      ". opal_report(x) and opal_diagnose(x) give the model at its starting values. ",
+    fn, "(): there is nothing to estimate: every parameter of the model is fixed",
+    if (.opal_obj_has_random(x)) " or a random effect",
+    ". opal_report(x) and opal_diagnose(x) give the model at its starting values. ",
     "To estimate a parameter, set it in the configuration, for example with ",
     "cfg <- parameter_values(cfg, \"B0\", estimate = TRUE), and run opal_setup() and opal_obj() ",
     "again."))
