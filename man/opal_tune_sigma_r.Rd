@@ -41,11 +41,12 @@ Posterior draws and derived results are dropped, as they belong to the old
 model. \code{x$fit$diagnostics$sigma_r_tuning} records \code{method}; \code{outcome} (\code{"settled"}); \code{sigma_r};
 \code{se_log_sigma_r} (\code{NA} for \code{"update"}); \code{n_deviations}, how many count;
 \code{sum_b}, the sum of their adjustments; \code{bias_adj_y} and \code{init_bias_adj_a},
-those of the last refit; \code{path}, a table with one row per refit (\code{sigma_r}, the \code{implied}
-value, the \code{distance} to the answer in \code{log(sigma_r)} and \code{b_change}, the largest
-change of the bias adjustment); \code{probe}, the two refits beside the answer;
-\code{several}, whether there is probably another answer; \code{n_refits}; \code{tolerance}; \code{limits}; and
-\code{first}, the \code{par}, \code{objective}, \code{B0} and \code{sigma_r} of \code{fit}.
+those of the last refit; \code{path}, a table with one row per refit of the search
+(\code{sigma_r}; the \code{implied} value; the \code{distance} to the answer in \code{log(sigma_r)};
+and \code{b_change}, the largest change of the bias adjustment); \code{probe}, the same for
+the two values about 5\% below and above the answer; \code{several}, whether there is
+probably another answer; \code{n_refits}, with those of the probe; \code{tolerance};
+\code{limits}; and \code{first}, the \code{par}, \code{objective}, \code{B0} and \code{sigma_r} of \code{fit}.
 }
 \description{
 Finds the standard deviation of recruitment, \code{sigma_r}, of a model whose
@@ -77,7 +78,23 @@ refit, and the answer is where it goes from negative to positive. It counts
 those of the weighted objective.
 }
 
-\strong{How well they do.} TABLE
+\strong{How well they do.} From data simulated with a known \code{sigma_r} from the fitted
+opakapaka model, 20 data sets per row, both methods gave an answer for every one. The
+table has the mean error of \code{sigma_r} in percent, with its standard error, and
+that of B0:\tabular{llllll}{
+   True \code{sigma_r} \tab Composition data \tab \code{"update"} \tab B0 \tab \code{"ss3"} \tab B0 \cr
+   0.3 \tab all \tab -3 (4) \tab -1 \tab -4 (4) \tab -1 \cr
+   0.3 \tab a tenth \tab -3 (6) \tab -3 \tab -3 (6) \tab -3 \cr
+   0.6 \tab all \tab -3 (2) \tab -4 \tab -6 (2) \tab -5 \cr
+   0.6 \tab a tenth \tab -6 (3) \tab -7 \tab -9 (3) \tab -7 \cr
+   0.9 \tab all \tab -3 (2) \tab 0 \tab -8 (2) \tab -3 \cr
+   0.9 \tab a tenth \tab -4 (2) \tab -6 \tab -11 (2) \tab -8 \cr
+}
+
+
+A penalised fit that estimates \code{sigma_r} was 38 to 74\% too low in 600 such data
+sets, where it gave a value at all. YELLOWFIN The data came from the
+model that was fitted, so real errors are larger.
 
 \strong{Random effects are better where the model can afford them}: opal then
 estimates \code{sigma_r} by integrating the deviations out, with a standard error
@@ -116,8 +133,8 @@ through the last two changes, which takes far fewer refits than using each
 implied value in turn. The function stops when the bias adjustment still moves by at
 most \code{tolerance}, and the distance in \code{log(sigma_r)} to the zero of that line
 is at most \code{tolerance}. A small change alone is not enough: the change also
-vanishes as \code{sigma_r} goes to 0, whatever the data. Two more refits, 5\% below and
-above the answer, then test that it is a minimum.
+vanishes as \code{sigma_r} goes to 0, whatever the data. Refits about 5\%
+below and above the answer test that it is a minimum.
 
 \strong{More than one answer.} The function returns the one that it reaches from \code{start}.
 It warns (\code{opal_tune_sigma_r_several}) when a refit on the way pointed away from
