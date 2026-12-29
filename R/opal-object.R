@@ -1371,7 +1371,6 @@ opal_rtmb <- function(x, fresh = FALSE) {
 #' head(opal_report(assessment)$spawning_biomass_y)
 #' @export
 opal_report <- function(x) {
-  .opal_gate("opal_report", list(x))
   if (.opal_is_v7(x)) return(.opal_report_v7(x))
   object <- opal_rtmb(x, fresh = TRUE)
   object$report(object$env$last.par.best)

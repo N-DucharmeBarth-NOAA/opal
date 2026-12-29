@@ -156,7 +156,6 @@ opal_update <- function(x, data, parameters, map, random, bounds, control,
 #' @export
 opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
                             diagnostics = list()) {
-  .opal_gate("opal_attach_fit", list(x))
   .opal_attach_fit(x, opt, check = check, check_args = check_args,
                    diagnostics = diagnostics)
 }
@@ -993,7 +992,6 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 opal_check <- function(x, scope = c("fit", "mcmc"), gradient_tolerance = 1e-3,
                        max_rhat = 1.01, min_ess = 100, stop_on_failure = FALSE,
                        penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
-  .opal_gate("opal_check", list(x))
   scope <- match.arg(scope)
   validate_opal_obj(x, results = scope == "mcmc")
   .opal_check_thresholds(gradient_tolerance, max_rhat, min_ess, stop_on_failure)

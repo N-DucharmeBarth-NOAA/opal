@@ -26,8 +26,9 @@
 #   by fleet; `cap` (1: it cuts no catch); and `penalty`, the event's total. `lost_penalty`,
 #   the part of it by fleet for catch that finds no fish, may be left out: it is then reported
 #   as 0. So may `largest_rate`, the largest harvest rate at age, all fleets together, before
-#   the cap: it is then reported as NA, and the check of the harvest rate fails. `numbers` and each `catch_at_age` and `available` have the dimensions of `N`. On the
-#   tape a product keeps them only with `N` on the left: `N * x`, not `x * N`.
+#   the cap: it is then reported as NA, and the check of the harvest rate fails. `numbers` and
+#   each `catch_at_age` and `available` have the dimensions of `N`. On the tape a product keeps
+#   them only with `N` on the left: `N * x`, not `x * N`.
 .opal_removal_method <- function(name) {
   switch(name,
     harvest_rate = .opal_harvest_rate_removal,

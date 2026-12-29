@@ -652,7 +652,6 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      optimizer = "nlminb", n_passes = 2L,
                      check = TRUE, check_args = list(), newton_steps = 0L,
                      verbose = getOption("opal.verbose", 0L), start = NULL) {
-  .opal_gate("opal_fit", list(data, if (!missing(obj)) obj))
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
       stop("Do not supply legacy obj or opt with an opal_obj.", call. = FALSE)
@@ -665,6 +664,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     return(.opal_optimise(data, n_passes, control, check, check_args,
                           newton_steps = newton_steps, verbose = verbose, start = start))
   }
+  if (!missing(obj)) .opal_refuse_new_runtime(obj)
   if (!is.null(start)) {
     stop("`start` applies only to an opal_obj; use opal_attach_fit() ",
          "for an externally optimised fit.", call. = FALSE)

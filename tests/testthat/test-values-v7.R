@@ -260,6 +260,17 @@ test_that("the harvest rate of a start that is not finite, and that of a fleet b
   expect_match(.opal_start_harvest_v7(pass, inputs), "in step 2 .*at age is 1.5 \\('a' 1.5\\)")
 })
 
+test_that("get_bounds() of a runtime gives each element the bounds of 0.2.0", {
+  bounds <- lapply(c("event_walk", "0.2.0"), function(engine) {
+    x <- engine_quiet(opal_obj(opal_setup(walk_config("opakapaka"), engine = engine)))
+    object <- opal_rtmb(x)
+    b <- get_bounds(object, x$parameters)
+    b[order(.opal_expand_parameter_names(names(object$par))), ]
+  })
+  expect_identical(bounds[[1]]$lower, bounds[[2]]$lower)
+  expect_identical(bounds[[1]]$upper, bounds[[2]]$upper)
+})
+
 # Attaching ------------------------------------------------------------------------------------
 
 test_that("a point that is no fit of the object is refused as on 0.2.0", {

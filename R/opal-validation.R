@@ -64,7 +64,6 @@
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
-  .opal_gate("opal_diagnose", list(x))
   # Invalid tolerances stop here, whatever the start.
   .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   object <- tryCatch(opal_rtmb(x, fresh = TRUE), opal_start_not_finite = function(e) e)

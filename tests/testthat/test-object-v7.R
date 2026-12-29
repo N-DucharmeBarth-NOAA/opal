@@ -3,7 +3,7 @@
 
 v7_config <- function(...) s301_config(estimate = c("B0", "catchability"), ...)
 
-# `x`, built, with `par` as a stored optimum: opal_fit() comes with part B2.
+# `x`, built, with `par` as a stored optimum, which need not be one.
 v7_fitted <- function(x, par) {
   r <- opal_rtmb(x, fresh = TRUE)
   # `par` is the best point, whatever was evaluated before.
@@ -416,7 +416,8 @@ test_that("another contract is an error that names both (#301)", {
   }
   expect_false(.opal_is_v7(list(model = list(scientific_version = "opal_model_contract_v6"))))
   # It is of the new engine: no function of 0.2.0's reads it.
-  expect_error(opal_fit(x), class = "opal_engine_unsupported")
+  expect_error(opal_jitter(x), class = "opal_engine_unsupported")
+  expect_error(opal_fit(x), both)
 })
 
 # As written by another version of the engine: the signature differs, and `change` was made to
