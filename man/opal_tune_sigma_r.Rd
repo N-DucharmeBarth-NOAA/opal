@@ -83,7 +83,8 @@ that the other estimates share. This function refuses such a fit.
 deviations (\code{rdev_y}, \code{init_rdev_a}), taken together. Those that the map
 fixes and those at a bound do not count. A fixed deviation has the bias
 adjustment of the rule in \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}; one fixed at a value other than
-0 keeps its value and adjustment, so its recruitment changes with \code{sigma_r}.
+0 keeps its value and adjustment, so its recruitment changes with \code{sigma_r},
+and under \code{"ss3"} the data on it pull at \code{sigma_r}.
 Fits that \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}} refuses are refused here: random effects, a
 recruitment lambda other than 1, a prior on the deviations, or several steps
 or ages sharing one deviation. A fit that has not converged is accepted,
@@ -98,6 +99,8 @@ of the condition:
 \item \code{opal_tune_sigma_r_collapsed}: at the lower one of \code{limits} the refit still
 asks for a lower value;
 \item \code{opal_tune_sigma_r_upper_limit}: the same at the upper one;
+\item \code{opal_tune_sigma_r_uninformed}: the search settles, but values around it
+fit about as well (an approximate standard error of \code{log(sigma_r)} above 1);
 \item \code{opal_tune_sigma_r_not_settled}: \code{max_refits} was reached;
 \item \code{opal_tune_sigma_r_failed}: a refit did not converge, or has no valid
 standard errors.
