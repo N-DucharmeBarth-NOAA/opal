@@ -128,6 +128,14 @@ in <code>x$data$catch_obs_ysf</code>, rebuild the model unfitted with
 (<code>x</code> is the fit; for a file, <code>readRDS(file)</code>). Existing
 files are protected by default; set <code>overwrite = TRUE</code> deliberately when
 saving an updated assessment to the same path.</p>
+<p>For an object of the new engine with random effects, <code>rebuild = TRUE</code> can
+fail because their inner optimisation fails: that is an error of class
+<code>opal_read_inner_failed</code>, and a plain read still returns the stored object.
+When the object was made by another version of opal, and this version would
+make other inputs of its configuration, <code>rebuild = TRUE</code> is an error of class
+<code>opal_engine_inputs_changed</code>, which says how to make a new object from the
+stored configuration. When the inputs are the same, a warning says that the
+code of the engine has changed.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -167,6 +175,7 @@ saving an updated assessment to the same path.</p>
 <span class="r-in"><span><span class="va">restored</span> <span class="op">&lt;-</span> <span class="fu">opal_read</span><span class="op">(</span><span class="va">path</span>, rebuild <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">restored</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> &lt;opal_obj&gt; built</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Engine: 0.2.0 (opal_model_contract_v6)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Active parameters: 127 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fit check: not run  | MCMC check: not run </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/unlink.html" class="external-link">unlink</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span></span>

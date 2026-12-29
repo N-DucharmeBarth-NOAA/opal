@@ -75,6 +75,16 @@ and fit it again with
 protected by default; set `overwrite = TRUE` deliberately when saving an
 updated assessment to the same path.
 
+For an object of the new engine with random effects, `rebuild = TRUE`
+can fail because their inner optimisation fails: that is an error of
+class `opal_read_inner_failed`, and a plain read still returns the
+stored object. When the object was made by another version of opal, and
+this version would make other inputs of its configuration,
+`rebuild = TRUE` is an error of class `opal_engine_inputs_changed`,
+which says how to make a new object from the stored configuration. When
+the inputs are the same, a warning says that the code of the engine has
+changed.
+
 ## See also
 
 [`opal_clear_cache()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_clear_cache.md)
@@ -115,6 +125,7 @@ opal_save(assessment, path)
 restored <- opal_read(path, rebuild = TRUE)
 summary(restored)
 #> <opal_obj> built
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Fit check: not run  | MCMC check: not run 
 unlink(path)

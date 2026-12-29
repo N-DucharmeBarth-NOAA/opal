@@ -33,7 +33,8 @@ opal_obj(
   object: then the data, parameters, map, random effects, bounds and
   phases come from the configuration (`opal_obj(opal_setup(cfg))`), and
   `parameters`, `map`, `random`, `bounds`, `model` and `phases` are not
-  given.
+  given. The setup also says which engine the object uses (see
+  [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)).
 
 - parameters:
 
@@ -125,6 +126,10 @@ stage separately from fit and MCMC checks. Results live in `$fit`,
 to change configuration rather than assigning directly to scientific
 fields.
 
+An object of the new engine (`opal_setup(cfg, engine = "event_walk")`)
+holds its configuration (`$config`) and the engine's inputs
+(`$engine_inputs`) instead of `$data`, which is `NULL`.
+
 `parameters$log_cpue_q` must have one value per index (the count is
 `data$n_index`, or the largest CPUE index when that is higher), or a
 single value for all; any other length is an error of class
@@ -213,6 +218,7 @@ inputs <- opaka_quickstart_inputs()
 x <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 summary(x)
 #> <opal_obj> configured
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: NA 
 #> Fit check: not run  | MCMC check: not run 
 ```

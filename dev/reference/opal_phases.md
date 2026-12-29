@@ -84,6 +84,7 @@ phases <- opal_phases(assessment, par_sel = 2, rdev_y = 2)
 assessment <- opal_update(assessment, phases = phases)
 summary(assessment)
 #> <opal_obj> built
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Fit check: not run  | MCMC check: not run 
 #> Phases: 2 

@@ -130,6 +130,7 @@ summary(assessment)
 ```
 
     <opal_obj> fitted
+    Engine: 0.2.0 (opal_model_contract_v6)
     Active parameters: 3
     Objective: 240.3783
     Fit check: passed  | MCMC check: not run 
@@ -400,6 +401,7 @@ summary(sampled)
 ```
 
     <opal_obj> sampled
+    Engine: 0.2.0 (opal_model_contract_v6)
     Active parameters: 3
     Objective: 240.3783
     Fit check: passed  | MCMC check: passed

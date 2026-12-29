@@ -79,6 +79,15 @@ fit made without it, even when `data` is the object's own list. A
 error of class `opal_obj_index_q_length`, as in
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
 
+An object of the new engine (`opal_setup(cfg, engine = "event_walk")`)
+keeps its configuration, which has to describe the model. `data`,
+`parameters`, `map`, `random`, `bounds`, `priors` and `lambdas` are
+therefore an error of class `opal_update_configured`, which names the
+function that changes the configuration instead: change it there, run
+[`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
+and make a new object. `control`, `phases`, `makeadfun_args` and
+`metadata` work as above.
+
 ## See also
 
 Other assessment workflow:
@@ -114,6 +123,7 @@ assessment <- opal_obj(inputs$data, inputs$parameters, inputs$map)
 labelled <- opal_update(assessment, metadata = list(label = "Baseline"))
 summary(labelled)
 #> <opal_obj> configured
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: NA 
 #> Fit check: not run  | MCMC check: not run 
 ```

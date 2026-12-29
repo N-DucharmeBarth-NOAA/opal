@@ -9,7 +9,7 @@ takes: `opal_obj(opal_setup(cfg))`.
 ## Usage
 
 ``` r
-opal_setup(cfg)
+opal_setup(cfg, engine = c("0.2.0", "event_walk"))
 
 # S3 method for class 'opal_setup'
 print(x, ...)
@@ -23,6 +23,11 @@ print(x, ...)
   [`opal_config()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_config.md)
   object.
 
+- engine:
+
+  The engine that runs the model: `"0.2.0"` (the default) or
+  `"event_walk"`, written in full. See "Two engines".
+
 - x:
 
   An `opal_setup` object.
@@ -34,18 +39,29 @@ print(x, ...)
 ## Value
 
 An `opal_setup` object: a list with `config` (the configuration),
-`inputs` (the engine's `data`, `parameters`, `map`, `bounds`, `random`
-and `phases`; internal, may change between versions; `NULL` for a model
-that this version of the engine cannot build, such as one without length
-bins: a message says why, and
+`messages` (a data frame of `phase`, `id`, `kind` and `text` for every
+message and warning setup issued; `id` is NA for warnings of the data
+preparation of 0.2.0's engine), `engine`, and the inputs of the engine,
+which are internal and may change between versions. With
+`engine = "0.2.0"` they are `inputs` (`data`, `parameters`, `map`,
+`bounds`, `random` and `phases`; `NULL` for a model that this engine
+cannot build, such as one without length bins: a message says why, and
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md)
-stops), `messages` (a data frame of `phase`, `id`, `kind` and `text` for
-every message and warning setup issued; `id` is NA for warnings of the
-engine's data preparation) and `engine` (`"0.2.0"` in this version).
-Pass it to
+stops); with `"event_walk"` they are `engine_inputs`. Pass it to
 [`opal_obj()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_obj.md).
 
 ## Details
+
+**Two engines.** An engine is the code that calculates the model.
+`"0.2.0"` is that of opal 0.2. `"event_walk"` is the new one, which will
+replace it. It is still being connected: a model set up for it can be
+built, updated, saved and read, but not fitted yet, and a function that
+does not work on it stops with an error of class
+`opal_engine_unsupported`. Under the default preset the two are not the
+same model in every detail, for example in how often the prior of a
+shared value counts. [`print()`](https://rdrr.io/r/base/print.html) and
+[`summary()`](https://rdrr.io/r/base/summary.html) say which one is
+used, and opal never changes it by itself.
 
 **What is checked.** The configuration's tables and settings
 (`config_format`, columns and types, the calendar against its settings),
@@ -83,7 +99,7 @@ arise and kept in the result's `messages` table, which
 Errors, warnings and messages are conditions of class `opal_<id>`, with
 the ids of dev/CONFIG-SPEC.md section 9.4 and 9.5; collected errors are
 also of class `opal_setup_errors`. A first argument that is not an
-`opal_config` is `opal_setup_argument`.
+`opal_config`, or another `engine`, is `opal_setup_argument`.
 
 ## See also
 

@@ -357,6 +357,7 @@ the checks run again.
 fit1 <- opal_attach_fit(opal_obj(setup1), cache$part1$dirichlet_multinomial$opt)
 opal_check(fit1)
 #> <opal_obj> fitted
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 308 
 #> Objective: 12396.87 
 #> Fit check: passed  | MCMC check: not run
@@ -781,6 +782,7 @@ attaches the result and runs the checks):
 fit_r <- opal_attach_fit(opal_obj(setup_r), cache$refined$opt)
 opal_check(fit_r)
 #> <opal_obj> fitted
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 310 
 #> Objective: 14125.02 
 #> Fit check: passed  | MCMC check: not run

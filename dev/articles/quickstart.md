@@ -73,6 +73,7 @@ fit <- opal_obj(
 fit <- opal_fit(fit, newton_steps = 5L)
 fit
 #> <opal_obj> fitted
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
 #> Fit check: passed  | MCMC check: not run
@@ -85,10 +86,10 @@ fit$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -146,7 +147,7 @@ fit$validation$fit
 #> [1] 0.09746108
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704801e-10
 #> 
 #> 
 #> 
@@ -162,7 +163,7 @@ fit$validation$fit
 #> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
-#> [1] "b77459af55613d533bb83e3e6b1a97d6"
+#> [1] "b27cb86adf1d7ced43584eb963989392"
 #> 
 #> 
 #> $version
@@ -186,10 +187,10 @@ fit$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-28 15:31:41 UTC"
+#> [1] "2026-12-29 08:32:07 UTC"
 #> 
 #> $payload_id
-#> [1] "d801dae9bb687d217c2e78b70db45ed2"
+#> [1] "f36b25c6649f170b532475e84bcc9412"
 fit$fit$diagnostics$optimisation$newton[
   c("steps", "stopped", "max_gradient_before", "max_gradient_after")
 ]
@@ -200,10 +201,10 @@ fit$fit$diagnostics$optimisation$newton[
 #> [1] "target"
 #> 
 #> $max_gradient_before
-#> [1] 0.005092769
+#> [1] 0.001700365
 #> 
 #> $max_gradient_after
-#> [1] 7.327638e-12
+#> [1] 2.612799e-12
 ```
 
 Inspect the recorded metrics. The Newton steps should leave a maximum
@@ -226,6 +227,7 @@ for (attempt in seq_len(3L)) {
 stopifnot(isTRUE(fit$validation$fit$passes))
 summary(fit)
 #> <opal_obj> fitted
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
 #> Fit check: passed  | MCMC check: not run
@@ -261,6 +263,7 @@ opal_save(fit, fit_path)
 fit <- opal_read(fit_path, rebuild = TRUE)
 summary(fit)
 #> <opal_obj> fitted
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
 #> Fit check: passed  | MCMC check: not run
@@ -332,6 +335,7 @@ explicit `model`.
 labelled <- opal_update(fit, metadata = list(label = "Baseline"))
 summary(labelled)
 #> <opal_obj> fitted
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
 #> Fit check: passed  | MCMC check: not run

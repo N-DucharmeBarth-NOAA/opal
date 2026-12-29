@@ -60,6 +60,7 @@ legacy <- read_opal_fit(system.file("extdata", "opaka_quickstart_fit.rds",
 assessment <- opal_from_fit(legacy)
 summary(assessment)
 #> <opal_obj> fitted
+#> Engine: 0.2.0 (opal_model_contract_v6)
 #> Active parameters: 127 
 #> Objective: 1832.412 
 #> Fit check: not run  | MCMC check: not run 
