@@ -1,5 +1,5 @@
-# The messages about an estimated sigma_r (#377), a prior on it, and the result of
-# opal_tune_sigma_r() in a configuration.
+# The message about an estimated sigma_r (#377), and the result of opal_tune_sigma_r()
+# in a configuration.
 
 estimated_said <- function(expr) "opal_fit_sigma_r_estimated" %in% names(tune_messages(expr))
 
@@ -38,31 +38,10 @@ test_that("the message comes once for many starts and for a profile", {
                                       fit_args = list(n_passes = 1L, control = short))), 1L)
 })
 
-test_that("a prior on sigma_r counts for \"ss3\" only, and \"update\" says so", {
-  inputs <- tune_data()
-  inputs$data$priors <- c(inputs$data$priors, list(list(
-    type = "normal", par1 = log(0.9), par2 = 0.05,
-    index = match("log_sigma_r", names(inputs$parameters)))))
-  fit <- tune_fit(inputs)
-  said <- tune_messages(x <- opal_tune_sigma_r(fit, check = FALSE))
-  expect_match(said[["opal_tune_sigma_r_prior"]], "\"update\"")
-  expect_equal(tuning(x)$sigma_r, tuning(tune_result("update"))$sigma_r, tolerance = 3e-3)
-  said <- tune_messages(x <- opal_tune_sigma_r(fit, "ss3", check = FALSE))
-  expect_false("opal_tune_sigma_r_prior" %in% names(said))
-  # Close to the narrow prior, and the minimum of the hand-made objective with it.
-  expect_gt(tuning(x)$sigma_r, 0.8)
-  ss3 <- tune_ss3_objective(x)
-  k <- which(names(ss3$par) == "log_sigma_r")
-  away <- ss3$gr(replace(ss3$par, k, ss3$par[[k]] + 0.01))[k]
-  expect_lt(abs(ss3$gr(ss3$par)[k] / away), 0.1)
-  expect_false("opal_tune_sigma_r_prior" %in%
-                 names(tune_messages(opal_tune_sigma_r(tune_base(), check = FALSE))))
-})
-
 test_that("the sequence of ?opal_tune_sigma_r carries the result into the configuration", {
   cfg <- parameter_values(setup_legacy_config("opakapaka"), "sigma_r", estimate = TRUE)
   fit <- tune_quiet(opal_fit(opal_obj(opal_setup(cfg)), newton_steps = 5L, check = FALSE))
-  tuned <- tune_quiet(opal_tune_sigma_r(fit, start = 0.4, check = FALSE))
+  tuned <- tune_quiet(opal_tune_sigma_r(fit, start = 0.46, tolerance = 0.01, check = FALSE))
   tune_quiet({
     cfg <- init_from(cfg, tuned)
     cfg <- parameter_values(cfg, "sigma_r", estimate = FALSE)

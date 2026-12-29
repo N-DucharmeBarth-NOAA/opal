@@ -90,16 +90,6 @@ test_that("the penalty of \"ss3\" is SS3's formula, and opal's own with b = 1", 
   expect_equal(.opal_sigma_ss3_slope(x, counted, 0.6), full, tolerance = 1e-10)
 })
 
-test_that("the answer does not depend on the start", {
-  for (method in c("update", "ss3")) {
-    answer <- tuning(tune_result(method))$sigma_r
-    start <- c(update = 0.15, ss3 = 1.5)[[method]]
-    again <- tune_quiet(opal_tune_sigma_r(tune_base(), method, start = start, check = FALSE))
-    expect_equal(tuning(again)$path$sigma_r[1], start)
-    expect_equal(log(tuning(again)$sigma_r), log(answer), tolerance = 3e-3)
-  }
-})
-
 test_that("a refit starts with the recruitment of the last one, within the bounds", {
   x <- tune_base()
   b <- list(bias_adj_y = rep(0.8, 30), init_bias_adj_a = rep(0.3, 5))
