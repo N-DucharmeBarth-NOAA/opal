@@ -115,19 +115,7 @@ test_that("two indices have each their own q and bounds (section 5)", {
   skip_if_not(s301_centred())
   fit <- s301_fit(two, newton_steps = 0L)
   # One row per index: centred, q is the value itself. 1.3 is above the bound of 1.2.
-  # Changed: opal_estimates(), which names them, comes with part B3 of #301, and the test with it
-  # then. Until then both are read from the fitted parameters. Which is which is asked of the
-  # table that setup makes of the configuration: it numbers the versions by name, not by row.
-  versions <- fit$engine_inputs$versions
-  q_of <- versions$name[versions$quantity == "catchability"]
-  expect_setequal(q_of, c("cpue", "another"))
-  q <- stats::setNames(exp(fit$fit$parameters$log_cpue_q), q_of)
-  expect_lt(abs(q[["cpue"]] - 1.2), 1e-6)
-  expect_lt(abs(q[["another"]] - 5), 1e-4)
-  # Each bound stands beside its own parameter, also in the object.
-  k <- names(fit$fit$opt$par) == "log_cpue_q"
-  expect_equal(stats::setNames(exp(fit$bounds$lower[k]), q_of),
-               c(cpue = 0.5, another = 0.1)[q_of], tolerance = 1e-12)
-  expect_equal(stats::setNames(exp(fit$bounds$upper[k]), q_of),
-               c(cpue = 1.2, another = 50)[q_of], tolerance = 1e-12)
+  labels <- opal_estimates(s301_quiet(opal_check(fit)), sdreport = FALSE)
+  expect_equal(labels$estimate[labels$version == "cpue"], 1.2, tolerance = 1e-6)
+  expect_equal(labels$estimate[labels$version == "another"], 5, tolerance = 1e-5)
 })

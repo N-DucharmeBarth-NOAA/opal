@@ -96,7 +96,7 @@
   of_version <- !is.na(e$slot) | e$quantity == "catchability" | several[e$parameter]
   of <- ifelse(is.na(e$target) & of_version, e$version, e$target)
   label <- paste0(ifelse(is.na(e$slot), e$parameter, e$slot), place)
-  label <- ifelse(is.na(of), label, sprintf("%s:%s", of, label))
+  label <- unname(ifelse(is.na(of), label, sprintf("%s:%s", of, label)))
   # Two quantities can have versions of one name: a fleet with selectivity at length and at age.
   k <- label %in% label[duplicated(label)]
   label[k] <- sprintf("%s (%s)", label[k], e$quantity[k])
@@ -112,6 +112,9 @@
 .opal_check_fit_config <- function(fn, cfg, fit) {
   if (is.null(cfg) || !.opal_is_v7(fit)) return(invisible())
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
+  if (!inherits(cfg, "opal_config")) {
+    .opal_abort("config_mismatch", sprintf("%s(): `cfg` must be an opal_config object.", fn))
+  }
   given <- .opal_identity_config(cfg)
   own <- .opal_identity_config(fit[["config"]])
   if (identical(.opal_obj_hash_kept(given), .opal_obj_hash_kept(own))) return(invisible())

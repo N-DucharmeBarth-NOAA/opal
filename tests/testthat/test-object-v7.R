@@ -18,9 +18,22 @@ v7_fitted <- function(x, par) {
 }
 
 # The texts of the messages of class opal_<id> that `opal_setup(cfg, engine)` gives.
-v7_said <- function(cfg, id, engine) {
-  messages <- engine_quiet(opal_setup(cfg, engine = engine))$messages
-  messages$text[messages$id %in% id]
+# The messages of a configuration are kept: many tests ask for them more than once.
+v7_said <- local({
+  kept <- list()
+  function(cfg, id, engine) {
+    key <- .opal_obj_hash(list(cfg, engine))
+    if (is.null(kept[[key]])) {
+      kept[[key]] <<- engine_quiet(opal_setup(cfg, engine = engine))$messages
+    }
+    kept[[key]]$text[kept[[key]]$id %in% id]
+  }
+})
+# A few years of the samples of a configuration, which its setup reads much faster.
+v7_few_samples <- function(cfg, years = c(1985, 1990, 1995, 2000)) {
+  cfg$data$compositions <- cfg$data$compositions[cfg$data$compositions$year %in% years, ]
+  cfg$data <- engine_quiet(opal_data(cfg$data))
+  cfg
 }
 
 # Bounds ---------------------------------------------------------------------------------
@@ -771,7 +784,7 @@ test_that("rounding of Dirichlet-multinomial samples is named on both engines (#
   expect_match(v7_said(small, id, "event_walk"), "Dirichlet-multinomial rounding")
   expect_match(v7_said(none, id, "event_walk"), "left out")
   # Length and weight samples of several fleets: two messages.
-  both <- setup_legacy_config("opal_baseline")
+  both <- v7_few_samples(setup_legacy_config("opal_baseline"))
   samples <- grepl("_composition$", both$likelihood$component)
   both$likelihood$distribution[samples] <- "dirichlet_multinomial"
   both$likelihood$n_cap[samples] <- 3
@@ -801,10 +814,7 @@ test_that("samples without catch and truncated tails are named on both engines (
   same(yft, 1L)
   expect_match(said(yft, "event_walk"), "69 of 1114 composition samples", fixed = TRUE)
   # Weight and length samples of a few years; a fleet that is not fitted, and one with lambda 0.
-  cfg <- setup_legacy_config("opal_baseline")
-  cfg$data$compositions <- cfg$data$compositions[
-    cfg$data$compositions$year %in% c(1985, 1990, 1995, 2000), ]
-  cfg$data <- engine_quiet(opal_data(cfg$data))
+  cfg <- v7_few_samples(setup_legacy_config("opal_baseline"))
   no_catch <- cfg
   no_catch$data$catch <- cfg$data$catch[cfg$data$catch$year > 1986, ]
   no_catch$data <- engine_quiet(opal_data(no_catch$data))

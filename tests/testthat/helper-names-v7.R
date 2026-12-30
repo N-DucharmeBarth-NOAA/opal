@@ -1,0 +1,53 @@
+# Models and an own list of names for the tests of estimates, data weights, comparisons and
+# start values of the new engine (test-names-v7.R, test-compare-v7.R).
+
+# Setup refuses several versions over time and partitions until their stage; the engine and
+# the outputs have them already.
+names_all_stages <- function(env = parent.frame()) {
+  testthat::local_mocked_bindings(.opal_setup_stage_checks = list(), .package = "opal", .env = env)
+}
+
+names_attach <- function(cfg, engine = "event_walk") s301_attach(s301_object(cfg, engine = engine))
+names_estimates <- function(x, ...) as.data.frame(opal_estimates(x, sdreport = FALSE, ...))
+
+# Growth by sex, its variability by morph, M that changes in 2003, selectivity of fleet a by sex.
+names_parts <- function() {
+  by <- parts_by
+  by$a <- c("female", "male")
+  cfg <- s301_quiet(initial_state(parts_config(by, late = TRUE), initial_f = c(a = 0.1, b = 0.2)))
+  free <- c("growth_L1", "growth_k", "growth_cv_1", "initial_f")
+  cfg$parameters$estimate[cfg$parameters$parameter %in% free] <- TRUE
+  cfg
+}
+
+# Two versions of catchability and of the selectivity of fleet a.
+names_late <- function() {
+  cfg <- vary(engine_config(), "catchability", "cpue", by = by_blocks(2003))
+  s301_quiet(vary(cfg, "selectivity_length", "a", by = by_blocks(2004)))
+}
+
+# The names of the estimated rows of `cfg` from its table alone, row by row, for annual models
+# from 2001 on whose selectivities are logistic.
+names_by_hand <- function(cfg) {
+  p <- cfg$parameters[cfg$parameters$estimate, ]
+  versions <- tapply(cfg$parameters$version, cfg$parameters$parameter,
+                     function(v) length(unique(v)))
+  vapply(seq_len(nrow(p)), function(i) {
+    r <- p[i, ]
+    slot <- r$parameter == "selectivity"
+    letter <- if (r$quantity == "selectivity_age") "a" else "l"
+    name <- if (!slot) r$parameter else
+      gsub("x", letter, c("x50", "x95_minus_x50"), fixed = TRUE)[r$index]
+    if (r$parameter == "recruitment_deviation") name <- sprintf("%s[%d]", name, 2000L + r$index)
+    owner <- if (!is.na(r$target)) r$target else
+      if (slot || r$quantity == "catchability" || versions[[r$parameter]] > 1L) r$version
+    if (length(owner)) paste0(owner, ":", name) else name
+  }, "")
+}
+
+# "a", "b[1]", "b[2]": the names of the estimated parameters with their number in each vector.
+names_expanded <- function(par) {
+  name <- names(par)
+  number <- stats::ave(seq_along(name), name, FUN = seq_along)
+  ifelse(name %in% name[duplicated(name)], sprintf("%s[%d]", name, number), name)
+}

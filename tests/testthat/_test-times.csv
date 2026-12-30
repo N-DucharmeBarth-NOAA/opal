@@ -1,7 +1,8 @@
 # Per-file test times (seconds, file wall time) of the release R CMD check leg, tests/testthat.R reporter (#329).
 # Source: hosted run 52214486328 (upstream dev push run, ubuntu-22.04 GitHub-hosted runner, R release), dev ae560b07, 2026-12-28.
-# The rows of these files are from CI run 52437277608: test-engine-length-within-age.R, test-engine-messages.R, test-object-v7.R, test-opal-gate.R, test-spec-301-*.R (six files) and test-spec-length-within-age.R.
+# The rows of these files are from CI run 52437277608: test-engine-length-within-age.R, test-engine-messages.R, test-opal-gate.R, test-spec-301-{engine,gate,object,save,settings,update}.R and test-spec-length-within-age.R.
 # The row of test-engine-partitions.R is from CI run 52603546995.
+# The rows of these files are from CI run 52696246912: test-object-v7.R, test-spec-301-{check,fit,order,phases-profile}.R and test-values-v7.R.
 # Refresh: see "Test-time budget" in .github/CONTRIBUTING.md.
 "file","seconds","test_seconds","expectations"
 "test-assessment-regressions.R",0.25,0.24,16
@@ -78,7 +79,7 @@
 "test-model-weight-integration.R",0.66,0.63,34
 "test-multistart.R",12.14,12.11,73
 "test-newton-polish.R",7.61,7.59,42
-"test-object-v7.R",56.8,56.75,271
+"test-object-v7.R",88.8,88.71,275
 "test-opaka-quickstart.R",0.63,0.63,91
 "test-opal-baseline.R",159.69,159.66,116
 "test-opal-catchability.R",3.11,3.1,23
@@ -146,9 +147,13 @@
 "test-spec-299-m-grid.R",0.91,0.89,17
 "test-spec-299-steps.R",0.13,0.12,24
 "test-spec-300-likelihoods.R",203,202.71,1076
+"test-spec-301-check.R",7.12,7.09,80
 "test-spec-301-engine.R",0.93,0.92,53
+"test-spec-301-fit.R",4.98,4.95,119
 "test-spec-301-gate.R",0.01,0,2
 "test-spec-301-object.R",4.67,4.66,43
+"test-spec-301-order.R",2.23,2.22,55
+"test-spec-301-phases-profile.R",1.91,1.9,40
 "test-spec-301-save.R",1.65,1.64,21
 "test-spec-301-settings.R",1.54,1.54,6
 "test-spec-301-update.R",0.28,0.28,32
@@ -187,4 +192,5 @@
 "test-test-times-report.R",3.77,3.73,64
 "test-truncate-tails.R",6.22,6.19,74
 "test-utils.R",0.07,0.06,13
+"test-values-v7.R",63.17,63.04,327
 "test-verb-gaps.R",6.42,6.36,139
