@@ -153,7 +153,8 @@ test_that("the inputs equal the adapter's for small swordfish- and albacore-like
   # Initial F of the fleets that have it, by name; the deviations of ages 2 on are one.
   expect_identical(e$initial_removals$fleet, c("a", "m", "z"))
   expect_equal(exp(e$parameters$log_init_F_f[e$initial_removals$initial_f]), c(0.3, 0.2, 0.1))
-  expect_identical(e$versions$name[e$initial_removals$selectivity], c("a", "z", "z"))
+  expect_identical(e$versions$name[engine_selectivity_version(e, e$initial_removals$selectivity)],
+                   c("a", "z", "z"))
   expect_identical(nlevels(e$map$init_rdev_a), 2L)
   expect_identical(length(unique(e$map$init_rdev_a[2:6])), 1L)
   expect_identical(unique(e$initial_removals$source), "parameters")
@@ -168,7 +169,8 @@ test_that("the inputs equal the adapter's for small swordfish- and albacore-like
   r <- e$initial_removals
   expect_identical(r$fleet, c("a", "z", "m"))
   expect_identical(r$source, c("parameters", "parameters", "constants"))
-  expect_identical(e$versions$name[r$selectivity], c("a", "z", "z"))
+  expect_identical(e$versions$name[engine_selectivity_version(e, r$selectivity)],
+                   c("a", "z", "z"))
   expect_identical(length(e$parameters$log_init_F_f), 2L)
   expect_identical(e$constants$log_init_F_f[r$initial_f[3]], log(1e-8))
 })
@@ -438,10 +440,11 @@ test_that("partitions: two that share everything have one row of biology", {
   expect_identical(nrow(e$version_index), 2L * nrow(one$version_index))
   expect_identical(e$biology, one$biology)
   expect_identical(e$parameters, one$parameters)
-  expect_no_error(.opal_engine_one_biology(e))
+  expect_identical(e$selectivity, one$selectivity)
+  expect_no_error(.opal_engine_check(e))
 })
 
-test_that("partitions that part or meet: the biology of a step, and no run of the engine", {
+test_that("partitions that part or meet: the biology of a step", {
   # Maturity "n" of area n and "other" of area s in some steps; else both have "n".
   parted <- function(steps) {
     cfg <- engine_quiet(vary(partition(engine_config(), areas = c("n", "s")), "maturity",
@@ -459,11 +462,12 @@ test_that("partitions that part or meet: the biology of a step, and no run of th
   expect_identical(unname(e$partition_sets[e$biology$partition_set]), list(1:2, 1L, 2L))
   expect_identical(e$biology$maturity[1], e$biology$maturity[2])
   expect_identical(.opal_engine_biology_at(e, c(4L, 1L, 2L)), c(2L, 1L, 1L))
-  expect_error(.opal_engine_one_biology(e), "in step 3 partitions have different biologies")
+  # A number is the biology of both; two rows when they differ.
+  expect_identical(e$biology$biology, c(1L, 2L, 2L))
   e <- parted(1:2)
   expect_identical(unname(e$partition_sets[e$biology$partition_set]), list(1L, 2L, 1:2))
-  expect_identical(.opal_engine_biology_at(e, 1:5), c(1L, 1L, 3L, 3L, 3L))
-  expect_error(.opal_engine_one_biology(e), "in step 1 partitions.*until stage 11a")
+  expect_identical(.opal_engine_biology_at(e, 1:5), c(1L, 1L, 2L, 2L, 2L))
+  expect_identical(e$biology$biology, c(1L, 1L, 2L))
 })
 
 test_that("partitions that share a biology but are no group are a set of their own", {
@@ -1115,7 +1119,9 @@ test_that("by hand: every row of versions, version_index and biology", {
   for (q in names(same)) expect_identical(b[[q]], rep(same[[q]], 2), label = q)
   # Step 1: at length for "a", at age for "b", whose version at length is "none".
   expect_identical(e$initial_removals, data.frame(
-    fleet = c("a", "b"), initial_f = 1:2, source = "parameters", selectivity = c(11L, 10L)))
+    fleet = c("a", "b"), initial_f = 1:2, source = "parameters", selectivity = 1:2))
+  expect_identical(e$selectivity, data.frame(
+    selectivity = 1:2, partition_set = 1L, at_length = c(11L, NA), at_age = c(NA, 10L)))
   expect_equal(e$parameters$log_init_F_f, log(c(0.3, 0.1)))
 })
 
@@ -1232,7 +1238,8 @@ test_that("by hand: the initial catch is taken with the selectivity of step 1", 
   cfg <- engine_quiet(initial_state(engine_config(), initial_f = c(a = 0.3, b = 0.1)))
   cfg <- engine_quiet(vary(cfg, "selectivity_length", "b", by_blocks(2002)))
   e <- .opal_engine_inputs(cfg)
-  expect_identical(e$versions$name[e$initial_removals$selectivity], c("a", "b_2001"))
+  expect_identical(e$versions$name[engine_selectivity_version(e, e$initial_removals$selectivity)],
+                   c("a", "b_2001"))
 })
 
 test_that("by hand: SDs of length at age between the reference ages", {

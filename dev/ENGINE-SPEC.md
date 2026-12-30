@@ -306,7 +306,8 @@ last phase, and the values it is reset to (#232).
 ## 3. Engine inputs
 
 `engine_inputs` is a named list of the tables below, all **new**. Targets,
-versions and events refer to each other by integer row number; the names
+versions and events refer to each other by integer row number, and to `biology`
+and `selectivity` by the number in their first column (R59); the names
 stay in the tables, for messages and outputs. Units are those of
 CONFIG-SPEC section 5.12: numbers in `count_units`, weight in `mass_units`,
 biomass in their product, rates per step, ages in steps.
@@ -319,13 +320,15 @@ biomass in their product, rates per step, ages in steps.
 | `index_records` | index row used |
 | `accumulators` | expected composition that the walk collects |
 | `composition_records` | composition sample used |
-| `schemes` | way to compare a sample with the model: `type`, `edges` (the bins kept), `tails`, and `rebin`, the matrix from the model's length bins to them, tails and pooling included |
-| `partitions`, `partition_sets` | partition, sorted by name; and the row numbers of the partitions of each group, a list by name: `"all"`, the other groups sorted by name, then the sets that only `biology` needs (section 3.3) |
+| `schemes` | way to compare a sample with the model: `type`, `edges` (the bins kept), `tails`, and `rebin`, the matrix from the model's length bins to them, tails and pooling included; for weight samples of partitions with different length-weight relationships, a list with the `partitions` and the matrix, `value`, of each relationship (section 6) |
+| `partitions`, `partition_sets` | partition, sorted by name; and the row numbers of the partitions of each group, a list by name: `"all"`, the other groups sorted by name, then the sets that only `biology`, `selectivity` or the samples of a sex need (section 3.3) |
 | `length_bins` | length bin: `lower`, `upper`, `mid`; NULL without a length grid |
 | `versions`, `version_index` | version of a quantity that a target uses, with the `"none"` versions of selectivity; and the version of each target, step and partition (section 3.3) |
 | `version_values` | value of a version: its `index` (slot, age class or bin), and the `parameter` and `position` that hold it, in `parameters` or `constants`. The `index` of a K multiplier counts from the model's first age: its age in steps is `index + first_age - 1` (`options`), while the ages of growth start at `first_growth_age` |
-| `biology` | distinct biology (section 3.3) |
-| `initial_removals` | fleet with an initial F: its position in the `log_init_F_f` of `source` (`"parameters"` or `"constants"`), and its selectivity version at step 1 (R23); sorted by fleet name. A fleet without an initial F has no row, except under the legacy preset (R23): those rows come last |
+| `biology` | distinct biology and set of partitions that has it (section 3.3) |
+| `selectivity` | distinct selectivity of a fleet and set of partitions that has it (section 3.3) |
+| `not_run` | (a vector of texts) what the configuration asks for that these tables do not carry; the engine stops on it (section 3.3) |
+| `initial_removals` | fleet with an initial F: its position in the `log_init_F_f` of `source` (`"parameters"` or `"constants"`), and its number of the `selectivity` table at step 1 (R23); sorted by fleet name. A fleet without an initial F has no row, except under the legacy preset (R23): those rows come last |
 | `initial_ages` | initial deviation: age class, position in `init_rdev_a` and bias adjustment (0 without a row, #358); sorted by age class. No rows without initial deviations |
 | `settlement` | settlement event: its `event` and `step` (that of the spawning, R34), `spawning_record` (the `ref` of the spawning record its recruits come from), the row of the deviation map, spawning pool, partition set, share and bias adjustment (1 without a row); in order of time |
 | `deviation_map` | entry of M (section 7) |
@@ -378,7 +381,7 @@ engine `.opal_engine_inputs(setup$config)` gives them.
 | `fraction_end` | dbl | yes | End of the interval, for `survival` and for a removal that owns an interval; NA for an instant |
 | `kind` | chr | no | below |
 | `ref` | int | yes | Row of the kind's table, or first row when an event has several |
-| `biology` | int | yes | Biology version used |
+| `biology` | int | yes | Number of the `biology` table (R59) |
 | `fished` | lgl | yes | `survival` only: FALSE when a removal has already applied this interval's M to the fished numbers |
 
 | `kind` | Operator | What it does |
@@ -471,7 +474,7 @@ elsewhere is dated with a `month`.
 | `fleet` | chr | | |
 | `catch` | dbl | biomass, or `count_units` | Catch taken here, above 0: data x `share` |
 | `in_weight` | lgl | | Catch in weight (TRUE) or numbers |
-| `selectivity` | int | | Selectivity version |
+| `selectivity` | int | | Number in the `selectivity` table (section 3.3) |
 | `accumulator` | int | | Accumulator this catch adds to; NA = none |
 
 | event | fleet | catch | in_weight | selectivity | accumulator |
@@ -544,25 +547,75 @@ each of these priors. It then also holds back `setup_dirichlet_zero` (R54)
 if the model runs on the 0.2.0 engine and that engine's data have no empty bin:
 0.2.0 pools the tails of the observations also with `tails = "truncate"`.
 
-`biology` has one row per distinct biology: fraction, partition set, and the
-versions of growth, its variability, M, maturity, fecundity, sex ratio,
+`biology` has one row per distinct biology and set of partitions that has it:
+its number (`biology`), fraction, partition set, and the versions of growth, its variability, M, maturity, fecundity, sex ratio,
 spawning potential, weight and the length-weight relationship. Its curves are
 mean length and SD at age, the age-length key, weight, M, and spawning
 potential at age. In stage 1b every event uses biology at the start of the
-step, so there is one row per combination of these versions and set of
-partitions that has it. NA is a quantity without a version. Maturity, fecundity
+step. NA is a quantity without a version. Maturity, fecundity
 and sex ratio are named when they have a version, also beside a version of
 spawning potential, which then replaces their product.
 *(proposed, #298)* The partitions that share a biology at a step need not be a
 group of the configuration (mortality by area for one of three areas). Such a set
 is added to `partition_sets` after the groups, named by its row numbers
 (`"partitions 2 3"`; with `.1` when a group has that name).
-An event or record names one row, for all partitions, until the sex partition
-(stage 11a) says how it names one per partition. Until then, at a step at which
-partitions differ, it is the row of partition 1; the tables are right, and the
-engine is not run on them: the tape builder stops
-(`.opal_engine_one_biology()`), and setup too when the new engine is the default
-(#301, part D). The builder stops if there are fewer than two age classes.
+The builder stops if there are fewer than two age classes.
+
+**R59. Curves by partition.** Every curve belongs to a partition (sex, area, growth
+morph). *(proposed, #301)* An event or record names one number of `biology` and one of
+`selectivity`. The number stands for all partitions at once; the rows of the table with
+that number say which partitions have which versions:
+
+| `biology` | `partition_set` | `growth` | `natural_mortality` | ... |
+|---|---|---|---|---|
+| 1 | female | 3 | 9 | |
+| 1 | male | 4 | 10 | |
+
+| `selectivity` | `partition_set` | `at_length` | `at_age` |
+|---|---|---|---|
+| 1 | all | 12 | NA |
+| 2 | female | 13 | NA |
+| 2 | male | 14 | NA |
+
+* A number is not a row number. With one partition, or partitions that share everything,
+  each number has one row.
+* The sets of one number do not overlap, and two of its rows never have the same versions:
+  partitions that share a row share its curves, and the engine sees this from the table, not
+  by comparing curves. The rows of a number of `biology` cover every partition. The engine
+  stops with an internal error otherwise.
+* A partition without a row in a number of `selectivity` is not fished by the fleet: its
+  selectivity is 0. From stage 11b on such a gap is right only for partitions outside the
+  fleet's area. Until then the builder stops with an internal error when a number of
+  `selectivity` does not have every partition; the engine takes gaps.
+* A gap is not a mistake in the tables. The engine stops with an internal error when a row's
+  `partition_set` is NA, unknown, empty or has a partition that the model does not have, and
+  when a number of `biology`, `selectivity` or `partition_sets` that another table names has no
+  row. The matrices of a scheme (section 6) have every partition once. The engine looks at the
+  tables when it is called, not in each evaluation of the tape.
+* `at_length` and `at_age` are the versions of the two components of selectivity. The
+  meaning of both filled in is curve at length times curve at age, for that partition (stage
+  5, "combined"); until then the engine stops there. NA in both, which is the form `"none"`,
+  is 1 at every age, for every partition or for some beside others with a curve.
+  `opal_setup()` refuses a fleet with neither.
+* By decision (2026-12-28) a fleet has by default one curve at length for all partitions in
+  its area, so one row. Two sexes or morphs of one age are then still taken at different
+  rates, because their lengths differ. Curves at length may differ between any groups that
+  `by_partitions()` takes, and so may curves at age (CONFIG-SPEC section 5.6).
+
+The curves at age are matrices `[age, partition]`. Length distributions at age are kept
+once for the partitions that share growth, and curves at length once for the partitions that
+share the version, so a model whose partitions share them costs no more than their numbers.
+
+*(proposed, #301)* `opal_setup()` refuses models of later stages. Behind it, nothing that the
+engine would leave out, or read as if it held for every partition, may give a number: the
+builder lists in `not_run` what the configuration asks for and the tables do not carry
+(movement, spawning within the step, joint samples by sex, ...), and the engine stops with an
+internal error that names it (`R/engine-checks.R`). A stage that adds one of them removes its
+entry there. What is written out and changes nothing is not in the list: a version of form
+`"none"`, a group that has every partition, or the version of every step once more for one step.
+The builder makes the tables also when the list is not empty, so the engine's error is the one seen.
+Nothing that `opal_setup()` makes may be refused.
+
 *(proposed, #299)* A biological vector with one value and no `basis`, which
 setup takes, is that value at every age. The model of 0.2.0 stops on it.
 A vector at length is converted by the key when its version's `basis` is
@@ -610,6 +663,7 @@ length, the engine uses three values at age or length:
   nothing says how weight changes with length: `sel_w[a] = sel[a] * W[a]`, the lengths
   still follow the curve, and setup says so when the new engine is the default (#301,
   part D).
+* All of this is by partition: `key`, `s`, `w` and `W` are those of the partition (R59).
 * For selectivity at age, `sel_w[a] = sel[a] * W[a]` and the composition is unchanged,
   under both values.
 * Under `"selected"`, an accumulator of a fleet with selectivity at length holds numbers
@@ -625,8 +679,8 @@ length, the engine uses three values at age or length:
 ### 3.4 Observation records and accumulators
 
 `index_records`: `event`, `index`, `row` (of `data$indices`), `obs` (position
-in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`, `catchability`
-(versions), `in_weight`, `creep_step` (the row's position in its series, from
+in `index_obs`, log scale), `sd_log`, `lambda`, `selectivity`
+(number of the `selectivity` table), `catchability` (version), `in_weight`, `creep_step` (the row's position in its series, from
 0, in order of time and not of the table), and the positions of the index's
 `creep`, `hyperstability` and `extra_sd` in their parameter vectors. Creep
 follows time under both presets (2026-12-23). 0.2.0 counts rows, so an imported
@@ -640,7 +694,7 @@ so (#301).
 | `accumulator` | int | Row number |
 | `fleet` | chr | |
 | `form` | chr | `"snapshot"` or `"catch_weighted"` |
-| `selectivity` | int | Selectivity version of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one version; if not, and a curve at length is kept (R58), the engine stops with an internal error |
+| `selectivity` | int | Number of the `selectivity` table of a snapshot; NA for a catch-weighted one, which has that of the `removals`. *(proposed)* All its rows there name one number; if not, and one of them has a curve at length that is kept (R58), the engine stops with an internal error when it is called (R59) |
 | `open`, `close` | int | First and last event that adds to it; NA when none does (a legacy sample in a step without catch, R18): the accumulator exists and stays 0 |
 
 `composition_records`: `record`, `accumulator`, `component`, `n` (effective
@@ -649,8 +703,23 @@ sample size), `scheme` (rebinning to the sample's bins), `obs_start` and
 within the sample; all bins for the Dirichlet), `log_norm` (R30; NA for the
 Dirichlet), `distribution`, `constant` and `constant_form` (R32: added to
 `"proportions"` or `"numbers"`), `dispersion` (position of theta, or NA),
-`biology` (the version whose key converts age to length), `lambda`, and the
-sample's key in `data$compositions`.
+`biology` (the number whose keys convert age to length), `partition_set` (the
+partitions that the sample covers, R60), `lambda`, and the sample's key in
+`data$compositions`.
+
+**R60. Which fish a sample covers.** *(proposed, #301)* The prediction of a sample sums over
+the partitions of its `partition_set` alone: those of its `sex`, over all morphs and areas
+where the fleet fishes, or all partitions when `sex` is NA. The samples of one accumulator may
+have different sets. The builder lists a sex that no partition has in `not_run`. A female and a
+male sample of one fleet and type that the engine compares with the same numbers are there too:
+CONFIG-SPEC section 5.10 (reservation R9) makes them one joint composition by default, with
+proportions that sum to 1 over both, which stage 11a adds. Until then they do not become two
+separate samples. The same numbers are those of one accumulator: a snapshot of one step and
+fraction, or the catch of the whole step for catch-weighted samples, whatever their fractions
+(R18). So samples of different months may count as one time, and two snapshots at different
+fractions are two samples. A sample none of whose partitions its fleet fishes is an internal
+error of the engine, by the table `selectivity` and not by the value of the prediction; of a
+sample of which the fleet fishes some, those are what it is compared with.
 
 **R17.** *(proposed, #296)* One record per sample and one per index row, each
 with its row in the data. Every likelihood term, residual and simulated value
@@ -719,8 +788,9 @@ the values of removals. Only the numbers by step cover just the steps walked.
 
 ```
 engine(theta, inputs):
-  for each biology version v:      length, SD, key[v], w[v], M_a[v], spawn[v]
-  for each selectivity version v:  sel[v], sel_w[v] (at age), s[v] (at length)   # R58
+  # N, N0, A and every curve below are by partition; sums are over ages and partitions (R59)
+  for each biology v:              length, SD, key[v], w[v], M_a[v], spawn[v]
+  for each selectivity v:           sel[v], sel_w[v] (at age), s[v] (at length)   # R58
   for each distinct interval d:    S[v, d] = exp(-M_a[v] * d)
   nll  = -log density of z and of the initial-age deviations   # section 7
   rdev = r0 + M z;  b = section 7
@@ -1062,9 +1132,9 @@ term      = -log density(counts | n, p, theta)
 | `"dirichlet"` | proportions, concentration n x theta x p |
 | `"dirichlet_multinomial"` | counts, unrounded, concentration theta x p: the saturating form (SS3 `CompError` 2; section 14). Legacy preset: counts rounded by largest remainders (`.opal_integerize_composition()`), and a sample whose n rounds to 0 is skipped. R56 |
 
-*(proposed)* The curve `s` belongs to the partition, so it is inside the sum. In stage 1b
-one selectivity version of a fleet serves all partitions, so the code may multiply once,
-after the sum.
+*(proposed)* The sum is over the partitions that the sample covers (R60). The curve `s`
+belongs to the partition, so it is inside the sum. Partitions that share the curve are summed
+first and multiplied once, which gives the same.
 
 All densities keep their constants, as in 0.2.0. For counts x and n = sum(x):
 
@@ -1077,6 +1147,15 @@ dirichlet_multinomial:  log_norm + lgamma(theta) - lgamma(n + theta)
 Weight compositions use the same key; `rebin[scheme]` maps length bins to
 the sample's weight bins (under the legacy preset through the model's weight
 grid).
+
+*(proposed, #301)* When partitions have different length-weight relationships, each has its
+own matrix, `rebin[scheme, g]`, inside the sum: a length bin holds fish of another weight. The
+bins of the sample, their pooling, the size range and the observed counts are one thing for
+all partitions, since a weight sample does not say whose weights they are. The rule for the
+tails holds in weight too: with `"accumulate"` the first and last bin take every lighter and
+heavier fish of each partition, with `"truncate"` those outside are dropped, which may be fish
+of other lengths in each. The default edge tolerance comes from the narrowest length bin in
+weight, over the relationships. One matrix serves the partitions that share a relationship.
 
 **R31. Zero cells.** *(proposed, #364)* When fitting, the multinomial and
 Dirichlet-multinomial terms use only the cells with a count above 0. The others
@@ -1486,8 +1565,19 @@ called as `get_ssb(x, by = "step", source = "fit")`: `by` is `"step"` or
 `"year"`, and `source` is `"fit"`, `"mcmc"` (a column `draw`) or the name of a
 stored projection (R46).
 
+**R61. Partition columns.** *(proposed, #301)* Every public table or report of a value at age or
+at length has these columns from its first version, also while every model has one partition, so
+that a model with sexes changes no layout:
+
+| Column | Meaning |
+|---|---|
+| `partition` | name of the partition, which with the table's other keys names a row; `"all"` for a sum over all partitions, and for the one partition of a model that is not split; a sum over some of them has the name of their group (e.g. `"female"`) |
+| `sex`, `area`, `morph` | those of the partition, to filter by; NA where the model is not split by it, and in a sum over it |
+
+`natal_origin` stays in the table `partitions` only, on purpose: `partition` leads to it.
+
 **R44.** *(proposed, #311)* Common columns first: `year` (model year), `step`,
-`t` (calendar time of the value), `sex`, `area` (NA in stage 1b), then the
+`t` (calendar time of the value), the partition columns of R61, then the
 columns below, then `value`; `draw` is added for draws. Partitions add rows,
 not columns.
 
@@ -1731,7 +1821,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #298 engine inputs | Same numbers as the adapter's data list for every bundled model, with the exceptions of CONFIG-SPEC section 8.5; under the legacy preset also for other bins and size ranges, except that two samples whose bin edges are not the grid's and agree within the edge tolerance keep their own `rebin` (0.2.0 gives the second one the first one's, so that its result depends on the order of the samples; the difference is of the size of the tolerance, 1e-8 of a bin by default); the legacy event table of section 3.1; R14 with an October year; a vector at length on a grid with `n_age` bins; a model with everything at age and no grid, and the error when something at length has none; the swordfish B7 and albacore M3 configurations; default catch timing follows the method and edited rows stay (R12); no RTMB call; an event inside an owned interval, and a `fraction_end` on a pulse, are errors (R12); an annual row whose midpoint is on a July start of the model year goes to the year that starts there (R14); length and weight samples of one fleet and time share one accumulator (R17); a composition in a step without catch becomes a snapshot under the default preset, with a message when `"catch_weighted"` was asked (R18); `creep_step` does not depend on row order; `survival` rows cover every step from 0 to 1 (R11) |
 | #299 engine core | Equal to the reference; a quarterly model with `dt = 1/4`; two seasons with pulses at 0 and 0.5; two identical partitions equal one; a test-only `"continuous"` removal that owns its interval, unfished numbers included; a Laplace value that does not depend on earlier evaluations (#232); tape and time no worse than 0.2.0 beyond the cap's allowance (R28); a model with no length grid (3.3) equal to the same model with one; the readability check (R51); `initial_f` gives the same initial numbers with one pulse and with two under the default preset (R23); the numeric pass gives the values on the tape (R25); the engine calls the function that a form's registry entry names and holds no list of forms, and new process functions (growth, stock-recruit, natural mortality) have one documented set of arguments per quantity (#384); a rule for the starting values of growth and catchability forms |
 | #300 likelihoods | Golden Opakapaka test; the help warns against a large `add_to_comp` (R54); the Dirichlet-multinomial on unrounded data equals SS3's formula on the same inputs, and `RTMBdist::ddirmult()` on whole counts, with a gradient check; rounded against unrounded data repeated on a real model, with estimates and theta (R56); objective = sum of terms; each distribution alone; optimised forms equal to plain (R30); one function in its three branches (R7): simulation and residuals for each distribution, the Dirichlet included, and for a model with random effects (R52); timing on the bundled models against a separate density over all samples; several samples per fleet and step; samples of one component with different `distribution`, `n_cap`, `add_to_comp` and `tails`; an all-zero prediction gives a finite objective and gradient (R32); the prior of a shared value counts once under the default preset and once per element under the legacy preset (R57); `simulate()` works for a model with random recruitment and initial-age deviations (4.2); R options change neither the objective nor simulated data (R4); setup stops and names both rows when one label has two priors (R57); a Dirichlet-multinomial whose theta runs to its bound gives the message (R56); two samples in one step import (section 1); compositions simulated with 5, 15 and 30% of the fish outside the range recover B0 and selectivity at 50% under both `tails` settings, within the error of the study in #380, and with none outside `"truncate"` is unchanged; the prior of a value that a user's verb shares counts once under the legacy preset too (R57); residuals by the exact range of every count of small samples, without `method = "cdf"`; weights of 0, 0.25 and 4 in simulated data and residuals (section 6); a sample or fleet that is left out does not move the simulated data of the others (#403); the converter notes on `add_to_comp` (R54) |
-| #301 object workflow | the contract is `opal_model_contract_v7` (R2); `opal_estimates()` and `opal_data_weights()` need no `cfg` (R5); R6; `RTMB::TapeConfig()` is the same after a compressed build, also one that fails (R8); fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter; `opal_read(rebuild = TRUE)` names the real cause when the inner optimisation failed; `setup$names` and the active selectivity versions come from the new tables, so models with no length grid keep their labels; the warning `setup_truncate_tails` is given for the legacy preset only; the message on import for creep out of time order; `opal_setup()` calls `.opal_engine_one_biology()` (3.3) and `.opal_engine_spawning_message()`, whose message and error would be wrong while its models run on 0.2.0's engine (R23); fits name their forms (#384) |
+| #301 object workflow | the contract is `opal_model_contract_v7` (R2); `opal_estimates()` and `opal_data_weights()` need no `cfg` (R5); R6; `RTMB::TapeConfig()` is the same after a compressed build, also one that fails (R8); fits, phases, MCMC, profiles, save and read equal the 0.2.0 object's; no configuration reaches the adapter; `opal_read(rebuild = TRUE)` names the real cause when the inner optimisation failed; `setup$names` and the active selectivity versions come from the new tables, so models with no length grid keep their labels; the warning `setup_truncate_tails` is given for the legacy preset only; the message on import for creep out of time order; the engine stops on what it does not run (R59); `opal_setup()` calls `.opal_engine_spawning_message()`, whose message and error would be wrong while its models run on 0.2.0's engine (R23); fits name their forms (#384) |
 | #302 catchability | R37-R41; the same objective at the start before and after migration, and the same fit with the prior on q removed; the prior with SD 5 on real models with several indices: B0 with and without it (R38) |
 | #303 outputs | Default `sdreport()` as 0.2.0; every accepted row kind; a row added after a fit; `recruitment` with ages or a `target`, and `vulnerable_biomass` of a fleet, are rejected (R45) |
 | #304 tails | Legacy unchanged; `"accumulate"` equals a stored SS3 matrix to 1e-8 |
@@ -1809,6 +1899,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-25 (#300) | The error for different priors on one label (R57) is held back in `opal_setup()` with `engine = "0.2.0"`, because the 0.2.0 engine counts each of them | R57 |
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
 | 2026-12-26 (#417) | Default preset: selectivity at length keeps its curve within an age, for the lengths and the weight of the catch and for indices in weight; built in stage 1b as a pull request of its own after #300; the legacy preset keeps the mean over the age | R58 |
+| 2026-12-28 (#301) | Every curve is kept by partition from stage 1b on; a fleet fishes in one area; one curve at length per fleet for all partitions in its area by default, different ones for any grouping on request, with a message (stage 11a); selectivity at age may differ between partitions, by fleet. The samples of a sex cover its partitions, and weight samples use the length-weight relationship of each partition | R59, R60, section 6 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -1822,7 +1913,7 @@ Proposed, by the issue that settles each:
 | #281 | the start of the last phase (after R9) |
 | #296 | R2-R4, R7 (flat observation vectors, internal builder), R8, R9, R11-R13, R17, R18, R22, R23, R25, R30, R49, the order of work (12) |
 | #300 | section 1: several samples per step on import, one value per component; R56 (own density, message on theta) |
-| #301 | R5, R6, R48 (v7 stores the tables) |
+| #301 | R5, R6, R48 (v7 stores the tables); R59 (the tables, `not_run`), R60, weight samples by partition (6), partition columns of public tables (R61) |
 | #298 | default catch timing (R12); models without a length grid (3.3); where a sample bin lies partly inside the size range it is kept whole (CONFIG-SPEC section 5.2) |
 | #302 | R38-R41 |
 | #303 | R45 (`vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`) |
@@ -1846,9 +1937,13 @@ Proposed, by the issue that settles each:
 | CONFIG-SPEC has no value of `biology_timing` that says "start of step". A seasonal model saved in 1b would change when `"auto"` means biology at the event | before #308; a new value, or a rule for old configurations |
 | With a settlement delay d, what do the first d settlements read? Their spawning events lie before the first step, and `recruitment_deviation` has no row for them. Proposed: the spawning output of the initial state, deviation 0 and b = 0. Deviations whose recruits settle after the last step have no data and are fixed at 0. In stage 1b the delay is 0 | stage 7 |
 | Deviations by pool or settlement group need several blocks of z, each with its density; `deviation_map` has no column for one | stage 7 |
-| The builder does not read the `group` of `likelihood` rows, of composition thetas or of recruitment bias adjustments: it takes the first row of a target or index, without a message. Setup refuses such models until then | stage 11a |
-| Every weight sample is mapped with the length-weight relationship of the first biology. With several `length_weight` versions the maps, and so the schemes, depend on the version at the step of the sample. Setup refuses such models until then | stage 8 |
-| The cap has one factor per removal event. With several areas, a catch that cannot be taken in one area would then cut the catch of every area. One factor per area, or per group of fleets that share fish? The missing parts of the rate that the penalty reads (R29) are added over all fleets, so they need the same groups | stage 11b |
+| The builder does not read the `group` of `likelihood` rows or of any row of `parameters`: it would take the first row of a target, version or index. Setup refuses such models until then, and the engine stops on a group without every partition, and on two rows that differ in the group only (R59) | stage 11a |
+| The maps of weight samples, and so the schemes, are made with the length-weight relationship of each partition at step 1 (section 6). One that changes over the steps needs a map for each version. Setup refuses such models until then, and the engine stops (R59) | stage 8 |
+| The cap has one factor per removal event. With several areas, a catch that cannot be taken in one area would then cut the catch of every area. Since a fleet fishes in one area (decided 2026-12-28), fleets of different areas share no fish. Proposed: one removal event per area, at the same fraction, so that the cap, its penalty and the missing parts of the rate (R29) stay as they are for each event *(proposed, #301)* | stage 11b |
+| The deviations of the initial numbers at age (`init_rdev_a`) are one per age class for all partitions, so every area starts with the same relative year classes. One per area, or per settlement group, instead? *(proposed, #301)* | stage 11b |
+| `biology$fraction` is 0 in every row and no curve reads it. When biology at the time of an event fills it, the keys under which `R/engine-curves.R` keeps its curves (growth, selected weight, means at age) have to take the fraction, or two times would share a curve *(proposed, #301)* | stage 5 |
+| A record has one `partition_set`. A joint sample of females and males, with proportions that sum to 1 over both, needs several sets for one record *(proposed, #301)* | stage 11a |
+| Are a female and a male sample of different months, which the engine compares with the same numbers (one snapshot, or the catch of one step), one joint sample or two? Until then the engine stops (R60) *(proposed, #301)* | stage 11a |
 | A catch on the tape has to be above 0: the lost-catch term of R29 tests for 0 only outside it. An estimated initial catch, or a catch with observation error, needs a lower bound above 0 or a term that is 0 there | stage 9 |
 | `.opal_form_entry()` has a `transform` but no `scale`, so a rate or an age that only a user's form has is not converted by `dt`: a form with its own yearly rate gives the same curve per step at `dt = 1/4` as at 1. A field `scale` (rate, age), or a conversion by the form's function? Until then the function has to know the step | #305, with #384 |
 | A form of natural mortality that reads mean length at age (`options$length`) fails in a model without length bins, although the model has growth rows: growth is calculated only with length bins, and `par$m_ref / options$length` then has length 0. A field of the form that says it needs growth, or mean length wherever the model has growth? | #384, with #305 |

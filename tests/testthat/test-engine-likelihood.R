@@ -49,22 +49,28 @@ test_that("the batched prediction equals the plain one, with and without paramet
   key <- list(matrix(stats::runif(20), 5, 4), matrix(stats::runif(20), 5, 4))
   other <- matrix(stats::runif(20), 5, 4)
   schemes <- list(list(rebin = diag(5)), list(rebin = rbind(c(1, 1, 0, 0, 0), c(0, 0, 1, 1, 0.5))))
-  wanted <- data.frame(accumulator = c(3, 1, 1, 2, 3), biology = c(1, 1, 2, 1, 1),
+  wanted <- data.frame(accumulator = c(3, 1, 1, 2, 3), partition_set = 1, biology = c(1, 1, 2, 1, 1),
                        scheme = c(1, 2, 2, 2, 2))
-  keys <- list(key, other)
+  of_keys <- function(key, other) {
+    list(lapply(1:2, function(p) list(partitions = p, value = key[[p]])), engine_key(other, 2))
+  }
+  keys <- of_keys(key, other)
   plain <- lapply(1:5, function(i) {
     a <- A[[wanted$accumulator[i]]]
     at_length <- if (wanted$biology[i] == 1) key[[1]] %*% a[, 1] + key[[2]] %*% a[, 2] else
       other %*% (a[, 1] + a[, 2])
     drop(schemes[[wanted$scheme[i]]]$rebin %*% at_length)
   })
-  expect_equal(.opal_composition_binned(wanted, A, keys, schemes), plain, tolerance = 1e-14)
+  binned <- function(A, keys) {
+    .opal_composition_binned(wanted, A, keys, schemes, list(), list(all = 1:2))
+  }
+  expect_equal(binned(A, keys), plain, tolerance = 1e-14)
   # On the tape, with a scale on the numbers, or also on the keys.
   for (taped_key in c(FALSE, TRUE)) {
     f <- function(z) {
-      k <- if (taped_key) list(lapply(key, `*`, z), other * z) else keys
+      k <- if (taped_key) of_keys(lapply(key, `*`, z), other * z) else keys
       "c" <- RTMB::ADoverload("c")
-      do.call(c, .opal_composition_binned(wanted, lapply(A, `*`, z), k, schemes))
+      do.call(c, binned(lapply(A, `*`, z), k))
     }
     tape <- RTMB::MakeTape(f, 1)
     power <- if (taped_key) 2 else 1
@@ -88,11 +94,12 @@ test_that("the weight multiplies the term; a weight of 0 gives a constant 0", {
 })
 
 test_that("samples of one accumulator and scheme keep their own constant", {
-  records <- data.frame(accumulator = 1L, biology = 1L, scheme = 1L, constant = c(0, 0.5, 0.5),
+  records <- data.frame(accumulator = 1L, partition_set = 1L, biology = 1L, scheme = 1L, constant = c(0, 0.5, 0.5),
                         constant_form = c("proportions", "proportions", "numbers"),
                         distribution = "multinomial")
-  walk <- list(compositions = list(cbind(c(1, 3))), biology = list(list(key = diag(2))))
-  e <- .opal_composition_expected(records, walk, list(schemes = list(list(rebin = diag(2)))))
+  walk <- list(compositions = list(cbind(c(1, 3))), biology = list(list(key = engine_key(diag(2)))))
+  e <- .opal_composition_expected(records, walk, list(schemes = list(list(rebin = diag(2))),
+                                                    partition_sets = list(all = 1L)))
   # Proportions (1, 3) / 4; with 0.5 on the proportions, (0.75, 1.25) / 2; on the numbers,
   # (1.5, 3.5) / 5.
   expect_equal(lapply(e, `[[`, "p"), list(c(0.25, 0.75), c(0.375, 0.625), c(0.3, 0.7)))

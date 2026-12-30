@@ -279,16 +279,19 @@
   }
 }
 
-# Outputs other than the default rows (stage 1b; reservation R8).
-.opal_stage_check_outputs <- function(cfg, issue) {
-  out <- cfg$outputs
+# Whether the table `out` of outputs has the default rows and nothing else.
+.opal_outputs_are_default <- function(out) {
   quantities <- .opal_structure_options$outputs
-  default <- identical(out$quantity, quantities) &&
+  identical(out$quantity, quantities) &&
     identical(out$adreport, seq_along(quantities) <= 4L) &&
     identical(out$by_partition, rep(FALSE, length(quantities))) &&
     all(vapply(intersect(c("target", "age_lower", "age_upper"), names(out)),
                function(column) all(is.na(out[[column]])), logical(1)))
-  if (!default) {
+}
+
+# Outputs other than the default rows (stage 1b; reservation R8).
+.opal_stage_check_outputs <- function(cfg, issue) {
+  if (!.opal_outputs_are_default(cfg$outputs)) {
     .opal_stage_issue(issue, "stage_outputs", "Outputs other than the default rows", "1b",
                       "the new engine")
   }

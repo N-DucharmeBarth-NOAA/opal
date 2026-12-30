@@ -122,7 +122,7 @@ walk_differences <- function(both, parameters = both$parameters) {
   at <- cbind(both$removal_step, 1L, both$removal_fleet)
   hrate <- 0 * old$hrate_ysa[seq_len(n_step), 1, ]
   for (i in seq_len(nrow(e$removals))) {
-    sel <- new$selectivity[[1]][[e$removals$selectivity[i]]]
+    sel <- new$selectivity[[1]][[e$removals$selectivity[i]]][, 1]
     hrate[both$removal_step[i], ] <- hrate[both$removal_step[i], ] + new$harvest_rate[i] * sel
   }
   b <- new$biology[[1]]

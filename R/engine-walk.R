@@ -6,8 +6,9 @@
 # (R4). opal_obj() uses it for a model set up with engine = "event_walk".
 #
 # N[age, partition] is the numbers at age in the fished population, N0 the same without
-# fishing. Neither has a time dimension: an event replaces them (R20). A curve is a vector
-# at age, for every partition, or a matrix [age, partition].
+# fishing. Neither has a time dimension: an event replaces them (R20). A curve at age is
+# [age, partition] too. An event names one number of `biology` and a fleet one of `selectivity`,
+# which stand for the curves of every partition.
 #
 # Sources
 # * Dynamics, initial equilibrium and its smooth floor: opal 0.2.0 (R/dynamics.R), which
@@ -27,6 +28,7 @@
 # per removal the catch at age, the harvest rate and the catch not taken.
 .opal_engine <- function(parameters, inputs, keep_history = FALSE,
                          removal = .opal_removal_method(inputs$options$catch_method)) {
+  .opal_engine_check(inputs)
   curves <- .opal_engine_curves(parameters, inputs)
   initial <- .opal_initial_state(parameters, inputs, curves)
   walk <- .opal_walk(initial$state, inputs$events, inputs, curves, initial$stock_recruit,
@@ -100,7 +102,7 @@
 
   # Survival of the initial F, in `n_pulse` parts of a step.
   n_pulse <- inputs$options$initial_f_pulses
-  x <- rep(1, inputs$options$n_age)
+  x <- matrix(1, inputs$options$n_age, length(entry))
   r <- inputs$initial_removals
   held <- list(parameters = parameters, constants = inputs$constants)
   for (i in seq_len(nrow(r))) {
@@ -167,7 +169,7 @@
 }
 
 # Survival over the interval of each `survival` event: `factor[[id]]`, made once per biology
-# row and distinct interval.
+# and distinct interval.
 .opal_walk_survival_factors <- function(events, curves) {
   k <- which(events$kind == "survival")
   interval <- signif(events$fraction_end[k] - events$fraction[k], 12)
@@ -200,7 +202,7 @@
     .opal_settling_share(settlement[i, ], inputs$partition_sets, n_partition)
   })
 
-  keeps_curve <- function(version) !is.null(curves$selectivity_at_length[[version]])
+  keeps_curve <- function(s) !is.null(curves$selectivity_at_length[[s]])
 
   N <- state$numbers
   N0 <- state$numbers_unfished
@@ -354,9 +356,8 @@
 # RTMB::MakeADFun(). .opal_make_tape_v7() calls it for an object.
 .opal_engine_object <- function(inputs, objective, parameters = inputs$parameters,
                                 map = inputs$map, random = inputs$random, ...) {
-  # Errors for biology that differs by partition, and when no class can replace the stock.
-  # opal_setup() will give them when the new engine is the default (#301, part D).
-  .opal_engine_one_biology(inputs)
+  # An error when the engine does not run the model, or when no class can replace the stock.
+  .opal_engine_check(inputs)
   .opal_engine_youngest_spawning(inputs)
   RTMB::MakeADFun(function(p) objective(p, inputs), parameters, map = map,
                   random = if (length(random)) random, ...)
