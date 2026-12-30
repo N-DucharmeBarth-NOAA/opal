@@ -1553,7 +1553,8 @@ edges of the `n` length bins.
 * The 0.2.0 engine has `"renormalise"` only: `setup_new_engine_only`.
 * A default fecundity at age (`opal_config()` writes one, from the weight at length, when a
   model has as many length bins as ages) is fixed input made with the key. `setting()`
-  calculates it again when the setting changes; after an edit of `cfg$settings` setup says
+  calculates it again when the setting changes, unless growth or the length-weight
+  relationship was changed since; after an edit of `cfg$settings` setup says
   that it is by the other rule (`setup_fecundity_length_grid_tails`). The starting value of
   B0 that `opal_config()` has written stays.
 * At the lower end the two values hardly differ in what was fitted: with `io_yft` cut at

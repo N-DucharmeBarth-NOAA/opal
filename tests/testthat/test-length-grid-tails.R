@@ -370,6 +370,17 @@ test_that("a default fecundity at age follows the setting", {
     expect_identical(fecundity(accumulate(cfg)), fecundity(cfg))
     expect_identical(nrow(tails_said(accumulate(cfg), id)), 0L)
   }
+  # So does one that the user gave with the values of the default.
+  same <- config("default")
+  same <- engine_quiet(parameter_values(same, "fecundity", init = fecundity(same)))
+  expect_identical(fecundity(accumulate(same)), fecundity(same))
+  # The rows of the table can be in any order.
+  cfg <- config("default")
+  rows <- which(cfg$parameters$parameter == "fecundity")
+  mixed <- cfg
+  mixed$parameters[rows, ] <- cfg$parameters[rows[c(4, 1, 6, 2, 5, 3)], ]
+  p <- accumulate(mixed)$parameters[rows, ]
+  expect_identical(p$init[order(p$index)], fecundity(accumulate(cfg)))
   # At length (other numbers of bins and ages) it does not depend on the key.
   cfg <- engine_config(engine_biology(fecundity = NULL))
   expect_identical(accumulate(cfg)$parameters, cfg$parameters)

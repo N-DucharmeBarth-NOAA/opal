@@ -215,7 +215,8 @@
 #' fish counted in it from beyond. The two hardly differ when the bins cover the
 #' fish. Change it with `setting(cfg, "length_grid_tails", "accumulate")`;
 #' the starting value of B0 that `opal_config()` has already written stays as it
-#' is, while a default fecundity at age, which is fixed, follows the setting.
+#' is, while a default fecundity at age, which is fixed, follows the setting,
+#' unless growth or the length-weight relationship was changed since.
 #' When the new engine becomes the default one, the default preset will change to
 #' `"accumulate"`; the legacy preset keeps `"renormalise"`.
 #'

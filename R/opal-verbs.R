@@ -1408,7 +1408,8 @@ parameter_values <- function(cfg, parameter, target = NULL, version = NULL, init
 #' as `opal_setup()` (#243) checks them (`setup_setting`). With
 #' `length_grid_tails` also `parameters`: a default fecundity at age (written
 #' by [opal_config()] when a model has as many length bins as ages) is
-#' calculated again by the new rule. One that you gave or edited stays.
+#' calculated again by the new rule, unless growth or the length-weight
+#' relationship was changed since. One that you gave or edited stays.
 #'
 #' The calendar, age and grid settings (`dt`, `first_year`, `last_year`,
 #' `year_start_month`, `min_age`, `n_age`, the `length_bin_*` and
