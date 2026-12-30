@@ -151,9 +151,10 @@ test_that("a nearly flat relation is measured with the bias adjustment settled",
   # and until it is there the change looks steeper than it is by up to 0.01.
   lagged <- function(rate, n = 1000) {
     .opal_sigma_search(function(value, state, share) {
-      list(change = rate * (log(0.4) - value) - 0.01 * (value - state),
-           b_change = 0.75 * abs(value - state), n = n, state = state + 0.75 * (value - state))
-    }, log(0.6), log(0.6), log(c(0.05, 3)), 1e-3, 60)
+      b <- state$b
+      list(change = rate * (log(0.4) - value) - 0.01 * (value - b),
+           b_change = 0.75 * abs(value - b), n = n, state = list(b = b + 0.75 * (value - b)))
+    }, log(0.6), list(b = log(0.6)), log(c(0.05, 3)), 1e-3, 60)
   }
   for (rate in c(0.2, 0.02, 0.006)) {
     found <- lagged(rate)
@@ -280,6 +281,24 @@ test_that("a refit beside the answer whose adjustment jumps for ever is a failur
   }, 0, state, 1e-3)
   expect_match(fit$advice, "'rdev_y[8]' is 0 at a bound", fixed = TRUE)
   expect_match(fit$advice, "Widen the bounds")
+
+  # Also when it was at its bound in the first refit of the test only, and also for the
+  # search, when the test itself has settled.
+  refits <- function(settles) {
+    k <- 0L
+    function(value, state, share) {
+      k <<- k + 1L
+      list(change = -0.5 * value, b_change = if (settles && k > 1L) 0 else 1, n = 30,
+           state = list(x = x, vectors = b, was_at_bound = .opal_sigma_bounds_met(state),
+                        mt = list(at_bound = list(rdev_y = if (k == 1L) 8L else integer()))))
+    }
+  }
+  start <- list(x = x, vectors = b)
+  expect_match(.opal_sigma_settle_b(refits(FALSE), 0, start, 1e-3)$advice, "'rdev_y[8]' is",
+               fixed = TRUE)
+  probe <- .opal_sigma_probe(refits(TRUE), 0, start, 30, 0.05, 1e-3)
+  expect_null(probe$failed)
+  expect_identical(probe$met$rdev_y, 8L)
 })
 
 test_that("a refit on part of the way reports all that is left to go, and the bounds before", {
@@ -287,6 +306,7 @@ test_that("a refit on part of the way reports all that is left to go, and the bo
   estimated <- .opal_bias_check_fit(fit, "f")
   state <- .opal_sigma_first_state(fit, "f", estimated, 1e-3)
   state$mt <- list(at_bound = list(rdev_y = 8L, init_rdev_a = 2L))
+  state$was_at_bound <- list(rdev_y = 3L)
   args <- replace(.opal_bias_refit_args(fit, "f"), "check", FALSE)
   refit <- tune_quiet(.opal_sigma_refit(log(0.6), state, 0.25, "update", estimated, args, "f"))
   used <- .opal_sigma_between(state$x, state$vectors, 0.25)
@@ -294,7 +314,8 @@ test_that("a refit on part of the way reports all that is left to go, and the bo
   left <- c(refit$state$vectors$bias_adj_y - used$bias_adj_y,
             refit$state$vectors$init_bias_adj_a - used$init_bias_adj_a)
   expect_equal(refit$b_change, max(abs(left)))
-  expect_identical(refit$state$was_at_bound, state$mt$at_bound)
+  # Those of the refit before and of any earlier one.
+  expect_identical(refit$state$was_at_bound, list(rdev_y = c(3L, 8L), init_rdev_a = 2L))
 })
 
 test_that("a refit that points away from the answer shows a second one", {

@@ -121,8 +121,8 @@
 # `evaluate(value, state, share)` refits and returns `change`, log(implied / given);
 # `b_change`, the largest difference between the bias adjustment that the refit used and
 # the one it asks for; `n`, the number of estimated deviations that count; and `state`,
-# which the next refit starts from. `failed` holds the reason when a refit gives no
-# answer, and `advice` what can be done about it. `share` is how much of the way the
+# a list which the next refit starts from. `failed` holds the reason when a refit gives
+# no answer, and `advice` what can be done about it. `share` is how much of the way the
 # refit goes from the last bias adjustment to the one asked for (.opal_sigma_share()).
 #
 # The next value is the zero of the line through the last two changes (a secant
@@ -180,6 +180,7 @@
       probe <- .opal_sigma_probe(evaluate, value, state, fit$n, shortest_step, tolerance)
       probe_refits <- probe_refits + probe$n_refits
       if (!is.null(probe$failed)) return(end("failed", probe))
+      state$was_at_bound <- probe$met
       if (probe$slope >= 0) return(end("uninformed"))
       tested <- TRUE
       slope <- probe$slope
@@ -241,6 +242,8 @@
       probe$advice <- fit$advice
       return(probe)
     }
+    # The other side and the search after it know which deviations met a bound here.
+    probe$met <- state$was_at_bound <- .opal_sigma_bounds_met(fit$state)
     probe$path <- rbind(probe$path, .opal_sigma_path_row(v, fit$change, NA_real_, fit$b_change))
     probe$change <- c(probe$change, fit$change)
   }
@@ -433,7 +436,7 @@
   list(change = change, n = sum(counted$estimated),
        b_change = max(abs(.opal_sigma_b_change(x, vectors))),
        state = list(x = x, vectors = vectors, mt = mt, counted = counted,
-                    was_at_bound = state$mt$at_bound))
+                    was_at_bound = .opal_sigma_bounds_met(state)))
 }
 
 # The bias adjustment `share` of the way from the one of `x` to `asked`.
@@ -568,12 +571,21 @@
           .opal_enumerate(names, quote = TRUE))
 }
 
-# The deviations at a bound, now or in the refit before, whose adjustment still moves.
+# The deviations at a bound in the last refit or in any before it, by block. When the
+# refits go only part of the way, one can need several to come back to its bound.
+.opal_sigma_bounds_met <- function(state) {
+  now <- state$mt$at_bound
+  before <- state$was_at_bound
+  list(rdev_y = union(before$rdev_y, now$rdev_y),
+       init_rdev_a = union(before$init_rdev_a, now$init_rdev_a))
+}
+
+# Those of them whose adjustment still moves.
 .opal_sigma_at_bound_moves <- function(state, tolerance) {
   if (is.null(state$mt)) return(character())
   length_y <- length(state$x$fit$parameters$rdev_y)
-  bound <- c(state$mt$at_bound$rdev_y, state$was_at_bound$rdev_y,
-             length_y + c(state$mt$at_bound$init_rdev_a, state$was_at_bound$init_rdev_a))
+  met <- .opal_sigma_bounds_met(state)
+  bound <- c(met$rdev_y, length_y + met$init_rdev_a)
   moves <- which(abs(.opal_sigma_b_change(state$x, state$vectors)) > tolerance)
   moves <- moves[moves %in% bound]
   ifelse(moves <= length_y, sprintf("rdev_y[%d]", moves),
