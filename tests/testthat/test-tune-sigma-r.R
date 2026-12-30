@@ -221,6 +221,11 @@ test_that("fixed deviations and those at a bound do not count, but \"ss3\" has f
       kk <- k - (at_bound < k)
       expect_equal(record$se_log_sigma_r,
                    sqrt(diag(solve(hessian[-at_bound, -at_bound])))[[kk]], tolerance = 1e-6)
+      # Also where the gradient at the bound is within the tolerance: it does not count.
+      mt <- .opal_bias_compute(x, "f", estimated, gradient_tolerance = 1e6)
+      counted <- .opal_sigma_deviations(x, mt, "ss3")
+      expect_equal(.opal_sigma_ss3_se(x, counted, record$sigma_r, tolerance = 1e6)$se,
+                   record$se_log_sigma_r, tolerance = 1e-6)
     }
   }
 })
@@ -232,4 +237,14 @@ test_that("the deviations count when only one block is estimated", {
   expect_identical(tuning(x)$n_deviations, 30L)
   expect_identical(x$data$init_bias_adj_a, rep(0, 5))
   expect_match(said[["opal_bias_adjust_fixed"]], "^opal_tune_sigma_r\\(\\): .*5 initial deviations")
+})
+
+test_that("a model on default values keeps the sigma_r that was found", {
+  x <- tune_base()
+  x$configuration$origins[] <- "default"
+  fixed <- .opal_sigma_fix(x)
+  data <- x$data
+  data$cpue_data$se <- 0.2
+  expect_identical(opal_update(fixed, data = data)$parameters, x$parameters)
+  expect_null(opal_update(x, data = data)$parameters)
 })

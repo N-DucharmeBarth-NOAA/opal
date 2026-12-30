@@ -69,7 +69,7 @@ test_that("an answer is a minimum: refits on both sides point back to it", {
   expect_true(search(function(v) -0.5 * max(v - log(0.3), 0))$outcome %in% none)
   expect_true(search(function(v) 0.5 * max(log(0.3) - v, 0), log(0.2))$outcome %in% none)
   # Refits beside the answer that both point the same way, or both away from it.
-  for (sides in list(c(-1, -1), c(1, 1), c(-1, 1))) {
+  for (sides in list(c(-1, -2), c(2, 1), c(-1, 1))) {
     k <- 0
     found <- search(function(v) {
       k <<- k + 1
@@ -89,10 +89,11 @@ test_that("an answer is a minimum: refits on both sides point back to it", {
 })
 
 test_that("both refits beside an answer have to point back to it", {
-  held <- function(below, above) {
-    .opal_sigma_probe(function(value, state, share) {
+  held <- function(below, above, at = 0) {
+    probe <- .opal_sigma_probe(function(value, state, share) {
       list(change = if (value < 0) below else above, b_change = 0, state = NULL)
-    }, value = 0, NULL, n = 100, step = 0.05, tolerance = 1e-3)$held
+    }, value = 0, NULL, n = 100, step = 0.05, tolerance = 1e-3)
+    .opal_sigma_held(probe, at)
   }
   expect_true(held(0.02, -0.02))
   expect_false(held(0.04, 0.01))
@@ -101,6 +102,37 @@ test_that("both refits beside an answer have to point back to it", {
   # The approximate standard error of log(sigma_r) is 0.58 and 0.41 here.
   expect_false(held(7.5e-4, -7.5e-4))
   expect_true(held(1.5e-3, -1.5e-3))
+  # The change at the answer lies between the two.
+  expect_true(held(0.02, -0.02, 0.01))
+  expect_false(held(0.02, -0.02, 0.03))
+  expect_false(held(0.02, -0.02, -0.03))
+})
+
+test_that("the change at the value itself decides whether it has settled", {
+  # The line through the refits 5% below and above 0.5075 has its zero there, but the
+  # relation is curved and its own zero is 0.5.
+  change <- function(v) {
+    d <- v - log(0.5)
+    -0.5 * d + 4 * d^2 - 30 * d^3
+  }
+  found <- search(change, log(0.6127))
+  expect_identical(found$outcome, "settled")
+  expect_lte(abs(found$value - log(0.5)), 1e-3)
+  expect_lte(abs(change(found$value)), 1e-3)
+})
+
+test_that("the refits beside the answer do not start with a small `share`", {
+  # The first adjustment goes round and brings `share` down. The second follows the value,
+  # and until it is there the change looks steeper. The true slope is -0.02.
+  evaluate <- function(value, state, share) {
+    used <- state$used + share * (state$asked - state$used)
+    asked <- c(max(0.1 - 3 * used[1], 0), value)
+    list(change = 0.02 * (log(0.5) - value) - 0.25 * (value - used[2]), n = 100,
+         b_change = max(abs(asked - used)), state = list(used = used, asked = asked))
+  }
+  start <- list(used = c(1, log(0.6)), asked = c(1, log(0.6)))
+  found <- .opal_sigma_search(evaluate, log(0.6), start, log(c(0.05, 3)), 1e-3, 60)
+  expect_equal(found$probe_se, 1 / sqrt(2 * 100 * 0.02), tolerance = 0.02)
 })
 
 test_that("two refits almost at the same value give no line", {
@@ -226,7 +258,7 @@ test_that("the refits at one value go on until the adjustment settles there, ave
 test_that("a refit on part of the way reports all that is left to go, and the bounds before", {
   fit <- tune_base()
   estimated <- .opal_bias_check_fit(fit, "f")
-  state <- .opal_sigma_first_state(fit, "f", estimated)
+  state <- .opal_sigma_first_state(fit, "f", estimated, 1e-3)
   state$mt <- list(at_bound = list(rdev_y = 8L, init_rdev_a = 2L))
   args <- replace(.opal_bias_refit_args(fit, "f"), "check", FALSE)
   refit <- tune_quiet(.opal_sigma_refit(log(0.6), state, 0.25, "update", estimated, args, "f"))
@@ -254,6 +286,10 @@ test_that("a refit that points away from the answer shows a second one", {
   expect_warning(expect_true(.opal_sigma_warn_several(found, "f", "ss3")),
                  "may have more than one answer.*sigma_r` = 0.2, but the refit at 0.7", class = "opal_tune_sigma_r_several")
   expect_false(.opal_sigma_warn_several(one, "f", "ss3"))
+  # Values that round to the same are named once.
+  found$path <- rbind(path, .opal_sigma_path_row(log(c(0.7001, 0.8)), 0.1, NA, 0))
+  expect_warning(.opal_sigma_warn_several(found, "f", "ss3"), "refits at 0.7 and 0.8 pointed",
+                 class = "opal_tune_sigma_r_several")
 })
 
 test_that("the bias adjustment has to settle too, and b of a limit is used once more", {
@@ -311,10 +347,22 @@ test_that("invalid arguments are errors before any refit", {
   expect_error(opal_tune_sigma_r(fit, "laplace"), class = "opal_fn_option")
   expect_error(opal_tune_sigma_r(fit, check_args = list(nothing = 1)),
                "^opal_tune_sigma_r", class = "opal_bias_adjust_argument")
+  # Those of opal_fit(), for both functions that refit, before the first refit.
+  local_mocked_bindings(.opal_bias_refit = function(...) stop("a refit"))
+  bad <- list(list(iter_max = 100), list(n_passes = 0), list(newton_steps = -1),
+              list(control = 3), list(verbose = "a"), list(data = list()), list(3))
+  for (args in bad) {
+    expect_error(do.call(opal_bias_adjust, c(list(fit, "values", 1L, 1e-3), args)),
+                 "^opal_bias_adjust", class = "opal_bias_adjust_argument")
+    expect_error(do.call(opal_tune_sigma_r, c(list(fit, "ss3", NULL, 40L, 1e-3, c(0.05, 3)), args)),
+                 "^opal_tune_sigma_r", class = "opal_bias_adjust_argument")
+  }
 })
 
 test_that("phase plans without sigma_r keep their other phases", {
-  drop <- .opal_sigma_phases
+  parameters <- list(log_sigma_r = 0, rdev_y = c(0, 0, 0), log_B0 = 0)
+  map <- list(log_sigma_r = factor(NA))
+  drop <- function(phases) .opal_sigma_phases(phases, parameters, map)
   expect_null(drop(NULL))
   expect_null(drop(list(log_sigma_r = 2)))
   expect_identical(drop(list(rdev_y = c(NA, 2, 2))), list(rdev_y = c(NA, 2, 2)))
@@ -322,4 +370,13 @@ test_that("phase plans without sigma_r keep their other phases", {
   expect_identical(
     drop(list(list(log_sigma_r = FALSE, rdev_y = c(FALSE, FALSE)), list(log_sigma_r = FALSE), list())),
     list(list(rdev_y = c(FALSE, FALSE)), list()))
+  # sigma_r was alone in the first phase: the others move up.
+  expect_identical(drop(list(log_sigma_r = 1, log_B0 = 2, rdev_y = c(3, 3, 3))),
+                   list(log_B0 = 1, rdev_y = c(2, 2, 2)))
+  fixed <- list(log_B0 = FALSE, rdev_y = c(FALSE, FALSE, FALSE))
+  expect_identical(drop(list(fixed, fixed["rdev_y"], list())), list(fixed["rdev_y"], list()))
+  for (phases in list(list(log_sigma_r = 1, log_B0 = 2, rdev_y = c(3, 3, 3)),
+                      list(fixed, fixed["rdev_y"], list()))) {
+    expect_length(.opal_phase_sets(drop(phases), parameters, map), 2)
+  }
 })

@@ -24,16 +24,24 @@
 # initial ages together, with their standard error and bias adjustment `b`.
 # Stock Synthesis also counts those that are fixed at a value other than 0, as it does
 # recruitment deviations read from a file: "ss3" has them as rows with `estimated`
-# FALSE. A deviation fixed at 0 stands for one that such a model does not have.
+# FALSE. A deviation fixed at 0 stands for one that such a model does not have, and
+# one of a block whose penalty has weight 0 has no part in the objective.
 .opal_sigma_deviations <- function(x, mt, method) {
   se <- c(mt$se_y, mt$se_a)
   dev <- c(as.numeric(x$fit$parameters$rdev_y), as.numeric(x$fit$parameters$init_rdev_a))
-  free <- unlist(lapply(.opal_bias_blocks, function(block) {
-    .opal_bias_estimated(x, block$parameter)
-  }))
   estimated <- !is.na(se)
-  count <- if (method == "ss3") estimated | (!free & dev != 0) else estimated
+  count <- if (method == "ss3") estimated | unlist(.opal_sigma_fixed(x)) else estimated
   data.frame(dev = dev, se = se, b = c(mt$b_y, mt$b_a), estimated = estimated)[count, ]
+}
+
+# The deviations that "ss3" counts though they are fixed, by block.
+.opal_sigma_fixed <- function(x) {
+  lambdas <- get_lambdas(.opal_data_of(x))
+  parameters <- if (is.null(x$fit$parameters)) x$parameters else x$fit$parameters
+  lapply(.opal_bias_blocks, function(block) {
+    lambdas[[block$lambda]] != 0 & !.opal_bias_estimated(x, block$parameter) &
+      as.numeric(parameters[[block$parameter]]) != 0
+  })
 }
 
 # The sigma_R that the deviations imply under "update".
@@ -61,10 +69,13 @@
 
 # The next sigma_R under "ss3". With slope g, sigma_R^2 (1 - g / n) equals
 # mean(dev^2 + SE^2) plus what the rest of the objective asks for: a step of the
-# same form as the update, which stands still where g = 0.
+# form of the update, which stands still where g = 0. The step here is the same near
+# the answer, but its change in log(sigma_R) is -g / (2 n) everywhere: g can be larger
+# than n (a prior on sigma_R, or deviations with fixed values), and the slope of the
+# change gives the standard error (.opal_sigma_probe()).
 .opal_sigma_ss3 <- function(x, counted, sigma_r) {
   g <- .opal_sigma_ss3_slope(x, counted, sigma_r)
-  sigma_r * sqrt(max(1 - g / sum(counted$estimated), 0.25))
+  sigma_r * exp(-g / (2 * sum(counted$estimated)))
 }
 
 # The tape of the fit `x` with log(sigma_R) as a free parameter.
@@ -79,7 +90,8 @@
 # log(sigma_R) is linear, so only the deviations that do not count change opal's
 # Hessian. `se` is NA when the Hessian is not positive definite (SS3's objective, with
 # b held, then has no minimum there) or cannot be computed; `problem` says which.
-.opal_sigma_ss3_se <- function(x, counted, sigma_r) {
+# `tolerance` is the gradient tolerance of the refits.
+.opal_sigma_ss3_se <- function(x, counted, sigma_r, tolerance) {
   free <- .opal_sigma_free(x)
   k <- free$position
   hessian <- tryCatch(as.matrix(free$object$he(free$par)), error = function(e) NA_real_)
@@ -89,8 +101,11 @@
     lambdas[[block$lambda]] * sum(as.numeric(x$fit$parameters[[block$parameter]])^2)
   }, numeric(1)))
   hessian[k, k] <- hessian[k, k] + 2 * (sum(counted$dev^2) - own) / sigma_r^2
-  # The parameters of the fit that are held at a bound are left out.
-  active <- append(.opal_bias_point(x)$active, FALSE, after = k - 1L)
+  # Left out: what is active at a bound, and any deviation held at one, as it does not
+  # count (`counted` has no row for it).
+  point <- .opal_bias_point(x, tolerance)
+  deviation <- names(point$par) %in% vapply(.opal_bias_blocks, `[[`, "", "parameter")
+  active <- append(point$active | (point$held & deviation), FALSE, after = k - 1L)
   se <- .opal_bias_se(list(object = list(he = function(par) hessian), par = free$par,
                            active = active))
   if (is.null(se)) list(se = NA_real_, problem = "no_minimum") else list(se = se[k])
@@ -122,7 +137,9 @@
 #
 # Near the answer it is tested on either side (.opal_sigma_probe()). That also gives a
 # better line than two refits on the way. The search goes to the zero of that line,
-# lets the bias adjustment settle there, and moves again only if it has to.
+# lets the bias adjustment settle there, and moves again only if it has to. Whether it
+# has settled is judged by the change at the value itself, divided by the slope of that
+# line: on a curved relation the line's own zero can be far from the answer.
 .opal_sigma_search <- function(evaluate, value, state, limits, tolerance, max_refits) {
   largest_step <- log(2)
   shortest_step <- 0.05
@@ -160,20 +177,20 @@
     # Refits at one value until its bias adjustment has settled, once tested.
     stay <- tested
     if (!tested && towards && max(abs(distance), fit$b_change) <= near) {
-      probe <- .opal_sigma_probe(evaluate, value, state, fit$n, shortest_step, tolerance, share)
+      probe <- .opal_sigma_probe(evaluate, value, state, fit$n, shortest_step, tolerance)
       probe_refits <- probe_refits + probe$n_refits
       if (!is.null(probe$failed)) return(end("failed", probe))
       if (probe$slope >= 0) return(end("uninformed"))
       tested <- TRUE
       slope <- probe$slope
-      distance <- path$distance[nrow(path)] <- probe$distance
+      distance <- path$distance[nrow(path)] <- -fit$change / slope
     }
     # A bias adjustment that is off by e puts the change off by less than e, and so the
     # answer by less than e / |slope|.
     b_enough <- if (tested) tolerance * min(1, -slope) else tolerance
     b_settled <- tested && fit$b_change <= b_enough
     if (b_settled && abs(distance) <= tolerance) {
-      return(end(if (probe$held) "settled" else "uninformed"))
+      return(end(if (.opal_sigma_held(probe, fit$change)) "settled" else "uninformed"))
     }
     # At a limit twice, the second time with the bias adjustment of the first.
     low <- value <= limits[1] && fit$change < 0
@@ -181,7 +198,7 @@
     beyond <- if (low || high) beyond + 1L else 0L
     if (beyond == 2L) return(end(if (low) "collapsed" else "upper_limit"))
     if (nrow(path) >= max_refits) return(end("not_settled"))
-    step <- if (towards) distance else fit$change
+    step <- if (tested && !stay) probe$distance else if (towards) distance else fit$change
     if (!towards && abs(step) < shortest_step) {
       step <- if (step < 0) -shortest_step else shortest_step
     }
@@ -206,19 +223,17 @@
   if (same_place && b_change > 0.9 * last_b_change) max(share / 2, 1 / 8) else share
 }
 
-# Whether the answer at or near `value` is a minimum that the data hold in place: `step` below
-# it a refit has to ask for a higher value, and `step` above for a lower one (the
-# slope of the objective goes from negative to positive).
+# The refits `step` below and above `value`, near the answer, for .opal_sigma_held().
 #
 # The change is half the slope of the objective over the number of deviations n
 # (.opal_sigma_ss3()), so its own slope s gives the curvature, -2 n s, and
 # 1 / sqrt(-2 n s) is about the standard error of log(sigma_R). Where the change is
 # almost 0 everywhere, it can be 0 anywhere.
-.opal_sigma_probe <- function(evaluate, value, state, n, step, tolerance, share = 1) {
+.opal_sigma_probe <- function(evaluate, value, state, n, step, tolerance) {
   values <- value + c(-step, step)
   probe <- list(value = value, n_refits = 0L)
   for (v in values) {
-    fit <- .opal_sigma_settle_b(evaluate, v, state, tolerance, share)
+    fit <- .opal_sigma_settle_b(evaluate, v, state, tolerance)
     probe$n_refits <- probe$n_refits + fit$n_refits
     if (!is.null(fit$failed)) {
       probe$failed <- sprintf("the refit at %s, to test the answer near it, failed: %s",
@@ -228,19 +243,31 @@
     }
     probe$path <- rbind(probe$path, .opal_sigma_path_row(v, fit$change, NA_real_, fit$b_change))
   }
-  change <- log(probe$path$implied / probe$path$sigma_r)
+  change <- probe$change <- log(probe$path$implied / probe$path$sigma_r)
   probe$slope <- diff(change) / diff(values)
   # From `value` to the zero of the line through the two.
   probe$distance <- -mean(change) / probe$slope
   probe$se <- if (probe$slope < 0) 1 / sqrt(-2 * n * probe$slope) else NA_real_
-  probe$held <- change[1] > 0 && change[2] < 0 && probe$se <= .opal_sigma_largest_se
   probe
+}
+
+# Whether the answer is a minimum that the data hold in place. The refit below it has to
+# ask for a higher value and the one above for a lower one (the slope of the objective
+# goes from negative to positive), the `change` at the answer has to lie between
+# theirs, and the standard error must not be too large. What the relation does
+# between these three values is not seen.
+.opal_sigma_held <- function(probe, change) {
+  probe$change[1] > max(change, 0) && probe$change[2] < min(change, 0) &&
+    probe$se <= .opal_sigma_largest_se
 }
 
 # Refits at one `value` until the bias adjustment moves less than the change that is
 # measured there: with the adjustment of a neighbouring value, a nearly flat
-# relation looks steep. At most 10 refits.
-.opal_sigma_settle_b <- function(evaluate, value, state, tolerance, share = 1) {
+# relation looks steep. At most 10 refits. The first ones go all of the way, also when
+# the search no longer does: with an eighth of it, 10 refits would leave a third of
+# the difference between the two values in every adjustment.
+.opal_sigma_settle_b <- function(evaluate, value, state, tolerance) {
+  share <- 1
   last_b_change <- NULL
   for (k in 1:10) {
     fit <- evaluate(value, state, share)
@@ -275,13 +302,13 @@
 # `x` with sigma_R fixed. Its bound and its phase go; what was estimated or a
 # default becomes a value that opal_update() keeps.
 .opal_sigma_fix <- function(x) {
+  x$map$log_sigma_r <- factor(NA)
+  x$configuration$origins[c("parameters", "map", "bounds")] <- "supplied"
   position <- which(names(x$fit$opt$par) == "log_sigma_r")
   if (!length(position)) return(x)
   x$fit$opt$par <- x$fit$opt$par[-position]
   x$bounds <- lapply(x$bounds, function(side) side[-position])
-  x$map$log_sigma_r <- factor(NA)
-  x$configuration$origins[c("parameters", "map", "bounds")] <- "supplied"
-  phases <- .opal_sigma_phases(x$phases)
+  phases <- .opal_sigma_phases(x$phases, x$parameters, x$map)
   # A plan with a phase for sigma_R alone can be invalid without it.
   valid <- tryCatch({
     .opal_phase_sets(phases, x$parameters, x$map, x$random)
@@ -291,22 +318,32 @@
   x
 }
 
-# A phase plan without sigma_R, in either form of `phases` (see opal_obj()).
-.opal_sigma_phases <- function(phases) {
+# A phase plan without sigma_R, in either form of `phases` (see opal_obj()). `map` has
+# sigma_R fixed.
+.opal_sigma_phases <- function(phases, parameters, map) {
   if (is.null(phases)) return(NULL)
   drop <- function(p) {
     p <- p[setdiff(names(p), "log_sigma_r")]
     if (length(p)) p else list()
   }
+  # Whether `p` leaves out an estimated parameter, which is then in phase 1, or free.
+  others <- function(p) {
+    any(vapply(setdiff(names(parameters), names(p)), function(name) {
+      is.null(map[[name]]) || !all(is.na(map[[name]]))
+    }, logical(1)))
+  }
   if (.opal_phases_form(phases) == "explicit") {
     phases <- lapply(phases, drop)
-    # A phase that only freed sigma_R repeats the one before it.
-    return(phases[!duplicated(phases)])
+    # A phase that only freed sigma_R repeats the one before it, or frees nothing.
+    frees <- vapply(phases, function(p) {
+      any(unlist(p, use.names = FALSE), na.rm = TRUE) || others(p)
+    }, logical(1))
+    return(phases[frees & !duplicated(phases)])
   }
   phases <- drop(phases)
   if (!length(phases)) return(NULL)
-  # Phase numbers stay contiguous from 1, the phase of the parameters not named.
-  used <- sort(unique(c(1, unlist(phases, use.names = FALSE))))
+  # Phase numbers stay contiguous from 1.
+  used <- sort(unique(c(if (others(phases)) 1, unlist(phases, use.names = FALSE))))
   lapply(phases, function(p) {
     p[] <- as.numeric(match(p, used))
     p
@@ -402,8 +439,8 @@
 # The state before the first refit: `fit` with sigma_R fixed and, where the fit has
 # valid standard errors, its Methot-Taylor b; else the b of its data. A fit that
 # estimates sigma_R often has none, and no answer depends on them.
-.opal_sigma_first_state <- function(fit, fn, estimated) {
-  mt <- .opal_bias_compute(fit, fn, estimated, strict = FALSE)
+.opal_sigma_first_state <- function(fit, fn, estimated, tolerance) {
+  mt <- .opal_bias_compute(fit, fn, estimated, strict = FALSE, gradient_tolerance = tolerance)
   vectors <- if (is.null(mt)) {
     .opal_sigma_bias_of(fit)
   } else {
@@ -530,7 +567,7 @@
   x <- found$state$x
   x$fit$diagnostics$sigma_r_tuning <- list(
     method = method, outcome = found$outcome, sigma_r = NA_real_, path = found$path,
-    note = "The search ended without an estimate: `sigma_r` is fixed at the last value tried.")
+    note = "The search ended without an estimate: `sigma_r` is fixed at the last value whose refit succeeded.")
   .opal_obj_seal(x)
 }
 
@@ -538,10 +575,11 @@
 .opal_sigma_warn_several <- function(found, fn, method) {
   away <- .opal_sigma_away(found$path, found$value)
   if (!length(away)) return(FALSE)
+  away <- unique(vapply(signif(away, 3), format, ""))
   .opal_warn("tune_sigma_r_several", sprintf(
-    "%s(): method \"%s\" may have more than one answer. This is `sigma_r` = %s, but the refit at %s pointed away from it. Compare the results of several values of `start`.",
+    "%s(): method \"%s\" may have more than one answer. This is `sigma_r` = %s, but the %s at %s pointed away from it. Compare the results of several values of `start`.",
     fn, method, format(signif(exp(found$value), 3)),
-    paste(format(signif(away, 3)), collapse = ", ")))
+    if (length(away) == 1L) "refit" else "refits", .opal_enumerate(away)))
   TRUE
 }
 
@@ -559,33 +597,55 @@
       fn, value)))
 }
 
-# The answer and how well the data determine it.
-.opal_inform_sigma_r_found <- function(sigma_r, se, fn, method) {
+# The answer and how well the data determine it, with the prior on sigma_R where
+# there is one that the method uses.
+.opal_inform_sigma_r_found <- function(sigma_r, se, fn, method, prior = FALSE) {
   number <- function(x) format(signif(x, 3))
   .opal_inform("tune_sigma_r_found", sprintf(
-    "%s(): `sigma_r` = %s with method \"%s\". The approximate standard error of `log(sigma_r)` is %s, a 95%% interval of %s to %s. The interval describes the fit close to this value. Values well below it can still fit about as well: compare fits with `sigma_r` fixed there.",
+    "%s(): `sigma_r` = %s with method \"%s\". The approximate standard error of `log(sigma_r)` is %s, a 95%% interval of %s to %s. The interval describes the fit close to this value. Values well below it can still fit about as well: compare fits with `sigma_r` fixed there.%s",
     fn, number(sigma_r), method, format(signif(se, 2)), number(sigma_r * exp(-1.96 * se)),
-    number(sigma_r * exp(1.96 * se))))
+    number(sigma_r * exp(1.96 * se)),
+    if (prior) " Both include the prior on `sigma_r`: they do not show what the data alone say." else ""))
 }
 
 # opal_fit(): a penalised fit that estimates sigma_R. Deviations that are random
 # effects are integrated out and do not pull it down.
 .opal_inform_sigma_r_estimated <- function(x) {
-  penalised <- .opal_informing(any(.opal_bias_estimated(x, "log_sigma_r")) &&
-    any(vapply(.opal_bias_blocks, function(block) {
-      !block$parameter %in% x$random && any(.opal_bias_estimated(x, block$parameter))
-    }, logical(1))))
-  if (!isTRUE(penalised)) return(invisible(NULL))
+  # Which blocks are penalised, and whether opal_tune_sigma_r() would accept the fit.
+  found <- .opal_informing({
+    lambdas <- get_lambdas(.opal_data_of(x))
+    n <- vapply(.opal_bias_blocks, function(block) {
+      sum(.opal_bias_estimated(x, block$parameter))
+    }, integer(1))
+    penalised <- vapply(.opal_bias_blocks, function(block) {
+      !block$parameter %in% x$random && lambdas[[block$lambda]] > 0
+    }, logical(1))
+    refused <- vapply(.opal_bias_blocks[n > 0L], function(block) {
+      length(.opal_bias_refusals(x, block)) > 0L
+    }, logical(1))
+    list(penalised = any(.opal_bias_estimated(x, "log_sigma_r")) && any(penalised & n > 0L),
+         tune = sum(n) > 1L && !any(refused) && !length(.opal_bias_random(x)))
+  })
+  if (!isTRUE(found$penalised)) return(invisible(NULL))
   .opal_inform("fit_sigma_r_estimated", paste(
     "`sigma_r` is estimated together with recruitment deviations that are penalised fixed",
     "effects: the estimate is far too low, or ends at its lower bound. Estimate the deviations",
-    "as random effects, or fix `sigma_r`, fit, and let opal_tune_sigma_r() find it."))
+    if (found$tune) {
+      "as random effects, or fix `sigma_r`, fit, and let opal_tune_sigma_r() find it."
+    } else {
+      "as random effects, or fix `sigma_r`."
+    }))
+}
+
+# Whether sigma_R has a prior that would count if it were estimated.
+.opal_sigma_has_prior <- function(x) {
+  x$map$log_sigma_r <- NULL
+  .opal_bias_has_prior(x, "log_sigma_r")
 }
 
 # A prior on sigma_R has no part in the update.
 .opal_inform_sigma_r_prior <- function(x, fn) {
-  x$map$log_sigma_r <- NULL
-  if (.opal_bias_has_prior(x, "log_sigma_r")) {
+  if (.opal_sigma_has_prior(x)) {
     .opal_inform("tune_sigma_r_prior", sprintf(
       "%s(): the prior on `sigma_r` is not used by method \"update\"; method \"ss3\" uses it.", fn))
   }
@@ -785,6 +845,8 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
   .opal_sigma_check_arguments(fn, method, start, max_refits, tolerance, limits, list(...))
   estimated <- .opal_bias_check_fit(fit, fn)
   .opal_sigma_check_number(estimated, fn)
+  # Fixed deviations that "ss3" counts need the penalty that it takes out, too.
+  if (method == "ss3") .opal_bias_check_formula(fit, fn, Map(`|`, estimated, .opal_sigma_fixed(fit)))
   if (method == "update") .opal_inform_sigma_r_prior(fit, fn)
   args <- .opal_bias_refit_args(fit, fn, ...)
   # The fit check runs once, on the last refit.
@@ -795,7 +857,7 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
       .opal_sigma_refit(value, state, share, method, estimated, args, fn)
     },
     value = .opal_sigma_first_value(fit, start, limits),
-    state = .opal_sigma_first_state(fit, fn, estimated),
+    state = .opal_sigma_first_state(fit, fn, estimated, args$check_args$gradient_tolerance),
     limits = log(limits), tolerance = tolerance, max_refits = max_refits), check))
   if (found$outcome != "settled") {
     .opal_sigma_abort(found, fn, method, limits, max_refits, tolerance)
@@ -803,13 +865,17 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
   several <- .opal_sigma_warn_several(found, fn, method)
   x <- found$state$x
   held <- list(se = NA_real_)
-  if (method == "ss3") held <- .opal_sigma_ss3_se(x, found$state$counted, .opal_sigma_value(x))
+  if (method == "ss3") {
+    held <- .opal_sigma_ss3_se(x, found$state$counted, .opal_sigma_value(x),
+                               args$check_args$gradient_tolerance)
+  }
   .opal_sigma_warn_no_minimum(held$problem, fn, .opal_sigma_value(x))
   if (check) x <- .opal_run_check(x, "fit", args$check_args)
   x$fit$diagnostics$sigma_r_tuning <- .opal_sigma_record(fit, x, found, method, tolerance, limits,
                                                               several, held$se)
   .opal_inform_bias_fixed(fit, x, fn)
-  .opal_inform_sigma_r_found(.opal_sigma_value(x), found$probe_se, fn, method)
+  .opal_inform_sigma_r_found(.opal_sigma_value(x), found$probe_se, fn, method,
+                             prior = method == "ss3" && .opal_sigma_has_prior(x))
   .opal_obj_seal(x)
 }
 

@@ -17,12 +17,24 @@ test_that("a penalised fit that estimates sigma_r says so, and only that one", {
   inputs$map$log_sigma_r <- NULL
   said <- tune_messages(short_fit(object()))
   expect_match(said[["opal_fit_sigma_r_estimated"]], "random effects.*opal_tune_sigma_r\\(\\)")
+  # opal_tune_sigma_r() is named only where it accepts the fit.
+  advice <- function(x) tune_messages(short_fit(x))[["opal_fit_sigma_r_estimated"]]
+  shared <- list(rdev_y = factor(rep(1:15, each = 2)))
+  one <- list(rdev_y = factor(replace(rep(NA, 30), 12, 1)), init_rdev_a = factor(rep(NA, 5)))
+  for (x in list(object(shared), object(random = "rdev_y"), object(one))) {
+    expect_match(advice(x), "random effects, or fix `sigma_r`\\.\\s*$")
+  }
   fixed <- list(rdev_y = factor(rep(NA, 30)), init_rdev_a = factor(rep(NA, 5)))
   # No deviation is estimated; all are random; only the initial ones are penalised.
   expect_false(estimated_said(short_fit(object(fixed))))
   expect_false(estimated_said(short_fit(object(random = c("rdev_y", "init_rdev_a")))))
   expect_true(estimated_said(short_fit(object(random = "rdev_y"))))
   expect_false(estimated_said(short_fit(object(fixed["init_rdev_a"], random = "rdev_y"))))
+  # A penalty with weight 0 does not pull it down.
+  inputs$data$lambdas <- list(rec = 0)
+  expect_match(advice(object()), "or fix `sigma_r`\\.\\s*$")
+  inputs$data$lambdas$init_rec <- 0
+  expect_false(estimated_said(short_fit(object())))
 })
 
 test_that("the message comes once for many starts and for a profile", {
@@ -53,5 +65,7 @@ test_that("the sequence of ?opal_tune_sigma_r carries the result into the config
   expect_identical(names(object$par), names(tuned$fit$opt$par))
   expect_equal(object$fn(object$par), tuned$fit$opt$objective, tolerance = 1e-8)
   # The configured object's names and tables still describe the result.
-  expect_equal(nrow(tune_quiet(opal_estimates(tuned))), length(tuned$fit$opt$par))
+  estimates <- tune_quiet(opal_estimates(tuned))
+  expect_equal(nrow(estimates), length(tuned$fit$opt$par))
+  expect_true("B0" %in% estimates$label)
 })

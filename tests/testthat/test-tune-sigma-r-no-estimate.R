@@ -26,6 +26,7 @@ test_that("a search that has not settled, or runs to a limit, is an error", {
   validate_opal_obj(last)
   expect_equal(exp(last$fit$parameters$log_sigma_r[1]), e$path$sigma_r[2])
   expect_identical(tuning(last)$sigma_r, NA_real_)
+  expect_match(tuning(last)$note, "last value whose refit succeeded")
   expect_identical(tuning(last)$outcome, "not_settled")
   expect_match(tuning(last)$note, "without an estimate")
   e <- tune_error(fit, limits = c(0.05, 0.3))
@@ -111,4 +112,19 @@ test_that("the gradient tolerance of the user is the one a refit has to meet", {
   e <- tune_error(tune_base(), check_args = list(gradient_tolerance = 1e-14))
   expect_s3_class(e, "opal_tune_sigma_r_failed")
   expect_match(conditionMessage(e), "not converged")
+  # It also holds for the first standard errors and for that of "ss3".
+  used <- NULL
+  first <- .opal_sigma_first_state
+  local_mocked_bindings(
+    .opal_sigma_first_state = function(fit, fn, estimated, tolerance) {
+      used <<- c(used, tolerance)
+      first(fit, fn, estimated, tolerance)
+    },
+    .opal_sigma_ss3_se = function(x, counted, sigma_r, tolerance) {
+      used <<- c(used, tolerance)
+      list(se = 0.1)
+    })
+  x <- tune_quiet(opal_tune_sigma_r(tune_base(), "ss3", check = FALSE,
+                                    check_args = list(gradient_tolerance = 0.02)))
+  expect_identical(used, c(0.02, 0.02))
 })

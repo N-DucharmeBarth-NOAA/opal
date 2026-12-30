@@ -1,5 +1,5 @@
 # What the answer of opal_tune_sigma_r() (#377) depends on: a prior on sigma_r, and not the
-# start.
+# start. A model that knows sigma_r from its prior alone; deviations with a weight of 0.
 
 test_that("the answer does not depend on the start", {
   for (method in c("update", "ss3")) {
@@ -30,4 +30,40 @@ test_that("a prior on sigma_r counts for \"ss3\" only, and \"update\" says so", 
   expect_lt(abs(ss3$gr(ss3$par)[k] / away), 0.1)
   expect_message(.opal_inform_sigma_r_prior(fit, "f"), class = "opal_tune_sigma_r_prior")
   expect_silent(.opal_inform_sigma_r_prior(tune_base(), "f"))
+})
+
+test_that("a prior stronger than the deviations does not stop \"ss3\"", {
+  # Four deviations and a prior with a standard deviation of 0.02: the slope of the
+  # objective is far larger than their number at a few percent from the answer.
+  inputs <- tune_data(n = 4L)
+  inputs$map$init_rdev_a <- factor(rep(NA, 5))
+  inputs$data$priors <- c(inputs$data$priors, list(list(
+    type = "normal", par1 = log(0.6), par2 = 0.02,
+    index = match("log_sigma_r", names(inputs$parameters)))))
+  said <- tune_messages(x <- opal_tune_sigma_r(tune_fit(inputs), "ss3", check = FALSE))
+  expect_equal(log(tuning(x)$sigma_r), log(0.6), tolerance = 0.02)
+  expect_equal(tuning(x)$approximate_se, 0.02, tolerance = 0.03)
+  expect_equal(tuning(x)$se_log_sigma_r, 0.02, tolerance = 0.03)
+  expect_match(said[["opal_tune_sigma_r_found"]], "include the prior on `sigma_r`")
+})
+
+test_that("\"ss3\" leaves out fixed deviations whose penalty has weight 0", {
+  inputs <- tune_data()
+  inputs$map$init_rdev_a <- factor(rep(NA, 5))
+  inputs$parameters$init_rdev_a <- c(1.5, -1.5, 0, -1.2, 1)
+  with_weight <- function(weight) {
+    inputs$data$lambdas$init_rec <- weight
+    tune_fit(inputs)
+  }
+  fit <- with_weight(1)
+  expect_identical(.opal_sigma_fixed(fit)$initial, c(TRUE, TRUE, FALSE, TRUE, TRUE))
+  fit <- with_weight(0)
+  expect_false(any(unlist(.opal_sigma_fixed(fit))))
+  estimated <- .opal_bias_check_fit(fit, "f")
+  mt <- .opal_bias_compute(fit, "f", estimated)
+  expect_identical(nrow(.opal_sigma_deviations(fit, mt, "ss3")), 30L)
+  # Another weight changes the prior that the method counts them with.
+  local_mocked_bindings(.opal_sigma_refit = function(...) stop("a refit"))
+  expect_error(opal_tune_sigma_r(with_weight(2), "ss3"), "init_rec` is 2",
+               class = "opal_bias_adjust_prior")
 })

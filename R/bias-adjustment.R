@@ -350,11 +350,28 @@
 }
 
 # Errors for the refit arguments that opal_fit() and opal_check() would only
-# raise, or not raise at all, once the refits have run: opal_check()'s own
-# rules, applied before the first refit. Returns `check_args` with the names in
-# full.
+# raise, or not raise at all, once the refits have run: their own rules, applied
+# before the first refit. Returns `check_args` with the names in full.
 .opal_bias_check_args <- function(args, fn) {
+  allowed <- c("control", "n_passes", "newton_steps", "check", "check_args", "verbose")
+  given <- if (is.null(names(args))) rep("", length(args)) else names(args)
+  if (!all(given %in% allowed) || anyDuplicated(given)) {
+    wrong <- unique(c(setdiff(given, allowed), given[duplicated(given)]))
+    .opal_abort("bias_adjust_argument", sprintf(
+      "%s(): `...` takes the arguments %s of opal_fit(), each once and by name; not %s.",
+      fn, .opal_enumerate(allowed, max = 6L, quote = TRUE),
+      .opal_enumerate(ifelse(nzchar(wrong), wrong, "one without a name"), quote = TRUE)))
+  }
   if (!is.null(args[["check"]])) .opal_obj_flag(args[["check"]], "check")
+  value <- function(name) if (name %in% given) args[[name]] else formals(opal_fit)[[name]]
+  tryCatch({
+    # Without random effects: opal_fit() itself warns about their Newton steps.
+    .opal_optimise_check_args(list(), value("n_passes"), TRUE, value("newton_steps"),
+                              if ("verbose" %in% given) args[["verbose"]] else 0L)
+    if (!is.null(args[["control"]])) .opal_validate_named_list(args[["control"]], "control")
+  }, error = function(e) {
+    .opal_abort("bias_adjust_argument", paste0(fn, "(): ", conditionMessage(e)))
+  })
   check_args <- as.list(args[["check_args"]])
   if (!length(check_args)) return(check_args)
   tryCatch({
