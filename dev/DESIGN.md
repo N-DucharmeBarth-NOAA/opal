@@ -484,8 +484,8 @@ Separately:
   `opal_tune_sigma_r()` finds the value between refits, from the relation of
   Methot and Taylor (2011), which r4ss reports, or with the weighting of Stock
   Synthesis (Methot and Wetzel 2013), and returns a fit with it fixed.
-  *(Proposed, #377)* When the data do not determine `sigma_r` it stops with an
-  error and returns no value.
+  When the data do not determine `sigma_r` it stops with an error and returns no
+  value (decided 2026-12-30, #377).
 - L turns each pool's output into recruits, which enter as an inflow,
   distributed across sex, area and morph.
 - Single stocks, spawning by area, meta-populations, natal homing (a

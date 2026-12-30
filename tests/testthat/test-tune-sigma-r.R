@@ -152,7 +152,7 @@ test_that("a fit that estimates sigma_r gives the same answer, with sigma_r fixe
   expect_lt(own, record$sigma_r)
   expect_equal(record$path$sigma_r[1], 0.6)
   expect_equal(log(record$sigma_r), log(tuning(tune_result("update"))$sigma_r), tolerance = 3e-3)
-  expect_true(all(x$configuration$origins[c("parameters", "map", "bounds")] == "supplied"))
+  expect_true(all(x$configuration$origins[c("parameters", "map")] == "supplied"))
   expect_false("log_sigma_r" %in% names(x$fit$opt$par))
   expect_identical(names(x$bounds$lower), .opal_expand_parameter_names(names(x$fit$opt$par)))
   expect_identical(x$phases, list(rdev_y = rep(2, 30)))
@@ -211,6 +211,10 @@ test_that("fixed deviations and those at a bound do not count, but \"ss3\" has f
       counted <- .opal_sigma_deviations(x, .opal_bias_compute(x, "f", estimated), "ss3")
       expect_identical(counted$dev, c(x$fit$parameters$rdev_y,
                                       x$fit$parameters$init_rdev_a)[sort(c(count, 9L))])
+      # The step divides by the estimated ones only, as its slope in the test does.
+      change <- .opal_sigma_ss3(x, counted, record$sigma_r * 1.1)
+      expect_equal(change, -.opal_sigma_ss3_slope(x, counted, record$sigma_r * 1.1) /
+                     (2 * length(count)))
       ss3 <- tune_ss3_objective(x, c(count, 9))
       k <- which(names(ss3$par) == "log_sigma_r")
       # A slope of 0, against the slope 0.01 away.
@@ -247,4 +251,14 @@ test_that("a model on default values keeps the sigma_r that was found", {
   data$cpue_data$se <- 0.2
   expect_identical(opal_update(fixed, data = data)$parameters, x$parameters)
   expect_null(opal_update(x, data = data)$parameters)
+  # Default bounds are made again for another map or random effects.
+  tuned <- tune_result("update")
+  expect_identical(tuned$configuration$origins[["bounds"]], "default")
+  map <- tuned$map
+  map$log_B0 <- factor(NA)
+  built <- tune_quiet(opal_build(opal_update(tuned, map = map)))
+  expect_false("log_B0" %in% names(opal_rtmb(built)$par))
+  expect_equal(built$parameters$log_sigma_r[[1]], log(tuning(tuned)$sigma_r))
+  random <- opal_update(tuned, random = c("rdev_y", "init_rdev_a"))
+  expect_identical(unique(names(opal_rtmb(tune_quiet(opal_build(random)))$par)), "log_B0")
 })

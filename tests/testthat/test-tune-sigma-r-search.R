@@ -255,6 +255,33 @@ test_that("the refits at one value go on until the adjustment settles there, ave
   expect_lte(round$b_change, 1e-3)
 })
 
+test_that("a refit beside the answer whose adjustment jumps for ever is a failure", {
+  # Above 0.51 a deviation is at its bound: used off the bound its adjustment is 0, and
+  # used at 0 it is 1. The change jumps with it. The answer is 0.5.
+  evaluate <- function(value, state, share) {
+    used <- state$used + share * (state$asked - state$used)
+    above <- value > log(0.51)
+    asked <- if (above && used > 0.5) 0 else 1
+    list(change = -0.5 * (value - log(0.5)) - if (above && used <= 0.5) 1 else 0, n = 30,
+         b_change = abs(asked - used), state = list(used = used, asked = asked))
+  }
+  start <- list(used = 1, asked = 1)
+  found <- .opal_sigma_search(evaluate, log(0.4), start, log(c(0.05, 3)), 1e-3, 40)
+  expect_identical(found$outcome, "failed")
+  expect_match(found$reason, "to test the answer near it, failed: its bias adjustment does not")
+
+  # With the deviation at the bound named, where there is one.
+  x <- tune_base()
+  b <- .opal_sigma_bias_of(x)
+  b$bias_adj_y[8] <- 0
+  state <- list(x = x, vectors = b, mt = list(at_bound = list(rdev_y = 8L)))
+  fit <- .opal_sigma_settle_b(function(value, state, share) {
+    list(change = -1, b_change = 1, n = 30, state = state)
+  }, 0, state, 1e-3)
+  expect_match(fit$advice, "'rdev_y[8]' is 0 at a bound", fixed = TRUE)
+  expect_match(fit$advice, "Widen the bounds")
+})
+
 test_that("a refit on part of the way reports all that is left to go, and the bounds before", {
   fit <- tune_base()
   estimated <- .opal_bias_check_fit(fit, "f")

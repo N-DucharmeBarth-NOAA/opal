@@ -151,7 +151,8 @@ and above do not both point back to it, or only weakly (an approximate
 standard error of \code{log(sigma_r)} above 0.5);
 \item \code{opal_tune_sigma_r_not_settled}: \code{max_refits} was reached;
 \item \code{opal_tune_sigma_r_failed}: a refit did not converge, or has no valid
-standard errors.
+standard errors, or the bias adjustment of a refit beside the answer does not
+settle.
 }
 
 \strong{When it has settled.} The next value of \code{sigma_r} is the zero of the line

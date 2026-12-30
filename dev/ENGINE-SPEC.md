@@ -1477,7 +1477,9 @@ negative to positive, with b computed again at each value. The slope counts
 * Refits 5% below and above the settled value have to point back to it, and the
   change at the value has to lie between theirs, so that it is a minimum. What
   happens between the three is not seen. Settled is judged by the change at the value
-  itself, divided by the slope between the two refits. When a refit on the way
+  itself, divided by the slope between the two refits. A refit beside the value whose
+  b still moves by more than 0.1 after 10 refits (a deviation at its bound) is a
+  failure, not a measurement. When a refit on the way
   pointed away from the answer, a warning says that there may be a second one; the
   function does not search for it.
 * A value that collapses, runs to a limit, does not settle, fails that test, or

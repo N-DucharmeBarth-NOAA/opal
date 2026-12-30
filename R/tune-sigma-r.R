@@ -67,15 +67,15 @@
     .opal_sigma_penalty_slope(counted$dev, sum(counted$b), sigma_r)
 }
 
-# The next sigma_R under "ss3". With slope g, sigma_R^2 (1 - g / n) equals
-# mean(dev^2 + SE^2) plus what the rest of the objective asks for: a step of the
+# The change in log(sigma_R) that "ss3" asks for. With slope g, sigma_R^2 (1 - g / n)
+# equals mean(dev^2 + SE^2) plus what the rest of the objective asks for: a step of the
 # form of the update, which stands still where g = 0. The step here is the same near
-# the answer, but its change in log(sigma_R) is -g / (2 n) everywhere: g can be larger
-# than n (a prior on sigma_R, or deviations with fixed values), and the slope of the
-# change gives the standard error (.opal_sigma_probe()).
+# the answer, but it is -g / (2 n) everywhere: g can be larger than n (a prior on
+# sigma_R, or deviations with fixed values), and the slope of the change gives the
+# standard error (.opal_sigma_probe()). It is not turned into a value of sigma_R, which
+# can be too large for a number when a prior is very strong.
 .opal_sigma_ss3 <- function(x, counted, sigma_r) {
-  g <- .opal_sigma_ss3_slope(x, counted, sigma_r)
-  sigma_r * exp(-g / (2 * sum(counted$estimated)))
+  -.opal_sigma_ss3_slope(x, counted, sigma_r) / (2 * sum(counted$estimated))
 }
 
 # The tape of the fit `x` with log(sigma_R) as a free parameter.
@@ -242,8 +242,9 @@
       return(probe)
     }
     probe$path <- rbind(probe$path, .opal_sigma_path_row(v, fit$change, NA_real_, fit$b_change))
+    probe$change <- c(probe$change, fit$change)
   }
-  change <- probe$change <- log(probe$path$implied / probe$path$sigma_r)
+  change <- probe$change
   probe$slope <- diff(change) / diff(values)
   # From `value` to the zero of the line through the two.
   probe$distance <- -mean(change) / probe$slope
@@ -263,7 +264,10 @@
 
 # Refits at one `value` until the bias adjustment moves less than the change that is
 # measured there: with the adjustment of a neighbouring value, a nearly flat
-# relation looks steep. At most 10 refits. The first ones go all of the way, also when
+# relation looks steep. A deviation at its bound can make the adjustment jump between 0
+# and 1, and then the measured change jumps too: a large one is no reason to stop while
+# the adjustment moves by more than .opal_sigma_b_loose, and what still does after 10
+# refits is no measurement. The first ones go all of the way, also when
 # the search no longer does: with an eighth of it, 10 refits would leave a third of
 # the difference between the two values in every adjustment.
 .opal_sigma_settle_b <- function(evaluate, value, state, tolerance) {
@@ -272,15 +276,26 @@
   for (k in 1:10) {
     fit <- evaluate(value, state, share)
     if (!is.null(fit$failed)) break
-    enough <- max(tolerance, abs(fit$change))
+    enough <- max(tolerance, min(abs(fit$change), .opal_sigma_b_loose))
     if (fit$b_change <= enough) break
     share <- .opal_sigma_share(share, fit$b_change, last_b_change, 0, enough)
     last_b_change <- fit$b_change
     state <- fit$state
   }
   fit$n_refits <- k
+  if (is.null(fit$failed) && fit$b_change > max(tolerance, .opal_sigma_b_loose)) {
+    fit$failed <- sprintf("its bias adjustment does not settle and still changes by %s",
+                          format(signif(fit$b_change, 3)))
+    if (length(.opal_sigma_at_bound_moves(fit$state, tolerance))) {
+      fit$advice <- .opal_sigma_text_not_settled(fit$state, tolerance)
+    }
+  }
   fit
 }
+
+# The largest movement of the bias adjustment with which a refit beside the answer
+# still measures the change there.
+.opal_sigma_b_loose <- 0.1
 
 # Refits on the way that point away from the answer: below it to a lower value, or
 # above it to a higher one. Between them and the answer the slope changes its sign
@@ -300,10 +315,11 @@
 # The refits ---------------------------------------------------------------------------
 
 # `x` with sigma_R fixed. Its bound and its phase go; what was estimated or a
-# default becomes a value that opal_update() keeps.
+# default becomes a value that opal_update() keeps. The bounds stay what they were:
+# opal_update() makes default ones again when the map changes.
 .opal_sigma_fix <- function(x) {
   x$map$log_sigma_r <- factor(NA)
-  x$configuration$origins[c("parameters", "map", "bounds")] <- "supplied"
+  x$configuration$origins[c("parameters", "map")] <- "supplied"
   position <- which(names(x$fit$opt$par) == "log_sigma_r")
   if (!length(position)) return(x)
   x$fit$opt$par <- x$fit$opt$par[-position]
@@ -411,10 +427,10 @@
     return(list(failed = "fewer than two of the estimated deviations are not at a bound",
                 advice = "Widen the bounds of the deviations."))
   }
-  implied <- switch(method, update = .opal_sigma_update(counted),
-                    ss3 = .opal_sigma_ss3(x, counted, sigma_r))
+  change <- switch(method, update = log(.opal_sigma_update(counted)) - value,
+                   ss3 = .opal_sigma_ss3(x, counted, sigma_r))
   vectors <- .opal_bias_vectors(mt, x, "values", estimated)
-  list(change = log(implied) - value, n = sum(counted$estimated),
+  list(change = change, n = sum(counted$estimated),
        b_change = max(abs(.opal_sigma_b_change(x, vectors))),
        state = list(x = x, vectors = vectors, mt = mt, counted = counted,
                     was_at_bound = state$mt$at_bound))
@@ -529,7 +545,7 @@
 .opal_sigma_text_collapsed <- function(path, tolerance) {
   up <- path$sigma_r[which(log(path$implied / path$sigma_r) > tolerance)]
   if (!length(up)) {
-    return("The data do not show more variation between the deviations than their standard errors explain.")
+    return("The data do not show more variation between the deviations than their standard errors explain, or `sigma_r` is below the limit.")
   }
   sprintf(
     "But the refit at %s asked for a higher value, so there may be an answer above it: try that as `start`, or a higher one.",
@@ -545,19 +561,23 @@
 # What can help a search that has not settled. More refits do not when a deviation moves
 # on and off its bound: at the bound its adjustment is 0, which moves it off again.
 .opal_sigma_text_not_settled <- function(state, tolerance) {
-  usual <- "Allow more with `max_refits`, or try another `start`."
-  if (is.null(state$mt)) return(usual)
+  names <- .opal_sigma_at_bound_moves(state, tolerance)
+  if (!length(names)) return("Allow more with `max_refits`, or try another `start`.")
+  sprintf(paste("More refits will not help: the bias adjustment of %s is 0 at a bound and not",
+                "off it, so it goes to and fro. Widen the bounds of the deviations."),
+          .opal_enumerate(names, quote = TRUE))
+}
+
+# The deviations at a bound, now or in the refit before, whose adjustment still moves.
+.opal_sigma_at_bound_moves <- function(state, tolerance) {
+  if (is.null(state$mt)) return(character())
   length_y <- length(state$x$fit$parameters$rdev_y)
   bound <- c(state$mt$at_bound$rdev_y, state$was_at_bound$rdev_y,
              length_y + c(state$mt$at_bound$init_rdev_a, state$was_at_bound$init_rdev_a))
   moves <- which(abs(.opal_sigma_b_change(state$x, state$vectors)) > tolerance)
   moves <- moves[moves %in% bound]
-  if (!length(moves)) return(usual)
-  names <- ifelse(moves <= length_y, sprintf("rdev_y[%d]", moves),
-                  sprintf("init_rdev_a[%d]", moves - length_y))
-  sprintf(paste("More refits will not help: the bias adjustment of %s is 0 at a bound and not",
-                "off it, so it goes to and fro. Widen the bounds of the deviations."),
-          .opal_enumerate(names, quote = TRUE))
+  ifelse(moves <= length_y, sprintf("rdev_y[%d]", moves),
+         sprintf("init_rdev_a[%d]", moves - length_y))
 }
 
 # The last refit, for the condition, so that the time spent is not lost. Its record
@@ -743,7 +763,8 @@
 #'   standard error of `log(sigma_r)` above 0.5);
 #' * `opal_tune_sigma_r_not_settled`: `max_refits` was reached;
 #' * `opal_tune_sigma_r_failed`: a refit did not converge, or has no valid
-#'   standard errors.
+#'   standard errors, or the bias adjustment of a refit beside the answer does not
+#'   settle.
 #'
 #' **When it has settled.** The next value of `sigma_r` is the zero of the line
 #' through the last two changes, which takes far fewer refits than using each
