@@ -19,7 +19,7 @@ s301_refused <- c(
   "plot_natural_mortality", "plot_recruitment",
   "opal_osa", "plot_osa_residuals", "plot_osa_sdnr", "opal_msy", "plot_composition",
   "plot_prior_posterior",
-  "opal_bias_adjust", "methot_taylor_ramp",
+  "opal_bias_adjust", "opal_tune_sigma_r", "methot_taylor_ramp",
   "opal_set_prior_lambda", "opal_from_fit", "opal_as_tmbfit")
 
 # Functions for the class `opal_fit` of 0.2.0. The table names the class only (README, point 9).

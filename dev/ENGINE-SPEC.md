@@ -1444,6 +1444,52 @@ diag(M Cov(z) M') / sigma_r^2`. With M an indicator this is the formula above
 with the SE of the shared value. Under the legacy preset, which counts a shared
 deviation once per step, the refusal stays unless #361 derives that case too.
 
+**`sigma_r` of penalised fits** (#377). `opal_tune_sigma_r()` refits with
+`sigma_r` fixed until the value a refit implies is the value it was given. Under
+`"update"` that is `sqrt(var(dev) + mean(SE^2))`; under `"ss3"` it is the value
+at which the slope of Stock Synthesis' objective in `log(sigma_r)` goes from
+negative to positive, with b computed again at each value. The slope counts
+`sigma_r` everywhere it enters, also in mean recruitment through b.
+*(proposed, #377)*:
+
+* The estimated recruitment and initial-age deviations count, together, except
+  those at a bound. Under `"ss3"` so do those fixed at a value other than 0, with
+  their b, as Stock Synthesis counts deviations it reads (decided 2026-12-30); not
+  in a block whose lambda is 0, and with a lambda other than 0 and 1 the fit is
+  refused. Shared ones are refused, with `opal_bias_adjust()`, until #361; one then counts once.
+* The next value is a secant step in `log(sigma_r)`. The search has settled when
+  the distance to the zero of the secant, not only the change, and the change of
+  b are within `tolerance`: towards `sigma_r` = 0 the change vanishes for any data.
+  It covers 0.05 to 3 and starts at the value of the fit, or at 0.6 when the fit
+  estimated `sigma_r` (decided 2026-12-30).
+* The b of a poorly informed deviation can go to and fro. When its change does not
+  shrink between two refits at almost the same `sigma_r`, the next ones go half as
+  far (decided 2026-12-29). The settled test compares the b used with the b asked
+  for, as before. `opal_bias_adjust()` has no such step on purpose, because the
+  effect is small: on the bundled bigeye model with `sigma_r` 0.787, one of 268
+  deviations goes between b = 0 and 0.113, which moves B0 by 0.06% and spawning
+  biomass by at most 0.12%.
+* Stock Synthesis holds b, and with b held the answer of `"ss3"` need not be a
+  minimum. The value is returned without that standard error; the help explains the
+  difference, and the stored result says why the standard error is missing (decided
+  2026-12-30: no warning).
+* The change of `"ss3"` in `log(sigma_r)` is `-g / (2 n)`, with g the slope of the
+  objective and n the number of estimated deviations that count.
+* Refits 5% below and above the settled value have to point back to it, and the
+  change at the value has to lie between theirs, so that it is a minimum. What
+  happens between the three is not seen. Settled is judged by the change at the value
+  itself, divided by the slope between the two refits. A refit beside the value whose
+  b still moves by more than 0.1 after 10 refits (a deviation at its bound) is a
+  failure, not a measurement. When a refit on the way
+  pointed away from the answer, a warning says that there may be a second one; the
+  function does not search for it.
+* A value that collapses, runs to a limit, does not settle, fails that test, or
+  has an approximate standard error of `log(sigma_r)` above 0.5 is an error (decided
+  2026-12-30, both the error and the limit). The condition holds the refits and the last fit, marked as no estimate. The standard
+  error comes from the refits beside the answer and is given for both methods.
+* Only the slope of the objective in `log(sigma_r)` and the names of the two
+  deviation blocks come from the engine, so they are what a new engine changes.
+
 *(proposed, #361)* The draws carry the b they were sampled with, as vectors in
 the MCMC record (for 0.2.x draws `bias_adj_y` and `init_bias_adj_a` of the
 stored data). Everything that evaluates a draw (`opal_posterior()`,
@@ -1971,6 +2017,8 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
 | 2026-12-26 (#417) | Default preset: selectivity at length keeps its curve within an age, for the lengths and the weight of the catch and for indices in weight; built in stage 1b as a pull request of its own after #300; the legacy preset keeps the mean over the age | R58 |
 | 2026-12-28 (#301) | Every curve is kept by partition from stage 1b on; a fleet fishes in one area; one curve at length per fleet for all partitions in its area by default, different ones for any grouping on request, with a message (stage 11a); selectivity at age may differ between partitions, by fleet. The samples of a sex cover its partitions, and weight samples use the length-weight relationship of each partition | R59, R60, section 6 |
+| 2026-12-29 (#377) | When the b of a deviation goes to and fro between refits, `opal_tune_sigma_r()` goes half of the way to the b asked for; `opal_bias_adjust()` stays without such a step, because the effect is small | R35 |
+| 2026-12-30 (#377) | `opal_tune_sigma_r()`: no reliable value is an error, also when the approximate standard error of `log(sigma_r)` is above 0.5; `"ss3"` returns its value also where Stock Synthesis, which keeps b during a run, would have no estimate, without a warning; it counts deviations fixed at a value other than 0; the search covers 0.05 to 3 and starts at the value of the fit, or at 0.6; a message gives the answer with its interval, and `opal_fit()` says when `sigma_r` is estimated with penalised deviations | R35 |
 | 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
@@ -2048,6 +2096,7 @@ it in the code (`.github/CONTRIBUTING.md`).
 | 6, R56 | Dirichlet-multinomial composition likelihood | Thorson et al. (2017), who describe a linear and a saturating form; the saturating form goes back to Candy (2008), as cited by later papers (not read) | the saturating form, on unrounded data, as in Stock Synthesis (Methot and Wetzel 2013), `CompError` 2: `Comp_logL_Dirichlet` in `SS_miscfxn.tpl`, nmfs-ost/ss3-source-code at b2b0b03 |
 | R32, R54 | A constant added to observed and predicted proportions, `(p + a) / (1 + n_bin * a)` | | Stock Synthesis (`addtocomp`); the Dirichlet-multinomial differs (R54) |
 | R35 | Bias adjustment of recruitment, and its ramp | Methot and Taylor (2011) | Stock Synthesis |
+| R35 (`opal_tune_sigma_r()`) | `sigma_r` updated between refits, `sqrt(var(dev) + mean(SE^2))`; `log(sigma_r)` weighted by the sum of b | the relation: Methot and Taylor (2011); the weight: Stock Synthesis (Methot and Wetzel 2013) | r4ss reports the same quantity as the update; `SS_popdyn.tpl` line 62 and `SS_objfunc.tpl` line 759, nmfs-ost/ss3-source-code at b2b0b03. The search between refits is opal's own |
 | R7, R52 | One-step-ahead residuals | Thygesen et al. (2017); for compositions, Trijoulet et al. (2023); a random point in the range of a count: Dunn and Smyth (1996) | RTMB's `oneStepPredict()` and `OBS()`; TMB's `tmbprofile()` (Kristensen et al. 2016) |
 | R7 (`simulate()`) | A gamma of shape a below 1 as one of shape a + 1 times U^(1 / a), on the log scale | Marsaglia and Tsang (2000) | |
 | 9.1 | Fish beyond the length grid put in the end bins | | Stock Synthesis |
