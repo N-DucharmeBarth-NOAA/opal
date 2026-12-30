@@ -257,6 +257,7 @@ test_that("the same numbers in another year, series or fleet are other data", {
   b$index$value[2] <- NA
   expect_identical(.opal_tables_that_differ(a, b), "index")
   a$index$value[2] <- NA
+  b$index <- b$index[rev(seq_len(nrow(b$index))), ]
   expect_identical(.opal_tables_that_differ(a, b), character())
   b$index$value[1] <- 2 * b$index$value[1]
   expect_identical(.opal_tables_that_differ(a, b), "index")
