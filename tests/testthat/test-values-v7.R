@@ -501,6 +501,10 @@ test_that("the warning on a bias adjustment gives calls that run, also where its
                fixed = TRUE)
   fixed <- run(shared)
   expect_identical(adjustment(fixed, "recruitment_bias_adjustment"), rep(1, 5))
+  # The rows are copied from those of the deviations, without what makes those estimates.
+  added <- fixed$parameters[fixed$parameters$parameter == "recruitment_bias_adjustment", ]
+  expect_false(any(added$estimate | added$random))
+  expect_true(all(is.na(added$share) & is.na(added$phase) & added$prior == "none"))
   fixed <- s301_quiet(parameter_values(fixed, "recruitment_bias_adjustment",
                                        init = c(0.5, 0.5, 1, 1, 1)))
   expect_null(text(fixed))
@@ -586,8 +590,14 @@ test_that("the advice on a weight of 0 fixes every row that shares the value, us
     cfg <- engine_quiet(weights(cfg, "index", index, lambda = 0))
   }
   cfg <- engine_quiet(weights(cfg, "index", "another", use = FALSE))
+  # And a version that no index has.
+  spare <- function(rows) {
+    transform(rows[rows$quantity == "catchability" & rows$version == "cpue", ], version = "spare")
+  }
+  cfg$versions <- rbind(cfg$versions, spare(cfg$versions))
+  cfg$parameters <- rbind(cfg$parameters, spare(cfg$parameters))
   cfg$parameters$share[cfg$parameters$parameter == "catchability"] <- "q"
-  fixes(cfg, "catchability", 8L)
+  fixes(cfg, "catchability", 9L)
   # A dispersion of two fleets, one of them not used.
   cfg <- engine_config()
   cfg$likelihood$distribution[cfg$likelihood$component == "length_composition"] <-
