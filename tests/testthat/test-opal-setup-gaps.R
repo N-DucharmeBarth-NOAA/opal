@@ -102,7 +102,7 @@ test_that("a Dirichlet fleet without its theta row is refused, with commands tha
   # The default preset's row is estimated with its prior: one call, on a line of its own.
   expect_match(p$text[1], "with:\n    cfg <- weights(", fixed = TRUE)
   expect_no_match(p$text, "parameter_values|without a prior")
-  expect_match(p$text[1], "removes every theta row", fixed = TRUE)
+  expect_match(p$text[1], "removes the theta rows of these compositions", fixed = TRUE)
   repaired <- gaps_run_advice(one, p$text)
   expect_length(repaired, 2L)
   # The first writes the row again, estimated: the model as it was.
@@ -256,29 +256,54 @@ test_that("a theta row without its target can be removed and written again", {
   expect_identical(nrow(gaps_problems(repaired)), 0L)
 })
 
-test_that("a fleet with weight 0 needs no theta row", {
-  cfg <- gaps_quiet(weights(gaps_config(), "length_composition", lambda = c(b = 0)))
-  cfg$parameters <- cfg$parameters[-theta(cfg, "b"), ]
-  for (engine in c("0.2.0", "event_walk")) {
-    expect_identical(nrow(gaps_problems(cfg, engine)), 0L, info = engine)
+test_that("a fleet of weight 0 needs its theta row too, and is told to add it fixed", {
+  for (preset in c("default", "legacy")) {
+    cfg <- gaps_config(preset = preset)
+    cfg <- gaps_quiet(weights(cfg, "length_composition", distribution = "dirichlet_multinomial"))
+    cfg <- gaps_quiet(weights(cfg, "length_composition", lambda = c(a = 1, b = 0)))
+    # One fleet of weight 0 does not excuse another, and is named beside it.
+    for (absent in list("b", "a", c("a", "b"))) {
+      info <- paste(preset, paste(absent, collapse = " "))
+      lost <- cfg
+      lost$parameters <- lost$parameters[-theta(cfg, absent), ]
+      p <- expect_one_problem(lost, "setup_dispersion_missing", "counts",
+                              sprintf("row for %s", if (length(absent) > 1L) "them" else "it"))
+      said <- "'b' is of weight 0: not used in the fit, but simulated data need theta"
+      expect_identical(grepl(said, p$text[1], fixed = TRUE), "b" %in% absent, info = info)
+      free <- if (length(absent) > 1L) ", that of 'a' estimated from 1 without a prior" else
+        ", estimated from 1 without a prior"
+      expect_identical(grepl(free, p$text[1], fixed = TRUE),
+                       preset == "legacy" && "a" %in% absent, info = info)
+      repaired <- gaps_run_theta_calls(lost, p$text)
+      expect_identical(repaired$likelihood$lambda, cfg$likelihood$lambda, info = info)
+      rows <- repaired$parameters[theta(repaired, absent), ]
+      expect_identical(rows$estimate, rows$target != "b", info = info)
+      for (engine in c("0.2.0", "event_walk")) {
+        object <- gaps_quiet(opal_build(opal_obj(opal_setup(repaired, engine = engine))))
+        set.seed(1)
+        expect_no_error(gaps_quiet(opal_rtmb(object)$simulate()))
+      }
+    }
+    # With the rows there, weight 0 is nothing to speak of.
+    expect_identical(nrow(gaps_problems(cfg)), 0L, info = preset)
   }
-  # 0.2.0's objects can be given a weight without a new setup, so its setup says what theta
-  # would then be; the new engine's cannot.
-  said <- function(x, engine) {
-    m <- gaps_said(x, engine)
-    m$text[m$id %in% "setup_dispersion_weight_zero"]
-  }
-  expect_length(said(cfg, "0.2.0"), 1L)
-  expect_match(said(cfg, "0.2.0"), "length compositions of 'b', so theta is held at 1",
-               fixed = TRUE)
-  expect_match(said(cfg, "0.2.0"), "opal_update(lambdas = ) or opal_grid()", fixed = TRUE)
-  expect_length(said(cfg, "event_walk"), 0L)
-  expect_length(said(gaps_config(), "0.2.0"), 0L)
-  expect_message(suppressWarnings(opal_setup(cfg)),
-                 class = "opal_setup_dispersion_weight_zero")
-  # A weight given again asks for the row.
-  cfg <- gaps_quiet(weights(cfg, "length_composition", lambda = c(b = 1)))
-  expect_identical(gaps_problems(cfg)$id, "setup_dispersion_missing")
+})
+
+test_that("an import with weight 0 and no theta in its source is refused, and builds repaired", {
+  src <- setup_legacy_sources()$opakapaka
+  src$data$lf_switch <- 3L
+  src$data$lambdas <- list(lf = rep(0, src$data$n_fishery))
+  src$parameters$log_lf_tau <- src$map$log_lf_tau <- NULL
+  cfg <- gaps_quiet(opal_from_legacy(src$data, src$calendar, src$parameters, src$map))
+  p <- gaps_problems(cfg)
+  expect_identical(p$id, "setup_dispersion_missing")
+  expect_match(p$text, "of weight 0", fixed = TRUE)
+  expect_no_match(p$text, "estimate = TRUE|without a prior")
+  repaired <- gaps_run_theta_calls(cfg, p$text)
+  expect_false(any(repaired$parameters$estimate[
+    repaired$parameters$parameter == "length_comp_theta"]))
+  object <- gaps_quiet(opal_build(opal_obj(opal_setup(repaired))))
+  expect_no_error(gaps_quiet(opal_rtmb(object)$simulate()))
 })
 
 test_that("a call names its fleets when the component has a fleet that is left out", {
@@ -453,6 +478,10 @@ test_that("timing rows without a target are missing times, not duplicates", {
       expect_false("setup_duplicate" %in% p$id, info = paste(process, engine))
     }
   }
+  # Two catch rows of one time without a target: their shares are what is wrong.
+  lost <- cfg
+  lost$timing$target[lost$timing$process == "catch"] <- NA
+  expect_identical(gaps_problems(lost)$id, "setup_catch_shares")
 })
 
 test_that("movement rows of different steps are not duplicates", {

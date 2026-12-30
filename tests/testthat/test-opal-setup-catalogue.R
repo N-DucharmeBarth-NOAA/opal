@@ -43,7 +43,6 @@ setup_catalogue_elsewhere <- c(
   setup_dispersion_unused = "test-verb-gaps.R",
   setup_dispersion_missing = "test-opal-setup-gaps.R",
   setup_name_text = "test-opal-setup-gaps.R",
-  setup_dispersion_weight_zero = "test-opal-setup-gaps.R",
   setup_bins_narrow = "test-opal-setup-gaps.R",
   setup_parameter_unused = "test-engine-inputs.R",
   setup_composition_samples = "test-setup-start-messages.R",

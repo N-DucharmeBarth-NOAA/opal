@@ -131,8 +131,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                            .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
-                    if (!new) list(.opal_setup_message_new_engine_only,
-                                   .opal_setup_message_theta_weight_zero),
+                    if (!new) list(.opal_setup_message_new_engine_only),
                     list(.opal_setup_message_catchability,
                          .opal_setup_message_versions_without_data)))
   # `inputs` are those of the 0.2.0 engine: NULL for a model that only the new engine can
@@ -949,64 +948,56 @@ print.opal_setup <- function(x, ...) {
   .opal_setup_check_dispersion_rows(cfg, issue)
 }
 
-# A fleet whose compositions the model fits with a Dirichlet or Dirichlet-multinomial needs
-# its theta row: without one the engines hold theta at 1 and estimate nothing (#427).
+# A fleet whose compositions the model uses with a Dirichlet or Dirichlet-multinomial needs
+# its theta row: without one the engines hold theta at 1 and estimate nothing (#427). At
+# every weight: data of weight 0 are still simulated, which needs theta (ENGINE-SPEC R52).
 .opal_setup_check_dispersion_rows <- function(cfg, issue) {
   lik <- cfg$likelihood
+  pt <- cfg$parameters
   for (type in c("length", "weight")) {
-    # With a weight of 0 theta cannot change the fit (setup_dispersion_weight_zero).
-    fleets <- .opal_setup_without_theta(cfg, type, zero_weight = FALSE)
-    if (!length(fleets)) next
     component <- paste0(type, "_composition")
     parameter <- .opal_likelihood_components[[component]]$parameters
-    r <- lik[lik$component == component, , drop = FALSE]
+    r <- lik[lik$component == component &
+               lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
+    fleets <- setdiff(r$target, pt$target[pt$parameter == parameter])
+    if (!length(fleets)) next
+    # Only fleets whose compositions the model uses (`use`, samples in the calendar).
+    fleets <- intersect(fleets, .opal_setup_composition_fleets(cfg, type))
+    if (!length(fleets)) next
+    unweighted <- fleets[r$lambda[match(fleets, r$target)] %in% 0]
     one <- length(fleets) == 1L
     lines <- function(calls) paste0("\n    ", calls, collapse = "")
-    free <- if (.opal_setting(cfg, "preset") %in% "legacy") {
-      ", estimated from 1 without a prior (estimate = FALSE holds it),"
-    } else {
-      ""
-    }
+    free <- .opal_setup_theta_free(cfg, fleets, unweighted)
     issue("setup_dispersion_missing", sprintf(
-      "Likelihood for %s of %s is %s, but `parameters` has no '%s' row for %s, so theta would be held at 1.%s Add the %s%s with:%s\nor use the multinomial for every fleet, which removes every theta row:%s",
+      "Likelihood for %s of %s is %s, but `parameters` has no '%s' row for %s, so theta would be held at 1.%s%s Add the %s%s with:%s\nor use the multinomial for every fleet, which removes the theta rows of these compositions:%s",
       component, .opal_enumerate(fleets, quote = TRUE),
       paste(.opal_quote(unique(r$distribution[r$target %in% fleets])), collapse = " or "),
       parameter, if (one) "it" else "them", .opal_setup_source_lacks(cfg, parameter),
-      if (one) "row" else "rows", free,
-      lines(.opal_setup_theta_calls(cfg, component, fleets)),
+      .opal_setup_unweighted(unweighted), if (one) "row" else "rows", free,
+      lines(.opal_setup_theta_calls(cfg, component, fleets, unweighted)),
       lines(sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", component))))
   }
 }
 
-# The fleets whose compositions the model fits (`use`, samples in the calendar) with a
-# Dirichlet or Dirichlet-multinomial and no theta row: those with a likelihood weight of 0
-# (`zero_weight`), or those with another weight.
-.opal_setup_without_theta <- function(cfg, type, zero_weight) {
-  component <- paste0(type, "_composition")
-  parameter <- .opal_likelihood_components[[component]]$parameters
-  lik <- cfg$likelihood
-  r <- lik[lik$component == component & (lik$lambda %in% 0) == zero_weight &
-             lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
-  fleets <- setdiff(r$target, cfg$parameters$target[cfg$parameters$parameter == parameter])
-  if (!length(fleets)) return(character())
-  intersect(fleets, .opal_setup_composition_fleets(cfg, type))
+# Under the legacy preset the printed calls estimate theta without a prior.
+.opal_setup_theta_free <- function(cfg, fleets, unweighted) {
+  weighted <- setdiff(fleets, unweighted)
+  if (!.opal_setting(cfg, "preset") %in% "legacy" || !length(weighted)) return("")
+  whose <- if (length(unweighted)) {
+    paste0(if (length(weighted) == 1L) " that" else " those", " of ",
+           .opal_enumerate(weighted, quote = TRUE))
+  } else {
+    ""
+  }
+  sprintf(",%s estimated from 1 without a prior (estimate = FALSE holds it),", whose)
 }
 
-# setup_dispersion_weight_zero, on 0.2.0's engine only: its objects take another weight
-# with opal_update() or opal_grid(), and theta would then be 1. The new engine's refuse.
-.opal_setup_message_theta_weight_zero <- function(cfg, issue) {
-  items <- character()
-  for (type in c("length", "weight")) {
-    fleets <- .opal_setup_without_theta(cfg, type, zero_weight = TRUE)
-    if (length(fleets)) {
-      items <- c(items, sprintf("%s compositions of %s", type,
-                                .opal_enumerate(fleets, max = 10L, quote = TRUE)))
-    }
-  }
-  if (!length(items)) return(invisible(NULL))
-  .opal_inform("setup_dispersion_weight_zero", sprintf(
-    "`parameters` has no theta row for the %s, so theta is held at 1. That does not matter at weight 0, but opal_update(lambdas = ) or opal_grid() raising the weight would then use theta = 1. To fit these data, set their weight and their theta row in the configuration (weights()) and run opal_setup() again.",
-    paste(items, collapse = " and the ")))
+# For fleets of weight 0: why they need theta all the same, and how the row is added.
+.opal_setup_unweighted <- function(fleets) {
+  if (!length(fleets)) return("")
+  sprintf(
+    " %s of weight 0: not used in the fit, but simulated data need theta, so the row is added fixed. It can be estimated once the fleet has a weight; use = FALSE leaves the data out altogether.",
+    paste(.opal_enumerate(fleets, quote = TRUE), if (length(fleets) == 1L) "is" else "are"))
 }
 
 # For an import: the sentence that names what the 0.2.0 parameter list lacks, or "".
@@ -1018,11 +1009,12 @@ print.opal_setup <- function(x, ...) {
   sprintf(" The opal 0.2.0 parameter list it was imported from has no %s.", source)
 }
 
-# The calls that write the missing theta rows of `fleets`, estimated. weights() writes the
-# distribution it is given, so there is one call for each distribution; without `target` it
-# is for every row of the component. The legacy preset adds the row fixed, so a second call
-# frees it.
-.opal_setup_theta_calls <- function(cfg, component, fleets) {
+# The calls that write the missing theta rows of `fleets`: estimated, and fixed for those of
+# weight 0 (`unweighted`). weights() writes the distribution it is given, so there is one
+# call for each distribution; without `target` it is for every row of the component. The
+# default preset adds the row estimated and the legacy preset fixed, so a second call sets
+# the rows that are to be otherwise.
+.opal_setup_theta_calls <- function(cfg, component, fleets, unweighted) {
   lik <- cfg$likelihood[cfg$likelihood$component == component, , drop = FALSE]
   target <- function(x) {
     names <- paste(.opal_quote(x), collapse = ", ")
@@ -1034,10 +1026,12 @@ print.opal_setup <- function(x, ...) {
     sprintf("cfg <- weights(cfg, \"%s\"%s, distribution = \"%s\")", component,
             if (setequal(x, lik$target)) "" else target(x), d)
   }, character(1))
-  if (.opal_setting(cfg, "preset") %in% "legacy") {
-    calls <- c(calls, sprintf("cfg <- parameter_values(cfg, \"%s\"%s, estimate = TRUE)",
+  legacy <- .opal_setting(cfg, "preset") %in% "legacy"
+  other <- if (legacy) setdiff(fleets, unweighted) else unweighted
+  if (length(other)) {
+    calls <- c(calls, sprintf("cfg <- parameter_values(cfg, \"%s\"%s, estimate = %s)",
                               .opal_likelihood_components[[component]]$parameters,
-                              target(fleets)))
+                              target(other), legacy))
   }
   unname(calls)
 }
