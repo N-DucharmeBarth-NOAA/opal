@@ -41,49 +41,56 @@
 }
 
 # Expected numbers in the bins of a sample, before they are divided by their sum: one
-# column per row of `wanted`, which names an accumulator, a biology row and a scheme.
-# `compositions` has the numbers at age [age, partition] of each accumulator, and
-# `keys[[b]]` the length distribution at age [length, age] of biology b: a matrix, or a
-# list with one for each partition. `curves` has the selectivity at length of each
-# accumulator whose numbers are before selectivity (R58), NULL for the others.
+# column per row of `wanted`, which names an accumulator, a biology, a scheme and, in
+# `partition_set`, the partitions that the sample covers, one of `partition_sets`.
+# `compositions` has the numbers at age [age, partition] of each accumulator. What partitions
+# share is a list with one element for each group of them, its `partitions` and the `value`:
+# `keys[[b]]` has the length distributions at age [length, age] of biology b, `rebin` of a scheme
+# may be such a list of matrices [bin, length] or one matrix for all, and `curves` has the
+# selectivity at length of each accumulator whose numbers are before selectivity (R58), NULL
+# for the others.
 #
 # The plain form is `rebin %*% sum over partitions of ((key %*% numbers) * curve)` for each
-# sample. Here the curve follows the sum, because it is that of every partition. All
-# accumulators of a biology that have a curve are one product, and so are those that have
-# none (R30, "batched"). For these, a key without parameters is multiplied by the rebinning
-# matrix beforehand ("constant key").
-.opal_composition_binned <- function(wanted, compositions, keys, schemes,
-                                     curves = vector("list", length(compositions))) {
-  "[<-" <- ADoverload("[<-")
+# sample. Partitions with one curve are a part of the sum: their curve follows the sum over
+# them, so it is applied once when all partitions share it. All sums of a biology that have a
+# curve are one product per key, and so are those that have none (R30, "batched"). For these,
+# a key without parameters is multiplied by the rebinning matrix beforehand ("constant key").
+# A scheme whose `rebin` differs between partitions is a sample for each matrix, over the
+# partitions that have it; they are added at the end.
+.opal_composition_binned <- function(wanted, compositions, keys, schemes, curves,
+                                     partition_sets) {
+  if (any(vapply(schemes[wanted$scheme], function(s) is.list(s$rebin), NA))) {
+    pieces <- .opal_samples_by_rebin(wanted, schemes, partition_sets[wanted$partition_set])
+    y <- .opal_composition_binned(pieces$wanted, compositions, keys, pieces$schemes, curves,
+                                  pieces$partition_sets)
+    return(lapply(seq_len(nrow(wanted)), function(i) Reduce(`+`, y[pieces$sample == i])))
+  }
   out <- vector("list", nrow(wanted))
   curved <- !vapply(curves[wanted$accumulator], is.null, NA)
   batch <- .opal_key(wanted$biology, curved)
   for (of_b in split(seq_along(batch), factor(batch, unique(batch)))) {
-    b <- wanted$biology[of_b[1L]]
-    accumulator <- unique(wanted$accumulator[of_b])
-    column <- match(wanted$accumulator, accumulator)
-    by_partition <- is.list(keys[[b]])
-    key <- if (by_partition) keys[[b]] else keys[b]
-    numbers <- lapply(seq_along(key), function(g) {
-      N <- matrix(0, ncol(key[[g]]), length(accumulator))
-      for (j in seq_along(accumulator)) {
-        A <- compositions[[accumulator[j]]]
-        N[, j] <- if (by_partition) A[, g] else RTMB::rowSums(A)
-      }
-      N
-    })
-    constant <- !curved[of_b[1L]] && !any(vapply(key, inherits, logical(1), "advector"))
-    if (!constant) at_length <- Reduce(`+`, Map(.opal_engine_product, key, numbers))
-    if (curved[of_b[1L]]) for (j in seq_along(accumulator)) {
-      at_length[, j] <- at_length[, j] * curves[[accumulator[j]]]
+    key <- keys[[wanted$biology[of_b[1L]]]]
+    # A sum for each accumulator and set of partitions; `column` is that of each sample.
+    of_sum <- .opal_key(wanted$accumulator, wanted$partition_set)
+    first <- of_b[!duplicated(of_sum[of_b])]
+    column <- match(of_sum, of_sum[first])
+    with_curve <- curved[of_b[1L]]
+    parts <- .opal_composition_parts(wanted$accumulator[first], compositions,
+                                     if (with_curve) curves,
+                                     partition_sets[wanted$partition_set[first]])
+    constant <- !with_curve &&
+      !any(vapply(key, function(k) inherits(k$value, "advector"), logical(1)))
+    if (!constant) {
+      at_length <- .opal_parts_together(.opal_numbers_at_length(parts, key), parts,
+                                        length(first))
     }
     for (s in unique(wanted$scheme[of_b])) {
       k <- of_b[wanted$scheme[of_b] == s]
       rebin <- schemes[[s]]$rebin
       if (constant) {
-        y <- Reduce(`+`, Map(function(K, N) {
-          .opal_engine_product(rebin %*% K, N[, column[k], drop = FALSE])
-        }, key, numbers))
+        in_bins <- lapply(key, function(k) replace(k, "value", list(rebin %*% k$value)))
+        # Without curves a sum is one part.
+        y <- .opal_numbers_at_length(parts[column[k]], in_bins)
       } else {
         y <- at_length[, column[k], drop = FALSE]
         same <- nrow(rebin) == ncol(rebin) && all(rebin == diag(nrow(rebin)))
@@ -91,6 +98,86 @@
       }
       for (j in seq_along(k)) out[[k[j]]] <- y[, j]
     }
+  }
+  out
+}
+
+# The samples `wanted` with one for each rebinning matrix of a scheme that has several, over
+# the partitions of the sample that have it. `sample` is the row of `wanted` of each. Pieces
+# without a partition are left out.
+.opal_samples_by_rebin <- function(wanted, schemes, covered) {
+  of_scheme <- lapply(schemes, function(s) {
+    if (is.list(s$rebin)) s$rebin else list(list(partitions = NULL, value = s$rebin))
+  })
+  number <- split(seq_len(sum(lengths(of_scheme))), rep(seq_along(schemes), lengths(of_scheme)))
+  pieces <- unlist(of_scheme, recursive = FALSE)
+  sample <- rep(seq_len(nrow(wanted)), lengths(number)[wanted$scheme])
+  scheme <- unlist(number[wanted$scheme], use.names = FALSE)
+  members <- lapply(seq_along(sample), function(k) {
+    of_piece <- pieces[[scheme[k]]]$partitions
+    if (is.null(of_piece)) covered[[sample[k]]] else intersect(covered[[sample[k]]], of_piece)
+  })
+  some <- lengths(members) > 0L
+  sets <- unique(members[some])
+  wanted <- wanted[sample[some], , drop = FALSE]
+  wanted$scheme <- scheme[some]
+  wanted$partition_set <- match(members[some], sets)
+  list(wanted = wanted, sample = sample[some], partition_sets = sets,
+       schemes = lapply(pieces, function(piece) list(rebin = piece$value)))
+}
+
+# The parts of each sum over the partitions `covered[[j]]` of `accumulator[j]`: those that
+# share a curve at length, with their `numbers` at age, the `curve` and the `column` of the
+# sum. Without curves a sum is one part.
+.opal_composition_parts <- function(accumulator, compositions, curves, covered) {
+  if (!all(lengths(covered))) {
+    stop("internal: a composition sample covers no partition.", call. = FALSE)
+  }
+  parts <- lapply(seq_along(accumulator), function(j) {
+    shared <- if (is.null(curves)) list(list(partitions = covered[[j]])) else
+      curves[[accumulator[j]]]
+    of_sum <- lapply(shared, function(x) {
+      list(column = j, numbers = compositions[[accumulator[j]]],
+           partitions = intersect(x$partitions, covered[[j]]), curve = x$value)
+    })
+    # A sum over partitions that the fleet does not fish keeps an empty part: it is 0.
+    some <- vapply(of_sum, function(part) length(part$partitions) > 0L, NA)
+    if (any(some)) of_sum[some] else of_sum[1L]
+  })
+  unlist(parts, recursive = FALSE)
+}
+
+# Numbers at length, or in the bins of a sample, of each part, [length, part]: the sum over
+# keys of key %*% numbers at age, with the partitions that share a key added first.
+.opal_numbers_at_length <- function(parts, keys) {
+  "[<-" <- ADoverload("[<-")
+  out <- matrix(0, nrow(keys[[1L]]$value), length(parts))
+  for (key in keys) {
+    members <- lapply(parts, function(part) intersect(part$partitions, key$partitions))
+    has <- which(lengths(members) > 0L)
+    if (!length(has)) next
+    N <- matrix(0, ncol(key$value), length(has))
+    for (j in seq_along(has)) {
+      N[, j] <- RTMB::rowSums(parts[[has[j]]]$numbers[, members[[has[j]]], drop = FALSE])
+    }
+    y <- .opal_engine_product(key$value, N)
+    # One key for all partitions: no zeros to add to, which would cost time on the tape.
+    if (length(keys) == 1L && length(has) == length(parts)) return(y)
+    out[, has] <- out[, has] + y
+  }
+  out
+}
+
+# Each part times its curve, and the parts of a sum added: [length, sum].
+.opal_parts_together <- function(at_length, parts, n_sum) {
+  "[<-" <- ADoverload("[<-")
+  if (is.null(parts[[1L]]$curve)) return(at_length)
+  column <- vapply(parts, `[[`, 1L, "column")
+  out <- matrix(0, nrow(at_length), n_sum)
+  for (i in seq_along(parts)) {
+    j <- column[i]
+    y <- at_length[, i] * parts[[i]]$curve
+    out[, j] <- if (j %in% column[seq_len(i - 1L)]) out[, j] + y else y
   }
   out
 }
@@ -319,32 +406,30 @@
   })
 }
 
-# The selectivity at length of each accumulator whose numbers are before selectivity (R58),
-# else NULL. A catch-weighted one has the version of its removals, of which there is one: they
-# are of one fleet and step. An empty list when the walk kept no curve.
+# The selectivity at length of each accumulator whose numbers are before selectivity (R58), by
+# groups of partitions that share it, else NULL. A catch-weighted one has the selectivity of its
+# removals; with a curve at length they have one (.opal_engine_check_accumulators()). An empty
+# list when the walk kept no curve.
 .opal_accumulator_curves <- function(walk, inputs) {
   if (all(vapply(walk$selectivity_at_length, is.null, NA))) return(list())
   a <- inputs$accumulators
   removals <- inputs$removals
   lapply(seq_len(nrow(a)), function(i) {
     s <- if (!is.na(a$selectivity[i])) a$selectivity[i] else
-      unique(removals$selectivity[removals$accumulator %in% a$accumulator[i]])
-    if (length(s) > 1L) {
-      stop("internal: the removals of accumulator ", a$accumulator[i], " have different ",
-           "selectivity versions.", call. = FALSE)
-    }
-    # No version: nothing adds to it (R18).
-    if (length(s)) walk$selectivity_at_length[[s]]
+      removals$selectivity[removals$accumulator %in% a$accumulator[i]]
+    # None: nothing adds to it (R18).
+    if (length(s)) walk$selectivity_at_length[[s[1L]]]
   })
 }
 
 # For each record the expected proportions `p`, and a function for those to simulate from,
 # `p_draw`: without the constant where setup adds it to the data (R54).
 .opal_composition_expected <- function(records, walk, inputs) {
-  id <- .opal_key(records$accumulator, records$biology, records$scheme)
-  wanted <- records[!duplicated(id), c("accumulator", "biology", "scheme")]
+  id <- .opal_key(records$accumulator, records$partition_set, records$biology, records$scheme)
+  wanted <- records[!duplicated(id), c("accumulator", "partition_set", "biology", "scheme")]
   y <- .opal_composition_binned(wanted, walk$compositions, lapply(walk$biology, `[[`, "key"),
-                                inputs$schemes, .opal_accumulator_curves(walk, inputs))
+                                inputs$schemes, .opal_accumulator_curves(walk, inputs),
+                                inputs$partition_sets)
   y <- y[match(id, unique(id))]
   added <- .opal_constant_added(records$distribution, records$constant_form)
   same <- .opal_key(id, sprintf("%.17g", records$constant), records$constant_form, added)

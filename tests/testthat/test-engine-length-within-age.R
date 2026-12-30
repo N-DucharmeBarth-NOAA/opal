@@ -43,9 +43,9 @@ test_that("selected weight at age: each way to give the weight", {
     e$options$length_within_age <- value
     v <- e$removals$selectivity[e$removals$fleet == "a"][1]
     x <- .opal_engine_curves(e$parameters, e)
-    list(key = x$biology[[1]]$key, s = x$selectivity_at_length[[v]],
-         sel = x$selectivity[[1]][[v]], w = x$selected_weight[[1]][[v]],
-         weight = x$biology[[1]]$weight)
+    list(key = x$biology[[1]]$key[[1]]$value, s = x$selectivity_at_length[[v]][[1]]$value,
+         sel = c(x$selectivity[[1]][[v]]), w = c(x$selected_weight[[1]][[v]]),
+         weight = c(x$biology[[1]]$weight))
   }
   x <- curves()
   s <- sel_logistic(mid, within_age_inputs()$parameters$par_sel[1:6])
@@ -90,7 +90,7 @@ test_that("an age class without fish on the length bins stays at 0 with a weight
   }
   x <- within_age_run(e)
   v <- e$removals$selectivity[e$removals$fleet == "a"][1]
-  expect_identical(sum(x$biology[[1]]$key[, 1]), 0)
+  expect_identical(sum(x$biology[[1]]$key[[1]]$value[, 1]), 0)
   expect_identical(x$selected_weight[[1]][[v]][1], 0)
   expect_true(all(is.finite(unlist(x$selected_weight))))
   expect_true(all(is.finite(x$spawning_output)))
@@ -140,7 +140,9 @@ test_that("weight at age and the relationship: no fish from beyond the length bi
   for (log_cv in log(c(0.02, 0.03, 0.04, 0.05))) {
     e <- off_bins_inputs(function(bins, length) bins$upper > length[5] - 15, log_cv)
     x <- .opal_engine_curves(e$parameters, e)$biology[[1]]
-    share <- colSums(x$key)
+    key <- x$key[[1]]$value
+    x <- list(key = key, length = c(x$length), sd = c(x$sd), weight = c(x$weight))
+    share <- colSums(key)
     beyond <- beyond + sum(share > 0 & share < 0.5)
     mid <- e$length_bins$mid
     weight_of <- function(at_length, scale = 1) {
@@ -148,7 +150,7 @@ test_that("weight at age and the relationship: no fish from beyond the length bi
       for (part in c("constants", "parameters")) if (!is.null(e[[part]]$lw_a)) {
         inputs[[part]]$lw_a <- e[[part]]$lw_a * scale
       }
-      .opal_engine_selected_weight(drop(at_length %*% x$key), at_length, x$weight * scale,
+      .opal_engine_selected_weight(drop(at_length %*% key), at_length, x$weight * scale,
                                    e$biology[1, ], x, inputs$parameters, inputs, .opal_once())
     }
     # All lengths alike: selectivity times the weight at age, as with the mean over the age.
@@ -186,7 +188,7 @@ test_that("gradients where an age class leaves the length bins (R58)", {
                    tolerance = tolerance, info = paste(cv, names(o$par)[i]), ignore_attr = TRUE)
     }
     expect_lt(abs(gradient[names(o$par) == "lw_a"]) * e$parameters$lw_a, 1e-10)
-    sum(.opal_engine_curves(e$parameters, e)$biology[[1]]$key[, 1])
+    sum(.opal_engine_curves(e$parameters, e)$biology[[1]]$key[[1]]$value[, 1])
   }
   for (cv in c(0.04, 0.05)) expect_identical(compare(cv, 1e-4), 0)
   # Nearer to the bins the rounding of the share shows in the finite difference of the predicted
@@ -257,11 +259,12 @@ test_that("selected weight is made again when only growth, its SD or the weight 
     x <- .opal_engine_curves(e$parameters, e)
     v <- e$removals$selectivity[1]
     for (b in 1:2) {
-      key <- x$biology[[b]]$key
+      key <- x$biology[[b]]$key[[1]]$value
       w <- 1e-5 * mid^3
-      by_hand <- colSums(key * x$selectivity_at_length[[v]] * w) * x$biology[[b]]$weight /
+      by_hand <- colSums(key * x$selectivity_at_length[[v]][[1]]$value * w) *
+        c(x$biology[[b]]$weight) /
         colSums(key * w) * colSums(key)
-      expect_equal(x$selected_weight[[b]][[v]], by_hand, tolerance = 1e-12, info = quantity)
+      expect_equal(c(x$selected_weight[[b]][[v]]), by_hand, tolerance = 1e-12, info = quantity)
     }
     expect_gt(max(abs(x$selected_weight[[2]][[v]] / x$selected_weight[[1]][[v]] - 1)), 1e-3)
   }
@@ -273,6 +276,7 @@ test_that("the walk: catch and indices in weight, and numbers before selectivity
   # Fleet a's samples catch-weighted, fleet b's snapshots.
   a <- e$accumulators$accumulator[e$accumulators$fleet == "a"]
   e$accumulators$selectivity[a] <- NA
+  e$accumulators$form[a] <- "catch_weighted"
   e$events <- e$events[!(e$events$kind == "snapshot" & e$events$ref %in% a), ]
   of_a <- e$removals$fleet == "a"
   e$removals$accumulator[of_a] <- a
@@ -292,14 +296,15 @@ test_that("the walk: catch and indices in weight, and numbers before selectivity
   # The index at the start of a step, before the catch.
   expect_true(all(e$events$fraction[match(e$index_records$event, e$events$event)] == 0))
   s <- e$index_records$selectivity[1]
-  expect_equal(w$vulnerable, drop(sel_w[[s]] %*% N[, 1:5]) + 1e-6, tolerance = 1e-12)
+  expect_equal(w$vulnerable, colSums(c(sel_w[[s]]) * N[, 1:5]) + 1e-6, tolerance = 1e-12)
 
   # The predicted lengths: the curve after the key, whose sum is that of the selected fish.
   p <- lapply(.opal_composition_expected(e$composition_records, w, e), `[[`, "p")
-  key <- w$biology[[1]]$key
+  key <- w$biology[[1]]$key[[1]]$value
   for (i in seq_along(p)) {
     r <- e$composition_records[i, ]
     s <- w$selectivity_at_length[[v[[r$fleet %||% e$accumulators$fleet[r$accumulator]]]]]
+    s <- s[[1]]$value
     A <- w$compositions[[r$accumulator]]
     caught <- numeric(9)
     for (l in 1:9) for (g in 1:6) caught[l] <- caught[l] + s[l] * key[l, g] * A[g]
@@ -326,7 +331,8 @@ test_that("a flat curve, or all fish of an age in one bin, gives the same under 
   # A logistic curve that is 1 at every length.
   flat <- e
   flat$parameters$par_sel[] <- c(-40, 0)
-  expect_equal(range(unlist(within_age_run(flat)$selectivity_at_length)), c(1, 1))
+  expect_equal(range(unlist(lapply(within_age_run(flat)$selectivity_at_length,
+                                    function(s) s[[1]]$value))), c(1, 1))
   same(flat)
   # An SD of 1e-4 of the length, and no mean length (22 at age 1, 82 at age 5) at a bin edge.
   narrow <- e
@@ -342,31 +348,35 @@ test_that("curves in the batched prediction: several partitions, mixed kinds, on
   set.seed(2)
   random <- function(n, m) matrix(stats::runif(n * m), n, m)
   A <- lapply(1:3, function(i) random(4, 2))
-  keys <- list(list(random(5, 4), random(5, 4)), random(5, 4))
+  key <- list(list(random(5, 4), random(5, 4)), random(5, 4))
+  keys <- function(z = 1) {
+    list(lapply(1:2, function(g) list(partitions = g, value = key[[1]][[g]] * z)),
+         engine_key(key[[2]] * z, 2))
+  }
   schemes <- list(list(rebin = diag(5)), list(rebin = rbind(c(1, 1, 0, 0, 0), c(0, 0, 1, 1, 0.5))))
   # Accumulators 1 and 3 have a curve, 2 holds selected fish.
-  curves <- list(stats::runif(5), NULL, stats::runif(5))
-  wanted <- data.frame(accumulator = c(3, 1, 1, 2, 3, 2), biology = c(1, 1, 2, 1, 1, 2),
+  curve <- list(stats::runif(5), NULL, stats::runif(5))
+  curves <- function(z = 1) lapply(curve, function(s) if (!is.null(s)) engine_key(s * z, 2))
+  wanted <- data.frame(accumulator = c(3, 1, 1, 2, 3, 2), partition_set = 1, biology = c(1, 1, 2, 1, 1, 2),
                        scheme = c(1, 2, 2, 2, 2, 1))
   plain <- lapply(1:6, function(i) {
     j <- wanted$accumulator[i]
     total <- numeric(5)
     for (g in 1:2) {
-      key <- if (wanted$biology[i] == 1) keys[[1]][[g]] else keys[[2]]
-      total <- total + drop(key %*% A[[j]][, g]) * (curves[[j]] %||% 1)
+      K <- if (wanted$biology[i] == 1) key[[1]][[g]] else key[[2]]
+      total <- total + drop(K %*% A[[j]][, g]) * (curve[[j]] %||% 1)
     }
     drop(schemes[[wanted$scheme[i]]]$rebin %*% total)
   })
-  expect_equal(.opal_composition_binned(wanted, A, keys, schemes, curves), plain,
+  expect_equal(.opal_composition_binned(wanted, A, keys(), schemes, curves(), list(1:2)), plain,
                tolerance = 1e-14)
   # Numbers and curves times z, and the keys too: z, z^2 or z^3.
   for (taped_key in c(FALSE, TRUE)) {
     f <- function(z) {
       "c" <- RTMB::ADoverload("c")
-      k <- if (taped_key) list(lapply(keys[[1]], `*`, z), keys[[2]] * z) else keys
+      k <- if (taped_key) keys(z) else keys()
       do.call(c, .opal_composition_binned(
-        wanted, lapply(A, `*`, z), k, schemes,
-        lapply(curves, function(s) if (!is.null(s)) s * z)))
+        wanted, lapply(A, `*`, z), k, schemes, curves(z), list(1:2)))
     }
     power <- rep(1 + (wanted$accumulator != 2) + taped_key, lengths(plain))
     tape <- RTMB::MakeTape(f, 1)
@@ -384,7 +394,10 @@ test_that("an accumulator has the curve of its version, or of the one version of
   # The last has no removal: nothing adds to it.
   expect_identical(.opal_accumulator_curves(walk, inputs), list(c(1, 2), NULL, c(3, 4), NULL))
   inputs$removals$selectivity[2] <- 1L
-  expect_error(.opal_accumulator_curves(walk, inputs),
+  # The engine looks before it starts, from the tables alone.
+  inputs$options <- list(length_within_age = "selected")
+  inputs$selectivity <- engine_selectivity_table(at_length = c(1L, 3L), at_age = 2L)
+  expect_error(.opal_engine_check_accumulators(inputs),
                "the removals of accumulator 3 have different selectivity versions", fixed = TRUE)
   # Without a curve at length the accumulators hold selected numbers, whatever the versions.
   walk$selectivity_at_length <- vector("list", 3)

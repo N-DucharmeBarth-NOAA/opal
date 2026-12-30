@@ -228,7 +228,7 @@ test_that("ENGINE-SPEC 3.2: removals by fleet, with selectivity and accumulator"
   expect_equal(r$catch, c(10, 5, 20, 6, 30, 7))
   expect_true(all(r$in_weight))
   for (fleet in c("longline", "seine")) {
-    expect_equal(r$selectivity[r$fleet == fleet],
+    expect_equal(engine_selectivity_version(x, r$selectivity[r$fleet == fleet]),
                  rep(r298_version(x, "selectivity_length", fleet), 3))
   }
   # Legacy preset: the longline's compositions are catch-weighted, the seine has none.
@@ -586,7 +586,8 @@ test_that("R17, ENGINE-SPEC 3.4: an index record rebuilds its data row", {
                log(ifelse(cpue, 0.8, 1)))
   for (k in seq_len(nrow(r))) {
     fleet <- if (cpue[k]) "longline" else "survey"
-    expect_equal(r$selectivity[k], r298_version(x, "selectivity_length", fleet))
+    expect_equal(engine_selectivity_version(x, r$selectivity[k]),
+                 r298_version(x, "selectivity_length", fleet))
     expect_equal(r$catchability[k], r298_version(x, "catchability", d$index[k]))
     e <- x$events[x$events$event == r$event[k], ]
     expect_equal(e$kind, "index")
@@ -849,9 +850,9 @@ test_that("#298 acceptance: a small swordfish-like model", {
   expect_equal(r$fleet[r$step == 3], c("f2", "f3", "late"))
   expect_equal(sum(r$catch), sum(1:15))
   f2 <- r298_version(x, "selectivity_length", "f2")
-  expect_equal(unique(r$selectivity[r$fleet %in% c("f2", "f3")]), f2)
+  expect_equal(unique(engine_selectivity_version(x, r$selectivity[r$fleet %in% c("f2", "f3")])), f2)
   expect_equal(x$versions$form[f2], "double_normal")
-  expect_equal(x$index_records$selectivity,
+  expect_equal(engine_selectivity_version(x, x$index_records$selectivity),
                rep(r298_version(x, "selectivity_age", "survey"), 5))
   expect_false(any(x$index_records$in_weight))
 })
@@ -886,7 +887,8 @@ test_that("#298 acceptance: a small albacore-like model", {
   # Model year y holds months 2y - 1 and 2y: 3, 7, 11, 15, times the fleet.
   expect_equal(r$catch[r$fleet == "b"], 2 * c(3, 7, 11, 15))
   expect_equal(x$steps$year, 2001:2004)
-  expect_equal(r298_version(x, "selectivity_length", "b"), unique(r$selectivity[r$fleet == "c"]))
+  expect_equal(r298_version(x, "selectivity_length", "b"),
+               unique(engine_selectivity_version(x, r$selectivity[r$fleet == "c"])))
   values <- x$version_values
   k <- values[values$parameter == "log_k_mult", ]
   expect_equal(unname(x$parameters$log_k_mult[k$position[order(k$index)]]),

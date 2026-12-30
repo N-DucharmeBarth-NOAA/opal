@@ -559,8 +559,9 @@ test_that("initial_removals: fleet, position of its F and selectivity at step 1"
   r <- r[match(c("longline", "seine"), r$fleet), ]
   # log of the annual F times dt.
   expect_equal(unname(x$parameters$log_init_F_f[r$initial_f]), log(c(0.2, 0.1) * 0.25))
-  expect_equal(r$selectivity, c(t298_version(x, "selectivity_length", "longline"),
-                                t298_version(x, "selectivity_length", "seine")))
+  expect_equal(engine_selectivity_version(x, r$selectivity),
+               c(t298_version(x, "selectivity_length", "longline"),
+                 t298_version(x, "selectivity_length", "seine")))
 })
 
 test_that("initial_ages: age class, position of its deviation and bias adjustment", {

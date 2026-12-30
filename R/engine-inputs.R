@@ -41,6 +41,9 @@
   .opal_setup_message_random_bounds(inputs)
   biology <- .opal_engine_biology(cfg, versions, version_index, partitions$partition_sets)
   inputs[names(biology)] <- biology
+  selectivity <- .opal_engine_selectivity(inputs)
+  inputs[names(selectivity)] <- selectivity
+  inputs$not_run <- .opal_engine_not_run(cfg)
   inputs <- .opal_engine_initial_removals(cfg, inputs, rows)
 
   # Time and data (engine-records.R).
@@ -50,6 +53,9 @@
   catch <- catch[catch$step >= .opal_setting(cfg, "first_catch_step"), , drop = FALSE]
   index <- .opal_engine_index_records(cfg, inputs, rows)
   compositions <- .opal_engine_composition_records(cfg, inputs, rows)
+  inputs$partition_sets <- compositions$partition_sets
+  inputs$not_run <- c(inputs$not_run, compositions$not_run,
+                      .opal_engine_joint_samples(cfg, compositions$samples, catch, fished))
   collected <- .opal_engine_accumulators(cfg, inputs, compositions$records, catch, fished)
   inputs$events <- .opal_engine_events(inputs, index, collected$accumulators, catch)
   inputs$removals <- .opal_engine_removals(inputs, catch, collected$accumulators)
@@ -192,7 +198,7 @@
 
 # The version of `quantity` for each target, step and partition (vectors, recycled to
 # the longest); NA when the model has no version of the quantity.
-.opal_engine_version_at <- function(version_index, quantity, target, step, partition = 1L) {
+.opal_engine_version_at <- function(version_index, quantity, target, step, partition) {
   if (!length(target) || !length(step)) return(integer())
   n <- max(length(target), length(step), length(partition))
   rows <- version_index[version_index$quantity == quantity, , drop = FALSE]
@@ -207,16 +213,6 @@
   out
 }
 
-# The selectivity version of each fleet and step: at length, or at age when the one at
-# length is "none" (one component per fleet in stage 1b).
-.opal_engine_selectivity_at <- function(inputs, fleet, step) {
-  at_length <- .opal_engine_version_at(inputs$version_index, "selectivity_length", fleet, step)
-  at_age <- .opal_engine_version_at(inputs$version_index, "selectivity_age", fleet, step)
-  none <- is.na(at_length) | inputs$versions$form[at_length] %in% "none"
-  at_length[none] <- at_age[none]
-  at_length
-}
-
 # Biology ------------------------------------------------------------------------------
 
 # The quantities whose versions a biology row names.
@@ -224,72 +220,149 @@
   "growth", "growth_variability", "natural_mortality", "maturity", "fecundity", "sex_ratio",
   "spawning_potential", "weight", "length_weight")
 
-# One row per distinct biology: here always that of the start of the step (fraction 0),
-# so one per combination of versions and set of partitions that has it. Returns `biology`
-# and `partition_sets`, with the sets of partitions that share a biology but are no group
-# of the configuration after its groups.
+# `biology`: which versions each partition has, always those of the start of the step
+# (fraction 0). A number of `biology` is the biology of all partitions at a time; it has one
+# row for each set of partitions that share theirs, so one row when nothing differs. Returns
+# `biology`, and `partition_sets` with the sets it needs that are no group of the
+# configuration after its groups.
 .opal_engine_biology <- function(cfg, versions, version_index,
                                  partition_sets = .opal_engine_partitions(cfg)$partition_sets) {
   quantities <- .opal_engine_biology_quantities
-  n_partition <- nrow(cfg$partitions)
   steps <- sort(unique(version_index$from_step[version_index$quantity %in% quantities]))
-  at <- expand.grid(partition = seq_len(n_partition), step = steps)
-  used <- lapply(stats::setNames(quantities, quantities), function(q) {
-    .opal_engine_version_at(version_index, q, NA_character_, at$step, at$partition)
+  x <- .opal_engine_combinations(
+    .opal_engine_biology_used(version_index, steps, nrow(cfg$partitions)), partition_sets)
+  n <- length(x$number)
+  list(partition_sets = x$partition_sets,
+       biology = .opal_data_frame(c(list(biology = x$number, fraction = rep(0, n),
+                                         partition_set = x$partition_set), x$versions), n))
+}
+
+# The versions of the biology quantities at each of `steps`, as .opal_engine_combinations()
+# takes them.
+.opal_engine_biology_used <- function(version_index, steps, n_partition) {
+  quantities <- .opal_engine_biology_quantities
+  lapply(stats::setNames(quantities, quantities), function(q) {
+    .opal_engine_versions_by_partition(version_index, q, NA_character_, steps, n_partition)
   })
-  id <- do.call(paste, used)
-  # The partitions that share a biology at a step, as one set of `partition_sets`.
-  members <- lapply(seq_along(id), function(k) {
-    at$partition[at$step == at$step[k] & id == id[k]]
+}
+
+# The number of `biology` at each step.
+.opal_engine_biology_at <- function(inputs, step) {
+  if (!length(step)) return(integer())
+  # One number: it holds at every step.
+  if (length(unique(inputs$biology$biology)) == 1L) {
+    return(rep(inputs$biology$biology[1L], length(step)))
+  }
+  used <- .opal_engine_biology_used(inputs$version_index, step, nrow(inputs$partitions))
+  .opal_engine_number_of(used, inputs$biology, "biology", inputs$partition_sets)
+}
+
+# Selectivity --------------------------------------------------------------------------
+
+# `selectivity`: which versions of selectivity at length (`at_length`) and at age (`at_age`)
+# each partition has, built as `biology`: a number is the selectivity of a fleet for all
+# partitions, with one row for each set of partitions that share theirs. By default that is
+# one row: a fleet selects fish of a length alike, whatever their sex or morph. Fleets that
+# share their versions share a number. Every number has every partition: one without a row
+# would not be fished by the fleet.
+.opal_engine_selectivity <- function(inputs) {
+  v <- inputs$version_index
+  at <- unique(v[grepl("^selectivity_", v$quantity), c("target", "from_step")])
+  at <- at[order(at$target, at$from_step, method = "radix"), , drop = FALSE]
+  x <- .opal_engine_combinations(
+    .opal_engine_selectivity_used(inputs, at$target, at$from_step), inputs$partition_sets)
+  selectivity <- .opal_data_frame(
+    c(list(selectivity = x$number, partition_set = x$partition_set), x$versions),
+    length(x$number))
+  # Until fleets fish in areas (stage 11b).
+  .opal_engine_check_cover(selectivity, "selectivity", x$partition_sets,
+                           nrow(inputs$partitions))
+  list(partition_sets = x$partition_sets, selectivity = selectivity)
+}
+
+# The versions of each fleet and step, as .opal_engine_combinations() takes them. A component
+# of form "none" is NA; with both NA the selectivity is 1 at every age.
+.opal_engine_selectivity_used <- function(inputs, fleet, step) {
+  used <- lapply(c(at_length = "selectivity_length", at_age = "selectivity_age"), function(q) {
+    .opal_engine_versions_by_partition(inputs$version_index, q, fleet, step,
+                                       nrow(inputs$partitions))
   })
-  first <- !duplicated(.opal_key(id, vapply(members, paste, "", collapse = " ")))
-  members <- members[first]
+  lapply(used, function(v) replace(v, inputs$versions$form[v] %in% "none", NA))
+}
+
+# The number of `selectivity` of each fleet at each step.
+.opal_engine_selectivity_at <- function(inputs, fleet, step) {
+  if (!length(fleet) || !length(step)) return(integer())
+  .opal_engine_number_of(.opal_engine_selectivity_used(inputs, fleet, step), inputs$selectivity,
+                         "selectivity", inputs$partition_sets)
+}
+
+# Versions by partition ----------------------------------------------------------------
+
+# The version of `quantity` for each target and step (vectors, recycled to the longest), as a
+# matrix with a column per partition.
+.opal_engine_versions_by_partition <- function(version_index, quantity, target, step,
+                                               n_partition) {
+  n <- if (length(step)) max(length(target), length(step)) else 0L
+  matrix(vapply(seq_len(n_partition), function(p) {
+    .opal_engine_version_at(version_index, quantity, target, step, p)
+  }, integer(n)), n, n_partition)
+}
+
+# The versions of `used`, a list of matrices [time, partition] by quantity, as one text each.
+.opal_engine_version_text <- function(used) {
+  matrix(do.call(paste, lapply(used, as.vector)), nrow(used[[1L]]), ncol(used[[1L]]))
+}
+
+# The distinct rows of `used`, versions by time and partition (above), as the rows of a table:
+# `number`, that of the combination in order of first use; `partition_set`, a set of
+# partitions with the same versions; and `versions` by quantity. With `partition_sets`, to
+# which the sets that are missing there are added.
+.opal_engine_combinations <- function(used, partition_sets) {
+  text <- .opal_engine_version_text(used)
+  time <- which(!duplicated(text))
+  members <- lapply(time, function(k) {
+    unname(split(seq_len(ncol(text)), factor(text[k, ], unique(text[k, ]))))
+  })
+  number <- rep(seq_along(time), lengths(members))
+  members <- unlist(members, recursive = FALSE)
+  partition_sets <- .opal_engine_add_sets(partition_sets, members)
+  first <- cbind(time[number], vapply(members, `[`, 1L, 1L))
+  list(partition_sets = partition_sets, number = number,
+       partition_set = match(members, partition_sets),
+       versions = lapply(used, function(v) v[first]))
+}
+
+# `partition_sets` with those of `members`, sets of partitions, that it does not have.
+.opal_engine_add_sets <- function(partition_sets, members) {
   new <- unique(members[!(members %in% partition_sets)])
   # A name that a group has already gets a number.
   names <- make.unique(c(names(partition_sets), vapply(new, function(x) {
     paste("partitions", paste(x, collapse = " "))
   }, "")))
-  partition_sets <- stats::setNames(c(partition_sets, new), names)
-  n <- sum(first)
-  list(partition_sets = partition_sets,
-       biology = .opal_data_frame(c(
-         list(biology = seq_len(n), fraction = rep(0, n),
-              partition_set = match(members, partition_sets)),
-         lapply(used, `[`, first)), n))
+  stats::setNames(c(partition_sets, new), names)
 }
 
-# The row of `biology` for each step. An event or record names one row until stage 11a: that
-# of partition 1, whose set has every partition unless they differ.
-.opal_engine_biology_at <- function(inputs, step) {
-  if (!length(step)) return(integer())
-  # One row: every partition has it at every step.
-  if (nrow(inputs$biology) == 1L) return(rep(1L, length(step)))
-  id <- vapply(inputs$partitions$partition, function(p) {
-    do.call(paste, lapply(.opal_engine_biology_quantities, function(q) {
-      .opal_engine_version_at(inputs$version_index, q, NA_character_, step, p)
-    }))
-  }, character(length(step)))
-  id <- matrix(id, nrow = length(step))
-  sharing <- apply(id == id[, 1L], 1L, function(x) paste(which(x), collapse = " "))
-  b <- inputs$biology
-  sets <- vapply(inputs$partition_sets[b$partition_set], paste, "", collapse = " ")
-  b$biology[match(.opal_key(id[, 1L], sharing),
-                  .opal_key(do.call(paste, b[.opal_engine_biology_quantities]), sets))]
+# The row of `table` (`biology` or `selectivity`, whose column `name` has the numbers) that
+# each partition has under `number`; NA for a partition without one.
+.opal_engine_row_of_partition <- function(table, name, number, partition_sets, n_partition) {
+  row <- rep(NA_integer_, n_partition)
+  for (k in which(table[[name]] == number)) row[partition_sets[[table$partition_set[k]]]] <- k
+  row
 }
 
-# An error when an event needs a biology that not every partition has: the engine runs one
-# for all partitions until stage 11a. The tables are right, so this belongs to the use of the
-# engine and not to their builder. The tape builder calls it; opal_setup() will when the new
-# engine is the default (#301, part D).
-.opal_engine_one_biology <- function(inputs) {
-  covers <- lengths(inputs$partition_sets[inputs$biology$partition_set])
-  part <- inputs$biology$biology[covers < nrow(inputs$partitions)]
-  k <- which(inputs$events$biology %in% part)[1]
-  if (!is.na(k)) {
-    stop("internal: in step ", max(inputs$events$step[k], 1L), " partitions have different ",
-         "biologies. The engine runs one biology for all partitions until stage 11a.",
-         call. = FALSE)
-  }
+# The number of `table` under which every partition has the versions of `used`, by time.
+.opal_engine_number_of <- function(used, table, name, partition_sets) {
+  in_table <- do.call(paste, table[names(used)])
+  numbers <- unique(table[[name]])
+  known <- vapply(numbers, function(number) {
+    row <- .opal_engine_row_of_partition(table, name, number, partition_sets, ncol(used[[1L]]))
+    # A partition without a row has no version of anything.
+    text <- replace(in_table[row], is.na(row), paste(rep(NA, length(used)), collapse = " "))
+    paste(text, collapse = "\r")
+  }, "")
+  text <- .opal_engine_version_text(used)
+  numbers[match(apply(text, 1L, paste, collapse = "\r"), known)]
 }
 
 # Parameters ---------------------------------------------------------------------------
@@ -300,7 +373,8 @@
 # The `parameters` rows of the model, in the order of the engine's vectors: `name`, the
 # vector; `position` in it; `row` in cfg$parameters; `version_row` in `versions`, or NA;
 # `estimate` with the dispersions of unused data held fixed. Rows of versions and
-# indices that the model does not use are left out. Values stay in table units.
+# indices that the model does not use are left out, and those of parameters that no engine has
+# yet (.opal_engine_not_run() names them). Values stay in table units.
 .opal_engine_parameter_rows <- function(cfg, versions) {
   pt <- cfg$parameters
   pt$estimate <- .opal_setup_effective_estimate(cfg, pt)
@@ -311,6 +385,7 @@
   # 0.2.0 has it too.
   versioned <- pt$quantity %in% .opal_form_quantities()
   pt <- pt[(!versioned | !is.na(pt$version_row)) &
+             !(pt$parameter %in% .opal_engine_later_parameters(pt$parameter)) &
              (pt$quantity != "index_observation" | pt$target %in% cfg$data$indices$index), ,
            drop = FALSE]
   # 0.2.0's name, else (a parameter that only a form declares) opal's.

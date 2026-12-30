@@ -113,7 +113,9 @@
   .opal_data_frame(list(
     index = index, row = k, obs = seq_along(k), sd_log = d$sd_log[k], lambda = lik$lambda[fit[k]],
     selectivity = .opal_engine_selectivity_at(inputs, d$fleet[k], step[k]),
-    catchability = .opal_engine_version_at(inputs$version_index, "catchability", index, step[k]),
+    # That of every partition: .opal_engine_check() stops on others.
+    catchability = .opal_engine_version_at(inputs$version_index, "catchability", index, step[k],
+                                           partition = 1L),
     in_weight = .opal_engine_in_weight(d$units[k]),
     creep_step = as.integer(stats::ave(seq_along(k), index, FUN = seq_along)) - 1L,
     creep = position("index_creep"), hyperstability = position("index_hyperstability"),
@@ -125,7 +127,8 @@
 
 # What the bins of a type's samples are compared with, in the samples' unit: `source`, the
 # edges of the model's length bins (converted by the length-weight relationship for weight
-# samples); `grid`, the model's own bins of the type (the length bins, or the weight bins
+# samples: a list of the `partitions` that share one and its edges, `value`, when they
+# differ); `grid`, the model's own bins of the type (the length bins, or the weight bins
 # of the `weight_bin_*` settings, or NULL), their `width`, and `tol`, below which two
 # edges are the same.
 .opal_engine_bin_grid <- function(cfg, inputs, type) {
@@ -136,19 +139,34 @@
                 tol = .opal_setting(cfg, "length_edge_tol", 1e-8 * width),
                 units = .opal_setting(cfg, "length_units")))
   }
-  ab <- lapply(c("lw_a", "lw_b"), function(name) {
-    r <- inputs$version_values
-    k <- r$version == inputs$biology$length_weight[1] & r$parameter == name
-    inputs$constants[[name]][r$position[k]]
+  # The relationship of each partition in step 1: .opal_engine_weight_bins_not_run() has those
+  # that change.
+  version <- .opal_engine_version_at(inputs$version_index, "length_weight", NA_character_, 1L,
+                                     inputs$partitions$partition)
+  source <- lapply(unique(version), function(v) {
+    ab <- lapply(c("lw_a", "lw_b"), function(name) {
+      r <- inputs$version_values
+      inputs$constants[[name]][r$position[r$version == v & r$parameter == name]]
+    })
+    list(partitions = which(version == v), value = ab[[1]] * edges^ab[[2]])
   })
-  source <- ab[[1]] * edges^ab[[2]]
+  narrowest <- min(vapply(source, function(x) min(diff(x$value)), 1))
+  if (length(source) == 1L) source <- source[[1L]]$value
   width <- .opal_setting(cfg, "weight_bin_width")
   start <- .opal_setting(cfg, "weight_bin_start")
   list(source = source,
        grid = if (!is.null(width)) start + (0:.opal_setting(cfg, "weight_bin_count")) * width,
        width = width,
-       tol = .opal_setting(cfg, "weight_edge_tol", 1e-8 * (width %||% min(diff(source)))),
+       tol = .opal_setting(cfg, "weight_edge_tol", 1e-8 * (width %||% narrowest)),
        units = .opal_setting(cfg, "mass_units"))
+}
+
+# As inputs$not_run: the bins of every weight sample are made with the relationships of step 1.
+.opal_engine_weight_bins_not_run <- function(inputs) {
+  v <- inputs$version_index
+  if (any(v$quantity == "length_weight" & v$from_step > 1L)) {
+    "weight compositions with a length-weight relationship that changes over the steps"
+  }
 }
 
 # `x`, with every value within `tol` of a value of `to` replaced by the nearest one.
@@ -200,15 +218,22 @@
   first <- min(first, n)
   last <- max(last, first)
   kept <- edges[first:(last + 1L)]
-  from <- kept
-  if (tails == "accumulate") {
-    ends <- range(if (legacy && native) own else grid$source)
-    from[1L] <- min(from[1L], ends[1L])
-    from[length(from)] <- max(from[length(from)], ends[2L])
+  rebin <- function(source) {
+    from <- kept
+    if (tails == "accumulate") {
+      ends <- range(if (legacy && native) own else source)
+      from[1L] <- min(from[1L], ends[1L])
+      from[length(from)] <- max(from[length(from)], ends[2L])
+    }
+    rebin_matrix(source, from)
   }
+  # The bins of the sample are the same for all partitions; the share of a length bin that
+  # falls into each is not.
+  source <- grid$source
   list(first = first, last = last, none = none,
-       scheme = list(type = type, edges = kept, tails = tails,
-                     rebin = rebin_matrix(grid$source, from)))
+       scheme = list(type = type, edges = kept, tails = tails, rebin = if (is.list(source))
+         lapply(source, function(x) replace(x, "value", list(rebin(x$value)))) else
+           rebin(source)))
 }
 
 # The observed counts of one sample: `n`, the effective sample size, and `obs`, the counts
@@ -285,6 +310,30 @@
     "knowing this."))
 }
 
+# The set of partitions that each sample covers: those of its sex, over all areas and morphs,
+# or all of them for a sample without a sex. NA for a sex that no partition has.
+.opal_engine_sample_sets <- function(sex, inputs) {
+  p <- inputs$partitions
+  members <- lapply(sex, function(x) if (is.na(x)) p$partition else which(p$sex %in% x))
+  has <- lengths(members) > 0L
+  partition_sets <- .opal_engine_add_sets(inputs$partition_sets, members[has])
+  list(partition_sets = partition_sets,
+       partition_set = replace(match(members, partition_sets), !has, NA_integer_))
+}
+
+# As inputs$not_run: a female and a male sample of one fleet and type that the engine compares
+# with the same numbers are one joint composition (CONFIG-SPEC 5.10, reservation R9; R60). Two
+# separate ones would lose what they say about the sex ratio. The numbers are those of one
+# snapshot, or the catch of the whole step. `samples` are those that are used, also without fish.
+.opal_engine_joint_samples <- function(cfg, samples, catch, fished) {
+  form <- .opal_engine_record_forms(cfg, samples, catch, fished)
+  time <- .opal_key(samples$type, .opal_engine_accumulator_key(samples, form))
+  if (length(intersect(time[samples$sex %in% "female"], time[samples$sex %in% "male"]))) {
+    paste("joint compositions by sex: female and male samples of one fleet and type that are",
+          "compared with the same numbers")
+  }
+}
+
 # The message on rounding the Dirichlet-multinomial samples under the legacy preset, which is
 # written for the data list of 0.2.0 (.opal_dm_rounding_message()): here from the `rounded`
 # samples, with their row in `samples` and `lik`. Goes with that preset's rounding.
@@ -336,7 +385,8 @@
 }
 
 # One row per composition sample used, in order of time, fleet and type, with its `step`
-# and `fraction`; the observations `comp_obs`; and the `schemes`.
+# and `fraction`; the observations `comp_obs`; the `schemes`; `partition_sets` and `not_run`
+# as above; and `samples`, those that are used, with or without fish.
 .opal_engine_composition_records <- function(cfg, inputs, rows) {
   legacy <- identical(.opal_setting(cfg, "preset"), "legacy")
   d <- cfg$data$compositions
@@ -350,6 +400,7 @@
   s$component <- paste0(s$type, rep("_composition", nrow(s)))
   lik <- cfg$likelihood
   lik <- lik[match(paste(s$component, s$fleet), paste(lik$component, lik$target)), , drop = FALSE]
+  s$form <- lik$form
 
   o <- order(id, d$bin_lower)
   bins <- split(o, id[o])
@@ -361,6 +412,10 @@
   k <- order(s$step, s$fleet, s$type, s$fraction, .opal_engine_midpoint(cfg, s), s$month, s$season,
              s$sex, method = "radix")
   k <- k[!is.na(s$step[k]) & lik$use[k]]
+  samples <- s[k, , drop = FALSE]
+  unknown <- setdiff(samples$sex, c(inputs$partitions$sex, NA))
+  not_run <- c(sprintf("samples of the sex '%s', which no partition has", unknown),
+               if (any(s$type[k] == "weight")) .opal_engine_weight_bins_not_run(inputs))
   # Samples that are not used need no bins of the model.
   grids <- lapply(stats::setNames(nm = unique(s$type[k])), function(type) {
     .opal_engine_bin_grid(cfg, inputs, type)
@@ -426,8 +481,10 @@
   dispersion <- theta$position[match(.opal_key(parameter[s$type], s$fleet),
                                      .opal_key(theta$parameter, theta$target))]
   dispersion[lik$distribution == "multinomial"] <- NA
+  covers <- .opal_engine_sample_sets(s$sex, inputs)
   list(records = .opal_data_frame(list(
          record = seq_along(i), component = s$component, n = n,
+         partition_set = covers$partition_set,
          scheme = vapply(records, `[[`, 1L, "scheme"),
          obs_start = end - lengths(obs) + 1L, obs_end = end,
          cells = constants$cells, log_norm = constants$log_norm, distribution = lik$distribution,
@@ -436,8 +493,9 @@
          dispersion = dispersion,
          biology = .opal_engine_biology_at(inputs, s$step), lambda = lik$lambda,
          fleet = s$fleet, type = s$type, year = s$year, month = s$month, season = s$season,
-         sex = s$sex, form = lik$form, step = s$step, fraction = s$fraction), length(i)),
-       comp_obs = as.numeric(unlist(obs)), schemes = schemes)
+         sex = s$sex, form = s$form, step = s$step, fraction = s$fraction), length(i)),
+       comp_obs = as.numeric(unlist(obs)), schemes = schemes,
+       partition_sets = covers$partition_sets, not_run = not_run, samples = samples)
 }
 
 # The expected compositions that the walk collects, one per fleet and time of a snapshot
@@ -445,17 +503,9 @@
 # `step` and `fraction` of the snapshots; `of_record` is the accumulator of each record.
 # `catch` is the catch the walk takes, `fished` the fleets with any catch in the data.
 .opal_engine_accumulators <- function(cfg, inputs, records, catch, fished) {
-  form <- if (identical(.opal_setting(cfg, "preset"), "legacy")) {
-    # As 0.2.0: from the catch for every fleet that has some in any step.
-    .opal_engine_message_no_catch(records[records$fleet %in% fished, , drop = FALSE], catch,
-                                  sum(records$lambda != 0), cfg)
-    c("snapshot", "catch_weighted")[1L + (records$fleet %in% fished)]
-  } else {
-    .opal_engine_composition_form(records, catch)
-  }
-  time <- records$fraction
-  time[form != "snapshot"] <- NA
-  key <- .opal_key(records$step, records$fleet, time)
+  form <- .opal_engine_record_forms(cfg, records, catch, fished, message = TRUE)
+  time <- replace(records$fraction, form != "snapshot", NA)
+  key <- .opal_engine_accumulator_key(records, form)
   k <- which(!duplicated(key))
   k <- k[order(records$step[k], records$fleet[k], time[k], method = "radix")]
   # A snapshot takes the fleet's selectivity of its step; a catch-weighted accumulator has
@@ -467,6 +517,26 @@
          selectivity = selectivity,
          step = records$step[k], fraction = time[k]), length(k)),
        of_record = match(key, key[k]))
+}
+
+# The accumulator that a sample of each `form` needs: that of its fleet, step and time, or, if
+# catch-weighted, of its fleet and step.
+.opal_engine_accumulator_key <- function(records, form) {
+  .opal_key(records$step, records$fleet, replace(records$fraction, form != "snapshot", NA))
+}
+
+# The form of each of `records`, "snapshot" or "catch_weighted".
+.opal_engine_record_forms <- function(cfg, records, catch, fished, message = FALSE) {
+  if (identical(.opal_setting(cfg, "preset"), "legacy")) {
+    # As 0.2.0: from the catch for every fleet that has some in any step.
+    if (message) {
+      .opal_engine_message_no_catch(records[records$fleet %in% fished, , drop = FALSE], catch,
+                                    sum(records$lambda != 0), cfg)
+    }
+    c("snapshot", "catch_weighted")[1L + (records$fleet %in% fished)]
+  } else {
+    .opal_engine_composition_form(records, catch, message)
+  }
 }
 
 # The warning of opal 0.2.0 for samples in steps without catch, which the legacy preset compares
@@ -484,15 +554,15 @@
 
 # The form of each record under the default preset (R18): "auto" is catch-weighted when the
 # fleet takes its catch of the step in several pulses or over an interval. Without catch in
-# the step it is a snapshot, whatever the row asks for.
-.opal_engine_composition_form <- function(records, catch) {
+# the step it is a snapshot, whatever the row asks for; with `message` the user hears it.
+.opal_engine_composition_form <- function(records, catch, message = TRUE) {
   at <- .opal_key(catch$fleet, catch$step)
   key <- .opal_key(records$fleet, records$step)
   spread <- key %in% at[duplicated(at) | !is.na(catch$fraction_end)]
   asked <- records$form %in% "catch_weighted"
   refused <- asked & !(key %in% at)
   group <- .opal_key(records$type, records$fleet)
-  for (g in unique(group[refused])) {
+  for (g in if (message) unique(group[refused])) {
     k <- which(refused & group == g)
     one <- length(k) == 1L
     .opal_inform("setup_composition_snapshot", sprintf(
@@ -644,11 +714,12 @@
 # is the record of the spawning output that they come from, here the latest one before
 # them; the engine reads the column and does not look for it, so a delay or a pool
 # (stage 7) changes this function only.
+# With several rows, which .opal_engine_not_run() names, the table is that of the first.
 .opal_engine_settlement <- function(cfg, inputs, rows) {
   events <- inputs$events[inputs$events$kind == "settlement", , drop = FALSE]
   n <- nrow(events)
   spawning <- inputs$events[inputs$events$kind == "spawning", , drop = FALSE]
-  r <- cfg$recruitment
+  r <- cfg$recruitment[1L, , drop = FALSE]
   bias <- rows[rows$parameter == "recruitment_bias_adjustment", , drop = FALSE]
   b <- bias$init[match(events$step, bias$index)]
   .opal_data_frame(list(
