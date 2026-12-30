@@ -153,6 +153,15 @@ and retain results. Observed catch that is NA, NaN or infinite is an
 error of class `opal_data_catch_invalid` (see
 [`opal_build()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_build.md)).
 
+For a model set up with `opal_setup(engine = "event_walk")`, a fit whose
+model does not take all of the catch warns (class
+`opal_fit_catch_not_taken`), with the fleet, the step and the percentage
+of the catch, when more than a millionth of a catch is missing. Its
+random effects always use TMB's compression of the Hessian, which saves
+time and memory and changes no result. TMB's own option
+(`tmbad.sparse_hessian_compress`) cannot switch it off, and has its
+value again after the fit.
+
 The legacy call `opal_fit(data, obj, opt, ...)` remains available to
 capture an already fitted RTMB model. Arguments marked legacy below
 apply only to that interface. New custom-optimiser workflows should use
@@ -221,9 +230,10 @@ from its optimum, starts again from the configured random effects, the
 point at which its attach failed, so it can fail at once; start from its
 random effects instead, e.g.
 `opal_update(fit, parameters = fit$fit$parameters)` (or
-[`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md)).
-With `phases`, the phases before the last still hold the random effects
-at the stored fit's values (see below).
+[`init_from()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/init_from.md));
+for an object of the new engine set them in the configuration, with
+`parameter_values(init = )`. With `phases`, the phases before the last
+still hold the random effects at the stored fit's values (see below).
 
 The optimisation record `assessment$fit$diagnostics$optimisation` holds
 `n_passes`, the [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) result
@@ -451,10 +461,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-30 06:47:57 UTC"
+#> [1] "2026-12-30 08:18:53 UTC"
 #> 
 #> $payload_id
-#> [1] "e51d94883af1789ebcab395eb3ee5879"
+#> [1] "36e8bc5797295b58192f70bd3e3ded1e"
 #> 
 # }
 ```

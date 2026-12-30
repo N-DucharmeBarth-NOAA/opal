@@ -133,7 +133,10 @@ configuration, which has to describe the model. <code>data</code>, <code>paramet
 <code>random</code>, <code>bounds</code>, <code>priors</code> and <code>lambdas</code> are therefore an error of class
 <code>opal_update_configured</code>, which names the function that changes the
 configuration instead: change it there, run <code><a href="opal_setup.html">opal_setup()</a></code> and make a new
-object. <code>control</code>, <code>phases</code>, <code>makeadfun_args</code> and <code>metadata</code> work as above.</p>
+object. To start a fit from other values, use <code>opal_fit(x, start = )</code>: the
+model stays the same, while <code>parameter_values(init = )</code> under the default
+preset also moves the default prior of the parameter. <code>control</code>, <code>phases</code>,
+<code>makeadfun_args</code> and <code>metadata</code> work as above.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

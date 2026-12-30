@@ -195,6 +195,13 @@ Refitting an unchanged target preserves its posterior with the provenance
 of the fit that originally supplied it. Failed checks warn and retain results.
 Observed catch that is NA, NaN or infinite is an error of class
 <code>opal_data_catch_invalid</code> (see <code><a href="opal_build.html">opal_build()</a></code>).</p>
+<p>For a model set up with <code>opal_setup(engine = "event_walk")</code>, a fit whose model
+does not take all of the catch warns (class <code>opal_fit_catch_not_taken</code>), with
+the fleet, the step and the percentage of the catch, when more than a
+millionth of a catch is missing. Its random effects always use TMB's
+compression of the Hessian, which saves time and memory and changes no
+result. TMB's own option (<code>tmbad.sparse_hessian_compress</code>) cannot switch it
+off, and has its value again after the fit.</p>
 <p>The legacy call <code>opal_fit(data, obj, opt, ...)</code> remains available to capture
 an already fitted RTMB model. Arguments marked legacy below apply only to
 that interface. New custom-optimiser workflows should use <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>.
@@ -247,8 +254,10 @@ ninth digit. Refitting such a fit with <code>opal_fit()</code>, or starting
 <code><a href="opal_multistart.html">opal_multistart()</a></code> from its optimum, starts again from the configured random
 effects, the point at which its attach failed, so it can fail at once;
 start from its random effects instead, e.g.
-<code>opal_update(fit, parameters = fit$fit$parameters)</code> (or <code><a href="init_from.html">init_from()</a></code>). With <code>phases</code>, the phases before the last
-still hold the random effects at the stored fit's values (see below).</p>
+<code>opal_update(fit, parameters = fit$fit$parameters)</code> (or <code><a href="init_from.html">init_from()</a></code>); for
+an object of the new engine set them in the configuration, with
+<code>parameter_values(init = )</code>. With <code>phases</code>, the phases before the last still
+hold the random effects at the stored fit's values (see below).</p>
 <p>The optimisation record <code>assessment$fit$diagnostics$optimisation</code> holds
 <code>n_passes</code>, the <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> result of each pass (<code>passes</code>), the supplied
 start (<code>start</code>) and the Newton record (<code>newton</code>) when they apply, and, at
@@ -460,10 +469,10 @@ identity; objects fitted with older versions of opal lack them.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $checked_at</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-30 06:47:57 UTC"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "2026-12-30 08:18:53 UTC"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $payload_id</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "e51d94883af1789ebcab395eb3ee5879"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "36e8bc5797295b58192f70bd3e3ded1e"</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

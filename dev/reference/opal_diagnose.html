@@ -119,6 +119,19 @@ explanation), the result has
 character vector that says why (the lines that the error of <code><a href="opal_fit.html">opal_fit()</a></code>
 carries: the terms that are not finite, the first step whose fleets'
 catches together exceed the vulnerable biomass, and the <code>B0</code> start).</p>
+<p>A model set up with <code>opal_setup(engine = "event_walk")</code> has the same checks
+and tolerances. Some read something else there. <code>initial_equilibrium</code> is
+the penalty on the initial state alone and <code>harvest_penalty</code> that on the
+catches alone, so that a problem of the initial state fails one of them.
+<code>harvest</code> and <code>max_harvest</code> are the largest harvest rate at age before the
+factor that keeps it below 1. <code>catch_reconstruction</code> is the catch that this
+factor and a fleet with almost no fish leave, so it can fail where opal
+0.2.0 took more fish than there were. Two sound fits can fail too. A fleet
+that finds less than about 1 unit of vulnerable stock always leaves a small
+part of its catch. And from a harvest rate at age of about 0.992 up, the
+penalty that keeps the rate below 1 is above <code>penalty_tolerance</code>.
+<code>catch_observations_valid</code> is always <code>TRUE</code>: <code><a href="opal_setup.html">opal_setup()</a></code> refuses such a
+catch.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

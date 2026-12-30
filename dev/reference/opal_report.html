@@ -78,6 +78,26 @@ This returns point predictions, not posterior summaries.</p>
     <p>The named model report at the stored parameters.</p>
     </div>
     <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>For an object of the new engine (<code>opal_setup(engine = "event_walk")</code>) the
+report has other names, which can still change while that engine is in
+development:</p><ul><li><p><code>objective_terms</code>: the terms of the objective, times their weights, by name.</p></li>
+<li><p><code>spawning_output</code> and <code>spawning_output_unfished</code>: at the start of each step
+and at the end of the last one.</p></li>
+<li><p><code>numbers</code> and <code>numbers_unfished</code>: numbers at the start of each step and at
+the end of the last one, an array by <code>step</code>, <code>age</code> and <code>partition</code>.
+<code>partitions</code> is a table of the partitions, with their sex, area and morph;
+a model that is not split has one, <code>"all"</code>.</p></li>
+<li><p><code>harvest_rate</code> (after the cap), <code>catch</code> and <code>catch_not_taken</code>: one value for
+each row of the table <code>removals</code>, a fleet's catch in a step, in the unit of
+the catch data. <code>in_weight</code> says whether that is weight.</p></li>
+<li><p><code>cap</code> and <code>largest_harvest_rate</code>: one value for each row of the table
+<code>removal_events</code>. The first is the factor on the harvest rates that keeps
+the catch below the fish there are (1: nothing is cut), the second the
+largest harvest rate at age of all fleets together that the catch asks for,
+before that factor.</p></li>
+</ul></div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,

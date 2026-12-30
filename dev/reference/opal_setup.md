@@ -55,11 +55,20 @@ stops); with `"event_walk"` they are `engine_inputs`. Pass it to
 **Two engines.** An engine is the code that calculates the model.
 `"0.2.0"` is that of opal 0.2. `"event_walk"` is the new one, which will
 replace it. It is still being connected: a model set up for it can be
-built, updated, saved and read, but not fitted yet, and a function that
-does not work on it stops with an error of class
-`opal_engine_unsupported`. Under the default preset the two are not the
-same model in every detail, for example in how often the prior of a
-shared value counts. [`print()`](https://rdrr.io/r/base/print.html) and
+built, updated, saved, read, fitted
+([`opal_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_fit.md),
+[`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md))
+and checked, and
+[`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md),
+[`opal_diagnose()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_diagnose.md)
+and
+[`opal_derived()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_derived.md)
+give its values. Profiles, grids, jitter and multistart, MCMC,
+projections, most tables and all plots do not work on it yet: such a
+function stops with an error of class `opal_engine_unsupported`. Under
+the default preset the two are not the same model in every detail, for
+example in how often the prior of a shared value counts.
+[`print()`](https://rdrr.io/r/base/print.html) and
 [`summary()`](https://rdrr.io/r/base/summary.html) say which one is
 used, and opal never changes it by itself.
 

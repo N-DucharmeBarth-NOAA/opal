@@ -85,8 +85,11 @@ keeps its configuration, which has to describe the model. `data`,
 therefore an error of class `opal_update_configured`, which names the
 function that changes the configuration instead: change it there, run
 [`opal_setup()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_setup.md)
-and make a new object. `control`, `phases`, `makeadfun_args` and
-`metadata` work as above.
+and make a new object. To start a fit from other values, use
+`opal_fit(x, start = )`: the model stays the same, while
+`parameter_values(init = )` under the default preset also moves the
+default prior of the parameter. `control`, `phases`, `makeadfun_args`
+and `metadata` work as above.
 
 ## See also
 

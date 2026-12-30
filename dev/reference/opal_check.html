@@ -162,7 +162,8 @@ posteriors are truncated by the bounds (class
 <code>opal_posterior_at_bounds</code>). As SS3 users do, fix such a
 parameter or change its bounds: widen them (<code>opal_update(x, bounds = ...)</code>,
 or <code>lower</code>/<code>upper</code> in <code><a href="parameter_values.html">parameter_values()</a></code>) or fix it (map it to <code>NA</code>, or
-<code>parameter_values(..., estimate = FALSE)</code>).</p>
+<code>parameter_values(..., estimate = FALSE)</code>). For a model set up with
+<code>opal_setup(engine = "event_walk")</code> only <code><a href="parameter_values.html">parameter_values()</a></code> does either.</p>
 <p>Fit checks also warn when a zero likelihood lambda leaves an estimated
 parameter unidentified (for example <code>log_cpue_q</code> for an index with
 <code>lambdas$cpue = 0</code>), and list those cases in <code>metrics$lambda_identifiability</code>;
