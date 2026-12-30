@@ -14,7 +14,6 @@
 #' @family assessment workflow
 #' @export
 opal_derived <- function(x, name) {
-  .opal_gate("opal_derived", list(x))
   validate_opal_obj(x, results = TRUE)
   record <- x$derived[[name]]
   if (is.null(record)) stop("No stored analysis named '", name, "'.", call. = FALSE)

@@ -17,6 +17,28 @@ Rebuilds an isolated RTMB objective when needed and evaluates the report at
 the stored fitted point, or the configured point if the object is unfitted.
 This returns point predictions, not posterior summaries.
 }
+\details{
+For an object of the new engine (\code{opal_setup(engine = "event_walk")}) the
+report has other names, which can still change while that engine is in
+development:
+\itemize{
+\item \code{objective_terms}: the terms of the objective, times their weights, by name.
+\item \code{spawning_output} and \code{spawning_output_unfished}: at the start of each step
+and at the end of the last one.
+\item \code{numbers} and \code{numbers_unfished}: numbers at the start of each step and at
+the end of the last one, an array by \code{step}, \code{age} and \code{partition}.
+\code{partitions} is a table of the partitions, with their sex, area and morph;
+a model that is not split has one, \code{"all"}.
+\item \code{harvest_rate} (after the cap), \code{catch} and \code{catch_not_taken}: one value for
+each row of the table \code{removals}, a fleet's catch in a step, in the unit of
+the catch data. \code{in_weight} says whether that is weight.
+\item \code{cap} and \code{largest_harvest_rate}: one value for each row of the table
+\code{removal_events}. The first is the factor on the harvest rates that keeps
+the catch below the fish there are (1: nothing is cut), the second the
+largest harvest rate at age of all fleets together that the catch asks for,
+before that factor.
+}
+}
 \examples{
 assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
                                    package = "opal"))

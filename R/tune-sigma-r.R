@@ -700,7 +700,7 @@
 #' | --- | --- | --- | --- | --- | --- |
 #' | 0.3 | all | -3 (4) | -1 | -4 (4) | -1 |
 #' | 0.3 | a tenth | -1 (6) | -2 | -1 (6) | -2 |
-#' | 0.6 | all | -3 (2) | -4 | -6 (2) | -5 |
+#' | 0.6 | all | -3 (2) | -4 | -6 (2) | -4 |
 #' | 0.6 | a tenth | -6 (3) | -7 | -9 (3) | -7 |
 #' | 0.9 | all | -3 (2) | 0 | -8 (2) | -3 |
 #' | 0.9 | a tenth | -4 (2) | -6 | -11 (2) | -8 |
@@ -718,10 +718,10 @@
 #' **Which deviations count.** The estimated recruitment and initial-age
 #' deviations (`rdev_y`, `init_rdev_a`), taken together. Those that the map
 #' fixes at 0 do not count. One that it fixes at another value keeps its value and
-#' bias adjustment (see [methot_taylor_ramp()]). `"ss3"` counts it with that adjustment, as Stock
-#' Synthesis does with deviations it reads, unless the recruitment lambda of its block
-#' is 0; `"update"` does not. A deviation at a
-#' bound does not count in either method, while Stock Synthesis would count its square.
+#' bias adjustment (see [methot_taylor_ramp()]). `"ss3"` counts it with that adjustment,
+#' as Stock Synthesis does with deviations it reads, unless the recruitment lambda of its
+#' block is 0; `"update"` does not. A deviation at a bound does not count in either
+#' method, while Stock Synthesis would count its square.
 #' One that moves on and off its bound keeps the search from settling: widen its bounds.
 #' At least two estimated deviations are needed.
 #' Fits that [methot_taylor_ramp()] refuses are refused here: random effects, a

@@ -37,15 +37,15 @@
 # * "works";
 # * the part of #301, or the issue, that moves it; until then .opal_gate() stops it;
 # * "never": it belongs to 0.2.0's objects and goes with them (#309).
-# To move a function, change its row here.
+# To move a function, change its row here and take .opal_gate() out of it.
 .opal_engine_functions <- c(
   opal_build = "works", opal_rtmb = "works", opal_update = "works", opal_save = "works",
   opal_read = "works", opal_clear_cache = "works", validate_opal_obj = "works",
 
-  opal_fit = "#301 B2", opal_attach_fit = "#301 B2", opal_phases = "#301 B2",
-  opal_phase_records = "#301 B2", opal_check = "#301 B2", opal_diagnose = "#301 B2",
-  opal_report = "#301 B2", opal_derived = "#301 B2", get_bounds = "#301 B2",
-  check_estimability = "#301 B2",
+  opal_fit = "works", opal_attach_fit = "works", opal_phases = "works",
+  opal_phase_records = "works", opal_check = "works", opal_diagnose = "works",
+  opal_report = "works", opal_derived = "works", get_bounds = "works",
+  check_estimability = "works",
 
   opal_estimates = "#301 B3", opal_data_weights = "#301 B3", opal_compare = "#301 B3",
   init_from = "#301 B3",
@@ -79,10 +79,24 @@
   if (.opal_engine_functions[[fn]] == "works") return(invisible())
   new <- .opal_find_new_engine(objects)
   if (!length(new)) return(invisible())
-  condition <- .opal_condition("engine_unsupported", .opal_gate_text(fn, new))
+  .opal_gate_stop(fn, .opal_gate_text(fn, new))
+}
+
+.opal_gate_stop <- function(fn, text) {
+  condition <- .opal_condition("engine_unsupported", text)
   condition$fn <- fn
   condition$engine <- "event_walk"
   stop(condition)
+}
+
+# The form opal_fit(data, obj, opt) makes a fit of the class of 0.2.0, with a data list. With a
+# runtime of the new engine it would call that engine's numbers a fit of 0.2.0.
+.opal_refuse_new_runtime <- function(runtime) {
+  if (!.opal_is_new_runtime(runtime)) return(invisible())
+  .opal_gate_stop("opal_fit", paste(
+    "opal_fit(data, obj, opt) is only for models set up with engine = \"0.2.0\"; this runtime is",
+    "of engine = \"event_walk\". Use opal_fit(x) with the object, or opal_attach_fit(x, opt) for",
+    "an optimum that another program found."))
 }
 
 # What the user is told, with advice that works for `objects`, those of the new engine.

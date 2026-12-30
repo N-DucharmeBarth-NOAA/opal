@@ -63,7 +63,10 @@ configuration, which has to describe the model. \code{data}, \code{parameters}, 
 \code{random}, \code{bounds}, \code{priors} and \code{lambdas} are therefore an error of class
 \code{opal_update_configured}, which names the function that changes the
 configuration instead: change it there, run \code{\link[=opal_setup]{opal_setup()}} and make a new
-object. \code{control}, \code{phases}, \code{makeadfun_args} and \code{metadata} work as above.
+object. To start a fit from other values, use \code{opal_fit(x, start = )}: the
+model stays the same, while \code{parameter_values(init = )} under the default
+preset also moves the default prior of the parameter. \code{control}, \code{phases},
+\code{makeadfun_args} and \code{metadata} work as above.
 }
 \examples{
 inputs <- opaka_quickstart_inputs()

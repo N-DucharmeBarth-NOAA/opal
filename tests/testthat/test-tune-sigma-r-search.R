@@ -287,6 +287,9 @@ test_that("a refit that points away from the answer shows a second one", {
                  "may have more than one answer.*sigma_r` = 0.2, but the refit at 0.7", class = "opal_tune_sigma_r_several")
   expect_false(.opal_sigma_warn_several(one, "f", "ss3"))
   # Values that round to the same are named once.
+  found$path <- rbind(path, .opal_sigma_path_row(log(0.7001), 0.1, NA, 0))
+  expect_warning(.opal_sigma_warn_several(found, "f", "ss3"), "the refit at 0.7 pointed",
+                 class = "opal_tune_sigma_r_several")
   found$path <- rbind(path, .opal_sigma_path_row(log(c(0.7001, 0.8)), 0.1, NA, 0))
   expect_warning(.opal_sigma_warn_several(found, "f", "ss3"), "refits at 0.7 and 0.8 pointed",
                  class = "opal_tune_sigma_r_several")

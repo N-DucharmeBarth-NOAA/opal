@@ -38,10 +38,13 @@ change of the bias adjustment, at which the search has settled.}
 \value{
 A new fitted \code{opal_obj} with \code{sigma_r} fixed; \code{fit} is not modified.
 Posterior draws and derived results are dropped, as they belong to the old
-model. \code{x$fit$diagnostics$sigma_r_tuning} records \code{method}; \code{outcome}
+model. As in every \code{opal_obj}, \code{x$parameters} holds the values from which the last
+refit started, and \code{x$fit$parameters} the estimates.
+\code{x$fit$diagnostics$sigma_r_tuning} records \code{method}; \code{outcome}
 (\code{"settled"}); \code{sigma_r}; \code{approximate_se}, the standard error of \code{log(sigma_r)}
 from the refits beside the answer; \code{se_log_sigma_r}, for \code{"ss3"} the one with \code{b}
-held as in Stock Synthesis (\code{NA} when there is none, and for \code{"update"});
+fixed as in Stock Synthesis (\code{NA} when there is none, and for \code{"update"}), and
+\code{se_note}, why \code{"ss3"} has none;
 \code{n_deviations}, how many estimated ones count; \code{sum_b}, the sum of the
 adjustments that count; \code{bias_adj_y} and \code{init_bias_adj_a},
 those of the last refit; \code{path}, a table with one row per refit of the search
@@ -79,18 +82,20 @@ counts \code{sigma_r} everywhere it enters, so also in mean recruitment through 
 opal's own objective is not changed: no refit estimates \code{sigma_r}.
 }
 
-\strong{\code{"ss3"} is usually, not always, what Stock Synthesis would find.} Stock Synthesis
-holds \code{b} while it estimates \code{sigma_r}. Where the data say little, the answer can be
-a value that it would leave: with \code{b} held, its objective has no minimum there. The
-function then warns (\code{opal_tune_sigma_r_no_minimum}) and gives no standard error with \code{b}
-held. The value is still close to that of \code{"update"}, but do not compare it with
-an estimate of Stock Synthesis.
+\strong{\code{"ss3"} can differ from the estimate of a Stock Synthesis run.} opal calculates the
+bias adjustment again at every \code{sigma_r} it tries, while Stock Synthesis keeps it fixed
+during a run. So the estimate of Stock Synthesis can be another value, and where the
+data say little there may be none: with \code{b} fixed, its objective can have no minimum.
+The result then has no standard error with \code{b} fixed, and its record says why
+(\code{se_note}).
 
 \strong{How well the data determine it.} The function says, for both methods, the approximate
 standard error of \code{log(sigma_r)} at the answer. When it is above 0.5 (a 95\%
 interval that spans a factor of 7) there is no estimate. The standard error is
 local: a value near 0 can still fit about as well when it is smaller than that.
 Fits with \code{sigma_r} fixed at some low values show whether results depend on it.
+Under \code{"ss3"} it includes the prior on \code{sigma_r}, if there is one: a strong prior
+alone can then bring it below 0.5, and the message says so.
 
 \strong{How well they do.} From data simulated with a known \code{sigma_r} from the fitted
 opakapaka model, 20 data sets per row, both methods gave an answer for all but one
@@ -100,7 +105,7 @@ is 1 to 2:\tabular{llllll}{
    True \code{sigma_r} \tab Composition data \tab \code{"update"} \tab B0 \tab \code{"ss3"} \tab B0 \cr
    0.3 \tab all \tab -3 (4) \tab -1 \tab -4 (4) \tab -1 \cr
    0.3 \tab a tenth \tab -1 (6) \tab -2 \tab -1 (6) \tab -2 \cr
-   0.6 \tab all \tab -3 (2) \tab -4 \tab -6 (2) \tab -5 \cr
+   0.6 \tab all \tab -3 (2) \tab -4 \tab -6 (2) \tab -4 \cr
    0.6 \tab a tenth \tab -6 (3) \tab -7 \tab -9 (3) \tab -7 \cr
    0.9 \tab all \tab -3 (2) \tab 0 \tab -8 (2) \tab -3 \cr
    0.9 \tab a tenth \tab -4 (2) \tab -6 \tab -11 (2) \tab -8 \cr
@@ -120,9 +125,10 @@ that the other estimates share. This function refuses such a fit.
 \strong{Which deviations count.} The estimated recruitment and initial-age
 deviations (\code{rdev_y}, \code{init_rdev_a}), taken together. Those that the map
 fixes at 0 do not count. One that it fixes at another value keeps its value and
-bias adjustment (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}). \code{"ss3"} counts it with that adjustment, as Stock
-Synthesis does with deviations it reads; \code{"update"} does not. A deviation at a
-bound does not count in either method, while Stock Synthesis would count its square.
+bias adjustment (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}). \code{"ss3"} counts it with that adjustment,
+as Stock Synthesis does with deviations it reads, unless the recruitment lambda of its
+block is 0; \code{"update"} does not. A deviation at a bound does not count in either
+method, while Stock Synthesis would count its square.
 One that moves on and off its bound keeps the search from settling: widen its bounds.
 At least two estimated deviations are needed.
 Fits that \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}} refuses are refused here: random effects, a
@@ -155,7 +161,8 @@ most \code{tolerance}, and the distance in \code{log(sigma_r)} to the zero of th
 is at most \code{tolerance}. A small change alone is not enough: the change also
 vanishes as \code{sigma_r} goes to 0, whatever the data. Refits about 5\%
 below and above the answer test that it holds; they are not counted in \code{max_refits}
-and are 2 to 20 more. When the bias adjustment of a deviation goes
+and are 2 to 20 more. What happens between those two refits is not seen: two answers
+less than 5\% apart count as one. When the bias adjustment of a deviation goes
 to and fro between refits, each refit goes only half as far; what counts as settled
 stays the same.
 
