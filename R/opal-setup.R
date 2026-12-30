@@ -127,8 +127,17 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                        .opal_setup_check_growth_values,
                        .opal_setup_check_shares,
                        .opal_setup_check_priors))
-  phase("likelihood", list(.opal_setup_check_likelihood_values,
-                           .opal_setup_check_composition_bins,
+  # Narrow bins are looked at only with sound likelihood options.
+  sound_likelihood <- TRUE
+  phase("likelihood", list(function(cfg, issue) {
+                             .opal_setup_check_likelihood_values(cfg, function(id, text) {
+                               sound_likelihood <<- FALSE
+                               issue(id, text)
+                             })
+                           },
+                           function(cfg, issue) {
+                             .opal_setup_check_composition_bins(cfg, issue, new, sound_likelihood)
+                           },
                            .opal_setup_message_units,
                            function(cfg, issue) .opal_setup_message_composition_n(cfg, samples(cfg)),
                            .opal_setup_message_dispersion_unused))
@@ -2031,7 +2040,7 @@ print.opal_setup <- function(x, ...) {
 # Composition bins onto the model grid (#241's rule): setup_bins errors and
 # the setup_bins_rebinned message. Weight samples map through the
 # length-weight rows (version in use) when the configuration has them.
-.opal_setup_check_composition_bins <- function(cfg, issue) {
+.opal_setup_check_composition_bins <- function(cfg, issue, new, sound_likelihood) {
   comps <- cfg$data$compositions
   if (!nrow(comps) || is.null(.opal_setting(cfg, "length_bin_width"))) return(invisible(NULL))
   lw <- .opal_setup_length_weight(cfg)
@@ -2046,7 +2055,11 @@ print.opal_setup <- function(x, ...) {
   if (!nrow(local$data$compositions)) return(invisible(NULL))
   mapping <- .opal_composition_mapping(local, length_weight = lw, problem = issue)
   # NULL after a problem with the bins.
-  if (!is.null(mapping)) .opal_setup_message_bins_narrow(cfg, mapping, lw)
+  if (!is.null(mapping) && sound_likelihood) {
+    # Which engine pools at `min_size` and `max_size` as opal 0.2.0 did.
+    legacy <- !new || identical(.opal_setting(cfg, "preset"), "legacy")
+    .opal_setup_message_bins_narrow(cfg, mapping, lw, legacy)
+  }
   invisible(NULL)
 }
 
@@ -2054,19 +2067,19 @@ print.opal_setup <- function(x, ...) {
 # grid; for weight compositions, its bins converted to weight). Both engines share the fish
 # predicted in one model bin among them by width. Named: the fleets whose compositions the
 # model fits.
-.opal_setup_message_bins_narrow <- function(cfg, mapping, lw) {
+.opal_setup_message_bins_narrow <- function(cfg, mapping, lw, legacy) {
   if (!nrow(mapping$bins)) return(invisible(NULL))
   lik <- cfg$likelihood
   items <- character()
   for (type in c("length", "weight")) {
     used <- lik[lik$component == paste0(type, "_composition") & lik$use %in% TRUE &
-                  !(lik$lambda %in% 0) &
-                  lik$tails %in% c("accumulate", "truncate"), , drop = FALSE]
+                  !(lik$lambda %in% 0), , drop = FALSE]
     s <- unique(mapping$samples[mapping$samples$type == type, c("fleet", "mapping")])
     narrow <- vapply(seq_len(nrow(s)), function(k) {
       r <- used[used$target == s$fleet[k], , drop = FALSE]
       nrow(r) > 0L && .opal_setup_bins_are_narrow(
-        cfg, type, mapping$bins[mapping$bins$mapping == s$mapping[k], , drop = FALSE], r[1L, ], lw)
+        cfg, type, mapping$bins[mapping$bins$mapping == s$mapping[k], , drop = FALSE], r[1L, ], lw,
+        legacy)
     }, logical(1))
     fleets <- sort(unique(s$fleet[narrow]), method = "radix")
     if (length(fleets)) {
@@ -2083,7 +2096,7 @@ print.opal_setup <- function(x, ...) {
 # Whether one of a fleet's observed `bins`, as the engine fits them (pooled or cut at
 # `min_size` and `max_size`, likelihood row `r`), is narrower than a model bin it covers.
 # A model bin covered by no more than the edge tolerance does not count.
-.opal_setup_bins_are_narrow <- function(cfg, type, bins, r, lw) {
+.opal_setup_bins_are_narrow <- function(cfg, type, bins, r, lw, legacy) {
   edges <- .opal_grid_edges(cfg)
   model <- if (type == "length") edges else lw[["a"]] * edges^lw[["b"]]
   tol <- .opal_setting(cfg, paste0(type, "_edge_tol"), 1e-8 * min(diff(model)))
@@ -2092,15 +2105,16 @@ print.opal_setup <- function(x, ...) {
     .opal_setting(cfg, "weight_bin_start") + (0:.opal_setting(cfg, "weight_bin_count")) * width
   }
   n <- nrow(bins)
-  kept <- .opal_engine_scheme(type, c(bins$bin_lower, bins$bin_upper[n]),
-                              list(grid = own, source = model, tol = tol), r$min_size,
-                              r$max_size, r$tails, identical(.opal_setting(cfg, "preset"), "legacy"))
-  if (isTRUE(kept$none) && r$tails == "truncate") return(FALSE)
+  kept <- .opal_engine_kept_bins(type, c(bins$bin_lower, bins$bin_upper[n]), own, tol,
+                                 r$min_size, r$max_size, legacy)
+  if (kept$none && r$tails == "truncate") return(FALSE)
   lower <- bins$bin_lower[kept$first:kept$last]
   upper <- bins$bin_upper[kept$first:kept$last]
   if (r$tails == "accumulate") {
-    lower[1L] <- bins$bin_lower[1L]
-    upper[length(upper)] <- bins$bin_upper[n]
+    # The end bins take the fish beyond them, out to the ends of the grid.
+    ends <- range(if (legacy && kept$native) own else model)
+    lower[1L] <- min(bins$bin_lower[1L], ends[1L])
+    upper[length(upper)] <- max(bins$bin_upper[n], ends[2L])
   }
   widest <- vapply(seq_along(lower), function(i) {
     max(0, diff(model)[model[-1L] > lower[i] + tol & model[-length(model)] < upper[i] - tol])

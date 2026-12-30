@@ -1122,7 +1122,7 @@ weights.opal_config <- function(object, component, target = NULL, group = "all",
     if (composition && is.null(target) && identical(distribution, "multinomial")) {
       p <- cfg$parameters
       orphan <- p$quantity == "composition_dispersion" &
-        p$parameter == paste0(sub("composition", "comp", component), "_theta") &
+        p$parameter == spec$parameters &
         p$group == group & !is.na(p$target) &
         !(p$target %in% cfg$likelihood$target[cfg$likelihood$component == component])
       if (any(orphan)) cfg$parameters <- .opal_replace_rows(p, orphan, p[0, , drop = FALSE])

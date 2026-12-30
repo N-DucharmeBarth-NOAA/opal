@@ -610,17 +610,64 @@ test_that("bins are narrow as the model fits them, pooled or cut at min_size and
   for (engine in c("0.2.0", "event_walk")) {
     expect_true(narrow(bottom, engine = engine), info = engine)
     expect_true(narrow(top, engine = engine), info = engine)
-    for (tails in c("truncate", "accumulate")) {
-      expect_false(narrow(bottom, min_size = 10, tails = tails, engine = engine), info = tails)
-      expect_false(narrow(top, max_size = 40, tails = tails, engine = engine), info = tails)
+  }
+  # 0.2.0 keeps every bin of samples that are not on the model's own, whatever the limits:
+  # the objective is the same with and without them. So its narrow bins stay.
+  objective <- function(cfg) {
+    obj <- gaps_quiet(opal_rtmb(opal_obj(opal_setup(cfg))))
+    obj$fn(obj$par)
+  }
+  limited <- gaps_quiet(weights(bottom, "length_composition", min_size = 10))
+  expect_identical(objective(limited), objective(bottom))
+  for (tails in c("truncate", "accumulate")) {
+    expect_true(narrow(bottom, min_size = 10, tails = tails, engine = "0.2.0"), info = tails)
+    expect_true(narrow(top, max_size = 40, tails = tails, engine = "0.2.0"), info = tails)
+    # The new engine pools or cuts them.
+    expect_false(narrow(bottom, min_size = 10, tails = tails, engine = "event_walk"), info = tails)
+    expect_false(narrow(top, max_size = 40, tails = tails, engine = "event_walk"), info = tails)
+  }
+  # One narrow bin kept at an end: pooled with those beyond it is wide, cut it stays narrow.
+  expect_false(narrow(low, min_size = 10, tails = "accumulate", engine = "event_walk"))
+  expect_true(narrow(low, min_size = 10, tails = "truncate", engine = "event_walk"))
+  expect_false(narrow(high, max_size = 40, tails = "accumulate", engine = "event_walk"))
+  expect_true(narrow(high, max_size = 40, tails = "truncate", engine = "event_walk"))
+  # Pooled from the top, the narrow bins at the bottom stay.
+  expect_true(narrow(bottom, max_size = 30, tails = "accumulate", engine = "event_walk"))
+  # No bin kept: nothing to say.
+  expect_false(narrow(top, min_size = 70, tails = "truncate", engine = "event_walk"))
+})
+
+test_that("an end bin short of the end of the grid is wide where it takes the fish beyond", {
+  data <- engine_data()
+  for (edges in list(c(5, 10, 20, 30), c(20, 30, 40, 50, 55))) {
+    one <- data$compositions[data$compositions$fleet == "a" &
+                               data$compositions$year == 2001, ][seq_along(edges[-1L]), ]
+    one$bin_lower <- edges[-length(edges)]
+    one$bin_upper <- edges[-1L]
+    cfg <- engine_config(
+      data = gaps_quiet(opal_data(fleets = data$fleets, catch = data$catch,
+                                  indices = data$indices, compositions = one)),
+      length_bins = c(start = 0, width = 10, count = 10))
+    for (engine in c("0.2.0", "event_walk")) {
+      expect_false("setup_bins_narrow" %in% gaps_said(cfg, engine)$id, info = engine)
+      cut <- gaps_quiet(weights(cfg, "length_composition", tails = "truncate"))
+      expect_true("setup_bins_narrow" %in% gaps_said(cut, engine)$id, info = engine)
     }
-    # One narrow bin kept at an end: pooled with those beyond it is wide, cut it stays narrow.
-    expect_false(narrow(low, min_size = 10, tails = "accumulate", engine = engine))
-    expect_true(narrow(low, min_size = 10, tails = "truncate", engine = engine))
-    expect_false(narrow(high, max_size = 40, tails = "accumulate", engine = engine))
-    expect_true(narrow(high, max_size = 40, tails = "truncate", engine = engine))
-    # Pooled from the top, the narrow bins at the bottom stay.
-    expect_true(narrow(bottom, max_size = 30, tails = "accumulate", engine = engine))
+  }
+})
+
+test_that("invalid options of a composition are the one thing reported", {
+  cfg <- gaps_config(length_bins = c(start = 0, width = 20, count = 6))
+  for (wrong in list(list(column = "max_size", value = 1e6, id = "setup_likelihood"),
+                     list(column = "max_size", value = 120, id = "setup_likelihood"),
+                     list(column = "tails", value = NA_character_, id = "setup_option"))) {
+    changed <- cfg
+    changed$likelihood[[wrong$column]][changed$likelihood$component ==
+                                         "length_composition"] <- wrong$value
+    for (engine in c("0.2.0", "event_walk")) {
+      p <- gaps_problems(changed, engine)
+      expect_identical(unique(p$id), wrong$id, info = paste(wrong$column, engine))
+    }
   }
 })
 
@@ -716,6 +763,15 @@ test_that("the printed multinomial call leaves no theta row of a fleet without c
   repaired <- gaps_run(cfg, grep("\"multinomial\")$", calls, value = TRUE))
   expect_length(theta_rows(repaired), 0L)
   expect_no_error(gaps_quiet(opal_setup(repaired)))
+  # A row of another partition group is not this call's.
+  female <- cfg$parameters[cfg$parameters$parameter == "length_comp_theta", ][1L, ]
+  female$group <- "female"
+  female$target <- "fleet_2"
+  other <- cfg
+  other$parameters <- rbind(other$parameters, female)
+  other <- gaps_quiet(weights(other, "length_composition", distribution = "multinomial"))
+  expect_identical(other$parameters$group[other$parameters$parameter == "length_comp_theta"],
+                   "female")
 })
 
 test_that("a row of a wrong parameter or quantity without a target is one problem", {
@@ -782,5 +838,19 @@ test_that("in a session that reads ASCII only, unmarked accents are reported as 
     p <- gaps_problems(cfg)
     expect_identical(p$id, "setup_name_text")
     expect_match(p$text, "'caf<c3><a9>'", fixed = TRUE)
+  }
+})
+
+test_that("a name marked Latin-1 in one table and UTF-8 in another is one name in the \"C\" locale", {
+  utf8 <- "caf\u00e9"
+  latin1 <- iconv(utf8, "UTF-8", "latin1")
+  cfg <- gaps_rename(gaps_config(), "a", utf8)
+  withr::local_locale(c(LC_CTYPE = "C"))
+  for (table in c("parameters", "timing", "likelihood", "data")) {
+    mixed <- cfg
+    mixed[[table]] <- gaps_rename(mixed[[table]], utf8, latin1)
+    for (engine in c("0.2.0", "event_walk")) {
+      expect_identical(nrow(gaps_problems(mixed, engine)), 0L, info = paste(table, engine))
+    }
   }
 })

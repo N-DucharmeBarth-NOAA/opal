@@ -529,9 +529,7 @@ fuzz_max_problems <- c(
   # One for each fleet whose samples are off the grid.
   bins_outside = 2L, bins_off_grid = 2L,
   # One for each kind of stale row of each fleet or index.
-  stale_steps = 12L,
-  # Fecundity and maturity at length, one row each past the last bin (opakapaka).
-  narrow_bins = 1L)
+  stale_steps = 12L)
 # The legacy configuration has fewer rows that one edit can break.
 fuzz_max_problems_opakapaka <- c(no_recruitment_deviation = 1L, stale_steps = 2L)
 

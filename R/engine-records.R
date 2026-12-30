@@ -178,6 +178,38 @@
   x
 }
 
+# The first and last of a sample's bins that `min_size` and `max_size` keep, and whether
+# they keep none (`first` and `last` then give one bin, which "accumulate" pools all into).
+# Also whether the sample's bins are the model's own (`native`), and the edges, those of a
+# length sample snapped to the grid. `legacy`: the limits are for the model's own bins only,
+# as in opal 0.2.0.
+.opal_engine_kept_bins <- function(type, edges, own, tol, min_size, max_size, legacy) {
+  n <- length(edges) - 1L
+  native <- length(edges) == length(own) && all(abs(edges - own) <= tol)
+  # Edges and limits that are a grid edge but for the tolerance are that edge, so that the
+  # comparisons below are exact. Weight samples keep their own edges in the scheme, except
+  # on the legacy preset's weight bins.
+  on_grid <- .opal_engine_snap(edges, own, tol)
+  if (type == "length" || (legacy && native)) edges <- on_grid
+  first <- 1L
+  last <- n
+  if (native || !legacy) {
+    # `min_size` and `max_size` are the lower edges of the first and last bin kept: of the
+    # model's bins, or of the sample's own when the model has none of this type.
+    limit <- .opal_engine_snap(c(min_size, max_size), own %||% edges, tol)
+    if (!is.na(limit[1])) first <- sum(on_grid[-1L] <= limit[1]) + 1L
+    if (!is.na(limit[2])) {
+      last <- if (is.null(own)) sum(edges[-(n + 1L)] <= limit[2]) else {
+        # The next edge of the grid: `max_size` plus the width can differ from it by rounding.
+        sum(on_grid[-(n + 1L)] < own[which.min(abs(own - limit[2])) + 1L])
+      }
+    }
+  }
+  none <- first > last
+  first <- min(first, n)
+  list(first = first, last = max(last, first), none = none, native = native, edges = edges)
+}
+
 # How a sample with the bins `edges` is compared with the model (CONFIG-SPEC section
 # 5.10): `first` and `last`, its bins from `min_size` to `max_size` (a bin that lies
 # partly inside is kept whole); `none`, TRUE when there are none, which leaves the nearest
@@ -191,32 +223,14 @@
 # Under the legacy preset only samples on the model's own bins have a size range, and those
 # by weight go through the model's weight bins, so that heavier fish are in none.
 .opal_engine_scheme <- function(type, edges, grid, min_size, max_size, tails, legacy) {
-  n <- length(edges) - 1L
   own <- grid$grid
-  native <- length(edges) == length(own) && all(abs(edges - own) <= grid$tol)
-  # Edges and limits that are a grid edge but for the tolerance are that edge, so that the
-  # comparisons below are exact. Weight samples keep their own edges in the scheme, except
-  # on the legacy preset's weight bins.
-  on_grid <- .opal_engine_snap(edges, own, grid$tol)
-  if (type == "length" || (legacy && native)) edges <- on_grid
-  first <- 1L
-  last <- n
-  if (native || !legacy) {
-    # `min_size` and `max_size` are the lower edges of the first and last bin kept: of the
-    # model's bins, or of the sample's own when the model has none of this type.
-    limit <- .opal_engine_snap(c(min_size, max_size), own %||% edges, grid$tol)
-    if (!is.na(limit[1])) first <- sum(on_grid[-1L] <= limit[1]) + 1L
-    if (!is.na(limit[2])) {
-      last <- if (is.null(own)) sum(edges[-(n + 1L)] <= limit[2]) else {
-        # The next edge of the grid: `max_size` plus the width can differ from it by rounding.
-        sum(on_grid[-(n + 1L)] < own[which.min(abs(own - limit[2])) + 1L])
-      }
-    }
-  }
-  none <- first > last
+  k <- .opal_engine_kept_bins(type, edges, own, grid$tol, min_size, max_size, legacy)
+  none <- k$none
   if (tails == "truncate" && none) return(list(none = TRUE))
-  first <- min(first, n)
-  last <- max(last, first)
+  first <- k$first
+  last <- k$last
+  native <- k$native
+  edges <- k$edges
   kept <- edges[first:(last + 1L)]
   rebin <- function(source) {
     from <- kept

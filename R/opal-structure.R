@@ -807,11 +807,10 @@
   for (column in columns) {
     x <- column[[1]]
     enc <- Encoding(x)
-    wide <- grepl("[^\x01-\x7f]", x, perl = TRUE, useBytes = TRUE)
-    # Unmarked text is in the session's encoding.
-    unread <- enc == "unknown" & wide
-    if (any(unread) && !ascii_only) unread[unread] <- is.na(iconv(x[unread], "", "UTF-8"))
-    bad <- x[!is.na(x) & (enc == "bytes" | (enc == "UTF-8" & !validUTF8(x)) | unread)]
+    # Unmarked text is in the session's encoding: of a session that reads ASCII only, any
+    # other byte is one it cannot read, whatever validEnc() says.
+    wide <- grepl("[^\\x01-\\x7f]", x, perl = TRUE, useBytes = TRUE)
+    bad <- x[!is.na(x) & (enc == "bytes" | !validEnc(x) | (enc == "unknown" & wide & ascii_only))]
     for (value in bad[!(bad %in% seen)]) {
       problem(id, sprintf(
         "`%s`$%s '%s' is not valid text in this session's encoding; read the file it comes from with its encoding (for example read.csv(fileEncoding = \"Windows-1252\")), or use a UTF-8 session.",
@@ -831,12 +830,13 @@
 # The names and other text of a configuration, marked as UTF-8 where they hold
 # letters beyond ASCII. read.csv() leaves such text unmarked, and the engine's
 # sorts (method "radix") refuse it. Text that cannot be read stays as it is, for
-# the check of the names; in a session that reads ASCII only, that is all of it.
+# the check of the names; in a session that reads ASCII only, that is all unmarked
+# text (text marked Latin-1 is converted all the same).
 .opal_mark_utf8 <- function(x) {
   if (is.character(x)) {
-    if (.opal_session_ascii_only()) return(x)
     marked <- enc2utf8(x)
     change <- which(Encoding(marked) != Encoding(x))
+    if (.opal_session_ascii_only()) change <- change[Encoding(x[change]) != "unknown"]
     change <- change[validUTF8(marked[change])]
     if (length(change)) x[change] <- marked[change]
   } else if (is.list(x)) {
@@ -953,7 +953,7 @@
     # Timing rows of one year differ in the month or season.
     extra <- values[intersect(c("month", "season"), names(x))]
     extra <- extra[extra != "NA"]
-    shown <- c(shown, sprintf("%s %s", names(extra), extra)[seq_along(extra)])
+    shown <- c(shown, sprintf("%s %s", names(extra), extra))
   }
   sprintf("(%s)", paste(shown, collapse = ", "))
 }
