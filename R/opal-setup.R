@@ -131,7 +131,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
                            .opal_setup_message_dispersion_unused))
   phase("phases", list(.opal_setup_check_phases))
   phase("engine", c(.opal_setup_stage_checks,
-                    if (!new) list(.opal_setup_message_new_engine_only),
+                    if (!new) list(.opal_setup_message_new_engine_only,
+                                   .opal_setup_message_theta_weight_zero),
                     list(.opal_setup_message_catchability,
                          .opal_setup_message_versions_without_data)))
   # `inputs` are those of the 0.2.0 engine: NULL for a model that only the new engine can
@@ -952,18 +953,13 @@ print.opal_setup <- function(x, ...) {
 # its theta row: without one the engines hold theta at 1 and estimate nothing (#427).
 .opal_setup_check_dispersion_rows <- function(cfg, issue) {
   lik <- cfg$likelihood
-  pt <- cfg$parameters
   for (type in c("length", "weight")) {
+    # With a weight of 0 theta cannot change the fit (setup_dispersion_weight_zero).
+    fleets <- .opal_setup_without_theta(cfg, type, zero_weight = FALSE)
+    if (!length(fleets)) next
     component <- paste0(type, "_composition")
     parameter <- .opal_likelihood_components[[component]]$parameters
-    # With a weight of 0 theta cannot change the fit.
-    r <- lik[lik$component == component & !(lik$lambda %in% 0) &
-               lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
-    fleets <- setdiff(r$target, pt$target[pt$parameter == parameter])
-    if (!length(fleets)) next
-    # Only fleets whose compositions the model fits (`use`, samples in the calendar).
-    fleets <- intersect(fleets, .opal_setup_composition_fleets(cfg, type))
-    if (!length(fleets)) next
+    r <- lik[lik$component == component, , drop = FALSE]
     one <- length(fleets) == 1L
     lines <- function(calls) paste0("\n    ", calls, collapse = "")
     free <- if (.opal_setting(cfg, "preset") %in% "legacy") {
@@ -980,6 +976,37 @@ print.opal_setup <- function(x, ...) {
       lines(.opal_setup_theta_calls(cfg, component, fleets)),
       lines(sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", component))))
   }
+}
+
+# The fleets whose compositions the model fits (`use`, samples in the calendar) with a
+# Dirichlet or Dirichlet-multinomial and no theta row: those with a likelihood weight of 0
+# (`zero_weight`), or those with another weight.
+.opal_setup_without_theta <- function(cfg, type, zero_weight) {
+  component <- paste0(type, "_composition")
+  parameter <- .opal_likelihood_components[[component]]$parameters
+  lik <- cfg$likelihood
+  r <- lik[lik$component == component & (lik$lambda %in% 0) == zero_weight &
+             lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
+  fleets <- setdiff(r$target, cfg$parameters$target[cfg$parameters$parameter == parameter])
+  if (!length(fleets)) return(character())
+  intersect(fleets, .opal_setup_composition_fleets(cfg, type))
+}
+
+# setup_dispersion_weight_zero, on 0.2.0's engine only: its objects take another weight
+# with opal_update() or opal_grid(), and theta would then be 1. The new engine's refuse.
+.opal_setup_message_theta_weight_zero <- function(cfg, issue) {
+  items <- character()
+  for (type in c("length", "weight")) {
+    fleets <- .opal_setup_without_theta(cfg, type, zero_weight = TRUE)
+    if (length(fleets)) {
+      items <- c(items, sprintf("%s compositions of %s", type,
+                                .opal_enumerate(fleets, max = 10L, quote = TRUE)))
+    }
+  }
+  if (!length(items)) return(invisible(NULL))
+  .opal_inform("setup_dispersion_weight_zero", sprintf(
+    "`parameters` has no theta row for the %s, so theta is held at 1. That does not matter at weight 0, but opal_update(lambdas = ) or opal_grid() raising the weight would then use theta = 1. To fit these data, set their weight and their theta row in the configuration (weights()) and run opal_setup() again.",
+    paste(items, collapse = " and the ")))
 }
 
 # For an import: the sentence that names what the 0.2.0 parameter list lacks, or "".

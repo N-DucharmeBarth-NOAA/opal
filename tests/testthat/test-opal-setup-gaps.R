@@ -4,6 +4,9 @@
 
 gaps_quiet <- function(x) suppressMessages(suppressWarnings(x))
 
+# The messages and warnings of a setup.
+gaps_said <- function(cfg, engine = "0.2.0") gaps_quiet(opal_setup(cfg, engine = engine))$messages
+
 # The problems opal_setup() stops with, or none.
 gaps_problems <- function(cfg, engine = "0.2.0") {
   e <- tryCatch({
@@ -259,6 +262,20 @@ test_that("a fleet with weight 0 needs no theta row", {
   for (engine in c("0.2.0", "event_walk")) {
     expect_identical(nrow(gaps_problems(cfg, engine)), 0L, info = engine)
   }
+  # 0.2.0's objects can be given a weight without a new setup, so its setup says what theta
+  # would then be; the new engine's cannot.
+  said <- function(x, engine) {
+    m <- gaps_said(x, engine)
+    m$text[m$id %in% "setup_dispersion_weight_zero"]
+  }
+  expect_length(said(cfg, "0.2.0"), 1L)
+  expect_match(said(cfg, "0.2.0"), "length compositions of 'b', so theta is held at 1",
+               fixed = TRUE)
+  expect_match(said(cfg, "0.2.0"), "opal_update(lambdas = ) or opal_grid()", fixed = TRUE)
+  expect_length(said(cfg, "event_walk"), 0L)
+  expect_length(said(gaps_config(), "0.2.0"), 0L)
+  expect_message(suppressWarnings(opal_setup(cfg)),
+                 class = "opal_setup_dispersion_weight_zero")
   # A weight given again asks for the row.
   cfg <- gaps_quiet(weights(cfg, "length_composition", lambda = c(b = 1)))
   expect_identical(gaps_problems(cfg)$id, "setup_dispersion_missing")
@@ -424,9 +441,6 @@ test_that("names with accents in a session with the \"C\" locale are one problem
   expect_match(p$text, "caf<c3><a9>", fixed = TRUE)
   expect_identical(nrow(gaps_problems(cfg)), 0L)
 })
-
-# The messages and warnings of a setup.
-gaps_said <- function(cfg, engine = "0.2.0") gaps_quiet(opal_setup(cfg, engine = engine))$messages
 
 test_that("timing rows without a target are missing times, not duplicates", {
   cfg <- gaps_config()
