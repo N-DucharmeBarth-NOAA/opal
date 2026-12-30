@@ -352,6 +352,9 @@ test_that("setup says when the setting is not the preset's", {
   id <- "setup_length_grid_tails"
   expect_identical(nrow(tails_said(tails_config(10, 9, "renormalise"), id)), 0L)
   expect_match(tails_said(tails_config(10, 9, preset = "legacy"), id)$text, "the legacy preset has")
+  # Without length bins there is nothing to say.
+  at_age <- engine_quiet(setting(engine_config_at_age(), "length_grid_tails", "accumulate"))
+  expect_identical(nrow(tails_said(at_age, id)), 0L)
   # The other way round, should a preset have "accumulate".
   local_mocked_bindings(.opal_preset_length_grid_tails = c(default = "accumulate",
                                                            legacy = "renormalise"))
