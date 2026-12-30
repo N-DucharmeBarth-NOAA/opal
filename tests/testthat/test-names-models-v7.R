@@ -1,5 +1,5 @@
 # The bundled models fitted on both engines (#301): the same estimates by name, with their
-# standard errors, weights and comparison. Two are for the extended tests: they take minutes.
+# standard errors, weights and comparison. All but Opakapaka are extended tests: they take minutes.
 
 # wcpo_bet as it is bundled, without the length compositions that walk_config() adds and with
 # which it converges on neither engine, from a larger stock.
