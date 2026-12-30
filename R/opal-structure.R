@@ -831,15 +831,14 @@
 # The names and other text of a configuration, marked as UTF-8 where they hold
 # letters beyond ASCII. read.csv() leaves such text unmarked, and the engine's
 # sorts (method "radix") refuse it. Text that cannot be read stays as it is, for
-# the check of the names: text marked "bytes", and in a session that reads ASCII
-# only, all of it.
+# the check of the names; in a session that reads ASCII only, that is all of it.
 .opal_mark_utf8 <- function(x) {
   if (is.character(x)) {
     if (.opal_session_ascii_only()) return(x)
-    read <- which(Encoding(x) != "bytes")
-    marked <- enc2utf8(x[read])
-    change <- which(Encoding(marked) != Encoding(x[read]) & validUTF8(marked))
-    if (length(change)) x[read[change]] <- marked[change]
+    marked <- enc2utf8(x)
+    change <- which(Encoding(marked) != Encoding(x))
+    change <- change[validUTF8(marked[change])]
+    if (length(change)) x[change] <- marked[change]
   } else if (is.list(x)) {
     kept <- attributes(x)
     x <- lapply(unclass(x), .opal_mark_utf8)

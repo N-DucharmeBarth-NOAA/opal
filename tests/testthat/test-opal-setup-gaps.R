@@ -589,24 +589,38 @@ test_that("the legacy import of opal_baseline names its narrow weight bins", {
 
 test_that("bins are narrow as the model fits them, pooled or cut at min_size and max_size", {
   data <- engine_data()
-  one <- data$compositions[data$compositions$fleet == "a" &
-                             data$compositions$year == 2001, ][1:7, ]
-  one$bin_lower <- c(0, 5, 10, 20, 30, 40, 50)
-  one$bin_upper <- c(5, 10, 20, 30, 40, 50, 60)
-  data <- gaps_quiet(opal_data(fleets = data$fleets, catch = data$catch,
-                               indices = data$indices, compositions = one))
-  cfg <- engine_config(data = data, length_bins = c(start = 0, width = 10, count = 10))
-  narrow <- function(..., engine) {
+  observed <- function(edges) {
+    one <- data$compositions[data$compositions$fleet == "a" &
+                               data$compositions$year == 2001, ][seq_along(edges[-1L]), ]
+    one$bin_lower <- edges[-length(edges)]
+    one$bin_upper <- edges[-1L]
+    x <- gaps_quiet(opal_data(fleets = data$fleets, catch = data$catch,
+                              indices = data$indices, compositions = one))
+    engine_config(data = x, length_bins = c(start = 0, width = 10, count = 10))
+  }
+  narrow <- function(cfg, ..., engine) {
     changed <- if (...length()) gaps_quiet(weights(cfg, "length_composition", ...)) else cfg
     "setup_bins_narrow" %in% gaps_said(changed, engine)$id
   }
+  # Two bins of 5 cm at one end of bins of 10 cm.
+  bottom <- observed(c(0, 5, 10, 20, 30, 40, 50, 60))
+  top <- observed(c(0, 10, 20, 30, 40, 50, 55, 60))
+  low <- observed(c(0, 10, 15, 30, 40, 50, 60))
+  high <- observed(c(0, 10, 20, 30, 45, 50, 60))
   for (engine in c("0.2.0", "event_walk")) {
-    expect_true(narrow(engine = engine), info = engine)
+    expect_true(narrow(bottom, engine = engine), info = engine)
+    expect_true(narrow(top, engine = engine), info = engine)
     for (tails in c("truncate", "accumulate")) {
-      expect_false(narrow(min_size = 10, tails = tails, engine = engine), info = tails)
+      expect_false(narrow(bottom, min_size = 10, tails = tails, engine = engine), info = tails)
+      expect_false(narrow(top, max_size = 40, tails = tails, engine = engine), info = tails)
     }
-    # Pooled or cut from the top, the narrow bins at the bottom stay.
-    expect_true(narrow(max_size = 30, tails = "accumulate", engine = engine), info = engine)
+    # One narrow bin kept at an end: pooled with those beyond it is wide, cut it stays narrow.
+    expect_false(narrow(low, min_size = 10, tails = "accumulate", engine = engine))
+    expect_true(narrow(low, min_size = 10, tails = "truncate", engine = engine))
+    expect_false(narrow(high, max_size = 40, tails = "accumulate", engine = engine))
+    expect_true(narrow(high, max_size = 40, tails = "truncate", engine = engine))
+    # Pooled from the top, the narrow bins at the bottom stay.
+    expect_true(narrow(bottom, max_size = 30, tails = "accumulate", engine = engine))
   }
 })
 
