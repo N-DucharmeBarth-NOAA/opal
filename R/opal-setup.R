@@ -975,7 +975,7 @@ print.opal_setup <- function(x, ...) {
 
 # For an import: the sentence that names what the 0.2.0 parameter list lacks, or "".
 .opal_setup_source_lacks <- function(cfg, parameter) {
-  source <- .opal_setup_parameter_spec(parameter)$engine
+  source <- .opal_setup_parameter_spec(parameter)[["engine"]]
   if (is.null(cfg$legacy) || !is.null(.opal_legacy_recorded_length(cfg$legacy, source))) {
     return("")
   }
