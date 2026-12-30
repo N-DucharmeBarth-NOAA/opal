@@ -132,6 +132,18 @@ test_that("random effects are free only in the last phase, and then fully", {
   }, NA)]
   expect_setequal(few_free, c("log_B0", "rdev_y"))
   expect_identical(advised(few, list(log_B0 = 2)), list(log_B0 = 1, rdev_y = c(NA, rep(1, n - 1L))))
+  # R cuts a message at 1000 characters: a long vector is written in runs of equal values.
+  long <- function(fixed) {
+    level <- replace(seq_len(300L), fixed, NA)
+    text <- tryCatch(.opal_phase_sets(list(log_B0 = 2), list(log_B0 = 0, rdev_y = numeric(300)),
+                                      list(rdev_y = factor(level)), "rdev_y"),
+                     error = conditionMessage)
+    expect_lt(nchar(text), 500L)
+    copied <- eval(parse(text = sub(".*Use phases = (.*)\\.$", "\\1", text)))
+    expect_identical(copied, list(log_B0 = 1, rdev_y = ifelse(is.na(level), NA, 1)))
+  }
+  long(1L)
+  long(c(1:6, 150L, 299:300))
   expect_error(phases_obj(f, list(rdev_y = c(1, rep(2, n - 1L)))),
                "`rdev_y` can be free only in the last phase")
   expect_error(phases_obj(f, list(list(), list(rdev_y = c(TRUE, rep(FALSE, n - 1L))))),

@@ -36,6 +36,11 @@ check_estimability <- function(obj, h) {
     obj$env$tracemgc <- old_tracemgc
   }, add = TRUE)
   ParHat <- extract_fixed(obj) # Extract fixed effects
+  if (!length(ParHat)) {
+    .opal_abort("estimability_nothing_estimated", paste(
+      "check_estimability(): the model has no fixed effect to estimate (every parameter is fixed",
+      "or a random effect), so there is nothing to check."))
+  }
   # Check for problems
   Gr <- obj$gr(ParHat)
   max_grad <- max(abs(Gr))

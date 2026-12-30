@@ -86,7 +86,10 @@ test_that("the report of a fit is at the fit, that of an unfitted object at its 
   opal_clear_cache()
   broken <- fit
   broken$fit$opt$objective <- broken$fit$opt$objective + 1
-  expect_error(opal_report(broken))
+  expect_error(opal_report(.opal_obj_seal(broken)), "differs from the saved fitted objective")
+  # An unfitted object whose start gives no finite value.
+  start <- s301_object(s301_config(catch = c(1e308, 0, 0, 0, 0), estimate = "B0"))
+  expect_error(opal_report(start), class = "opal_start_not_finite")
 })
 
 test_that("a random fit's report is at its modes", {
@@ -365,13 +368,24 @@ test_that("a model without anything to estimate stops the fit in plain words", {
   expect_error(opal_rtmb(x), class = "opal_inner_failed")
 })
 
-test_that("the bias adjustment of a step is that of its own deviation", {
+test_that("the bias adjustment of a deviation is that of its own step", {
   inputs <- .opal_object_inputs(s301_object(s301_config()))
-  n <- nrow(inputs$settlement)
-  inputs$settlement$bias_adjustment <- seq_len(n) / 10
-  # An order that is neither its own inverse nor symmetric: step 3 has deviation 1.
-  inputs$settlement$deviation <- c(2L, 3L, 1L, 5L, 4L)
-  expect_identical(.opal_bias_engine_inputs(inputs)$data$bias_adj_y, c(3, 1, 2, 5, 4) / 10)
+  inputs$settlement$bias_adjustment <- seq_len(5L) / 10
+  adjustment <- function(inputs) .opal_bias_engine_inputs(inputs)$data$bias_adj_y
+  # Orders that are neither their own inverse nor symmetric. Step 3 has row 1 of the map (R33).
+  changed <- inputs
+  changed$settlement$deviation <- c(2L, 3L, 1L, 5L, 4L)
+  expect_identical(adjustment(changed), c(3, 1, 2, 5, 4) / 10)
+  # Row 2 of the map is element 1 of the parameter.
+  changed <- inputs
+  changed$deviation_map$entries$column <- c(3L, 1L, 2L, 5L, 4L)
+  expect_identical(adjustment(changed), c(2, 3, 1, 5, 4) / 10)
+  # Both, and a step 1 without a deviation.
+  changed <- inputs
+  changed$settlement$deviation <- c(2L, 3L, 1L, 5L, 4L)
+  changed$parameters$rdev_y <- numeric(4)
+  changed$deviation_map$entries <- data.frame(row = c(1L, 3:5), column = 1:4, weight = 1)
+  expect_identical(adjustment(changed), c(3, 2, 5, 4) / 10)
 })
 
 test_that("every fit asks whether the stored inputs are those of this version (G2)", {
@@ -451,6 +465,47 @@ test_that("a bias adjustment below 1 of integrated deviations is said once, with
   expect_length(s301_said(opal_fit(s301_object(cfg)), "bias_adjust_value"), 0L)
 })
 
+test_that("the warning on a bias adjustment gives calls that run, also where its rows are missing", {
+  both <- s301_config(estimate = c("B0", "catchability", "recruitment_deviation"), rec_lambda = 1)
+  both <- s301_quiet(initial_state(s301_lognormal(both, "B0", 800, 0.5), deviations = TRUE))
+  both$parameters$estimate[both$parameters$parameter == "initial_deviation"] <- TRUE
+  both <- s301_random(both)
+  both$parameters$random[both$parameters$parameter == "initial_deviation"] <- TRUE
+  text <- function(cfg) .opal_bias_below_one(s301_object(cfg), sampled = FALSE)$text
+  # The indented lines of the warning, run on the configuration.
+  run <- function(cfg) {
+    lines <- grep("^  ", strsplit(text(cfg), "\n")[[1L]], value = TRUE)
+    env <- list2env(list(cfg = cfg), parent = globalenv())
+    s301_quiet(eval(parse(text = lines), env))
+    env$cfg
+  }
+  adjustment <- function(cfg, name) cfg$parameters$init[cfg$parameters$parameter == name]
+  names <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
+  given <- both
+  given$parameters$init[given$parameters$parameter %in% names] <- 0.5
+  # No rows: 0 for initial deviations, and 1 for recruitment, which is too much where steps share.
+  missing <- both
+  missing$parameters <- missing$parameters[!(missing$parameters$parameter %in% names), ]
+  shared <- missing
+  shared$parameters$share[which(shared$parameters$parameter == "recruitment_deviation")[1:2]] <- "d"
+  for (cfg in list(given, missing)) {
+    fixed <- run(cfg)
+    expect_identical(unique(adjustment(fixed, "initial_bias_adjustment")), 1)
+    expect_null(text(fixed))
+  }
+  expect_identical(adjustment(run(given), "recruitment_bias_adjustment"), rep(1, 5))
+  expect_no_match(text(given), "It has no", fixed = TRUE)
+  expect_no_match(text(given), "1/m, and 1", fixed = TRUE)
+  expect_match(text(shared), "It has no recruitment_bias_adjustment yet", fixed = TRUE)
+  expect_match(text(shared), "one value per step or age class: 1/m, and 1 for the others",
+               fixed = TRUE)
+  fixed <- run(shared)
+  expect_identical(adjustment(fixed, "recruitment_bias_adjustment"), rep(1, 5))
+  fixed <- s301_quiet(parameter_values(fixed, "recruitment_bias_adjustment",
+                                       init = c(0.5, 0.5, 1, 1, 1)))
+  expect_null(text(fixed))
+})
+
 test_that("initial deviations without a bias adjustment are said on both engines", {
   cfg <- s301_quiet(initial_state(s301_config(), deviations = TRUE))
   p <- cfg$parameters
@@ -508,6 +563,73 @@ test_that("the advice on a weight of 0 fixes that index only, and counts what it
   n <- nrow(unique(rows[c("parameter", "version", "target")]))
   expect_length(gregexpr("parameter_values(", text, fixed = TRUE)[[1L]], 5L)
   expect_match(text, sprintf("; and %d more$", n - 5L))
+})
+
+test_that("the advice on a weight of 0 fixes every row that shares the value, used or not", {
+  # As printed, the calls give a configuration that opal_setup() takes and nothing left to say.
+  fixes <- function(cfg, parameter, n) {
+    x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
+    fixed <- v7_run_advice(x, cfg)
+    p <- fixed$parameters[fixed$parameters$parameter == parameter, ]
+    expect_identical(p$estimate, rep(FALSE, n))
+    x <- engine_quiet(opal_obj(opal_setup(fixed, engine = "event_walk")))
+    expect_identical(s301_quiet(.opal_warn_unidentified(x)), character())
+  }
+  data <- s301_config()$data
+  # More indices than the calls that a message shows: a shared value is one call.
+  names <- c("another", paste0("i", 1:6))
+  data$indices <- do.call(rbind, c(list(data$indices), lapply(names, function(name) {
+    transform(data$indices, index = name)
+  })))
+  cfg <- engine_config(data = opal_data(data))
+  for (index in setdiff(c("cpue", names), "another")) {
+    cfg <- engine_quiet(weights(cfg, "index", index, lambda = 0))
+  }
+  cfg <- engine_quiet(weights(cfg, "index", "another", use = FALSE))
+  cfg$parameters$share[cfg$parameters$parameter == "catchability"] <- "q"
+  fixes(cfg, "catchability", 8L)
+  # A dispersion of two fleets, one of them not used.
+  cfg <- engine_config()
+  cfg$likelihood$distribution[cfg$likelihood$component == "length_composition"] <-
+    "dirichlet_multinomial"
+  cfg$parameters$share[cfg$parameters$parameter == "length_comp_theta"] <- "th"
+  cfg <- engine_quiet(weights(cfg, "length_composition", "a", lambda = 0))
+  cfg <- engine_quiet(weights(cfg, "length_composition", "b", use = FALSE))
+  fixes(cfg, "length_comp_theta", sum(cfg$parameters$parameter == "length_comp_theta"))
+})
+
+test_that("a weight of 0 is said also of observations outside the model's years", {
+  cfg <- s301_lognormal(s301_config(estimate = c("B0", "catchability")), "B0", 800, 0.5)
+  cfg$data$indices$year <- 1990:1994
+  cfg$data <- opal_data(cfg$data)
+  issues <- function(cfg, engine = "event_walk") {
+    s301_quiet(.opal_warn_unidentified(s301_object(cfg, engine = engine)))
+  }
+  expect_identical(issues(cfg), character())
+  zero <- s301_quiet(weights(cfg, "index", lambda = 0))
+  expect_identical(issues(zero, "0.2.0"), "CPUE index 1")
+  expect_identical(issues(zero), "index 'cpue'")
+  expect_identical(issues(v7_run_advice(s301_object(zero), zero)), character())
+  zero <- s301_quiet(parameter_values(zero, "catchability", estimate = FALSE))
+  expect_identical(issues(zero), character())
+  zero <- s301_quiet(parameter_values(zero, "index_extra_sd", init = 0.1, estimate = TRUE))
+  expect_identical(issues(zero, "0.2.0"), "CPUE index 1")
+  expect_identical(issues(zero), "index 'cpue'")
+  # The dispersions; with the multinomial there is none.
+  dispersion <- function(distribution, engine) {
+    cfg <- engine_config()
+    comp <- cfg$likelihood$component == "length_composition"
+    cfg$likelihood$distribution[comp] <- distribution
+    cfg$parameters$estimate[cfg$parameters$parameter == "length_comp_theta"] <- TRUE
+    cfg$data$compositions$year <- cfg$data$compositions$year - 50
+    cfg$data <- opal_data(cfg$data)
+    cfg <- engine_quiet(weights(cfg, "length_composition", lambda = 0))
+    engine_quiet(.opal_warn_unidentified(opal_obj(opal_setup(cfg, engine = engine))))
+  }
+  expect_identical(dispersion("dirichlet_multinomial", "0.2.0"), c("LF fleet 1", "LF fleet 2"))
+  expect_identical(dispersion("dirichlet_multinomial", "event_walk"),
+                   sprintf("length compositions of fleet '%s'", c("a", "b")))
+  expect_identical(dispersion("multinomial", "event_walk"), character())
 })
 
 test_that("a shared estimate is identified when one of its fleets has a weight, on both engines", {
@@ -682,5 +804,96 @@ test_that("Opakapaka with random recruitment: one Laplace objective and gradient
     names(g[[1]]) <- names(p)
     names(g[[2]]) <- names(b)
     expect_equal(unname(g[[1]]), unname(v7_like(g[[1]], g[[2]])), tolerance = 1e-6)
+  }
+})
+
+test_that("a check hides no negative rate and no curve at length", {
+  x <- engine_quiet(opal_obj(opal_setup(engine_config(), engine = "event_walk")))
+  inputs <- .opal_object_inputs(x)
+  pass <- .opal_object_pass(x)
+  diagnose <- function(...) .opal_diagnose_pass(utils::modifyList(pass, list(...)),
+                                                x$parameters, inputs)
+  good <- diagnose()
+  expect_true(good$checks[["harvest"]] && good$checks[["selectivity"]])
+  expect_identical(good$metrics$max_harvest, max(pass$largest_harvest_rate))
+  for (value in c(-0.5, -Inf, NaN)) {
+    bad <- diagnose(largest_harvest_rate = replace(pass$largest_harvest_rate, 1L, value))
+    expect_false(bad$checks[["harvest"]], info = value)
+    expect_identical(bad$metrics$max_harvest, NA_real_)
+  }
+  # As opal 0.2.0: an error that is no number is infinite.
+  bad <- diagnose(catch_not_taken = replace(pass$catch_not_taken, 1L, NaN))
+  expect_identical(bad$metrics$max_relative_catch_error, Inf)
+  expect_false(bad$checks[["catch_reconstruction"]])
+  for (value in c(1.5, -0.2)) {
+    curves <- pass$selectivity_at_length
+    curves[[1L]][[1L]]$value[1L] <- value
+    bad <- pass
+    bad$selectivity_at_length <- curves
+    bad <- .opal_diagnose_pass(bad, x$parameters, inputs)
+    expect_false(bad$checks[["selectivity"]], info = value)
+  }
+  # A model without catch has no rate.
+  none <- diagnose(largest_harvest_rate = numeric(), catch_not_taken = numeric())
+  expect_true(none$checks[["harvest"]] && none$checks[["catch_reconstruction"]])
+})
+
+test_that("the steepness of every version is checked", {
+  x <- s301_object(s301_config())
+  inputs <- .opal_object_inputs(x)
+  pass <- .opal_object_pass(x)
+  k <- which(inputs$versions$quantity == "stock_recruit")
+  steepness <- exp(x$parameters$log_h)
+  expect_equal(.opal_check_values_v7(pass, x$parameters, inputs)$steepness, steepness)
+  # opal_setup() makes one version only until stages 7 and 8: a second one by hand.
+  second <- nrow(inputs$versions) + 1L
+  values <- inputs$version_values[inputs$version_values$version == k, ]
+  values$version <- second
+  values$position[values$parameter == "log_h"] <- 2L
+  inputs$versions <- rbind(inputs$versions, transform(inputs$versions[k, ], version = second))
+  inputs$version_values <- rbind(inputs$version_values, values)
+  x$parameters$log_h <- c(x$parameters$log_h, log(0.1))
+  expect_equal(.opal_check_values_v7(pass, x$parameters, inputs)$steepness, c(steepness, 0.1))
+  expect_false(.opal_diagnose_pass(pass, x$parameters, inputs)$checks[["steepness"]])
+})
+
+test_that("a model with random effects only has empty bounds and no estimability", {
+  cfg <- s301_config(rec_lambda = 1)
+  cfg$parameters$estimate <- cfg$parameters$parameter == "recruitment_deviation"
+  x <- s301_object(s301_random(cfg))
+  runtime <- s301_quiet(opal_rtmb(x))
+  bounds <- get_bounds(runtime, x$parameters)
+  expect_identical(dim(bounds), c(0L, 4L))
+  expect_named(bounds, c("parameter", "init", "lower", "upper"))
+  at <- check_bounds(runtime, numeric(), numeric())
+  expect_identical(dim(at), c(0L, 5L))
+  expect_named(at, c("par", "lb", "value", "ub", "index"))
+  expect_error(check_estimability(runtime), "no fixed effect to estimate",
+               class = "opal_estimability_nothing_estimated")
+})
+
+test_that("a cap of 0 leaves the harvest rates by fleet out of the message", {
+  x <- s301_object(s301_config(catch = c(1e308, 0, 0, 0, 0), estimate = "B0"))
+  e <- expect_error(opal_fit(x), class = "opal_start_not_finite")
+  expect_match(conditionMessage(e), "in step 1 (model year 2001): the largest harvest rate at age is",
+               fixed = TRUE)
+  expect_match(conditionMessage(e), "e+305 ('a').", fixed = TRUE)
+  expect_no_match(conditionMessage(e), "NA|NaN")
+})
+
+test_that("a changed object or one of a later contract is told that before anything else", {
+  cfg <- s301_config()
+  cfg$parameters$estimate <- FALSE
+  x <- s301_object(cfg)
+  changed <- x
+  changed$parameters$log_B0 <- 1
+  later <- x
+  later$model$scientific_version <- "opal_model_contract_v8"
+  later <- .opal_obj_seal(later)
+  for (run in list(opal_fit, function(x) opal_attach_fit(x, list()))) {
+    expect_error(run(x), class = "opal_fit_nothing_estimated")
+    expect_error(run(changed), "was modified directly")
+    expect_error(run(later), "different scientific model contract (opal_model_contract_v8",
+                 fixed = TRUE)
   }
 })

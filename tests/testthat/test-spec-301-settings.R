@@ -42,10 +42,29 @@ test_that("a build that fails puts them back too (R8)", {
   for (compress in 0:1) {
     s301_compress(compress)
     before <- s301_settings()
-    expect_error(s301_quiet(opal_build(broken)))
+    expect_error(s301_quiet(opal_build(broken)), class = "opal_inner_failed")
     expect_identical(s301_settings(), before)
-    expect_error(s301_quiet(opal_fit(broken)))
+    expect_error(s301_quiet(opal_fit(broken)), class = "opal_inner_failed")
     expect_identical(s301_settings(), before)
+  }
+})
+
+test_that("a matrix product that the caller has set is put back, not the usual one (R8)", {
+  usual <- RTMB::TapeConfig()[["matmul"]]
+  withr::defer(RTMB::TapeConfig(matmul = usual))
+  # The engine itself uses "atomic"; RTMB has these two.
+  for (matmul in c("atomic", "plain")) {
+    RTMB::TapeConfig(matmul = matmul)
+    before <- s301_settings()
+    expect_identical(as.character(before$tape[["matmul"]]), matmul)
+    opal_clear_cache()
+    x <- s301_quiet(opal_build(engine_quiet(
+      opal_obj(opal_setup(engine_config(), engine = "event_walk")))))
+    expect_identical(s301_settings(), before, info = "build")
+    opal_rtmb(x, fresh = TRUE)$gr()
+    expect_identical(s301_settings(), before, info = "gradient")
+    s301_fit(s301_config())
+    expect_identical(s301_settings(), before, info = "fit")
   }
 })
 

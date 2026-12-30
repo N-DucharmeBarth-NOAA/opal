@@ -44,7 +44,7 @@ test_that("a file whose table was changed is noticed", {
   content <- readRDS(file)
   content$object[["config"]]$data$catch$value[1] <- 41
   saveRDS(content, file)
-  expect_error(opal_read(file))
+  expect_error(opal_read(file), "Invalid or modified Opal file")
   # In the object, before it is saved. The checksum would be right, the identity is not. The
   # second edit is in a column that the engine reads through `engine_inputs` only.
   edits <- list(
@@ -59,7 +59,7 @@ test_that("a file whose table was changed is noticed", {
     expect_error({
       opal_save(edits[[name]](x), path)
       opal_read(path)
-    }, info = name)
+    }, "was modified directly", info = name)
   }
 })
 
@@ -88,6 +88,7 @@ test_that("opal_read(rebuild = TRUE) names a failed inner optimisation (section 
   content <- readRDS(file)
   content$object[["parameters"]]$log_B0 <- 3
   saveRDS(content, file)
-  other <- expect_error(s301_quiet(opal_read(file, rebuild = TRUE)))
+  other <- expect_error(s301_quiet(opal_read(file, rebuild = TRUE)),
+                        "Invalid or modified Opal file")
   expect_false(inherits(other, "opal_read_inner_failed"))
 })

@@ -129,6 +129,19 @@ get_lambdas <- function(data) {
   priors
 }
 
+# The lines that add the rows of a bias adjustment, at 1, to a configuration without them.
+# recruitment() makes its rows only together with new deviations, so they are copied from those.
+.opal_bias_rows_recipe <- function(parameter) {
+  c(if (parameter == "initial_bias_adjustment") c(
+      "  rows <- initial_state(cfg, deviations = TRUE)$parameters",
+      "  rows <- transform(rows[rows$parameter == \"initial_bias_adjustment\", ], init = 1)")
+    else c(
+      "  rows <- cfg$parameters[cfg$parameters$parameter == \"recruitment_deviation\", ]",
+      "  rows <- transform(rows, parameter = \"recruitment_bias_adjustment\", init = 1,",
+      "    estimate = FALSE, random = FALSE, share = NA, phase = NA, prior = \"none\")"),
+    "  cfg$parameters <- rbind(cfg$parameters, rows)")
+}
+
 # opal_check()'s note on an absent init_bias_adj_a (#358): the model then
 # uses 0, whereas an absent bias_adj_y means 1. Says nothing when the map
 # fixes every initial deviation. For a model built from a configuration it
@@ -163,9 +176,7 @@ get_lambdas <- function(data) {
       text <- paste(c(text,
         paste("In a configuration `cfg`, add its rows (initial_bias_adjustment, at 1);",
               "the deviations keep theirs:"),
-        "  rows <- initial_state(cfg, deviations = TRUE)$parameters",
-        "  rows <- transform(rows[rows$parameter == \"initial_bias_adjustment\", ], init = 1)",
-        "  cfg$parameters <- rbind(cfg$parameters, rows)",
+        .opal_bias_rows_recipe("initial_bias_adjustment"),
         "For values other than 1, with `values` one per age class:",
         "  cfg <- parameter_values(cfg, \"initial_bias_adjustment\", init = values)",
         "Then run opal_setup() and opal_obj() again."), collapse = "\n")
@@ -224,8 +235,12 @@ get_lambdas <- function(data) {
 # indices or fleets share, by its map or as the only one, is informed by any of them that is fitted.
 .opal_warn_lambda_identifiability <- function(data, parameters, map) {
   lambdas <- get_lambdas(data)
-  fitted_index <- if (isTRUE(data$cpue_switch > 0)) data$cpue_data[["index"]] %||% 1L
+  fitted_index <- if (isTRUE(data$cpue_switch > 0) && isTRUE(nrow(data$cpue_data) > 0)) {
+    data$cpue_data[["index"]] %||% 1L
+  }
+  # The multinomial (a switch of 1) has no dispersion.
   fitted_fleet <- function(p) {
+    if (!isTRUE(data[[paste0(p, "_switch")]] %in% 2:3)) return(NULL)
     tryCatch(.opal_composition_samples(data, p)$fleet, error = function(e) NULL)
   }
   # Which indices or fleets have a lambda of 0 and an estimate of `name` that nothing fitted uses.
@@ -264,7 +279,7 @@ get_lambdas <- function(data) {
   if (!.opal_is_v7(x)) {
     return(.opal_warn_lambda_identifiability(.opal_data_of(x), x$parameters, x$map))
   }
-  uses <- .opal_weighted_uses(x[["engine_inputs"]])
+  uses <- rbind(.opal_weighted_uses(x[["engine_inputs"]]), .opal_uses_without_records(x))
   # The estimate that each use reads: elements that share a level of the map are one. NA: fixed.
   level <- vapply(seq_len(nrow(uses)), function(i) {
     level <- x$map[[uses$parameter[i]]]
@@ -282,16 +297,26 @@ get_lambdas <- function(data) {
   invisible(issues)
 }
 
-# The calls that fix the elements of `uses` in the configuration of `x`, five at most.
+# The calls that fix the elements of `uses` in the configuration of `x`, five at most. One call
+# fixes every row that shares a value, also those of an index or a fleet that is not used:
+# opal_setup() refuses a value that is fixed in some of its rows only.
 .opal_fix_calls <- function(x, uses) {
   rows <- .opal_engine_parameter_rows(x[["config"]], x[["engine_inputs"]]$versions)
-  rows <- rows[unique(match(.opal_key(uses$parameter, uses$position),
-                            .opal_key(rows$name, rows$position))), ]
-  given <- function(name) {
-    ifelse(is.na(rows[[name]]), "", sprintf(", %s = \"%s\"", name, rows[[name]]))
+  row <- rows$row[match(.opal_key(uses$parameter, uses$position),
+                        .opal_key(rows$name, rows$position))]
+  p <- x[["config"]]$parameters
+  given <- function(name, value) {
+    value <- unique(value[!is.na(value)])
+    if (!length(value)) return("")
+    value <- paste0("\"", value, "\"", collapse = ", ")
+    sprintf(if (grepl(",", value, fixed = TRUE)) ", %s = c(%s)" else ", %s = %s", name, value)
   }
-  calls <- unique(sprintf("cfg <- parameter_values(cfg, \"%s\"%s%s, estimate = FALSE)",
-                          rows$parameter, given("version"), given("target")))
+  calls <- unique(vapply(row, function(i) {
+    same <- p$quantity == p$quantity[i] & p$parameter == p$parameter[i] & p$share %in% p$share[i]
+    if (is.na(p$share[i])) same <- i
+    sprintf("cfg <- parameter_values(cfg, \"%s\"%s%s, estimate = FALSE)", p$parameter[i],
+            given("version", p$version[same]), given("target", p$target[same]))
+  }, ""))
   more <- length(calls) - 5L
   paste0(paste(utils::head(calls, 5L), collapse = "; "),
          if (more > 0L) sprintf("; and %d more", more))
@@ -312,6 +337,38 @@ get_lambdas <- function(data) {
     label = c(rep(sprintf("index '%s'", index$index), 2L),
               sprintf("%s compositions of fleet '%s'", comp$type, comp$fleet)))
   uses[!is.na(uses$position), , drop = FALSE]
+}
+
+# The same for the indices and fleets with a weight of 0 that have no observation in the model's
+# years, so no record. The multinomial has no dispersion.
+.opal_uses_without_records <- function(x) {
+  inputs <- x[["engine_inputs"]]
+  lik <- x[["config"]]$likelihood
+  lik <- lik[lik$use & lik$lambda == 0, , drop = FALSE]
+  rows <- .opal_engine_parameter_rows(x[["config"]], inputs$versions)
+  use <- function(row, label) {
+    n <- length(row)
+    data.frame(parameter = rows$name[row], position = rows$position[row], lambda = rep(0, n),
+               label = rep(label, n))
+  }
+  of_index <- function(index) {
+    v <- inputs$version_index
+    v <- v$version[v$quantity == "catchability" & v$target %in% index]
+    use(which(rows$parameter == "catchability" & rows$version_row %in% v |
+                rows$parameter == "index_extra_sd" & rows$target %in% index),
+        sprintf("index '%s'", index))
+  }
+  of_fleet <- function(fleet, type) {
+    use(which(rows$parameter == paste0(type, "_comp_theta") & rows$target %in% fleet),
+        sprintf("%s compositions of fleet '%s'", type, fleet))
+  }
+  without <- function(type) {
+    k <- lik$component == paste0(type, "_composition") & lik$distribution != "multinomial"
+    records <- inputs$composition_records
+    lapply(setdiff(lik$target[k], records$fleet[records$type == type]), of_fleet, type)
+  }
+  index <- setdiff(lik$target[lik$component == "index"], inputs$index_records$index)
+  do.call(rbind, c(lapply(index, of_index), without("length"), without("weight")))
 }
 
 #' Set a prior lambda

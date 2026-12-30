@@ -342,9 +342,12 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
 
 # Stops `fn`, opal_fit() or opal_attach_fit(), when an object of the new engine has no fixed effect
 # to estimate: nlminb() would stop with an error about its arguments, and an empty `opt` is no fit.
-# An object of 0.2.0 stops before, in opal_obj().
+# An object of 0.2.0 stops before, in opal_obj(). An object that was changed by hand, or that is
+# of a later contract, is told that first.
 .opal_check_estimates_any <- function(x, fn) {
   if (!.opal_is_v7(x) || length(x$bounds$lower)) return(invisible())
+  validate_opal_obj(x)
+  .opal_obj_same_contract(x)
   .opal_abort("fit_nothing_estimated", paste0(
     fn, "(): there is nothing to estimate: every parameter of the model is fixed",
     if (.opal_obj_has_random(x)) " or a random effect",

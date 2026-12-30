@@ -339,6 +339,12 @@ test_that("the warning on a lambda of 0 knows shared parameters and fleets witho
   data$lf_year_fi <- list(1L)
   data$lf_n_fi <- list(50)
   expect_identical(said(data, shared)$issues, character())
+  data$lf_switch <- 2L
+  expect_identical(said(data, shared)$issues, character())
+  # The multinomial has no dispersion, so its samples inform none.
+  data$lf_switch <- 1L
+  expect_identical(said(data, shared)$issues, "LF fleet 1")
+  data$lf_switch <- 3L
   # Weight compositions are judged by their own fleets, not by those of the length compositions.
   parameters$log_wf_tau <- c(0, 0)
   data$lambdas <- list(wf = c(0, 1))
@@ -359,6 +365,12 @@ test_that("the warning on a lambda of 0 knows shared parameters and fleets witho
   expect_identical(said(data, tied)$issues, character())
   data$cpue_switch <- 0L
   expect_identical(said(data, tied)$issues, "CPUE index 1")
+  # A table without rows, here also without the column `index`, informs nothing.
+  data$cpue_switch <- 1L
+  data$lambdas <- list(cpue = c(1, 0))
+  expect_identical(said(data, tied)$issues, character())
+  data$cpue_data <- data$cpue_data[0L, setdiff(names(data$cpue_data), "index")]
+  expect_identical(said(data, tied)$issues, "CPUE index 2")
 })
 
 test_that("fit checks warn once and record parameters a zero lambda leaves unidentified", {

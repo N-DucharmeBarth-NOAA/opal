@@ -82,7 +82,8 @@
 
 # What to write instead when the random effects `random` are free too early: a list that can be
 # copied. `number` has the phase of every element (NA: fixed). The random effects move to the last
-# phase, and the phases are numbered again, because the move can leave one empty.
+# phase, and the phases are numbered again, because the move can leave one empty. Equal values
+# in a row are written with rep(): R cuts a message at 1000 characters.
 .opal_phases_random_advice <- function(given, random, number) {
   last <- max(unlist(number), na.rm = TRUE)
   number[random] <- lapply(number[random], function(v) ifelse(is.na(v), NA, last))
@@ -90,9 +91,14 @@
   shown <- union(given, random)
   shown <- shown[!vapply(number[shown], function(v) all(is.na(v)), NA)]
   value <- vapply(number[shown], function(v) {
-    v <- match(v, used)
-    if (length(v) > 1L && length(unique(v)) == 1L) return(sprintf("rep(%d, %d)", v[1L], length(v)))
-    paste(deparse(as.numeric(v), width.cutoff = 500L), collapse = " ")
+    run <- rle(match(v, used, nomatch = 0L))
+    long <- run$lengths > 3L | (run$lengths > 1L & length(run$lengths) == 1L)
+    phase <- ifelse(run$values == 0L, "NA", run$values)
+    text <- ifelse(long, sprintf("rep(%s, %d)", phase, run$lengths),
+                   strrep(paste0(phase, ", "), run$lengths - 1L))
+    text[!long] <- paste0(text[!long], phase[!long])
+    text <- paste(text, collapse = ", ")
+    if (length(v) > 1L && length(long) > 1L) sprintf("c(%s)", text) else text
   }, "")
   sprintf(" A parameter that is given no phase is free from phase 1. Use phases = list(%s).",
           paste(shown, "=", value, collapse = ", "))

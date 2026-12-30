@@ -67,12 +67,17 @@
 .opal_check_values_v7 <- function(pass, parameters, inputs) {
   of_biology <- function(name) unlist(lapply(pass$biology, `[[`, name))
   stock_recruit <- which(inputs$versions$quantity == "stock_recruit")
-  log_h <- .opal_engine_version_values(stock_recruit, parameters, inputs)$par$log_h
+  log_h <- unlist(lapply(stock_recruit, function(version) {
+    .opal_engine_version_values(version, parameters, inputs)$par$log_h
+  }))
   SB <- pass$spawning_output
   SB0 <- pass$spawning_output_unfished
   B0 <- pass$B0 %||% SB0[1L]
-  # 0 without a removal. NA stays: it fails the check.
-  largest <- function(x) max(0, x)
+  # The curves at length that the fish taken are calculated with (R58).
+  at_length <- lapply(pass$selectivity_at_length, function(curves) lapply(curves, `[[`, "value"))
+  # A model without a removal has no rate and no error. An error that is no number is Inf.
+  any_or_0 <- function(x) if (length(x)) x else 0
+  catch_error <- any_or_0(abs(pass$catch_not_taken) / pmax(1, inputs$removals$catch))
   list(
     initial_penalty = pass$initial_penalty,
     harvest_penalty = sum(pass$removal_penalty),
@@ -81,13 +86,13 @@
     maturity = of_biology("maturity") %||% 1,
     spawning_potential = of_biology("spawning_potential"),
     weight = of_biology("weight") %||% 1,
-    selectivity = unlist(pass$selectivity) %||% 1,
+    selectivity = unlist(list(pass$selectivity, at_length)) %||% 1,
     steepness = if (is.null(log_h)) 1 else exp(log_h),
     recruitment = list(pass$R0, pass$sigma_r),
     spawning_output = SB, unfished_spawning_output = list(B0, SB0),
-    harvest_rate = largest(pass$largest_harvest_rate),
+    harvest_rate = any_or_0(pass$largest_harvest_rate),
     depletion = list(SB / B0, SB / SB0),
-    catch_error = largest(abs(pass$catch_not_taken) / pmax(1, inputs$removals$catch)))
+    catch_error = if (.opal_valid_values(catch_error)) max(catch_error) else Inf)
 }
 
 # The value of .opal_diagnose_report() for the new engine. opal_setup() has refused catch that
@@ -114,11 +119,15 @@
   curves <- pass$selectivity[[event$biology]][inputs$removals$selectivity[k]]
   rate <- pass$harvest_rate[k] / pass$cap[first] * vapply(curves, max, 1)
   shown <- order(rate, decreasing = TRUE)
-  shown <- shown[rate[shown] > 0]
+  fleet <- sprintf("'%s'", inputs$removals$fleet[k])
+  # With a cap that is numerically 0 the rates are not known by fleet: the names only.
+  if (all(is.finite(rate))) {
+    shown <- shown[rate[shown] > 0]
+    fleet <- paste(fleet, vapply(signif(rate, 3), format, ""))
+  }
   sprintf(paste("The catches first exceed the vulnerable biomass in %s: the largest harvest rate",
                 "at age is %s (%s)."), when, format(signif(largest, 3)),
-          .opal_enumerate(sprintf("'%s' %s", inputs$removals$fleet[k][shown],
-                                  vapply(signif(rate[shown], 3), format, "")), max = 4L))
+          .opal_enumerate(fleet[shown], max = 4L))
 }
 
 # Catch that is not taken ----------------------------------------------------------------

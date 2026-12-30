@@ -728,7 +728,10 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # the deviations with their map, bias adjustments, lambdas and priors.
 .opal_bias_engine_inputs <- function(engine) {
   priors <- unique(engine$priors$parameter[engine$priors$use])
-  settled <- match(seq_along(engine$parameters$rdev_y), engine$settlement$deviation)
+  # The row of `settlement` that a deviation belongs to, by the map between them (R33).
+  entries <- engine$deviation_map$entries
+  settled <- match(entries$row[match(seq_along(engine$parameters$rdev_y), entries$column)],
+                   engine$settlement$deviation)
   list(parameters = engine$parameters, map = engine$map, random = engine$random,
        data = list(bias_adj_y = engine$settlement$bias_adjustment[settled],
                    init_bias_adj_a = engine$initial_ages$bias_adjustment,
@@ -786,9 +789,13 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 # `warned`, by block, and the warning's `text` (NULL when there is none).
 .opal_bias_below_one <- function(x, sampled) {
   v7 <- .opal_is_v7(x)
-  if (v7) x <- .opal_bias_engine_inputs(.opal_object_inputs(x))
+  if (v7) {
+    configured <- unique(x[["config"]]$parameters$parameter)
+    x <- .opal_bias_engine_inputs(.opal_object_inputs(x))
+  }
   lambdas <- get_lambdas(.opal_data_of(x))
   low <- high <- character()
+  shared <- FALSE
   warned <- c(recruitment = FALSE, initial = FALSE)
   for (key in names(.opal_bias_blocks)) {
     block <- .opal_bias_blocks[[key]]
@@ -812,6 +819,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
     below <- item(!is.na(b) & b < 1 / copies - 1e-3)
     above <- item(!is.na(b) & copies > 1 & b > 1 / copies + 1e-3)
     warned[[key]] <- !is.null(below) || !is.null(above)
+    shared <- shared || (warned[[key]] && any(copies > 1))
     low <- c(low, below)
     high <- c(high, above)
   }
@@ -824,12 +832,26 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
         "Bias adjustment above 1/m for %s deviations that m steps or initial ages share: %s. Their mean recruitment or initial numbers are then too low. ",
         kind, paste(high, collapse = "; ")),
       "Integrated or sampled deviations need 1 (1/m for one that m steps or initial ages share). To set it, ",
-      if (!v7) "give a data list with those values to opal_update(data = ), or ",
-      "in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\")",
-      if (v7) ", run opal_setup() again and make a new object with opal_obj()." else
-        " and run opal_setup() again.")
+      if (v7) .opal_bias_value_advice(names(warned)[warned], configured, shared) else paste0(
+        "give a data list with those values to opal_update(data = ), or in a configuration set parameter_values(cfg, \"recruitment_bias_adjustment\", init = 1) (one value per step where deviations are shared; initial deviations: \"initial_bias_adjustment\") and run opal_setup() again."))
   }
   list(warned = warned, text = text)
+}
+
+# How to set the bias adjustment of `blocks` to 1 in a configuration that has the parameters
+# `configured`: parameter_values() cannot change rows that are not there. `shared`: some
+# deviations are, and need 1/m.
+.opal_bias_value_advice <- function(blocks, configured, shared) {
+  lines <- unlist(lapply(.opal_bias_blocks[blocks], function(block) {
+    if (!block$setting %in% configured) return(c(
+      sprintf("  # It has no %s yet:", block$setting),
+      .opal_bias_rows_recipe(block$setting)))
+    sprintf("  cfg <- parameter_values(cfg, \"%s\", init = 1)", block$setting)
+  }))
+  paste(c("in the configuration `cfg`:", lines,
+          if (shared) paste("Where deviations are shared, then give parameter_values() `init` with",
+                            "one value per step or age class: 1/m, and 1 for the others."),
+          "Then run opal_setup() again and make a new object with opal_obj()."), collapse = "\n")
 }
 
 # Evaluates `code` without the opal_check() note that the initial deviations
