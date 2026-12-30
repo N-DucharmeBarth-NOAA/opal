@@ -128,6 +128,11 @@ test_that("another sample size is another weight, whatever the distribution make
       }
     }
   }
+  # At the same sample size one fish is enough.
+  other <- cfg
+  other$data$compositions$count[k[1:2]] <- other$data$compositions$count[k[1:2]] + c(1, -1)
+  x <- of(other, "dirichlet_multinomial", 1, "event_walk")
+  expect_identical(compare_differ(x, base), "NA: length_composition")
 })
 
 test_that("a fit that cannot be compared does not set the lowest objective", {
@@ -166,6 +171,12 @@ test_that("two rules for a penalty that is nothing are no difference, but the co
   # A constant added to the numbers or to the proportions: up to the log of the predicted catch
   # for every fish in a bin where next to nothing is predicted.
   forms <- lapply(c("legacy", "default"), function(p) names_attach(engine_config(preset = p)))
+  expect_identical(compare_differ(forms[[2]], forms[[1]]), "NA: length_composition")
+  # Also where the proportions are the same.
+  forms <- lapply(c("legacy", "default"), function(p) names_attach(s301_quiet(weights(
+    engine_config(preset = p), "length_composition", distribution = "multinomial"))))
+  proportion <- lapply(forms, function(x) .opal_term_data(x)$length_composition$proportion)
+  expect_equal(proportion[[1]], proportion[[2]], tolerance = 1e-12)
   expect_identical(compare_differ(forms[[2]], forms[[1]]), "NA: length_composition")
   # Without a constant there is only one form.
   one <- function(constant) {
@@ -619,6 +630,9 @@ test_that("values without a row are named with the call that makes them", {
   said <- s301_conditions(init_from(multinomial, names_attach(plain)))
   text <- paste(said$text, collapse = " ")
   expect_match(text, "distribution = \"dirichlet_multinomial\"", fixed = TRUE)
+  # Without weight they say nothing.
+  none <- names_attach(s301_quiet(weights(plain, "length_composition", lambda = 0)))
+  expect_identical(nrow(s301_conditions(init_from(multinomial, none))), 0L)
   # A multinomial fit has none that says anything. 0.2.0's engine has them all the same; the
   # other order of the fleets makes its fit go by name.
   turned <- s301_quiet(weights(engine_config(data = engine_data(fleets = c("b", "a"))),
