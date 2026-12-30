@@ -155,6 +155,18 @@ up (by fractional overlap, with a message), or rejected when the setting
 \code{composition_require_aligned} is \code{TRUE}. Without length compositions no
 grid is written.
 
+\strong{Fish beyond the length bins.} Lengths at age are normally distributed, so
+some fish are shorter than the first bin or longer than the last. The setting
+\code{length_grid_tails} says what happens to them. \code{"renormalise"}, the value of
+both presets, cuts the lengths of each age at the bins and rescales the rest
+to sum to 1. \code{"accumulate"} counts them in the first and the last bin, as
+Stock Synthesis does; it needs the new engine
+(\code{opal_setup(cfg, engine = "event_walk")}). Weight, maturity, selectivity and
+natural mortality at length are those of the middle of the bin, also for the
+fish counted in it from beyond. The two hardly differ when the bins cover the
+fish. Change it with \code{setting(cfg, "length_grid_tails", "accumulate")};
+starting values that \code{opal_config()} has already written stay as they are.
+
 \strong{Defaults from the data.} Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is
 half the mode), each index's catchability from its scale (geometric
