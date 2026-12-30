@@ -55,6 +55,8 @@ The Ubuntu policy and Quarto CLI version default are documented in `.github/acti
 
 After intentional dependency updates, run `renv::snapshot()` and commit `renv.lock`. Commit R-version updates in that lockfile too; CI, Codespaces, and Copilot follow it without separate version edits.
 
+Once a week `newest-packages.yaml` updates every package first and then checks `main` and `dev`, because a new user installs what CRAN and GitHub have that day and not the versions in `renv.lock`. It does not run on pull requests. A failure there usually comes from another package: compare the table in the run's summary with the same day's `R-CMD-check`.
+
 Copilot reads its thin setup-workflow wrapper from the default branch, `main`, but uses the working checkout's environment definition. Scheduled runs and manual runs on `main` with `ref: dev` warm caches for dev-based tasks. After merging environment setup changes to `main`, maintainers should run that manual setup, merge `main` into `dev`, and check that a dev-based Copilot task restores the cache.
 
 ## Development workflow

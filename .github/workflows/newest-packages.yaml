@@ -1,0 +1,92 @@
+# opal with the newest packages. The other workflows use the versions in
+# renv.lock, so they never run what a new user installs. Once a week this one
+# updates every package first (from CRAN, and those that renv.lock takes from
+# GitHub to the newest commit of their branch) and runs R CMD check with the
+# tests, for the release (main) and for dev.
+#
+# It does not run on pull requests: a failure here comes from another package
+# as a rule, not from opal. To see which, compare the table in the run's
+# summary with R-CMD-check of the same Sunday, which uses renv.lock.
+# GitHub runs a schedule only from the default branch, main.
+on:
+  schedule:
+    # Two hours after R-CMD-check, which fills the package cache.
+    - cron: '0 13 * * 0'
+  workflow_dispatch:
+
+name: newest-packages
+
+permissions: read-all
+
+concurrency:
+  group: newest-packages-${{ github.ref }}
+
+jobs:
+  newest-packages:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    name: newest packages (${{ matrix.ref }})
+
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, dev]
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      # As in R-CMD-check on dev, for tests that read the source tree.
+      OPAL_SOURCE_ROOT: ${{ github.workspace }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+
+      - uses: ./.github/actions/setup-opal-env
+        with:
+          r-version: release
+
+      - name: Update every package
+        run: |
+          # renv itself stays: setup-r-env.R expects the locked version.
+          renv::update(exclude = "renv", prompt = FALSE)
+        shell: Rscript {0}
+
+      # In a new session, so that it sees the updated packages.
+      - name: List what is newer than renv.lock
+        run: |
+          locked <- renv::lockfile_read("renv.lock")$Packages
+          about <- function(package) {
+            d <- suppressWarnings(utils::packageDescription(package))
+            if (!is.list(d)) return(c("not installed", ""))
+            c(d$Version, if (is.null(d$RemoteSha)) "" else d$RemoteSha)
+          }
+          now <- vapply(names(locked), about, character(2))
+          was <- vapply(locked, function(p) p$Version, "")
+          commit <- vapply(locked, function(p) {
+            if (identical(p$Source, "GitHub")) p$RemoteSha else ""
+          }, "")
+          short <- function(version, sha) {
+            ifelse(nzchar(commit), paste0(version, " (", substr(sha, 1, 8), ")"), version)
+          }
+          changed <- was != now[1, ] | (nzchar(commit) & commit != now[2, ])
+          lines <- c(
+            sprintf("%d of %d packages differ from `renv.lock`.", sum(changed), length(was)), "",
+            "| Package | `renv.lock` | Here |", "|---|---|---|",
+            sprintf("| %s | %s | %s |", names(was), short(was, commit),
+                    short(now[1, ], now[2, ]))[changed])
+          writeLines(lines)
+          cat("### Newest packages, ${{ matrix.ref }}", "", lines, sep = "\n",
+              file = Sys.getenv("GITHUB_STEP_SUMMARY"), append = TRUE)
+        shell: Rscript {0}
+
+      - name: Check the environment again
+        run: Rscript .github/scripts/setup-r-env.R verify
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          upload-snapshots: true
+          build_args: 'c("--no-manual", "--no-build-vignettes")'
+          args: 'c("--no-manual", "--ignore-vignettes")'
+          error-on: '"error"'
