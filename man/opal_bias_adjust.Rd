@@ -65,7 +65,8 @@ several steps or initial ages sharing one deviation, or a fit that has not
 converged.
 
 Fix \code{sigma_R} where you can: a penalised fit underestimates it when it is
-estimated (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}).
+estimated (see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}). \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}} finds a value
+and this adjustment together.
 
 A message gives the number of deviations that are not estimated whose
 adjustment was changed.
@@ -98,6 +99,13 @@ standard errors (not converged, or a Hessian that is not positive definite;
 \code{max_change} of \code{NA} after any number of refits, gives a message, not an
 error. A deviation that reaches its bound gets 0, and may leave the bound
 with that value: the adjustment then alternates and does not settle.
+
+The adjustment of a deviation that the data say little about can also go back
+and forth between two values from refit to refit; more refits do not settle it.
+On the bundled WCPO bigeye model with \code{sigma_r} 0.787, one of 268 deviations
+went between 0 and 0.113, which moved \code{B0} by 0.06\% and spawning biomass by at
+most 0.12\%. \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}} goes half of the way in such a case, so it
+settled on this model.
 
 \code{form = "ramp"} replaces \code{b_y} by a curve (\code{rmse} measures the lack of fit).
 Settled \code{B0} under \code{"ramp"} differed from that under \code{"values"} by -0.09\% on
@@ -140,7 +148,7 @@ J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}. The ramp of
 \code{form = "ramp"} is that of SS3: see \code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}.
 }
 \seealso{
-\code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}
+\code{\link[=methot_taylor_ramp]{methot_taylor_ramp()}}, \code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}}
 
 Other assessment workflow:
 \code{\link[=opal_attach_fit]{opal_attach_fit()}},
@@ -165,6 +173,7 @@ Other assessment workflow:
 \code{\link[=opal_posterior]{opal_posterior()}},
 \code{\link[=opal_project]{opal_project()}},
 \code{\link[=opal_report]{opal_report()}},
+\code{\link[=opal_tune_sigma_r]{opal_tune_sigma_r()}},
 \code{\link[=opal_update]{opal_update()}}
 }
 \concept{assessment workflow}

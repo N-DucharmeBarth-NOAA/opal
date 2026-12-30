@@ -340,10 +340,10 @@
 # gives them (without, nlminb() tends to stop just above the gradient
 # tolerance), and the first fit's gradient tolerance unless `check_args` gives
 # one. A model with a `random` entry cannot take Newton steps.
-.opal_bias_refit_args <- function(fit, ...) {
+.opal_bias_refit_args <- function(fit, fn, ...) {
   args <- list(...)
   if (!"newton_steps" %in% names(args) && !length(fit$random)) args$newton_steps <- 5L
-  check_args <- .opal_bias_check_args(args)
+  check_args <- .opal_bias_check_args(args, fn)
   check_args$gradient_tolerance <- check_args[["gradient_tolerance"]] %||%
     .opal_bias_gradient_tolerance(fit)
   args$check_args <- check_args
@@ -351,11 +351,29 @@
 }
 
 # Errors for the refit arguments that opal_fit() and opal_check() would only
-# raise, or not raise at all, once the refits have run: opal_check()'s own
-# rules, applied before the first refit. Returns `check_args` with the names in
-# full.
-.opal_bias_check_args <- function(args) {
+# raise, or not raise at all, once the refits have run: their own rules, applied
+# before the first refit. Returns `check_args` with the names in full.
+.opal_bias_check_args <- function(args, fn) {
+  allowed <- c("control", "n_passes", "newton_steps", "check", "check_args", "verbose")
+  given <- if (is.null(names(args))) rep("", length(args)) else names(args)
+  if (!all(given %in% allowed) || anyDuplicated(given)) {
+    wrong <- unique(c(setdiff(given, allowed), given[duplicated(given)]))
+    .opal_abort("bias_adjust_argument", sprintf(
+      "%s(): `...` takes the arguments %s of opal_fit(), each once and by name; not %s.",
+      fn, .opal_enumerate(allowed, max = 6L, quote = TRUE),
+      .opal_enumerate(ifelse(nzchar(wrong), wrong, "one without a name"), quote = TRUE)))
+  }
   if (!is.null(args[["check"]])) .opal_obj_flag(args[["check"]], "check")
+  # What is not given is valid, whatever opal_fit() takes for it.
+  value <- function(name, valid) if (name %in% given) args[[name]] else valid
+  tryCatch({
+    # Without random effects: opal_fit() itself warns about their Newton steps.
+    .opal_optimise_check_args(list(), value("n_passes", 1L), TRUE, value("newton_steps", 0L),
+                              value("verbose", 0L))
+    if (!is.null(args[["control"]])) .opal_validate_named_list(args[["control"]], "control")
+  }, error = function(e) {
+    .opal_abort("bias_adjust_argument", paste0(fn, "(): ", conditionMessage(e)))
+  })
   check_args <- as.list(args[["check_args"]])
   if (!length(check_args)) return(check_args)
   tryCatch({
@@ -372,7 +390,7 @@
     matched
   }, error = function(e) {
     .opal_abort("bias_adjust_argument", paste0(
-      "opal_bias_adjust(): `check_args`: ", conditionMessage(e)))
+      fn, "(): `check_args`: ", conditionMessage(e)))
   })
 }
 
@@ -389,13 +407,29 @@
   })
 }
 
+# The refits leave the compositions, the catch and what is estimated as they are, so the
+# warning about the first two (#368) and the message on an estimated `sigma_r` (#377)
+# are raised for the first refit only.
+.opal_bias_warn_once <- function(code) {
+  warned <- informed <- FALSE
+  withCallingHandlers(code,
+    opal_composition_no_catch = function(w) {
+      if (warned) invokeRestart("muffleWarning")
+      warned <<- TRUE
+    },
+    opal_fit_sigma_r_estimated = function(m) {
+      if (informed) invokeRestart("muffleMessage")
+      informed <<- TRUE
+    })
+}
+
 # Refits once, or, with `max_refits` above 1, until the largest change the next
 # refit would make is at most `tolerance`, at most `max_refits` times.
 .opal_bias_iterate <- function(fit, form, fn, max_refits, tolerance, ...) {
   estimated <- .opal_bias_check_fit(fit, fn)
   mt <- .opal_bias_compute(fit, fn, estimated)
   vectors <- .opal_bias_vectors(mt, fit, form, estimated)
-  args <- .opal_bias_refit_args(fit, ...)
+  args <- .opal_bias_refit_args(fit, fn, ...)
   # The fit check runs once, on the last refit: max_change does not use it.
   check <- args[["check"]] %||% TRUE
   args$check <- FALSE
@@ -464,7 +498,7 @@
 #' `sigma_R` is the fit's value. A penalised fit underestimates `sigma_R` when
 #' it is estimated, so fix it where you can: in 12 data sets simulated from
 #' opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6 of them)
-#' to 0.35.
+#' to 0.35. [opal_tune_sigma_r()] finds a value between refits.
 #'
 #' **The rule for b**, for recruitment deviations and initial ages alike:
 #' * an estimated deviation gets `1 - SE^2 / sigma_R^2`, limited to 0-1, and 0
@@ -555,7 +589,8 @@ methot_taylor_ramp <- function(fit) {
 #' converged.
 #'
 #' Fix `sigma_R` where you can: a penalised fit underestimates it when it is
-#' estimated (see [methot_taylor_ramp()]).
+#' estimated (see [methot_taylor_ramp()]). [opal_tune_sigma_r()] finds a value
+#' and this adjustment together.
 #'
 #' A message gives the number of deviations that are not estimated whose
 #' adjustment was changed.
@@ -588,6 +623,13 @@ methot_taylor_ramp <- function(fit) {
 #' `max_change` of `NA` after any number of refits, gives a message, not an
 #' error. A deviation that reaches its bound gets 0, and may leave the bound
 #' with that value: the adjustment then alternates and does not settle.
+#'
+#' The adjustment of a deviation that the data say little about can also go back
+#' and forth between two values from refit to refit; more refits do not settle it.
+#' On the bundled WCPO bigeye model with `sigma_r` 0.787, one of 268 deviations
+#' went between 0 and 0.113, which moved `B0` by 0.06% and spawning biomass by at
+#' most 0.12%. [opal_tune_sigma_r()] goes half of the way in such a case, so it
+#' settled on this model.
 #'
 #' `form = "ramp"` replaces `b_y` by a curve (`rmse` measures the lack of fit).
 #' Settled `B0` under `"ramp"` differed from that under `"values"` by -0.09% on
@@ -633,7 +675,7 @@ methot_taylor_ramp <- function(fit) {
 #'   J. Fish. Aquat. Sci. 68: 1744-1760. \doi{10.1139/f2011-092}. The ramp of
 #'   `form = "ramp"` is that of SS3: see [methot_taylor_ramp()].
 #' @family assessment workflow
-#' @seealso [methot_taylor_ramp()]
+#' @seealso [methot_taylor_ramp()], [opal_tune_sigma_r()]
 #' @examples
 #' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
 #'                                    package = "opal"))
@@ -666,16 +708,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
       "%s(): the refit starts at the first optimum; `start` cannot be given.", fn))
   }
   refit_args <- list(...)
-  .opal_bias_check_args(refit_args)
-  # The refits leave the compositions and the catch as they are, so their
-  # warning about them (#368) is raised for the first refit only.
-  warned <- FALSE
-  result <- withCallingHandlers(
-    .opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...),
-    opal_composition_no_catch = function(w) {
-      if (warned) invokeRestart("muffleWarning")
-      warned <<- TRUE
-    })
+  .opal_bias_check_args(refit_args, fn)
+  result <- .opal_bias_warn_once(.opal_bias_iterate(fit, form, fn, max_refits, tolerance, ...))
   x <- result$x
   mt <- result$mt
   x$fit$diagnostics$bias_adjustment <- list(
@@ -688,7 +722,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
                  B0 = opal_report(fit)$B0),
     n_refits = result$n_refits, max_change = result$max_change,
     tolerance_met = result$tolerance_met)
-  .opal_inform_bias_fixed(fit, x)
+  .opal_inform_bias_fixed(fit, x, fn)
   if (!is.na(result$max_change) && max_refits == 1 && !result$tolerance_met) {
     # An id of its own: muffling this expected note leaves the failures of
     # `bias_adjust_tolerance` to be seen.
@@ -708,9 +742,9 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 
 # Messages -----------------------------------------------------------------------------
 
-# opal_bias_adjust(): deviations that were not estimated whose b it changed. By
+# Deviations that were not estimated whose b the function `fn` changed. By
 # the rule for b these are deviations fixed at 0.
-.opal_inform_bias_fixed <- function(fit, x) {
+.opal_inform_bias_fixed <- function(fit, x, fn) {
   counts <- vapply(.opal_bias_blocks, function(block) {
     fixed <- !.opal_bias_estimated(fit, block$parameter)
     sum(.opal_bias_values(x, block)[fixed] != .opal_bias_values(fit, block)[fixed])
@@ -719,8 +753,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
   what <- sprintf("%d %s %s", counts, names(counts),
                   ifelse(counts == 1L, "deviation", "deviations"))[counts > 0L]
   .opal_inform("bias_adjust_fixed", sprintf(
-    "opal_bias_adjust(): changed the bias adjustment of %s to 0: %s not estimated but fixed at 0, so %s no variance to correct for.",
-    paste(what, collapse = " and "), if (sum(counts) == 1L) "it is" else "they are",
+    "%s(): changed the bias adjustment of %s to 0: %s not estimated but fixed at 0, so %s no variance to correct for.",
+    fn, paste(what, collapse = " and "), if (sum(counts) == 1L) "it is" else "they are",
     if (sum(counts) == 1L) "has" else "have"))
 }
 
@@ -868,6 +902,7 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 .opal_warn_fit_start <- function(x) {
   if (!inherits(x, "opal_obj")) return(invisible(NULL))
   if (is.null(x$configuration$setup)) .opal_warn_compositions_without_catch(.opal_data_of(x))
+  .opal_inform_sigma_r_estimated(x)
   .opal_warn_bias_below_one(x)
 }
 
@@ -875,7 +910,8 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
 
 # For functions that fit or sample several models (opal_profile(), opal_grid(),
 # opal_grid_mcmc()): evaluates `code`, one of the fits, without the warnings of
-# the start of a fit, and opal_check()'s note on init_bias_adj_a, whose text is
+# the start of a fit, its message on an estimated `sigma_r` (#377), and
+# opal_check()'s note on init_bias_adj_a, whose text is
 # already in `said` (an environment shared by the fits). A text that differs
 # between the models is given for each. With options(warn = 2) a warning stops
 # its fit, so none is held back: every such fit then fails, not the first ones only.
@@ -893,6 +929,9 @@ opal_bias_adjust <- function(fit, form = c("values", "ramp"), max_refits = 1L,
       }
     },
     opal_init_bias_adj_default = function(m) {
+      if (repeated(m)) invokeRestart("muffleMessage")
+    },
+    opal_fit_sigma_r_estimated = function(m) {
       if (repeated(m)) invokeRestart("muffleMessage")
     })
 }
