@@ -141,9 +141,10 @@
   bias <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
   p <- cfg$parameters[cfg$parameters$parameter %in% bias, , drop = FALSE]
   recruitment <- p$parameter == "recruitment_bias_adjustment"
+  dt <- .opal_setting(cfg, "dt")
   step <- cfg$calendar[match(p$index, cfg$calendar$step), , drop = FALSE]
   place <- ifelse(recruitment, paste(step$year, step$step_in_year),
-                  signif(.opal_setting(cfg, "min_age") + (p$index - 1) * .opal_setting(cfg, "dt"), 8))
+                  signif(.opal_setting(cfg, "min_age") + (p$index - 1) * dt, 8))
   stats::setNames(p$init, paste(ifelse(recruitment, "recruitment", "initial age"), place))
 }
 

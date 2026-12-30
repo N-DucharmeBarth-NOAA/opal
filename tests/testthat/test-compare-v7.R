@@ -59,7 +59,8 @@ test_that("objectives are compared only when each term is made of the same data"
       expect_false(anyNA(table$delta))
     } else {
       expect_identical(said$class, "opal_compare_objective")
-      expect_match(said$text, sprintf("'x' (%s)", gsub(", ", " and ", gsub("_", " ", term))), fixed = TRUE)
+      words <- gsub(", ", " and ", gsub("_", " ", term))
+      expect_match(said$text, sprintf("'x' (%s)", words), fixed = TRUE)
       expect_identical(is.na(table$delta), c(FALSE, TRUE))
       expect_identical(table$delta[1], 0)
     }
@@ -286,12 +287,6 @@ test_that("start values from both engines are the same, into a model of either",
   init <- lapply(fits, function(x) s301_quiet(init_from(cfg, x))$parameters$init)
   expect_gt(max(abs(init[[1]] - cfg$parameters$init)), 0.01)
   expect_equal(init[[1]], init[[2]], tolerance = 1e-12)
-  # A model that only the new engine runs: values go by name from a fit of 0.2.0 too.
-  only_new <- s301_no_grid(cfg)
-  if (inherits(tryCatch(.opal_adapter_context(only_new), error = identity), "error")) {
-    expect_equal(s301_quiet(init_from(only_new, fits[[1]]))$parameters$init, init[[1]],
-                 tolerance = 1e-12)
-  }
   expect_equal(s301_quiet(.opal_init_by_name(cfg, fits[[1]]))$parameters$init, init[[1]],
                tolerance = 1e-12)
   # From it the new model starts where the fit ended.
@@ -316,6 +311,21 @@ test_that("a late version does not change the other values, and is named", {
                "cpue_2001:catchability, cpue_2003:catchability", fixed = TRUE)
   expect_match(said$text[said$class == "opal_init_from_no_values"], "cpue:catchability",
                fixed = TRUE)
+})
+
+test_that("a fit of 0.2.0 gives start values to a model that only the new engine runs", {
+  late <- names_late()
+  expect_error(.opal_adapter_context(late), class = "opal_stage_versions")
+  plain <- s301_quiet(parameter_values(engine_config(), "B0", init = 900))
+  fit <- names_attach(plain, "0.2.0")
+  said <- s301_conditions(to <- init_from(late, fit))
+  p <- to$parameters
+  expect_equal(p$init[p$parameter == "B0"], 900)
+  p$init[p$parameter == "B0"] <- late$parameters$init[late$parameters$parameter == "B0"]
+  expect_equal(p$init, late$parameters$init, tolerance = 1e-12)
+  expect_match(said$text[said$class == "opal_init_from_no_rows"], "a:l50", fixed = TRUE)
+  # A parameter list has no names to go by: the error says what cannot run, as before.
+  expect_error(init_from(late, fit$fit$parameters), class = "opal_stage_versions")
 })
 
 test_that("a bias adjustment that differs is said and not changed (#373)", {

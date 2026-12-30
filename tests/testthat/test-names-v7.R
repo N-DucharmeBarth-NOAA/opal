@@ -97,7 +97,8 @@ test_that("selectivity slots are given in the units of the table, with their slo
   # A location is the mean of the grid's midpoints plus their SD times the engine's value, a
   # width the SD times the exponential of it.
   mid <- seq(10, 90, by = 10) + 5
-  at <- vapply(k, function(i) x$fit$opt$par[[which(names_expanded(x$fit$opt$par) == e$engine_name[i])]], 1)
+  par <- x$fit$opt$par
+  at <- unname(par[match(e$engine_name[k], names_expanded(par))])
   expect_equal(e$estimate[k], c(mean(mid) + sd(mid) * at[1], sd(mid) * exp(at[2])))
   p <- .opal_table_values(cbind(.opal_named_rows(x)$rows[k, ]), x$engine_inputs$options$dt %||% 1)
   expect_equal(abs(p$slope), c(sd(mid), sd(mid) * exp(at[2])))

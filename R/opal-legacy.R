@@ -2142,8 +2142,8 @@ init_from <- function(cfg, fit) {
   }
   .opal_setup_check_fleet_selectivity(cfg)
   if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit))
-  ctx <- tryCatch(.opal_adapter_context(cfg), opal_condition = identity)
-  if (inherits(ctx, "condition")) {
+  ctx <- tryCatch(.opal_adapter_context(cfg), error = identity)
+  if (inherits(ctx, "error")) {
     # Only the new engine can run `cfg`: then a fit with names has its values placed by them.
     if (inherits(fit, "opal_obj") && !is.null(.opal_named_rows(fit))) {
       return(.opal_init_by_name(cfg, fit))
