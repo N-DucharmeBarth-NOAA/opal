@@ -2169,7 +2169,7 @@ print.opal_setup <- function(x, ...) {
   if (is.finite(top_length) && top_grid < top_length) {
     units <- .opal_setting(cfg, "length_units", "cm")
     longer <- if (engine$options$length_grid_tails == "accumulate") {
-      "longer fish are counted in the last length bin, with the weight and selectivity of its middle"
+      "longer fish are counted in the last length bin, with the values at length of its middle"
     } else {
       "length-at-age is renormalised over the grid (no plus bin)"
     }

@@ -23,6 +23,11 @@ tails_config <- function(start, count, tails = "accumulate", bio = engine_biolog
                                      length_bins = c(start = start, width = 10, count = count), ...),
                        "length_grid_tails", tails))
 }
+# The table edited by hand, without setting().
+tails_edited <- function(cfg) {
+  cfg$settings$value[cfg$settings$setting == "length_grid_tails"] <- list("accumulate")
+  cfg
+}
 tails_inputs <- function(...) engine_quiet(.opal_engine_inputs(tails_config(...)))
 # Mean length and SD at age of engine_biology(): L1 = 20 at age 1, L2 = 80 at age 5, k = 0.3; CV of
 # 0.1 and 0.12 at these lengths, on a line between them and beyond.
@@ -125,6 +130,33 @@ test_that("nothing is missing or jumps when an age leaves the grid at either end
   }
 })
 
+test_that("an SD of 0 gives numbers and slopes, and a larger one is not changed", {
+  lower <- c(20, 40, 60)
+  # With means below, in and above a bin, and on the edges.
+  expect_identical(tails_opal_key(lower, 20, c(30, 50, 90), c(0, 0, 0)), diag(3))
+  expect_identical(tails_opal_key(lower, 20, c(40, 60), c(0, 0)),
+                   cbind(c(0.5, 0.5, 0), c(0, 0.5, 0.5)))
+  for (mean in c(30, 40, 50)) {
+    total <- RTMB::MakeTape(function(p) sum(tails_opal_key(lower, 20, p[1], p[2]) * c(1, 2, 4)),
+                            c(mean, 1))
+    expect_identical(total(c(mean, 0)), sum(tails_opal_key(lower, 20, mean, 0) * c(1, 2, 4)))
+    expect_true(all(is.finite(total$jacobian(c(mean, 0)))))
+    expect_identical(as.numeric(total$jacobian(c(mean, 0)))[2], 0)
+  }
+  for (sd in c(1e-6, 0.1, 1 / 3, 7, 1e5)) {
+    expect_identical(tails_opal_key(lower, 20, 45, sd)[, 1],
+                     diff(c(0, pnorm((c(40, 60) - 45) / sd), 1)))
+  }
+})
+
+test_that("the engine stops without a rule for its keys", {
+  e <- tails_inputs(10, 9)
+  for (tails in list(NULL, "drop")) {
+    e$options["length_grid_tails"] <- list(tails)
+    expect_error(.opal_engine_check(e), "length_grid_tails is missing or unknown", fixed = TRUE)
+  }
+})
+
 test_that("\"renormalise\" is get_pla() to the last bit, and there is no third rule", {
   lower <- seq(10, 90, by = 10)
   mean <- c(5, 40, 99, 130)
@@ -172,10 +204,11 @@ test_that("weight, maturity, M and selectivity at length are those of the end bi
   g <- tails_growth()
   results <- lapply(c(accumulate = "accumulate", renormalise = "renormalise"), function(tails) {
     e <- tails_inputs(40, 3, tails, bio)
-    x <- .opal_engine_curves(e$parameters, e)
+    x <- .opal_engine_curves(e$parameters, e, with_maturity = TRUE)
     b <- x$biology[[1]]
     list(key = b$key[[1]]$value, weight = c(b$weight), M = .opal_engine_mortality_at_start(e)[[1]],
-         spawning = c(b$spawning), selectivity = c(x$selectivity[[1]][[1]]),
+         maturity = c(b$maturity), spawning = c(b$spawning_potential),
+         selectivity = c(x$selectivity[[1]][[1]]),
          curve = x$selectivity_at_length[[1]][[1]]$value)
   })
   key <- tails_key(c(40, 50, 60), g$mean, g$sd)
@@ -192,6 +225,9 @@ test_that("weight, maturity, M and selectivity at length are those of the end bi
   for (r in results) {
     expect_equal(r$weight, by_age(r$key, c(1, 2, 4)), tolerance = 1e-12)
     expect_equal(r$M, by_age(r$key, c(0.5, 0.3, 0.2)), tolerance = 1e-12)
+    expect_equal(r$maturity, by_age(r$key, c(0.1, 0.5, 0.9)), tolerance = 1e-12)
+    # Fecundity is 1 here, and age 1 does not spawn in the step in which it recruits.
+    expect_equal(r$spawning, c(0, by_age(r$key, c(0.1, 0.5, 0.9))[-1]), tolerance = 1e-12)
     expect_equal(r$selectivity, by_age(r$key, r$curve), tolerance = 1e-12)
   }
   # Age 1 is 10 SD below the grid: it has the values of the first bin, or almost none.
@@ -287,14 +323,16 @@ test_that("a saved model keeps the setting", {
   y <- engine_quiet(opal_read(file))
   expect_identical(y$engine_inputs$options$length_grid_tails, "accumulate")
   expect_identical(opal_rtmb(y)$fn(), opal_rtmb(x)$fn())
-  # One made before the setting existed is not run by guess; the way out in the error works.
+  # One made before the setting existed, so without it in both places, is not run by guess; the
+  # way out in the error works, and renormalises as then.
+  x$config$settings <- x$config$settings[x$config$settings$setting != "length_grid_tails", ]
   x$engine_inputs$options$length_grid_tails <- NULL
   x$model$signature <- "another"
   e <- suppressWarnings(expect_error(opal_build(.opal_obj_seal(x)),
                                      class = "opal_engine_inputs_changed"))
   expect_match(conditionMessage(e), "opal_setup(x$config, engine = \"event_walk\")", fixed = TRUE)
-  expect_s3_class(engine_quiet(opal_build(opal_obj(opal_setup(x$config, engine = "event_walk")))),
-                  "opal_obj")
+  again <- engine_quiet(opal_build(opal_obj(opal_setup(x$config, engine = "event_walk"))))
+  expect_identical(again$engine_inputs$options$length_grid_tails, "renormalise")
 })
 
 test_that("the summary shows the setting when it is not the preset's", {
@@ -354,8 +392,7 @@ test_that("a default fecundity at age follows the setting", {
     expect_equal(fecundity(setting(cfg, "length_grid_tails", "renormalise")), fecundity(old),
                  tolerance = 1e-12)
     # An edit of the table leaves it; setup says so, and what it says to do works.
-    edited <- old
-    edited$settings$value[edited$settings$setting == "length_grid_tails"] <- list("accumulate")
+    edited <- tails_edited(old)
     expect_message(suppressWarnings(opal_setup(edited, engine = "event_walk")),
                    "cfg <- setting(cfg, \"length_grid_tails\", \"accumulate\")", fixed = TRUE,
                    class = "opal_setup_fecundity_length_grid_tails")
@@ -381,9 +418,72 @@ test_that("a default fecundity at age follows the setting", {
   mixed$parameters[rows, ] <- cfg$parameters[rows[c(4, 1, 6, 2, 5, 3)], ]
   p <- accumulate(mixed)$parameters[rows, ]
   expect_identical(p$init[order(p$index)], fecundity(accumulate(cfg)))
+  # After a change of growth, here by another setting or multipliers of k, it is left alone.
+  for (cfg in list(engine_quiet(setting(config("default"), "growth_plus_group",
+                                        "ss3_approximation")),
+                   engine_multipliers(config("default")))) {
+    expect_identical(fecundity(accumulate(cfg)), fecundity(cfg))
+  }
   # At length (other numbers of bins and ages) it does not depend on the key.
   cfg <- engine_config(engine_biology(fecundity = NULL))
   expect_identical(accumulate(cfg)$parameters, cfg$parameters)
+})
+
+test_that("a default fecundity that is not used is left alone, and one in use is found", {
+  config <- function() {
+    engine_config(engine_biology(fecundity = NULL), engine_data(compositions = FALSE),
+                  length_bins = c(start = 40, width = 5, count = 6))
+  }
+  id <- "setup_fecundity_length_grid_tails"
+  # With a spawning potential nothing reads fecundity.
+  cfg <- engine_quiet(form(config(), "spawning_potential", form = "vector", basis = "age"))
+  cfg$parameters <- rbind(cfg$parameters, .opal_parameter_rows(
+    "spawning_potential", "spawning_potential", 1:6, 1, version = "base", index = 1:6))
+  expect_identical(nrow(tails_said(tails_edited(cfg), id)), 0L)
+  expect_identical(nrow(tails_said(tails_edited(config()), id)), 1L)
+  # A second version that nothing uses does not hide the one in use, and stays.
+  cfg <- config()
+  unused <- function(table) {
+    rows <- table[table$quantity == "fecundity", ]
+    rows$version <- "unused"
+    rbind(table, rows)
+  }
+  cfg$parameters <- unused(cfg$parameters)
+  cfg$versions <- unused(cfg$versions)
+  new <- engine_quiet(setting(cfg, "length_grid_tails", "accumulate"))$parameters
+  of <- function(p, version) p$init[p$parameter == "fecundity" & p$version == version]
+  expect_identical(of(new, "base"),
+                   of(setting(config(), "length_grid_tails", "accumulate")$parameters, "base"))
+  expect_identical(of(new, "unused"), of(cfg$parameters, "unused"))
+})
+
+test_that("an imported fecundity at age is never taken for the default", {
+  inp <- opaka_quickstart_inputs()
+  p <- inp$parameters
+  import <- function(tails) {
+    d <- inp$data
+    d$growth_plus_group_adjust <- FALSE
+    mean <- get_growth(d$n_age, d$A1, d$A2, exp(p$log_L1), exp(p$log_L2), p$log_k)
+    sd <- get_sd_at_age(mean, exp(p$log_L1), exp(p$log_L2), p$log_CV1, p$log_CV2)
+    lower <- d$len_bin_start + (seq_len(d$n_len) - 1) * d$len_bin_width
+    weight <- d$lw_a * (lower + d$len_bin_width / 2)^d$lw_b
+    d$fecundity <- c(t(tails_opal_key(lower, d$len_bin_width, mean, sd, tails)) %*% weight)
+    engine_quiet(opal_from_legacy(d, list(first_year = 1949, dt = 1), p, inp$map))
+  }
+  fecundity <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "fecundity"]
+  # Values by the other rule than the configuration has, and by the same.
+  cfg <- import("accumulate")
+  expect_identical(nrow(tails_said(cfg, "setup_fecundity_length_grid_tails")), 0L)
+  cfg <- import("renormalise")
+  new <- engine_quiet(setting(cfg, "length_grid_tails", "accumulate"))
+  expect_identical(fecundity(new), fecundity(cfg))
+  # Nor with as many bins as ages: what counts is that it was imported.
+  cfg <- engine_config(engine_biology(fecundity = NULL), engine_data(compositions = FALSE),
+                       length_bins = c(start = 40, width = 5, count = 6), preset = "legacy")
+  cfg$legacy <- list()
+  expect_null(.opal_fecundity_of_other_tails(tails_edited(cfg)))
+  cfg$legacy <- NULL
+  expect_length(.opal_fecundity_of_other_tails(tails_edited(cfg))$rows, 6)
 })
 
 # Messages ---------------------------------------------------------------------------------------
@@ -433,7 +533,7 @@ test_that("a grid that is too short: the message says what becomes of longer fis
   expect_match(said(10, 6, "renormalise"),
                paste0(start, "length-at-age is renormalised over the grid \\(no plus bin\\)\\."))
   expect_match(said(10, 6), paste0(
-    start, "longer fish are counted in the last length bin, with the weight and selectivity of its",
+    start, "longer fish are counted in the last length bin, with the values at length of its",
     " middle\\. Extend the grid with opal_config\\(length_bins = \\)\\."))
   # The advice works.
   expect_length(said(10, 11), 0L)

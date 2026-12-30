@@ -216,9 +216,12 @@
   key <- array(0, dim = c(length(lower), length(mean)))
   # One bin has every fish.
   if (length(lower) == 1L) return(key + 1)
+  # Without its sign, as get_pla(), whose division cancels that of a negative SD, and at least
+  # 1e-30, max(sd, 1e-30) without a branch: an SD of 0 has no slope. The SD of a model is exact.
+  sd <- abs(sd)
+  sd <- (sd + 1e-30 + abs(sd - 1e-30)) / 2
   for (a in seq_along(mean)) {
-    # Without its sign, as get_pla(), whose division cancels that of a negative SD.
-    shorter <- c(0, pnorm((lower[-1L] - mean[a]) / abs(sd[a])), 1)
+    shorter <- c(0, pnorm((lower[-1L] - mean[a]) / sd[a]), 1)
     key[, a] <- shorter[-1L] - shorter[-length(shorter)]
   }
   key
