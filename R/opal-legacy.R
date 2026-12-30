@@ -2118,7 +2118,6 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' cfg$parameters[cfg$parameters$parameter == "B0", c("parameter", "init")]
 #' @export
 init_from <- function(cfg, fit) {
-  .opal_gate("init_from", list(if (!missing(fit)) fit))
   if (!inherits(cfg, "opal_config")) {
     .opal_abort("legacy_argument", "init_from(): `cfg` must be an opal_config object.")
   }
@@ -2133,7 +2132,15 @@ init_from <- function(cfg, fit) {
                 "init_from(): `fit` must be an opal_obj with a fit, or a named parameter list.")
   }
   .opal_setup_check_fleet_selectivity(cfg)
-  ctx <- .opal_adapter_context(cfg)
+  if (.opal_is_v7(fit)) return(.opal_init_by_name(cfg, fit))
+  ctx <- tryCatch(.opal_adapter_context(cfg), opal_condition = identity)
+  if (inherits(ctx, "condition")) {
+    # Only the new engine can run `cfg`: then a fit with names has its values placed by them.
+    if (inherits(fit, "opal_obj") && !is.null(.opal_named_rows(fit))) {
+      return(.opal_init_by_name(cfg, fit))
+    }
+    stop(ctx)
+  }
   pt <- cfg$parameters
   key <- function(quantity, parameter, version, target, index) {
     paste(quantity, parameter, version, target, index, sep = "\r")

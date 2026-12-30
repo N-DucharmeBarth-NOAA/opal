@@ -47,8 +47,8 @@
   opal_report = "works", opal_derived = "works", get_bounds = "works",
   check_estimability = "works",
 
-  opal_estimates = "#301 B3", opal_data_weights = "#301 B3", opal_compare = "#301 B3",
-  init_from = "#301 B3",
+  opal_estimates = "works", opal_data_weights = "works", opal_compare = "works",
+  init_from = "works",
 
   opal_profile = "#301 C", plot_opal_profile = "#301 C", opal_jitter = "#301 C",
   opal_multistart = "#301 C", opal_grid = "#301 C", opal_grid_mcmc = "#301 C",

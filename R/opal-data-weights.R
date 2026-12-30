@@ -3,8 +3,8 @@
 # A diagnostic for the default Dirichlet-multinomial weighting (project lead,
 # 2026-12-15): per likelihood component and target, the weighted negative
 # log-likelihood and its share of the objective, and for compositions the
-# input and effective sample sizes and the dispersion. Reads the fit's
-# report only (plain R after the fit); writes nothing.
+# input and effective sample sizes and the dispersion. Plain R after the fit;
+# writes nothing. The terms are those of R/objective-terms.R.
 
 #' How much each data set weighs in a fit
 #'
@@ -60,7 +60,6 @@
 #' }
 #' @export
 opal_data_weights <- function(fit, cfg = NULL) {
-  .opal_gate("opal_data_weights", list(fit))
   if (inherits(fit, "opal_fit") && !inherits(fit, "opal_obj")) {
     # A fit from opal_fit()'s legacy constructor (data, obj, opt) holds its
     # objective outside the object, so its report cannot be rebuilt from the
@@ -79,16 +78,12 @@ opal_data_weights <- function(fit, cfg = NULL) {
       "opal_data_weights(): fits with random effects (%s) are not supported yet; the weights of the joint terms at the fitted random effects are not the Laplace objective.",
       paste(fit$random, collapse = ", ")))
   }
+  .opal_check_fit_config("opal_data_weights", cfg, fit)
   par <- fit$fit$opt$par
   rt <- opal_rtmb(fit)
-  rep <- rt$report(par)
-  pars <- rt$env$parList(par)
-  d <- .opal_data_of(fit)
-  # The objective is the sum of the seven weighted terms (R/model.R;
-  # invariant 6).
-  weighted <- c("lp_prior_w", "lp_penalty_w", "lp_rec_w", "lp_init_rec_w", "lp_cpue_w",
-                "lp_lf_w", "lp_wf_w")
-  total <- sum(vapply(weighted, function(n) sum(as.numeric(rep[[n]] %||% 0)), numeric(1)))
+  weighed <- if (.opal_is_v7(fit)) .opal_weigh_v7(fit) else .opal_weigh_v6(fit, rt, cfg)
+  # The objective is the sum of the seven weighted terms (invariant 6).
+  total <- sum(vapply(weighed$terms, sum, numeric(1)))
   # Guard: a term added to the engine's objective and missing here would
   # make the shares wrong without notice.
   objective <- as.numeric(rt$fn(par))
@@ -102,21 +97,19 @@ opal_data_weights <- function(fit, cfg = NULL) {
       "opal_data_weights(): the weighted terms sum to %s, not the objective %s; the diagnostic does not know every term of this model.",
       format(total, digits = 10), format(objective, digits = 10)))
   }
-  bound_of <- .opal_dispersion_bounds(fit, par)
-  # Names: the adapter's own order of fleets and engine indices (an
-  # import keeps its source's index numbering; an index with several
-  # catchability versions is several engine indices), so the labels follow
-  # the engine (Copilot C7 on PR 289).
-  ctx <- if (!is.null(cfg)) tryCatch(.opal_adapter_context(cfg), error = function(e) NULL)
-  fleets <- if (!is.null(ctx)) ctx$fleets else if (!is.null(cfg)) cfg$data$fleets$fleet
-  split <- ctx$index_split
-  fleet_name <- function(f) if (!is.null(fleets) && f <= length(fleets)) fleets[f] else
-    paste0("fleet_", f)
-  index_name <- function(i) {
-    if (is.null(split) || i > nrow(split)) return(paste0("index_", i))
-    several <- sum(split$index == split$index[i]) > 1L
-    if (several) sprintf("%s (%s)", split$index[i], split$version[i]) else split$index[i]
-  }
+  out <- .opal_weights_table(weighed, total, .opal_dispersion_bounds(fit, par))
+  structure(out, class = c("opal_data_weights", "data.frame"), objective = total)
+}
+
+# The rows of opal_data_weights() from what .opal_weigh_v6() and .opal_weigh_v7() return, a list
+# of
+# * `terms`: the values of each term of .opal_objective_terms;
+# * `index`: a row per observation, its `target`, `nll` and `sd_log`;
+# * `compositions`: a row per sample, its `component`, `target`, `nll`, size `n`,
+#   `distribution`, and the element `dispersion` and value `theta` of its dispersion (NA for a
+#   distribution without one).
+# Series and fleets are in the order of the rows.
+.opal_weights_table <- function(weighed, total, bound_of) {
   row <- function(component, target, n_obs, nll, distribution = NA_character_,
                   input_n = NA_real_, effective_n = NA_real_, theta = NA_real_,
                   at_bound = NA, sd_log = NA_real_) {
@@ -126,70 +119,114 @@ opal_data_weights <- function(fit, cfg = NULL) {
                sd_log = sd_log, stringsAsFactors = FALSE)
   }
   out <- list()
-  # Indices.
-  # Only when the index likelihood is on (Copilot C8 on PR 289: with
-  # cpue_switch 0 the report has a scalar 0 and no SDs).
-  cd <- d$cpue_data
-  if (!is.null(cd) && nrow(cd) && isTRUE(d$cpue_switch > 0) &&
-      length(rep$lp_cpue_w) == nrow(cd) && length(rep$cpue_sigma) == nrow(cd)) {
-    idx <- if (is.null(cd$index)) rep(1L, nrow(cd)) else cd$index
-    for (i in sort(unique(idx))) {
-      k <- idx == i
-      out[[length(out) + 1L]] <- row("index", index_name(i), sum(k), sum(rep$lp_cpue_w[k]),
-                                     "lognormal", sd_log = stats::median(rep$cpue_sigma[k]))
-    }
+  index <- weighed$index
+  for (target in unique(index$target)) {
+    i <- index[index$target == target, ]
+    out[[length(out) + 1L]] <- row("index", target, nrow(i), sum(i$nll), "lognormal",
+                                   sd_log = stats::median(i$sd_log))
   }
-  # Compositions.
-  for (type in c("lf", "wf")) {
-    lp <- rep[[paste0("lp_", type, "_w")]]
-    switch_ <- d[[paste0(type, "_switch")]]
-    if (!length(lp) || is.null(switch_) || switch_ == 0) next
-    # Per sample: its fleet and input n, from the per-fleet lists that every
-    # prepared data list has (prep_lf_data(), prep_wf_data()). The
-    # Dirichlet-multinomial uses the integer n.
-    ff <- d[[paste0(type, "_fishery_f")]]
-    nfi <- d[[paste0(type, "_n_fi")]]
-    # The engine's fallback (opal_model()): the per-fleet lists from the
-    # per-sample n and fleet (Copilot C9 on PR 289).
-    if (is.null(nfi) && !is.null(d[[paste0(type, "_n")]]) && !is.null(d[[paste0(type, "_fishery")]])) {
-      nfi <- split(d[[paste0(type, "_n")]], d[[paste0(type, "_fishery")]])
-    }
-    if (!length(ff) || length(nfi) != length(ff)) next
-    fishery <- rep(ff, lengths(nfi))
-    n <- as.numeric(unlist(nfi, use.names = FALSE))
-    if (length(lp) != length(n)) next
-    n_int <- d[[paste0(type, "_n_int_fi")]]
-    n_int <- if (length(n_int) == length(ff)) as.numeric(unlist(n_int, use.names = FALSE)) else
-      floor(n + 0.5)
-    if (switch_ == 3L) n <- n_int
-    # Samples the likelihood uses (likelihoods.R): fleets that are not
-    # removals, with a positive n.
-    removal <- d$removal_switch_f
-    included <- (if (is.null(removal)) TRUE else removal[fishery] == 0) & n > 0
-    tau <- pars[[paste0("log_", type, "_tau")]]
-    distribution <- c("multinomial", "dirichlet", "dirichlet_multinomial")[switch_]
-    component <- if (type == "lf") "length_composition" else "weight_composition"
-    for (f in sort(unique(fishery))) {
-      k <- fishery == f & included
-      if (!any(k)) next
-      theta <- if (switch_ > 1L && length(tau) >= f) exp(tau[f]) else NA_real_
-      neff <- switch(distribution, multinomial = n[k], dirichlet = n[k] * theta + 1,
-                     dirichlet_multinomial = n[k] * (1 + theta) / (n[k] + theta))
-      out[[length(out) + 1L]] <- row(
-        component, fleet_name(f), sum(k), sum(lp[k]), distribution,
-        input_n = stats::median(n[k]), effective_n = stats::median(neff), theta = theta,
-        at_bound = if (is.na(theta)) NA else bound_of(paste0("log_", type, "_tau"), f, log(theta)))
-    }
+  samples <- weighed$compositions
+  dispersions <- c(length_composition = .opal_engine_name("length_comp_theta"),
+                   weight_composition = .opal_engine_name("weight_comp_theta"))
+  id <- .opal_key(samples$component, samples$target)
+  for (k in unique(id)) {
+    s <- samples[id == k, ]
+    theta <- s$theta[1L]
+    effective_n <- switch(s$distribution[1L], multinomial = s$n, dirichlet = s$n * theta + 1,
+                          dirichlet_multinomial = s$n * (1 + theta) / (s$n + theta))
+    out[[length(out) + 1L]] <- row(
+      s$component[1L], s$target[1L], nrow(s), sum(s$nll), s$distribution[1L],
+      input_n = stats::median(s$n), effective_n = stats::median(effective_n), theta = theta,
+      at_bound = if (is.na(theta)) NA else
+        bound_of(dispersions[[s$component[1L]]], s$dispersion[1L], log(theta)))
   }
-  terms <- c(recruitment = "lp_rec_w", initial_recruitment = "lp_init_rec_w",
-             prior = "lp_prior_w", penalty = "lp_penalty_w")
-  for (component in names(terms)) {
-    value <- as.numeric(rep[[terms[[component]]]] %||% 0)
+  for (component in c("recruitment", "initial_recruitment", "prior", "penalty")) {
+    value <- weighed$terms[[component]]
     out[[length(out) + 1L]] <- row(component, NA_character_, length(value), sum(value))
   }
   out <- do.call(rbind, out)
   row.names(out) <- NULL
-  structure(out, class = c("opal_data_weights", "data.frame"), objective = total)
+  out
+}
+
+# A series with several versions of catchability is several indices, named with the version.
+.opal_index_label <- function(index, version, several) {
+  ifelse(several, sprintf("%s (%s)", index, version), index)
+}
+
+# The parts of the objective of a fit of the new engine, by the names of its configuration.
+.opal_weigh_v7 <- function(fit) {
+  inputs <- .opal_object_inputs(fit)
+  parameters <- fit$fit$parameters
+  pass <- .opal_numeric_pass(parameters, inputs)
+  i <- inputs$index_records
+  used <- unique(i[c("index", "catchability")])
+  index <- if (nrow(i)) {
+    data.frame(target = .opal_index_label(i$index, inputs$versions$name[i$catchability],
+                                          i$index %in% used$index[duplicated(used$index)]),
+               nll = .opal_index_terms(inputs$index_obs, pass$vulnerable, parameters, inputs),
+               sd_log = .opal_index_expected(pass$vulnerable, parameters, inputs)$sd)
+  }
+  # As the configuration lists its series and fleets; the versions of a series by time.
+  index <- index[order(match(i$index, unique(fit[["config"]]$data$indices$index))), ]
+  r <- inputs$composition_records
+  theta <- .opal_composition_theta(r, parameters)
+  compositions <- if (nrow(r)) {
+    data.frame(component = r$component, target = r$fleet,
+               nll = .opal_composition_terms(inputs$comp_obs, pass, parameters, inputs), n = r$n,
+               distribution = r$distribution, dispersion = r$dispersion,
+               theta = vapply(theta, function(x) x %||% NA_real_, 1))
+  }
+  compositions <- compositions[order(r$component, match(r$fleet,
+                                                        fit[["config"]]$data$fleets$fleet)), ]
+  list(terms = as.list(pass$objective_terms), index = index, compositions = compositions)
+}
+
+# Those of a fit of 0.2.0's engine from its runtime `rt`. Its data have numbers for fleets and
+# indices; `cfg` names them.
+.opal_weigh_v6 <- function(fit, rt, cfg) {
+  par <- fit$fit$opt$par
+  report <- rt$report(par)
+  parameters <- rt$env$parList(par)
+  d <- .opal_data_of(fit)
+  # Names: the adapter's own order of fleets and engine indices (an
+  # import keeps its source's index numbering; an index with several
+  # catchability versions is several engine indices), so the labels follow
+  # the engine (Copilot C7 on PR 289).
+  ctx <- if (!is.null(cfg)) tryCatch(.opal_adapter_context(cfg), error = function(e) NULL)
+  fleets <- if (!is.null(ctx)) ctx$fleets else if (!is.null(cfg)) cfg$data$fleets$fleet
+  fleet_name <- function(f) {
+    ifelse(f <= length(fleets), as.character(fleets)[f], paste0("fleet_", f))
+  }
+  split <- ctx$index_split
+  index_name <- function(i) {
+    several <- split$index %in% split$index[duplicated(split$index)]
+    label <- .opal_index_label(split$index, split$version, several)
+    ifelse(i <= length(label), as.character(label)[i], paste0("index_", i))
+  }
+  # Only when the index likelihood is on (Copilot C8 on PR 289: with
+  # cpue_switch 0 the report has a scalar 0 and no SDs).
+  index <- .opal_index_data_v6(d)
+  n <- nrow(index)
+  index <- if (n && length(report$lp_cpue_w) == n && length(report$cpue_sigma) == n) {
+    data.frame(target = index_name(index$index), nll = report$lp_cpue_w,
+               sd_log = report$cpue_sigma)[order(index$index), ]
+  }
+  compositions <- lapply(c(length_composition = "lf", weight_composition = "wf"), function(type) {
+    s <- .opal_samples_v6(d, type)
+    nll <- report[[paste0("lp_", type, "_w")]]
+    if (is.null(s) || length(nll) != nrow(s$samples)) return(NULL)
+    tau <- parameters[[paste0("log_", type, "_tau")]]
+    fishery <- s$samples$fishery
+    theta <- if (s$distribution == "multinomial") rep(NA_real_, length(fishery)) else
+      exp(tau[fishery])
+    data.frame(component = paste0(c(lf = "length", wf = "weight")[[type]], "_composition"),
+               target = fleet_name(fishery), nll = nll, n = s$samples$n,
+               distribution = s$distribution, dispersion = fishery,
+               theta = theta)[order(fishery), ][s$samples$included[order(fishery)], ]
+  })
+  list(terms = lapply(.opal_objective_terms, function(name) as.numeric(report[[name]] %||% 0)),
+       index = index, compositions = do.call(rbind, unname(compositions)))
 }
 
 # A function(name, f, value) telling whether element f of the 0.2.0 vector

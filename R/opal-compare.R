@@ -196,11 +196,11 @@
 #' @export
 opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE,
                          reference = 1L) {
-  .opal_gate("opal_compare", list(...))
   fits <- .opal_compare_inputs(...)
   if (!is.character(what) || !length(what) || anyNA(what) ||
-      length(setdiff(what, c("fit", "diagnostics", "phases")))) {
-    stop("`what` must be \"fit\" and/or \"diagnostics\", or \"phases\".", call. = FALSE)
+      length(setdiff(what, c("fit", "diagnostics", "objective", "phases")))) {
+    stop("`what` must be \"fit\", \"diagnostics\" and/or \"objective\", or \"phases\".",
+         call. = FALSE)
   }
   what <- unique(what)
   if ("phases" %in% what && length(what) > 1L) {
@@ -233,16 +233,33 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   }
 
   out <- data.frame(fit = labels, stringsAsFactors = FALSE)
+  # Only the new engine's fits come with other rules, data tables and orders of parameters.
+  new <- any(vapply(fits, .opal_is_v7, NA))
+  if (new) out$engine <- vapply(fits, .opal_engine_of, "")
+  terms <- if (new || "objective" %in% what) .opal_compare_terms(fits, reference)
   if ("fit" %in% what) {
     columns <- .opal_fit_columns(fits, gradient_fallback = TRUE)
     out$objective <- columns$objective
-    out$delta <- columns$objective - min(columns$objective)
+    comparable <- if (new) lengths(terms) == 0L else rep(TRUE, length(fits))
+    out$delta <- columns$objective - min(columns$objective[comparable])
+    out$delta[!comparable] <- NA
     out$n_par <- vapply(fits, function(f) length(f$fit$opt$par), integer(1))
     out <- cbind(out, columns[c("convergence", "max_gradient", "positive_hessian",
                                 "check_passed")])
   }
   if ("diagnostics" %in% what) out <- cbind(out, .opal_diagnostic_columns(fits))
-  if (parameters) {
+  if ("objective" %in% what) {
+    out <- cbind(out, do.call(rbind, lapply(fits, function(fit) {
+      as.data.frame(as.list(.opal_term_values(fit)))
+    })))
+    out$not_comparable <- vapply(terms, function(x) {
+      if (length(x)) paste(x, collapse = ", ") else NA_character_
+    }, "")
+  }
+  if (new) .opal_inform_terms(terms, labels, reference)
+  if (parameters && new) {
+    out <- cbind(out, .opal_compare_estimates(fits, reference))
+  } else if (parameters) {
     ref <- fits[[reference]]$fit$opt$par
     # Equal opt$par names are not enough: two maps can estimate as many
     # levels of a parameter on different array elements. Compare which array
@@ -273,7 +290,8 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   }
   rownames(out) <- NULL
   structure(out, class = c("opal_comparison", "data.frame"), what = what,
-            reference = labels[[reference]])
+            reference = labels[[reference]],
+            rules = if (new) .opal_compare_rules(fits))
 }
 
 # The list columns (par, active) left out of printed tables. `digits = 6` and
@@ -301,6 +319,7 @@ print.opal_comparison <- function(x, ...) {
       if (length(reference) == 1L && !identical(attr(x, "what"), "phases")) {
         paste0("; reference: ", reference)
       }, "\n", sep = "")
+  .opal_print_rules(attr(x, "rules"))
   .opal_print_table(x, ...)
   invisible(x)
 }

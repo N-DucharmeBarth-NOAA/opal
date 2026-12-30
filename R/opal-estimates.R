@@ -159,7 +159,6 @@
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
-  .opal_gate("opal_estimates", list(fit))
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
@@ -182,6 +181,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
     .opal_abort("estimates_argument", "opal_estimates(): `fit` has no fit; run opal_fit() first.")
   }
   # The configuration must be the fit's before anything expensive runs.
+  .opal_check_fit_config("opal_estimates", cfg, fit)
   ctx <- .opal_estimates_context(cfg, fit)
   par <- opt$par
   if (!is.null(fit$parameters) && !is.null(fit$map) &&
@@ -535,8 +535,9 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
     paste0(
       "Fix ", if (one) "it at its bound" else "each at its bound", " and refit: ",
       if (verb) {
-        paste("parameter_values(..., init = <the bound>, estimate = FALSE), with the keys",
-              "shown; repeat the changes you made with opal_update()")
+        paste0("parameter_values(..., init = <the bound>, estimate = FALSE), with the keys shown",
+               # The configuration of the new engine has every change in it.
+               if (!.opal_is_v7(fit)) "; repeat the changes you made with opal_update()")
       } else {
         paste0("opal_update() with parameters = fit$fit$parameters, a map made with factor() ",
                "that has NA there (`name[k]` is the k-th free element, or map level, of ",
@@ -809,8 +810,10 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # The context of a fit's selectivity: from `cfg` when given (checked against the fit and,
 # when the fit has a record, against its versions), else from the fit's own record and
 # data (#342's `configuration$setup`, plus the engine's forms and grids); NULL when there
-# is no cfg and no record, so only engine labels exist.
+# is no cfg and no record, so only engine labels exist; and for a fit of the new engine, which
+# is named by its own configuration (.opal_names_context()).
 .opal_estimates_context <- function(cfg, fit) {
+  if (.opal_is_v7(fit)) return(NULL)
   if (!is.null(cfg)) {
     # A configuration the engine cannot run (time-varying selectivity, both components
     # active, ...) is not the fit's configuration either.
@@ -861,9 +864,10 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # length grid from `len_mid`, the age grid from `min_age`, `n_age` and the recorded `dt`.
 .opal_sel_fit_context <- function(fit) {
   s <- fit$configuration$setup
-  data <- .opal_data_of(fit)
   versions <- .opal_sel_recorded_versions(fit)
-  if (is.null(versions) || is.null(data$n_fishery)) return(NULL)
+  if (is.null(versions)) return(NULL)
+  data <- .opal_data_of(fit)
+  if (is.null(data$n_fishery)) return(NULL)
   n <- as.integer(data$n_fishery)
   forms <- tryCatch(as.character(.opal_option_names(data$sel_type_f, "sel_type_f", "opal_estimates",
                                                     "sel_type_f", warn = FALSE)),
