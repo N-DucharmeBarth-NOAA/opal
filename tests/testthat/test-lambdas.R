@@ -302,7 +302,75 @@ test_that("lambda updates invalidate staged fits and warn about unidentified par
   map$log_cpue_q <- NULL
   expect_warning(opal:::.opal_warn_lambda_identifiability(
     updated$data, updated$parameters, map),
-    "map the corresponding parameters off")
+    paste0("map the corresponding parameters off. In a configuration: cfg <- ",
+           "parameter_values(cfg, \"catchability\", estimate = FALSE)"), fixed = TRUE)
+})
+
+test_that("the warning on a lambda of 0 knows shared parameters and fleets without samples", {
+  data <- make_opal_fit_data()
+  parameters <- list(log_cpue_q = 0, log_lf_tau = c(0, 0))
+  said <- function(data, map = list()) {
+    text <- character()
+    issues <- withCallingHandlers(
+      opal:::.opal_warn_lambda_identifiability(data, parameters, map),
+      warning = function(w) {
+        text <<- conditionMessage(w)
+        invokeRestart("muffleWarning")
+      })
+    list(issues = issues, text = text)
+  }
+  # One catchability of two indices; index 2 has rows or not.
+  data$cpue_data$index <- c(1L, 2L)
+  data$lambdas <- list(cpue = c(0, 1))
+  expect_identical(said(data)$issues, character())
+  data$cpue_data$index <- c(1L, 1L)
+  data$n_index <- 2L
+  expect_identical(said(data)$issues, "CPUE index 1")
+  # The first parameter is the one of the advice.
+  data$lambdas <- list(cpue = 0, lf = 0)
+  both <- said(data)
+  expect_identical(both$issues, c("CPUE index 1", "CPUE index 2", "LF fleet 1", "LF fleet 2"))
+  expect_match(both$text, "parameter_values(cfg, \"catchability\", ", fixed = TRUE)
+  # A dispersion that a fleet with a lambda but no samples shares is informed by nothing.
+  data$lambdas <- list(lf = c(0, 1))
+  shared <- list(log_lf_tau = factor(c(1, 1)))
+  expect_identical(said(data, shared)$issues, "LF fleet 1")
+  data[c("lf_switch", "n_lf", "lf_n_f", "lf_fishery_f")] <- list(3L, 1L, 1L, 2L)
+  data$lf_year_fi <- list(1L)
+  data$lf_n_fi <- list(50)
+  expect_identical(said(data, shared)$issues, character())
+  data$lf_switch <- 2L
+  expect_identical(said(data, shared)$issues, character())
+  # The multinomial has no dispersion, so its samples inform none.
+  data$lf_switch <- 1L
+  expect_identical(said(data, shared)$issues, "LF fleet 1")
+  data$lf_switch <- 3L
+  # Weight compositions are judged by their own fleets, not by those of the length compositions.
+  parameters$log_wf_tau <- c(0, 0)
+  data$lambdas <- list(wf = c(0, 1))
+  shared <- list(log_wf_tau = factor(c(1, 1)))
+  expect_identical(said(data, shared)$issues, "WF fleet 1")
+  data[c("wf_switch", "n_wf", "wf_n_f", "wf_fishery_f")] <- list(3L, 1L, 1L, 2L)
+  data$wf_year_fi <- list(1L)
+  data$wf_n_fi <- list(50)
+  expect_identical(said(data, shared)$issues, character())
+  # An extra SD counts like a catchability, and an index that is switched off informs neither.
+  data$lambdas <- list(cpue = c(0, 1))
+  data$cpue_data$index <- c(1L, 2L)
+  parameters$log_cpue_q <- parameters$log_cpue_tau <- c(0, 0)
+  fixed_q <- list(log_cpue_q = factor(c(NA, NA)))
+  expect_identical(said(data, fixed_q)$issues, "CPUE index 1")
+  expect_match(said(data, fixed_q)$text, "parameter_values(cfg, \"index_extra_sd\", ", fixed = TRUE)
+  tied <- list(log_cpue_q = factor(c(1, 1)), log_cpue_tau = factor(c(1, 1)))
+  expect_identical(said(data, tied)$issues, character())
+  data$cpue_switch <- 0L
+  expect_identical(said(data, tied)$issues, "CPUE index 1")
+  # A table without rows, here also without the column `index`, informs nothing.
+  data$cpue_switch <- 1L
+  data$lambdas <- list(cpue = c(1, 0))
+  expect_identical(said(data, tied)$issues, character())
+  data$cpue_data <- data$cpue_data[0L, setdiff(names(data$cpue_data), "index")]
+  expect_identical(said(data, tied)$issues, "CPUE index 2")
 })
 
 test_that("fit checks warn once and record parameters a zero lambda leaves unidentified", {

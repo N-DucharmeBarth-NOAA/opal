@@ -12,17 +12,15 @@
 #
 # Both caches therefore share one limit on the number of runtimes kept,
 # getOption("opal.runtime_cache_size", 4L); the least recently stored or used
-# runtime is dropped first. opal_attach_fit() checks the point with the legacy
-# opal_fit() constructor with caching suspended, so a fit takes one slot and
-# reattaching a cached fit evicts nothing. One runtime can still take
-# two slots on the legacy opal_fit paths (update_opal_fit() and opal_from_fit()
-# store it under two ids); that only lowers the effective limit there. A
-# dropped runtime is rebuilt when it is next needed (a stored fit's is rebuilt
-# and checked against the fit). opal_clear_cache() drops them all.
+# runtime is dropped first. A fit takes one slot, and reattaching a cached fit
+# evicts nothing. One runtime can still take two slots on the legacy opal_fit
+# paths (update_opal_fit() and opal_from_fit() store it under two ids); that
+# only lowers the effective limit there. A dropped runtime is rebuilt when it
+# is next needed (a stored fit's is rebuilt and checked against the fit).
+# opal_clear_cache() drops them all.
 
 .opal_cache_state <- new.env(parent = emptyenv())
 .opal_cache_state$order <- character()
-.opal_cache_state$suspended <- FALSE
 # Identities checked in this session: unfitted objects whose start was checked
 # (#267), and fitted objects whose fit was attached or rebuilt and verified.
 # Never evicted (no tapes, a hash each), so that a runtime that left the cache
@@ -66,18 +64,9 @@
   invisible(key)
 }
 
-# Evaluates `expr` without storing runtimes in the cache (nor evicting any).
-.opal_cache_suspended <- function(expr) {
-  old <- .opal_cache_state$suspended
-  .opal_cache_state$suspended <- TRUE
-  on.exit(.opal_cache_state$suspended <- old, add = TRUE)
-  expr
-}
-
 # Stores a runtime, then drops the least recently used beyond the limit.
 .opal_cache_put <- function(env, id, object) {
   .opal_cache_limit()
-  if (isTRUE(.opal_cache_state$suspended)) return(invisible(object))
   assign(id, object, envir = env)
   .opal_cache_touch(.opal_cache_key(env, id))
   .opal_cache_evict()

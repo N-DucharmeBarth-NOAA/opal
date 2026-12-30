@@ -286,14 +286,20 @@ choice of fleets or years or because they are of the other kind, split a call.
 `MakeADFun()` on the inputs) makes the tape. The tests of #299 and #300 fit with a
 bare `nlminb()`; the object of #301 makes its tapes with the same builder.
 
-**R8.** *(proposed, #296)* Tape settings belong to one build. Hessian
-compression is set for the build that asks for it and restored afterwards; it
-is not left as global state.
+**R8.** *(proposed, #296)* Tape settings belong to one build and are restored
+afterwards, also after an error or an interruption; none is left as global
+state. *(proposed, #301)* The function that makes the tape of an object with
+random effects also tapes their Hessian, always compressed (#411): RTMB would tape
+it at the first value, under the setting of that moment. TMB's option cannot switch
+it off. The settings of RTMB's `TapeConfig()` are set and put back by each
+operation that needs one.
 
 **R9.** *(proposed, #296)* Constants that setup or the builder derives from
 the parameter map (which prior rows count under `prior_mapped_only`, the
 deviation map, the bias adjustment) are recomputed whenever the map, the
-random set or the estimation mode changes, phases included. A deviation held
+random set or the estimation mode of the model changes. *(proposed, #301)* A
+phase changes none of them: it holds elements for a while, and they keep the
+constants of the fit, their priors included, as in 0.2.0. A deviation held
 only by its phase counts as estimated (R33). A profile pins its parameter in
 the map, but these constants stay those of the fit (R35). Posterior draws keep
 the constants they were sampled with (R35). Constants of the data alone
@@ -947,6 +953,25 @@ than 1e-6 of a fleet's catch in a removal event is not taken at the estimates,
 the fit says so and names the fleet and step *(the threshold: proposed,
 #351)*. A fleet with less than about 1 unit of vulnerable stock always passes
 that threshold.
+*(proposed, #301)* The message is the warning `opal_fit_catch_not_taken`, once
+per fit or attached point, with the worst five shares and how many more there
+are. `opal_check()` and `opal_diagnose()` keep the names and tolerances of
+0.2.0's checks on both engines, over every version and partition in use: the
+penalty of the initial state is judged apart from that of the removals, the
+harvest rate before the cap (after it the check could not fail), and the catch
+not taken as the error of the reconstruction. `opal_report()` gives the numeric
+pass (R25) as a list, numbers at age with a dimension `partition` and the table
+of the partitions beside it (R61).
+*(proposed, #301)* A model without a fixed effect to estimate has no fit:
+`opal_fit()` and `opal_attach_fit()` stop with the error
+`opal_fit_nothing_estimated`, and `opal_report()` and `opal_diagnose()` give
+its values. Such a model can still have random effects, and then its runtime
+gives the Laplace objective, as long as the inner optimisation succeeds. It
+fails when a deviation has neither a density nor data that inform it, as the
+last one at a recruitment weight of 0; the report and the diagnosis then stop
+too. A profile or grid point at which every other parameter is fixed is
+therefore evaluated by `opal_profile()` and `opal_grid()` themselves, not by a
+fit.
 
 **R29. The penalty, and the sharpness of the cap.** The penalty's scale and
 the cap's sharpness, `1 / eps`, are settled in #351 by an MCMC test that
@@ -1078,8 +1103,9 @@ returns a list with
 | `cap` | the factor on the rates; 1 when it cuts no catch (a fleet that finds almost no fish still does not take all of it, R53) |
 | `penalty` | the event's penalty, both terms |
 | `lost_penalty` | optional: one value per fleet, the part of `penalty` on catch that finds no fish (R29); reported by removal row as `lost_catch_penalty` |
+| `largest_rate` | optional: the largest harvest rate at age, all fleets together, before the cap; reported by removal event as `largest_harvest_rate`. Without it the check of the harvest rate fails *(proposed, #301)* |
 
-The walk checks at every removal the names other than `lost_penalty`, one element per
+The walk checks at every removal the names other than `lost_penalty` and `largest_rate`, one element per
 fleet (also of `lost_penalty` when it is there), that `numbers`, each `catch_at_age` and
 each `available` have the dimensions of `N`, and one value for the cap and the penalty. A `"continuous"` removal has the same interface.
 
@@ -1836,7 +1862,7 @@ from the exceptions of CONFIG-SPEC section 8.5.
 | #352 `add_to_comp` | Both sides (R32, R54), predictions only for the Dirichlet-multinomial under the default preset: default preset independent of `count_units`; legacy unchanged; p sums to 1 |
 | #361 deviation map | Identity changes nothing; `"per_year"` equals a hand-built M; b = 0 for a deviation fixed at 0, a deviation fixed at its own estimate gives the same recruitment and keeps its b, as does a profile over it (R35); tied deviations share an estimate; for penalised fits with recruitment deviations shared by steps, and initial ones shared by ages, b from the derivation is checked by simulation (mean recruitment is unbiased) and `opal_bias_adjust()` no longer refuses them (R35); fixed initial-age deviations add nothing to the penalty; a deviation held in a phase keeps its column; after `opal_mcmc()` on a penalised fit with a ramp, the posterior quantities equal a direct evaluation with b = 1; with #373, fixing a deviation after `init_from()` of a Laplace fit leaves its recruitment unchanged in both modes, and a profile over a deviation gives a difference of 0 at the estimate (R35); `simulate()` leaves fixed deviations at their value and tied ones equal, under both presets, and the legacy penalty equals 0.2.0's (R36); under the legacy preset a deviation shared by m steps has b = 1/m when integrated or sampled, simulated draws of it have SD `sigma_r / sqrt(m)`, and mean recruitment is unbiased (R35, R36); `index` and `years` under `"per_year"`, and `step_in_year` an error (R34); the messages when a ramp is set aside and when the b of fit and draws differ (R35); a legacy Laplace fit gets b = 1 for its unshared deviations (R36) |
 | #377 `sigma_r` between refits | On a subset of the study's data sets both methods reproduce its results or better ones; the term of Stock Synthesis' weighting equals SS3's formula on a small example, and opal's own penalty with b = 1 everywhere; a `sigma_r` that collapses, reaches a limit or does not settle gives no estimate, and the function says why; both methods return a fit with `sigma_r` fixed; a penalised fit that estimates `sigma_r` directly gives a message; fits that do not call the function are unchanged |
-| #281 phased random effects | With a penalised first phase and a Laplace last phase, the first uses the `recruitment_bias_adjustment` rows and leaves out priors of elements that are not free yet (under `prior_mapped_only`), the last uses b = 1 and starts from the first's deviations (R9, R35) |
+| #281 phased random effects | With a penalised first phase and a Laplace last phase, the first uses the `recruitment_bias_adjustment` rows and the last b = 1, starting from the first's deviations (R35). Elements that a phase holds keep the constants of the fit, so under `prior_mapped_only` the prior of one that is not free yet counts too (R9; *corrected, #301*) |
 | #362 window | `"fix"` and `"tie"` equal the direct edits |
 | #363 `opal_simulate()` | *(proposed)* `opal_simulate(fit, n = 1, seed = NULL, what = c("observations", "process"))` returns a list of n `opal_data` objects with the keys of the fit's data; put in its configuration as `cfg$data` they are refitted with nothing else derived again. `opal_simulate()` equals `simulate()` on the fitted object by record, for the same seed (R7); an object fitted to fractional Dirichlet-multinomial data simulates whole fish, with n rounded at random (R56); data simulated and refitted recover the parameters, for the multinomial with a large constant too and for the Dirichlet-multinomial at the default one (R54); a model with random deviations simulates and refits; for the Dirichlet, theta is recovered with pooled tails and with a = 1e-3, where n x theta x p is 0.01 or more in every bin, and the message comes when it is not (R54); a prior on random deviations is refused by setup, or stops the simulation of a legacy model, with a message that says why (section 6); weights other than 1 follow the rule of section 6, tested by the SD of the refitted estimates; samples are written with `n_cap` NA and `var_adjust` 1, those of 0 fish with counts of 0 |
 | #305 splines *(after stage 1b)* | a form names the options it requires, and setup stops without them (a spline with no knots); default priors for a form with a variable number of values |

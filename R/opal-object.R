@@ -753,10 +753,14 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   evaluate <- function(runtime) {
     tryCatch(suppressWarnings(runtime$report(runtime$par)), error = function(e) NULL)
   }
+  # The new engine's numeric pass has what its tape reports and more, and does not stop there.
+  if (.opal_is_v7(x)) {
+    return(list(report = .opal_informing(.opal_object_pass(.opal_obj_unfitted(x))),
+                runtime = object, note = ""))
+  }
   report <- evaluate(object)
   out <- list(report = report, runtime = object, note = "")
-  # The report of the new engine does not stop there.
-  if (is.list(report) || is.null(x) || .opal_is_v7(x)) return(out)
+  if (is.list(report) || is.null(x)) return(out)
   alt <- x
   lf <- .opal_data_of(alt)$lf_switch
   wf <- .opal_data_of(alt)$wf_switch
@@ -772,11 +776,11 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
   out
 }
 
-# The terms of the objective in a report, as the objective weighs them. The new engine has a
-# list of them. That of 0.2.0 has elements `lp_<term>`, whose weighted value is `lp_<term>_w`
+# The terms of the objective in a report, as the objective weighs them. The new engine has
+# them by name. That of 0.2.0 has elements `lp_<term>`, whose weighted value is `lp_<term>_w`
 # where there is one; the name given is the term's.
 .opal_weighted_terms <- function(report) {
-  if (is.list(report$objective_terms)) return(report$objective_terms)
+  if (!is.null(report$objective_terms)) return(as.list(report$objective_terms))
   terms <- grep("^lp_", names(report), value = TRUE)
   terms <- terms[!grepl("_w$", terms)]
   lapply(stats::setNames(nm = terms), function(n) {
@@ -810,6 +814,7 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
       lines <- c(lines, sprintf("Not finite at the start: %s%s.", paste(count, collapse = ", "),
                                 evaluated$note))
     }
+    if (.opal_is_v7(x)) lines <- c(lines, .opal_start_harvest_v7(report, x[["engine_inputs"]]))
     hrate <- report$hrate_ysfa
     if (is.numeric(hrate) && length(dim(hrate)) == 4L) {
       # Per step, each fleet's largest harvest rate at age; their sum is close
@@ -1049,7 +1054,8 @@ opal_obj <- function(data, parameters = NULL, map = NULL, random = character(),
 }
 
 # Tapes the sparse Hessian of the random effects, which RTMB otherwise builds
-# lazily (a promise) inside the first inner optimisation.
+# lazily (a promise) inside the first inner optimisation. Once taped, a further
+# call does nothing.
 .opal_runtime_tape_hessian <- function(object) {
   # A retry after a failed taping warns "restarting interrupted promise
   # evaluation"; other warnings pass through.
@@ -1338,6 +1344,26 @@ opal_rtmb <- function(x, fresh = FALSE) {
 #' Rebuilds an isolated RTMB objective when needed and evaluates the report at
 #' the stored fitted point, or the configured point if the object is unfitted.
 #' This returns point predictions, not posterior summaries.
+#' @details
+#' For an object of the new engine (`opal_setup(engine = "event_walk")`) the
+#' report has other names, which can still change while that engine is in
+#' development:
+#'
+#' * `objective_terms`: the terms of the objective, times their weights, by name.
+#' * `spawning_output` and `spawning_output_unfished`: at the start of each step
+#'   and at the end of the last one.
+#' * `numbers` and `numbers_unfished`: numbers at the start of each step and at
+#'   the end of the last one, an array by `step`, `age` and `partition`.
+#'   `partitions` is a table of the partitions, with their sex, area and morph;
+#'   a model that is not split has one, `"all"`.
+#' * `harvest_rate` (after the cap), `catch` and `catch_not_taken`: one value for
+#'   each row of the table `removals`, a fleet's catch in a step, in the unit of
+#'   the catch data. `in_weight` says whether that is weight.
+#' * `cap` and `largest_harvest_rate`: one value for each row of the table
+#'   `removal_events`. The first is the factor on the harvest rates that keeps
+#'   the catch below the fish there are (1: nothing is cut), the second the
+#'   largest harvest rate at age of all fleets together that the catch asks for,
+#'   before that factor.
 #' @family assessment workflow
 #' @examples
 #' assessment <- opal_read(system.file("extdata", "opaka_quickstart_fit.rds",
@@ -1345,7 +1371,7 @@ opal_rtmb <- function(x, fresh = FALSE) {
 #' head(opal_report(assessment)$spawning_biomass_y)
 #' @export
 opal_report <- function(x) {
-  .opal_gate("opal_report", list(x))
+  if (.opal_is_v7(x)) return(.opal_report_v7(x))
   object <- opal_rtmb(x, fresh = TRUE)
   object$report(object$env$last.par.best)
 }
