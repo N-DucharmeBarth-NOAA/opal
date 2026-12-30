@@ -287,6 +287,12 @@ test_that("a saved model keeps the setting", {
   y <- engine_quiet(opal_read(file))
   expect_identical(y$engine_inputs$options$length_grid_tails, "accumulate")
   expect_identical(opal_rtmb(y)$fn(), opal_rtmb(x)$fn())
+  # Engine inputs made before the setting existed have the rule of then.
+  e <- tails_inputs(40, 3, "renormalise")
+  key <- function(e) .opal_engine_curves(e$parameters, e)$biology[[1]]$key
+  old <- e
+  old$options$length_grid_tails <- NULL
+  expect_identical(key(old), key(e))
 })
 
 test_that("the summary shows the setting when it is not the preset's", {

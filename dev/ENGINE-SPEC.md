@@ -1532,7 +1532,7 @@ with a message. Migration keeps what a setting can keep:
 | legacy preset | `"centred"`; q unchanged |
 | default preset, every catchability row estimated and used by one index | `"uncentred"`; `log q = log_cpue_q - centre` at the start values, bounds and prior shifted with it |
 | default preset, some q fixed or used by several indices | `"centred"`, q unchanged; the message says that switching changes the model |
-| any, `length_grid_tails` absent | `"renormalise"`, the rule it was written under |
+| any, `length_grid_tails` absent | `"renormalise"`, the rule it was written under; the same for the option in saved engine inputs |
 
 For one estimated q per index the two units give the same likelihood, and
 the same fit when q has no prior and no active bound. With a prior the
