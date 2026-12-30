@@ -230,7 +230,8 @@ test_that("differences are on the engine scale of the reference, also with anoth
 test_that("a fit goes back into its own configuration without a change, from either engine", {
   names_all_stages()
   albacore <- engine_albacore()
-  for (cfg in list(engine_config(), albacore, names_parts(), names_late())) {
+  # The second has a double normal, whose slots are of several kinds, and a mirror.
+  for (cfg in list(engine_config(), engine_swordfish(), albacore, names_parts(), names_late())) {
     said <- s301_conditions(back <- init_from(cfg, names_attach(cfg)))
     expect_identical(said$class[said$class == "opal_init_from_no_values"], character())
     expect_equal(back$parameters$init, cfg$parameters$init, tolerance = 1e-12)
