@@ -202,6 +202,35 @@ test_that("one catchability of 0.2.0 for several indices is matched with each of
   expect_identical(nrow(e), 13L + 2L)
 })
 
+test_that("fits are matched by the configuration's names when the engine renames a vector", {
+  cfg <- s301_config(estimate = c("catchability", "recruitment_deviation"), rec_lambda = 1,
+                     preset = "legacy")
+  stored <- names_attach(cfg)
+  old <- names_attach(cfg, "0.2.0")
+  # A fit of the renamed engine: the same with the new name in each place.
+  renamed <- stored
+  rename <- function(x) stats::setNames(x, sub("^rdev_y$", "rdev_est", names(x)))
+  renamed$parameters <- rename(renamed$parameters)
+  renamed$map <- rename(renamed$map)
+  renamed$fit$parameters <- rename(renamed$fit$parameters)
+  renamed$fit$opt$par <- rename(renamed$fit$opt$par)
+  of_old <- list(estimates = .opal_named_estimates(old), data = .opal_term_data(old),
+                 values = .opal_named_values(old))
+  expect_identical(of_old$data$recruitment$deviations, 5L)
+  spec <- .opal_parameter_spec
+  spec$engine[spec$engine %in% "rdev_y"] <- "rdev_est"
+  local_mocked_bindings(.opal_parameter_spec = spec)
+  for (x in list(stored, renamed)) {
+    e <- .opal_named_estimates(x)
+    expect_setequal(e$elements$label, of_old$estimates$elements$label)
+    expect_length(.opal_terms_that_differ(.opal_term_data(x), of_old$data), 0L)
+    expect_setequal(.opal_element_key(.opal_named_values(x)), .opal_element_key(of_old$values))
+    expect_equal(s301_quiet(init_from(cfg, x))$parameters$init, cfg$parameters$init,
+                 tolerance = 1e-12)
+  }
+  expect_true("rdev_est[2]" %in% e$elements$engine_name)
+})
+
 test_that("differences are on the engine scale of the reference, also with another grid", {
   cfg <- engine_config()
   other <- cfg

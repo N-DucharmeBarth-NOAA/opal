@@ -56,9 +56,7 @@
   })
 }
 
-.opal_deviation_data <- function(fit, parameter, lambda) {
-  data.frame(lambda = lambda, deviations = length(fit$parameters[[.opal_engine_name(parameter)]]))
-}
+.opal_deviation_data <- function(n, lambda) data.frame(lambda = lambda, deviations = n)
 
 .opal_term_data_v7 <- function(fit) {
   inputs <- fit[["engine_inputs"]]
@@ -66,6 +64,8 @@
   p <- inputs$priors
   i <- inputs$index_records
   r <- inputs$composition_records
+  # Counted by the configuration's name: a stored fit can have another name of the engine.
+  parameter <- unlist(lapply(.opal_names_context_v7(fit)$elements, `[[`, "parameter"))
   obs <- lapply(seq_len(nrow(r)), function(k) inputs$comp_obs[r$obs_start[k]:r$obs_end[k]])
   compositions <- .opal_sample_data(r$n, obs, r$distribution, r$lambda, r$constant,
                                     r$constant_form)
@@ -73,8 +73,9 @@
                           distribution = p$distribution, par1 = p$par1, par2 = p$par2),
        penalty = data.frame(lambda = o$lambda_penalty, reads = o$penalty_reads,
                             width = o$catch_penalty_eps),
-       recruitment = .opal_deviation_data(fit, "recruitment_deviation", o$lambda_recruitment),
-       initial_recruitment = .opal_deviation_data(fit, "initial_deviation",
+       recruitment = .opal_deviation_data(sum(parameter == "recruitment_deviation"),
+                                          o$lambda_recruitment),
+       initial_recruitment = .opal_deviation_data(sum(parameter == "initial_deviation"),
                                                   o$lambda_initial_recruitment),
        index = data.frame(lambda = i$lambda, value = inputs$index_obs[i$obs], sd_log = i$sd_log),
        length_composition = compositions[r$type == "length", , drop = FALSE],
@@ -110,8 +111,9 @@
   c(list(prior = .opal_prior_data_v6(fit, d, lambda),
          # What the penalty reads and its width: do_dynamics().
          penalty = data.frame(lambda = lambda$penalty, reads = "sum_of_rates", width = 0.001),
-         recruitment = .opal_deviation_data(fit, "recruitment_deviation", lambda$rec),
-         initial_recruitment = .opal_deviation_data(fit, "initial_deviation", lambda$init_rec),
+         recruitment = .opal_deviation_data(length(fit$parameters$rdev_y), lambda$rec),
+         initial_recruitment = .opal_deviation_data(length(fit$parameters$init_rdev_a),
+                                                    lambda$init_rec),
          index = data.frame(lambda = lambda$cpue[index$index], value = log(index$value),
                             sd_log = index$se)),
     samples)
