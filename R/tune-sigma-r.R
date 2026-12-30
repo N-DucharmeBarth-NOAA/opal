@@ -583,18 +583,13 @@
   TRUE
 }
 
-# An answer of "ss3" that Stock Synthesis, which holds b, would leave, or for which
-# that is not known. `problem` is that of .opal_sigma_ss3_se().
-.opal_sigma_warn_no_minimum <- function(problem, fn, sigma_r) {
-  if (is.null(problem)) return(invisible(NULL))
-  value <- format(signif(sigma_r, 3))
+# Why an answer of "ss3" has no standard error with b held, for the record; NA when it
+# has one. `problem` is that of .opal_sigma_ss3_se().
+.opal_sigma_se_note <- function(problem) {
+  if (is.null(problem)) return(NA_character_)
   switch(problem,
-    no_minimum = .opal_warn("tune_sigma_r_no_minimum", sprintf(
-      "%s(): `sigma_r` = %s is no minimum of Stock Synthesis' objective. The slope is 0 there when the bias adjustment is computed again, but Stock Synthesis holds the adjustment and would not stay at this value. Do not compare it with an estimate of Stock Synthesis. There is no standard error with the adjustment held.",
-      fn, value)),
-    no_hessian = .opal_warn("tune_sigma_r_no_hessian", sprintf(
-      "%s(): the Hessian of Stock Synthesis' objective at `sigma_r` = %s could not be computed, so there is no standard error with the bias adjustment held, and it is not known whether Stock Synthesis would stay at this value.",
-      fn, value)))
+    no_minimum = "With the bias adjustment held, as Stock Synthesis holds it, the objective has no minimum at this value.",
+    no_hessian = "The Hessian of the objective could not be computed.")
 }
 
 # The answer and how well the data determine it, with the prior on sigma_R where
@@ -680,18 +675,20 @@
 #'   counts `sigma_r` everywhere it enters, so also in mean recruitment through `b`.
 #'   opal's own objective is not changed: no refit estimates `sigma_r`.
 #'
-#' **`"ss3"` is usually, not always, what Stock Synthesis would find.** Stock Synthesis
-#' holds `b` while it estimates `sigma_r`. Where the data say little, the answer can be
-#' a value that it would leave: with `b` held, its objective has no minimum there. The
-#' function then warns (`opal_tune_sigma_r_no_minimum`) and gives no standard error with `b`
-#' held. The value is still close to that of `"update"`, but do not compare it with
-#' an estimate of Stock Synthesis.
+#' **`"ss3"` can differ from the estimate of a Stock Synthesis run.** opal calculates the
+#' bias adjustment again at every `sigma_r` it tries, while Stock Synthesis keeps it fixed
+#' during a run. So the estimate of Stock Synthesis can be another value, and where the
+#' data say little there may be none: with `b` fixed, its objective can have no minimum.
+#' The result then has no standard error with `b` fixed, and its record says why
+#' (`se_note`).
 #'
 #' **How well the data determine it.** The function says, for both methods, the approximate
 #' standard error of `log(sigma_r)` at the answer. When it is above 0.5 (a 95%
 #' interval that spans a factor of 7) there is no estimate. The standard error is
 #' local: a value near 0 can still fit about as well when it is smaller than that.
 #' Fits with `sigma_r` fixed at some low values show whether results depend on it.
+#' Under `"ss3"` it includes the prior on `sigma_r`, if there is one: a strong prior
+#' alone can then bring it below 0.5, and the message says so.
 #'
 #' **How well they do.** From data simulated with a known `sigma_r` from the fitted
 #' opakapaka model, 20 data sets per row, both methods gave an answer for all but one
@@ -722,7 +719,8 @@
 #' deviations (`rdev_y`, `init_rdev_a`), taken together. Those that the map
 #' fixes at 0 do not count. One that it fixes at another value keeps its value and
 #' bias adjustment (see [methot_taylor_ramp()]). `"ss3"` counts it with that adjustment, as Stock
-#' Synthesis does with deviations it reads; `"update"` does not. A deviation at a
+#' Synthesis does with deviations it reads, unless the recruitment lambda of its block
+#' is 0; `"update"` does not. A deviation at a
 #' bound does not count in either method, while Stock Synthesis would count its square.
 #' One that moves on and off its bound keeps the search from settling: widen its bounds.
 #' At least two estimated deviations are needed.
@@ -754,7 +752,8 @@
 #' is at most `tolerance`. A small change alone is not enough: the change also
 #' vanishes as `sigma_r` goes to 0, whatever the data. Refits about 5%
 #' below and above the answer test that it holds; they are not counted in `max_refits`
-#' and are 2 to 20 more. When the bias adjustment of a deviation goes
+#' and are 2 to 20 more. What happens between those two refits is not seen: two answers
+#' less than 5% apart count as one. When the bias adjustment of a deviation goes
 #' to and fro between refits, each refit goes only half as far; what counts as settled
 #' stays the same.
 #'
@@ -804,10 +803,13 @@
 #'   [opal_bias_adjust()]. The fit check runs once, on the last refit.
 #' @return A new fitted `opal_obj` with `sigma_r` fixed; `fit` is not modified.
 #'   Posterior draws and derived results are dropped, as they belong to the old
-#'   model. `x$fit$diagnostics$sigma_r_tuning` records `method`; `outcome`
+#'   model. As in every `opal_obj`, `x$parameters` holds the values from which the last
+#'   refit started, and `x$fit$parameters` the estimates.
+#'   `x$fit$diagnostics$sigma_r_tuning` records `method`; `outcome`
 #'   (`"settled"`); `sigma_r`; `approximate_se`, the standard error of `log(sigma_r)`
 #'   from the refits beside the answer; `se_log_sigma_r`, for `"ss3"` the one with `b`
-#'   held as in Stock Synthesis (`NA` when there is none, and for `"update"`);
+#'   fixed as in Stock Synthesis (`NA` when there is none, and for `"update"`), and
+#'   `se_note`, why `"ss3"` has none;
 #'   `n_deviations`, how many estimated ones count; `sum_b`, the sum of the
 #'   adjustments that count; `bias_adj_y` and `init_bias_adj_a`,
 #'   those of the last refit; `path`, a table with one row per refit of the search
@@ -869,10 +871,9 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
     held <- .opal_sigma_ss3_se(x, found$state$counted, .opal_sigma_value(x),
                                args$check_args$gradient_tolerance)
   }
-  .opal_sigma_warn_no_minimum(held$problem, fn, .opal_sigma_value(x))
   if (check) x <- .opal_run_check(x, "fit", args$check_args)
   x$fit$diagnostics$sigma_r_tuning <- .opal_sigma_record(fit, x, found, method, tolerance, limits,
-                                                              several, held$se)
+                                                              several, held)
   .opal_inform_bias_fixed(fit, x, fn)
   .opal_inform_sigma_r_found(.opal_sigma_value(x), found$probe_se, fn, method,
                              prior = method == "ss3" && .opal_sigma_has_prior(x))
@@ -880,11 +881,12 @@ opal_tune_sigma_r <- function(fit, method = c("update", "ss3"), start = NULL,
 }
 
 # What opal_tune_sigma_r() stores with its result.
-.opal_sigma_record <- function(fit, x, found, method, tolerance, limits, several, se) {
+.opal_sigma_record <- function(fit, x, found, method, tolerance, limits, several, held) {
   counted <- found$state$counted
   bias <- .opal_sigma_bias_of(x)
   list(method = method, outcome = found$outcome, sigma_r = .opal_sigma_value(x),
-       approximate_se = found$probe_se, se_log_sigma_r = se,
+       approximate_se = found$probe_se, se_log_sigma_r = held$se,
+       se_note = .opal_sigma_se_note(held$problem),
        n_deviations = sum(counted$estimated), sum_b = sum(counted$b),
        bias_adj_y = bias$bias_adj_y, init_bias_adj_a = bias$init_bias_adj_a,
        path = found$path, probe = found$probe,

@@ -1440,12 +1440,19 @@ negative to positive, with b computed again at each value. The slope counts
   deviations goes between b = 0 and 0.113, which moves B0 by 0.06% and spawning
   biomass by at most 0.12%.
 * Stock Synthesis holds b, and with b held the answer of `"ss3"` need not be a
-  minimum. The value is returned with a warning and without that standard error.
-* Refits 5% below and above the settled value have to point back to it, so that
-  it is a minimum. When a refit on the way pointed away from the answer, a warning
+  minimum. The value is returned without that standard error; the help explains the
+  difference, and the stored result says why the standard error is missing (decided
+  2026-12-30: no warning).
+* The change of `"ss3"` in `log(sigma_r)` is `-g / (2 n)`, with g the slope of the
+  objective and n the number of estimated deviations that count.
+* Refits 5% below and above the settled value have to point back to it, and the
+  change at the value has to lie between theirs, so that it is a minimum. What
+  happens between the three is not seen. Settled is judged by the change at the value
+  itself, divided by the slope between the two refits. When a refit on the way pointed away from the answer, a warning
   says that there may be a second one; the function does not search for it.
 * A value that collapses, runs to a limit, does not settle, fails that test, or
-  has an approximate standard error of `log(sigma_r)` above 0.5 is an error. The
+  has an approximate standard error of `log(sigma_r)` above 0.5 is an error (decided
+  2026-12-30, both the error and the limit). The
   condition holds the refits and the last fit, marked as no estimate. The standard
   error comes from the refits beside the answer and is given for both methods.
 * Only the slope of the objective in `log(sigma_r)` and the names of the two

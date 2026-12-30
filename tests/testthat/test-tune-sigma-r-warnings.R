@@ -1,12 +1,13 @@
 # What opal_tune_sigma_r() (#377) says about an answer that is in doubt, and how often it
 # repeats the warnings of its refits. See helper-tune-sigma-r.R.
 
-test_that("a value that Stock Synthesis would leave comes with a warning", {
+test_that("the record says why \"ss3\" has no standard error with b held", {
   fit <- tune_fit(tune_data(cv = 0.5))
   said <- tune_messages(x <- opal_tune_sigma_r(fit, "ss3", check = FALSE))
   record <- tuning(x)
-  expect_match(said[["opal_tune_sigma_r_no_minimum"]], "would not stay at this value")
+  expect_identical(names(said), "opal_tune_sigma_r_found")
   expect_identical(record$se_log_sigma_r, NA_real_)
+  expect_match(record$se_note, "Stock Synthesis holds it, the objective has no minimum")
   expect_lt(record$approximate_se, 0.5)
   # The other route: SS3's objective by hand, b held. Its slope is 0 at the answer, but
   # from there it goes down to either side.
@@ -19,17 +20,17 @@ test_that("a value that Stock Synthesis would leave comes with a warning", {
     expect_lt(run$objective, ss3$fn(ss3$par) - 0.01)
     expect_gt(sign(side) * (run$par[[k]] - ss3$par[[k]]), 0.1)
   }
-  # Another reason has its own words; an ordinary answer and "update" say nothing.
-  expect_warning(.opal_sigma_warn_no_minimum("no_hessian", "f", 0.4), "could not be computed",
-                 class = "opal_tune_sigma_r_no_hessian")
-  expect_silent(.opal_sigma_warn_no_minimum(NULL, "f", 0.4))
+  # Another reason has its own words; an ordinary answer and "update" have none.
+  expect_match(.opal_sigma_se_note("no_hessian"), "could not be computed")
   for (method in c("update", "ss3")) {
-    said <- tune_messages(opal_tune_sigma_r(tune_base(), method, check = FALSE))
+    said <- tune_messages(x <- opal_tune_sigma_r(tune_base(), method, check = FALSE))
     expect_identical(names(said), "opal_tune_sigma_r_found")
+    expect_identical(tuning(x)$se_note, NA_character_)
   }
   broken <- list(object = list(he = function(par) stop("no")), par = 1, position = 1L)
   local_mocked_bindings(.opal_sigma_free = function(x) broken)
-  expect_identical(.opal_sigma_ss3_se(x, NULL, 0.4), list(se = NA_real_, problem = "no_hessian"))
+  expect_identical(.opal_sigma_ss3_se(x, NULL, 0.4, 1e-3),
+                   list(se = NA_real_, problem = "no_hessian"))
 })
 
 test_that("a refit that points away gives a warning and is recorded", {
