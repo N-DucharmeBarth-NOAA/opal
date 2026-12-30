@@ -350,14 +350,23 @@ fuzz_rename <- function(x, name) {
   x
 }
 
-# A length grid of the same range with bins twice as wide: the observed bins are then
+# Each observed length bin split in two halves of half the count: the observed bins are then
 # narrower than the model's.
-fuzz_recalendar_bins <- function(cfg) {
-  width <- .opal_setting(cfg, "length_bin_width")
-  count <- .opal_setting(cfg, "length_bin_count")
-  if (is.null(width)) return(NULL)
-  cfg <- fuzz_setting("length_bin_width", 2 * width)(cfg)
-  fuzz_setting("length_bin_count", as.integer(ceiling(count / 2)))(cfg)
+fuzz_narrow_bins <- function(cfg) {
+  comps <- cfg$data$compositions
+  halves <- ifelse(comps$type == "length", 2L, 1L)
+  if (all(halves == 1L)) return(NULL)
+  # Each half in the place of its bin, so that the rows stay in the stored order.
+  out <- comps[rep(seq_len(nrow(comps)), halves), , drop = FALSE]
+  second <- sequence(halves) == 2L
+  first <- c(second[-1L], FALSE)
+  mid <- (out$bin_lower + out$bin_upper) / 2
+  out$bin_upper[first] <- mid[first]
+  out$bin_lower[second] <- mid[second]
+  out$count[first | second] <- out$count[first | second] / 2
+  attr(out, "row.names") <- .set_row_names(nrow(out))
+  cfg$data$compositions <- out
+  cfg
 }
 
 # Edits that leave a configuration valid: in pairs they reach an objective.
@@ -449,7 +458,7 @@ fuzz_targeted <- list(
   unreadable_fleet = function(cfg) fuzz_rename(cfg, cfg$data$fleets$fleet[1]),
   unreadable_index = function(cfg) fuzz_rename(cfg, cfg$data$indices$index[1]),
   unreadable_pool = function(cfg) fuzz_rename(cfg, cfg$spawning$pool[1]),
-  narrow_bins = fuzz_recalendar_bins,
+  narrow_bins = fuzz_narrow_bins,
   unused_var_adjust_NA = function(cfg) {
     i <- fuzz_where(cfg$likelihood, list(component = "length_composition"), 1L)
     cfg$likelihood$use[i] <- FALSE
@@ -522,7 +531,7 @@ fuzz_max_problems <- c(
   # One for each kind of stale row of each fleet or index.
   stale_steps = 12L,
   # Fecundity and maturity at length, one row each past the last bin (opakapaka).
-  narrow_bins = 2L)
+  narrow_bins = 1L)
 # The legacy configuration has fewer rows that one edit can break.
 fuzz_max_problems_opakapaka <- c(no_recruitment_deviation = 1L, stale_steps = 2L)
 
@@ -540,7 +549,7 @@ fuzz_expected_ids <- list(
   zero_mortality = "setup_parameter_value", equal_reference_ages = "setup_parameter_value",
   richards_zero = "setup_parameter_value", estimate_data_input = "setup_parameter_value",
   estimate_NA = "setup_parameter_value", zero_length_weight = "setup_parameter_value",
-  negative_length_weight = "setup_parameter_value", narrow_bins = "setup_parameter_value",
+  negative_length_weight = "setup_parameter_value", narrow_bins = character(),
   no_index_likelihood = "setup_likelihood", no_comp_likelihood = "setup_likelihood",
   unused_var_adjust_NA = "setup_likelihood", unused_add_to_comp_NA = "setup_likelihood",
   no_comp_theta = "setup_dispersion_missing",
@@ -573,6 +582,21 @@ fuzz_expected_ids <- list(
 
 # Every edit alone, then `fuzz_n_pairs` fixed pairs, on both models.
 fuzz_n_pairs <- 60L
+
+# Where a model takes an edit otherwise: `verbs` has a `phases` table, whose rows then
+# refer to nothing; opakapaka's compositions are multinomial and need no theta; the
+# `weights` model has no index with creep.
+fuzz_expected_ids_on <- list(
+  opakapaka = list(
+    no_recruitment_deviation = "setup_parameter_value", no_B0 = "setup_parameter_value",
+    B0_element_2 = "setup_parameter_value", no_comp_theta = character(),
+    one_fleet_no_comp_theta = character()),
+  verbs = list(
+    no_recruitment_deviation = "setup_phases", no_B0 = "setup_phases",
+    B0_element_2 = "setup_phases", phase_late = character()),
+  weights = list(
+    no_recruitment_deviation = "setup_parameter_value", no_B0 = "setup_parameter_value",
+    B0_element_2 = "setup_parameter_value", one_index_no_creep = character()))
 
 fuzz_targeted_cases <- function() {
   old <- if (exists(".Random.seed", globalenv())) get(".Random.seed", globalenv())
@@ -856,9 +880,19 @@ test_that("targeted edits, alone and in pairs, give classed errors or a finite o
   }
   # One edit gives the problem it is about, and no other.
   expect_identical(setdiff(names(fuzz_expected_ids), names(fuzz_targeted)), character())
-  for (name in names(fuzz_targeted)) {
-    ids <- unlist(lapply(res, function(x) if (identical(x$case$targeted, name)) x$ids))
-    expect_setequal(as.character(ids), as.character(fuzz_expected_ids[[name]]))
+  # On each model the edit applies to.
+  for (x in res) {
+    if (length(x$case$targeted) > 1L || identical(x$outcome, "does not apply")) next
+    expected <- as.character(fuzz_expected_ids_on[[x$case$model]][[x$case$targeted]] %||%
+                               fuzz_expected_ids[[x$case$targeted]])
+    expect(setequal(x$ids, expected),
+           sprintf("%s -> %s, not %s", x$case$desc, toString(x$ids), toString(expected)))
+  }
+  # The edit that only draws a message gives it.
+  for (model in c("opakapaka", "verbs", "weights")) {
+    cfg <- fuzz_narrow_bins(fuzz_base_config(model))
+    setup <- suppressWarnings(suppressMessages(opal_setup(cfg, engine = fuzz_engine(model))))
+    expect_true("setup_bins_narrow" %in% setup$messages$id, info = model)
   }
   # Pairs of harmless edits build and have a finite objective.
   for (x in res) {

@@ -506,7 +506,11 @@ print.opal_setup <- function(x, ...) {
   key <- c("quantity", "parameter", "version", "target", "group", "index")
   # Rows without the fleet or index they need are reported below; two of them would also
   # count as duplicates of each other.
-  untargeted <- is.na(pt$target) &
+  # Only rows of a known parameter and its quantity: of any other, that alone is reported.
+  known <- vapply(seq_len(nrow(pt)), function(i) {
+    pt$quantity[i] %in% unlist(.opal_setup_parameter_spec(pt$parameter[i])$quantity)
+  }, logical(1))
+  untargeted <- is.na(pt$target) & known &
     (pt$parameter %in% .opal_setup_fleet_parameters | pt$quantity %in% "index_observation")
   duplicate <- if (any(untargeted)) {
     out <- logical(nrow(pt))
@@ -576,11 +580,12 @@ print.opal_setup <- function(x, ...) {
   }
   sound[c(with_version, no_target)] <- FALSE
   for (i in with_version[!duplicated(pt$parameter[with_version])]) {
-    n <- sum(pt$parameter[with_version] == pt$parameter[i])
+    of_parameter <- with_version[pt$parameter[with_version] == pt$parameter[i]]
+    n <- length(of_parameter)
     issue("setup_reference", sprintf(
       "`parameters` gives %d %s of '%s' a version (first: %s), but it has no versions; `version` must be NA%s. Remove %s if %s a second copy.",
       n, if (n == 1L) "row" else "rows", pt$parameter[i], .opal_row_key(pt, i),
-      if (pt$version[i] %in% "") ", not \"\"" else "",
+      if (any(pt$version[of_parameter] %in% "")) ", not \"\"" else "",
       if (n == 1L) "the row" else "these rows", if (n == 1L) "it is" else "they are"))
   }
   for (i in no_target[!duplicated(pt$parameter[no_target])]) {
@@ -957,12 +962,12 @@ print.opal_setup <- function(x, ...) {
   for (type in c("length", "weight")) {
     component <- paste0(type, "_composition")
     parameter <- .opal_likelihood_components[[component]]$parameters
-    r <- lik[lik$component == component &
+    r <- lik[lik$component == component & lik$use %in% TRUE &
                lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
     fleets <- setdiff(r$target, pt$target[pt$parameter == parameter])
     if (!length(fleets)) next
     # Only fleets whose compositions the model uses (`use`, samples in the calendar).
-    fleets <- intersect(fleets, .opal_setup_composition_fleets(cfg, type))
+    fleets <- intersect(.opal_setup_composition_fleets(cfg, type), fleets)
     if (!length(fleets)) next
     unweighted <- fleets[r$lambda[match(fleets, r$target)] %in% 0]
     one <- length(fleets) == 1L
@@ -995,9 +1000,14 @@ print.opal_setup <- function(x, ...) {
 # For fleets of weight 0: why they need theta all the same, and how the row is added.
 .opal_setup_unweighted <- function(fleets) {
   if (!length(fleets)) return("")
+  words <- if (length(fleets) == 1L) {
+    c("is", "the row is", "It", "the fleet has")
+  } else {
+    c("are", "their rows are", "They", "the fleets have")
+  }
   sprintf(
-    " %s of weight 0: not used in the fit, but simulated data need theta, so the row is added fixed. It can be estimated once the fleet has a weight; use = FALSE leaves the data out altogether.",
-    paste(.opal_enumerate(fleets, quote = TRUE), if (length(fleets) == 1L) "is" else "are"))
+    " %s %s of weight 0: not used in the fit, but simulated data need theta, so %s added fixed. %s can be estimated once %s a weight; use = FALSE leaves the data out altogether.",
+    .opal_enumerate(fleets, quote = TRUE), words[1L], words[2L], words[3L], words[4L])
 }
 
 # For an import: the sentence that names what the 0.2.0 parameter list lacks, or "".
@@ -1020,7 +1030,8 @@ print.opal_setup <- function(x, ...) {
     names <- paste(.opal_quote(x), collapse = ", ")
     sprintf(", target = %s", if (length(x) > 1L) sprintf("c(%s)", names) else names)
   }
-  distribution <- lik$distribution[match(fleets, lik$target)]
+  used <- lik[lik$use %in% TRUE, , drop = FALSE]
+  distribution <- used$distribution[match(fleets, used$target)]
   calls <- vapply(unique(distribution), function(d) {
     x <- fleets[distribution == d]
     sprintf("cfg <- weights(cfg, \"%s\"%s, distribution = \"%s\")", component,
@@ -2041,24 +2052,20 @@ print.opal_setup <- function(x, ...) {
 # predicted in one model bin among them by width. Named: the fleets whose compositions the
 # model fits.
 .opal_setup_message_bins_narrow <- function(cfg, mapping, lw) {
-  bins <- mapping$bins
-  if (!nrow(bins)) return(invisible(NULL))
-  edges <- .opal_grid_edges(cfg)
-  widest <- numeric(nrow(bins))
-  for (type in unique(bins$type)) {
-    model <- diff(if (type == "length") edges else lw[["a"]] * edges^lw[["b"]])
-    for (i in which(bins$type == type & !is.na(bins$model_bin_first))) {
-      widest[i] <- max(model[bins$model_bin_first[i]:bins$model_bin_last[i]])
-    }
-  }
-  narrow <- unique(bins$mapping[bins$bin_upper - bins$bin_lower < widest * (1 - 1e-8)])
-  if (!length(narrow)) return(invisible(NULL))
+  if (!nrow(mapping$bins)) return(invisible(NULL))
   lik <- cfg$likelihood
-  s <- mapping$samples[mapping$samples$mapping %in% narrow, , drop = FALSE]
   items <- character()
   for (type in c("length", "weight")) {
-    used <- lik$target[lik$component == paste0(type, "_composition") & lik$use %in% TRUE]
-    fleets <- intersect(used, s$fleet[s$type == type])
+    used <- lik[lik$component == paste0(type, "_composition") & lik$use %in% TRUE &
+                  !(lik$lambda %in% 0) &
+                  lik$tails %in% c("accumulate", "truncate"), , drop = FALSE]
+    s <- unique(mapping$samples[mapping$samples$type == type, c("fleet", "mapping")])
+    narrow <- vapply(seq_len(nrow(s)), function(k) {
+      r <- used[used$target == s$fleet[k], , drop = FALSE]
+      nrow(r) > 0L && .opal_setup_bins_are_narrow(
+        cfg, type, mapping$bins[mapping$bins$mapping == s$mapping[k], , drop = FALSE], r[1L, ], lw)
+    }, logical(1))
+    fleets <- sort(unique(s$fleet[narrow]), method = "radix")
     if (length(fleets)) {
       items <- c(items, sprintf("%s compositions of %s", type,
                                 .opal_enumerate(fleets, max = 10L, quote = TRUE)))
@@ -2068,6 +2075,34 @@ print.opal_setup <- function(x, ...) {
   .opal_inform("setup_bins_narrow", sprintf(
     "Some observed bins of the %s are narrower than the model's bins there (the length grid; for weight, its bins converted to weight). The fish predicted in one model bin are shared among the observed bins by width, so the data cannot resolve the fit within a model bin.",
     paste(items, collapse = " and the ")))
+}
+
+# Whether one of a fleet's observed `bins`, as the engine fits them (pooled or cut at
+# `min_size` and `max_size`, likelihood row `r`), is narrower than a model bin it covers.
+# A model bin covered by no more than the edge tolerance does not count.
+.opal_setup_bins_are_narrow <- function(cfg, type, bins, r, lw) {
+  edges <- .opal_grid_edges(cfg)
+  model <- if (type == "length") edges else lw[["a"]] * edges^lw[["b"]]
+  tol <- .opal_setting(cfg, paste0(type, "_edge_tol"), 1e-8 * min(diff(model)))
+  width <- .opal_setting(cfg, "weight_bin_width")
+  own <- if (type == "length") model else if (!is.null(width)) {
+    .opal_setting(cfg, "weight_bin_start") + (0:.opal_setting(cfg, "weight_bin_count")) * width
+  }
+  n <- nrow(bins)
+  kept <- .opal_engine_scheme(type, c(bins$bin_lower, bins$bin_upper[n]),
+                              list(grid = own, source = model, tol = tol), r$min_size,
+                              r$max_size, r$tails, identical(.opal_setting(cfg, "preset"), "legacy"))
+  if (isTRUE(kept$none) && r$tails == "truncate") return(FALSE)
+  lower <- bins$bin_lower[kept$first:kept$last]
+  upper <- bins$bin_upper[kept$first:kept$last]
+  if (r$tails == "accumulate") {
+    lower[1L] <- bins$bin_lower[1L]
+    upper[length(upper)] <- bins$bin_upper[n]
+  }
+  widest <- vapply(seq_along(lower), function(i) {
+    max(0, diff(model)[model[-1L] > lower[i] + tol & model[-length(model)] < upper[i] - tol])
+  }, numeric(1))
+  any(upper - lower < widest * (1 - 1e-8))
 }
 
 # The length-weight relationship of the population's version, c(a = , b = ),

@@ -467,21 +467,34 @@ test_that("names with accents in a session with the \"C\" locale are one problem
   expect_identical(nrow(gaps_problems(cfg)), 0L)
 })
 
-test_that("timing rows without a target are missing times, not duplicates", {
+test_that("a timing row of a catch or an observation without a target is reported once", {
   cfg <- gaps_config()
-  for (process in c("index", "composition")) {
+  for (process in c("index", "composition", "catch")) {
+    name <- if (process == "index") "name the index" else "name the fleet"
+    # In place of the rows with a target, and beside them.
     lost <- cfg
     lost$timing$target[lost$timing$process == process] <- NA
-    for (engine in c("0.2.0", "event_walk")) {
-      p <- gaps_problems(lost, engine)
-      expect_true("setup_timing_missing" %in% p$id, info = paste(process, engine))
-      expect_false("setup_duplicate" %in% p$id, info = paste(process, engine))
+    rows <- cfg$timing[cfg$timing$process == process, , drop = FALSE][c(1L, 1L), ]
+    rows$target <- NA_character_
+    extra <- cfg
+    extra$timing <- rbind(extra$timing, rows)
+    for (changed in list(lost, extra)) {
+      for (engine in c("0.2.0", "event_walk")) {
+        p <- gaps_problems(changed, engine)
+        expect_identical(p$id, "setup_reference", info = paste(process, engine))
+        expect_match(p$text, sprintf("of %s without a target", process), fixed = TRUE)
+        expect_match(p$text, name, fixed = TRUE)
+      }
     }
   }
-  # Two catch rows of one time without a target: their shares are what is wrong.
-  lost <- cfg
-  lost$timing$target[lost$timing$process == "catch"] <- NA
-  expect_identical(gaps_problems(lost)$id, "setup_catch_shares")
+})
+
+test_that("a timing row is named with its month", {
+  cfg <- gaps_config()
+  rows <- cfg$timing[cfg$timing$process == "index", ][1L, ]
+  rows$month <- 6L
+  cfg$timing <- rbind(cfg$timing, rows, rows)
+  expect_match(gaps_problems(cfg)$text[1L], "month 6)", fixed = TRUE)
 })
 
 test_that("movement rows of different steps are not duplicates", {
@@ -500,6 +513,10 @@ test_that("movement rows of different steps are not duplicates", {
   }
   expect_identical(gaps_problems(moves(c(2, 4)))$id, "stage_area")
   expect_identical(gaps_problems(moves(c(2, 2)))$id, "setup_duplicate")
+  # A movement is one row for each step, whatever its target.
+  two <- moves(c(2, 2))
+  two$timing$target[nrow(two$timing)] <- "other"
+  expect_identical(gaps_problems(two)$id, "setup_duplicate")
 })
 
 test_that("observed bins narrower than the model's are said once, the same on both engines", {
@@ -553,9 +570,13 @@ test_that("a weight bin is narrow against the widest model bin it overlaps", {
   # narrower than the model bin 5.12-7.29 it reaches, and wider than the one it starts in.
   m <- gaps_said(gaps_weight_config(c(0, 3.5, 5.5, 12)), "event_walk")
   expect_true("setup_bins_narrow" %in% m$id)
-  # Bins that are the converted grid up to rounding are not narrow.
-  edges <- 1e-5 * seq(10, 100, by = 10)^3 * (1 - 1e-11)
-  expect_false("setup_bins_narrow" %in% gaps_said(gaps_weight_config(edges), "event_walk")$id)
+  # Bins that are the converted grid up to rounding are not narrow, whichever side of the
+  # edges they fall on.
+  for (off in c(1 - 1e-11, 1 + .Machine$double.eps, 1 + 1e-11)) {
+    edges <- 1e-5 * seq(10, 100, by = 10)^3 * off
+    expect_false("setup_bins_narrow" %in% gaps_said(gaps_weight_config(edges), "event_walk")$id,
+                 info = format(off - 1))
+  }
 })
 
 test_that("the legacy import of opal_baseline names its narrow weight bins", {
@@ -564,4 +585,188 @@ test_that("the legacy import of opal_baseline names its narrow weight bins", {
                fixed = TRUE)
   expect_false(any(grepl("has observed bins narrower", m$text)))
   expect_false("setup_bins_narrow" %in% gaps_said(setup_legacy_config("opakapaka"))$id)
+})
+
+test_that("bins are narrow as the model fits them, pooled or cut at min_size and max_size", {
+  data <- engine_data()
+  one <- data$compositions[data$compositions$fleet == "a" &
+                             data$compositions$year == 2001, ][1:7, ]
+  one$bin_lower <- c(0, 5, 10, 20, 30, 40, 50)
+  one$bin_upper <- c(5, 10, 20, 30, 40, 50, 60)
+  data <- gaps_quiet(opal_data(fleets = data$fleets, catch = data$catch,
+                               indices = data$indices, compositions = one))
+  cfg <- engine_config(data = data, length_bins = c(start = 0, width = 10, count = 10))
+  narrow <- function(..., engine) {
+    changed <- if (...length()) gaps_quiet(weights(cfg, "length_composition", ...)) else cfg
+    "setup_bins_narrow" %in% gaps_said(changed, engine)$id
+  }
+  for (engine in c("0.2.0", "event_walk")) {
+    expect_true(narrow(engine = engine), info = engine)
+    for (tails in c("truncate", "accumulate")) {
+      expect_false(narrow(min_size = 10, tails = tails, engine = engine), info = tails)
+    }
+    # Pooled or cut from the top, the narrow bins at the bottom stay.
+    expect_true(narrow(max_size = 30, tails = "accumulate", engine = engine), info = engine)
+  }
+})
+
+test_that("a fleet of weight 0 is not named for narrow bins", {
+  cfg <- gaps_config(length_bins = c(start = 0, width = 20, count = 6))
+  cfg <- gaps_quiet(weights(cfg, "length_composition", "b", lambda = 0))
+  for (engine in c("0.2.0", "event_walk")) {
+    m <- gaps_said(cfg, engine)
+    expect_match(m$text[m$id %in% "setup_bins_narrow"], "compositions of 'a' are", fixed = TRUE)
+  }
+  cfg <- gaps_quiet(weights(cfg, "length_composition", "a", lambda = 0))
+  expect_false("setup_bins_narrow" %in% gaps_said(cfg)$id)
+})
+
+test_that("fleets are named in one order, whatever the order of the likelihood rows", {
+  cfg <- gaps_config(length_bins = c(start = 0, width = 20, count = 6))
+  cfg <- gaps_quiet(weights(cfg, "length_composition", distribution = "dirichlet_multinomial"))
+  turned <- cfg
+  turned$likelihood <- turned$likelihood[rev(seq_len(nrow(turned$likelihood))), ]
+  narrow <- function(x) {
+    m <- gaps_said(x)
+    m$text[m$id %in% "setup_bins_narrow"]
+  }
+  expect_match(narrow(turned), "of 'a' and 'b' are", fixed = TRUE)
+  turned$parameters <- turned$parameters[-theta(turned), ]
+  expect_match(gaps_problems(turned)$text, "of 'a' and 'b' is", fixed = TRUE)
+})
+
+test_that("only likelihood rows in use ask for a theta row", {
+  cfg <- gaps_quiet(partition(gaps_config(), sex = TRUE))
+  lik <- cfg$likelihood
+  i <- which(lik$component == "length_composition" & lik$target %in% "a")
+  female <- male <- lik[i, ]
+  female$group <- "female"
+  female$use <- FALSE
+  female$distribution <- "dirichlet_multinomial"
+  male$group <- "male"
+  male$distribution <- "multinomial"
+  cfg$likelihood <- rbind(lik[-i, ], female, male)
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "length_comp_theta" &
+                                       cfg$parameters$target %in% "a"), ]
+  expect_false("setup_dispersion_missing" %in% gaps_problems(cfg)$id)
+  # The row in use gives the distribution of the printed call.
+  female$use <- TRUE
+  female$distribution <- "dirichlet_multinomial"
+  male$use <- FALSE
+  cfg$likelihood <- rbind(lik[-i, ], male, female)
+  p <- gaps_problems(cfg)
+  expect_match(p$text[p$id == "setup_dispersion_missing"],
+               "target = \"a\", distribution = \"dirichlet_multinomial\"", fixed = TRUE)
+})
+
+test_that("weight compositions of weight 0 need their theta row too", {
+  cfg <- gaps_weight_config(c(0, 4, 12))
+  cfg <- gaps_quiet(weights(cfg, "weight_composition", target = "a",
+                            distribution = "dirichlet_multinomial"))
+  cfg <- gaps_quiet(weights(cfg, "weight_composition", "a", lambda = 0))
+  cfg$parameters <- cfg$parameters[cfg$parameters$parameter != "weight_comp_theta", ]
+  p <- gaps_problems(cfg, "event_walk")
+  expect_identical(p$id, "setup_dispersion_missing")
+  expect_match(p$text, "weight_composition of 'a'", fixed = TRUE)
+  expect_match(p$text, "'a' is of weight 0", fixed = TRUE)
+  repaired <- gaps_run_theta_calls(cfg, p$text)
+  expect_no_error(gaps_quiet(opal_setup(repaired, engine = "event_walk")))
+})
+
+test_that("two fleets of weight 0 are named in the plural", {
+  cfg <- gaps_quiet(weights(gaps_config(), "length_composition",
+                            distribution = "dirichlet_multinomial"))
+  cfg <- gaps_quiet(weights(cfg, "length_composition", lambda = 0))
+  cfg$parameters <- cfg$parameters[-theta(cfg), ]
+  expect_match(gaps_problems(cfg)$text,
+               "'a' and 'b' are of weight 0: not used in the fit, but simulated data need theta, so their rows are added fixed. They can be estimated once the fleets have a weight",
+               fixed = TRUE)
+})
+
+test_that("the printed multinomial call leaves no theta row of a fleet without compositions", {
+  src <- setup_legacy_sources()$opakapaka
+  src$data$lf_switch <- 3L
+  src$parameters$log_lf_tau <- rep(0, src$data$n_fishery)
+  src$map$log_lf_tau <- factor(seq_len(src$data$n_fishery))
+  cfg <- gaps_quiet(opal_from_legacy(src$data, src$calendar, src$parameters, src$map))
+  theta_rows <- function(x) x$parameters$target[x$parameters$parameter == "length_comp_theta"]
+  fitted <- cfg$likelihood$target[cfg$likelihood$component == "length_composition"]
+  expect_gt(length(setdiff(theta_rows(cfg), fitted)), 0L)
+  # One fleet's call removes its own row only.
+  one <- gaps_quiet(weights(cfg, "length_composition", target = fitted[1L],
+                            distribution = "multinomial"))
+  expect_setequal(theta_rows(one), setdiff(theta_rows(cfg), fitted[1L]))
+  cfg$parameters <- cfg$parameters[!(cfg$parameters$parameter == "length_comp_theta" &
+                                       cfg$parameters$target %in% fitted[1L]), ]
+  calls <- strsplit(gaps_problems(cfg)$text, "\n *")[[1L]]
+  repaired <- gaps_run(cfg, grep("\"multinomial\")$", calls, value = TRUE))
+  expect_length(theta_rows(repaired), 0L)
+  expect_no_error(gaps_quiet(opal_setup(repaired)))
+})
+
+test_that("a row of a wrong parameter or quantity without a target is one problem", {
+  cfg <- gaps_config()
+  i <- which(cfg$parameters$parameter == "B0")
+  for (wrong in list(list(quantity = "index_observation"),
+                     list(quantity = "index_observation", parameter = "zz_unknown"),
+                     list(parameter = "length_comp_theta"))) {
+    changed <- cfg
+    changed$parameters$target[i] <- NA
+    changed$parameters[i, names(wrong)] <- wrong
+    p <- gaps_problems(changed)
+    expect_identical(sum(grepl("row (", p$text, fixed = TRUE)), 1L)
+    expect_false(any(grepl("without a target", p$text)))
+  }
+})
+
+test_that("a version of \"\" is named whichever row of the parameter holds it", {
+  cfg <- gaps_config()
+  rows <- cfg$parameters[theta(cfg), ]
+  rows$version <- c("v2", "")
+  cfg$parameters <- rbind(cfg$parameters, rows)
+  p <- gaps_problems(cfg)
+  expect_match(p$text[grepl("have no versions|has no versions", p$text)], "gives 2 rows", fixed = TRUE)
+  expect_match(p$text[grepl("has no versions", p$text)], "must be NA, not \"\"", fixed = TRUE)
+})
+
+test_that("text marked as bytes, or marked UTF-8 and not valid, is one problem", {
+  cp1252 <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xe9)))
+  for (mark in c("bytes", "UTF-8")) {
+    name <- cp1252
+    Encoding(name) <- mark
+    for (cfg in list(gaps_rename(gaps_config(), "a", name),
+                     gaps_rename(setup_legacy_config("opakapaka"), "fleet_1", name))) {
+      p <- gaps_problems(cfg)
+      expect_identical(p$id, "setup_name_text", info = mark)
+      expect_match(p$text, "'caf<e9>' is not valid text", fixed = TRUE)
+    }
+  }
+})
+
+test_that("a session that reads ASCII only is told by l10n_info(), on every platform", {
+  info <- function(utf8 = FALSE, latin1 = FALSE, mbcs = utf8, ...) {
+    list(MBCS = mbcs, `UTF-8` = utf8, `Latin-1` = latin1, ...)
+  }
+  # The "C" locale of Linux, macOS and Windows.
+  expect_true(.opal_session_ascii_only(info(codeset = "ANSI_X3.4-1968")))
+  expect_true(.opal_session_ascii_only(info(codeset = "US-ASCII")))
+  expect_true(.opal_session_ascii_only(info(codepage = 0L)))
+  expect_false(.opal_session_ascii_only(info(utf8 = TRUE, codeset = "UTF-8")))
+  expect_false(.opal_session_ascii_only(info(latin1 = TRUE, codepage = 1252L)))
+  # Cyrillic and Japanese Windows, and a KOI8-R session.
+  expect_false(.opal_session_ascii_only(info(codepage = 1251L)))
+  expect_false(.opal_session_ascii_only(info(mbcs = TRUE, codepage = 932L)))
+  expect_false(.opal_session_ascii_only(info(codeset = "KOI8-R")))
+})
+
+test_that("in a session that reads ASCII only, unmarked accents are reported as they are", {
+  # As on Windows, where iconv() then succeeds and mangles the name: it is not asked.
+  testthat::local_mocked_bindings(.opal_session_ascii_only = function(...) TRUE)
+  accented <- rawToChar(as.raw(c(0x63, 0x61, 0x66, 0xc3, 0xa9)))
+  for (cfg in list(gaps_rename(gaps_config(), "a", accented),
+                   gaps_rename(setup_legacy_config("opakapaka"), "fleet_1", accented))) {
+    p <- gaps_problems(cfg)
+    expect_identical(p$id, "setup_name_text")
+    expect_match(p$text, "'caf<c3><a9>'", fixed = TRUE)
+  }
 })
