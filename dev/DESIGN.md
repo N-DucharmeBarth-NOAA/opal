@@ -1183,8 +1183,8 @@ match SS3's hybrid F.
   age's length distribution over the grid, so fish beyond it are spread
   over the grid rather than put in the last bin, as SS3 does. A change is
   numerical (invariant 5); stage 1b or later (CONFIG-SPEC section 10).
-  #304 proposes a setting, with the tails accumulated under the default
-  preset; the project lead has not confirmed it.
+  #304 adds the setting `length_grid_tails` (`dev/ENGINE-SPEC.md` 9.1); which
+  value the default preset gets is open.
 - Should index creep have a per-year (fishery-term) unit? It is per index
   row in 0.2.0 (CONFIG-SPEC section 10).
 - How is missing catch represented once catch has a likelihood? Zero catch

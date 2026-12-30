@@ -339,9 +339,9 @@
   if (given || is.na(row$weight)) return(selected)
   # With a weight at age as well, a fleet that takes all lengths alike has fish of that weight.
   # `share` is 1, except for an age class with almost no fish on the length bins, where the key
-  # of get_pla() falls to 0. It is in `selected` and in `mean_weight`, and has to stay in the result, as it
-  # does in selectivity at age. Where all three are 0, the small number, in the unit of the
-  # weight, keeps the result and its gradient at 0.
+  # of get_pla() falls to 0. It is in `selected` and in `mean_weight`, and has to stay in the
+  # result, as it does in selectivity at age. Where all three are 0, the small number, in the unit
+  # of the weight, keeps the result and its gradient at 0.
   share <- .opal_engine_at_age(growth$key, rep(1, nrow(growth$key)))
   mean_weight <- .opal_engine_mean_at_age(version, of_length, row, growth, once)
   share * selected * weight / (mean_weight + 1e-30 * mean(of_length))

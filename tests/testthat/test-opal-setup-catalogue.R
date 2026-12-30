@@ -24,6 +24,8 @@ setup_catalogue_tested <- c(
   "setup_catch_interval", "setup_composition_snapshot", "setup_composition_outside",
   # added by #299
   "setup_mortality_length_bins", "setup_spawning_youngest", "setup_spawning_youngest_only",
+  # added by #304
+  "setup_length_grid_tails",
   # 9.5
   "stage_catch_method", "stage_catch_timing", "stage_catch_interval",
   "stage_observation_timing", "stage_composition_form", "stage_biology_timing",
@@ -56,7 +58,8 @@ setup_catalogue_elsewhere <- c(
   setup_dirichlet_empty = "test-engine-objective.R",
   setup_dirichlet_zero = "test-engine-objective.R",
   setup_spawning_youngest = "test-engine-walk.R",
-  setup_spawning_youngest_only = "test-engine-walk.R")
+  setup_spawning_youngest_only = "test-engine-walk.R",
+  setup_length_grid_tails = "test-length-grid-tails.R")
 
 # The source tree: OPAL_SOURCE_ROOT (set in CI, where R CMD check and covr
 # run the tests from the installed package), else the checkout the tests run
