@@ -77,13 +77,45 @@
   basis <- cfg$versions$basis[cfg$versions$quantity == "fecundity" &
                                 cfg$versions$version == used]
   if (!identical(as.character(basis), "age")) return(same(at_length))
+  at_age <- .opal_mean_over_lengths(cfg, at_length, .opal_length_grid_tails(cfg))
+  !is.null(at_age) && same(at_age)
+}
+
+# Values at the bins' middles, `at_length`, averaged over the lengths of each age at the starting
+# growth, by the rule `tails`. NULL without growth or length bins.
+.opal_mean_over_lengths <- function(cfg, at_length, tails) {
+  mids <- .opal_grid_mids(cfg)
   curve <- .opal_config_growth_curve(cfg)
   sd_a <- if (!is.null(curve)) .opal_config_sd_at_age(cfg, curve)
-  if (is.null(sd_a)) return(FALSE)
-  lower <- mids - .opal_setting(cfg, "length_bin_width") / 2
-  pla <- .opal_length_key(lower, lower + .opal_setting(cfg, "length_bin_width"), curve, sd_a,
-                          .opal_length_grid_tails(cfg))
-  same(c(t(pla) %*% at_length))
+  if (is.null(mids) || is.null(sd_a)) return(NULL)
+  width <- .opal_setting(cfg, "length_bin_width")
+  lower <- mids - width / 2
+  c(t(.opal_length_key(lower, lower + width, curve, sd_a, tails)) %*% at_length)
+}
+
+# opal_config() writes a default fecundity at age, from the weight at length, when a model has as
+# many length bins as ages. It depends on `length_grid_tails` (#304). The rows and the values of
+# such a fecundity by the setting of `cfg`, when it has those of the other rule; else NULL. One
+# that the user gave or edited is neither.
+.opal_fecundity_of_other_tails <- function(cfg) {
+  p <- cfg$parameters
+  rows <- which(p$parameter == "fecundity")
+  a <- p$init[p$parameter == "length_weight_a"]
+  b <- p$init[p$parameter == "length_weight_b"]
+  basis <- cfg$versions$basis[cfg$versions$quantity == "fecundity"]
+  if (!length(rows) || !all(p$origin[rows] %in% c("default", "preset")) ||
+        !identical(as.character(basis), "age") || length(a) != 1L || length(b) != 1L ||
+        any(p$parameter == "weight")) return(NULL)
+  tails <- .opal_length_grid_tails(cfg)
+  if (!tails %in% .opal_settings_spec$length_grid_tails$options) return(NULL)
+  at_length <- a * .opal_grid_mids(cfg)^b
+  now <- .opal_mean_over_lengths(cfg, at_length, tails)
+  other <- .opal_mean_over_lengths(cfg, at_length, setdiff(
+    .opal_settings_spec$length_grid_tails$options, tails))
+  rows <- rows[order(p$index[rows])]
+  same <- function(x) isTRUE(all.equal(x, p$init[rows], tolerance = 1e-8))
+  if (is.null(now) || same(now) || !same(other)) return(NULL)
+  list(rows = rows, values = now)
 }
 
 # The origin of every element of a block from the record (NA when unknown).

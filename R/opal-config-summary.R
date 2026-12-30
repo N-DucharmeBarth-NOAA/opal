@@ -118,7 +118,7 @@ summary.opal_config <- function(object, ...) {
   s <- cfg$settings
   changed <- vapply(seq_len(nrow(s)), function(i) {
     d <- if (s$setting[i] == "length_grid_tails") {
-      .opal_preset_length_grid_tails[[.opal_setting(cfg, "preset")]]
+      .opal_length_grid_tails_of_preset(cfg)
     } else {
       .opal_settings_defaults[[s$setting[i]]]
     }

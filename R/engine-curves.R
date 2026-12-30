@@ -233,10 +233,10 @@
          stop("internal: unknown length_grid_tails \"", tails, "\".", call. = FALSE))
 }
 
-# The age-length key of a biology row. Inputs saved before the setting existed have no such option.
+# The age-length key of a biology row.
 .opal_engine_key <- function(growth, inputs) {
   .opal_length_key(inputs$length_bins$lower, inputs$length_bins$upper, growth$length, growth$sd,
-                   inputs$options$length_grid_tails %||% "renormalise")
+                   inputs$options$length_grid_tails)
 }
 
 # Mean length at age and the share of each age class within the length bins, which get_pla()

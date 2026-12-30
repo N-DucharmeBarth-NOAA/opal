@@ -287,18 +287,25 @@ test_that("a saved model keeps the setting", {
   y <- engine_quiet(opal_read(file))
   expect_identical(y$engine_inputs$options$length_grid_tails, "accumulate")
   expect_identical(opal_rtmb(y)$fn(), opal_rtmb(x)$fn())
-  # Engine inputs made before the setting existed have the rule of then.
-  e <- tails_inputs(40, 3, "renormalise")
-  key <- function(e) .opal_engine_curves(e$parameters, e)$biology[[1]]$key
-  old <- e
-  old$options$length_grid_tails <- NULL
-  expect_identical(key(old), key(e))
+  # One made before the setting existed is not run by guess; the way out in the error works.
+  x$engine_inputs$options$length_grid_tails <- NULL
+  x$model$signature <- "another"
+  e <- suppressWarnings(expect_error(opal_build(.opal_obj_seal(x)),
+                                     class = "opal_engine_inputs_changed"))
+  expect_match(conditionMessage(e), "opal_setup(x$config, engine = \"event_walk\")", fixed = TRUE)
+  expect_s3_class(engine_quiet(opal_build(opal_obj(opal_setup(x$config, engine = "event_walk")))),
+                  "opal_obj")
 })
 
 test_that("the summary shows the setting when it is not the preset's", {
   shown <- function(cfg) "length_grid_tails" %in% summary(cfg)$settings$setting
   expect_false(shown(engine_config()))
   expect_true(shown(tails_config(10, 9)))
+  # A preset that does not exist is for opal_setup() to name; print() and summary() go on.
+  cfg <- engine_config()
+  cfg$settings$value[cfg$settings$setting == "preset"] <- list("other")
+  expect_false(shown(cfg))
+  expect_output(print(cfg), "opal_config")
 })
 
 test_that("what opal calculates with a key at setup goes by the setting", {
@@ -321,8 +328,51 @@ test_that("what opal calculates with a key at setup goes by the setting", {
   expect_equal(fecundity, colSums(tails_key(seq(40, 65, by = 5), g$mean, g$sd) *
                                     1e-5 * seq(42.5, 67.5, by = 5)^3), tolerance = 1e-10)
   expect_true(.opal_spawning_is_biomass(cfg))
-  other <- engine_quiet(setting(cfg, "length_grid_tails", "renormalise"))
+  other <- cfg
+  other$settings$value[other$settings$setting == "length_grid_tails"] <- list("renormalise")
   expect_false(.opal_spawning_is_biomass(other))
+})
+
+test_that("a default fecundity at age follows the setting", {
+  # As many bins as ages, so that opal_config() writes the weight at age as fecundity.
+  config <- function(preset, fecundity = NULL) {
+    engine_config(engine_biology(fecundity = fecundity), engine_data(compositions = FALSE),
+                  length_bins = c(start = 40, width = 5, count = 6), preset = preset)
+  }
+  accumulate <- function(cfg) engine_quiet(setting(cfg, "length_grid_tails", "accumulate"))
+  fecundity <- function(cfg) cfg$parameters$init[cfg$parameters$parameter == "fecundity"]
+  id <- "setup_fecundity_length_grid_tails"
+  for (preset in c("default", "legacy")) {
+    old <- config(preset)
+    cfg <- accumulate(old)
+    e <- engine_quiet(.opal_engine_inputs(cfg))
+    weight <- .opal_engine_curves(e$parameters, e)$biology[[1]]$weight
+    expect_equal(fecundity(cfg), c(weight), tolerance = 1e-10)
+    expect_gt(max(abs(fecundity(cfg) / fecundity(old) - 1)), 0.01)
+    expect_identical(nrow(tails_said(cfg, id)), 0L)
+    # And back.
+    expect_equal(fecundity(setting(cfg, "length_grid_tails", "renormalise")), fecundity(old),
+                 tolerance = 1e-12)
+    # An edit of the table leaves it; setup says so, and what it says to do works.
+    edited <- old
+    edited$settings$value[edited$settings$setting == "length_grid_tails"] <- list("accumulate")
+    expect_message(suppressWarnings(opal_setup(edited, engine = "event_walk")),
+                   "cfg <- setting(cfg, \"length_grid_tails\", \"accumulate\")", fixed = TRUE,
+                   class = "opal_setup_fecundity_length_grid_tails")
+    expect_identical(fecundity(accumulate(edited)), fecundity(cfg))
+  }
+  # Fecundity that the user gave or edited stays, and nothing is said.
+  given <- config("default", data.frame(age = 1:6, value = 1:6))
+  edited <- config("default")
+  last <- which(edited$parameters$parameter == "fecundity")[6]
+  edited$parameters$init[last] <- 2 * edited$parameters$init[last]
+  for (cfg in list(given, edited)) {
+    expect_identical(fecundity(accumulate(cfg)), fecundity(cfg))
+    expect_identical(nrow(tails_said(accumulate(cfg), id)), 0L)
+  }
+  # At length (other numbers of bins and ages) it does not depend on the key.
+  cfg <- engine_config(engine_biology(fecundity = NULL))
+  expect_identical(accumulate(cfg)$parameters, cfg$parameters)
 })
 
 # Messages ---------------------------------------------------------------------------------------
@@ -379,8 +429,9 @@ test_that("a grid that is too short: the message says what becomes of longer fis
 })
 
 test_that("M by length: an age off the grid has that of the end bin, which is said, not refused", {
-  config <- function(tails, start, count, m = 0.2) {
-    engine_mortality_at_length(tails_config(start, count, tails), m)
+  # M falls from 0.4 in the first bin to 0.2 in the last.
+  config <- function(tails, start, count, m = seq(0.4, 0.2, length.out = count), ...) {
+    engine_mortality_at_length(tails_config(start, count, tails, ...), m)
   }
   id <- "setup_mortality_length_bins"
   # Bins from 50 cm: age 1 (20 cm, SD 2) is 15 SD below.
@@ -394,9 +445,16 @@ test_that("M by length: an age off the grid has that of the end bin, which is sa
   expect_match(m$text, "the last for age class 4 (mean length", fixed = TRUE)
   expect_match(m$text, "the last for age class 6 (mean length", fixed = TRUE)
   expect_match(m$text, "End the length bins higher, or give M by age.", fixed = TRUE)
+  # Under the legacy preset it is the same message, not the warning about opal 0.2.0.
+  legacy <- tails_said(config("accumulate", 50, 6, preset = "legacy"), id)
+  expect_identical(legacy$kind, "message")
+  expect_match(legacy$text, "gets that of the bin at the end: the first for age class 1",
+               fixed = TRUE)
+  # Nothing to say when M is the same in every bin.
+  expect_identical(nrow(tails_said(config("accumulate", 50, 6, 0.2), id)), 0L)
   # The advice works, and the checks of M itself still run.
   expect_identical(nrow(tails_said(config("accumulate", 10, 10), id)), 0L)
-  zero <- config("accumulate", 50, 6, 0)
+  zero <- config("accumulate", 0, 2, c(0.4, -0.1))
   e <- tryCatch(engine_quiet(opal_setup(zero, "event_walk")), opal_setup_errors = identity)
-  expect_match(conditionMessage(e), "Natural mortality at the terminal age is 0", fixed = TRUE)
+  expect_match(conditionMessage(e), "Natural mortality at the terminal age is -0.1", fixed = TRUE)
 })

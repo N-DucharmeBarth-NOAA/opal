@@ -165,7 +165,8 @@ Stock Synthesis does; it needs the new engine
 natural mortality at length are those of the middle of the bin, also for the
 fish counted in it from beyond. The two hardly differ when the bins cover the
 fish. Change it with \code{setting(cfg, "length_grid_tails", "accumulate")};
-starting values that \code{opal_config()} has already written stay as they are.
+the starting value of B0 that \code{opal_config()} has already written stays as it
+is, while a default fecundity at age, which is fixed, follows the setting.
 When the new engine becomes the default one, the default preset will change to
 \code{"accumulate"}; the legacy preset keeps \code{"renormalise"}.
 

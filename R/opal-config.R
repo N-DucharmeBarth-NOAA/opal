@@ -97,6 +97,11 @@
 # 2026-12-30), because the 0.2.0 engine cannot run it.
 .opal_preset_length_grid_tails <- c(default = "renormalise", legacy = "renormalise")
 
+# That of the preset of `cfg`, or NULL for a preset that does not exist.
+.opal_length_grid_tails_of_preset <- function(cfg) {
+  as.list(.opal_preset_length_grid_tails)[[.opal_setting(cfg, "preset", "")]]
+}
+
 # How a configuration treats fish beyond its length grid. One without the setting was written
 # when "renormalise" was the only rule.
 .opal_length_grid_tails <- function(cfg) .opal_setting(cfg, "length_grid_tails", "renormalise")
@@ -209,7 +214,8 @@
 #' natural mortality at length are those of the middle of the bin, also for the
 #' fish counted in it from beyond. The two hardly differ when the bins cover the
 #' fish. Change it with `setting(cfg, "length_grid_tails", "accumulate")`;
-#' starting values that `opal_config()` has already written stay as they are.
+#' the starting value of B0 that `opal_config()` has already written stays as it
+#' is, while a default fecundity at age, which is fixed, follows the setting.
 #' When the new engine becomes the default one, the default preset will change to
 #' `"accumulate"`; the legacy preset keeps `"renormalise"`.
 #'

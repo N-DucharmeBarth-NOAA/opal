@@ -1551,8 +1551,14 @@ edges of the `n` length bins.
   SS3's data bins may be fewer than its population bins and then pool the rest at both
   ends; opal's samples have bins of their own (`tails`, CONFIG-SPEC section 5.10).
 * The 0.2.0 engine has `"renormalise"` only: `setup_new_engine_only`.
-* Starting values that `opal_config()` has written (B0, fecundity at age) are not worked
-  out again when the setting is changed afterwards.
+* A default fecundity at age (`opal_config()` writes one, from the weight at length, when a
+  model has as many length bins as ages) is fixed input made with the key. `setting()`
+  calculates it again when the setting changes; after an edit of `cfg$settings` setup says
+  that it is by the other rule (`setup_fecundity_length_grid_tails`). The starting value of
+  B0 that `opal_config()` has written stays.
+* At the lower end the two values hardly differ in what was fitted: with `io_yft` cut at
+  35 cm the last year's spawning biomass is about 6% too low with both. Setup has no message
+  on a grid that starts too high.
 
 ### 9.2 Migration
 
@@ -1569,7 +1575,7 @@ with a message. Migration keeps what a setting can keep:
 | legacy preset | `"centred"`; q unchanged |
 | default preset, every catchability row estimated and used by one index | `"uncentred"`; `log q = log_cpue_q - centre` at the start values, bounds and prior shifted with it |
 | default preset, some q fixed or used by several indices | `"centred"`, q unchanged; the message says that switching changes the model |
-| any, `length_grid_tails` absent | `"renormalise"`, the rule it was written under; the same for the option in saved engine inputs |
+| any, `length_grid_tails` absent | `"renormalise"`, the rule it was written under. An object of the new engine saved before the setting existed has to be set up again (`engine_inputs_changed`) |
 
 For one estimated q per index the two units give the same likelihood, and
 the same fit when q has no prior and no active bound. With a prior the

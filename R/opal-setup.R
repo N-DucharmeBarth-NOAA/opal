@@ -164,6 +164,7 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
            engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
          function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
+         .opal_setup_message_old_fecundity,
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
@@ -1502,6 +1503,12 @@ print.opal_setup <- function(x, ...) {
   k <- which(on_bins$share < 1e-9)
   if (!length(k)) return(NULL)
   accumulate <- engine$options$length_grid_tails == "accumulate"
+  if (accumulate) {
+    # With the same M in every bin it does not matter in which one a fish is counted.
+    at_length <- .opal_engine_quantity_curve(row$natural_mortality, row, on_bins,
+                                             engine$parameters, engine, .opal_once())
+    if (length(unique(at_length)) == 1L) return(NULL)
+  }
   if (!legacy && !accumulate) k <- k[1L]
   bins <- range(engine$length_bins$lower, engine$length_bins$upper)
   classes <- sprintf("age class %d (mean length %s)", k,
@@ -2178,8 +2185,8 @@ print.opal_setup <- function(x, ...) {
   bins <- engine$length_bins
   tails <- engine$options$length_grid_tails
   preset <- .opal_setting(cfg, "preset")
-  of_preset <- .opal_preset_length_grid_tails[[preset]]
-  if (is.null(bins) || tails == of_preset) return(invisible(NULL))
+  of_preset <- .opal_length_grid_tails_of_preset(cfg)
+  if (is.null(bins) || is.null(of_preset) || tails == of_preset) return(invisible(NULL))
   units <- .opal_setting(cfg, "length_units", "cm")
   bottom <- paste(format(min(bins$lower)), units)
   top <- paste(format(max(bins$upper)), units)
@@ -2192,6 +2199,15 @@ print.opal_setup <- function(x, ...) {
   }
   .opal_inform("setup_length_grid_tails", sprintf(
     "%s (length_grid_tails = \"%s\"; the %s preset has \"%s\").", what, tails, preset, of_preset))
+}
+
+# A default fecundity at age by the other rule of `length_grid_tails` than the configuration
+# has, as after an edit of cfg$settings. setting() itself keeps the two together.
+.opal_setup_message_old_fecundity <- function(cfg, issue) {
+  if (is.null(.opal_fecundity_of_other_tails(cfg))) return(invisible(NULL))
+  .opal_inform("setup_fecundity_length_grid_tails", sprintf(
+    "The default fecundity at age was calculated for another value of length_grid_tails, so spawning output is not mature biomass. Correct it with cfg <- setting(cfg, \"length_grid_tails\", \"%s\").",
+    .opal_length_grid_tails(cfg)))
 }
 
 # A model that the 0.2.0 engine cannot run, set up for it.
