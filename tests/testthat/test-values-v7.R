@@ -642,6 +642,33 @@ test_that("a weight of 0 is said also of observations outside the model's years"
   expect_identical(dispersion("multinomial", "event_walk"), character())
 })
 
+test_that("a weight of 0 is said of a version of catchability without an observation", {
+  cfg <- s301_lognormal(s301_config(estimate = c("B0", "catchability")), "B0", 800, 0.5)
+  cfg <- vary(cfg, "catchability", "cpue", by = by_blocks(2003))
+  cfg$data$indices <- cfg$data$indices[cfg$data$indices$year < 2003, ]
+  cfg <- weights(cfg, "index", lambda = 0)
+  q <- cfg$parameters$parameter == "catchability"
+  expect_identical(sum(q), 2L)
+  said <- function(cfg) {
+    text <- NULL
+    withCallingHandlers(.opal_warn_unidentified(s301_object(cfg)), warning = function(w) {
+      text <<- conditionMessage(w)
+      invokeRestart("muffleWarning")
+    })
+    text
+  }
+  # Both are estimated, or only the one that has no observation: every one is fixed by its call.
+  for (estimate in list(c(TRUE, TRUE), c(FALSE, TRUE))) {
+    cfg$parameters$estimate[q] <- estimate
+    text <- said(cfg)
+    for (version in cfg$parameters$version[q][estimate]) {
+      expect_match(text, sprintf("version = \"%s\"", version), fixed = TRUE)
+      cfg <- parameter_values(cfg, "catchability", version = version, estimate = FALSE)
+    }
+    expect_null(said(cfg))
+  }
+})
+
 test_that("a shared estimate is identified when one of its fleets has a weight, on both engines", {
   said <- function(engine, lambda, share = "th") {
     cfg <- engine_config()

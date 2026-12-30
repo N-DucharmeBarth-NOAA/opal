@@ -339,8 +339,9 @@ get_lambdas <- function(data) {
   uses[!is.na(uses$position), , drop = FALSE]
 }
 
-# The same for the indices and fleets with a weight of 0 that have no observation in the model's
-# years, so no record. The multinomial has no dispersion.
+# The same for the indices, with each of their versions of catchability, and the fleets with a
+# weight of 0 that have no observation in the model's years, so no record. The multinomial has no
+# dispersion.
 .opal_uses_without_records <- function(x) {
   inputs <- x[["engine_inputs"]]
   lik <- x[["config"]]$likelihood
@@ -352,10 +353,12 @@ get_lambdas <- function(data) {
                label = rep(label, n))
   }
   of_index <- function(index) {
+    records <- inputs$index_records[inputs$index_records$index == index, ]
     v <- inputs$version_index
-    v <- v$version[v$quantity == "catchability" & v$target %in% index]
+    v <- setdiff(v$version[v$quantity == "catchability" & v$target %in% index],
+                 records$catchability)
     use(which(rows$parameter == "catchability" & rows$version_row %in% v |
-                rows$parameter == "index_extra_sd" & rows$target %in% index),
+                rows$parameter == "index_extra_sd" & rows$target %in% index & !nrow(records)),
         sprintf("index '%s'", index))
   }
   of_fleet <- function(fleet, type) {
@@ -367,8 +370,8 @@ get_lambdas <- function(data) {
     records <- inputs$composition_records
     lapply(setdiff(lik$target[k], records$fleet[records$type == type]), of_fleet, type)
   }
-  index <- setdiff(lik$target[lik$component == "index"], inputs$index_records$index)
-  do.call(rbind, c(lapply(index, of_index), without("length"), without("weight")))
+  do.call(rbind, c(lapply(lik$target[lik$component == "index"], of_index),
+                   without("length"), without("weight")))
 }
 
 #' Set a prior lambda
