@@ -278,6 +278,9 @@
   c(x[["engine_inputs"]], list(parameters = parameters, map = map, random = random))
 }
 
+# The same with the object's own starting values, map and random set.
+.opal_object_inputs <- function(x) .opal_engine_inputs_at(x, x$parameters, x$map, x$random)
+
 # Stops when this version of opal would make other inputs of the object's configuration than the
 # object holds: the engine would read them wrongly, or run on numbers that opal has corrected
 # since. The configuration is the source; the inputs follow from it. The signature covers the
@@ -334,11 +337,28 @@
     all(abs(a - b)[finite] <= tolerance * max(0.01, abs(a)[finite], abs(b)[finite]))
 }
 
+# The tape of an object of the new engine. With random effects their Hessian is taped here too:
+# RTMB would tape it at the first value, under the settings of that moment.
 .opal_make_tape_v7 <- function(x, parameters, map, random, silent) {
   inputs <- .opal_engine_inputs_at(x, parameters, map, random)
-  .opal_mark_new_runtime(do.call(.opal_engine_object, c(
-    list(inputs = inputs, objective = .opal_engine_objective, silent = silent),
-    x$makeadfun_args)))
+  .opal_with_tape_settings({
+    object <- .opal_mark_new_runtime(do.call(.opal_engine_object, c(
+      list(inputs = inputs, objective = .opal_engine_objective, silent = silent),
+      x$makeadfun_args)))
+    .opal_runtime_tape_hessian_checked(object)
+    object
+  })
+}
+
+# Evaluates `code` with TMB's compression of the Hessian of random effects (#411), and puts all
+# settings of TMB back, also after an error or an interruption (R8): RTMB::MakeADFun(silent = TRUE)
+# changes some of them too. Compressed, the tape of a model with many random deviations takes a
+# sixth of the memory, and an eighth of the time to make.
+.opal_with_tape_settings <- function(code) {
+  old <- TMB::config(DLL = "RTMB")
+  on.exit(do.call(TMB::config, c(old, list(DLL = "RTMB"))))
+  TMB::config(tmbad.sparse_hessian_compress = 1L, DLL = "RTMB")
+  code
 }
 
 # opal_update() -------------------------------------------------------------------------
@@ -347,12 +367,20 @@
 # longer describe it (R6). The advice for each refused argument of opal_update().
 .opal_update_refused <- c(
   data = "make the configuration again with opal_config()",
-  parameters = "set starting values with parameter_values(init = )",
+  parameters = "change values with parameter_values(init = )",
   map = "choose what is estimated with parameter_values(estimate = )",
   random = "set the column `random` of `cfg$parameters`",
   bounds = "set bounds with parameter_values(lower = , upper = )",
   priors = "set priors with priors()",
   lambdas = "set weights with weights()")
+
+# Another start needs no other model, and parameter_values() can give one: the default priors of
+# the default preset are centred on the starting values.
+.opal_update_start_advice <- paste(
+  " Only to start a fit elsewhere, use opal_fit(x, start = ), with a vector like",
+  "opal_rtmb(x)$par: the model stays the same. Under the default preset,",
+  "parameter_values(init = ) also moves the default prior of the parameter, which is another",
+  "model.")
 
 # `supplied`: the names of the arguments given, also those given as NULL.
 .opal_update_check_v7 <- function(supplied) {
@@ -361,8 +389,9 @@
   condition <- .opal_condition("update_configured", sprintf(paste(
     "opal_update(): %s cannot be changed on an object of the new engine: its configuration",
     "would no longer describe the model. Instead, %s. Then run opal_setup() again",
-    "and make a new object with opal_obj()."), .opal_enumerate(paste0("`", refused, "`"), 10L),
-    .opal_enumerate(.opal_update_refused[refused], 10L)))
+    "and make a new object with opal_obj().%s"), .opal_enumerate(paste0("`", refused, "`"), 10L),
+    .opal_enumerate(.opal_update_refused[refused], 10L),
+    if ("parameters" %in% refused) .opal_update_start_advice else ""))
   condition$argument <- refused
   stop(condition)
 }

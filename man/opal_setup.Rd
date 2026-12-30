@@ -37,9 +37,12 @@ inputs of the model, which \code{\link[=opal_obj]{opal_obj()}} takes: \code{opal
 \details{
 \strong{Two engines.} An engine is the code that calculates the model. \code{"0.2.0"}
 is that of opal 0.2. \code{"event_walk"} is the new one, which will replace it. It
-is still being connected: a model set up for it can be built, updated, saved
-and read, but not fitted yet, and a function that does not work on it stops
-with an error of class \code{opal_engine_unsupported}. Under the default preset the
+is still being connected: a model set up for it can be built, updated, saved,
+read, fitted (\code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_attach_fit]{opal_attach_fit()}}) and checked, and
+\code{\link[=opal_report]{opal_report()}}, \code{\link[=opal_diagnose]{opal_diagnose()}} and \code{\link[=opal_derived]{opal_derived()}} give its values.
+Profiles, grids, jitter and multistart, MCMC, projections, most tables and all plots
+do not work on it yet: such a function stops with an error of class
+\code{opal_engine_unsupported}. Under the default preset the
 two are not the same model in every detail, for example in how often the prior
 of a shared value counts. \code{print()} and \code{summary()} say which one is used, and
 opal never changes it by itself.

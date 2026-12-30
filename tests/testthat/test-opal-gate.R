@@ -63,8 +63,6 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
   x <- gate_objects()$new
   # From the cache, built again, and what opal_build() kept.
   for (r in list(opal_rtmb(x), opal_rtmb(x, fresh = TRUE))) {
-    expect_false(is.null(gate_error(get_bounds(r, x$parameters))))
-    expect_false(is.null(gate_error(check_estimability(r))))
     expect_false(is.null(gate_error(get_cor_pairs(r))))
     expect_false(is.null(gate_error(get_par_table(r, x$parameters, x$map))))
     for (fn in c("plot_biomass_spawning", "plot_catch", "plot_cpue", "plot_hrate",
@@ -72,7 +70,9 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
                  "project_dynamics", "project_rec_devs", "project_selectivity")) {
       expect_false(is.null(gate_error(getExportedValue("opal", fn)(list(), r))), info = fn)
     }
-    expect_false(is.null(gate_error(opal_fit(list(), r, list()))))
+    # The old form of opal_fit() stays refused: it makes a fit of 0.2.0's class.
+    expect_match(conditionMessage(gate_error(opal_fit(list(), r, list()))),
+                 "opal_attach_fit(x, opt)", fixed = TRUE)
   }
   both <- gate_objects()[c("old", "new")]
   for (fn in c("plot_biomass_spawning", "plot_cpue", "plot_recruitment", "opal_compare")) {
@@ -116,7 +116,7 @@ test_that("the mark of a runtime is not lost with its attributes (#301)", {
   # Copies of the list of functions: all share the environment of the tape.
   for (copy in list(r[names(r)], c(r), utils::modifyList(r, list(a = 1)), unclass(r))) {
     expect_false(is.null(gate_error(get_par_table(copy, x$parameters, x$map))))
-    expect_false(is.null(gate_error(check_estimability(copy))))
+    expect_false(is.null(gate_error(get_cor_pairs(copy))))
     # The old form of opal_fit(), which would label the result as a fit of 0.2.0.
     opt <- list(par = r$par, objective = 1, convergence = 0L)
     expect_false(is.null(gate_error(opal_fit(gate_objects()$old$data, copy, opt))))
@@ -140,7 +140,7 @@ test_that("the advice of the gate leads somewhere (#301)", {
   # The engine of 0.2.0 cannot run a model without length bins: no advice to use it.
   cfg <- engine_config_at_age()
   x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
-  error <- gate_error(opal_fit(x))
+  error <- gate_error(opal_jitter(x))
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   expect_match(conditionMessage(error), "later version of opal", fixed = TRUE)
   # Also when an object of the 0.2.0 engine comes first.
@@ -177,7 +177,7 @@ test_that("0.2.0's engine is not advised for a model that its adapter refuses (#
     expect_error(engine_quiet(opal_setup(cfg)), class = "opal_setup_errors")
     x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
     # Trying says nothing itself.
-    said <- s301_conditions(error <- tryCatch(opal_fit(x), opal_engine_unsupported = identity))
+    said <- s301_conditions(error <- tryCatch(opal_jitter(x), opal_engine_unsupported = identity))
     expect_identical(nrow(said), 0L)
     expect_s3_class(error, "opal_engine_unsupported")
     expect_match(conditionMessage(error), "cannot run this model", fixed = TRUE)
@@ -189,7 +189,7 @@ test_that("the gate says nothing while it finds out what 0.2.0's engine can run 
   cfg <- engine_quiet(weights(setup_legacy_config("opakapaka"), "length_composition", n_cap = 50))
   expect_message(.opal_adapter(cfg), class = "opal_setup_legacy_recomputed")
   x <- engine_quiet(opal_obj(opal_setup(cfg, engine = "event_walk")))
-  said <- s301_conditions(tryCatch(opal_fit(x), opal_engine_unsupported = identity))
+  said <- s301_conditions(tryCatch(opal_jitter(x), opal_engine_unsupported = identity))
   expect_identical(nrow(said), 0L)
 })
 
@@ -235,7 +235,7 @@ test_that("the advice for a runtime promises nothing: it has no configuration (#
   # The engine of 0.2.0 cannot run this model, but its runtime does not say so.
   x <- engine_quiet(opal_obj(opal_setup(engine_config_at_age(), engine = "event_walk")))
   r <- engine_quiet(opal_rtmb(opal_build(x)))
-  for (error in list(gate_error(get_bounds(r, x$parameters)),
+  for (error in list(gate_error(get_cor_pairs(r)),
                      gate_error(plot_cpue(list(gate_objects()$new, r))))) {
     expect_match(conditionMessage(error), "If the engine of opal 0.2.0 can run the model",
                  fixed = TRUE)
@@ -285,12 +285,23 @@ test_that("the functions that work are not stopped, and every row names an expor
   expect_true(all(names(.opal_engine_functions) %in% getNamespaceExports("opal")))
   expect_identical(anyDuplicated(names(.opal_engine_functions)), 0L)
   file <- withr::local_tempfile(fileext = ".rds")
+  fit <- s301_quiet(opal_fit(x))
   calls <- list(
     opal_build = function() opal_build(x), opal_rtmb = function() opal_rtmb(x),
     opal_update = function() opal_update(x, metadata = list(label = "a")),
     opal_save = function() opal_save(x, file), opal_read = function() opal_read(file),
     opal_clear_cache = function() opal_clear_cache(),
-    validate_opal_obj = function() validate_opal_obj(x, results = TRUE))
+    validate_opal_obj = function() validate_opal_obj(x, results = TRUE),
+    opal_fit = function() s301_quiet(opal_fit(x)),
+    opal_attach_fit = function() s301_quiet(opal_attach_fit(x, fit$fit$opt)),
+    opal_phases = function() opal_phases(x, log_cpue_q = 1),
+    opal_phase_records = function() opal_phase_records(fit),
+    opal_check = function() s301_quiet(opal_check(fit)), opal_diagnose = function() opal_diagnose(x),
+    opal_report = function() opal_report(fit),
+    # Nothing is derived before #303; the name of a quantity is asked for as on 0.2.0.
+    opal_derived = function() expect_error(opal_derived(fit, "B0"), "B0"),
+    get_bounds = function() get_bounds(opal_rtmb(x), x$parameters),
+    check_estimability = function() s301_quiet(check_estimability(opal_rtmb(fit))))
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })
@@ -353,6 +364,6 @@ test_that("no function reads `x$engine` of an object, which is its engine_inputs
   reads <- vapply(names, function(n) paste(element_reads(opal[[n]], "engine"), collapse = ", "), "")
   reads <- reads[reads != "" & reads != ".opal_parameter_spec"]
   # A setup, a summary and the gate's condition.
-  expect_identical(reads, c(.opal_gate = "condition", opal_obj = "data",
+  expect_identical(reads, c(.opal_gate_stop = "condition", opal_obj = "data",
                             print.opal_setup = "x", print.summary.opal_obj = "x"))
 })

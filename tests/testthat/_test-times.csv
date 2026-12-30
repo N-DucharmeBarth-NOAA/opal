@@ -1,6 +1,7 @@
 # Per-file test times (seconds, file wall time) of the release R CMD check leg, tests/testthat.R reporter (#329).
 # Source: hosted run 52214486328 (upstream dev push run, ubuntu-22.04 GitHub-hosted runner, R release), dev ae560b07, 2026-12-28.
 # The rows of these files are from CI run 52437277608: test-engine-length-within-age.R, test-engine-messages.R, test-object-v7.R, test-opal-gate.R, test-spec-301-*.R (six files) and test-spec-length-within-age.R.
+# The row of test-engine-partitions.R is from CI run 52603546995.
 # Refresh: see "Test-time budget" in .github/CONTRIBUTING.md.
 "file","seconds","test_seconds","expectations"
 "test-assessment-regressions.R",0.25,0.24,16
@@ -38,6 +39,7 @@
 "test-engine-likelihood.R",3.17,3.15,174
 "test-engine-messages.R",24.62,24.61,37
 "test-engine-objective.R",93.96,93.91,174
+"test-engine-partitions.R",24.01,23.93,1271
 "test-engine-predict.R",198.62,198.55,1147
 "test-engine-records.R",65.24,65.13,15344
 "test-engine-removal.R",0.37,0.35,98
