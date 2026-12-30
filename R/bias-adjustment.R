@@ -364,11 +364,12 @@
       .opal_enumerate(ifelse(nzchar(wrong), wrong, "one without a name"), quote = TRUE)))
   }
   if (!is.null(args[["check"]])) .opal_obj_flag(args[["check"]], "check")
-  value <- function(name) if (name %in% given) args[[name]] else formals(opal_fit)[[name]]
+  # What is not given is valid, whatever opal_fit() takes for it.
+  value <- function(name, valid) if (name %in% given) args[[name]] else valid
   tryCatch({
     # Without random effects: opal_fit() itself warns about their Newton steps.
-    .opal_optimise_check_args(list(), value("n_passes"), TRUE, value("newton_steps"),
-                              if ("verbose" %in% given) args[["verbose"]] else 0L)
+    .opal_optimise_check_args(list(), value("n_passes", 1L), TRUE, value("newton_steps", 0L),
+                              value("verbose", 0L))
     if (!is.null(args[["control"]])) .opal_validate_named_list(args[["control"]], "control")
   }, error = function(e) {
     .opal_abort("bias_adjust_argument", paste0(fn, "(): ", conditionMessage(e)))
