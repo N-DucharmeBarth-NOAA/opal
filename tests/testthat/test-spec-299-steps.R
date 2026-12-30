@@ -31,6 +31,7 @@ s299s_model <- function() {
   x$versions$form[fleets] <- "s299_at_bin"
   x$versions$basis[fleets] <- "length"
   ids <- x$versions$version[fleets]
+  x$selectivity <- engine_selectivity_table(at_length = ids)
   x$parameters$par_sel <- unlist(at_length, use.names = FALSE)
   x$version_values <- x$version_values[!x$version_values$version %in% ids, ]
   x$version_values <- rbind(x$version_values, data.frame(

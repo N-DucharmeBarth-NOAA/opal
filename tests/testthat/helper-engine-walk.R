@@ -30,6 +30,9 @@ walk_model <- function(events, removals = NULL,
     accumulators = data.frame(accumulator = seq_len(n_accumulator),
                               selectivity = rep(1L, n_accumulator)),
     partitions = data.frame(partition = seq_len(partitions)), partition_sets = sets,
+    biology = data.frame(biology = 1L, partition_set = 1L),
+    selectivity = data.frame(selectivity = seq_along(selectivity), partition_set = 1L,
+                             at_length = NA_integer_, at_age = seq_along(selectivity)),
     versions = data.frame(version = 1L, quantity = "stock_recruit", form = "beverton_holt",
                           basis = NA),
     version_values = data.frame(version = 1L, index = NA_integer_,
@@ -49,11 +52,13 @@ walk_model <- function(events, removals = NULL,
     options = list(n_age = 3L, initial_f_pulses = n_pulse, catch_method = "harvest_rate",
                    penalty_reads = penalty_reads, cap_eps = 0.001, catch_penalty_eps = 0.001,
                    length_within_age = "selected"))
+  # Every partition has the same curves.
+  by_partition <- function(at_age) matrix(at_age, 3, partitions)
   curves <- list(
-    biology = list(list(weight = c(1, 2, 3), natural_mortality = rep(log(2), 3),
-                        spawning_potential = spawning_potential)),
-    selectivity = list(unname(selectivity)),
-    selected_weight = list(unname(lapply(selectivity, `*`, c(1, 2, 3)))))
+    biology = list(lapply(list(weight = c(1, 2, 3), natural_mortality = rep(log(2), 3),
+                               spawning_potential = spawning_potential), by_partition)),
+    selectivity = list(unname(lapply(selectivity, by_partition))),
+    selected_weight = list(unname(lapply(selectivity, function(s) by_partition(s * 1:3)))))
   list(inputs = inputs, curves = curves)
 }
 

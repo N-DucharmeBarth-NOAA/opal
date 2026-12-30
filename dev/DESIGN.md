@@ -368,9 +368,15 @@ This form is also how environmental linkage enters:
 
 So covariates and DSEM add to the helper. They do not change the engine.
 
+A fishery fishes in one area. By default it has one selectivity at length
+for all partitions there, sexes and growth morphs alike: what a gear takes
+depends on the size of a fish. On request it has different curves at length
+for any grouping of the partitions, and opal says so in a message.
+Selectivity at age may differ between partitions, by fishery.
+
 Selectivity has two components, length-based and age-based, each with its
 own form, versions and map. Either can be "none". When both are active they
-multiply, as in SS3, and predicted catch is computed on the age-by-length
+multiply, within each partition, as in SS3, and predicted catch is computed on the age-by-length
 grid. Only the selectivity and biology version pairs that some event uses
 are computed, from a list built once in R.
 
@@ -746,6 +752,11 @@ report a conflict here as a design question.
 - No hard-coded single sex, area, season or growth morph. The state
   carries a partition axis from the start (section 5.1), of length one where
   a partition is not used.
+- Every curve (growth, natural mortality, weight, selectivity, ...) belongs
+  to a partition, and code that reads one does not take that of the first
+  partition for all. A sample names the partitions that it covers.
+- A public table or report of a value at age or at length has the partition
+  columns (`partition`, `sex`, `area`, `morph`) from its first version.
 - Any number of areas, not two. Movement can vary by age, sex and season,
   and can be applied at the end of a step or at an event.
 - Recruitment can be distributed across areas with a split that varies over
@@ -1061,6 +1072,10 @@ match SS3's hybrid F.
 | `opal_osa()` with random effects calculates large index residuals by repeated, finer and longer sums, and gives a blank with its reason where that fails; the error of the Laplace approximation is stated in the help, not corrected (#393, 2026-12-24) | A wrong residual that looks normal is worse than a slow or a blank one. RTMB's faster method `"cdf"` is wrong where the observation error is small next to the random effects: 1.34 where 0.5 is exact |
 | `dev` uses the versions 0.2.9000 and up: even last numbers are development, odd ones are pre-releases (0.2.9000 development, 0.2.9001 pre-release of stage 1a, 0.2.9002 development, 0.2.9003 the next pre-release if there is one). Stage 1a is a pre-release from `dev`, not a release on `main`. The next release from `main` after 0.2.4 is 0.3.0, after stage 1b. 0.2.5 and up stay free for maintenance (2026-12-23; even and odd numbers 2026-12-24) | Several defaults of the new interface change with stage 1b, so results would change twice for users of `main`. A saved fit must show which opal made it, also when it was made with a `dev` later than the pre-release |
 | Under the default preset the youngest age class does not count in spawning output, neither in B0 nor in the walk (#299, 2026-12-24) | It would be odd for fish to contribute to spawning in the step in which they recruit. 0.2.0 counts them in B0 only, so an unfished stock settles below B0. The case is rare, and shorter steps deal with it. The legacy preset keeps the rule of 0.2.0 |
+| The new engine keeps every curve by partition (sex, area, growth morph) from stage 1b on (#301, 2026-12-28) | Added later, it would change the engine's tables and every function that reads them |
+| A fishery fishes in one area (#301, 2026-12-28) | Selectivity belongs to a fishery and a fishery to an area; a fleet that fishes in two is two fisheries |
+| Selectivity at length is by default one curve per fishery for all partitions in its area. A user can ask for different curves for any grouping of the partitions, not only by sex, and opal then says so (#301, 2026-12-28) | A gear selects by size; sexes and morphs then differ at age because they grow differently. Where that is not enough (behaviour, availability) the user decides, visibly |
+| Selectivity at age may differ between partitions, by fishery (#301, 2026-12-28) | An age has another size in each partition, so one curve at age has no such reason to be shared |
 
 ## 10. Out of scope
 

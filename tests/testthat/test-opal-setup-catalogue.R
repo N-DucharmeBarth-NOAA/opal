@@ -230,7 +230,7 @@ test_that("every id raised in R/ has a row in section 9", {
 
 # Rows for messages a later stage raises (section 9's text).
 later_stage_ids <- c("config_catch_pulse_month", "config_catch_spread",
-                     "setup_biology_interpolated")
+                     "setup_biology_interpolated", "setup_selectivity_length_partitions")
 
 test_that("every id in section 9's tables is in R/, but for the later stages'", {
   path <- spec_path()

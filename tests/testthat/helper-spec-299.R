@@ -233,7 +233,10 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
     composition_records = s299_df(record = integer(), accumulator = integer()),
     schemes = list(), partitions = partitions, partition_sets = sets, length_bins = NULL,
     versions = v, version_index = version_index, version_values = version_values,
-    biology = biology, initial_removals = initial_removals, initial_ages = initial_ages,
+    # The number of a selectivity is that of its version, for every partition.
+    selectivity = engine_selectivity_table(at_age = sel_id(fleets)),
+    not_run = character(), biology = biology, initial_removals = initial_removals,
+    initial_ages = initial_ages,
     settlement = settlement,
     # Every partition of a step takes that step's deviation.
     deviation_map = list(entries = s299_df(row = seq_len(n_dev), column = settlement$step,

@@ -122,6 +122,8 @@ test_that("a form gets its options, the ages of the model and the mean length at
   e$versions$quantity[vs] <- "selectivity_age"
   e$versions$form[vs] <- "s299_cut"
   e$versions$basis[vs] <- "age"
+  of_vs <- which(e$selectivity$at_length == vs)
+  e$selectivity[of_vs, c("at_length", "at_age")] <- c(NA_integer_, vs)
   e$parameters$s299_sel <- 0.8
   e$constants$cutoff <- 5
   e <- replace_values(e, vs, c("s299_sel", "cutoff"))
@@ -133,7 +135,8 @@ test_that("a form gets its options, the ages of the model and the mean length at
   r <- exp(-0.3)
   L <- 20 + 60 * (1 - r^(0:5)) / (1 - r^4)
   s299g_equal(curves$biology[[1]]$natural_mortality, 0.1 * (2:7) + 0.02 * L)
-  s299g_equal(curves$selectivity[[1]][[vs]], c(0, 0, 0, 0.8, 0.8, 0.8))
+  s299g_equal(curves$selectivity[[1]][[e$selectivity$selectivity[of_vs]]],
+              c(0, 0, 0, 0.8, 0.8, 0.8))
 })
 
 # The biology of each step ------------------------------------------------------------------
@@ -152,6 +155,8 @@ s299g_two_biologies <- function() {
                           in_weight = TRUE, selectivity = 2L, accumulator = NA_integer_),
     index = data.frame(selectivity = 12L, in_weight = TRUE), n_accumulator = 1L)$inputs
   e$accumulators$selectivity <- 11L
+  # The number of a selectivity is that of its version.
+  e$selectivity <- engine_selectivity_table(at_length = c(2L, 11L, 12L))
   e$length_bins <- list(lower = c(0, 50), upper = c(50, 100), mid = c(25, 75))
   e$options <- utils::modifyList(e$options, list(
     first_age = 1, first_growth_age = 1, growth_plus_group = "none",
@@ -229,8 +234,8 @@ s299g_blocks <- function(preset) {
   cfg <- engine_quiet(vary(cfg, "selectivity_age", "a", by_blocks(2003)))
   e <- .opal_engine_inputs(engine_quiet(initial_state(cfg, initial_f = c(a = log(2)))))
   r <- e$initial_removals
-  v1 <- r$selectivity[r$fleet == "a"]
-  vb <- r$selectivity[r$fleet == "b"]
+  v1 <- engine_selectivity_version(e, r$selectivity[r$fleet == "a"])
+  vb <- engine_selectivity_version(e, r$selectivity[r$fleet == "b"])
   v2 <- e$versions$version[e$versions$name == "a_2003"]
   set <- function(e, v, par) {
     at <- e$version_values$position[e$version_values$version == v]

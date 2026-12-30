@@ -1084,7 +1084,7 @@ test_that("SD at age, spawning potential and selectivity at age by hand, first a
   # A form is given the ages, not the numbers of the classes.
   x$options$first_age <- 2
   s <- unique(x$removals$selectivity)[1]
-  x$versions$form[s] <- "s299_reads_age"
+  x$versions$form[engine_selectivity_version(x, s)] <- "s299_reads_age"
   s299_equal(s299_engine(x)$selectivity[[1]][[s]], (2:7) / 10)
 })
 
@@ -1106,10 +1106,11 @@ test_that("weight and selectivity at length are read at the bin midpoints, then 
   local_mocked_bindings(.opal_forms = forms)
   x <- engine_quiet(.opal_engine_inputs(engine_quiet(opal_setup(engine_config()))$config))
   s <- unique(x$removals$selectivity)[1]
-  expect_identical(x$versions$quantity[s], "selectivity_length")
-  x$versions$form[s] <- "s299_reads_length"
+  version <- engine_selectivity_version(x, s)
+  expect_identical(x$versions$quantity[version], "selectivity_length")
+  x$versions$form[version] <- "s299_reads_length"
   w <- s299_engine(x)
-  key <- w$biology[[1]]$key
+  key <- w$biology[[1]]$key[[1]]$value
   mid <- (x$length_bins$lower + x$length_bins$upper) / 2
   # engine_biology(): weight = 1e-5 length^3.
   s299_equal(w$biology[[1]]$weight, colSums(key * (1e-5 * mid^3)))

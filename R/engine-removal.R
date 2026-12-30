@@ -15,8 +15,8 @@
 # * `N`, numbers [age, partition]; `catch` and `in_weight`, one element per fleet. A catch on
 #   the tape is above 0: whether it is 0 cannot be asked there.
 # * `selectivity`, a list with a curve per fleet; `selected_weight`, the same for selectivity
-#   times weight at age (R58), NULL for a fleet with catch in numbers.
-#   A curve is a vector at age, for every partition, or a matrix [age, partition].
+#   times weight at age (R58), NULL for a fleet with catch in numbers. A curve is
+#   [age, partition], as `N`.
 # * `mortality_in_interval`: M times the length of the interval that the removal owns, which
 #   it then applies itself (R12), or NULL when it takes the catch at one instant.
 # * `options`: the engine's (`inputs$options`).

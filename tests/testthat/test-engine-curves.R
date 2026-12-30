@@ -108,9 +108,10 @@ test_that("a vector at length is converted by the key, by its basis and not its 
   at_length$versions$basis[at_length$versions$quantity == "natural_mortality"] <- "length"
   a <- .opal_engine_curves(at_age$parameters, at_age)$biology[[1]]
   l <- .opal_engine_curves(at_length$parameters, at_length)$biology[[1]]
-  expect_identical(dim(a$key), c(6L, 6L))
-  expect_identical(a$natural_mortality, at_age$constants$M)
-  expect_equal(l$natural_mortality, colSums(l$key * at_age$constants$M), tolerance = 1e-14)
+  expect_identical(dim(a$key[[1]]$value), c(6L, 6L))
+  expect_identical(c(a$natural_mortality), at_age$constants$M)
+  expect_equal(c(l$natural_mortality), colSums(l$key[[1]]$value * at_age$constants$M),
+               tolerance = 1e-14)
 })
 
 test_that("a curve is made once per version, and a key once per growth", {
@@ -125,7 +126,7 @@ test_that("a curve is made once per version, and a key once per growth", {
     sel_logistic = function(...) { calls$n["sel"] <- calls$n["sel"] + 1; logistic(...) })
   curves <- .opal_engine_curves(e$parameters, e)
   expect_identical(calls$n, c(key = 1, sel = 2))
-  M <- lapply(curves$biology, `[[`, "natural_mortality")
+  M <- lapply(curves$biology, function(b) c(b$natural_mortality))
   expect_equal(M, list(rep(0.2, 6), rep(0.4, 6)))
   expect_identical(curves$selectivity[[1]], curves$selectivity[[2]])
 })
@@ -137,7 +138,7 @@ test_that("growth counts its ages from the first class, whatever the model's fir
   expect_identical(e$options$first_age, 5)
   # 20 at age 1 and 80 at age 5, k 0.3, for the classes 1 to 6.
   gone <- (1 - exp(-0.3 * 0:5)) / (1 - exp(-0.3 * 4))
-  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length, 20 + 60 * gone,
+  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$length[, 1], 20 + 60 * gone,
                tolerance = 1e-12)
 })
 
@@ -145,17 +146,17 @@ test_that("rows of biology with one growth and two variabilities have two keys",
   e <- .opal_engine_inputs(engine_late("growth_variability", c(0.2, 0.2)))
   expect_identical(e$biology$growth[1], e$biology$growth[2])
   b <- .opal_engine_curves(e$parameters, e)$biology
-  expect_equal(b[[2]]$sd / b[[2]]$length, rep(0.2, 6), tolerance = 1e-12)
+  expect_equal(c(b[[2]]$sd / b[[2]]$length), rep(0.2, 6), tolerance = 1e-12)
   # The CV goes from 0.1 at 20 to 0.12 at 80 and on.
   expect_equal(b[[1]]$sd / b[[1]]$length, 0.1 + 0.02 * (b[[1]]$length - 20) / 60,
                tolerance = 1e-12)
-  expect_gt(max(abs(b[[1]]$key - b[[2]]$key)), 0.01)
+  expect_gt(max(abs(b[[1]]$key[[1]]$value - b[[2]]$key[[1]]$value)), 0.01)
 })
 
 test_that("spawning potential: given, or sex ratio x maturity x fecundity", {
   potential <- function(...) {
     e <- .opal_engine_inputs(engine_config(engine_biology(...)))
-    .opal_engine_curves(e$parameters, e)$biology[[1]]$spawning_potential
+    c(.opal_engine_curves(e$parameters, e)$biology[[1]]$spawning_potential)
   }
   # The youngest class does not spawn (R23).
   expect_equal(potential(spawning_potential = data.frame(age = 1:6, value = 2:7)),
@@ -170,11 +171,11 @@ test_that("curves at length are taken at the midpoints of the bins, then at age 
   e <- .opal_engine_inputs(engine_config())
   e$parameters$par_sel[1:2] <- c(0.3, -0.5)
   curves <- .opal_engine_curves(e$parameters, e)
-  key <- curves$biology[[1]]$key
+  key <- curves$biology[[1]]$key[[1]]$value
   mid <- seq(15, 95, by = 10)
-  expect_equal(curves$biology[[1]]$weight, colSums(key * 1e-5 * mid^3), tolerance = 1e-12)
+  expect_equal(c(curves$biology[[1]]$weight), colSums(key * 1e-5 * mid^3), tolerance = 1e-12)
   a <- e$removals$selectivity[e$removals$fleet == "a"][1]
-  expect_equal(curves$selectivity[[1]][[a]],
+  expect_equal(c(curves$selectivity[[1]][[a]]),
                colSums(key * sel_logistic(mid, e$parameters$par_sel[1:6])), tolerance = 1e-12)
   # Maturity at length: 1 from the bin 50-60 on.
   k <- e$versions$version[e$versions$quantity == "maturity"]
@@ -251,7 +252,8 @@ test_that("a vector with one value and no basis is that value at every age", {
   setup <- engine_quiet(opal_setup(cfg))
   e <- engine_quiet(.opal_engine_inputs(setup$config))
   expect_equal(e$constants$M, 0.3)
-  expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]]$natural_mortality, rep(0.3, 6))
+  M <- .opal_engine_curves(e$parameters, e)$biology[[1]]$natural_mortality
+  expect_equal(c(M), rep(0.3, 6))
   # The same as six values.
   six <- .opal_engine_inputs(engine_config(engine_biology(natural_mortality = 0.3)))
   expect_equal(.opal_engine_curves(e$parameters, e)$biology[[1]],
@@ -292,10 +294,10 @@ test_that("a curve that several rows of biology use is that of its own growth an
       p / sum(p)
     }, numeric(9))
     label <- paste("row", b)
-    expect_equal(biology[[b]]$natural_mortality, 4 / L, tolerance = 1e-10, label = label)
-    expect_equal(biology[[b]]$weight, colSums(key * 1e-5 * seq(15, 95, by = 10)^3),
+    expect_equal(c(biology[[b]]$natural_mortality), 4 / L, tolerance = 1e-10, label = label)
+    expect_equal(c(biology[[b]]$weight), colSums(key * 1e-5 * seq(15, 95, by = 10)^3),
                  tolerance = 1e-10, label = label)
-    expect_equal(biology[[b]]$spawning_potential, colSums(key[6:9, ]), tolerance = 1e-10,
+    expect_equal(c(biology[[b]]$spawning_potential), colSums(key[6:9, ]), tolerance = 1e-10,
                  label = label)
   }
 })
@@ -312,7 +314,8 @@ test_that("a selectivity form without parameters gets an empty vector", {
   e$versions$form[v] <- "none"
   e$version_values <- e$version_values[!e$version_values$version %in% v, ]
   curves <- .opal_engine_curves(e$parameters, e)
-  expect_equal(curves$selectivity[[1]][[v[1]]], rep(1, 6), tolerance = 1e-10)
+  a <- e$selectivity$selectivity[match(v[1], e$selectivity$at_length)]
+  expect_equal(c(curves$selectivity[[1]][[a]]), rep(1, 6), tolerance = 1e-10)
 })
 
 test_that("the store of curves makes a selectivity once and keeps weights at length apart", {
