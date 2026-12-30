@@ -124,7 +124,8 @@
 # others, because a fixed deviation then stands for another recruitment.
 .opal_init_inform_bias <- function(cfg, fit) {
   own <- .opal_bias_by_time(cfg)
-  theirs <- if (.opal_is_v7(fit)) .opal_bias_by_time(fit[["config"]])
+  theirs <- if (.opal_is_v7(fit)) .opal_bias_by_time(fit[["config"]]) else
+    .opal_bias_by_time_v6(fit)
   both <- intersect(names(own), names(theirs))
   differ <- both[abs(own[both] - theirs[both]) > 1e-8]
   if (!length(differ)) return(invisible())
@@ -137,11 +138,24 @@
 
 # The bias adjustments of a configuration, named by year or age.
 .opal_bias_by_time <- function(cfg) {
-  p <- cfg$parameters[cfg$parameters$parameter %in% .opal_engine_in_tables, , drop = FALSE]
-  p$row <- seq_len(nrow(p))
+  bias <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
+  p <- cfg$parameters[cfg$parameters$parameter %in% bias, , drop = FALSE]
   recruitment <- p$parameter == "recruitment_bias_adjustment"
   step <- cfg$calendar[match(p$index, cfg$calendar$step), , drop = FALSE]
   place <- ifelse(recruitment, paste(step$year, step$step_in_year),
                   signif(.opal_setting(cfg, "min_age") + (p$index - 1) * .opal_setting(cfg, "dt"), 8))
   stats::setNames(p$init, paste(ifelse(recruitment, "recruitment", "initial age"), place))
+}
+
+# Those that a fit of 0.2.0's engine used, with the same names. Without a vector they are 1 for
+# recruitment and 0 for the initial ages (get_recruitment_prior()).
+.opal_bias_by_time_v6 <- function(fit) {
+  d <- .opal_data_of(fit)
+  ctx <- .opal_names_context(fit)
+  recruitment <- d$bias_adj_y %||% rep(1, nrow(ctx$calendar))
+  initial <- d$init_bias_adj_a %||% rep(0, d$n_age)
+  age <- signif((ctx$min_age + seq_along(initial) - 1) * ctx$dt, 8)
+  stats::setNames(c(recruitment, initial), c(
+    paste("recruitment", ctx$calendar$year, ctx$calendar$step_in_year)[seq_along(recruitment)],
+    paste("initial age", age)))
 }

@@ -40,8 +40,12 @@
 .opal_term_data <- function(fit) {
   terms <- if (.opal_is_v7(fit)) .opal_term_data_v7(fit) else .opal_term_data_v6(fit)
   lapply(terms[names(.opal_objective_terms)], function(d) {
-    # The Dirichlet's constant goes into its data; one of 0 is the same in every form.
-    if (!is.null(d$constant)) d$constant_form[d$constant == 0] <- "none"
+    # A small constant changes the counts of a sample by as little in either form (1e-4 of the
+    # objective in the models of the tests). The Dirichlet takes the log of it, so there it counts.
+    if (!is.null(d$constant)) {
+      d$constant_form[d$constant == 0 | (d$constant <= 1e-7 & d$distribution != "dirichlet")] <-
+        "either"
+    }
     d <- d[d$lambda != 0, , drop = FALSE]
     # In an order that does not depend on names, on the engine or on the last digits.
     d <- d[do.call(order, unname(lapply(d, function(x) {

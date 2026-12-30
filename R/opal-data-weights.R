@@ -46,7 +46,9 @@
 #'   its objective is the Laplace marginal, not the sum of the terms.
 #' @param cfg Optional: the [opal_config()] the fit was set up from, to name
 #'   fleets and indices; otherwise they are named by their position
-#'   (`"fleet_1"`, `"index_1"`).
+#'   (`"fleet_1"`, `"index_1"`). A fit set up with `engine = "event_walk"` has
+#'   its own configuration and needs none; there a `cfg` that is not the fit's
+#'   is an error (`opal_config_mismatch`).
 #' @return A data frame (class `opal_data_weights`) with columns
 #'   `component`, `target`, `n_obs`, `nll`, `share`, `distribution`,
 #'   `input_n`, `effective_n`, `theta`, `theta_at_bound` and `sd_log`;

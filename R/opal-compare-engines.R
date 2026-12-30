@@ -7,9 +7,15 @@
 # Terms of the objective ------------------------------------------------------------------
 
 # For each fit the terms of the objective by which it cannot be compared with the reference.
+# The penalty on catch that is not there is only a guard: two rules for it are no difference
+# between two fits in which it is 0.
 .opal_compare_terms <- function(fits, reference) {
   data <- lapply(unname(fits), .opal_term_data)
-  lapply(data, .opal_terms_that_differ, b = data[[reference]])
+  penalty <- vapply(unname(fits), function(fit) .opal_term_values(fit)[["penalty"]], 1)
+  lapply(seq_along(data), function(i) {
+    differ <- .opal_terms_that_differ(data[[i]], data[[reference]])
+    setdiff(differ, if (penalty[i] == 0 && penalty[reference] == 0) "penalty")
+  })
 }
 
 .opal_inform_terms <- function(terms, labels, reference) {

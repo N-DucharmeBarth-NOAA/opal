@@ -138,10 +138,12 @@
 #'   `opal_multistart(keep = "all")$fits`. Unnamed fits are called `fit_1`,
 #'   `fit_2`, ...
 #' @param what Column groups: `"fit"` and/or `"diagnostics"`, or `"phases"`
-#'   on its own for one row per fit and phase. See Details.
+#'   on its own for one row per fit and phase; `"objective"` for the terms of
+#'   the objective. See Details.
 #' @param parameters Add the largest absolute difference of each fit's
 #'   estimated parameters from the `reference` fit's, and which parameter it
-#'   is. The fits must share a parameter layout. Not used with
+#'   is. The fits must share a parameter layout, unless one of them was set up
+#'   with `engine = "event_walk"` (see **Fits of both engines**). Not used with
 #'   `what = "phases"`.
 #' @param reference Index or name of the fit the parameter differences are
 #'   measured against.
@@ -180,7 +182,36 @@
 #' reference's record, which is also used for the other fits), and it is `NA`
 #' otherwise. The differences stay on the engine scale.
 #'
+#' `"objective"` gives the seven weighted terms whose sum is the objective:
+#' `prior`, `penalty` (on catch that is not there), `recruitment`,
+#' `initial_recruitment`, `index`, `length_composition` and
+#' `weight_composition`, at the fit. With random effects they are the terms at
+#' the fitted effects, and their sum is not the objective. `not_comparable`
+#' names the terms that are not made of the same data as the reference's.
+#'
 #' `"phases"` stacks [opal_phase_records()] of each fit, with a `fit` column.
+#'
+#' @section Fits of both engines:
+#' When a fit was set up with `engine = "event_walk"` (see [opal_setup()]), the
+#' table has the `engine` of each fit, and the printed table names the engine,
+#' the rules and the forms of the curves in which the fits differ (attribute
+#' `rules`).
+#'
+#' `delta` is then given only for fits whose objective is made of the same
+#' observations, SDs, sample sizes, distributions, weights and priors, and the
+#' same number of deviations, as the reference's; otherwise it is `NA` and a
+#' message (`opal_compare_objective`) names the terms that differ. A difference
+#' in the model itself (its forms, its rules for spawning or length, its
+#' selectivity) is what a comparison is for and does not count. Two rules for
+#' the penalty do not count where it is 0 in both fits, nor whether a constant
+#' of at most 1e-7 is added to the numbers or the proportions of a sample
+#' (except with the Dirichlet).
+#'
+#' `parameters = TRUE` then finds each estimate in the reference by its label in
+#' [opal_estimates()] and adds `n_compared`, how many there were. An estimate
+#' that only one of two fits has is not compared, and a message
+#' (`opal_compare_estimates`) names it. The differences are on the engine scale
+#' of the reference.
 #' @family assessment workflow
 #' @examples
 #' \donttest{

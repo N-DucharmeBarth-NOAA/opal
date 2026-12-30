@@ -26,7 +26,7 @@ catchability). Rows the fit does not estimate keep their values.
 Call \code{init_from()} before changing the structure the fit was
 made with (for example, before adding catchability or selectivity
 versions with \code{\link[=vary]{vary()}}): elements are placed as the fit's model places
-them, so versions added afterwards keep their own \code{init} (new versions
+them (or by name, see below), so versions added afterwards keep their own \code{init} (new versions
 copy the values of the version they come from).
 
 \strong{Give the fitted object} (\code{fit}, an \code{\link[=opal_obj]{opal_obj()}} with a fit) where you
@@ -47,6 +47,15 @@ than 0 and prints no call: they matter only if the fitted model was
 Dirichlet(-multinomial). The call for the initial state is
 \code{\link[=initial_state]{initial_state()}}; other rows come from \code{\link[=form]{form()}}, \code{opal_config(biology = )}
 or a direct edit.
+
+\strong{By name.} The values of a fit set up with \code{engine = "event_walk"}, or of
+any fitted object when only that engine can run \code{cfg}, go to the rows of
+the same name: the same version, fleet or index, slot, year and step, or
+age. So \code{cfg} can have other years, fleets or versions than the fit. Values
+without a row are named (\code{opal_init_from_no_rows}), and so are the
+estimated rows for which the fit has no value (\code{opal_init_from_no_values}).
+No bias adjustment is taken from such a fit; a message
+(\code{opal_init_from_bias_kept}) says where those of the fit are others.
 
 \strong{Bias adjustment.} A fixed deviation and its adjustment belong together.
 From a fitted object, every fixed deviation that is not 0 after the call,

@@ -2040,7 +2040,7 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #' @details Call `init_from()` before changing the structure the fit was
 #'   made with (for example, before adding catchability or selectivity
 #'   versions with [vary()]): elements are placed as the fit's model places
-#'   them, so versions added afterwards keep their own `init` (new versions
+#'   them (or by name, see below), so versions added afterwards keep their own `init` (new versions
 #'   copy the values of the version they come from).
 #'
 #'   **Give the fitted object** (`fit`, an [opal_obj()] with a fit) where you
@@ -2061,6 +2061,15 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   Dirichlet(-multinomial). The call for the initial state is
 #'   [initial_state()]; other rows come from [form()], `opal_config(biology = )`
 #'   or a direct edit.
+#'
+#'   **By name.** The values of a fit set up with `engine = "event_walk"`, or of
+#'   any fitted object when only that engine can run `cfg`, go to the rows of
+#'   the same name: the same version, fleet or index, slot, year and step, or
+#'   age. So `cfg` can have other years, fleets or versions than the fit. Values
+#'   without a row are named (`opal_init_from_no_rows`), and so are the
+#'   estimated rows for which the fit has no value (`opal_init_from_no_values`).
+#'   No bias adjustment is taken from such a fit; a message
+#'   (`opal_init_from_bias_kept`) says where those of the fit are others.
 #'
 #'   **Bias adjustment.** A fixed deviation and its adjustment belong together.
 #'   From a fitted object, every fixed deviation that is not 0 after the call,

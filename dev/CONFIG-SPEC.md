@@ -1862,6 +1862,26 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   fleets have is shown as `label (id)` (if labels are still not unique, the
   ids); `opal_catchability()` adds
   `index_name` and `fishery_name`.
+* **Fits of the engine "event_walk"** *(proposed, #301)*. The names come from the stored
+  configuration, never from the engine's parameter names, which stay in one
+  table (`.opal_parameter_spec`). A label has the version for a quantity with
+  versions by name (selectivity, catchability) and for every quantity with more
+  than one version, the target, the year, age or number, and the group unless
+  it is `all`. A `cfg` that is not the fit's is `config_mismatch`. The label is
+  the name in `opal_estimates()`, `metrics$at_bounds` and the messages, with the
+  engine's name beside it; `get_bounds()`, which only gets a runtime, has the
+  engine's names.
+* **`opal_compare()` across engines** *(proposed, #301)*. With a fit of the engine "event_walk"
+  the table gets `engine` and, in the attribute `rules`, the rules and forms
+  that differ. Two objectives are compared (`delta`) only when each of the seven
+  terms is made of the same data in both: observations, SDs, sample sizes,
+  distributions, constants, weights (`lambda`), priors, and the number of
+  deviations. The model may differ. Not counted: the rule of the penalty where
+  the penalty is 0 in both, and the form of a constant of at most 1e-7
+  (multinomial and Dirichlet-multinomial). Else `delta` is `NA` with the message
+  `compare_objective`; `what = "objective"` shows the terms. Estimates are
+  matched by label; one that only one fit has is named (`compare_estimates`),
+  never shown as 0. Of `opal_report()` only `objective_terms` is read.
 * `sel_versions` is one active version per fleet; stage 5 (versions that
   change in time) changes the record's shape. A stage-5 form must register
   its option names in `.opal_option_names()` so that the fit's forms can be
@@ -2106,6 +2126,14 @@ opal_catchability(x)
   `recruitment_bias_adjustment` or `initial_bias_adjustment`. Priors stay
   as in `parameters`, so they add no difference from the fit's objective only
   if `parameters` has the fit's priors.
+  *(proposed, #301)* The values of a fit of the engine "event_walk", or of a fitted object
+  when only that engine can run `cfg`, are placed by the keys of `parameters`
+  instead (quantity, parameter, version, target, group and slot, with the model
+  year and step or the age in years in place of `index`), so the calendar, the
+  fleets and the versions can be others. Values without a row are
+  `init_from_no_rows`, estimated rows without a value `init_from_no_values`. No
+  bias adjustment is taken from such a fit (#373); one that differs is
+  `init_from_bias_kept`.
 * `opal_estimates()`, `opal_data_weights()` and `opal_catchability()` read a
   fitted model: its estimates in table units, each data set's weight, and
   catchability per index (section 5.12, "Fit outputs").
@@ -2906,6 +2934,10 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `estimates_argument` | E | `opal_estimates()` was given a `cfg` that is not a configuration or setup, a `sdreport` that is not `NULL`, `FALSE` or an `RTMB::sdreport()` object, or one made at other parameter values or random-effect modes, a `max_distance` that is not one non-negative number, a `fit` without a fit, or one whose estimates do not match its parameter list and map | "opal_estimates(): `cfg` must be an opal_config (or opal_setup) object." / "... `sdreport` must be NULL (computed), FALSE (no standard errors) or an RTMB::sdreport() object." / "... `max_distance` must be one non-negative number (standard errors from the optimum); Inf is allowed." / "... `fit` has no fit; run opal_fit() first." / "... the fit's estimated parameters do not match its parameter list and map (was it changed after the fit?); refit it with opal_fit()." |
 | `init_from_no_rows` | M | `init_from()` met values of the fit that `parameters` has no row for and that the model would not take without one (section 6.1; #379); once per call. A call is printed only where it changes nothing else (`initial_state()` only where the existing `initial_f` rows have its bounds, phase, share and no prior); dispersion values from a bare list get no call, nor does a `weights()` call that would leave a component with two distributions; only fleets whose compositions the configuration (and a fitted object) uses are named. Bias adjustment rows are asked for as one row for every recruitment deviation or age class | "init_from(): `cfg` has no rows for some of the fit's parameters, so these values are not carried over: {quantity} ({name}){of which}; ... To keep them, run {calls of initial_state() / weights()} and then init_from() again. / ... add rows to cfg$parameters for '{parameter}' ({version, target, index}), then call init_from() again. See ?init_from." |
 | `init_from_bias_kept` | M | `init_from()` met deviations that are 0 in a fitted object and held at 0 in `parameters` (fixed, or without a row) with another bias adjustment than the fit's (section 6.1; #379); once per call. Nothing is changed | "init_from(): the fit used another bias adjustment than `cfg` on deviations that are 0 in the fit and held at 0 in `cfg` ({n} {recruitment\|initial-age} deviation(s), '{parameter}' at index {indices}: {value} in the fit, {value} in `cfg`). `cfg` keeps its own, so its starting objective can differ from the fit's although no parameter does. To use the fit's, give those adjustment rows the fit's values." followed, where `cfg` has no adjustment rows, by " Where `cfg` has no such rows, add them first with {call} and call init_from() again." |
+| `init_from_no_values` | M | *(proposed, #301)* `init_from()` placed a fit by name and `parameters` has estimated rows for which the fit has no value (section 6.1); once per call. They keep their `init` | "init_from(): the fit has no value for some parameters that `cfg` estimates, which keep their `init`: {labels}." |
+| `config_mismatch` | E | *(proposed, #301)* `opal_estimates()` or `opal_data_weights()` was given a `cfg` that is not that of a fit of the engine "event_walk" (section 5.12a). Phases, the origin of rows and the class of the tables do not count | "{fn}(): `cfg` is not the configuration of this fit: they differ in {tables}. The fit has its own configuration (`x$config`), so leave `cfg` out, or fit the model of `cfg`." |
+| `compare_objective` | M | *(proposed, #301)* `opal_compare()` was given a fit of the engine "event_walk" and fits whose objectives are not made of the same data (section 5.12a) | "opal_compare(): the objective of '{fit}' ({terms}) cannot be compared with that of '{reference}', so `delta` is NA: the terms in parentheses are not made of the same data, weights, priors or rules. The other terms can be compared: opal_compare(..., what = \"objective\")." |
+| `compare_estimates` | M | *(proposed, #301)* `opal_compare(parameters = TRUE)` met estimates that only one of two fits has, or a fit without names, beside a fit of the engine "event_walk" (section 5.12a) | "opal_compare(): {n} estimates are in only one of '{fit}' and '{reference}', and are not compared: {labels}." / "... the estimates of {fits} have no names, because the fit was not made from a configuration, so they cannot be compared with those of another engine." |
 | `estimates_hessian` | M | `opal_estimates()` was asked for standard errors and the Hessian is not positive definite (section 5.12a); all standard errors are `NA` | "opal_estimates(): the Hessian at the fitted point is not positive definite. {All {n} standard errors are NA. / The standard error is NA.} Check the fit with opal_check()." |
 | `estimates_at_bound` | M | `opal_estimates()` was asked for standard errors and a parameter is held at a bound (section 5.12a); all standard errors are `NA` | "opal_estimates(): {a parameter is / parameters are} held at a bound: {label (engine name)} at its {lower / upper} bound ({init = {value}, in {unit}{; years = {year}, step_in_year = {step} / ; index = {i}} / engine value {value}}{; shared with {labels}, to be fixed with it}){, ... and {k} more}. The fit is not at an interior optimum. {All {n} standard errors are NA.} {Fix it at its bound and refit: {parameter_values(..., init = <the bound>, estimate = FALSE), with the keys shown; repeat the changes you made with opal_update() / opal_update() with ..., a map and bounds}; the standard errors of the others are then valid, given the fixed value. / No fixed effect would be left after fixing {it / them}, and opal_fit() cannot refit a model without a fixed effect. / No other parameter is estimated, so there is no other standard error to get.} The `at_bound` column marks it." (with a Hessian that is not positive definite too: "; then check the refit with opal_check().") |
 | `estimates_not_optimum` | M | `opal_estimates()` was asked for standard errors and the fit stopped short of its optimum, or a parameter is outside its bounds (section 5.12a); all standard errors are `NA` | "opal_estimates(): {outside the bounds: {labels} / the fit stopped about {x} standard errors short of its optimum (largest: {label})}. All {n} standard errors are NA. Continue the fit, for example with opal_fit(fit, newton_steps = 5, control = list(iter.max = 1000, eval.max = 2000)), and check it with opal_check().{ Or, to see them anyway, use opal_estimates(..., max_distance = {value}).}{ opal_check() passed because the slope is small, but a poorly informed parameter can still be some way from its optimum.}" (the control, since a fit that ran out of iterations would otherwise stop at the same limit) |
