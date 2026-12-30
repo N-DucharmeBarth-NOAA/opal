@@ -80,8 +80,13 @@ otherwise. The differences stay on the engine scale.
 \code{prior}, \code{penalty} (on catch that is not there), \code{recruitment},
 \code{initial_recruitment}, \code{index}, \code{length_composition} and
 \code{weight_composition}, at the fit. With random effects they are the terms at
-the fitted effects, and their sum is not the objective. \code{not_comparable}
-names the terms that are not made of the same data as the reference's.
+the fitted effects, and their sum is not the objective. A term that the fit
+does not have, or that has no weight, is \code{NA}. Two columns say how the fit
+differs from the reference, \code{NA} where it does not: \code{not_comparable} names
+the terms that are not made of the same data, and \code{random_effects} where
+these are others; \code{other_data} names other catches (\code{catch}), fixed
+\code{sigma_r} and \code{bias_adjustment}. Between fits of 0.2.0's engine alone they
+only inform: \code{delta} is given as always.
 
 \code{"phases"} stacks \code{\link[=opal_phase_records]{opal_phase_records()}} of each fit, with a \code{fit} column.
 }
@@ -93,14 +98,20 @@ the rules and the forms of the curves in which the fits differ (attribute
 \code{rules}).
 
 \code{delta} is then given only for fits whose objective is made of the same
-observations, SDs, sample sizes, distributions, weights and priors, and the
-same number of deviations, as the reference's; otherwise it is \code{NA} and a
-message (\code{opal_compare_objective}) names the terms that differ. A difference
-in the model itself (its forms, its rules for spawning or length, its
-selectivity) is what a comparison is for and does not count. Two rules for
-the penalty do not count where it is 0 in both fits, nor whether a constant
-of at most 1e-7 is added to the numbers or the proportions of a sample
-(except with the Dirichlet).
+observations (in the same years and steps, series and fleets), SDs, sample
+sizes, distributions, constants, weights and priors, and that have the same
+number of deviations and the same random effects, as the reference;
+otherwise it is \code{NA}, and a message (\code{opal_compare_objective}) and the column
+\code{not_comparable} name what differs. The default and the legacy preset
+differ in this way when there are compositions: they add the constant to
+the proportions and to the numbers. A difference in the model itself (its
+forms, its rules for spawning or length, its selectivity) is what a
+comparison is for and does not count, nor do two rules for the penalty where
+it is at most 1e-10 in both fits. With other catches, or another fixed
+\code{sigma_r} or bias adjustment, \code{delta} is given and the difference is named in
+\code{other_data} and a message (\code{opal_compare_other_data}). Of a fit that was not
+made from a configuration, the years, series and fleets are not known and
+are not compared.
 
 \code{parameters = TRUE} then finds each estimate in the reference by its label in
 \code{\link[=opal_estimates]{opal_estimates()}} and adds \code{n_compared}, how many there were. An estimate

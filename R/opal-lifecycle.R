@@ -231,6 +231,8 @@ opal_attach_fit <- function(x, opt, check = TRUE, check_args = list(),
   }
   object <- attached$object
   opt <- attached$opt
+  # The mark of the new engine's lists, which RTMB drops; NULL, so no change, for 0.2.0's.
+  attr(attached$parameters, "engine") <- attr(x$parameters, "engine")
   x$fit <- list(opt = opt, parameters = attached$parameters,
                 last_par_best = object$env$last.par.best,
                 diagnostics = diagnostics, estimability = NULL)

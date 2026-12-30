@@ -24,6 +24,8 @@
 # terms at the fitted effects; the objective is then another number (the marginal).
 .opal_term_values <- function(fit) {
   if (.opal_is_v7(fit)) {
+    # A stored fit of another version of the engine stops here, as in opal_report().
+    .opal_check_engine_inputs(fit)
     return(.opal_object_pass(fit)$objective_terms[names(.opal_objective_terms)])
   }
   par <- fit$fit$opt$par
@@ -36,27 +38,25 @@
 
 # For each term a table of its data: what its value depends on besides the estimates and the
 # model's dynamics. Two fits whose tables are the same for a term can be compared by it. Rows
-# with a weight (lambda) of 0 are left out, because they add nothing to the objective.
+# with a weight (lambda) of 0 are left out, because they add nothing to the objective: a term
+# without rows is none of the fit's.
 .opal_term_data <- function(fit) {
   terms <- if (.opal_is_v7(fit)) .opal_term_data_v7(fit) else .opal_term_data_v6(fit)
-  lapply(terms[names(.opal_objective_terms)], function(d) {
-    # A small constant changes the counts of a sample by as little in either form (1e-4 of the
-    # objective in the models of the tests). The Dirichlet takes the log of it, so there it counts.
-    if (!is.null(d$constant)) {
-      d$constant_form[d$constant == 0 | (d$constant <= 1e-7 & d$distribution != "dirichlet")] <-
-        "either"
-    }
-    d <- d[d$lambda != 0, , drop = FALSE]
-    # In an order that does not depend on names, on the engine or on the last digits.
-    d <- d[do.call(order, unname(lapply(d, function(x) {
-      if (is.numeric(x)) signif(round(x, 10), 8) else x
-    }))), , drop = FALSE]
-    row.names(d) <- NULL
-    d
-  })
+  lapply(terms[names(.opal_objective_terms)], function(d) d[d$lambda != 0, , drop = FALSE])
 }
 
-.opal_deviation_data <- function(n, lambda) data.frame(lambda = lambda, deviations = n)
+.opal_deviation_data <- function(n, lambda) {
+  data.frame(lambda = lambda, deviations = n)[n > 0L, , drop = FALSE]
+}
+
+# Where the data of a fit belong: `of`, the names of their series or fleets, and the model
+# year and step in the year of `step`. NA where a fit of 0.2.0's engine does not say, because
+# it was not made from a configuration.
+.opal_data_place <- function(of, step, calendar) {
+  at <- match(step, calendar$step)
+  data.frame(of = as.character(of), year = as.integer(calendar$year)[at],
+             step_in_year = as.integer(calendar$step_in_year)[at])
+}
 
 .opal_term_data_v7 <- function(fit) {
   inputs <- fit[["engine_inputs"]]
@@ -66,9 +66,15 @@
   r <- inputs$composition_records
   # Counted by the configuration's name: a stored fit can have another name of the engine.
   parameter <- unlist(lapply(.opal_names_context_v7(fit)$elements, `[[`, "parameter"))
-  obs <- lapply(seq_len(nrow(r)), function(k) inputs$comp_obs[r$obs_start[k]:r$obs_end[k]])
-  compositions <- .opal_sample_data(r$n, obs, r$distribution, r$lambda, r$constant,
-                                    r$constant_form)
+  # A sample ends with its accumulator.
+  closed <- inputs$accumulators$close[match(r$accumulator, inputs$accumulators$accumulator)]
+  counts <- lapply(seq_len(nrow(r)), function(k) inputs$comp_obs[r$obs_start[k]:r$obs_end[k]])
+  samples <- cbind(.opal_event_place(r$fleet, closed, inputs),
+                   sex = ifelse(is.na(r$sex), "all", r$sex),
+                   r[c("lambda", "distribution", "n", "constant", "constant_form")])
+  of_type <- function(type) {
+    .opal_sample_data(samples[r$type == type, , drop = FALSE], counts[r$type == type])
+  }
   list(prior = data.frame(lambda = p$lambda * p$use * o$lambda_prior,
                           distribution = p$distribution, par1 = p$par1, par2 = p$par2),
        penalty = data.frame(lambda = o$lambda_penalty, reads = o$penalty_reads,
@@ -77,36 +83,45 @@
                                           o$lambda_recruitment),
        initial_recruitment = .opal_deviation_data(sum(parameter == "initial_deviation"),
                                                   o$lambda_initial_recruitment),
-       index = data.frame(lambda = i$lambda, value = inputs$index_obs[i$obs], sd_log = i$sd_log),
-       length_composition = compositions[r$type == "length", , drop = FALSE],
-       weight_composition = compositions[r$type == "weight", , drop = FALSE])
+       index = cbind(.opal_event_place(i$index, i$event, inputs), lambda = i$lambda,
+                     value = exp(inputs$index_obs[i$obs]), sd_log = i$sd_log),
+       length_composition = of_type("length"), weight_composition = of_type("weight"))
 }
 
-# One row per composition sample. Its counts are told from others by the number of bins, the
-# mean bin and the sum of squares.
-.opal_sample_data <- function(n, obs, distribution, lambda, constant, constant_form) {
-  number <- function(f) vapply(obs, f, 1)
-  data.frame(lambda = lambda, distribution = distribution, n = as.numeric(n), bins = lengths(obs),
-             mean_bin = number(function(x) sum(x * seq_along(x)) / sum(x)),
-             squares = number(function(x) sum(x^2)),
-             constant = constant, constant_form = constant_form)
+# .opal_data_place() of the new engine's `event` numbers.
+.opal_event_place <- function(of, event, inputs) {
+  events <- inputs$events
+  .opal_data_place(of, events$step[match(event, events$event)], inputs$steps)
+}
+
+# A row for each bin of each composition sample: the columns of `samples`, one row per sample,
+# and its `counts`.
+.opal_sample_data <- function(samples, counts) {
+  row <- rep(seq_len(nrow(samples)), lengths(counts))
+  # Without a constant there is nothing to add in one form or the other.
+  samples$constant_form[samples$constant == 0] <- "none"
+  cbind(samples[row, , drop = FALSE], bin = sequence(lengths(counts)),
+        count = as.numeric(unlist(counts)))
 }
 
 .opal_term_data_v6 <- function(fit) {
   d <- .opal_data_of(fit)
+  ctx <- .opal_names_context(fit)
   lambda <- get_lambdas(d)
   index <- .opal_index_data_v6(d)
   samples <- lapply(c(length_composition = "lf", weight_composition = "wf"), function(type) {
     s <- .opal_samples_v6(d, type)
-    if (is.null(s)) return(.opal_sample_data(numeric(), list(), character(), numeric(), numeric(),
-                                             character()))
+    if (is.null(s)) return(data.frame(lambda = numeric()))
     k <- which(s$samples$included)
-    n <- length(k)
-    .opal_sample_data(s$samples$n[k], .opal_counts_v6(d, type, s$samples)[k],
-                      rep(s$distribution, n), lambda[[type]][s$samples$fishery[k]],
-                      rep(d[[paste0(type, "_addtocomp")]] %||% 1e-8, n),
-                      # Added to the numbers, as `constant_form` says for the new engine.
-                      rep("numbers", n))
+    one <- s$samples[k, ]
+    .opal_sample_data(
+      cbind(.opal_data_place(as.character(ctx$fleets)[one$fishery], one$step, ctx$calendar),
+            sex = rep("all", length(k)), lambda = lambda[[type]][one$fishery],
+            distribution = rep(s$distribution, length(k)), n = one$n,
+            constant = rep(d[[paste0(type, "_addtocomp")]] %||% 1e-8, length(k)),
+            # Added to the numbers, as `constant_form` says for the new engine.
+            constant_form = rep("numbers", length(k))),
+      .opal_counts_v6(d, type, s$samples)[k])
   })
   c(list(prior = .opal_prior_data_v6(fit, d, lambda),
          # What the penalty reads and its width: do_dynamics().
@@ -114,20 +129,87 @@
          recruitment = .opal_deviation_data(length(fit$parameters$rdev_y), lambda$rec),
          initial_recruitment = .opal_deviation_data(length(fit$parameters$init_rdev_a),
                                                     lambda$init_rec),
-         index = data.frame(lambda = lambda$cpue[index$index], value = log(index$value),
-                            sd_log = index$se)),
+         index = cbind(.opal_data_place(as.character(ctx$index_names)[index$index], index$step,
+                                        ctx$calendar),
+                       lambda = lambda$cpue[index$index], value = index$value,
+                       sd_log = index$se)),
     samples)
 }
 
-# The rows of the index data that the likelihood of 0.2.0 reads, with their `index`.
+# Data that belong to no term ---------------------------------------------------------------
+
+# What is given to a model besides the terms and moves its objective all the same: the catches,
+# and `sigma_r` and the bias adjustments where they are fixed. A table for each, as above.
+.opal_other_data <- function(fit) {
+  sigma_r <- .opal_engine_name("sigma_r")
+  estimated <- !anyNA(fit$map[[sigma_r]] %||% 1L)
+  value <- fit$fit$parameters[[sigma_r]]
+  bias <- .opal_fit_bias(fit)
+  bias <- bias[bias != 0]
+  list(catch = .opal_catch_data(fit),
+       sigma_r = data.frame(value = if (estimated || is.null(value)) NA_real_ else exp(value[1L])),
+       bias_adjustment = data.frame(of = names(bias) %||% rep(NA_character_, length(bias)),
+                                    value = unname(bias)))
+}
+
+.opal_catch_data <- function(fit) {
+  if (.opal_is_v7(fit)) {
+    inputs <- fit[["engine_inputs"]]
+    r <- inputs$removals
+    out <- cbind(.opal_event_place(r$fleet, r$event, inputs), r[c("catch", "in_weight")])
+  } else {
+    d <- .opal_data_of(fit)
+    ctx <- .opal_names_context(fit)
+    at <- which(!is.na(d$catch_obs_ysf), arr.ind = TRUE)
+    out <- cbind(.opal_data_place(as.character(ctx$fleets)[at[, 3L]], at[, 1L], ctx$calendar),
+                 catch = d$catch_obs_ysf[at], in_weight = d$catch_units_f[at[, 3L]] == 1)
+  }
+  out[out$catch > 0, , drop = FALSE]
+}
+
+# Comparing the tables ------------------------------------------------------------------------
+
+# The names of the tables that differ between two fits, `a` and `b` of the same names.
+.opal_tables_that_differ <- function(a, b) {
+  names(a)[!vapply(names(a), function(name) .opal_same_data(a[[name]], b[[name]]), NA)]
+}
+
+# Whether two tables have the same rows, in any order. Numbers may differ by one in 1e6, each
+# of them; what one of the fits does not say (a column of NA) is not compared.
+.opal_same_data <- function(a, b, tolerance = 1e-6) {
+  if (nrow(a) != nrow(b)) return(FALSE)
+  if (!nrow(a)) return(TRUE)
+  said <- names(a)[!vapply(names(a), function(x) all(is.na(a[[x]])) || all(is.na(b[[x]])), NA)]
+  a <- .opal_in_order(a[said])
+  b <- .opal_in_order(b[said])
+  all(vapply(said, function(x) {
+    u <- a[[x]]
+    v <- b[[x]]
+    if (!identical(is.na(u), is.na(v))) return(FALSE)
+    same <- u == v
+    if (is.numeric(u)) same <- same | abs(u - v) <= tolerance * pmax(abs(u), abs(v)) + 1e-10
+    all(same, na.rm = TRUE)
+  }, NA))
+}
+
+# The rows in an order that does not depend on the engine or on the last digits.
+.opal_in_order <- function(d) {
+  key <- lapply(unname(d), function(x) if (is.numeric(x)) signif(round(x, 10), 8) else x)
+  d[do.call(order, c(key, list(method = "radix"))), , drop = FALSE]
+}
+
+# 0.2.0's data ------------------------------------------------------------------------------
+
+# The rows of the index data that the likelihood of 0.2.0 reads, with their `index` and `step`.
 .opal_index_data_v6 <- function(d) {
   cpue <- d$cpue_data
   if (is.null(cpue) || !nrow(cpue) || !isTRUE(d$cpue_switch > 0)) {
-    return(data.frame(index = integer(), value = numeric(), se = numeric()))
+    return(data.frame(index = integer(), step = integer(), value = numeric(), se = numeric()))
   }
   # `[[`, because a tibble warns about a missing column with `$`.
   data.frame(index = cpue[["index"]] %||% rep(1L, nrow(cpue)),
-             value = cpue$value, se = cpue$se)
+             step = cpue[["ts"]] %||% rep(NA_integer_, nrow(cpue)), value = cpue$value,
+             se = cpue$se)
 }
 
 # The elements of the priors of 0.2.0's objective.
@@ -149,8 +231,8 @@
 }
 
 # The composition samples of 0.2.0's data for `type` ("lf" or "wf"), in the order of its
-# likelihood, or NULL when that is off: `samples` with the `fishery`, the size `n` that the
-# distribution uses, and whether the likelihood includes it.
+# likelihood, or NULL when that is off: `samples` with the `fishery`, the `step`, the size `n`
+# that the distribution uses, and whether the likelihood includes it.
 .opal_samples_v6 <- function(d, type) {
   field <- function(name) d[[paste0(type, "_", name)]]
   switch_ <- field("switch")
@@ -177,8 +259,10 @@
   # removals, with a positive n.
   removal <- d$removal_switch_f
   included <- (if (is.null(removal)) TRUE else removal[fishery] == 0) & n > 0
+  step <- unlist(field("year_fi"), use.names = FALSE)
+  if (length(step) != length(n)) step <- rep(NA_integer_, length(n))
   list(distribution = c("multinomial", "dirichlet", "dirichlet_multinomial")[switch_],
-       samples = data.frame(fishery = fishery, n = n, included = included))
+       samples = data.frame(fishery = fishery, step = step, n = n, included = included))
 }
 
 # What the likelihood compares with its predictions, for each of the `samples` above.
@@ -187,12 +271,4 @@
   bins <- field("nbins_i") %||% (field("maxbin") - field("minbin") + 1L)[samples$fishery]
   obs <- switch(field("switch"), field("obs_flat"), field("obs_prop"), field("obs_ints"))
   unname(split(as.numeric(obs), rep(seq_len(nrow(samples)), bins)))
-}
-
-# The names of the terms by which two fits cannot be compared, from their .opal_term_data().
-.opal_terms_that_differ <- function(a, b) {
-  same <- vapply(names(a), function(name) {
-    isTRUE(all.equal(a[[name]], b[[name]], tolerance = 1e-6))
-  }, NA)
-  names(a)[!same]
 }

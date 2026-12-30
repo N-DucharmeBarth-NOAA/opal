@@ -184,7 +184,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
     .opal_abort("estimates_argument", "opal_estimates(): `fit` has no fit; run opal_fit() first.")
   }
   # The configuration must be the fit's before anything expensive runs.
-  .opal_check_fit_config("opal_estimates", cfg, fit)
+  .opal_check_fit_config("opal_estimates", cfg, fit, "estimates_argument")
   ctx <- .opal_estimates_context(cfg, fit)
   par <- opt$par
   if (!is.null(fit$parameters) && !is.null(fit$map) &&

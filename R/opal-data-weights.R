@@ -80,7 +80,7 @@ opal_data_weights <- function(fit, cfg = NULL) {
       "opal_data_weights(): fits with random effects (%s) are not supported yet; the weights of the joint terms at the fitted random effects are not the Laplace objective.",
       paste(fit$random, collapse = ", ")))
   }
-  .opal_check_fit_config("opal_data_weights", cfg, fit)
+  .opal_check_fit_config("opal_data_weights", cfg, fit, "weights_fit")
   par <- fit$fit$opt$par
   rt <- opal_rtmb(fit)
   weighed <- if (.opal_is_v7(fit)) .opal_weigh_v7(fit) else .opal_weigh_v6(fit, rt, cfg)

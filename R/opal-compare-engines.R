@@ -6,29 +6,73 @@
 
 # Terms of the objective ------------------------------------------------------------------
 
-# For each fit the terms of the objective by which it cannot be compared with the reference.
-# The penalty on catch that is not there is only a guard: two rules for it are no difference
-# between two fits in which it is 0.
-.opal_compare_terms <- function(fits, reference) {
-  data <- lapply(unname(fits), .opal_term_data)
-  penalty <- vapply(unname(fits), function(fit) .opal_term_values(fit)[["penalty"]], 1)
-  lapply(seq_along(data), function(i) {
-    differ <- .opal_terms_that_differ(data[[i]], data[[reference]])
-    setdiff(differ, if (penalty[i] == 0 && penalty[reference] == 0) "penalty")
+# Whether two fits with other data that belong to no term (.opal_other_data(): catches, fixed
+# sigma_r and bias adjustments) can be compared by their objective. If FALSE, `delta` is NA for
+# them as for another term; if TRUE it is given and the difference is named.
+.opal_other_data_comparable <- TRUE
+
+# What opal_compare() says of the objectives of `fits` beside that of the `reference`, a row for
+# each: `values`, the terms, NA for one that the fit does not have; `not_comparable`, what keeps
+# the objectives from being compared; and `other_data`, what else differs. The last two have
+# the names separated by ", ", or NA.
+.opal_compare_objectives <- function(fits, reference) {
+  fits <- unname(fits)
+  # First, because it stops at a stored fit that this version of the engine reads otherwise.
+  values <- lapply(fits, .opal_term_values)
+  terms <- lapply(fits, .opal_term_data)
+  other <- lapply(fits, .opal_other_data)
+  random <- lapply(fits, .opal_random_parameters)
+  # The penalty on catch that is not there is only a guard: two rules for it are no difference
+  # between two fits in which it is nothing.
+  penalty <- vapply(values, `[[`, 1, "penalty") > formals(opal_check)$penalty_tolerance
+  differ <- lapply(seq_along(fits), function(i) {
+    out <- .opal_tables_that_differ(terms[[i]], terms[[reference]])
+    if (!penalty[i] && !penalty[reference]) out <- setdiff(out, "penalty")
+    # The objective of a fit with random effects is an integral over them.
+    c(out, if (!setequal(random[[i]], random[[reference]])) "random_effects")
   })
+  others <- lapply(other, .opal_tables_that_differ, other[[reference]])
+  if (!.opal_other_data_comparable) {
+    differ <- Map(c, differ, others)
+    others <- lapply(others, function(x) character())
+  }
+  text <- function(x) {
+    vapply(x, function(y) if (length(y)) paste(y, collapse = ", ") else NA_character_, "")
+  }
+  values <- Map(function(value, data) {
+    value[!vapply(data, nrow, 1L)] <- NA
+    as.data.frame(as.list(value))
+  }, values, terms)
+  list(values = do.call(rbind, values), not_comparable = text(differ), other_data = text(others))
 }
 
-.opal_inform_terms <- function(terms, labels, reference) {
-  differ <- which(lengths(terms) > 0L)
-  if (!length(differ)) return(invisible())
-  what <- vapply(differ, function(i) {
-    sprintf("'%s' (%s)", labels[[i]], .opal_enumerate(gsub("_", " ", terms[[i]]), 10L))
-  }, "")
-  .opal_inform("compare_objective", sprintf(paste(
-    "opal_compare(): the objective of %s cannot be compared with that of '%s', so `delta` is NA:",
-    "the terms in parentheses are not made of the same data, weights, priors or rules. The other",
-    "terms can be compared: opal_compare(..., what = \"objective\")."),
-    .opal_enumerate(what, 10L), labels[[reference]]))
+# The random effects of a fit by the names of the configuration's `parameters`.
+.opal_random_parameters <- function(fit) {
+  .opal_parameter_spec$parameter[match(.opal_present_name(fit$random), .opal_parameter_spec$engine)]
+}
+
+.opal_inform_objectives <- function(compared, labels, reference) {
+  # "'b' (index and prior)" for each fit with a text.
+  named <- function(x) {
+    k <- which(!is.na(x))
+    what <- vapply(strsplit(gsub("_", " ", x[k]), ", "), .opal_enumerate, "", max = 10L)
+    .opal_enumerate(sprintf("'%s' (%s)", labels[k], what), 10L)
+  }
+  if (!all(is.na(compared$not_comparable))) {
+    .opal_inform("compare_objective", sprintf(paste(
+      "opal_compare(): the objective of %s cannot be compared with that of '%s', so `delta` is NA:",
+      "what is in parentheses is not the same in both (of a term: its data, weights, priors or",
+      "rules). opal_compare(..., what = \"objective\") shows each term."),
+      named(compared$not_comparable), labels[[reference]]))
+  }
+  # Where there is no `delta`, the table names them.
+  other <- ifelse(is.na(compared$not_comparable), compared$other_data, NA)
+  if (!all(is.na(other))) {
+    .opal_inform("compare_other_data", sprintf(paste(
+      "opal_compare(): %s has other values than '%s' of what is in parentheses. They are no term",
+      "of the objective but change it, so `delta` is not only a difference in fit."),
+      named(other), labels[[reference]]))
+  }
 }
 
 # Rules and forms -------------------------------------------------------------------------

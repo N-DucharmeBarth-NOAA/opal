@@ -141,7 +141,8 @@ test_that("another name in the engine changes no name of an estimate, also of a 
   expect_true(any(k))
   renamed <- .opal_parameter_spec
   renamed$engine[k] <- "rdev_est"
-  local_mocked_bindings(.opal_parameter_spec = renamed)
+  local_mocked_bindings(.opal_parameter_spec = renamed,
+                        .opal_former_names = c(rdev_est = "rdev_y"))
   after <- names_estimates(stored)
   expect_identical(after, before)
   i <- s301_conditions(cfg2 <- init_from(cfg, stored))
@@ -172,7 +173,14 @@ test_that("a configuration that is not the fit's is an error that names what dif
                  "`likelihood`", fixed = TRUE)
   }
   expect_error(opal_estimates(fit, 1), class = "opal_estimates_argument")
-  expect_error(opal_data_weights(fit, 1), class = "opal_config_mismatch")
+  expect_error(opal_data_weights(fit, 1), class = "opal_weights_fit")
+  # The same rows in another order.
+  turned <- cfg
+  turned$parameters <- turned$parameters[rev(seq_len(nrow(cfg$parameters))), ]
+  turned$data$indices$year <- as.double(turned$data$indices$year)
+  error <- expect_error(opal_estimates(fit, turned), class = "opal_config_mismatch")
+  expect_match(conditionMessage(error), "though only in the order of rows", fixed = TRUE)
+  expect_no_match(conditionMessage(expect_error(opal_estimates(fit, other))), "only in the order")
 })
 
 test_that("the weights of the data are the engine's terms, by series, version and fleet", {
@@ -244,4 +252,46 @@ test_that("an estimate at a bound has one name in the check, the summary and the
     # A runtime has no configuration: the engine's names.
     expect_identical(get_bounds(opal_rtmb(fit), fit$parameters)$parameter, "log_cpue_q")
   }
+})
+
+test_that("sizes are medians, and lengths have the unit of the model", {
+  cfg <- engine_config(preset = "legacy")
+  # Samples of 76, 76, 76, 152 and 760 fish.
+  k <- cfg$data$compositions$fleet == "a"
+  year <- cfg$data$compositions$year[k]
+  cfg$data$compositions$count[k] <- cfg$data$compositions$count[k] *
+    c(1, 1, 1, 2, 10)[year - 2000]
+  cfg <- s301_free(cfg, "growth_L1")
+  fits <- lapply(c("event_walk", "0.2.0"), function(e) names_attach(cfg, e))
+  for (fit in fits) {
+    w <- as.data.frame(opal_data_weights(fit, cfg))
+    expect_identical(w$input_n[w$target %in% "a"], 76)
+    e <- names_estimates(fit)
+    expect_identical(e$unit[e$parameter == "growth_L1"], "cm")
+  }
+  expect_identical(.opal_row_units(cbind(.opal_engine_elements(1L)[-3], parameter = "growth_L1"),
+                                   s301_quiet(setting(cfg, "length_units", "mm"))), "mm")
+})
+
+test_that("weight samples are not length samples, on both engines", {
+  data <- engine_data()
+  heavy <- data$compositions[data$compositions$fleet == "b" & data$compositions$bin_lower < 60, ]
+  heavy$type <- "weight"
+  heavy[c("bin_lower", "bin_upper")] <- heavy[c("bin_lower", "bin_upper")] / 10 - 1
+  tables <- lapply(unclass(data)[c("fleets", "catch", "indices")], as.data.frame)
+  comps <- rbind(as.data.frame(data$compositions), as.data.frame(heavy))
+  data <- s301_quiet(do.call(opal_data, c(tables, list(compositions = comps))))
+  cfg <- engine_config(data = data, preset = "legacy")
+  cfg$settings <- .opal_set_settings(cfg$settings, list(weight_bin_start = 0,
+                                                        weight_bin_width = 1,
+                                                        weight_bin_count = 9L))
+  fits <- lapply(c("event_walk", "0.2.0"), function(e) names_attach(cfg, e))
+  w <- lapply(fits, function(x) as.data.frame(opal_data_weights(x, cfg)))
+  expect_identical(w[[1]]$component[2:4], c("length_composition", "length_composition",
+                                            "weight_composition"))
+  expect_identical(w[[1]]$target[2:4], c("a", "b", "b"))
+  expect_equal(w[[1]], w[[2]], tolerance = 1e-8)
+  terms <- lapply(fits, .opal_term_data)
+  expect_identical(.opal_tables_that_differ(terms[[1]], terms[[2]]), character())
+  expect_identical(nrow(terms[[1]]$weight_composition), 25L)
 })

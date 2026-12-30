@@ -4,17 +4,17 @@
 # its configuration can be of another calendar, or have other versions, than the one that is
 # to start from it. So each value goes to the row of the same name: the same version, fleet or
 # index, slot, year and step, or age (CONFIG-SPEC 5.12a). A fit of 0.2.0's engine goes this
-# way into a configuration that only the new engine can run; otherwise it is placed by
-# position (init_from(), R/opal-legacy.R).
+# way too where the rows of `cfg` are not those of the fit; otherwise its values are placed by
+# position (init_from(), R/opal-legacy.R), which gives the same rows.
 
 # `cfg` with the values of `fit`, an opal_obj with names, as `init`.
 .opal_init_by_name <- function(cfg, fit) {
+  before <- cfg
   from <- .opal_named_values(fit)
-  rows <- .opal_estimated_rows(cfg, .opal_engine_versions(cfg))
-  to <- .opal_row_elements(rows, cfg)
+  to <- .opal_init_rows(cfg)
   at <- match(.opal_element_key(to), .opal_element_key(from))
   k <- which(!is.na(at))
-  row <- rows$row[k]
+  row <- to$row[k]
   old <- cfg$parameters$init[row]
   new <- from$natural[at[k]]
   # The way to the engine's scale and back changes last digits. A location is the grid's mean
@@ -25,10 +25,38 @@
   cfg$parameters$origin[row[changed]] <- "user"
 
   .opal_init_inform_clamped(from[at[k], , drop = FALSE])
+  .opal_init_inform_fixed(before, cfg)
   .opal_init_inform_lost(cfg, fit, from[-stats::na.omit(c(at, nrow(from) + 1L)), , drop = FALSE])
-  .opal_init_inform_kept(to$label[is.na(at) & rows$estimate])
+  .opal_init_inform_kept(to$label[is.na(at) & cfg$parameters$estimate[to$row]])
   .opal_init_inform_bias(cfg, fit)
   cfg
+}
+
+# The rows of `cfg` that take a value of a fit, by name, with their number in the table (`row`).
+.opal_init_rows <- function(cfg) {
+  rows <- .opal_estimated_rows(cfg, .opal_engine_versions(cfg))
+  cbind(.opal_row_elements(rows, cfg), row = rows$row)
+}
+
+# Whether the values of `fit`, one of 0.2.0's engine, go to the same rows of `cfg` by position
+# as by name, and in the same units: the grid of a selectivity is part of these. `row_at` is a
+# function(name, n) with the rows of a vector of the engine by position. A fit without names
+# has only positions.
+.opal_init_same_rows <- function(cfg, fit, row_at) {
+  ctx <- .opal_names_context(fit, .opal_sel_fit_context(fit))
+  e <- .opal_fit_elements(fit, ctx)
+  to <- .opal_init_rows(cfg)
+  # One value for several indices has no row of its own by name.
+  for (name in unique(e$block[!is.na(e$parameter) & is.na(e$also)])) {
+    b <- e[e$block == name, , drop = FALSE]
+    row <- row_at(name, nrow(b))
+    used <- !(b$kind %in% "unused")
+    at <- match(.opal_element_key(b), .opal_element_key(to))
+    if (length(row) != nrow(b) || !identical(row[used], to$row[at][used])) return(FALSE)
+    if (!isTRUE(all.equal(b[used, c("mu", "s")], to[at[used], c("mu", "s")],
+                          check.attributes = FALSE))) return(FALSE)
+  }
+  TRUE
 }
 
 # Every element of a fit by name, fixed and random ones too, with its value in table units
@@ -90,7 +118,8 @@
   if (any(addable)) {
     items <- lapply(split(lost[addable, ], lost$parameter[addable]), function(x) {
       c(list(name = .opal_engine_name(x$parameter[1L])),
-        as.list(x[c("version", "target", "index")]), list(parameter = x$parameter[1L]))
+        as.list(x[c("version", "target", "index")]),
+        list(parameter = x$parameter[1L], by_name = TRUE))
     })
     # The number that .opal_init_calls() reads for the distribution of the fit.
     code <- function(d) match(d, c("multinomial", "dirichlet", "dirichlet_multinomial"))
@@ -113,6 +142,24 @@
   c(data$distribution, "multinomial")[1L]
 }
 
+# The fixed values of `before` that a fit has replaced in `after`. The bias adjustments, which
+# go with their deviations, have a message of their own.
+.opal_init_inform_fixed <- function(before, after) {
+  old <- before$parameters$init
+  new <- after$parameters$init
+  fixed <- !before$parameters$estimate & !(before$parameters$parameter %in% .opal_engine_in_tables)
+  row <- which(fixed & abs(new - old) > 1e-8 * pmax(abs(old), abs(new)))
+  if (!length(row)) return(invisible())
+  to <- .opal_init_rows(before)
+  label <- to$label[match(row, to$row)]
+  .opal_inform("init_from_fixed", sprintf(paste(
+    "init_from(): the values of the fit replace fixed values of `cfg`: %s. To keep those of `cfg`:",
+    "start <- init_from(cfg, fit); k <- !cfg$parameters$estimate;",
+    "start$parameters$init[k] <- cfg$parameters$init[k]"),
+    .opal_enumerate(sprintf("%s (%s, was %s)", label, signif(new[row], 6), signif(old[row], 6)),
+                    10L)))
+}
+
 .opal_init_inform_kept <- function(labels) {
   if (!length(labels)) return(invisible())
   .opal_inform("init_from_no_values", sprintf(paste(
@@ -124,8 +171,7 @@
 # others, because a fixed deviation then stands for another recruitment.
 .opal_init_inform_bias <- function(cfg, fit) {
   own <- .opal_bias_by_time(cfg)
-  theirs <- if (.opal_is_v7(fit)) .opal_bias_by_time(fit[["config"]]) else
-    .opal_bias_by_time_v6(fit)
+  theirs <- .opal_fit_bias(fit)
   both <- intersect(names(own), names(theirs))
   differ <- both[abs(own[both] - theirs[both]) > 1e-8]
   if (!length(differ)) return(invisible())
@@ -148,13 +194,16 @@
   stats::setNames(p$init, paste(ifelse(recruitment, "recruitment", "initial age"), place))
 }
 
-# Those that a fit of 0.2.0's engine used, with the same names. Without a vector they are 1 for
-# recruitment and 0 for the initial ages (get_recruitment_prior()).
-.opal_bias_by_time_v6 <- function(fit) {
+# Those that a fit used, with the same names. 0.2.0's engine takes 1 for recruitment and 0 for
+# the initial ages where its data have none (get_recruitment_prior()); a fit of it that was not
+# made from a configuration gives no names.
+.opal_fit_bias <- function(fit) {
+  if (.opal_is_v7(fit)) return(.opal_bias_by_time(fit[["config"]]))
   d <- .opal_data_of(fit)
+  recruitment <- as.vector(d$bias_adj_y %||% rep(1, d$n_year))
+  initial <- as.vector(d$init_bias_adj_a %||% rep(0, d$n_age))
   ctx <- .opal_names_context(fit)
-  recruitment <- d$bias_adj_y %||% rep(1, nrow(ctx$calendar))
-  initial <- d$init_bias_adj_a %||% rep(0, d$n_age)
+  if (is.null(ctx)) return(c(recruitment, initial))
   age <- signif((ctx$min_age + seq_along(initial) - 1) * ctx$dt, 8)
   stats::setNames(c(recruitment, initial), c(
     paste("recruitment", ctx$calendar$year, ctx$calendar$step_in_year)[seq_along(recruitment)],

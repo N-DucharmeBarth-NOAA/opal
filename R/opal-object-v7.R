@@ -14,7 +14,9 @@
 .opal_model_from_inputs <- function(inputs) {
   at_top <- c("parameters", "map", "random", "bounds", "phases")
   c(list(engine_inputs = inputs[setdiff(names(inputs), at_top)]),
-    inputs[c("parameters", "map", "random")],
+    # The values have 0.2.0's names but other places and scales: init_from() must know them.
+    list(parameters = structure(inputs$parameters, engine = "event_walk")),
+    inputs[c("map", "random")],
     list(bounds = .opal_optimiser_bounds(inputs)))
 }
 

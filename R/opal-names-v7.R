@@ -16,7 +16,7 @@
   rows <- .opal_estimated_rows(cfg, x[["engine_inputs"]]$versions)
   elements <- split(.opal_row_elements(rows, cfg), factor(rows$name, unique(rows$name)))
   list(dt = .opal_setting(cfg, "dt"),
-       elements = .opal_match_vectors(elements, x$fit$parameters %||% x$parameters))
+       elements = .opal_stored_names(elements, x$fit$parameters %||% x$parameters))
 }
 
 # The rows of the parameter list, in its order: those of .opal_engine_parameter_rows() without
@@ -27,18 +27,19 @@
   rows[!(source %in% "data"), , drop = FALSE]
 }
 
-# `elements`, tables by the engine's present names, by the names of `parameters`. A fit that
-# was stored before the engine gave a vector another name still has the old one: such vectors
-# are the ones left over on both sides, in the same order and of the same length.
-.opal_match_vectors <- function(elements, parameters) {
-  new <- setdiff(names(elements), names(parameters))
-  old <- setdiff(names(parameters), names(elements))
-  old <- old[lengths(parameters[old]) > 0L]
-  if (identical(vapply(elements[new], nrow, 1L, USE.NAMES = FALSE),
-                unname(lengths(parameters[old])))) {
-    names(elements)[match(new, names(elements))] <- old
-  }
+# `elements`, tables by the engine's present names, by the names of `parameters`: a fit that was
+# stored before the engine gave a vector another name still has the old one.
+.opal_stored_names <- function(elements, parameters) {
+  old <- .opal_former_names[names(elements)]
+  k <- old %in% names(parameters) & !(names(elements) %in% names(parameters))
+  names(elements)[k] <- old[k]
   elements
+}
+
+# The present names of the engine's vectors `name`, which can be former ones.
+.opal_present_name <- function(name) {
+  k <- match(name, .opal_former_names)
+  ifelse(is.na(k), name, names(.opal_former_names)[k])
 }
 
 # The table of elements (.opal_engine_elements()) of `rows` of the configuration's
@@ -108,12 +109,12 @@
 # Stops when `cfg`, given to the function `fn` beside a fit of the new engine, is not the
 # configuration of that fit: by the hash that says which model an object is, so phases,
 # outputs and the column `origin` can differ. Does nothing for a fit of 0.2.0's engine, which
-# has no configuration to compare.
-.opal_check_fit_config <- function(fn, cfg, fit) {
+# has no configuration to compare. `argument`: the class of the function's errors about arguments.
+.opal_check_fit_config <- function(fn, cfg, fit, argument) {
   if (is.null(cfg) || !.opal_is_v7(fit)) return(invisible())
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!inherits(cfg, "opal_config")) {
-    .opal_abort("config_mismatch", sprintf("%s(): `cfg` must be an opal_config object.", fn))
+    .opal_abort(argument, sprintf("%s(): `cfg` must be an opal_config object.", fn))
   }
   given <- .opal_identity_config(cfg)
   own <- .opal_identity_config(fit[["config"]])
@@ -123,9 +124,17 @@
     identical(.opal_obj_hash(.opal_one_form(given[[name]])),
               .opal_obj_hash(.opal_one_form(own[[name]])))
   }, NA)]
+  # The same rows as text: then only their order, or how a column is stored, differs.
+  rows <- function(x) {
+    if (is.data.frame(x)) list(names(x), sort(do.call(paste, c(unname(as.list(x)), sep = "\r")))) else
+      if (is.list(x)) lapply(x, rows) else x
+  }
+  only_order <- identical(rows(given[differ]), rows(own[differ]))
+  differ <- .opal_enumerate(sprintf("`%s`", differ), 10L)
   .opal_abort("config_mismatch", sprintf(paste(
     "%s(): `cfg` is not the configuration of this fit: %s. The fit has its own",
     "configuration (`x$config`), so leave `cfg` out, or fit the model of `cfg`."), fn,
-    if (length(differ)) paste("they differ in", .opal_enumerate(paste0("`", differ, "`"), 10L)) else
-      "they differ in the order of their tables"))
+    if (!nzchar(differ)) "their tables are in another order" else
+      paste0("they differ in ", differ,
+             if (only_order) ", though only in the order of rows or the type of a column")))
 }
