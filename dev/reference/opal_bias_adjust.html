@@ -136,7 +136,8 @@ effects, a recruitment lambda other than 1 or a prior on the deviations,
 several steps or initial ages sharing one deviation, or a fit that has not
 converged.</p>
 <p>Fix <code>sigma_R</code> where you can: a penalised fit underestimates it when it is
-estimated (see <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code>).</p>
+estimated (see <code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code>). <code><a href="opal_tune_sigma_r.html">opal_tune_sigma_r()</a></code> finds a value
+and this adjustment together.</p>
 <p>A message gives the number of deviations that are not estimated whose
 adjustment was changed.
 Parameters, map, bounds and optimiser control are unchanged. The refit is
@@ -165,6 +166,12 @@ standard errors (not converged, or a Hessian that is not positive definite;
 <code>max_change</code> of <code>NA</code> after any number of refits, gives a message, not an
 error. A deviation that reaches its bound gets 0, and may leave the bound
 with that value: the adjustment then alternates and does not settle.</p>
+<p>The adjustment of a deviation that the data say little about can also go back
+and forth between two values from refit to refit; more refits do not settle it.
+On the bundled WCPO bigeye model with <code>sigma_r</code> 0.787, one of 268 deviations
+went between 0 and 0.113, which moved <code>B0</code> by 0.06% and spawning biomass by at
+most 0.12%. <code><a href="opal_tune_sigma_r.html">opal_tune_sigma_r()</a></code> goes half of the way in such a case, so it
+settled on this model.</p>
 <p><code>form = "ramp"</code> replaces <code>b_y</code> by a curve (<code>rmse</code> measures the lack of fit).
 Settled <code>B0</code> under <code>"ramp"</code> differed from that under <code>"values"</code> by -0.09% on
 opakapaka and -0.17% on one of the yellowfin models. These fits used
@@ -194,7 +201,7 @@ J. Fish. Aquat. Sci. 68: 1744-1760. <a href="https://doi.org/10.1139/f2011-092" 
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code></p>
+    <div class="dont-index"><p><code><a href="methot_taylor_ramp.html">methot_taylor_ramp()</a></code>, <code><a href="opal_tune_sigma_r.html">opal_tune_sigma_r()</a></code></p>
 <p>Other assessment workflow:
 <code><a href="opal_attach_fit.html">opal_attach_fit()</a></code>,
 <code><a href="opal_attach_mcmc.html">opal_attach_mcmc()</a></code>,
@@ -218,6 +225,7 @@ J. Fish. Aquat. Sci. 68: 1744-1760. <a href="https://doi.org/10.1139/f2011-092" 
 <code><a href="opal_posterior.html">opal_posterior()</a></code>,
 <code><a href="opal_project.html">opal_project()</a></code>,
 <code><a href="opal_report.html">opal_report()</a></code>,
+<code><a href="opal_tune_sigma_r.html">opal_tune_sigma_r()</a></code>,
 <code><a href="opal_update.html">opal_update()</a></code></p></div>
     </div>
 

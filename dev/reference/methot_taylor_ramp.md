@@ -76,6 +76,8 @@ step or age, or set the adjustment yourself with `opal_update(data = )`.
 when it is estimated, so fix it where you can: in 12 data sets simulated
 from opakapaka with 0.52, the estimates were 0.10 (the lower bound, in 6
 of them) to 0.35.
+[`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md)
+finds a value between refits.
 
 **The rule for b**, for recruitment deviations and initial ages alike:
 

@@ -118,6 +118,7 @@ Other assessment workflow:
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),
 [`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_project.md),
 [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md),
+[`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md),
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
 
 ## Examples
@@ -133,7 +134,7 @@ starts$jitter_1[["log_B0"]] - starts$start[["log_B0"]]
 #> [1] -0.2344913
 # \donttest{
 fit <- opal_fit(assessment, start = starts["jitter_1"])
-#> Warning: NA/NaN function evaluation
+#> All parameters are estimable
 #> Warning: The fit check failed; results are retained.
 fit$fit$diagnostics$optimisation$start$label
 #> [1] "jitter_1"

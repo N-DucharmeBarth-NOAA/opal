@@ -332,6 +332,7 @@ Other assessment workflow:
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),
 [`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_project.md),
 [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md),
+[`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md),
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
 
 ## Examples
@@ -360,10 +361,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$max_gradient
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$max_gradient_kkt
-#> [1] 0.001700365
+#> [1] 0.005092769
 #> 
 #> $metrics$kkt_masked
 #> character(0)
@@ -418,10 +419,10 @@ assessment$validation$fit
 #> [1] 0
 #> 
 #> $metrics$biology$metrics$max_harvest
-#> [1] 0.09746106
+#> [1] 0.09746117
 #> 
 #> $metrics$biology$metrics$max_relative_catch_error
-#> [1] 6.704799e-10
+#> [1] 6.704807e-10
 #> 
 #> 
 #> 
@@ -437,7 +438,7 @@ assessment$validation$fit
 #> [1] "5f989327ca55f123db8a5ceab46e46ee"
 #> 
 #> $identity$fit
-#> [1] "2285177b8c676f79af109ab2140b069c"
+#> [1] "0e05981934eb0d6a6ecd2fc37bcc36f2"
 #> 
 #> 
 #> $version
@@ -461,10 +462,10 @@ assessment$validation$fit
 #> 
 #> 
 #> $checked_at
-#> [1] "2026-12-30 08:18:53 UTC"
+#> [1] "2026-12-30 19:15:19 UTC"
 #> 
 #> $payload_id
-#> [1] "36e8bc5797295b58192f70bd3e3ded1e"
+#> [1] "fe4baf415de973a29a07680ca2acd9fd"
 #> 
 # }
 ```

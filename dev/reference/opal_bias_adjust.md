@@ -86,6 +86,8 @@ sharing one deviation, or a fit that has not converged.
 Fix `sigma_R` where you can: a penalised fit underestimates it when it
 is estimated (see
 [`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md)).
+[`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md)
+finds a value and this adjustment together.
 
 A message gives the number of deviations that are not estimated whose
 adjustment was changed. Parameters, map, bounds and optimiser control
@@ -120,6 +122,14 @@ or a `max_change` of `NA` after any number of refits, gives a message,
 not an error. A deviation that reaches its bound gets 0, and may leave
 the bound with that value: the adjustment then alternates and does not
 settle.
+
+The adjustment of a deviation that the data say little about can also go
+back and forth between two values from refit to refit; more refits do
+not settle it. On the bundled WCPO bigeye model with `sigma_r` 0.787,
+one of 268 deviations went between 0 and 0.113, which moved `B0` by
+0.06% and spawning biomass by at most 0.12%.
+[`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md)
+goes half of the way in such a case, so it settled on this model.
 
 `form = "ramp"` replaces `b_y` by a curve (`rmse` measures the lack of
 fit). Settled `B0` under `"ramp"` differed from that under `"values"` by
@@ -156,7 +166,8 @@ J. Fish. Aquat. Sci. 68: 1744-1760.
 
 ## See also
 
-[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md)
+[`methot_taylor_ramp()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/methot_taylor_ramp.md),
+[`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md)
 
 Other assessment workflow:
 [`opal_attach_fit()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_attach_fit.md),
@@ -181,6 +192,7 @@ Other assessment workflow:
 [`opal_posterior()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_posterior.md),
 [`opal_project()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_project.md),
 [`opal_report()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_report.md),
+[`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md),
 [`opal_update()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_update.md)
 
 ## Examples

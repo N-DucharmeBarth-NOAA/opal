@@ -17,6 +17,8 @@ Create, fit, sample, inspect, and save one portable assessment.
   : Fit an Opal assessment from several starting points
 - [`opal_bias_adjust()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_bias_adjust.md)
   : Refit a penalised model with the Methot-Taylor bias adjustment
+- [`opal_tune_sigma_r()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_tune_sigma_r.md)
+  : Find sigma_R for a penalised fit
 - [`opal_phases()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_phases.md)
   : Build a phased-estimation setting from parameter names
 - [`opal_compare()`](https://n-ducharmebarth-noaa.github.io/opal/dev/reference/opal_compare.md)
