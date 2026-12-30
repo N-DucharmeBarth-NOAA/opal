@@ -186,6 +186,34 @@ test_that("both engines describe the data of a model in the same way", {
   expect_false(anyNA(data$sigma_r))
 })
 
+test_that("both engines describe data and bias adjustments that have no row of their own", {
+  # Half-year steps from age 1; fleet a has no catch in 2002, but samples.
+  data <- engine_data(years = 2001:2003, month = 3L)
+  data$catch$value[data$catch$fleet == "a" & data$catch$year == 2002] <- 0
+  cfg <- s301_quiet(opal_config(data, dt = 0.5, catch_method = "harvest_rate",
+                                biology = engine_biology(), preset = "legacy"))
+  cfg <- s301_quiet(initial_state(cfg, deviations = rep(0.1, 6)))
+  p <- cfg$parameters
+  initial <- p$parameter == "initial_bias_adjustment"
+  p$init[initial] <- seq_len(sum(initial)) / 10
+  tables <- function(cfg) lapply(c("0.2.0", "event_walk"), function(e) {
+    fit <- names_attach(cfg, e)
+    c(.opal_term_data(fit), .opal_other_data(fit))
+  })
+  # With its rows, and without: then the engines take 1 for the recruitment.
+  cfg$parameters <- p
+  with <- tables(cfg)
+  cfg$parameters <- p[p$parameter != "recruitment_bias_adjustment", ]
+  without <- tables(cfg)
+  for (d in list(with, without)) {
+    expect_identical(.opal_tables_that_differ(d[[1]], d[[2]]), character())
+    expect_false(anyNA(d[[2]]$length_composition$year))
+    expect_setequal(d[[1]]$bias_adjustment$of, d[[2]]$bias_adjustment$of)
+  }
+  expect_true("initial age 1.5" %in% with[[1]]$bias_adjustment$of)
+  expect_true("recruitment 2002 1" %in% without[[2]]$bias_adjustment$of)
+})
+
 test_that("the same numbers in another year, series or fleet are other data", {
   cfg <- engine_config()
   # Fleet b has samples of its own.

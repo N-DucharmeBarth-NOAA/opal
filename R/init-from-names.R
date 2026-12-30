@@ -182,30 +182,41 @@
     "\"initial_bias_adjustment\"."), length(differ), differ[1L]))
 }
 
-# The bias adjustments of a configuration, named by year or age.
+# The bias adjustments of the rows of a configuration, named by year or age.
 .opal_bias_by_time <- function(cfg) {
-  bias <- c("recruitment_bias_adjustment", "initial_bias_adjustment")
-  p <- cfg$parameters[cfg$parameters$parameter %in% bias, , drop = FALSE]
-  recruitment <- p$parameter == "recruitment_bias_adjustment"
-  dt <- .opal_setting(cfg, "dt")
-  step <- cfg$calendar[match(p$index, cfg$calendar$step), , drop = FALSE]
-  place <- ifelse(recruitment, paste(step$year, step$step_in_year),
-                  signif(.opal_setting(cfg, "min_age") + (p$index - 1) * dt, 8))
-  stats::setNames(p$init, paste(ifelse(recruitment, "recruitment", "initial age"), place))
+  p <- cfg$parameters
+  of <- function(parameter) p[p$parameter == parameter, c("index", "init"), drop = FALSE]
+  recruitment <- of("recruitment_bias_adjustment")
+  initial <- of("initial_bias_adjustment")
+  .opal_named_bias(recruitment$index, recruitment$init, initial$index, initial$init,
+                   cfg$calendar, .opal_setting(cfg, "min_age"), .opal_setting(cfg, "dt"))
 }
 
-# Those that a fit used, with the same names. 0.2.0's engine takes 1 for recruitment and 0 for
-# the initial ages where its data have none (get_recruitment_prior()); a fit of it that was not
-# made from a configuration gives no names.
+# Those that a fit used, with the same names: also where its configuration has no rows. A fit of
+# 0.2.0's engine that was not made from a configuration gives no names.
 .opal_fit_bias <- function(fit) {
-  if (.opal_is_v7(fit)) return(.opal_bias_by_time(fit[["config"]]))
+  if (.opal_is_v7(fit)) {
+    cfg <- fit[["config"]]
+    recruitment <- fit[["engine_inputs"]]$settlement
+    initial <- fit[["engine_inputs"]]$initial_ages
+    return(.opal_named_bias(recruitment$step, recruitment$bias_adjustment, initial$age_class,
+                            initial$bias_adjustment, cfg$calendar,
+                            .opal_setting(cfg, "min_age"), .opal_setting(cfg, "dt")))
+  }
+  # Without them in its data, 0.2.0's engine takes 1 for recruitment and 0 for the initial ages
+  # (get_recruitment_prior()).
   d <- .opal_data_of(fit)
   recruitment <- as.vector(d$bias_adj_y %||% rep(1, d$n_year))
   initial <- as.vector(d$init_bias_adj_a %||% rep(0, d$n_age))
   ctx <- .opal_names_context(fit)
   if (is.null(ctx)) return(c(recruitment, initial))
-  age <- signif((ctx$min_age + seq_along(initial) - 1) * ctx$dt, 8)
+  .opal_named_bias(seq_along(recruitment), recruitment, seq_along(initial), initial,
+                   ctx$calendar, ctx$min_age * ctx$dt, ctx$dt)
+}
+
+.opal_named_bias <- function(step, recruitment, age_class, initial, calendar, min_age, dt) {
+  at <- match(step, calendar$step)
   stats::setNames(c(recruitment, initial), c(
-    paste("recruitment", ctx$calendar$year, ctx$calendar$step_in_year)[seq_along(recruitment)],
-    paste("initial age", age)))
+    paste("recruitment", calendar$year, calendar$step_in_year)[at],
+    sprintf("initial age %s", signif(min_age + (age_class - 1) * dt, 8))))
 }

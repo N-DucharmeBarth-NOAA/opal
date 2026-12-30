@@ -66,10 +66,13 @@
   r <- inputs$composition_records
   # Counted by the configuration's name: a stored fit can have another name of the engine.
   parameter <- unlist(lapply(.opal_names_context_v7(fit)$elements, `[[`, "parameter"))
-  # A sample ends with its accumulator.
-  closed <- inputs$accumulators$close[match(r$accumulator, inputs$accumulators$accumulator)]
+  # A sample's step is in `timing`; by its events it has none where the fleet has no catch.
+  timing <- fit[["config"]]$timing
+  timing <- timing[timing$process == "composition", , drop = FALSE]
+  step <- timing$step[match(.opal_engine_time_key(r$fleet, r),
+                            .opal_engine_time_key(timing$target, timing))]
   counts <- lapply(seq_len(nrow(r)), function(k) inputs$comp_obs[r$obs_start[k]:r$obs_end[k]])
-  samples <- cbind(.opal_event_place(r$fleet, closed, inputs),
+  samples <- cbind(.opal_data_place(r$fleet, step, inputs$steps),
                    sex = ifelse(is.na(r$sex), "all", r$sex),
                    r[c("lambda", "distribution", "n", "constant", "constant_form")])
   of_type <- function(type) {
