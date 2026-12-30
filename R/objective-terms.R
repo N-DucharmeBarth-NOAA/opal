@@ -78,7 +78,8 @@
   of_type <- function(type) {
     .opal_sample_data(samples[r$type == type, , drop = FALSE], counts[r$type == type])
   }
-  list(prior = data.frame(lambda = p$lambda * p$use * o$lambda_prior,
+  list(prior = data.frame(of = .opal_prior_of(fit, p$parameter, p$position),
+                          lambda = p$lambda * p$use * o$lambda_prior,
                           distribution = p$distribution, par1 = p$par1, par2 = p$par2),
        penalty = data.frame(lambda = o$lambda_penalty, reads = o$penalty_reads,
                             width = o$catch_penalty_eps),
@@ -89,6 +90,15 @@
        index = cbind(.opal_event_place(i$index, i$event, inputs), lambda = i$lambda,
                      value = exp(inputs$index_obs[i$obs]), sd_log = i$sd_log),
        length_composition = of_type("length"), weight_composition = of_type("weight"))
+}
+
+# What the priors of a fit are of: the keys of the elements `place` of its vectors `parameter`.
+# NA where the fit has no names.
+.opal_prior_of <- function(fit, parameter, place) {
+  if (!length(parameter)) return(character())
+  e <- .opal_fit_elements(fit, .opal_names_context(fit, .opal_sel_fit_context(fit)))
+  at <- match(.opal_key(parameter, place), .opal_key(e$block, sequence(rle(e$block)$lengths)))
+  ifelse(is.na(e$parameter), NA_character_, .opal_element_key(e))[at]
 }
 
 # .opal_data_place() of the new engine's `event` numbers.
@@ -144,7 +154,9 @@
 # What is given to a model besides the terms and moves its objective all the same: the catches,
 # and `sigma_r` and the bias adjustments where they are fixed. A table for each, as above.
 .opal_other_data <- function(fit) {
-  sigma_r <- .opal_engine_name("sigma_r")
+  # Its name in this fit, which can be a former one.
+  names <- names(fit$fit$parameters)
+  sigma_r <- names[match(.opal_engine_name("sigma_r"), .opal_present_name(names))]
   estimated <- !anyNA(fit$map[[sigma_r]] %||% 1L)
   value <- fit$fit$parameters[[sigma_r]]
   bias <- .opal_fit_bias(fit)
@@ -180,8 +192,8 @@
 # Whether two tables have the same rows, in any order. Numbers may differ by one in 1e6, each
 # of them; what one of the fits does not say (a column of NA) is not compared.
 .opal_same_data <- function(a, b, tolerance = 1e-6) {
+  if (identical(a, b)) return(TRUE)
   if (nrow(a) != nrow(b)) return(FALSE)
-  if (!nrow(a)) return(TRUE)
   said <- names(a)[!vapply(names(a), function(x) all(is.na(a[[x]])) || all(is.na(b[[x]])), NA)]
   a <- .opal_in_order(a[said])
   b <- .opal_in_order(b[said])
@@ -224,12 +236,13 @@
   }
   rows <- lapply(priors, function(p) {
     n <- length(fit$parameters[[p$index]])
-    data.frame(lambda = rep_len(p$lambda %||% 1, n) * lambda$prior,
+    name <- if (is.numeric(p$index)) names(fit$parameters)[p$index] else p$index
+    data.frame(of = .opal_prior_of(fit, rep(name, n), seq_len(n)), lambda = rep_len(p$lambda %||% 1, n) * lambda$prior,
                distribution = rep(p$type, n), par1 = rep_len(as.vector(p$par1), n),
                par2 = rep_len(as.vector(p$par2), n))
   })
-  none <- data.frame(lambda = numeric(), distribution = character(), par1 = numeric(),
-                     par2 = numeric())
+  none <- data.frame(of = character(), lambda = numeric(), distribution = character(),
+                     par1 = numeric(), par2 = numeric())
   do.call(rbind, c(list(none), unname(rows)))
 }
 

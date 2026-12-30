@@ -31,7 +31,8 @@ made with (for example, before adding catchability or selectivity
 versions with \code{\link[=vary]{vary()}}): a version added afterwards
 copies the values of the version it comes from. One that \code{cfg} already has
 but the fit does not keeps its \code{init}, because the fit has no value of that
-name.
+name, and a message says so. The same goes for a selectivity whose form was
+changed with \code{\link[=form]{form()}}.
 
 \strong{Give the fitted object} (\code{fit}, an \code{\link[=opal_obj]{opal_obj()}} with a fit) where you
 can: it says how the model was set up. A bare parameter list (for fits

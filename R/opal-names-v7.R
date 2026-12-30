@@ -124,17 +124,10 @@
     identical(.opal_obj_hash(.opal_one_form(given[[name]])),
               .opal_obj_hash(.opal_one_form(own[[name]])))
   }, NA)]
-  # The same rows as text: then only their order, or how a column is stored, differs.
-  rows <- function(x) {
-    if (is.data.frame(x)) list(names(x), sort(do.call(paste, c(unname(as.list(x)), sep = "\r")))) else
-      if (is.list(x)) lapply(x, rows) else x
-  }
-  only_order <- identical(rows(given[differ]), rows(own[differ]))
   differ <- .opal_enumerate(sprintf("`%s`", differ), 10L)
   .opal_abort("config_mismatch", sprintf(paste(
     "%s(): `cfg` is not the configuration of this fit: %s. The fit has its own",
     "configuration (`x$config`), so leave `cfg` out, or fit the model of `cfg`."), fn,
     if (!nzchar(differ)) "their tables are in another order" else
-      paste0("they differ in ", differ,
-             if (only_order) ", though only in the order of rows or the type of a column")))
+      paste("they differ in", differ, "(the order of rows and the type of columns count)")))
 }

@@ -250,9 +250,31 @@ test_that("the same numbers in another year, series or fleet are other data", {
   b <- a
   b$index$of <- "other"
   expect_identical(.opal_tables_that_differ(a, b), "index")
-  # What a fit does not say is not compared.
+  # What a fit does not say is not compared; a column that it says in part is.
   b$index$of <- NA_character_
   expect_identical(.opal_tables_that_differ(a, b), character())
+  b$index$of <- a$index$of
+  b$index$value[2] <- NA
+  expect_identical(.opal_tables_that_differ(a, b), "index")
+  a$index$value[2] <- NA
+  expect_identical(.opal_tables_that_differ(a, b), character())
+  b$index$value[1] <- 2 * b$index$value[1]
+  expect_identical(.opal_tables_that_differ(a, b), "index")
+})
+
+test_that("the same prior on another fleet's dispersion is another prior", {
+  cfg <- s301_free(engine_config(), "length_comp_theta")
+  of <- function(fleet, engine) {
+    names_attach(s301_lognormal(cfg, "length_comp_theta", 2, 0.5, target = fleet), engine)
+  }
+  for (engine in c("event_walk", "0.2.0")) {
+    base <- of("a", engine)
+    expect_identical(compare_differ(of("b", engine), base), "prior", info = engine)
+  }
+  # Both engines name what a prior is of in the same way.
+  tables <- lapply(c("event_walk", "0.2.0"), function(e) .opal_term_data(of("a", e))["prior"])
+  expect_false(anyNA(tables[[1]]$prior$of))
+  expect_identical(.opal_tables_that_differ(tables[[1]], tables[[2]]), character())
 })
 
 test_that("other catches, fixed sigma_r and bias adjustments are named beside `delta`", {
@@ -668,6 +690,36 @@ test_that("a fit of 0.2.0 goes by name where the rows of `cfg` are others", {
   wide$compositions <- wide$compositions[!first, ]
   to <- s301_quiet(init_from(engine_config(data = wide), fit))
   expect_equal(c(value(to, "a"), value(to, "b")), c(30, 50))
+})
+
+test_that("an index that only `cfg` has does not get the catchability of the fit's index", {
+  data <- engine_data()
+  second <- data$indices
+  second$index <- "survey"
+  second$value <- 1000 * second$value
+  both <- data
+  both$indices <- rbind(data$indices, second)
+  cfg <- engine_config(data = both)
+  q <- function(cfg, version) {
+    p <- cfg$parameters
+    p$init[p$parameter == "catchability" & p$version == version]
+  }
+  from <- engine_config(data = data)
+  from$parameters$init[from$parameters$parameter == "catchability"] <- 1.25
+  own <- q(cfg, "survey")
+  for (engine in c("event_walk", "0.2.0")) {
+    said <- s301_conditions(to <- init_from(cfg, names_attach(from, engine)))
+    expect_equal(q(to, "cpue"), 1.25, info = engine)
+    expect_identical(q(to, "survey"), own, info = engine)
+    expect_match(said$text[said$class == "opal_init_from_no_values"], "survey:catchability",
+                 fixed = TRUE)
+  }
+  # A fit of 0.2.0 with one value for both indices gives it to both.
+  fit <- names_attach(cfg, "0.2.0")
+  fit$parameters$log_cpue_q <- fit$fit$parameters$log_cpue_q <- log(1.25)
+  fit$map$log_cpue_q <- NULL
+  to <- s301_quiet(init_from(cfg, fit))
+  expect_equal(c(q(to, "cpue"), q(to, "survey")), c(1.25, 1.25))
 })
 
 test_that("a selectivity value beyond its natural range, and a deviation of 0, are treated so", {

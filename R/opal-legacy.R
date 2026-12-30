@@ -2045,7 +2045,8 @@ opal_from_legacy <- function(data, calendar, parameters = NULL, map = NULL, boun
 #'   versions with [vary()]): a version added afterwards
 #'   copies the values of the version it comes from. One that `cfg` already has
 #'   but the fit does not keeps its `init`, because the fit has no value of that
-#'   name.
+#'   name, and a message says so. The same goes for a selectivity whose form was
+#'   changed with [form()].
 #'
 #'   **Give the fitted object** (`fit`, an [opal_obj()] with a fit) where you
 #'   can: it says how the model was set up. A bare parameter list (for fits
@@ -2176,7 +2177,7 @@ init_from <- function(cfg, fit) {
   if (inherits(fit, "opal_obj") && !is.null(.opal_named_rows(fit)) &&
       (inherits(ctx, "error") ||
          !.opal_init_same_rows(cfg, fit, function(name, n) {
-           if (n %in% c(1L, .opal_legacy_size(name, ctx))) place(name, n)$row
+           if (n == .opal_legacy_size(name, ctx)) place(name, n)$row
          }))) {
     return(.opal_init_by_name(cfg, fit))
   }

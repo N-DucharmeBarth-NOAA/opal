@@ -69,9 +69,9 @@
   other <- ifelse(is.na(compared$not_comparable), compared$other_data, NA)
   if (!all(is.na(other))) {
     .opal_inform("compare_other_data", sprintf(paste(
-      "opal_compare(): %s has other values than '%s' of what is in parentheses. They are no term",
+      "opal_compare(): %s %s other values than '%s' of what is in parentheses. They are no term",
       "of the objective but change it, so `delta` is not only a difference in fit."),
-      named(other), labels[[reference]]))
+      named(other), if (sum(!is.na(other)) == 1L) "has" else "have", labels[[reference]]))
   }
 }
 

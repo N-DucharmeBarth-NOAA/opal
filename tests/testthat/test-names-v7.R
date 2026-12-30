@@ -168,7 +168,7 @@ test_that("a configuration that is not the fit's is an error that names what dif
   more <- s301_quiet(weights(cfg, "index", lambda = 2))
   for (f in list(function(x) opal_estimates(fit, x), function(x) opal_data_weights(fit, x))) {
     error <- expect_error(f(other), class = "opal_config_mismatch")
-    expect_match(conditionMessage(error), "differ in `parameters`.", fixed = TRUE)
+    expect_match(conditionMessage(error), "differ in `parameters` (", fixed = TRUE)
     expect_match(conditionMessage(expect_error(f(more), class = "opal_config_mismatch")),
                  "`likelihood`", fixed = TRUE)
   }
@@ -179,8 +179,8 @@ test_that("a configuration that is not the fit's is an error that names what dif
   turned$parameters <- turned$parameters[rev(seq_len(nrow(cfg$parameters))), ]
   turned$data$indices$year <- as.double(turned$data$indices$year)
   error <- expect_error(opal_estimates(fit, turned), class = "opal_config_mismatch")
-  expect_match(conditionMessage(error), "though only in the order of rows", fixed = TRUE)
-  expect_no_match(conditionMessage(expect_error(opal_estimates(fit, other))), "only in the order")
+  expect_match(conditionMessage(error), "(the order of rows and the type of columns count)",
+               fixed = TRUE)
 })
 
 test_that("the weights of the data are the engine's terms, by series, version and fleet", {

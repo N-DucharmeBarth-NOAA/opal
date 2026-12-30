@@ -477,6 +477,21 @@ test_that("inputs that the engine would make differently now are not used (#301)
                class = "opal_engine_inputs_changed")
 })
 
+test_that("an object stored without the mark on its parameter list still works (#301)", {
+  fit <- v7_fitted(s301_quiet(opal_build(s301_object(v7_config()))), c(log(700), 0.1))
+  expect_identical(attr(fit$parameters, "engine"), "event_walk")
+  old <- fit
+  attr(old$parameters, "engine") <- attr(old$fit$parameters, "engine") <- NULL
+  # It is the same model.
+  expect_identical(.opal_identity_target_v7(old), .opal_identity_target_v7(fit))
+  # As stored by the version before the mark, whose code had another signature.
+  old <- v7_of_another_version(x = old)
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(old, file)
+  back <- suppressWarnings(opal_read(file, rebuild = TRUE))
+  expect_equal(suppressWarnings(opal_report(back)), opal_report(fit))
+})
+
 test_that("a corrected builder of the inputs is noticed (#301)", {
   x <- s301_object(v7_config())
   file <- withr::local_tempfile(fileext = ".rds")
