@@ -292,6 +292,6 @@ test_that("weight samples are not length samples, on both engines", {
   expect_identical(w[[1]]$target[2:4], c("a", "b", "b"))
   expect_equal(w[[1]], w[[2]], tolerance = 1e-8)
   terms <- lapply(fits, .opal_term_data)
-  expect_identical(.opal_tables_that_differ(terms[[1]], terms[[2]]), character())
+  expect_identical(names_tables(terms[[1]], terms[[2]]), character())
   expect_identical(nrow(terms[[1]]$weight_composition), 25L)
 })

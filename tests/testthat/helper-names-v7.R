@@ -51,3 +51,9 @@ names_expanded <- function(par) {
   number <- stats::ave(seq_along(name), name, FUN = seq_along)
   ifelse(name %in% name[duplicated(name)], sprintf("%s[%d]", name, number), name)
 }
+
+# The tables of what the terms and inputs of two fits are made of that are not the same.
+names_tables <- function(a, b) {
+  how <- .opal_table_differences(a, b)
+  names(how)[how != "no"]
+}

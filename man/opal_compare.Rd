@@ -81,12 +81,12 @@ otherwise. The differences stay on the engine scale.
 \code{initial_recruitment}, \code{index}, \code{length_composition} and
 \code{weight_composition}, at the fit. With random effects they are the terms at
 the fitted effects, and their sum is not the objective. A term that the fit
-does not have, or that has no weight, is \code{NA}. Two columns say how the fit
-differs from the reference, \code{NA} where it does not: \code{not_comparable} names
-the terms that are not made of the same data, and \code{random_effects} where
-these are others; \code{other_data} names other catches (\code{catch}), fixed
-\code{sigma_r} and \code{bias_adjustment}. Between fits of 0.2.0's engine alone they
-only inform: \code{delta} is given as always.
+does not have, or that has no weight, is \code{NA}. \code{comparable} says whether the
+objective can be compared with that of the reference, and \code{differs} names
+the terms and inputs that are others (see \strong{Fits of both engines}), or, for
+a fit that cannot be compared, those that are the reason; \code{NA} where none
+is. Between fits of 0.2.0's engine alone they only inform: \code{delta} is given
+as always.
 
 \code{"phases"} stacks \code{\link[=opal_phase_records]{opal_phase_records()}} of each fit, with a \code{fit} column.
 }
@@ -97,21 +97,30 @@ table has the \code{engine} of each fit, and the printed table names the engine,
 the rules and the forms of the curves in which the fits differ (attribute
 \code{rules}).
 
-\code{delta} is then given only for fits whose objective is made of the same
-observations (in the same years and steps, series and fleets), SDs, sample
-sizes, distributions, constants, weights and priors, and that have the same
-number of deviations and the same random effects, as the reference;
-otherwise it is \code{NA}, and a message (\code{opal_compare_objective}) and the column
-\code{not_comparable} name what differs. The default and the legacy preset
-differ in this way when there are compositions: they add the constant to
-the proportions and to the numbers. A difference in the model itself (its
-forms, its rules for spawning or length, its selectivity) is what a
-comparison is for and does not count, nor do two rules for the penalty where
-it is at most 1e-10 in both fits. With other catches, or another fixed
-\code{sigma_r} or bias adjustment, \code{delta} is given and the difference is named in
-\code{other_data} and a message (\code{opal_compare_other_data}). Of a fit that was not
-made from a configuration, the years, series and fleets are not known and
-are not compared.
+\code{delta} is then:
+\itemize{
+\item \code{NA} where the fits have other observations (values, years and steps,
+series and fleets, bins, the proportions of a composition), another
+distribution or constant for them, or other random effects;
+\item given with a note where the observations are the same, but the weights
+(\code{lambda}, input sample sizes and their caps and variance adjustments, SDs
+of an index), the priors, the number of deviations, the rule of the penalty
+on catch that is not there, the catches, a fixed \code{sigma_r} or the bias
+adjustments are others. It is then not only a difference in fit;
+\item given without a note where none of these differ. A difference in the model
+itself (its forms, its rules for spawning or length, its selectivity) is
+what a comparison is for and is not noted, nor are two rules for the
+penalty where it is at most 1e-10 in both fits.
+}
+
+The note and the reason are in one message (\code{opal_compare_objective}) and in
+the column \code{differs}. The default and the legacy preset have no \code{delta} when
+there are compositions: they add the constant to the proportions and to the
+numbers. The Dirichlet-multinomial of 0.2.0 and of the legacy preset takes
+whole fish: with another sample size, the same proportions within that
+rounding count as the same observations. Of a fit that was not made from a
+configuration, the years, series and fleets are not known and are not
+compared.
 
 \code{parameters = TRUE} then finds each estimate in the reference by its label in
 \code{\link[=opal_estimates]{opal_estimates()}} and adds \code{n_compared}, how many there were. An estimate

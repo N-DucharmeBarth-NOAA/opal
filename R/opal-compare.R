@@ -187,12 +187,12 @@
 #' `initial_recruitment`, `index`, `length_composition` and
 #' `weight_composition`, at the fit. With random effects they are the terms at
 #' the fitted effects, and their sum is not the objective. A term that the fit
-#' does not have, or that has no weight, is `NA`. Two columns say how the fit
-#' differs from the reference, `NA` where it does not: `not_comparable` names
-#' the terms that are not made of the same data, and `random_effects` where
-#' these are others; `other_data` names other catches (`catch`), fixed
-#' `sigma_r` and `bias_adjustment`. Between fits of 0.2.0's engine alone they
-#' only inform: `delta` is given as always.
+#' does not have, or that has no weight, is `NA`. `comparable` says whether the
+#' objective can be compared with that of the reference, and `differs` names
+#' the terms and inputs that are others (see **Fits of both engines**), or, for
+#' a fit that cannot be compared, those that are the reason; `NA` where none
+#' is. Between fits of 0.2.0's engine alone they only inform: `delta` is given
+#' as always.
 #'
 #' `"phases"` stacks [opal_phase_records()] of each fit, with a `fit` column.
 #'
@@ -202,21 +202,28 @@
 #' the rules and the forms of the curves in which the fits differ (attribute
 #' `rules`).
 #'
-#' `delta` is then given only for fits whose objective is made of the same
-#' observations (in the same years and steps, series and fleets), SDs, sample
-#' sizes, distributions, constants, weights and priors, and that have the same
-#' number of deviations and the same random effects, as the reference;
-#' otherwise it is `NA`, and a message (`opal_compare_objective`) and the column
-#' `not_comparable` name what differs. The default and the legacy preset
-#' differ in this way when there are compositions: they add the constant to
-#' the proportions and to the numbers. A difference in the model itself (its
-#' forms, its rules for spawning or length, its selectivity) is what a
-#' comparison is for and does not count, nor do two rules for the penalty where
-#' it is at most 1e-10 in both fits. With other catches, or another fixed
-#' `sigma_r` or bias adjustment, `delta` is given and the difference is named in
-#' `other_data` and a message (`opal_compare_other_data`). Of a fit that was not
-#' made from a configuration, the years, series and fleets are not known and
-#' are not compared.
+#' `delta` is then:
+#' * `NA` where the fits have other observations (values, years and steps,
+#'   series and fleets, bins, the proportions of a composition), another
+#'   distribution or constant for them, or other random effects;
+#' * given with a note where the observations are the same, but the weights
+#'   (`lambda`, input sample sizes and their caps and variance adjustments, SDs
+#'   of an index), the priors, the number of deviations, the rule of the penalty
+#'   on catch that is not there, the catches, a fixed `sigma_r` or the bias
+#'   adjustments are others. It is then not only a difference in fit;
+#' * given without a note where none of these differ. A difference in the model
+#'   itself (its forms, its rules for spawning or length, its selectivity) is
+#'   what a comparison is for and is not noted, nor are two rules for the
+#'   penalty where it is at most 1e-10 in both fits.
+#'
+#' The note and the reason are in one message (`opal_compare_objective`) and in
+#' the column `differs`. The default and the legacy preset have no `delta` when
+#' there are compositions: they add the constant to the proportions and to the
+#' numbers. The Dirichlet-multinomial of 0.2.0 and of the legacy preset takes
+#' whole fish: with another sample size, the same proportions within that
+#' rounding count as the same observations. Of a fit that was not made from a
+#' configuration, the years, series and fleets are not known and are not
+#' compared.
 #'
 #' `parameters = TRUE` then finds each estimate in the reference by its label in
 #' [opal_estimates()] and adds `n_compared`, how many there were. An estimate
@@ -282,7 +289,7 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   if ("fit" %in% what) {
     columns <- .opal_fit_columns(fits, gradient_fallback = TRUE)
     out$objective <- columns$objective
-    comparable <- if (new) is.na(compared$not_comparable) else rep(TRUE, length(fits))
+    comparable <- if (new) compared$comparable else rep(TRUE, length(fits))
     out$delta <- columns$objective - min(columns$objective[comparable])
     out$delta[!comparable] <- NA
     out$n_par <- vapply(fits, function(f) length(f$fit$opt$par), integer(1))
@@ -291,7 +298,7 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   }
   if ("diagnostics" %in% what) out <- cbind(out, .opal_diagnostic_columns(fits))
   if ("objective" %in% what) out <- cbind(out, compared$values)
-  if (!is.null(compared)) out <- cbind(out, compared[c("not_comparable", "other_data")])
+  if (!is.null(compared)) out <- cbind(out, compared[c("comparable", "differs")])
   if (new) .opal_inform_objectives(compared, labels, reference)
   if (parameters && new) {
     out <- cbind(out, .opal_compare_estimates(fits, reference))

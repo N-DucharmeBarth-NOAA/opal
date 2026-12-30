@@ -1874,19 +1874,26 @@ changing the fit object's identity or its engine side (#337, #342, #348).
   engine's names.
 * **`opal_compare()` across engines** *(proposed, #301)*. With a fit of the engine "event_walk"
   the table gets `engine` and, in the attribute `rules`, the rules and forms
-  that differ. Two objectives are compared (`delta`) only when both fits have
-  the same random effects and each of the seven terms is made of the same data
-  in both: observations with their year, step and series or fleet, SDs, sample
-  sizes, distributions, constants and their form, weights (`lambda`), priors,
-  and the number of deviations. Two numbers are the same within a relative
-  1e-6, each by itself. The model may differ. Not counted: the rule of the
-  penalty where it is at most `penalty_tolerance` of `opal_check()` in both.
-  Else `delta` is `NA` with the message `compare_objective` and the column
-  `not_comparable`; `what = "objective"` shows the terms, `NA` for one that a
-  fit does not have. Other catches, fixed `sigma_r` or bias adjustments are no
-  term but change the objective: `delta` is given, and they are named in the
-  column `other_data` and the message `compare_other_data`
-  (`.opal_other_data_comparable`, the one place of this choice). Estimates are
+  that differ. `delta` (decided by the project lead, 2026-12-30) is
+  * `NA` where the observations are others (values, years and steps, series and
+    fleets, bins, the proportions of a composition), their distribution, constant
+    or its form, or the random effects;
+  * given with a note where these are the same but the weights (`lambda`, input
+    sample sizes with their caps and variance adjustments, SDs of an index),
+    priors, number of deviations, rule of the penalty, catches, a fixed `sigma_r`
+    or the bias adjustments are others;
+  * given without a note where none of these differ. The model may differ. The
+    rule of the penalty is not noted where the penalty is at most
+    `penalty_tolerance` of `opal_check()` in both.
+
+  The reason and the note are the message `compare_objective`, and the columns
+  `comparable` and `differs`; `what = "objective"` shows the terms, `NA` for one
+  that a fit does not have. One table has the first group (`.opal_observations`);
+  all else is noted. Two numbers are the same within a relative 1e-6, each by
+  itself. A series or fleet with `lambda` 0 in one fit counts as another weight
+  if its observations are the same. The Dirichlet-multinomial of the legacy
+  preset and of engine "0.2.0" only has whole fish: at another sample size,
+  proportions within `1/n1 + 1/n2` are the same. Estimates are
   matched by label; one that only one fit has is named (`compare_estimates`),
   never shown as 0. Of `opal_report()` only `objective_terms` is read, after its
   check that a stored fit is still read in the same way.
@@ -2952,8 +2959,7 @@ timing that this engine does not run (section 8.4: otherwise equivalent).
 | `init_from_no_values` | M | *(proposed, #301)* `init_from()` placed a fit by name and `parameters` has estimated rows for which the fit has no value (section 6.1); once per call. They keep their `init` | "init_from(): the fit has no value for some parameters that `cfg` estimates, which keep their `init`: {labels}." |
 | `init_from_fixed` | M | *(proposed, #301)* `init_from()` replaced the values of rows that `parameters` holds fixed with other values of the fit (section 6.1; both engines); once per call. Bias adjustments are not counted | "init_from(): the values of the fit replace fixed values of `cfg`: {label} ({new}, was {old}). To keep those of `cfg`: start <- init_from(cfg, fit); k <- !cfg$parameters$estimate; start$parameters$init[k] <- cfg$parameters$init[k]" |
 | `config_mismatch` | E | *(proposed, #301)* `opal_estimates()` or `opal_data_weights()` was given a `cfg` that is not that of a fit of the engine "event_walk" (section 5.12a). Phases, the origin of rows and the class of the tables do not count | "{fn}(): `cfg` is not the configuration of this fit: they differ in {tables} (the order of rows and the type of columns count). The fit has its own configuration (`x$config`), so leave `cfg` out, or fit the model of `cfg`." |
-| `compare_objective` | M | *(proposed, #301)* `opal_compare()` was given a fit of the engine "event_walk" and fits whose objectives are not made of the same data or random effects (section 5.12a) | "opal_compare(): the objective of '{fit}' ({terms or random effects}) cannot be compared with that of '{reference}', so `delta` is NA: what is in parentheses is not the same in both (of a term: its data, weights, priors or rules). opal_compare(..., what = \"objective\") shows each term." |
-| `compare_other_data` | M | *(proposed, #301)* As `compare_objective`, where `delta` is given but the catches, a fixed `sigma_r` or the bias adjustments are others (section 5.12a) | "opal_compare(): '{fit}' ({catch, sigma r, bias adjustment}) {has\|have} other values than '{reference}' of what is in parentheses. They are no term of the objective but change it, so `delta` is not only a difference in fit." |
+| `compare_objective` | M | *(proposed, #301)* `opal_compare()` was given a fit of the engine "event_walk" and fits whose objectives have other observations or random effects (`delta` is `NA`), or other weights, priors or fixed inputs (`delta` is given) (section 5.12a); once per call, with the sentences that apply | "opal_compare(): `delta` is NA for '{fit}' ({terms or random effects}): the observations, their distribution or the random effects in parentheses are not those of '{reference}'. `delta` is not only a difference in fit for '{fit}' ({terms or inputs}): the weights, sample sizes, SDs, priors, deviations or fixed inputs of what is in parentheses are not those of '{reference}'. See opal_compare(..., what = \"objective\")." |
 | `compare_estimates` | M | *(proposed, #301)* `opal_compare(parameters = TRUE)` met estimates that only one of two fits has, or a fit without names, beside a fit of the engine "event_walk" (section 5.12a) | "opal_compare(): {n} estimates are in only one of '{fit}' and '{reference}', and are not compared: {labels}." / "... the estimates of {fits} have no names, because the fit was not made from a configuration, so they cannot be compared with those of another engine." |
 | `estimates_hessian` | M | `opal_estimates()` was asked for standard errors and the Hessian is not positive definite (section 5.12a); all standard errors are `NA` | "opal_estimates(): the Hessian at the fitted point is not positive definite. {All {n} standard errors are NA. / The standard error is NA.} Check the fit with opal_check()." |
 | `estimates_at_bound` | M | `opal_estimates()` was asked for standard errors and a parameter is held at a bound (section 5.12a); all standard errors are `NA` | "opal_estimates(): {a parameter is / parameters are} held at a bound: {label (engine name)} at its {lower / upper} bound ({init = {value}, in {unit}{; years = {year}, step_in_year = {step} / ; index = {i}} / engine value {value}}{; shared with {labels}, to be fixed with it}){, ... and {k} more}. The fit is not at an interior optimum. {All {n} standard errors are NA.} {Fix it at its bound and refit: {parameter_values(..., init = <the bound>, estimate = FALSE), with the keys shown; repeat the changes you made with opal_update() / opal_update() with ..., a map and bounds}; the standard errors of the others are then valid, given the fixed value. / No fixed effect would be left after fixing {it / them}, and opal_fit() cannot refit a model without a fixed effect. / No other parameter is estimated, so there is no other standard error to get.} The `at_bound` column marks it." (with a Hessian that is not positive definite too: "; then check the refit with opal_check().") |

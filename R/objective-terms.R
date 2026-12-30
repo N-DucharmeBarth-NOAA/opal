@@ -37,13 +37,14 @@
 # What a term is made of ------------------------------------------------------------------
 
 # For each term a table of its data: what its value depends on besides the estimates and the
-# model's dynamics. Two fits whose tables are the same for a term can be compared by it. Rows
-# with a weight (lambda) of 0 are left out, because they add nothing to the objective: a term
-# without rows is none of the fit's.
+# model's dynamics. .opal_counted() leaves out what has no weight.
 .opal_term_data <- function(fit) {
   terms <- if (.opal_is_v7(fit)) .opal_term_data_v7(fit) else .opal_term_data_v6(fit)
-  lapply(terms[names(.opal_objective_terms)], function(d) d[d$lambda != 0, , drop = FALSE])
+  terms[names(.opal_objective_terms)]
 }
+
+# The rows of a table that are part of the objective: not those with a weight (lambda) of 0.
+.opal_counted <- function(d) if (is.null(d$lambda)) d else d[d$lambda != 0, , drop = FALSE]
 
 .opal_deviation_data <- function(n, lambda) {
   data.frame(lambda = lambda, deviations = n)[n > 0L, , drop = FALSE]
@@ -108,13 +109,16 @@
 }
 
 # A row for each bin of each composition sample: the columns of `samples`, one row per sample,
-# and its `counts`.
+# and the `proportion` of its `counts`. The size of the sample is only in `n`. Where the
+# likelihood takes whole fish, a proportion is within `rounding` of the observed one.
 .opal_sample_data <- function(samples, counts) {
   row <- rep(seq_len(nrow(samples)), lengths(counts))
+  whole <- samples$distribution == "dirichlet_multinomial" & samples$constant_form == "numbers"
+  samples$rounding <- ifelse(whole, 1 / samples$n, 0)
   # Without a constant there is nothing to add in one form or the other.
   samples$constant_form[samples$constant == 0] <- "none"
   cbind(samples[row, , drop = FALSE], bin = sequence(lengths(counts)),
-        count = as.numeric(unlist(counts)))
+        proportion = as.numeric(unlist(lapply(counts, function(x) x / sum(x)))))
 }
 
 .opal_term_data_v6 <- function(fit) {
@@ -152,7 +156,8 @@
 # Data that belong to no term ---------------------------------------------------------------
 
 # What is given to a model besides the terms and moves its objective all the same: the catches,
-# and `sigma_r` and the bias adjustments where they are fixed. A table for each, as above.
+# `sigma_r` and the bias adjustments where they are fixed, and which parameters are random
+# effects (then the objective is an integral over them). A table for each, as above.
 .opal_other_data <- function(fit) {
   # Its name in this fit, which can be a former one.
   names <- names(fit$fit$parameters)
@@ -164,7 +169,13 @@
   list(catch = .opal_catch_data(fit),
        sigma_r = data.frame(value = if (estimated || is.null(value)) NA_real_ else exp(value[1L])),
        bias_adjustment = data.frame(of = names(bias) %||% rep(NA_character_, length(bias)),
-                                    value = unname(bias)))
+                                    value = unname(bias)),
+       random_effects = data.frame(of = .opal_random_parameters(fit)))
+}
+
+# The random effects of a fit by the names of the configuration's `parameters`.
+.opal_random_parameters <- function(fit) {
+  .opal_parameter_spec$parameter[match(.opal_present_name(fit$random), .opal_parameter_spec$engine)]
 }
 
 .opal_catch_data <- function(fit) {
@@ -184,32 +195,60 @@
 
 # Comparing the tables ------------------------------------------------------------------------
 
-# The names of the tables that differ between two fits, `a` and `b` of the same names.
-.opal_tables_that_differ <- function(a, b) {
-  names(a)[!vapply(names(a), function(name) .opal_same_data(a[[name]], b[[name]]), NA)]
+# Which differences keep two objectives from being compared (decided by the project lead,
+# 2026-12-30): those in these columns of these tables. They are the observations, with the
+# distribution that they are given, and the random effects. Every other difference, in weights,
+# sample sizes, SDs, priors or what is fixed, leaves a `delta` that needs a note.
+.opal_sample_columns <- c("of", "year", "step_in_year", "sex", "bin", "distribution", "constant",
+                          "constant_form", "proportion")
+.opal_observations <- list(
+  index = c("of", "year", "step_in_year", "value"), length_composition = .opal_sample_columns,
+  weight_composition = .opal_sample_columns, random_effects = "of")
+
+# How each table of a fit, `a`, differs from that of another, `b`: "no", "note" or
+# "observations", by the names of the tables.
+.opal_table_differences <- function(a, b) {
+  vapply(stats::setNames(nm = names(a)), function(name) {
+    x <- .opal_counted(a[[name]])
+    y <- .opal_counted(b[[name]])
+    if (.opal_same_data(x, y)) return("no")
+    columns <- .opal_observations[[name]]
+    if (is.null(columns)) return("note")
+    # A series or fleet that has a weight in only one of the fits has its observations in both.
+    of <- union(x$of, y$of)
+    counted <- function(d) d[d$of %in% of, , drop = FALSE]
+    if (.opal_same_data(counted(a[[name]]), counted(b[[name]]), columns)) "note" else "observations"
+  }, "")
 }
 
-# Whether two tables have the same rows, in any order. Numbers may differ by one in 1e6, each
-# of them; what one of the fits does not say (a column of NA) is not compared.
-.opal_same_data <- function(a, b, tolerance = 1e-6) {
+# Whether two tables have the same rows in `columns`, in any order. Numbers may differ by one
+# in 1e6, each of them; what one of the fits does not say (a column of NA) is not compared.
+.opal_same_data <- function(a, b, columns = names(a), tolerance = 1e-6) {
   if (identical(a, b)) return(TRUE)
   if (nrow(a) != nrow(b)) return(FALSE)
-  said <- names(a)[!vapply(names(a), function(x) all(is.na(a[[x]])) || all(is.na(b[[x]])), NA)]
-  a <- .opal_in_order(a[said])
-  b <- .opal_in_order(b[said])
+  if (!nrow(a)) return(TRUE)
+  said <- columns[!vapply(columns, function(x) all(is.na(a[[x]])) || all(is.na(b[[x]])), NA)]
+  a <- .opal_in_order(a, said)
+  b <- .opal_in_order(b, said)
   all(vapply(said, function(x) {
     u <- a[[x]]
     v <- b[[x]]
     if (!identical(is.na(u), is.na(v))) return(FALSE)
     same <- u == v
-    if (is.numeric(u)) same <- same | abs(u - v) <= tolerance * pmax(abs(u), abs(v)) + 1e-10
+    if (is.numeric(u)) {
+      # The same proportions of another number of whole fish are rounded in another way.
+      rounding <- if (x == "proportion") ifelse(a$n == b$n, 0, a$rounding + b$rounding) else 0
+      same <- same | abs(u - v) <= tolerance * pmax(abs(u), abs(v)) + 1e-10 + rounding
+    }
     all(same, na.rm = TRUE)
   }, NA))
 }
 
-# The rows in an order that does not depend on the engine or on the last digits.
-.opal_in_order <- function(d) {
-  key <- lapply(unname(d), function(x) if (is.numeric(x)) signif(round(x, 10), 8) else x)
+# The rows by `columns`, in an order that does not depend on the engine or on the last digits.
+.opal_in_order <- function(d, columns = names(d)) {
+  key <- lapply(unname(d[columns]), function(x) {
+    if (is.numeric(x)) signif(round(x, 10), 8) else x
+  })
   d[do.call(order, c(key, list(method = "radix"))), , drop = FALSE]
 }
 
@@ -237,7 +276,8 @@
   rows <- lapply(priors, function(p) {
     n <- length(fit$parameters[[p$index]])
     name <- if (is.numeric(p$index)) names(fit$parameters)[p$index] else p$index
-    data.frame(of = .opal_prior_of(fit, rep(name, n), seq_len(n)), lambda = rep_len(p$lambda %||% 1, n) * lambda$prior,
+    data.frame(of = .opal_prior_of(fit, rep(name, n), seq_len(n)),
+               lambda = rep_len(p$lambda %||% 1, n) * lambda$prior,
                distribution = rep(p$type, n), par1 = rep_len(as.vector(p$par1), n),
                par2 = rep_len(as.vector(p$par2), n))
   })

@@ -138,7 +138,7 @@
 # The distribution of the `type` ("length" or "weight") compositions of a fit; "multinomial",
 # which has no dispersion, when there are none.
 .opal_fit_distribution <- function(type, fit) {
-  data <- .opal_term_data(fit)[[paste0(type, "_composition")]]
+  data <- .opal_counted(.opal_term_data(fit)[[paste0(type, "_composition")]])
   c(data$distribution, "multinomial")[1L]
 }
 
