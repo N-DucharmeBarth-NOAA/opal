@@ -97,6 +97,16 @@ test_that("objectives are compared only when each term is made of the same data"
   }, "length_composition")
 })
 
+test_that("the sample size counts where the proportions stay the same", {
+  # The Dirichlet compares proportions, so its size is only in `n`.
+  of <- function(var_adjust, engine) names_attach(s301_quiet(weights(
+    engine_config(preset = "legacy"), "length_composition", distribution = "dirichlet",
+    var_adjust = var_adjust)), engine)
+  for (engine in c("event_walk", "0.2.0")) {
+    expect_identical(compare_differ(of(0.5, engine), of(1, "event_walk")), "length_composition")
+  }
+})
+
 test_that("a fit that cannot be compared does not set the lowest objective", {
   cfg <- s301_config()
   a <- names_attach(cfg)
@@ -147,6 +157,10 @@ test_that("both engines describe the data of a model in the same way", {
     fits <- lapply(c("0.2.0", "event_walk"), function(e) names_attach(x, e))
     data <- lapply(fits, function(f) c(.opal_term_data(f), .opal_other_data(f)))
     expect_identical(.opal_tables_that_differ(data[[1]], data[[2]]), differ, info = info)
+    # A column that one of them lacks would not be compared.
+    for (name in names(data[[1]])[vapply(data[[1]], nrow, 1L) > 0L]) {
+      expect_setequal(names(data[[1]][[name]]), names(data[[2]][[name]]))
+    }
     for (name in c("index", "length_composition", "catch")) {
       place <- lapply(data, function(d) .opal_in_order(d[[name]][c("of", "year", "step_in_year")]))
       expect_false(anyNA(place[[1]]), info = info)
@@ -527,9 +541,13 @@ test_that("values without a row are named with the call that makes them", {
   said <- s301_conditions(init_from(multinomial, names_attach(plain)))
   text <- paste(said$text, collapse = " ")
   expect_match(text, "distribution = \"dirichlet_multinomial\"", fixed = TRUE)
-  # A multinomial fit has none that says anything.
-  said <- s301_conditions(init_from(plain, names_attach(multinomial)))
-  expect_false(any(said$class == "opal_init_from_no_rows"))
+  # A multinomial fit has none that says anything. 0.2.0's engine has them all the same; the
+  # other order of the fleets makes its fit go by name.
+  turned <- s301_quiet(weights(engine_config(data = engine_data(fleets = c("b", "a"))),
+                               "length_composition", distribution = "multinomial"))
+  fit <- names_attach(turned, "0.2.0")
+  expect_true("length_comp_theta" %in% .opal_named_values(fit)$parameter)
+  expect_identical(nrow(s301_conditions(init_from(multinomial, fit))), 0L)
 })
 
 test_that("two steps in a year have start values of their own, and ages theirs", {
