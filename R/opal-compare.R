@@ -235,7 +235,7 @@ opal_compare <- function(..., what = c("fit", "diagnostics"), parameters = FALSE
   out <- data.frame(fit = labels, stringsAsFactors = FALSE)
   # Only the new engine's fits come with other rules, data tables and orders of parameters.
   new <- any(vapply(fits, .opal_is_v7, NA))
-  if (new) out$engine <- vapply(fits, .opal_engine_of, "")
+  if (new) out <- cbind(out, engine = vapply(fits, .opal_engine_of, ""))
   terms <- if (new || "objective" %in% what) .opal_compare_terms(fits, reference)
   if ("fit" %in% what) {
     columns <- .opal_fit_columns(fits, gradient_fallback = TRUE)

@@ -157,6 +157,7 @@ opal_data_weights <- function(fit, cfg = NULL) {
 # The parts of the objective of a fit of the new engine, by the names of its configuration.
 .opal_weigh_v7 <- function(fit) {
   inputs <- .opal_object_inputs(fit)
+  cfg <- fit[["config"]]
   parameters <- fit$fit$parameters
   pass <- .opal_numeric_pass(parameters, inputs)
   i <- inputs$index_records
@@ -168,7 +169,7 @@ opal_data_weights <- function(fit, cfg = NULL) {
                sd_log = .opal_index_expected(pass$vulnerable, parameters, inputs)$sd)
   }
   # As the configuration lists its series and fleets; the versions of a series by time.
-  index <- index[order(match(i$index, unique(fit[["config"]]$data$indices$index))), ]
+  index <- index[order(match(i$index, unique(cfg$data$indices$index))), ]
   r <- inputs$composition_records
   theta <- .opal_composition_theta(r, parameters)
   compositions <- if (nrow(r)) {
@@ -177,8 +178,7 @@ opal_data_weights <- function(fit, cfg = NULL) {
                distribution = r$distribution, dispersion = r$dispersion,
                theta = vapply(theta, function(x) x %||% NA_real_, 1))
   }
-  compositions <- compositions[order(r$component, match(r$fleet,
-                                                        fit[["config"]]$data$fleets$fleet)), ]
+  compositions <- compositions[order(r$component, match(r$fleet, cfg$data$fleets$fleet)), ]
   list(terms = as.list(pass$objective_terms), index = index, compositions = compositions)
 }
 
