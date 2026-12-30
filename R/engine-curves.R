@@ -19,7 +19,8 @@
 #   SS_ALK.tpl): Stock Synthesis (Methot and Wetzel 2013). The curves are those of opal 0.2.0
 #   (R/growth.R, with the full references in the help of get_growth()).
 # * Age-length key, a normal distribution of length at age: as in Stock Synthesis and
-#   MULTIFAN-CL (Fournier, Hampton and Sibert 1998); get_pla() of opal 0.2.0.
+#   MULTIFAN-CL (Fournier, Hampton and Sibert 1998); get_pla() of opal 0.2.0. Fish beyond the
+#   bins counted in the end bins: Stock Synthesis (calc_ALK() in SS_ALK.tpl).
 # * Recruitment: Beverton and Holt (1957), with the steepness of Mace and Doonan (1988);
 #   the code follows opal 0.2.0 (get_initial_numbers(), get_recruitment()), which Darcy
 #   Webber ported from their package sbt.
@@ -204,12 +205,41 @@
   list(length = g$length, sd = sd)
 }
 
-# The age-length key of a biology row, [length bin, age class].
-.opal_engine_key <- function(growth, inputs) {
-  get_pla(inputs$length_bins$lower, inputs$length_bins$upper, growth$length, growth$sd)
+# The share of each age class at each length, [length bin, age class], with fish shorter than
+# the bins in the first and longer ones in the last. With P the normal distribution of length
+# at age and l[i] the lower edge of bin i, the share of bin i is P(l[i + 1]) - P(l[i]), where
+# P is 0 at the lower edge of the first bin and 1 at the upper edge of the last. So the shares of
+# an age sum to 1 without a division, however few of its fish are on the bins.
+.opal_accumulated_key <- function(lower, mean, sd) {
+  "[<-" <- ADoverload("[<-")
+  "c" <- ADoverload("c")
+  key <- array(0, dim = c(length(lower), length(mean)))
+  # One bin has every fish.
+  if (length(lower) == 1L) return(key + 1)
+  for (a in seq_along(mean)) {
+    # Without its sign, as get_pla(), whose division cancels that of a negative SD.
+    shorter <- c(0, pnorm((lower[-1L] - mean[a]) / abs(sd[a])), 1)
+    key[, a] <- shorter[-1L] - shorter[-length(shorter)]
+  }
+  key
 }
 
-# Mean length at age and the share of each age class on the length bins, which get_pla()
+# The age-length key [length bin, age class] by the rule `tails`, a value of the setting
+# `length_grid_tails` (#304), for the engine and for what setup calculates with a key.
+.opal_length_key <- function(lower, upper, mean, sd, tails) {
+  switch(tails,
+         renormalise = get_pla(lower, upper, mean, sd),
+         accumulate = .opal_accumulated_key(lower, mean, sd),
+         stop("internal: unknown length_grid_tails \"", tails, "\".", call. = FALSE))
+}
+
+# The age-length key of a biology row.
+.opal_engine_key <- function(growth, inputs) {
+  .opal_length_key(inputs$length_bins$lower, inputs$length_bins$upper, growth$length, growth$sd,
+                   inputs$options$length_grid_tails)
+}
+
+# Mean length at age and the share of each age class within the length bins, which get_pla()
 # divides by, at the starting values. Without its sign: that of a negative SD cancels in the key.
 .opal_engine_share_on_bins <- function(row, inputs) {
   g <- .opal_engine_growth_at_age(row, inputs$parameters, inputs)
@@ -309,7 +339,7 @@
   if (given || is.na(row$weight)) return(selected)
   # With a weight at age as well, a fleet that takes all lengths alike has fish of that weight.
   # `share` is 1, except for an age class with almost no fish on the length bins, where the key
-  # falls to 0. It is in `selected` and in `mean_weight`, and has to stay in the result, as it
+  # of get_pla() falls to 0. It is in `selected` and in `mean_weight`, and has to stay in the result, as it
   # does in selectivity at age. Where all three are 0, the small number, in the unit of the
   # weight, keeps the result and its gradient at 0.
   share <- .opal_engine_at_age(growth$key, rep(1, nrow(growth$key)))

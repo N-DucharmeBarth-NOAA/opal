@@ -81,7 +81,8 @@
   sd_a <- if (!is.null(curve)) .opal_config_sd_at_age(cfg, curve)
   if (is.null(sd_a)) return(FALSE)
   lower <- mids - .opal_setting(cfg, "length_bin_width") / 2
-  pla <- get_pla(lower, lower + .opal_setting(cfg, "length_bin_width"), curve, sd_a)
+  pla <- .opal_length_key(lower, lower + .opal_setting(cfg, "length_bin_width"), curve, sd_a,
+                          .opal_length_grid_tails(cfg))
   same(c(t(pla) %*% at_length))
 }
 

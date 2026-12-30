@@ -577,7 +577,7 @@
 # (version "base"): sums over age classes of unfished numbers (`numbers`),
 # biomass (`biomass`, model biomass units per recruit) and spawning output
 # (`spawning`). Length-based vectors (by their recorded basis) go to age
-# through the length distribution at age (get_pla(), with the engine's SD at
+# through the length distribution at age (.opal_length_key(), with the engine's SD at
 # age, .opal_config_sd_at_age()). NULL when a needed row is missing.
 .opal_per_recruit <- function(cfg) {
   dt <- .opal_setting(cfg, "dt")
@@ -595,7 +595,7 @@
   if (is.null(sd_a)) return(NULL)
   width <- .opal_setting(cfg, "length_bin_width")
   lower <- mids - width / 2
-  pla <- get_pla(lower, lower + width, curve, sd_a)
+  pla <- .opal_length_key(lower, lower + width, curve, sd_a, .opal_length_grid_tails(cfg))
   # Each vector at age, by its version's recorded basis (not its length;
   # Copilot C1 on PR 289).
   v <- cfg$versions
