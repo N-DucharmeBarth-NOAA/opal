@@ -97,6 +97,14 @@ of the fit that originally supplied it. Failed checks warn and retain results.
 Observed catch that is NA, NaN or infinite is an error of class
 \code{opal_data_catch_invalid} (see \code{\link[=opal_build]{opal_build()}}).
 
+For a model set up with \code{opal_setup(engine = "event_walk")}, a fit whose model
+does not take all of the catch warns (class \code{opal_fit_catch_not_taken}), with
+the fleet, the step and the percentage of the catch, when more than a
+millionth of a catch is missing. Its random effects always use TMB's
+compression of the Hessian, which saves time and memory and changes no
+result. TMB's own option (\code{tmbad.sparse_hessian_compress}) cannot switch it
+off, and has its value again after the fit.
+
 The legacy call \code{opal_fit(data, obj, opt, ...)} remains available to capture
 an already fitted RTMB model. Arguments marked legacy below apply only to
 that interface. New custom-optimiser workflows should use \code{\link[=opal_attach_fit]{opal_attach_fit()}}.
@@ -152,8 +160,10 @@ ninth digit. Refitting such a fit with \code{\link[=opal_fit]{opal_fit()}}, or s
 \code{\link[=opal_multistart]{opal_multistart()}} from its optimum, starts again from the configured random
 effects, the point at which its attach failed, so it can fail at once;
 start from its random effects instead, e.g.
-\code{opal_update(fit, parameters = fit$fit$parameters)} (or \code{\link[=init_from]{init_from()}}). With \code{phases}, the phases before the last
-still hold the random effects at the stored fit's values (see below).
+\code{opal_update(fit, parameters = fit$fit$parameters)} (or \code{\link[=init_from]{init_from()}}); for
+an object of the new engine set them in the configuration, with
+\code{parameter_values(init = )}. With \code{phases}, the phases before the last still
+hold the random effects at the stored fit's values (see below).
 
 The optimisation record \code{assessment$fit$diagnostics$optimisation} holds
 \code{n_passes}, the \code{nlminb()} result of each pass (\code{passes}), the supplied

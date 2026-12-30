@@ -177,10 +177,10 @@ get_map <- function(parameters) {
 #' @export
 #' 
 get_bounds <- function(obj, parameters) {
-  .opal_gate("get_bounds", list(if (!missing(obj)) obj))
   lower <- rep(-Inf, length(obj$par))
   upper <- rep(Inf, length(obj$par))
-  parameter_names <- names(obj$par)
+  # A model can have random effects only: then the table is empty.
+  parameter_names <- names(obj$par) %||% character()
 
   set_bounds <- function(pattern, lower_value, upper_value) {
     index <- grep(pattern, parameter_names, fixed = TRUE)
@@ -204,7 +204,7 @@ get_bounds <- function(obj, parameters) {
 
   data.frame(
     parameter = parameter_names,
-    init = obj$par,
+    init = obj$par %||% numeric(),
     lower = lower,
     upper = upper
   )
@@ -222,8 +222,9 @@ get_bounds <- function(obj, parameters) {
 #' @export
 #' 
 check_bounds <- function(opt, lower, upper) {
-  df <- data.frame(par = names(opt$par), lb = lower, value = opt$par, ub = upper) %>%
-    mutate(index = 1:n())
+  df <- data.frame(par = names(opt$par) %||% character(), lb = lower,
+                   value = opt$par %||% numeric(), ub = upper) %>%
+    mutate(index = seq_len(n()))
   rownames(df) <- NULL
   return(df[which(df$value <= df$lb | df$value >= df$ub), , drop = FALSE])
 }

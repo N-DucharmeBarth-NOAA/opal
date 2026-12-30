@@ -80,6 +80,30 @@
   }
 }
 
+# What to write instead when the random effects `random` are free too early: a list that can be
+# copied. `number` has the phase of every element (NA: fixed). The random effects move to the last
+# phase, and the phases are numbered again, because the move can leave one empty. Equal values
+# in a row are written with rep(): R cuts a message at 1000 characters.
+.opal_phases_random_advice <- function(given, random, number) {
+  last <- max(unlist(number), na.rm = TRUE)
+  number[random] <- lapply(number[random], function(v) ifelse(is.na(v), NA, last))
+  used <- sort(unique(unlist(number)))
+  shown <- union(given, random)
+  shown <- shown[!vapply(number[shown], function(v) all(is.na(v)), NA)]
+  value <- vapply(number[shown], function(v) {
+    run <- rle(match(v, used, nomatch = 0L))
+    long <- run$lengths > 3L | (run$lengths > 1L & length(run$lengths) == 1L)
+    phase <- ifelse(run$values == 0L, "NA", run$values)
+    text <- ifelse(long, sprintf("rep(%s, %d)", phase, run$lengths),
+                   strrep(paste0(phase, ", "), run$lengths - 1L))
+    text[!long] <- paste0(text[!long], phase[!long])
+    text <- paste(text, collapse = ", ")
+    if (length(v) > 1L && length(long) > 1L) sprintf("c(%s)", text) else text
+  }, "")
+  sprintf(" A parameter that is given no phase is free from phase 1. Use phases = list(%s).",
+          paste(shown, "=", value, collapse = ", "))
+}
+
 # Explicit phase sets: an unnamed list with one named list of logical vectors
 # per phase, covering every parameter (FALSE where the map fixes an element).
 .opal_phase_sets <- function(phases, parameters, map, random = character()) {
@@ -150,7 +174,11 @@
     if (any(early)) {
       stop("Random-effect parameter `", name, "` can be free only in the last phase (",
            n_phases, "), and then in all its estimated elements; it is free in phase ",
-           which(early)[1L], ".", call. = FALSE)
+           which(early)[1L], ".",
+           if (form == "cumulative") {
+             .opal_phases_random_advice(names(phases), intersect(random, names(parameters)),
+                                        number)
+           }, call. = FALSE)
     }
   }
   incomplete <- names(parameters)[!vapply(names(parameters), function(name) {
@@ -415,7 +443,6 @@
 #' summary(assessment)
 #' @export
 opal_phases <- function(x, ...) {
-  .opal_gate("opal_phases", list(x))
   validate_opal_obj(x)
   if (is.null(x$parameters) || is.null(x$map)) {
     stop("Resolve the parameters and map with opal_build() first.", call. = FALSE)

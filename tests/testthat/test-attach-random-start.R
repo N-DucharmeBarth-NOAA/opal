@@ -1,4 +1,5 @@
 # opal_fit()'s final attach retries from the fitted random effects (#350).
+# The mocks replace the check of the fitted point, which the attach of both engines calls.
 # Everything here uses the small two-year model (`small_opal_object(TRUE)`), so
 # the file runs in seconds.
 
@@ -23,7 +24,7 @@ test_that("the attach starts from the configured random effects and retries from
   # evaluation fails does it retry from `random_start`.
   starts <- list()
   testthat::local_mocked_bindings(
-    opal_fit = function(data, obj, opt, ...) {
+    .opal_check_fit_point = function(obj, opt, bounds) {
       starts[[length(starts) + 1L]] <<- unname(obj$env$last.par.best[obj$env$random])
       attach_eval_error("non-finite objective (mock)")
     },
@@ -64,7 +65,7 @@ test_that("only a failed attach evaluation is retried, not an input error", {
   s <- small_attach_inputs()
   starts <- 0L
   testthat::local_mocked_bindings(
-    opal_fit = function(data, obj, opt, ...) {
+    .opal_check_fit_point = function(obj, opt, bounds) {
       starts <<- starts + 1L
       stop("`opt$objective` must be one finite numeric value.", call. = FALSE)
     },
@@ -136,15 +137,13 @@ test_that("opal_fit() retries a failed final attach from the fitted modes and re
   plain <- suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L))
   expect_null(plain$fit$diagnostics$optimisation$attach)
 
-  original <- opal::opal_fit
+  original <- opal:::.opal_check_fit_point
   calls <- list()
   testthat::local_mocked_bindings(
-    opal_fit = function(...) {
-      args <- list(...)
-      if (is.null(args$obj)) return(original(...))   # the outer, object-level call
-      calls[[length(calls) + 1L]] <<- unname(args$obj$env$last.par.best[args$obj$env$random])
+    .opal_check_fit_point = function(obj, opt, bounds) {
+      calls[[length(calls) + 1L]] <<- unname(obj$env$last.par.best[obj$env$random])
       if (length(calls) == 1L) attach_eval_error("first attach fails (mock)")
-      original(...)
+      original(obj, opt, bounds)
     },
     .package = "opal"
   )
@@ -187,7 +186,7 @@ test_that("the retry message and the stored record keep only the first line of t
   s <- small_attach_inputs()
   n <- 0L
   testthat::local_mocked_bindings(
-    opal_fit = function(data, obj, opt, ...) {
+    .opal_check_fit_point = function(obj, opt, bounds) {
       n <<- n + 1L
       if (n == 1L) attach_eval_error("first line\nsecond line (BLAS note)")
       stop("second attempt fails\nand again")
@@ -207,15 +206,13 @@ test_that("the retry message and the stored record keep only the first line of t
 
 test_that("the stored retry record keeps only the first line of the error", {
   x <- small_opal_object(TRUE)
-  original <- opal::opal_fit
+  original <- opal:::.opal_check_fit_point
   n <- 0L
   testthat::local_mocked_bindings(
-    opal_fit = function(...) {
-      args <- list(...)
-      if (is.null(args$obj)) return(original(...))
+    .opal_check_fit_point = function(obj, opt, bounds) {
       n <<- n + 1L
       if (n == 1L) attach_eval_error("first line\nsecond line (BLAS note)")
-      original(...)
+      original(obj, opt, bounds)
     },
     .package = "opal")
   retried <- suppressMessages(suppressWarnings(opal_fit(x, check = FALSE, verbose = 0L)))
@@ -317,7 +314,7 @@ test_that("a genuinely failed fresh-start attach is retried end to end", {
 test_that("the retry's garbage collection is silent under options(verbose = TRUE)", {
   s <- small_attach_inputs()
   testthat::local_mocked_bindings(
-    opal_fit = function(data, obj, opt, ...) attach_eval_error("fails (mock)"),
+    .opal_check_fit_point = function(obj, opt, bounds) attach_eval_error("fails (mock)"),
     .package = "opal")
   old <- options(verbose = TRUE)
   on.exit(options(old), add = TRUE)

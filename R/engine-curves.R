@@ -285,8 +285,9 @@
 }
 
 # The curves at age of a biology row, as vectors. `growth` is NULL without length bins: then
-# nothing in the model is at length.
-.opal_engine_biology_at_age <- function(row, growth, parameters, inputs, once) {
+# nothing in the model is at length. `with_maturity` adds maturity, which only a check reads.
+.opal_engine_biology_at_age <- function(row, growth, parameters, inputs, once,
+                                        with_maturity = FALSE) {
   o <- inputs$options
   at_age <- function(quantity) {
     .opal_engine_quantity_at_age(quantity, row, growth, parameters, inputs, once)
@@ -306,8 +307,10 @@
   if (o$spawning_classes == "from_second") {
     spawning_potential <- spawning_potential * as.numeric(seq_len(o$n_age) > 1)
   }
-  list(length = growth$length, sd = growth$sd, weight = weight,
-       natural_mortality = at_age("natural_mortality"), spawning_potential = spawning_potential)
+  c(list(length = growth$length, sd = growth$sd, weight = weight,
+         natural_mortality = at_age("natural_mortality"),
+         spawning_potential = spawning_potential),
+    if (with_maturity) list(maturity = at_age("maturity")))
 }
 
 # The curve of a selectivity version: at the ages, or at the midpoints of the length bins.
@@ -388,8 +391,7 @@
 # `partitions` that have it and the age-length key, `value`. Partitions share a key when the
 # tables give them the same versions of growth; keys are never compared.
 .opal_engine_biology_by_partition <- function(by_row, row_of, growth_of, growth) {
-  names <- c("length", "sd", "weight", "natural_mortality", "spawning_potential")
-  at_age <- lapply(stats::setNames(nm = names), function(name) {
+  at_age <- lapply(stats::setNames(nm = names(by_row[[1L]])), function(name) {
     .opal_side_by_side(length(row_of), function(p) by_row[[row_of[p]]][[name]])
   })
   key <- lapply(unique(growth_of[row_of]), function(g) {
@@ -444,8 +446,8 @@
 # and of `selectivity`, both [age, partition]: `selectivity`, and `selected_weight`,
 # selectivity times weight, where a catch or an index in weight uses it. By number of
 # `selectivity`, `selectivity_at_length` (R58). Rows with the same growth share one key, and a
-# curve that several rows use is made once (R15).
-.opal_engine_curves <- function(parameters, inputs) {
+# curve that several rows use is made once (R15). `with_maturity` adds maturity to `biology`.
+.opal_engine_curves <- function(parameters, inputs, with_maturity = FALSE) {
   once <- .opal_once()
   n_partition <- nrow(inputs$partitions)
   rows <- inputs$biology
@@ -458,7 +460,8 @@
     growth[[b]] <- g
   }
   by_row <- lapply(seq_len(nrow(rows)), function(b) {
-    .opal_engine_biology_at_age(rows[b, ], growth[[growth_of[b]]], parameters, inputs, once)
+    .opal_engine_biology_at_age(rows[b, ], growth[[growth_of[b]]], parameters, inputs, once,
+                                with_maturity)
   })
   row_of <- function(table, number) {
     .opal_engine_row_of_partition(inputs[[table]], table, number, inputs$partition_sets,

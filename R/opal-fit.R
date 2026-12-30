@@ -473,6 +473,14 @@
 #' Observed catch that is NA, NaN or infinite is an error of class
 #' `opal_data_catch_invalid` (see [opal_build()]).
 #'
+#' For a model set up with `opal_setup(engine = "event_walk")`, a fit whose model
+#' does not take all of the catch warns (class `opal_fit_catch_not_taken`), with
+#' the fleet, the step and the percentage of the catch, when more than a
+#' millionth of a catch is missing. Its random effects always use TMB's
+#' compression of the Hessian, which saves time and memory and changes no
+#' result. TMB's own option (`tmbad.sparse_hessian_compress`) cannot switch it
+#' off, and has its value again after the fit.
+#'
 #' The legacy call `opal_fit(data, obj, opt, ...)` remains available to capture
 #' an already fitted RTMB model. Arguments marked legacy below apply only to
 #' that interface. New custom-optimiser workflows should use [opal_attach_fit()].
@@ -528,8 +536,10 @@
 #' [opal_multistart()] from its optimum, starts again from the configured random
 #' effects, the point at which its attach failed, so it can fail at once;
 #' start from its random effects instead, e.g.
-#' `opal_update(fit, parameters = fit$fit$parameters)` (or [init_from()]). With `phases`, the phases before the last
-#' still hold the random effects at the stored fit's values (see below).
+#' `opal_update(fit, parameters = fit$fit$parameters)` (or [init_from()]); for
+#' an object of the new engine set them in the configuration, with
+#' `parameter_values(init = )`. With `phases`, the phases before the last still
+#' hold the random effects at the stored fit's values (see below).
 #'
 #' The optimisation record `assessment$fit$diagnostics$optimisation` holds
 #' `n_passes`, the `nlminb()` result of each pass (`passes`), the supplied
@@ -644,7 +654,6 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
                      optimizer = "nlminb", n_passes = 2L,
                      check = TRUE, check_args = list(), newton_steps = 0L,
                      verbose = getOption("opal.verbose", 0L), start = NULL) {
-  .opal_gate("opal_fit", list(data, if (!missing(obj)) obj))
   if (inherits(data, "opal_obj")) {
     if (!missing(obj) || !missing(opt)) {
       stop("Do not supply legacy obj or opt with an opal_obj.", call. = FALSE)
@@ -657,6 +666,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     return(.opal_optimise(data, n_passes, control, check, check_args,
                           newton_steps = newton_steps, verbose = verbose, start = start))
   }
+  if (!missing(obj)) .opal_refuse_new_runtime(obj)
   if (!is.null(start)) {
     stop("`start` applies only to an opal_obj; use opal_attach_fit() ",
          "for an externally optimised fit.", call. = FALSE)
@@ -670,27 +680,7 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
   .opal_validate_named_list(derived, "derived")
   .opal_validate_named_list(makeadfun_args, "makeadfun_args")
 
-  if (!is.list(obj) || is.null(obj$env) || !is.function(obj$fn) ||
-      !is.function(obj$report)) {
-    stop(
-      "`obj` must be a fitted RTMB objective with `env`, `fn`, and `report`.",
-      call. = FALSE
-    )
-  }
-  if (!is.list(opt) || !is.numeric(opt$par) || is.null(names(opt$par)) ||
-      any(!is.finite(opt$par))) {
-    stop("`opt$par` must be a named, finite numeric vector.", call. = FALSE)
-  }
-  if (!is.numeric(opt$objective) || length(opt$objective) != 1L ||
-      !is.finite(opt$objective)) {
-    stop("`opt$objective` must be one finite numeric value.", call. = FALSE)
-  }
-  if (!is.numeric(opt$convergence) || length(opt$convergence) != 1L ||
-      !is.finite(opt$convergence) ||
-      opt$convergence != as.integer(opt$convergence)) {
-    stop("`opt$convergence` must be one integer-like value.", call. = FALSE)
-  }
-  opt$convergence <- as.integer(opt$convergence)
+  opt <- .opal_check_opt(obj, opt)
   if (!is.null(control) && !is.list(control)) {
     stop("`control` must be a list or `NULL`.", call. = FALSE)
   }
@@ -701,68 +691,12 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
 
   .opal_check_makeadfun_args(makeadfun_args)
 
-  map <- .opal_fit_or(obj$env$map, list())
-  random <- as.character(.opal_fit_or(obj$env$.random, character()))
-  .opal_validate_named_list(map, "obj$env$map")
-  if (any(!nzchar(random)) || anyDuplicated(random)) {
-    stop("The random-effect specification in `obj` is invalid.", call. = FALSE)
-  }
-
-  active_names <- .opal_expand_parameter_names(names(obj$par))
-  opt_names <- .opal_expand_parameter_names(names(opt$par))
-  if (!identical(active_names, opt_names)) {
-    stop("`opt$par` does not match the active parameter layout in `obj`.",
-         call. = FALSE)
-  }
-
-  objective <- as.numeric(obj$fn(opt$par))
-  if (length(obj$env$random) && (length(objective) != 1L || !is.finite(objective))) {
-    active_random <- unique(names(obj$env$par[obj$env$random]))
-    .opal_abort("attach_eval_error", paste0(
-      "`obj` returned a non-finite objective at `opt$par`; with random ",
-      "effects (", paste(active_random, collapse = ", "), ") this usually means ",
-      "the inner optimisation failed there.",
-      .opal_blas_note("the inner optimisation fail")))
-  }
-  if (length(objective) != 1L || !is.finite(objective) ||
-      !isTRUE(all.equal(objective, as.numeric(opt$objective), tolerance = 1e-6))) {
-    .opal_abort("attach_eval_error",
-                "`obj` does not reproduce `opt$objective` at `opt$par`.")
-  }
-  last_par_best <- obj$env$last.par.best
-  if (!is.numeric(last_par_best) || is.null(names(last_par_best)) ||
-      any(!is.finite(last_par_best))) {
-    stop("`obj` did not retain a complete finite best parameter vector.",
-         call. = FALSE)
-  }
-  parameters <- obj$env$parList(opt$par)
-  .opal_validate_named_list(parameters, "fitted parameters")
-
-  unknown_map <- setdiff(names(map), names(parameters))
-  if (length(unknown_map)) {
-    stop("The parameter map contains unknown parameters.", call. = FALSE)
-  }
-  for (name in names(map)) {
-    if (!is.factor(map[[name]]) ||
-        length(map[[name]]) != length(parameters[[name]]) ||
-        (!is.null(dim(map[[name]])) &&
-         !identical(
-           as.integer(dim(map[[name]])),
-           as.integer(dim(parameters[[name]]))
-         ))) {
-      stop("The map entry for `", name, "` is invalid.", call. = FALSE)
-    }
-  }
-  if (length(setdiff(random, names(parameters)))) {
-    stop("The random-effect specification contains unknown parameters.",
-         call. = FALSE)
-  }
-
-  bounds <- .opal_normalize_bounds(bounds, opt$par)
-  if (!is.null(bounds) &&
-      any(opt$par < bounds$lower - 1e-8 | opt$par > bounds$upper + 1e-8)) {
-    stop("`opt$par` is outside the supplied bounds.", call. = FALSE)
-  }
+  point <- .opal_check_fit_point(obj, opt, bounds)
+  parameters <- point$parameters
+  map <- point$map
+  random <- point$random
+  active_names <- point$active_names
+  bounds <- point$bounds
 
   portable_inputs <- list(
     data = data,
@@ -837,6 +771,103 @@ opal_fit <- function(data, obj, opt, bounds = NULL, control = NULL,
     if (!is.null(.opal_fixed_deviations(map, parameters, random))) TRUE
   .opal_cache_runtime_object(out, obj)
   out
+}
+
+# The checks of a point that an optimiser gave for a runtime: those of the old
+# opal_fit(data = , obj = , opt = ) and of opal_attach_fit(). This is the optimiser's
+# result by itself; its value has `convergence` as an integer.
+.opal_check_opt <- function(obj, opt) {
+  if (!is.list(obj) || is.null(obj$env) || !is.function(obj$fn) ||
+      !is.function(obj$report)) {
+    stop(
+      "`obj` must be a fitted RTMB objective with `env`, `fn`, and `report`.",
+      call. = FALSE
+    )
+  }
+  if (!is.list(opt) || !is.numeric(opt$par) || is.null(names(opt$par)) ||
+      any(!is.finite(opt$par))) {
+    stop("`opt$par` must be a named, finite numeric vector.", call. = FALSE)
+  }
+  if (!is.numeric(opt$objective) || length(opt$objective) != 1L ||
+      !is.finite(opt$objective)) {
+    stop("`opt$objective` must be one finite numeric value.", call. = FALSE)
+  }
+  if (!is.numeric(opt$convergence) || length(opt$convergence) != 1L ||
+      !is.finite(opt$convergence) ||
+      opt$convergence != as.integer(opt$convergence)) {
+    stop("`opt$convergence` must be one integer-like value.", call. = FALSE)
+  }
+  opt$convergence <- as.integer(opt$convergence)
+  opt
+}
+
+# The point in its runtime: the layout, the objective there, the map and the bounds. Returns
+# what the runtime holds at the point.
+.opal_check_fit_point <- function(obj, opt, bounds) {
+  map <- .opal_fit_or(obj$env$map, list())
+  random <- as.character(.opal_fit_or(obj$env$.random, character()))
+  .opal_validate_named_list(map, "obj$env$map")
+  if (any(!nzchar(random)) || anyDuplicated(random)) {
+    stop("The random-effect specification in `obj` is invalid.", call. = FALSE)
+  }
+
+  active_names <- .opal_expand_parameter_names(names(obj$par))
+  opt_names <- .opal_expand_parameter_names(names(opt$par))
+  if (!identical(active_names, opt_names)) {
+    stop("`opt$par` does not match the active parameter layout in `obj`.",
+         call. = FALSE)
+  }
+
+  objective <- as.numeric(obj$fn(opt$par))
+  if (length(obj$env$random) && (length(objective) != 1L || !is.finite(objective))) {
+    active_random <- unique(names(obj$env$par[obj$env$random]))
+    .opal_abort("attach_eval_error", paste0(
+      "`obj` returned a non-finite objective at `opt$par`; with random ",
+      "effects (", paste(active_random, collapse = ", "), ") this usually means ",
+      "the inner optimisation failed there.",
+      .opal_blas_note("the inner optimisation fail")))
+  }
+  if (length(objective) != 1L || !is.finite(objective) ||
+      !isTRUE(all.equal(objective, as.numeric(opt$objective), tolerance = 1e-6))) {
+    .opal_abort("attach_eval_error",
+                "`obj` does not reproduce `opt$objective` at `opt$par`.")
+  }
+  last_par_best <- obj$env$last.par.best
+  if (!is.numeric(last_par_best) || is.null(names(last_par_best)) ||
+      any(!is.finite(last_par_best))) {
+    stop("`obj` did not retain a complete finite best parameter vector.",
+         call. = FALSE)
+  }
+  parameters <- obj$env$parList(opt$par)
+  .opal_validate_named_list(parameters, "fitted parameters")
+
+  unknown_map <- setdiff(names(map), names(parameters))
+  if (length(unknown_map)) {
+    stop("The parameter map contains unknown parameters.", call. = FALSE)
+  }
+  for (name in names(map)) {
+    if (!is.factor(map[[name]]) ||
+        length(map[[name]]) != length(parameters[[name]]) ||
+        (!is.null(dim(map[[name]])) &&
+         !identical(
+           as.integer(dim(map[[name]])),
+           as.integer(dim(parameters[[name]]))
+         ))) {
+      stop("The map entry for `", name, "` is invalid.", call. = FALSE)
+    }
+  }
+  if (length(setdiff(random, names(parameters)))) {
+    stop("The random-effect specification contains unknown parameters.",
+         call. = FALSE)
+  }
+
+  bounds <- .opal_normalize_bounds(bounds, opt$par)
+  if (!is.null(bounds) &&
+      any(opt$par < bounds$lower - 1e-8 | opt$par > bounds$upper + 1e-8)) {
+    stop("`opt$par` is outside the supplied bounds.", call. = FALSE)
+  }
+  list(parameters = parameters, map = map, random = random, active_names = active_names,
+       bounds = bounds)
 }
 
 #' Validate a portable opal fit

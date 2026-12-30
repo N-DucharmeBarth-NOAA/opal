@@ -25,11 +25,12 @@
 # `penalty` (the total, with `initial_penalty`), the numbers after the last step
 # (`numbers_end`, `numbers_unfished_end`), the curves, and the stock-recruit values.
 # `keep_history = TRUE` is the numeric pass, which adds numbers at age by step, recruits, and
-# per removal the catch at age, the harvest rate and the catch not taken.
+# per removal the catch at age, the harvest rate and the catch not taken, and maturity to
+# `biology`.
 .opal_engine <- function(parameters, inputs, keep_history = FALSE,
                          removal = .opal_removal_method(inputs$options$catch_method)) {
   .opal_engine_check(inputs)
-  curves <- .opal_engine_curves(parameters, inputs)
+  curves <- .opal_engine_curves(parameters, inputs, with_maturity = keep_history)
   initial <- .opal_initial_state(parameters, inputs, curves)
   walk <- .opal_walk(initial$state, inputs$events, inputs, curves, initial$stock_recruit,
                      .opal_recruitment_multiplier(parameters, inputs), removal, keep_history)
@@ -323,7 +324,7 @@
 # row of `settlement`, before `share`; by row of `removals` the catch at age in numbers, the
 # harvest rate after the cap, the catch in the row's unit, the catch not taken (that of the
 # data minus the catch, R53) and the penalty on catch that finds no fish (R29); and by removal
-# event the cap and the whole penalty.
+# event the cap, the largest harvest rate at age before the cap and the whole penalty.
 .opal_walk_history <- function(kept, inputs) {
   by_step <- function(x) array(unlist(x), c(dim(x[[1L]]), length(x)))
   r <- inputs$removals
@@ -342,13 +343,14 @@
   }
   removal_events <- inputs$events$event[inputs$events$kind == "removal"]
   by_event <- function(name) {
-    vapply(as.character(removal_events), function(id) kept$taken[[id]][[name]] %||% NA_real_, 1)
+    vapply(as.character(removal_events), function(id) kept$taken[[id]][[name]] %||% NA_real_, 1,
+           USE.NAMES = FALSE)
   }
   list(numbers = by_step(kept$numbers), numbers_unfished = by_step(kept$numbers_unfished),
        recruits = kept$recruits, recruits_unfished = kept$recruits_unfished,
        catch_at_age = catch_at_age, harvest_rate = harvest_rate, catch = catch,
        catch_not_taken = not_taken, lost_catch_penalty = lost_penalty, cap = by_event("cap"),
-       removal_penalty = by_event("penalty"))
+       largest_harvest_rate = by_event("largest_rate"), removal_penalty = by_event("penalty"))
 }
 
 # A tape of `objective(parameters, inputs)`, a function that calls .opal_engine() itself: it

@@ -8,6 +8,16 @@
 #   spawning output per recruit 0.8 * 2 + 1 * 5 = 6.6, so R0 = 660 / 6.6 = 100
 #   unfished numbers 100, 80, 100, together 280; weight 1, 3, 4: biomass 740.
 
+# Every absolute difference is at most `tolerance`, and the names are the same. expect_equal() of
+# testthat's third edition has only a relative tolerance.
+expect_within <- function(actual, expected, tolerance, info = NULL) {
+  testthat::expect_identical(length(actual), length(expected), info = info)
+  testthat::expect_identical(names(actual), names(expected), info = info)
+  largest <- max(abs(as.vector(actual) - as.vector(expected)))
+  testthat::expect_true(largest <= tolerance, info = paste(c(info, "difference", largest),
+                                                           collapse = " "))
+}
+
 s301_quiet <- function(expr) suppressMessages(suppressWarnings(expr))
 
 # The unit of the stored catchability. Until #302 the engine divides the predictions of a series

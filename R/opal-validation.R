@@ -51,19 +51,49 @@
 #'   character vector that says why (the lines that the error of [opal_fit()]
 #'   carries: the terms that are not finite, the first step whose fleets'
 #'   catches together exceed the vulnerable biomass, and the `B0` start).
+#'
+#'   A model set up with `opal_setup(engine = "event_walk")` has the same checks
+#'   and tolerances. Some read something else there. `initial_equilibrium` is
+#'   the penalty on the initial state alone and `harvest_penalty` that on the
+#'   catches alone, so that a problem of the initial state fails one of them.
+#'   `harvest` and `max_harvest` are the largest harvest rate at age before the
+#'   factor that keeps it below 1. `catch_reconstruction` is the catch that this
+#'   factor and a fleet with almost no fish leave, so it can fail where opal
+#'   0.2.0 took more fish than there were. Two sound fits can fail too. A fleet
+#'   that finds less than about 1 unit of vulnerable stock always leaves a small
+#'   part of its catch. And from a harvest rate at age of about 0.992 up, the
+#'   penalty that keeps the rate below 1 is above `penalty_tolerance`.
+#'   `catch_observations_valid` is always `TRUE`: [opal_setup()] refuses such a
+#'   catch.
 #' @family assessment diagnostics
 #' @export
 opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
-  .opal_gate("opal_diagnose", list(x))
   # Invalid tolerances stop here, whatever the start.
   .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
   object <- tryCatch(opal_rtmb(x, fresh = TRUE), opal_start_not_finite = function(e) e)
   if (inherits(object, "opal_start_not_finite")) {
     return(.opal_diagnose_start(x, penalty_tolerance, catch_tolerance))
   }
-  p <- object$env$last.par.best
-  .opal_diagnose_report(.opal_data_of(x), object$env$parList(par = p), object$report(p),
-                        penalty_tolerance, catch_tolerance)
+  .opal_model_diagnosis(x, object, object$env$last.par.best, penalty_tolerance,
+                        catch_tolerance)$biology
+}
+
+# The biology checks of `x` at `p`, all values of its runtime `object`, by the engine of `x`,
+# and whether the numbers at age are finite and not negative. `parameters` is `p` as a list.
+.opal_model_diagnosis <- function(x, object, p, penalty_tolerance, catch_tolerance,
+                                  parameters = object$env$parList(par = p)) {
+  if (.opal_is_v7(x)) {
+    inputs <- .opal_object_inputs(x)
+    pass <- .opal_numeric_pass(parameters, inputs)
+    numbers <- pass$numbers
+    biology <- .opal_diagnose_pass(pass, parameters, inputs, penalty_tolerance, catch_tolerance)
+  } else {
+    report <- object$report(p)
+    numbers <- report$number_ysa
+    biology <- .opal_diagnose_report(.opal_data_of(x), parameters, report, penalty_tolerance,
+                                     catch_tolerance)
+  }
+  list(valid_population = all(is.finite(numbers)) && all(numbers >= 0), biology = biology)
 }
 
 .opal_diagnose_tolerances <- function(penalty_tolerance, catch_tolerance) {
@@ -84,15 +114,21 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
 .opal_diagnose_start <- function(x, penalty_tolerance, catch_tolerance) {
   runtime <- .opal_obj_make_runtime(x, check = FALSE)
   evaluated <- .opal_start_report(runtime, x)
+  v7 <- .opal_is_v7(x)
   value <- tryCatch(suppressWarnings(runtime$fn(runtime$par)), error = function(e) NA_real_)
   gradient <- tryCatch(suppressWarnings(runtime$gr(runtime$par)), error = function(e) NULL)
   lines <- .opal_start_findings(runtime, x, value, gradient, evaluated)
-  result <- if (is.list(evaluated$report)) {
+  result <- if (v7 && is.list(evaluated$report)) {
+    .opal_diagnose_pass(evaluated$report, x$parameters, x[["engine_inputs"]],
+                        penalty_tolerance, catch_tolerance)
+  } else if (is.list(evaluated$report)) {
     used <- evaluated$runtime
     suppressWarnings(.opal_diagnose_report(.opal_data_of(x), used$env$parList(par = used$env$last.par.best),
                                            evaluated$report, penalty_tolerance, catch_tolerance))
   } else {
-    issues <- .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
+    # The new engine's setup has refused catch that is not finite or negative.
+    issues <- if (v7) .opal_no_catch_issues() else
+      .opal_catch_observation_issues(.opal_data_of(x)$catch_obs_ysf)
     list(passes = FALSE, checks = c(catch_observations_valid = !any(issues$kind != "negative")),
          warnings = .opal_catch_observation_warning(issues), invalid_catch = issues,
          metrics = list())
@@ -103,56 +139,84 @@ opal_diagnose <- function(x, penalty_tolerance = 1e-10, catch_tolerance = 1e-6) 
   result
 }
 
+# The checks of a model of opal 0.2.0's engine, from its report.
 .opal_diagnose_report <- function(data, parameters, report,
                                   penalty_tolerance = 1e-10, catch_tolerance = 1e-6) {
   .opal_diagnose_tolerances(penalty_tolerance, catch_tolerance)
-  valid <- function(z, positive = FALSE) is.numeric(z) && length(z) > 0L &&
-    all(is.finite(z)) && all(if (positive) z > 0 else z >= 0)
-  checks <- c(
-    initial_equilibrium = valid(report$lp_init_penalty) && report$lp_init_penalty <= penalty_tolerance,
-    harvest_penalty = valid(report$lp_penalty) && report$lp_penalty <= penalty_tolerance,
-    population = valid(report$number_ysa) && valid(report$number0_ysa),
-    mortality = valid(report$M_a),
-    maturity = valid(report$maturity_a) && all(report$maturity_a <= 1),
-    spawning_potential = valid(report$spawning_potential_a) && any(report$spawning_potential_a > 0),
-    weight = valid(report$weight_fya_mod),
-    selectivity = valid(report$sel_fya) && all(report$sel_fya <= 1 + 1e-10),
-    steepness = valid(exp(parameters$log_h)) && all(exp(parameters$log_h) > 0.2 & exp(parameters$log_h) <= 1),
-    recruitment = valid(report$R0, TRUE) && valid(report$sigma_r, TRUE),
-    spawning_output = valid(report$B0, TRUE) && valid(report$spawning_biomass_y) &&
-      valid(report$spawning_biomass0_y, TRUE),
-    harvest = valid(report$hrate_ysa) && all(report$hrate_ysa <= 1),
-    depletion = valid(report$static_depletion_y) && valid(report$dynamic_depletion_y))
   issues <- .opal_catch_observation_issues(data$catch_obs_ysf)
-  checks <- c(checks, catch_observations_valid = !any(issues$kind != "negative"))
-  # Catch reconstruction is judged on the valid observed cells only (finite and
-  # non-negative), so one invalid cell is reported by name above and does not
-  # turn the maximum error into Inf. Without a valid cell it stays Inf.
-  catch_error <- Inf
-  obs <- .opal_catch_numeric(data$catch_obs_ysf)
-  if (identical(dim(report$catch_pred_ysf), dim(obs))) {
-    # The model removes catch only where it is > 0: a negative cell (kind
-    # "negative" or "negative-changes-fleet") is compared with 0 (a positive
-    # or NaN prediction there fails). The second kind fails
-    # `catch_observations_valid` through its fleet's treatment, not here.
-    target <- obs
-    neg <- issues[issues$kind %in% c("negative", "negative-changes-fleet"), , drop = FALSE]
-    if (nrow(neg)) target[cbind(neg$year, neg$season, neg$fleet)] <- 0
-    ok <- is.finite(target) & target >= 0
-    if (any(ok) && valid(report$catch_pred_ysf[ok])) {
-      catch_error <- max(abs(report$catch_pred_ysf[ok] - target[ok]) / pmax(1, target[ok]))
-    }
-  }
-  checks <- c(checks, catch_reconstruction = is.finite(catch_error) && catch_error <= catch_tolerance)
-  # A negative cell that leaves its fleet's catch status as it is only warns;
-  # one that changes it, NA, NaN and Inf fail catch_observations_valid.
+  .opal_diagnosis(list(
+    initial_penalty = report$lp_init_penalty, harvest_penalty = report$lp_penalty,
+    population = list(report$number_ysa, report$number0_ysa), mortality = report$M_a,
+    maturity = report$maturity_a, spawning_potential = report$spawning_potential_a,
+    weight = report$weight_fya_mod, selectivity = report$sel_fya,
+    steepness = exp(parameters$log_h), recruitment = list(report$R0, report$sigma_r),
+    spawning_output = report$spawning_biomass_y,
+    unfished_spawning_output = list(report$B0, report$spawning_biomass0_y),
+    harvest_rate = report$hrate_ysa,
+    depletion = list(report$static_depletion_y, report$dynamic_depletion_y),
+    catch_error = .opal_report_catch_error(data$catch_obs_ysf, report$catch_pred_ysf, issues)),
+    issues, penalty_tolerance, catch_tolerance)
+}
+
+# Whether `z` is a value to judge: numbers, all finite, and not negative (or above 0).
+.opal_valid_values <- function(z, positive = FALSE) {
+  is.numeric(z) && length(z) > 0L && all(is.finite(z)) &&
+    all(if (positive) z > 0 else z >= 0)
+}
+
+# The checks and the metrics of a model of either engine, from the quantities `v` that the
+# engine's caller makes, and `issues`, what is wrong with the observed catch.
+.opal_diagnosis <- function(v, issues, penalty_tolerance, catch_tolerance) {
+  valid <- .opal_valid_values
+  each <- function(values, ...) all(vapply(values, valid, NA, ...))
+  checks <- c(
+    initial_equilibrium = valid(v$initial_penalty) && v$initial_penalty <= penalty_tolerance,
+    harvest_penalty = valid(v$harvest_penalty) && v$harvest_penalty <= penalty_tolerance,
+    population = each(v$population),
+    mortality = valid(v$mortality),
+    maturity = valid(v$maturity) && all(v$maturity <= 1),
+    spawning_potential = valid(v$spawning_potential) && any(v$spawning_potential > 0),
+    weight = valid(v$weight),
+    selectivity = valid(v$selectivity) && all(v$selectivity <= 1 + 1e-10),
+    steepness = valid(v$steepness) && all(v$steepness > 0.2 & v$steepness <= 1),
+    recruitment = each(v$recruitment, positive = TRUE),
+    spawning_output = valid(v$spawning_output) &&
+      each(v$unfished_spawning_output, positive = TRUE),
+    harvest = valid(v$harvest_rate) && all(v$harvest_rate <= 1),
+    depletion = each(v$depletion),
+    # A negative cell that leaves its fleet's catch status as it is only warns;
+    # one that changes it, NA, NaN and Inf fail catch_observations_valid.
+    catch_observations_valid = !any(issues$kind != "negative"),
+    catch_reconstruction = is.finite(v$catch_error) && v$catch_error <= catch_tolerance)
   list(passes = all(checks), checks = checks,
     warnings = .opal_catch_observation_warning(issues),
     invalid_catch = issues, metrics = list(
-    initial_penalty = report$lp_init_penalty, total_penalty = report$lp_penalty,
-    max_harvest = if (valid(report$hrate_ysa)) max(report$hrate_ysa) else NA_real_,
-    max_relative_catch_error = catch_error))
+    initial_penalty = v$initial_penalty, total_penalty = v$harvest_penalty,
+    max_harvest = if (valid(v$harvest_rate)) max(v$harvest_rate) else NA_real_,
+    max_relative_catch_error = v$catch_error))
 }
+
+# The largest relative error of the predicted catch. Catch reconstruction is
+# judged on the valid observed cells only (finite and non-negative), so one
+# invalid cell is reported by name in `issues` and does not turn the maximum
+# error into Inf. Without a valid cell it stays Inf.
+.opal_report_catch_error <- function(catch_obs_ysf, catch_pred_ysf, issues) {
+  obs <- .opal_catch_numeric(catch_obs_ysf)
+  if (!identical(dim(catch_pred_ysf), dim(obs))) return(Inf)
+  # The model removes catch only where it is > 0: a negative cell (kind
+  # "negative" or "negative-changes-fleet") is compared with 0 (a positive
+  # or NaN prediction there fails). The second kind fails
+  # `catch_observations_valid` through its fleet's treatment, not here.
+  target <- obs
+  neg <- issues[issues$kind %in% c("negative", "negative-changes-fleet"), , drop = FALSE]
+  if (nrow(neg)) target[cbind(neg$year, neg$season, neg$fleet)] <- 0
+  ok <- is.finite(target) & target >= 0
+  if (!any(ok) || !.opal_valid_values(catch_pred_ysf[ok])) return(Inf)
+  max(abs(catch_pred_ysf[ok] - target[ok]) / pmax(1, target[ok]))
+}
+
+# The table of .opal_catch_observation_issues() for catch with nothing wrong.
+.opal_no_catch_issues <- function() .opal_catch_observation_issues(array(0, c(1L, 1L, 1L)))
 
 # The catch array as numbers: a logical array (such as array(NA, dim)) is
 # converted, any other non-numeric array has no usable cell (all NA).
