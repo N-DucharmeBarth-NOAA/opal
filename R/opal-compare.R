@@ -220,8 +220,9 @@
 #' the column `differs`. The default and the legacy preset have no `delta` when
 #' there are compositions: they add the constant to the proportions and to the
 #' numbers. The Dirichlet-multinomial of 0.2.0 and of the legacy preset takes
-#' whole fish: with another sample size, the same proportions within that
-#' rounding count as the same observations. Of a fit that was not made from a
+#' whole fish: with another sample size, proportions that are equal within that
+#' rounding count as the same observations, and the note says that the
+#' observations may differ too. Of a fit that was not made from a
 #' configuration, the years, series and fleets are not known and are not
 #' compared.
 #'

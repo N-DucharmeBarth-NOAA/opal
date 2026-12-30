@@ -133,6 +133,24 @@ test_that("another sample size is another weight, whatever the distribution make
   other$data$compositions$count[k[1:2]] <- other$data$compositions$count[k[1:2]] + c(1, -1)
   x <- of(other, "dirichlet_multinomial", 1, "event_walk")
   expect_identical(compare_differ(x, base), "NA: length_composition")
+  # At another size it can be hidden by the rounding, which the note says. It does not where the
+  # proportions are equal: at twice the size, with another weight or in another distribution.
+  text <- function(...) s301_conditions(opal_compare(base = base, x = of(...)))$text
+  sentence <- paste("The observations may differ too for 'x' (length composition), by no more than",
+                    "the rounding to whole fish.")
+  for (engine in c("event_walk", "0.2.0")) {
+    base <- of(cfg, "dirichlet_multinomial", 1, "event_walk")
+    expect_match(text(other, "dirichlet_multinomial", 4, engine), sentence, fixed = TRUE)
+    expect_match(text(cfg, "dirichlet_multinomial", 1.7, engine), sentence, fixed = TRUE)
+    heavy <- s301_quiet(weights(cfg, "length_composition", lambda = 2))
+    for (said in c(text(cfg, "dirichlet_multinomial", 0.5, engine),
+                   text(heavy, "dirichlet_multinomial", 1, engine))) {
+      expect_match(said, "not only a difference in fit", fixed = TRUE)
+      expect_no_match(said, "whole fish", fixed = TRUE)
+    }
+    base <- of(cfg, "multinomial", 1, "event_walk")
+    expect_no_match(text(cfg, "multinomial", 1.7, engine), "whole fish", fixed = TRUE)
+  }
 })
 
 test_that("a fit that cannot be compared does not set the lowest objective", {
@@ -158,6 +176,9 @@ test_that("two rules for a penalty that is nothing are no difference, but the co
   new <- names_attach(s301_config(catch = much))
   expect_gt(.opal_term_values(new)[["penalty"]], 0)
   expect_identical(compare_differ(new, old), "penalty")
+  expect_match(s301_conditions(opal_compare(old = old, new = new))$text,
+               "for 'new' (penalty): the weights, sample sizes, SDs, priors, rules, deviations or",
+               fixed = TRUE)
   old <- names_attach(s301_config(), "0.2.0")
   new <- names_attach(s301_config())
   # Far from the limit it is hardly ever exactly 0.

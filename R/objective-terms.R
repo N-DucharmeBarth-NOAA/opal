@@ -205,8 +205,9 @@
   index = c("of", "year", "step_in_year", "value"), length_composition = .opal_sample_columns,
   weight_composition = .opal_sample_columns, random_effects = "of")
 
-# How each table of a fit, `a`, differs from that of another, `b`: "no", "note" or
-# "observations", by the names of the tables.
+# How each table of a fit, `a`, differs from that of another, `b`: "no", "note", "observations",
+# or "rounding" for a note where the observations are the same only within the rounding to whole
+# fish; by the names of the tables.
 .opal_table_differences <- function(a, b) {
   vapply(stats::setNames(nm = names(a)), function(name) {
     x <- .opal_counted(a[[name]])
@@ -217,13 +218,15 @@
     # A series or fleet that has a weight in only one of the fits has its observations in both.
     of <- union(x$of, y$of)
     counted <- function(d) d[d$of %in% of, , drop = FALSE]
-    if (.opal_same_data(counted(a[[name]]), counted(b[[name]]), columns)) "note" else "observations"
+    same <- function(...) .opal_same_data(counted(a[[name]]), counted(b[[name]]), columns, ...)
+    if (same(whole_fish = FALSE)) "note" else if (same()) "rounding" else "observations"
   }, "")
 }
 
 # Whether two tables have the same rows in `columns`, in any order. Numbers may differ by one
-# in 1e6, each of them; what one of the fits does not say (a column of NA) is not compared.
-.opal_same_data <- function(a, b, columns = names(a), tolerance = 1e-6) {
+# in 1e6, each of them, and proportions with `whole_fish` also by the rounding to these; what one
+# of the fits does not say (a column of NA) is not compared.
+.opal_same_data <- function(a, b, columns = names(a), tolerance = 1e-6, whole_fish = TRUE) {
   if (identical(a, b)) return(TRUE)
   if (nrow(a) != nrow(b)) return(FALSE)
   if (!nrow(a)) return(TRUE)
@@ -237,7 +240,11 @@
     same <- u == v
     if (is.numeric(u)) {
       # The same proportions of another number of whole fish are rounded in another way.
-      rounding <- if (x == "proportion") ifelse(a$n == b$n, 0, a$rounding + b$rounding) else 0
+      rounding <- if (x == "proportion" && whole_fish) {
+        ifelse(a$n == b$n, 0, a$rounding + b$rounding)
+      } else {
+        0
+      }
       same <- same | abs(u - v) <= tolerance * pmax(abs(u), abs(v)) + 1e-10 + rounding
     }
     all(same, na.rm = TRUE)

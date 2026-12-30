@@ -7,9 +7,10 @@
 # Terms of the objective ------------------------------------------------------------------
 
 # What opal_compare() says of the objectives of `fits` beside that of the `reference`, a row for
-# each: `values`, the terms, NA for one that the fit does not have; `comparable`; and `differs`,
+# each: `values`, the terms, NA for one that the fit does not have; `comparable`; `differs`,
 # the names of what differs separated by ", ", or NA: of a fit that cannot be compared, what
-# keeps it from that (.opal_observations).
+# keeps it from that (.opal_observations); and `rounded`, those of `differs` whose observations
+# are the same only within the rounding to whole fish.
 .opal_compare_objectives <- function(fits, reference) {
   fits <- unname(fits)
   # First, because it stops at a stored fit that this version of the engine reads otherwise.
@@ -24,26 +25,30 @@
     out
   })
   comparable <- !vapply(how, function(x) any(x == "observations"), NA)
-  differs <- Map(function(x, ok) names(x)[x == if (ok) "note" else "observations"], how, comparable)
+  named <- function(kinds) {
+    vapply(how, function(x) {
+      if (any(x %in% kinds)) paste(names(x)[x %in% kinds], collapse = ", ") else NA_character_
+    }, "")
+  }
   values <- Map(function(value, data) {
     value[!vapply(data[names(value)], function(d) nrow(.opal_counted(d)), 1L)] <- NA
     as.data.frame(as.list(value))
   }, values, data)
   list(values = do.call(rbind, values), comparable = comparable,
-       differs = vapply(differs, function(x) {
-         if (length(x)) paste(x, collapse = ", ") else NA_character_
-       }, ""))
+       differs = ifelse(comparable, named(c("note", "rounding")), named("observations")),
+       rounded = ifelse(comparable, named("rounding"), NA))
 }
 
 .opal_inform_objectives <- function(compared, labels, reference) {
   # "'b' (index and prior)" for each fit in `k`.
-  named <- function(k) {
-    what <- vapply(strsplit(gsub("_", " ", compared$differs[k]), ", "), .opal_enumerate, "",
+  named <- function(k, differs = compared$differs) {
+    what <- vapply(strsplit(gsub("_", " ", differs[k]), ", "), .opal_enumerate, "",
                    max = 10L)
     .opal_enumerate(sprintf("'%s' (%s)", labels[k], what), 10L)
   }
   no <- which(!compared$comparable)
   note <- which(compared$comparable & !is.na(compared$differs))
+  rounded <- which(!is.na(compared$rounded))
   if (!length(c(no, note))) return(invisible())
   .opal_inform("compare_objective", paste(c(
     "opal_compare():",
@@ -52,8 +57,11 @@
       "parentheses are not those of '%s'."), named(no), labels[[reference]]),
     if (length(note)) sprintf(paste(
       "`delta` is not only a difference in fit for %s: the weights, sample sizes, SDs, priors,",
-      "deviations or fixed inputs of what is in parentheses are not those of '%s'."),
+      "rules, deviations or fixed inputs of what is in parentheses are not those of '%s'."),
       named(note), labels[[reference]]),
+    if (length(rounded)) sprintf(paste(
+      "The observations may differ too for %s, by no more than the rounding to whole fish."),
+      named(rounded, compared$rounded)),
     "See opal_compare(..., what = \"objective\")."), collapse = " "))
 }
 
