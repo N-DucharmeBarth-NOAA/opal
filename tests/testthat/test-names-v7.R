@@ -183,12 +183,8 @@ test_that("the weights of the data are the engine's terms, by series, version an
   expect_identical(w$n_obs[1:4], c(2L, 3L, 5L, 5L))
   expect_equal(sum(w$nll), fit$fit$opt$objective, tolerance = 1e-10)
   expect_equal(sum(w$share), 1)
-  # Each index observation is a normal density of its log, worked out here.
   report <- opal_report(fit)
-  observed <- log(cfg$data$indices$value)
-  sd <- cfg$data$indices$sd_log
   expect_equal(w$sd_log[1:2], c(0.2, 0.2))
-  terms <- .opal_objective_terms
   for (name in c("recruitment", "initial_recruitment", "prior", "penalty")) {
     expect_equal(w$nll[w$component == name], report$objective_terms[[name]], info = name)
   }
@@ -201,6 +197,23 @@ test_that("the weights of the data are the engine's terms, by series, version an
   expect_equal(w$theta[3:4], c(2, 5))
   n <- w$input_n[3:4]
   expect_equal(w$effective_n[3:4], n * (1 + c(2, 5)) / (n + c(2, 5)))
+})
+
+test_that("the weights of the data are those of 0.2.0, whatever the likelihood weights", {
+  base <- engine_config(preset = "legacy")
+  changes <- list(
+    index = list("index", lambda = 2), none = list("index", lambda = 0),
+    prior = list("prior", lambda = 3),
+    # Samples of other sizes, which the Dirichlet-multinomial rounds.
+    size = list("length_composition", "a", lambda = 0.5, var_adjust = 0.313),
+    unused = list("length_composition", "b", use = FALSE),
+    distribution = list("length_composition", "a", distribution = "multinomial"))
+  for (name in names(changes)) {
+    cfg <- s301_quiet(do.call(weights, c(list(base), changes[[name]])))
+    expect_equal(as.data.frame(opal_data_weights(names_attach(cfg))),
+                 as.data.frame(opal_data_weights(names_attach(cfg, "0.2.0"), cfg)),
+                 tolerance = 1e-8, info = name)
+  }
 })
 
 test_that("a dispersion at its bound is flagged for its own fleet", {

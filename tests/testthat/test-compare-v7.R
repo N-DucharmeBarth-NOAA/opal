@@ -167,6 +167,8 @@ test_that("estimates are matched by name; what one fit lacks is named, never 0",
   expect_match(text, "9 estimates are in only one of 'late' and 'plain'", fixed = TRUE)
   expect_match(text, "cpue_2001:catchability", fixed = TRUE)
   expect_identical(table$n_compared, c(13L, 10L))
+  # Those that both have start at the same values, though at other places of the vector.
+  expect_lt(table$max_abs_par_diff[2], 1e-12)
   # Nothing in common.
   b0 <- names_attach(s301_config(estimate = "B0"))
   q <- names_attach(s301_config(estimate = "catchability"))
@@ -183,6 +185,20 @@ test_that("estimates are matched by name; what one fit lacks is named, never 0",
     expect_match(said$text[said$class == "opal_compare_estimates"], "'bare' have no names",
                  fixed = TRUE)
   } else fail("the fit still has names")
+})
+
+test_that("one catchability of 0.2.0 for several indices is matched with each of them", {
+  fit <- names_attach(engine_config(), "0.2.0")
+  named <- .opal_named_rows(fit)
+  k <- named$elements$label == "cpue:catchability"
+  named$elements$also[k] <- "survey:catchability; other:catchability"
+  local_mocked_bindings(.opal_named_rows = function(x) named)
+  e <- .opal_named_estimates(fit)$elements
+  of <- c("cpue:catchability", "survey:catchability", "other:catchability")
+  expect_true(all(of %in% e$label))
+  expect_identical(unique(e$engine_name[e$label %in% of]), "log_cpue_q")
+  # The 13 estimates of the model and two more labels.
+  expect_identical(nrow(e), 13L + 2L)
 })
 
 test_that("differences are on the engine scale of the reference, also with another grid", {

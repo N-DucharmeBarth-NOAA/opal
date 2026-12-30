@@ -23,8 +23,11 @@ expect_same_outputs <- function(model, steps = 5L) {
   expect_identical(anyDuplicated(e$new$label), 0L)
   numbers <- c("estimate", "se")
   expect_identical(e$new[setdiff(names(old), numbers)], old[setdiff(names(old), numbers)])
-  expect_false(anyNA(e$new$se))
-  expect_lt(max(abs(e$new$estimate - old$estimate) / old$se), 1e-4)
+  # opal_baseline ends with two estimates at a bound: then neither engine gives an error.
+  expect_identical(anyNA(e$new$se), model == "opal_baseline")
+  expect_identical(anyNA(e$new$se), any(e$new$at_bound))
+  if (!anyNA(old$se)) expect_lt(max(abs(e$new$estimate - old$estimate) / old$se), 1e-4)
+  expect_equal(e$new$estimate, old$estimate, tolerance = 1e-6)
   expect_equal(e$new$se, old$se, tolerance = 1e-5)
 
   w <- list(old = opal_data_weights(fits$old, cfg), new = opal_data_weights(fits$new))

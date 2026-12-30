@@ -123,7 +123,8 @@
   if (is.null(cpue) || !nrow(cpue) || !isTRUE(d$cpue_switch > 0)) {
     return(data.frame(index = integer(), value = numeric(), se = numeric()))
   }
-  data.frame(index = if (is.null(cpue$index)) rep(1L, nrow(cpue)) else cpue$index,
+  # `[[`, because a tibble warns about a missing column with `$`.
+  data.frame(index = cpue[["index"]] %||% rep(1L, nrow(cpue)),
              value = cpue$value, se = cpue$se)
 }
 
