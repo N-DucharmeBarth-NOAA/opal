@@ -592,13 +592,17 @@
   .opal_check_event_times(cfg$timing, problem)
   # One row for each time of an observed index or composition and for each step of a
   # movement; the catch may have several pulses, at different fractions.
-  timing_rows <- function(process, key) {
-    rows <- cfg$timing[cfg$timing$process %in% process, , drop = FALSE]
-    .opal_check_keys(rows, "timing", key, problem)
+  timing_rows <- function(process, key, rows = cfg$timing) {
+    .opal_check_keys(rows[rows$process %in% process, , drop = FALSE], "timing", key, problem)
   }
-  timing_rows(c("index", "composition"), c("process", "target", "year", "month", "season"))
+  # A row of an observation or a catch without a target is no fleet's: its time is reported
+  # as missing. A movement row may have none.
+  targeted <- cfg$timing[!is.na(cfg$timing$target), , drop = FALSE]
+  timing_rows(c("index", "composition"), c("process", "target", "year", "month", "season"),
+              targeted)
   timing_rows("movement", c("process", "target", "step"))
-  timing_rows("catch", c("process", "target", "step", "year", "month", "season", "fraction"))
+  timing_rows("catch", c("process", "target", "step", "year", "month", "season", "fraction"),
+              targeted)
   # Each pool needs a row with step NA (every step not listed) or rows for
   # every step.
   if (pools_named && timing_sound) {
@@ -785,7 +789,7 @@
     bad <- x[!is.na(x) & Encoding(x) == "unknown" & is.na(iconv(x, "", "UTF-8"))]
     for (value in setdiff(bad, seen)) {
       problem(id, sprintf(
-        "`%s`$%s '%s' is not valid text in this session's encoding; use another name.",
+        "`%s`$%s '%s' is not valid text in this session's encoding; read the file it comes from with its encoding (for example read.csv(fileEncoding = \"Windows-1252\")), or use a UTF-8 session.",
         column[[2]], column[[3]], iconv(value, "", "UTF-8", sub = "byte")))
     }
     seen <- c(seen, bad)

@@ -96,6 +96,10 @@ test_that("a Dirichlet fleet without its theta row is refused, with commands tha
                           c("length_composition of 'b' is \"dirichlet_multinomial\"",
                             "Add the row with", "target = \"b\""))
   expect_error(gaps_quiet(opal_setup(one)), class = "opal_setup_dispersion_missing")
+  # The default preset's row is estimated with its prior: one call, on a line of its own.
+  expect_match(p$text[1], "with:\n    cfg <- weights(", fixed = TRUE)
+  expect_no_match(p$text, "parameter_values|without a prior")
+  expect_match(p$text[1], "removes every theta row", fixed = TRUE)
   repaired <- gaps_run_advice(one, p$text)
   expect_length(repaired, 2L)
   # The first writes the row again, estimated: the model as it was.
@@ -181,6 +185,8 @@ test_that("an import without theta values is refused and told what its source la
   expect_match(p$text, "imported from has no log_lf_tau.", fixed = TRUE)
   # The legacy preset adds rows fixed, so the advice also frees them.
   expect_match(p$text, "estimate = TRUE", fixed = TRUE)
+  expect_match(p$text, "estimated from 1 without a prior (estimate = FALSE holds it)",
+               fixed = TRUE)
   repaired <- gaps_run_theta_calls(cfg, p$text)
   rows <- repaired$parameters[repaired$parameters$parameter == "length_comp_theta", ]
   expect_true(all(rows$estimate))
@@ -247,6 +253,36 @@ test_that("a theta row without its target can be removed and written again", {
   expect_identical(nrow(gaps_problems(repaired)), 0L)
 })
 
+test_that("a fleet with weight 0 needs no theta row", {
+  cfg <- gaps_quiet(weights(gaps_config(), "length_composition", lambda = c(b = 0)))
+  cfg$parameters <- cfg$parameters[-theta(cfg, "b"), ]
+  for (engine in c("0.2.0", "event_walk")) {
+    expect_identical(nrow(gaps_problems(cfg, engine)), 0L, info = engine)
+  }
+  # A weight given again asks for the row.
+  cfg <- gaps_quiet(weights(cfg, "length_composition", lambda = c(b = 1)))
+  expect_identical(gaps_problems(cfg)$id, "setup_dispersion_missing")
+})
+
+test_that("a call names its fleets when the component has a fleet that is left out", {
+  cfg <- gaps_quiet(weights(gaps_config(), "length_composition", "b", use = FALSE))
+  cfg$parameters <- cfg$parameters[-theta(cfg), ]
+  p <- expect_one_problem(cfg, "setup_dispersion_missing", "counts", "target = \"a\"")
+  repaired <- gaps_run_theta_calls(cfg, p$text)
+  expect_length(theta(repaired, "b"), 0L)
+  expect_identical(nrow(gaps_problems(repaired)), 0L)
+})
+
+test_that("the call that removes a weight theta without a target works", {
+  cfg <- gaps_weight_config(c(0, 1, 2, 4, 12))
+  cfg$parameters$target[cfg$parameters$parameter == "weight_comp_theta"] <- NA
+  p <- gaps_problems(cfg, "event_walk")
+  expect_identical(p$id, "setup_reference")
+  remove <- regmatches(p$text, regexpr("cfg\\$parameters <- .*?, \\]", p$text, perl = TRUE))
+  p <- gaps_problems(gaps_run(cfg, remove), "event_walk")
+  expect_identical(p$id, "setup_dispersion_missing")
+})
+
 test_that("a row without its target is one problem for its parameter", {
   cfg <- gaps_config()
   one <- cfg
@@ -287,6 +323,9 @@ test_that("a version on a parameter without versions is one problem", {
   expect_identical(nrow(gaps_problems(phased)), 0L)
   phased$parameters$version[k] <- "v2"
   expect_one_problem(phased, "setup_reference", "references", "1 row of 'length_comp_theta' a version")
+  empty <- cfg
+  empty$parameters$version[theta(cfg, "a")] <- ""
+  expect_one_problem(empty, "setup_reference", "references", "must be NA, not \"\"")
   one <- cfg
   one$parameters$version[theta(cfg, "a")] <- "v2"
   expect_one_problem(one, "setup_reference", "references",
@@ -360,6 +399,8 @@ test_that("names the engine cannot sort are one problem each", {
   }
   expect_error(gaps_quiet(opal_setup(gaps_rename(cfg, "a", cp1252))),
                class = "opal_setup_name_text")
+  expect_match(gaps_problems(gaps_rename(cfg, "a", cp1252))$text,
+               "read.csv(fileEncoding = \"Windows-1252\")), or use a UTF-8 session", fixed = TRUE)
   # A name marked as Latin-1 can be sorted.
   latin1 <- cp1252
   Encoding(latin1) <- "latin1"
@@ -386,6 +427,37 @@ test_that("names with accents in a session with the \"C\" locale are one problem
 
 # The messages and warnings of a setup.
 gaps_said <- function(cfg, engine = "0.2.0") gaps_quiet(opal_setup(cfg, engine = engine))$messages
+
+test_that("timing rows without a target are missing times, not duplicates", {
+  cfg <- gaps_config()
+  for (process in c("index", "composition")) {
+    lost <- cfg
+    lost$timing$target[lost$timing$process == process] <- NA
+    for (engine in c("0.2.0", "event_walk")) {
+      p <- gaps_problems(lost, engine)
+      expect_true("setup_timing_missing" %in% p$id, info = paste(process, engine))
+      expect_false("setup_duplicate" %in% p$id, info = paste(process, engine))
+    }
+  }
+})
+
+test_that("movement rows of different steps are not duplicates", {
+  cfg <- gaps_config()
+  moves <- function(steps) {
+    rows <- cfg$timing[c(1L, 1L), ]
+    rows$process <- "movement"
+    rows$target <- "stock"
+    rows$step <- as.integer(steps)
+    rows$year <- rows$month <- rows$season <- NA_integer_
+    rows$fraction <- 0
+    rows$fraction_end <- NA_real_
+    out <- cfg
+    out$timing <- rbind(out$timing, rows)
+    out
+  }
+  expect_identical(gaps_problems(moves(c(2, 4)))$id, "stage_area")
+  expect_identical(gaps_problems(moves(c(2, 2)))$id, "setup_duplicate")
+})
 
 test_that("observed bins narrower than the model's are said once, the same on both engines", {
   narrow <- gaps_config(length_bins = c(start = 0, width = 20, count = 6))
@@ -419,6 +491,28 @@ test_that("weight bins are narrow against the length bins converted to weight", 
                fixed = TRUE)
   wide <- gaps_said(gaps_weight_config(c(0, 4, 12)), "event_walk")
   expect_false("setup_bins_narrow" %in% wide$id)
+})
+
+test_that("narrow bins of fleets that are not fitted are said by neither engine", {
+  narrow <- gaps_config(length_bins = c(start = 0, width = 20, count = 6))
+  narrow$likelihood$use[narrow$likelihood$component == "length_composition"] <- FALSE
+  for (engine in c("0.2.0", "event_walk")) {
+    expect_no_match(gaps_said(narrow, engine)$text, "narrower")
+  }
+  # Weight bins too, which 0.2.0 has its own warning for.
+  legacy <- setup_legacy_config("opal_baseline")
+  legacy$likelihood$use[grepl("composition", legacy$likelihood$component)] <- FALSE
+  expect_no_match(gaps_said(legacy)$text, "narrower")
+})
+
+test_that("a weight bin is narrow against the widest model bin it overlaps", {
+  # Model bins in kg: 1e-5 * length^3 for lengths 10 to 100. The bin from 3.5 to 5.5 is
+  # narrower than the model bin 5.12-7.29 it reaches, and wider than the one it starts in.
+  m <- gaps_said(gaps_weight_config(c(0, 3.5, 5.5, 12)), "event_walk")
+  expect_true("setup_bins_narrow" %in% m$id)
+  # Bins that are the converted grid up to rounding are not narrow.
+  edges <- 1e-5 * seq(10, 100, by = 10)^3 * (1 - 1e-11)
+  expect_false("setup_bins_narrow" %in% gaps_said(gaps_weight_config(edges), "event_walk")$id)
 })
 
 test_that("the legacy import of opal_baseline names its narrow weight bins", {

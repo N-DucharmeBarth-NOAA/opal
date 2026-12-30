@@ -146,7 +146,6 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
   }) else list(function(cfg, issue) {
     if (length(.opal_adapter_limits(cfg))) return(invisible(NULL))
     inputs <<- .opal_setup_inputs(cfg, rebinned = any(state$messages$id == "setup_bins_rebinned"),
-                                  narrow = any(state$messages$id == "setup_bins_narrow"),
                                   on_context = function(ctx) {
                                     sel_versions <<- ctx$sel_version
                                     context <<- ctx
@@ -579,8 +578,9 @@ print.opal_setup <- function(x, ...) {
   for (i in with_version[!duplicated(pt$parameter[with_version])]) {
     n <- sum(pt$parameter[with_version] == pt$parameter[i])
     issue("setup_reference", sprintf(
-      "`parameters` gives %d %s of '%s' a version (first: %s), but it has no versions; `version` must be NA. Remove %s if %s a second copy.",
+      "`parameters` gives %d %s of '%s' a version (first: %s), but it has no versions; `version` must be NA%s. Remove %s if %s a second copy.",
       n, if (n == 1L) "row" else "rows", pt$parameter[i], .opal_row_key(pt, i),
+      if (pt$version[i] %in% "") ", not \"\"" else "",
       if (n == 1L) "the row" else "these rows", if (n == 1L) "it is" else "they are"))
   }
   for (i in no_target[!duplicated(pt$parameter[no_target])]) {
@@ -956,7 +956,8 @@ print.opal_setup <- function(x, ...) {
   for (type in c("length", "weight")) {
     component <- paste0(type, "_composition")
     parameter <- .opal_likelihood_components[[component]]$parameters
-    r <- lik[lik$component == component &
+    # With a weight of 0 theta cannot change the fit.
+    r <- lik[lik$component == component & !(lik$lambda %in% 0) &
                lik$distribution %in% .opal_dirichlet_distributions, , drop = FALSE]
     fleets <- setdiff(r$target, pt$target[pt$parameter == parameter])
     if (!length(fleets)) next
@@ -964,12 +965,20 @@ print.opal_setup <- function(x, ...) {
     fleets <- intersect(fleets, .opal_setup_composition_fleets(cfg, type))
     if (!length(fleets)) next
     one <- length(fleets) == 1L
+    lines <- function(calls) paste0("\n    ", calls, collapse = "")
+    free <- if (.opal_setting(cfg, "preset") %in% "legacy") {
+      ", estimated from 1 without a prior (estimate = FALSE holds it),"
+    } else {
+      ""
+    }
     issue("setup_dispersion_missing", sprintf(
-      "Likelihood for %s of %s is %s, but `parameters` has no '%s' row for %s, so theta would be held at 1.%s Add the %s with %s, or use the multinomial for every fleet with cfg <- weights(cfg, \"%s\", distribution = \"multinomial\").",
+      "Likelihood for %s of %s is %s, but `parameters` has no '%s' row for %s, so theta would be held at 1.%s Add the %s%s with:%s\nor use the multinomial for every fleet, which removes every theta row:%s",
       component, .opal_enumerate(fleets, quote = TRUE),
       paste(.opal_quote(unique(r$distribution[r$target %in% fleets])), collapse = " or "),
       parameter, if (one) "it" else "them", .opal_setup_source_lacks(cfg, parameter),
-      if (one) "row" else "rows", .opal_setup_theta_calls(cfg, component, fleets), component))
+      if (one) "row" else "rows", free,
+      lines(.opal_setup_theta_calls(cfg, component, fleets)),
+      lines(sprintf("cfg <- weights(cfg, \"%s\", distribution = \"multinomial\")", component))))
   }
 }
 
@@ -1003,7 +1012,7 @@ print.opal_setup <- function(x, ...) {
                               .opal_likelihood_components[[component]]$parameters,
                               target(fleets)))
   }
-  paste(calls, collapse = " and then ")
+  unname(calls)
 }
 
 # The index observation terms: the engine takes `index_extra_sd` and
@@ -2267,12 +2276,13 @@ print.opal_setup <- function(x, ...) {
 
 # Phase "inputs" ----------------------------------------------------------------------
 
-# The 0.2.0 engine inputs. A warning of prep_lf_data() or prep_wf_data() is not passed on
-# when setup has already said it: about misaligned edges (setup_bins_rebinned: the adapter
-# rebins them by the same rule) and about narrow observed bins (setup_bins_narrow).
-.opal_setup_inputs <- function(cfg, rebinned = FALSE, narrow = FALSE, on_context = NULL) {
-  said <- c(if (rebinned) "^LF scheme .*misaligned edges",
-            if (narrow) "^(LF|WF) scheme [0-9]+ has observed bins narrower than")
+# The 0.2.0 engine inputs. Two warnings of prep_lf_data() and prep_wf_data() are not passed
+# on. About misaligned edges when setup has reported those samples (setup_bins_rebinned: the
+# adapter rebins them by the same rule). About narrow observed bins always: setup has looked
+# at every sample, and says it for the fleets the model fits (setup_bins_narrow).
+.opal_setup_inputs <- function(cfg, rebinned = FALSE, on_context = NULL) {
+  said <- c("^(LF|WF) scheme [0-9]+ has observed bins narrower than",
+            if (rebinned) "^LF scheme .*misaligned edges")
   withCallingHandlers(
     .opal_adapter(cfg, on_context = on_context),
     warning = function(w) {
