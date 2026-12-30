@@ -821,10 +821,10 @@
   }
 }
 
-# `value` with every byte that is not printable ASCII as <xx>.
+# `value` with every byte beyond ASCII as <xx>, whatever the platform's iconv() would do.
 .opal_show_bytes <- function(value) {
   bytes <- charToRaw(value)
-  paste(ifelse(bytes >= as.raw(0x20) & bytes <= as.raw(0x7e), rawToChar(bytes, multiple = TRUE),
+  paste(ifelse(bytes < as.raw(0x80), rawToChar(bytes, multiple = TRUE),
                sprintf("<%02x>", as.integer(bytes))), collapse = "")
 }
 
