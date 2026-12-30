@@ -93,6 +93,8 @@
   prior_mapped_only = list(type = "lgl", write = TRUE))
 
 # The value of `length_grid_tails` that each preset writes (#304), the only place that says so.
+# The default preset gets "accumulate" together with the new engine as the default engine (decided
+# 2026-12-30), because the 0.2.0 engine cannot run it.
 .opal_preset_length_grid_tails <- c(default = "renormalise", legacy = "renormalise")
 
 # How a configuration treats fish beyond its length grid. One without the setting was written
@@ -208,6 +210,8 @@
 #' fish counted in it from beyond. The two hardly differ when the bins cover the
 #' fish. Change it with `setting(cfg, "length_grid_tails", "accumulate")`;
 #' starting values that `opal_config()` has already written stay as they are.
+#' When the new engine becomes the default one, the default preset will change to
+#' `"accumulate"`; the legacy preset keeps `"renormalise"`.
 #'
 #' **Defaults from the data.** Each fleet's selectivity starts from its
 #' compositions (the mode and the lengths where the pooled composition is

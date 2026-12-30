@@ -1484,7 +1484,7 @@ under both settings. `setup_catchability_centred` is issued only under
 | Setting | Values | Default preset | Legacy preset | Issue |
 |---|---|---|---|---|
 | `catchability_unit` | `"centred"`, `"uncentred"` | `"uncentred"` | `"centred"` | #302 |
-| `length_grid_tails` *(proposed, #304)* | `"renormalise"`: each age's length distribution is truncated to the grid and rescaled; `"accumulate"`: fish beyond the grid go in the end bins, as SS3 | open: `"renormalise"` until the project lead has chosen; #304 proposes `"accumulate"` from the change of the default engine on | `"renormalise"` | #304 |
+| `length_grid_tails` | `"renormalise"`: each age's length distribution is truncated to the grid and rescaled; `"accumulate"`: fish beyond the grid go in the end bins, as SS3 | `"accumulate"`, once the new engine is the default one (#301, part D); `"renormalise"` until then | `"renormalise"` | #304 |
 
 Setup reports a value that is not the preset's, for example: "Catchability of
 'llcpue' is relative to the mean of its predictions (`catchability_unit =
@@ -1492,8 +1492,13 @@ Setup reports a value that is not the preset's, for example: "Catchability of
 CONFIG-SPEC section 9.4. The cap adds no setting. `f_cap` and
 `catch_penalty_cv` stay reserved for `"continuous"` (stage 10).
 
-**`length_grid_tails`** *(proposed, #304)*. `P_a` is the normal distribution of
-length at age `a`, `b[1] ... b[n + 1]` are the edges of the `n` length bins.
+**`length_grid_tails`** (#304). Decided on 2026-12-30: the default preset uses
+`"accumulate"`, the legacy preset `"renormalise"`. The value of the default preset
+changes together with the default engine, because the 0.2.0 engine cannot run
+`"accumulate"`; it is one word, in `.opal_preset_length_grid_tails`. A written
+configuration has its value and keeps it. The rest of this section is *(proposed)*.
+`P_a` is the normal distribution of length at age `a`, and `b[1] ... b[n + 1]` are the
+edges of the `n` length bins.
 
 | | `key[l, a]` |
 |---|---|
@@ -1510,7 +1515,13 @@ length at age `a`, `b[1] ... b[n + 1]` are the edges of the `n` length bins.
   of that bin, as in SS3. This matters when an end bin holds much of an age: its weight is
   too low at the upper end, and too high at the lower one. The remedy is a longer grid
   (`setup_bins_grid_short`); there is no setting for it.
-* The rule is that of SS3's population length bins (`calc_ALK()` in `SS_ALK.tpl`).
+* Under `"renormalise"` a class with almost no fish on the bins (a share near or below 1e-12)
+  gets a weight, a selectivity and an M by length near 0, because the key divides by the
+  share plus 1e-12. For M setup stops at a share below 1e-9 (`setup_mortality_length_bins`);
+  under the legacy preset it warns, with the M of each class, and the model runs with the M
+  of 0.2.0. Just above that share a class gets the M of the nearest bin, without a message.
+  Weight and selectivity by length have the same limit, without a message.
+* `"accumulate"` is the rule of SS3's population length bins (`calc_ALK()` in `SS_ALK.tpl`).
   SS3's data bins may be fewer than its population bins and then pool the rest at both
   ends; opal's samples have bins of their own (`tails`, CONFIG-SPEC section 5.10).
 * The 0.2.0 engine has `"renormalise"` only: `setup_new_engine_only`.
@@ -1789,7 +1800,7 @@ one NEWS section. Each follows the protocol of `.github/CONTRIBUTING.md`.
 | Creep of an imported index with rows out of time order | order of time | order of time: **changes**, with a message on import | #298 (records), #301 |
 | Selectivity at length | keeps its curve within an age: lengths and weight of the catch, indices in weight (R58) | mean over the age: no change | #417 |
 | Catchability | uncentred | centred: no change | #302 |
-| Length-grid tails *(proposed, #304)* | open (9.1): accumulated, or no change | renormalised: no change | #304 |
+| Length-grid tails (2026-12-30) | accumulated, from the change of the default engine on (9.1) | renormalised: no change | #304 |
 | Compositions in a step without catch | snapshot (R18) | uniform expectation: no change, with a warning (`composition_no_catch`) | #298 (records and accumulators), #300 (likelihood) |
 | Simulated data and residuals | R7, R54, R56 | the same: **changes** simulated data and residuals, no fit | #312, #363 |
 | Cap | R26 | R26: to rounding, changes only points where `hmax` exceeds about 0.96 (at `eps` = 0.001) | #351 |
@@ -1926,6 +1937,7 @@ Decided, with the row of DESIGN.md section 9 or the invariant (section 6):
 | 2026-12-24 (#300, #363) | Simulated data and residuals follow the weights (lambda) for normal terms and the multinomial; the Dirichlet, the Dirichlet-multinomial and a weight of 0 do not, with a warning | section 6 |
 | 2026-12-26 (#417) | Default preset: selectivity at length keeps its curve within an age, for the lengths and the weight of the catch and for indices in weight; built in stage 1b as a pull request of its own after #300; the legacy preset keeps the mean over the age | R58 |
 | 2026-12-28 (#301) | Every curve is kept by partition from stage 1b on; a fleet fishes in one area; one curve at length per fleet for all partitions in its area by default, different ones for any grouping on request, with a message (stage 11a); selectivity at age may differ between partitions, by fleet. The samples of a sex cover its partitions, and weight samples use the length-weight relationship of each partition | R59, R60, section 6 |
+| 2026-12-30 (#304) | The default preset accumulates the tails of length at age (`length_grid_tails`), from the change of the default engine on; the legacy preset renormalises | 9.1, R49 |
 
 Earlier rows of section 9 (D1 to D3, #239) cover R10, R14, R18 and R20;
 invariants cover R24 (11) and part of R3, R48 and R50; CONFIG-SPEC covers R19.
@@ -1943,7 +1955,7 @@ Proposed, by the issue that settles each:
 | #298 | default catch timing (R12); models without a length grid (3.3); where a sample bin lies partly inside the size range it is kept whole (CONFIG-SPEC section 5.2) |
 | #302 | R38-R41 |
 | #303 | R45 (`vulnerable_biomass` of a fleet, ages of `numbers` and `recruitment`) |
-| #304 | `length_grid_tails` (9.1, R49) |
+| #304 | the details of `length_grid_tails` (9.1) |
 | #307 | R50 |
 | #308 to #311 | details of R42, R48, R46, and R44 |
 | #351 | the threshold of R53; the place and the interface of the penalty of R29 |
@@ -1979,7 +1991,6 @@ Proposed, by the issue that settles each:
 | Splitting an owned interval at events inside it; the order of a pulse and an owning removal at the same fraction | stage 10 |
 | Is the deviation z sampled as it is, or scaled by `sigma_r`, under MCMC? | #351 with #361 |
 | Default treatment of deviations at the ends of the series | #362 (section 11) |
-| Are the tails of length at age accumulated under the default preset (`length_grid_tails`, 9.1), and from when? The 0.2.0 engine cannot, so not before the new engine is the default one. Under `"renormalise"` an age class with almost no fish on the length bins (a share near or below 1e-12) gets a weight, a selectivity and an M by length near 0, because `get_pla()` divides by the share plus 1e-12, as in 0.2.0. For M setup stops at a share below 1e-9 (`setup_mortality_length_bins`); under the legacy preset it warns, with the M of each class, and the model runs with the M of 0.2.0. Just above that share a class gets the M of the nearest bin, so an M that changes steeply with length can still be far off: with M = 10 / length, 0.73 instead of 1.82 at 5.5 cm, without a message. Weight and selectivity by length have the same limit, without a message | #304 (section 11) |
 | With spawning within the step (stage 7), does a class count that recruited earlier in the same step? The project lead finds that odd too, so the default is to leave it out, as in R23; to be confirmed then | stage 7 |
 | Default spawning fraction (stage 7); estimated selectivity by step (5); split catch parts at their own fractions (6); analytic q (8) | the stages named |
 | Does continuous F stay the planned default, and how many Newton steps does it need? | stage 10 (section 11) |

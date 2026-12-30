@@ -166,6 +166,8 @@ natural mortality at length are those of the middle of the bin, also for the
 fish counted in it from beyond. The two hardly differ when the bins cover the
 fish. Change it with \code{setting(cfg, "length_grid_tails", "accumulate")};
 starting values that \code{opal_config()} has already written stay as they are.
+When the new engine becomes the default one, the default preset will change to
+\code{"accumulate"}; the legacy preset keeps \code{"renormalise"}.
 
 \strong{Defaults from the data.} Each fleet's selectivity starts from its
 compositions (the mode and the lengths where the pooled composition is
