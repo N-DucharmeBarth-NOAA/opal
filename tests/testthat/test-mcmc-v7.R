@@ -464,7 +464,7 @@ test_that("SparseNUTS's tools take the draws, as the refusal of the object says 
 })
 
 test_that("Opakapaka has the posterior of 0.2.0's engine (#301)", {
-  skip_if_not_extended()
+  skip_unless_extended()
   cfg <- setup_legacy_config("opakapaka")
   x <- lapply(c(new = "event_walk", old = "0.2.0"), function(engine) {
     mcmc_quiet(s301_fit(s301_object(cfg, engine = engine), newton_steps = 0L), seed = 11,
