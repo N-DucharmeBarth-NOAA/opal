@@ -109,6 +109,10 @@
   if (length(not_run)) {
     stop("internal: the engine does not run ", .opal_enumerate(not_run, 10L), ".", call. = FALSE)
   }
+  rules <- .opal_settings_spec$length_grid_tails$options
+  if (!isTRUE(inputs$options$length_grid_tails %in% rules)) {
+    stop("internal: the option length_grid_tails is missing or unknown.", call. = FALSE)
+  }
   n <- nrow(inputs$partitions)
   .opal_engine_check_sets(inputs$biology, "biology", inputs$partition_sets, n)
   .opal_engine_check_sets(inputs$selectivity, "selectivity", inputs$partition_sets, n)

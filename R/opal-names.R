@@ -40,6 +40,22 @@
        origin = origin)
 }
 
+.opal_versions_in_use <- function(cfg, quantity) {
+  unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
+}
+
+# The rows of cfg$parameters of a parameter, by index, those of the versions in use only.
+.opal_rows_in_use <- function(cfg, name) {
+  p <- cfg$parameters
+  rows <- which(p$parameter == name)
+  keep <- vapply(rows, function(i) {
+    used <- .opal_versions_in_use(cfg, p$quantity[i])
+    !length(used) || p$version[i] %in% used
+  }, logical(1))
+  rows <- rows[keep]
+  rows[order(p$index[rows])]
+}
+
 # Spawning output is mature biomass, and so has the biomass unit, only with
 # opal's default fecundity, no spawning potential, and fecundity values that are
 # still the weight (a table edit does not change `origin`): the weight vector
@@ -47,23 +63,11 @@
 # over the length distribution at age for a fecundity at age.
 .opal_spawning_is_biomass <- function(cfg) {
   pt <- cfg$parameters
-  used_versions <- function(quantity) {
-    unique(cfg$version_map$version[cfg$version_map$quantity == quantity])
-  }
-  # A parameter's rows, those of the versions in use only.
-  rows <- function(name) {
-    r <- pt[pt$parameter == name, , drop = FALSE]
-    keep <- vapply(seq_len(nrow(r)), function(i) {
-      used <- used_versions(r$quantity[i])
-      !length(used) || r$version[i] %in% used
-    }, logical(1))
-    r <- r[keep, , drop = FALSE]
-    r[order(r$index), , drop = FALSE]
-  }
+  rows <- function(name) pt[.opal_rows_in_use(cfg, name), , drop = FALSE]
   fecundity <- rows("fecundity")
   if (!nrow(fecundity) || !all(fecundity$origin %in% "default") ||
       nrow(rows("spawning_potential"))) return(FALSE)
-  used <- used_versions("fecundity")
+  used <- .opal_versions_in_use(cfg, "fecundity")
   if (length(used) != 1L) return(FALSE)
   value <- fecundity$init[fecundity$version == used]
   same <- function(x) isTRUE(all.equal(as.numeric(x), as.numeric(value), tolerance = 1e-8))
@@ -77,12 +81,45 @@
   basis <- cfg$versions$basis[cfg$versions$quantity == "fecundity" &
                                 cfg$versions$version == used]
   if (!identical(as.character(basis), "age")) return(same(at_length))
+  at_age <- .opal_mean_over_lengths(cfg, at_length, .opal_length_grid_tails(cfg))
+  !is.null(at_age) && same(at_age)
+}
+
+# Values at the bins' middles, `at_length`, averaged over the lengths of each age at the starting
+# growth, by the rule `tails`. NULL without growth or length bins.
+.opal_mean_over_lengths <- function(cfg, at_length, tails) {
+  mids <- .opal_grid_mids(cfg)
   curve <- .opal_config_growth_curve(cfg)
   sd_a <- if (!is.null(curve)) .opal_config_sd_at_age(cfg, curve)
-  if (is.null(sd_a)) return(FALSE)
-  lower <- mids - .opal_setting(cfg, "length_bin_width") / 2
-  pla <- get_pla(lower, lower + .opal_setting(cfg, "length_bin_width"), curve, sd_a)
-  same(c(t(pla) %*% at_length))
+  if (is.null(mids) || is.null(sd_a)) return(NULL)
+  width <- .opal_setting(cfg, "length_bin_width")
+  lower <- mids - width / 2
+  c(t(.opal_length_key(lower, lower + width, curve, sd_a, tails)) %*% at_length)
+}
+
+# opal_config() writes a default fecundity at age, from the weight at length, when a model has as
+# many length bins as ages. It depends on `length_grid_tails` (#304). The rows and the values of
+# such a fecundity by the setting of `cfg`, when it has those of the other rule; else NULL: also
+# for one that was imported, given or edited, that is not used, or after a change of growth.
+.opal_fecundity_of_other_tails <- function(cfg) {
+  p <- cfg$parameters
+  in_use <- function(name) .opal_rows_in_use(cfg, name)
+  mids <- .opal_grid_mids(cfg)
+  rows <- in_use("fecundity")
+  a <- p$init[in_use("length_weight_a")]
+  b <- p$init[in_use("length_weight_b")]
+  if (!is.null(cfg$legacy) || !all(p$origin[rows] %in% c("default", "preset")) ||
+        !all(c(length(rows), .opal_setting(cfg, "n_age")) == length(mids)) ||
+        length(a) != 1L || length(b) != 1L ||
+        length(unlist(lapply(c("weight", "spawning_potential", "growth_k_multiplier"), in_use))) ||
+        .opal_setting(cfg, "growth_plus_group", "none") != "none") return(NULL)
+  tails <- .opal_length_grid_tails(cfg)
+  now <- .opal_mean_over_lengths(cfg, a * mids^b, tails)
+  other <- .opal_mean_over_lengths(cfg, a * mids^b, setdiff(
+    .opal_settings_spec$length_grid_tails$options, tails))
+  same <- function(x) isTRUE(all.equal(x, p$init[rows], tolerance = 1e-8))
+  if (is.null(now) || same(now) || !same(other)) return(NULL)
+  list(rows = rows, values = now)
 }
 
 # The origin of every element of a block from the record (NA when unknown).
@@ -97,8 +134,10 @@
 # `cfg` (checked against the fit by the caller) when the fit has none. NULL when
 # neither exists (a 0.2.0 object, a data list): such a fit keeps engine names.
 # `sel` is the selectivity context (.opal_estimates_context()), NULL when the
-# selectivity slots cannot be named.
+# selectivity slots cannot be named. A fit of the new engine is named by its own
+# configuration (R/opal-names-v7.R), which `cfg` can only be the same as.
 .opal_names_context <- function(x, sel = NULL, cfg = NULL) {
+  if (.opal_is_v7(x)) return(.opal_names_context_v7(x))
   s <- x$configuration$setup
   if (!is.null(cfg)) {
     adapter <- tryCatch(.opal_adapter_context(cfg), error = function(e) NULL)
@@ -139,6 +178,10 @@
 .opal_step_suffix <- function(year, step_in_year, per_year) {
   if (per_year > 1L) sprintf("[%d, step %d]", as.integer(year), as.integer(step_in_year)) else
     sprintf("[%d]", as.integer(year))
+}
+
+.opal_age_suffix <- function(age) {
+  sprintf("[age %s]", format(signif(age, 6), trim = TRUE, drop0trailing = TRUE))
 }
 
 # A table of `n` elements with no names: the engine's.
@@ -235,8 +278,7 @@
   } else if (quantity == "initial_state") {
     out$index <- seq_len(n)
     out$age <- (ctx$min_age + out$index - 1L) * ctx$dt
-    out$label <- sprintf("%s[age %s]", parameter, format(signif(out$age, 6), trim = TRUE,
-                                                         drop0trailing = TRUE))
+    out$label <- paste0(parameter, .opal_age_suffix(out$age))
   } else if (parameter == "growth_k_multiplier") {
     # The ages the engine used, one per multiplier; else the elements are not named.
     ages <- ctx$k_mult_ages
@@ -244,8 +286,7 @@
     out$version <- record$base_version[["growth"]] %||% "base"
     out$index <- as.integer(round(ages - ctx$min_age + 1))
     out$age <- (ctx$min_age + out$index - 1L) * ctx$dt
-    out$label <- sprintf("%s[age %s]", parameter, format(signif(out$age, 6), trim = TRUE,
-                                                         drop0trailing = TRUE))
+    out$label <- paste0(parameter, .opal_age_suffix(out$age))
   } else {
     version <- if (parameter %in% c("B0", "steepness", "sigma_r")) {
       record$stock_version %||% .opal_default_pool
@@ -272,7 +313,8 @@
     level <- if (is.null(map)) factor(seq_len(n)) else factor(map)
     position <- as.integer(level)
     n_active <- nlevels(level)
-    out <- .opal_element_names(name, n, ctx)
+    out <- if (is.null(ctx$elements)) .opal_element_names(name, n, ctx) else ctx$elements[[name]]
+    if (NROW(out) != n) out <- .opal_engine_elements(n)
     # A fixed effect has its name in opt$par; a random one has no such name, so
     # it takes its place among the parameter's elements.
     opt <- if (name %in% random) {
@@ -283,7 +325,7 @@
     out$position <- position
     out$engine_name <- opt
     out$value <- as.vector(value)
-    out$origin <- if (is.null(ctx)) rep(NA_character_, n) else
+    if (is.null(out$origin)) out$origin <- if (is.null(ctx)) rep(NA_character_, n) else
       .opal_record_origin(ctx$record, name, n)
     out$random <- name %in% random
     out
@@ -341,13 +383,13 @@
 # that cannot be named is left out.
 .opal_sel_labels <- function(x) {
   rows <- .opal_named_rows(x)$rows
-  rows <- rows[rows$label != rows$engine_name, , drop = FALSE]
+  rows <- rows[!is.na(rows$parameter), , drop = FALSE]
   if (!NROW(rows)) return(NULL)
   stats::setNames(rows$label, rows$engine_name)
 }
 
-# The rows of a fit's estimated fixed effects and the fit's dt, from its record;
-# NULL without one.
+# The rows of a fit's estimated fixed effects, the elements they are made of and the fit's dt,
+# from its record or configuration; NULL without one.
 .opal_named_rows <- function(x) {
   if (is.null(x$configuration$setup) || is.null(x$parameters) && is.null(x$fit$parameters)) {
     return(NULL)
@@ -357,7 +399,8 @@
   if (is.null(ctx)) return(NULL)
   elements <- tryCatch(.opal_fit_elements(x, ctx), error = function(e) NULL)
   if (is.null(elements)) return(NULL)
-  list(rows = .opal_estimate_rows(elements[!elements$random, , drop = FALSE]), dt = ctx$dt)
+  elements <- elements[!elements$random, , drop = FALSE]
+  list(rows = .opal_estimate_rows(elements), dt = ctx$dt, elements = elements)
 }
 
 # The table value, standard-error factor and method of estimate rows.

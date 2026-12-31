@@ -18,9 +18,22 @@ v7_fitted <- function(x, par) {
 }
 
 # The texts of the messages of class opal_<id> that `opal_setup(cfg, engine)` gives.
-v7_said <- function(cfg, id, engine) {
-  messages <- engine_quiet(opal_setup(cfg, engine = engine))$messages
-  messages$text[messages$id %in% id]
+# The messages of a configuration are kept: many tests ask for them more than once.
+v7_said <- local({
+  kept <- list()
+  function(cfg, id, engine) {
+    key <- .opal_obj_hash(list(cfg, engine))
+    if (is.null(kept[[key]])) {
+      kept[[key]] <<- engine_quiet(opal_setup(cfg, engine = engine))$messages
+    }
+    kept[[key]]$text[kept[[key]]$id %in% id]
+  }
+})
+# A few years of the samples of a configuration, which its setup reads much faster.
+v7_few_samples <- function(cfg, years = c(1985, 1990, 1995, 2000)) {
+  cfg$data$compositions <- cfg$data$compositions[cfg$data$compositions$year %in% years, ]
+  cfg$data <- engine_quiet(opal_data(cfg$data))
+  cfg
 }
 
 # Bounds ---------------------------------------------------------------------------------
@@ -464,6 +477,21 @@ test_that("inputs that the engine would make differently now are not used (#301)
                class = "opal_engine_inputs_changed")
 })
 
+test_that("an object stored without the mark on its parameter list still works (#301)", {
+  fit <- v7_fitted(s301_quiet(opal_build(s301_object(v7_config()))), c(log(700), 0.1))
+  expect_identical(attr(fit$parameters, "engine"), "event_walk")
+  old <- fit
+  attr(old$parameters, "engine") <- attr(old$fit$parameters, "engine") <- NULL
+  # It is the same model.
+  expect_identical(.opal_identity_target_v7(old), .opal_identity_target_v7(fit))
+  # As stored by the version before the mark, whose code had another signature.
+  old <- v7_of_another_version(x = old)
+  file <- withr::local_tempfile(fileext = ".rds")
+  opal_save(old, file)
+  back <- suppressWarnings(opal_read(file, rebuild = TRUE))
+  expect_equal(suppressWarnings(opal_report(back)), opal_report(fit))
+})
+
 test_that("a corrected builder of the inputs is noticed (#301)", {
   x <- s301_object(v7_config())
   file <- withr::local_tempfile(fileext = ".rds")
@@ -771,7 +799,7 @@ test_that("rounding of Dirichlet-multinomial samples is named on both engines (#
   expect_match(v7_said(small, id, "event_walk"), "Dirichlet-multinomial rounding")
   expect_match(v7_said(none, id, "event_walk"), "left out")
   # Length and weight samples of several fleets: two messages.
-  both <- setup_legacy_config("opal_baseline")
+  both <- v7_few_samples(setup_legacy_config("opal_baseline"))
   samples <- grepl("_composition$", both$likelihood$component)
   both$likelihood$distribution[samples] <- "dirichlet_multinomial"
   both$likelihood$n_cap[samples] <- 3
@@ -801,10 +829,7 @@ test_that("samples without catch and truncated tails are named on both engines (
   same(yft, 1L)
   expect_match(said(yft, "event_walk"), "69 of 1114 composition samples", fixed = TRUE)
   # Weight and length samples of a few years; a fleet that is not fitted, and one with lambda 0.
-  cfg <- setup_legacy_config("opal_baseline")
-  cfg$data$compositions <- cfg$data$compositions[
-    cfg$data$compositions$year %in% c(1985, 1990, 1995, 2000), ]
-  cfg$data <- engine_quiet(opal_data(cfg$data))
+  cfg <- v7_few_samples(setup_legacy_config("opal_baseline"))
   no_catch <- cfg
   no_catch$data$catch <- cfg$data$catch[cfg$data$catch$year > 1986, ]
   no_catch$data <- engine_quiet(opal_data(no_catch$data))

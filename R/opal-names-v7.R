@@ -1,0 +1,133 @@
+# The names of a fit of the new engine (#301) -------------------------------------------
+#
+# dev/CONFIG-SPEC.md section 5.12a, "Fit outputs", and dev/ENGINE-SPEC.md R5. An object of the
+# new engine holds its configuration, so every element of a parameter vector is a row of
+# `config$parameters`. This file finds that row and makes of it what .opal_element_names()
+# makes for 0.2.0's engine: the keys, unit and label of each element. All that follows, from
+# one row per estimate to the values in table units, is in R/opal-names.R for both engines.
+#
+# The names of the engine's vectors come from .opal_engine_parameter_rows() (column `name`)
+# and are only used to find the rows. No label is made of them.
+
+# What names the parameters of `x`, as .opal_names_context() returns it: `elements` has the
+# table of each vector of the parameter list, by its name there.
+.opal_names_context_v7 <- function(x) {
+  cfg <- x[["config"]]
+  rows <- .opal_parameter_list_rows(cfg, x[["engine_inputs"]]$versions)
+  elements <- split(.opal_row_elements(rows, cfg), factor(rows$name, unique(rows$name)))
+  list(dt = .opal_setting(cfg, "dt"),
+       elements = .opal_stored_names(elements, x$fit$parameters %||% x$parameters))
+}
+
+# The rows of the parameter list, in its order: those of .opal_engine_parameter_rows() without
+# the values that the engine holds as data.
+.opal_parameter_list_rows <- function(cfg, versions) {
+  rows <- .opal_engine_parameter_rows(cfg, versions)
+  source <- .opal_parameter_spec$source[match(rows$parameter, .opal_parameter_spec$parameter)]
+  rows[!(source %in% "data"), , drop = FALSE]
+}
+
+# `elements`, tables by the engine's present names, by the names of `parameters`: a fit that was
+# stored before the engine gave a vector another name still has the old one.
+.opal_stored_names <- function(elements, parameters) {
+  old <- .opal_former_names[names(elements)]
+  k <- old %in% names(parameters) & !(names(elements) %in% names(parameters))
+  names(elements)[k] <- old[k]
+  elements
+}
+
+# The present names of the engine's vectors `name`, which can be former ones.
+.opal_present_name <- function(name) {
+  k <- match(name, .opal_former_names)
+  ifelse(is.na(k), name, names(.opal_former_names)[k])
+}
+
+# The table of elements (.opal_engine_elements()) of `rows` of the configuration's
+# `parameters`.
+.opal_row_elements <- function(rows, cfg) {
+  out <- .opal_engine_elements(nrow(rows))
+  keys <- c("quantity", "parameter", "version", "target", "group", "index", "origin")
+  out[keys] <- rows[keys]
+  k <- which(rows$parameter == "selectivity")
+  if (length(k)) {
+    sel <- .opal_sel_context(cfg, rows[k, , drop = FALSE])
+    out[k, c("slot", "kind", "mu", "s")] <- sel[c("slot", "kind", "mu", "s")]
+  }
+  k <- which(rows$quantity == "recruitment_deviation")
+  step <- cfg$calendar[match(rows$index[k], cfg$calendar$step), , drop = FALSE]
+  out$year[k] <- as.integer(step$year)
+  out$step_in_year[k] <- as.integer(step$step_in_year)
+  k <- which(rows$parameter %in% c("initial_deviation", "growth_k_multiplier"))
+  dt <- .opal_setting(cfg, "dt")
+  out$age[k] <- (.opal_whole_steps(.opal_setting(cfg, "min_age") / dt) + rows$index[k] - 1) * dt
+  out$unit <- .opal_row_units(out, cfg)
+  out$label <- .opal_row_labels(out, per_year = max(cfg$calendar$step_in_year))
+  out
+}
+
+# The unit of each element.
+.opal_row_units <- function(elements, cfg) {
+  record <- list(length_units = .opal_setting(cfg, "length_units"),
+                 b0_unit = if (.opal_spawning_is_biomass(cfg)) {
+                   .opal_biomass_unit_name(.opal_setting(cfg, "mass_units"),
+                                           .opal_setting(cfg, "count_units"))
+                 })
+  vapply(seq_len(nrow(elements)), function(i) {
+    kind <- elements$kind[i]
+    if (is.na(kind)) return(.opal_parameter_unit(elements$parameter[i], record))
+    if (.opal_sel_kinds[[kind]]$unit) .opal_sel_unit(cfg, elements$quantity[i]) else NA_character_
+  }, "")
+}
+
+# The label of each element, from its keys alone: what it is of (a version or a target), the
+# parameter, and its place where the parameter has several values. A version is named where the
+# quantity always has one of its own (selectivity, catchability) or the model has several.
+.opal_row_labels <- function(elements, per_year) {
+  e <- elements
+  place <- rep("", nrow(e))
+  k <- !is.na(e$year)
+  place[k] <- .opal_step_suffix(e$year[k], e$step_in_year[k], per_year)
+  k <- !is.na(e$age)
+  place[k] <- .opal_age_suffix(e$age[k])
+  values <- .opal_key(e$parameter, e$quantity, e$version, e$target, e$group)
+  k <- is.na(e$year) & is.na(e$age) & is.na(e$slot) & values %in% values[duplicated(values)]
+  place[k] <- sprintf("[%d]", e$index[k])
+  several <- vapply(split(e$version, e$quantity), function(v) length(unique(v)) > 1L, NA)
+  of_version <- e$quantity %in% c("selectivity_length", "selectivity_age", "catchability") |
+    several[e$quantity]
+  of <- ifelse(is.na(e$target) & of_version, e$version, e$target)
+  label <- paste0(ifelse(is.na(e$slot), e$parameter, e$slot), place)
+  label <- unname(ifelse(is.na(of), label, sprintf("%s:%s", of, label)))
+  k <- e$group != .opal_default_group
+  label[k] <- sprintf("%s (%s)", label[k], e$group[k])
+  # Two quantities can have versions of one name: a fleet with selectivity at length and at age.
+  k <- label %in% label[duplicated(label)]
+  label[k] <- sprintf("%s (%s)", label[k], e$quantity[k])
+  label
+}
+
+# Stops when `cfg`, given to the function `fn` beside a fit of the new engine, is not the
+# configuration of that fit: by the hash that says which model an object is, so phases,
+# outputs and the column `origin` can differ. Does nothing for a fit of 0.2.0's engine, which
+# has no configuration to compare. `argument`: the class of the function's errors about arguments.
+.opal_check_fit_config <- function(fn, cfg, fit, argument) {
+  if (is.null(cfg) || !.opal_is_v7(fit)) return(invisible())
+  if (inherits(cfg, "opal_setup")) cfg <- cfg$config
+  if (!inherits(cfg, "opal_config")) {
+    .opal_abort(argument, sprintf("%s(): `cfg` must be an opal_config object.", fn))
+  }
+  given <- .opal_identity_config(cfg)
+  own <- .opal_identity_config(fit[["config"]])
+  if (identical(.opal_obj_hash_kept(given), .opal_obj_hash_kept(own))) return(invisible())
+  tables <- union(names(own), names(given))
+  differ <- tables[!vapply(tables, function(name) {
+    identical(.opal_obj_hash(.opal_one_form(given[[name]])),
+              .opal_obj_hash(.opal_one_form(own[[name]])))
+  }, NA)]
+  differ <- .opal_enumerate(sprintf("`%s`", differ), 10L)
+  .opal_abort("config_mismatch", sprintf(paste(
+    "%s(): `cfg` is not the configuration of this fit: %s. The fit has its own",
+    "configuration (`x$config`), so leave `cfg` out, or fit the model of `cfg`."), fn,
+    if (!nzchar(differ)) "their tables are in another order" else
+      paste("they differ in", differ, "(the order of rows and the type of columns count)")))
+}

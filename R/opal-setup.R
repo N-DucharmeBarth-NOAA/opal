@@ -19,7 +19,10 @@
 #' is that of opal 0.2. `"event_walk"` is the new one, which will replace it. It
 #' is still being connected: a model set up for it can be built, updated, saved,
 #' read, fitted ([opal_fit()], [opal_attach_fit()]) and checked, and
-#' [opal_report()], [opal_diagnose()] and [opal_derived()] give its values.
+#' [opal_report()], [opal_diagnose()] and [opal_derived()] give its values,
+#' [opal_estimates()] and [opal_data_weights()] its estimates and data weights;
+#' [opal_compare()] compares it with other fits and [init_from()] takes start
+#' values from it.
 #' Profiles, grids, jitter and multistart, MCMC, projections, most tables and all plots
 #' do not work on it yet: such a function stops with an error of class
 #' `opal_engine_unsupported`. Under the default preset the
@@ -175,6 +178,8 @@ opal_setup <- function(cfg, engine = c("0.2.0", "event_walk")) {
     list(function(cfg, issue) .opal_setup_check_terminal_mortality(
            engine_inputs, issue, identical(.opal_setting(cfg, "preset"), "legacy")),
          function(cfg, issue) .opal_setup_message_grid_short(cfg, engine_inputs),
+         function(cfg, issue) .opal_setup_message_grid_tails(cfg, engine_inputs),
+         .opal_setup_message_old_fecundity,
          function(cfg, issue) .opal_setup_message_bias_adjustment(engine_inputs),
          .opal_setup_message_bias_fixed),
     # The new engine's inputs say it, or setup_composition_snapshot under the default preset.
@@ -1626,6 +1631,7 @@ print.opal_setup <- function(x, ...) {
 # the starting values, whatever its form and basis.
 .opal_setup_check_terminal_mortality <- function(engine, issue, legacy = FALSE) {
   n_age <- engine$options$n_age
+  accumulate <- engine$options$length_grid_tails == "accumulate"
   text <- off_bins <- character()
   M <- .opal_engine_mortality_at_start(engine)
   for (b in seq_along(M)) {
@@ -1634,7 +1640,7 @@ print.opal_setup <- function(x, ...) {
     off_bins <- c(off_bins, problem)
     # The M of a class without fish on the length bins says nothing about the M that was given.
     # The legacy preset runs with it.
-    if (length(problem) && !legacy) next
+    if (length(problem) && !legacy && !accumulate) next
     if (!(is.finite(m[n_age]) && m[n_age] > 0)) {
       text <- c(text, sprintf(
         "Natural mortality at the terminal age is %s; the plus group needs M > 0 there (it divides by 1 - exp(-M)). Give the oldest age class a positive mortality.",
@@ -1645,7 +1651,7 @@ print.opal_setup <- function(x, ...) {
         wrong[1L], format(m[wrong[1L]])))
     }
   }
-  tell <- if (legacy) .opal_warn else issue
+  tell <- if (accumulate) .opal_inform else if (legacy) .opal_warn else issue
   for (problem in unique(off_bins)) tell("setup_mortality_length_bins", problem)
   for (problem in unique(text)) issue("setup_parameter_value", problem)
 }
@@ -1656,19 +1662,32 @@ print.opal_setup <- function(x, ...) {
 # given. At the limit, a share of 1e-9, an M that is the same at every length is 0.1% too low.
 # One that changes with length can be further off, also just above the limit: the class gets the M
 # of the nearest bin. Weight and selectivity at length have the same problem; those are left as
-# they are (#304). 0.2.0 runs such a model, so under the legacy preset the text is that of a
-# warning, with the M of each class, `m`.
+# they are. 0.2.0 runs such a model, so under the legacy preset the text is that of a
+# warning, with the M of each class, `m`. With length_grid_tails = "accumulate" (#304) the class
+# has the M of the first or last bin, which is the rule, so the text is that of a message.
 .opal_setup_mortality_off_bins <- function(engine, b, m, legacy) {
   row <- engine$biology[b, ]
   if (!identical(engine$versions$basis[row$natural_mortality], "length")) return(NULL)
   on_bins <- .opal_engine_share_on_bins(row, engine)
   k <- which(on_bins$share < 1e-9)
   if (!length(k)) return(NULL)
-  if (!legacy) k <- k[1L]
+  accumulate <- engine$options$length_grid_tails == "accumulate"
+  if (accumulate) {
+    # With the same M in every bin it does not matter in which one a fish is counted.
+    at_length <- .opal_engine_quantity_curve(row$natural_mortality, row, on_bins,
+                                             engine$parameters, engine, .opal_once())
+    if (length(unique(at_length)) == 1L) return(NULL)
+  }
+  if (!legacy && !accumulate) k <- k[1L]
   bins <- range(engine$length_bins$lower, engine$length_bins$upper)
   classes <- sprintf("age class %d (mean length %s)", k,
                      vapply(on_bins$length[k], format, "", digits = 3))
-  text <- if (legacy) {
+  below <- on_bins$length[k] < mean(bins)
+  text <- if (accumulate) {
+    sprintf("Natural mortality is given by length, and an age class with almost no fish within the length bins (%s to %s) gets that of the bin at the end: %s.",
+            format(bins[1]), format(bins[2]), .opal_enumerate(paste(
+              ifelse(below, "the first", "the last"), "for", classes)))
+  } else if (legacy) {
     sprintf("Natural mortality is given by length, but an age class with almost no fish on the length bins (%s to %s) does not get it: %s. opal 0.2.0 does the same.",
             format(bins[1]), format(bins[2]), .opal_enumerate(paste(
               classes, "gets", vapply(m[k], format, "", digits = 3))))
@@ -1676,7 +1695,6 @@ print.opal_setup <- function(x, ...) {
     sprintf("Natural mortality is given by length, but %s has almost no fish on the length bins (%s to %s), so its mortality would come out too low.",
             classes, format(bins[1]), format(bins[2]))
   }
-  below <- on_bins$length[k] < mean(bins)
   sprintf("%s %s, or give M by age.", text, .opal_capitalise(paste(c(
     if (any(below)) "start the length bins lower",
     if (any(!below)) "end the length bins higher"), collapse = " and ")))
@@ -2372,9 +2390,8 @@ print.opal_setup <- function(x, ...) {
 
 # The model length grid ends below the largest fish: mean length + 2 SD of
 # the oldest age class, from the new engine's inputs by the growth functions
-# the model uses, at the start values. The engine renormalises each age's
-# length distribution over the grid (no plus bin; spec section 10 question
-# 6), so the message names the grid's top.
+# the model uses, at the start values. The message names the grid's top and
+# what becomes of the fish above it (`length_grid_tails`, #304).
 .opal_setup_message_grid_short <- function(cfg, engine) {
   bins <- engine$length_bins
   if (is.null(bins)) return(invisible(NULL))
@@ -2388,11 +2405,46 @@ print.opal_setup <- function(x, ...) {
   top_grid <- bins$lower[1] + nrow(bins) * .opal_setting(cfg, "length_bin_width")
   if (is.finite(top_length) && top_grid < top_length) {
     units <- .opal_setting(cfg, "length_units", "cm")
+    longer <- if (engine$options$length_grid_tails == "accumulate") {
+      "longer fish are counted in the last length bin, with the values at length of its middle"
+    } else {
+      "length-at-age is renormalised over the grid (no plus bin)"
+    }
     .opal_inform("setup_bins_grid_short", sprintf(
-      "The model length grid ends at %s %s, below %s %s (mean length + 2 SD of the oldest age); length-at-age is renormalised over the grid (no plus bin). Extend the grid with opal_config(length_bins = ).",
-      format(top_grid), units, format(signif(top_length, 4)), units))
+      "The model length grid ends at %s %s, below %s %s (mean length + 2 SD of the oldest age); %s. Extend the grid with opal_config(length_bins = ).",
+      format(top_grid), units, format(signif(top_length, 4)), units, longer))
   }
   invisible(NULL)
+}
+
+# A `length_grid_tails` that is not the preset's (ENGINE-SPEC 9.1, #304).
+.opal_setup_message_grid_tails <- function(cfg, engine) {
+  bins <- engine$length_bins
+  tails <- engine$options$length_grid_tails
+  preset <- .opal_setting(cfg, "preset")
+  of_preset <- .opal_length_grid_tails_of_preset(cfg)
+  if (is.null(bins) || is.null(of_preset) || tails == of_preset) return(invisible(NULL))
+  units <- .opal_setting(cfg, "length_units", "cm")
+  bottom <- paste(format(min(bins$lower)), units)
+  top <- paste(format(max(bins$upper)), units)
+  what <- if (tails == "accumulate") {
+    sprintf("Fish shorter than %s are counted in the first length bin and fish longer than %s in the last",
+            bottom, top)
+  } else {
+    sprintf("The lengths of each age are cut at %s and %s, the ends of the length grid, and rescaled",
+            bottom, top)
+  }
+  .opal_inform("setup_length_grid_tails", sprintf(
+    "%s (length_grid_tails = \"%s\"; the %s preset has \"%s\").", what, tails, preset, of_preset))
+}
+
+# A default fecundity at age by the other rule of `length_grid_tails` than the configuration
+# has, as after an edit of cfg$settings. setting() itself keeps the two together.
+.opal_setup_message_old_fecundity <- function(cfg, issue) {
+  if (is.null(.opal_fecundity_of_other_tails(cfg))) return(invisible(NULL))
+  .opal_inform("setup_fecundity_length_grid_tails", sprintf(
+    "The default fecundity at age was calculated for another value of length_grid_tails, so spawning output is not mature biomass. Correct it with cfg <- setting(cfg, \"length_grid_tails\", \"%s\").",
+    .opal_length_grid_tails(cfg)))
 }
 
 # A model that the 0.2.0 engine cannot run, set up for it.

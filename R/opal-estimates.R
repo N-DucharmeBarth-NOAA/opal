@@ -59,7 +59,10 @@
 #'   catchability or selectivity versions, `dt`, `first_year`,
 #'   `year_start_month` or units. So is one the engine cannot run. A fit
 #'   without the record cannot tell two periods of the same length apart: check
-#'   that the years are the fit's. Nor can it recognise a `cfg` with the same
+#'   that the years are the fit's. A fit set up with `engine = "event_walk"`
+#'   has its whole configuration, so there any other `cfg` is an error
+#'   (`opal_config_mismatch`), which names the tables that differ. Nor can a
+#'   fit without the record recognise a `cfg` with the same
 #'   number of fleets or indices in another order (or with other names), so
 #'   check those too.
 #' @param sdreport The `RTMB::sdreport()` of the fit; `NULL` (the default) to
@@ -159,7 +162,6 @@
 #' @family assessment workflow
 #' @export
 opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01) {
-  .opal_gate("opal_estimates", list(fit))
   validate_opal_obj(fit)
   if (inherits(cfg, "opal_setup")) cfg <- cfg$config
   if (!is.null(cfg) && !inherits(cfg, "opal_config")) {
@@ -182,6 +184,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
     .opal_abort("estimates_argument", "opal_estimates(): `fit` has no fit; run opal_fit() first.")
   }
   # The configuration must be the fit's before anything expensive runs.
+  .opal_check_fit_config("opal_estimates", cfg, fit, "estimates_argument")
   ctx <- .opal_estimates_context(cfg, fit)
   par <- opt$par
   if (!is.null(fit$parameters) && !is.null(fit$map) &&
@@ -535,8 +538,9 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
     paste0(
       "Fix ", if (one) "it at its bound" else "each at its bound", " and refit: ",
       if (verb) {
-        paste("parameter_values(..., init = <the bound>, estimate = FALSE), with the keys",
-              "shown; repeat the changes you made with opal_update()")
+        paste0("parameter_values(..., init = <the bound>, estimate = FALSE), with the keys shown",
+               # The configuration of the new engine has every change in it.
+               if (!.opal_is_v7(fit)) "; repeat the changes you made with opal_update()")
       } else {
         paste0("opal_update() with parameters = fit$fit$parameters, a map made with factor() ",
                "that has NA there (`name[k]` is the k-th free element, or map level, of ",
@@ -810,8 +814,10 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # The context of a fit's selectivity: from `cfg` when given (checked against the fit and,
 # when the fit has a record, against its versions), else from the fit's own record and
 # data (#342's `configuration$setup`, plus the engine's forms and grids); NULL when there
-# is no cfg and no record, so only engine labels exist.
+# is no cfg and no record, so only engine labels exist; and for a fit of the new engine, which
+# is named by its own configuration (.opal_names_context()).
 .opal_estimates_context <- function(cfg, fit) {
+  if (.opal_is_v7(fit)) return(NULL)
   if (!is.null(cfg)) {
     # A configuration the engine cannot run (time-varying selectivity, both components
     # active, ...) is not the fit's configuration either.
@@ -862,9 +868,10 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
 # length grid from `len_mid`, the age grid from `min_age`, `n_age` and the recorded `dt`.
 .opal_sel_fit_context <- function(fit) {
   s <- fit$configuration$setup
-  data <- .opal_data_of(fit)
   versions <- .opal_sel_recorded_versions(fit)
-  if (is.null(versions) || is.null(data$n_fishery)) return(NULL)
+  if (is.null(versions)) return(NULL)
+  data <- .opal_data_of(fit)
+  if (is.null(data$n_fishery)) return(NULL)
   n <- as.integer(data$n_fishery)
   forms <- tryCatch(as.character(.opal_option_names(data$sel_type_f, "sel_type_f", "opal_estimates",
                                                     "sel_type_f", warn = FALSE)),
@@ -898,7 +905,7 @@ opal_estimates <- function(fit, cfg = NULL, sdreport = NULL, max_distance = 0.01
   e <- e[e$effect == "fixed", , drop = FALSE]
   vapply(at_bounds, function(name) {
     i <- match(name, e$engine_name)
-    if (is.na(i) || e$label[i] == e$engine_name[i]) return(name)
+    if (is.na(i) || is.na(e$parameter[i])) return(name)
     sprintf("%s %s%s (%s)", e$label[i], format(signif(e$estimate[i], 4)),
             if (is.na(e$unit[i])) "" else paste0(" ", e$unit[i]), name)
   }, character(1), USE.NAMES = FALSE)

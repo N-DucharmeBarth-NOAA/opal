@@ -39,7 +39,10 @@ inputs of the model, which \code{\link[=opal_obj]{opal_obj()}} takes: \code{opal
 is that of opal 0.2. \code{"event_walk"} is the new one, which will replace it. It
 is still being connected: a model set up for it can be built, updated, saved,
 read, fitted (\code{\link[=opal_fit]{opal_fit()}}, \code{\link[=opal_attach_fit]{opal_attach_fit()}}) and checked, and
-\code{\link[=opal_report]{opal_report()}}, \code{\link[=opal_diagnose]{opal_diagnose()}} and \code{\link[=opal_derived]{opal_derived()}} give its values.
+\code{\link[=opal_report]{opal_report()}}, \code{\link[=opal_diagnose]{opal_diagnose()}} and \code{\link[=opal_derived]{opal_derived()}} give its values,
+\code{\link[=opal_estimates]{opal_estimates()}} and \code{\link[=opal_data_weights]{opal_data_weights()}} its estimates and data weights;
+\code{\link[=opal_compare]{opal_compare()}} compares it with other fits and \code{\link[=init_from]{init_from()}} takes start
+values from it.
 Profiles, grids, jitter and multistart, MCMC, projections, most tables and all plots
 do not work on it yet: such a function stops with an error of class
 \code{opal_engine_unsupported}. Under the default preset the

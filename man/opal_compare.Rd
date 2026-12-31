@@ -21,11 +21,13 @@ or one named list of them, such as
 \code{fit_2}, ...}
 
 \item{what}{Column groups: \code{"fit"} and/or \code{"diagnostics"}, or \code{"phases"}
-on its own for one row per fit and phase. See Details.}
+on its own for one row per fit and phase; \code{"objective"} for the terms of
+the objective. See Details.}
 
 \item{parameters}{Add the largest absolute difference of each fit's
 estimated parameters from the \code{reference} fit's, and which parameter it
-is. The fits must share a parameter layout. Not used with
+is. The fits must share a parameter layout, unless one of them was set up
+with \code{engine = "event_walk"} (see \strong{Fits of both engines}). Not used with
 \code{what = "phases"}.}
 
 \item{reference}{Index or name of the fit the parameter differences are
@@ -74,8 +76,64 @@ label as in \code{\link[=opal_estimates]{opal_estimates()}} (\code{B0}, \code{fi
 reference's record, which is also used for the other fits), and it is \code{NA}
 otherwise. The differences stay on the engine scale.
 
+\code{"objective"} gives the seven weighted terms whose sum is the objective:
+\code{prior}, \code{penalty} (on catch that is not there), \code{recruitment},
+\code{initial_recruitment}, \code{index}, \code{length_composition} and
+\code{weight_composition}, at the fit. With random effects they are the terms at
+the fitted effects, and their sum is not the objective. A term that the fit
+does not have, or that has no weight, is \code{NA}. \code{comparable} says whether the
+objective can be compared with that of the reference, and \code{differs} names
+the terms and inputs that are others (see \strong{Fits of both engines}), or, for
+a fit that cannot be compared, those that are the reason; \code{NA} where none
+is. Between fits of 0.2.0's engine alone they only inform: \code{delta} is given
+as always.
+
 \code{"phases"} stacks \code{\link[=opal_phase_records]{opal_phase_records()}} of each fit, with a \code{fit} column.
 }
+\section{Fits of both engines}{
+
+When a fit was set up with \code{engine = "event_walk"} (see \code{\link[=opal_setup]{opal_setup()}}), the
+table has the \code{engine} of each fit, and the printed table names the engine,
+the rules and the forms of the curves in which the fits differ (attribute
+\code{rules}; \code{"(unknown)"} for the selectivities of a fit that does not name
+them).
+
+\code{delta} is then:
+\itemize{
+\item \code{NA} where the fits have other observations (values, years and steps,
+series and fleets, the edges of bins, the proportions of a composition),
+another distribution or constant for them, or other random effects.
+Compositions with another rule for the fish outside their bins (\code{tails})
+have another distribution, if one of the two models has such fish and
+leaves them out;
+\item given with a note where the observations are the same, but the weights
+(\code{lambda}, input sample sizes and their caps and variance adjustments, SDs
+of an index), the priors, the number of deviations, the rule of the penalty
+on catch that is not there, the catches, a fixed \code{sigma_r} or the bias
+adjustments are others. It is then not only a difference in fit;
+\item given without a note where none of these differ. A difference in the model
+itself (its forms, its rules for spawning or length, its selectivity) is
+what a comparison is for and is not noted, nor are two rules for the
+penalty where it is at most 1e-10 in both fits.
+}
+
+The note and the reason are in one message (\code{opal_compare_objective}) and in
+the column \code{differs}. The default and the legacy preset have no \code{delta} when
+there are compositions: they add the constant to the proportions and to the
+numbers. The Dirichlet-multinomial of 0.2.0 and of the legacy preset takes
+whole fish: with another sample size, or beside a fit without that rounding,
+proportions that are equal within it count as the same observations, and the note says that the
+observations may differ too. Of a fit that was not made from a
+configuration, the years, series and fleets are not known and are not
+compared.
+
+\code{parameters = TRUE} then finds each estimate in the reference by its label in
+\code{\link[=opal_estimates]{opal_estimates()}} and adds \code{n_compared}, how many there were. An estimate
+that only one of two fits has, or that has another unit in each, is not
+compared, and a message (\code{opal_compare_estimates}) names it. The
+differences are on the engine scale of the reference.
+}
+
 \examples{
 \donttest{
 inputs <- opaka_quickstart_inputs()

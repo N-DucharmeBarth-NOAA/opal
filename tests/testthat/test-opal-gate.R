@@ -75,11 +75,13 @@ test_that("the runtime of a new object, and a list with one, are refused too (#3
                  "opal_attach_fit(x, opt)", fixed = TRUE)
   }
   both <- gate_objects()[c("old", "new")]
-  for (fn in c("plot_biomass_spawning", "plot_cpue", "plot_recruitment", "opal_compare")) {
+  for (fn in c("plot_biomass_spawning", "plot_cpue", "plot_recruitment", "plot_hrate")) {
     expect_false(is.null(gate_error(getExportedValue("opal", fn)(both))), info = fn)
   }
-  expect_false(is.null(gate_error(opal_compare(both$old, both$new))))
-  expect_false(is.null(gate_error(opal_compare(fn = both$old, status = both$new))))
+  expect_false(is.null(gate_error(plot_cpue(both$old, both$new))))
+  # Labels that are the names of the gate's own arguments.
+  expect_false(is.null(gate_error(plot_cpue(list(fn = both$old, objects = both$new)))))
+  expect_false(is.null(gate_error(.opal_gate("plot_cpue", list(fn = both$old, objects = both$new)))))
 })
 
 test_that("a new object is found in any list, but not looked for where none can be (#301)", {
@@ -91,7 +93,7 @@ test_that("a new object is found in any list, but not looked for where none can 
     nested = list(a = old, b = list(c = list(1, x))),
     runtime = structure(list(list(opal_rtmb(x))), class = "my_models"))
   for (name in names(held)) {
-    for (fn in c("opal_compare", "plot_cpue")) {
+    for (fn in c("plot_recruitment", "plot_cpue")) {
       error <- gate_error(getExportedValue("opal", fn)(held[[name]]))
       expect_identical(error$fn, fn, info = name)
     }
@@ -144,12 +146,12 @@ test_that("the advice of the gate leads somewhere (#301)", {
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   expect_match(conditionMessage(error), "later version of opal", fixed = TRUE)
   # Also when an object of the 0.2.0 engine comes first.
-  error <- gate_error(opal_compare(gate_objects()$old, x))
+  error <- gate_error(plot_cpue(gate_objects()$old, x))
   expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
   # Also in a list, as a later argument, and beside a new object that 0.2.0 can run.
   for (error in list(gate_error(plot_cpue(list(x))),
-                     gate_error(opal_compare(gate_objects()$new, x)),
-                     gate_error(opal_compare(list(gate_objects()$new, list(x)))))) {
+                     gate_error(plot_cpue(gate_objects()$new, x)),
+                     gate_error(plot_cpue(list(gate_objects()$new, list(x)))))) {
     expect_no_match(conditionMessage(error), "engine = \"0.2.0\"", fixed = TRUE)
     expect_match(conditionMessage(error), "cannot run this model", fixed = TRUE)
   }
@@ -206,10 +208,10 @@ test_that("the gate tries few models on 0.2.0's engine, and says what it does no
   })
   says <- function(...) {
     tried <<- 0L
-    conditionMessage(gate_error(opal_compare(...)))
+    conditionMessage(gate_error(plot_cpue(...)))
   }
-  yes <- "To use opal_compare(), set the model up with opal_setup(cfg, engine = \"0.2.0\")."
-  unknown <- "If the engine of opal 0.2.0 can run the model, opal_compare() works on it"
+  yes <- "To use plot_cpue(), set the model up with opal_setup(cfg, engine = \"0.2.0\")."
+  unknown <- "If the engine of opal 0.2.0 can run the model, plot_cpue() works on it"
   no <- "cannot run this model"
   # One configuration in many objects is tried once.
   expect_match(says(rep(list(x), 20)), yes, fixed = TRUE)
@@ -301,7 +303,11 @@ test_that("the functions that work are not stopped, and every row names an expor
     # Nothing is derived before #303; the name of a quantity is asked for as on 0.2.0.
     opal_derived = function() expect_error(opal_derived(fit, "B0"), "B0"),
     get_bounds = function() get_bounds(opal_rtmb(x), x$parameters),
-    check_estimability = function() s301_quiet(check_estimability(opal_rtmb(fit))))
+    check_estimability = function() s301_quiet(check_estimability(opal_rtmb(fit))),
+    opal_estimates = function() opal_estimates(fit, sdreport = FALSE),
+    opal_data_weights = function() opal_data_weights(fit),
+    opal_compare = function() opal_compare(fit, fit),
+    init_from = function() s301_quiet(init_from(fit$config, fit)))
   expect_setequal(names(calls), setdiff(names(.opal_engine_functions), gate_refused()))
   for (fn in names(calls)) expect_no_error(calls[[fn]]())
 })

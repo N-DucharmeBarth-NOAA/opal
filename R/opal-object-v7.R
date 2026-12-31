@@ -14,7 +14,9 @@
 .opal_model_from_inputs <- function(inputs) {
   at_top <- c("parameters", "map", "random", "bounds", "phases")
   c(list(engine_inputs = inputs[setdiff(names(inputs), at_top)]),
-    inputs[c("parameters", "map", "random")],
+    # The values have 0.2.0's names but other places and scales: init_from() must know them.
+    list(parameters = structure(inputs$parameters, engine = "event_walk")),
+    inputs[c("map", "random")],
     list(bounds = .opal_optimiser_bounds(inputs)))
 }
 
@@ -89,7 +91,15 @@
   c(list(model = .opal_model_identity(x$model),
          config = .opal_obj_hash_kept(.opal_identity_config(x[["config"]])),
          engine_inputs = .opal_obj_hash_kept(x[["engine_inputs"]])),
-    .opal_one_form(x[c("parameters", "map", "random", "makeadfun_args", "bounds")]))
+    .opal_one_form(.opal_unmarked(
+      x[c("parameters", "map", "random", "makeadfun_args", "bounds")])))
+}
+
+# `x` without the mark on its parameter list (.opal_model_from_inputs()): it says what the list
+# is and changes no model, and objects stored before there was one do not have it.
+.opal_unmarked <- function(x) {
+  attr(x$parameters, "engine") <- NULL
+  x
 }
 
 # The configuration without what does not change the model: how it is fitted (phases), what
@@ -299,7 +309,8 @@
     suppressMessages(suppressWarnings(
       .opal_model_from_inputs(.opal_engine_inputs(x[["config"]])))),
     error = function(e) conditionMessage(e))
-  if (is.list(now) && .opal_same_values(unclass(x)[names(now)], now)) {
+  if (is.list(now) && .opal_same_values(.opal_unmarked(unclass(x)[names(now)]),
+                                         .opal_unmarked(now))) {
     return(invisible())
   }
   .opal_abort("engine_inputs_changed", paste0(
