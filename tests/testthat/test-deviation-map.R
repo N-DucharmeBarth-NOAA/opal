@@ -211,6 +211,8 @@ test_that("init_from() places the deviations of years on steps and back", {
   start <- function(cfg, fit) engine_quiet(init_from(cfg, fit))
   expect_equal(value(start(deviation_config(years = TRUE), yearly)), z)
   expect_equal(value(start(deviation_config(), yearly)), rep(z, each = 4))
+  # Every value has a place, so none is named as lost.
+  expect_length(s301_said(init_from(deviation_config(), yearly), "init_from_no_rows"), 0L)
   # An annual model, both ways.
   annual <- engine_quiet(parameter_values(engine_config(engine_biology(), engine_data()),
                                           "B0", init = 1e5))
