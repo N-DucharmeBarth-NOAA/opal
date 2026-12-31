@@ -240,7 +240,7 @@ s299_model <- function(S = c(0.8, 0.5, 0.6), w = c(1, 3, 4), f = c(0, 2, 5),
     settlement = settlement,
     # Every partition of a step takes that step's deviation.
     deviation_map = list(entries = s299_df(row = seq_len(n_dev), column = settlement$step,
-                                           weight = rep(1, n_dev)), r0 = rep(0, n_dev)),
+                                           weight = rep(1, n_dev))),
     # The density counts every deviation once (#361).
     deviation_terms = do.call(rbind, lapply(c("rdev_est", "init_rdev_a"), function(name) {
       n <- length(parameters[[name]])
@@ -354,7 +354,7 @@ s299_loop <- function(x, p = x$parameters, keep_history = TRUE) {
     N[, j] <- R1 * e[j] * LF * d
     N0[, j] <- R0 * e[j] * L0 * d
   }
-  rdev <- x$deviation_map$r0 + B0 * 0
+  rdev <- rep(0, max(x$settlement$deviation)) + B0 * 0
   entries <- x$deviation_map$entries
   for (i in seq_len(nrow(entries))) {
     rdev[entries$row[i]] <- rdev[entries$row[i]] + entries$weight[i] * p$rdev_est[entries$column[i]]

@@ -190,7 +190,6 @@ expect_equal_adapter_records <- function(cfg, tolerance = 1e-12) {
   m <- e$deviation_map
   expect_identical(m$entries$column[s$deviation], s$step)
   expect_identical(m$entries$weight, rep(1, nrow(s)))
-  expect_identical(m$r0, rep(0, nrow(s)))
   invisible(e)
 }
 
@@ -1024,7 +1023,6 @@ test_that("by hand: settlement and the deviation map name the right rows", {
   expect_identical(e$deviation_map$entries$row, 2:5)
   expect_identical(e$deviation_map$entries$column, 1:4)
   expect_equal(e$deviation_map$entries$weight, rep(1, 4))
-  expect_equal(e$deviation_map$r0, rep(0, 5))
 })
 
 test_that("by hand: the dispersion, weight in the likelihood and biology of a record", {

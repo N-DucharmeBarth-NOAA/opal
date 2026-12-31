@@ -28,8 +28,8 @@
   match(year[match(step, cfg$calendar$step)], unique(year))
 }
 
-# M and r0 of `rdev = r0 + M z` (R33), with z the vector `rdev_est`. A fixed deviation keeps
-# an entry, so that its value stands in one place, the parameter list, and `r0` is 0. A step
+# M of `rdev = M z` (R33), with z the vector `rdev_est`. A fixed deviation keeps an entry, so
+# that its value stands in one place, the parameter list. A step
 # without a row of `recruitment_deviation` has no entry: its deviation is 0.
 .opal_engine_deviation_map <- function(cfg, settlement, rows, map) {
   deviation <- rows[rows$parameter == "recruitment_deviation", , drop = FALSE]
@@ -38,8 +38,7 @@
   k <- which(!is.na(at))
   list(entries = .opal_data_frame(list(
          row = settlement$deviation[k], column = element[deviation$position[at[k]]],
-         weight = rep(1, length(k))), length(k)),
-       r0 = rep(0, nrow(settlement)))
+         weight = rep(1, length(k))), length(k)))
 }
 
 # The elements that the density of the deviations counts and how often each (`count`). An

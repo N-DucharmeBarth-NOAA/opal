@@ -313,11 +313,13 @@ test_that("4.2: recruits use the spawning output at the boundary, age class 1 em
   s299_equal(r$numbers[1, 1, 2], R1)
 })
 
-test_that("4.2/R33: rdev = r0 + M z, with the bias adjustment of the settlement row", {
+test_that("4.2/R33: rdev = M z, with the bias adjustment of the settlement row", {
   s299_register()
   x <- s299_model(n_step = 2, rdev = c(0.5, -0.2), bias = c(1))
-  x$deviation_map <- list(entries = data.frame(row = c(1, 1, 2), column = c(2, 1, 1),
-                                               weight = c(1, 0.5, 1)), r0 = c(0.1, 0))
+  x$deviation_map <- list(entries = data.frame(row = c(1, 1, 1, 2), column = c(2, 1, 3, 1),
+                                               weight = c(1, 0.5, 1, 1)))
+  # A third value, 0.1, that only step 1 takes.
+  x$parameters$rdev_est <- c(x$parameters$rdev_est, 0.1)
   x$settlement$bias_adjustment <- c(1, 0.5)
   # rdev_1 = 0.1 + (-0.2) + 0.5 * 0.5 = 0.15; rdev_2 = 0 + 0.5.
   r <- s299_engine(x)
@@ -723,8 +725,7 @@ test_that("design 8.3: one settlement row over a set of two partitions is split 
   x$settlement$partition_set <- 1L
   x$settlement$share <- 1
   x$events$ref[x$events$kind == "settlement"] <- 1:2
-  x$deviation_map <- list(entries = data.frame(row = 1:2, column = 1:2, weight = 1),
-                          r0 = c(0, 0))
+  x$deviation_map <- list(entries = data.frame(row = 1:2, column = 1:2, weight = 1))
   r <- s299_engine(x)
   s299_equal(r$numbers, s299_engine(rows)$numbers)
   s299_equal(r$numbers[, 1, 3], c(50, 40, 50))

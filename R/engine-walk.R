@@ -148,16 +148,15 @@
 
 # Walk ---------------------------------------------------------------------------------
 
-# exp(rdev - b sigma_r^2 / 2) for each row of `settlement`, with rdev = r0 + M z (R33). Rows
-# of settlement may share a deviation.
+# exp(rdev - b sigma_r^2 / 2) for each row of `settlement`, with rdev = M z (R33). Rows of
+# settlement may share a deviation; one without an entry of M is 0.
 .opal_recruitment_multiplier <- function(parameters, inputs) {
   "c" <- ADoverload("c")
   s <- inputs$settlement
-  r0 <- inputs$deviation_map$r0
   m <- inputs$deviation_map$entries
   z <- m$weight * parameters$rdev_est[m$column]
-  Mz <- lapply(split(seq_len(nrow(m)), factor(m$row, seq_along(r0))), function(k) sum(z[k]))
-  rdev <- r0 + do.call(c, unname(Mz))
+  rows <- factor(m$row, seq_len(max(s$deviation)))
+  rdev <- do.call(c, unname(lapply(split(seq_len(nrow(m)), rows), function(k) sum(z[k]))))
   exp(rdev[s$deviation] - s$bias_adjustment * 0.5 * exp(parameters$log_sigma_r)^2)
 }
 

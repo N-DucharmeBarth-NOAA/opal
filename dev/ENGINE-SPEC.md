@@ -817,7 +817,7 @@ engine(theta, inputs):
   for each selectivity v:           sel[v], sel_w[v] (at age), s[v] (at length)   # R58
   for each distinct interval d:    S[v, d] = exp(-M_a[v] * d)
   nll  = -log density of z and of the initial-age deviations   # section 7
-  rdev = r0 + M z;  b = section 7
+  rdev = M z;  b = section 7
   N, N0, alpha, beta, penalty = initial state (4.3)
 
   for each event e, in table order:
@@ -1368,14 +1368,13 @@ adjustment.
 
 **R33.** A map from the configuration says which deviation each settlement
 event uses, so deviations can be per step, per year or per event. *(proposed,
-#361)* They are a linear map of the estimated values, `rdev = r0 + M z`. M has
+#361)* They are a linear map of the estimated values, `rdev = M z`. M has
 one row per settlement event; `z`,
 named `rdev_est` (**new**, decided 2026-12-30) in the parameter list under both
 presets, replaces `rdev_y` as the estimated vector (0.2.0's `random = "rdev_y"`
 is translated on import; a fit of the new engine that was stored with `rdev_y`
 gets the new name from `opal_read()`, and `rdev_y` in `phases` on the new
-engine is an error that names `rdev_est`); `r0` is a
-constant part, 0 in every map that setup makes. The density
+engine is an error that names `rdev_est`). The density
 is on z: independent normal, mean 0, SD `sigma_r`. Fixed means `estimate =
 FALSE`; a deviation held only by its phase, or by a profile, keeps its column,
 density term and b. By decision (2026-12-22) a fixed deviation is therefore
@@ -1409,8 +1408,7 @@ preset all are counted, as in 0.2.0 *(proposed, #361)*.
 As every parameter vector, `rdev_est` has one element per row of `parameters`.
 Rows that share an estimate are tied by the object's map, and M uses the first of
 them only. A fixed deviation keeps an entry of M, so that its value stands in one
-place, the parameter list; `r0` is the constant part, 0 in every map that setup
-makes. *(proposed, #361)*
+place, the parameter list. *(proposed, #361)*
 
 `deviation_terms` says what the density counts, for both blocks: `parameter`
 (`rdev_est` or `init_rdev_a`), `position` in it, and `count`, how often. Under the
